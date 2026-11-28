@@ -275,8 +275,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
     vi.restoreAllMocks();
   });
 
-  // Tests primero (SDK-10): pasa a it() al implementarlo.
-  it.fails('Consultas la ofrece después de "Datos de un CUIT", marcada como nueva y con su descripción', async () => {
+  it('Consultas la ofrece después de "Datos de un CUIT", marcada como nueva y con su descripción', async () => {
     script = createScript([[/consultar/, BACK]]);
 
     await runQueriesMenu(createSession());
@@ -299,8 +298,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
   });
 
   describe('con la URL del QR', () => {
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('constata lo que trae el QR, muestra la ficha de `arcli constatar` y vuelve a Consultas', async () => {
+    it('constata lo que trae el QR, muestra la ficha de `arcli constatar` y vuelve a Consultas', async () => {
       const qr = arcaQr();
 
       script = createScript([
@@ -323,37 +321,32 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(errors).toBe('');
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails(
-      'una URL que no es de ARCA y un QR de una A sin receptor se rechazan en la pregunta, sin flags',
-      async () => {
-        const foreign = arcaQr({}, 'https://example.com/fe/qr/?p=');
-        const withoutReceiver = arcaQr({ nroDocRec: 0, tipoDocRec: 99 });
+    it('una URL que no es de ARCA y un QR de una A sin receptor se rechazan en la pregunta, sin flags', async () => {
+      const foreign = arcaQr({}, 'https://example.com/fe/qr/?p=');
+      const withoutReceiver = arcaQr({ nroDocRec: 0, tipoDocRec: 99 });
 
-        script = createScript([
-          [/consultar/, CHECK_ENTRY],
-          [QR_QUESTION, 'Pegar la URL del QR'],
-          [
-            /URL/,
-            rejecting(
-              arcaQr(),
-              [foreign, withoutFlags(moduleRejection({ qr: foreign }))],
-              [withoutReceiver, withoutFlags(moduleRejection({ qr: withoutReceiver }))],
-            ),
-          ],
-          [/consultar/, BACK],
-        ]);
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Pegar la URL del QR'],
+        [
+          /URL/,
+          rejecting(
+            arcaQr(),
+            [foreign, withoutFlags(moduleRejection({ qr: foreign }))],
+            [withoutReceiver, withoutFlags(moduleRejection({ qr: withoutReceiver }))],
+          ),
+        ],
+        [/consultar/, BACK],
+      ]);
 
-        await runQueriesMenu(createSession());
+      await runQueriesMenu(createSession());
 
-        expect(script.remaining()).toBe(0);
-        expect(checkVoucherAtArca).toHaveBeenCalledTimes(1);
-        expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ qr: arcaQr() }));
-      },
-    );
+      expect(script.remaining()).toBe(0);
+      expect(checkVoucherAtArca).toHaveBeenCalledTimes(1);
+      expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ qr: arcaQr() }));
+    });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('Esc en la URL vuelve a "¿Tenés la URL del QR?", y ahí vuelve a Consultas sin llamar a ARCA', async () => {
+    it('Esc en la URL vuelve a "¿Tenés la URL del QR?", y ahí vuelve a Consultas sin llamar a ARCA', async () => {
       script = createScript([
         [/consultar/, CHECK_ENTRY],
         [QR_QUESTION, 'Pegar la URL del QR'],
@@ -370,8 +363,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
   });
 
   describe('con los datos', () => {
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('la FA con su receptor da el mismo pedido que `arcli constatar fa 3-1234 …`', async () => {
+    it('la FA con su receptor da el mismo pedido que `arcli constatar fa 3-1234 …`', async () => {
       // El CUIT del emisor con guiones, como se copia del comprobante: a ARCA va con los dígitos.
       script = createScript(dataScript({ issuer: '30-70996581-2', receiver: CUIT_RECEIVER }));
 
@@ -387,8 +379,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       );
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('"Otro, por código" con 51 constata la A con leyenda; un código fuera de rango se rechaza', async () => {
+    it('"Otro, por código" con 51 constata la A con leyenda; un código fuera de rango se rechaza', async () => {
       script = createScript(
         dataScript({
           kind: [
@@ -413,8 +404,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FA_INPUT, kind: '51' }));
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails.each([
+    it.each([
       ['la FA', 'fa'],
       ['la FCE B', 'fceb'],
     ])('en %s el receptor es un CUIT: no se puede dejar vacío ni poner un DNI', async (_name, shortcut) => {
@@ -438,8 +428,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(receiverQuestionTexts()).not.toMatch(/Sin receptor|CUIL|DNI/);
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('una FB por $ 5.000 se constata sin receptor', async () => {
+    it('una FB por $ 5.000 se constata sin receptor', async () => {
       script = createScript(dataScript({ amount: '5000', kind: kindSteps('fb'), receiver: NO_RECEIVER }));
 
       await runQueriesMenu(createSession());
@@ -448,8 +437,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, amount: 5000 }));
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('el importe puede ser 0', async () => {
+    it('el importe puede ser 0', async () => {
       script = createScript(dataScript({ amount: '0', kind: kindSteps('fb'), receiver: NO_RECEIVER }));
 
       await runQueriesMenu(createSession());
@@ -458,8 +446,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, amount: 0 }));
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('una FB por $ 20.000.000 pide el documento con el texto de la regla del tope', async () => {
+    it('una FB por $ 20.000.000 pide el documento con el texto de la regla del tope', async () => {
       const rule = findRuleFailure(
         VOUCHER_CHECK_RECEIVER_RULES,
         { receiver: null, totalInPesos: 20_000_000, voucherType: 6 },
@@ -493,8 +480,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       );
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('cada dato mal escrito se rechaza en su pregunta, con el texto del módulo', async () => {
+    it('cada dato mal escrito se rechaza en su pregunta, con el texto del módulo', async () => {
       script = createScript(
         dataScript({
           amount: rejecting('12100', ['10000000000000', withoutFlags(moduleRejection({ ...FB_INPUT, amount: 1e13 }))]),
@@ -523,8 +509,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, dni: '11111111' }));
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('Esc en el CAE vuelve al importe con lo escrito', async () => {
+    it('Esc en el CAE vuelve al importe con lo escrito', async () => {
       script = createScript([
         [/consultar/, CHECK_ENTRY],
         [QR_QUESTION, 'Cargar los datos'],
@@ -552,8 +537,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
   });
 
   describe('lo que contesta ARCA', () => {
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('un no constatado (100) es la ficha de no constatado, sin error, y vuelve a Consultas', async () => {
+    it('un no constatado (100) es la ficha de no constatado, sin error, y vuelve a Consultas', async () => {
       checkVoucherAtArca.mockResolvedValueOnce(NOT_CHECKED);
       script = createScript(dataScript({ receiver: CUIT_RECEIVER }));
 
@@ -569,8 +553,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(errors).toBe('');
     });
 
-    // Tests primero (SDK-10): pasa a it() al implementarlo.
-    it.fails('sin `wscdc` autorizado (600) muestra el error y sigue en Consultas', async () => {
+    it('sin `wscdc` autorizado (600) muestra el error y sigue en Consultas', async () => {
       checkVoucherAtArca.mockRejectedValueOnce(
         new AppError(notAuthorizedTitle('wscdc', 'constatación de comprobantes'), {
           code: 'WSCDC_SERVICE_NOT_AUTHORIZED',

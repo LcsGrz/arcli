@@ -276,8 +276,7 @@ describe('asistente', () => {
     expect(wrong).toEqual([]);
   });
 
-  // Tests primero (SDK-10): pasa a it() al implementarlo.
-  it.fails('constatar un comprobante está en Consultas, sin excepción (SDK-10, PR 2)', () => {
+  it('constatar un comprobante está en Consultas, sin excepción (SDK-10, PR 2)', () => {
     expect(screens.get('Consultas')).toContain('Constatar un comprobante recibido');
     expect(ASSISTANT_COVERAGE['constatar-comprobante']).toEqual({
       en: ['Consultas > Constatar un comprobante recibido'],

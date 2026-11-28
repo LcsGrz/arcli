@@ -28,7 +28,7 @@ const MAX_POINT_OF_SALE = 99_998;
 /** `CbteNro`: de 1 a 99999999 (WSCDC v0.4 §2.2.4, error 5). */
 const MAX_VOUCHER_NUMBER = 99_999_999;
 /** `CbteTipo`: 3 dígitos (WSCDC v0.4 §2.2.2); la lista la da `ComprobantesTipoConsultar` (error 4). */
-const MAX_VOUCHER_TYPE = 999;
+export const MAX_VOUCHER_TYPE = 999;
 /** `CodAutorizacion`: 14 caracteres numéricos (WSCDC v0.4 §2.2.4, error 10). */
 const AUTHORIZATION_CODE = /^\d{14}$/;
 
@@ -39,7 +39,7 @@ const AUTHORIZATION_CODE = /^\d{14}$/;
  */
 const RECEIVER_REQUIRED_ABOVE = 10_000_000;
 
-type AuthorizationMode = 'CAE' | 'CAEA';
+export type AuthorizationMode = 'CAE' | 'CAEA';
 
 export interface VoucherCheckReceiver {
   /** Solo dígitos, como texto: WSCDC lo recibe así (`DocNroReceptor`, string de 20). */
@@ -115,13 +115,13 @@ export interface VoucherCheckInput {
 // ---------------------------------------------------------------------------------------------------------------
 // Los datos de a uno, con textos sin nombres de flags: los usan los flags y, en el PR 2 de SDK-10, las preguntas del
 // asistente. Lo que compara flags entre sí (los que faltan, `--cae` con `--caea`, dos documentos, `--qr` con datos) es
-// solo de los flags y va al final.
+// solo de los flags y va al final. Las preguntas usan estas desde `voucher-check-questions.ts`.
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Los atajos que se ofrecen. La E se acepta (`fe`, `19`) pero no se ofrece: ver `resolveType`. */
 const TYPE_HINT = `Usá el atajo (${VOUCHER_SHORTCUTS.join(', ')}) o el código de ARCA (1, 6, 11, 49…).`;
 
-interface ResolvedType {
+export interface ResolvedType {
   readonly kind: VoucherKindDefinition | null;
   readonly shortcut: string | null;
   readonly voucherType: number;
@@ -141,7 +141,7 @@ function fromArcaType(voucherType: number): ResolvedType {
  * El atajo (`fa`, `FA`) o el código de ARCA (`1`, `51`): se constatan también los que ARCLI no emite. La E (`fe`,
  * `19`) se acepta, pero en homologación WSCDC no la encuentra (R 100) y en producción no está verificado.
  */
-function resolveType(raw: string): ResolvedType {
+export function resolveType(raw: string): ResolvedType {
   const value = raw.trim().toLowerCase();
 
   if (/^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_VOUCHER_TYPE) {
@@ -158,7 +158,7 @@ function resolveType(raw: string): ResolvedType {
 }
 
 /** `PV-NÚMERO`, con o sin ceros: `3-1234` o `00003-00001234`. */
-function parseVoucher(raw: string): { readonly number: number; readonly pointOfSale: number } {
+export function parseVoucher(raw: string): { readonly number: number; readonly pointOfSale: number } {
   const match = /^(\d{1,5})-(\d{1,8})$/.exec(raw.trim());
 
   if (!match) {
@@ -183,7 +183,7 @@ function parseVoucher(raw: string): { readonly number: number; readonly pointOfS
   return { number, pointOfSale };
 }
 
-function parseAuthorizationCode(raw: string, mode: AuthorizationMode): string {
+export function parseAuthorizationCode(raw: string, mode: AuthorizationMode): string {
   const code = raw.trim();
 
   if (!AUTHORIZATION_CODE.test(code)) {
@@ -194,7 +194,7 @@ function parseAuthorizationCode(raw: string, mode: AuthorizationMode): string {
 }
 
 /** Propia, la misma que al emitir (`parseDni`): de 6 a 8 dígitos. */
-function parseReceiverDni(raw: string): string {
+export function parseReceiverDni(raw: string): string {
   const dni = parseDni(raw);
 
   if (!dni.ok) {
@@ -356,7 +356,7 @@ export const VOUCHER_CHECK_RECEIVER_RULES: ReadonlyArray<Rule<VoucherCheckRuleIn
 /** WSCDC no constata comprobantes anteriores al 1/1/2013 (WSCDC v0.4 §2.2.4, observación 101). */
 const FIRST_CHECKABLE_DATE = '20130101';
 
-function assertCheckableDate(date: string): void {
+export function assertCheckableDate(date: string): void {
   if (date < FIRST_CHECKABLE_DATE) {
     throw new InputValidationError(
       `La fecha ${formatArcaDateAsArgentineDate(date)} es anterior al ${formatArcaDateAsArgentineDate(FIRST_CHECKABLE_DATE)}: ARCA no constata comprobantes de antes.`,
@@ -367,7 +367,7 @@ function assertCheckableDate(date: string): void {
 /** `ImpTotal`: hasta 13 enteros y 2 decimales (WSCDC v0.4 §2.2.4, error 7). El de WSFE es el mismo, con otra fuente. */
 const TOTAL_LIMIT = 10_000_000_000_000;
 
-function assertTotalFormat(total: number): void {
+export function assertTotalFormat(total: number): void {
   if (total >= TOTAL_LIMIT || !hasAtMostDecimals(total, AMOUNT_DECIMALS)) {
     throw new InputValidationError(
       `El importe ${formatArgentineAmount(total)} no es válido: ARCA acepta hasta 13 enteros y 2 decimales (${formatArgentineAmount(TOTAL_LIMIT - 0.01)}).`,
@@ -376,7 +376,7 @@ function assertTotalFormat(total: number): void {
 }
 
 /** El QR ya trae todo; acá van los límites de WSCDC que su especificación no pone, y el receptor que pide el tipo. */
-function fromQr(text: string): VoucherCheckRequest {
+export function fromQr(text: string): VoucherCheckRequest {
   const parsed = parseArcaQrUrl(text);
 
   if (!parsed.ok) {

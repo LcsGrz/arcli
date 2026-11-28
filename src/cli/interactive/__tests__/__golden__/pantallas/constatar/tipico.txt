@@ -1,0 +1,96 @@
+? [lista] ¿Tenés la URL del QR?
+  arranca en: (ninguna)
+  · Pegar la URL del QR — La dirección que da el QR del comprobante al leerlo con el celular
+  · Cargar los datos — Tipo, número, fecha, importe y CAE, como figuran en el comprobante
+  = Cargar los datos
+
+? [texto] CUIT del emisor:
+  = "30-70996581-2"
+
+? [lista con filtro] ¿Qué tipo de comprobante es?
+  arranca en: (ninguna)
+  · Factura A (busca tambien: fa 1)
+  · Factura B (busca tambien: fb 6)
+  · Factura C (busca tambien: fc 11)
+  · Nota de crédito A (busca tambien: nca 3)
+  · Nota de crédito B (busca tambien: ncb 8)
+  · Nota de crédito C (busca tambien: ncc 13)
+  · Nota de débito A (busca tambien: nda 2)
+  · Nota de débito B (busca tambien: ndb 7)
+  · Nota de débito C (busca tambien: ndc 12)
+  · Factura de crédito electrónica A (busca tambien: fcea 201)
+  · Factura de crédito electrónica B (busca tambien: fceb 206)
+  · Factura de crédito electrónica C (busca tambien: fcec 211)
+  · Nota de crédito electrónica A (busca tambien: ncea 203)
+  · Nota de crédito electrónica B (busca tambien: nceb 208)
+  · Nota de crédito electrónica C (busca tambien: ncec 213)
+  · Nota de débito electrónica A (busca tambien: ndea 202)
+  · Nota de débito electrónica B (busca tambien: ndeb 207)
+  · Nota de débito electrónica C (busca tambien: ndec 212)
+  · Recibo A (busca tambien: ra 4)
+  · Recibo B (busca tambien: rb 9)
+  · Recibo C (busca tambien: rc 15)
+  · Otro, por código de ARCA (busca tambien: codigo)
+  = Factura B
+
+? [texto] Punto de venta y número:
+  ayuda: como 3-1234 o 00003-00001234
+  = "3-1234"
+
+? [texto] Fecha del comprobante:
+  ayuda: hoy, ayer, +N o -N
+  = "10/11/2026"
+
+? [texto] Importe total:
+  ayuda: como figura en el comprobante; puede ser 0
+  = "12.100"
+
+? [texto] CAE:
+  ayuda: 14 dígitos
+  = "76463926585341"
+
+? [lista] ¿Con qué documento figura el receptor?
+  arranca en: (ninguna)
+  · Sin receptor — El comprobante no informa a quién va
+  · CUIT
+  · CUIL
+  · DNI
+  = DNI
+
+? [texto] DNI del receptor:
+  = "11111111"
+
+== solicitud a ARCA (ComprobanteConstatar) ==
+{
+  "authorizationCode": "76463926585341",
+  "currency": null,
+  "date": "20261110",
+  "issuerCuit": "30709965812",
+  "mode": "CAE",
+  "number": 1234,
+  "pointOfSale": 3,
+  "receiver": {
+    "documentNumber": "11111111",
+    "documentType": 96
+  },
+  "shortcut": "fb",
+  "total": 12100,
+  "voucherType": 6
+}
+
+== pantalla ==
+┌ CONSTATACIÓN DE COMPROBANTE ─────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Comprobante                 Factura B 00003-00001234                                    │
+│  Emisor                      30-70996581-2                                               │
+│  Fecha                       10/11/2026                                                  │
+│  Importe total               12.100                                                      │
+│  CAE                         76463926585341                                              │
+│  Receptor                    DNI 11.111.111                                              │
+│  Constatado el               18/11/2026 12:00                                            │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                        CONSTATADO                                        │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘

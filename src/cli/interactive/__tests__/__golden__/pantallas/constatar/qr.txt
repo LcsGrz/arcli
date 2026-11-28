@@ -1,0 +1,45 @@
+? [lista] ¿Tenés la URL del QR?
+  arranca en: (ninguna)
+  · Pegar la URL del QR — La dirección que da el QR del comprobante al leerlo con el celular
+  · Cargar los datos — Tipo, número, fecha, importe y CAE, como figuran en el comprobante
+  = Pegar la URL del QR
+
+? [texto] URL del QR:
+  ayuda: empieza con https://www.arca.gob.ar/fe/qr/
+  rechaza "https://example.com/fe/qr/?p=eyJjb2RBdXQiOjc2NDYzOTI2NTg1MzQxLCJjdHoiOjEsImN1aXQiOjMwNzA5OTY1ODEyLCJmZWNoYSI6IjIwMjYtMTEtMTAiLCJpbXBvcnRlIjoxMjEwMCwibW9uZWRhIjoiUEVTIiwibnJvQ21wIjoxMjM0LCJucm9Eb2NSZWMiOjIwMTExMTExMTEyLCJwdG9WdGEiOjMsInRpcG9DbXAiOjEsInRpcG9Db2RBdXQiOiJFIiwidGlwb0RvY1JlYyI6ODAsInZlciI6MX0=": El QR no es válido: no es la dirección de un QR de ARCA (https://www.arca.gob.ar/fe/qr/?p=…).
+  = "https://www.arca.gob.ar/fe/qr/?p=eyJjb2RBdXQiOjc2NDYzOTI2NTg1MzQxLCJjdHoiOjEsImN1aXQiOjMwNzA5OTY1ODEyLCJmZWNoYSI6IjIwMjYtMTEtMTAiLCJpbXBvcnRlIjoxMjEwMCwibW9uZWRhIjoiUEVTIiwibnJvQ21wIjoxMjM0LCJucm9Eb2NSZWMiOjIwMTExMTExMTEyLCJwdG9WdGEiOjMsInRpcG9DbXAiOjEsInRpcG9Db2RBdXQiOiJFIiwidGlwb0RvY1JlYyI6ODAsInZlciI6MX0="
+
+== solicitud a ARCA (ComprobanteConstatar) ==
+{
+  "authorizationCode": "76463926585341",
+  "currency": "PES",
+  "date": "20261110",
+  "issuerCuit": "30709965812",
+  "mode": "CAE",
+  "number": 1234,
+  "pointOfSale": 3,
+  "receiver": {
+    "documentNumber": "20111111112",
+    "documentType": 80
+  },
+  "shortcut": "fa",
+  "total": 12100,
+  "voucherType": 1
+}
+
+== pantalla ==
+┌ CONSTATACIÓN DE COMPROBANTE ─────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Comprobante                 Factura A 00003-00001234                                    │
+│  Emisor                      30-70996581-2                                               │
+│  Fecha                       10/11/2026                                                  │
+│  Importe total               $ 12.100                                                    │
+│  CAE                         76463926585341                                              │
+│  Receptor                    CUIT 20-11111111-2                                          │
+│  Constatado el               18/11/2026 12:00                                            │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                        CONSTATADO                                        │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
