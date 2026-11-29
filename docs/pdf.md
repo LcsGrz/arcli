@@ -84,7 +84,7 @@ Sin flags, depende de si confirmás la emisión a mano.
 
 ### Si confirmás antes de emitir
 
-Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones (en el asistente, a veces cuatro: ver abajo), diga lo que diga la config `pdf`:
+Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones (en el asistente, cuatro: ver abajo), diga lo que diga la config `pdf`:
 
 - **Sí, emitir ahora**: emite sin PDF.
 - **Sí, emitir y generar el PDF**: emite y genera el PDF.
