@@ -134,11 +134,11 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
     { description: 'Cargo adicional sobre una factura', name: 'Emitir nota de débito', value: 'nota-debito' },
     markIfNew(
       {
-        description: 'Tus comprobantes, CUITs, cotizaciones, monotributo y tablas de ARCA',
+        description: 'Tus comprobantes, constatar los recibidos, CUITs, cotizaciones, monotributo y tablas',
         name: 'Consultas',
         value: 'consultas',
       },
-      ['consultas', 'monotributo'],
+      ['consultas', 'monotributo', 'constatar'],
     ),
     { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
     markIfNew(

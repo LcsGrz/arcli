@@ -36,6 +36,8 @@ export const sdk = {
     getSalesPoints: vi.fn(),
     getServerStatus: vi.fn(),
   },
+  /** WSCDC no está en el SDK: `request` es el HTTP de su cliente SOAP (el XML que se manda; devuelve el cuerpo). */
+  wscdc: { request: vi.fn<(xml: string) => Promise<string | undefined>>() },
   wsfecred: { consultarMontoObligadoRecepcion: vi.fn() },
   wsfex: {
     authorize: vi.fn(),
@@ -56,8 +58,32 @@ export const sdk = {
 
 /** El modulo `@arcasdk/core` para `vi.mock`, sin red. */
 export function fakeArcaSdk(actual: Record<string, unknown>): Record<string, unknown> {
+  type RealSoapClient = typeof import('@arcasdk/core').SoapClient;
+  type Options = NonNullable<Parameters<InstanceType<RealSoapClient>['createClient']>[1]>;
+  type Client = Parameters<InstanceType<RealSoapClient>['setEndpoint']>[0];
+  const Original = actual.SoapClient as RealSoapClient;
+  /** El HTTP de WSCDC, que arma su cliente con `SoapClient` y el WSDL propio: va a `sdk.wscdc.request`. */
+  const wscdcHttp = {
+    request: (_url: string, xml: string, callback: (error: Error | null, response?: object, body?: string) => void) => {
+      sdk.wscdc.request(xml).then(
+        (body = '') => callback(null, { data: body, headers: {}, status: 200, statusCode: 200 }, body),
+        (error: Error) => callback(error),
+      );
+
+      return {};
+    },
+  };
+
   return {
     ...actual,
+    SoapClient: class extends Original {
+      public override createClient<T extends Client>(wsdl: string, options: Options = {}): Promise<T> {
+        return super.createClient<T>(
+          wsdl,
+          wsdl === 'wscdc' ? { ...options, httpClient: wscdcHttp as unknown as Options['httpClient'] } : options,
+        );
+      }
+    },
     Arca: class {
       public readonly electronicBillingService = sdk.wsfe;
       public readonly genericService = sdk.generic;

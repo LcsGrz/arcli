@@ -276,6 +276,13 @@ describe('asistente', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('constatar un comprobante está en Consultas, sin excepción (SDK-10, PR 2)', () => {
+    expect(screens.get('Consultas')).toContain('Constatar un comprobante recibido');
+    expect(ASSISTANT_COVERAGE['constatar-comprobante']).toEqual({
+      en: ['Consultas > Constatar un comprobante recibido'],
+    });
+  });
+
   it('cada pantalla declarada existe', () => {
     const missing = [...places(ASSISTANT_COVERAGE), ...Object.keys(APP_SCREENS)].filter(
       (place) => !existing.includes(place),
