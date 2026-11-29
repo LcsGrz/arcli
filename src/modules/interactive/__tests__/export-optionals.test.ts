@@ -7,7 +7,7 @@ import {
   type ExportOptions,
   isCountryCuitMissing,
 } from '../export-optionals';
-import { composeOptionals } from '../optional-group';
+import { composeOptionals } from '../optional-compose';
 import type { WizardStep } from '../wizard';
 
 /** Una pregunta por opcional que responde `answer`: alcanza para componer sin `prompts`. */

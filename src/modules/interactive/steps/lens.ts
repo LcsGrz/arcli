@@ -1,3 +1,5 @@
+import type { WizardStep } from '../wizard';
+
 /**
  * Donde un paso compartido lee y escribe su dato en el estado de un flujo: el monto puede estar en `totalAmount`, en
  * `amount` o en `copy.amount`, y la moneda en `advanced` o en la raiz. `set` devuelve lo que cambia del estado (la
@@ -29,4 +31,17 @@ export function nestedLens<S, P extends keyof S & string, K extends keyof NonNul
     get: (state) => (state[key]?.[field] ?? undefined) as NonNullable<NonNullable<S[P]>[K]> | undefined,
     set: (value, state) => ({ [key]: { ...parent(state), [field]: value } }) as unknown as Partial<S>,
   };
+}
+
+/**
+ * El `reapply` de un paso con lente (TUI-29): al pasar sin preguntar, toma su valor de la respuesta guardada y lo
+ * escribe sobre el estado actual. Con `nestedLens`, el objeto lleva lo que tiene ahora (lo que cambio otro paso) y el
+ * campo del paso; si la respuesta guardada tiene el objeto sin el campo, lo escribe vacio. Sirve para un paso cuya
+ * respuesta es el lente mas campos de la raiz (el monto con `amountCurrency`): esos se conservan tal cual. Si la
+ * respuesta lleva otro objeto anidado entero (el monto de Repetir con `advanced`), ese paso necesita su propio `reapply`.
+ *
+ * @internal Hasta que lo usen los pasos del asistente (TUI-29 PR 2b), solo lo usan los tests.
+ */
+export function reapplyLens<S, V>(lens: Lens<S, V>): NonNullable<WizardStep<S>['reapply']> {
+  return (state, previous) => ({ ...previous, ...lens.set(lens.get({ ...state, ...previous }), state) });
 }

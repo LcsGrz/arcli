@@ -82,7 +82,23 @@ export interface WizardStep<S> {
    * solo dato y se editan juntos (la moneda y el monto); la etiqueta y `describe` (el valor actual, con el estado final)
    * salen del primero que se respondio.
    */
-  readonly edit?: { readonly describe: (state: S) => string; readonly id: string; readonly label: string };
+  readonly edit?: {
+    /** El valor actual, con el estado final y el memo del paso (con `memoOf`, el del otro paso). */
+    readonly describe: (state: S, memo: StepMemo) => string;
+    readonly id: string;
+    readonly label: string;
+  };
+  /**
+   * Cuando el motor da por respondido el paso con su respuesta guardada, sin preguntar (el paso de edicion de
+   * "¿Emitimos?" y `resume`), escribe lo que devuelve en vez de `previous`: recompone la respuesta sobre el estado
+   * actual. Sirve para un paso que escribe un objeto entero (el `advanced` del grupo de opcionales) que un paso anterior
+   * pudo cambiar en esta pasada: sin `reapply`, lo pisaria con su copia vieja. Lo que devuelve queda como su respuesta
+   * (la proxima edicion parte de eso). Lo reaplicado nunca hace olvidar a los que dependen del paso: por eso no se
+   * declara `dependsOn` sobre campos que el `reapply` de otro paso pueda cambiar (por ejemplo, los `cleared` del grupo).
+   * Contrato: con el mismo estado con el que se respondio, da lo mismo que `previous`. A diferencia de `dependsOn`, que
+   * olvida la respuesta y vuelve a preguntar, `reapply` la conserva.
+   */
+  readonly reapply?: (state: S, previous: Partial<S>, memo: StepMemo) => Partial<S>;
   /** Devuelve los campos que completa, BACK para volver al paso anterior o `NOT_ASKED` si no pregunto nada. */
   readonly run: (state: S, options: StepRunOptions<S>) => Promise<Back | Partial<S>>;
 }
@@ -308,14 +324,18 @@ function editableOf<S>(
   steps: ReadonlyArray<WizardStep<S>>,
   history: ReadonlyArray<{ readonly index: number }>,
   state: S,
+  memos: Map<string, unknown>,
 ): WizardEditable[] {
   const editable: WizardEditable[] = [];
 
   for (const { index } of history) {
-    const edit = steps[index]?.edit;
+    const step = steps[index];
+    const edit = step?.edit;
 
     if (edit && !editable.some((entry) => entry.id === edit.id)) {
-      editable.push({ id: edit.id, label: edit.label, value: edit.describe(state) });
+      const memo = stepMemo(memos, step.memoOf ?? step.name);
+
+      editable.push({ id: edit.id, label: edit.label, value: edit.describe(state, memo) });
     }
   }
 
@@ -325,7 +345,8 @@ function editableOf<S>(
 /**
  * Un paso de edicion en curso (TUI-29): recorre el flujo desde el principio como `resume`, pero para en lo marcado, en
  * lo que aplica sin respuesta y en lo que dio `NOT_ASKED` (vuelve a correr). Lo que valida contra otro paso tiene que
- * declarar `dependsOn`: si no, pasa con su respuesta vieja aunque el estado nuevo ya no la acepte. `before` es lo de antes de editar, para descartarlo todo con Esc en la primera pregunta.
+ * declarar `dependsOn`: si no, pasa con su respuesta vieja aunque el estado nuevo ya no la acepte (o recompuesta con
+ * `reapply`, si lo declara). `before` es lo de antes de editar, para descartarlo todo con Esc en la primera pregunta.
  */
 interface EditPass<S> {
   readonly marked: readonly string[];
@@ -467,7 +488,7 @@ export async function runWizard<S>(
       }
 
       const context: WizardConfirmContext = {
-        editable: editableOf(steps, history, state),
+        editable: editableOf(steps, history, state, memos),
         ...(reopen ? { reopen } : {}),
       };
 
@@ -555,8 +576,12 @@ export async function runWizard<S>(
     const previous = stored === NOT_ASKED ? undefined : stored;
 
     if (passes && previous) {
+      // Recompuesto sobre el estado actual (`reapply`): queda como su respuesta, sin hacer olvidar a los que dependen.
+      const reapplied = step.reapply?.(state, previous, memo) ?? previous;
+
       history.push({ index, state });
-      answer(step, previous, previous);
+      answers.set(step.name, reapplied);
+      state = { ...state, ...reapplied };
       index += 1;
       continue;
     }

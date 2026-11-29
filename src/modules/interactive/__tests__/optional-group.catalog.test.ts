@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  type OptionalDef,
-  optionalGroup,
-  type OptionalGroupDef,
-  type OptionalGroupMemo,
-  requiredOptional,
-} from '../optional-group';
+import type { OptionalGroupMemo } from '../optional-compose';
+import { type OptionalDef, optionalGroup, type OptionalGroupDef, requiredOptional } from '../optional-group';
 import { BACK, type Back, runWizard, type WizardStep } from '../wizard';
 
 interface Values {
