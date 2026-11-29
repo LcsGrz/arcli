@@ -424,6 +424,37 @@ describe('runWizard: datos editables en "¿Emitimos?" (TUI-29)', () => {
     expect(notices).toEqual([{ tipo: 'b' }]);
   });
 
+  // Tests primero (TUI-29): pasa a it() al implementarlo. Reemplaza al de arriba, que se borra entonces (PR 3: al
+  // editar, el paso decide si su aviso cambio comparando con `before`, el estado que llego a "¿Emitimos?").
+  it.fails(
+    '`skipNotice` recibe `{}` al pasar hacia adelante y, al editar, `{ before }` con el estado de antes del pase',
+    async () => {
+      const notices: Array<readonly [State, unknown]> = [];
+      const { steps } = scriptedSteps(
+        { tipo: ['b', 'c'] },
+        {
+          tipo: { edit: editAs('tipo') },
+          aviso: {
+            skip: (state) => state.tipo !== 'a',
+            // El contexto, opcional para que el paso tambien entre en la firma de hoy, sin el.
+            skipNotice: async (state, context?: unknown) => {
+              notices.push([state, context]);
+            },
+          },
+          nota: {},
+        },
+      );
+      const { confirm } = scriptedConfirm({ edit: ['tipo'] });
+
+      await runEditable(steps, {}, new Map(), { confirm });
+
+      expect(notices).toEqual([
+        [{ tipo: 'b' }, {}],
+        [{ tipo: 'c' }, { before: { nota: 'ok', tipo: 'b' } }],
+      ]);
+    },
+  );
+
   it('con `resume`, un paso salteado antes de donde retoma no muestra su aviso (`skipNotice`)', async () => {
     const notices: State[] = [];
     const { steps } = scriptedSteps(

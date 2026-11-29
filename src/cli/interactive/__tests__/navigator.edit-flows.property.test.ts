@@ -2,6 +2,9 @@ import fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui';
+import { runExportFlow } from '../export.flow';
+import { runExportNoteFlow } from '../export-note.flow';
+import { runExportRepeatFlow } from '../export-repeat.flow';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
 import { runRepeatFlow } from '../repeat.flow';
@@ -9,7 +12,7 @@ import type { InteractiveSession } from '../session';
 
 import { createRandomAssistant, describeEvents, PromptLimitReached, type TextAnswers } from './random-assistant';
 import { withoutTerminal } from './screens';
-import { createBillingSession, NOW } from './screens.fixtures';
+import { createBillingSession, createExportGateway, NOW } from './screens.fixtures';
 
 /*
  * TUI-29 PR 2b, criterio 15 (tests primero, minimo): el asistente al azar de `random-assistant.ts` elige "No, editar
@@ -21,6 +24,8 @@ import { createBillingSession, NOW } from './screens.fixtures';
  * Las invariantes 1, 2 y 5 de `navigator.property.test.ts` tambien corren editando (`FORWARD`), con `finalPath` que
  * entiende el paso de edicion: la 5 (la entrada lleva lo respondido en el camino final) es la que ve "emitir con datos
  * viejos". Las 3 y 4 no editan: cuentan con que Esc vuelve a la pregunta anterior.
+ *
+ * TUI-29 PR 3, criterio 12 (tests primero): lo mismo en la factura E, sus notas y Repetir E.
  */
 
 const originalTimeZone = process.env.TZ;
@@ -57,6 +62,16 @@ vi.mock('../prompts', () => ({
   isPromptCancellation: () => false,
 }));
 
+const exportGateway = createExportGateway();
+
+vi.mock('../../../services/arca/arca-client.factory', () => ({
+  ArcaClientFactory: class {
+    public createExportGateway() {
+      return exportGateway;
+    }
+  },
+}));
+
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
@@ -84,11 +99,43 @@ const ANSWERS: TextAnswers = [
   [/^Alias del CBU/, fc.constantFrom('', 'emisor.prueba.cbu')],
 ];
 
-const FLOWS: ReadonlyArray<readonly [string, (session: InteractiveSession) => Promise<unknown>]> = [
+type Flows = ReadonlyArray<readonly [string, (session: InteractiveSession) => Promise<unknown>]>;
+
+const FLOWS: Flows = [
   ['factura A, B, C y FCE', (session) => runInvoiceFlow(session)],
   ['recibo', (session) => runInvoiceFlow(session, true)],
   ['nota de crédito', (session) => runNoteFlow(session, 'credito')],
   ['Repetir', runRepeatFlow],
+];
+
+/** Lo que escribe en las preguntas de texto de la E (como `navigator.property.test.ts`). */
+const EXPORT_ANSWERS: TextAnswers = [
+  [/^Punto de venta/, fc.constant('3')],
+  [/^Número de la/, fc.constant('7')],
+  [/^Fecha (del comprobante|de pago)/, fc.constantFrom('', '18/11/2026', 'hoy')],
+  [/^Cotización de/, fc.constantFrom('1.000', '1.180', '1.420,50')],
+  [/cliente del exterior/, fc.constantFrom('ACME LLC', "O'Brien & Peña")],
+  [/^Domicilio/, fc.constant('123 Main St')],
+  [/^País de destino/, fc.constantFrom('ESTADOS UNIDOS', 'BRASIL', '212')],
+  [/^(ARCA no tiene un CUIT publicado|CUIT del país)/, fc.constantFrom('', '55000002126')],
+  [/^ID impositivo/, fc.constantFrom('', '12-3456789')],
+  [/^Descripción del ítem 1:/, fc.constantFrom('', 'Consultoría', 'Jugo de naranja')],
+  [/^Descripción del ítem \d+ \(Enter para terminar\)/, fc.constantFrom('', '', '', 'Flete')],
+  [/^Descripción del ítem \d+:/, fc.constantFrom('', 'Seguro')],
+  [/^Cantidad:/, fc.constantFrom('', '1', '2', '0,5')],
+  [/^(Importe|Precio unitario)( en [A-Z]{3})?:/, fc.constantFrom('1', '100', '1.500,50', '60,50')],
+  [/^Descripción del incoterm/, fc.constantFrom('', 'FOB Buenos Aires')],
+  [/^Forma de pago/, fc.constant('')],
+  [/Actividad de WSFEX/, fc.constantFrom('', '620100')],
+  [/^Permisos de embarque/, fc.constant('')],
+  [/^Observaciones/, fc.constantFrom('', 'Texto de prueba')],
+];
+
+const EXPORT_FLOWS: Flows = [
+  ['factura E', runExportFlow],
+  ['nota de crédito E', (session) => runExportNoteFlow(session, 'credito')],
+  ['nota de débito E', (session) => runExportNoteFlow(session, 'debito')],
+  ['Repetir E', (session) => runExportRepeatFlow(session, 3)],
 ];
 
 /** El aviso del cierre cuando la vista previa rechaza la entrada y vuelve a la ultima pregunta. */
@@ -120,54 +167,75 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/**
+ * Corre la propiedad con el asistente al azar editando en `flows`: ni errores ni vistas previas que rechacen lo que
+ * aceptaron las preguntas. Devuelve cuantas corridas abrieron "¿Qué datos cambiamos?".
+ */
+async function editingAtRandom(
+  flows: Flows,
+  answers: TextAnswers,
+  options: { readonly excludeChoices?: RegExp; readonly seed: number },
+): Promise<number> {
+  let edited = 0;
+
+  await fc.assert(
+    fc.asyncProperty(fc.gen(), fc.constantFrom(...flows), async (g, [, run]) => {
+      assistant = createRandomAssistant(g, {
+        answers,
+        backPercent: 10,
+        edits: { max: 2, percent: 25 },
+        excludeChoices: options.excludeChoices,
+        maxPrompts: 90,
+      });
+
+      const printed: string[] = [];
+
+      vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+        printed.push(String(chunk));
+
+        return true;
+      });
+
+      const error = await run(createBillingSession()).then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      );
+
+      vi.mocked(process.stdout.write).mockRestore();
+
+      if (error instanceof PromptLimitReached) {
+        return;
+      }
+
+      const events = assistant.events;
+
+      if (events.some((event) => /^¿Qué datos cambiamos/.test(event.message))) {
+        edited += 1;
+      }
+
+      const context = `\n--- preguntas y respuestas ---\n${describeEvents(events)}`;
+
+      expect(error, context).toBeUndefined();
+      expect(stripAnsi(printed.join('')), context).not.toMatch(REJECTED);
+    }),
+    { endOnFailure: true, numRuns: 60, seed: options.seed },
+  );
+
+  return edited;
+}
+
 describe('el asistente al azar con "No, editar datos" (TUI-29 PR 2b, criterio 15)', () => {
   it('edita en los flujos de A, B y C y la vista previa nunca rechaza lo que aceptaron las preguntas', async () => {
-    let edited = 0;
-
-    await fc.assert(
-      fc.asyncProperty(fc.gen(), fc.constantFrom(...FLOWS), async (g, [, run]) => {
-        assistant = createRandomAssistant(g, {
-          answers: ANSWERS,
-          backPercent: 10,
-          edits: { max: 2, percent: 25 },
-          excludeChoices: /exportación/,
-          maxPrompts: 90,
-        });
-
-        const printed: string[] = [];
-
-        vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-          printed.push(String(chunk));
-
-          return true;
-        });
-
-        const error = await run(createBillingSession()).then(
-          () => undefined,
-          (thrown: unknown) => thrown,
-        );
-
-        vi.mocked(process.stdout.write).mockRestore();
-
-        if (error instanceof PromptLimitReached) {
-          return;
-        }
-
-        const events = assistant.events;
-
-        if (events.some((event) => /^¿Qué datos cambiamos/.test(event.message))) {
-          edited += 1;
-        }
-
-        const context = `\n--- preguntas y respuestas ---\n${describeEvents(events)}`;
-
-        expect(error, context).toBeUndefined();
-        expect(stripAnsi(printed.join('')), context).not.toMatch(REJECTED);
-      }),
-      { endOnFailure: true, numRuns: 60, seed: 20261129 },
-    );
-
-    // Sin esto la propiedad pasaria sin editar nunca: hoy ningun flujo ofrece la opcion.
-    expect(edited).toBeGreaterThan(0);
+    // Sin esto la propiedad pasaria sin editar nunca.
+    expect(await editingAtRandom(FLOWS, ANSWERS, { excludeChoices: /exportación/, seed: 20261129 })).toBeGreaterThan(0);
   });
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo. Entonces `property` de `navigator.property.test.ts` espera
+  // ediciones tambien en la E (hoy fija que no hay).
+  it.fails(
+    'PR 3, criterio 12: edita en la factura E, sus notas y Repetir E, y la vista previa nunca rechaza lo que aceptaron las preguntas',
+    async () => {
+      expect(await editingAtRandom(EXPORT_FLOWS, EXPORT_ANSWERS, { seed: 20261130 })).toBeGreaterThan(0);
+    },
+  );
 });
