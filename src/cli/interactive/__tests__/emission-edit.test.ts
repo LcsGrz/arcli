@@ -443,8 +443,7 @@ describe('el separador de "¿Qué datos cambiamos?" (TUI-29 PR 2b)', () => {
     expect(await rowNames()).toEqual(['Monto total — $ 1.210', 'Fecha del comprobante — 27/11/2026']);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 13: con ARCLI_ASCII=1, el separador es "-"', async () => {
+  it('criterio 13: con ARCLI_ASCII=1, el separador es "-"', async () => {
     vi.stubEnv('ARCLI_ASCII', '1');
 
     expect(await rowNames()).toEqual(['Monto total - $ 1.210', 'Fecha del comprobante - 27/11/2026']);

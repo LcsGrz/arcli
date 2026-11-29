@@ -24,6 +24,8 @@ export interface MultiSelectConfig<T> {
     readonly name: string;
     readonly value: T;
   }>;
+  /** Una linea atenuada debajo de la lista, la misma con cualquier fila marcada (debajo de la descripcion de la fila). */
+  readonly hint?: string;
   readonly message: string;
   readonly pageSize: number;
   readonly selected: readonly T[];
@@ -101,6 +103,7 @@ export const multiSelect = createPrompt(
       pointerRow(config.backLabel, active === backIndex, theme.style.highlight),
       ' ',
       description ? theme.style.description(description) : '',
+      config.hint ? theme.style.description(config.hint) : '',
       help,
     ];
 

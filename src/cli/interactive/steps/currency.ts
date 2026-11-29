@@ -52,6 +52,26 @@ export async function askPaymentCurrency(
 /** La cotizacion de un comprobante en moneda extranjera cobrado en pesos, y de donde sale si no se escribio. */
 type AgreedExchangeRate = Pick<CurrencyChoice, 'exchangeRate' | 'exchangeRateSource'>;
 
+/** Solo `keys` de `value` (con los que estan en `undefined`): lo que escribe cada pregunta de la moneda. */
+function pickKeys<V extends object>(value: V | undefined, keys: ReadonlyArray<keyof V>): Partial<V> {
+  return Object.fromEntries(keys.map((key) => [key, value?.[key]])) as Partial<V>;
+}
+
+/**
+ * El `reapply` de una pregunta de la moneda (TUI-29): de la respuesta guardada, solo los campos que escribe la
+ * pregunta (`keys`), sobre el estado actual. El lente de la moneda puede devolver el objeto entero (en "Repetir", todo
+ * `advanced`): sin elegir los campos, pisaria lo que cambio otro paso con su copia vieja.
+ */
+function reapplyKeys<S, V extends object>(
+  lens: Lens<S, V>,
+  keys: (state: S) => ReadonlyArray<keyof V>,
+): NonNullable<WizardStep<S>['reapply']> {
+  return (state, previous) => ({
+    ...previous,
+    ...lens.set(pickKeys(lens.get({ ...state, ...previous }), keys(state)) as V, state),
+  });
+}
+
 function describeSuggestion(suggested: ExchangeRateSuggestion): string {
   const rate = formatExchangeRate(suggested.rate);
 
@@ -135,6 +155,7 @@ export function exchangeRateStep<S>(def: ExchangeRateStepDef<S>): WizardStep<S> 
       // La cotizacion y de donde sale, siempre juntas: una escrita no queda marcada como de la config.
       return rate === BACK ? BACK : def.rate.set(rate, state);
     },
+    reapply: reapplyKeys(def.rate, () => ['exchangeRate', 'exchangeRateSource']),
     skip: def.skip,
     writes: def.writes,
   };
@@ -196,6 +217,7 @@ export function currencySteps<S>(def: CurrencyStepsDef<S>): Array<WizardStep<S>>
           state,
         );
       },
+      reapply: reapplyKeys(currency, () => ['currencyCode', 'exchangeRate', 'exchangeRateSource', 'sameCurrency']),
       skip: (state) => skip(state) || lockOf(state) !== undefined,
     },
     {
@@ -225,6 +247,12 @@ export function currencySteps<S>(def: CurrencyStepsDef<S>): Array<WizardStep<S>>
               state,
             );
       },
+      reapply: reapplyKeys(currency, (state) => [
+        ...(lockOf(state) ? (['currencyCode'] as const) : []),
+        'exchangeRate',
+        'exchangeRateSource',
+        'sameCurrency',
+      ]),
       skip: (state) => skip(state) || !isForeign(state),
     },
     exchangeRateStep<S>({

@@ -3,7 +3,7 @@ import { amountInputText, parseAmountInput } from '../../../modules/interactive/
 import type { BillingRuleScope } from '../../../modules/interactive/billing-optionals';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
 import { AMOUNT_CURRENCY_FIELD, amountCurrencyCode, amountQuestion } from '../../../modules/interactive/steps/amount';
-import type { Lens } from '../../../modules/interactive/steps/lens';
+import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens';
 import { validateAmount } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardFinalize, type WizardStep } from '../../../modules/interactive/wizard';
 import { askTextStep } from '../prompts';
@@ -53,6 +53,12 @@ export interface AmountStepDef<S> {
   readonly validate?: (state: S) => (value: string) => string | true;
   /** Lo que escribe ademas del monto (por ejemplo, descartar lo que dependia del monto anterior). */
   readonly write?: (amount: number | undefined, state: S) => Partial<S>;
+  /**
+   * Al pasar sin preguntar (TUI-29): por defecto, el monto de la respuesta guardada sobre el estado actual
+   * (`reapplyLens`), con los campos de la raiz que escribio `write`. Si `write` escribe un objeto anidado entero, el
+   * flujo da el suyo.
+   */
+  readonly reapply?: WizardStep<S>['reapply'];
   readonly dependsOn?: readonly WizardDependency[];
   readonly skip?: (state: S) => boolean;
   /** Los campos de la entrada que escribe, para `finalize`. */
@@ -85,6 +91,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
 
       return def.retry ? ({ ...written, amountCurrency: amountCurrencyCode(currency) } as Partial<S>) : written;
     },
+    reapply: def.reapply ?? reapplyLens(def.amount),
     skip: def.skip,
     writes: def.retry ? [...(def.writes ?? []), AMOUNT_CURRENCY_FIELD] : def.writes,
   };

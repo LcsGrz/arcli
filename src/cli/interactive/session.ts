@@ -20,7 +20,7 @@ import { recordEmission } from '../emitted-vouchers';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
-import { closeWithEmission, type EmissionContext, WITHOUT_EDIT } from './emission-closing';
+import { closeWithEmission, type EmissionContext, type FixedData, WITHOUT_EDIT } from './emission-closing';
 import { offerPdf } from './pdf.flow';
 import { askTextStep } from './prompts';
 
@@ -104,13 +104,15 @@ export interface EmissionStep<S> {
  *
  * `emit` recibe el contexto de `confirm` con la vista previa guardada (`EmissionContext`) y lo pasa al cierre. La
  * vista previa se guarda aca, entre llamadas, porque el cierre corre de nuevo en cada una: con `reopen`, `runWizard`
- * vuelve con el mismo objeto de estado, y entonces el cierre la reusa en vez de consultar ARCA (TUI-29).
+ * vuelve con el mismo objeto de estado, y entonces el cierre la reusa en vez de consultar ARCA (TUI-29). `fixed` es lo
+ * que la familia no deja editar, para la linea de ayuda de la lista (por defecto, el tipo de comprobante).
  */
 export function emissionStep<S, P>(
   emit: (
     state: S,
     context: EmissionContext<P>,
   ) => Promise<Back | boolean | { readonly edit: readonly string[] }> | undefined,
+  options: { readonly fixed?: FixedData } = {},
 ): EmissionStep<S> {
   let authorized = false;
   let kept: { readonly previewed: P; readonly state: S } | undefined;
@@ -127,6 +129,7 @@ export function emissionStep<S, P>(
 
       const result = await emit(state, {
         ...context,
+        ...(options.fixed ? { fixed: options.fixed } : {}),
         keepPreview: (preview) => {
           kept = { previewed: preview, state };
         },

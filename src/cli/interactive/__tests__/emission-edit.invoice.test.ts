@@ -324,31 +324,27 @@ describe('"No, editar datos" en la factura A con el padrón (TUI-29 PR 2b)', () 
     },
   );
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'padrón guardado: volver con Esc a la condición frente al IVA no vuelve a consultar el mismo CUIT',
-    async () => {
-      const { getTaxpayerDetails, session } = padronSession();
+  it('padrón guardado: volver con Esc a la condición frente al IVA no vuelve a consultar el mismo CUIT', async () => {
+    const { getTaxpayerDetails, session } = padronSession();
 
-      await walk(
-        [
-          [/comprobante/, 'Factura A'],
-          [/A quién/, 'Con CUIT'],
-          [/CUIT del receptor/, '30-70996581-2'],
-          [/Condición frente al IVA/, 'Responsable inscripto'],
-          [/Qué estás facturando/, BACK],
-          [/Condición frente al IVA/, 'Responsable inscripto'],
-          [/Qué estás facturando/, 'Servicios'],
-          [/Monto total/, '1.210'],
-          [/Agregamos/, []],
-          NO_EMIT,
-        ],
-        session,
-      );
+    await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, BACK],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      session,
+    );
 
-      expect(getTaxpayerDetails).toHaveBeenCalledOnce();
-    },
-  );
+    expect(getTaxpayerDetails).toHaveBeenCalledOnce();
+  });
 
   it('una consulta del padrón que falló no se guarda: al volver se intenta de nuevo', async () => {
     const { getTaxpayerDetails, session } = padronSession();
