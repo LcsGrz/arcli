@@ -3,7 +3,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { stripAnsi } from '../../../ui';
-import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
 import type { Choice } from '../prompts';
 import { runRepeatFlow } from '../repeat.flow';
@@ -401,36 +400,7 @@ describe('"No, editar datos" en Repetir (TUI-29 PR 2b)', () => {
   });
 });
 
-describe('la E, sus notas y Repetir E no ofrecen "No, editar datos" (TUI-29 PR 3)', () => {
-  it('criterio 14: factura E', async () => {
-    await walk(
-      [
-        [/comprobante/, 'Factura de exportación E'],
-        [/cliente del exterior/, 'ACME LLC'],
-        [/Domicilio/, '123 Main St'],
-        [/País de destino/, 'estados unidos'],
-        [/ID impositivo/, '12-3456789'],
-        [/Qué exportás/, 'Servicios'],
-        [/Moneda del comprobante/, 'Dólares'],
-        [/Cómo te pagan/, 'En dólares'],
-        [/Descripción del ítem 1/, 'Consultoría de software'],
-        [/Cantidad/, ''],
-        [/Unidad/, 'unidades'],
-        [/^(?:Importe|Precio unitario) en USD/, '1.500'],
-        [/Descripción del ítem 2/, ''],
-        [/Importe total/, 'Confirmar'],
-        [/Forma de pago/, ''],
-        [/Actividad de WSFEX/, '620100'],
-        [/Fecha de pago/, ''],
-        [/Agregamos/, []],
-        NO_EMIT,
-      ],
-      () => runInvoiceFlow(approvingSession()),
-    );
-
-    expect(emissionChoices()).toEqual([['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, dejar sin emitir']]);
-  });
-
+describe('las notas E y Repetir E no ofrecen "No, editar datos" (TUI-29 PR 3)', () => {
   it('criterio 14: nota de crédito E', async () => {
     await walk(
       [

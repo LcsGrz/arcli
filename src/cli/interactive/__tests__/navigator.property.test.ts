@@ -865,8 +865,8 @@ async function property(
 
   expect(previewed, 'pocas corridas llegaron a la vista previa').toBeGreaterThanOrEqual(options.numRuns / 10);
 
-  // A, B y C ofrecen "No, editar datos" (TUI-29 PR 2b); la E todavia no (PR 3).
-  if (options.edits && flow.family === 'billing') {
+  // A, B y C ofrecen "No, editar datos" (TUI-29 PR 2b), y la factura E (PR 3); sus notas y Repetir E todavia no.
+  if (options.edits && (flow.family === 'billing' || flow.name === 'factura E')) {
     expect(edited, 'ninguna corrida editó datos').toBeGreaterThan(0);
   } else {
     expect(edited, 'la E no ofrece "No, editar datos"').toBe(0);

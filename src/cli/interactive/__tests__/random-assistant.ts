@@ -469,6 +469,12 @@ function returnsFromFinalize(path: readonly PromptEvent[], pass: EditPass, event
  */
 const SHARED_QUESTIONS = /^Servicio (desde|hasta)/;
 
+/**
+ * Preguntas de texto (una lista donde tambien se escribe) que, como una lista, deciden lo que viene despues: el destino
+ * de la E decide si se pregunta el CUIT del pais y si el ID impositivo es obligatorio (otra pregunta, con otro texto).
+ */
+const DECIDING_TEXT = /^País de destino/;
+
 /** Una pregunta del camino cuya respuesta ya no se sabe si vale: `assertTypedValuesReachInput` no la mira. */
 const unknownAnswer = (event: PromptEvent): PromptEvent => ({ answer: BACK, kind: 'text', message: event.message });
 
@@ -495,7 +501,7 @@ function answerWhileEditing(path: PromptEvent[], pass: EditPass, event: PromptEv
   const target = again >= 0 ? again : path.findIndex((item, at) => at > current && sameQuestion(item, event));
   const at = target >= 0 ? target : current + 1;
   const changed =
-    event.kind !== 'text' &&
+    (event.kind !== 'text' || DECIDING_TEXT.test(event.message)) &&
     (group.test(event.message) || target < 0 || !isDeepStrictEqual(path[target]?.answer, event.answer));
   const answered = SHARED_QUESTIONS.test(event.message) ? unknownAnswer(event) : event;
 

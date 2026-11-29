@@ -205,233 +205,212 @@ const facturaE = [
 ] as const;
 
 describe('"No, editar datos" en la factura E (TUI-29 PR 3)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 1: la lista tiene cada dato con su valor y la ayuda del tipo de comprobante; "Forma de pago" pregunta solo eso, sin repetir el aviso de la cotización, y la solicitud lleva la nueva',
-    async () => {
-      const requests = await walk(
-        [...facturaE, EDIT, [WHAT_TO_EDIT, ['Forma de pago']], [/^Forma de pago/, 'Pago anticipado'], NO_EMIT],
-        exportInvoice,
-      );
+  it('criterio 1: la lista tiene cada dato con su valor y la ayuda del tipo de comprobante; "Forma de pago" pregunta solo eso, sin repetir el aviso de la cotización, y la solicitud lleva la nueva', async () => {
+    const requests = await walk(
+      [...facturaE, EDIT, [WHAT_TO_EDIT, ['Forma de pago']], [/^Forma de pago/, 'Pago anticipado'], NO_EMIT],
+      exportInvoice,
+    );
 
-      const [list] = editLists(screens);
+    const [list] = editLists(screens);
 
-      expect(list?.labels).toEqual([
-        'Cliente',
-        'Domicilio',
-        'País de destino',
-        'ID impositivo',
-        'Qué exportás',
-        'Moneda',
-        'Cómo te pagan',
-        'Ítems',
-        'Forma de pago',
-        'Actividad de WSFEX',
-        'Fecha de pago',
-        'Opcionales',
-      ]);
-      expect(list?.rows).toEqual([
-        'Cliente — ACME LLC',
-        'Domicilio — 123 Main St',
-        expect.stringMatching(/^País de destino — ESTADOS UNIDOS/),
-        'ID impositivo — 12-3456789',
-        'Qué exportás — Servicios',
-        expect.stringMatching(/^Moneda — Dólares/),
-        'Cómo te pagan — En dólares',
-        'Ítems — 1.500 USD (1 ítem)',
-        'Forma de pago — Transferencia Internacional',
-        'Actividad de WSFEX — 620100',
-        'Fecha de pago — la del comprobante',
-        'Opcionales — ninguno',
-      ]);
-      expect(list?.texts).toContain(INVOICE_HINT);
-      expect(list?.texts).not.toContain(NOTE_HINT);
-      expect(list?.texts).not.toContain(REPEAT_HINT);
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^Forma de pago/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      // El tipo de cotizacion y la moneda no cambiaron: el aviso salio una sola vez, antes de editar.
-      expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
-      expect(requests).toHaveLength(2);
-      expect(requests.at(-1)).toMatchObject({ Forma_pago: 'Pago anticipado', Moneda_ctz: 1174.6 });
-    },
-  );
+    expect(list?.labels).toEqual([
+      'Cliente',
+      'Domicilio',
+      'País de destino',
+      'ID impositivo',
+      'Qué exportás',
+      'Moneda',
+      'Cómo te pagan',
+      'Ítems',
+      'Forma de pago',
+      'Actividad de WSFEX',
+      'Fecha de pago',
+      'Opcionales',
+    ]);
+    expect(list?.rows).toEqual([
+      'Cliente — ACME LLC',
+      'Domicilio — 123 Main St',
+      expect.stringMatching(/^País de destino — ESTADOS UNIDOS/),
+      'ID impositivo — 12-3456789',
+      'Qué exportás — Servicios',
+      expect.stringMatching(/^Moneda — Dólares/),
+      'Cómo te pagan — En dólares',
+      'Ítems — 1.500 USD (1 ítem)',
+      'Forma de pago — Transferencia Internacional',
+      'Actividad de WSFEX — 620100',
+      'Fecha de pago — la del comprobante',
+      'Opcionales — ninguno',
+    ]);
+    expect(list?.texts).toContain(INVOICE_HINT);
+    expect(list?.texts).not.toContain(NOTE_HINT);
+    expect(list?.texts).not.toContain(REPEAT_HINT);
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Forma de pago/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    // El tipo de cotizacion y la moneda no cambiaron: el aviso salio una sola vez, antes de editar.
+    expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
+    expect(requests).toHaveLength(2);
+    expect(requests.at(-1)).toMatchObject({ Forma_pago: 'Pago anticipado', Moneda_ctz: 1174.6 });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 2 y HE3: de dólares a euros pregunta el pago, muestra el aviso con EUR y vuelve a los ítems con el aviso de revisar los importes, conservándolos',
-    async () => {
-      const requests = await walk(
-        [
-          ...facturaE,
-          EDIT,
-          [WHAT_TO_EDIT, ['Moneda']],
-          [/Moneda del comprobante/, 'Euros'],
-          [/Cómo te pagan/, 'En euros'],
-          ...KEEP_EXPORT_ITEMS,
-          NO_EMIT,
-        ],
-        exportInvoice,
-      );
+  it('criterio 2 y HE3: de dólares a euros pregunta el pago, muestra el aviso con EUR y vuelve a los ítems con el aviso de revisar los importes, conservándolos', async () => {
+    const requests = await walk(
+      [
+        ...facturaE,
+        EDIT,
+        [WHAT_TO_EDIT, ['Moneda']],
+        [/Moneda del comprobante/, 'Euros'],
+        [/Cómo te pagan/, 'En euros'],
+        ...KEEP_EXPORT_ITEMS,
+        NO_EMIT,
+      ],
+      exportInvoice,
+    );
 
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^Moneda del comprobante/),
-        expect.stringMatching(/^¿Cómo te pagan/),
-        expect.stringMatching(/^Ítems de la factura de exportación E \(1\)/),
-        expect.stringMatching(/^Importe total de la factura de exportación E: 1\.500 EUR \(1 ítem\)/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD', 'Cotización: 1.350,25 por EUR']);
-      expect(screens.transcript()).toMatch(/Cambiaste la moneda a EUR: revisá los importes de los ítems\./);
-      expect(requests.at(-1)).toMatchObject({
-        CanMisMonExt: 'S',
-        Imp_total: 1500,
-        Items: { Item: [expect.objectContaining({ Pro_ds: 'Consultoría de software', Pro_precio_uni: 1500 })] },
-        Moneda_ctz: 1350.25,
-        Moneda_Id: '060',
-      });
-    },
-  );
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Moneda del comprobante/),
+      expect.stringMatching(/^¿Cómo te pagan/),
+      expect.stringMatching(/^Ítems de la factura de exportación E \(1\)/),
+      expect.stringMatching(/^Importe total de la factura de exportación E: 1\.500 EUR \(1 ítem\)/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD', 'Cotización: 1.350,25 por EUR']);
+    expect(screens.transcript()).toMatch(/Cambiaste la moneda a EUR: revisá los importes de los ítems\./);
+    expect(requests.at(-1)).toMatchObject({
+      CanMisMonExt: 'S',
+      Imp_total: 1500,
+      Items: { Item: [expect.objectContaining({ Pro_ds: 'Consultoría de software', Pro_precio_uni: 1500 })] },
+      Moneda_ctz: 1350.25,
+      Moneda_Id: '060',
+    });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 3: de servicios a bienes pregunta cómo te pagan, la cotización (sin aviso fijo), el incoterm y los permisos, y la fecha de pago no va',
-    async () => {
-      const requests = await walk(
-        [
-          ...facturaE,
-          EDIT,
-          [WHAT_TO_EDIT, ['Qué exportás']],
-          [/Qué exportás/, 'Bienes'],
-          [/Cómo te pagan/, 'En pesos'],
-          [/^Cotización de USD/, '1.180'],
-          [/^Incoterm:/, 'FOB'],
-          [/^Permisos de embarque/, ''],
-          // Otra vez la lista, para ver como quedo "Cómo te pagan".
-          EDIT,
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        exportInvoice,
-      );
+  it('criterio 3: de servicios a bienes pregunta cómo te pagan, la cotización (sin aviso fijo), el incoterm y los permisos, y la fecha de pago no va', async () => {
+    const requests = await walk(
+      [
+        ...facturaE,
+        EDIT,
+        [WHAT_TO_EDIT, ['Qué exportás']],
+        [/Qué exportás/, 'Bienes'],
+        [/Cómo te pagan/, 'En pesos'],
+        [/^Cotización de USD/, '1.180'],
+        [/^Incoterm:/, 'FOB'],
+        [/^Permisos de embarque/, ''],
+        // Otra vez la lista, para ver como quedo "Cómo te pagan".
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      exportInvoice,
+    );
 
-      expect(askedAfterEdit().slice(0, 7)).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^¿Qué exportás/),
-        expect.stringMatching(/^¿Cómo te pagan/),
-        expect.stringMatching(/^Cotización de USD/),
-        expect.stringMatching(/^Incoterm:/),
-        expect.stringMatching(/^Permisos de embarque/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(editLists(screens)[1]?.rows).toEqual(
-        expect.arrayContaining([
-          'Qué exportás — Bienes',
-          'Cómo te pagan — En pesos, cotización 1.180',
-          'Incoterm — FOB',
-          'Permisos de embarque — ninguno',
-        ]),
-      );
-      expect(editLists(screens)[1]?.labels).not.toContain('Fecha de pago');
-      expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
-      expect(requests.at(-1)).toMatchObject({
-        CanMisMonExt: 'N',
-        Incoterms: 'FOB',
-        Moneda_ctz: 1180,
-        Permiso_existente: 'N',
-        Tipo_expo: 1,
-      });
-      expect(requests.at(-1)).not.toHaveProperty('Fecha_pago');
-    },
-  );
+    expect(askedAfterEdit().slice(0, 7)).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^¿Qué exportás/),
+      expect.stringMatching(/^¿Cómo te pagan/),
+      expect.stringMatching(/^Cotización de USD/),
+      expect.stringMatching(/^Incoterm:/),
+      expect.stringMatching(/^Permisos de embarque/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(editLists(screens)[1]?.rows).toEqual(
+      expect.arrayContaining([
+        'Qué exportás — Bienes',
+        'Cómo te pagan — En pesos, cotización 1.180',
+        'Incoterm — FOB',
+        'Permisos de embarque — ninguno',
+      ]),
+    );
+    expect(editLists(screens)[1]?.labels).not.toContain('Fecha de pago');
+    expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
+    expect(requests.at(-1)).toMatchObject({
+      CanMisMonExt: 'N',
+      Incoterms: 'FOB',
+      Moneda_ctz: 1180,
+      Permiso_existente: 'N',
+      Tipo_expo: 1,
+    });
+    expect(requests.at(-1)).not.toHaveProperty('Fecha_pago');
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 4 y HE2: de un destino sin CUIT publicado a otro, "País de destino" vuelve a preguntar el CUIT del país con el elegido marcado',
-    async () => {
-      const requests = await walk(
-        [
-          [/comprobante/, 'Factura de exportación E'],
-          [/cliente del exterior/, 'Importadora Exemplo Ltda'],
-          [/Domicilio/, 'Rua Exemplo 100, Sao Paulo'],
-          [/País de destino/, 'BRASIL'],
-          [/ARCA no tiene un CUIT publicado para BRASIL/, '55000002126'],
-          [/ID impositivo/, ''],
-          [/Qué exportás/, 'Servicios'],
-          [/Moneda del comprobante/, 'Dólares'],
-          [/Cómo te pagan/, 'En dólares'],
-          ...singleExportItem('1.500'),
-          [/Forma de pago/, ''],
-          [/Actividad de WSFEX/, ''],
-          [/Fecha de pago/, ''],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['País de destino']],
-          [/País de destino/, 'CHILE'],
-          // Enter: el CUIT elegido para BRASIL, que arranca marcado.
-          [/ARCA no tiene un CUIT publicado para CHILE/, ''],
-          NO_EMIT,
-        ],
-        exportInvoice,
-      );
+  it('criterio 4 y HE2: de un destino sin CUIT publicado a otro, "País de destino" vuelve a preguntar el CUIT del país con el elegido marcado', async () => {
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura de exportación E'],
+        [/cliente del exterior/, 'Importadora Exemplo Ltda'],
+        [/Domicilio/, 'Rua Exemplo 100, Sao Paulo'],
+        [/País de destino/, 'BRASIL'],
+        [/ARCA no tiene un CUIT publicado para BRASIL/, '55000002126'],
+        [/ID impositivo/, ''],
+        [/Qué exportás/, 'Servicios'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
+        ...singleExportItem('1.500'),
+        [/Forma de pago/, ''],
+        [/Actividad de WSFEX/, ''],
+        [/Fecha de pago/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['País de destino']],
+        [/País de destino/, 'CHILE'],
+        // Enter: el CUIT elegido para BRASIL, que arranca marcado.
+        [/ARCA no tiene un CUIT publicado para CHILE/, ''],
+        NO_EMIT,
+      ],
+      exportInvoice,
+    );
 
-      const cuitQuestions = screens.script.chooseOrTypeStep.mock.calls.filter(([message]) =>
-        /ARCA no tiene un CUIT publicado/.test(message),
-      );
+    const cuitQuestions = screens.script.chooseOrTypeStep.mock.calls.filter(([message]) =>
+      /ARCA no tiene un CUIT publicado/.test(message),
+    );
 
-      expect(editLists(screens)[0]?.labels.filter((label) => /País|CUIT/.test(label))).toEqual(['País de destino']);
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^País de destino/),
-        expect.stringMatching(/^ARCA no tiene un CUIT publicado para CHILE/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(cuitQuestions[1]?.[2]).toMatchObject({ previous: 55000002126 });
-      expect(requests[0]).toMatchObject({ Cuit_pais_cliente: 55000002126, Dst_cmp: 203 });
-      expect(requests.at(-1)).toMatchObject({ Cuit_pais_cliente: 55000002126, Dst_cmp: 208 });
-    },
-  );
+    expect(editLists(screens)[0]?.labels.filter((label) => /País|CUIT/.test(label))).toEqual(['País de destino']);
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^País de destino/),
+      expect.stringMatching(/^ARCA no tiene un CUIT publicado para CHILE/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(cuitQuestions[1]?.[2]).toMatchObject({ previous: 55000002126 });
+    expect(requests[0]).toMatchObject({ Cuit_pais_cliente: 55000002126, Dst_cmp: 203 });
+    expect(requests.at(-1)).toMatchObject({ Cuit_pais_cliente: 55000002126, Dst_cmp: 208 });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'HE2: a otro destino sin CUIT, sin el CUIT del país, vuelve a pedir el ID impositivo, que ahora es obligatorio',
-    async () => {
-      const requests = await walk(
-        [
-          [/comprobante/, 'Factura de exportación E'],
-          [/cliente del exterior/, 'Importadora Exemplo Ltda'],
-          [/Domicilio/, 'Rua Exemplo 100, Sao Paulo'],
-          [/País de destino/, 'BRASIL'],
-          [/ARCA no tiene un CUIT publicado para BRASIL/, '55000002126'],
-          [/ID impositivo/, ''],
-          [/Qué exportás/, 'Servicios'],
-          [/Moneda del comprobante/, 'Dólares'],
-          [/Cómo te pagan/, 'En dólares'],
-          ...singleExportItem('1.500'),
-          [/Forma de pago/, ''],
-          [/Actividad de WSFEX/, ''],
-          [/Fecha de pago/, ''],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['País de destino']],
-          [/País de destino/, 'CHILE'],
-          [/ARCA no tiene un CUIT publicado para CHILE/, 'Sin CUIT del país (solo ID impositivo)'],
-          [/^ID impositivo del cliente en su país \(sin CUIT del país, ARCA lo pide\)/, '76.123.456-7'],
-          NO_EMIT,
-        ],
-        exportInvoice,
-      );
+  it('HE2: a otro destino sin CUIT, sin el CUIT del país, vuelve a pedir el ID impositivo, que ahora es obligatorio', async () => {
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura de exportación E'],
+        [/cliente del exterior/, 'Importadora Exemplo Ltda'],
+        [/Domicilio/, 'Rua Exemplo 100, Sao Paulo'],
+        [/País de destino/, 'BRASIL'],
+        [/ARCA no tiene un CUIT publicado para BRASIL/, '55000002126'],
+        [/ID impositivo/, ''],
+        [/Qué exportás/, 'Servicios'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
+        ...singleExportItem('1.500'),
+        [/Forma de pago/, ''],
+        [/Actividad de WSFEX/, ''],
+        [/Fecha de pago/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['País de destino']],
+        [/País de destino/, 'CHILE'],
+        [/ARCA no tiene un CUIT publicado para CHILE/, 'Sin CUIT del país (solo ID impositivo)'],
+        [/^ID impositivo del cliente en su país \(sin CUIT del país, ARCA lo pide\)/, '76.123.456-7'],
+        NO_EMIT,
+      ],
+      exportInvoice,
+    );
 
-      expect(requests.at(-1)).toMatchObject({ Dst_cmp: 208, Id_impositivo: '76.123.456-7' });
-      expect(requests.at(-1)).not.toHaveProperty('Cuit_pais_cliente');
-    },
-  );
+    expect(requests.at(-1)).toMatchObject({ Dst_cmp: 208, Id_impositivo: '76.123.456-7' });
+    expect(requests.at(-1)).not.toHaveProperty('Cuit_pais_cliente');
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 5: "Cliente", "Domicilio" e "ID impositivo" se editan por separado', async () => {
+  it('criterio 5: "Cliente", "Domicilio" e "ID impositivo" se editan por separado', async () => {
     const requests = await walk(
       [
         ...facturaE,
@@ -458,29 +437,24 @@ describe('"No, editar datos" en la factura E (TUI-29 PR 3)', () => {
     });
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 10: Esc en la primera pregunta editada reabre la lista con lo marcado, y Esc otra vez vuelve a "¿Emitimos?" sin consultar ARCA',
-    async () => {
-      const requests = await walk(
-        [...facturaE, EDIT, [WHAT_TO_EDIT, ['Forma de pago']], [/^Forma de pago/, BACK], [WHAT_TO_EDIT, BACK], NO_EMIT],
-        exportInvoice,
-      );
+  it('criterio 10: Esc en la primera pregunta editada reabre la lista con lo marcado, y Esc otra vez vuelve a "¿Emitimos?" sin consultar ARCA', async () => {
+    const requests = await walk(
+      [...facturaE, EDIT, [WHAT_TO_EDIT, ['Forma de pago']], [/^Forma de pago/, BACK], [WHAT_TO_EDIT, BACK], NO_EMIT],
+      exportInvoice,
+    );
 
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^Forma de pago/),
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(editLists(screens).map(({ selected }) => selected)).toEqual([[], ['Forma de pago']]);
-      // Una sola vista previa: la de antes de editar.
-      expect(requests).toHaveLength(1);
-    },
-  );
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Forma de pago/),
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(editLists(screens).map(({ selected }) => selected)).toEqual([[], ['Forma de pago']]);
+    // Una sola vista previa: la de antes de editar.
+    expect(requests).toHaveLength(1);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('D-E2: el opcional "CUIT del país" no queda al cambiar el destino a otro con CUIT publicado', async () => {
+  it('D-E2: el opcional "CUIT del país" no queda al cambiar el destino a otro con CUIT publicado', async () => {
     const requests = await walk(
       [
         ...facturaEHastaItems,
@@ -506,8 +480,7 @@ describe('"No, editar datos" en la factura E (TUI-29 PR 3)', () => {
     expect(requests.at(-1)).toMatchObject({ Cuit_pais_cliente: 55000003106, Dst_cmp: 225 });
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('D-E3: la descripción del incoterm escrita para FOB no queda al cambiar el incoterm', async () => {
+  it('D-E3: la descripción del incoterm escrita para FOB no queda al cambiar el incoterm', async () => {
     const requests = await walk(
       [
         [/comprobante/, 'Factura de exportación E'],
@@ -706,8 +679,7 @@ describe('la E, sus notas y Repetir E ofrecen "No, editar datos" (TUI-29 PR 3, c
   // borran aquellos.
   const OFFERED = [['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, editar datos', 'No, dejar sin emitir']];
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('factura E', async () => {
+  it('factura E', async () => {
     await walk([...facturaE, NO_EMIT], exportInvoice);
 
     expect(emissionChoices()).toEqual(OFFERED);
@@ -740,8 +712,7 @@ describe('la E, sus notas y Repetir E ofrecen "No, editar datos" (TUI-29 PR 3, c
 });
 
 describe('qué pasos de la E son datos editables y cuáles van juntos (TUI-29 PR 3, criterio 11)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('factura E: país y CUIT del país, y cómo te pagan y la cotización, son un dato cada par', async () => {
+  it('factura E: país y CUIT del país, y cómo te pagan y la cotización, son un dato cada par', async () => {
     await walk([...facturaE, NO_EMIT], exportInvoice);
 
     expect(stepIds('cliente', 'forma-pago')).toEqual([

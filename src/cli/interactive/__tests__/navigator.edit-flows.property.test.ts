@@ -25,7 +25,7 @@ import { createBillingSession, createExportGateway, NOW } from './screens.fixtur
  * entiende el paso de edicion: la 5 (la entrada lleva lo respondido en el camino final) es la que ve "emitir con datos
  * viejos". Las 3 y 4 no editan: cuentan con que Esc vuelve a la pregunta anterior.
  *
- * TUI-29 PR 3, criterio 12 (tests primero): lo mismo en la factura E, sus notas y Repetir E.
+ * TUI-29 PR 3, criterio 12: lo mismo en la factura E, sus notas y Repetir E.
  */
 
 const originalTimeZone = process.env.TZ;
@@ -230,12 +230,7 @@ describe('el asistente al azar con "No, editar datos" (TUI-29 PR 2b, criterio 15
     expect(await editingAtRandom(FLOWS, ANSWERS, { excludeChoices: /exportación/, seed: 20261129 })).toBeGreaterThan(0);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo. Entonces `property` de `navigator.property.test.ts` espera
-  // ediciones tambien en la E (hoy fija que no hay).
-  it.fails(
-    'PR 3, criterio 12: edita en la factura E, sus notas y Repetir E, y la vista previa nunca rechaza lo que aceptaron las preguntas',
-    async () => {
-      expect(await editingAtRandom(EXPORT_FLOWS, EXPORT_ANSWERS, { seed: 20261130 })).toBeGreaterThan(0);
-    },
-  );
+  it('PR 3, criterio 12: edita en la factura E, sus notas y Repetir E, y la vista previa nunca rechaza lo que aceptaron las preguntas', async () => {
+    expect(await editingAtRandom(EXPORT_FLOWS, EXPORT_ANSWERS, { seed: 20261130 })).toBeGreaterThan(0);
+  });
 });
