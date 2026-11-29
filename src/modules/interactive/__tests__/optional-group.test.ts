@@ -805,6 +805,72 @@ describe('optionalGroup y requiredOptional al editar (TUI-29 PR 2a)', () => {
     expect(contexts[1]?.editable.map(({ id }) => id)).toEqual(['zeta', 'r']);
     expect(result?.values).toEqual({ ...INITIAL.values, p: 'v', r: 'r1', r2: 'r21', z: 'z1' });
   });
+
+  /** R obligatorio con `mustR`, y el `requiredOptional` de R para despues del grupo (como `cf-final:*`). */
+  function requiredR(options: ReadonlyArray<OptionalDef<Key, Values, Context>>, picks: Array<Key[] | typeof BACK>) {
+    const withRequired = options.map((option) =>
+      option.key === 'r'
+        ? { ...option, required: (context: Context) => (context.mustR ? { reason: 'R es obligatorio' } : undefined) }
+        : option,
+    );
+    const def = groupDef(withRequired, scriptedPick(picks).pick);
+    const required = requiredOptional(def, {
+      answered: (values) => values.r2 !== undefined,
+      key: 'r',
+      name: 'final',
+      notice: () => {},
+      questions: ['r', 'r2'],
+    });
+
+    return { def, required };
+  }
+
+  const START: Parent = {
+    context: { ...ALL, mustR: true },
+    values: { ...INITIAL.values, r: undefined, r2: undefined },
+  };
+
+  it('describeOptionalGroup no lista lo que marco un `requiredOptional` posterior: solo lo que aplico el grupo', async () => {
+    const { options } = catalog({ r: ['r1'], r2: ['r21'] });
+    const { def, required } = requiredR(options, [['p']]);
+    const memos = new Map<string, unknown>();
+
+    const result = await runWizard([zeta(['z1']), optionalGroup(def), ...required], START, new Map(), { memos });
+
+    // R quedo marcado (lo completo el obligatorio), pero el grupo no lo aplico.
+    expect(markedIn(memos)).toEqual(['p', 'r']);
+    expect(result && describeOptionalGroup(def, result, stepMemo(memos, 'opcionales'))).toEqual([
+      { label: 'P', value: 'v' },
+    ]);
+  });
+
+  it('sin nada para ofrecer, `auto` compone con lo marcado, tambien lo que marco un `requiredOptional` posterior', async () => {
+    // Solo R, que es obligatorio: el grupo no ofrece nada y pasa con `auto`.
+    const { options } = catalog({ r: ['r1', BACK], r2: ['r21', BACK] });
+    const { def, required } = requiredR(
+      options.filter((option) => option.key === 'r'),
+      [],
+    );
+    const spied: Values[] = [];
+    const spy: WizardStep<Parent> = {
+      name: 'espia',
+      run: async () => ({}),
+      skip: (state) => {
+        spied.push(state.values);
+
+        return true;
+      },
+    };
+    const results: WizardConfirmResult[] = [BACK];
+
+    // Responde, vuelve desde "¿Emitimos?" hasta antes del grupo y sigue: el grupo vuelve a pasar con `auto`.
+    await runWizard([zeta(['z1', 'z1']), optionalGroup(def), spy, ...required], START, new Map(), {
+      confirm: async () => results.shift(),
+    });
+
+    expect(spied[0]).toEqual({ ...START.values, z: 'z1' });
+    expect(spied.at(-1)).toEqual({ ...START.values, r: 'r1', r2: 'r21', z: 'z1' });
+  });
 });
 
 /**

@@ -81,7 +81,8 @@ function recompose<S, K extends string, O, C>(
 /**
  * Lo marcado y disponible del grupo, en el orden del catalogo, con la descripcion de cada opcional (`describe`) sobre el
  * valor compuesto: para mostrar el grupo como dato editable de "¿Qué datos cambiamos?" (TUI-29). Solo lo que entra en
- * el valor (lo a medias no) y con lo marcado de su ultimo resultado, como `reapply`. Vacio sin nada marcado o sin memo. Devuelve datos: el texto lo arma quien lo muestra.
+ * el valor (lo a medias no) y con lo marcado de su ultimo resultado, como `reapply`. Vacio sin nada marcado o sin memo.
+ * Devuelve datos: el texto lo arma quien lo muestra.
  *
  * @internal Hasta que lo use el asistente (TUI-29 PR 2b), solo lo usan los tests.
  */
