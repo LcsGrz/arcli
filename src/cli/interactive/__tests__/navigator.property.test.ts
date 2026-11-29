@@ -276,7 +276,7 @@ const ANSWERS: TextAnswers = [
   [/^Alias del CBU/, fc.constantFrom('', 'emisor.prueba.cbu')],
   [/cliente del exterior/, fc.constantFrom('ACME LLC', "O'Brien & Peña")],
   [/^Domicilio/, fc.constant('123 Main St')],
-  [/^País de destino/, fc.constantFrom('ESTADOS UNIDOS', 'BRASIL', '212')],
+  [/^País de destino/, fc.constantFrom('ESTADOS UNIDOS', 'BRASIL', '212', 'CHILE', 'URUGUAY')],
   [/^(ARCA no tiene un CUIT publicado|CUIT del país)/, fc.constantFrom('', '55000002126')],
   [/^ID impositivo/, fc.constantFrom('', '12-3456789')],
   // Los ítems de la E (NAV-10): el primero puede quedar con los valores por defecto ("Según detalle", 1); del segundo en
@@ -374,7 +374,7 @@ async function walk(
   });
   equivalents.length = 0;
   itemsEntries.length = 0;
-  exportGateway = createExportGateway();
+  exportGateway = createExportGateway({ moreDestinations: true });
 
   const session = createBillingSession(g(fc.constantFrom, ...CONFIGS) as Record<string, unknown>);
   const billing = vi.spyOn(BillingService.prototype, 'buildVoucherPayload');
@@ -613,7 +613,29 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
     } else {
       expect(input.items, `un --item por renglón${context(run)}`).toEqual(loaded);
     }
+
+    assertCountryCuitOfDestination(path, input, run);
   }
+}
+
+/**
+ * El CUIT del país que se eligió porque ARCA no publica uno para el destino es de ese destino: si en el camino final la
+ * pregunta nombra otro país (se cambió el destino, por ejemplo editándolo, y el CUIT pasó sin volver a preguntarse,
+ * HE2 de TUI-29), la E sale con el CUIT de otro país. El opcional "CUIT del país", si va después, lo reemplaza.
+ */
+function assertCountryCuitOfDestination(path: readonly PromptEvent[], input: Record<string, unknown>, run: Walk): void {
+  const asked = path.findLastIndex(
+    (event) => /^ARCA no tiene un CUIT publicado para /.test(event.message) && event.answer !== BACK,
+  );
+  const optional = path.findLastIndex((event) => /^CUIT del país del cliente/.test(event.message));
+
+  if (asked < 0 || optional > asked || input.clientCountryCuit === undefined) {
+    return;
+  }
+
+  const country = /para (.+)\. Elegí/.exec(path[asked]?.message ?? '')?.[1];
+
+  expect(country, `CUIT del país ← "${path[asked]?.message}"${context(run)}`).toBe(input.destinationCountry);
 }
 
 /** Los campos de cada opcional que arrancan vacios: si el opcional no queda marcado, no llegan a la entrada. */

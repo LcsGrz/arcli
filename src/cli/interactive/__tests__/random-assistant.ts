@@ -437,7 +437,20 @@ function collapseItemsStep(events: readonly PromptEvent[]): PromptEvent[] {
 const EMISSION = /^¿Emitimos/;
 
 /** Dos preguntas son la misma si tienen el mismo texto (el monto, sin la moneda). */
-const sameQuestion = (a: PromptEvent, b: PromptEvent): boolean => amountKey(a.message) === amountKey(b.message);
+/**
+ * Preguntas de la E cuyo texto cambia con el destino: el CUIT del pais nombra el pais, y el ID impositivo dice si es
+ * obligatorio. Son la misma pregunta: al editar el destino, la nueva reemplaza a la vieja en el camino (si no se vuelve
+ * a preguntar, la vieja sigue valiendo).
+ */
+const DESTINATION_QUESTIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^ARCA no tiene un CUIT publicado para /, 'cuit-pais'],
+  [/^ID impositivo del cliente en su país/, 'id-impositivo'],
+];
+
+const questionKey = (message: string): string =>
+  DESTINATION_QUESTIONS.find(([question]) => question.test(message))?.[1] ?? amountKey(message);
+
+const sameQuestion = (a: PromptEvent, b: PromptEvent): boolean => questionKey(a.message) === questionKey(b.message);
 
 /**
  * Un paso de edicion en curso (TUI-29): lo de antes de editar (`before`, para Esc en la primera pregunta editada, que
@@ -469,12 +482,6 @@ function returnsFromFinalize(path: readonly PromptEvent[], pass: EditPass, event
  */
 const SHARED_QUESTIONS = /^Servicio (desde|hasta)/;
 
-/**
- * Preguntas de texto (una lista donde tambien se escribe) que, como una lista, deciden lo que viene despues: el destino
- * de la E decide si se pregunta el CUIT del pais y si el ID impositivo es obligatorio (otra pregunta, con otro texto).
- */
-const DECIDING_TEXT = /^País de destino/;
-
 /** Una pregunta del camino cuya respuesta ya no se sabe si vale: `assertTypedValuesReachInput` no la mira. */
 const unknownAnswer = (event: PromptEvent): PromptEvent => ({ answer: BACK, kind: 'text', message: event.message });
 
@@ -501,7 +508,7 @@ function answerWhileEditing(path: PromptEvent[], pass: EditPass, event: PromptEv
   const target = again >= 0 ? again : path.findIndex((item, at) => at > current && sameQuestion(item, event));
   const at = target >= 0 ? target : current + 1;
   const changed =
-    (event.kind !== 'text' || DECIDING_TEXT.test(event.message)) &&
+    event.kind !== 'text' &&
     (group.test(event.message) || target < 0 || !isDeepStrictEqual(path[target]?.answer, event.answer));
   const answered = SHARED_QUESTIONS.test(event.message) ? unknownAnswer(event) : event;
 
