@@ -44,7 +44,7 @@ const invoice: IssuedVoucher = {
 };
 
 function amountStep(shortcut: VoucherShortcut) {
-  const step = noteSteps(session, 3).find((candidate) => candidate.name === 'monto');
+  const step = noteSteps(session, 3, 'credito').find((candidate) => candidate.name === 'monto');
   const invoiceKind = getVoucherKindByShortcut(shortcut) as VoucherKindDefinition;
   const isLetterC = invoiceKind.letter === 'c';
   const state: NoteState = {

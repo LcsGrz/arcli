@@ -248,8 +248,9 @@ function validateNoteAmount(state: NoteState): (value: string) => string | true 
 export function noteSteps(
   session: InteractiveSession,
   pointOfSale: number,
+  // De credito o de debito, como `kind` del estado inicial: la etiqueta del monto en "¿Qué datos cambiamos?" sale de aca.
+  kind: NoteKind,
   retry: AmountCurrencyRetry<NoteState> = noteAmountRetry(session),
-  kind: NoteKind = 'credito',
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
   const officialExchangeRate = officialExchangeRateLoader(session);
@@ -607,7 +608,7 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
   const retry = noteAmountRetry(session);
 
   await runWizard(
-    noteSteps(session, pointOfSale, retry, kind),
+    noteSteps(session, pointOfSale, kind, retry),
     { advanced: initialAdvancedOptions(session.runtime.config), kind },
     undefined,
     {

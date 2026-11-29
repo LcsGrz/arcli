@@ -69,7 +69,7 @@ const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
 });
 
 async function note(session: InteractiveSession, kind: 'credito' | 'debito' = 'credito') {
-  const state = await runWizard(noteSteps(session, 3), { kind });
+  const state = await runWizard(noteSteps(session, 3, kind), { kind });
 
   return state && buildNoteInput(state, noteInputEnv(session, 3));
 }
