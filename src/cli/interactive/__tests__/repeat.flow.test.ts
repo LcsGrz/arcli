@@ -485,8 +485,15 @@ describe('runRepeatFlow', () => {
       expect.objectContaining({ typedPointOfSale: 3 }),
       expect.objectContaining({ shortcut: 'fc', totalAmount: 121 }),
       undefined,
-      // El contexto de `confirm`, para "No, editar datos" (TUI-29).
-      expect.objectContaining({ editable: [] }),
+      // El contexto de `confirm`, para "No, editar datos" (TUI-29): ni el comprobante repetido ni su receptor.
+      expect.objectContaining({
+        editable: [
+          expect.objectContaining({ id: 'monto' }),
+          expect.objectContaining({ id: 'periodo' }),
+          expect.objectContaining({ id: 'opcionales' }),
+        ],
+        fixed: 'repetido',
+      }),
     );
   });
 

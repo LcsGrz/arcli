@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vi
 import { BACK } from '../../../modules/interactive/wizard';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
+import { runRepeatFlow } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
@@ -128,6 +129,7 @@ async function golden(name: string, steps: Steps, options: GoldenOptions = {}) {
 
 const receipt = { run: (session: InteractiveSession) => runInvoiceFlow(session, true) };
 const creditNote = { run: (session: InteractiveSession) => runNoteFlow(session, 'credito') };
+const repeat = { run: runRepeatFlow };
 
 /** El padron de prueba: cada CUIT es una sociedad inscripta en IVA, con un nombre ficticio. */
 const withPadron = (base: InteractiveSession): InteractiveSession => ({
@@ -308,5 +310,43 @@ describe('golden de "No, editar datos": notas', () => {
         NO_EMIT,
       ],
       creditNote,
+    ));
+});
+
+describe('golden de "No, editar datos": Repetir', () => {
+  it('criterio 8: en pesos, edita el período del servicio', () =>
+    golden(
+      'repetir-pesos/editar',
+      [
+        [/Qué comprobante querés repetir/, 'Factura C'],
+        [/Cuál repetimos/, '00003-00000014'],
+        [/Mismo monto/, 'Sí'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Período del servicio']],
+        [/Período del servicio/, 'El mes pasado'],
+        NO_EMIT,
+      ],
+      repeat,
+    ));
+
+  it('criterio 9: en moneda extranjera, edita cómo te pagan', () =>
+    golden(
+      'repetir-moneda-extranjera/editar',
+      [
+        [/Qué comprobante querés repetir/, 'Factura C'],
+        [/Cuál repetimos/, '00003-00000015'],
+        [/Mismo monto/, 'Sí'],
+        [/Cómo te pagan/, 'En dólares'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Cómo te pagan']],
+        [/Cómo te pagan/, 'En pesos'],
+        [/Cotización de USD/, '1.410'],
+        NO_EMIT,
+      ],
+      repeat,
     ));
 });

@@ -287,8 +287,7 @@ const repetirC = [
 ] as const;
 
 describe('"No, editar datos" en Repetir (TUI-29 PR 2b)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 8: en pesos, "Período del servicio" cambia el período y la emisión lleva el nuevo', async () => {
+  it('criterio 8: en pesos, "Período del servicio" cambia el período y la emisión lleva el nuevo', async () => {
     const session = approvingSession();
 
     await walk(
@@ -315,35 +314,30 @@ describe('"No, editar datos" en Repetir (TUI-29 PR 2b)', () => {
     ]);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 8: Repetir a un CUIT no ofrece el receptor ni la condición frente al IVA, y la ayuda es la de Repetir',
-    async () => {
-      await walk(
-        [
-          [/Qué comprobante querés repetir/, 'Factura A'],
-          [/Cuál repetimos/, '00003-00000008'],
-          [/Condición frente al IVA/, 'Responsable inscripto'],
-          [/Mismo monto/, 'Sí'],
-          [/Período del servicio/, 'Este mes'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        repeat(approvingSession()),
-      );
+  it('criterio 8: Repetir a un CUIT no ofrece el receptor ni la condición frente al IVA, y la ayuda es la de Repetir', async () => {
+    await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura A'],
+        [/Cuál repetimos/, '00003-00000008'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Mismo monto/, 'Sí'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      repeat(approvingSession()),
+    );
 
-      const [list] = editLists(screens);
+    const [list] = editLists(screens);
 
-      expect(list?.labels).toEqual(['Monto total', 'Período del servicio', 'Opcionales']);
-      expect(list?.texts).toContain(REPEAT_HINT);
-      expect(list?.texts).not.toContain(INVOICE_HINT);
-    },
-  );
+    expect(list?.labels).toEqual(['Monto total', 'Período del servicio', 'Opcionales']);
+    expect(list?.texts).toContain(REPEAT_HINT);
+    expect(list?.texts).not.toContain(INVOICE_HINT);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 9: en moneda extranjera, "Cómo te pagan" pregunta el pago y la cotización', async () => {
+  it('criterio 9: en moneda extranjera, "Cómo te pagan" pregunta el pago y la cotización', async () => {
     const requests = await walk(
       [
         [/Qué comprobante querés repetir/, 'Factura C'],
@@ -370,8 +364,7 @@ describe('"No, editar datos" en Repetir (TUI-29 PR 2b)', () => {
     expect(requests.at(-1)).toMatchObject({ CanMisMonExt: 'N', MonCotiz: 1410, MonId: 'DOL' });
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 10: "¿Mismo monto?" de Sí a No: el exento copiado del original no vuelve', async () => {
+  it('criterio 10: "¿Mismo monto?" de Sí a No: el exento copiado del original no vuelve', async () => {
     const original: IssuedVoucher = {
       cae: '86400940834693',
       concept: 2,
@@ -480,27 +473,23 @@ describe('la E, sus notas y Repetir E no ofrecen "No, editar datos" (TUI-29 PR 3
 });
 
 describe('los datos que pasan sin preguntar no pisan lo editado (H0, TUI-29 PR 2b)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'Repetir: "Período del servicio" a "Otro período" pregunta desde y hasta, y la vista previa lleva esas fechas',
-    async () => {
-      const requests = await walk(
-        [
-          ...repetirC,
-          [/Mismo monto/, 'Sí'],
-          [/Período del servicio/, 'Este mes'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Período del servicio']],
-          [/Período del servicio/, 'Otro período'],
-          [/Servicio desde/, '05/11/2026'],
-          [/Servicio hasta/, '15/11/2026'],
-          NO_EMIT,
-        ],
-        repeat(approvingSession()),
-      );
+  it('Repetir: "Período del servicio" a "Otro período" pregunta desde y hasta, y la vista previa lleva esas fechas', async () => {
+    const requests = await walk(
+      [
+        ...repetirC,
+        [/Mismo monto/, 'Sí'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Período del servicio']],
+        [/Período del servicio/, 'Otro período'],
+        [/Servicio desde/, '05/11/2026'],
+        [/Servicio hasta/, '15/11/2026'],
+        NO_EMIT,
+      ],
+      repeat(approvingSession()),
+    );
 
-      expect(requests.at(-1)).toMatchObject({ FchServDesde: '20261105', FchServHasta: '20261115' });
-    },
-  );
+    expect(requests.at(-1)).toMatchObject({ FchServDesde: '20261105', FchServHasta: '20261115' });
+  });
 });
