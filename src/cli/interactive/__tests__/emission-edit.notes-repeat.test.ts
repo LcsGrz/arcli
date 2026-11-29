@@ -151,105 +151,92 @@ const ncSobreFacturaC = [
 ] as const;
 
 describe('"No, editar datos" en las notas (TUI-29 PR 2b)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: de anular el total a parcial en una sola fila "Monto…": pregunta "Total o parcial" y el monto',
-    async () => {
-      const requests = await walk(
-        [
-          ...ncSobreFacturaC,
-          [/Total o parcial/, 'Anular el total'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Monto de la nota de crédito']],
-          [/Total o parcial/, 'Parcial'],
-          [/Monto de la nota de crédito/, '50.000'],
-          NO_EMIT,
-        ],
-        creditNote(approvingSession()),
-      );
+  it('criterio 6: de anular el total a parcial en una sola fila "Monto…": pregunta "Total o parcial" y el monto', async () => {
+    const requests = await walk(
+      [
+        ...ncSobreFacturaC,
+        [/Total o parcial/, 'Anular el total'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto de la nota de crédito']],
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '50.000'],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
 
-      const [list] = editLists(screens);
+    const [list] = editLists(screens);
 
-      expect(list?.rows).toContain('Monto de la nota de crédito — el total de la factura ($ 150.000)');
-      expect(list?.labels.filter((label) => /^Monto/.test(label))).toHaveLength(1);
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/Total o parcial/),
-        expect.stringMatching(/^Monto de la nota de crédito/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(requests.at(-1)).toMatchObject({ ImpTotal: 50000 });
-    },
-  );
+    expect(list?.rows).toContain('Monto de la nota de crédito — el total de la factura ($ 150.000)');
+    expect(list?.labels.filter((label) => /^Monto/.test(label))).toHaveLength(1);
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/Total o parcial/),
+      expect.stringMatching(/^Monto de la nota de crédito/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 50000 });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: en la NC FCE, "Condición frente al IVA" está en la lista y la moneda, la alícuota y la anulación no',
-    async () => {
-      await walk(
-        [
-          [/Sobre qué comprobante/, 'Facturas'],
-          [/Qué factura\?/, 'Factura de crédito electrónica A'],
-          [/Sobre qué factura de crédito electrónica A/, '00003-00000002'],
-          [/Total o parcial/, 'Parcial'],
-          [/Monto de la nota de crédito/, '1.210.000'],
-          [/Condición frente al IVA/, 'Responsable inscripto'],
-          [/comprador rechazó/, 'No'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        creditNote(approvingSession()),
-      );
+  it('criterio 6: en la NC FCE, "Condición frente al IVA" está en la lista y la moneda, la alícuota y la anulación no', async () => {
+    await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura de crédito electrónica A'],
+        [/Sobre qué factura de crédito electrónica A/, '00003-00000002'],
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '1.210.000'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/comprador rechazó/, 'No'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
 
-      expect(editLists(screens)[0]?.labels).toEqual([
-        'Monto de la nota de crédito',
-        'Condición frente al IVA',
-        'Opcionales',
-      ]);
-    },
-  );
+    expect(editLists(screens)[0]?.labels).toEqual([
+      'Monto de la nota de crédito',
+      'Condición frente al IVA',
+      'Opcionales',
+    ]);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 7: "Período asociado" pregunta desde y hasta, ya escritos, y la solicitud lleva el período nuevo',
-    async () => {
-      const requests = await walk(
-        [
-          [/Sobre qué comprobante/, 'Facturas'],
-          [/Qué factura\?/, 'Factura C'],
-          [/A qué la asociamos/, 'A un período'],
-          [/Período desde/, '01/10/2026'],
-          [/Período hasta/, '31/10/2026'],
-          [/A quién va la nota/, 'Consumidor final'],
-          [/Qué concepto ajusta la nota/, 'Servicios'],
-          [/Monto de la nota de crédito/, '1.000'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Período asociado']],
-          [/Período desde/, '01/09/2026'],
-          [/Período hasta/, '30/09/2026'],
-          NO_EMIT,
-        ],
-        creditNote(approvingSession()),
-      );
+  it('criterio 7: "Período asociado" pregunta desde y hasta, ya escritos, y la solicitud lleva el período nuevo', async () => {
+    const requests = await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/10/2026'],
+        [/Período hasta/, '31/10/2026'],
+        [/A quién va la nota/, 'Consumidor final'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        [/Monto de la nota de crédito/, '1.000'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Período asociado']],
+        [/Período desde/, '01/09/2026'],
+        [/Período hasta/, '30/09/2026'],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
 
-      expect(editLists(screens)[0]?.rows).toContain('Período asociado — 01/10/2026 al 31/10/2026');
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^Período desde/),
-        expect.stringMatching(/^Período hasta/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(typedAt(screens, /^Período desde/)[1]).toBe('01/10/2026');
-      expect(requests.at(-1)).toMatchObject({ PeriodoAsoc: { FchDesde: '20260901', FchHasta: '20260930' } });
-    },
-  );
+    expect(editLists(screens)[0]?.rows).toContain('Período asociado — 01/10/2026 al 31/10/2026');
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Período desde/),
+      expect.stringMatching(/^Período hasta/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(typedAt(screens, /^Período desde/)[1]).toBe('01/10/2026');
+    expect(requests.at(-1)).toMatchObject({ PeriodoAsoc: { FchDesde: '20260901', FchHasta: '20260930' } });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 12: la línea de ayuda de la lista es la de las notas', async () => {
+  it('criterio 12: la línea de ayuda de la lista es la de las notas', async () => {
     await walk(
       [
         ...ncSobreFacturaC,
@@ -269,8 +256,7 @@ describe('"No, editar datos" en las notas (TUI-29 PR 2b)', () => {
     expect(list?.texts).not.toContain(INVOICE_HINT);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('D3: de parcial con exento a anular el total, el exento escrito no queda', async () => {
+  it('D3: de parcial con exento a anular el total, el exento escrito no queda', async () => {
     const requests = await walk(
       [
         [/Sobre qué comprobante/, 'Facturas'],

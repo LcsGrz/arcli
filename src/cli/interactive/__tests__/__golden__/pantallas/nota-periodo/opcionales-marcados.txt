@@ -229,6 +229,7 @@ arcli ncc -m 1000 --cs --consumidor-final --moneda USD --misma-moneda --pd 01/10
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

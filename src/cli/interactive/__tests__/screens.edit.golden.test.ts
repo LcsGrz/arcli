@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vi
 
 import { BACK } from '../../../modules/interactive/wizard';
 import { runInvoiceFlow } from '../invoice.flow';
+import { runNoteFlow } from '../note.flow';
 import type { InteractiveSession } from '../session';
 
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
@@ -126,6 +127,7 @@ async function golden(name: string, steps: Steps, options: GoldenOptions = {}) {
 }
 
 const receipt = { run: (session: InteractiveSession) => runInvoiceFlow(session, true) };
+const creditNote = { run: (session: InteractiveSession) => runNoteFlow(session, 'credito') };
 
 /** El padron de prueba: cada CUIT es una sociedad inscripta en IVA, con un nombre ficticio. */
 const withPadron = (base: InteractiveSession): InteractiveSession => ({
@@ -263,5 +265,48 @@ describe('golden de "No, editar datos": factura, recibo y FCE', () => {
         NO_EMIT,
       ],
       receipt,
+    ));
+});
+
+describe('golden de "No, editar datos": notas', () => {
+  it('criterio 6: nota de crédito sobre una factura, de anular el total a parcial', () =>
+    golden(
+      'nota-credito/editar',
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A una factura'],
+        [/Sobre qué factura C/, '00003-00000014'],
+        [/Total o parcial/, 'Anular el total'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto de la nota de crédito']],
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '50.000'],
+        NO_EMIT,
+      ],
+      creditNote,
+    ));
+
+  it('criterio 7: nota por período, "Período asociado" pregunta desde y hasta', () =>
+    golden(
+      'nota-periodo/editar',
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/10/2026'],
+        [/Período hasta/, '31/10/2026'],
+        [/A quién va la nota/, 'Consumidor final'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        [/Monto de la nota de crédito/, '1.000'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Período asociado']],
+        [/Período desde/, '01/09/2026'],
+        [/Período hasta/, '30/09/2026'],
+        NO_EMIT,
+      ],
+      creditNote,
     ));
 });
