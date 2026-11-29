@@ -2,10 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
-import { stripAnsi } from '../../../ui';
-import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
-import type { Choice } from '../prompts';
 import { runRepeatFlow } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
@@ -27,12 +24,12 @@ import {
 } from './emission-edit.harness';
 import { createScreens, withoutTerminal } from './screens';
 import { createExportGateway, NOW } from './screens.fixtures';
-import { editing, rejecting, type ScriptedAnswer } from './script';
+import { rejecting, type ScriptedAnswer } from './script';
 
 /*
- * TUI-29 PR 2b, tests primero: "No, editar datos" en las notas A, B y C y en "Repetir" A, B y C, y que la E, sus notas y
- * "Repetir" E no la ofrecen (PR 3). Como `emission-edit.invoice.test.ts`: el flujo real con un guion estricto, lo que se
- * pregunta, las filas de "¿Qué datos cambiamos?" y lo que se arma para ARCA.
+ * TUI-29 PR 2b, tests primero: "No, editar datos" en las notas A, B y C y en "Repetir" A, B y C (los de la E, sus
+ * notas y "Repetir" E estan en `emission-edit.export.test.ts`). Como `emission-edit.invoice.test.ts`: el flujo real con
+ * un guion estricto, lo que se pregunta, las filas de "¿Qué datos cambiamos?" y lo que se arma para ARCA.
  */
 
 const originalTimeZone = process.env.TZ;
@@ -107,15 +104,6 @@ function askedAfterEdit(): string[] {
   const start = screens.asked.findIndex((message) => /^¿Emitimos/.test(message));
 
   return screens.asked.slice(start + 1);
-}
-
-/** Las opciones de cada "¿Emitimos?" que se pregunto. */
-function emissionChoices(): string[][] {
-  return screens.script.chooseStep.mock.calls
-    .filter(([message]) => /^¿Emitimos/.test(message))
-    .map(([, choices]) =>
-      (choices as ReadonlyArray<Choice<unknown>>).filter((item) => 'name' in item).map((item) => stripAnsi(item.name)),
-    );
 }
 
 let restoreTerminal: () => void;
@@ -398,78 +386,6 @@ describe('"No, editar datos" en Repetir (TUI-29 PR 2b)', () => {
     // Con "Sí" va el exento del original; con otro monto, no.
     expect(requests[0]).toMatchObject({ ImpOpEx: 50, ImpTotal: 171 });
     expect(requests.at(-1)).toMatchObject({ ImpOpEx: 0, ImpTotal: 1210 });
-  });
-});
-
-describe('la E, sus notas y Repetir E no ofrecen "No, editar datos" (TUI-29 PR 3)', () => {
-  it('criterio 14: factura E', async () => {
-    await walk(
-      [
-        [/comprobante/, 'Factura de exportación E'],
-        [/cliente del exterior/, 'ACME LLC'],
-        [/Domicilio/, '123 Main St'],
-        [/País de destino/, 'estados unidos'],
-        [/ID impositivo/, '12-3456789'],
-        [/Qué exportás/, 'Servicios'],
-        [/Moneda del comprobante/, 'Dólares'],
-        [/Cómo te pagan/, 'En dólares'],
-        [/Descripción del ítem 1/, 'Consultoría de software'],
-        [/Cantidad/, ''],
-        [/Unidad/, 'unidades'],
-        [/^(?:Importe|Precio unitario) en USD/, '1.500'],
-        [/Descripción del ítem 2/, ''],
-        [/Importe total/, 'Confirmar'],
-        [/Forma de pago/, ''],
-        [/Actividad de WSFEX/, '620100'],
-        [/Fecha de pago/, ''],
-        [/Agregamos/, []],
-        NO_EMIT,
-      ],
-      () => runInvoiceFlow(approvingSession()),
-    );
-
-    expect(emissionChoices()).toEqual([['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, dejar sin emitir']]);
-  });
-
-  it('criterio 14: nota de crédito E', async () => {
-    await walk(
-      [
-        [/Sobre qué comprobante/, 'Facturas'],
-        [/Qué factura\?/, 'Factura de exportación E'],
-        [/Punto de venta de la factura E/, '3'],
-        [/Número de la factura E/, '7'],
-        [/En qué moneda va la nota/, 'En USD'],
-        [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-        [/Descripción del ítem 1/, ''],
-        [/Cantidad/, ''],
-        [/Unidad/, 'unidades'],
-        [/^(?:Importe|Precio unitario) en USD/, '500'],
-        [/Importe total/, 'Confirmar'],
-        [/Agregamos/, []],
-        NO_EMIT,
-      ],
-      creditNote(approvingSession()),
-    );
-
-    expect(emissionChoices()).toEqual([['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, dejar sin emitir']]);
-  });
-
-  it('criterio 14: Repetir E', async () => {
-    await walk(
-      [
-        [/Qué comprobante querés repetir/, 'Factura de exportación E'],
-        [/Cuál repetimos/, '00003-00000007'],
-        [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
-        [/Importe total/, 'Confirmar'],
-        [/Cómo te pagan/, 'En dólares'],
-        [/Fecha de pago/, ''],
-        [/Agregamos/, []],
-        NO_EMIT,
-      ],
-      repeat(approvingSession()),
-    );
-
-    expect(emissionChoices()).toEqual([['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, dejar sin emitir']]);
   });
 });
 

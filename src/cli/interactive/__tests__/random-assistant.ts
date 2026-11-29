@@ -437,7 +437,20 @@ function collapseItemsStep(events: readonly PromptEvent[]): PromptEvent[] {
 const EMISSION = /^¿Emitimos/;
 
 /** Dos preguntas son la misma si tienen el mismo texto (el monto, sin la moneda). */
-const sameQuestion = (a: PromptEvent, b: PromptEvent): boolean => amountKey(a.message) === amountKey(b.message);
+/**
+ * Preguntas de la E cuyo texto cambia con el destino: el CUIT del pais nombra el pais, y el ID impositivo dice si es
+ * obligatorio. Son la misma pregunta: al editar el destino, la nueva reemplaza a la vieja en el camino (si no se vuelve
+ * a preguntar, la vieja sigue valiendo).
+ */
+const DESTINATION_QUESTIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^ARCA no tiene un CUIT publicado para /, 'cuit-pais'],
+  [/^ID impositivo del cliente en su país/, 'id-impositivo'],
+];
+
+const questionKey = (message: string): string =>
+  DESTINATION_QUESTIONS.find(([question]) => question.test(message))?.[1] ?? amountKey(message);
+
+const sameQuestion = (a: PromptEvent, b: PromptEvent): boolean => questionKey(a.message) === questionKey(b.message);
 
 /**
  * Un paso de edicion en curso (TUI-29): lo de antes de editar (`before`, para Esc en la primera pregunta editada, que

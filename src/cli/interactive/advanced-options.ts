@@ -192,7 +192,7 @@ export function billingOptionalsGroup<S>(def: BillingOptionalsStepDef<S>): Billi
   });
 }
 
-/** Los opcionales de A, B y C (`optionalsStep` con su catalogo): factura, recibo, notas y "Repetir". */
+/** Los opcionales de A, B y C (`optionalGroup` con su catalogo): factura, recibo, notas y "Repetir". */
 export function billingOptionalsStep<S>(def: BillingOptionalsStepDef<S> | BillingOptionalsGroup<S>): WizardStep<S> {
   return optionalGroup('pick' in def ? def : billingOptionalsGroup(def));
 }

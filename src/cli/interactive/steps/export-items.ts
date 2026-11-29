@@ -39,6 +39,11 @@ export interface ExportItemsStepDef<S> {
   /** Lo que nombra el total: "la factura", "la nota de crédito". */
   readonly voucher: string;
   readonly dependsOn?: readonly WizardDependency[];
+  /**
+   * Donde guarda su memo (la ultima lista y la moneda de sus precios), si no es el suyo: con `dependsOn` de la moneda,
+   * otra moneda olvida la respuesta (y el paso se pregunta, tambien al editar solo "Moneda") pero no la lista.
+   */
+  readonly memoOf?: string;
 }
 
 /** Como en `--item`: sin `|` (separa las partes) y hasta 4000 caracteres (1770). */
@@ -307,7 +312,8 @@ async function applyEdits(
 
 type TotalChoice = 'confirmar' | 'modificar';
 
-function itemsCount(count: number): string {
+/** "1 ítem", "3 ítems": el total del paso y la fila "Ítems" de "¿Qué datos cambiamos?". */
+export function itemsCount(count: number): string {
   return count === 1 ? '1 ítem' : `${count} ítems`;
 }
 
@@ -475,6 +481,7 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
         }
       }
     },
+    memoOf: def.memoOf,
     writes: ['items'],
   };
 }

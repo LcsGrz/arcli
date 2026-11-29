@@ -16,9 +16,8 @@ import {
   type ExportIssuedVoucher,
   type ExportType,
   type ExportVoucherInput,
-  OTHER_EXPORT_TYPE,
-  SERVICES_EXPORT_TYPE,
 } from '../../modules/export/export.types';
+import { exportTypeChoices } from '../../modules/interactive/choices';
 import { buildExportEquivalentCommand } from '../../modules/interactive/export-equivalent-command';
 import {
   buildExportInput,
@@ -41,8 +40,30 @@ import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
 
 import { waitForArca } from './arca-wait';
+import { editable, optionalsEdit } from './editable-data';
 import { closeWithEmission, type EmissionContext, WITHOUT_EDIT } from './emission-closing';
-import { askCountryCuit, askDestinationCountry, exportOptionalsStep, validateExportText } from './export-options';
+import {
+  activityEdit,
+  destinationEdit,
+  exportCurrencyEdit,
+  exportItemsEdit,
+  exportPaymentEdit,
+  exportTypeEdit,
+  incotermEdit,
+  paymentDateEdit,
+  paymentTermsEdit,
+  permitsEdit,
+  taxIdEdit,
+  textEdit,
+} from './export-editable-data';
+import {
+  askCountryCuit,
+  askDestinationCountry,
+  type ExportOptionalsGroup,
+  exportOptionalsGroup,
+  exportOptionalsStep,
+  validateExportText,
+} from './export-options';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { completeIssuer } from './pdf.flow';
@@ -120,9 +141,20 @@ function exportSteps(
     currencies: loaders.currencies,
     currency: fieldLens('currencyCode'),
   });
+  const currencyOf = (state: ExportFlowState) => state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el tipo de comprobante y el punto de venta, que no son
+  // pasos de este asistente.
+  const destination = destinationEdit<ExportFlowState>();
+  const payment = exportPaymentEdit<ExportFlowState>((state) => ({
+    currencyCode: currencyOf(state),
+    exchangeRate: state.exchangeRate,
+    sameCurrency: state.sameCurrency,
+  }));
+  const optionals = invoiceOptionals(tables, loaders, ruleEnv);
 
   return [
     {
+      edit: textEdit('cliente', 'Cliente', (state) => state.clientName),
       name: 'cliente',
       run: async (_state, { previous }) => {
         const answer = await askTextStep('Nombre o razón social del cliente del exterior:', {
@@ -134,6 +166,7 @@ function exportSteps(
       },
     },
     {
+      edit: textEdit('domicilio', 'Domicilio', (state) => state.clientAddress),
       name: 'domicilio',
       run: async (_state, { previous }) => {
         const answer = await askTextStep('Domicilio del cliente:', {
@@ -145,6 +178,8 @@ function exportSteps(
       },
     },
     {
+      // El pais y su CUIT son un solo dato: con otro destino, el CUIT elegido para el anterior se vuelve a preguntar.
+      edit: destination,
       name: 'pais',
       run: async (_state, { previous }) => {
         const country = await askDestinationCountry(tables.countries, previous?.destinationCountry);
@@ -162,6 +197,7 @@ function exportSteps(
     },
     {
       // ARCA pide el CUIT del pais o el ID impositivo (error 1580): si se deja vacio, el ID impositivo es obligatorio.
+      edit: destination,
       name: 'cuit-pais',
       run: async (state, { previous }) => {
         const country = requireStepValue(state.country, 'country');
@@ -186,6 +222,7 @@ function exportSteps(
         { fields: ['countryCuitMissing'], step: 'pais' },
         { fields: ['options.clientCountryCuit'], step: 'cuit-pais' },
       ],
+      edit: taxIdEdit(),
       name: 'id-impositivo',
       run: async (state, { previous }) => {
         // Sin CUIT del pais, ARCA pide el ID impositivo (error 1580).
@@ -205,19 +242,12 @@ function exportSteps(
       },
     },
     {
+      edit: exportTypeEdit(),
       name: 'tipo',
       run: async (_state, { previous }) => {
         const exportType = await chooseStep<ExportType>(
           '¿Qué exportás?',
-          [
-            { name: 'Servicios', value: SERVICES_EXPORT_TYPE },
-            {
-              description: 'Lleva incoterm y, si los hay, permisos de embarque',
-              name: 'Bienes',
-              value: BILLS_EXPORT_TYPE,
-            },
-            { name: 'Otros', value: OTHER_EXPORT_TYPE },
-          ],
+          exportTypeChoices(),
           previous?.exportType ?? DEFAULT_EXPORT_TYPE,
         );
 
@@ -229,6 +259,7 @@ function exportSteps(
     // escribir.
     {
       ...currencyStep,
+      edit: exportCurrencyEdit(currencyOf),
       // Otra moneda descarta como pagan; en pesos no se pregunta.
       run: async (state, options) => {
         const answer = await currencyStep.run(state, options);
@@ -238,34 +269,48 @@ function exportSteps(
           : { ...answer, sameCurrency: isForeignCurrency({ currencyCode: answer.currencyCode }) ? undefined : false };
       },
     },
-    exportPaymentStep<ExportFlowState>({
-      choosesCurrency: true,
-      dependsOn: ['tipo', 'moneda'],
-      sameCurrency: fieldLens('sameCurrency'),
-      unpublished: (state, voucher) =>
-        loaders.exchangeRate.unpublished({ ...voucher, voucherDate: state.options.voucherDate }),
-      voucher: exchangeRateCase,
-    }),
+    // Como te pagan y la cotizacion, un solo dato: la cotizacion depende de como te pagan.
+    editable(
+      exportPaymentStep<ExportFlowState>({
+        choosesCurrency: true,
+        dependsOn: ['tipo', 'moneda'],
+        sameCurrency: fieldLens('sameCurrency'),
+        unpublished: (state, voucher) =>
+          loaders.exchangeRate.unpublished({ ...voucher, voucherDate: state.options.voucherDate }),
+        voucher: exchangeRateCase,
+      }),
+      payment,
+    ),
     // Despues de la moneda, arrancando con la de aduana de ARCA, como "En pesos" en A, B y C (NAV-9).
-    exportExchangeRateStep<ExportFlowState>({
-      dependsOn: ['tipo', 'moneda', 'pago'],
-      exchangeRate: fieldLens('exchangeRate'),
-      rules: (state) => exportRuleScope(state, ruleEnv),
-      suggestion: (state) =>
-        loaders.exchangeRate({ ...exchangeRateCase(state), voucherDate: state.options.voucherDate }),
-      unpublished: (state) =>
-        loaders.exchangeRate.unpublished({ ...exchangeRateCase(state), voucherDate: state.options.voucherDate }),
-      voucher: exchangeRateCase,
-    }),
+    editable(
+      exportExchangeRateStep<ExportFlowState>({
+        dependsOn: ['tipo', 'moneda', 'pago'],
+        exchangeRate: fieldLens('exchangeRate'),
+        rules: (state) => exportRuleScope(state, ruleEnv),
+        suggestion: (state) =>
+          loaders.exchangeRate({ ...exchangeRateCase(state), voucherDate: state.options.voucherDate }),
+        unpublished: (state) =>
+          loaders.exchangeRate.unpublished({ ...exchangeRateCase(state), voucherDate: state.options.voucherDate }),
+        voucher: exchangeRateCase,
+      }),
+      payment,
+    ),
     // Sin "Monto total": el total es la suma de los items, que ARCA exige (NAV-10). Los precios van en la moneda: si
-    // cambia, los items se conservan y el paso avisa que hay que revisar los importes.
-    exportItemsStep<ExportFlowState>({
-      currency: (state) => state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE,
-      items: fieldLens('items'),
-      units: loaders.units,
-      voucher: formatVoucherWithArticle(EXPORT_VOUCHER_KIND),
-    }),
+    // cambia, los items se conservan y el paso avisa que hay que revisar los importes. Otra moneda olvida la respuesta
+    // pero no la lista, que guarda en el memo de la moneda: al editar solo "Moneda" tambien se vuelve aca (HE3).
+    editable(
+      exportItemsStep<ExportFlowState>({
+        currency: currencyOf,
+        dependsOn: [{ fields: ['currencyCode'], step: 'moneda' }],
+        items: fieldLens('items'),
+        memoOf: 'moneda',
+        units: loaders.units,
+        voucher: formatVoucherWithArticle(EXPORT_VOUCHER_KIND),
+      }),
+      exportItemsEdit(currencyOf),
+    ),
     {
+      edit: incotermEdit(),
       name: 'incoterm',
       run: async (_state, { previous }) => {
         const list = await waitForArca('Consultando incoterms...', loaders.incoterms);
@@ -305,11 +350,13 @@ function exportSteps(
       skip: (state) => state.exportType !== BILLS_EXPORT_TYPE,
     },
     {
+      edit: permitsEdit(),
       name: 'permisos',
       run: askPermitsStep,
       skip: (state) => state.exportType !== BILLS_EXPORT_TYPE,
     },
     {
+      edit: paymentTermsEdit(),
       name: 'forma-pago',
       run: async (_state, { previous }) => {
         // Sugerencias de una lista donde tambien se escribe (TUI-26): ARCA la toma como texto libre. Arranca en la de
@@ -330,33 +377,49 @@ function exportSteps(
         return answer === BACK ? BACK : { paymentTerms: optional(answer) };
       },
     },
-    activityStep<ExportFlowState>({
-      activities: loaders.activities,
-      activity: fieldLens('activity'),
-      skip: () => configuredActivity !== undefined,
-    }),
+    // Con la actividad en la config no se pregunta, y entonces no esta en la lista.
+    editable(
+      activityStep<ExportFlowState>({
+        activities: loaders.activities,
+        activity: fieldLens('activity'),
+        skip: () => configuredActivity !== undefined,
+      }),
+      activityEdit((state) => state.activity),
+    ),
     // Antes de los opcionales (TUI-22): la fecha del comprobante se elige despues, y `finalize` vuelve aca si la deja
     // anterior.
-    exportPaymentDateStep<ExportFlowState>((state) => state.exportType),
-    exportOptionalsStep<ExportFlowState>({
-      context: (state) => {
-        const currencyCode = state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
-
-        return {
-          countryCuit: { country: requireStepValue(state.country, 'country'), countryCuits: tables.countryCuits },
-          currencyCode,
-          defaultLanguage: 'Español',
-          exportType: requireStepValue(state.exportType, 'exportType'),
-          incoterm: state.incoterm ? { code: state.incoterm, description: state.incotermName } : undefined,
-          languages: loaders.languages,
-          rules: exportRuleScope(state, ruleEnv),
-        };
-      },
-      name: 'opcionales',
-      read: (state) => state.options,
-      write: (options) => ({ options }),
-    }),
+    editable(
+      exportPaymentDateStep<ExportFlowState>((state) => state.exportType),
+      paymentDateEdit(),
+    ),
+    editable(exportOptionalsStep(optionals), optionalsEdit(optionals)),
   ];
+}
+
+/** El grupo de opcionales de la factura E: el paso y su fila de "¿Qué datos cambiamos?". */
+function invoiceOptionals(
+  tables: ExportTables,
+  loaders: ExportFlowLoaders,
+  ruleEnv: ReturnType<typeof exportRuleEnv>,
+): ExportOptionalsGroup<ExportFlowState> {
+  return exportOptionalsGroup<ExportFlowState>({
+    context: (state) => {
+      const currencyCode = state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
+
+      return {
+        countryCuit: { country: requireStepValue(state.country, 'country'), countryCuits: tables.countryCuits },
+        currencyCode,
+        defaultLanguage: 'Español',
+        exportType: requireStepValue(state.exportType, 'exportType'),
+        incoterm: state.incoterm ? { code: state.incoterm, description: state.incotermName } : undefined,
+        languages: loaders.languages,
+        rules: exportRuleScope(state, ruleEnv),
+      };
+    },
+    name: 'opcionales',
+    read: (state) => state.options,
+    write: (options) => ({ options }),
+  });
 }
 
 /**

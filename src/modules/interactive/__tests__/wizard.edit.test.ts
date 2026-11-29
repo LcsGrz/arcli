@@ -402,16 +402,18 @@ describe('runWizard: datos editables en "¿Emitimos?" (TUI-29)', () => {
     expect(calls[1]?.state).toEqual({ monto: '80', nota: 'ok' });
   });
 
-  it('un paso que se saltea al editar no muestra su aviso (`skipNotice`): solo al pasar hacia adelante', async () => {
-    const notices: State[] = [];
+  // Al editar, el paso decide si su aviso cambio comparando con `before`, el estado que llego a "¿Emitimos?" (TUI-29
+  // PR 3).
+  it('`skipNotice` recibe `{}` al pasar hacia adelante y, al editar, `{ before }` con el estado de antes del pase', async () => {
+    const notices: Array<readonly [State, unknown]> = [];
     const { steps } = scriptedSteps(
-      { tipo: ['b', 'b'] },
+      { tipo: ['b', 'c'] },
       {
         tipo: { edit: editAs('tipo') },
         aviso: {
-          skip: (state) => state.tipo === 'b',
-          skipNotice: async (state) => {
-            notices.push(state);
+          skip: (state) => state.tipo !== 'a',
+          skipNotice: async (state, context?: unknown) => {
+            notices.push([state, context]);
           },
         },
         nota: {},
@@ -421,7 +423,10 @@ describe('runWizard: datos editables en "¿Emitimos?" (TUI-29)', () => {
 
     await runEditable(steps, {}, new Map(), { confirm });
 
-    expect(notices).toEqual([{ tipo: 'b' }]);
+    expect(notices).toEqual([
+      [{ tipo: 'b' }, {}],
+      [{ tipo: 'c' }, { before: { nota: 'ok', tipo: 'b' } }],
+    ]);
   });
 
   it('con `resume`, un paso salteado antes de donde retoma no muestra su aviso (`skipNotice`)', async () => {

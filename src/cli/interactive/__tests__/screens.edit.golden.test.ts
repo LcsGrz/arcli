@@ -8,13 +8,14 @@ import type { InteractiveSession } from '../session';
 
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
 import { createBillingSession, createExportGateway, NOW } from './screens.fixtures';
-import type { ScriptedAnswer } from './script';
+import { editing, type ScriptedAnswer } from './script';
 
 /**
  * Golden de pantallas de "No, editar datos" en "¿Emitimos?" (TUI-29 PR 2b): factura, recibo, FCE y consumidor final,
- * notas y "Repetir" (A, B y C). Cada uno edita un dato y vuelve a la vista previa; `factura-c/editar-volver` vuelve con
- * Esc desde la primera pregunta editada. Mismo mecanismo que `screens.golden.test.ts` (ver `screens.ts`): van aparte
- * porque ese archivo ya pasa el largo maximo.
+ * notas y "Repetir" (A, B y C), y la factura E, sus notas y "Repetir" E (PR 3). Cada uno edita un dato y vuelve a la
+ * vista previa; `factura-c/editar-volver` y `factura-e/editar-volver` vuelven con Esc desde la primera pregunta
+ * editada. Mismo mecanismo que `screens.golden.test.ts` (ver `screens.ts`): van aparte porque ese archivo ya pasa el
+ * largo maximo.
  */
 
 // Las fechas se calculan en hora local: la de Argentina, para que el golden sea el mismo en cualquier equipo o CI.
@@ -345,6 +346,127 @@ describe('golden de "No, editar datos": Repetir', () => {
         [WHAT_TO_EDIT, ['Cómo te pagan']],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de USD/, '1.410'],
+        NO_EMIT,
+      ],
+      repeat,
+    ));
+});
+
+/** `factura-e/tipico` hasta "¿Emitimos?": servicios en dólares cobrados en dólares, a ESTADOS UNIDOS. */
+const facturaE = [
+  [/comprobante/, 'Factura de exportación E'],
+  [/cliente del exterior/, 'ACME LLC'],
+  [/Domicilio/, '123 Main St'],
+  [/País de destino/, 'estados unidos'],
+  [/ID impositivo/, '12-3456789'],
+  [/Qué exportás/, 'Servicios'],
+  [/Moneda del comprobante/, 'Dólares'],
+  [/Cómo te pagan/, 'En dólares'],
+  [/Descripción del ítem 1/, 'Consultoría de software'],
+  [/Cantidad/, ''],
+  [/Unidad/, 'unidades'],
+  [/^(?:Importe|Precio unitario) en USD/, '1.500'],
+  [/Descripción del ítem 2/, ''],
+  [/Importe total/, 'Confirmar'],
+  [/Forma de pago/, ''],
+  [/Actividad de WSFEX/, '620100'],
+  [/Fecha de pago/, ''],
+  [/Agregamos/, []],
+] as const;
+
+describe('golden de "No, editar datos": factura E (TUI-29 PR 3)', () => {
+  it('criterio 1: edita la forma de pago, sin repetir el aviso de la cotización', () =>
+    golden('factura-e/editar', [
+      ...facturaE,
+      EDIT,
+      [WHAT_TO_EDIT, ['Forma de pago']],
+      [/^Forma de pago/, 'Pago anticipado'],
+      NO_EMIT,
+    ]));
+
+  it('criterio 2: de dólares a euros, con el aviso de la cotización en EUR y el de revisar los importes', () =>
+    golden('factura-e/editar-moneda', [
+      ...facturaE,
+      EDIT,
+      [WHAT_TO_EDIT, ['Moneda']],
+      [/Moneda del comprobante/, 'Euros'],
+      [/Cómo te pagan/, 'En euros'],
+      [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
+      [/Importe total/, 'Confirmar'],
+      NO_EMIT,
+    ]));
+
+  it('criterio 3: de servicios a bienes, pregunta cómo te pagan, la cotización, el incoterm y los permisos', () =>
+    golden('factura-e/editar-tipo', [
+      ...facturaE,
+      EDIT,
+      [WHAT_TO_EDIT, ['Qué exportás']],
+      [/Qué exportás/, 'Bienes'],
+      [/Cómo te pagan/, 'En pesos'],
+      [/^Cotización de USD/, '1.180'],
+      [/^Incoterm:/, 'FOB'],
+      [/^Permisos de embarque/, ''],
+      NO_EMIT,
+    ]));
+
+  it('criterio 10: Esc en la primera pregunta editada reabre la lista, y Esc otra vez vuelve a "¿Emitimos?"', () =>
+    golden('factura-e/editar-volver', [
+      ...facturaE,
+      EDIT,
+      [WHAT_TO_EDIT, ['Forma de pago']],
+      [/^Forma de pago/, BACK],
+      [WHAT_TO_EDIT, BACK],
+      NO_EMIT,
+    ]));
+});
+
+/** Modifica el renglón que viene del asociado con otro precio, y confirma el total. */
+const exportNoteItem = (price: string) =>
+  [
+    [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
+    [/Descripción del ítem 1/, ''],
+    [/Cantidad/, ''],
+    [/Unidad/, 'unidades'],
+    [/^(?:Importe|Precio unitario) en USD/, price],
+    [/Importe total/, 'Confirmar'],
+  ] as const;
+
+describe('golden de "No, editar datos": notas E (TUI-29 PR 3)', () => {
+  it('criterio 6: NC E sobre la factura E, edita los ítems y vuelve a la vista previa con la ayuda del asociado', () =>
+    golden(
+      'nota-e/editar',
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura de exportación E'],
+        [/Punto de venta de la factura E/, '3'],
+        [/Número de la factura E/, '7'],
+        [/En qué moneda va la nota/, 'En USD'],
+        ...exportNoteItem('500'),
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Ítems']],
+        ...exportNoteItem('300'),
+        NO_EMIT,
+      ],
+      creditNote,
+    ));
+});
+
+describe('golden de "No, editar datos": Repetir E (TUI-29 PR 3)', () => {
+  it('criterio 7: servicios en dólares, de dólares a pesos sin repetir el aviso de la cotización, con la ayuda de Repetir', () =>
+    golden(
+      'repetir-e/editar',
+      [
+        [/Qué comprobante querés repetir/, 'Factura de exportación E'],
+        [/Cuál repetimos/, '00003-00000007'],
+        [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
+        [/Importe total/, 'Confirmar'],
+        [/Cómo te pagan/, 'En dólares'],
+        [/Fecha de pago/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Cómo te pagan']],
+        [/Cómo te pagan/, 'En pesos'],
         NO_EMIT,
       ],
       repeat,

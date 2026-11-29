@@ -26,7 +26,7 @@ import {
   type ExportExchangeRateCase,
   exportFixedExchangeRate,
 } from '../../../modules/interactive/steps/currency';
-import type { Lens } from '../../../modules/interactive/steps/lens';
+import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens';
 import {
   validateCurrencyCode,
   validateExchangeRate,
@@ -161,6 +161,9 @@ export function activityStep<S>(def: ActivityStepDef<S>): WizardStep<S> {
 
       return answer === BACK ? BACK : def.activity.set(answer, state);
     },
+    // Al pasar sin preguntar (TUI-29), solo la actividad sobre el estado actual: en "Repetir" E escribe `copy` entero, y
+    // la respuesta guardada pisaria lo que se edito antes ("Cómo te pagan").
+    reapply: reapplyLens(def.activity),
     skip: def.skip,
   };
 }
@@ -331,6 +334,8 @@ export function exportPaymentStep<S>(def: ExportPaymentStepDef<S>): WizardStep<S
         proposed = false;
       }
     },
+    // Al pasar sin preguntar (TUI-29), solo como te pagan sobre el estado actual: en "Repetir" E escribe `copy` entero.
+    reapply: reapplyLens(def.sameCurrency),
     skip: (state) => !isForeignCurrency({ currencyCode: def.voucher(state).currencyCode }),
   };
 }
@@ -392,17 +397,33 @@ export function exportExchangeRateStep<S>(def: ExportExchangeRateStepDef<S>): Wi
 
       return step.run(state, options);
     },
-    skipNotice: async (state) => {
+    skipNotice: async (state, { before }) => {
       const voucher = def.voucher(state);
       const fixed = exportFixedExchangeRate(voucher);
 
-      if (fixed) {
-        writeTerminalOutput(
-          noticePanel(fixedExchangeRateNotice(fixed, voucher.currencyCode, await def.suggestion(state)), 'info'),
-        );
+      if (!fixed || (before !== undefined && sameFixedExchangeRate(def.voucher(before), voucher))) {
+        return;
       }
+
+      writeTerminalOutput(
+        noticePanel(fixedExchangeRateNotice(fixed, voucher.currencyCode, await def.suggestion(state)), 'info'),
+      );
     },
   };
+}
+
+/**
+ * Al editar datos (TUI-29), si el aviso de la cotizacion fija es el mismo que antes del paso de edicion: el mismo tipo de
+ * cotizacion fija (servicios o la misma moneda) y la misma moneda. No se compara el texto: la sugerencia depende de la
+ * fecha del comprobante, que en el momento del aviso todavia no se eligio en este paso (los opcionales van despues) y
+ * en `before` si; compararla daria un aviso de mas y otra consulta a ARCA. Si algun dia la fecha va antes de la
+ * cotizacion, hay que sumar la cotizacion a la comparacion.
+ */
+function sameFixedExchangeRate(before: ExportExchangeRateCase, now: ExportExchangeRateCase): boolean {
+  return (
+    exportFixedExchangeRate(before) === exportFixedExchangeRate(now) &&
+    toIsoCurrencyCode(before.currencyCode) === toIsoCurrencyCode(now.currencyCode)
+  );
 }
 
 /**

@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
 import type { UnnumberedVoucherRequest } from '../../../modules/billing/voucher-request';
+import { ExportService } from '../../../modules/export/export.service';
+import type { ExportVoucherPayload, ResolvedExportVoucher } from '../../../modules/export/export.types';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { stripAnsi } from '../../../ui';
@@ -84,12 +86,8 @@ export function typedAt(screens: Screens, question: RegExp): Array<string | unde
     .map(([, options]) => options?.previousAnswer);
 }
 
-/** Corre el flujo grabando la pantalla y devuelve cada solicitud armada para ARCA (vista previa y emision), en orden. */
-export async function recordRequests(
-  screens: Screens,
-  run: () => Promise<unknown>,
-): Promise<readonly UnnumberedVoucherRequest[]> {
-  const build = vi.spyOn(BillingService.prototype, 'buildVoucherPayload');
+/** Corre el flujo con lo que escribe en la terminal en la transcripcion de `screens`. */
+async function writingTo(screens: Screens, run: () => Promise<unknown>): Promise<void> {
   const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => screens.write(chunk));
 
   try {
@@ -97,6 +95,16 @@ export async function recordRequests(
   } finally {
     write.mockRestore();
   }
+}
+
+/** Corre el flujo grabando la pantalla y devuelve cada solicitud armada para ARCA (vista previa y emision), en orden. */
+export async function recordRequests(
+  screens: Screens,
+  run: () => Promise<unknown>,
+): Promise<readonly UnnumberedVoucherRequest[]> {
+  const build = vi.spyOn(BillingService.prototype, 'buildVoucherPayload');
+
+  await writingTo(screens, run);
 
   const requests = build.mock.results.flatMap((result) =>
     result.type === 'return' ? [result.value as UnnumberedVoucherRequest] : [],
@@ -105,6 +113,28 @@ export async function recordRequests(
   build.mockRestore();
 
   return requests;
+}
+
+/**
+ * Lo mismo para la E (TUI-29 PR 3): cada solicitud a `FEXAuthorize` que resolvio `ExportService` en una vista previa,
+ * en orden. Al emitir va la de la ultima vista previa (`emitExport` recibe esa resolucion), asi que la ultima es la que
+ * recibiria ARCA.
+ */
+export async function recordExportRequests(
+  screens: Screens,
+  run: () => Promise<unknown>,
+): Promise<readonly ExportVoucherPayload[]> {
+  const resolve = vi.spyOn(ExportService.prototype, 'resolve');
+
+  try {
+    await writingTo(screens, run);
+
+    return resolve.mock.settledResults.flatMap((result) =>
+      result.type === 'fulfilled' ? [(result.value as ResolvedExportVoucher).payload] : [],
+    );
+  } finally {
+    resolve.mockRestore();
+  }
 }
 
 /** La sesion de los golden, con ARCA que aprueba lo que se emite. */
