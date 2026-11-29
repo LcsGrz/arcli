@@ -2,6 +2,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
 import { isForeignCurrency } from '../billing/billing.currency';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from '../billing/billing.iva-receptor';
+import { formatNumericLabel } from '../billing/billing.labels';
 import type { BillingCommandInput, BillingDocumentType } from '../billing/billing.schemas';
 
 import type { InteractiveChoice } from './choices';
@@ -64,7 +65,7 @@ export function isConsumerIdentified(identity: ConsumerIdentity | undefined): bo
   return identity?.consumerDocumentType !== undefined && identity.consumerDocumentNumber !== undefined;
 }
 
-/** Lo que muestra el opcional: "sin identificar", o el documento cargado (`DNI 30123456`, `CUIT 20-33333333-4`). */
+/** Lo que muestra el opcional: "sin identificar", o el documento cargado (`DNI 30.123.456`, `CUIT 20-33333333-4`). */
 export function describeConsumerIdentity(identity: ConsumerIdentity): string {
   if (!isConsumerIdentified(identity)) {
     return 'sin identificar';
@@ -73,7 +74,7 @@ export function describeConsumerIdentity(identity: ConsumerIdentity): string {
   const number = identity.consumerDocumentNumber ?? 0;
 
   return identity.consumerDocumentType === 'dni'
-    ? `DNI ${number}`
+    ? `DNI ${formatNumericLabel(number)}`
     : `${identity.consumerDocumentType?.toUpperCase()} ${formatCuit(number)}`;
 }
 

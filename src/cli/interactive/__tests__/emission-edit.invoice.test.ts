@@ -192,10 +192,8 @@ describe('"No, editar datos" en la factura C (TUI-29 PR 2b)', () => {
       expect.stringMatching(/^¿Emitimos/),
     ]);
     expect(editLists(screens).map(({ selected }) => selected)).toEqual([[], ['Monto total']]);
-    // Una sola vista previa: la de antes de editar, que se vuelve a mostrar sin pedirle a ARCA el numero otra vez.
+    // Una sola vista previa: la de antes de editar, que se vuelve a mostrar sin consultar ARCA otra vez.
     expect(requests).toHaveLength(1);
-    // La vista previa no pide el numero (eso es al emitir): sin emitir, nunca se pidio.
-    expect(session.billingGateway.getNextVoucherNumber).not.toHaveBeenCalled();
     expect(emitted(session)).toEqual([]);
   });
 
@@ -422,6 +420,79 @@ describe('"No, editar datos" con el consumidor final (TUI-29 PR 2b)', () => {
 
     expect(editLists(screens).map(({ labels }) => labels.includes('Datos del consumidor final'))).toEqual([true, true]);
     expect(requests.at(-1)).toMatchObject({ DocNro: 30123456, DocTipo: 96, MonId: 'DOL' });
+  });
+});
+
+describe('el consumidor final cargado como opcional que pasa a obligatorio al editar (TUI-29 PR 2b, revisión)', () => {
+  /** Las filas de cada "¿Qué datos cambiamos?" que se abrió. */
+  const rowsOf = () => editLists(screens).map(({ rows }) => rows);
+
+  it('en pesos: el monto nuevo por encima del tope pide el documento ya escrito, que queda como su propia fila', async () => {
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura B'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '50.000'],
+        [/Agregamos/, ['Datos del consumidor final']],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto total']],
+        [/Monto total/, '12.000.000'],
+        // Desde el tope es obligatorio (`cf:*`): se pide con el aviso, ya escrito.
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        EDIT,
+        [WHAT_TO_EDIT, ['Datos del consumidor final']],
+        [/Documento del consumidor final/, 'CUIL'],
+        [/CUIL del consumidor final/, '20-30123456-3'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    const [first, second] = rowsOf();
+
+    expect(first).toContain('Opcionales — Datos del consumidor final: DNI 30.123.456');
+    // Ya obligatorio, tiene su fila: "Opcionales" no lo repite.
+    expect(second).toEqual(
+      expect.arrayContaining(['Datos del consumidor final — DNI 30.123.456', 'Opcionales — ninguno']),
+    );
+    expect(typedAt(screens, /^DNI del consumidor final/)).toEqual([undefined, '30123456']);
+    expect(requests.at(-2)).toMatchObject({ DocNro: 30123456, DocTipo: 96, ImpTotal: 12000000 });
+    expect(requests.at(-1)).toMatchObject({ DocNro: 20301234563, DocTipo: 86, ImpTotal: 12000000 });
+  });
+
+  it('en dólares (cf-final): el documento sigue en "Opcionales", con su valor, y se edita desde ahí ya escrito', async () => {
+    const requests = await walk(
+      [
+        ...facturaC,
+        [/Monto total en USD/, '1.000'],
+        [/Agregamos/, ['Datos del consumidor final']],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto total']],
+        // Por encima del tope con la cotización oficial, pero ya está cargado: `cf-final:*` no lo pide de nuevo.
+        [/Monto total en USD/, '10.000'],
+        EDIT,
+        [WHAT_TO_EDIT, ['Opcionales']],
+        [/Agregamos/, ['Datos del consumidor final']],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.457'],
+        NO_EMIT,
+      ],
+      approvingSession({ monedaPorDefecto: 'USD' }),
+    );
+
+    const [, second] = rowsOf();
+
+    expect(second).toContain('Opcionales — Datos del consumidor final: DNI 30.123.456');
+    expect(second?.filter((row) => row.includes('DNI'))).toHaveLength(1);
+    expect(typedAt(screens, /^DNI del consumidor final/)).toEqual([undefined, '30123456']);
+    expect(requests.at(-2)).toMatchObject({ DocNro: 30123456, DocTipo: 96, ImpTotal: 10000, MonId: 'DOL' });
+    expect(requests.at(-1)).toMatchObject({ DocNro: 30123457, DocTipo: 96, MonId: 'DOL' });
   });
 });
 

@@ -1,4 +1,3 @@
-import { formatCuit } from '../../lib/identity/format-cuit';
 import { ivaConditionCode } from '../../modules/billing/arca-codes';
 import { formatIvaConditionLabel, formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
@@ -26,15 +25,19 @@ interface ReceiverData {
   readonly documentType?: BillingCommandInput['documentType'];
 }
 
-/** "Consumidor final", "CUIT 30-70996581-2", "CUIL 20-30123456-3" o "DNI 30123456". */
+/**
+ * "Consumidor final", o el documento como lo muestra el opcional del consumidor final (`describeConsumerIdentity`):
+ * "CUIT 30-70996581-2", "CUIL 20-30123456-3", "DNI 30.123.456".
+ */
 function describeReceiver(state: ReceiverData): string {
   if (state.documentType === 'consumidor-final' || state.documentType === undefined) {
     return 'Consumidor final';
   }
 
-  const number = state.documentNumber ?? 0;
-
-  return state.documentType === 'dni' ? `DNI ${number}` : `${state.documentType.toUpperCase()} ${formatCuit(number)}`;
+  return describeConsumerIdentity({
+    consumerDocumentNumber: state.documentNumber ?? 0,
+    consumerDocumentType: state.documentType,
+  });
 }
 
 /** A quien va el comprobante: el tipo de receptor y el documento, un solo dato. */
@@ -88,12 +91,13 @@ export const cbuEdit = <S extends { readonly cbu?: string; readonly cbuAlias?: s
   label: 'CBU y alias',
 });
 
-/** Los opcionales aplicados como `Etiqueta: valor`, o "ninguno": una sola fila. */
+/** Los opcionales aplicados como `Etiqueta: valor`, separados con "; ", o "ninguno": una sola fila. */
 export const optionalsEdit = <S, K extends string, O, C>(group: OptionalGroupDef<S, K, O, C>): StepEdit<S> => ({
   describe: (state, memo) => {
     const applied = describeOptionalGroup(group, state, memo);
 
-    return applied.length > 0 ? applied.map(({ label, value }) => `${label}: ${value}`).join(', ') : 'ninguno';
+    // Con "; ": los valores ya llevan comas ("dólares, cotización 1.420,50").
+    return applied.length > 0 ? applied.map(({ label, value }) => `${label}: ${value}`).join('; ') : 'ninguno';
   },
   id: 'opcionales',
   label: 'Opcionales',
