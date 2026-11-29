@@ -81,10 +81,9 @@ function recompose<S, K extends string, O, C>(
 /**
  * Lo marcado y disponible del grupo, en el orden del catalogo, con la descripcion de cada opcional (`describe`) sobre el
  * valor compuesto: para mostrar el grupo como dato editable de "¿Qué datos cambiamos?" (TUI-29). Solo lo que entra en
- * el valor (lo a medias no) y con lo marcado de su ultimo resultado, como `reapply`. Vacio sin nada marcado o sin memo.
+ * el valor (lo a medias no) y con lo marcado de su ultimo resultado, como `reapply`, sin lo obligatorio en el contexto
+ * actual (lo pide `requiredOptional`, que es su propio dato editable). Vacio sin nada marcado o sin memo.
  * Devuelve datos: el texto lo arma quien lo muestra.
- *
- * @internal Hasta que lo use el asistente (TUI-29 PR 2b), solo lo usan los tests.
  */
 export function describeOptionalGroup<S, K extends string, O, C>(
   def: OptionalGroupDef<S, K, O, C>,
@@ -93,8 +92,9 @@ export function describeOptionalGroup<S, K extends string, O, C>(
 ): ReadonlyArray<{ readonly label: string; readonly value: string }> {
   const { applied, context, value } = recompose(def, state, memo, 'applied');
 
+  // Lo obligatorio no es del grupo (no lo ofrece la seleccion): lo pide y lo muestra `requiredOptional`.
   return def.options
-    .filter((option) => applied.includes(option.key))
+    .filter((option) => applied.includes(option.key) && !isRequired(option, context))
     .map((option) => ({ label: option.label, value: option.describe(value, context) }));
 }
 

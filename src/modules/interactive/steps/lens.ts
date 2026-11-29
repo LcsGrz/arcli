@@ -39,8 +39,6 @@ export function nestedLens<S, P extends keyof S & string, K extends keyof NonNul
  * campo del paso; si la respuesta guardada tiene el objeto sin el campo, lo escribe vacio. Sirve para un paso cuya
  * respuesta es el lente mas campos de la raiz (el monto con `amountCurrency`): esos se conservan tal cual. Si la
  * respuesta lleva otro objeto anidado entero (el monto de Repetir con `advanced`), ese paso necesita su propio `reapply`.
- *
- * @internal Hasta que lo usen los pasos del asistente (TUI-29 PR 2b), solo lo usan los tests.
  */
 export function reapplyLens<S, V>(lens: Lens<S, V>): NonNullable<WizardStep<S>['reapply']> {
   return (state, previous) => ({ ...previous, ...lens.set(lens.get({ ...state, ...previous }), state) });

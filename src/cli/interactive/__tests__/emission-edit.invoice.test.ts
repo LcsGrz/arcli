@@ -123,116 +123,102 @@ const facturaC = [
 ] as const;
 
 describe('"No, editar datos" en la factura C (TUI-29 PR 2b)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 1: marca "Monto total", pregunta solo el monto (ya escrito), vuelve a la vista previa y emite el nuevo',
-    async () => {
-      const session = approvingSession();
-      const requests = await walk(
-        [
-          ...facturaC,
-          [/Monto total/, '1.000'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Monto total']],
-          [/Monto total/, '2.000'],
-          EMIT,
-        ],
-        session,
-      );
+  it('criterio 1: marca "Monto total", pregunta solo el monto (ya escrito), vuelve a la vista previa y emite el nuevo', async () => {
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        ...facturaC,
+        [/Monto total/, '1.000'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto total']],
+        [/Monto total/, '2.000'],
+        EMIT,
+      ],
+      session,
+    );
 
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^Monto total/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      // Arranca con lo respondido, como al volver con Esc.
-      expect(typedAt(screens, /^Monto total/)[1]).toMatch(/^1\.?000$/);
-      expect(editLists(screens)[0]?.rows).toEqual([
-        'Receptor — Consumidor final',
-        'Concepto — Servicios',
-        'Monto total — $ 1.000',
-        'Opcionales — ninguno',
-      ]);
-      // Una vista previa por recorrido: la ultima es la de 2.000, y eso es lo que llega a ARCA.
-      expect(requests.at(-1)).toMatchObject({ ImpTotal: 2000 });
-      expect(emitted(session)).toEqual([expect.objectContaining({ ImpTotal: 2000 })]);
-    },
-  );
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Monto total/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    // Arranca con lo respondido, como al volver con Esc.
+    expect(typedAt(screens, /^Monto total/)[1]).toMatch(/^1\.?000$/);
+    expect(editLists(screens)[0]?.rows).toEqual([
+      'Receptor — Consumidor final',
+      'Concepto — Servicios',
+      'Monto total — $ 1.000',
+      'Opcionales — ninguno',
+    ]);
+    // Una vista previa por recorrido: la ultima es la de 2.000, y eso es lo que llega a ARCA.
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 2000 });
+    expect(emitted(session)).toEqual([expect.objectContaining({ ImpTotal: 2000 })]);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 12: la línea de ayuda de la lista es la de la factura, no la de las notas ni la de Repetir',
-    async () => {
-      await walk(
-        [...facturaC, [/Monto total/, '1.000'], [/Agregamos/, []], EDIT, [WHAT_TO_EDIT, BACK], NO_EMIT],
-        approvingSession(),
-      );
+  it('criterio 12: la línea de ayuda de la lista es la de la factura, no la de las notas ni la de Repetir', async () => {
+    await walk(
+      [...facturaC, [/Monto total/, '1.000'], [/Agregamos/, []], EDIT, [WHAT_TO_EDIT, BACK], NO_EMIT],
+      approvingSession(),
+    );
 
-      const [list] = editLists(screens);
+    const [list] = editLists(screens);
 
-      expect(list?.texts).toContain(INVOICE_HINT);
-      expect(list?.texts).not.toContain(NOTE_HINT);
-      expect(list?.texts).not.toContain(REPEAT_HINT);
-    },
-  );
+    expect(list?.texts).toContain(INVOICE_HINT);
+    expect(list?.texts).not.toContain(NOTE_HINT);
+    expect(list?.texts).not.toContain(REPEAT_HINT);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 11: Esc en la primera pregunta editada reabre la lista con lo marcado, y Esc otra vez vuelve a "¿Emitimos?" sin consultar ARCA',
-    async () => {
-      const session = approvingSession();
-      const requests = await walk(
-        [
-          ...facturaC,
-          [/Monto total/, '1.000'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Monto total']],
-          [/Monto total/, BACK],
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        session,
-      );
+  it('criterio 11: Esc en la primera pregunta editada reabre la lista con lo marcado, y Esc otra vez vuelve a "¿Emitimos?" sin consultar ARCA', async () => {
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        ...facturaC,
+        [/Monto total/, '1.000'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto total']],
+        [/Monto total/, BACK],
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      session,
+    );
 
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^Monto total/),
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(editLists(screens).map(({ selected }) => selected)).toEqual([[], ['Monto total']]);
-      // Una sola vista previa: la de antes de editar, que se vuelve a mostrar sin pedirle a ARCA el numero otra vez.
-      expect(requests).toHaveLength(1);
-      expect(session.billingGateway.getNextVoucherNumber).toHaveBeenCalledOnce();
-      expect(emitted(session)).toEqual([]);
-    },
-  );
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Monto total/),
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(editLists(screens).map(({ selected }) => selected)).toEqual([[], ['Monto total']]);
+    // Una sola vista previa: la de antes de editar, que se vuelve a mostrar sin pedirle a ARCA el numero otra vez.
+    expect(requests).toHaveLength(1);
+    // La vista previa no pide el numero (eso es al emitir): sin emitir, nunca se pidio.
+    expect(session.billingGateway.getNextVoucherNumber).not.toHaveBeenCalled();
+    expect(emitted(session)).toEqual([]);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'D1: con el período del servicio marcado, pasar el concepto a productos no traba la vista previa ni lleva el período',
-    async () => {
-      const requests = await walk(
-        [
-          ...facturaC,
-          [/Monto total/, '1.000'],
-          [/Agregamos/, ['Período del servicio']],
-          [/Servicio desde/, '01/11/2026'],
-          [/Servicio hasta/, '15/11/2026'],
-          EDIT,
-          [WHAT_TO_EDIT, ['Concepto']],
-          [/Qué estás facturando/, 'Productos'],
-          NO_EMIT,
-        ],
-        approvingSession(),
-      );
+  it('D1: con el período del servicio marcado, pasar el concepto a productos no traba la vista previa ni lleva el período', async () => {
+    const requests = await walk(
+      [
+        ...facturaC,
+        [/Monto total/, '1.000'],
+        [/Agregamos/, ['Período del servicio']],
+        [/Servicio desde/, '01/11/2026'],
+        [/Servicio hasta/, '15/11/2026'],
+        EDIT,
+        [WHAT_TO_EDIT, ['Concepto']],
+        [/Qué estás facturando/, 'Productos'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
 
-      expect(requests.at(-1)).toMatchObject({ Concepto: 1 });
-      expect(requests.at(-1)).not.toHaveProperty('FchServDesde');
-    },
-  );
+    expect(requests.at(-1)).toMatchObject({ Concepto: 1 });
+    // Como cualquier factura de productos: sin fechas de servicio (la solicitud las lleva en `null`).
+    expect(requests.at(-1)?.FchServDesde ?? undefined).toBeUndefined();
+  });
 });
 
 const facturaA = [
@@ -260,39 +246,34 @@ function padronSession() {
 }
 
 describe('"No, editar datos" en la factura A con el padrón (TUI-29 PR 2b)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 2: editar "Receptor" con otro CUIT vuelve a consultar el padrón y pregunta la condición frente al IVA',
-    async () => {
-      const { getTaxpayerDetails, session } = padronSession();
-      const requests = await walk(
-        [
-          ...facturaA,
-          EDIT,
-          [WHAT_TO_EDIT, ['Receptor']],
-          [/A quién/, 'Con CUIT'],
-          [/CUIT del receptor/, '20-20179706-4'],
-          [/Condición frente al IVA/, 'Responsable inscripto'],
-          NO_EMIT,
-        ],
-        session,
-      );
+  it('criterio 2: editar "Receptor" con otro CUIT vuelve a consultar el padrón y pregunta la condición frente al IVA', async () => {
+    const { getTaxpayerDetails, session } = padronSession();
+    const requests = await walk(
+      [
+        ...facturaA,
+        EDIT,
+        [WHAT_TO_EDIT, ['Receptor']],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '20-20179706-4'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        NO_EMIT,
+      ],
+      session,
+    );
 
-      expect(editLists(screens)[0]?.rows).toContain('Receptor — CUIT 30-70996581-2');
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^¿A quién/),
-        expect.stringMatching(/^CUIT del receptor/),
-        expect.stringMatching(/^Condición frente al IVA de PRUEBA 20201797064 SA/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(getTaxpayerDetails.mock.calls).toEqual([[30709965812], [20201797064]]);
-      expect(requests.at(-1)).toMatchObject({ DocNro: 20201797064, DocTipo: 80 });
-    },
-  );
+    expect(editLists(screens)[0]?.rows).toContain('Receptor — CUIT 30-70996581-2');
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^¿A quién/),
+      expect.stringMatching(/^CUIT del receptor/),
+      expect.stringMatching(/^Condición frente al IVA de PRUEBA 20201797064 SA/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(getTaxpayerDetails.mock.calls).toEqual([[30709965812], [20201797064]]);
+    expect(requests.at(-1)).toMatchObject({ DocNro: 20201797064, DocTipo: 80 });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 2: editar solo "Concepto" no vuelve a consultar el padrón', async () => {
+  it('criterio 2: editar solo "Concepto" no vuelve a consultar el padrón', async () => {
     const { getTaxpayerDetails, session } = padronSession();
     const requests = await walk(
       [...facturaA, EDIT, [WHAT_TO_EDIT, ['Concepto']], [/Qué estás facturando/, 'Servicios'], NO_EMIT],
@@ -303,26 +284,22 @@ describe('"No, editar datos" en la factura A con el padrón (TUI-29 PR 2b)', () 
     expect(requests.at(-1)).toMatchObject({ Concepto: 2, DocNro: 30709965812 });
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'padrón guardado: editar "Condición frente al IVA" con el mismo CUIT la pregunta sin volver a consultar',
-    async () => {
-      const { getTaxpayerDetails, session } = padronSession();
+  it('padrón guardado: editar "Condición frente al IVA" con el mismo CUIT la pregunta sin volver a consultar', async () => {
+    const { getTaxpayerDetails, session } = padronSession();
 
-      await walk(
-        [
-          ...facturaA,
-          EDIT,
-          [WHAT_TO_EDIT, ['Condición frente al IVA']],
-          [/Condición frente al IVA de PRUEBA 30709965812 SA/, 'Responsable inscripto'],
-          NO_EMIT,
-        ],
-        session,
-      );
+    await walk(
+      [
+        ...facturaA,
+        EDIT,
+        [WHAT_TO_EDIT, ['Condición frente al IVA']],
+        [/Condición frente al IVA de PRUEBA 30709965812 SA/, 'Responsable inscripto'],
+        NO_EMIT,
+      ],
+      session,
+    );
 
-      expect(getTaxpayerDetails).toHaveBeenCalledOnce();
-    },
-  );
+    expect(getTaxpayerDetails).toHaveBeenCalledOnce();
+  });
 
   it('padrón guardado: volver con Esc a la condición frente al IVA no vuelve a consultar el mismo CUIT', async () => {
     const { getTaxpayerDetails, session } = padronSession();
@@ -372,100 +349,84 @@ describe('"No, editar datos" en la factura A con el padrón (TUI-29 PR 2b)', () 
 });
 
 describe('"No, editar datos" con el consumidor final (TUI-29 PR 2b)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 3: un monto que cruza el tope de la RG 5700 pide el documento una sola vez y la emisión lo lleva',
-    async () => {
-      const session = approvingSession();
+  it('criterio 3: un monto que cruza el tope de la RG 5700 pide el documento una sola vez y la emisión lo lleva', async () => {
+    const session = approvingSession();
 
-      await walk(
-        [
-          [/comprobante/, 'Factura B'],
-          [/A quién/, 'Consumidor final'],
-          [/Qué estás facturando/, 'Servicios'],
-          [/Monto total/, '50.000'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Monto total']],
-          [/Monto total/, '12.000.000'],
-          [/Documento del consumidor final/, 'CUIL'],
-          [/CUIL del consumidor final/, '20-30123456-3'],
-          EMIT,
-        ],
-        session,
-      );
+    await walk(
+      [
+        [/comprobante/, 'Factura B'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '50.000'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto total']],
+        [/Monto total/, '12.000.000'],
+        [/Documento del consumidor final/, 'CUIL'],
+        [/CUIL del consumidor final/, '20-30123456-3'],
+        EMIT,
+      ],
+      session,
+    );
 
-      expect(askedAfterEdit().filter((message) => /^Documento del consumidor final/.test(message))).toHaveLength(1);
-      expect(emitted(session)).toEqual([
-        expect.objectContaining({ DocNro: 20301234563, DocTipo: 86, ImpTotal: 12000000 }),
-      ]);
-    },
-  );
+    expect(askedAfterEdit().filter((message) => /^Documento del consumidor final/.test(message))).toHaveLength(1);
+    expect(emitted(session)).toEqual([
+      expect.objectContaining({ DocNro: 20301234563, DocTipo: 86, ImpTotal: 12000000 }),
+    ]);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'editar "Datos del consumidor final" pedidos desde el tope pregunta el documento, y la fila sigue en la lista después',
-    async () => {
-      const requests = await walk(
-        [
-          ...facturaC,
-          [/Monto total/, '12.000.000'],
-          [/Documento del consumidor final/, 'CUIL'],
-          [/CUIL del consumidor final/, '20-30123456-3'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Datos del consumidor final']],
-          [/Documento del consumidor final/, 'DNI'],
-          [/DNI del consumidor final/, '30.123.456'],
-          EDIT,
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        approvingSession(),
-      );
+  it('editar "Datos del consumidor final" pedidos desde el tope pregunta el documento, y la fila sigue en la lista después', async () => {
+    const requests = await walk(
+      [
+        ...facturaC,
+        [/Monto total/, '12.000.000'],
+        [/Documento del consumidor final/, 'CUIL'],
+        [/CUIL del consumidor final/, '20-30123456-3'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Datos del consumidor final']],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
 
-      const lists = editLists(screens);
+    const lists = editLists(screens);
 
-      expect(lists.map(({ labels }) => labels.includes('Datos del consumidor final'))).toEqual([true, true]);
-      expect(requests.at(-1)).toMatchObject({ DocNro: 30123456, DocTipo: 96 });
-    },
-  );
+    expect(lists.map(({ labels }) => labels.includes('Datos del consumidor final'))).toEqual([true, true]);
+    expect(requests.at(-1)).toMatchObject({ DocNro: 30123456, DocTipo: 96 });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'editar "Datos del consumidor final" pedidos al final (en dólares por encima del tope) pregunta el documento',
-    async () => {
-      const requests = await walk(
-        [
-          ...facturaC,
-          // En dólares (la moneda de la config), el total en pesos sale de la cotización oficial: recién al final.
-          [/Monto total en USD/, '10.000'],
-          [/Agregamos/, []],
-          [/Documento del consumidor final/, 'CUIL'],
-          [/CUIL del consumidor final/, '20-30123456-3'],
-          EDIT,
-          [WHAT_TO_EDIT, ['Datos del consumidor final']],
-          [/Documento del consumidor final/, 'DNI'],
-          [/DNI del consumidor final/, '30.123.456'],
-          EDIT,
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        approvingSession({ monedaPorDefecto: 'USD' }),
-      );
+  it('editar "Datos del consumidor final" pedidos al final (en dólares por encima del tope) pregunta el documento', async () => {
+    const requests = await walk(
+      [
+        ...facturaC,
+        // En dólares (la moneda de la config), el total en pesos sale de la cotización oficial: recién al final.
+        [/Monto total en USD/, '10.000'],
+        [/Agregamos/, []],
+        [/Documento del consumidor final/, 'CUIL'],
+        [/CUIL del consumidor final/, '20-30123456-3'],
+        EDIT,
+        [WHAT_TO_EDIT, ['Datos del consumidor final']],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      approvingSession({ monedaPorDefecto: 'USD' }),
+    );
 
-      expect(editLists(screens).map(({ labels }) => labels.includes('Datos del consumidor final'))).toEqual([
-        true,
-        true,
-      ]);
-      expect(requests.at(-1)).toMatchObject({ DocNro: 30123456, DocTipo: 96, MonId: 'DOL' });
-    },
-  );
+    expect(editLists(screens).map(({ labels }) => labels.includes('Datos del consumidor final'))).toEqual([true, true]);
+    expect(requests.at(-1)).toMatchObject({ DocNro: 30123456, DocTipo: 96, MonId: 'DOL' });
+  });
 });
 
 describe('"No, editar datos" en la FCE y el recibo (TUI-29 PR 2b)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 4: "CBU y alias" pregunta los dos, ya escritos, y la solicitud lleva el alias nuevo', async () => {
+  it('criterio 4: "CBU y alias" pregunta los dos, ya escritos, y la solicitud lleva el alias nuevo', async () => {
     const requests = await walk(
       [
         [/comprobante/, 'Factura de crédito electrónica A'],
@@ -497,8 +458,7 @@ describe('"No, editar datos" en la FCE y el recibo (TUI-29 PR 2b)', () => {
     expect(requests.at(-1)?.Opcionales).toContainEqual({ Id: '2102', Valor: 'otro.alias.prueba' });
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 5: en el recibo, "Concepto" pregunta solo el concepto y la solicitud lleva el nuevo', async () => {
+  it('criterio 5: en el recibo, "Concepto" pregunta solo el concepto y la solicitud lleva el nuevo', async () => {
     const requests = await walk(
       [
         [/Qué recibo/, 'Recibo C'],

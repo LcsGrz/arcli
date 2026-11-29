@@ -89,6 +89,7 @@ arcli fcea -m 6050000 --cs --cuit 30709965812 --ir responsable-inscripto --cbu 0
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

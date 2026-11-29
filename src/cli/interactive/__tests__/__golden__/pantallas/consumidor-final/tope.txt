@@ -108,6 +108,7 @@ arcli fc -m 12000000 --cs --cuil 20301234563 --ir-cf --testing --emitir
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

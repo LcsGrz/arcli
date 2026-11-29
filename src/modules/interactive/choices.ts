@@ -32,6 +32,11 @@ export interface InteractiveChoice<T> {
   readonly value: T;
 }
 
+/** El nombre de la opcion con `value`, o `undefined` si no esta: para mostrar una respuesta como la vio quien la eligio. */
+export function choiceName<T>(choices: ReadonlyArray<InteractiveChoice<T>>, value: T | undefined): string | undefined {
+  return choices.find((choice) => choice.value === value)?.name;
+}
+
 /**
  * La primera de `candidates` que esta entre las opciones, para la que arranca marcada: una respuesta recordada puede ya
  * no estar (otra letra, otra lista) y entonces vale la siguiente, por ejemplo la de la config. Sin ninguna, `undefined`

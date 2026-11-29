@@ -122,57 +122,53 @@ afterEach(() => {
 });
 
 describe('el asistente al azar con "No, editar datos" (TUI-29 PR 2b, criterio 15)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'edita en los flujos de A, B y C y la vista previa nunca rechaza lo que aceptaron las preguntas',
-    async () => {
-      let edited = 0;
+  it('edita en los flujos de A, B y C y la vista previa nunca rechaza lo que aceptaron las preguntas', async () => {
+    let edited = 0;
 
-      await fc.assert(
-        fc.asyncProperty(fc.gen(), fc.constantFrom(...FLOWS), async (g, [, run]) => {
-          assistant = createRandomAssistant(g, {
-            answers: ANSWERS,
-            backPercent: 10,
-            edits: { max: 2, percent: 25 },
-            excludeChoices: /exportación/,
-            maxPrompts: 90,
-          });
+    await fc.assert(
+      fc.asyncProperty(fc.gen(), fc.constantFrom(...FLOWS), async (g, [, run]) => {
+        assistant = createRandomAssistant(g, {
+          answers: ANSWERS,
+          backPercent: 10,
+          edits: { max: 2, percent: 25 },
+          excludeChoices: /exportación/,
+          maxPrompts: 90,
+        });
 
-          const printed: string[] = [];
+        const printed: string[] = [];
 
-          vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-            printed.push(String(chunk));
+        vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+          printed.push(String(chunk));
 
-            return true;
-          });
+          return true;
+        });
 
-          const error = await run(createBillingSession()).then(
-            () => undefined,
-            (thrown: unknown) => thrown,
-          );
+        const error = await run(createBillingSession()).then(
+          () => undefined,
+          (thrown: unknown) => thrown,
+        );
 
-          vi.mocked(process.stdout.write).mockRestore();
+        vi.mocked(process.stdout.write).mockRestore();
 
-          if (error instanceof PromptLimitReached) {
-            return;
-          }
+        if (error instanceof PromptLimitReached) {
+          return;
+        }
 
-          const events = assistant.events;
+        const events = assistant.events;
 
-          if (events.some((event) => /^¿Qué datos cambiamos/.test(event.message))) {
-            edited += 1;
-          }
+        if (events.some((event) => /^¿Qué datos cambiamos/.test(event.message))) {
+          edited += 1;
+        }
 
-          const context = `\n--- preguntas y respuestas ---\n${describeEvents(events)}`;
+        const context = `\n--- preguntas y respuestas ---\n${describeEvents(events)}`;
 
-          expect(error, context).toBeUndefined();
-          expect(stripAnsi(printed.join('')), context).not.toMatch(REJECTED);
-        }),
-        { endOnFailure: true, numRuns: 60, seed: 20261129 },
-      );
+        expect(error, context).toBeUndefined();
+        expect(stripAnsi(printed.join('')), context).not.toMatch(REJECTED);
+      }),
+      { endOnFailure: true, numRuns: 60, seed: 20261129 },
+    );
 
-      // Sin esto la propiedad pasaria sin editar nunca: hoy ningun flujo ofrece la opcion.
-      expect(edited).toBeGreaterThan(0);
-    },
-  );
+    // Sin esto la propiedad pasaria sin editar nunca: hoy ningun flujo ofrece la opcion.
+    expect(edited).toBeGreaterThan(0);
+  });
 });

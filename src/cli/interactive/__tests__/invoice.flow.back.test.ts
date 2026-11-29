@@ -331,8 +331,14 @@ describe('runInvoiceFlow', () => {
       expect.anything(),
       expect.objectContaining({ documentNumber: 30709965812, ivaCondition: 'responsable-inscripto', shortcut: 'fa' }),
       undefined,
-      // El contexto de `confirm`, para "No, editar datos" (TUI-29).
-      expect.objectContaining({ editable: [] }),
+      // El contexto de `confirm`, para "No, editar datos" (TUI-29): el receptor del padron no se edita.
+      expect.objectContaining({
+        editable: [
+          expect.objectContaining({ id: 'concepto' }),
+          expect.objectContaining({ id: 'monto' }),
+          expect.objectContaining({ id: 'opcionales' }),
+        ],
+      }),
     );
   });
 
