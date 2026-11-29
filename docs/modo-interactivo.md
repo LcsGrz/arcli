@@ -289,12 +289,12 @@ Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-o
 
 Pregunta lo mismo que piden los flags de `arcli constatar` y muestra la misma ficha. Primero, **¿Tenés la URL del QR?**:
 
-- **Pegar la URL del QR:** pide solo la dirección que da el QR al leerlo con el celular. Si no es de ARCA, o le falta un dato que el comprobante necesita (por ejemplo, el CUIT del receptor en una A), lo dice en la misma pregunta: en ese caso, volvé y elegí **Cargar los datos**.
-- **Cargar los datos:** pregunta, en este orden, el CUIT del emisor, el tipo de comprobante, el punto de venta y el número (`3-1234` o `00003-00001234`), la fecha (los mismos formatos que en los flags, desde el 1/1/2013), el importe total (puede ser 0), el CAE (14 dígitos) y el documento del receptor.
+- **Pegar la URL del QR:** pide solo la dirección que da el QR al leerlo con el celular. Si no es de ARCA, o le falta un dato que el comprobante necesita (por ejemplo, el CUIT del receptor en una A), lo dice en la misma pregunta; si lo que falta es el receptor, también te dice que vuelvas, elijas **Cargar los datos** y escribas su documento. Un QR de un comprobante con CAEA también se constata.
+- **Cargar los datos:** pregunta, en este orden, el CUIT del emisor, el tipo de comprobante, el punto de venta y el número (`3-1234` o `00003-00001234`), la fecha (los mismos formatos que en los flags, desde el 1/1/2013), el monto total (puede ser 0), el CAE (14 dígitos) y el documento del receptor. Acá no se pregunta el CAEA: un comprobante con CAEA se constata con su QR o con `arcli constatar … --caea`.
 
 El tipo se elige de una lista que se filtra por nombre o atajo (`fb`). Para uno que ARCLI no emite, **Otro, por código de ARCA** pide el código (como 51, la factura A con leyenda). El receptor depende del comprobante, como en el comando: en A, A con leyenda y FCE pide directamente el CUIT; en los demás, una lista con **Sin receptor**, CUIT, CUIL y DNI. En una B o una C de más de $ 10.000.000, **Sin receptor** queda deshabilitada, con el motivo al lado.
 
-Cada dato se valida en su pregunta, con los mismos textos del comando, y **Esc** vuelve a la anterior con lo escrito; en **¿Tenés la URL del QR?** vuelve a Consultas sin consultar nada. Al terminar se constata en ARCA y se muestra la ficha: constatado o no constatado (no existe o no coincide), con el motivo de ARCA. Después vuelve a Consultas. Con CAEA se usa el comando (`arcli constatar … --caea`). Hace falta autorizar `wscdc` ([cuáles](certificado-testing.md#qué-servicios-autorizar)); si no está autorizado, se muestra el error y seguís en Consultas.
+Cada dato se valida en su pregunta, con los mismos textos del comando, y **Esc** vuelve a la anterior con lo escrito; en **¿Tenés la URL del QR?** vuelve a Consultas sin consultar nada. Al terminar se constata en ARCA y se muestra la ficha: constatado o no constatado (no existe o no coincide), con el motivo de ARCA. Después vuelve a Consultas. Hace falta autorizar `wscdc` ([cuáles](certificado-testing.md#qué-servicios-autorizar)); si no está autorizado, se muestra el error y seguís en Consultas.
 
 ### Categorías del monotributo
 
