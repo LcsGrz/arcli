@@ -2,7 +2,13 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BUSY_SLICE_MS, type NativeSqliteModule, openSqliteConnection, sqliteDriverOver } from '../sqlite-driver';
+import {
+  BUSY_SLICE_MS,
+  type NativeSqliteModule,
+  openSqliteConnection,
+  sqliteBusyDetailOf,
+  sqliteDriverOver,
+} from '../sqlite-driver';
 import { classifySqliteError } from '../sqlite-errors';
 
 import { loadSqlite, temporaryDataDirectory } from './local-data.fixtures';
@@ -126,6 +132,37 @@ describe('sqlite-driver: la espera cuando otro proceso tiene la base (ARQ-30)', 
     expect(classifySqliteError(error)).toBe('locked');
     // Una vuelta de 10 ms por intento hasta pasar los 300 ms del reloj falso.
     expect(statements).toHaveLength(300 / BUSY_SLICE_MS);
+  });
+
+  // ARQ-31: el CI de Windows dio `locked` sin decir qué sentencia: el BUSY que sale del driver lo dice. El reloj falso
+  // avanza una vuelta cada vez que se mira, también al medir lo esperado: por eso una vuelta más que `timeoutMs`.
+  it.each([
+    [
+      'sin transacción',
+      false,
+      '  BEGIN\n  IMMEDIATE ',
+      { patience: 'repeat', sql: 'BEGIN IMMEDIATE', tries: 300 / BUSY_SLICE_MS, waitedMs: 300 + BUSY_SLICE_MS },
+    ],
+    [
+      'adentro de una transacción',
+      true,
+      'INSERT INTO comprobantes (cae) VALUES (:cae)',
+      { patience: 'in-transaction', sql: 'INSERT INTO comprobantes (cae) VALUES (:cae)', tries: 1, waitedMs: 10 },
+    ],
+  ] as const)('el BUSY que sale (%s) dice la sentencia, cómo esperó y cuánto', (_name, isTransaction, sql, busy) => {
+    const { driver } = fakeSqlite(busyFor(Number.POSITIVE_INFINITY), { isTransaction });
+    const connection = driver.open('/base.db', { timeoutMs: 300 });
+    let error: unknown;
+
+    try {
+      connection.run(sql, { cae: '76' });
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(classifySqliteError(error)).toBe('locked');
+    expect(sqliteBusyDetailOf(error)).toEqual(busy);
+    expect(sqliteBusyDetailOf(new Error('otro'))).toBeUndefined();
   });
 
   it('adentro de una transacción, una sentencia tomada sale enseguida: la deshace quien la abrió', () => {
