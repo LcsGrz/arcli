@@ -418,3 +418,35 @@ describe('golden de "No, editar datos": factura E (TUI-29 PR 3)', () => {
       NO_EMIT,
     ]));
 });
+
+/** Modifica el renglón que viene del asociado con otro precio, y confirma el total. */
+const exportNoteItem = (price: string) =>
+  [
+    [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
+    [/Descripción del ítem 1/, ''],
+    [/Cantidad/, ''],
+    [/Unidad/, 'unidades'],
+    [/^(?:Importe|Precio unitario) en USD/, price],
+    [/Importe total/, 'Confirmar'],
+  ] as const;
+
+describe('golden de "No, editar datos": notas E (TUI-29 PR 3)', () => {
+  it('criterio 6: NC E sobre la factura E, edita los ítems y vuelve a la vista previa con la ayuda del asociado', () =>
+    golden(
+      'nota-e/editar',
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura de exportación E'],
+        [/Punto de venta de la factura E/, '3'],
+        [/Número de la factura E/, '7'],
+        [/En qué moneda va la nota/, 'En USD'],
+        ...exportNoteItem('500'),
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Ítems']],
+        ...exportNoteItem('300'),
+        NO_EMIT,
+      ],
+      creditNote,
+    ));
+});

@@ -400,30 +400,7 @@ describe('"No, editar datos" en Repetir (TUI-29 PR 2b)', () => {
   });
 });
 
-describe('las notas E y Repetir E no ofrecen "No, editar datos" (TUI-29 PR 3)', () => {
-  it('criterio 14: nota de crédito E', async () => {
-    await walk(
-      [
-        [/Sobre qué comprobante/, 'Facturas'],
-        [/Qué factura\?/, 'Factura de exportación E'],
-        [/Punto de venta de la factura E/, '3'],
-        [/Número de la factura E/, '7'],
-        [/En qué moneda va la nota/, 'En USD'],
-        [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-        [/Descripción del ítem 1/, ''],
-        [/Cantidad/, ''],
-        [/Unidad/, 'unidades'],
-        [/^(?:Importe|Precio unitario) en USD/, '500'],
-        [/Importe total/, 'Confirmar'],
-        [/Agregamos/, []],
-        NO_EMIT,
-      ],
-      creditNote(approvingSession()),
-    );
-
-    expect(emissionChoices()).toEqual([['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, dejar sin emitir']]);
-  });
-
+describe('Repetir E no ofrece "No, editar datos" (TUI-29 PR 3)', () => {
   it('criterio 14: Repetir E', async () => {
     await walk(
       [

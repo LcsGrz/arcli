@@ -97,10 +97,12 @@ export const exportPaymentEdit = <S>(payment: (state: S) => ExportPaymentData): 
   label: 'Cómo te pagan',
 });
 
-/** La cotizacion de una nota E: la escrita, o la del asociado. */
-export const noteExchangeRateEdit = <S extends { readonly exchangeRate?: number }>(): StepEdit<S> => ({
+/** La cotizacion de una nota E: la escrita, o la del asociado (`associated`, "la factura E"), como el CLI sin `--cm`. */
+export const noteExchangeRateEdit = <S extends { readonly exchangeRate?: number }>(
+  associated: (state: S) => string,
+): StepEdit<S> => ({
   describe: (state) =>
-    state.exchangeRate === undefined ? 'la de la factura E' : formatExchangeRate(state.exchangeRate),
+    state.exchangeRate === undefined ? `la de ${associated(state)}` : formatExchangeRate(state.exchangeRate),
   id: 'cotizacion',
   label: 'Cotización',
 });

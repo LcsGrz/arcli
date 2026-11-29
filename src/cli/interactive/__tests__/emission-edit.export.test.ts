@@ -523,63 +523,55 @@ const notaCreditoE = [
 ] as const;
 
 describe('"No, editar datos" en las notas E (TUI-29 PR 3)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: la lista no tiene la moneda ni el asociado y la ayuda es la de las notas; "Ítems" vuelve a la vista previa con los ítems nuevos',
-    async () => {
-      const requests = await walk(
-        [...notaCreditoE, EDIT, [WHAT_TO_EDIT, ['Ítems']], ...noteExportItem('300'), NO_EMIT],
-        exportCreditNote,
-      );
+  it('criterio 6: la lista no tiene la moneda ni el asociado y la ayuda es la de las notas; "Ítems" vuelve a la vista previa con los ítems nuevos', async () => {
+    const requests = await walk(
+      [...notaCreditoE, EDIT, [WHAT_TO_EDIT, ['Ítems']], ...noteExportItem('300'), NO_EMIT],
+      exportCreditNote,
+    );
 
-      const [list] = editLists(screens);
+    const [list] = editLists(screens);
 
-      expect(list?.labels).toEqual(['Ítems', 'Opcionales']);
-      expect(list?.rows).toContain('Ítems — 500 USD (1 ítem)');
-      expect(list?.texts).toContain(NOTE_HINT);
-      expect(list?.texts).not.toContain(INVOICE_HINT);
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^Ítems de la nota de crédito de exportación E \(1\)/),
-        expect.stringMatching(/^Descripción del ítem 1/),
-        expect.stringMatching(/^Cantidad/),
-        expect.stringMatching(/^Unidad/),
-        expect.stringMatching(/^Importe en USD/),
-        expect.stringMatching(/^Importe total/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
-      expect(requests[0]).toMatchObject({ Imp_total: 500 });
-      expect(requests.at(-1)).toMatchObject({ Imp_total: 300 });
-    },
-  );
+    expect(list?.labels).toEqual(['Ítems', 'Opcionales']);
+    expect(list?.rows).toContain('Ítems — 500 USD (1 ítem)');
+    expect(list?.texts).toContain(NOTE_HINT);
+    expect(list?.texts).not.toContain(INVOICE_HINT);
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Ítems de la nota de crédito de exportación E \(1\)/),
+      expect.stringMatching(/^Descripción del ítem 1/),
+      expect.stringMatching(/^Cantidad/),
+      expect.stringMatching(/^Unidad/),
+      expect.stringMatching(/^Importe en USD/),
+      expect.stringMatching(/^Importe total/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
+    expect(requests[0]).toMatchObject({ Imp_total: 500 });
+    expect(requests.at(-1)).toMatchObject({ Imp_total: 300 });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: sobre una factura E de bienes, "Cotización" y "Permisos de embarque" están en la lista',
-    async () => {
-      await walk(
-        [
-          [/Sobre qué comprobante/, 'Facturas'],
-          [/Qué factura\?/, 'Factura de exportación E'],
-          [/Punto de venta de la factura E/, '3'],
-          [/Número de la factura E/, '8'],
-          [/En qué moneda va la nota/, 'En USD'],
-          // En bienes la cotizacion se pregunta.
-          [/^Cotización de USD/, '1.180'],
-          ...noteExportItem('500'),
-          [/^Permisos de embarque/, ''],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        exportCreditNote,
-      );
+  it('criterio 6: sobre una factura E de bienes, "Cotización" y "Permisos de embarque" están en la lista', async () => {
+    await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura de exportación E'],
+        [/Punto de venta de la factura E/, '3'],
+        [/Número de la factura E/, '8'],
+        [/En qué moneda va la nota/, 'En USD'],
+        // En bienes la cotizacion se pregunta.
+        [/^Cotización de USD/, '1.180'],
+        ...noteExportItem('500'),
+        [/^Permisos de embarque/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      exportCreditNote,
+    );
 
-      expect(editLists(screens)[0]?.labels).toEqual(['Cotización', 'Ítems', 'Permisos de embarque', 'Opcionales']);
-    },
-  );
+    expect(editLists(screens)[0]?.labels).toEqual(['Cotización', 'Ítems', 'Permisos de embarque', 'Opcionales']);
+  });
 });
 
 describe('"No, editar datos" en Repetir E (TUI-29 PR 3)', () => {
@@ -685,8 +677,7 @@ describe('la E, sus notas y Repetir E ofrecen "No, editar datos" (TUI-29 PR 3, c
     expect(emissionChoices()).toEqual(OFFERED);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('nota de crédito E', async () => {
+  it('nota de crédito E', async () => {
     await walk([...notaCreditoE, NO_EMIT], exportCreditNote);
 
     expect(emissionChoices()).toEqual(OFFERED);
@@ -735,8 +726,7 @@ describe('qué pasos de la E son datos editables y cuáles van juntos (TUI-29 PR
     ]);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('notas E: el asociado, su punto de venta y la moneda no se editan', async () => {
+  it('notas E: el asociado, su punto de venta y la moneda no se editan', async () => {
     await walk([...notaCreditoE, NO_EMIT], exportCreditNote);
 
     expect(stepIds('punto-venta-factura', 'permisos')).toEqual([
