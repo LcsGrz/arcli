@@ -812,9 +812,13 @@ const NAVIGATION_ANSWERS: TextAnswers = [
 
 /**
  * Para las invariantes 1, 2 y 5: fechas e importes variados, y muchas corridas llegan a la vista previa. Con "No, editar
- * datos" (TUI-29 PR 2b) en una de cada cuatro vistas previas, como mucho dos veces: la 5 es la que ve una solicitud con
- * datos viejos despues de editar (`finalPath` sigue el paso de edicion). Las 3 y 4 no editan: cuentan con que Esc vuelve
- * siempre a la pregunta anterior, y en el paso de edicion vuelve a la editada anterior o a la lista.
+ * datos" (TUI-29 PR 2b) en una de cada cuatro vistas previas, como mucho dos veces: editando, la 1 y la 2 valen igual, y
+ * la 5 mira lo editado y lo de antes que sigue en su lugar (`finalPath` sigue el paso de edicion). Lo que viene despues de
+ * una lista que cambio de respuesta (o de la seleccion de opcionales) y "Servicio desde/hasta" quedan como respuesta
+ * desconocida y no se miran: por eso esta propiedad no fija que lo que pasa sin preguntar no pise lo editado (H0); eso lo
+ * fijan los tests de `emission-edit.notes-repeat.test.ts` y `emission-edit.invoice.test.ts`. Las 3 y 4 no editan:
+ * cuentan con que Esc vuelve siempre a la pregunta anterior, y en el paso de edicion vuelve a la editada anterior o a la
+ * lista.
  */
 const FORWARD: Omit<PropertyOptions, 'seed'> = {
   answers: ANSWERS,
