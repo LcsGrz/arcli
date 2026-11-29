@@ -506,6 +506,64 @@ describe('"No, editar datos" en la factura E (TUI-29 PR 3)', () => {
     expect(requests[0]).toMatchObject({ Incoterms: 'FOB', Incoterms_Ds: 'FOB Buenos Aires' });
     expect(requests.at(-1)).toMatchObject({ Incoterms: 'EXW', Incoterms_Ds: 'EXW' });
   });
+
+  it('bienes cobrados en pesos: otra moneda vuelve a preguntar la cotización, que no queda con la escrita para la anterior', async () => {
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura de exportación E'],
+        [/cliente del exterior/, 'ACME LLC'],
+        [/Domicilio/, '123 Main St'],
+        [/País de destino/, 'estados unidos'],
+        [/ID impositivo/, '12-3456789'],
+        [/Qué exportás/, 'Bienes'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En pesos'],
+        [/^Cotización de USD/, '1.180'],
+        ...singleExportItem('2.000'),
+        [/^Incoterm:/, 'FOB'],
+        [/^Permisos de embarque/, ''],
+        [/Forma de pago/, ''],
+        [/Actividad de WSFEX/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Moneda']],
+        [/Moneda del comprobante/, 'Euros'],
+        [/Cómo te pagan/, 'En pesos'],
+        [/^Cotización de EUR/, '1.400'],
+        ...KEEP_EXPORT_ITEMS,
+        NO_EMIT,
+      ],
+      exportInvoice,
+    );
+
+    expect(askedAfterEdit().slice(0, 4)).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Moneda del comprobante/),
+      expect.stringMatching(/^¿Cómo te pagan/),
+      expect.stringMatching(/^Cotización de EUR/),
+    ]);
+    expect(requests[0]).toMatchObject({ Moneda_ctz: 1180, Moneda_Id: 'DOL' });
+    expect(requests.at(-1)).toMatchObject({ CanMisMonExt: 'N', Moneda_ctz: 1400, Moneda_Id: '060' });
+  });
+
+  it('"Opcionales" nombra el idioma elegido con el nombre de la tabla de WSFEX', async () => {
+    await walk(
+      [
+        ...facturaEHastaItems,
+        [/Forma de pago/, ''],
+        [/Actividad de WSFEX/, '620100'],
+        [/Fecha de pago/, ''],
+        [/Agregamos/, ['Idioma']],
+        [/Idioma del comprobante/, 'Inglés'],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      exportInvoice,
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Opcionales — Idioma: Inglés');
+  });
 });
 
 /** La NC E sobre la 3-7 (servicios en dólares), en dólares, con el ítem a 500 (`nota-e/tipico`). */
@@ -568,6 +626,32 @@ describe('"No, editar datos" en las notas E (TUI-29 PR 3)', () => {
     );
 
     expect(editLists(screens)[0]?.labels).toEqual(['Cotización', 'Ítems', 'Permisos de embarque', 'Opcionales']);
+    expect(editLists(screens)[0]?.rows).toContain('Cotización — 1.180');
+  });
+
+  it('sobre una factura E de bienes, sin tocar la cotización la fila dice que va la de la factura E', async () => {
+    await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura de exportación E'],
+        [/Punto de venta de la factura E/, '3'],
+        [/Número de la factura E/, '8'],
+        [/En qué moneda va la nota/, 'En USD'],
+        // La que propone, la de la factura: como el CLI sin `--cm`.
+        [/^Cotización de USD \(la de la factura E es 1\.174,60\)/, '1174,60'],
+        ...noteExportItem('500'),
+        [/^Permisos de embarque/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      exportCreditNote,
+    );
+
+    expect(editLists(screens)[0]?.rows).toEqual(
+      expect.arrayContaining(['Cotización — la de la factura E', 'Ítems — 500 USD (1 ítem)']),
+    );
   });
 });
 
