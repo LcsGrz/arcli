@@ -1,5 +1,6 @@
 import { Separator } from '@inquirer/core';
 import fc from 'fast-check';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { BACK } from '../../../modules/interactive/wizard';
@@ -432,6 +433,91 @@ function collapseItemsStep(events: readonly PromptEvent[]): PromptEvent[] {
   return collapsed;
 }
 
+/** La pregunta de la emision: con "No, editar datos" empieza un paso de edicion (TUI-29). */
+const EMISSION = /^¿Emitimos/;
+
+/** Dos preguntas son la misma si tienen el mismo texto (el monto, sin la moneda). */
+const sameQuestion = (a: PromptEvent, b: PromptEvent): boolean => amountKey(a.message) === amountKey(b.message);
+
+/**
+ * Un paso de edicion en curso (TUI-29): lo de antes de editar (`before`, para Esc en la primera pregunta editada, que
+ * reabre la lista) y lo preguntado en este paso (`asked`).
+ */
+interface EditPass {
+  readonly asked: Set<PromptEvent>;
+  readonly before: readonly PromptEvent[];
+}
+
+/**
+ * Si `event` es `finalize` que vuelve al monto (o a la fecha de pago) desde el final del paso de edicion: la pregunta
+ * ya se hizo en este paso, o ya se preguntaron cosas que van despues. Ahi el paso de edicion termino y el asistente
+ * sigue como siempre, preguntando todo lo que viene despues.
+ */
+function returnsFromFinalize(path: readonly PromptEvent[], pass: EditPass, event: PromptEvent): boolean {
+  const earlier = path.findLastIndex((item) => sameQuestion(item, event));
+
+  return (
+    FINALIZE_TARGET.test(event.message) &&
+    earlier >= 0 &&
+    (pass.asked.has(path[earlier] as PromptEvent) || path.some((item, at) => at > earlier && pass.asked.has(item)))
+  );
+}
+
+/**
+ * Preguntas con el mismo texto en dos pasos del mismo flujo: en "Repetir", "Otro período" y el opcional "Período del
+ * servicio". Editando, no se sabe cual de las dos se pregunto ni cual queda (el opcional va despues y gana).
+ */
+const SHARED_QUESTIONS = /^Servicio (desde|hasta)/;
+
+/** Una pregunta del camino cuya respuesta ya no se sabe si vale: `assertTypedValuesReachInput` no la mira. */
+const unknownAnswer = (event: PromptEvent): PromptEvent => ({ answer: BACK, kind: 'text', message: event.message });
+
+/**
+ * Una respuesta del paso de edicion (TUI-29). El flujo se recorre de nuevo en orden y lo no marcado pasa sin preguntar,
+ * asi que la respuesta reemplaza en su lugar a la primera de la misma pregunta despues de la ultima de este paso (o a
+ * la de este paso, si se volvio a ella con Esc), y una pregunta nueva (por ejemplo, el documento del consumidor final
+ * si el monto nuevo cruza el tope) va despues de la ultima de este paso. Si una lista cambio de respuesta, o se vuelve
+ * a la seleccion de opcionales, lo que venia despues pudo dejar de aplicar: queda como respuesta desconocida hasta que
+ * se vuelva a preguntar (lo que siga valiendo ya no se mira: nunca se mira de mas). Lo mismo al volver con Esc a una
+ * pregunta de este paso.
+ */
+function answerWhileEditing(path: PromptEvent[], pass: EditPass, event: PromptEvent, group: RegExp): void {
+  if (SHARED_QUESTIONS.test(event.message)) {
+    path.forEach((item, at) => {
+      if (sameQuestion(item, event)) {
+        path[at] = unknownAnswer(item);
+      }
+    });
+  }
+
+  const current = path.findLastIndex((item) => pass.asked.has(item));
+  const again = path.findIndex((item) => pass.asked.has(item) && sameQuestion(item, event));
+  const target = again >= 0 ? again : path.findIndex((item, at) => at > current && sameQuestion(item, event));
+  const at = target >= 0 ? target : current + 1;
+  const changed =
+    event.kind !== 'text' &&
+    (group.test(event.message) || target < 0 || !isDeepStrictEqual(path[target]?.answer, event.answer));
+  const answered = SHARED_QUESTIONS.test(event.message) ? unknownAnswer(event) : event;
+
+  if (target >= 0) {
+    path[at] = answered;
+  } else {
+    path.splice(at, 0, answered);
+  }
+
+  pass.asked.add(answered);
+
+  // Tambien si se volvio con Esc a una pregunta de este paso: lo que se respondio despues se vuelve a preguntar si sigue
+  // aplicando, y si no, ya no vale.
+  if (changed || again >= 0) {
+    path.forEach((item, index) => {
+      if (index > at) {
+        path[index] = unknownAnswer(item);
+      }
+    });
+  }
+}
+
 /**
  * Las preguntas del camino que termino valiendo: Esc en una pregunta deshace la anterior (que se vuelve a preguntar),
  * y una pregunta que se repite seguida sin Esc (un reintento, como "Número" si ARCA no lo tiene) reemplaza a la
@@ -439,12 +525,47 @@ function collapseItemsStep(events: readonly PromptEvent[]): PromptEvent[] {
  * pregunta (`group`) vuelve a aparecer, lo respondido desde la vez anterior no cuenta. Lo que queda es lo que la
  * persona respondio en el camino final. El monto es una pregunta a la que el asistente vuelve desde mas adelante (si los
  * opcionales cambiaron la moneda, `finalize` vuelve a el, REV-74 #12), y su texto cambia con la moneda: si vuelve a
- * aparecer, lo respondido desde la vez anterior no cuenta.
+ * aparecer, lo respondido desde la vez anterior no cuenta. "No, editar datos" (TUI-29) abre un paso de edicion: ver
+ * `answerWhileEditing`; Esc adentro no deshace nada (vuelve a la pregunta editada anterior, que se vuelve a preguntar),
+ * y si la lista se vuelve a abrir (Esc en la primera pregunta editada), lo del paso se descarta entero.
  */
 export function finalPath(events: readonly PromptEvent[], group: RegExp): PromptEvent[] {
-  const path: PromptEvent[] = [];
+  let path: PromptEvent[] = [];
+  let editing: EditPass | undefined;
 
   for (const event of collapseItemsStep(events)) {
+    if (EDIT_LIST.test(event.message)) {
+      // Se reabrio la lista: el paso de edicion se descarto con Esc y todo quedo como antes.
+      if (editing) {
+        path = [...editing.before];
+      }
+
+      editing =
+        Array.isArray(event.answer) && event.answer.length > 0 ? { asked: new Set(), before: [...path] } : undefined;
+      continue;
+    }
+
+    if (EMISSION.test(event.message)) {
+      // El paso de edicion termino: se volvio a "¿Emitimos?".
+      editing = undefined;
+
+      if (event.answer === EDIT_DATA) {
+        continue;
+      }
+    }
+
+    if (editing && returnsFromFinalize(path, editing, event)) {
+      editing = undefined;
+    }
+
+    if (editing) {
+      if (event.answer !== BACK) {
+        answerWhileEditing(path, editing, event, group);
+      }
+
+      continue;
+    }
+
     // Volvio al monto (o a la fecha de pago) desde mas adelante: lo de despues no cuenta, y Esc ahi vuelve a la pregunta
     // anterior.
     if (FINALIZE_TARGET.test(event.message)) {

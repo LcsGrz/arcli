@@ -18,10 +18,9 @@ import { createBillingSession, NOW } from './screens.fixtures';
  * notas y Repetir) y que, editando, la vista previa nunca rechaza lo que aceptaron las preguntas (invariante 1 de
  * `navigator.property.test.ts`).
  *
- * Falta, y va con la implementacion: prender `edits` en `navigator.property.test.ts` y extender `finalPath` para que
- * entienda un paso de edicion (cada pregunta editada reemplaza la ultima del mismo mensaje; Esc en la primera descarta
- * el paso entero y vuelve a lo de antes; lo que deja de aplicar se saca). Con eso, la invariante 5 (la solicitud es la
- * del ultimo recorrido) cubre "emitir con datos viejos".
+ * Las invariantes 1, 2 y 5 de `navigator.property.test.ts` tambien corren editando (`FORWARD`), con `finalPath` que
+ * entiende el paso de edicion: la 5 (la entrada lleva lo respondido en el camino final) es la que ve "emitir con datos
+ * viejos". Las 3 y 4 no editan: cuentan con que Esc vuelve a la pregunta anterior.
  */
 
 const originalTimeZone = process.env.TZ;
