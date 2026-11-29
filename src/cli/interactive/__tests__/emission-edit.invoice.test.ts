@@ -13,6 +13,7 @@ import {
   INVOICE_HINT,
   NO_EMIT,
   NOTE_HINT,
+  padronSession,
   recordRequests,
   REPEAT_HINT,
   typedAt,
@@ -228,20 +229,6 @@ const facturaA = [
   [/Monto total/, '1.210'],
   [/Agregamos/, []],
 ] as const;
-
-/** El padron de prueba: cada CUIT es una sociedad inscripta en IVA, con un nombre ficticio. */
-function padronSession() {
-  const getTaxpayerDetails = vi.fn(async (cuit: number) => ({
-    datosGenerales: { estadoClave: 'ACTIVO', razonSocial: `PRUEBA ${cuit} SA`, tipoPersona: 'JURIDICA' },
-    datosRegimenGeneral: { impuesto: [{ descripcionImpuesto: 'IVA', estadoImpuesto: 'AC', idImpuesto: 30 }] },
-  }));
-  const session: InteractiveSession = {
-    ...approvingSession({ consultarPadron: true }),
-    arca: { registerInscriptionProofService: { getTaxpayerDetails } } as never,
-  };
-
-  return { getTaxpayerDetails, session };
-}
 
 describe('"No, editar datos" en la factura A con el padrón (TUI-29 PR 2b)', () => {
   it('criterio 2: editar "Receptor" con otro CUIT vuelve a consultar el padrón y pregunta la condición frente al IVA', async () => {
@@ -553,5 +540,93 @@ describe('"No, editar datos" en la FCE y el recibo (TUI-29 PR 2b)', () => {
     ]);
     expect(editLists(screens)[0]?.texts).toContain(INVOICE_HINT);
     expect(requests.at(-1)).toMatchObject({ Concepto: 1, ImpTotal: 2500 });
+  });
+});
+
+describe('el valor de cada fila de "¿Qué datos cambiamos?" (TUI-29 PR 2b, mutantes)', () => {
+  it('"CBU y alias" sin alias muestra solo el CBU', async () => {
+    await walk(
+      [
+        [/comprobante/, 'Factura de crédito electrónica A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '6.050.000'],
+        [/CBU del emisor/, '0170099220000067797370'],
+        [/Alias del CBU/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('CBU y alias — 0170099220000067797370');
+  });
+
+  it('"Monto total" en la moneda de la config la nombra', async () => {
+    await walk(
+      [...facturaC, [/Monto total en USD/, '1.000'], [/Agregamos/, []], EDIT, [WHAT_TO_EDIT, BACK], NO_EMIT],
+      approvingSession({ monedaPorDefecto: 'USD' }),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Monto total — 1.000 USD');
+  });
+
+  it('un monto nuevo menor que el exento vuelve al exento sin volver a preguntar la moneda, que queda como estaba', async () => {
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura B'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total en USD/, '1.000'],
+        [/Agregamos/, ['Moneda extranjera', 'Importe exento o no gravado']],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
+        [/Parte exenta/, '500'],
+        [/Parte no gravada/, ''],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto total']],
+        [/Monto total en USD/, '100'],
+        // `finalize` (exento mayor que el total) retoma en el exento: la moneda y como te pagan pasan sin preguntar.
+        [/Parte exenta/, '50'],
+        [/Parte no gravada/, ''],
+        NO_EMIT,
+      ],
+      approvingSession({ monedaPorDefecto: 'USD' }),
+    );
+
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Monto total en USD/),
+      expect.stringMatching(/^Parte exenta/),
+      expect.stringMatching(/^Parte no gravada/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(requests.at(-1)).toMatchObject({ CanMisMonExt: 'S', ImpOpEx: 50, ImpTotal: 100, MonId: 'DOL' });
+  });
+
+  it('"Opcionales" con dos aplicados los separa con "; "', async () => {
+    await walk(
+      [
+        ...facturaC,
+        [/Monto total/, '1.000'],
+        [/Agregamos/, ['Período del servicio', 'Datos del consumidor final']],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        [/Servicio desde/, '01/11/2026'],
+        [/Servicio hasta/, '15/11/2026'],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain(
+      'Opcionales — Datos del consumidor final: DNI 30.123.456; Período del servicio: 01/11/2026 al 15/11/2026',
+    );
   });
 });

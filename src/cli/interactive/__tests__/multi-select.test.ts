@@ -85,6 +85,15 @@ describe('multiSelect', () => {
     );
   });
 
+  it('sin linea de ayuda ni descripcion, debajo de "Volver" va solo la ayuda de las teclas', async () => {
+    const { screen } = await run([ENTER]);
+    const idle = screen.slice(0, screen.lastIndexOf('¿Agregamos'));
+    const below = idle.slice(idle.indexOf('← Volver') + '← Volver'.length);
+
+    // La ayuda de las teclas del THEME de arriba (y los codigos del cursor del final del dibujo).
+    expect(below.split('\n').filter((line) => line.trim() !== '')).toEqual([expect.stringMatching(/^↑↓ space a i ⏎/)]);
+  });
+
   it('muestra "Volver" como un boton, sin circulo, y el cursor separado del icono', async () => {
     const { screen } = await run([ENTER]);
 

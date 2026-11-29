@@ -443,6 +443,27 @@ describe('el separador de "¿Qué datos cambiamos?" (TUI-29 PR 2b)', () => {
     expect(await rowNames()).toEqual(['Monto total — $ 1.210', 'Fecha del comprobante — 27/11/2026']);
   });
 
+  it('con colores, la linea de ayuda de la lista va atenuada', async () => {
+    vi.stubEnv('NO_COLOR', '');
+    vi.stubEnv('FORCE_COLOR', '1');
+
+    const { confirm } = createClosing();
+    let hint: string | undefined;
+
+    pickByName(EDIT_DATA_LABEL, DO_NOT_EMIT_LABEL);
+    multiSelectMock.mockImplementationOnce(async (config) => {
+      hint = config.hint;
+
+      return BACK as never;
+    });
+
+    await confirm({}, { editable: EDITABLE });
+
+    // El atenuado de la terminal (`muted`): abre con ESC[2m y cierra con ESC[22m.
+    expect(stripAnsi(hint ?? '')).toMatch(/no se cambia acá/);
+    expect(hint).toBe(`\u001B[2m${stripAnsi(hint ?? '')}\u001B[22m`);
+  });
+
   it('criterio 13: con ARCLI_ASCII=1, el separador es "-"', async () => {
     vi.stubEnv('ARCLI_ASCII', '1');
 

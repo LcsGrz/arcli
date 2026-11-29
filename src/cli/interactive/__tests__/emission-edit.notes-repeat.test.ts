@@ -19,6 +19,7 @@ import {
   INVOICE_HINT,
   NO_EMIT,
   NOTE_HINT,
+  padronSession,
   recordRequests,
   REPEAT_HINT,
   typedAt,
@@ -26,7 +27,7 @@ import {
 } from './emission-edit.harness';
 import { createScreens, withoutTerminal } from './screens';
 import { createExportGateway, NOW } from './screens.fixtures';
-import { editing, type ScriptedAnswer } from './script';
+import { editing, rejecting, type ScriptedAnswer } from './script';
 
 /*
  * TUI-29 PR 2b, tests primero: "No, editar datos" en las notas A, B y C y en "Repetir" A, B y C, y que la E, sus notas y
@@ -491,5 +492,328 @@ describe('los datos que pasan sin preguntar no pisan lo editado (H0, TUI-29 PR 2
     );
 
     expect(requests.at(-1)).toMatchObject({ FchServDesde: '20261105', FchServHasta: '20261115' });
+  });
+});
+
+describe('lo que se recompone sin preguntar al editar Repetir (TUI-29 PR 2b, mutantes)', () => {
+  const repetirEnDolares = [
+    [/Qué comprobante querés repetir/, 'Factura C'],
+    [/Cuál repetimos/, '00003-00000015'],
+    [/Mismo monto/, 'Sí'],
+  ] as const;
+
+  it('en dólares cobrado en pesos: editar el período no pierde cómo te pagan ni la cotización escrita', async () => {
+    const requests = await walk(
+      [
+        ...repetirEnDolares,
+        [/Cómo te pagan/, 'En pesos'],
+        [/Cotización de USD/, '1.410'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Período del servicio']],
+        [/Período del servicio/, 'El mes pasado'],
+        NO_EMIT,
+      ],
+      repeat(approvingSession()),
+    );
+
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^Período del servicio/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(requests.at(-1)).toMatchObject({
+      CanMisMonExt: 'N',
+      FchServDesde: '20261001',
+      MonCotiz: 1410,
+      MonId: 'DOL',
+    });
+  });
+
+  it('con la cotización de la config: al editar el período sigue siendo la de la config, y el comando no lleva --cm', async () => {
+    await walk(
+      [
+        ...repetirEnDolares,
+        [/Cómo te pagan/, 'En pesos'],
+        [/Cotización de USD/, '1300'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Período del servicio']],
+        [/Período del servicio/, 'El mes pasado'],
+        NO_EMIT,
+      ],
+      repeat(approvingSession({ cotizacionPorDefecto: 1300, monedaPorDefecto: 'USD' })),
+    );
+
+    // El comando equivalente de cada vista previa (la de antes de editar y la de despues).
+    const commands = screens
+      .transcript()
+      .split('\n')
+      .filter((line) => /^\W*arcli fc /.test(line));
+
+    expect(commands).toHaveLength(2);
+    expect(commands.at(-1)).toContain('--moneda USD');
+    expect(commands.filter((command) => command.includes('--cm'))).toEqual([]);
+  });
+
+  it('con otro monto en dólares, la fila del monto lo muestra en dólares', async () => {
+    await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura C'],
+        [/Cuál repetimos/, '00003-00000015'],
+        [/Mismo monto/, 'No'],
+        [/Monto total en USD/, '100'],
+        [/Cómo te pagan/, 'En dólares'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      repeat(approvingSession()),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Monto total — 100 USD');
+  });
+
+  it('a consumidor final por encima del tope, la fila del consumidor muestra el documento', async () => {
+    await walk(
+      [
+        ...repetirC,
+        [/Mismo monto/, 'No'],
+        [/Monto total/, '12.000.000'],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      repeat(approvingSession()),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Datos del consumidor final — DNI 30.123.456');
+  });
+
+  it('con otro monto, editar el período no pierde la alícuota copiada del original', async () => {
+    const original: IssuedVoucher = {
+      cae: '86400940834693',
+      concept: 2,
+      date: '20261110',
+      documentNumber: 0,
+      documentTypeCode: 99,
+      ivaAliquots: [{ amount: 105, base: 1000, id: 4 }],
+      ivaAmount: 105,
+      netAmount: 1000,
+      number: 21,
+      total: 1105,
+    };
+    const requests = await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura B'],
+        [/Cuál repetimos/, '00003-00000021'],
+        [/Mismo monto/, 'No'],
+        [/Monto total/, '2.210'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Período del servicio']],
+        [/Período del servicio/, 'El mes pasado'],
+        NO_EMIT,
+      ],
+      repeat(approvingSession({}, historyOf(6, [original]))),
+    );
+
+    expect(requests[0]).toMatchObject({ Iva: [{ BaseImp: 2000, Id: 4, Importe: 210 }] });
+    expect(requests.at(-1)).toMatchObject({ FchServDesde: '20261001', Iva: [{ BaseImp: 2000, Id: 4, Importe: 210 }] });
+  });
+
+  it('volver y elegir otro comprobante olvida el monto escrito: la pregunta arranca vacía', async () => {
+    await walk(
+      [
+        ...repetirC,
+        [/Mismo monto/, 'No'],
+        [/Monto total/, '1.210'],
+        [/Período del servicio/, BACK],
+        [/Monto total/, BACK],
+        [/Mismo monto/, BACK],
+        [/Cuál repetimos/, '00003-00000015'],
+        [/Mismo monto/, 'No'],
+        [/Monto total en USD/, '100'],
+        [/Cómo te pagan/, 'En dólares'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      repeat(approvingSession()),
+    );
+
+    expect(typedAt(screens, /^Monto total/)).toEqual([undefined, '1210', undefined]);
+  });
+});
+
+describe('la fila del monto de una nota (TUI-29 PR 2b, mutantes)', () => {
+  it('anular el total de un recibo lo nombra como recibo', async () => {
+    await walk(
+      [
+        [/Sobre qué comprobante/, 'Recibos'],
+        [/Qué recibo\?/, 'Recibo C'],
+        [/A qué la asociamos/, 'A un recibo'],
+        [/Sobre qué recibo C/, '00003-00000004'],
+        [/Total o parcial/, 'Anular el total'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Monto de la nota de crédito — el total del recibo ($ 2.500)');
+  });
+
+  it('una nota parcial muestra su monto, no el total de la factura', async () => {
+    await walk(
+      [
+        ...ncSobreFacturaC,
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '50.000'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Monto de la nota de crédito — $ 50.000');
+  });
+
+  it('en una nota de débito, la etiqueta es la de débito', async () => {
+    await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A una factura'],
+        [/Sobre qué factura C/, '00003-00000014'],
+        [/Monto de la nota de débito/, '1.000'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      () => runNoteFlow(approvingSession(), 'debito'),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Monto de la nota de débito — $ 1.000');
+  });
+
+  it('una nota en dólares muestra el monto en dólares', async () => {
+    await walk(
+      [
+        ...ncSobreFacturaC.slice(0, -1),
+        [/Sobre qué factura C/, '00003-00000015'],
+        [/En qué moneda va la nota/, 'En USD'],
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '100'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
+
+    expect(editLists(screens)[0]?.rows).toContain('Monto de la nota de crédito — 100 USD');
+  });
+});
+
+describe('las fechas del período asociado se validan al escribirlas (mutantes de TUI-29 PR 2b)', () => {
+  // `rejecting` tipea cada fecha rechazada, espera el error de la pregunta (no el de la vista previa) y sigue.
+  it('"Período desde" y "Período hasta" rechazan una fecha que no existe, y "desde" una anterior a 2006 (10206)', async () => {
+    const requests = await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A un período'],
+        [
+          /Período desde/,
+          rejecting('01/10/2026', ['32/10/2026', /^Fecha inválida/], ['01/01/2005', /posterior al 01\/01\/2006/]),
+        ],
+        [/Período hasta/, rejecting('31/10/2026', ['32/10/2026', /^Fecha inválida/])],
+        [/A quién va la nota/, 'Consumidor final'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        [/Monto de la nota de crédito/, '1.000'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ PeriodoAsoc: { FchDesde: '20261001', FchHasta: '20261031' } });
+  });
+});
+
+describe('lo que se olvida al cambiar el asociado o el receptor de una nota (TUI-29 PR 2b, mutantes)', () => {
+  it('volver y elegir otra factura olvida el monto escrito: la pregunta arranca vacía', async () => {
+    await walk(
+      [
+        ...ncSobreFacturaC,
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '50.000'],
+        [/Agregamos/, BACK],
+        [/Monto de la nota de crédito/, BACK],
+        [/Total o parcial/, BACK],
+        [/Sobre qué factura C/, '00003-00000015'],
+        [/En qué moneda va la nota/, 'En USD'],
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '100'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession()),
+    );
+
+    expect(typedAt(screens, /^Monto de la nota de crédito/)).toEqual([undefined, '50000', undefined]);
+  });
+
+  it('en una nota de período, editar "Receptor" con otro CUIT vuelve a preguntar la condición frente al IVA', async () => {
+    const { getTaxpayerDetails, session } = padronSession();
+
+    await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura A'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/10/2026'],
+        [/Período hasta/, '31/10/2026'],
+        [/A quién va la nota/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        [/Monto de la nota de crédito/, '1.210'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Alícuota de IVA/, '21%'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Receptor']],
+        [/A quién va la nota/, 'Con CUIT'],
+        [/CUIT del receptor/, '20-20179706-4'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        NO_EMIT,
+      ],
+      creditNote(session),
+    );
+
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^¿A quién va la nota/),
+      expect.stringMatching(/^CUIT del receptor/),
+      expect.stringMatching(/^Condición frente al IVA de PRUEBA 20201797064 SA/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(getTaxpayerDetails.mock.calls).toEqual([[30709965812], [20201797064]]);
   });
 });

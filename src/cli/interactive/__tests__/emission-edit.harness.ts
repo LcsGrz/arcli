@@ -121,6 +121,20 @@ export function approvingSession(
   return history ? { ...base, historyGateway: history } : base;
 }
 
+/** La sesion de los golden con el padron de prueba: cada CUIT es una sociedad inscripta en IVA, con un nombre ficticio. */
+export function padronSession() {
+  const getTaxpayerDetails = vi.fn(async (cuit: number) => ({
+    datosGenerales: { estadoClave: 'ACTIVO', razonSocial: `PRUEBA ${cuit} SA`, tipoPersona: 'JURIDICA' },
+    datosRegimenGeneral: { impuesto: [{ descripcionImpuesto: 'IVA', estadoImpuesto: 'AC', idImpuesto: 30 }] },
+  }));
+  const session: InteractiveSession = {
+    ...approvingSession({ consultarPadron: true }),
+    arca: { registerInscriptionProofService: { getTaxpayerDetails } } as never,
+  };
+
+  return { getTaxpayerDetails, session };
+}
+
 /** Lo que recibio ARCA al emitir, en orden. */
 export function emitted(session: InteractiveSession): ReadonlyArray<Record<string, unknown>> {
   return vi.mocked(session.billingGateway.createVoucher).mock.calls.map(([request]) => request as never);
