@@ -319,7 +319,7 @@ export function exportOptionalsGroup<S>(def: ExportOptionalsStepDef<S>): ExportO
   });
 }
 
-/** Los opcionales de la E (`optionalsStep` con su catalogo): factura, notas y "Repetir". */
+/** Los opcionales de la E (`optionalGroup` con su catalogo): factura, notas y "Repetir". */
 export function exportOptionalsStep<S>(def: ExportOptionalsStepDef<S> | ExportOptionalsGroup<S>): WizardStep<S> {
   return optionalGroup('pick' in def ? def : exportOptionalsGroup(def));
 }

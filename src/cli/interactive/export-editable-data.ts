@@ -80,7 +80,7 @@ export interface ExportPaymentData {
  * "En dólares", "En pesos, con la de aduana de ARCA" (sin cotizacion escrita, la que toma el CLI sin `--cm`) o "En
  * pesos, cotización 1.420,50".
  */
-export function describeExportPayment(payment: ExportPaymentData): string {
+function describeExportPayment(payment: ExportPaymentData): string {
   if (payment.sameCurrency && isForeignCurrency({ currencyCode: payment.currencyCode })) {
     return `En ${currencyName(payment.currencyCode)}`;
   }
