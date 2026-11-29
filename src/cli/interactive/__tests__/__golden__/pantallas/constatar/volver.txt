@@ -1,7 +1,7 @@
 ? [lista] ¿Tenés la URL del QR?
   arranca en: (ninguna)
   · Pegar la URL del QR — La dirección que da el QR del comprobante al leerlo con el celular
-  · Cargar los datos — Tipo, número, fecha, importe y CAE, como figuran en el comprobante
+  · Cargar los datos — Tipo, número, fecha, monto y CAE, como figuran en el comprobante
   = Cargar los datos
 
 ? [texto] CUIT del emisor:
@@ -41,7 +41,7 @@
   ayuda: hoy, ayer, +N o -N
   = "10/11/2026"
 
-? [texto] Importe total:
+? [texto] Monto total:
   ayuda: como figura en el comprobante; puede ser 0
   = "12100"
 
@@ -49,7 +49,7 @@
   ayuda: 14 dígitos
   = ← Volver
 
-? [texto] Importe total:
+? [texto] Monto total:
   ayuda: como figura en el comprobante; puede ser 0
   arranca escrito: "12100"
   = "12100"
@@ -60,7 +60,6 @@
   = "76463926585341"
 
 ? [texto] CUIT del receptor:
-  ayuda: obligatorio en este comprobante
   rechaza "": El CUIT debe tener 11 dígitos, con o sin guiones.
   = "20111111112"
 

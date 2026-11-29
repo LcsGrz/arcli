@@ -106,7 +106,7 @@ const data = (kind: Steps, amount: string): Steps => [
   ...kind,
   [/Punto de venta/, '3-1234'],
   [/Fecha/, '10/11/2026'],
-  [/Importe/, amount],
+  [/Monto/, amount],
 ];
 
 describe('golden de pantallas: constatar un comprobante recibido (SDK-10)', () => {
@@ -122,7 +122,7 @@ describe('golden de pantallas: constatar un comprobante recibido (SDK-10)', () =
     golden('constatar/volver', [
       ...data([[/tipo de comprobante/, 'Factura A']], '12100'),
       [/CAE/, BACK],
-      [/Importe/, '12100'],
+      [/Monto/, '12100'],
       [/CAE/, rejecting('76463926585341', ['7646392658534', /14 dígitos/])],
       [/CUIT del receptor/, rejecting('20111111112', ['', /CUIT/])],
     ]));

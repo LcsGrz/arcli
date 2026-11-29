@@ -227,7 +227,7 @@ function dataScript(answers: DataAnswers): Steps {
     ...(answers.kind ?? kindSteps('fa')),
     [/punto de venta/i, answers.voucher ?? '3-1234'],
     [/fecha/i, answers.date ?? '10/11/2026'],
-    [/importe/i, answers.amount ?? '12100'],
+    [/monto/i, answers.amount ?? '12100'],
     [/CAE/, answers.cae ?? CAE],
     ...answers.receiver,
     [/consultar/, BACK],
@@ -437,7 +437,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, amount: 5000 }));
     });
 
-    it('el importe puede ser 0', async () => {
+    it('el monto puede ser 0', async () => {
       script = createScript(dataScript({ amount: '0', kind: kindSteps('fb'), receiver: NO_RECEIVER }));
 
       await runQueriesMenu(createSession());
@@ -509,7 +509,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, dni: '11111111' }));
     });
 
-    it('Esc en el CAE vuelve al importe con lo escrito', async () => {
+    it('Esc en el CAE vuelve al monto con lo escrito', async () => {
       script = createScript([
         [/consultar/, CHECK_ENTRY],
         [QR_QUESTION, 'Cargar los datos'],
@@ -517,9 +517,9 @@ describe('Consultas: constatar un comprobante recibido', () => {
         ...kindSteps('fa'),
         [/punto de venta/i, '3-1234'],
         [/fecha/i, '10/11/2026'],
-        [/importe/i, '12100'],
+        [/monto/i, '12100'],
         [/CAE/, BACK],
-        [/importe/i, '12100'],
+        [/monto/i, '12100'],
         [/CAE/, CAE],
         ...CUIT_RECEIVER,
         [/consultar/, BACK],
@@ -527,12 +527,231 @@ describe('Consultas: constatar un comprobante recibido', () => {
 
       await runQueriesMenu(createSession());
 
-      const amountCalls = script.askTextStep.mock.calls.filter(([message]) => /importe/i.test(message));
+      const amountCalls = script.askTextStep.mock.calls.filter(([message]) => /monto/i.test(message));
 
       expect(script.remaining()).toBe(0);
       expect(amountCalls).toHaveLength(2);
       expect(amountCalls[1]?.[1]?.previousAnswer).toMatch(/^12\.?100$/);
       expect(checkVoucherAtArca).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('lo que depende de otra respuesta (`dependsOn`)', () => {
+    /** Desde la pregunta del número del receptor, Esc hasta la pregunta que cambia (sin incluirla). */
+    const BACK_TO_AMOUNT: Steps = [
+      [/DNI del receptor/, BACK],
+      [/receptor/i, BACK],
+      [/CAE/, BACK],
+    ];
+    const BACK_TO_KIND: Steps = [...BACK_TO_AMOUNT, [/monto/i, BACK], [/fecha/i, BACK], [/punto de venta/i, BACK]];
+    /** Lo mismo otra vez hasta el CAE (el guion escribe lo que en pantalla arranca escrito). */
+    const AGAIN_TO_CAE: Steps = [
+      [/punto de venta/i, '3-1234'],
+      [/fecha/i, '10/11/2026'],
+      [/monto/i, '12100'],
+      [/CAE/, CAE],
+    ];
+
+    /** La lista del receptor de la vez `index` (desde 0; -1, la última): lo que arranca marcado y sus opciones. */
+    function receiverList(index: number) {
+      const call = script.chooseStep.mock.calls.filter(([message]) => /receptor/i.test(stripAnsi(message))).at(index);
+
+      return { choices: onlyChoices(call?.[1] ?? []), marked: call?.[2] };
+    }
+
+    it('un monto nuevo por encima del tope olvida el documento elegido: "Sin receptor" deshabilitada y nada marcado', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        ...kindSteps('fb'),
+        [/punto de venta/i, '3-1234'],
+        [/fecha/i, '10/11/2026'],
+        [/monto/i, '5000'],
+        [/CAE/, CAE],
+        [/receptor/i, 'DNI'],
+        ...BACK_TO_AMOUNT,
+        [/monto/i, '20000000'],
+        [/CAE/, CAE],
+        [/receptor/i, 'CUIT'],
+        [/CUIT del receptor/, RECEIVER],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      const last = receiverList(-1);
+
+      expect(script.remaining()).toBe(0);
+      expect(receiverList(0).marked).toBeUndefined();
+      expect(last.marked).toBeUndefined();
+      expect(last.choices.find((choice) => choice.value === 'ninguno')?.disabled).toBe(
+        'La factura B de más de $ 10.000.000 se constata con el documento del receptor.',
+      );
+      expect(checkVoucherAtArca).toHaveBeenCalledWith(
+        expectedRequest({ ...FB_INPUT, amount: 20_000_000, cuit: RECEIVER }),
+      );
+    });
+
+    it('con un monto que sigue por debajo del tope, el documento elegido arranca marcado', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        ...kindSteps('fb'),
+        [/punto de venta/i, '3-1234'],
+        [/fecha/i, '10/11/2026'],
+        [/monto/i, '5000'],
+        [/CAE/, CAE],
+        [/receptor/i, 'DNI'],
+        ...BACK_TO_AMOUNT,
+        [/monto/i, '5000'],
+        [/CAE/, CAE],
+        [/receptor/i, 'DNI'],
+        [/DNI del receptor/, '11111111'],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      expect(script.remaining()).toBe(0);
+      expect(receiverList(-1).marked).toBe('dni');
+    });
+
+    it('otro tipo olvida el documento: de la FB con DNI a la FA, pide el CUIT del receptor sin nada escrito', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        ...kindSteps('fb'),
+        [/punto de venta/i, '3-1234'],
+        [/fecha/i, '10/11/2026'],
+        [/monto/i, '12100'],
+        [/CAE/, CAE],
+        [/receptor/i, 'DNI'],
+        ...BACK_TO_KIND,
+        ...kindSteps('fc'),
+        ...AGAIN_TO_CAE,
+        [/receptor/i, 'Sin receptor'],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      expect(script.remaining()).toBe(0);
+      // La FC también tiene el receptor opcional, pero el DNI elegido para la FB no arranca marcado.
+      expect(receiverList(-1).marked).toBeUndefined();
+      expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, kind: 'fc' }));
+    });
+
+    it('de la FB a la FA no queda lista: va directo "CUIT del receptor:", vacía', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        ...kindSteps('fb'),
+        [/punto de venta/i, '3-1234'],
+        [/fecha/i, '10/11/2026'],
+        [/monto/i, '12100'],
+        [/CAE/, CAE],
+        [/receptor/i, 'DNI'],
+        ...BACK_TO_KIND,
+        ...kindSteps('fa'),
+        ...AGAIN_TO_CAE,
+        ...CUIT_RECEIVER,
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      const cuitCall = script.askTextStep.mock.calls.find(([message]) => /CUIT del receptor/.test(message));
+
+      expect(script.remaining()).toBe(0);
+      expect(cuitCall?.[1]?.previousAnswer).toBeUndefined();
+      expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest(FA_INPUT));
+    });
+
+    it('otro código olvida el documento: del 6 con DNI al 8, el receptor es opcional otra vez y nada marcado', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        [/tipo de comprobante/i, 'Otro, por código'],
+        [/código/i, '6'],
+        [/punto de venta/i, '3-1234'],
+        [/fecha/i, '10/11/2026'],
+        [/monto/i, '12100'],
+        [/CAE/, CAE],
+        [/receptor/i, 'DNI'],
+        ...BACK_TO_KIND,
+        [/código/i, '8'],
+        ...AGAIN_TO_CAE,
+        [/receptor/i, 'Sin receptor'],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      expect(script.remaining()).toBe(0);
+      expect(receiverList(-1).marked).toBeUndefined();
+      expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, kind: '8' }));
+    });
+
+    it('del 51 al 6: la A con leyenda pide el CUIT y, con el 6, el receptor vuelve a ser opcional', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        [/tipo de comprobante/i, 'Otro, por código'],
+        [/código/i, '51'],
+        [/punto de venta/i, '3-1234'],
+        [/fecha/i, '10/11/2026'],
+        [/monto/i, '12100'],
+        [/CAE/, CAE],
+        [/CUIT del receptor/, BACK],
+        [/CAE/, BACK],
+        [/monto/i, BACK],
+        [/fecha/i, BACK],
+        [/punto de venta/i, BACK],
+        [/código/i, '6'],
+        ...AGAIN_TO_CAE,
+        [/receptor/i, 'Sin receptor'],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      expect(script.remaining()).toBe(0);
+      expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, kind: '6' }));
+    });
+
+    it('volver al tipo y elegir otro olvida el código escrito para "Otro"', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        [/tipo de comprobante/i, 'Otro, por código'],
+        [/código/i, '51'],
+        [/punto de venta/i, BACK],
+        [/código/i, BACK],
+        [/tipo de comprobante/i, 'Factura B'],
+        [/punto de venta/i, BACK],
+        [/tipo de comprobante/i, 'Otro, por código'],
+        [/código/i, '6'],
+        [/punto de venta/i, '3-1234'],
+        [/fecha/i, '10/11/2026'],
+        [/monto/i, '12100'],
+        [/CAE/, CAE],
+        [/receptor/i, 'Sin receptor'],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      const codeCalls = script.askTextStep.mock.calls.filter(([message]) => /código/i.test(message));
+
+      expect(script.remaining()).toBe(0);
+      expect(codeCalls.map(([, options]) => options?.previousAnswer)).toEqual([undefined, '51', undefined]);
     });
   });
 

@@ -1,19 +1,21 @@
-import { getVoucherKindByShortcut } from '../../modules/billing/voucher-kind-map';
+import { documentTypeCode, documentTypeLabel } from '../../modules/billing/arca-codes';
+import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
 import { amountInputText } from '../../modules/interactive/amount-input';
 import { fieldLens } from '../../modules/interactive/steps/lens';
-import { validateCuit } from '../../modules/interactive/validators';
+import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
 import {
+  isCuitOnlyReceiver,
   OTHER_VOUCHER_TYPE,
   validateVoucherCheckCae,
   validateVoucherCheckDate,
   validateVoucherCheckNumber,
   validateVoucherCheckQr,
-  validateVoucherCheckReceiver,
   validateVoucherCheckTotal,
   validateVoucherCheckTypeCode,
   type VoucherCheckAnswers,
   voucherCheckInputFromAnswers,
   voucherCheckKind,
+  withVoucherCheckReceiverRules,
 } from '../../modules/interactive/voucher-check-input';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { checkVoucher, resolveVoucherCheckRequest } from '../../modules/voucher-check/voucher-check';
@@ -21,7 +23,6 @@ import { formatVoucherCheckAsText } from '../../modules/voucher-check/voucher-ch
 import {
   parseVoucherCheckTotal,
   parseVoucherCheckTypeCode,
-  VOUCHER_CHECK_OFFERED_SHORTCUTS,
   type VoucherCheckReceiverDocument,
   type VoucherCheckReceiverOption,
   voucherCheckReceiverOptions,
@@ -31,22 +32,21 @@ import { writeTerminalOutput } from '../../ui';
 
 import { waitForArca } from './arca-wait';
 import { askTextStep, type Choice, chooseFromFilterList, chooseStep, type FilterListRow } from './prompts';
+import { askDocumentNumber } from './receiver-padron';
 import type { InteractiveSession } from './session';
 import { dateStep } from './steps/date';
 
 /*
  * "Constatar un comprobante recibido" (SDK-10, PR 2): lo mismo que `arcli constatar`, preguntado. Las respuestas se
  * pasan a la entrada del comando y el pedido sale de `resolveVoucherCheckRequest`, como con los flags; cada pregunta
- * valida con los textos del módulo. El CAEA no se pregunta: con CAEA se usa el comando.
+ * valida con los textos del módulo. Al cargar los datos no se pregunta el CAEA: con CAEA, el QR o el comando.
  */
 
 type ReceiverChoice = 'ninguno' | VoucherCheckReceiverDocument;
 
-const DOCUMENT_NAMES: Record<VoucherCheckReceiverDocument, string> = { cuil: 'CUIL', cuit: 'CUIT', dni: 'DNI' };
-
-/** Los tipos que ofrece el módulo, con el nombre de ARCLI, y al final el que pide el código. */
+/** Los tipos que nombra el error del tipo en los flags, con el nombre de ARCLI, y al final el que pide el código. */
 const TYPE_ROWS: ReadonlyArray<FilterListRow<string>> = [
-  ...VOUCHER_CHECK_OFFERED_SHORTCUTS.map((shortcut) => {
+  ...VOUCHER_SHORTCUTS.map((shortcut) => {
     const kind = getVoucherKindByShortcut(shortcut);
 
     return {
@@ -58,7 +58,7 @@ const TYPE_ROWS: ReadonlyArray<FilterListRow<string>> = [
   { keywords: 'codigo', label: 'Otro, por código de ARCA', short: 'Otro', value: OTHER_VOUCHER_TYPE },
 ];
 
-/** Lo que se puede informar del receptor, con el tipo y el importe ya respondidos. */
+/** Lo que se puede informar del receptor, con el tipo y el monto ya respondidos. */
 function receiverOptions(state: VoucherCheckAnswers): VoucherCheckReceiverOption[] {
   return voucherCheckReceiverOptions(
     requireStepValue(voucherCheckKind(state), 'kind'),
@@ -66,16 +66,11 @@ function receiverOptions(state: VoucherCheckAnswers): VoucherCheckReceiverOption
   );
 }
 
-/** Si el comprobante solo se constata con el CUIT del receptor (A, A con leyenda y FCE): no hay nada que elegir. */
-function cuitOnly(options: readonly VoucherCheckReceiverOption[]): boolean {
-  return options.every((option) => (option.document === 'cuit') === (option.unavailable === undefined));
-}
-
 function receiverChoice(option: VoucherCheckReceiverOption): Choice<ReceiverChoice> {
   const base =
     option.document === null
       ? { description: 'El comprobante no informa a quién va', name: 'Sin receptor', value: 'ninguno' as const }
-      : { name: DOCUMENT_NAMES[option.document], value: option.document };
+      : { name: documentTypeLabel(documentTypeCode(option.document)), value: option.document };
 
   return option.unavailable ? { ...base, disabled: option.unavailable } : base;
 }
@@ -93,7 +88,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
             value: 'qr',
           },
           {
-            description: 'Tipo, número, fecha, importe y CAE, como figuran en el comprobante',
+            description: 'Tipo, número, fecha, monto y CAE, como figuran en el comprobante',
             name: 'Cargar los datos',
             value: 'datos',
           },
@@ -178,7 +173,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
   {
     name: 'importe',
     run: async (_state, { previous }) => {
-      const amount = await askTextStep('Importe total:', {
+      const amount = await askTextStep('Monto total:', {
         inputHelp: 'como figura en el comprobante; puede ser 0',
         previousAnswer: amountInputText(previous?.amount),
         validate: validateVoucherCheckTotal,
@@ -216,28 +211,28 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
 
       return document === BACK ? BACK : { receiverDocument: document, receiverNumber: undefined };
     },
-    skip: (state) => state.source !== 'datos' || cuitOnly(receiverOptions(state)),
+    skip: (state) => state.source !== 'datos' || isCuitOnlyReceiver(receiverOptions(state)),
   },
   {
     // El texto y la validación cambian con el documento: un DNI escrito antes no se ofrece como CUIT.
     dependsOn: ['tipo', 'codigo', 'importe', 'receptor'],
     name: 'documento',
     run: async (state, { previous }) => {
-      const only = cuitOnly(receiverOptions(state));
+      const only = isCuitOnlyReceiver(receiverOptions(state));
       const document: VoucherCheckReceiverDocument = only
         ? 'cuit'
         : (requireStepValue(state.receiverDocument, 'receiverDocument') as VoucherCheckReceiverDocument);
-      const receiverNumber = await askTextStep(`${DOCUMENT_NAMES[document]} del receptor:`, {
-        // A, A con leyenda y FCE: el CUIT es lo único que se acepta.
-        inputHelp: only ? 'obligatorio en este comprobante' : undefined,
-        previousAnswer: previous?.receiverNumber,
-        validate: validateVoucherCheckReceiver(document),
-      });
+      const answer = await askDocumentNumber(
+        document,
+        previous?.receiverNumber,
+        'del receptor',
+        withVoucherCheckReceiverRules(document),
+      );
 
-      return receiverNumber === BACK ? BACK : { receiverDocument: document, receiverNumber: receiverNumber.trim() };
+      return answer === BACK ? BACK : { receiverDocument: document, receiverNumber: normalizeDocumentNumber(answer) };
     },
     skip: (state) =>
-      state.source !== 'datos' || (state.receiverDocument === 'ninguno' && !cuitOnly(receiverOptions(state))),
+      state.source !== 'datos' || (state.receiverDocument === 'ninguno' && !isCuitOnlyReceiver(receiverOptions(state))),
   },
 ];
 

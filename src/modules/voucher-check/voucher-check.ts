@@ -39,7 +39,7 @@ const AUTHORIZATION_CODE = /^\d{14}$/;
  */
 const RECEIVER_REQUIRED_ABOVE = 10_000_000;
 
-export type AuthorizationMode = 'CAE' | 'CAEA';
+type AuthorizationMode = 'CAE' | 'CAEA';
 
 export interface VoucherCheckReceiver {
   /** Solo dígitos, como texto: WSCDC lo recibe así (`DocNroReceptor`, string de 20). */
@@ -121,10 +121,21 @@ export interface VoucherCheckInput {
 /** Los atajos que se ofrecen. La E se acepta (`fe`, `19`) pero no se ofrece: ver `resolveType`. */
 const TYPE_HINT = `Usá el atajo (${VOUCHER_SHORTCUTS.join(', ')}) o el código de ARCA (1, 6, 11, 49…).`;
 
-export interface ResolvedType {
+interface ResolvedType {
   readonly kind: VoucherKindDefinition | null;
   readonly shortcut: string | null;
   readonly voucherType: number;
+}
+
+/**
+ * El código de ARCA escrito (`51`, `051`): de 1 a 999. `undefined` si no es un código; el texto del error lo pone
+ * quien pregunta (el tipo de los flags acepta también el atajo; la pregunta "Otro, por código", solo el código).
+ */
+export function parseVoucherTypeCode(raw: string): number | undefined {
+  const value = raw.trim();
+  const code = Number(value);
+
+  return /^\d+$/.test(value) && code >= 1 && code <= MAX_VOUCHER_TYPE ? code : undefined;
 }
 
 function fromArcaType(voucherType: number): ResolvedType {
@@ -143,9 +154,10 @@ function fromArcaType(voucherType: number): ResolvedType {
  */
 export function resolveType(raw: string): ResolvedType {
   const value = raw.trim().toLowerCase();
+  const code = parseVoucherTypeCode(value);
 
-  if (/^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_VOUCHER_TYPE) {
-    return fromArcaType(Number(value));
+  if (code !== undefined) {
+    return fromArcaType(code);
   }
 
   const arcaType = getVoucherKindByShortcut(value)?.arcaType ?? getExportVoucherKindByShortcut(value)?.arcaType;
@@ -345,8 +357,6 @@ const RECEIVER_THRESHOLD_RULE: Rule<VoucherCheckRuleInput, undefined> = {
 /**
  * El receptor que pide WSCDC según el comprobante, con el texto de los flags (`message`) y el de las preguntas
  * (`question`, REV-76). Con `--qr` las usa `fromQr`, con el texto de las preguntas y qué hacer.
- *
- * @internal Exportada para los tests; la usa también el asistente (SDK-10, PR 2).
  */
 export const VOUCHER_CHECK_RECEIVER_RULES: ReadonlyArray<Rule<VoucherCheckRuleInput, undefined>> = [
   RECEIVER_DOCUMENT_RULE,
@@ -376,7 +386,18 @@ export function assertTotalFormat(total: number): void {
 }
 
 /** El QR ya trae todo; acá van los límites de WSCDC que su especificación no pone, y el receptor que pide el tipo. */
-export function fromQr(text: string): VoucherCheckRequest {
+/** Qué hacer si al QR le falta el receptor: el comando nombra los flags (`message`) y la pregunta del asistente no. */
+const QR_WITHOUT_RECEIVER_NEXT = {
+  message:
+    'Constatá con los datos del comprobante (tipo, número, `--emisor`, `-f`, `-m`, `--cae` y el documento del receptor) en vez de `--qr`.',
+  question: 'Volvé, elegí "Cargar los datos" y escribí el documento del receptor.',
+} as const;
+
+/**
+ * Lo que trae el QR, validado. `audience` elige los textos: los del comando (`message`, con flags) o los de la
+ * pregunta del asistente (`question`, sin flags y con qué hacer).
+ */
+export function fromQr(text: string, audience: 'message' | 'question' = 'message'): VoucherCheckRequest {
   const parsed = parseArcaQrUrl(text);
 
   if (!parsed.ok) {
@@ -399,11 +420,11 @@ export function fromQr(text: string): VoucherCheckRequest {
   );
 
   if (failure) {
-    throw new InputValidationError(
-      `${failure.failure.question ?? failure.failure.message} Con lo que trae el QR no se puede constatar.`,
-      undefined,
-      'Constatá con los datos del comprobante (tipo, número, `--emisor`, `-f`, `-m`, `--cae` y el documento del receptor) en vez de `--qr`.',
-    );
+    const reason = `${failure.failure.question ?? failure.failure.message} Con lo que trae el QR no se puede constatar.`;
+
+    throw audience === 'question'
+      ? new InputValidationError(`${reason} ${QR_WITHOUT_RECEIVER_NEXT.question}`)
+      : new InputValidationError(reason, undefined, QR_WITHOUT_RECEIVER_NEXT.message);
   }
 
   return {
