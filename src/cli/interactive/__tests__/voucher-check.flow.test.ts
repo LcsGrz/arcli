@@ -359,10 +359,29 @@ describe('Consultas: constatar un comprobante recibido', () => {
 
       expect(script.remaining()).toBe(0);
       expect(checkVoucherAtArca).not.toHaveBeenCalled();
+      expect(errors).toBe('');
     });
   });
 
   describe('con los datos', () => {
+    it('Esc en el tipo vuelve al emisor, y en el emisor vuelve a "¿Tenés la URL del QR?", sin errores ni ARCA', async () => {
+      script = createScript([
+        [/consultar/, CHECK_ENTRY],
+        [QR_QUESTION, 'Cargar los datos'],
+        [/CUIT del emisor/, ISSUER],
+        [/tipo de comprobante/i, BACK],
+        [/CUIT del emisor/, BACK],
+        [QR_QUESTION, BACK],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      expect(script.remaining()).toBe(0);
+      expect(checkVoucherAtArca).not.toHaveBeenCalled();
+      expect(errors).toBe('');
+    });
+
     it('la FA con su receptor da el mismo pedido que `arcli constatar fa 3-1234 …`', async () => {
       // El CUIT del emisor con guiones, como se copia del comprobante: a ARCA va con los dígitos.
       script = createScript(dataScript({ issuer: '30-70996581-2', receiver: CUIT_RECEIVER }));
@@ -478,6 +497,23 @@ describe('Consultas: constatar un comprobante recibido', () => {
       expect(checkVoucherAtArca).toHaveBeenCalledWith(
         expectedRequest({ ...FB_INPUT, amount: 20_000_000, dni: '11111111' }),
       );
+    });
+
+    it('una FB con CUIL del receptor da el mismo pedido que `--cuil`', async () => {
+      script = createScript(
+        dataScript({
+          kind: kindSteps('fb'),
+          receiver: [
+            [/receptor/i, 'CUIL'],
+            [/CUIL del receptor/, '20111111112'],
+          ],
+        }),
+      );
+
+      await runQueriesMenu(createSession());
+
+      expect(script.remaining()).toBe(0);
+      expect(checkVoucherAtArca).toHaveBeenCalledWith(expectedRequest({ ...FB_INPUT, cuil: '20111111112' }));
     });
 
     it('cada dato mal escrito se rechaza en su pregunta, con el texto del módulo', async () => {
