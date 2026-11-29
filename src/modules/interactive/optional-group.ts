@@ -251,6 +251,52 @@ export function composeOptionals<K extends string, O, C>(
 }
 
 /**
+ * El grupo recompuesto sobre `state` con lo que recuerda `memo`, sin preguntar: lo que cambio de contexto olvidado
+ * (`forgetChanged`), lo marcado que sigue disponible y `composeOptionals` desde los valores actuales. No guarda nada:
+ * devuelve el memo refrescado para quien lo tenga que guardar.
+ */
+function recompose<S, K extends string, O, C>(
+  def: OptionalGroupDef<S, K, O, C>,
+  state: S,
+  memo: StepMemo,
+): { readonly context: C; readonly marked: K[]; readonly memo: OptionalGroupMemo<K, O>; readonly value: O } {
+  const context = def.context(state);
+  const remembered = forgetChanged(
+    def.options,
+    memo.get<OptionalGroupMemo<K, O>>() ?? emptyMemo<K, O>(),
+    context,
+    def.preselected?.(context) ?? [],
+  );
+  const marked = keepAvailable(def.options, remembered.marked, context);
+
+  return {
+    context,
+    marked,
+    memo: { ...remembered, marked },
+    value: composeOptionals(def.read(state), marked, def.options, context, remembered.answers),
+  };
+}
+
+/**
+ * Lo marcado y disponible del grupo, en el orden del catalogo, con la descripcion de cada opcional (`describe`) sobre el
+ * valor compuesto: para mostrar el grupo como dato editable de "¿Qué datos cambiamos?" (TUI-29). Vacio sin nada marcado
+ * o sin memo. Devuelve datos: el texto lo arma quien lo muestra.
+ *
+ * @internal Hasta que lo use el asistente (TUI-29 PR 2b), solo lo usan los tests.
+ */
+export function describeOptionalGroup<S, K extends string, O, C>(
+  def: OptionalGroupDef<S, K, O, C>,
+  state: S,
+  memo: StepMemo,
+): ReadonlyArray<{ readonly label: string; readonly value: string }> {
+  const { context, marked, value } = recompose(def, state, memo);
+
+  return def.options
+    .filter((option) => marked.includes(option.key))
+    .map((option) => ({ label: option.label, value: option.describe(value, context) }));
+}
+
+/**
  * Un paso con todos los opcionales en una seleccion multiple: se marcan y Enter pregunta solo lo marcado, en el orden
  * del catalogo, desde `initial` y con las respuestas de antes (cada pregunta arranca escrita y revalida con el contexto
  * actual). "Volver" en la primera pregunta vuelve a la seleccion; en la seleccion, al paso anterior. Lo marcado y lo
@@ -269,6 +315,16 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
       .filter((option) => keys.includes(option.key) && isRequired(option, context))
       .map((option) => option.key);
 
+  const reapply = (state: S, memo: StepMemo): Partial<S> => {
+    assertCatalog(def.name, def.options, def.context(state));
+
+    const { memo: refreshed, value } = recompose(def, state, memo);
+
+    memo.set<OptionalGroupMemo<K, O>>(refreshed);
+
+    return def.write(value);
+  };
+
   return {
     // Para `finalize`: los campos de lo marcado (los de lo desmarcado quedan como en `initial`).
     writes: (state, memo) => {
@@ -279,27 +335,11 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
         .filter((option) => marked.includes(option.key) && option.available(context))
         .flatMap((option) => option.owns);
     },
-    auto: (state, memo) => {
-      const context = def.context(state);
-
-      if (offeredIn(context).length > 0) {
-        return undefined;
-      }
-
-      assertCatalog(def.name, def.options, context);
-
-      const remembered = forgetChanged(
-        def.options,
-        memo.get<OptionalGroupMemo<K, O>>() ?? emptyMemo<K, O>(),
-        context,
-        def.preselected?.(context) ?? [],
-      );
-      const marked = keepAvailable(def.options, remembered.marked, context);
-
-      memo.set<OptionalGroupMemo<K, O>>({ ...remembered, marked });
-
-      return def.write(composeOptionals(def.read(state), marked, def.options, context, remembered.answers));
-    },
+    // Sin nada para ofrecer, lo mismo que al pasar sin preguntar.
+    auto: (state, memo) => (offeredIn(def.context(state)).length > 0 ? undefined : reapply(state, memo)),
+    // Al pasar sin preguntar (editar, `resume`): conserva lo marcado y respondido y toma lo que cambiaron los pasos
+    // anteriores en los valores del grupo; lo que dejo de estar disponible se limpia como en la seleccion.
+    reapply: (state, _previous, memo) => reapply(state, memo),
     dependsOn: def.dependsOn,
     name: def.name,
     run: async (state, { error, failedFields, memo }) => {
@@ -523,6 +563,12 @@ export function requiredOptional<S, K extends string, O, C>(
         });
 
         return group.write({ ...current, ...pickOwned({ ...current, ...result }, option.owns) });
+      },
+      // Al pasar sin preguntar (editar, `resume`): solo sus `owns`, sobre los valores actuales del grupo.
+      reapply: (state, previous) => {
+        const current = group.read(state);
+
+        return group.write({ ...current, ...pickOwned(group.read({ ...state, ...previous }), option.owns) });
       },
       skip: (state, memo) => {
         const context = contextOf(state);

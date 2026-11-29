@@ -455,10 +455,7 @@ describe('runWizard: datos editables en "¿Emitimos?" (TUI-29)', () => {
  * estado nuevo con `reapply`, en vez de pisar con su copia vieja lo que cambio un paso anterior en un objeto anidado.
  */
 
-type Reapply = (state: State, previous: Partial<State>, memo: StepMemo) => Partial<State>;
-
-/** `WizardStep` con `reapply` (TUI-29 PR 2a). Cuando el motor lo declare, alcanza con `EditableStep`. */
-type ReapplyStep = EditableStep & { readonly reapply?: Reapply };
+type Reapply = NonNullable<EditableStep['reapply']>;
 
 interface Nested {
   readonly x?: string;
@@ -485,7 +482,7 @@ function nestedSteps(script: { readonly a: Script; readonly c?: Script }, reappl
       return answer === BACK || answer === NOT_ASKED ? BACK : { a: answer, obj: { ...nestedOf(state), x: answer } };
     },
   };
-  const b: ReapplyStep = {
+  const b: EditableStep = {
     name: 'b',
     run: async (state, { memo }) => {
       memo.set('memo de b');
@@ -518,24 +515,20 @@ function nestedSteps(script: { readonly a: Script; readonly c?: Script }, reappl
 }
 
 describe('runWizard: `reapply` al pasar sin preguntar (TUI-29 PR 2a)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 1: al editar, un paso con `reapply` que pasa sin preguntar escribe lo que devuelve `reapply`, no su respuesta vieja',
-    async () => {
-      const { reapplied, steps } = nestedSteps({ a: ['x1', 'x2'] }, keepY);
-      const { calls, confirm } = scriptedConfirm({ edit: ['a'] });
+  it('criterio 1: al editar, un paso con `reapply` que pasa sin preguntar escribe lo que devuelve `reapply`, no su respuesta vieja', async () => {
+    const { reapplied, steps } = nestedSteps({ a: ['x1', 'x2'] }, keepY);
+    const { calls, confirm } = scriptedConfirm({ edit: ['a'] });
 
-      const result = await runEditable(steps, {}, new Map(), { confirm });
+    const result = await runEditable(steps, {}, new Map(), { confirm });
 
-      expect(calls[0]?.state.obj).toEqual({ x: 'x1', y: 'yb' });
-      expect(calls[1]?.state.obj).toEqual({ x: 'x2', y: 'yb' });
-      expect(result?.obj).toEqual({ x: 'x2', y: 'yb' });
-      // `reapply` recibe el estado nuevo, la respuesta vieja y el memo del paso.
-      expect(reapplied).toEqual([
-        { memo: 'memo de b', previous: { obj: { x: 'x1', y: 'yb' } }, state: { a: 'x2', obj: { x: 'x2' } } },
-      ]);
-    },
-  );
+    expect(calls[0]?.state.obj).toEqual({ x: 'x1', y: 'yb' });
+    expect(calls[1]?.state.obj).toEqual({ x: 'x2', y: 'yb' });
+    expect(result?.obj).toEqual({ x: 'x2', y: 'yb' });
+    // `reapply` recibe el estado nuevo, la respuesta vieja y el memo del paso.
+    expect(reapplied).toEqual([
+      { memo: 'memo de b', previous: { obj: { x: 'x1', y: 'yb' } }, state: { a: 'x2', obj: { x: 'x2' } } },
+    ]);
+  });
 
   it('criterio 1: sin `reapply`, el paso que pasa sin preguntar escribe su respuesta vieja (el comportamiento de hoy)', async () => {
     const { steps } = nestedSteps({ a: ['x1', 'x2'] });
@@ -562,8 +555,7 @@ describe('runWizard: `reapply` al pasar sin preguntar (TUI-29 PR 2a)', () => {
     expect(resumed).toEqual(first);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 2: con `resume`, el paso que pasa sin preguntar tambien usa `reapply`', async () => {
+  it('criterio 2: con `resume`, el paso que pasa sin preguntar tambien usa `reapply`', async () => {
     // Respuestas de afuera que no coinciden: `a` cambio despues de responder `b`. Con `reapply`, `b` toma el `x` de `a`.
     const answers: WizardAnswers<State> = new Map<string, State>([
       ['a', { a: 'x2', obj: { x: 'x2' } }],
@@ -578,8 +570,7 @@ describe('runWizard: `reapply` al pasar sin preguntar (TUI-29 PR 2a)', () => {
     expect(reapplied).toHaveLength(1);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 3: `answers` guarda lo reaplicado y una segunda edicion parte de eso', async () => {
+  it('criterio 3: `answers` guarda lo reaplicado y una segunda edicion parte de eso', async () => {
     const answers: WizardAnswers<State> = new Map();
     const { reapplied, steps } = nestedSteps({ a: ['x1', 'x2', 'x3'] }, keepY);
     const { calls, confirm } = scriptedConfirm({ edit: ['a'] }, { edit: ['a'] });
@@ -594,61 +585,77 @@ describe('runWizard: `reapply` al pasar sin preguntar (TUI-29 PR 2a)', () => {
     expect(calls[2]?.state.obj).toEqual({ x: 'x3', y: 'yb' });
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 4: Esc en la primera pregunta editada descarta tambien lo reaplicado: mismo estado y mismos `Map`',
-    async () => {
-      // a x2, b se reaplica (y cambia su memo), Esc en c vuelve a a, Esc en a descarta todo.
-      const { reapplied, steps } = nestedSteps({ a: ['x1', 'x2', BACK], c: ['c1', BACK] }, keepY);
-      const answers: WizardAnswers<State> = new Map();
-      const memos = new Map<string, unknown>();
-      const { calls, confirm } = scriptedConfirm({ edit: ['a', 'c'] });
-      let before: { answers: unknown; memos: unknown } | undefined;
+  it('criterio 4: Esc en la primera pregunta editada descarta tambien lo reaplicado: mismo estado y mismos `Map`', async () => {
+    // a x2, b se reaplica (y cambia su memo), Esc en c vuelve a a, Esc en a descarta todo.
+    const { reapplied, steps } = nestedSteps({ a: ['x1', 'x2', BACK], c: ['c1', BACK] }, keepY);
+    const answers: WizardAnswers<State> = new Map();
+    const memos = new Map<string, unknown>();
+    const { calls, confirm } = scriptedConfirm({ edit: ['a', 'c'] });
+    let before: { answers: unknown; memos: unknown } | undefined;
 
-      const result = await runEditable(steps, {}, answers, {
-        confirm: async (state, context) => {
-          before ??= { answers: structuredClone([...answers]), memos: structuredClone([...memos]) };
+    const result = await runEditable(steps, {}, answers, {
+      confirm: async (state, context) => {
+        before ??= { answers: structuredClone([...answers]), memos: structuredClone([...memos]) };
 
-          return confirm(state, context);
-        },
-        memos,
-      });
+        return confirm(state, context);
+      },
+      memos,
+    });
 
-      // Sin esto, el descarte no tiene nada reaplicado que deshacer.
-      expect(reapplied, 'b no se reaplico antes del Esc').toHaveLength(1);
-      expect(calls).toHaveLength(2);
-      expect(calls[1]?.context.reopen).toEqual({ marked: ['a', 'c'] });
-      expect(calls[1]?.state).toBe(calls[0]?.state);
-      expect([...answers]).toEqual(before?.answers);
-      expect([...memos]).toEqual(before?.memos);
-      expect(result).toEqual({ a: 'x1', c: 'c1', obj: { x: 'x1', y: 'yb' } });
-    },
-  );
+    // Sin esto, el descarte no tiene nada reaplicado que deshacer.
+    expect(reapplied, 'b no se reaplico antes del Esc').toHaveLength(1);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.context.reopen).toEqual({ marked: ['a', 'c'] });
+    expect(calls[1]?.state).toBe(calls[0]?.state);
+    expect([...answers]).toEqual(before?.answers);
+    expect([...memos]).toEqual(before?.memos);
+    expect(result).toEqual({ a: 'x1', c: 'c1', obj: { x: 'x1', y: 'yb' } });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 5: `describe` recibe el memo del paso (con `memoOf`, el del otro paso) y `editable` lo usa',
-    async () => {
-      const fromMemo = (id: string) => ({
-        describe: (state: State, memo?: StepMemo) => `${String(state[id])} (${memo?.get<string>() ?? 'sin memo'})`,
-        id,
-        label: id,
-      });
-      const { steps } = scriptedSteps(
-        { a: ['uno'], c: ['tres'] },
-        { a: { edit: fromMemo('a') }, c: { edit: fromMemo('c') } },
-      );
-      // `b` usa el memo de `a` y no escribe en el: describe con lo que guardo `a`.
-      const b: EditableStep = { edit: fromMemo('b'), memoOf: 'a', name: 'b', run: async () => ({ b: 'dos' }) };
-      const { calls, confirm } = scriptedConfirm();
+  it('lo reaplicado no hace olvidar a los que dependen del paso, aunque difiera de su respuesta vieja', async () => {
+    const { reapplied, steps } = nestedSteps({ a: ['x1', 'x2'] }, keepY);
+    const answers: WizardAnswers<State> = new Map();
+    const dependent: { runs: number } = { runs: 0 };
+    const d: EditableStep = {
+      dependsOn: ['b'],
+      name: 'd',
+      run: async (_state, { previous }) => {
+        dependent.runs += 1;
 
-      await runEditable([steps[0] as EditableStep, b, steps[1] as EditableStep], {}, new Map(), { confirm });
+        return previous ?? { d: 'd1' };
+      },
+    };
+    const { calls, confirm } = scriptedConfirm({ edit: ['a'] });
 
-      expect(calls[0]?.context.editable).toEqual([
-        { id: 'a', label: 'a', value: 'uno (uno)' },
-        { id: 'b', label: 'b', value: 'dos (uno)' },
-        { id: 'c', label: 'c', value: 'tres (tres)' },
-      ]);
-    },
-  );
+    await runEditable([...steps, d], {}, answers, { confirm });
+
+    // `b` paso con otro objeto (el `x` nuevo), pero su valor propio no cambio: `d` conserva su respuesta sin preguntar.
+    expect(reapplied).toHaveLength(1);
+    expect(answers.get('b')).toEqual({ obj: { x: 'x2', y: 'yb' } });
+    expect(dependent.runs).toBe(1);
+    expect(calls[1]?.state.d).toBe('d1');
+  });
+
+  it('criterio 5: `describe` recibe el memo del paso (con `memoOf`, el del otro paso) y `editable` lo usa', async () => {
+    const fromMemo = (id: string) => ({
+      describe: (state: State, memo?: StepMemo) => `${String(state[id])} (${memo?.get<string>() ?? 'sin memo'})`,
+      id,
+      label: id,
+    });
+    const { steps } = scriptedSteps(
+      { a: ['uno'], c: ['tres'] },
+      { a: { edit: fromMemo('a') }, c: { edit: fromMemo('c') } },
+    );
+    // `b` usa el memo de `a` y no escribe en el: describe con lo que guardo `a`.
+    const b: EditableStep = { edit: fromMemo('b'), memoOf: 'a', name: 'b', run: async () => ({ b: 'dos' }) };
+    const { calls, confirm } = scriptedConfirm();
+
+    await runEditable([steps[0] as EditableStep, b, steps[1] as EditableStep], {}, new Map(), { confirm });
+
+    expect(calls[0]?.context.editable).toEqual([
+      { id: 'a', label: 'a', value: 'uno (uno)' },
+      { id: 'b', label: 'b', value: 'dos (uno)' },
+      { id: 'c', label: 'c', value: 'tres (tres)' },
+    ]);
+  });
 });

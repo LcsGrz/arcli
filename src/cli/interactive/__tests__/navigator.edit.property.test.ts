@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { BACK, NOT_ASKED, runWizard, type StepMemo, type WizardStep } from '../../../modules/interactive/wizard';
+import { BACK, NOT_ASKED, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
 
 /*
  * Los tests al azar del navegador (NAV-0, `navigator.property.test.ts`) para la accion "editar" de "No, editar datos"
@@ -28,17 +28,12 @@ const dniApplies = (state: EditState): boolean => state.monto === '200';
 /** El detalle valido segun la moneda: lo valida contra otro paso, asi que declara `dependsOn`. */
 const detailsFor = (state: EditState): readonly string[] => (state.moneda === 'DOL' ? ['u1', 'u2'] : ['p1', 'p2']);
 
-/** `WizardStep` con `reapply` (TUI-29 PR 2a). Cuando el motor lo declare, alcanza con `EditableStep`. */
-type ReapplyStep = EditableStep & {
-  readonly reapply?: (state: EditState, previous: Partial<EditState>, memo: StepMemo) => Partial<EditState>;
-};
-
 /** Un paso del asistente falso, con las respuestas que puede dar (o, con una funcion, segun el estado). */
 interface FlowEntry {
   readonly answers?: readonly string[] | ((state: EditState) => readonly string[]);
   /** Sin pregunta en este estado: el paso devuelve `NOT_ASKED`. */
   readonly notAsked?: (state: EditState) => boolean;
-  readonly step: Omit<ReapplyStep, 'run'>;
+  readonly step: Omit<EditableStep, 'run'>;
   /** Lo que escribe con la respuesta: por defecto, el campo con su nombre. */
   readonly write?: (state: EditState, answer: string) => Partial<EditState>;
 }
@@ -248,20 +243,16 @@ describe('asistente al azar: "No, editar datos" (TUI-29)', () => {
     expect(edits, 'pocas ediciones').toBeGreaterThanOrEqual(50);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 10 (PR 2a): con un objeto anidado que un paso posterior reaplica (`reapply`), editar sigue dando lo de recorrer el flujo a mano',
-    async () => {
-      let edits = 0;
+  it('criterio 10 (PR 2a): con un objeto anidado que un paso posterior reaplica (`reapply`), editar sigue dando lo de recorrer el flujo a mano', async () => {
+    let edits = 0;
 
-      await fc.assert(
-        fc.asyncProperty(fc.gen(), async (g) => {
-          edits += await walkEditing(g, NESTED_FLOW);
-        }),
-        { endOnFailure: true, numRuns: 300, seed: 20261128 },
-      );
+    await fc.assert(
+      fc.asyncProperty(fc.gen(), async (g) => {
+        edits += await walkEditing(g, NESTED_FLOW);
+      }),
+      { endOnFailure: true, numRuns: 300, seed: 20261128 },
+    );
 
-      expect(edits, 'pocas ediciones').toBeGreaterThanOrEqual(50);
-    },
-  );
+    expect(edits, 'pocas ediciones').toBeGreaterThanOrEqual(50);
+  });
 });

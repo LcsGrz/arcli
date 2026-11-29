@@ -2,9 +2,9 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { InteractiveChoice } from '../choices';
-import * as optionalGroupModule from '../optional-group';
 import {
   composeOptionals,
+  describeOptionalGroup,
   type OptionalDef,
   optionalGroup,
   type OptionalGroupDef,
@@ -15,7 +15,6 @@ import {
   BACK,
   type Back,
   runWizard,
-  type StepMemo,
   stepMemo,
   type WizardAnswers,
   type WizardConfirmResult,
@@ -672,137 +671,105 @@ describe('optionalGroup y requiredOptional al editar (TUI-29 PR 2a)', () => {
   const markedIn = (memos: Map<string, unknown>) =>
     stepMemo(memos, 'opcionales').get<OptionalGroupMemo<Key, Values>>()?.marked;
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: el grupo que pasa sin preguntar conserva su opcional y toma el campo que cambio un paso anterior',
-    async () => {
-      const { options, seen } = catalog({ p: ['p1'] });
-      const { calls, pick } = scriptedPick([['p']]);
-      const memos = new Map<string, unknown>();
+  it('criterio 6: el grupo que pasa sin preguntar conserva su opcional y toma el campo que cambio un paso anterior', async () => {
+    const { options, seen } = catalog({ p: ['p1'] });
+    const { calls, pick } = scriptedPick([['p']]);
+    const memos = new Map<string, unknown>();
 
-      const result = await runWizard([zeta(['z1', 'z2']), group(options, pick)], INITIAL, new Map(), {
-        confirm: editOnce('zeta'),
-        memos,
-      });
+    const result = await runWizard([zeta(['z1', 'z2']), group(options, pick)], INITIAL, new Map(), {
+      confirm: editOnce('zeta'),
+      memos,
+    });
 
-      expect(calls).toHaveLength(1);
-      expect(seen).toEqual([['p', undefined]]);
-      expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1', z: 'z2' });
-      expect(markedIn(memos)).toEqual(['p']);
-    },
-  );
+    expect(calls).toHaveLength(1);
+    expect(seen).toEqual([['p', undefined]]);
+    expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1', z: 'z2' });
+    expect(markedIn(memos)).toEqual(['p']);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: si con el contexto nuevo un opcional marcado deja de estar disponible, se limpia (`cleared`) y se desmarca',
-    async () => {
-      const { options } = catalog({ p: ['p1'], q: ['q1'] });
-      const { calls, pick } = scriptedPick([['p', 'q']]);
-      const memos = new Map<string, unknown>();
+  it('criterio 6: si con el contexto nuevo un opcional marcado deja de estar disponible, se limpia (`cleared`) y se desmarca', async () => {
+    const { options } = catalog({ p: ['p1'], q: ['q1'] });
+    const { calls, pick } = scriptedPick([['p', 'q']]);
+    const memos = new Map<string, unknown>();
 
-      const result = await runWizard(
-        [contextStep([ALL, { q: false, r: true }]), group(options, pick)],
-        INITIAL,
-        new Map(),
-        { confirm: editOnce('contexto'), memos },
-      );
+    const result = await runWizard(
+      [contextStep([ALL, { q: false, r: true }]), group(options, pick)],
+      INITIAL,
+      new Map(),
+      { confirm: editOnce('contexto'), memos },
+    );
 
-      expect(calls).toHaveLength(1);
-      expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1', q: undefined });
-      expect(markedIn(memos)).toEqual(['p']);
-    },
-  );
+    expect(calls).toHaveLength(1);
+    expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1', q: undefined });
+    expect(markedIn(memos)).toEqual(['p']);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: si cambia la clave de `resetWhen` de un opcional marcado, solo ese olvida su marca y su respuesta',
-    async () => {
-      const { options } = catalog({ p: ['p1'], q: ['q1'] });
-      const withReset = options.map((option) =>
-        option.key === 'q' ? { ...option, resetWhen: (context: Context) => context.source ?? '' } : option,
-      );
-      const { calls, pick } = scriptedPick([['p', 'q']]);
-      const memos = new Map<string, unknown>();
+  it('criterio 6: si cambia la clave de `resetWhen` de un opcional marcado, solo ese olvida su marca y su respuesta', async () => {
+    const { options } = catalog({ p: ['p1'], q: ['q1'] });
+    const withReset = options.map((option) =>
+      option.key === 'q' ? { ...option, resetWhen: (context: Context) => context.source ?? '' } : option,
+    );
+    const { calls, pick } = scriptedPick([['p', 'q']]);
+    const memos = new Map<string, unknown>();
 
-      const result = await runWizard(
-        [
-          contextStep([
-            { ...ALL, source: 'x' },
-            { ...ALL, source: 'y' },
-          ]),
-          group(withReset, pick),
-        ],
-        INITIAL,
-        new Map(),
-        { confirm: editOnce('contexto'), memos },
-      );
+    const result = await runWizard(
+      [
+        contextStep([
+          { ...ALL, source: 'x' },
+          { ...ALL, source: 'y' },
+        ]),
+        group(withReset, pick),
+      ],
+      INITIAL,
+      new Map(),
+      { confirm: editOnce('contexto'), memos },
+    );
 
-      expect(calls).toHaveLength(1);
-      expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1' });
-      expect(markedIn(memos)).toEqual(['p']);
-    },
-  );
+    expect(calls).toHaveLength(1);
+    expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1' });
+    expect(markedIn(memos)).toEqual(['p']);
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 7: `requiredOptional` que pasa sin preguntar conserva solo sus `owns` y toma el resto de los valores actuales',
-    async () => {
-      const { options, seen } = catalog({ r: ['r1'], r2: ['r21'] });
-      const withRequired = options.map((option) =>
-        option.key === 'r'
-          ? { ...option, required: (context: Context) => (context.mustR ? { reason: 'R es obligatorio' } : undefined) }
-          : option,
-      );
-      const { pick } = scriptedPick([[]]);
-      const def = groupDef(withRequired, pick);
-      const spied: Values[] = [];
-      const steps: Array<WizardStep<Parent>> = [
-        zeta(['z1', 'z2']),
-        ...requiredOptional(def, { key: 'r', name: 'oblig', notice: () => {}, questions: ['r', 'r2'] }),
-        // Mira los valores entre los pasos obligatorios y el grupo, sin preguntar nada.
-        {
-          name: 'espia',
-          run: async () => ({}),
-          skip: (state) => {
-            spied.push(state.values);
+  it('criterio 7: `requiredOptional` que pasa sin preguntar conserva solo sus `owns` y toma el resto de los valores actuales', async () => {
+    const { options, seen } = catalog({ r: ['r1'], r2: ['r21'] });
+    const withRequired = options.map((option) =>
+      option.key === 'r'
+        ? { ...option, required: (context: Context) => (context.mustR ? { reason: 'R es obligatorio' } : undefined) }
+        : option,
+    );
+    const { pick } = scriptedPick([[]]);
+    const def = groupDef(withRequired, pick);
+    const spied: Values[] = [];
+    const steps: Array<WizardStep<Parent>> = [
+      zeta(['z1', 'z2']),
+      ...requiredOptional(def, { key: 'r', name: 'oblig', notice: () => {}, questions: ['r', 'r2'] }),
+      // Mira los valores entre los pasos obligatorios y el grupo, sin preguntar nada.
+      {
+        name: 'espia',
+        run: async () => ({}),
+        skip: (state) => {
+          spied.push(state.values);
 
-            return true;
-          },
+          return true;
         },
-        optionalGroup(def),
-      ];
+      },
+      optionalGroup(def),
+    ];
 
-      const result = await runWizard(steps, { ...INITIAL, context: { ...ALL, mustR: true } }, new Map(), {
-        confirm: editOnce('zeta'),
-      });
+    const result = await runWizard(steps, { ...INITIAL, context: { ...ALL, mustR: true } }, new Map(), {
+      confirm: editOnce('zeta'),
+    });
 
-      expect(seen.map(([name]) => name)).toEqual(['r', 'r2']);
-      expect(spied.at(-1)).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
-      expect(result?.values).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
-    },
-  );
+    expect(seen.map(([name]) => name)).toEqual(['r', 'r2']);
+    expect(spied.at(-1)).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
+    expect(result?.values).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
+  });
 });
 
 /**
- * La descripcion del grupo para "¿Qué datos cambiamos?" (TUI-29 PR 2a). Firma asumida del plan:
- * `describeOptionalGroup(def, state, memo)`, con `"<label> <describe>"` por opcional. Se toma del modulo sin importarla
- * por nombre para que compile antes de existir.
+ * La descripcion del grupo para "¿Qué datos cambiamos?" (TUI-29 PR 2a): datos (`label` y `value` por opcional), no
+ * texto; el texto lo arma `cli`.
  */
-type DescribeGroup = (
-  def: OptionalGroupDef<Parent, Key, Values, Context>,
-  state: Parent,
-  memo: StepMemo,
-) => readonly string[];
-
-function describeGroup(...args: Parameters<DescribeGroup>): readonly string[] | undefined {
-  const describeOptionalGroup = (optionalGroupModule as Record<string, unknown>).describeOptionalGroup as
-    DescribeGroup | undefined;
-
-  expect(describeOptionalGroup, 'optional-group no exporta describeOptionalGroup').toBeTypeOf('function');
-
-  return describeOptionalGroup?.(...args);
-}
-
 describe('describeOptionalGroup (TUI-29 PR 2a)', () => {
   const { options } = catalog();
   const def = groupDef(options, scriptedPick([]).pick);
@@ -825,17 +792,18 @@ describe('describeOptionalGroup (TUI-29 PR 2a)', () => {
       'opcionales',
     );
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 8: describe lo marcado y disponible, en el orden del catalogo y sobre el valor compuesto', () => {
+  it('criterio 8: describe lo marcado y disponible, en el orden del catalogo y sobre el valor compuesto', () => {
     // Q esta marcado pero no disponible; R se compone con el `r2` de los valores (con "corto" no se pregunta).
     const state: Parent = { context: { q: false, r: true }, values: INITIAL.values };
 
-    expect(describeGroup(def, state, memoWith(['r', 'q', 'p']))).toEqual(['P p1', 'R corto/r20']);
+    expect(describeOptionalGroup(def, state, memoWith(['r', 'q', 'p']))).toEqual([
+      { label: 'P', value: 'p1' },
+      { label: 'R', value: 'corto/r20' },
+    ]);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('criterio 8: sin nada marcado, o sin memo, no describe nada', () => {
-    expect(describeGroup(def, INITIAL, memoWith([]))).toEqual([]);
-    expect(describeGroup(def, INITIAL, stepMemo(new Map(), 'opcionales'))).toEqual([]);
+  it('criterio 8: sin nada marcado, o sin memo, no describe nada', () => {
+    expect(describeOptionalGroup(def, INITIAL, memoWith([]))).toEqual([]);
+    expect(describeOptionalGroup(def, INITIAL, stepMemo(new Map(), 'opcionales'))).toEqual([]);
   });
 });
