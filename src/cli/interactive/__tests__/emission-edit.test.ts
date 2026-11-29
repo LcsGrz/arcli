@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
 import { BACK, type Back, type WizardEditable } from '../../../modules/interactive/wizard';
+import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { closeWithEmission, type EmissionClosing } from '../emission-closing';
 import * as emissionPrompt from '../emission-prompt';
@@ -404,5 +405,48 @@ describe('askEmission en los comandos con flags (TUI-29)', () => {
     expect(emissionPrompt.EDIT_DATA_LABEL).toBe(EDIT_DATA_LABEL);
     expect(await askEmission('¿Emitimos la factura C en testing?', { initial: 'emitir', offerPdf: true })).toBe(false);
     expect(asked.map(({ choices }) => choices)).toEqual([[EMIT_NOW_LABEL, EMIT_WITH_PDF_LABEL, DO_NOT_EMIT_LABEL]]);
+  });
+});
+
+describe('el separador de "¿Qué datos cambiamos?" (TUI-29 PR 2b)', () => {
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    selectMock.mockReset();
+    multiSelectMock.mockReset();
+  });
+
+  /** Abre la lista desde "¿Emitimos?" y devuelve los nombres de sus filas, sin color. */
+  async function rowNames(): Promise<string[]> {
+    const { confirm } = createClosing();
+    let names: string[] = [];
+
+    pickByName(EDIT_DATA_LABEL, DO_NOT_EMIT_LABEL);
+    multiSelectMock.mockImplementationOnce(async (config) => {
+      names = config.choices.map((choice) => stripAnsi(choice.name));
+
+      return BACK as never;
+    });
+
+    await confirm({}, { editable: EDITABLE });
+
+    return names;
+  }
+
+  it('con los símbolos de siempre, cada fila es "Etiqueta — valor"', async () => {
+    vi.stubEnv('ARCLI_ASCII', '');
+
+    expect(await rowNames()).toEqual(['Monto total — $ 1.210', 'Fecha del comprobante — 27/11/2026']);
+  });
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails('criterio 13: con ARCLI_ASCII=1, el separador es "-"', async () => {
+    vi.stubEnv('ARCLI_ASCII', '1');
+
+    expect(await rowNames()).toEqual(['Monto total - $ 1.210', 'Fecha del comprobante - 27/11/2026']);
   });
 });

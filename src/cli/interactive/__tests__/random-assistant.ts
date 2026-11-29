@@ -4,6 +4,7 @@ import fc from 'fast-check';
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { BACK } from '../../../modules/interactive/wizard';
 import { type RowActionsListRow, stripAnsi } from '../../../ui';
+import { EDIT_DATA } from '../emission-prompt';
 import type { Choice, EditRowsOptions, FilterListRow, TextStepOptions } from '../prompts';
 
 import { chooseOrTypeInitialTerm, type ChooseOrTypeStepOptions, enterOnChooseOrType } from './script';
@@ -57,6 +58,11 @@ interface RandomAssistantOptions {
   readonly answers: TextAnswers;
   /** Probabilidad de Esc en cada pregunta, en porcentaje. */
   readonly backPercent: number;
+  /**
+   * "No, editar datos" en "¿Emitimos?" (TUI-29), si la ofrece: con probabilidad `percent` y como mucho `max` veces por
+   * corrida. Sin esto, "¿Emitimos?" siempre es "No, dejar sin emitir".
+   */
+  readonly edits?: { readonly max: number; readonly percent: number };
   /** Opciones de lista que no elige nunca (por nombre). */
   readonly excludeChoices?: RegExp;
   readonly maxPrompts: number;
@@ -67,6 +73,9 @@ const FIXED_LIST_ANSWERS: ReadonlyArray<readonly [RegExp, unknown]> = [
   [/^¿Emitimos/, false],
   [/^¿Guardamos/, false],
 ];
+
+/** La lista de "No, editar datos" (TUI-29). */
+const EDIT_LIST = /^¿Qué datos cambiamos/;
 
 /** Opciones de las listas de comprobantes que abren otra pantalla fuera del flujo (cargar mas, a mano). */
 const PICKER_VALUES: ReadonlySet<unknown> = new Set(['a-mano', 'cargar-mas']);
@@ -79,6 +88,7 @@ const plain = (text: string) => stripAnsi(text).replace(' (nuevo)', '');
 export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssistantOptions) {
   const events: PromptEvent[] = [];
   let prompts = 0;
+  let edits = 0;
 
   function count(message: string): void {
     prompts += 1;
@@ -120,6 +130,16 @@ export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssis
     count(message);
 
     const choices = allChoices.filter((item): item is Choice<T> => !Separator.isSeparator(item));
+    const editable = /^¿Emitimos/.test(message) && choices.some((choice) => choice.value === EDIT_DATA);
+
+    // Solo se tira el dado si la opcion esta: sin ella, la corrida sale igual que antes de TUI-29.
+    if (editable && options.edits && edits < options.edits.max && percent() < options.edits.percent) {
+      edits += 1;
+      events.push({ answer: EDIT_DATA, choices, kind: 'list', message });
+
+      return EDIT_DATA as T;
+    }
+
     const fixed = FIXED_LIST_ANSWERS.find(([question]) => question.test(message));
 
     if (fixed) {
@@ -151,12 +171,46 @@ export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssis
   ): Promise<T[] | typeof BACK> {
     count(message);
 
+    if (EDIT_LIST.test(message)) {
+      return chooseDataToEdit(message, choices, selected);
+    }
+
     const answer = goesBack()
       ? BACK
       : choices
           .filter((choice) => !choice.disabled)
           .filter(() => percent() < 40)
           .map((choice) => choice.value);
+
+    events.push({ answer, choices, kind: 'many', message, selected });
+
+    return answer;
+  }
+
+  /**
+   * "¿Qué datos cambiamos?": casi siempre uno o mas datos; a veces Esc o Enter sin marcar nada, que vuelven a
+   * "¿Emitimos?" (TUI-29).
+   */
+  function chooseDataToEdit<T>(
+    message: string,
+    choices: ReadonlyArray<Choice<T>>,
+    selected: readonly T[],
+  ): T[] | typeof BACK {
+    const roll = percent();
+    let answer: T[] | typeof BACK;
+
+    if (roll < 10) {
+      answer = BACK;
+    } else if (roll < 20) {
+      answer = [];
+    } else {
+      const marked = choices.filter(() => percent() < 35).map((choice) => choice.value);
+
+      answer =
+        marked.length > 0 || choices.length === 0
+          ? marked
+          : [(choices[g(unbiasedIndex, choices.length)] as Choice<T>).value];
+    }
 
     events.push({ answer, choices, kind: 'many', message, selected });
 
