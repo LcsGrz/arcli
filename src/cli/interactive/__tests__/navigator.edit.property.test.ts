@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { BACK, NOT_ASKED, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
+import { BACK, NOT_ASKED, runWizard, type StepMemo, type WizardStep } from '../../../modules/interactive/wizard';
 
 /*
  * Los tests al azar del navegador (NAV-0, `navigator.property.test.ts`) para la accion "editar" de "No, editar datos"
@@ -28,13 +28,28 @@ const dniApplies = (state: EditState): boolean => state.monto === '200';
 /** El detalle valido segun la moneda: lo valida contra otro paso, asi que declara `dependsOn`. */
 const detailsFor = (state: EditState): readonly string[] => (state.moneda === 'DOL' ? ['u1', 'u2'] : ['p1', 'p2']);
 
-/** Los pasos del asistente falso, con las respuestas que puede dar cada uno (o, con una funcion, segun el estado). */
-const EDIT_FLOW: ReadonlyArray<{
+/** `WizardStep` con `reapply` (TUI-29 PR 2a). Cuando el motor lo declare, alcanza con `EditableStep`. */
+type ReapplyStep = EditableStep & {
+  readonly reapply?: (state: EditState, previous: Partial<EditState>, memo: StepMemo) => Partial<EditState>;
+};
+
+/** Un paso del asistente falso, con las respuestas que puede dar (o, con una funcion, segun el estado). */
+interface FlowEntry {
   readonly answers?: readonly string[] | ((state: EditState) => readonly string[]);
   /** Sin pregunta en este estado: el paso devuelve `NOT_ASKED`. */
   readonly notAsked?: (state: EditState) => boolean;
-  readonly step: Omit<EditableStep, 'run'>;
-}> = [
+  readonly step: Omit<ReapplyStep, 'run'>;
+  /** Lo que escribe con la respuesta: por defecto, el campo con su nombre. */
+  readonly write?: (state: EditState, answer: string) => Partial<EditState>;
+}
+
+type EditFlow = readonly FlowEntry[];
+
+const writeOf = (entry: FlowEntry, state: EditState, answer: string | undefined): Partial<EditState> =>
+  entry.write && answer !== undefined ? entry.write(state, answer) : { [entry.step.name]: answer };
+
+/** Los pasos del asistente falso. */
+const EDIT_FLOW: EditFlow = [
   { answers: ['a', 'b'], step: { edit: { describe: (s) => String(s.tipo), id: 'tipo', label: 'Tipo' }, name: 'tipo' } },
   {
     answers: ['d1', 'd2'],
@@ -71,6 +86,32 @@ const EDIT_FLOW: ReadonlyArray<{
   { answers: ['n1', 'n2'], step: { name: 'nota' } },
 ];
 
+const groupOf = (state: Partial<EditState>): Readonly<Record<string, unknown>> =>
+  (state.grupo ?? {}) as Readonly<Record<string, unknown>>;
+
+/**
+ * El asistente falso con un objeto anidado escrito por dos pasos (TUI-29 PR 2a), como `advanced` con un dato editable
+ * y el grupo de opcionales: `base` (editable) escribe `grupo.base` y `extra`, al final y sin `edit`, escribe `grupo`
+ * entero. Con `reapply`, `extra` conserva su campo sobre el `grupo` actual; sin eso, al editar `base` lo pisaria.
+ */
+const NESTED_FLOW: EditFlow = [
+  EDIT_FLOW[0] as FlowEntry,
+  {
+    answers: ['b1', 'b2'],
+    step: { edit: { describe: (s) => String(groupOf(s).base), id: 'base', label: 'Base' }, name: 'base' },
+    write: (s, answer) => ({ grupo: { ...groupOf(s), base: answer } }),
+  },
+  ...EDIT_FLOW.slice(1),
+  {
+    answers: ['e1', 'e2'],
+    step: {
+      name: 'extra',
+      reapply: (s, previous) => ({ grupo: { ...groupOf(s), extra: groupOf(previous).extra } }),
+    },
+    write: (s, answer) => ({ grupo: { ...groupOf(s), extra: answer } }),
+  },
+];
+
 /** Los pasos que pueden preguntarse sin estar marcados: los que dependen de otro o aparecen segun otro. */
 const ASKED_WITHOUT_MARK = new Set(['doc', 'cotizacion', 'dni', 'detalle']);
 
@@ -78,10 +119,11 @@ const ASKED_WITHOUT_MARK = new Set(['doc', 'cotizacion', 'dni', 'detalle']);
  * Lo que daria recorrer el flujo a mano con la ultima respuesta de cada paso. Un paso que no pregunto no tiene: lo que
  * respondio antes queda solo si el motor lo paso sin preguntar, porque nada declara que dejo de aplicar.
  */
-function walkByHand(latest: ReadonlyMap<string, string>): EditState {
+function walkByHand(flow: EditFlow, latest: ReadonlyMap<string, string>): EditState {
   let state: EditState = {};
 
-  for (const { step } of EDIT_FLOW) {
+  for (const entry of flow) {
+    const { step } = entry;
     const memo = { get: () => undefined, set: () => undefined };
 
     if (step.skip?.(state, memo)) {
@@ -94,14 +136,14 @@ function walkByHand(latest: ReadonlyMap<string, string>): EditState {
       continue;
     }
 
-    state = { ...state, ...(automatic ?? { [step.name]: latest.get(step.name) }) };
+    state = { ...state, ...(automatic ?? writeOf(entry, state, latest.get(step.name))) };
   }
 
   return state;
 }
 
 /** Una corrida del asistente falso: responde, vuelve, confirma o edita al azar, y controla cada confirmacion. */
-async function walkEditing(g: fc.GeneratorValue): Promise<number> {
+async function walkEditing(g: fc.GeneratorValue, flow: EditFlow = EDIT_FLOW): Promise<number> {
   const latest = new Map<string, string>();
   let beforeEdit: { readonly ids: readonly string[]; readonly latest: Map<string, string> } | undefined;
   let marked: ReadonlySet<string> | undefined;
@@ -110,9 +152,11 @@ async function walkEditing(g: fc.GeneratorValue): Promise<number> {
   let edits = 0;
   /** Despues de `{ edit }` el asistente tiene que volver a "¿Emitimos?", con los datos nuevos o los de antes. */
   let pendingEdit = false;
-  const steps: EditableStep[] = EDIT_FLOW.map(({ answers, notAsked, step }) => ({
-    ...step,
+  const steps: EditableStep[] = flow.map((entry) => ({
+    ...entry.step,
     run: async (state) => {
+      const { answers, notAsked, step } = entry;
+
       questions += 1;
 
       // Corre sin preguntar: ni Esc ni respuesta.
@@ -138,7 +182,7 @@ async function walkEditing(g: fc.GeneratorValue): Promise<number> {
 
       latest.set(step.name, answer);
 
-      return { [step.name]: answer };
+      return writeOf(entry, state, answer);
     },
   }));
 
@@ -155,7 +199,7 @@ async function walkEditing(g: fc.GeneratorValue): Promise<number> {
       }
 
       marked = undefined;
-      expect(state, 'lo confirmado no es lo de recorrer el flujo a mano').toEqual(walkByHand(latest));
+      expect(state, 'lo confirmado no es lo de recorrer el flujo a mano').toEqual(walkByHand(flow, latest));
       expect(!dniApplies(state) || 'dni' in state, 'el dni aplica y no se pregunto').toBe(true);
       expect(detailsFor(state), 'el detalle paso sin preguntar y ya no vale').toContain(state.detalle);
 
@@ -177,7 +221,7 @@ async function walkEditing(g: fc.GeneratorValue): Promise<number> {
       pendingEdit = true;
       beforeEdit = { ids: edit, latest: new Map(latest) };
       marked = new Set(
-        EDIT_FLOW.filter(({ step }) => step.edit && edit.includes(step.edit.id)).map(({ step }) => step.name),
+        flow.filter(({ step }) => step.edit && edit.includes(step.edit.id)).map(({ step }) => step.name),
       );
 
       return { edit };
@@ -203,4 +247,21 @@ describe('asistente al azar: "No, editar datos" (TUI-29)', () => {
     // Si casi ninguna corrida edita, la propiedad no prueba nada.
     expect(edits, 'pocas ediciones').toBeGreaterThanOrEqual(50);
   });
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails(
+    'criterio 10 (PR 2a): con un objeto anidado que un paso posterior reaplica (`reapply`), editar sigue dando lo de recorrer el flujo a mano',
+    async () => {
+      let edits = 0;
+
+      await fc.assert(
+        fc.asyncProperty(fc.gen(), async (g) => {
+          edits += await walkEditing(g, NESTED_FLOW);
+        }),
+        { endOnFailure: true, numRuns: 300, seed: 20261128 },
+      );
+
+      expect(edits, 'pocas ediciones').toBeGreaterThanOrEqual(50);
+    },
+  );
 });

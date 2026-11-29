@@ -2,8 +2,25 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { InteractiveChoice } from '../choices';
-import { composeOptionals, type OptionalDef, optionalGroup, type OptionalGroupDef } from '../optional-group';
-import { BACK, type Back, runWizard, type WizardAnswers, type WizardStep } from '../wizard';
+import * as optionalGroupModule from '../optional-group';
+import {
+  composeOptionals,
+  type OptionalDef,
+  optionalGroup,
+  type OptionalGroupDef,
+  type OptionalGroupMemo,
+  requiredOptional,
+} from '../optional-group';
+import {
+  BACK,
+  type Back,
+  runWizard,
+  type StepMemo,
+  stepMemo,
+  type WizardAnswers,
+  type WizardConfirmResult,
+  type WizardStep,
+} from '../wizard';
 
 /** Opcionales sinteticos: `z` no es de nadie (un paso de P lo escribe igual, y no tiene que llegar). */
 interface Values {
@@ -16,6 +33,8 @@ interface Values {
 
 /** Que se ofrece: Q y R dependen del contexto, P siempre. */
 interface Context {
+  /** Con `requiredOptional`: R es obligatorio. */
+  readonly mustR?: boolean;
   readonly q: boolean;
   readonly r: boolean;
   /** De donde sale el valor inicial de Q, para `resetWhen`. */
@@ -99,12 +118,12 @@ function scriptedPick(picks: Array<Key[] | typeof BACK>) {
   return { calls, pick };
 }
 
-function group(
+function groupDef(
   options: ReadonlyArray<OptionalDef<Key, Values, Context>>,
   pick: OptionalGroupDef<Parent, Key, Values, Context>['pick'],
   extra: Partial<OptionalGroupDef<Parent, Key, Values, Context>> = {},
-): WizardStep<Parent> {
-  return optionalGroup<Parent, Key, Values, Context>({
+): OptionalGroupDef<Parent, Key, Values, Context> {
+  return {
     context: (state) => state.context,
     message: '¿Agregamos algún opcional?',
     name: 'opcionales',
@@ -113,7 +132,15 @@ function group(
     read: (state) => state.values,
     write: (values) => ({ values }),
     ...extra,
-  });
+  };
+}
+
+function group(
+  options: ReadonlyArray<OptionalDef<Key, Values, Context>>,
+  pick: OptionalGroupDef<Parent, Key, Values, Context>['pick'],
+  extra: Partial<OptionalGroupDef<Parent, Key, Values, Context>> = {},
+): WizardStep<Parent> {
+  return optionalGroup<Parent, Key, Values, Context>(groupDef(options, pick, extra));
 }
 
 /** Un paso despues del grupo que vuelve las veces que diga el guion, para entrar de nuevo al grupo. */
@@ -609,5 +636,206 @@ describe('optionalGroup y finalize (NAV-5)', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]?.selected).toEqual(['p', 'r']);
     expect(result?.values).toMatchObject({ p: 'v', r: 'r0', r2: 'r20' });
+  });
+});
+
+/*
+ * TUI-29 PR 2a: al editar desde "¿Emitimos?", el grupo y sus pasos obligatorios pasan sin preguntar y se recomponen
+ * sobre el estado nuevo (`reapply`), en vez de pisar con su copia vieja lo que cambio un paso anterior en sus valores.
+ */
+describe('optionalGroup y requiredOptional al editar (TUI-29 PR 2a)', () => {
+  /** Un dato editable antes del grupo que escribe `z` en los valores del grupo: no es de ningun opcional. */
+  function zeta(answers: string[]): WizardStep<Parent> {
+    return {
+      edit: { describe: (state) => String(state.values.z), id: 'zeta', label: 'Z' },
+      name: 'zeta',
+      run: async (state) => ({ values: { ...state.values, z: answers.shift() ?? 'z?' } }),
+    };
+  }
+
+  /** El contexto como dato editable, segun el guion. */
+  function contextStep(contexts: Context[]): WizardStep<Parent> {
+    return {
+      edit: { describe: () => 'contexto', id: 'contexto', label: 'Contexto' },
+      name: 'contexto',
+      run: async (state) => ({ context: contexts.shift() ?? state.context }),
+    };
+  }
+
+  /** "¿Emitimos?" que edita esos datos una vez y despues confirma. */
+  function editOnce(...ids: string[]) {
+    const results: WizardConfirmResult[] = [{ edit: ids }];
+
+    return async () => results.shift();
+  }
+
+  const markedIn = (memos: Map<string, unknown>) =>
+    stepMemo(memos, 'opcionales').get<OptionalGroupMemo<Key, Values>>()?.marked;
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails(
+    'criterio 6: el grupo que pasa sin preguntar conserva su opcional y toma el campo que cambio un paso anterior',
+    async () => {
+      const { options, seen } = catalog({ p: ['p1'] });
+      const { calls, pick } = scriptedPick([['p']]);
+      const memos = new Map<string, unknown>();
+
+      const result = await runWizard([zeta(['z1', 'z2']), group(options, pick)], INITIAL, new Map(), {
+        confirm: editOnce('zeta'),
+        memos,
+      });
+
+      expect(calls).toHaveLength(1);
+      expect(seen).toEqual([['p', undefined]]);
+      expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1', z: 'z2' });
+      expect(markedIn(memos)).toEqual(['p']);
+    },
+  );
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails(
+    'criterio 6: si con el contexto nuevo un opcional marcado deja de estar disponible, se limpia (`cleared`) y se desmarca',
+    async () => {
+      const { options } = catalog({ p: ['p1'], q: ['q1'] });
+      const { calls, pick } = scriptedPick([['p', 'q']]);
+      const memos = new Map<string, unknown>();
+
+      const result = await runWizard(
+        [contextStep([ALL, { q: false, r: true }]), group(options, pick)],
+        INITIAL,
+        new Map(),
+        { confirm: editOnce('contexto'), memos },
+      );
+
+      expect(calls).toHaveLength(1);
+      expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1', q: undefined });
+      expect(markedIn(memos)).toEqual(['p']);
+    },
+  );
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails(
+    'criterio 6: si cambia la clave de `resetWhen` de un opcional marcado, solo ese olvida su marca y su respuesta',
+    async () => {
+      const { options } = catalog({ p: ['p1'], q: ['q1'] });
+      const withReset = options.map((option) =>
+        option.key === 'q' ? { ...option, resetWhen: (context: Context) => context.source ?? '' } : option,
+      );
+      const { calls, pick } = scriptedPick([['p', 'q']]);
+      const memos = new Map<string, unknown>();
+
+      const result = await runWizard(
+        [
+          contextStep([
+            { ...ALL, source: 'x' },
+            { ...ALL, source: 'y' },
+          ]),
+          group(withReset, pick),
+        ],
+        INITIAL,
+        new Map(),
+        { confirm: editOnce('contexto'), memos },
+      );
+
+      expect(calls).toHaveLength(1);
+      expect(result?.values).toEqual({ ...INITIAL.values, p: 'p1' });
+      expect(markedIn(memos)).toEqual(['p']);
+    },
+  );
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails(
+    'criterio 7: `requiredOptional` que pasa sin preguntar conserva solo sus `owns` y toma el resto de los valores actuales',
+    async () => {
+      const { options, seen } = catalog({ r: ['r1'], r2: ['r21'] });
+      const withRequired = options.map((option) =>
+        option.key === 'r'
+          ? { ...option, required: (context: Context) => (context.mustR ? { reason: 'R es obligatorio' } : undefined) }
+          : option,
+      );
+      const { pick } = scriptedPick([[]]);
+      const def = groupDef(withRequired, pick);
+      const spied: Values[] = [];
+      const steps: Array<WizardStep<Parent>> = [
+        zeta(['z1', 'z2']),
+        ...requiredOptional(def, { key: 'r', name: 'oblig', notice: () => {}, questions: ['r', 'r2'] }),
+        // Mira los valores entre los pasos obligatorios y el grupo, sin preguntar nada.
+        {
+          name: 'espia',
+          run: async () => ({}),
+          skip: (state) => {
+            spied.push(state.values);
+
+            return true;
+          },
+        },
+        optionalGroup(def),
+      ];
+
+      const result = await runWizard(steps, { ...INITIAL, context: { ...ALL, mustR: true } }, new Map(), {
+        confirm: editOnce('zeta'),
+      });
+
+      expect(seen.map(([name]) => name)).toEqual(['r', 'r2']);
+      expect(spied.at(-1)).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
+      expect(result?.values).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
+    },
+  );
+});
+
+/**
+ * La descripcion del grupo para "¿Qué datos cambiamos?" (TUI-29 PR 2a). Firma asumida del plan:
+ * `describeOptionalGroup(def, state, memo)`, con `"<label> <describe>"` por opcional. Se toma del modulo sin importarla
+ * por nombre para que compile antes de existir.
+ */
+type DescribeGroup = (
+  def: OptionalGroupDef<Parent, Key, Values, Context>,
+  state: Parent,
+  memo: StepMemo,
+) => readonly string[];
+
+function describeGroup(...args: Parameters<DescribeGroup>): readonly string[] | undefined {
+  const describeOptionalGroup = (optionalGroupModule as Record<string, unknown>).describeOptionalGroup as
+    DescribeGroup | undefined;
+
+  expect(describeOptionalGroup, 'optional-group no exporta describeOptionalGroup').toBeTypeOf('function');
+
+  return describeOptionalGroup?.(...args);
+}
+
+describe('describeOptionalGroup (TUI-29 PR 2a)', () => {
+  const { options } = catalog();
+  const def = groupDef(options, scriptedPick([]).pick);
+  const memoWith = (marked: readonly Key[]) =>
+    stepMemo(
+      new Map<string, OptionalGroupMemo<Key, Values>>([
+        [
+          'opcionales',
+          {
+            answers: new Map<string, Partial<Values>>([
+              ['p', { p: 'p1' }],
+              ['q', { q: 'q1' }],
+              ['r', { r: 'corto' }],
+            ]),
+            marked,
+            memos: new Map(),
+          },
+        ],
+      ]),
+      'opcionales',
+    );
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails('criterio 8: describe lo marcado y disponible, en el orden del catalogo y sobre el valor compuesto', () => {
+    // Q esta marcado pero no disponible; R se compone con el `r2` de los valores (con "corto" no se pregunta).
+    const state: Parent = { context: { q: false, r: true }, values: INITIAL.values };
+
+    expect(describeGroup(def, state, memoWith(['r', 'q', 'p']))).toEqual(['P p1', 'R corto/r20']);
+  });
+
+  // Tests primero (TUI-29): pasa a it() al implementarlo.
+  it.fails('criterio 8: sin nada marcado, o sin memo, no describe nada', () => {
+    expect(describeGroup(def, INITIAL, memoWith([]))).toEqual([]);
+    expect(describeGroup(def, INITIAL, stepMemo(new Map(), 'opcionales'))).toEqual([]);
   });
 });
