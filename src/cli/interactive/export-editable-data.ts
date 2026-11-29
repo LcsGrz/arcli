@@ -1,3 +1,4 @@
+import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { formatMoneyLabel } from '../../modules/billing/billing.labels';
@@ -30,7 +31,7 @@ interface DestinationData {
 
 /**
  * El destino y, si ARCA no publica su CUIT y se pregunto, el CUIT elegido: un solo dato, porque al cambiar el pais el
- * CUIT se vuelve a preguntar (HE2). "BRASIL (CUIT del país 55000002126)", "BRASIL (sin CUIT del país)".
+ * CUIT se vuelve a preguntar (HE2). "BRASIL (CUIT del país 55-00000212-6)", "BRASIL (sin CUIT del país)".
  */
 export const destinationEdit = <S extends DestinationData>(): StepEdit<S> => ({
   describe: (state) => {
@@ -42,7 +43,7 @@ export const destinationEdit = <S extends DestinationData>(): StepEdit<S> => ({
 
     const cuit = state.options.clientCountryCuit;
 
-    return cuit === undefined ? `${country} (sin CUIT del país)` : `${country} (CUIT del país ${cuit})`;
+    return cuit === undefined ? `${country} (sin CUIT del país)` : `${country} (CUIT del país ${formatCuit(cuit)})`;
   },
   id: 'destino',
   label: 'País de destino',

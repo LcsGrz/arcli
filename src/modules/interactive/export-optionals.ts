@@ -1,3 +1,4 @@
+import { formatCuit } from '../../lib/identity/format-cuit';
 import { resolveExportClientCountryCuit } from '../export/export.country-cuit';
 import type { ExportRuleContext } from '../export/export.rule-types';
 import type {
@@ -89,7 +90,7 @@ function describeObservations(options: ExportOptions): string {
  */
 function describeCountryCuit(options: ExportOptions, context: ExportOptionalsContext): string {
   if (options.clientCountryCuit !== undefined) {
-    return String(options.clientCountryCuit);
+    return formatCuit(options.clientCountryCuit);
   }
 
   return context.countryCuit && isCountryCuitMissing(context.countryCuit)

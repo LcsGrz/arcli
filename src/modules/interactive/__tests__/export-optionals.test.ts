@@ -78,7 +78,7 @@ describe('exportOptionals', () => {
     expect(describeOf('idioma', { language: 2 })).toBe('Inglés');
     expect(describeOf('idioma', { language: 3 })).toBe('3');
     expect(describeOf('fecha', { voucherDate: '17/11/2026' })).toBe('17/11/2026');
-    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002118 })).toBe('55000002118');
+    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002118 })).toBe('55-00000211-8');
     expect(describeOf('observaciones', { observations: 'a' })).toBe('con observaciones');
     expect(describeOf('observaciones', { commercialObservations: 'b' })).toBe('con comerciales');
     expect(describeOf('observaciones', { commercialObservations: 'b', observations: 'a' })).toBe(
@@ -92,7 +92,7 @@ describe('exportOptionals', () => {
 
     expect(isCountryCuitMissing({ country: ATLANTIDA, countryCuits: COUNTRY_CUITS })).toBe(true);
     expect(describeOf('cuit-pais', {}, missing)).toBe('sin CUIT (va el ID impositivo)');
-    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002126 }, missing)).toBe('55000002126');
+    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002126 }, missing)).toBe('55-00000212-6');
     expect(describeOf('cuit-pais', {}, context({ countryCuit: { country: US, countryCuits: COUNTRY_CUITS } }))).toBe(
       'el de la tabla de ARCA',
     );

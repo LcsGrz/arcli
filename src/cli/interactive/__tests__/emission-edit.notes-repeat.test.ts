@@ -28,8 +28,8 @@ import { rejecting, type ScriptedAnswer } from './script';
 
 /*
  * TUI-29 PR 2b, tests primero: "No, editar datos" en las notas A, B y C y en "Repetir" A, B y C (los de la E, sus
- * notas y "Repetir" E estan en `emission-edit.export.test.ts`). Como `emission-edit.invoice.test.ts`: el flujo real con un guion estricto, lo que se
- * pregunta, las filas de "¿Qué datos cambiamos?" y lo que se arma para ARCA.
+ * notas y "Repetir" E estan en `emission-edit.export.test.ts`). Como `emission-edit.invoice.test.ts`: el flujo real con
+ * un guion estricto, lo que se pregunta, las filas de "¿Qué datos cambiamos?" y lo que se arma para ARCA.
  */
 
 const originalTimeZone = process.env.TZ;

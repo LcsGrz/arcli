@@ -720,7 +720,7 @@ describe('qué pasos de la E son datos editables y cuáles van juntos (TUI-29 PR
       ['punto-venta-factura', undefined],
       ['factura', undefined],
       ['moneda', undefined],
-      ['cotizacion', expect.stringMatching(/^(pago|cotizacion)$/)],
+      ['cotizacion', 'cotizacion'],
       ['items', 'items'],
       ['permisos', 'permisos'],
       ['opcionales', 'opcionales'],

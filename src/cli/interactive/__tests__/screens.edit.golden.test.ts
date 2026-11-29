@@ -12,9 +12,10 @@ import { editing, type ScriptedAnswer } from './script';
 
 /**
  * Golden de pantallas de "No, editar datos" en "¿Emitimos?" (TUI-29 PR 2b): factura, recibo, FCE y consumidor final,
- * notas y "Repetir" (A, B y C), y la factura E, sus notas y "Repetir" E (PR 3). Cada uno edita un dato y vuelve a la vista previa; `factura-c/editar-volver` vuelve con
- * Esc desde la primera pregunta editada. Mismo mecanismo que `screens.golden.test.ts` (ver `screens.ts`): van aparte
- * porque ese archivo ya pasa el largo maximo.
+ * notas y "Repetir" (A, B y C), y la factura E, sus notas y "Repetir" E (PR 3). Cada uno edita un dato y vuelve a la
+ * vista previa; `factura-c/editar-volver` y `factura-e/editar-volver` vuelven con Esc desde la primera pregunta
+ * editada. Mismo mecanismo que `screens.golden.test.ts` (ver `screens.ts`): van aparte porque ese archivo ya pasa el
+ * largo maximo.
  */
 
 // Las fechas se calculan en hora local: la de Argentina, para que el golden sea el mismo en cualquier equipo o CI.
