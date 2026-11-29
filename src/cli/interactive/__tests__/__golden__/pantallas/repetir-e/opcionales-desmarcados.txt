@@ -133,6 +133,7 @@ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, F
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

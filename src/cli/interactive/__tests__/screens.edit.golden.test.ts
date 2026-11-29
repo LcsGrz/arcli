@@ -450,3 +450,24 @@ describe('golden de "No, editar datos": notas E (TUI-29 PR 3)', () => {
       creditNote,
     ));
 });
+
+describe('golden de "No, editar datos": Repetir E (TUI-29 PR 3)', () => {
+  it('criterio 7: servicios en dólares, de dólares a pesos sin repetir el aviso de la cotización, con la ayuda de Repetir', () =>
+    golden(
+      'repetir-e/editar',
+      [
+        [/Qué comprobante querés repetir/, 'Factura de exportación E'],
+        [/Cuál repetimos/, '00003-00000007'],
+        [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
+        [/Importe total/, 'Confirmar'],
+        [/Cómo te pagan/, 'En dólares'],
+        [/Fecha de pago/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Cómo te pagan']],
+        [/Cómo te pagan/, 'En pesos'],
+        NO_EMIT,
+      ],
+      repeat,
+    ));
+});

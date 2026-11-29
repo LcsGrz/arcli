@@ -865,11 +865,9 @@ async function property(
 
   expect(previewed, 'pocas corridas llegaron a la vista previa').toBeGreaterThanOrEqual(options.numRuns / 10);
 
-  // A, B y C ofrecen "No, editar datos" (TUI-29 PR 2b), y la factura E y sus notas (PR 3); Repetir E todavia no.
-  if (options.edits && flow.name !== 'Repetir E') {
+  // A, B y C (TUI-29 PR 2b) y la E, sus notas y Repetir E (PR 3) ofrecen "No, editar datos".
+  if (options.edits) {
     expect(edited, 'ninguna corrida editó datos').toBeGreaterThan(0);
-  } else {
-    expect(edited, 'Repetir E no ofrece "No, editar datos"').toBe(0);
   }
 }
 

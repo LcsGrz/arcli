@@ -30,14 +30,11 @@ import {
 import { KEEP_EXPORT_ITEMS, noteExportItem, type ScriptedAnswer, singleExportItem } from './script';
 
 /*
- * TUI-29 PR 3, tests primero: "No, editar datos" en la factura E, las notas de crédito y débito E y "Repetir" E. Como
+ * TUI-29 PR 3: "No, editar datos" en la factura E, las notas de crédito y débito E y "Repetir" E. Como
  * `emission-edit.invoice.test.ts`: el flujo real con un guion estricto (cada pregunta, en orden), y lo que ve quien usa
  * el CLI (las preguntas, las filas de "¿Qué datos cambiamos?" con su linea de ayuda y cuantas veces sale el aviso de la
  * cotizacion que exige ARCA) y lo que recibe ARCA (la solicitud a `FEXAuthorize` de cada vista previa). Los golden
- * `editar*.txt` se graban al implementar.
- *
- * Hasta implementarlo, los recorridos que editan fallan en "¿Emitimos?": la E no ofrece "No, editar datos" y el guion
- * no la encuentra.
+ * `editar*.txt` de la E estan en `screens.edit.golden.test.ts`.
  */
 
 const originalTimeZone = process.env.TZ;
@@ -575,100 +572,91 @@ describe('"No, editar datos" en las notas E (TUI-29 PR 3)', () => {
 });
 
 describe('"No, editar datos" en Repetir E (TUI-29 PR 3)', () => {
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 7 y HE1: de dólares a pesos en servicios, el aviso no se repite y la solicitud lleva cómo te pagan y la actividad preguntada',
-    async () => {
-      const requests = await walk(
-        [
-          [/Qué comprobante querés repetir/, 'Factura de exportación E'],
-          [/Cuál repetimos/, '00003-00000009'],
-          ...KEEP_EXPORT_ITEMS,
-          [/Cómo te pagan/, 'En dólares'],
-          [/Actividad de WSFEX/, '620100'],
-          [/Fecha de pago/, ''],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Cómo te pagan']],
-          [/Cómo te pagan/, 'En pesos'],
-          // Otra vez la lista, para ver como quedo "Cómo te pagan".
-          EDIT,
-          [WHAT_TO_EDIT, BACK],
-          NO_EMIT,
-        ],
-        exportRepeat,
-      );
+  it('criterio 7 y HE1: de dólares a pesos en servicios, el aviso no se repite y la solicitud lleva cómo te pagan y la actividad preguntada', async () => {
+    const requests = await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura de exportación E'],
+        [/Cuál repetimos/, '00003-00000009'],
+        ...KEEP_EXPORT_ITEMS,
+        [/Cómo te pagan/, 'En dólares'],
+        [/Actividad de WSFEX/, '620100'],
+        [/Fecha de pago/, ''],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Cómo te pagan']],
+        [/Cómo te pagan/, 'En pesos'],
+        // Otra vez la lista, para ver como quedo "Cómo te pagan".
+        EDIT,
+        [WHAT_TO_EDIT, BACK],
+        NO_EMIT,
+      ],
+      exportRepeat,
+    );
 
-      const [list, after] = editLists(screens);
+    const [list, after] = editLists(screens);
 
-      expect(list?.labels).toEqual(['Ítems', 'Cómo te pagan', 'Actividad de WSFEX', 'Fecha de pago', 'Opcionales']);
-      expect(list?.rows).toEqual(
-        expect.arrayContaining([
-          'Ítems — 1.500 USD (1 ítem)',
-          'Cómo te pagan — En dólares',
-          'Actividad de WSFEX — 620100',
-        ]),
-      );
-      expect(list?.texts).toContain(REPEAT_HINT);
-      expect(list?.texts).not.toContain(INVOICE_HINT);
-      expect(askedAfterEdit().slice(0, 3)).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^¿Cómo te pagan/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(after?.rows).toContain('Cómo te pagan — En pesos, con la de aduana de ARCA');
-      // Servicios en USD: la misma cotizacion fija antes y despues.
-      expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
-      expect(requests[0]).toMatchObject({ CanMisMonExt: 'S' });
-      expect(requests.at(-1)).toMatchObject({
-        Actividades: { Actividad: [{ Id: 620100 }] },
-        CanMisMonExt: 'N',
-        Moneda_ctz: 1174.6,
-      });
-    },
-  );
+    expect(list?.labels).toEqual(['Ítems', 'Cómo te pagan', 'Actividad de WSFEX', 'Fecha de pago', 'Opcionales']);
+    expect(list?.rows).toEqual(
+      expect.arrayContaining([
+        'Ítems — 1.500 USD (1 ítem)',
+        'Cómo te pagan — En dólares',
+        'Actividad de WSFEX — 620100',
+      ]),
+    );
+    expect(list?.texts).toContain(REPEAT_HINT);
+    expect(list?.texts).not.toContain(INVOICE_HINT);
+    expect(askedAfterEdit().slice(0, 3)).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^¿Cómo te pagan/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(after?.rows).toContain('Cómo te pagan — En pesos, con la de aduana de ARCA');
+    // Servicios en USD: la misma cotizacion fija antes y despues.
+    expect(fixedRateNotices()).toEqual(['Cotización: 1.174,60 por USD']);
+    expect(requests[0]).toMatchObject({ CanMisMonExt: 'S' });
+    expect(requests.at(-1)).toMatchObject({
+      Actividades: { Actividad: [{ Id: 620100 }] },
+      CanMisMonExt: 'N',
+      Moneda_ctz: 1174.6,
+    });
+  });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'HE1: bienes en dólares sin actividad, de dólares a pesos: pregunta la cotización y la actividad pasa sin pisar cómo te pagan',
-    async () => {
-      const requests = await walk(
-        [
-          [/Qué comprobante querés repetir/, 'Factura de exportación E'],
-          [/Cuál repetimos/, '00003-00000008'],
-          ...KEEP_EXPORT_ITEMS,
-          [/Cómo te pagan/, 'En dólares'],
-          [/^Permisos de embarque/, ''],
-          [/Actividad de WSFEX/, '620100'],
-          [/Agregamos/, []],
-          EDIT,
-          [WHAT_TO_EDIT, ['Cómo te pagan']],
-          [/Cómo te pagan/, 'En pesos'],
-          [/^Cotización de USD/, '1.180'],
-          NO_EMIT,
-        ],
-        exportRepeat,
-      );
+  it('HE1: bienes en dólares sin actividad, de dólares a pesos: pregunta la cotización y la actividad pasa sin pisar cómo te pagan', async () => {
+    const requests = await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura de exportación E'],
+        [/Cuál repetimos/, '00003-00000008'],
+        ...KEEP_EXPORT_ITEMS,
+        [/Cómo te pagan/, 'En dólares'],
+        [/^Permisos de embarque/, ''],
+        [/Actividad de WSFEX/, '620100'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Cómo te pagan']],
+        [/Cómo te pagan/, 'En pesos'],
+        [/^Cotización de USD/, '1.180'],
+        NO_EMIT,
+      ],
+      exportRepeat,
+    );
 
-      expect(askedAfterEdit()).toEqual([
-        expect.stringMatching(WHAT_TO_EDIT),
-        expect.stringMatching(/^¿Cómo te pagan/),
-        expect.stringMatching(/^Cotización de USD/),
-        expect.stringMatching(/^¿Emitimos/),
-      ]);
-      expect(requests.at(-1)).toMatchObject({
-        Actividades: { Actividad: [{ Id: 620100 }] },
-        CanMisMonExt: 'N',
-        Moneda_ctz: 1180,
-        Tipo_expo: 1,
-      });
-    },
-  );
+    expect(askedAfterEdit()).toEqual([
+      expect.stringMatching(WHAT_TO_EDIT),
+      expect.stringMatching(/^¿Cómo te pagan/),
+      expect.stringMatching(/^Cotización de USD/),
+      expect.stringMatching(/^¿Emitimos/),
+    ]);
+    expect(requests.at(-1)).toMatchObject({
+      Actividades: { Actividad: [{ Id: 620100 }] },
+      CanMisMonExt: 'N',
+      Moneda_ctz: 1180,
+      Tipo_expo: 1,
+    });
+  });
 });
 
 describe('la E, sus notas y Repetir E ofrecen "No, editar datos" (TUI-29 PR 3, criterio 11)', () => {
-  // Reemplazan a los tres de `emission-edit.notes-repeat.test.ts` que fijan que no se ofrece: al implementarlo se
-  // borran aquellos.
+  // Reemplazan a los tres de `emission-edit.notes-repeat.test.ts` que fijaban que no se ofrecia (criterio 14 de PR 2b).
   const OFFERED = [['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, editar datos', 'No, dejar sin emitir']];
 
   it('factura E', async () => {
@@ -683,8 +671,7 @@ describe('la E, sus notas y Repetir E ofrecen "No, editar datos" (TUI-29 PR 3, c
     expect(emissionChoices()).toEqual(OFFERED);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails('Repetir E', async () => {
+  it('Repetir E', async () => {
     await walk(
       [
         [/Qué comprobante querés repetir/, 'Factura de exportación E'],
@@ -740,34 +727,30 @@ describe('qué pasos de la E son datos editables y cuáles van juntos (TUI-29 PR
     ]);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'Repetir E: el comprobante que se repite y el CUIT del país (del receptor copiado) no se editan',
-    async () => {
-      await walk(
-        [
-          [/Qué comprobante querés repetir/, 'Factura de exportación E'],
-          [/Cuál repetimos/, '00003-00000007'],
-          ...KEEP_EXPORT_ITEMS,
-          [/Cómo te pagan/, 'En dólares'],
-          [/Fecha de pago/, ''],
-          [/Agregamos/, []],
-          NO_EMIT,
-        ],
-        exportRepeat,
-      );
+  it('Repetir E: el comprobante que se repite y el CUIT del país (del receptor copiado) no se editan', async () => {
+    await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura de exportación E'],
+        [/Cuál repetimos/, '00003-00000007'],
+        ...KEEP_EXPORT_ITEMS,
+        [/Cómo te pagan/, 'En dólares'],
+        [/Fecha de pago/, ''],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      exportRepeat,
+    );
 
-      expect(stepIds('factura', 'cuit-pais')).toEqual([
-        ['factura', undefined],
-        ['items', 'items'],
-        ['pago', 'pago'],
-        ['cotizacion', 'pago'],
-        ['cuit-pais', undefined],
-        ['permisos', 'permisos'],
-        ['actividad', 'actividad'],
-        ['fecha-pago', 'fecha-pago'],
-        ['opcionales', 'opcionales'],
-      ]);
-    },
-  );
+    expect(stepIds('factura', 'cuit-pais')).toEqual([
+      ['factura', undefined],
+      ['items', 'items'],
+      ['pago', 'pago'],
+      ['cotizacion', 'pago'],
+      ['cuit-pais', undefined],
+      ['permisos', 'permisos'],
+      ['actividad', 'actividad'],
+      ['fecha-pago', 'fecha-pago'],
+      ['opcionales', 'opcionales'],
+    ]);
+  });
 });
