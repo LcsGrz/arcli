@@ -18,7 +18,6 @@ export type ExportOptions = Pick<
   'clientCountryCuit' | 'commercialObservations' | 'incotermDescription' | 'language' | 'observations' | 'voucherDate'
 >;
 
-/** @internal Exportado para los tests. */
 export type ExportOptionKey = 'cuit-pais' | 'fecha' | 'idioma' | 'incoterm' | 'observaciones';
 
 /** El CUIT del pais se elige contra la tabla DST_CUIT, con el destino ya elegido. */
@@ -134,7 +133,8 @@ export function exportOptionals(questions: ExportOptionalQuestions): readonly Ex
       key: 'cuit-pais',
       label: 'CUIT del país',
       owns: ['clientCountryCuit'],
-      resetWhen: copiedFrom,
+      // El CUIT escrito es del destino: con otro (al editar el pais, TUI-29), se olvida.
+      resetWhen: (context) => `${copiedFrom(context)}|${context.countryCuit?.country.code ?? ''}`,
       steps: questions['cuit-pais'],
     },
     {
@@ -152,7 +152,8 @@ export function exportOptionals(questions: ExportOptionalQuestions): readonly Ex
       key: 'incoterm',
       label: 'Descripción del incoterm',
       owns: ['incotermDescription'],
-      resetWhen: (context) => `${copiedFrom(context)}|${context.associated ?? ''}`,
+      // La descripcion es de un incoterm: con otro (al editarlo en la factura, TUI-29) o con otro asociado, se olvida.
+      resetWhen: (context) => `${copiedFrom(context)}|${context.associated ?? ''}|${context.incoterm?.code ?? ''}`,
       steps: questions.incoterm,
     },
   ];

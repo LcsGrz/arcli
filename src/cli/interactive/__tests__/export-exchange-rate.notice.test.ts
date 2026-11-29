@@ -35,11 +35,8 @@ const step = exportExchangeRateStep<State>({
   voucher: (state) => state,
 });
 
-/**
- * `skipNotice` con el contexto de la firma nueva (`{ before }` al editar, `{}` fuera). Hasta implementarlo la firma es
- * `(state)` y el contexto no se usa.
- */
-const skipNotice = step.skipNotice as unknown as (state: State, context: { readonly before?: State }) => Promise<void>;
+/** `skipNotice` con su contexto: `{ before }` al editar, `{}` fuera. */
+const skipNotice = step.skipNotice as NonNullable<typeof step.skipNotice>;
 
 /** Los avisos "Cotización: …" que escribio `skipNotice`, sin color ni saltos de linea. */
 async function noticesOf(state: State, context: { readonly before?: State }): Promise<string[]> {
@@ -80,13 +77,9 @@ describe('el aviso de la cotización fija de la E (TUI-29 PR 3, criterio 9)', ()
     expect(await noticesOf(servicesInDollars, {})).toEqual(['Cotización: 1.174,60 por USD']);
   });
 
-  // Tests primero (TUI-29): pasa a it() al implementarlo.
-  it.fails(
-    'al editar, con el mismo tipo de cotización fija y la misma moneda, no se repite aunque cambie cómo te pagan',
-    async () => {
-      expect(await noticesOf({ ...servicesInDollars, sameCurrency: false }, { before: servicesInDollars })).toEqual([]);
-    },
-  );
+  it('al editar, con el mismo tipo de cotización fija y la misma moneda, no se repite aunque cambie cómo te pagan', async () => {
+    expect(await noticesOf({ ...servicesInDollars, sameCurrency: false }, { before: servicesInDollars })).toEqual([]);
+  });
 
   it('al editar, con otra moneda, sale de nuevo con la nueva', async () => {
     expect(await noticesOf({ ...servicesInDollars, currencyCode: '060' }, { before: servicesInDollars })).toEqual([

@@ -19,15 +19,17 @@ import {
   type ExportOptionalQuestions,
   exportOptionals,
   type ExportOptionalsContext,
+  type ExportOptionKey,
   type ExportOptions,
 } from '../../modules/interactive/export-optionals';
+import { optionalGroup, type OptionalGroupDef } from '../../modules/interactive/optional-group';
 import { ruleValidator, scopedRuleValidator } from '../../modules/interactive/rule-validator';
 import { validateExportVoucherDate, validateOptionalDate } from '../../modules/interactive/validators';
 import { BACK, type Back, requireStepValue, type WizardStep } from '../../modules/interactive/wizard';
 import { formatTableRows } from '../../ui';
 
 import { waitForArca } from './arca-wait';
-import { optionalsStep } from './optionals-step';
+import { optionalsGroupDef } from './optionals-step';
 import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
 import { dateStep } from './steps/date';
 
@@ -300,13 +302,24 @@ export interface ExportOptionalsStepDef<S> {
   readonly context: (state: S) => Omit<ExportOptionalsContext, 'languageNames'>;
 }
 
-/** Los opcionales de la E (`optionalsStep` con su catalogo): factura, notas y "Repetir". */
-export function exportOptionalsStep<S>(def: ExportOptionalsStepDef<S>): WizardStep<S> {
+/** El grupo de opcionales de la E con su catalogo: el paso (`exportOptionalsStep`) y su fila de "¿Qué datos cambiamos?". */
+export type ExportOptionalsGroup<S> = OptionalGroupDef<S, ExportOptionKey, ExportOptions, ExportOptionalsContext>;
+
+/**
+ * El grupo de opcionales de la E, con los nombres de los idiomas que se consultan al preguntar: el paso y la fila
+ * "Opcionales" (TUI-29) salen del mismo, asi la fila describe el idioma elegido con su nombre.
+ */
+export function exportOptionalsGroup<S>(def: ExportOptionalsStepDef<S>): ExportOptionalsGroup<S> {
   const languageNames = new Map<number, string>();
 
-  return optionalsStep({
+  return optionalsGroupDef<S, ExportOptionKey, ExportOptions, ExportOptionalsContext>({
     ...def,
     context: (state) => ({ ...def.context(state), languageNames }),
     options: exportOptionals(exportQuestions(languageNames)),
   });
+}
+
+/** Los opcionales de la E (`optionalsStep` con su catalogo): factura, notas y "Repetir". */
+export function exportOptionalsStep<S>(def: ExportOptionalsStepDef<S> | ExportOptionalsGroup<S>): WizardStep<S> {
+  return optionalGroup('pick' in def ? def : exportOptionalsGroup(def));
 }
