@@ -212,7 +212,7 @@ describe('opcional obligatorio segun el contexto: datos del consumidor final (RG
     expect((await runWizard(steps, INITIAL))?.consumer).toEqual(DNI);
     expect(picks).toEqual([
       {
-        choices: [{ description: 'DNI 30123456', name: 'Datos del consumidor final', value: 'consumidor' }],
+        choices: [{ description: 'DNI 30.123.456', name: 'Datos del consumidor final', value: 'consumidor' }],
         selected: ['consumidor'],
       },
     ]);

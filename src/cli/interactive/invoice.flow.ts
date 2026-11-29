@@ -24,6 +24,16 @@ import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
+import {
+  amountEdit,
+  cbuEdit,
+  conceptEdit,
+  consumerEdit,
+  editable,
+  ivaConditionEdit,
+  optionalsEdit,
+  receiverEdit,
+} from './editable-data';
 import { runExportFlow } from './export.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { markIfNew } from './new-mark';
@@ -106,6 +116,7 @@ export function invoiceSteps(
     read: (state) => state.advanced,
     write: (advanced) => ({ advanced }),
   });
+  const consumer = consumerEdit<InvoiceState>((state) => state.advanced);
 
   const pickVoucherKind: WizardStep<InvoiceState> = {
     name: 'comprobante',
@@ -140,6 +151,8 @@ export function invoiceSteps(
     // Con el comprobante ya elegido no se pregunta.
     skip: (state) => Boolean(state.voucherKind),
   };
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el comprobante. El receptor del padron se saltea, asi que
+  // no entra en la lista.
   const billingSteps: Array<WizardStep<InvoiceState>> = [
     ...receiverSteps<InvoiceState>({
       dependsOn: ['comprobante'],
@@ -148,15 +161,19 @@ export function invoiceSteps(
       message: (state) => (isReceipt(state.voucherKind) ? '¿A quién le hacés el recibo?' : '¿A quién le facturás?'),
       rules,
       skip: (state) => Boolean(state.receiverFromQuery),
-    }),
+    }).map((step) => editable(step, receiverEdit())),
     // Las opciones son las de la letra, y la marcada sale del padron con el CUIT.
-    receiverIvaStep<InvoiceState>({
-      dependsOn: ['comprobante', 'receptor', 'documento'],
-      letter: (state) => state.voucherKind?.letter ?? 'c',
-      session,
-      skip: ivaConditionFromQueryFits,
-    }),
+    editable(
+      receiverIvaStep<InvoiceState>({
+        dependsOn: ['comprobante', 'receptor', 'documento'],
+        letter: (state) => state.voucherKind?.letter ?? 'c',
+        session,
+        skip: ivaConditionFromQueryFits,
+      }),
+      ivaConditionEdit(),
+    ),
     {
+      edit: conceptEdit(),
       name: 'concepto',
       run: async (state, { previous }) => {
         const concept = await chooseStep(
@@ -169,25 +186,30 @@ export function invoiceSteps(
       },
     },
     // En la moneda de la config, si es extranjera, la pregunta la nombra (REV-74, #12).
-    amountStep<InvoiceState>({
-      amount: fieldLens('totalAmount'),
-      currency: (state) => state.advanced.currencyCode,
-      label: 'Monto total',
-      // Los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
-      retry,
-      validate: (state) => billingAmountValidator(rules(state)),
-      writes: ['totalAmount'],
-    }),
+    editable(
+      amountStep<InvoiceState>({
+        amount: fieldLens('totalAmount'),
+        currency: (state) => state.advanced.currencyCode,
+        label: 'Monto total',
+        // Los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
+        retry,
+        validate: (state) => billingAmountValidator(rules(state)),
+        writes: ['totalAmount'],
+      }),
+      amountEdit('Monto total', (state) => state.advanced.currencyCode),
+    ),
     // Desde el tope, el documento del consumidor final, si el total en pesos ya se sabe (pesos o cotizacion cargada).
-    ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }),
-    ...cbuSteps(config),
-    billingOptionalsStep(optionals),
+    ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }).map((step) =>
+      editable(step, consumer),
+    ),
+    ...cbuSteps(config).map((step) => editable(step, cbuEdit())),
+    editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // La moneda o la cotizacion se eligieron en los opcionales: recien ahi se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {
       amount: invoiceConsumerAmount,
       name: 'cf-final',
       official: officialExchangeRate,
-    }),
+    }).map((step) => editable(step, consumer)),
   ];
 
   return withFinalizeNotice([

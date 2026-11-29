@@ -80,6 +80,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `done`         | `✔`     | `v`            | Pregunta respondida      |
 | `bullet`       | `•`     | `-`            | Listas                   |
 | `separator`    | `·`     | `-`            | Datos en una línea       |
+| `dash`         | `—`     | `-`            | Dato y su valor actual   |
 | `ellipsis`     | `…`     | `...`          | Texto recortado          |
 | `arrow`        | `→`     | `->`           | Ruta en un menú          |
 | `back`         | `←`     | `<`            | Volver                   |

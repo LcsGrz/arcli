@@ -1,11 +1,16 @@
 import { currentMonthPeriod, previousMonthPeriod, type ServicePeriod } from '../../lib/dates/periods';
 import { DEFAULT_CURRENCY_CODE } from '../../modules/billing/billing.constants';
+import { formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
-import { advancedInputFields } from '../../modules/interactive/billing-optionals';
+import {
+  advancedInputFields,
+  describeCurrency,
+  describeServicePeriod,
+} from '../../modules/interactive/billing-optionals';
 import { exportInvoiceChoice, invoiceKindChoices, reciboChoices } from '../../modules/interactive/choices';
 import {
   asksCopiedExempt,
@@ -32,6 +37,7 @@ import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
+import { amountEdit, cbuEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from './editable-data';
 import { runExportRepeatFlow } from './export-repeat.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount } from './invoice.flow';
@@ -154,10 +160,33 @@ export function repeatSteps(
     },
   };
   const periods = { actual: currentMonthPeriod(today), anterior: previousMonthPeriod(today) } as const;
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): el monto, como te pagan, el periodo, los datos del consumidor final,
+  // el CBU y los opcionales. El comprobante que se repite y su receptor (el CUIT y la condicion frente al IVA), no.
+  const amount = amountEdit<RepeatState>(
+    'Monto total',
+    (state) => state.advanced.currencyCode,
+    (state) =>
+      state.sameAmount
+        ? `${formatMoneyLabel(state.totalAmount, state.advanced.currencyCode) ?? ''} (el del original)`
+        : undefined,
+  );
+  const payment: StepEdit<RepeatState> = {
+    describe: (state) => describeCurrency(state.advanced),
+    id: 'pago',
+    label: 'Cómo te pagan',
+  };
+  const period: StepEdit<RepeatState> = {
+    describe: (state) => describeServicePeriod(state.advanced),
+    id: 'periodo',
+    label: 'Período del servicio',
+  };
+  const consumer = consumerEdit<RepeatState>((state) => state.advanced);
   const billingSteps: Array<WizardStep<RepeatState>> = [
     {
       dependsOn: ['tipo'],
       name: 'factura',
+      // Sin `reapply`: escribe `advanced` entero, pero no se edita y va antes de todo lo editable, asi que al pasar sin
+      // preguntar ningun paso anterior cambio ese objeto (su respuesta guardada es la de este mismo estado).
       run: async (state, { previous }) => {
         const voucherKind = requireStepValue(state.voucherKind, 'voucherKind');
         const picked = await pickInvoice(session, {
@@ -240,37 +269,50 @@ export function repeatSteps(
     },
     // ARCA no devuelve la condicion IVA de la factura, asi que se pregunta.
     receiverIvaStep<RepeatState>({ dependsOn: ['tipo', 'factura', 'cuit-receptor'], letter: letterOf, session }),
-    sameAmountStep<RepeatState>({
-      amount: fieldLens('totalAmount'),
-      original: (state) => {
-        const original = requireStepValue(state.original, 'original');
+    editable(
+      sameAmountStep<RepeatState>({
+        amount: fieldLens('totalAmount'),
+        original: (state) => {
+          const original = requireStepValue(state.original, 'original');
 
-        return { currency: original.currency, total: original.total };
-      },
-      // Si no se puede reproducir (varias alicuotas, tributos), "mismo monto" no daria la misma factura.
-      skip: (state) => !state.original || Boolean(copyInvoiceAmounts(state.original, letterOf(state)).limitation),
-    }),
+          return { currency: original.currency, total: original.total };
+        },
+        // Si no se puede reproducir (varias alicuotas, tributos), "mismo monto" no daria la misma factura.
+        skip: (state) => !state.original || Boolean(copyInvoiceAmounts(state.original, letterOf(state)).limitation),
+      }),
+      amount,
+    ),
     // Va en la moneda de la factura. Con otro monto, el exento y el no gravado del original no se copian: se vuelven a
     // preguntar en los opcionales, con el exento marcado (REV-70).
-    amountStep<RepeatState>({
-      amount: fieldLens('totalAmount'),
-      dependsOn: ['factura'],
-      currency: (state) => foreignCurrencyOf(state.original),
-      label: 'Monto total',
-      // En pesos, los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
-      retry,
-      skip: (state) => state.sameAmount === true,
-      validate: (state) =>
-        billingAmountValidator(
-          rules({ ...state, advanced: { ...state.advanced, exemptAmount: undefined, untaxedAmount: undefined } }),
-        ),
-      write: (totalAmount, state) => ({
-        advanced: { ...state.advanced, exemptAmount: undefined, untaxedAmount: undefined },
-        totalAmount,
+    editable(
+      amountStep<RepeatState>({
+        amount: fieldLens('totalAmount'),
+        dependsOn: ['factura'],
+        currency: (state) => foreignCurrencyOf(state.original),
+        label: 'Monto total',
+        // Al pasar sin preguntar (TUI-29), el exento y el no gravado limpios sobre el `advanced` actual: con la copia
+        // guardada, pisaria lo que cambio otro paso.
+        reapply: (state, previous) => ({
+          ...previous,
+          advanced: { ...state.advanced, exemptAmount: undefined, untaxedAmount: undefined },
+        }),
+        // En pesos, los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
+        retry,
+        skip: (state) => state.sameAmount === true,
+        validate: (state) =>
+          billingAmountValidator(
+            rules({ ...state, advanced: { ...state.advanced, exemptAmount: undefined, untaxedAmount: undefined } }),
+          ),
+        write: (totalAmount, state) => ({
+          advanced: { ...state.advanced, exemptAmount: undefined, untaxedAmount: undefined },
+          totalAmount,
+        }),
+        writes: ['totalAmount'],
       }),
-      writes: ['totalAmount'],
-    }),
-    // La cotizacion del original ya no sirve: se pide la de hoy, en la moneda del original.
+      amount,
+    ),
+    // La cotizacion del original ya no sirve: se pide la de hoy, en la moneda del original. La moneda siempre esta
+    // trabada (en la del original), asi que el dato es como te pagan y la cotizacion.
     ...currencySteps<RepeatState>({
       currency: {
         get: (state) => state.advanced,
@@ -281,11 +323,23 @@ export function repeatSteps(
       // En pesos con otro monto la moneda se elige en los opcionales.
       skip: (state) => !foreignCurrencyOf(state.original),
       suggestion: exchangeRateSuggestion,
-    }),
+    }).map((step) => editable(step, payment)),
     // Con un monto nuevo desde el tope, el documento del consumidor final, si el total en pesos ya se sabe.
-    ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }),
+    ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }).map((step) =>
+      editable(step, consumer),
+    ),
     {
+      edit: period,
       name: 'periodo',
+      // Al pasar sin preguntar (TUI-29), solo las fechas que eligio, sobre el `advanced` actual.
+      reapply: (state, previous) => ({
+        ...previous,
+        advanced: {
+          ...state.advanced,
+          serviceEndDate: previous.advanced?.serviceEndDate,
+          serviceStartDate: previous.advanced?.serviceStartDate,
+        },
+      }),
       run: async (state, { previous }) => {
         const servicePeriod = await chooseStep<RepeatPeriod>(
           'Período del servicio:',
@@ -324,15 +378,15 @@ export function repeatSteps(
       rules,
       skip: (state) => state.concept === 'productos' || state.servicePeriod !== 'otro',
       to: nestedLens('advanced', 'serviceEndDate'),
-    }),
-    ...cbuSteps<RepeatState>(config),
-    billingOptionalsStep(optionals),
+    }).map((step) => editable(step, period)),
+    ...cbuSteps<RepeatState>(config).map((step) => editable(step, cbuEdit())),
+    editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // Con la cotizacion oficial de ARCA, recien despues de los opcionales se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {
       amount: invoiceConsumerAmount,
       name: 'cf-final',
       official: officialExchangeRate,
-    }),
+    }).map((step) => editable(step, consumer)),
   ];
 
   return withFinalizeNotice([
@@ -354,8 +408,12 @@ export async function runRepeatFlow(baseSession: InteractiveSession): Promise<vo
   const { pointOfSale, session } = ready;
   const retry = invoiceAmountRetry<RepeatState>();
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). Repetir E ya paso por su propia vista previa.
-  const emission = emissionStep<RepeatState, BillingPreviewItem>((state, context) =>
-    state.exported ? undefined : previewAndEmit(session, buildInvoiceInput(state, session.runtime), undefined, context),
+  const emission = emissionStep<RepeatState, BillingPreviewItem>(
+    (state, context) =>
+      state.exported
+        ? undefined
+        : previewAndEmit(session, buildInvoiceInput(state, session.runtime), undefined, context),
+    { fixed: 'repetido' },
   );
   const state = await runWizard(
     repeatSteps(session, pointOfSale, new Date(), retry),

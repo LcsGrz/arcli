@@ -249,6 +249,14 @@ describe('prompts de paso', () => {
       expect(writtenLines(write)).toEqual(['✔ ¿Que agregás? IVA, Opcionales\n']);
     });
 
+    it('pasa la linea de ayuda a la lista, aparte de las opciones (TUI-29)', async () => {
+      multiMock.mockResolvedValueOnce([] as never);
+
+      await chooseManyStep('¿Que agregás?', choices, [], { hint: 'Lo que no se cambia acá.' });
+
+      expect(multiMock.mock.calls[0]?.[0]).toMatchObject({ choices, hint: 'Lo que no se cambia acá.' });
+    });
+
     it('sin marcar nada tambien vale', async () => {
       multiMock.mockResolvedValueOnce([] as never);
 

@@ -8,7 +8,7 @@ import { scopedRuleValidator } from '../../../modules/interactive/rule-validator
 import { normalizeDocumentNumber } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { chooseStep } from '../prompts';
-import { askDocumentNumber, askReceiverIvaCondition } from '../receiver-padron';
+import { askDocumentNumber, askReceiverIvaCondition, type PadronCache } from '../receiver-padron';
 import type { InteractiveSession } from '../session';
 
 interface ReceiverStepState {
@@ -101,6 +101,8 @@ export function receiverIvaStep<S extends ReceiverIvaState>(options: {
   readonly skip?: (state: S) => boolean;
 }): WizardStep<S> {
   const { config } = options.session.runtime;
+  // Uno por flujo (los pasos se arman en cada corrida): "Volver" y "No, editar datos" no consultan de nuevo el padron.
+  const padron: PadronCache = new Map();
 
   return {
     dependsOn: options.dependsOn,
@@ -112,6 +114,7 @@ export function receiverIvaStep<S extends ReceiverIvaState>(options: {
         options.letter(state),
         config.ivaReceptorPorDefecto,
         previous?.ivaCondition,
+        padron,
       )) as Partial<S> | typeof BACK,
     skip: (state) => state.documentType === 'consumidor-final' || Boolean(options.skip?.(state)),
   };

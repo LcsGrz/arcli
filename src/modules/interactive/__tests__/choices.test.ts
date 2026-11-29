@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import {
   availableChoice,
+  choiceName,
+  conceptChoices,
   currencyChoices,
   exportCurrencyChoices,
   invoiceKindChoices,
@@ -54,6 +56,17 @@ describe('availableChoice', () => {
 
   it('sin ninguna que este, undefined: la lista arranca en la primera opcion', () => {
     expect(availableChoice(choices, 'consumidor-final', undefined)).toBeUndefined();
+  });
+});
+
+describe('choiceName', () => {
+  it('el nombre de la opcion con ese valor', () => {
+    expect(choiceName(conceptChoices(), 'servicios')).toBe('Servicios');
+  });
+
+  it('sin valor o con uno que no esta entre las opciones, undefined', () => {
+    expect(choiceName(conceptChoices(), undefined)).toBeUndefined();
+    expect(choiceName(ivaConditionChoices('a'), 'consumidor-final')).toBeUndefined();
   });
 });
 

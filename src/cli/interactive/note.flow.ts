@@ -53,6 +53,16 @@ import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
+import {
+  amountEdit,
+  conceptEdit,
+  consumerEdit,
+  editable,
+  ivaConditionEdit,
+  optionalsEdit,
+  receiverEdit,
+  type StepEdit,
+} from './editable-data';
 import { runExportNoteFlow } from './export-note.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { pickNoteInvoice } from './invoice-picker';
@@ -203,8 +213,13 @@ async function askAnnulScope(
 }
 
 /** "Monto de la nota de crédito" o "de débito"; la pregunta sigue con la moneda si no es pesos. */
-const noteAmountLabel = (state: NoteState): string =>
+const noteAmountLabel = (state: Pick<NoteState, 'kind'>): string =>
   state.kind === 'debito' ? 'Monto de la nota de débito' : 'Monto de la nota de crédito';
+
+/** "el total de la factura ($ 150.000)", o "del recibo": el monto de una nota que anula el asociado entero. */
+function annulledTotal(state: NoteState, invoice: IssuedVoucher): string {
+  return `el total ${isReceipt(state.invoiceKind) ? 'del recibo' : 'de la factura'} (${formatMoneyLabel(invoice.total, invoice.currency)})`;
+}
 
 /** El monto de la nota: en una NC sobre una factura en su moneda, no mas que su total (salvo que ajuste otra NC). */
 function validateNoteAmount(state: NoteState): (value: string) => string | true {
@@ -233,6 +248,8 @@ function validateNoteAmount(state: NoteState): (value: string) => string | true 
 export function noteSteps(
   session: InteractiveSession,
   pointOfSale: number,
+  // De credito o de debito, como `kind` del estado inicial: la etiqueta del monto en "¿Qué datos cambiamos?" sale de aca.
+  kind: NoteKind,
   retry: AmountCurrencyRetry<NoteState> = noteAmountRetry(session),
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
@@ -272,6 +289,21 @@ export function noteSteps(
     read: advancedOf,
     write: (advanced) => ({ advanced }),
   });
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el asociado (el tipo, como se asocia, la factura y su
+  // fecha), y de los datos que salen de la factura, solo la condicion frente al IVA (la moneda, la alicuota y la
+  // anulacion, no).
+  const period: StepEdit<NoteState> = {
+    describe: (state) => `${state.periodFrom ?? ''} al ${state.periodTo ?? ''}`,
+    id: 'periodo',
+    label: 'Período asociado',
+  };
+  // "Total o parcial" y el monto, un solo dato: si se editaran por separado, el monto quedaria con el alcance viejo.
+  const amount = amountEdit<NoteState>(
+    noteAmountLabel({ kind }),
+    (state) => noteCurrency(state, advancedOf(state)).currencyCode,
+    (state) => (state.annulsTotal && state.invoice ? annulledTotal(state, state.invoice) : undefined),
+  );
+  const consumer = consumerEdit<NoteState>(advancedOf);
   const steps: Array<WizardStep<NoteState>> = [
     {
       name: 'tipo-factura',
@@ -395,43 +427,50 @@ export function noteSteps(
       ),
       writes: ['associatedVoucher.fecha'],
     }),
-    dateStep<NoteState>({
-      date: fieldLens('periodFrom'),
-      message: 'Período desde:',
-      name: 'periodo-desde',
-      skip: (state) => !isPeriodNote(state),
-      validate: noteRule(
-        'associatedPeriod.desde',
-        (date) => validateDate(date, new Date()),
-        (value) => ({
-          periodFrom: completeDateInput(value, new Date()),
-          periodTo: undefined,
-        }),
-      ),
-      write: (periodFrom) => ({ invoice: undefined, invoicePointOfSale: undefined, periodFrom }),
-      writes: ['associatedPeriod.desde'],
-    }),
-    // No antes del desde ni despues de la fecha de la nota (sin fecha, hoy): 10207 y 10208.
-    dateStep<NoteState>({
-      date: fieldLens('periodTo'),
-      message: 'Período hasta:',
-      name: 'periodo-hasta',
-      skip: (state) => !isPeriodNote(state),
-      validate: noteRule(
-        'associatedPeriod.hasta',
-        (date) => validateDate(date, new Date()),
-        (value) => ({ periodTo: completeDateInput(value, new Date()) }),
-      ),
-      writes: ['associatedPeriod.hasta'],
-    }),
+    editable(
+      dateStep<NoteState>({
+        date: fieldLens('periodFrom'),
+        message: 'Período desde:',
+        name: 'periodo-desde',
+        skip: (state) => !isPeriodNote(state),
+        validate: noteRule(
+          'associatedPeriod.desde',
+          (date) => validateDate(date, new Date()),
+          (value) => ({
+            periodFrom: completeDateInput(value, new Date()),
+            periodTo: undefined,
+          }),
+        ),
+        write: (periodFrom) => ({ invoice: undefined, invoicePointOfSale: undefined, periodFrom }),
+        writes: ['associatedPeriod.desde'],
+      }),
+      period,
+    ),
+    // No antes del desde ni despues de la fecha de la nota (sin fecha, hoy): 10207 y 10208. Se edita junto con el desde.
+    editable(
+      dateStep<NoteState>({
+        date: fieldLens('periodTo'),
+        message: 'Período hasta:',
+        name: 'periodo-hasta',
+        skip: (state) => !isPeriodNote(state),
+        validate: noteRule(
+          'associatedPeriod.hasta',
+          (date) => validateDate(date, new Date()),
+          (value) => ({ periodTo: completeDateInput(value, new Date()) }),
+        ),
+        writes: ['associatedPeriod.hasta'],
+      }),
+      period,
+    ),
     ...receiverSteps<NoteState>({
       dependsOn: ['tipo-factura'],
       letter: (state) => state.invoiceKind?.letter ?? 'c',
       message: () => '¿A quién va la nota?',
       rules,
       skip: (state) => !asksOwnNoteData(state),
-    }),
+    }).map((step) => editable(step, receiverEdit())),
     {
+      edit: conceptEdit(),
       name: 'concepto',
       run: async (_state, { previous }) => {
         const concept = await chooseStep(
@@ -447,33 +486,42 @@ export function noteSteps(
     {
       // "Anular el total" muestra el total de la factura.
       dependsOn: ['factura'],
+      edit: amount,
       name: 'alcance',
       run: (state, { previous }) => askAnnulScope(state, previous?.annulsTotal),
       skip: (state) => !canAnnulTotal(state),
     },
     // El tope de la NC es el total de la factura, en su moneda.
-    amountStep<NoteState>({
-      amount: fieldLens('totalAmount'),
-      dependsOn: ['tipo-factura', 'factura', 'moneda'],
-      // La de la factura (o pesos) o, en una de periodo, la de los opcionales, que la pueden cambiar despues.
-      currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
-      label: noteAmountLabel,
-      retry,
-      skip: (state) => state.annulsTotal === true,
-      validate: (state) => billingAmountValidator(rules(state), validateNoteAmount(state)),
-      write: (totalAmount) => ({ annulsTotal: false, totalAmount }),
-      writes: ['totalAmount'],
-    }),
+    editable(
+      amountStep<NoteState>({
+        amount: fieldLens('totalAmount'),
+        dependsOn: ['tipo-factura', 'factura', 'moneda'],
+        // La de la factura (o pesos) o, en una de periodo, la de los opcionales, que la pueden cambiar despues.
+        currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
+        label: noteAmountLabel,
+        retry,
+        skip: (state) => state.annulsTotal === true,
+        validate: (state) => billingAmountValidator(rules(state), validateNoteAmount(state)),
+        write: (totalAmount) => ({ annulsTotal: false, totalAmount }),
+        writes: ['totalAmount'],
+      }),
+      amount,
+    ),
     // Desde el tope, el documento del consumidor final, si el total en pesos ya se sabe. Como con flags, tambien en
     // una nota sobre una factura a consumidor final (por ejemplo, una de debito mas grande que la factura).
-    ...consumerIdentificationSteps(optionals, { amount: consumerAmount, name: 'cf' }),
+    ...consumerIdentificationSteps(optionals, { amount: consumerAmount, name: 'cf' }).map((step) =>
+      editable(step, consumer),
+    ),
     // Las opciones son las de la letra, y la marcada sale del padron con el CUIT (de la factura o escrito). ARCA no
     // devuelve la condicion IVA de la factura, asi que se pregunta.
-    receiverIvaStep<NoteState>({
-      dependsOn: ['tipo-factura', 'factura', 'receptor', 'documento'],
-      letter: (state) => state.invoiceKind?.letter ?? 'c',
-      session,
-    }),
+    editable(
+      receiverIvaStep<NoteState>({
+        dependsOn: ['tipo-factura', 'factura', 'receptor', 'documento'],
+        letter: (state) => state.invoiceKind?.letter ?? 'c',
+        session,
+      }),
+      ivaConditionEdit(),
+    ),
     {
       // La deducida de la factura es la que arranca marcada; el texto cambia si la nota es de periodo.
       dependsOn: ['tipo-factura', 'asociacion', 'factura'],
@@ -512,13 +560,13 @@ export function noteSteps(
       // Solo pregunta si el asociado deja elegir (una NC FCE sobre la factura).
       skip: (state) => !state.invoiceKind?.isElectronicCredit || requiredNoteCancellation(state) !== undefined,
     },
-    billingOptionalsStep(optionals),
+    editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // En una de periodo la moneda se elige en los opcionales: recien ahi se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {
       amount: consumerAmount,
       name: 'cf-final',
       official: officialExchangeRate,
-    }),
+    }).map((step) => editable(step, consumer)),
   ];
 
   // La nota E tiene su propio asistente: despues del selector, ningun paso de A, B y C aplica.
@@ -560,20 +608,22 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
   const retry = noteAmountRetry(session);
 
   await runWizard(
-    noteSteps(session, pointOfSale, retry),
+    noteSteps(session, pointOfSale, kind, retry),
     { advanced: initialAdvancedOptions(session.runtime.config), kind },
     undefined,
     {
       // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). La nota E ya paso por su propia vista previa.
-      confirm: emissionStep<NoteState, BillingPreviewItem>((state, context) =>
-        state.exported
-          ? undefined
-          : previewAndEmit(
-              session,
-              buildNoteInput(state, noteInputEnv(session, pointOfSale)),
-              noteReadAssociated(state, noteInputEnv(session, pointOfSale)),
-              context,
-            ),
+      confirm: emissionStep<NoteState, BillingPreviewItem>(
+        (state, context) =>
+          state.exported
+            ? undefined
+            : previewAndEmit(
+                session,
+                buildNoteInput(state, noteInputEnv(session, pointOfSale)),
+                noteReadAssociated(state, noteInputEnv(session, pointOfSale)),
+                context,
+              ),
+        { fixed: 'asociado' },
       ).confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
       finalize: retry.finalize(noteFinalize(() => noteRuleEnv(session, pointOfSale))),

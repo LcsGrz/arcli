@@ -100,6 +100,7 @@ arcli ncea -m 1210000 --cs --cuit 30709965812 --ir responsable-inscripto --ac fc
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

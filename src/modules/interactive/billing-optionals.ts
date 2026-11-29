@@ -148,7 +148,8 @@ export function currencyName(currencyCode: string): string {
   return findArcaCurrency(iso)?.name.toLowerCase() ?? iso;
 }
 
-function describeCurrency(options: AdvancedOptions): string {
+/** La moneda y la cotizacion de los opcionales: "pesos", "dólares, cotización 1.420,50". */
+export function describeCurrency(options: AdvancedOptions): string {
   if (!options.currencyCode || !isForeignCurrency(options)) {
     return 'pesos';
   }
@@ -171,7 +172,7 @@ function describeAmounts(options: AdvancedOptions): string {
 }
 
 /** Sin fechas de servicio, el CLI usa la fecha del comprobante (#8): hoy, o la elegida en "Fecha del comprobante". */
-function describeServicePeriod(options: AdvancedOptions): string {
+export function describeServicePeriod(options: AdvancedOptions): string {
   return options.serviceStartDate
     ? `${options.serviceStartDate} al ${options.serviceEndDate}`
     : (options.billingDate ?? 'hoy');

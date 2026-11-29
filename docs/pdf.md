@@ -84,13 +84,13 @@ Sin flags, depende de si confirmás la emisión a mano.
 
 ### Si confirmás antes de emitir
 
-Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones, diga lo que diga la config `pdf`:
+Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones (en el asistente, a veces cuatro: ver abajo), diga lo que diga la config `pdf`:
 
 - **Sí, emitir ahora**: emite sin PDF.
 - **Sí, emitir y generar el PDF**: emite y genera el PDF.
 - **No, dejar sin emitir**.
 
-Lo que elegís decide: después de emitir no se pregunta nada más del PDF. Con `pdf siempre` la opción marcada al empezar es **Sí, emitir y generar el PDF**; con `preguntar` o `nunca`, **Sí, emitir ahora**. Con `--exportar-pdf` o `--sin-pdf` el PDF ya está decidido y la pregunta solo ofrece **Sí, emitir ahora** y **No, dejar sin emitir**. Vale para todos los comprobantes y también en el [modo interactivo](modo-interactivo.md#pdf).
+Lo que elegís decide: después de emitir no se pregunta nada más del PDF. Con `pdf siempre` la opción marcada al empezar es **Sí, emitir y generar el PDF**; con `preguntar` o `nunca`, **Sí, emitir ahora**. Con `--exportar-pdf` o `--sin-pdf` el PDF ya está decidido y la pregunta solo ofrece **Sí, emitir ahora** y **No, dejar sin emitir**. Vale para todos los comprobantes y también en el [modo interactivo](modo-interactivo.md#pdf), donde la factura, el recibo, las notas y "Repetir" A, B y C suman una cuarta opción, **No, editar datos**, antes de **No, dejar sin emitir**; la `E` y sus notas tienen las tres.
 
 ### Si se emite sin confirmar
 

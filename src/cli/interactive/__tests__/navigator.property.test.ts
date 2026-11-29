@@ -362,13 +362,15 @@ interface Walk {
 async function walk(
   flow: Flow,
   g: fc.GeneratorValue,
-  { answers, backPercent }: Pick<PropertyOptions, 'answers' | 'backPercent'>,
+  { answers, backPercent, edits }: Pick<PropertyOptions, 'answers' | 'backPercent' | 'edits'>,
 ): Promise<Walk | undefined> {
   assistant = createRandomAssistant(g, {
     answers,
     backPercent,
+    edits,
     excludeChoices: flow.excludeChoices,
-    maxPrompts: 60,
+    // Cada paso de edicion vuelve a preguntar lo marcado y la vista previa.
+    maxPrompts: edits ? 90 : 60,
   });
   equivalents.length = 0;
   itemsEntries.length = 0;
@@ -627,6 +629,8 @@ const OWNED_FIELDS: Record<Flow['family'], ReadonlyArray<readonly [RegExp, reado
 };
 
 const OPTIONALS = /^¿Agregamos algún opcional/;
+/** La lista de "No, editar datos" (TUI-29). */
+const EDIT_LIST = /^¿Qué datos cambiamos/;
 
 const choiceNames = (event: Extract<PromptEvent, { kind: 'many' }>, values: readonly unknown[]) =>
   event.choices
@@ -787,6 +791,8 @@ interface PropertyOptions {
   readonly answers: TextAnswers;
   /** Probabilidad de Esc en cada pregunta, en porcentaje: la 3 y la 4 necesitan ir y volver mas. */
   readonly backPercent: number;
+  /** "No, editar datos" en "¿Emitimos?" (TUI-29), donde se ofrece: ver `createRandomAssistant`. */
+  readonly edits?: { readonly max: number; readonly percent: number };
   readonly numRuns: number;
   readonly seed: number;
 }
@@ -804,8 +810,22 @@ const NAVIGATION_ANSWERS: TextAnswers = [
   ...ANSWERS,
 ];
 
-/** Para las invariantes 1, 2 y 5: fechas e importes variados, y muchas corridas llegan a la vista previa. */
-const FORWARD: Omit<PropertyOptions, 'seed'> = { answers: ANSWERS, backPercent: 10, numRuns: 80 };
+/**
+ * Para las invariantes 1, 2 y 5: fechas e importes variados, y muchas corridas llegan a la vista previa. Con "No, editar
+ * datos" (TUI-29 PR 2b) en una de cada cuatro vistas previas, como mucho dos veces: editando, la 1 y la 2 valen igual, y
+ * la 5 mira lo editado y lo de antes que sigue en su lugar (`finalPath` sigue el paso de edicion). Lo que viene despues de
+ * una lista que cambio de respuesta (o de la seleccion de opcionales) y "Servicio desde/hasta" quedan como respuesta
+ * desconocida y no se miran: por eso esta propiedad no fija que lo que pasa sin preguntar no pise lo editado (H0); eso lo
+ * fijan los tests de `emission-edit.notes-repeat.test.ts` y `emission-edit.invoice.test.ts`. Las 3 y 4 no editan:
+ * cuentan con que Esc vuelve siempre a la pregunta anterior, y en el paso de edicion vuelve a la editada anterior o a la
+ * lista.
+ */
+const FORWARD: Omit<PropertyOptions, 'seed'> = {
+  answers: ANSWERS,
+  backPercent: 10,
+  edits: { max: 2, percent: 25 },
+  numRuns: 80,
+};
 /** Para las invariantes 3 y 4: mas Esc y mas corridas, para que haya caminos abandonados y vueltas. */
 const BACK_AND_FORTH: Omit<PropertyOptions, 'seed'> = { answers: NAVIGATION_ANSWERS, backPercent: 20, numRuns: 400 };
 
@@ -820,6 +840,7 @@ async function property(
   check: (run: Walk) => Promise<void> | void,
 ): Promise<void> {
   let previewed = 0;
+  let edited = 0;
 
   await fc.assert(
     fc.asyncProperty(fc.gen(), async (g) => {
@@ -833,12 +854,23 @@ async function property(
         previewed += 1;
       }
 
+      if (run.events.some((event) => EDIT_LIST.test(event.message))) {
+        edited += 1;
+      }
+
       await check(run);
     }),
     { endOnFailure: true, numRuns: options.numRuns, seed: options.seed },
   );
 
   expect(previewed, 'pocas corridas llegaron a la vista previa').toBeGreaterThanOrEqual(options.numRuns / 10);
+
+  // A, B y C ofrecen "No, editar datos" (TUI-29 PR 2b); la E todavia no (PR 3).
+  if (options.edits && flow.family === 'billing') {
+    expect(edited, 'ninguna corrida editó datos').toBeGreaterThan(0);
+  } else {
+    expect(edited, 'la E no ofrece "No, editar datos"').toBe(0);
+  }
 }
 
 let restoreWrite: () => void;

@@ -12,7 +12,7 @@ import {
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
-import { colorize, noticePanel, renderPanel, writeTerminalOutput } from '../../ui';
+import { colorize, noticePanel, renderPanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
@@ -43,27 +43,40 @@ async function confirmEmission(
   return answer;
 }
 
-/** Debajo de la lista de datos: lo que no se edita desde "¿Emitimos?". */
-const EDIT_DATA_HINT =
-  'El tipo de comprobante no se cambia acá: para otro, elegí "No, dejar sin emitir" y empezá de nuevo.';
+/**
+ * Lo que no se edita desde "¿Emitimos?", segun la familia: el tipo de comprobante (factura, recibo y FCE), el asociado
+ * (notas) o el comprobante que se repite y su receptor ("Repetir"). Lo dice la linea de ayuda de la lista (TUI-29).
+ */
+export type FixedData = 'asociado' | 'comprobante' | 'repetido';
+
+const FIXED_DATA: Readonly<Record<FixedData, string>> = {
+  asociado: 'El comprobante asociado no se cambia acá',
+  comprobante: 'El tipo de comprobante no se cambia acá',
+  repetido: 'El comprobante que repetís y su receptor no se cambian acá',
+};
+
+/** Debajo de la lista de datos: lo que no se edita desde "¿Emitimos?" y como cambiarlo. */
+const editDataHint = (fixed: FixedData): string =>
+  `${FIXED_DATA[fixed]}: para otro, elegí "No, dejar sin emitir" y empezá de nuevo.`;
 
 /**
- * "¿Qué datos cambiamos?", con el valor actual de cada dato. Lo marcado, en el orden de la lista; Esc (BACK) o Enter
- * sin marcar nada, una lista vacia.
+ * "¿Qué datos cambiamos?", cada fila con el valor actual del dato y la linea de ayuda una sola vez debajo. Lo marcado,
+ * en el orden de la lista; Esc (BACK) o Enter sin marcar nada, una lista vacia.
  */
 async function chooseDataToEdit(
   editable: readonly WizardEditable[],
   marked: readonly string[],
+  fixed: FixedData,
 ): Promise<readonly string[]> {
   const answer = await chooseManyStep(
     '¿Qué datos cambiamos?',
     editable.map(({ id, label, value }) => ({
-      description: colorize(EDIT_DATA_HINT, 'muted'),
-      name: `${label} — ${value}`,
+      name: `${label} ${uiSymbol('dash')} ${value}`,
       short: label,
       value: id,
     })),
     marked,
+    { hint: colorize(editDataHint(fixed), 'muted') },
   );
 
   return answer === BACK ? [] : answer;
@@ -77,7 +90,7 @@ async function chooseDataToEdit(
 async function decideEmission(
   question: string,
   plan: EmissionConfirmationPlan,
-  context: WizardConfirmContext,
+  context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
   onReopenReturn: () => void,
 ): Promise<Back | EmissionChoice | false | { readonly edit: readonly string[] }> {
   let marking = context.reopen?.marked;
@@ -85,7 +98,7 @@ async function decideEmission(
 
   for (;;) {
     if (marking) {
-      const marked = await chooseDataToEdit(context.editable, marking);
+      const marked = await chooseDataToEdit(context.editable, marking, context.fixed ?? 'comprobante');
 
       if (marked.length > 0) {
         return { edit: marked };
@@ -168,6 +181,8 @@ interface ClosingResult {
  * ARCA de nuevo (TUI-29).
  */
 export interface EmissionContext<P> extends WizardConfirmContext {
+  /** Lo que no se edita, para la linea de ayuda de "¿Qué datos cambiamos?". Por defecto, el tipo de comprobante. */
+  readonly fixed?: FixedData;
   /** Con `reopen`, la vista previa de la llamada anterior, si fue para el mismo estado. */
   readonly previewed?: P;
   /** Guarda la vista previa recien hecha, para reusarla si se vuelve con `reopen`. */

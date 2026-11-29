@@ -70,6 +70,7 @@ export type UiSymbolName =
   | 'back'
   | 'bullet'
   | 'check'
+  | 'dash'
   | 'done'
   | 'ellipsis'
   | 'keyBackspace'
@@ -333,6 +334,7 @@ export const UI_THEME: UiTheme = {
     back: { ascii: '<', unicode: '←' },
     bullet: { ascii: '-', unicode: '•' },
     check: { ascii: 'v', unicode: '✓' },
+    dash: { ascii: '-', unicode: '—' },
     done: { ascii: 'v', unicode: '✔' },
     ellipsis: { ascii: '...', unicode: '…' },
     keyBackspace: { ascii: 'backspace', unicode: '⌫' },

@@ -108,6 +108,7 @@ arcli ncc -m 1000 --cs --consumidor-final --pd 01/10/2026 --ph 15/10/2026 --test
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

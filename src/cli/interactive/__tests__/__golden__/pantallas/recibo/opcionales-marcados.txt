@@ -80,6 +80,7 @@ arcli rc -m 2500 --cs --consumidor-final -f 16/11/2026 --sd 01/10/2026 --sh 31/1
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

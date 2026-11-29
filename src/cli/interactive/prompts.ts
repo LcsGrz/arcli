@@ -466,17 +466,27 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
 
 /**
  * Seleccion multiple: espacio marca, Enter confirma (sin marcar nada tambien vale). Tiene un boton "← Volver" al
- * final para el motor de pasos: Enter sobre el (o Esc) vuelve al paso anterior.
+ * final para el motor de pasos: Enter sobre el (o Esc) vuelve al paso anterior. `hint` es una linea atenuada debajo de
+ * la lista, una sola vez y no por fila.
  */
 export async function chooseManyStep<T>(
   message: string,
   choices: ReadonlyArray<Choice<T>>,
   selected: readonly T[] = [],
+  options: { readonly hint?: string } = {},
 ): Promise<Back | T[]> {
   const result = await runStepPrompt(
     (context) =>
       multiSelect<T>(
-        { backLabel: BACK_CHOICE.name, choices, message, pageSize: 12, selected, theme: STEP_THEME },
+        {
+          backLabel: BACK_CHOICE.name,
+          choices,
+          hint: options.hint,
+          message,
+          pageSize: 12,
+          selected,
+          theme: STEP_THEME,
+        },
         context,
       ),
     (answer) => ({

@@ -563,7 +563,7 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
       ]);
 
       const { session } = createSession([invoice()]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+      const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
       const input = buildNoteInput(state!, noteInputEnv(session, 3));
 
       expect(input).toMatchObject({ documentNumber: 30123456, documentType: 'dni', ivaCondition: 'consumidor-final' });
@@ -581,7 +581,7 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
 
       const { session } = createSession([invoice()]);
 
-      await runWizard(noteSteps(session, 3), { kind: 'debito' });
+      await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
       expect(optionals().map((option) => option.name)).not.toContain('Datos del consumidor final');
     });
@@ -602,7 +602,7 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
       ]);
 
       const { session } = createSession();
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(buildNoteInput(state!, noteInputEnv(session, 3))).toMatchObject({
         documentNumber: 30123456,
@@ -658,7 +658,7 @@ describe('el tope del consumidor final', () => {
       { documentNumber: 0, documentType: 'consumidor-final', ivaCondition: 'consumidor-final' },
     );
     expect(describeConsumerIdentity({ consumerDocumentNumber: 30123456, consumerDocumentType: 'dni' })).toBe(
-      'DNI 30123456',
+      'DNI 30.123.456',
     );
   });
 });

@@ -930,6 +930,20 @@ describe('describeOptionalGroup (TUI-29 PR 2a)', () => {
     expect(describeOptionalGroup(def, INITIAL, memo)).toEqual([{ label: 'P', value: 'p1' }]);
   });
 
+  it('no describe lo obligatorio en el contexto actual: lo muestra su `requiredOptional` (TUI-29 PR 2b)', () => {
+    const withRequiredR = groupDef(
+      options.map((option) =>
+        option.key === 'r'
+          ? { ...option, required: (context: Context) => (context.mustR ? { reason: 'R es obligatorio' } : undefined) }
+          : option,
+      ),
+      scriptedPick([]).pick,
+    );
+    const state: Parent = { context: { ...ALL, mustR: true }, values: INITIAL.values };
+
+    expect(describeOptionalGroup(withRequiredR, state, memoWith(['r', 'p']))).toEqual([{ label: 'P', value: 'p1' }]);
+  });
+
   it('criterio 8: sin nada marcado, o sin memo, no describe nada', () => {
     expect(describeOptionalGroup(def, INITIAL, memoWith([]))).toEqual([]);
     expect(describeOptionalGroup(def, INITIAL, stepMemo(new Map(), 'opcionales'))).toEqual([]);

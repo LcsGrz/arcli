@@ -4,7 +4,7 @@ import type { BillingCommandInput } from '../../../modules/billing/billing.schem
 import type { BillingRuleScope } from '../../../modules/interactive/billing-optionals';
 import { completeDateInput } from '../../../modules/interactive/date-input';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
-import type { Lens } from '../../../modules/interactive/steps/lens';
+import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens';
 import { validateDate } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { askTextStep } from '../prompts';
@@ -54,6 +54,9 @@ export function dateStep<S>(def: DateStepDef<S>): WizardStep<S> {
 
       return def.write ? def.write(date, state) : def.date.set(date, state);
     },
+    // Al pasar sin preguntar (TUI-29), la fecha guardada sobre el estado actual: con `nestedLens`, el objeto lleva lo
+    // que cambio otro paso. `write` escribe campos de la raiz, que se conservan tal cual.
+    reapply: reapplyLens(def.date),
     skip: def.skip,
     writes: def.writes,
   };

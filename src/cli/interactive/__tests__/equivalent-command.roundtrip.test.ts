@@ -354,7 +354,7 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
       script = createScript(steps);
 
       const session = createSession(vouchers);
-      const state = await runWizard(noteSteps(session, 3), { kind });
+      const state = await runWizard(noteSteps(session, 3, kind), { kind });
 
       expect(script.remaining()).toBe(0);
 
@@ -462,7 +462,7 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
       ]);
 
       const session = { ...createSession([invoice()]), arca: arca as never };
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(script.remaining()).toBe(0);
       const input = buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
@@ -684,7 +684,7 @@ describe('con la cotización deprecada en la config, "En pesos" sin tocar arma l
     ]);
 
     const session = createSession([], withConfig);
-    const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+    const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
     const input = buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
     const { line } = await expectSameBillingRequest(input, withConfig);
 
