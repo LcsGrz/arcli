@@ -53,7 +53,13 @@ const record = (numero) => ({
   totalCentavos: 100 + numero,
 });
 
-const describeError = (error) => ({ message: String(error?.message), name: error?.name, reason: error?.reason });
+// `busy`: qué sentencia dio SQLITE_BUSY, cómo esperó y cuánto (ARQ-31), si el error vino de ahí.
+const describeError = (error) => ({
+  busy: error?.cause?.busy,
+  message: String(error?.message),
+  name: error?.name,
+  reason: error?.reason,
+});
 
 /** SQLite directo, sin el aviso de Node 22: solo para los modos crudos. */
 function rawDatabase(file) {

@@ -179,6 +179,23 @@ function patienceOf(database: NativeDatabase, sql: string, multiple: boolean): P
   return multiple ? 'wait-whole' : 'repeat';
 }
 
+/**
+ * Lo que dice un SQLITE_BUSY que salió del driver (ARQ-31), en la propiedad `busy` del error de SQLite (el `cause` del
+ * `LocalDataError('locked')`): la sentencia, sin valores; cómo esperó; cuánto, con el reloj, y cuántas veces se le
+ * pidió a SQLite.
+ */
+export interface SqliteBusyDetail {
+  readonly sql: string;
+  readonly patience: Patience;
+  readonly waitedMs: number;
+  readonly tries: number;
+}
+
+/** El detalle de un SQLITE_BUSY que salió del driver; `undefined` si no lo es. */
+export function sqliteBusyDetailOf(error: unknown): SqliteBusyDetail | undefined {
+  return isSqliteBusy(error) ? (error as { busy?: SqliteBusyDetail }).busy : undefined;
+}
+
 function connectionOver(database: NativeDatabase, timeoutMs: number, now: () => number): SqliteConnection {
   const slice = Math.min(timeoutMs, BUSY_SLICE_MS);
   // Se abre con una vuelta (`sqliteDriverOver`). El `PRAGMA busy_timeout` no toma la base ni escribe nada.
@@ -197,7 +214,33 @@ function connectionOver(database: NativeDatabase, timeoutMs: number, now: () => 
 
   function patient<T>(sql: string, statement: () => T, multiple = false): T {
     const patience = patienceOf(database, sql, multiple);
+    const started = now();
+    let tries = 0;
+    const counted = () => {
+      tries += 1;
 
+      return statement();
+    };
+
+    try {
+      return waitAs(patience, started, counted);
+    } catch (error) {
+      if (isSqliteBusy(error)) {
+        const busy: SqliteBusyDetail = {
+          patience,
+          sql: sql.trim().replace(/\s+/g, ' '),
+          tries,
+          waitedMs: now() - started,
+        };
+
+        Object.assign(error as object, { busy });
+      }
+
+      throw error;
+    }
+  }
+
+  function waitAs<T>(patience: Patience, started: number, statement: () => T): T {
     if (patience === 'wait-whole') {
       setBusyTimeout(timeoutMs);
 
@@ -214,7 +257,7 @@ function connectionOver(database: NativeDatabase, timeoutMs: number, now: () => 
       return statement();
     }
 
-    for (const deadline = now() + timeoutMs; ;) {
+    for (const deadline = started + timeoutMs; ;) {
       try {
         return statement();
       } catch (error) {
