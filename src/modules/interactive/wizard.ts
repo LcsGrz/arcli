@@ -93,7 +93,8 @@ export interface WizardStep<S> {
    * "¿Emitimos?" y `resume`), escribe lo que devuelve en vez de `previous`: recompone la respuesta sobre el estado
    * actual. Sirve para un paso que escribe un objeto entero (el `advanced` del grupo de opcionales) que un paso anterior
    * pudo cambiar en esta pasada: sin `reapply`, lo pisaria con su copia vieja. Lo que devuelve queda como su respuesta
-   * (la proxima edicion parte de eso) y no hace olvidar a los que dependen del paso, porque no es una respuesta nueva.
+   * (la proxima edicion parte de eso). Lo reaplicado nunca hace olvidar a los que dependen del paso: por eso no se
+   * declara `dependsOn` sobre campos que el `reapply` de otro paso pueda cambiar (por ejemplo, los `cleared` del grupo).
    * Contrato: con el mismo estado con el que se respondio, da lo mismo que `previous`. A diferencia de `dependsOn`, que
    * olvida la respuesta y vuelve a preguntar, `reapply` la conserva.
    */

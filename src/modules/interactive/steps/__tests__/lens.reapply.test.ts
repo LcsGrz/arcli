@@ -10,6 +10,7 @@ import { fieldLens, type Lens, nestedLens, reapplyLens } from '../lens';
 
 interface State {
   readonly amount?: number;
+  readonly amountCurrency?: string;
   readonly copy?: { readonly amount?: number; readonly items?: readonly string[] };
 }
 
@@ -30,5 +31,30 @@ describe('reapplyLens (TUI-29 PR 2a)', () => {
     expect(reapply({ copy: { amount: 5, items: ['nuevo'] } }, { copy: { amount: 7, items: ['viejo'] } }, MEMO)).toEqual(
       { copy: { amount: 7, items: ['nuevo'] } },
     );
+  });
+
+  it('conserva los campos de la raiz que la respuesta lleva ademas del lente', () => {
+    const root = reapplyOf(fieldLens<State, 'amount'>('amount'));
+    const nested = reapplyOf(nestedLens<State, 'copy', 'amount'>('copy', 'amount'));
+
+    expect(root({ amount: 30 }, { amount: 10, amountCurrency: 'PES' }, MEMO)).toEqual({
+      amount: 10,
+      amountCurrency: 'PES',
+    });
+    expect(
+      nested(
+        { copy: { amount: 5, items: ['nuevo'] } },
+        { amountCurrency: 'PES', copy: { amount: 7, items: ['viejo'] } },
+        MEMO,
+      ),
+    ).toEqual({ amountCurrency: 'PES', copy: { amount: 7, items: ['nuevo'] } });
+  });
+
+  it('con un campo anidado que la respuesta no tiene, lo escribe vacio: no toma el del estado actual', () => {
+    const reapply = reapplyOf(nestedLens<State, 'copy', 'amount'>('copy', 'amount'));
+
+    expect(reapply({ copy: { amount: 5, items: ['nuevo'] } }, { copy: { items: ['viejo'] } }, MEMO)).toStrictEqual({
+      copy: { amount: undefined, items: ['nuevo'] },
+    });
   });
 });

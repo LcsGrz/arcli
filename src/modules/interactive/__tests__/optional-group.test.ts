@@ -2,13 +2,12 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { InteractiveChoice } from '../choices';
+import { composeOptionals, type OptionalGroupMemo } from '../optional-compose';
 import {
-  composeOptionals,
   describeOptionalGroup,
   type OptionalDef,
   optionalGroup,
   type OptionalGroupDef,
-  type OptionalGroupMemo,
   requiredOptional,
 } from '../optional-group';
 import {
@@ -17,6 +16,7 @@ import {
   runWizard,
   stepMemo,
   type WizardAnswers,
+  type WizardConfirmContext,
   type WizardConfirmResult,
   type WizardStep,
 } from '../wizard';
@@ -764,6 +764,47 @@ describe('optionalGroup y requiredOptional al editar (TUI-29 PR 2a)', () => {
     expect(spied.at(-1)).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
     expect(result?.values).toEqual({ ...INITIAL.values, r: 'r1', r2: 'r21', z: 'z2' });
   });
+
+  it('el grupo reaplicado no suma lo que marco un `requiredOptional` posterior: misma respuesta y el obligatorio sigue', async () => {
+    const { options } = catalog({ r: ['r1'], r2: ['r21'] });
+    const withRequired = options.map((option) =>
+      option.key === 'r'
+        ? { ...option, required: (context: Context) => (context.mustR ? { reason: 'R es obligatorio' } : undefined) }
+        : option,
+    );
+    const def = groupDef(withRequired, scriptedPick([['p']]).pick);
+    const answers: WizardAnswers<Parent> = new Map();
+    // Despues del grupo, como `cf-final:*`: comparte su memo y, al completarse, marca R.
+    const required = requiredOptional(def, {
+      answered: (values) => values.r2 !== undefined,
+      key: 'r',
+      name: 'final',
+      notice: () => {},
+      questions: ['r', 'r2'],
+    }).map((step) => ({ ...step, edit: { describe: () => 'R', id: 'r', label: 'R' } }));
+    const contexts: WizardConfirmContext[] = [];
+    const results: WizardConfirmResult[] = [{ edit: ['zeta'] }];
+    let groupBefore: unknown;
+
+    const result = await runWizard(
+      [zeta(['z1', 'z1']), optionalGroup(def), ...required],
+      { context: { ...ALL, mustR: true }, values: { ...INITIAL.values, r: undefined, r2: undefined } },
+      answers,
+      {
+        confirm: async (_state, context) => {
+          contexts.push(context);
+          groupBefore ??= structuredClone(answers.get('opcionales'));
+
+          return results.shift();
+        },
+      },
+    );
+
+    expect(contexts).toHaveLength(2);
+    expect(answers.get('opcionales')).toEqual(groupBefore);
+    expect(contexts[1]?.editable.map(({ id }) => id)).toEqual(['zeta', 'r']);
+    expect(result?.values).toEqual({ ...INITIAL.values, p: 'v', r: 'r1', r2: 'r21', z: 'z1' });
+  });
 });
 
 /**
@@ -800,6 +841,27 @@ describe('describeOptionalGroup (TUI-29 PR 2a)', () => {
       { label: 'P', value: 'p1' },
       { label: 'R', value: 'corto/r20' },
     ]);
+  });
+
+  it('no describe un opcional marcado pero a medias: no entra en el valor compuesto', () => {
+    const memo = stepMemo(
+      new Map<string, OptionalGroupMemo<Key, Values>>([
+        [
+          'opcionales',
+          {
+            answers: new Map<string, Partial<Values>>([
+              ['p', { p: 'p1' }],
+              ['r', { r: 'largo' }],
+            ]),
+            marked: ['p', 'r'],
+            memos: new Map(),
+          },
+        ],
+      ]),
+      'opcionales',
+    );
+
+    expect(describeOptionalGroup(def, INITIAL, memo)).toEqual([{ label: 'P', value: 'p1' }]);
   });
 
   it('criterio 8: sin nada marcado, o sin memo, no describe nada', () => {
