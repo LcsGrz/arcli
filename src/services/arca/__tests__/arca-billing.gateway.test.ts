@@ -48,13 +48,24 @@ describe('ArcaBillingGateway', () => {
     });
 
     await expect(gateway.getCurrencyCodes()).resolves.toEqual(['DOL', '060']);
-    await expect(failing.getCurrencyCodes()).rejects.toMatchObject({ code: 'ARCA_PARAMETERS_ERROR' });
+    // TEST-23: el motivo de ARCA es lo único que dice por qué falló.
+    await expect(failing.getCurrencyCodes()).rejects.toMatchObject({
+      code: 'ARCA_PARAMETERS_ERROR',
+      message: 'ARCA devolvió un error al consultar las monedas: ValidacionDeToken',
+    });
   });
 
   it('fails before emitting when the numbering is exhausted', async () => {
     const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: 99_999_999 })) });
 
     await expect(gateway.getNextVoucherNumber(3, 11)).rejects.toThrow(/no puede ser mayor a 99999999/);
+  });
+
+  // TEST-23: el tope es inclusivo, 99999999 es un número válido (WSFEv1: "no puede ser mayor a 99999999").
+  it('still emits the last number of the numbering, 99999999', async () => {
+    const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: 99_999_998 })) });
+
+    await expect(gateway.getNextVoucherNumber(3, 11)).resolves.toBe(99_999_999);
   });
 
   it('fails before emitting when ARCA returns errors for the last number', async () => {
@@ -167,7 +178,11 @@ describe('ArcaBillingGateway', () => {
 
       await expect(createDatedGateway(failing).getQuotation('DOL', '20261115')).rejects.toMatchObject({
         code: 'ARCA_QUOTATION_ERROR',
-        details: { errores: [{ codigo: 12002 }] },
+        details: {
+          errores: [{ codigo: 12002, mensaje: 'FchCotiz no es una fecha valida' }],
+          // TEST-23: la clave deprecada sigue trayendo los errores, como sin fecha.
+          errors: { err: [{ code: 12002, msg: 'FchCotiz no es una fecha valida' }] },
+        },
       });
       expect(failing).toHaveBeenCalledTimes(1);
       await expect(createDatedGateway(empty).getQuotation('DOL', '20261115')).rejects.toMatchObject({
@@ -175,6 +190,33 @@ describe('ArcaBillingGateway', () => {
         message: 'ARCA no devolvió una cotización válida para DOL al 15/11/2026.',
       });
       expect(empty).toHaveBeenCalledTimes(7);
+    });
+
+    // TEST-23: una cotización en 0 (o vacía, que `Number` lee como 0) haría un comprobante en moneda extranjera sin valor.
+    it.each<[string, unknown]>([
+      ['0', 0],
+      ['vacía', ''],
+      ['negativa', -1],
+    ])('a quotation of %s is not valid', async (_name, rate) => {
+      const call = vi.fn(async () => ({ FEParamGetCotizacionResult: { ResultGet: { MonCotiz: rate } } }));
+
+      await expect(createDatedGateway(call).getQuotation('DOL', '20261115')).rejects.toMatchObject({
+        code: 'ARCA_QUOTATION_ERROR',
+      });
+    });
+
+    // TEST-23: una respuesta incompleta es un error de ARCA con código, no un TypeError.
+    it.each<[string, unknown]>([
+      ['sin respuesta', undefined],
+      ['sin FEParamGetCotizacionResult', {}],
+      ['sin ResultGet ni Errors', { FEParamGetCotizacionResult: {} }],
+      ['con Errors vacío', { FEParamGetCotizacionResult: { Errors: {} } }],
+    ])('an incomplete answer (%s) fails with ARCA_QUOTATION_ERROR', async (_name, answer) => {
+      const call = vi.fn(async () => answer);
+
+      await expect(createDatedGateway(call).getQuotation('DOL', '20261115')).rejects.toMatchObject({
+        code: 'ARCA_QUOTATION_ERROR',
+      });
     });
   });
 });

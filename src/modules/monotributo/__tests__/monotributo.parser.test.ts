@@ -101,6 +101,23 @@ describe('parseMonotributoPage', () => {
 
     expect(result.ok && result.table.validFrom).toBe('20260801');
   });
+
+  // TEST-23: la entidad en hexadecimal (`&#xF3;`) también; si no, la página entera se descarta.
+  it('acepta las entidades HTML en hexadecimal', () => {
+    const result = parseMonotributoPage(PAGE.replace('aplicación', 'aplicaci&#xF3;n'));
+
+    expect(result.ok && result.table.validFrom).toBe('20260801');
+  });
+
+  // TEST-23: si ARCA cambia las columnas, el problema dice qué fila no se pudo leer.
+  it('descarta la página si una fila tiene otra cantidad de columnas y dice cuál', () => {
+    const row = rowOf(PAGE, 'K');
+    const withoutLastCell = `${row.slice(0, row.lastIndexOf('<td'))}</tr>`;
+    const result = parseMonotributoPage(PAGE.replace(row, withoutLastCell));
+
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.problems).toContain('una fila con 11 columnas que empieza con "K"');
+  });
 });
 
 describe('parsePageMoney y parsePageQuantity', () => {

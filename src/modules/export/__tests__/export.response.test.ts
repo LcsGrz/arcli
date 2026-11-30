@@ -101,6 +101,10 @@ describe('mapExportResponse', () => {
     ['El numero no es correlativo para el punto de venta', /^Revisá el número del comprobante/],
     ['El incoterm no es valido', /`FOB`/],
     ['La moneda no es valida', /--moneda/],
+    // TEST-23: las sugerencias de permiso, CUIT del país y cotización no tenían caso.
+    ['La cotizacion no es valida', /--cotizacion-moneda/],
+    ['Los permisos de embarque no son validos', /--permiso` y `--permiso-existente/],
+    ['El CUIT del pais no es valido', /--cuit-pais/],
   ])('"%s": no manda a `parametros`, que es de wsfe (ARQ-22)', async (Motivos_Obs, hint) => {
     const { suggestions } = await emitWithExportAnswer(authorization({ Cae: '', Motivos_Obs, Resultado: 'R' }));
 

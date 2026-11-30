@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { uiSymbol } from '../../../ui/primitives';
 import { extractChangelog } from '../changelog';
 
 const CHANGELOG = `# Changelog
@@ -227,5 +228,38 @@ describe('extractChangelog con el formato de 2.6.0', () => {
       '## [3.0.0] - 2026-12-01 · Algo\n\n#### Destacado\n\nTexto del destacado.\n\n### ✨ Agregado\n\n- **Docs:** x.\n';
 
     expect(extractChangelog(markdown, '2.6.0', '3.0.0')[0].summary).toBeUndefined();
+  });
+});
+
+// TEST-23: el recorte de los textos largos y los cambios fuera de las secciones conocidas.
+describe('extractChangelog: textos largos y secciones desconocidas', () => {
+  const ellipsis = uiSymbol('ellipsis');
+  const changesOf = (bullets: string) =>
+    extractChangelog(`## [3.0.0] - 2026-12-01\n\n### ✨ Agregado\n\n${bullets}\n`, '2.6.0', '3.0.0')[0].changes;
+
+  it('recorta un título largo a lo que entra en un renglón, sin el espacio del corte', () => {
+    // El corte cae justo después del espacio: el texto queda en las 68 letras y los puntos suspensivos.
+    const title = `${'a'.repeat(68)} b ${'c'.repeat(10)}`;
+
+    expect(changesOf(`- **${title}:** detalle.`)[0].text).toBe(`${'a'.repeat(68)}${ellipsis}`);
+  });
+
+  it('con una categoría, el texto se recorta más: comparten el renglón', () => {
+    // 70 menos "Docs" y ": ".
+    expect(changesOf(`- **Docs:** ${'x'.repeat(80)}.`)[0]).toEqual({
+      kind: 'agregado',
+      nested: false,
+      text: `${'x'.repeat(63)}${ellipsis}`,
+      topic: 'Docs',
+    });
+  });
+
+  it('un cambio antes de las secciones o en una que no es de Keep a Changelog es `otro`', () => {
+    const markdown = '## [3.0.0] - 2026-12-01\n\n- Suelto.\n\n### 🧪 Experimental\n\n- Probando.\n';
+
+    expect(extractChangelog(markdown, '2.6.0', '3.0.0')[0].changes.map((change) => change.kind)).toEqual([
+      'otro',
+      'otro',
+    ]);
   });
 });
