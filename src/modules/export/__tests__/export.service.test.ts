@@ -1021,6 +1021,12 @@ describe('ExportService.resolve: notas E', () => {
     await expect(
       service.resolve({ ...NOTE_INPUT, associatedVoucher: { shortcut: 'fe' }, exportType: 1 }, gateway, RUNTIME),
     ).rejects.toThrow(/Falta el número del comprobante asociado/);
+    // TEST-23: lo mismo con `--at`, `--apv` o `--acuit` solos, no solo con `--ac`.
+    for (const associatedVoucher of [{ arcaType: 19 }, { pointOfSale: 3 }, { cuit: '20111111112' }]) {
+      await expect(
+        service.resolve({ ...NOTE_INPUT, associatedVoucher, exportType: 1 }, gateway, RUNTIME),
+      ).rejects.toThrow(/Falta el número del comprobante asociado/);
+    }
     expect(gateway.getVoucher).not.toHaveBeenCalled();
   });
 

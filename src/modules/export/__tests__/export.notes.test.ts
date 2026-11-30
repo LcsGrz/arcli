@@ -73,6 +73,8 @@ describe('resolveExportAssociatedQuery', () => {
     expect(() => resolveExportAssociatedQuery({ ...base, pointOfSale: 0, input: { number: 1 } })).toThrow(
       /punto de venta del comprobante asociado/,
     );
+    // TEST-23: el 1 sí es válido.
+    expect(resolveExportAssociatedQuery({ ...base, input: { number: 1, pointOfSale: 1 } }).pointOfSale).toBe(1);
   });
 
   it('pide --ar', () => {
