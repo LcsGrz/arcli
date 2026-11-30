@@ -305,8 +305,9 @@ describe('sqlite-driver: la espera con SQLite de verdad (ARQ-30)', () => {
       const started = Date.now();
 
       writer.exec(commit);
-      // Esperó al otro: no entró de una.
-      expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+      // Esperó al otro: no entró de una. No 100 ms: el otro retiene 300 ms desde que arranca y en Windows parte se va
+      // antes de medir (89 y 97 ms en el CI del 30/11, ARQ-36); 20 ms está por encima del tic del reloj (~15,6 ms).
+      expect(Date.now() - started).toBeGreaterThanOrEqual(20);
       await reader.done;
     } finally {
       writer.close();
