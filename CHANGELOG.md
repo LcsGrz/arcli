@@ -255,6 +255,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Facturas:** `EMISSION_UNCERTAIN` trae `entorno`, `puntoVenta` y `tipoArca` en `detalles`, para conciliar sin leer la sugerencia (#280).
 - **Errores:** en `--cargar`, una clave `constructor` ya no sugiere un texto interno de JavaScript (#275).
 - **Asistente:** con un consumidor final en moneda extranjera, Esc en "¿Emitimos…?" vuelve a la última pregunta; podía repetir la vista previa (#289).
+- **Asistente:** con otra moneda en los opcionales, el monto se pide una sola vez más, en esa moneda, sin repreguntar los opcionales ni el documento (#335).
 - **Factura E:** un dato inválido en `--cargar` trae `detalles.campos`, y `ARCA_QUOTATION_ERROR`, `detalles.errores`, como A, B y C (#290).
 - **Factura E:** sin autorización de WSFEX, o si ARCA no tiene el asociado, qué hacer va en `sugerencia`, como A, B y C (#290).
 - **Factura E:** un error de ARCA al pedir el ID de solicitud dice que no se emitió nada (#290).
@@ -343,7 +344,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Valores que empiezan con `-V`.** ARCLI tomaba cualquier argumento que empezara con `-V` como `-V` y mostraba la versión con exit code `0`: `--descripcion -Varios` o `monotributo --categoria -Varios` no llegaban al flag, y `config establecer cuenta <CBU> -Ventas.sa` salía sin guardar nada. Ahora el valor llega al flag que lo pide, y un argumento suelto como `-Vx` o `-Ventas.sa` es una opción desconocida (`INPUT_VALIDATION_ERROR`, exit code `1`). Si el comando lleva argumentos, la `sugerencia` muestra el comando armado, con los flags que usaste y `--` antes de los valores, como `arcli config establecer --json -- cuenta <CBU> -Ventas.sa` (en Windows, `'--'`), y la ayuda del comando por si era un flag mal escrito. `-V` suelto y `--version` siguen mostrando la versión en cualquier lugar del comando, salvo que otro error salga antes: `arcli fc -x -V` da opción desconocida `-x` y `arcli noexiste -V`, comando desconocido. Como valor de un flag (`--descripcion -V`), `-V` ahora llega al flag.
 
+**El monto en la moneda de los opcionales.** Con la config en pesos y otra moneda elegida en los opcionales, el asistente volvía a pedir el monto en esa moneda y después repetía los opcionales, el período de Repetir y el documento del consumidor final. Ahora, después del monto, lo ya respondido sigue como estaba y solo se pregunta lo que hace falta con el monto nuevo, como el documento si recién llega al tope. Al editar el monto desde "¿Emitimos?", se pregunta una vez y en la moneda elegida. Pasa igual en facturas, recibos, notas por período y Repetir. Lo mismo cuando el asistente vuelve a otra pregunta para corregirla: después de corregir el período de una nota, la fecha de una factura de otro sistema o la fecha de pago de la `E`, ya no se repreguntan el receptor, el concepto, el monto ni los opcionales. En la `E`, si la fecha del comprobante se eligió en los opcionales, la fecha de pago corregida se compara con esa y no con la de hoy. Lo que se emite y el comando equivalente no cambian.
+
 </details>
+
+### 🔒 Seguridad
+
+- **Instalación:** cada release de GitHub trae el SBOM de sus dependencias de producción, y npm solo publica ARCLI con su procedencia firmada.
 
 ## [2.6.0] - 2026-11-22 · Monotributo y recibos
 

@@ -15,9 +15,10 @@ export interface DateStepDef<S> {
   readonly date: Lens<S, string>;
   /**
    * El formato y las reglas de la fecha, con lo que el flujo sabe (lo respondido hasta ahi). `retry`: se volvio a la
-   * pregunta por un error de `finalize`, con todas las respuestas a la vista.
+   * pregunta por un error de `finalize`, con todas las respuestas a la vista. `failed`: el estado que no paso
+   * `finalize` (no con `resume`), con lo que traen los pasos que siguen, que pasan sin preguntar (TUI-50).
    */
-  readonly validate: (state: S, retry: boolean) => (value: string) => string | true;
+  readonly validate: (state: S, retry: boolean, failed?: S) => (value: string) => string | true;
   /** Enter la deja sin fecha (como sin el flag), en lugar de ser un error del validador. */
   readonly optional?: boolean;
   /** Lo que escribe ademas de la fecha. */
@@ -37,13 +38,13 @@ export function dateStep<S>(def: DateStepDef<S>): WizardStep<S> {
   return {
     dependsOn: def.dependsOn,
     name: def.name,
-    run: async (state, { error, previous }) => {
+    run: async (state, { error, failedState, previous }) => {
       const answer = await askTextStep(typeof def.message === 'string' ? def.message : def.message(state), {
         answered: (value) => (value ? completeDateInput(value, new Date()) : value),
         // Lo que se puede escribir ademas de la fecha (TUI-18): el mismo texto que los errores de fecha.
         inputHelp: RELATIVE_DAY_WORDS_TEXT,
         previousAnswer: previous ? def.date.get(previous as S) : undefined,
-        validate: def.validate(state, error !== undefined),
+        validate: def.validate(state, error !== undefined, failedState),
       });
 
       if (answer === BACK) {

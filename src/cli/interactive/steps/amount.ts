@@ -66,6 +66,18 @@ export interface AmountStepDef<S> {
 }
 
 /**
+ * Con `retry`, la moneda en que se escribio la ultima respuesta (`amountCurrency`), si sigue valiendo: al editar el
+ * monto o volver a el, la de los opcionales, que van despues y que el estado de la pregunta todavia no tiene (TUI-50).
+ * Si un paso anterior cambia la moneda (la factura asociada, el original de "Repetir"), el monto lo declara en
+ * `dependsOn` y no hay respuesta anterior. `finalize` controla igual que coincida con la del comprobante.
+ */
+function askedCurrency<S>(def: AmountStepDef<S>, previous: Partial<S> | undefined): string | undefined {
+  return def.retry
+    ? (previous as { readonly [AMOUNT_CURRENCY_FIELD]?: string } | undefined)?.[AMOUNT_CURRENCY_FIELD]
+    : undefined;
+}
+
+/**
  * El monto, escrito como en los flags (`1.500,50`) y validado igual, con la moneda en la pregunta si no es pesos
  * (REV-74, #12). Al volver arranca escrito. Lo comparten "Emitir factura" y "Emitir recibo", las notas, "Repetir" y la
  * E.
@@ -75,7 +87,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
     dependsOn: def.dependsOn,
     name: def.name ?? 'monto',
     run: async (state, { error, previous }) => {
-      const currency = def.retry?.currency(error) ?? def.currency(state);
+      const currency = def.retry?.currency(error) ?? askedCurrency(def, previous) ?? def.currency(state);
       const label = typeof def.label === 'string' ? def.label : def.label(state);
       const answer = await askTextStep(amountQuestion(label, currency), {
         previousAnswer: amountInputText(previous ? def.amount.get(previous as S) : undefined),

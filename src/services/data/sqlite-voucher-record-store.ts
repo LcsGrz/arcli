@@ -21,7 +21,7 @@ import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, openExistingDatabase, toLoc
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
-import { withWriteRetry } from './write-retry';
+import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
 export interface SqliteVoucherRecordStoreOptions {
   readonly clock: Clock;
@@ -41,6 +41,11 @@ export interface SqliteVoucherRecordStoreOptions {
    * El driver la hace de a vueltas cortas (`BUSY_SLICE_MS`).
    */
   readonly busyTimeoutMs?: number;
+  /**
+   * @internal Solo tests: el reintento con la base tomada (el presupuesto, el reloj, la pausa), para no esperar los
+   * 30 s de `WRITE_RETRY_BUDGET_MS`.
+   */
+  readonly writeRetry?: WriteRetryOptions;
   /** @internal Solo tests: pasos que se corren después del esquema v1 (una "menor" de prueba). */
   readonly extraMigrations?: readonly SqliteMigration[];
 }
@@ -299,8 +304,8 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     const databaseSpec = spec();
     const driver = await loadSqliteDriver();
 
-    return withWriteRetry(() => {
-      const connection = openExistingDatabase(driver, databaseSpec, context());
+    return withWriteRetry(async () => {
+      const connection = await openExistingDatabase(driver, databaseSpec, context());
 
       if (connection === undefined) {
         return undefined;
@@ -313,7 +318,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       } finally {
         connection.close();
       }
-    });
+    }, options.writeRetry);
   }
 
   return {
@@ -342,16 +347,15 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
 
       const databaseSpec = spec();
       const driver = await loadSqliteDriver();
-      // Si se repuso la base y después el guardado se reintenta (tomada), el reintento ya la encuentra sana: el dato
-      // de la recuperación es del primero.
+      // Si se repuso la base y después el guardado se reintenta (tomada, también al abrir la repuesta), el reintento
+      // ya la encuentra sana: el dato de la recuperación es del primero, anotado apenas se repuso.
       let recovered: LocalDataRecovery | undefined;
 
       return withWriteRetry(async (): Promise<SaveOutcome> => {
         const saveContext = context();
-        const opened = await openRecoveringDatabase(driver, databaseSpec, saveContext);
-        const { connection } = opened;
-
-        recovered ??= opened.recovered;
+        const { connection } = await openRecoveringDatabase(driver, databaseSpec, saveContext, (now) => {
+          recovered ??= now;
+        });
 
         try {
           const outcome = inImmediateTransaction(connection, () => saveInTransaction(connection, record, saveContext));
@@ -365,7 +369,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
         } finally {
           connection.close();
         }
-      });
+      }, options.writeRetry);
     },
   };
 }

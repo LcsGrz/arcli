@@ -319,7 +319,9 @@ async function recoverWithLock(
   spec: DatabaseSpec,
   context: MigrationContext,
 ): Promise<LocalDataRecovery | undefined> {
-  for (const deadline = Date.now() + RECENT_DAMAGE_WAIT_MS; ; await pause(RECENT_DAMAGE_POLL_MS)) {
+  // La espera, con `performance.now` (no retrocede si cambia la hora del sistema, ARQ-35); "reciente" y el temporal vivo
+  // comparan con la fecha de un archivo, así que esos siguen con `Date.now`.
+  for (const deadline = performance.now() + RECENT_DAMAGE_WAIT_MS; ; await pause(RECENT_DAMAGE_POLL_MS)) {
     const damage = damageOf(driver, spec, context);
 
     if (damage === undefined) {
@@ -330,7 +332,7 @@ async function recoverWithLock(
       throw damage;
     }
 
-    if (!isRecent(spec.file) || Date.now() >= deadline) {
+    if (!isRecent(spec.file) || performance.now() >= deadline) {
       break;
     }
   }
@@ -376,29 +378,43 @@ export async function swapIn(
  * apartada), repuesta antes, con el dato de la recuperación. Todo lo que cambia qué archivo es la base corre con el
  * turno. Un error al pedir el turno (carpeta de solo lectura) sale como ese error (`read-only`) sin tocar la base: no
  * se pudo apartar, y arreglando el permiso el próximo `save` la repone.
+ *
+ * `onRecovered` se llama apenas se repone, antes de abrirla: si abrir falla después (tomada, `locked`), el reintento
+ * de quien guarda ya la encuentra sana y sin esto no sabría que se repuso (ARQ-31, revisión de #340).
  */
 export async function openRecoveringDatabase(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
+  onRecovered: (recovered: LocalDataRecovery) => void = () => undefined,
 ): Promise<{ readonly connection: SqliteConnection; readonly recovered?: LocalDataRecovery }> {
   let recovered: LocalDataRecovery | undefined;
-
-  try {
+  const noteRecovered = (now: LocalDataRecovery | undefined) => {
+    if (now !== undefined) {
+      recovered = now;
+      onRecovered(now);
+    }
+  };
+  /** Abre la base que esté; si falta, con el turno, la repone o la crea (el dato de una recuperación anterior queda). */
+  const open = async () => {
     const connection = await openOrCreateDatabase(driver, spec, context, async () => {
-      recovered = await createOrRebuild(driver, spec, context);
+      noteRecovered(await createOrRebuild(driver, spec, context));
     });
 
     return recovered === undefined ? { connection } : { connection, recovered };
+  };
+
+  try {
+    return await open();
   } catch (error) {
     if (!(error instanceof LocalDataError) || error.reason !== 'damaged') {
       throw error;
     }
   }
 
-  recovered = await withLockOf(driver, spec, () => recoverWithLock(driver, spec, context));
+  noteRecovered(await withLockOf(driver, spec, () => recoverWithLock(driver, spec, context)));
 
-  const connection = openVerified(driver, spec, context);
-
-  return recovered === undefined ? { connection } : { connection, recovered };
+  // Ya sin el turno, otro puede mover la repuesta (restaurar una copia) antes de abrirla: se abre como al principio,
+  // que vuelve a mirar y, sin base, espera su turno (ARQ-34). Abrir directo daba `unavailable` en ese hueco.
+  return open();
 }

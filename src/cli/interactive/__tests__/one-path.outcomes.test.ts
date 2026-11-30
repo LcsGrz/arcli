@@ -145,7 +145,8 @@ describe('la vista previa falla: ARCA no tiene la cotización', () => {
     [/Moneda del comprobante/, 'Dólares'],
     [/Cómo te pagan/, 'En dólares'],
   ];
-  const inUsd = (steps: Steps): Steps => [...steps.slice(0, -1), ...IN_USD, [/Monto total en USD/, '1000'], ...IN_USD];
+  // Cambia por TUI-50: despues del monto en USD, los opcionales pasan con lo respondido (antes se volvian a preguntar).
+  const inUsd = (steps: Steps): Steps => [...steps.slice(0, -1), ...IN_USD, [/Monto total en USD/, '1000']];
   const withoutQuotation = () => {
     let calls = 0;
 
@@ -194,7 +195,7 @@ describe('la vista previa falla: ARCA no tiene la cotización', () => {
     expect(assistant.error).toMatchObject({ name: 'ExitPromptError' });
   });
 
-  const IN_USD_NOTE: Steps = [...IN_USD, [/Monto de la nota de crédito en USD/, '100'], ...IN_USD];
+  const IN_USD_NOTE: Steps = [...IN_USD, [/Monto de la nota de crédito en USD/, '100']];
   const CONSUMER_FLOWS: ReadonlyArray<readonly [string, () => Promise<unknown>, Steps]> = [
     ['factura', invoiceFlow, inUsd(FC_STEPS)],
     [
@@ -234,8 +235,6 @@ describe('la vista previa falla: ARCA no tiene la cotización', () => {
         [/Período del servicio/, 'Un solo día'],
         ...IN_USD,
         [/Monto total en USD/, '1000'],
-        [/Período del servicio/, 'Un solo día'],
-        ...IN_USD,
       ],
     ],
   ];

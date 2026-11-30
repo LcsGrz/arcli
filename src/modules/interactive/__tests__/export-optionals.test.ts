@@ -31,7 +31,6 @@ const COUNTRY_CUITS = [{ countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit
 
 function context(overrides: Partial<ExportOptionalsContext> = {}): ExportOptionalsContext {
   return {
-    currencyCode: 'DOL',
     defaultLanguage: 'Español',
     exportType: 2,
     languageNames: new Map([[2, 'Inglés']]),

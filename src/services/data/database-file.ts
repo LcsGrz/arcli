@@ -5,7 +5,7 @@ import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-d
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
 
 import { type BackupTarget, discardBackup, pruneMigrationBackups, writeBackup } from './backup-files';
-import { withDatabaseLock } from './database-lock';
+import { waitForTurn, withDatabaseLock } from './database-lock';
 import { createTemporaryFile, publishTemporary, removeStaleTemporaries, removeTemporary } from './database-temporary';
 import {
   applyMigrations,
@@ -25,8 +25,8 @@ import { classifySqliteError } from './sqlite-errors';
 const ARCLI_APPLICATION_ID = 1634886508;
 
 /**
- * La espera de cada sentencia cuando otro proceso tiene la base, por intento (decidido el 26/11: 5 s y 3 intentos). El
- * driver la hace de a vueltas cortas (`BUSY_SLICE_MS`, ARQ-30).
+ * La espera de cada sentencia cuando otro proceso tiene la base, por intento (decidido el 26/11: 5 s). El driver la hace
+ * de a vueltas cortas (`BUSY_SLICE_MS`, ARQ-30); los intentos siguen mientras dure `WRITE_RETRY_BUDGET_MS` (ARQ-31).
  */
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 
@@ -362,6 +362,15 @@ export async function withLockOf<T>(driver: SqliteDriver, spec: DatabaseSpec, wo
   }
 }
 
+/** Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). */
+async function waitForTurnOf(driver: SqliteDriver, spec: DatabaseSpec): Promise<boolean> {
+  try {
+    return await waitForTurn(driver, spec.lock);
+  } catch (error) {
+    throw toLocalDataError(error);
+  }
+}
+
 /** Las carpetas de la base, solo para el dueño. */
 export function ensureFolders(spec: DatabaseSpec): void {
   try {
@@ -461,19 +470,32 @@ export function createDatabase(driver: SqliteDriver, spec: DatabaseSpec, context
   );
 }
 
-/** Para leer: la base abierta y verificada, o `undefined` si no está (y no se crea nada). */
-export function openExistingDatabase(
+/**
+ * Para leer: la base abierta y verificada, o `undefined` si no está (y no se crea nada). Sin base y con el archivo del
+ * turno, puede ser que otro la esté cambiando (apartó una dañada o restauró una copia, con el turno) y todavía no puso
+ * la nueva: se espera su turno y se vuelve a mirar una vez (ARQ-34). Sin esperar, un CAE guardado daría "no está". Si
+ * el turno no se suelta en su espera, `locked`, nunca `undefined`. Sin archivo del turno nadie lo pidió nunca: no se
+ * espera ni se crea.
+ */
+export async function openExistingDatabase(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
-): SqliteConnection | undefined {
+): Promise<SqliteConnection | undefined> {
   checkPathLength(spec.file);
+
+  let waited = false;
 
   for (let attempt = 1; ; attempt += 1) {
     const before = fileIdentity(spec.file);
 
     if (!databaseExists(spec.file)) {
-      return undefined;
+      if (waited || !(await waitForTurnOf(driver, spec))) {
+        return undefined;
+      }
+
+      waited = true;
+      continue;
     }
 
     try {
@@ -511,9 +533,14 @@ export function fileIdentity(file: string): string | undefined {
  * restauró una copia). Se vuelve a mirar y vale la que puso el otro (crear espera su turno). En una ruta UNC de
  * Windows, que se abre sin `mustExist`, SQLite crea en ese hueco un archivo vacío y lo que se ve es `mismatch` sobre un
  * archivo nuevo de menos de 512 bytes: también se vuelve a mirar (esa carrera en UNC no está probada).
+ *
+ * Sin `before` (ARQ-32, CI de #328): se vio que estaba y, al tomar su identidad, ya no; el otro todavía no puso la
+ * nueva cuando falla el open (SQLITE_CANTOPEN). También es una base movida por otro: se vuelve a mirar y, sin base, se
+ * espera su turno. Uno que no se puede abrir de verdad (sin permiso, ruta larga) sale antes, al mirarla o al tomar su
+ * identidad con el archivo ahí; si no, igual sale tras los intentos.
  */
 function vanished(error: unknown, file: string, before: string | undefined): boolean {
-  if (!(error instanceof LocalDataError) || fileIdentity(file) === before) {
+  if (!(error instanceof LocalDataError) || (before !== undefined && fileIdentity(file) === before)) {
     return false;
   }
 

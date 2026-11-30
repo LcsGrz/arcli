@@ -291,9 +291,15 @@ function connectionOver(database: NativeDatabase, timeoutMs: number, now: () => 
 /**
  * El driver sobre un `node:sqlite` ya cargado.
  *
+ * El reloj de la espera es `performance.now` por defecto, que no retrocede: con `Date.now`, atrasar la hora del sistema
+ * estiraba la espera de una sentencia sin tope (ARQ-35).
+ *
  * @internal Exportado para los tests, que pasan un módulo y un reloj falsos; el adaptador abre con `loadSqliteDriver`.
  */
-export function sqliteDriverOver(sqlite: NativeSqliteModule, now: () => number = Date.now): SqliteDriver {
+export function sqliteDriverOver(
+  sqlite: NativeSqliteModule,
+  now: () => number = () => performance.now(),
+): SqliteDriver {
   const Database = sqlite.Database ?? sqlite.DatabaseSync;
 
   return {

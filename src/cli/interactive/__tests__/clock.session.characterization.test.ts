@@ -292,12 +292,8 @@ describe('sesión abierta antes de la medianoche', () => {
         [/Qué concepto ajusta la nota/, 'Servicios'],
         [/Monto de la nota de crédito/, '100'],
         [/Agregamos/, []],
-        // `finalize` ya mira el 11/11.
+        // `finalize` ya mira el 11/11. Cambia por TUI-50: lo que sigue al período pasa con lo respondido.
         [/Período hasta/, '11/11/2026'],
-        [/A quién va la nota/, 'Consumidor final'],
-        [/Qué concepto ajusta la nota/, 'Servicios'],
-        [/Monto de la nota de crédito/, '100'],
-        [/Agregamos/, []],
         EMIT,
       ],
       /Monto de la nota/,
@@ -472,10 +468,8 @@ describe('la medianoche pasa en "¿Emitimos?": se emite lo que mostró la vista 
           [/Agregamos/, ['Moneda']],
           [/Moneda del comprobante/, 'Dólares'],
           [/Cómo te pagan/, 'En dólares'],
+          // Cambia por TUI-50: despues del monto en USD, los opcionales pasan con lo respondido.
           [/Monto total en USD/, '1000'],
-          [/Agregamos/, ['Moneda']],
-          [/Moneda del comprobante/, 'Dólares'],
-          [/Cómo te pagan/, 'En dólares'],
         ],
       },
     ],

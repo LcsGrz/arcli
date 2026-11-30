@@ -1,4 +1,4 @@
-import { closeSync, fchmodSync, openSync } from 'node:fs';
+import { closeSync, existsSync, fchmodSync, openSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 
 import { LocalDataError } from '../../modules/local-data/local-data-error';
@@ -11,7 +11,9 @@ import { classifySqliteError } from './sqlite-errors';
  * dañada y reponerla, restaurar una copia. Es una base de SQLite aparte, vacía, en la carpeta `datos/`
  * (`.turno-<CUIT>-<entorno>-comprobantes.db`, 0600), y tener el turno es tener una conexión a ella con `BEGIN EXCLUSIVE`. El bloqueo es el del sistema (fcntl en
  * POSIX, LockFileEx en Windows): lo tiene uno solo y se suelta solo si el proceso muere, así que no hay marca, turno
- * viejo, robo ni refresco. Guardar y leer no lo piden: eso lo ordena SQLite sobre la base misma.
+ * viejo, robo ni refresco. Guardar y leer no lo piden: eso lo ordena SQLite sobre la base misma. La excepción es no
+ * encontrar la base: guardar la crea o la repone con el turno, y leer espera a que se suelte (`waitForTurn`, ARQ-34) y
+ * vuelve a mirar, por si otro la estaba apartando o restaurando.
  *
  * Está en `datos/` y no al lado de la base porque no se borra nunca (borrarlo mientras otro espera dejaría a dos con
  * turno), y así la carpeta de la base solo tiene la base; además la ruta es más corta que la de la base, para el
@@ -83,8 +85,9 @@ export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, wo
   const connection = driver.open(lock, { mustExist: true, timeoutMs: LOCK_BUSY_TIMEOUT_MS });
 
   try {
-    for (const deadline = Date.now() + LOCK_WAIT_MS; !tryTake(connection, lock); await pause(LOCK_POLL_MS)) {
-      if (Date.now() > deadline) {
+    // `performance.now`, que no retrocede: con `Date.now`, atrasar la hora del sistema estiraba la espera (ARQ-35).
+    for (const deadline = performance.now() + LOCK_WAIT_MS; !tryTake(connection, lock); await pause(LOCK_POLL_MS)) {
+      if (performance.now() > deadline) {
         throw new LocalDataError('locked', `Otro proceso tiene el turno ${lock} (está creando o reponiendo la base).`);
       }
     }
@@ -101,4 +104,19 @@ export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, wo
   } finally {
     connection.close();
   }
+}
+
+/**
+ * Espera a que nadie tenga el turno (lo toma y lo suelta enseguida), para leer, y devuelve `true`. Sin el archivo del
+ * turno nadie lo pidió nunca: `false`, sin esperar ni crearlo (leer no crea nada). Mismos errores que
+ * `withDatabaseLock` (tras 40 s, `locked`).
+ */
+export async function waitForTurn(driver: SqliteDriver, lock: string): Promise<boolean> {
+  if (!existsSync(lock)) {
+    return false;
+  }
+
+  await withDatabaseLock(driver, lock, () => undefined);
+
+  return true;
 }

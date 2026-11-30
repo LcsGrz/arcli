@@ -315,7 +315,6 @@ function noteOptionals(
         // El incoterm es el del asociado: con otro, su descripcion arranca como la primera vez. El idioma elegido no
         // depende del asociado.
         associated: `${invoice.arcaType}:${invoice.pointOfSale}:${invoice.number}`,
-        currencyCode: exportNoteCurrencyCode(state),
         defaultLanguage: `el de ${name}`,
         exportType: invoice.exportType,
         incoterm: invoice.incoterm ? { code: invoice.incoterm, description: invoice.incotermDescription } : undefined,

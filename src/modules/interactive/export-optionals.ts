@@ -48,7 +48,6 @@ export interface ExportOptionalsContext {
   readonly copiedFrom?: string;
   /** Solo en la factura y "Repetir": en las notas sale del asociado. */
   readonly countryCuit?: ExportCountryCuitContext;
-  readonly currencyCode: string;
   /** Idioma que se usa si no se elige otro, para mostrar en la lista. */
   readonly defaultLanguage: string;
   /** La ventana de la fecha del comprobante depende del tipo: en servicios no pasa del fin de mes (1500). */
