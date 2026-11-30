@@ -452,7 +452,8 @@ describe('varios migrando a la vez (revisión de #318)', () => {
       'locked',
     );
 
-    // Con el reloj falso, los intentos a los 0, 10, 20 y 30 s: el cuarto ya está fuera de los 30 de presupuesto.
+    // Con el reloj falso, los intentos a los 0, 10, 20 y 30 s: el cuarto corre y, al fallar, ya pasaron los 30 de
+    // presupuesto y corta.
     expect(commits).toBe(4);
     expect(backupNames(dataDirectory)).toEqual([]);
     expect(inspect(file, (database) => database.prepare('PRAGMA user_version').get())).toEqual({ user_version: 1000 });

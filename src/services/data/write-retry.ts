@@ -18,14 +18,21 @@ export const WRITE_RETRY_BUDGET_MS = 30_000;
  */
 export const RETRY_PAUSE_MS = { max: 300, min: 50 } as const;
 
+/** Todo solo para tests: producción usa los valores por defecto. */
 export interface WriteRetryOptions {
-  /** La espera; en los tests, sin esperar de verdad. */
+  /** Solo tests: la espera, sin esperar de verdad. */
   readonly pause?: (ms: number) => Promise<unknown>;
-  /** De 0 (incluido) a 1 (excluido), como `Math.random`. */
+  /** Solo tests: de 0 (incluido) a 1 (excluido), como `Math.random`. */
   readonly random?: () => number;
-  /** El reloj para el presupuesto, en ms; en los tests, uno falso. */
+  /**
+   * Solo tests: el reloj del presupuesto, en ms. Por defecto `performance.now`, que no retrocede: con `Date.now`, un
+   * cambio de hora del sistema hacia atrás alargaría el presupuesto sin tope. Uno que no avanza reintenta para siempre.
+   */
   readonly now?: () => number;
-  /** Solo tests: otro presupuesto que `WRITE_RETRY_BUDGET_MS`, para no esperar 30 s con la base tomada. */
+  /**
+   * Solo tests: otro presupuesto que `WRITE_RETRY_BUDGET_MS`, para no esperar 30 s con la base tomada. Finito y no
+   * negativo; 0 es sin reintentos.
+   */
   readonly budgetMs?: number;
 }
 
@@ -40,11 +47,15 @@ export async function withWriteRetry<T>(
   unit: () => Promise<T> | T,
   {
     budgetMs = WRITE_RETRY_BUDGET_MS,
-    now = Date.now,
+    now = () => performance.now(),
     pause = setTimeout,
     random = Math.random,
   }: WriteRetryOptions = {},
 ): Promise<T> {
+  if (!Number.isFinite(budgetMs) || budgetMs < 0) {
+    throw new RangeError(`El presupuesto del reintento tiene que ser un número finito de ms, 0 o más: ${budgetMs}.`);
+  }
+
   const started = now();
 
   for (;;) {

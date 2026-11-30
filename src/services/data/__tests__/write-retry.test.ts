@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LocalDataError } from '../../../modules/local-data/local-data-error';
@@ -170,15 +168,54 @@ describe('withWriteRetry (ARQ-31): el presupuesto es de tiempo, no de intentos',
     expect(pause).toHaveBeenCalledTimes(1);
   });
 
-  it('solo la base local lo usa: ningún archivo fuera de src/services/data (una emisión a ARCA nunca se reintenta así)', () => {
-    const src = resolve('src');
-    const own = join(src, 'services', 'data') + sep;
-    const users = readdirSync(src, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.(?:ts|mts|mjs)$/.test(entry.name))
-      .map((entry) => join(entry.parentPath, entry.name))
-      .filter((file) => !file.startsWith(own) && /withWriteRetry|write-retry/.test(readFileSync(file, 'utf8')));
+  // Que solo la base local lo usa (una emisión a ARCA nunca se reintenta así) lo controla ESLint, con su test en
+  // scripts/lint/__tests__/data-package-boundary.test.mjs (ARQ-33).
 
-    expect(users.map((file) => relative(src, file))).toEqual([]);
+  it('si la hora del sistema retrocede, igual corta: el reloj por defecto no es Date.now', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+
+    try {
+      const unit = vi.fn<() => string>(() => {
+        if (unit.mock.calls.length > 50) {
+          return 'sin tope';
+        }
+
+        vi.advanceTimersByTime(5_000);
+        // Una hora atrás: con Date.now, lo transcurrido sería negativo y nunca se pasaría del presupuesto.
+        vi.setSystemTime(Date.now() - 3_600_000);
+
+        throw locked();
+      });
+      const pause = (ms: number) => {
+        vi.advanceTimersByTime(ms);
+
+        return Promise.resolve();
+      };
+
+      await expect(withWriteRetry(unit, { pause, random: () => 0.5 })).rejects.toMatchObject({ reason: 'locked' });
+      expect(unit).toHaveBeenCalledTimes(6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    'un presupuesto de %s es un error, sin correr nada',
+    async (budgetMs) => {
+      const unit = vi.fn(() => 'guardado');
+
+      await expect(withWriteRetry(unit, { budgetMs })).rejects.toThrow(RangeError);
+      expect(unit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('un presupuesto de 0 es sin reintentos', async () => {
+    const { clock, options, pause } = pauses();
+    const unit = alwaysLocked(clock, 0);
+
+    await expect(withWriteRetry(unit, { ...options, budgetMs: 0 })).rejects.toMatchObject({ reason: 'locked' });
+    expect(unit).toHaveBeenCalledTimes(1);
+    expect(pause).not.toHaveBeenCalled();
   });
 });
 
