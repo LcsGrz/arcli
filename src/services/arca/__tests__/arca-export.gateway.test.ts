@@ -203,6 +203,65 @@ describe('ArcaExportGateway.getVoucher', () => {
     ]);
   });
 
+  // TEST-23: los huecos de Stryker de la 2.6 en la lectura de FEXGetCMP.
+  it('lee los tipos de exportación 1 (bienes) y 4 (otros), no solo servicios', async () => {
+    for (const exportType of [1, 4]) {
+      const getCmp = vi.fn(async () => ({
+        FEXGetCMPResult: { ...EMPTY_RESULT, FEXResultGet: { ...DEBIT_NOTE, Tipo_expo: exportType } },
+      }));
+
+      await expect(
+        createGateway({ getCmp }).getVoucher({ arcaType: 20, number: 1, pointOfSale: 4 }),
+      ).resolves.toMatchObject({ exportType });
+    }
+  });
+
+  it('un ítem conserva su bonificación y su unidad; sin cantidad o sin precio no sirve y se descarta', async () => {
+    const invoice = {
+      ...DEBIT_NOTE,
+      CanMisMonExt: 'N',
+      Items: {
+        Item: [
+          { Pro_bonificacion: 10, Pro_ds: 'Con bonificación', Pro_precio_uni: 100, Pro_qty: 1, Pro_umed: 1 },
+          { Pro_ds: 'Sin cantidad', Pro_precio_uni: 100 },
+          { Pro_ds: 'Sin precio', Pro_qty: 1 },
+        ],
+      },
+    };
+    const gateway = createGateway({
+      getCmp: vi.fn(async () => ({ FEXGetCMPResult: { ...EMPTY_RESULT, FEXResultGet: invoice } })),
+    });
+
+    const voucher = await gateway.getVoucher({ arcaType: 19, number: 1, pointOfSale: 4 });
+
+    expect(voucher?.sameCurrency).toBe(false);
+    expect(voucher?.items).toEqual([
+      {
+        code: undefined,
+        description: 'Con bonificación',
+        discount: 10,
+        quantity: 1,
+        total: 0,
+        unit: 1,
+        unitPrice: 100,
+      },
+    ]);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['sin tipo', { Cbte_nro: 1, Cbte_punto_vta: 4 }],
+    ['sin número', { Cbte_punto_vta: 4, Cbte_tipo: 19 }],
+    ['sin punto de venta', { Cbte_nro: 1, Cbte_tipo: 19 }],
+  ])('un asociado %s no se usa', async (_name, associated) => {
+    const getCmp = vi.fn(async () => ({
+      FEXGetCMPResult: { ...EMPTY_RESULT, FEXResultGet: { ...DEBIT_NOTE, Cmps_asoc: { Cmp_asoc: [associated] } } },
+    }));
+
+    const voucher = await createGateway({ getCmp }).getVoucher({ arcaType: 20, number: 1, pointOfSale: 4 });
+
+    expect(voucher?.associatedVoucher).toBeUndefined();
+  });
+
   it('un comprobante inexistente (error 1020) es null', async () => {
     const gateway = createGateway({
       getCmp: vi.fn(async () => ({
@@ -329,6 +388,53 @@ describe('ArcaExportGateway', () => {
     await expect(gateway.getDestinationCountryCuits()).resolves.toEqual([{ countryName: 'Brasil', cuit: 50000000016 }]);
     await expect(gateway.getLanguages()).resolves.toEqual([{ id: 1, name: 'Espanol' }]);
     await expect(gateway.getIncoterms()).resolves.toEqual([{ code: 'FOB', name: 'Free on Board' }]);
+  });
+
+  // TEST-23: como en los países, una fila sin código no entra en ninguna tabla.
+  it('ignora las filas sin código en CUIT de países, incoterms, idiomas, unidades y actividades', async () => {
+    const answer = (key: string, FEXResultGet: unknown) =>
+      vi.fn(async () => ({ [key]: { ...EMPTY_RESULT, FEXResultGet } }));
+    const gateway = createGateway({
+      getParamActividades: answer('FEXGetPARAM_ActividadesResult', {
+        ClsFEXResponse_ActividadTipo: [
+          { Desc: 'CERO', Id: 0 },
+          { Desc: 'OK', Id: 620100 },
+        ],
+      }),
+      getParamDstCuit: answer('FEXGetPARAM_DST_CUITResult', {
+        ClsFEXResponse_DST_cuit: [
+          { DST_CUIT: 'x', DST_Ds: 'Sin CUIT' },
+          { DST_CUIT: 50000000016, DST_Ds: '' },
+          { DST_CUIT: 50000000024, DST_Ds: 'Uruguay' },
+        ],
+      }),
+      getParamIdiomas: answer('FEXGetPARAM_IdiomasResult', {
+        ClsFEXResponse_Idi: [
+          { Idi_Ds: 'Sin id', Idi_Id: 'x' },
+          { Idi_Ds: 'Ingles', Idi_Id: 2 },
+        ],
+      }),
+      getParamIncoterms: answer('FEXGetPARAM_IncotermsResult', {
+        ClsFEXResponse_Inc: [
+          { Inc_Ds: 'Sin código', Inc_Id: '' },
+          { Inc_Ds: 'Cost', Inc_Id: 'CIF' },
+        ],
+      }),
+      getParamUMed: answer('FEXGetPARAM_UMedResult', {
+        ClsFEXResponse_UMed: [
+          { Umed_Ds: 'Sin id', Umed_Id: 'x' },
+          { Umed_Ds: 'Kilos', Umed_Id: 1 },
+        ],
+      }),
+    });
+
+    await expect(gateway.getActivities()).resolves.toEqual([{ id: 620100, name: 'OK' }]);
+    await expect(gateway.getDestinationCountryCuits()).resolves.toEqual([
+      { countryName: 'Uruguay', cuit: 50000000024 },
+    ]);
+    await expect(gateway.getLanguages()).resolves.toEqual([{ id: 2, name: 'Ingles' }]);
+    await expect(gateway.getIncoterms()).resolves.toEqual([{ code: 'CIF', name: 'Cost' }]);
+    await expect(gateway.getUnits()).resolves.toEqual([{ id: 1, name: 'Kilos' }]);
   });
 
   it('mapea la tabla de actividades de WSFEX, que trae los codigos en Desc', async () => {
@@ -471,6 +577,25 @@ describe('ArcaExportGateway', () => {
     });
 
     await expect(gateway.getQuotations('20261028')).resolves.toEqual([{ code: 'DOL', date: '20261027', rate: 1174 }]);
+  });
+
+  // TEST-23: día y mes de un dígito, y una fila sin moneda.
+  it('completa el día y el mes de un dígito e ignora una cotización sin moneda', async () => {
+    const gateway = createGateway({
+      getParamMonConCotizacion: vi.fn(async () => ({
+        FEXGetPARAM_MON_CON_COTIZACIONResult: {
+          ...EMPTY_RESULT,
+          FEXResultGet: {
+            ClsFEXResponse_Mon_CON_Cotizacion: [
+              { Fecha_ctz: '5/1/2027', Mon_Id: 'DOL', Mon_ctz: '1180' },
+              { Fecha_ctz: '5/1/2027', Mon_Id: '', Mon_ctz: '10' },
+            ],
+          },
+        },
+      })),
+    });
+
+    await expect(gateway.getQuotations('20270105')).resolves.toEqual([{ code: 'DOL', date: '20270105', rate: 1180 }]);
   });
 
   it('devuelve una lista vacia si ARCA no tiene cotizaciones para esa fecha', async () => {
