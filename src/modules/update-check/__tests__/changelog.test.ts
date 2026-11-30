@@ -244,6 +244,44 @@ describe('extractChangelog: textos largos y secciones desconocidas', () => {
     expect(changesOf(`- **${title}:** detalle.`)[0].text).toBe(`${'a'.repeat(68)}${ellipsis}`);
   });
 
+  it('un título de exactamente 70 caracteres entra entero', () => {
+    const title = `${'a'.repeat(33)} b ${'c'.repeat(34)}`;
+
+    expect(title).toHaveLength(70);
+    expect(changesOf(`- **${title}:** detalle.`)[0].text).toBe(title);
+  });
+
+  it('una sección con el icono y su selector de variante (🛠️) se lee igual', () => {
+    const markdown = '## [3.0.0] - 2026-12-01\n\n### 🛠️ Cambiado\n\n- **Docs:** x.\n';
+
+    expect(extractChangelog(markdown, '2.6.0', '3.0.0')[0].changes[0].kind).toBe('cambiado');
+  });
+
+  it('solo una negrita al comienzo, con los dos puntos adentro, es el título o la categoría', () => {
+    expect(
+      changesOf(
+        [
+          '- Un cambio con **algo** en el medio.',
+          '- **Docs** sin dos puntos.',
+          '- **Ruta:** usa `--salida <carpeta>`.',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      { kind: 'agregado', nested: false, text: 'Un cambio con algo en el medio.' },
+      { kind: 'agregado', nested: false, text: 'Docs' },
+      { kind: 'agregado', nested: false, text: 'usa --salida <carpeta>.', topic: 'Ruta' },
+    ]);
+  });
+
+  it('un guion en el medio del resumen no lo vuelve un cambio', () => {
+    const markdown = '## [3.0.0] - 2026-12-01\n\nRecibos - y monotributo.\n\n### ✨ Agregado\n\n- **Docs:** x.\n';
+
+    expect(extractChangelog(markdown, '2.6.0', '3.0.0')[0]).toMatchObject({
+      changes: [{ kind: 'agregado', nested: false, text: 'x.', topic: 'Docs' }],
+      summary: 'Recibos - y monotributo.',
+    });
+  });
+
   it('con una categoría, el texto se recorta más: comparten el renglón', () => {
     // 70 menos "Docs" y ": ".
     expect(changesOf(`- **Docs:** ${'x'.repeat(80)}.`)[0]).toEqual({
