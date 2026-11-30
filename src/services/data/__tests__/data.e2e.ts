@@ -138,7 +138,8 @@ const health = (file: string) =>
 
 describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
   // Con DELETE y carga continua, la espera de SQLite deja atrás al que espera hace rato: Windows daba "database is
-  // locked" aun con 5 s y 3 intentos (CI del 25/11 y del 27/11). Lo arregla esperar de a vueltas cortas (ARQ-30).
+  // locked" aun con 5 s y 3 intentos (CI del 25/11 y del 27/11). Lo arregla esperar de a vueltas cortas (ARQ-30) y
+  // reintentar por tiempo, 30 s, y no 3 veces (ARQ-31: en el CI de #333 uno perdió los 3 en Windows).
   it.each([
     [2, 300],
     [8, 100],
