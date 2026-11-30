@@ -136,8 +136,7 @@ describe('ArcaVoucherHistoryGateway', () => {
   });
 
   // LIBRO-1 (decisión 3): solo se guarda lo emitido con CAE; un CAEA no. Lo dice `EmisionTipo` de FECompConsultar.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['CAE', 'CAE'],
     ['CAEA', 'CAEA'],
   ])('lee EmisionTipo %j como emissionType %j', async (EmisionTipo, emissionType) => {
