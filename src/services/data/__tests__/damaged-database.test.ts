@@ -228,7 +228,10 @@ describe('lo que no es daño no se aparta (ARQ-12 PR 4b)', () => {
     holder.exec('BEGIN IMMEDIATE');
 
     try {
-      await expectLocalDataError(openStore(dataDirectory, { backups: OFF, busyTimeoutMs: 100 }).save(NEXT), 'locked');
+      await expectLocalDataError(
+        openStore(dataDirectory, { backups: OFF, busyTimeoutMs: 100, writeRetry: { budgetMs: 300 } }).save(NEXT),
+        'locked',
+      );
     } finally {
       holder.exec('ROLLBACK');
       holder.close();

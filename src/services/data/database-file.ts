@@ -25,8 +25,8 @@ import { classifySqliteError } from './sqlite-errors';
 const ARCLI_APPLICATION_ID = 1634886508;
 
 /**
- * La espera de cada sentencia cuando otro proceso tiene la base, por intento (decidido el 26/11: 5 s y 3 intentos). El
- * driver la hace de a vueltas cortas (`BUSY_SLICE_MS`, ARQ-30).
+ * La espera de cada sentencia cuando otro proceso tiene la base, por intento (decidido el 26/11: 5 s). El driver la hace
+ * de a vueltas cortas (`BUSY_SLICE_MS`, ARQ-30); los intentos siguen mientras dure `WRITE_RETRY_BUDGET_MS` (ARQ-31).
  */
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 

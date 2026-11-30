@@ -73,8 +73,9 @@ describe('cada operación cierra lo que abre (ARQ-12)', () => {
 });
 
 describe('base tomada por otro (ARQ-12)', () => {
-  // La espera es por intento y son 3 intentos en total: con 100 ms, unos 300 ms y `locked`, no 15 s ni enseguida.
-  it('espera busy_timeout en cada uno de los 3 intentos y da locked', async () => {
+  // La espera es por intento y se reintenta mientras dure el presupuesto (ARQ-31): con 100 ms por intento y 300 de
+  // presupuesto, `locked` pasados los 300 ms, no enseguida ni a los 30 s.
+  it('espera busy_timeout en cada intento hasta el presupuesto y da locked', async () => {
     const { dataDirectory, file } = await savedBase();
     const holder = await openSqliteConnection(file, { timeoutMs: 100 });
 
@@ -84,13 +85,15 @@ describe('base tomada por otro (ARQ-12)', () => {
       const started = performance.now();
 
       await expectLocalDataError(
-        openStore(dataDirectory, { busyTimeoutMs: 100 }).save(voucherRecord({ cae: '76999999999999', numero: 2 })),
+        openStore(dataDirectory, { busyTimeoutMs: 100, writeRetry: { budgetMs: 300 } }).save(
+          voucherRecord({ cae: '76999999999999', numero: 2 }),
+        ),
         'locked',
       );
 
       const elapsed = performance.now() - started;
 
-      expect(elapsed).toBeGreaterThanOrEqual(280);
+      expect(elapsed).toBeGreaterThanOrEqual(300);
       expect(elapsed).toBeLessThan(3000);
     } finally {
       holder.exec('ROLLBACK');
