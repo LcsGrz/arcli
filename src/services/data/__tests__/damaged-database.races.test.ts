@@ -52,6 +52,20 @@ const OFF = { enabled: false } as const;
 const NEXT = record(50);
 const namesWith = (file: string, part: string) => readdirSync(dirname(file)).filter((name) => name.includes(part));
 
+/** El reintento con un reloj falso que solo avanza en la pausa, 10 s cada una, sin esperar de verdad. */
+function tenSecondsPerPause() {
+  let ms = 0;
+
+  return {
+    now: () => ms,
+    pause: () => {
+      ms += 10_000;
+
+      return Promise.resolve();
+    },
+  };
+}
+
 /** Poner la base armada en su lugar (el hard link del temporal a comprobantes.db) falla sin lugar en el disco. */
 function failPublishing(): void {
   vi.mocked(fs.linkSync).mockImplementation((from, to) => {
@@ -433,11 +447,14 @@ describe('varios migrando a la vez (revisión de #318)', () => {
         extraMigrations: [
           { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 },
         ],
+        writeRetry: tenSecondsPerPause(),
       }).save(record(2)),
       'locked',
     );
 
-    expect(commits).toBe(3);
+    // Con el reloj falso, los intentos a los 0, 10, 20 y 30 s: el cuarto corre y, al fallar, ya pasaron los 30 de
+    // presupuesto y corta.
+    expect(commits).toBe(4);
     expect(backupNames(dataDirectory)).toEqual([]);
     expect(inspect(file, (database) => database.prepare('PRAGMA user_version').get())).toEqual({ user_version: 1000 });
   });
