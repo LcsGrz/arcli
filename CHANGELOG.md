@@ -344,6 +344,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+### 🔒 Seguridad
+
+- **Instalación:** cada release de GitHub trae el SBOM de sus dependencias de producción, y npm solo publica ARCLI con su procedencia firmada.
+
 ## [2.6.0] - 2026-11-22 · Monotributo y recibos
 
 El monotributo en la terminal, Recibo A y Recibo B y fechas relativas como `hoy` o `mes-pasado`. También un asistente que ya no pierde lo que respondiste y que frena antes lo que ARCA iba a rechazar.
