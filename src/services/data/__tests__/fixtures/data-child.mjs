@@ -25,12 +25,14 @@ function waitForBarrier() {
   while (!existsSync(barrier)) sleep(2);
 }
 
-/** Un módulo de src/services/data compilado en dist/. */
+/**
+ * Un módulo de src/services/data compilado en dist/. El store se abre por el index, como lo va a abrir el CLI (ARQ-33):
+ * así se prueba también que el index compilado resuelve. El turno y el driver son internos y se piden directo.
+ */
 const importDist = (name) => import(pathToFileURL(join(process.env.ARCLI_TEST_DIST, 'services', 'data', name)).href);
 
 async function openStore(options = {}) {
-  const url = pathToFileURL(join(process.env.ARCLI_TEST_DIST, 'services', 'data', 'sqlite-voucher-record-store.js'));
-  const { openSqliteVoucherRecordStore } = await import(url.href);
+  const { openSqliteVoucherRecordStore } = await importDist('index.js');
 
   return openSqliteVoucherRecordStore({
     clock: { now: () => new Date() },
