@@ -523,8 +523,8 @@ describe('runExportFlow', () => {
         // Válida contra la más temprana posible (13/11), pero sin elegir la fecha del comprobante va la de hoy.
         [/Fecha de pago/, '15/11/2026'],
         [/Agregamos algún opcional/, []],
+        // Cambia por TUI-50: despues de la fecha de pago, los opcionales pasan con lo respondido, sin preguntarlos.
         [/Fecha de pago/, '20/11/2026'],
-        [/Agregamos algún opcional/, []],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 

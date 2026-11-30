@@ -538,13 +538,16 @@ function answerWhileEditing(path: PromptEvent[], pass: EditPass, event: PromptEv
  * pregunta (`group`) vuelve a aparecer, lo respondido desde la vez anterior no cuenta. Lo que queda es lo que la
  * persona respondio en el camino final. El monto es una pregunta a la que el asistente vuelve desde mas adelante (si los
  * opcionales cambiaron la moneda, `finalize` vuelve a el, REV-74 #12), y su texto cambia con la moneda: si vuelve a
- * aparecer, lo respondido desde la vez anterior no cuenta. "No, editar datos" (TUI-29) abre un paso de edicion: ver
+ * aparecer, la respuesta nueva reemplaza a la vieja y lo de despues sigue valiendo, porque pasa sin preguntar (TUI-50);
+ * lo que se vuelve a preguntar en ese pase va en su lugar, como al editar. "No, editar datos" (TUI-29) abre un paso de edicion: ver
  * `answerWhileEditing`; Esc adentro no deshace nada (vuelve a la pregunta editada anterior, que se vuelve a preguntar),
  * y si la lista se vuelve a abrir (Esc en la primera pregunta editada), lo del paso se descarta entero.
  */
 export function finalPath(events: readonly PromptEvent[], group: RegExp): PromptEvent[] {
   let path: PromptEvent[] = [];
   let editing: EditPass | undefined;
+  /** Despues de que `finalize` volvio a una pregunta: lo que sigue pasa sin preguntar (TUI-50), como al editar. */
+  let retry: EditPass | undefined;
 
   for (const event of collapseItemsStep(events)) {
     if (EDIT_LIST.test(event.message)) {
@@ -559,15 +562,18 @@ export function finalPath(events: readonly PromptEvent[], group: RegExp): Prompt
     }
 
     if (EMISSION.test(event.message)) {
-      // El paso de edicion termino: se volvio a "¿Emitimos?".
+      // El paso de edicion termino: se volvio a "¿Emitimos?". Lo mismo el pase despues de `finalize`.
       editing = undefined;
+      retry = undefined;
 
       if (event.answer === EDIT_DATA) {
         continue;
       }
     }
 
-    if (editing && returnsFromFinalize(path, editing, event)) {
+    const fromEditing = editing !== undefined && returnsFromFinalize(path, editing, event);
+
+    if (fromEditing) {
       editing = undefined;
     }
 
@@ -579,14 +585,40 @@ export function finalPath(events: readonly PromptEvent[], group: RegExp): Prompt
       continue;
     }
 
-    // Volvio al monto (o a la fecha de pago) desde mas adelante: lo de despues no cuenta, y Esc ahi vuelve a la pregunta
-    // anterior.
-    if (FINALIZE_TARGET.test(event.message)) {
-      const earlier = path.findLastIndex((item) => amountKey(item.message) === amountKey(event.message));
+    // Volvio al monto (o a la fecha de pago, o al periodo) desde mas adelante por `finalize`: la respuesta nueva
+    // reemplaza a la vieja y lo de despues sigue valiendo, porque pasa sin preguntar (TUI-50). Esc ahi vuelve a la
+    // pregunta anterior, y lo de despues no cuenta hasta que se vuelva a preguntar.
+    const earlier = FINALIZE_TARGET.test(event.message)
+      ? path.findLastIndex((item) => amountKey(item.message) === amountKey(event.message))
+      : -1;
+    const retryAt = retry ? path.findLastIndex((item) => retry?.asked.has(item)) : -1;
 
-      if (earlier >= 0) {
-        path.length = earlier + 1;
+    if (earlier >= 0 && (fromEditing || !retry || earlier <= retryAt)) {
+      if (event.answer === BACK) {
+        path.length = earlier;
+        path.pop();
+        retry = undefined;
+      } else {
+        path[earlier] = event;
+        retry = { asked: new Set([event]), before: [] };
       }
+
+      continue;
+    }
+
+    // En el pase, una pregunta que vuelve a correr (la olvido un `dependsOn` o se salteaba) va en su lugar, como al
+    // editar; con Esc se vuelve a navegar como siempre desde ahi.
+    if (retry) {
+      if (event.answer !== BACK) {
+        answerWhileEditing(path, retry, event, group);
+        continue;
+      }
+
+      const current = path.findLastIndex((item) => retry?.asked.has(item));
+      const target = path.findIndex((item, at) => at > current && sameQuestion(item, event));
+
+      path.length = target >= 0 ? target : current + 1;
+      retry = undefined;
     }
 
     if (event.answer === BACK) {

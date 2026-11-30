@@ -241,26 +241,21 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
     [EMITIMOS, 'Sí, emitir ahora'],
   ];
 
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
+  it('B a consumidor final, 10.000 USD a 1.420: el monto una vez en pesos y una en USD, los opcionales y el documento una vez', async () => {
+    const session = approvingSession();
 
-  it.fails(
-    'B a consumidor final, 10.000 USD a 1.420: el monto una vez en pesos y una en USD, los opcionales y el documento una vez',
-    async () => {
-      const session = approvingSession();
+    await walk(facturaB('10.000', '10.000'), () => runInvoiceFlow(session));
 
-      await walk(facturaB('10.000', '10.000'), () => runInvoiceFlow(session));
-
-      expect(count(/^Monto total:/)).toBe(1);
-      expect(count(/^Monto total en USD:/)).toBe(1);
-      expect(count(OPTIONALS)).toBe(1);
-      expect(count(/^Moneda del comprobante/)).toBe(1);
-      expect(count(/^¿Cómo te pagan/)).toBe(1);
-      expect(count(/^Cotización de USD/)).toBe(1);
-      expect(count(/^Documento del consumidor final/)).toBe(1);
-      expect(count(/^DNI del consumidor final/)).toBe(1);
-      expect(count(EMITIMOS)).toBe(1);
-    },
-  );
+    expect(count(/^Monto total:/)).toBe(1);
+    expect(count(/^Monto total en USD:/)).toBe(1);
+    expect(count(OPTIONALS)).toBe(1);
+    expect(count(/^Moneda del comprobante/)).toBe(1);
+    expect(count(/^¿Cómo te pagan/)).toBe(1);
+    expect(count(/^Cotización de USD/)).toBe(1);
+    expect(count(/^Documento del consumidor final/)).toBe(1);
+    expect(count(/^DNI del consumidor final/)).toBe(1);
+    expect(count(EMITIMOS)).toBe(1);
+  });
 
   it('la pregunta en USD va después de elegir la moneda y arranca con lo escrito', async () => {
     await walk(facturaB('10.000', '10.000'), () => runInvoiceFlow(approvingSession()));
@@ -287,27 +282,20 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
     expect(commands().at(-1)).toMatch(/^arcli fb -m 10000 .*--dni 30123456 .*--moneda USD --cm 1420/);
   });
 
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
+  it('el monto nuevo en USD que recién llega al tope pide el documento una sola vez, después del monto', async () => {
+    const session = approvingSession();
 
-  it.fails(
-    'el monto nuevo en USD que recién llega al tope pide el documento una sola vez, después del monto',
-    async () => {
-      const session = approvingSession();
+    // 5.000 × 1.420 no llega a $ 10.000.000; 8.000 × 1.420, sí.
+    await walk(facturaB('5.000', '8.000'), () => runInvoiceFlow(session));
 
-      // 5.000 × 1.420 no llega a $ 10.000.000; 8.000 × 1.420, sí.
-      await walk(facturaB('5.000', '8.000'), () => runInvoiceFlow(session));
+    expect(count(/^Monto total en USD:/)).toBe(1);
+    expect(count(OPTIONALS)).toBe(1);
+    expect(count(/^Documento del consumidor final/)).toBe(1);
+    expect(firstAt(/^Documento del consumidor final/)).toBeGreaterThan(firstAt(/^Monto total en USD:/));
+    expect(emitted(session)[0]).toMatchObject({ DocNro: 30123456, DocTipo: 96, ImpTotal: 8000, MonCotiz: 1420 });
+  });
 
-      expect(count(/^Monto total en USD:/)).toBe(1);
-      expect(count(OPTIONALS)).toBe(1);
-      expect(count(/^Documento del consumidor final/)).toBe(1);
-      expect(firstAt(/^Documento del consumidor final/)).toBeGreaterThan(firstAt(/^Monto total en USD:/));
-      expect(emitted(session)[0]).toMatchObject({ DocNro: 30123456, DocTipo: 96, ImpTotal: 8000, MonCotiz: 1420 });
-    },
-  );
-
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
-
-  it.fails('por debajo del tope antes y después no pide el documento', async () => {
+  it('por debajo del tope antes y después no pide el documento', async () => {
     const session = approvingSession();
 
     await walk(facturaB('1.000', '1.000'), () => runInvoiceFlow(session));
@@ -326,9 +314,7 @@ describe('editar "Monto total" con la moneda de los opcionales (TUI-50, criterio
     [/Qué estás facturando/, 'Servicios'],
   ];
 
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
-
-  it.fails('pregunta el monto una sola vez, en USD y con lo escrito, y vuelve a "¿Emitimos?"', async () => {
+  it('pregunta el monto una sola vez, en USD y con lo escrito, y vuelve a "¿Emitimos?"', async () => {
     const session = approvingSession();
 
     await walk(
@@ -419,25 +405,18 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
     ...usdInPesos('1.420'),
   ];
 
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
+  it('recibo C, avanzando: el monto en USD una vez y los opcionales una vez; ARCA recibe USD a 1.420', async () => {
+    const session = approvingSession();
 
-  it.fails(
-    'recibo C, avanzando: el monto en USD una vez y los opcionales una vez; ARCA recibe USD a 1.420',
-    async () => {
-      const session = approvingSession();
+    await walk([...reciboC, [EMITIMOS, 'Sí, emitir ahora']], () => runInvoiceFlow(session, true));
 
-      await walk([...reciboC, [EMITIMOS, 'Sí, emitir ahora']], () => runInvoiceFlow(session, true));
+    expect(count(/^Monto total:/)).toBe(1);
+    expect(count(/^Monto total en USD:/)).toBe(1);
+    expect(count(OPTIONALS)).toBe(1);
+    expect(emitted(session)[0]).toMatchObject({ ImpTotal: 1000, MonCotiz: 1420, MonId: 'DOL' });
+  });
 
-      expect(count(/^Monto total:/)).toBe(1);
-      expect(count(/^Monto total en USD:/)).toBe(1);
-      expect(count(OPTIONALS)).toBe(1);
-      expect(emitted(session)[0]).toMatchObject({ ImpTotal: 1000, MonCotiz: 1420, MonId: 'DOL' });
-    },
-  );
-
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
-
-  it.fails('recibo C, editando "Monto total": una vez, en USD', async () => {
+  it('recibo C, editando "Monto total": una vez, en USD', async () => {
     const session = approvingSession();
 
     await walk(
@@ -467,9 +446,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
     ...usdInPesos('1.420'),
   ];
 
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
-
-  it.fails('nota de crédito por período, avanzando: el monto en USD una vez y los opcionales una vez', async () => {
+  it('nota de crédito por período, avanzando: el monto en USD una vez y los opcionales una vez', async () => {
     const session = approvingSession();
 
     await walk([...ncPorPeriodo, [EMITIMOS, 'Sí, emitir ahora']], () => runNoteFlow(session, 'credito'));
@@ -481,9 +458,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
     expect(emitted(session)[0]).toMatchObject({ ImpTotal: 1000, MonCotiz: 1420, MonId: 'DOL' });
   });
 
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
-
-  it.fails('nota de crédito por período, editando el monto: una vez, en USD', async () => {
+  it('nota de crédito por período, editando el monto: una vez, en USD', async () => {
     const session = approvingSession();
 
     await walk(
@@ -514,26 +489,19 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
     ...usdInPesos('1.420'),
   ];
 
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
+  it('Repetir C en pesos con otro monto, avanzando: el monto en USD una vez, y el período y los opcionales una vez', async () => {
+    const session = approvingSession();
 
-  it.fails(
-    'Repetir C en pesos con otro monto, avanzando: el monto en USD una vez, y el período y los opcionales una vez',
-    async () => {
-      const session = approvingSession();
+    await walk([...repetirC, [EMITIMOS, 'Sí, emitir ahora']], () => runRepeatFlow(session));
 
-      await walk([...repetirC, [EMITIMOS, 'Sí, emitir ahora']], () => runRepeatFlow(session));
+    expect(count(/^Monto total:/)).toBe(1);
+    expect(count(/^Monto total en USD:/)).toBe(1);
+    expect(count(/Período del servicio/)).toBe(1);
+    expect(count(OPTIONALS)).toBe(1);
+    expect(emitted(session)[0]).toMatchObject({ ImpTotal: 1000, MonCotiz: 1420, MonId: 'DOL' });
+  });
 
-      expect(count(/^Monto total:/)).toBe(1);
-      expect(count(/^Monto total en USD:/)).toBe(1);
-      expect(count(/Período del servicio/)).toBe(1);
-      expect(count(OPTIONALS)).toBe(1);
-      expect(emitted(session)[0]).toMatchObject({ ImpTotal: 1000, MonCotiz: 1420, MonId: 'DOL' });
-    },
-  );
-
-  // Tests primero (TUI-50): pasa a it() al implementarlo.
-
-  it.fails('Repetir C en pesos con otro monto, editando "Monto total": una vez, en USD', async () => {
+  it('Repetir C en pesos con otro monto, editando "Monto total": una vez, en USD', async () => {
     const session = approvingSession();
 
     await walk(

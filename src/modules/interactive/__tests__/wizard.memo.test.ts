@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { BACK, runWizard, type WizardDependency, type WizardFinalize, type WizardStep } from '../wizard';
+import { BACK, NOT_ASKED, runWizard, type WizardDependency, type WizardFinalize, type WizardStep } from '../wizard';
 
 type State = Readonly<Record<string, string | undefined>>;
 type Script = Array<string | typeof BACK>;
@@ -19,7 +19,7 @@ interface Run {
  */
 function scriptedSteps(
   script: Record<string, Script>,
-  shape: Record<string, Partial<Pick<WizardStep<State>, 'dependsOn' | 'skip' | 'writes'>>>,
+  shape: Record<string, Partial<Pick<WizardStep<State>, 'dependsOn' | 'skip' | 'skipNotice' | 'writes'>>>,
 ) {
   const runs: Run[] = [];
   const steps: Array<WizardStep<State>> = Object.entries(shape).map(([name, extra]) => ({
@@ -157,8 +157,9 @@ describe('runWizard: finalize', () => {
   const finalize: WizardFinalize<State> = (state) =>
     state.b === 'malo' ? { field: 'b', message: 'b no puede ser malo' } : undefined;
 
-  it('si falla, vuelve al paso que escribe el campo, con el error y su respuesta, y despues sigue', async () => {
-    const { runs, steps } = scriptedSteps({ a: ['1'], b: ['malo', 'bueno'], c: ['3', '3'] }, { a: {}, b: {}, c: {} });
+  // Cambia por TUI-50: lo que sigue al dueño ya no se vuelve a preguntar (antes, `c` se preguntaba de nuevo).
+  it('si falla, vuelve al paso que escribe el campo, con el error y su respuesta, y lo que sigue pasa con la suya', async () => {
+    const { runs, steps } = scriptedSteps({ a: ['1'], b: ['malo', 'bueno'], c: ['3'] }, { a: {}, b: {}, c: {} });
 
     expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ a: '1', b: 'bueno', c: '3' });
     expect(runs.map(({ error, name, previous }) => [name, previous, error])).toEqual([
@@ -166,7 +167,6 @@ describe('runWizard: finalize', () => {
       ['b', undefined, undefined],
       ['c', undefined, undefined],
       ['b', 'malo', 'b no puede ser malo'],
-      ['c', '3', undefined],
     ]);
   });
 
@@ -221,6 +221,106 @@ describe('runWizard: finalize', () => {
     const { steps } = scriptedSteps({ b: ['malo'] }, { b: { writes: undefined } });
 
     expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ b: 'malo' });
+  });
+});
+
+describe('runWizard: lo que sigue al dueño de `finalize` pasa sin preguntar (TUI-50)', () => {
+  const finalize: WizardFinalize<State> = (state) =>
+    state.b === 'malo' ? { field: 'b', message: 'b no puede ser malo' } : undefined;
+
+  it('un paso que depende del dueño olvida su respuesta y se pregunta; los demas pasan con la suya', async () => {
+    const { runs, steps } = scriptedSteps(
+      { b: ['malo', 'bueno'], c: ['3', '4'], d: ['5'] },
+      { a: {}, b: {}, c: { dependsOn: ['b'] }, d: {} },
+    );
+
+    expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ a: 'ok', b: 'bueno', c: '4', d: '5' });
+    expect(runs.map(({ error, name, previous }) => [name, previous, error])).toEqual([
+      ['a', undefined, undefined],
+      ['b', undefined, undefined],
+      ['c', undefined, undefined],
+      ['d', undefined, undefined],
+      ['b', 'malo', 'b no puede ser malo'],
+      ['c', undefined, undefined],
+    ]);
+  });
+
+  it('pasa con `reapply` sobre el estado nuevo y vuelve a correr lo que habia dado `NOT_ASKED`', async () => {
+    const asked: string[] = [];
+    const steps: Array<WizardStep<State>> = [
+      {
+        name: 'b',
+        run: async (_state, { error }) => {
+          asked.push('b');
+
+          return { b: error ? 'bueno' : 'malo' };
+        },
+        writes: ['b'],
+      },
+      {
+        name: 'copia',
+        reapply: (state, previous) => ({ ...previous, copia: `de ${state.b}` }),
+        run: async (state) => {
+          asked.push('copia');
+
+          return { copia: `de ${state.b}` };
+        },
+      },
+      {
+        name: 'consulta',
+        run: async (state) => {
+          asked.push(`consulta con ${state.b}`);
+
+          return state.b === 'bueno' ? { consulta: 'si' } : NOT_ASKED;
+        },
+      },
+    ];
+
+    expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({
+      b: 'bueno',
+      consulta: 'si',
+      copia: 'de bueno',
+    });
+    expect(asked).toEqual(['b', 'copia', 'consulta con malo', 'b', 'consulta con bueno']);
+  });
+
+  it('Esc en una pregunta despues del dueño vuelve al paso anterior y lo pregunta, como siempre', async () => {
+    const { runs, steps } = scriptedSteps(
+      { b: ['malo', 'bueno'], c: ['3', BACK, '4'], d: ['5', '6'] },
+      { b: {}, c: { dependsOn: ['b'] }, d: {}, e: { dependsOn: ['b'] } },
+    );
+
+    await runWizard(steps, {}, new Map(), { finalize });
+
+    // b, c, d, e, b con el error, c (olvidado) vuelve a b, que ya no pasa; despues, todo se pregunta.
+    expect(runs.slice(4).map(({ error, name }) => [name, error])).toEqual([
+      ['b', 'b no puede ser malo'],
+      ['c', undefined],
+      ['b', undefined],
+      ['c', undefined],
+      ['d', undefined],
+      ['e', undefined],
+    ]);
+  });
+
+  it('un paso salteado despues del dueño recibe en `skipNotice` el estado que no paso `finalize`', async () => {
+    const notices: unknown[] = [];
+    const { steps } = scriptedSteps(
+      { b: ['malo', 'bueno'] },
+      {
+        b: {},
+        aviso: {
+          skip: () => true,
+          skipNotice: async (_state, context?: unknown) => {
+            notices.push(context);
+          },
+        },
+      },
+    );
+
+    await runWizard(steps, {}, new Map(), { finalize });
+
+    expect(notices).toEqual([{}, { before: { b: 'malo' } }]);
   });
 });
 
