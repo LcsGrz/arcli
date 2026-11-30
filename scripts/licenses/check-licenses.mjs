@@ -7,8 +7,9 @@
 //
 // El árbol de producción lo arma este script desde node_modules, resolviendo como Node cada `dependencies`,
 // `optionalDependencies` y peer obligatorio desde `dependencies` y `optionalDependencies` de package.json (un peer
-// opcional no cuenta: @inquirer/* declaran así @types/node, que solo instala desarrollo). Las licencias y el SBOM
-// salen de `npm sbom` completo, recortado a ese árbol. No se usa `npm sbom --omit dev` ni el grafo de npm: sobre el
+// opcional no cuenta: @inquirer/* declaran así @types/node, que solo instala desarrollo). La licencia que se
+// controla es la del package.json instalado (npm sbom la lee distinto según la versión: npm 10 deja el viejo
+// `licenses` sin declarar). El SBOM sale de `npm sbom` completo, recortado a ese árbol. No se usa `npm sbom --omit dev` ni el grafo de npm: sobre el
 // árbol que instala yarn, `--omit dev` deja afuera dependencias de producción que también usa una de desarrollo
 // (commander, zod, semver y otras 8 el 30/11/2026), el grafo cuenta los peer opcionales instalados y una copia
 // repetida del mismo nombre@versión aparece una sola vez, con las dependencias de una de las copias. Se le pasa
@@ -114,14 +115,30 @@ export function licenciaPermitida(expresion, permitidas = LICENCIAS_PERMITIDAS) 
   }
 }
 
+/**
+ * La licencia que declara un package.json: `license` (texto u objeto `{ type }`, la forma vieja) o el viejo
+ * `licenses` (lista de textos o de `{ type }`), que significa que se puede usar bajo cualquiera: se junta con OR.
+ * `undefined` si no declara ninguna.
+ */
+export function licenciaDeManifiesto(manifiesto) {
+  const texto = (valor) => {
+    const tipo = typeof valor === 'string' ? valor : valor?.type;
+    return typeof tipo === 'string' && tipo.trim() !== '' ? tipo.trim() : undefined;
+  };
+  if (manifiesto.license !== undefined) return texto(manifiesto.license);
+  const partes = (Array.isArray(manifiesto.licenses) ? manifiesto.licenses : []).map(texto).filter(Boolean);
+  if (partes.length === 0) return undefined;
+  return partes.length === 1 ? partes[0] : partes.map((parte) => `(${parte})`).join(' OR ');
+}
+
 /** La licencia declarada de un componente CycloneDX, como expresión SPDX; `undefined` si no declara ninguna. */
 export function licenciaDeComponente(componente) {
   const partes = (componente.licenses ?? [])
     .map((entrada) => entrada.expression ?? entrada.license?.id ?? entrada.license?.name)
     .filter((parte) => typeof parte === 'string' && parte.trim() !== '');
   if (partes.length === 0) return undefined;
-  // npm sbom no genera varias entradas (el viejo campo `licenses` de package.json lo junta con OR en una expresión).
-  // Si otro generador lo hiciera, se exige que estén permitidas todas.
+  // npm sbom no genera varias entradas (según la versión, el viejo campo `licenses` lo junta con OR o lo deja sin
+  // declarar). Si otro generador lo hiciera, se exige que estén permitidas todas.
   return partes.length === 1 ? partes[0] : partes.map((parte) => `(${parte})`).join(' AND ');
 }
 
@@ -201,7 +218,13 @@ export function arbolDeProduccion(carpeta) {
     visitadas.add(visita);
     const manifiesto = leerJson(join(dir, 'package.json'));
     const clave = claveDe(manifiesto);
-    const nodo = nodos.get(clave) ?? { requerido: false, dependsOn: [] };
+    const nodo = nodos.get(clave) ?? {
+      requerido: false,
+      dependsOn: [],
+      nombre: manifiesto.name,
+      version: manifiesto.version,
+      licencia: licenciaDeManifiesto(manifiesto),
+    };
     nodo.requerido ||= requerido;
     nodos.set(clave, nodo);
     for (const hijo of hijos(dir, manifiesto, clave, false)) {
@@ -242,6 +265,13 @@ export function sbomDeProduccion(sbom, arbol) {
     const nodo = arbol.nodos.get(`${componente.name}@${componente.version}`);
     if (nodo === undefined) continue;
     const corregido = { ...componente, scope: nodo.requerido ? 'required' : 'optional' };
+    // npm lee distinto la licencia según su versión (el viejo `licenses`, por ejemplo): si no la trae, va la del
+    // package.json instalado. El control usa siempre la del package.json (ver `main`).
+    if (licenciaDeComponente(componente) === undefined && nodo.licencia !== undefined) {
+      corregido.licenses = [
+        /\s(OR|AND|WITH)\s/i.test(nodo.licencia) ? { expression: nodo.licencia } : { license: { name: nodo.licencia } },
+      ];
+    }
     if (componente.properties) {
       corregido.properties = componente.properties.filter(({ name }) => !ETIQUETAS_DE_NPM.has(name));
     }
@@ -297,14 +327,22 @@ function main() {
   const { values, positionals } = parseArgs({ options: { sbom: { type: 'string' } }, allowPositionals: true });
   const carpeta = positionals[0] ?? process.cwd();
   let sbom;
+  let arbol;
   try {
-    sbom = sbomDeProduccion(sbomCompleto(carpeta), arbolDeProduccion(carpeta));
+    const completo = sbomCompleto(carpeta);
+    arbol = arbolDeProduccion(carpeta);
+    sbom = sbomDeProduccion(completo, arbol);
   } catch (error) {
     console.error(`No se pudo armar el árbol de dependencias de producción: ${error.message}`);
     console.error('Qué hacer, en el comentario de scripts/licenses/check-licenses.mjs.');
     process.exit(1);
   }
-  const componentes = sbom.components;
+  // La licencia del control es la del package.json instalado, no la del SBOM: así da lo mismo con npm 10, 11 o 12.
+  const componentes = [...arbol.nodos.values()].map(({ nombre, version, licencia }) => ({
+    name: nombre,
+    version,
+    licenses: licencia === undefined ? [] : [{ expression: licencia }],
+  }));
   const rechazadas = licenciasRechazadas(componentes);
   if (rechazadas.length > 0) {
     console.error('Dependencias de producción con una licencia no permitida:');

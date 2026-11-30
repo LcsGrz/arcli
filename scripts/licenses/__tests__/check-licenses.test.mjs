@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { licenciaDeComponente, licenciaPermitida, licenciasRechazadas, sbomDeProduccion } from '../check-licenses.mjs';
+import {
+  licenciaDeComponente,
+  licenciaDeManifiesto,
+  licenciaPermitida,
+  licenciasRechazadas,
+  sbomDeProduccion,
+} from '../check-licenses.mjs';
 
 const script = fileURLToPath(new URL('../check-licenses.mjs', import.meta.url));
 
@@ -72,6 +78,30 @@ describe('licenciaDeComponente', () => {
     const componente = { licenses: [{ license: { id: 'MIT' } }, { license: { id: 'GPL-2.0' } }] };
     expect(licenciaDeComponente(componente)).toBe('(MIT) AND (GPL-2.0)');
     expect(licenciaPermitida(licenciaDeComponente(componente))).toBe(false);
+  });
+});
+
+// La licencia del control sale del package.json instalado: npm 10 deja el viejo `licenses` sin declarar y npm 12 lo
+// junta con OR, así que el SBOM no sirve para decidir.
+describe('licenciaDeManifiesto', () => {
+  it.each([
+    [{ license: 'MIT' }, 'MIT'],
+    [{ license: '(MIT OR CC0-1.0)' }, '(MIT OR CC0-1.0)'],
+    [{ license: { type: 'MIT', url: 'https://example.com' } }, 'MIT'],
+    [{ licenses: [{ type: 'MIT' }] }, 'MIT'],
+    [{ licenses: [{ type: 'MIT' }, { type: 'GPL-2.0' }] }, '(MIT) OR (GPL-2.0)'],
+    [{ licenses: ['Apache-2.0', { type: 'BSD-3-Clause', url: 'x' }] }, '(Apache-2.0) OR (BSD-3-Clause)'],
+    [{ license: 'mit' }, 'mit'],
+    [{ license: '  ' }, undefined],
+    [{ license: {} }, undefined],
+    [{ licenses: [] }, undefined],
+    [{}, undefined],
+  ])('%o da %s', (manifiesto, esperada) => {
+    expect(licenciaDeManifiesto(manifiesto)).toBe(esperada);
+  });
+
+  it('el viejo `licenses` con una opción permitida pasa', () => {
+    expect(licenciaPermitida(licenciaDeManifiesto({ licenses: [{ type: 'MIT' }, { type: 'GPL-2.0' }] }))).toBe(true);
   });
 });
 
@@ -156,6 +186,18 @@ describe('sbomDeProduccion', () => {
     expect(a.properties).toEqual([{ name: 'cdx:npm:package:path', value: 'node_modules/a' }]);
     expect(b.scope).toBe('optional');
     expect(compartida.scope).toBe('required');
+  });
+
+  it('completa la licencia que npm no trae con la del package.json, y deja la de npm si la trae', () => {
+    const nodos = new Map(arbol.nodos);
+    nodos.set(ref('b'), { ...nodos.get(ref('b')), licencia: 'MIT OR GPL-2.0' });
+    nodos.set(ref('a'), { ...nodos.get(ref('a')), licencia: 'MIT' });
+    const conLicencia = sbom();
+    conLicencia.components[0].licenses = [{ license: { id: 'MIT' } }];
+    const [a, b, compartida] = sbomDeProduccion(conLicencia, { ...arbol, nodos }).components;
+    expect(a.licenses).toEqual([{ license: { id: 'MIT' } }]);
+    expect(b.licenses).toEqual([{ expression: 'MIT OR GPL-2.0' }]);
+    expect(compartida.licenses).toBeUndefined();
   });
 
   it('falla si el SBOM no trae un paquete del árbol', () => {
@@ -285,7 +327,7 @@ describe('el script sobre un proyecto instalado', () => {
     const resultado = correr(proyecto({ ref: 'LicenseRef-Propia', minuscula: 'mit', muda: {} }));
     expect(resultado.status).toBe(1);
     expect(resultado.stderr).toContain('ref@1.0.0: LicenseRef-Propia');
-    expect(resultado.stderr).toContain('minuscula@1.0.0: sin declarar');
+    expect(resultado.stderr).toContain('minuscula@1.0.0: mit');
     expect(resultado.stderr).toContain('muda@1.0.0: sin declarar');
   });
 
