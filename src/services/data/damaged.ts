@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, renameSync, statSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, renameSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import type { LocalDataRecovery } from '../../modules/vouchers/voucher-record-store';
 
-import { argentineStampToIso, listBackupFiles, vacuumInto } from './backup-files';
+import { listBackupFiles, vacuumInto } from './backup-files';
 import {
   buildEmptyDatabase,
   buildTemporary,
@@ -25,11 +25,13 @@ import {
   dropPlaceholders,
   isEmptyOrMissing,
   journalOf,
+  listSetAsideFiles,
   moveAside,
   moveToReserved,
   moveWithoutClobbering,
   putBack,
   reserve,
+  type SetAsideFile,
   withSetAside,
 } from './set-aside';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
@@ -127,13 +129,6 @@ function buildReplacement(
   };
 }
 
-interface SetAsideFile {
-  readonly path: string;
-  readonly reason: 'danada' | 'reemplazada';
-  /** ISO UTC, del nombre (hora argentina, al segundo). */
-  readonly createdAt: string;
-}
-
 /**
  * La reemplazada de un restaurar que se cortó es la base sana que estaba, pero solo es la mejor fuente si es más nueva
  * (o igual) que la copia más nueva: una vieja no gana sobre copias posteriores.
@@ -149,49 +144,8 @@ function preferredSetAside(spec: DatabaseSpec, setAside: SetAsideFile | undefine
   return newestCopy === undefined || setAside.createdAt >= newestCopy.createdAt ? setAside.path : undefined;
 }
 
-/**
- * La apartada más nueva de esta base (dañada o reemplazada al restaurar), por fecha y contador; las de 0 bytes (una
- * reserva que quedó de un proceso muerto) no cuentan.
- */
-function latestSetAside(file: string): SetAsideFile | undefined {
-  const pattern = new RegExp(
-    `^${basename(file, '.db')}\\.(danada|reemplazada)-(\\d{4}-\\d{2}-\\d{2}-\\d{6})(?:-(\\d+))?\\.db$`,
-  );
-  let names: string[];
-
-  try {
-    names = readdirSync(dirname(file));
-  } catch {
-    return undefined;
-  }
-
-  const found = names.flatMap((name) => {
-    const match = pattern.exec(name);
-    const path = join(dirname(file), name);
-
-    if (!match) {
-      return [];
-    }
-
-    try {
-      if (statSync(path).size === 0) {
-        return [];
-      }
-    } catch {
-      return [];
-    }
-
-    const [, reason = 'danada', stamp = '', counter = '1'] = match;
-
-    return [{ counter: Number(counter), path, reason: reason as SetAsideFile['reason'], stamp }];
-  });
-
-  const latest = found.sort((a, b) => a.stamp.localeCompare(b.stamp) || a.counter - b.counter).at(-1);
-
-  return latest === undefined
-    ? undefined
-    : { createdAt: argentineStampToIso(latest.stamp), path: latest.path, reason: latest.reason };
-}
+/** La apartada más nueva de esta base (dañada o reemplazada al restaurar), por fecha y contador. */
+const latestSetAside = (file: string): SetAsideFile | undefined => listSetAsideFiles(file).at(-1);
 
 /**
  * Sin base, pero con copias o una apartada al lado: se perdió (la apartó otro que murió antes de reponerla, se cortó

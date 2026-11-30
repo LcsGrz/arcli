@@ -2,8 +2,7 @@ import { copyFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { VoucherBackupsOptions } from '../index';
-import * as data from '../index';
+import { describeVoucherDatabase, type DescribeVoucherDatabaseOptions } from '../index';
 
 import {
   CUIT,
@@ -21,25 +20,7 @@ import {
  * al restaurar una copia de ese día).
  */
 
-/** La firma asumida (Tests primero): las opciones de las copias más `since`, un momento ISO UTC. */
-interface VoucherDatabaseDescription {
-  readonly exists: boolean;
-  /** Los guardados (`guardado_el`) después de `since`; sin `since`, no está. */
-  readonly savedSince?: number;
-  /** Las apartadas (`comprobantes.danada-…` y `comprobantes.reemplazada-…`), con su ruta. */
-  readonly setAside: readonly string[];
-  readonly sizeBytes?: number;
-  readonly vouchers: number;
-}
-
-type DescribeVoucherDatabase = (
-  options: VoucherBackupsOptions & { readonly since?: string },
-) => Promise<VoucherDatabaseDescription>;
-
-const describeVoucherDatabase = (options: VoucherBackupsOptions & { readonly since?: string }) =>
-  ((data as Record<string, unknown>).describeVoucherDatabase as DescribeVoucherDatabase)(options);
-
-function options(dataDirectory: string, since?: string): VoucherBackupsOptions & { readonly since?: string } {
+function options(dataDirectory: string, since?: string): DescribeVoucherDatabaseOptions {
   return {
     clock: movableClock(),
     cuit: CUIT,
@@ -52,8 +33,7 @@ function options(dataDirectory: string, since?: string): VoucherBackupsOptions &
 
 describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
   // Mirar no crea nada, igual que leer.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('sin base dice que no existe, con cero comprobantes, y no crea datos/', async () => {
+  it('sin base dice que no existe, con cero comprobantes, y no crea datos/', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await expect(describeVoucherDatabase(options(dataDirectory))).resolves.toMatchObject({
@@ -64,8 +44,7 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
     expect(readdirSync(dataDirectory)).toEqual([]);
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('con base: el tamaño del archivo y la cantidad de comprobantes vigentes', async () => {
+  it('con base: el tamaño del archivo y la cantidad de comprobantes vigentes', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openStore(dataDirectory);
 
@@ -80,8 +59,7 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
   });
 
   // Las apartadas nunca se borran: se listan para que quien usa el CLI sepa que están.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('lista las bases apartadas de la carpeta, y no las copias', async () => {
+  it('lista las bases apartadas de la carpeta, y no las copias', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await openStore(dataDirectory).save(voucherRecord());
@@ -99,8 +77,7 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
   });
 
   // Lo que queda solo en la apartada al restaurar una copia de ese momento.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('cuenta los guardados después de una fecha', async () => {
+  it('cuenta los guardados después de una fecha', async () => {
     const dataDirectory = temporaryDataDirectory();
     const clock = movableClock('2026-11-20T12:00:00.000Z');
     const store = openStore(dataDirectory, { clock });

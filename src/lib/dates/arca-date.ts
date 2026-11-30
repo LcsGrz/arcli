@@ -68,6 +68,20 @@ export function formatArcaDateAsArgentineDate(value: string): string {
   return `${value.slice(6, 8)}/${value.slice(4, 6)}/${value.slice(0, 4)}`;
 }
 
+/** Fecha ARCA (yyyymmdd) como fecha ISO (`YYYY-MM-DD`): `20261126` → `2026-11-26`. No mira si el día existe. */
+export function arcaDateToIsoDate(value: string): string {
+  return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+}
+
+/**
+ * Fecha ISO (`YYYY-MM-DD`) como fecha ARCA (yyyymmdd): `2026-11-26` → `20261126`.
+ *
+ * @internal Lo conecta LIBRO-1 PR 2 (los mapeos de la base local).
+ */
+export function isoDateToArcaDate(value: string): string {
+  return value.replaceAll('-', '');
+}
+
 /** Periodo ARCA (yyyymm) como mes y año: `201309` → `09/2013`. */
 export function formatArcaPeriodAsArgentinePeriod(value: string): string {
   return `${value.slice(4, 6)}/${value.slice(0, 4)}`;
