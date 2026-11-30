@@ -299,8 +299,8 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     const databaseSpec = spec();
     const driver = await loadSqliteDriver();
 
-    return withWriteRetry(() => {
-      const connection = openExistingDatabase(driver, databaseSpec, context());
+    return withWriteRetry(async () => {
+      const connection = await openExistingDatabase(driver, databaseSpec, context());
 
       if (connection === undefined) {
         return undefined;

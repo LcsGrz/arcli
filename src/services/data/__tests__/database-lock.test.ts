@@ -1,9 +1,9 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { withDatabaseLock } from '../database-lock';
+import { waitForTurn, withDatabaseLock } from '../database-lock';
 import { loadSqliteDriver, openSqliteConnection } from '../sqlite-driver';
 
 import { permissions, temporaryDataDirectory, withPermissions } from './local-data.fixtures';
@@ -120,5 +120,40 @@ describe('el turno de la base (ARQ-12 PR 4b)', () => {
     const lock = join(temporaryDataDirectory(), 'no-existe', '.turno-comprobantes.db');
 
     await expect(withDatabaseLock(await loadSqliteDriver(), lock, vi.fn())).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+describe('esperar el turno para leer (ARQ-34)', () => {
+  it('espera a que el otro lo suelte', async () => {
+    const driver = await loadSqliteDriver();
+    const { lock } = folderWithBase();
+
+    await withDatabaseLock(driver, lock, () => undefined);
+
+    const holder = await openSqliteConnection(lock, { timeoutMs: 100 });
+    const order: string[] = [];
+
+    holder.exec('BEGIN EXCLUSIVE');
+
+    const released = setTimeout(300).then(() => {
+      order.push('el otro lo suelta');
+      holder.exec('ROLLBACK');
+      holder.close();
+    });
+
+    await waitForTurn(driver, lock);
+    order.push('sigue');
+    await released;
+
+    expect(order).toEqual(['el otro lo suelta', 'sigue']);
+  });
+
+  // Leer no crea nada: sin archivo del turno, nadie lo pidió nunca.
+  it('sin el archivo del turno no espera ni lo crea', async () => {
+    const { lock } = folderWithBase();
+
+    await waitForTurn(await loadSqliteDriver(), lock);
+
+    expect(existsSync(lock)).toBe(false);
   });
 });

@@ -1,12 +1,14 @@
 import * as fs from 'node:fs';
 import { readdirSync, truncateSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { withDatabaseLock } from '../database-lock';
 import { loadSqliteDriver, type SqliteConnection } from '../sqlite-driver';
 
 import { cae, damagedBase, record } from './damaged-database.fixtures';
-import { cutFile, expectLocalDataError, fingerprint, openStore, recoveryOf } from './local-data.fixtures';
+import { CUIT, cutFile, expectLocalDataError, fingerprint, openStore, recoveryOf } from './local-data.fixtures';
 
 /**
  * Fallas que no se arman con archivos (ARQ-12 PR 4b): en Windows una base abierta por otro proceso no se puede
@@ -262,5 +264,129 @@ describe('una base cortada que SQLite lee sin cabecera (ARQ-12 PR 4b)', () => {
 
     expect(recoveryOf(outcome)?.setAside).toMatch(/danada/);
     expect(setAsideNames(file)).toHaveLength(1);
+  });
+});
+
+/**
+ * Leer y guardar mientras otro proceso cambia con el turno qué archivo es la base (ARQ-34, revisión de #333): apartar
+ * una dañada o restaurar una copia deja un hueco sin base. Quien la vio y la pierde en el medio espera el turno del
+ * otro y vuelve a mirar, en vez de decir que no está.
+ */
+describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)', () => {
+  const lockOf = (dataDirectory: string) => join(dataDirectory, 'datos', `.turno-${CUIT}-testing-comprobantes.db`);
+  const asideOf = (file: string) => join(dirname(file), 'comprobantes.reemplazada-2026-11-26-120000.db');
+
+  /**
+   * El otro proceso, con el turno: aparta la base justo cuando esta la abre y, un rato después, pone la restaurada (otro
+   * archivo con lo mismo) o nada. `done` es cuándo soltó el turno.
+   */
+  function anotherMovesIt(file: string, lock: string, restores: boolean): { done?: Promise<void> } {
+    const other: { done?: Promise<void> } = {};
+
+    vi.mocked(loadSqliteDriver).mockImplementation(async () => {
+      const driver = await actualDriver.loadSqliteDriver();
+
+      return {
+        open(path, options) {
+          if (other.done === undefined && path === file) {
+            // Hasta su primer `await`, `withDatabaseLock` corre ya: toma el turno y aparta la base antes de que esta la abra.
+            other.done = withDatabaseLock(driver, lock, async () => {
+              actualFs.renameSync(file, asideOf(file));
+              await pause(200);
+
+              if (restores) {
+                actualFs.copyFileSync(asideOf(file), file);
+              }
+            });
+          }
+
+          return driver.open(path, options);
+        },
+      };
+    });
+
+    return other;
+  }
+
+  it.each([
+    ['findByCae', (dataDirectory: string) => openStore(dataDirectory).findByCae(cae(1))],
+    [
+      'findByNumber',
+      (dataDirectory: string) =>
+        openStore(dataDirectory).findByNumber({ numero: 1, puntoVenta: record(1).puntoVenta, tipo: record(1).tipo }),
+    ],
+  ] as const)('%s espera el turno del que restaura y encuentra lo guardado', async (_name, find) => {
+    const { dataDirectory, file } = await damagedBase(() => undefined);
+    const other = anotherMovesIt(file, lockOf(dataDirectory), true);
+
+    const found = await find(dataDirectory).catch((error: unknown) => error);
+
+    expect(other.done).toBeDefined();
+    await other.done;
+    expect(found).toMatchObject({ cae: cae(1), numero: 1 });
+  });
+
+  // Leer sin base sigue sin crear nada: si el otro la apartó y no puso otra, no está.
+  it('si el otro la aparta y no pone otra, leer espera su turno, no la encuentra y no crea nada', async () => {
+    const { dataDirectory, file } = await damagedBase(() => undefined);
+    const other = anotherMovesIt(file, lockOf(dataDirectory), false);
+
+    const found = await openStore(dataDirectory)
+      .findByCae(cae(1))
+      .catch((error: unknown) => error);
+
+    expect(other.done).toBeDefined();
+    await other.done;
+    expect(found).toBeUndefined();
+    expect(actualFs.existsSync(file)).toBe(false);
+  });
+
+  // Después de reponer la dañada, save soltaba el turno y abría sin volver a mirar: un restaurar en ese hueco daba
+  // `unavailable`.
+  it('save: un restaurar justo después de reponer la dañada no lo hace fallar', async () => {
+    const { dataDirectory, file } = await damagedBase((path) => truncateSync(path, 100));
+    const lock = lockOf(dataDirectory);
+    let other: Promise<void> | undefined;
+
+    vi.mocked(loadSqliteDriver).mockImplementation(async () => {
+      const driver = await actualDriver.loadSqliteDriver();
+
+      return {
+        open(path, options) {
+          const connection = driver.open(path, options);
+
+          if (other !== undefined || path !== lock) {
+            return connection;
+          }
+
+          return {
+            ...connection,
+            close: () => connection.close(),
+            exec(sql) {
+              connection.exec(sql);
+
+              // Este soltó el turno de reponer: el otro lo toma y restaura (aparta la repuesta y pone una copia).
+              if (sql === 'ROLLBACK' && other === undefined) {
+                other = withDatabaseLock(driver, lock, async () => {
+                  actualFs.renameSync(file, asideOf(file));
+                  await pause(200);
+                  actualFs.copyFileSync(asideOf(file), file);
+                });
+              }
+            },
+          };
+        },
+      };
+    });
+
+    const outcome = await openStore(dataDirectory, { backups: OFF })
+      .save(NEXT)
+      .catch((error: unknown) => error);
+
+    expect(other).toBeDefined();
+    await other;
+    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
+    // Guardó en la que puso el otro, no en la que apartó.
+    await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });
   });
 });

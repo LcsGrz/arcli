@@ -383,13 +383,17 @@ export async function openRecoveringDatabase(
   context: MigrationContext,
 ): Promise<{ readonly connection: SqliteConnection; readonly recovered?: LocalDataRecovery }> {
   let recovered: LocalDataRecovery | undefined;
-
-  try {
+  /** Abre la base que esté; si falta, con el turno, la repone o la crea (el dato de una recuperación anterior queda). */
+  const open = async () => {
     const connection = await openOrCreateDatabase(driver, spec, context, async () => {
-      recovered = await createOrRebuild(driver, spec, context);
+      recovered = (await createOrRebuild(driver, spec, context)) ?? recovered;
     });
 
     return recovered === undefined ? { connection } : { connection, recovered };
+  };
+
+  try {
+    return await open();
   } catch (error) {
     if (!(error instanceof LocalDataError) || error.reason !== 'damaged') {
       throw error;
@@ -398,7 +402,7 @@ export async function openRecoveringDatabase(
 
   recovered = await withLockOf(driver, spec, () => recoverWithLock(driver, spec, context));
 
-  const connection = openVerified(driver, spec, context);
-
-  return recovered === undefined ? { connection } : { connection, recovered };
+  // Ya sin el turno, otro puede mover la repuesta (restaurar una copia) antes de abrirla: se abre como al principio,
+  // que vuelve a mirar y, sin base, espera su turno (ARQ-34). Abrir directo daba `unavailable` en ese hueco.
+  return open();
 }

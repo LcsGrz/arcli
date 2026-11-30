@@ -1,4 +1,4 @@
-import { closeSync, fchmodSync, openSync } from 'node:fs';
+import { closeSync, existsSync, fchmodSync, openSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 
 import { LocalDataError } from '../../modules/local-data/local-data-error';
@@ -100,5 +100,15 @@ export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, wo
     }
   } finally {
     connection.close();
+  }
+}
+
+/**
+ * Espera a que nadie tenga el turno (lo toma y lo suelta enseguida), para leer: sin el archivo del turno, nadie lo
+ * pidió nunca y no se crea (leer no crea nada). Mismos errores que `withDatabaseLock`.
+ */
+export async function waitForTurn(driver: SqliteDriver, lock: string): Promise<void> {
+  if (existsSync(lock)) {
+    await withDatabaseLock(driver, lock, () => undefined);
   }
 }
