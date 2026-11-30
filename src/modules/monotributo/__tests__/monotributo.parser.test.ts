@@ -102,7 +102,7 @@ describe('parseMonotributoPage', () => {
     expect(result.ok && result.table.validFrom).toBe('20260801');
   });
 
-  // TEST-23: la entidad en hexadecimal (`&#xF3;`) también; si no, la página entera se descarta.
+  // TEST-23: las entidades numéricas, decimales o hexadecimales, también; si no, la página entera se descarta.
   it.each(['aplicaci&#243;n', 'aplicaci&#xF3;n'])('acepta las entidades numéricas: %s', (entity) => {
     const result = parseMonotributoPage(PAGE.replace('aplicación', entity));
 
