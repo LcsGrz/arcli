@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import { readdirSync, truncateSync, writeFileSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadSqliteDriver, type SqliteConnection } from '../sqlite-driver';
@@ -201,6 +201,31 @@ describe('una base que otro proceso movió entre mirarla y abrirla (ARQ-12 PR 4b
       expect(moved).toBe(true);
     },
   );
+
+  // ARQ-32 (CI de #328, 4 procesos con la base cortada): otro la aparta justo después de que esta la vio y antes de
+  // tomar su identidad, y todavía no puso la nueva cuando falla el open (SQLITE_CANTOPEN). No había identidad que
+  // comparar y salía `unavailable`; es la base movida por otro: se vuelve a mirar y, sin base, se espera el turno.
+  it('save: si otro la aparta entre que se la ve y se toma su identidad, espera el turno y guarda', async () => {
+    const { dataDirectory, file } = await damagedBase((path) => cutFile(path, (size) => Math.floor(size / 2)));
+    const aside = join(dirname(file), 'comprobantes.danada-2026-11-26-120000.db');
+    let moved = false;
+
+    vi.mocked(fs.statSync).mockImplementation(((path: fs.PathLike, options?: fs.StatSyncOptions) => {
+      if (!moved && String(path) === file && options?.bigint) {
+        moved = true;
+        // El otro, con el turno, la aparta; la nueva la pone después (acá, nunca: este la repone con su turno).
+        actualFs.renameSync(file, aside);
+      }
+
+      return actualFs.statSync(path, options);
+    }) as typeof fs.statSync);
+
+    const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
+
+    expect(moved).toBe(true);
+    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: aside } });
+    expect(setAsideNames(file)).toEqual([basename(aside)]);
+  });
 });
 
 /** Sobre el archivo `ino`, la cabecera como la leyó SQLite en una base cortada (CI de #318, Linux con Node 22.22.1). */
