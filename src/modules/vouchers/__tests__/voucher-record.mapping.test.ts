@@ -5,13 +5,17 @@ import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
 import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
 import type { ExportExecutionResult, ExportIssuedVoucher, ExportVoucherPayload } from '../../export/export.types';
-
+import type { IssuedVoucher } from '../voucher-history';
 import {
-  detailedExportRecord,
-  detailedRecord,
-  type IssuedVoucherWithEmission,
-  loadVoucherRecordMapping,
-} from './voucher-record.fixtures';
+  exportIssuedVoucherFromRecord,
+  issuedVoucherFromRecord,
+  recordFromBillingEmission,
+  recordFromExportEmission,
+  recordFromExportIssuedVoucher,
+  recordFromIssuedVoucher,
+} from '../voucher-record.mapping';
+
+import { detailedExportRecord, detailedRecord } from './voucher-record.fixtures';
 
 /*
  * LIBRO-1 PR 1 (diseño 2.2): los mapeos puros entre lo que emite o trae ARCA y lo que se guarda. Lo emitido entra con
@@ -144,7 +148,7 @@ function exportResult(
 }
 
 /** Una Factura A como la devuelve FECompConsultar ya mapeada por services/arca. */
-function issuedVoucher(overrides: Partial<IssuedVoucherWithEmission> = {}): IssuedVoucherWithEmission {
+function issuedVoucher(overrides: Partial<IssuedVoucher> = {}): IssuedVoucher {
   return {
     associatedVouchers: [],
     cae: CAE,
@@ -204,10 +208,7 @@ function exportIssuedVoucher(overrides: Partial<ExportIssuedVoucher> = {}): Expo
 }
 
 describe('recordFromBillingEmission: lo emitido en A/B/C (LIBRO-1)', () => {
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('una Factura A emitida: fuente emitido, detalle completo, fechas ISO e importes en centavos', async () => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
-
+  it('una Factura A emitida: fuente emitido, detalle completo, fechas ISO e importes en centavos', () => {
     expect(recordFromBillingEmission(billingResult())).toMatchObject({
       alicuotasIva: [{ alicuotaId: 5, baseCentavos: 1_000_000, importeCentavos: 210_000 }],
       cae: CAE,
@@ -240,36 +241,28 @@ describe('recordFromBillingEmission: lo emitido en A/B/C (LIBRO-1)', () => {
   });
 
   // `x * 100` en double da 434.99999999999994 para 4,35: los centavos tienen que salir exactos.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     [4.35, 435],
     [0.29, 29],
     [1_234_567.89, 123_456_789],
     [99_999_999_999.99, 9_999_999_999_999],
-  ])('el importe %d queda en %d centavos exactos', async (amount, cents) => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
-
+  ])('el importe %d queda en %d centavos exactos', (amount, cents) => {
     expect(
       recordFromBillingEmission(billingResult({ ImpIVA: 0, ImpNeto: amount, ImpTotal: amount, Iva: [] })),
     ).toMatchObject({ netoCentavos: cents, totalCentavos: cents });
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     [1515.5, '1515.500000'],
     [0.000001, '0.000001'],
     [1234.123456, '1234.123456'],
     [1, '1.000000'],
-  ])('la cotización %d queda como el texto %j', async (MonCotiz, cotizacion) => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
-
+  ])('la cotización %d queda como el texto %j', (MonCotiz, cotizacion) => {
     expect(recordFromBillingEmission(billingResult({ MonCotiz, MonId: 'DOL' }))).toMatchObject({ cotizacion });
   });
 
   // Solo se guarda lo que tiene CAE: ni la vista previa ni el rechazo (diseño 2.1, punto 5).
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('la vista previa y el rechazo sin CAE no se guardan; el observado con CAE sí', async () => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
+  it('la vista previa y el rechazo sin CAE no se guardan; el observado con CAE sí', () => {
     const base = billingResult();
 
     expect(recordFromBillingEmission(billingResult({}, { dryRun: true }))).toBeUndefined();
@@ -288,10 +281,7 @@ describe('recordFromBillingEmission: lo emitido en A/B/C (LIBRO-1)', () => {
     ).toMatchObject({ cae: CAE, observacionesArca: ['Observación de prueba'] });
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('el lote: cada comprobante lleva el lote_id que recibe; uno suelto no', async () => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
-
+  it('el lote: cada comprobante lleva el lote_id que recibe; uno suelto no', () => {
     expect(
       recordFromBillingEmission(billingResult(), { loteId: '3f2c8a51-1111-4222-8333-944444444444' }),
     ).toMatchObject({ loteId: '3f2c8a51-1111-4222-8333-944444444444' });
@@ -299,9 +289,7 @@ describe('recordFromBillingEmission: lo emitido en A/B/C (LIBRO-1)', () => {
   });
 
   // Una nota: el asociado y el período, con fechas ISO.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('una nota guarda el comprobante asociado y el período', async () => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
+  it('una nota guarda el comprobante asociado y el período', () => {
     const note = billingResult({
       CbteTipo: 3,
       CbtesAsoc: [{ CbteFch: '20261101', Cuit: '20111111112', Nro: 7, PtoVta: 2, Tipo: 1 }],
@@ -316,10 +304,7 @@ describe('recordFromBillingEmission: lo emitido en A/B/C (LIBRO-1)', () => {
     });
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('los opcionales de la FCE y la misma moneda', async () => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
-
+  it('los opcionales de la FCE y la misma moneda', () => {
     expect(
       recordFromBillingEmission(
         billingResult({
@@ -336,9 +321,7 @@ describe('recordFromBillingEmission: lo emitido en A/B/C (LIBRO-1)', () => {
   });
 
   // Los crudos van a `documentos`; nunca el Auth (token y sign) aunque venga en lo crudo.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('guarda la solicitud y la respuesta como documentos, sin token ni sign', async () => {
-    const { recordFromBillingEmission } = await loadVoucherRecordMapping();
+  it('guarda la solicitud y la respuesta como documentos, sin token ni sign', () => {
     const base = billingResult();
     const record = recordFromBillingEmission(
       billingResult(
@@ -358,10 +341,7 @@ describe('recordFromBillingEmission: lo emitido en A/B/C (LIBRO-1)', () => {
 });
 
 describe('recordFromExportEmission: lo emitido en la E (LIBRO-1)', () => {
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('una Factura E emitida: wsfex, exportación, ítems con 6 decimales, país y actividades', async () => {
-    const { recordFromExportEmission } = await loadVoucherRecordMapping();
-
+  it('una Factura E emitida: wsfex, exportación, ítems con 6 decimales, país y actividades', () => {
     expect(recordFromExportEmission(exportResult())).toMatchObject({
       actividades: [620100],
       cae: '76111111111111',
@@ -398,10 +378,7 @@ describe('recordFromExportEmission: lo emitido en la E (LIBRO-1)', () => {
     });
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('los permisos de embarque y el asociado de una nota E', async () => {
-    const { recordFromExportEmission } = await loadVoucherRecordMapping();
-
+  it('los permisos de embarque y el asociado de una nota E', () => {
     expect(
       recordFromExportEmission(
         exportResult({
@@ -420,9 +397,7 @@ describe('recordFromExportEmission: lo emitido en la E (LIBRO-1)', () => {
     });
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('la vista previa y el rechazo de la E no se guardan', async () => {
-    const { recordFromExportEmission } = await loadVoucherRecordMapping();
+  it('la vista previa y el rechazo de la E no se guardan', () => {
     const base = exportResult();
 
     expect(recordFromExportEmission(exportResult({}, { dryRun: true }))).toBeUndefined();
@@ -432,34 +407,44 @@ describe('recordFromExportEmission: lo emitido en la E (LIBRO-1)', () => {
       ),
     ).toBeUndefined();
   });
+
+  // `Fecha_pago` (WSFEX, solo en servicios y otros) es la fecha de pago, no el vencimiento del pago de WSFE
+  // (`FchVtoPago`): no tiene columna y va a `extras`, con espacio de nombres.
+  it('la fecha de pago de la E va a extras.wsfex; sin fecha de pago no hay extras', () => {
+    expect(recordFromExportEmission(exportResult({ Fecha_pago: '20261130' }))).toMatchObject({
+      extras: { wsfex: { fechaPago: '2026-11-30' } },
+    });
+    expect(recordFromExportEmission(exportResult({ Fecha_pago: '20261130' }))?.vencimientoPago).toBeUndefined();
+    expect(recordFromExportEmission(exportResult())?.extras).toBeUndefined();
+  });
+
+  // Lo que manda ARCLI con los textos vacíos (`Incoterms`, `Obs`, `Id_impositivo`) no se guarda como '': queda NULL.
+  it('los textos vacíos de la solicitud de la E no se guardan', () => {
+    const record = recordFromExportEmission(exportResult({ Id_impositivo: '' }));
+
+    expect(record?.receptorIdImpositivo).toBeUndefined();
+    expect(record?.exportacion).toEqual({ formaPago: 'Transferencia', idSolicitud: 5, idioma: 1, tipoExpo: 2 });
+  });
 });
 
 describe('recordFromIssuedVoucher y recordFromExportIssuedVoucher: lo traído de ARCA (LIBRO-1)', () => {
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails(
-    'un comprobante de FECompConsultar con CAE: fuente arca, con tipo y punto de venta de la consulta',
-    async () => {
-      const { recordFromIssuedVoucher } = await loadVoucherRecordMapping();
-
-      expect(recordFromIssuedVoucher(issuedVoucher(), { puntoVenta: 3, tipo: 1 })).toMatchObject({
-        cae: CAE,
-        fecha: '2026-11-26',
-        fuente: 'arca',
-        numero: 15,
-        puntoVenta: 3,
-        receptorNumeroDocumento: '20111111112',
-        servicio: 'wsfe',
-        tipo: 1,
-        totalCentavos: 1_245_000,
-        tributos: [{ baseCentavos: 1_000_000, descripcion: 'IIBB', importeCentavos: 35_000, tributoId: 2 }],
-      });
-    },
-  );
+  it('un comprobante de FECompConsultar con CAE: fuente arca, con tipo y punto de venta de la consulta', () => {
+    expect(recordFromIssuedVoucher(issuedVoucher(), { puntoVenta: 3, tipo: 1 })).toMatchObject({
+      cae: CAE,
+      fecha: '2026-11-26',
+      fuente: 'arca',
+      numero: 15,
+      puntoVenta: 3,
+      receptorNumeroDocumento: '20111111112',
+      servicio: 'wsfe',
+      tipo: 1,
+      totalCentavos: 1_245_000,
+      tributos: [{ baseCentavos: 1_000_000, descripcion: 'IIBB', importeCentavos: 35_000, tributoId: 2 }],
+    });
+  });
 
   // Decisión 3: con CAEA no se guarda; si ARCA no informa el tipo de emisión, tampoco (lo conservador).
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('con CAEA, sin tipo de emisión o sin CAE, no se guarda', async () => {
-    const { recordFromIssuedVoucher } = await loadVoucherRecordMapping();
+  it('con CAEA, sin tipo de emisión o sin CAE, no se guarda', () => {
     const scope = { puntoVenta: 3, tipo: 1 };
 
     expect(recordFromIssuedVoucher(issuedVoucher({ emissionType: 'CAEA' }), scope)).toBeUndefined();
@@ -470,10 +455,7 @@ describe('recordFromIssuedVoucher y recordFromExportIssuedVoucher: lo traído de
   });
 
   // FEXGetCMP no tiene EmisionTipo: WSFEX solo autoriza con CAE, así que la E con CAE se guarda.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('un comprobante de FEXGetCMP con CAE se guarda sin tipo de emisión; sin CAE no', async () => {
-    const { recordFromExportIssuedVoucher } = await loadVoucherRecordMapping();
-
+  it('un comprobante de FEXGetCMP con CAE se guarda sin tipo de emisión; sin CAE no', () => {
     expect(recordFromExportIssuedVoucher(exportIssuedVoucher())).toMatchObject({
       cae: '76111111111111',
       cotizacion: '1174.500000',
@@ -492,10 +474,7 @@ describe('recordFromIssuedVoucher y recordFromExportIssuedVoucher: lo traído de
 
 describe('issuedVoucherFromRecord y exportIssuedVoucherFromRecord: lo guardado para mostrar (LIBRO-1)', () => {
   // `consultar` muestra lo local con los presenters de siempre: el registro vuelve a la forma de ARCA.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('un registro de A/B/C vuelve como IssuedVoucher, con fechas yyyymmdd e importes en pesos', async () => {
-    const { issuedVoucherFromRecord } = await loadVoucherRecordMapping();
-
+  it('un registro de A/B/C vuelve como IssuedVoucher, con fechas yyyymmdd e importes en pesos', () => {
     expect(issuedVoucherFromRecord(detailedRecord())).toMatchObject({
       caeExpiration: '20261206',
       cae: CAE,
@@ -517,10 +496,7 @@ describe('issuedVoucherFromRecord y exportIssuedVoucherFromRecord: lo guardado p
     });
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('un registro de la E vuelve como ExportIssuedVoucher', async () => {
-    const { exportIssuedVoucherFromRecord } = await loadVoucherRecordMapping();
-
+  it('un registro de la E vuelve como ExportIssuedVoucher', () => {
     expect(exportIssuedVoucherFromRecord(detailedExportRecord())).toMatchObject({
       activities: [620100],
       arcaType: 19,

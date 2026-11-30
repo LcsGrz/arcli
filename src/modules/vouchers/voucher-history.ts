@@ -46,6 +46,11 @@ export interface IssuedVoucher {
   readonly date: string;
   readonly documentNumber: number;
   readonly documentTypeCode: number;
+  /**
+   * `EmisionTipo` de FECompConsultar (WSFEv1): autorizado con `CAE` o con `CAEA`. Sin definir si ARCA no lo informa o
+   * informa otra cosa. Solo lo autorizado con CAE se guarda en esta computadora (LIBRO-1, decisión 3).
+   */
+  readonly emissionType?: 'CAE' | 'CAEA';
   readonly exchangeRate?: number;
   readonly exemptAmount?: number;
   readonly ivaAliquots?: readonly IssuedIvaAliquot[];

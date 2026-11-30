@@ -3,8 +3,13 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { ExportIssuedItem, ExportIssuedVoucher } from '../../export/export.types';
-
-import { type IssuedVoucherWithEmission, loadVoucherRecordMapping } from './voucher-record.fixtures';
+import type { IssuedVoucher } from '../voucher-history';
+import {
+  exportIssuedVoucherFromRecord,
+  issuedVoucherFromRecord,
+  recordFromExportIssuedVoucher,
+  recordFromIssuedVoucher,
+} from '../voucher-record.mapping';
 
 /*
  * LIBRO-1 PR 1: lo que trae ARCA, pasado a registro y de vuelta, es lo mismo (diseño 2.2, "ida y vuelta sin
@@ -29,7 +34,7 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 }
 
-const issuedVoucher: fc.Arbitrary<IssuedVoucherWithEmission> = fc
+const issuedVoucher: fc.Arbitrary<IssuedVoucher> = fc
   .record({
     associatedPeriod: optional(fc.record({ from: arcaDate, to: arcaDate })),
     associatedVouchers: fc.array(
@@ -134,10 +139,7 @@ const exportIssuedVoucher: fc.Arbitrary<ExportIssuedVoucher> = fc
   .map(defined);
 
 describe('mapeos de LIBRO-1: ida y vuelta (propiedades)', () => {
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('IssuedVoucher → registro → IssuedVoucher da lo mismo', async () => {
-    const { issuedVoucherFromRecord, recordFromIssuedVoucher } = await loadVoucherRecordMapping();
-
+  it('IssuedVoucher → registro → IssuedVoucher da lo mismo', () => {
     fc.assert(
       fc.property(
         issuedVoucher,
@@ -158,10 +160,7 @@ describe('mapeos de LIBRO-1: ida y vuelta (propiedades)', () => {
     );
   });
 
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('ExportIssuedVoucher → registro → ExportIssuedVoucher da lo mismo', async () => {
-    const { exportIssuedVoucherFromRecord, recordFromExportIssuedVoucher } = await loadVoucherRecordMapping();
-
+  it('ExportIssuedVoucher → registro → ExportIssuedVoucher da lo mismo', () => {
     fc.assert(
       fc.property(exportIssuedVoucher, (voucher) => {
         const record = recordFromExportIssuedVoucher(voucher);
@@ -174,10 +173,7 @@ describe('mapeos de LIBRO-1: ida y vuelta (propiedades)', () => {
   });
 
   // Los centavos del registro son la suma exacta: total en pesos × 100 sin errores de double.
-  // Tests primero (LIBRO-1 PR 1): pasa a it() al implementarlo.
-  it.fails('los centavos son enteros exactos y la cotización tiene 6 decimales', async () => {
-    const { recordFromIssuedVoucher } = await loadVoucherRecordMapping();
-
+  it('los centavos son enteros exactos y la cotización tiene 6 decimales', () => {
     fc.assert(
       fc.property(issuedVoucher, (voucher) => {
         const record = recordFromIssuedVoucher(voucher, { puntoVenta: 1, tipo: 11 });
