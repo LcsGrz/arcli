@@ -254,7 +254,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Facturas:** `EMISSION_UNCERTAIN` trae `entorno`, `puntoVenta` y `tipoArca` en `detalles`, para conciliar sin leer la sugerencia (#280).
 - **Errores:** en `--cargar`, una clave `constructor` ya no sugiere un texto interno de JavaScript (#275).
 - **Asistente:** con un consumidor final en moneda extranjera, Esc en "¿Emitimos…?" vuelve a la última pregunta; podía repetir la vista previa (#289).
-- **Asistente:** con otra moneda en los opcionales, el monto se pide una sola vez más, en esa moneda, sin repreguntar los opcionales ni el documento.
+- **Asistente:** con otra moneda en los opcionales, el monto se pide una sola vez más, en esa moneda, sin repreguntar los opcionales ni el documento (#335).
 - **Factura E:** un dato inválido en `--cargar` trae `detalles.campos`, y `ARCA_QUOTATION_ERROR`, `detalles.errores`, como A, B y C (#290).
 - **Factura E:** sin autorización de WSFEX, o si ARCA no tiene el asociado, qué hacer va en `sugerencia`, como A, B y C (#290).
 - **Factura E:** un error de ARCA al pedir el ID de solicitud dice que no se emitió nada (#290).
