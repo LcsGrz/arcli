@@ -94,13 +94,14 @@ export interface WizardStep<S> {
   };
   /**
    * Cuando el motor da por respondido el paso con su respuesta guardada, sin preguntar (el paso de edicion de
-   * "¿Emitimos?", `resume` y lo que sigue al dueño despues de `finalize`), escribe lo que devuelve en vez de `previous`: recompone la respuesta sobre el estado
-   * actual. Sirve para un paso que escribe un objeto entero (el `advanced` del grupo de opcionales) que un paso anterior
-   * pudo cambiar en esta pasada: sin `reapply`, lo pisaria con su copia vieja. Lo que devuelve queda como su respuesta
-   * (la proxima edicion parte de eso). Lo reaplicado nunca hace olvidar a los que dependen del paso: por eso no se
-   * declara `dependsOn` sobre campos que el `reapply` de otro paso pueda cambiar (por ejemplo, los `cleared` del grupo).
-   * Contrato: con el mismo estado con el que se respondio, da lo mismo que `previous`. A diferencia de `dependsOn`, que
-   * olvida la respuesta y vuelve a preguntar, `reapply` la conserva.
+   * "¿Emitimos?", `resume` y lo que sigue al dueño despues de `finalize`), escribe lo que devuelve en vez de
+   * `previous`: recompone la respuesta sobre el estado actual. Sirve para un paso que escribe un objeto entero (el
+   * `advanced` del grupo de opcionales) que un paso anterior pudo cambiar en esta pasada: sin `reapply`, lo pisaria con
+   * su copia vieja. Lo que devuelve queda como su respuesta (la proxima edicion parte de eso). Lo reaplicado nunca hace
+   * olvidar a los que dependen del paso: por eso no se declara `dependsOn` sobre campos que el `reapply` de otro paso
+   * pueda cambiar (por ejemplo, los `cleared` del grupo). Contrato: con el mismo estado con el que se respondio, da lo
+   * mismo que `previous`. A diferencia de `dependsOn`, que olvida la respuesta y vuelve a preguntar, `reapply` la
+   * conserva.
    */
   readonly reapply?: (state: S, previous: Partial<S>, memo: StepMemo) => Partial<S>;
   /** Devuelve los campos que completa, BACK para volver al paso anterior o `NOT_ASKED` si no pregunto nada. */
@@ -126,6 +127,12 @@ interface StepRunOptions<S> {
    * el campo).
    */
   readonly failedFields?: readonly string[] | undefined;
+  /**
+   * El estado con todas las respuestas que no paso `finalize`, si se volvio a este paso por su error (no con `resume`):
+   * lo que sigue pasa sin preguntar con lo que tenia (TUI-50), asi que la pregunta puede validar contra eso (por
+   * ejemplo, la fecha del comprobante elegida en los opcionales, que van despues).
+   */
+  readonly failedState?: S | undefined;
 }
 
 /**
@@ -621,7 +628,15 @@ export async function runWizard<S>(
 
     failure = undefined;
 
-    const result = await step.run(state, { error: retry?.message, failedFields: retry?.fields, memo, previous });
+    // De vuelta por `finalize` (no por `resume`), el estado que no lo paso: lo que sigue pasa con eso (TUI-50).
+    const failedState = retry && retryPass?.from === index ? retryPass.before : undefined;
+    const result = await step.run(state, {
+      error: retry?.message,
+      failedFields: retry?.fields,
+      failedState,
+      memo,
+      previous,
+    });
 
     if (result === BACK && editing) {
       // Al editar, Esc vuelve a la pregunta editada anterior; desde la primera, se descarta todo y se reabre la lista.

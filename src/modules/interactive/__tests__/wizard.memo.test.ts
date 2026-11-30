@@ -158,7 +158,7 @@ describe('runWizard: finalize', () => {
     state.b === 'malo' ? { field: 'b', message: 'b no puede ser malo' } : undefined;
 
   // Cambia por TUI-50: lo que sigue al dueño ya no se vuelve a preguntar (antes, `c` se preguntaba de nuevo).
-  it('si falla, vuelve al paso que escribe el campo, con el error y su respuesta, y lo que sigue pasa con la suya', async () => {
+  it('si falla, vuelve al dueño del campo, con el error y su respuesta, y lo que sigue pasa con la suya', async () => {
     const { runs, steps } = scriptedSteps({ a: ['1'], b: ['malo', 'bueno'], c: ['3'] }, { a: {}, b: {}, c: {} });
 
     expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ a: '1', b: 'bueno', c: '3' });
@@ -301,6 +301,27 @@ describe('runWizard: lo que sigue al dueño de `finalize` pasa sin preguntar (TU
       ['d', undefined],
       ['e', undefined],
     ]);
+  });
+
+  it('el dueño recibe en `failedState` el estado que no paso `finalize`; con `resume`, no', async () => {
+    const seen: unknown[] = [];
+    const steps: Array<WizardStep<State>> = [
+      {
+        name: 'b',
+        run: async (_state, { error, failedState }) => {
+          seen.push(failedState);
+
+          return { b: error ? 'bueno' : 'malo' };
+        },
+        writes: ['b'],
+      },
+      { name: 'c', run: async () => ({ c: 'despues' }) },
+    ];
+
+    await runWizard(steps, {}, new Map(), { finalize });
+    await runWizard(steps, {}, new Map([['b', { b: 'malo' }]]), { resume: { fields: ['b'], message: 'mal' } });
+
+    expect(seen).toEqual([undefined, { b: 'malo', c: 'despues' }, undefined]);
   });
 
   it('un paso salteado despues del dueño recibe en `skipNotice` el estado que no paso `finalize`', async () => {

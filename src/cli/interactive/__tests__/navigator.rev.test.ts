@@ -469,6 +469,34 @@ describe('auditoría del asistente del 19/11', () => {
     });
   });
 
+  // TUI-50: con la fecha de la nota en los opcionales, `finalize` vuelve a esa fecha (la regla la nombra primero), no al
+  // periodo: los opcionales no pasan sin preguntar con la fecha vieja, y no hay vueltas de mas.
+  it('TUI-50: editado el período, `finalize` vuelve a la fecha de los opcionales una vez', async () => {
+    const { billingPayload } = await run(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/11/2026'],
+        [/Período hasta/, '15/11/2026'],
+        [/A quién va la nota/, 'Consumidor final'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        [/Monto de la nota de crédito/, '100'],
+        [/Agregamos/, ['Fecha del comprobante']],
+        [/Fecha del comprobante/, '15/11/2026'],
+        [/Emitimos/, 'No, editar datos'],
+        [/Qué datos cambiamos/, ['Período asociado']],
+        [/Período desde/, '01/11/2026'],
+        [/Período hasta/, '17/11/2026'],
+        [/Fecha del comprobante/, '17/11/2026'],
+        NO_EMIT,
+      ],
+      (session) => runNoteFlow(session, 'credito'),
+    );
+
+    expect(billingPayload).toMatchObject({ CbteFch: '20261117', PeriodoAsoc: { FchHasta: '20261117' } });
+  });
+
   it('REV-71: "A un período" ya no sugiere el mes entero', async () => {
     await run(
       [
