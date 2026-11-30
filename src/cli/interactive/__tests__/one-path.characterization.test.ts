@@ -287,10 +287,8 @@ const CASES: ReadonlyArray<readonly [string, Case]> = [
         [/Agregamos/, ['Moneda']],
         [/Moneda del comprobante/, 'Dólares'],
         [/Cómo te pagan/, 'En dólares'],
+        // Cambia por TUI-50: despues del monto en USD, los opcionales pasan con lo respondido.
         [/Monto total en USD/, '1000'],
-        [/Agregamos/, ['Moneda']],
-        [/Moneda del comprobante/, 'Dólares'],
-        [/Cómo te pagan/, 'En dólares'],
       ],
     },
   ],

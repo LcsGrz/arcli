@@ -354,12 +354,9 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Moneda del comprobante/, 'Euros (EUR)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de EUR/, rate],
-        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12). Cambia por TUI-50: los opcionales
+        // pasan con lo respondido, sin volver a preguntarlos.
         [/Monto total en EUR/, '100'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, 'Euros (EUR)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de EUR/, rate],
         // La vista previa la rechaza: muestra el error y vuelve a los opcionales, con todo (TUI-15); se corrige ahí.
         [/Agregamos/, ['Moneda extranjera']],
         [/Moneda del comprobante/, 'Euros (EUR)'],
@@ -387,12 +384,9 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Moneda del comprobante/, 'Euros (EUR)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de EUR/, '1.450,50'],
-        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12). Cambia por TUI-50: los opcionales
+        // pasan con lo respondido, sin volver a preguntarlos.
         [/Monto total en EUR/, '100'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, 'Euros (EUR)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de EUR/, '1.450,50'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 

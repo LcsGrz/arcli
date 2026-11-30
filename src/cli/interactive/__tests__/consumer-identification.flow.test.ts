@@ -360,14 +360,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Cotización de USD/, '1.000'],
         [/Documento del consumidor final/, 'DNI'],
         [/DNI del consumidor final/, '30123456'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de USD/, '1.000'],
-        [/Documento del consumidor final/, 'DNI'],
-        [/DNI del consumidor final/, '30123456'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -392,12 +387,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Moneda del comprobante/, '(USD)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de USD/, '999'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de USD/, '999'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -414,13 +406,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Cómo te pagan/, 'En dólares'],
         [/Documento del consumidor final/, 'CUIL'],
         [/CUIL del consumidor final/, '20-12345678-6'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En dólares'],
-        [/Documento del consumidor final/, 'CUIL'],
-        [/CUIL del consumidor final/, '20-12345678-6'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -438,11 +426,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Agregamos/, ['Moneda extranjera']],
         [/Moneda del comprobante/, '(USD)'],
         [/Cómo te pagan/, 'En dólares'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En dólares'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -461,14 +447,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Moneda del comprobante/, '(USD)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de USD/, '1.500'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Datos del consumidor final', 'Moneda extranjera']],
-        [/Documento del consumidor final/, 'DNI'],
-        [/DNI del consumidor final/, '30123456'],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de USD/, '1.500'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
