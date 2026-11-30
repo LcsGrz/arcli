@@ -272,6 +272,7 @@ describe('mientras se repone, lo que no es daño no se aparta (ARQ-12 PR 4b)', (
         extraMigrations: [
           { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 },
         ],
+        writeRetry: { budgetMs: 300 },
       }).save(NEXT),
       'locked',
     );
