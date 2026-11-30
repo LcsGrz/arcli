@@ -85,8 +85,9 @@ export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, wo
   const connection = driver.open(lock, { mustExist: true, timeoutMs: LOCK_BUSY_TIMEOUT_MS });
 
   try {
-    for (const deadline = Date.now() + LOCK_WAIT_MS; !tryTake(connection, lock); await pause(LOCK_POLL_MS)) {
-      if (Date.now() > deadline) {
+    // `performance.now`, que no retrocede: con `Date.now`, atrasar la hora del sistema estiraba la espera (ARQ-35).
+    for (const deadline = performance.now() + LOCK_WAIT_MS; !tryTake(connection, lock); await pause(LOCK_POLL_MS)) {
+      if (performance.now() > deadline) {
         throw new LocalDataError('locked', `Otro proceso tiene el turno ${lock} (está creando o reponiendo la base).`);
       }
     }

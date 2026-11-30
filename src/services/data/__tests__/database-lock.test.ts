@@ -78,13 +78,17 @@ describe('el turno de la base (ARQ-12 PR 4b)', () => {
     await withDatabaseLock(driver, lock, () => undefined);
 
     const holder = await openSqliteConnection(lock, { timeoutMs: 100 });
-    const start = Date.now();
+    const start = performance.now();
+    let ticks = 0;
     const work = vi.fn();
 
     holder.exec('BEGIN EXCLUSIVE');
-    vi.spyOn(Date, 'now')
-      .mockReturnValueOnce(start)
-      .mockReturnValue(start + 41_000);
+    // 41 s más cada vez que se mira (también si lo mira otro, como vitest): la espera de 40 s vence en la primera vuelta.
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      ticks += 1;
+
+      return start + ticks * 41_000;
+    });
 
     try {
       await expect(withDatabaseLock(driver, lock, work)).rejects.toMatchObject({
@@ -98,6 +102,53 @@ describe('el turno de la base (ARQ-12 PR 4b)', () => {
 
     expect(work).not.toHaveBeenCalled();
   });
+
+  // ARQ-35: la espera medía con `Date.now`; atrasar la hora del sistema la estiraba sin tope.
+  // Con `Date.now` no vencería nunca: el tope es el del test.
+  it(
+    'si la hora del sistema retrocede, la espera igual vence: el reloj no es Date.now',
+    { timeout: 5000 },
+    async () => {
+      const driver = await loadSqliteDriver();
+      const { lock } = folderWithBase();
+
+      await withDatabaseLock(driver, lock, () => undefined);
+
+      const holder = await openSqliteConnection(lock, { timeoutMs: 100 });
+      const realDate = Date.now();
+      const realPerformance = performance.now();
+      let looks = 0;
+      let ticks = 0;
+      const work = vi.fn();
+
+      holder.exec('BEGIN EXCLUSIVE');
+      // Cada vez que se mira la hora del sistema, una hora atrás.
+      vi.spyOn(Date, 'now').mockImplementation(() => {
+        looks += 1;
+
+        return realDate - looks * 3_600_000;
+      });
+      // El reloj monótono avanza 41 s cada vez que se mira: la espera de 40 s vence en la primera vuelta.
+      vi.spyOn(performance, 'now').mockImplementation(() => {
+        ticks += 1;
+
+        return realPerformance + ticks * 41_000;
+      });
+
+      try {
+        await expect(withDatabaseLock(driver, lock, work)).rejects.toMatchObject({
+          name: 'LocalDataError',
+          reason: 'locked',
+        });
+      } finally {
+        vi.restoreAllMocks();
+        holder.exec('ROLLBACK');
+        holder.close();
+      }
+
+      expect(work).not.toHaveBeenCalled();
+    },
+  );
 
   // Un turno que no es una base de SQLite no se confunde con la base dañada, y no se espera 40 s por él.
   it('un archivo del turno dañado da unavailable enseguida, no damaged', async () => {
