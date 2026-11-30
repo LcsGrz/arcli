@@ -5,7 +5,7 @@ import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-d
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
 
 import { type BackupTarget, discardBackup, pruneMigrationBackups, writeBackup } from './backup-files';
-import { withDatabaseLock } from './database-lock';
+import { waitForTurn, withDatabaseLock } from './database-lock';
 import { createTemporaryFile, publishTemporary, removeStaleTemporaries, removeTemporary } from './database-temporary';
 import {
   applyMigrations,
@@ -362,6 +362,15 @@ export async function withLockOf<T>(driver: SqliteDriver, spec: DatabaseSpec, wo
   }
 }
 
+/** Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). */
+async function waitForTurnOf(driver: SqliteDriver, spec: DatabaseSpec): Promise<boolean> {
+  try {
+    return await waitForTurn(driver, spec.lock);
+  } catch (error) {
+    throw toLocalDataError(error);
+  }
+}
+
 /** Las carpetas de la base, solo para el dueño. */
 export function ensureFolders(spec: DatabaseSpec): void {
   try {
@@ -461,19 +470,32 @@ export function createDatabase(driver: SqliteDriver, spec: DatabaseSpec, context
   );
 }
 
-/** Para leer: la base abierta y verificada, o `undefined` si no está (y no se crea nada). */
-export function openExistingDatabase(
+/**
+ * Para leer: la base abierta y verificada, o `undefined` si no está (y no se crea nada). Sin base y con el archivo del
+ * turno, puede ser que otro la esté cambiando (apartó una dañada o restauró una copia, con el turno) y todavía no puso
+ * la nueva: se espera su turno y se vuelve a mirar una vez (ARQ-34). Sin esperar, un CAE guardado daría "no está". Si
+ * el turno no se suelta en su espera, `locked`, nunca `undefined`. Sin archivo del turno nadie lo pidió nunca: no se
+ * espera ni se crea.
+ */
+export async function openExistingDatabase(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
-): SqliteConnection | undefined {
+): Promise<SqliteConnection | undefined> {
   checkPathLength(spec.file);
+
+  let waited = false;
 
   for (let attempt = 1; ; attempt += 1) {
     const before = fileIdentity(spec.file);
 
     if (!databaseExists(spec.file)) {
-      return undefined;
+      if (waited || !(await waitForTurnOf(driver, spec))) {
+        return undefined;
+      }
+
+      waited = true;
+      continue;
     }
 
     try {

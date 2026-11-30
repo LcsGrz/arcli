@@ -304,8 +304,8 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     const databaseSpec = spec();
     const driver = await loadSqliteDriver();
 
-    return withWriteRetry(() => {
-      const connection = openExistingDatabase(driver, databaseSpec, context());
+    return withWriteRetry(async () => {
+      const connection = await openExistingDatabase(driver, databaseSpec, context());
 
       if (connection === undefined) {
         return undefined;
@@ -347,16 +347,15 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
 
       const databaseSpec = spec();
       const driver = await loadSqliteDriver();
-      // Si se repuso la base y después el guardado se reintenta (tomada), el reintento ya la encuentra sana: el dato
-      // de la recuperación es del primero.
+      // Si se repuso la base y después el guardado se reintenta (tomada, también al abrir la repuesta), el reintento
+      // ya la encuentra sana: el dato de la recuperación es del primero, anotado apenas se repuso.
       let recovered: LocalDataRecovery | undefined;
 
       return withWriteRetry(async (): Promise<SaveOutcome> => {
         const saveContext = context();
-        const opened = await openRecoveringDatabase(driver, databaseSpec, saveContext);
-        const { connection } = opened;
-
-        recovered ??= opened.recovered;
+        const { connection } = await openRecoveringDatabase(driver, databaseSpec, saveContext, (now) => {
+          recovered ??= now;
+        });
 
         try {
           const outcome = inImmediateTransaction(connection, () => saveInTransaction(connection, record, saveContext));
