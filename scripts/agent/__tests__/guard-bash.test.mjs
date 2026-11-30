@@ -56,9 +56,18 @@ describe('guard-bash', () => {
       'yarn -s dev ultimo --entorno=produccion',
       'ARCLI_CONFIG_DIR=/tmp/x node dist/cli/index.js estado --entorno producción',
       'npx arcli padron 20111111112 --entorno produccion',
+      'arcli fc -m 1000 --cs --cfinal --produccion --emitir',
+      'yarn dev fc -m 1000 --produccion',
     ])('pregunta antes de: %s', (command) => {
       expect(decide(command)?.decision).toBe('ask');
     });
+
+    it.each(['yarn dev:real', 'yarn -s dev:real config revisar', 'cd /x && yarn dev:real fc -m 1000'])(
+      'pregunta antes de usar la config real: %s',
+      (command) => {
+        expect(decide(command)?.decision).toBe('ask');
+      },
+    );
 
     it.each(['arcli fe factura c --entorno testing', 'grep -rn "produccion" docs', 'yarn test src/modules/config'])(
       'deja pasar: %s',

@@ -17,11 +17,38 @@ yarn dev --ayuda
 
 `yarn dev <comando>` corre el CLI desde `src/` sin compilar. Por ejemplo: `yarn dev fc -m 1000 --cs --cfinal`.
 
+### Config de desarrollo
+
+`yarn dev` no usa tu configuración real de ARCLI: usa una carpeta propia, `arcli-dev`, en la carpeta de configuración del sistema, para que lo que pruebes no toque tu config, tus tickets ni tus certificados. Es solo testing.
+
+| Sistema | Carpeta de `yarn dev`                                                 |
+| ------- | --------------------------------------------------------------------- |
+| macOS   | `~/Library/Preferences/arcli-dev`                                     |
+| Linux   | `$XDG_CONFIG_HOME/arcli-dev` (sin la variable, `~/.config/arcli-dev`) |
+| Windows | `%APPDATA%\arcli-dev\Config`                                          |
+
+`yarn dev config ruta` muestra cuál es. La primera vez se crea sola; cargá tu CUIT, el punto de venta y un certificado de testing. Para uno nuevo, generá el pedido en esa carpeta, subilo a ARCA ([Cómo obtener los certificados](obtencion-certificados.md)) e importá el `.crt` que te devuelve:
+
+```bash
+yarn dev config establecer cuit 20123456789
+yarn dev config establecer puntoVenta 1
+yarn dev certificado generar --testing
+yarn dev certificado importar ./testing.crt --testing
+yarn dev config revisar
+```
+
+`importar` valida el certificado contra la clave que generó `generar` en esa misma carpeta. Si ya tenés un certificado de testing, apuntá a sus archivos con `yarn dev config establecer cert.testing <ruta>` y `yarn dev config establecer key.testing <ruta>`.
+
+No copies ahí los certificados de producción. Si la carpeta tiene `entorno produccion` o un certificado de producción (`cert.produccion`, `key.produccion` o los de `exportacion`), o el comando pide producción (`--produccion`, `config establecer entorno produccion`), `yarn dev` frena antes de correr y dice cómo arreglarlo. `yarn dev config …` y `yarn dev storybook` andan igual, para poder revisarla y arreglarla.
+
+Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno). Para probar con tu configuración real, a propósito, `yarn dev:real <comando>`: corre igual que `yarn dev`, sin `ARCLI_CONFIG_DIR` aunque la tengas definida, y avisa en stderr que usa la real. El wrapper es `scripts/dev/dev.mjs`, con sus tests en `scripts/dev/__tests__/`.
+
 ## Scripts
 
 | Script                     | Qué hace                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
-| `yarn dev`                 | Corre el CLI desde el código fuente                                                            |
+| `yarn dev`                 | Corre el CLI desde el código fuente, con la [config de desarrollo](#config-de-desarrollo)      |
+| `yarn dev:real`            | Lo mismo, con tu configuración real de ARCLI                                                   |
 | `yarn build`               | Compila TypeScript a `dist/`                                                                   |
 | `yarn typecheck`           | Chequeo de tipos de código y tests                                                             |
 | `yarn test`                | Suite de Vitest                                                                                |
@@ -146,7 +173,7 @@ Los comandos internos (`__completar`, `storybook`) quedan fuera de la lista, en 
 
 ## Verificación manual
 
-Los tests no llaman a ARCA. Para cambios en emisión, consultas o salida, probá a mano contra `testing` y con montos chicos:
+Los tests no llaman a ARCA. Para cambios en emisión, consultas o salida, probá a mano contra `testing` y con montos chicos, con la [config de desarrollo](#config-de-desarrollo):
 
 ```bash
 yarn dev config revisar
@@ -245,6 +272,7 @@ Para desactivarlo: `"disableAllHooks": true` en `.claude/settings.local.json`, o
 | `stryker run` directo (con `npx`, `yarn` o el binario)            | Lo bloquea: Stryker va solo con `node scripts/agent/stryker.mjs` ([Mutation testing](#mutation-testing)) |
 | `gh pr create` sin `--base dev`                                   | Lo bloquea, salvo `--base main` desde `release/…` o `hotfix/…`, o un PR a otro repo con `-R`             |
 | ARCLI (`arcli`, `yarn dev`, `dist/cli/index.js`) con `produccion` | Pregunta antes de correrlo                                                                               |
+| `yarn dev:real`                                                   | Pregunta antes de correrlo: usa la config real ([Config de desarrollo](#config-de-desarrollo))           |
 
 Reconoce el programa de cada parte del comando y saltea lo que está entre comillas y los heredocs, así que `grep "stryker run"` pasa. Los casos están en `scripts/agent/__tests__/guard-bash.test.mjs`.
 
