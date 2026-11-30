@@ -523,8 +523,8 @@ describe('runExportFlow', () => {
         // Válida contra la más temprana posible (13/11), pero sin elegir la fecha del comprobante va la de hoy.
         [/Fecha de pago/, '15/11/2026'],
         [/Agregamos algún opcional/, []],
+        // Cambia por TUI-50: despues de la fecha de pago, los opcionales pasan con lo respondido, sin preguntarlos.
         [/Fecha de pago/, '20/11/2026'],
-        [/Agregamos algún opcional/, []],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -538,6 +538,45 @@ describe('runExportFlow', () => {
       expect(payments.map(([, options]) => options?.previousAnswer)).toEqual([undefined, '15/11/2026']);
       // De vuelta, ya se sabe que va la de hoy: la misma no pasa.
       expect(payments[1]?.[1]?.validate?.('15/11/2026')).toMatch(/del comprobante \(hoy\).*error 1674/);
+      expect(printed()).toContain('--fecha-pago 20/11/2026');
+    });
+
+    // TUI-50: de vuelta por `finalize`, los opcionales pasan sin preguntar con su fecha del comprobante: la pregunta
+    // compara con esa, no con hoy. Con hoy aceptaba una fecha de pago que `finalize` volvia a rechazar, una y otra vez.
+    it('editada la fecha de pago antes de la del comprobante de los opcionales, el reintento compara con esa', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-18T12:00:00-03:00'));
+      script = createScript([
+        [/cliente del exterior/, 'ACME LLC'],
+        [/Domicilio/, '123 Main St'],
+        [/País de destino/, '212'],
+        [/ID impositivo/, ''],
+        [/Qué exportás/, 'Servicios'],
+        [/Moneda del comprobante/, 'Pesos'],
+        ...singleExportItem('100'),
+        [/Forma de pago/, 'Transferencia Internacional'],
+        [/Fecha de pago/, ''],
+        [/Agregamos algún opcional/, ['Fecha del comprobante']],
+        [/Fecha del comprobante/, '20/11/2026'],
+        [/Emitimos/, 'No, editar datos'],
+        [/Qué datos cambiamos/, ['Fecha de pago']],
+        // Vale contra la mas temprana posible: la del comprobante de los opcionales no se mira al editar.
+        [/Fecha de pago/, '19/11/2026'],
+        [
+          /Fecha de pago/,
+          rejecting(
+            '20/11/2026',
+            ['18/11/2026', /anterior a la del comprobante \(20\/11\/2026\).*error 1674/],
+            ['19/11/2026', /anterior a la del comprobante \(20\/11\/2026\).*error 1674/],
+          ),
+        ],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ]);
+
+      await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
+
+      expect(script.askTextStep.mock.calls.filter(([message]) => /Fecha de pago/.test(message))).toHaveLength(3);
+      expect(printed()).toContain('--fecha 20/11/2026');
       expect(printed()).toContain('--fecha-pago 20/11/2026');
     });
 
