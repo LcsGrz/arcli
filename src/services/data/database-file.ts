@@ -362,10 +362,10 @@ export async function withLockOf<T>(driver: SqliteDriver, spec: DatabaseSpec, wo
   }
 }
 
-/** Espera a que nadie tenga el turno de la base, sin crear su archivo (`waitForTurn`). */
-async function waitForTurnOf(driver: SqliteDriver, spec: DatabaseSpec): Promise<void> {
+/** Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). */
+async function waitForTurnOf(driver: SqliteDriver, spec: DatabaseSpec): Promise<boolean> {
   try {
-    await waitForTurn(driver, spec.lock);
+    return await waitForTurn(driver, spec.lock);
   } catch (error) {
     throw toLocalDataError(error);
   }
@@ -471,9 +471,11 @@ export function createDatabase(driver: SqliteDriver, spec: DatabaseSpec, context
 }
 
 /**
- * Para leer: la base abierta y verificada, o `undefined` si no está (y no se crea nada). Si estaba y otro la movió en
- * el medio (apartó una dañada o restauró una copia, con el turno) y todavía no puso la nueva, se espera su turno y se
- * vuelve a mirar (ARQ-34): sin esperar, un CAE guardado daría "no está".
+ * Para leer: la base abierta y verificada, o `undefined` si no está (y no se crea nada). Sin base y con el archivo del
+ * turno, puede ser que otro la esté cambiando (apartó una dañada o restauró una copia, con el turno) y todavía no puso
+ * la nueva: se espera su turno y se vuelve a mirar una vez (ARQ-34). Sin esperar, un CAE guardado daría "no está". Si
+ * el turno no se suelta en su espera, `locked`, nunca `undefined`. Sin archivo del turno nadie lo pidió nunca: no se
+ * espera ni se crea.
  */
 export async function openExistingDatabase(
   driver: SqliteDriver,
@@ -488,12 +490,11 @@ export async function openExistingDatabase(
     const before = fileIdentity(spec.file);
 
     if (!databaseExists(spec.file)) {
-      if (attempt === 1 || waited) {
+      if (waited || !(await waitForTurnOf(driver, spec))) {
         return undefined;
       }
 
       waited = true;
-      await waitForTurnOf(driver, spec);
       continue;
     }
 

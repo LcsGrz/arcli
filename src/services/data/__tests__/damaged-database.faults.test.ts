@@ -5,7 +5,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { withDatabaseLock } from '../database-lock';
-import { loadSqliteDriver, type SqliteConnection } from '../sqlite-driver';
+import { loadSqliteDriver, openSqliteConnection, type SqliteConnection } from '../sqlite-driver';
 
 import { cae, damagedBase, record } from './damaged-database.fixtures';
 import { CUIT, cutFile, expectLocalDataError, fingerprint, openStore, recoveryOf } from './local-data.fixtures';
@@ -278,9 +278,14 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
 
   /**
    * El otro proceso, con el turno: aparta la base justo cuando esta la abre y, un rato después, pone la restaurada (otro
-   * archivo con lo mismo) o nada. `done` es cuándo soltó el turno.
+   * archivo con lo mismo) o nada. `done` es cuándo soltó el turno; en `order` anota cuándo terminó con él.
    */
-  function anotherMovesIt(file: string, lock: string, restores: boolean): { done?: Promise<void> } {
+  function anotherMovesIt(
+    file: string,
+    lock: string,
+    restores: boolean,
+    order: string[] = [],
+  ): { done?: Promise<void> } {
     const other: { done?: Promise<void> } = {};
 
     vi.mocked(loadSqliteDriver).mockImplementation(async () => {
@@ -297,6 +302,8 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
               if (restores) {
                 actualFs.copyFileSync(asideOf(file), file);
               }
+
+              order.push('el otro terminó con el turno');
             });
           }
 
@@ -329,16 +336,63 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
   // Leer sin base sigue sin crear nada: si el otro la apartó y no puso otra, no está.
   it('si el otro la aparta y no pone otra, leer espera su turno, no la encuentra y no crea nada', async () => {
     const { dataDirectory, file } = await damagedBase(() => undefined);
-    const other = anotherMovesIt(file, lockOf(dataDirectory), false);
+    const order: string[] = [];
+    const other = anotherMovesIt(file, lockOf(dataDirectory), false, order);
+    const found = await openStore(dataDirectory)
+      .findByCae(cae(1))
+      .catch((error: unknown) => error)
+      .finally(() => order.push('leyó'));
+
+    expect(other.done).toBeDefined();
+    await other.done;
+    expect(found).toBeUndefined();
+    // Esperó el turno: sin esperar, leía antes de que el otro terminara.
+    expect(order).toEqual(['el otro terminó con el turno', 'leyó']);
+    expect(actualFs.existsSync(file)).toBe(false);
+  });
+
+  // Llega cuando el otro ya la apartó y todavía no puso la nueva (revisión de #340): sin base y con el archivo del
+  // turno, espera el turno y vuelve a mirar.
+  it('una lectura que llega con la base ya apartada espera al que restaura y la encuentra', async () => {
+    const { dataDirectory, file } = await damagedBase(() => undefined);
+    const other = withDatabaseLock(await actualDriver.loadSqliteDriver(), lockOf(dataDirectory), async () => {
+      actualFs.renameSync(file, asideOf(file));
+      await pause(200);
+      actualFs.copyFileSync(asideOf(file), file);
+    });
 
     const found = await openStore(dataDirectory)
       .findByCae(cae(1))
       .catch((error: unknown) => error);
 
-    expect(other.done).toBeDefined();
-    await other.done;
-    expect(found).toBeUndefined();
-    expect(actualFs.existsSync(file)).toBe(false);
+    await other;
+    expect(found).toMatchObject({ cae: cae(1), numero: 1 });
+  });
+
+  // Si el turno no se suelta en la espera, leer no dice "no está": sale `locked` (revisión de #340). Antes el
+  // reintento volvía a empezar, no veía la base y daba `undefined`.
+  it('si el otro retiene el turno más que la espera, leer da locked y no "no está"', async () => {
+    const { dataDirectory, file } = await damagedBase(() => undefined);
+    const holder = await openSqliteConnection(lockOf(dataDirectory), { timeoutMs: 100 });
+    const realNow = Date.now.bind(Date);
+    let calls = 0;
+
+    actualFs.renameSync(file, asideOf(file));
+    holder.exec('BEGIN EXCLUSIVE');
+    // Cada vez que se mira el reloj pasaron 41 s: la espera del turno (40 s) vence en la primera vuelta.
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      calls += 1;
+
+      return realNow() + calls * 41_000;
+    });
+
+    try {
+      await expectLocalDataError(openStore(dataDirectory).findByCae(cae(1)), 'locked');
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+      holder.exec('ROLLBACK');
+      holder.close();
+    }
   });
 
   // Después de reponer la dañada, save soltaba el turno y abría sin volver a mirar: un restaurar en ese hueco daba

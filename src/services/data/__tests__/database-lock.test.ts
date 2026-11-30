@@ -141,7 +141,7 @@ describe('esperar el turno para leer (ARQ-34)', () => {
       holder.close();
     });
 
-    await waitForTurn(driver, lock);
+    await expect(waitForTurn(driver, lock)).resolves.toBe(true);
     order.push('sigue');
     await released;
 
@@ -152,8 +152,7 @@ describe('esperar el turno para leer (ARQ-34)', () => {
   it('sin el archivo del turno no espera ni lo crea', async () => {
     const { lock } = folderWithBase();
 
-    await waitForTurn(await loadSqliteDriver(), lock);
-
+    await expect(waitForTurn(await loadSqliteDriver(), lock)).resolves.toBe(false);
     expect(existsSync(lock)).toBe(false);
   });
 });

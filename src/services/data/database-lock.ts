@@ -11,7 +11,9 @@ import { classifySqliteError } from './sqlite-errors';
  * dañada y reponerla, restaurar una copia. Es una base de SQLite aparte, vacía, en la carpeta `datos/`
  * (`.turno-<CUIT>-<entorno>-comprobantes.db`, 0600), y tener el turno es tener una conexión a ella con `BEGIN EXCLUSIVE`. El bloqueo es el del sistema (fcntl en
  * POSIX, LockFileEx en Windows): lo tiene uno solo y se suelta solo si el proceso muere, así que no hay marca, turno
- * viejo, robo ni refresco. Guardar y leer no lo piden: eso lo ordena SQLite sobre la base misma.
+ * viejo, robo ni refresco. Guardar y leer no lo piden: eso lo ordena SQLite sobre la base misma. La excepción es no
+ * encontrar la base: guardar la crea o la repone con el turno, y leer espera a que se suelte (`waitForTurn`, ARQ-34) y
+ * vuelve a mirar, por si otro la estaba apartando o restaurando.
  *
  * Está en `datos/` y no al lado de la base porque no se borra nunca (borrarlo mientras otro espera dejaría a dos con
  * turno), y así la carpeta de la base solo tiene la base; además la ruta es más corta que la de la base, para el
@@ -104,11 +106,16 @@ export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, wo
 }
 
 /**
- * Espera a que nadie tenga el turno (lo toma y lo suelta enseguida), para leer: sin el archivo del turno, nadie lo
- * pidió nunca y no se crea (leer no crea nada). Mismos errores que `withDatabaseLock`.
+ * Espera a que nadie tenga el turno (lo toma y lo suelta enseguida), para leer, y devuelve `true`. Sin el archivo del
+ * turno nadie lo pidió nunca: `false`, sin esperar ni crearlo (leer no crea nada). Mismos errores que
+ * `withDatabaseLock` (tras 40 s, `locked`).
  */
-export async function waitForTurn(driver: SqliteDriver, lock: string): Promise<void> {
-  if (existsSync(lock)) {
-    await withDatabaseLock(driver, lock, () => undefined);
+export async function waitForTurn(driver: SqliteDriver, lock: string): Promise<boolean> {
+  if (!existsSync(lock)) {
+    return false;
   }
+
+  await withDatabaseLock(driver, lock, () => undefined);
+
+  return true;
 }
