@@ -15,6 +15,7 @@ import {
   recordFromIssuedVoucher,
 } from '../voucher-record.mapping';
 import { withoutCredentials } from '../voucher-record.values';
+import type { VoucherRecord } from '../voucher-record-store';
 
 import { detailedExportRecord, detailedRecord } from './voucher-record.fixtures';
 
@@ -595,6 +596,25 @@ describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
     expect(request?.contenido).toMatchObject({ CbteDesde: 15, CbteHasta: 15 });
   });
 
+  it('withoutCredentials saca el Auth de un objeto sin prototipo y deja los valores sueltos como están', () => {
+    const bare = Object.assign(Object.create(null) as Record<string, unknown>, {
+      Auth: { Sign: 'FIRMA-DE-PRUEBA', Token: 'TOKEN-DE-PRUEBA' },
+      CbteDesde: 15,
+    });
+
+    expect(withoutCredentials(bare)).toEqual({ CbteDesde: 15 });
+    expect(withoutCredentials({ cantidad: 2, nada: null, texto: 'abc' })).toEqual({
+      cantidad: 2,
+      nada: null,
+      texto: 'abc',
+    });
+    expect(withoutCredentials('abc')).toBe('abc');
+    // Lo que no es un objeto plano (una instancia de una clase) queda como está, sin recorrerlo.
+    const map = new Map([['clave', 1]]);
+
+    expect(withoutCredentials(map)).toBe(map);
+  });
+
   it('withoutCredentials deja las fechas en ISO y los binarios en base64, y saca el Auth adentro de listas', () => {
     expect(
       withoutCredentials({
@@ -609,5 +629,152 @@ describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
       fecha: '2026-11-30T12:00:00.000Z',
       lista: [{ valor: 1 }],
     });
+  });
+});
+
+describe('mapeos de LIBRO-1: lo que falta en la entrada (revisión de mutantes)', () => {
+  // ARCA puede informar otro número que el enviado: se guarda el de ARCA; sin el de ARCA, el enviado; sin ninguno, nada.
+  it('el número guardado es el que informa ARCA, o el enviado si ARCA no informa; sin número no se guarda', () => {
+    const base = billingResult();
+    const withNumbers = (arcaNumber: number | undefined, voucherNumber: number | undefined) =>
+      recordFromBillingEmission(billingResult({}, { response: { ...base.response, arcaNumber }, voucherNumber }));
+
+    expect(withNumbers(16, 15)).toMatchObject({ numero: 16 });
+    expect(withNumbers(undefined, 15)).toMatchObject({ numero: 15 });
+    expect(withNumbers(undefined, undefined)).toBeUndefined();
+  });
+
+  // Una Factura C no lleva IVA, asociados ni opcionales: las listas quedan vacías ("no tiene"), no con basura.
+  it('A/B/C sin IVA, asociados, opcionales ni receptor del padrón: listas vacías y sin nombre', () => {
+    const record = recordFromBillingEmission(
+      billingResult({ CbteTipo: 11, ImpIVA: 0, Iva: undefined }, { receiver: undefined }),
+    );
+
+    expect(record).toMatchObject({ alicuotasIva: [], asociados: [], opcionales: [], tributos: [] });
+    expect(record).not.toHaveProperty('receptorNombre');
+  });
+
+  it('A/B/C guarda la operación de cada documento, y el resultado y la misma moneda solo si se informan', () => {
+    const base = billingResult();
+
+    expect(recordFromBillingEmission(billingResult())?.documentos?.map(({ operacion }) => operacion)).toEqual([
+      'FECAESolicitar',
+      'FECAESolicitar',
+    ]);
+    expect(recordFromBillingEmission(billingResult({ CanMisMonExt: 'N' }))?.mismaMoneda).toBe(false);
+    expect(recordFromBillingEmission(billingResult({ CanMisMonExt: 'X' as 'N' }))).not.toHaveProperty('mismaMoneda');
+    expect(
+      recordFromBillingEmission(billingResult({}, { response: { ...base.response, resultado: null } })),
+    ).not.toHaveProperty('resultado');
+  });
+
+  // Sin respuesta cruda (null o undefined) solo queda la solicitud.
+  it.each([null, undefined])('sin respuesta cruda (%s) solo se guarda la solicitud', (raw) => {
+    const billing = billingResult();
+    const exported = exportResult();
+    const classes = (record: VoucherRecord | undefined) => record?.documentos?.map(({ clase }) => clase);
+
+    expect(classes(recordFromBillingEmission(billingResult({}, { response: { ...billing.response, raw } })))).toEqual([
+      'solicitud',
+    ]);
+    expect(classes(recordFromExportEmission(exportResult({}, { response: { ...exported.response, raw } })))).toEqual([
+      'solicitud',
+    ]);
+  });
+
+  it('la E sin actividades, asociados, permisos ni CUIT de país: listas vacías y sin CUIT', () => {
+    const record = recordFromExportEmission(
+      exportResult({ Actividades: undefined, Cmps_asoc: undefined, Cuit_pais_cliente: undefined, Permisos: undefined }),
+    );
+
+    expect(record).toMatchObject({ actividades: [], asociados: [], permisos: [] });
+    expect(record).not.toHaveProperty('receptorCuitPais');
+  });
+
+  it('la E guarda la operación FEXAuthorize y las observaciones de ARCA', () => {
+    const base = exportResult();
+    const record = recordFromExportEmission(
+      exportResult({}, { response: { ...base.response, observaciones: ['Observación de prueba'], raw: { Cae: 1 } } }),
+    );
+
+    expect(record?.documentos?.map(({ operacion }) => operacion)).toEqual(['FEXAuthorize', 'FEXAuthorize']);
+    expect(record?.observacionesArca).toEqual(['Observación de prueba']);
+  });
+
+  // Lo traído de ARCA tiene el detalle completo: si no, quedaría siempre como "falta completar".
+  it('lo traído de ARCA, A/B/C y E, queda con el detalle completo', () => {
+    expect(recordFromIssuedVoucher(issuedVoucher(), { puntoVenta: 3, tipo: 1 })?.detalleCompleto).toBe(true);
+    expect(recordFromExportIssuedVoucher(exportIssuedVoucher(), EXPORT_SCOPE)?.detalleCompleto).toBe(true);
+  });
+});
+
+describe('lo guardado para mostrar, con lo mínimo (revisión de mutantes)', () => {
+  /** Lo mínimo que puede tener un comprobante guardado (lo de 4a, sin detalle). */
+  const minimal: VoucherRecord = {
+    cae: CAE,
+    fecha: '2026-11-26',
+    fuente: 'emitido',
+    numero: 1,
+    puntoVenta: 2,
+    servicio: 'wsfe',
+    tipo: 1,
+    totalCentavos: 100,
+  };
+
+  it('A/B/C sin detalle no falla: sin listas, documento 99 número 0 e importes en 0', () => {
+    const voucher = issuedVoucherFromRecord(minimal);
+
+    expect(voucher).toMatchObject({ documentNumber: 0, documentTypeCode: 99, ivaAmount: 0, netAmount: 0, total: 1 });
+
+    for (const absent of ['associatedPeriod', 'associatedVouchers', 'ivaAliquots', 'optionals', 'taxes']) {
+      expect(voucher).not.toHaveProperty(absent);
+    }
+  });
+
+  // El período se muestra solo entero: con una sola punta no hay período.
+  it('un período con una sola punta no se muestra', () => {
+    expect(issuedVoucherFromRecord({ ...minimal, periodoAsociadoDesde: '2026-10-01' })).not.toHaveProperty(
+      'associatedPeriod',
+    );
+    expect(issuedVoucherFromRecord({ ...minimal, periodoAsociadoHasta: '2026-10-31' })).not.toHaveProperty(
+      'associatedPeriod',
+    );
+  });
+
+  it('un opcional sin valor se muestra con el valor vacío', () => {
+    expect(issuedVoucherFromRecord({ ...minimal, opcionales: [{ opcionalId: '27' }] }).optionals).toEqual([
+      { id: '27', value: '' },
+    ]);
+  });
+
+  it('la E sin detalle no falla: textos vacíos, sin actividades ni asociado y el tipo de exportación por defecto', () => {
+    const voucher = exportIssuedVoucherFromRecord({ ...minimal, servicio: 'wsfex', tipo: 19 });
+
+    expect(voucher).toMatchObject({
+      activities: [],
+      clientAddress: '',
+      clientName: '',
+      currencyCode: '',
+      destinationCountry: 0,
+      exchangeRate: 0,
+      exportType: 2,
+    });
+    expect(voucher).not.toHaveProperty('associatedVoucher');
+    expect(voucher).not.toHaveProperty('items');
+  });
+
+  it('un tipo de exportación que no existe sale como el de por defecto; uno válido, como está', () => {
+    const exportType = (tipoExpo: number) =>
+      exportIssuedVoucherFromRecord(detailedExportRecord({ exportacion: { tipoExpo } })).exportType;
+
+    expect(exportType(9)).toBe(2);
+    expect(exportType(1)).toBe(1);
+    expect(exportType(4)).toBe(4);
+  });
+
+  it('un ítem de la E sin descripción ni unidad sale con texto vacío y la unidad por defecto', () => {
+    expect(
+      exportIssuedVoucherFromRecord(detailedExportRecord({ items: [{ enviadoAArca: true, total: '1.000000' }] })).items,
+    ).toEqual([{ description: '', discount: 0, quantity: 0, total: 1, unit: 7, unitPrice: 0 }]);
   });
 });
