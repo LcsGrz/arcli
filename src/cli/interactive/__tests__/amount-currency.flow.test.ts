@@ -8,7 +8,7 @@ import { runNoteFlow } from '../note.flow';
 import type { Choice, ChooseOrTypeStepOptions, EditRowsOptions, FilterListRow, TextStepOptions } from '../prompts';
 import { runRepeatFlow } from '../repeat.flow';
 
-import { approvingSession, emitted } from './emission-edit.harness';
+import { approvingSession, EMIT, emitted, WHAT_TO_EDIT } from './emission-edit.harness';
 import { withoutTerminal } from './screens';
 import { NOW } from './screens.fixtures';
 import { createScript, type ScriptedAnswer } from './script';
@@ -185,8 +185,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const EMITIMOS = /^¿Emitimos/;
-const WHAT_TO_EDIT = /^¿Qué datos cambiamos\?/;
+/** "¿Emitimos…?", la misma pregunta que `EMIT` del harness. */
+const EMITIMOS = EMIT[0];
 const OPTIONALS = /^¿Agregamos/;
 
 /** Corre el flujo con las reglas. */
@@ -238,7 +238,7 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
     ...usdInPesos('1.420'),
     [/^Documento del consumidor final/, 'DNI'],
     [/^DNI del consumidor final/, '30.123.456'],
-    [EMITIMOS, 'Sí, emitir ahora'],
+    EMIT,
   ];
 
   it('B a consumidor final, 10.000 USD a 1.420: el monto una vez en pesos y una en USD, los opcionales y el documento una vez', async () => {
@@ -370,7 +370,7 @@ describe('con `monedaPorDefecto: USD` en la config, como hoy (TUI-50, criterio 3
   it('avanzando: el monto una vez, en USD, y los opcionales una vez', async () => {
     const session = approvingSession({ monedaPorDefecto: 'USD' });
 
-    await walk([...facturaC, [EMITIMOS, 'Sí, emitir ahora']], () => runInvoiceFlow(session));
+    await walk([...facturaC, EMIT], () => runInvoiceFlow(session));
 
     expect(count(/^Monto total:/)).toBe(0);
     expect(count(/^Monto total en USD:/)).toBe(1);
@@ -408,7 +408,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
   it('recibo C, avanzando: el monto en USD una vez y los opcionales una vez; ARCA recibe USD a 1.420', async () => {
     const session = approvingSession();
 
-    await walk([...reciboC, [EMITIMOS, 'Sí, emitir ahora']], () => runInvoiceFlow(session, true));
+    await walk([...reciboC, EMIT], () => runInvoiceFlow(session, true));
 
     expect(count(/^Monto total:/)).toBe(1);
     expect(count(/^Monto total en USD:/)).toBe(1);
@@ -449,7 +449,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
   it('nota de crédito por período, avanzando: el monto en USD una vez y los opcionales una vez', async () => {
     const session = approvingSession();
 
-    await walk([...ncPorPeriodo, [EMITIMOS, 'Sí, emitir ahora']], () => runNoteFlow(session, 'credito'));
+    await walk([...ncPorPeriodo, EMIT], () => runNoteFlow(session, 'credito'));
 
     expect(count(/^Monto de la nota de crédito:/)).toBe(1);
     expect(count(/^Monto de la nota de crédito en USD:/)).toBe(1);
@@ -492,7 +492,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
   it('Repetir C en pesos con otro monto, avanzando: el monto en USD una vez, y el período y los opcionales una vez', async () => {
     const session = approvingSession();
 
-    await walk([...repetirC, [EMITIMOS, 'Sí, emitir ahora']], () => runRepeatFlow(session));
+    await walk([...repetirC, EMIT], () => runRepeatFlow(session));
 
     expect(count(/^Monto total:/)).toBe(1);
     expect(count(/^Monto total en USD:/)).toBe(1);

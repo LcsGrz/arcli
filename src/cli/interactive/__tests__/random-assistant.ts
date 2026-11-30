@@ -532,16 +532,16 @@ function answerWhileEditing(path: PromptEvent[], pass: EditPass, event: PromptEv
 }
 
 /**
- * Las preguntas del camino que termino valiendo: Esc en una pregunta deshace la anterior (que se vuelve a preguntar),
- * y una pregunta que se repite seguida sin Esc (un reintento, como "Número" si ARCA no lo tiene) reemplaza a la
- * anterior. Un grupo de preguntas que es un solo paso del asistente (los opcionales) se rehace entero: si su primera
- * pregunta (`group`) vuelve a aparecer, lo respondido desde la vez anterior no cuenta. Lo que queda es lo que la
- * persona respondio en el camino final. El monto es una pregunta a la que el asistente vuelve desde mas adelante (si los
+ * Las preguntas del camino que termino valiendo: Esc en una pregunta deshace la anterior (que se vuelve a preguntar), y
+ * una pregunta que se repite seguida sin Esc (un reintento, como "Número" si ARCA no lo tiene) reemplaza a la anterior.
+ * Un grupo de preguntas que es un solo paso del asistente (los opcionales) se rehace entero: si su primera pregunta
+ * (`group`) vuelve a aparecer, lo respondido desde la vez anterior no cuenta. Lo que queda es lo que la persona
+ * respondio en el camino final. El monto es una pregunta a la que el asistente vuelve desde mas adelante (si los
  * opcionales cambiaron la moneda, `finalize` vuelve a el, REV-74 #12), y su texto cambia con la moneda: si vuelve a
  * aparecer, la respuesta nueva reemplaza a la vieja y lo de despues sigue valiendo, porque pasa sin preguntar (TUI-50);
- * lo que se vuelve a preguntar en ese pase va en su lugar, como al editar. "No, editar datos" (TUI-29) abre un paso de edicion: ver
- * `answerWhileEditing`; Esc adentro no deshace nada (vuelve a la pregunta editada anterior, que se vuelve a preguntar),
- * y si la lista se vuelve a abrir (Esc en la primera pregunta editada), lo del paso se descarta entero.
+ * lo que se vuelve a preguntar en ese pase va en su lugar, como al editar. "No, editar datos" (TUI-29) abre un paso de
+ * edicion: ver `answerWhileEditing`; Esc adentro no deshace nada (vuelve a la pregunta editada anterior, que se vuelve
+ * a preguntar), y si la lista se vuelve a abrir (Esc en la primera pregunta editada), lo del paso se descarta entero.
  */
 export function finalPath(events: readonly PromptEvent[], group: RegExp): PromptEvent[] {
   let path: PromptEvent[] = [];
