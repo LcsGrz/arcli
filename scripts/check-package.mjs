@@ -5,15 +5,11 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+
+import { npm } from './npm.mjs';
 
 const isWindows = process.platform === 'win32';
-// El npm que viene con este Node, corrido con node: bajo `yarn` en Windows, `npm.cmd` puede resolver a otra copia.
-const npmCli = [
-  join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-  join(dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-].find((path) => existsSync(path));
-const npm = (args) => (npmCli ? [process.execPath, [npmCli, ...args]] : [isWindows ? 'npm.cmd' : 'npm', args]);
 const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf8'));
 const workDirectory = mkdtempSync(join(tmpdir(), 'arcli-package-check-'));
 
