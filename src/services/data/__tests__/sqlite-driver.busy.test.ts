@@ -21,11 +21,16 @@ const isBusyTimeoutPragma = (sql: string) => sql.startsWith('PRAGMA busy_timeout
 /**
  * Un `node:sqlite` falso: cada `exec` y cada `prepare(...).get/run/all` pasa por `step`, que lanza o devuelve. El reloj
  * avanza `BUSY_SLICE_MS` cada vez que se mira, como si cada intento hubiera esperado su vuelta adentro de SQLite.
- * `busyTimeouts` es la espera de SQLite que tenía cada sentencia (la del constructor y después los `PRAGMA`).
+ * `busyTimeouts` es la espera de SQLite que tenía cada sentencia (la del constructor y después los `PRAGMA`). Con
+ * `defaultClock`, el driver usa su reloj por defecto y no el falso.
  */
 function fakeSqlite(
   step: (sql: string) => unknown,
-  { isTransaction = false, oldNode = false }: { isTransaction?: boolean; oldNode?: boolean } = {},
+  {
+    defaultClock = false,
+    isTransaction = false,
+    oldNode = false,
+  }: { defaultClock?: boolean; isTransaction?: boolean; oldNode?: boolean } = {},
 ) {
   const timeouts: number[] = [];
   const statements: { readonly busyTimeout: number; readonly sql: string }[] = [];
@@ -62,11 +67,14 @@ function fakeSqlite(
   }
 
   let clock = 0;
-  const driver = sqliteDriverOver({ DatabaseSync: Database } as unknown as NativeSqliteModule, () => {
-    clock += BUSY_SLICE_MS;
+  const native = { DatabaseSync: Database } as unknown as NativeSqliteModule;
+  const driver = defaultClock
+    ? sqliteDriverOver(native)
+    : sqliteDriverOver(native, () => {
+        clock += BUSY_SLICE_MS;
 
-    return clock;
-  });
+        return clock;
+      });
 
   return { driver, statements, timeouts };
 }
@@ -215,6 +223,32 @@ describe('sqlite-driver: la espera cuando otro proceso tiene la base (ARQ-30)', 
       { busyTimeout: 5000, sql: 'BEGIN IMMEDIATE' },
       { busyTimeout: 5000, sql: 'COMMIT' },
     ]);
+  });
+
+  // ARQ-35: con `Date.now` por defecto, atrasar la hora del sistema estiraba la espera sin tope.
+  it('si la hora del sistema retrocede, igual corta: el reloj por defecto no es Date.now', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+
+    try {
+      // Tomada las primeras 1000 veces: si la espera no cortara, la vez 1001 entraría.
+      const busy = busyFor(1000);
+      const { driver, statements } = fakeSqlite(
+        () => {
+          vi.advanceTimersByTime(BUSY_SLICE_MS);
+          // Una hora atrás cada vez: con Date.now, la espera no vencería nunca.
+          vi.setSystemTime(Date.now() - 3_600_000);
+
+          return busy();
+        },
+        { defaultClock: true },
+      );
+      const connection = driver.open('/base.db', { timeoutMs: 300 });
+
+      expect(() => connection.exec('BEGIN IMMEDIATE')).toThrow('database is locked');
+      expect(statements).toHaveLength(300 / BUSY_SLICE_MS);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
