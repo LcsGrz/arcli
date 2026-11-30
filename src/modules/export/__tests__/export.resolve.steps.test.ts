@@ -141,6 +141,20 @@ it('la descripción de un ítem que ARCA no acepta corta en la resolución, sin 
   expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
 });
 
+// TEST-23: un texto en blanco (`--cliente "  "`) es lo mismo que no escribirlo.
+it.each([
+  ['el cliente', { clientName: '   ' }, 'Falta el nombre del cliente'],
+  ['el país de destino', { destinationCountry: '   ' }, 'Falta el país de destino'],
+])('%s en blanco falta, como si no estuviera', async (_name, blank, message) => {
+  await expect(resolve({ ...INVOICE, ...blank })).rejects.toThrow(message);
+});
+
+it('una descripción en blanco usa la de siempre, no un ítem sin descripción', async () => {
+  const { payload } = await resolve({ ...INVOICE, description: '   ' });
+
+  expect(payload.Items.Item.map((item) => item.Pro_ds)).toEqual(['Según detalle']);
+});
+
 it('el nombre de la moneda es el de la moneda del comprobante', async () => {
   expect((await resolve(INVOICE)).display.currencyName).toBe('Euro');
 });
