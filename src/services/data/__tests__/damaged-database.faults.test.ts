@@ -387,7 +387,8 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
     });
 
     try {
-      await expectLocalDataError(openStore(dataDirectory).findByCae(cae(1)), 'locked');
+      // Sin reintento (ARQ-31): el que se prueba es el `locked` de la espera del turno, no el presupuesto.
+      await expectLocalDataError(openStore(dataDirectory, { writeRetry: { budgetMs: 0 } }).findByCae(cae(1)), 'locked');
     } finally {
       vi.mocked(Date.now).mockRestore();
       holder.exec('ROLLBACK');

@@ -21,7 +21,7 @@ import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, openExistingDatabase, toLoc
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
-import { withWriteRetry } from './write-retry';
+import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
 export interface SqliteVoucherRecordStoreOptions {
   readonly clock: Clock;
@@ -41,6 +41,11 @@ export interface SqliteVoucherRecordStoreOptions {
    * El driver la hace de a vueltas cortas (`BUSY_SLICE_MS`).
    */
   readonly busyTimeoutMs?: number;
+  /**
+   * @internal Solo tests: el reintento con la base tomada (el presupuesto, el reloj, la pausa), para no esperar los
+   * 30 s de `WRITE_RETRY_BUDGET_MS`.
+   */
+  readonly writeRetry?: WriteRetryOptions;
   /** @internal Solo tests: pasos que se corren después del esquema v1 (una "menor" de prueba). */
   readonly extraMigrations?: readonly SqliteMigration[];
 }
@@ -313,7 +318,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       } finally {
         connection.close();
       }
-    });
+    }, options.writeRetry);
   }
 
   return {
@@ -365,7 +370,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
         } finally {
           connection.close();
         }
-      });
+      }, options.writeRetry);
     },
   };
 }

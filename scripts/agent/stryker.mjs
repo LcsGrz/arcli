@@ -6,7 +6,13 @@
 //   node scripts/agent/stryker.mjs --desde <ref>      lo cambiado desde <ref>
 //   node scripts/agent/stryker.mjs src/modules/billing [más rutas]
 //
-// Opciones: --concurrencia <n> (4 por defecto), --con-estaticos (muta también lo que se evalúa al cargar el módulo).
+// Opciones: --concurrencia <n> (4 por defecto), --sin-estaticos (no muta lo que se evalúa al cargar el módulo),
+// --cobertura <perTest|all|off> (perTest por defecto).
+//
+// Los estáticos se mutan por defecto (TEST-24, 30/11): con `ignoreStatic`, Stryker 10.1.1 con vitest no los ignora sino
+// que los informa como vivos (falsos: en sqlite-errors.ts 21 de 30 vivos eran estáticos que los tests matan). Medido
+// en sqlite-driver.ts + sqlite-errors.ts: perTest sin estáticos 30 vivos en 250 s; con estáticos 7 en 255 s; `all`
+// con estáticos 13 en 243 s (no mejora: `all` no admite `ignoreStatic`).
 //
 // Aislamiento, en capas:
 // 1. Todo el proceso corre con HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME y ARCLI_CONFIG_DIR temporales.
@@ -90,15 +96,20 @@ child.on('exit', (code) => {
 });
 
 function parseArgs(args) {
-  const parsed = { concurrency: 4, paths: [], since: undefined, statics: false };
+  const parsed = { concurrency: 4, coverage: 'perTest', paths: [], since: undefined, statics: true };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--desde') parsed.since = args[(index += 1)];
     else if (arg === '--concurrencia') parsed.concurrency = Number(args[(index += 1)]);
+    else if (arg === '--sin-estaticos') parsed.statics = false;
     else if (arg === '--con-estaticos') parsed.statics = true;
+    else if (arg === '--cobertura') parsed.coverage = args[(index += 1)];
     else if (arg.startsWith('-')) fail(`Opción desconocida: ${arg}`);
     else parsed.paths.push(arg);
   }
+  if (!['all', 'off', 'perTest'].includes(parsed.coverage)) fail('--cobertura tiene que ser perTest, all u off.');
+  if (parsed.coverage === 'all' && !parsed.statics)
+    fail('--cobertura all no admite --sin-estaticos (Stryker no lo permite).');
   if (!Number.isInteger(parsed.concurrency) || parsed.concurrency < 1)
     fail('--concurrencia tiene que ser un entero positivo.');
   if (parsed.paths.length === 0 && !parsed.since) parsed.since = git('describe', '--tags', '--abbrev=0').trim();
@@ -131,8 +142,9 @@ function mutateGlobs({ paths, since }) {
   return files;
 }
 
-function strykerConfig(mutate, { concurrency, statics }) {
+function strykerConfig(mutate, { concurrency, coverage, statics }) {
   return {
+    coverageAnalysis: coverage,
     $schema: './node_modules/@stryker-mutator/core/schema/stryker-schema.json',
     concurrency,
     disableTypeChecks: 'src/**/*.ts',
