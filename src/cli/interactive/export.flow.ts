@@ -403,19 +403,14 @@ function invoiceOptionals(
   ruleEnv: ReturnType<typeof exportRuleEnv>,
 ): ExportOptionalsGroup<ExportFlowState> {
   return exportOptionalsGroup<ExportFlowState>({
-    context: (state) => {
-      const currencyCode = state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
-
-      return {
-        countryCuit: { country: requireStepValue(state.country, 'country'), countryCuits: tables.countryCuits },
-        currencyCode,
-        defaultLanguage: 'Español',
-        exportType: requireStepValue(state.exportType, 'exportType'),
-        incoterm: state.incoterm ? { code: state.incoterm, description: state.incotermName } : undefined,
-        languages: loaders.languages,
-        rules: exportRuleScope(state, ruleEnv),
-      };
-    },
+    context: (state) => ({
+      countryCuit: { country: requireStepValue(state.country, 'country'), countryCuits: tables.countryCuits },
+      defaultLanguage: 'Español',
+      exportType: requireStepValue(state.exportType, 'exportType'),
+      incoterm: state.incoterm ? { code: state.incoterm, description: state.incotermName } : undefined,
+      languages: loaders.languages,
+      rules: exportRuleScope(state, ruleEnv),
+    }),
     name: 'opcionales',
     read: (state) => state.options,
     write: (options) => ({ options }),

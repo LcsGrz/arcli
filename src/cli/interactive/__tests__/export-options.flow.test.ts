@@ -53,7 +53,6 @@ async function askExportOptions(initial: ExportOptions, context: Context) {
 
 function context(overrides: Partial<Context> = {}): Context {
   return {
-    currencyCode: 'DOL',
     defaultLanguage: 'Español',
     exportType: 2,
     languages: async () => [
