@@ -35,8 +35,9 @@ jobs:
       - name: Analizar
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
 
-  # Falla si el PR agrega una dependencia con una vulnerabilidad conocida de severidad alta o una licencia que no
-  # se puede redistribuir con la del proyecto.
+  # Falla si el PR agrega una dependencia con una vulnerabilidad conocida de severidad alta o una licencia copyleft
+  # fuerte. Mira solo lo que cambia el PR, de producción y de desarrollo. El control completo de las licencias de
+  # producción (lista permitida, LGPL, sin declarar) es scripts/licenses/check-licenses.mjs, en `yarn lint`.
   dependencias:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -49,6 +50,8 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
-          deny-licenses: GPL-2.0-only, GPL-3.0-only, AGPL-3.0-only
-          # node-forge es "(BSD-3-Clause OR GPL-2.0)": se usa bajo BSD. La regla no entiende el OR. Autorizado el 27/11; reemplazarlo: ARQ-14.
+          deny-licenses: >-
+            GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0
+          # node-forge es "(BSD-3-Clause OR GPL-2.0)": se usa bajo BSD. La regla no entiende el OR. Autorizado el 27/11;
+          # se queda mientras lo use @arcasdk/core (ARQ-14).
           allow-dependencies-licenses: pkg:npm/node-forge
