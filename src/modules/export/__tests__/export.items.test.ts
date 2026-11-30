@@ -138,4 +138,13 @@ describe('buildExportItems', () => {
       buildExportItems([{ description: 'Uno', quantity: 1, unitPrice: 0 }], 1, UNITS, 'Según detalle');
     }).toThrow(/precio/);
   });
+
+  // TEST-23: el JSON de `--cargar` acepta `"descripcion": ""`; sin este control iba a ARCA sin descripción.
+  it('rechaza un ítem con la descripción vacía o en blanco', () => {
+    for (const description of ['', '   ']) {
+      expect(() =>
+        buildExportItems([{ description, quantity: 1, unitPrice: 100, unit: 7 }], 100, UNITS, 'Según detalle'),
+      ).toThrow('Cada ítem necesita una descripción.');
+    }
+  });
 });
