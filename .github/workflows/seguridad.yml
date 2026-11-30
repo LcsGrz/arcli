@@ -50,8 +50,12 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
+          # Con los ids viejos sin -only/-or-later, que muchos paquetes siguen declarando. Sin LGPL: acá entran también
+          # las herramientas de desarrollo, que no se redistribuyen (en producción la rechaza el script de licencias).
+          # deny-licenses está deprecado en v5 (actions/dependency-review-action#938): reemplazo pendiente, ARQ-14.
           deny-licenses: >-
-            GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0
+            GPL-2.0, GPL-2.0-only, GPL-2.0-or-later, GPL-3.0, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0, AGPL-3.0-only,
+            AGPL-3.0-or-later, SSPL-1.0
           # node-forge es "(BSD-3-Clause OR GPL-2.0)": se usa bajo BSD. La regla no entiende el OR. Autorizado el 27/11;
-          # se queda mientras lo use @arcasdk/core (ARQ-14).
+          # se queda: lo usan arcli (`certificado generar`) y @arcasdk/core (ARQ-14).
           allow-dependencies-licenses: pkg:npm/node-forge
