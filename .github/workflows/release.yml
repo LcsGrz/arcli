@@ -81,10 +81,10 @@ jobs:
           retention-days: 7
 
       # SBOM CycloneDX de las dependencias de producción con las versiones de yarn.lock, con las que se probó el
-      # paquete (quien instala puede recibir otra dentro de los rangos de package.json). Las licencias las controló
-      # `yarn lint`.
+      # paquete (quien instala puede recibir otra dentro de los rangos de package.json). Lo arma el mismo script que
+      # controla las licencias en `yarn lint`, sobre el mismo árbol (no `npm sbom --omit dev`: ver el script).
       - name: SBOM de las dependencias de producción
-        run: npm sbom --omit dev --sbom-format cyclonedx --sbom-type library > arcli-sbom.cdx.json
+        run: node scripts/licenses/check-licenses.mjs --sbom arcli-sbom.cdx.json
 
       - name: Guardar el SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
