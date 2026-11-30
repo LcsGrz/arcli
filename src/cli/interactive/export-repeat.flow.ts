@@ -251,14 +251,12 @@ function repeatOptionals(
     context: (state) => {
       const copy = requireStepValue(state.copy, 'copy');
       const original = requireStepValue(state.original, 'original');
-      const currencyCode = copy.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
 
       return {
         // Idioma, CUIT del pais y descripcion del incoterm vienen de la factura elegida: con otra, arrancan con lo
         // copiado de esa.
         copiedFrom: `${original.pointOfSale}:${original.number}`,
         countryCuit: { country: requireStepValue(state.country, 'country'), countryCuits: tables.countryCuits },
-        currencyCode,
         defaultLanguage: 'Español',
         exportType: copy.exportType ?? DEFAULT_EXPORT_TYPE,
         // Sin descripcion por defecto: la copiada ya esta en las opciones y Enter la mantiene.
