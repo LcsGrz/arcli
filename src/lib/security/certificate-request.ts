@@ -1,5 +1,14 @@
+import { Attributes, CertificationRequest, CertificationRequestInfo } from '@peculiar/asn1-csr';
+import { AsnConvert } from '@peculiar/asn1-schema';
 import { generateKeyPairSync } from 'node:crypto';
-import forge from 'node-forge';
+
+import {
+  derToPem,
+  distinguishedName,
+  sha256WithRsaAlgorithm,
+  signSha256WithRsa,
+  subjectPublicKeyInfo,
+} from './x509-encoding';
 
 export interface CertificateRequestInput {
   /** Nombre del certificado en ARCA: el "nombre simbolico del DN" de WSASS o el alias del Administrador. */
@@ -15,9 +24,10 @@ export interface CertificateRequest {
 }
 
 /**
- * Clave RSA de 2048 bits y el pedido de certificado (CSR) que ARCA pide subir, con el sujeto que espera:
- * `C=AR, O=<razon social>, CN=<alias>, serialNumber=CUIT <cuit>`. La clave la genera `node:crypto` (nativo, rapido)
- * y el CSR `node-forge`, porque `node:crypto` no arma CSRs y en Windows no suele haber `openssl`.
+ * Clave RSA de 2048 bits y el pedido de certificado (CSR, PKCS#10 de RFC 2986) que ARCA pide subir, con el sujeto
+ * que espera: `C=AR, O=<razon social>, CN=<alias>, serialNumber=CUIT <cuit>`. La clave y la firma las hace
+ * `node:crypto`; como no arma CSRs (y en Windows no suele haber `openssl`), la estructura la codifican los esquemas
+ * ASN.1 de `@peculiar/asn1-csr`.
  */
 export function createCertificateRequest(input: CertificateRequestInput): CertificateRequest {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', {
@@ -25,16 +35,23 @@ export function createCertificateRequest(input: CertificateRequestInput): Certif
     privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
     publicKeyEncoding: { format: 'pem', type: 'spki' },
   });
-  const csr = forge.pki.createCertificationRequest();
+  const info = new CertificationRequestInfo({
+    attributes: new Attributes(),
+    subject: distinguishedName([
+      { name: 'countryName', value: 'AR' },
+      ...(input.organization ? [{ name: 'organizationName' as const, value: input.organization }] : []),
+      { name: 'commonName', value: input.alias },
+      { name: 'serialNumber', value: `CUIT ${input.cuit}` },
+    ]),
+    subjectPKInfo: subjectPublicKeyInfo(publicKey),
+    version: 0,
+  });
+  const infoDer = AsnConvert.serialize(info);
+  const csr = new CertificationRequest({
+    certificationRequestInfo: info,
+    signature: signSha256WithRsa(infoDer, privateKey),
+    signatureAlgorithm: sha256WithRsaAlgorithm(),
+  });
 
-  csr.publicKey = forge.pki.publicKeyFromPem(publicKey);
-  csr.setSubject([
-    { name: 'countryName', value: 'AR' },
-    ...(input.organization ? [{ name: 'organizationName', value: input.organization }] : []),
-    { name: 'commonName', value: input.alias },
-    { name: 'serialNumber', value: `CUIT ${input.cuit}` },
-  ]);
-  csr.sign(forge.pki.privateKeyFromPem(privateKey) as forge.pki.rsa.PrivateKey, forge.md.sha256.create());
-
-  return { csrPem: forge.pki.certificationRequestToPem(csr), privateKeyPem: privateKey };
+  return { csrPem: derToPem('CERTIFICATE REQUEST', AsnConvert.serialize(csr)), privateKeyPem: privateKey };
 }

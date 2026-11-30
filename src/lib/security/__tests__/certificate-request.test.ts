@@ -192,8 +192,7 @@ describe('createCertificateRequest', () => {
     expect(other.privateKeyPem).not.toBe(request.privateKeyPem);
   });
 
-  // Tests primero: con node-forge falla; pasa a `it` con el reemplazo (ARQ-14).
-  it.fails('una razon social con tildes o simbolos va en UTF8String, con sus bytes UTF-8', () => {
+  it('una razon social con tildes o simbolos va en UTF8String, con sus bytes UTF-8', () => {
     // node-forge la metia en PrintableString con un byte Latin-1 por letra, que no es DER valido.
     const subject = subjectOf(
       decode(

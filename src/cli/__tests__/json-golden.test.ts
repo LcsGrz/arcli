@@ -2,11 +2,11 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import forge from 'node-forge';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDesktopShortcut } from '../../modules/desktop-shortcut/installer';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
+import { createTestCertificate } from '../../testing/test-certificate';
 import { type OutputFailures, outputState } from '../closed-output';
 import { resetEmittedInThisRun } from '../emitted-vouchers';
 import { reportCliError, reportOutputFailure, shouldPrintErrorAsJson } from '../error-output';
@@ -430,24 +430,23 @@ function certificate(
   notAfter: string,
   options: { readonly cuit?: number; readonly issuer?: string; readonly otherKey?: boolean } = {},
 ): string {
-  const cert = forge.pki.createCertificate();
   const pair = options.otherKey ? otherKeyPair : keyPair;
 
-  cert.publicKey = forge.pki.publicKeyFromPem(pair.publicKey);
-  cert.serialNumber = '01';
-  cert.validity.notBefore = new Date('2026-01-01T15:00:00Z');
-  cert.validity.notAfter = new Date(`${notAfter}T15:00:00Z`);
-  cert.setSubject([
-    { name: 'commonName', value: 'arcli' },
-    { name: 'serialNumber', value: `CUIT ${options.cuit ?? CUIT}` },
-  ]);
-  cert.setIssuer([
-    { name: 'commonName', value: options.issuer ?? 'Computadores Test' },
-    { name: 'organizationName', value: 'AFIP' },
-  ]);
-  cert.sign(forge.pki.privateKeyFromPem(pair.privateKey) as forge.pki.rsa.PrivateKey, forge.md.sha256.create());
-
-  return forge.pki.certificateToPem(cert);
+  return createTestCertificate({
+    issuer: [
+      { name: 'commonName', value: options.issuer ?? 'Computadores Test' },
+      { name: 'organizationName', value: 'AFIP' },
+    ],
+    notAfter: new Date(`${notAfter}T15:00:00Z`),
+    notBefore: new Date('2026-01-01T15:00:00Z'),
+    publicKey: pair.publicKey,
+    serialNumber: 1,
+    signingKey: pair.privateKey,
+    subject: [
+      { name: 'commonName', value: 'arcli' },
+      { name: 'serialNumber', value: `CUIT ${options.cuit ?? CUIT}` },
+    ],
+  });
 }
 
 let VALID_CERT = '';

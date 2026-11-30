@@ -2,10 +2,10 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import forge from 'node-forge';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ERROR_CODES } from '../../lib/errors/error-codes';
+import { createTestCertificate } from '../../testing/test-certificate';
 import type { OutputFailures } from '../closed-output';
 import { reportCliError, reportOutputFailure, shouldPrintErrorAsJson } from '../error-output';
 import { createProgram } from '../program';
@@ -200,23 +200,21 @@ const keyPair = generateKeyPairSync('rsa', {
 
 /** Un certificado como los de ARCA: "Computadores Test" en testing y "Computadores" en producción. */
 function certificate(issuer: string, notAfter = new Date('2027-11-17T15:00:00Z')): string {
-  const cert = forge.pki.createCertificate();
-
-  cert.publicKey = forge.pki.publicKeyFromPem(keyPair.publicKey);
-  cert.serialNumber = '01';
-  cert.validity.notBefore = new Date('2026-01-01T15:00:00Z');
-  cert.validity.notAfter = notAfter;
-  cert.setSubject([
-    { name: 'commonName', value: 'arcli' },
-    { name: 'serialNumber', value: `CUIT ${CUIT}` },
-  ]);
-  cert.setIssuer([
-    { name: 'commonName', value: issuer },
-    { name: 'organizationName', value: 'AFIP' },
-  ]);
-  cert.sign(forge.pki.privateKeyFromPem(keyPair.privateKey) as forge.pki.rsa.PrivateKey, forge.md.sha256.create());
-
-  return forge.pki.certificateToPem(cert);
+  return createTestCertificate({
+    issuer: [
+      { name: 'commonName', value: issuer },
+      { name: 'organizationName', value: 'AFIP' },
+    ],
+    notAfter,
+    notBefore: new Date('2026-01-01T15:00:00Z'),
+    publicKey: keyPair.publicKey,
+    serialNumber: 1,
+    signingKey: keyPair.privateKey,
+    subject: [
+      { name: 'commonName', value: 'arcli' },
+      { name: 'serialNumber', value: `CUIT ${CUIT}` },
+    ],
+  });
 }
 
 let configDir = '';

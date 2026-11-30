@@ -3,7 +3,8 @@ import dns from 'node:dns';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import https from 'node:https';
 import net, { type AddressInfo, type Socket } from 'node:net';
-import forge from 'node-forge';
+
+import { createTestCertificate } from './test-certificate';
 
 /**
  * Un ARCA local por HTTPS, con las direcciones reales del SDK: lo que va a un servidor de ARCA se conecta a 127.0.0.1 y
@@ -68,19 +69,19 @@ function createCertificate(): { readonly cert: string; readonly key: string } {
     privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
     publicKeyEncoding: { format: 'pem', type: 'spki' },
   });
-  const cert = forge.pki.createCertificate();
-  const name = [{ name: 'commonName', value: 'arcli-test' }];
+  const name = [{ name: 'commonName' as const, value: 'arcli-test' }];
+  const cert = createTestCertificate({
+    dnsNames: ARCA_HOSTS,
+    issuer: name,
+    notAfter: new Date(Date.now() + 365 * DAY_MS),
+    notBefore: new Date(Date.now() - DAY_MS),
+    publicKey: pair.publicKey,
+    serialNumber: 1,
+    signingKey: pair.privateKey,
+    subject: name,
+  });
 
-  cert.publicKey = forge.pki.publicKeyFromPem(pair.publicKey);
-  cert.serialNumber = '01';
-  cert.validity.notBefore = new Date(Date.now() - DAY_MS);
-  cert.validity.notAfter = new Date(Date.now() + 365 * DAY_MS);
-  cert.setSubject(name);
-  cert.setIssuer(name);
-  cert.setExtensions([{ altNames: ARCA_HOSTS.map((value) => ({ type: 2, value })), name: 'subjectAltName' }]);
-  cert.sign(forge.pki.privateKeyFromPem(pair.privateKey) as forge.pki.rsa.PrivateKey, forge.md.sha256.create());
-
-  return { cert: forge.pki.certificateToPem(cert), key: pair.privateKey };
+  return { cert, key: pair.privateKey };
 }
 
 const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
