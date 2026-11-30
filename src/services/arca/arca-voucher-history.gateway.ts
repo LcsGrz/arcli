@@ -1,4 +1,4 @@
-import { addDaysToArcaDate } from '../../lib/dates/arca-date';
+import { isValidArcaDate } from '../../lib/dates/arca-date';
 import { readRejectedCae } from '../../modules/billing/emission-response';
 import type {
   IssuedAssociatedVoucher,
@@ -86,7 +86,7 @@ function asNotFoundResponse(error: unknown): QueryResponse {
 function readDate(value: unknown): string | undefined {
   const date = readText(value);
 
-  return /^\d{8}$/.test(date) && addDaysToArcaDate(date, 0) === date ? date : undefined;
+  return isValidArcaDate(date) ? date : undefined;
 }
 
 /** El CAE, si la respuesta es la de ese numero (`CbteDesde` a `CbteHasta`). */

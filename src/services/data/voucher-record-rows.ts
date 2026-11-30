@@ -3,6 +3,7 @@ import type { StoredVoucherRecord, VoucherRecord } from '../../modules/vouchers/
 
 import type { SqliteConnection } from './sqlite-driver';
 import { insertDocuments } from './voucher-record-documents';
+import { mergeExtras } from './voucher-record-extras';
 
 /**
  * Las filas de un comprobante en comprobantes.db v1 (LIBRO-1): qué campo de `VoucherRecord` va en qué columna, y
@@ -76,6 +77,11 @@ interface ChildTable {
   readonly field: 'alicuotasIva' | 'asociados' | 'exportacion' | 'items' | 'opcionales' | 'permisos' | 'tributos';
   /** `exportacion` es una fila por comprobante, sin `orden`. */
   readonly single?: true;
+  /**
+   * Si la lista es de un solo servicio (las alícuotas, los tributos y los opcionales de A/B/C; los permisos de la E): con
+   * el detalle completo, en el otro servicio no aparece vacía, porque no aplica.
+   */
+  readonly service?: 'wsfe' | 'wsfex';
   readonly columns: ReadonlyArray<readonly [field: string, column: string, kind: ColumnKind]>;
 }
 
@@ -87,6 +93,7 @@ const CHILD_TABLES: readonly ChildTable[] = [
       ['importeCentavos', 'importe_centavos', 'int'],
     ],
     field: 'alicuotasIva',
+    service: 'wsfe',
     table: 'alicuotas_iva',
   },
   {
@@ -98,6 +105,7 @@ const CHILD_TABLES: readonly ChildTable[] = [
       ['importeCentavos', 'importe_centavos', 'int'],
     ],
     field: 'tributos',
+    service: 'wsfe',
     table: 'tributos',
   },
   {
@@ -106,6 +114,7 @@ const CHILD_TABLES: readonly ChildTable[] = [
       ['valor', 'valor', 'text'],
     ],
     field: 'opcionales',
+    service: 'wsfe',
     table: 'opcionales',
   },
   {
@@ -156,6 +165,7 @@ const CHILD_TABLES: readonly ChildTable[] = [
       ['destino', 'destino', 'int'],
     ],
     field: 'permisos',
+    service: 'wsfex',
     table: 'permisos',
   },
 ];
@@ -363,15 +373,21 @@ export function completeRecord(
   }
 
   if (stored.detalle_completo === 0) {
+    // Una tabla que ya tenía filas no se toca (no se borran filas): lo que llega para ella queda afuera, así que el
+    // detalle sigue incompleto.
+    let skipped = false;
+
     for (const table of CHILD_TABLES) {
       const hasRows = connection.get(`SELECT cae FROM ${table.table} WHERE cae = :cae LIMIT 1`, { cae: record.cae });
 
-      if (!hasRows && insertChildren(connection, table, record)) {
+      if (hasRows) {
+        skipped ||= record[table.field] !== undefined;
+      } else if (insertChildren(connection, table, record)) {
         completed.push(table.table);
       }
     }
 
-    if (record.detalleCompleto) {
+    if (record.detalleCompleto && !skipped) {
       updates.detalle_completo = 1;
       completed.push('detalle_completo');
     }
@@ -396,18 +412,6 @@ export function completeRecord(
   }
 
   return { completed, differences };
-}
-
-/** Las claves de `extras` que faltaban; las que ya estaban no se pisan. `undefined` si no suma nada. */
-function mergeExtras(stored: unknown, incoming: VoucherRecord['extras']): string | undefined {
-  if (incoming === undefined) {
-    return undefined;
-  }
-
-  const current = typeof stored === 'string' ? (JSON.parse(stored) as Record<string, unknown>) : {};
-  const added = Object.entries(incoming).filter(([key, value]) => !(key in current) && value !== undefined);
-
-  return added.length === 0 ? undefined : JSON.stringify({ ...current, ...Object.fromEntries(added) });
 }
 
 // --- Hijas ------------------------------------------------------------------------------------------------------
@@ -479,7 +483,9 @@ export function decodeRecord(
       return [table.field, rows[0]];
     }
 
-    return [table.field, rows.length > 0 || complete ? rows : undefined];
+    const applies = table.service === undefined || table.service === row.servicio;
+
+    return [table.field, rows.length > 0 || (complete && applies) ? rows : undefined];
   });
 
   return compact([

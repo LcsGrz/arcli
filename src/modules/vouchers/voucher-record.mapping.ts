@@ -16,6 +16,7 @@ import type { IssuedVoucher } from './voucher-history';
 import {
   arcaDate,
   defined,
+  emissionDocuments,
   fromCents,
   fromDecimalText,
   isoDate,
@@ -26,9 +27,8 @@ import {
   text,
   toCents,
   toSixDecimals,
-  withoutCredentials,
 } from './voucher-record.values';
-import type { RecordDocument, RecordItem, VoucherRecord } from './voucher-record-store';
+import type { RecordItem, VoucherRecord } from './voucher-record-store';
 
 /*
  * LIBRO-1 (diseño 2.2): los mapeos puros entre lo que emite o trae ARCA y lo que se guarda en esta computadora, y de
@@ -43,14 +43,17 @@ export interface RecordFromEmissionOptions {
   readonly loteId?: string;
 }
 
-/** La solicitud enviada y, si la hay, la respuesta cruda de ARCA. */
-function emissionDocuments(solicitud: object, operacion: string, raw: unknown): RecordDocument[] {
-  return [
-    { clase: 'solicitud', contenido: withoutCredentials(solicitud), operacion },
-    ...(raw === null || raw === undefined
-      ? []
-      : [{ clase: 'respuesta', contenido: withoutCredentials(raw), operacion }]),
-  ];
+/**
+ * Lo que solo tiene ARCLI de un A/B/C, de la entrada (lo pasa quien emite, LIBRO-1 PR 2): ARCA no lo recibe, y como lo
+ * emitido queda con el detalle completo, después no se puede sumar.
+ */
+export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOptions {
+  readonly descripcion?: string;
+  /** Los renglones que ARCLI no manda a ARCA (`enviadoAArca: false`), para el PDF y "Repetir". */
+  readonly items?: readonly RecordItem[];
+  readonly receptorDomicilio?: string;
+  /** Si no viene, el del padrón que muestra la emisión (`receiver.name`). */
+  readonly receptorNombre?: string;
 }
 
 /**
@@ -61,10 +64,12 @@ function emissionDocuments(solicitud: object, operacion: string, raw: unknown): 
  */
 export function recordFromBillingEmission(
   result: BillingExecutionResult,
-  options: RecordFromEmissionOptions = {},
+  options: RecordFromBillingEmissionOptions = {},
 ): VoucherRecord | undefined {
   const { payload, response } = result;
   const numero = response.arcaNumber ?? result.voucherNumber;
+  // La solicitud es lo que se envió: el número con que se mandó, aunque ARCA informe otro.
+  const sentNumber = result.voucherNumber ?? numero;
 
   if (result.dryRun || !response.cae || numero === undefined) {
     return undefined;
@@ -90,10 +95,16 @@ export function recordFromBillingEmission(
     concepto: payload.Concepto,
     cotizacion: toSixDecimals(payload.MonCotiz),
     detalleCompleto: true,
-    documentos: emissionDocuments({ ...payload, CbteDesde: numero, CbteHasta: numero }, 'FECAESolicitar', response.raw),
+    documentos: emissionDocuments(
+      { ...payload, CbteDesde: sentNumber, CbteHasta: sentNumber },
+      'FECAESolicitar',
+      response.raw,
+    ),
+    descripcion: text(options.descripcion),
     exentoCentavos: toCents(payload.ImpOpEx),
     fecha: arcaDateToIsoDate(payload.CbteFch),
     fuente: 'emitido',
+    items: options.items?.map((item) => ({ ...item })),
     ivaCentavos: toCents(payload.ImpIVA),
     loteId: options.loteId,
     mismaMoneda: sameCurrency(payload.CanMisMonExt),
@@ -109,7 +120,8 @@ export function recordFromBillingEmission(
     periodoAsociadoHasta: isoDate(payload.PeriodoAsoc?.FchHasta),
     puntoVenta: payload.PtoVta,
     receptorCondicionIva: payload.CondicionIVAReceptorId,
-    receptorNombre: text(result.receiver?.name),
+    receptorDomicilio: text(options.receptorDomicilio),
+    receptorNombre: text(options.receptorNombre) ?? text(result.receiver?.name),
     receptorNumeroDocumento: String(payload.DocNro),
     receptorTipoDocumento: payload.DocTipo,
     resultado: text(response.resultado),
@@ -266,8 +278,13 @@ export function recordFromIssuedVoucher(
     periodoAsociadoHasta: isoDate(voucher.associatedPeriod?.to),
     puntoVenta: scope.puntoVenta,
     receptorCondicionIva: voucher.receiverIvaConditionCode,
-    receptorNumeroDocumento: String(voucher.documentNumber),
-    receptorTipoDocumento: voucher.documentTypeCode,
+    // 99 con número 0 es lo que pone services/arca si ARCA no informa el documento: no se sabe, y no pisa lo guardado.
+    ...(isDefaultDocument(voucher)
+      ? {}
+      : {
+          receptorNumeroDocumento: String(voucher.documentNumber),
+          receptorTipoDocumento: voucher.documentTypeCode,
+        }),
     resultado: text(voucher.result),
     servicio: 'wsfe',
     servicioDesde: isoDate(voucher.serviceFrom),
@@ -288,13 +305,20 @@ export function recordFromIssuedVoucher(
   });
 }
 
+/** Documento 99 (consumidor final) con número 0: el default de services/arca cuando ARCA no lo informa. */
+const isDefaultDocument = (voucher: IssuedVoucher) => voucher.documentTypeCode === 99 && voucher.documentNumber === 0;
+
 /**
  * Un comprobante E que trajo ARCA (`FEXGetCMP`). FEXGetCMP no tiene tipo de emisión: WSFEX solo autoriza con CAE, así
- * que con CAE se guarda.
+ * que con CAE se guarda. El tipo y el punto de venta son los de la consulta, como en A/B/C (services/arca pone 0 si
+ * ARCA no los informa); país y cotización en 0 tampoco son algo que dijo ARCA y quedan sin saber.
  *
  * @internal Lo conecta LIBRO-1 PR 3a.
  */
-export function recordFromExportIssuedVoucher(voucher: ExportIssuedVoucher): VoucherRecord | undefined {
+export function recordFromExportIssuedVoucher(
+  voucher: ExportIssuedVoucher,
+  scope: { readonly puntoVenta: number; readonly tipo: number },
+): VoucherRecord | undefined {
   if (!voucher.cae) {
     return undefined;
   }
@@ -308,7 +332,8 @@ export function recordFromExportIssuedVoucher(voucher: ExportIssuedVoucher): Vou
       : [],
     cae: voucher.cae,
     caeVencimiento: isoDate(voucher.caeExpiration),
-    cotizacion: toSixDecimals(voucher.exchangeRate),
+    // 0 es lo que pone services/arca si ARCA no la informa: una cotización real nunca es 0.
+    cotizacion: voucher.exchangeRate > 0 ? toSixDecimals(voucher.exchangeRate) : undefined,
     detalleCompleto: true,
     exportacion: defined({
       formaPago: text(voucher.paymentTerms),
@@ -323,15 +348,16 @@ export function recordFromExportIssuedVoucher(voucher: ExportIssuedVoucher): Vou
     mismaMoneda: voucher.sameCurrency,
     moneda: text(voucher.currencyCode),
     numero: voucher.number,
-    puntoVenta: voucher.pointOfSale,
+    puntoVenta: scope.puntoVenta,
     receptorCuitPais: voucher.clientCountryCuit === undefined ? undefined : String(voucher.clientCountryCuit),
     receptorDomicilio: text(voucher.clientAddress),
     receptorIdImpositivo: text(voucher.clientTaxId),
     receptorNombre: text(voucher.clientName),
-    receptorPais: voucher.destinationCountry,
+    // 0 es lo que pone services/arca si ARCA no informa el destino: no es un país de la tabla.
+    receptorPais: voucher.destinationCountry > 0 ? voucher.destinationCountry : undefined,
     resultado: text(voucher.result),
     servicio: 'wsfex',
-    tipo: voucher.arcaType,
+    tipo: scope.tipo,
     totalCentavos: toCents(voucher.total),
   });
 }

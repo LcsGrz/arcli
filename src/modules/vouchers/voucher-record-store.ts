@@ -242,6 +242,9 @@ export interface VoucherRecordStore {
   findByNumber(number: VoucherNumber): Promise<StoredVoucherRecord | undefined>;
   /** Una sola lectura: los vigentes de esos números (los que no están no vienen, sin un orden fijo). */
   findByNumbers(tipo: number, puntoVenta: number, numeros: readonly number[]): Promise<readonly StoredVoucherRecord[]>;
-  /** El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. */
-  recordLastNumber(tipo: number, puntoVenta: number, numero: number): Promise<void>;
+  /**
+   * El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. Es
+   * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.
+   */
+  recordLastNumber(tipo: number, puntoVenta: number, numero: number): Promise<SaveSideEffects>;
 }

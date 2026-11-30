@@ -96,7 +96,7 @@ const exportItem: fc.Arbitrary<ExportIssuedItem> = fc
   .record({
     code: optional(text),
     description: text,
-    discount: fc.constant(0),
+    discount: pesos,
     quantity: sixDecimals,
     total: pesos,
     unit: fc.integer({ max: 99, min: 0 }),
@@ -127,6 +127,7 @@ const exportIssuedVoucher: fc.Arbitrary<ExportIssuedVoucher> = fc
     exchangeRate: sixDecimals,
     exportType: fc.constantFrom(1 as const, 2 as const, 4 as const),
     incoterm: optional(fc.constantFrom('FOB', 'CIF', 'EXW')),
+    incotermDescription: optional(text),
     items: fc.array(exportItem, { maxLength: 3 }),
     language: optional(fc.constantFrom(1, 2, 3)),
     number: fc.integer({ max: 99_999_999, min: 1 }),
@@ -163,7 +164,10 @@ describe('mapeos de LIBRO-1: ida y vuelta (propiedades)', () => {
   it('ExportIssuedVoucher → registro → ExportIssuedVoucher da lo mismo', () => {
     fc.assert(
       fc.property(exportIssuedVoucher, (voucher) => {
-        const record = recordFromExportIssuedVoucher(voucher);
+        const record = recordFromExportIssuedVoucher(voucher, {
+          puntoVenta: voucher.pointOfSale,
+          tipo: voucher.arcaType,
+        });
 
         expect(record).toMatchObject({ fuente: 'arca', servicio: 'wsfex' });
         expect(record && exportIssuedVoucherFromRecord(record)).toEqual(voucher);

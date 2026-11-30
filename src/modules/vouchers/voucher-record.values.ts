@@ -1,7 +1,9 @@
 import Big from 'big.js';
 
-import { arcaDateToIsoDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { arcaDateToIsoDate, isoDateToArcaDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
+
+import type { RecordDocument } from './voucher-record-store';
 
 /*
  * Los valores de los mapeos de LIBRO-1 (voucher-record.mapping.ts): pesos y centavos exactos, texto con 6 decimales,
@@ -25,9 +27,12 @@ export const optionalSixDecimals = (value: number | undefined) =>
   value === undefined ? undefined : toSixDecimals(value);
 export const fromDecimalText = (value: string | undefined) => (value === undefined ? undefined : Number(value));
 
-/** Una fecha de ARCA (`yyyymmdd`) en ISO; otra cosa (vacía, `0`) no se sabe. */
+/**
+ * Una fecha de ARCA (`yyyymmdd`) en ISO; una que no existe (vacía, `0`, `00000000`, `20261131`) no se sabe: si no, la
+ * validación del adaptador tiraría abajo todo un `saveAll` por un dato que ARCA no informó.
+ */
 export function isoDate(value: string | null | undefined): string | undefined {
-  return value && /^\d{8}$/.test(value) ? arcaDateToIsoDate(value) : undefined;
+  return value && isValidArcaDate(value) ? arcaDateToIsoDate(value) : undefined;
 }
 
 export const arcaDate = (value: string | undefined) => (value === undefined ? undefined : isoDateToArcaDate(value));
@@ -44,16 +49,31 @@ export function sameCurrency(value: string | undefined): boolean | undefined {
 /** Las claves que llevan las credenciales de ARCA (`Auth` con `Token` y `Sign`): nunca se guardan. */
 const CREDENTIAL_KEYS = new Set(['auth', 'sign', 'token']);
 
+const isPlainObject = (value: object): boolean => {
+  const prototype = Object.getPrototypeOf(value) as unknown;
+
+  return prototype === Object.prototype || prototype === null;
+};
+
 /**
  * Un crudo sin el `Auth`, el token ni el sign, a cualquier profundidad. Lo usan los mapeos y, por las dudas, el
- * adaptador antes de escribir `documentos`.
+ * adaptador antes de escribir `documentos`. Recorre solo objetos planos y listas: una fecha queda en ISO y un binario
+ * (`Buffer`, `Uint8Array`) en base64, como los guardaría JSON sin perderlos; cualquier otra cosa queda como está.
  */
 export function withoutCredentials(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(withoutCredentials);
   }
 
-  if (typeof value !== 'object' || value === null) {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+
+  if (value instanceof Uint8Array) {
+    return Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('base64');
+  }
+
+  if (typeof value !== 'object' || value === null || !isPlainObject(value)) {
     return value;
   }
 
@@ -62,4 +82,14 @@ export function withoutCredentials(value: unknown): unknown {
       .filter(([key]) => !CREDENTIAL_KEYS.has(key.toLowerCase()))
       .map(([key, entry]) => [key, withoutCredentials(entry)]),
   );
+}
+
+/** La solicitud enviada y, si la hay, la respuesta cruda de ARCA. */
+export function emissionDocuments(solicitud: object, operacion: string, raw: unknown): RecordDocument[] {
+  return [
+    { clase: 'solicitud', contenido: withoutCredentials(solicitud), operacion },
+    ...(raw === null || raw === undefined
+      ? []
+      : [{ clase: 'respuesta', contenido: withoutCredentials(raw), operacion }]),
+  ];
 }

@@ -355,7 +355,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     async recordLastNumber(tipo, puntoVenta, numero) {
       validateLastNumber(tipo, puntoVenta, numero);
 
-      await write((connection, saveContext) =>
+      const { effects } = await write((connection, saveContext) =>
         connection.run(
           `INSERT INTO ultimos_numeros (tipo_arca, punto_venta, numero, consultado_el)
           VALUES (:tipo_arca, :punto_venta, :numero, :consultado_el)
@@ -363,6 +363,8 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
           { consultado_el: saveContext.now, numero, punto_venta: puntoVenta, tipo_arca: tipo },
         ),
       );
+
+      return effects;
     },
 
     async save(record) {

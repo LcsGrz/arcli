@@ -14,6 +14,7 @@ import {
   recordFromExportIssuedVoucher,
   recordFromIssuedVoucher,
 } from '../voucher-record.mapping';
+import { withoutCredentials } from '../voucher-record.values';
 
 import { detailedExportRecord, detailedRecord } from './voucher-record.fixtures';
 
@@ -24,6 +25,8 @@ import { detailedExportRecord, detailedRecord } from './voucher-record.fixtures'
  */
 
 const CAE = '76123456789012';
+/** El tipo y el punto de venta de la consulta de la E. */
+const EXPORT_SCOPE = { puntoVenta: 4, tipo: 19 };
 
 /** Una Factura A ficticia emitida con CAE (CUIT de prueba). */
 function billingResult(
@@ -456,7 +459,7 @@ describe('recordFromIssuedVoucher y recordFromExportIssuedVoucher: lo traído de
 
   // FEXGetCMP no tiene EmisionTipo: WSFEX solo autoriza con CAE, así que la E con CAE se guarda.
   it('un comprobante de FEXGetCMP con CAE se guarda sin tipo de emisión; sin CAE no', () => {
-    expect(recordFromExportIssuedVoucher(exportIssuedVoucher())).toMatchObject({
+    expect(recordFromExportIssuedVoucher(exportIssuedVoucher(), EXPORT_SCOPE)).toMatchObject({
       cae: '76111111111111',
       cotizacion: '1174.500000',
       fecha: '2026-10-30',
@@ -468,7 +471,7 @@ describe('recordFromIssuedVoucher y recordFromExportIssuedVoucher: lo traído de
       tipo: 19,
       totalCentavos: 150_000,
     });
-    expect(recordFromExportIssuedVoucher(exportIssuedVoucher({ cae: undefined }))).toBeUndefined();
+    expect(recordFromExportIssuedVoucher(exportIssuedVoucher({ cae: undefined }), EXPORT_SCOPE)).toBeUndefined();
   });
 });
 
@@ -527,6 +530,84 @@ describe('issuedVoucherFromRecord y exportIssuedVoucherFromRecord: lo guardado p
       pointOfSale: 4,
       sameCurrency: true,
       total: 1500,
+    });
+  });
+});
+
+describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
+  // Los defaults de services/arca (país, cotización, tipo y punto de venta en 0) no son algo que dijo ARCA.
+  it('la E de ARCA con país, cotización, tipo y punto de venta en 0: desconocidos, y tipo y punto de venta del scope', () => {
+    const record = recordFromExportIssuedVoucher(
+      exportIssuedVoucher({ arcaType: 0, destinationCountry: 0, exchangeRate: 0, pointOfSale: 0 }),
+      EXPORT_SCOPE,
+    );
+
+    expect(record).toMatchObject({ puntoVenta: 4, tipo: 19 });
+    expect(record?.receptorPais).toBeUndefined();
+    expect(record?.cotizacion).toBeUndefined();
+  });
+
+  // Documento 99 con número 0 es lo que pone services/arca si ARCA no lo informa: no se sabe.
+  it('A/B/C con documento 99 y número 0 no guarda el documento', () => {
+    const record = recordFromIssuedVoucher(issuedVoucher({ documentNumber: 0, documentTypeCode: 99 }), {
+      puntoVenta: 3,
+      tipo: 1,
+    });
+
+    expect(record?.receptorTipoDocumento).toBeUndefined();
+    expect(record?.receptorNumeroDocumento).toBeUndefined();
+  });
+
+  it.each(['00000000', '20261131', '0', ''])('la fecha %j de ARCA no se sabe', (paymentDueDate) => {
+    expect(
+      recordFromIssuedVoucher(issuedVoucher({ paymentDueDate }), { puntoVenta: 3, tipo: 1 })?.vencimientoPago,
+    ).toBeUndefined();
+  });
+
+  // Lo que solo tiene ARCLI en la entrada lo pasa quien emite (LIBRO-1 PR 2): con el detalle completo no se suma después.
+  it('la emisión de A/B/C guarda los ítems, la descripción, el nombre y el domicilio que recibe', () => {
+    const items = [{ cantidad: '1.000000', descripcion: 'Hora', enviadoAArca: false, total: '10000.000000' }];
+
+    expect(
+      recordFromBillingEmission(billingResult(), {
+        descripcion: 'Servicios de noviembre',
+        items,
+        receptorDomicilio: 'Calle Falsa 123',
+        receptorNombre: 'Otro nombre',
+      }),
+    ).toMatchObject({
+      descripcion: 'Servicios de noviembre',
+      detalleCompleto: true,
+      items,
+      receptorDomicilio: 'Calle Falsa 123',
+      receptorNombre: 'Otro nombre',
+    });
+  });
+
+  // La solicitud es lo que se envió: el número con que se mandó, aunque ARCA informe otro.
+  it('la solicitud guardada lleva el número enviado', () => {
+    const base = billingResult();
+    const record = recordFromBillingEmission(
+      billingResult({}, { response: { ...base.response, arcaNumber: 16 }, voucherNumber: 15 }),
+    );
+    const request = record?.documentos?.find(({ clase }) => clase === 'solicitud');
+
+    expect(request?.contenido).toMatchObject({ CbteDesde: 15, CbteHasta: 15 });
+  });
+
+  it('withoutCredentials deja las fechas en ISO y los binarios en base64, y saca el Auth adentro de listas', () => {
+    expect(
+      withoutCredentials({
+        binario: Buffer.from('hola'),
+        bytes: new Uint8Array([104, 111, 108, 97]),
+        fecha: new Date('2026-11-30T12:00:00.000Z'),
+        lista: [{ Auth: { Token: 'TOKEN-DE-PRUEBA' }, valor: 1 }],
+      }),
+    ).toEqual({
+      binario: 'aG9sYQ==',
+      bytes: 'aG9sYQ==',
+      fecha: '2026-11-30T12:00:00.000Z',
+      lista: [{ valor: 1 }],
     });
   });
 });
