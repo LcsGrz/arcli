@@ -205,8 +205,7 @@ describe('una base que otro proceso movió entre mirarla y abrirla (ARQ-12 PR 4b
   // ARQ-32 (CI de #328, 4 procesos con la base cortada): otro la aparta justo después de que esta la vio y antes de
   // tomar su identidad, y todavía no puso la nueva cuando falla el open (SQLITE_CANTOPEN). No había identidad que
   // comparar y salía `unavailable`; es la base movida por otro: se vuelve a mirar y, sin base, se espera el turno.
-  // Tests primero (ARQ-32): falla hasta el arreglo.
-  it.fails('save: si otro la aparta entre que se la ve y se toma su identidad, espera el turno y guarda', async () => {
+  it('save: si otro la aparta entre que se la ve y se toma su identidad, espera el turno y guarda', async () => {
     const { dataDirectory, file } = await damagedBase((path) => cutFile(path, (size) => Math.floor(size / 2)));
     const aside = join(dirname(file), 'comprobantes.danada-2026-11-26-120000.db');
     let moved = false;
