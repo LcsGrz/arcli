@@ -511,9 +511,14 @@ export function fileIdentity(file: string): string | undefined {
  * restauró una copia). Se vuelve a mirar y vale la que puso el otro (crear espera su turno). En una ruta UNC de
  * Windows, que se abre sin `mustExist`, SQLite crea en ese hueco un archivo vacío y lo que se ve es `mismatch` sobre un
  * archivo nuevo de menos de 512 bytes: también se vuelve a mirar (esa carrera en UNC no está probada).
+ *
+ * Sin `before` (ARQ-32, CI de #328): se vio que estaba y, al tomar su identidad, ya no; el otro todavía no puso la
+ * nueva cuando falla el open (SQLITE_CANTOPEN). También es una base movida por otro: se vuelve a mirar y, sin base, se
+ * espera su turno. Uno que no se puede abrir de verdad (sin permiso, ruta larga) sale antes, al mirarla o al tomar su
+ * identidad con el archivo ahí; si no, igual sale tras los intentos.
  */
 function vanished(error: unknown, file: string, before: string | undefined): boolean {
-  if (!(error instanceof LocalDataError) || fileIdentity(file) === before) {
+  if (!(error instanceof LocalDataError) || (before !== undefined && fileIdentity(file) === before)) {
     return false;
   }
 
