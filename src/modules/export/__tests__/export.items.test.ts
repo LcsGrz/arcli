@@ -55,6 +55,8 @@ describe('parseExportItemArgument', () => {
     expect(parseExportItemArgument('001|Servicio|1|1000|   ')).toMatchObject({ unit: 7 });
     expect(parseExportItemArgument('001|Servicio|1|1000| 3 ')).toMatchObject({ unit: 3 });
     expect(parseExportItemArgument('Servicio|1|1000| kilogramos ')).toMatchObject({ unit: 'kilogramos' });
+    // TEST-23: los códigos de dos cifras también son códigos, no nombres.
+    expect(parseExportItemArgument('Servicio|1|1000|14')).toMatchObject({ unit: 14 });
   });
 
   it('rechaza importes con formato invalido', () => {
@@ -89,6 +91,10 @@ describe('resolveUnitCode', () => {
 
 describe('buildExportItems', () => {
   it('resume el comprobante en un renglon cuando no hay items', () => {
+    // TEST-23: `"items": []` en el JSON de `--cargar` es lo mismo que no mandarlos.
+    expect(buildExportItems([], 1500, UNITS, 'Según detalle')).toEqual(
+      buildExportItems(undefined, 1500, UNITS, 'Según detalle'),
+    );
     expect(buildExportItems(undefined, 1500, UNITS, 'Según detalle')).toEqual({
       items: [
         {
