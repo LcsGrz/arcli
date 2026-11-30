@@ -5,19 +5,25 @@
 // de cada push. Con `--sbom <archivo>` guarda además el SBOM CycloneDX de ese mismo árbol (el que se adjunta a cada
 // release).
 //
-// El árbol sale de `npm sbom` completo, recorriendo su grafo desde las `dependencies` de package.json. No se usa
-// `npm sbom --omit dev`: sobre el árbol que instala yarn deja afuera dependencias de producción que también usa una de
-// desarrollo (commander, zod, semver y otras 8 el 30/11/2026) y suma alguna que no es de producción.
+// El árbol de producción lo arma este script desde node_modules, resolviendo como Node cada `dependencies`,
+// `optionalDependencies` y peer obligatorio desde `dependencies` y `optionalDependencies` de package.json (un peer
+// opcional no cuenta: @inquirer/* declaran así @types/node, que solo instala desarrollo). Las licencias y el SBOM
+// salen de `npm sbom` completo, recortado a ese árbol. No se usa `npm sbom --omit dev` ni el grafo de npm: sobre el
+// árbol que instala yarn, `--omit dev` deja afuera dependencias de producción que también usa una de desarrollo
+// (commander, zod, semver y otras 8 el 30/11/2026), el grafo cuenta los peer opcionales instalados y una copia
+// repetida del mismo nombre@versión aparece una sola vez, con las dependencias de una de las copias. Se le pasa
+// `--include` para que `NODE_ENV=production` o `npm_config_omit=dev` (yarn los pasa) no recorten nada.
 //
 // Si el árbol no se puede armar, falla en vez de dar todo por permitido: `npm sbom` con error, un SBOM sin componentes
-// o sin alguna dependencia directa de package.json. Con "npm error code ESBOMPROBLEMS", npm encontró el árbol
+// o sin alguno del árbol, o una dependencia que no está instalada. Una `optionalDependencies` directa que no se instala
+// en una plataforma también hace fallar el control (falla cerrado): si se agrega una, revisá este caso. Con "npm error code ESBOMPROBLEMS", npm encontró el árbol
 // instalado incompleto o inconsistente (una dependencia o un peer faltante o con versión inválida, que lista abajo):
 // corré `yarn install --frozen-lockfile` y, si sigue, revisá esa dependencia en yarn.lock; no lo saltees.
 //
 // Uso: node scripts/licenses/check-licenses.mjs [--sbom archivo.cdx.json] [carpeta del proyecto]
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { npm } from '../npm.mjs';
@@ -131,54 +137,142 @@ export function licenciasRechazadas(componentes, excepciones = EXCEPCIONES) {
   return rechazadas;
 }
 
+const leerJson = (archivo) => JSON.parse(readFileSync(archivo, 'utf8'));
+const claveDe = (manifiesto) => `${manifiesto.name}@${manifiesto.version}`;
+
 /**
- * Recorta un SBOM CycloneDX completo a las dependencias de producción: lo que se alcanza en su grafo desde las
- * dependencias directas de producción (`dependencies` y `optionalDependencies` de package.json). Falla si no tiene la
- * forma esperada, si no trae componentes, si falta una dependencia directa o si el grafo nombra un componente que no
- * está.
+ * Lo que un paquete necesita en producción: `dependencies` y peers obligatorios (requeridas) y `optionalDependencies`
+ * (opcionales). Un peer opcional no va, salvo que también esté en `dependencies`.
  */
-export function sbomDeProduccion(sbom, paquete) {
-  if (sbom?.bomFormat !== 'CycloneDX' || !Array.isArray(sbom.components) || !Array.isArray(sbom.dependencies)) {
-    throw new Error('npm sbom no devolvió un SBOM CycloneDX con componentes y dependencias.');
-  }
-  if (sbom.components.length === 0) throw new Error('el SBOM vino sin componentes.');
-  const raiz = sbom.metadata?.component?.['bom-ref'];
-  const porRef = new Map(sbom.components.map((componente) => [componente['bom-ref'], componente]));
-  const grafo = new Map(sbom.dependencies.map(({ ref, dependsOn }) => [ref, dependsOn ?? []]));
-  const directas = new Set(Object.keys({ ...paquete?.dependencies, ...paquete?.optionalDependencies }));
+function dependenciasDe(manifiesto) {
+  const opcionales = Object.keys(manifiesto.optionalDependencies ?? {});
+  const peers = Object.keys(manifiesto.peerDependencies ?? {}).filter(
+    (nombre) => manifiesto.peerDependenciesMeta?.[nombre]?.optional !== true,
+  );
+  const requeridas = [...new Set([...Object.keys(manifiesto.dependencies ?? {}), ...peers])].filter(
+    (nombre) => !opcionales.includes(nombre),
+  );
+  return { requeridas, opcionales };
+}
 
-  const pendientes = (grafo.get(raiz) ?? []).filter((ref) => directas.has(porRef.get(ref)?.name));
-  const faltantes = [...directas].filter((nombre) => !pendientes.some((ref) => porRef.get(ref).name === nombre));
-  if (faltantes.length > 0) throw new Error(`al SBOM le faltan dependencias directas: ${faltantes.join(', ')}.`);
+/**
+ * Arma el árbol de producción instalado en `carpeta`: `{ directas, nodos }`, con `nodos` de `nombre@versión` a
+ * `{ requerido, dependsOn }`. `requerido` es falso si solo se llega por `optionalDependencies`. Las copias repetidas
+ * de un mismo `nombre@versión` suman sus dependencias. Falla si falta una dependencia que no es opcional, o una
+ * opcional directa.
+ */
+export function arbolDeProduccion(carpeta) {
+  const raiz = realpathSync(carpeta);
+  const nodos = new Map();
+  const visitadas = new Set();
 
-  const alcanzados = new Set(pendientes);
-  while (pendientes.length > 0) {
-    for (const ref of grafo.get(pendientes.pop()) ?? []) {
-      if (alcanzados.has(ref)) continue;
-      alcanzados.add(ref);
-      pendientes.push(ref);
+  function resolver(desde, nombre) {
+    for (let dir = desde; ; dir = dirname(dir)) {
+      const candidata = join(dir, 'node_modules', nombre);
+      if (existsSync(join(candidata, 'package.json'))) return realpathSync(candidata);
+      if (dir === raiz || relative(raiz, dir).startsWith('..') || dirname(dir) === dir) return undefined;
     }
   }
-  const huerfanos = [...alcanzados].filter((ref) => !porRef.has(ref));
-  if (huerfanos.length > 0) throw new Error(`el SBOM nombra componentes que no trae: ${huerfanos.join(', ')}.`);
 
-  const components = sbom.components.filter((componente) => alcanzados.has(componente['bom-ref']));
-  if (components.length === 0) throw new Error('el SBOM vino sin componentes de producción.');
+  // Cada copia instalada se recorre una vez; `requerido` la vuelve a recorrer si antes solo se llegó como opcional.
+  function hijos(dir, manifiesto, deQuien, directa) {
+    const { requeridas, opcionales } = dependenciasDe(manifiesto);
+    const lista = [];
+    for (const [nombre, opcional] of [...requeridas.map((n) => [n, false]), ...opcionales.map((n) => [n, true])]) {
+      const destino = resolver(dir, nombre);
+      if (destino === undefined) {
+        if (opcional && !directa) continue;
+        throw new Error(`falta ${nombre}, que pide ${deQuien}, en node_modules.`);
+      }
+      lista.push({ dir: destino, opcional });
+    }
+    return lista;
+  }
+
+  const paquete = leerJson(join(raiz, 'package.json'));
+  const pendientes = hijos(raiz, paquete, 'package.json', true).map((hijo) => ({ ...hijo, requerido: !hijo.opcional }));
+  const directas = [];
+  for (const { dir } of pendientes) directas.push(claveDe(leerJson(join(dir, 'package.json'))));
+
+  while (pendientes.length > 0) {
+    const { dir, requerido } = pendientes.pop();
+    const visita = `${dir}\0${requerido}`;
+    if (visitadas.has(visita) || (!requerido && visitadas.has(`${dir}\0true`))) continue;
+    visitadas.add(visita);
+    const manifiesto = leerJson(join(dir, 'package.json'));
+    const clave = claveDe(manifiesto);
+    const nodo = nodos.get(clave) ?? { requerido: false, dependsOn: [] };
+    nodo.requerido ||= requerido;
+    nodos.set(clave, nodo);
+    for (const hijo of hijos(dir, manifiesto, clave, false)) {
+      const claveHijo = claveDe(leerJson(join(hijo.dir, 'package.json')));
+      if (!nodo.dependsOn.includes(claveHijo)) nodo.dependsOn.push(claveHijo);
+      pendientes.push({ dir: hijo.dir, requerido: requerido && !hijo.opcional });
+    }
+  }
+  return { directas: [...new Set(directas)], nodos };
+}
+
+const ETIQUETAS_DE_NPM = new Set(['cdx:npm:package:development', 'cdx:npm:package:extraneous']);
+
+/**
+ * Recorta el SBOM CycloneDX completo de `npm sbom` al árbol de producción: cada componente una vez, con el scope del
+ * árbol (`required`, u `optional` si solo se llega por `optionalDependencies`), sin las etiquetas de desarrollo que
+ * npm pone mal sobre el árbol de yarn, y con el grafo del árbol. Falla si no tiene la forma esperada, si no trae
+ * componentes o si le falta alguno del árbol.
+ */
+export function sbomDeProduccion(sbom, arbol) {
+  const raiz = sbom?.metadata?.component?.['bom-ref'];
+  if (sbom?.bomFormat !== 'CycloneDX' || !Array.isArray(sbom.components) || raiz === undefined) {
+    throw new Error('npm sbom no devolvió un SBOM CycloneDX con su componente raíz y una lista de componentes.');
+  }
+  if (sbom.components.length === 0) throw new Error('el SBOM vino sin componentes.');
+  if (arbol.nodos.size === 0) throw new Error('el SBOM vino sin componentes de producción.');
+  const porClave = new Map();
+  for (const componente of sbom.components) {
+    const clave = `${componente.name}@${componente.version}`;
+    if (!porClave.has(clave)) porClave.set(clave, componente);
+  }
+  const faltantes = [...arbol.nodos.keys()].filter((clave) => !porClave.has(clave));
+  if (faltantes.length > 0) throw new Error(`el SBOM no trae: ${faltantes.join(', ')}.`);
+
+  const refDe = (clave) => porClave.get(clave)['bom-ref'];
+  const components = [];
+  for (const componente of porClave.values()) {
+    const nodo = arbol.nodos.get(`${componente.name}@${componente.version}`);
+    if (nodo === undefined) continue;
+    const corregido = { ...componente, scope: nodo.requerido ? 'required' : 'optional' };
+    if (componente.properties) {
+      corregido.properties = componente.properties.filter(({ name }) => !ETIQUETAS_DE_NPM.has(name));
+    }
+    components.push(corregido);
+  }
   return {
     ...sbom,
     components,
-    dependencies: sbom.dependencies
-      .filter(({ ref }) => ref === raiz || alcanzados.has(ref))
-      .map((dependencia) => ({
-        ...dependencia,
-        dependsOn: (dependencia.dependsOn ?? []).filter((ref) => alcanzados.has(ref)),
+    dependencies: [
+      { ref: raiz, dependsOn: arbol.directas.map(refDe) },
+      ...components.map((componente) => ({
+        ref: componente['bom-ref'],
+        dependsOn: arbol.nodos.get(`${componente.name}@${componente.version}`).dependsOn.map(refDe),
       })),
+    ],
   };
 }
 
 /** Corre `npm sbom` sobre todo lo instalado en `carpeta` y devuelve el SBOM CycloneDX. */
 function sbomCompleto(carpeta) {
-  const [comando, args] = npm(['sbom', '--sbom-format', 'cyclonedx', '--sbom-type', 'library']);
+  // --include: que NODE_ENV=production o npm_config_omit (yarn los pasa) no recorten el SBOM sin avisar.
+  const [comando, args] = npm([
+    'sbom',
+    '--sbom-format',
+    'cyclonedx',
+    '--sbom-type',
+    'library',
+    '--include=dev',
+    '--include=optional',
+    '--include=peer',
+  ]);
   // Sin shell salvo que no se encuentre el npm de este Node y quede `npm.cmd` (Windows).
   const shell = /\.cmd$/i.test(comando);
   const resultado = spawnSync(shell ? `"${comando}"` : comando, args, {
@@ -204,8 +298,7 @@ function main() {
   const carpeta = positionals[0] ?? process.cwd();
   let sbom;
   try {
-    const paquete = JSON.parse(readFileSync(join(carpeta, 'package.json'), 'utf8'));
-    sbom = sbomDeProduccion(sbomCompleto(carpeta), paquete);
+    sbom = sbomDeProduccion(sbomCompleto(carpeta), arbolDeProduccion(carpeta));
   } catch (error) {
     console.error(`No se pudo armar el árbol de dependencias de producción: ${error.message}`);
     console.error('Qué hacer, en el comentario de scripts/licenses/check-licenses.mjs.');

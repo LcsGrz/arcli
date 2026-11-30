@@ -104,56 +104,75 @@ describe('licenciasRechazadas', () => {
 
 describe('sbomDeProduccion', () => {
   const ref = (nombre) => `${nombre}@1.0.0`;
-  // arcli → a → compartida; arcli → dev → compartida, solo-dev. `huerfana` no la alcanza nadie.
+  const componente = (name, extra = {}) => ({ 'bom-ref': ref(name), name, version: '1.0.0', ...extra });
+  // Lo que npm sbom devuelve: todo lo instalado, con etiquetas de desarrollo que sobre el árbol de yarn pueden estar mal.
   const sbom = (extra = {}) => ({
     bomFormat: 'CycloneDX',
     metadata: { component: { 'bom-ref': ref('arcli') } },
-    components: ['a', 'b', 'compartida', 'dev', 'solo-dev', 'huerfana'].map((name) => ({
-      'bom-ref': ref(name),
-      name,
-      version: '1.0.0',
-    })),
+    components: [
+      componente('a', {
+        scope: 'optional',
+        properties: [
+          { name: 'cdx:npm:package:development', value: 'true' },
+          { name: 'cdx:npm:package:path', value: 'node_modules/a' },
+        ],
+      }),
+      componente('b'),
+      componente('compartida'),
+      componente('dev'),
+      // npm repite un componente instalado dos veces con el mismo nombre y versión.
+      componente('compartida'),
+    ],
     dependencies: [
-      { ref: ref('arcli'), dependsOn: [ref('a'), ref('b'), ref('dev')] },
-      { ref: ref('a'), dependsOn: [ref('compartida')] },
-      { ref: ref('b'), dependsOn: [] },
-      { ref: ref('dev'), dependsOn: [ref('compartida'), ref('solo-dev')] },
+      { ref: ref('arcli'), dependsOn: [ref('a'), ref('dev')] },
+      { ref: ref('dev'), dependsOn: [ref('compartida')] },
     ],
     ...extra,
   });
-  const paquete = { dependencies: { a: '1.0.0' }, optionalDependencies: { b: '1.0.0' }, devDependencies: { dev: '1' } };
-  const nombres = (resultado) => resultado.components.map(({ name }) => name);
+  // El árbol de producción que arma arbolDeProduccion desde node_modules.
+  const arbol = {
+    directas: [ref('a'), ref('b')],
+    nodos: new Map([
+      [ref('a'), { requerido: true, dependsOn: [ref('compartida')] }],
+      [ref('b'), { requerido: false, dependsOn: [] }],
+      [ref('compartida'), { requerido: true, dependsOn: [] }],
+    ]),
+  };
 
-  it('se queda con lo alcanzable desde las dependencias de producción, también lo compartido con desarrollo', () => {
-    const resultado = sbomDeProduccion(sbom(), paquete);
-    expect(nombres(resultado)).toEqual(['a', 'b', 'compartida']);
+  it('se queda con los componentes del árbol, una vez cada uno, y su grafo', () => {
+    const resultado = sbomDeProduccion(sbom(), arbol);
+    expect(resultado.components.map(({ name }) => name)).toEqual(['a', 'b', 'compartida']);
     expect(resultado.dependencies).toEqual([
       { ref: ref('arcli'), dependsOn: [ref('a'), ref('b')] },
       { ref: ref('a'), dependsOn: [ref('compartida')] },
       { ref: ref('b'), dependsOn: [] },
+      { ref: ref('compartida'), dependsOn: [] },
     ]);
   });
 
-  it('falla si falta una dependencia directa', () => {
-    expect(() => sbomDeProduccion(sbom(), { dependencies: { a: '1', z: '1' } })).toThrow(/directas: z/);
+  it('corrige el scope y saca la etiqueta de desarrollo que npm puso mal', () => {
+    const [a, b, compartida] = sbomDeProduccion(sbom(), arbol).components;
+    expect(a.scope).toBe('required');
+    expect(a.properties).toEqual([{ name: 'cdx:npm:package:path', value: 'node_modules/a' }]);
+    expect(b.scope).toBe('optional');
+    expect(compartida.scope).toBe('required');
   });
 
-  it('falla si el grafo nombra un componente que no trae', () => {
-    const roto = sbom();
-    roto.dependencies[1].dependsOn.push(ref('fantasma'));
-    expect(() => sbomDeProduccion(roto, paquete)).toThrow(/fantasma/);
+  it('falla si el SBOM no trae un paquete del árbol', () => {
+    const nodos = new Map(arbol.nodos).set(ref('fantasma'), { requerido: true, dependsOn: [] });
+    expect(() => sbomDeProduccion(sbom(), { ...arbol, nodos })).toThrow(/fantasma/);
   });
 
   it('falla si no hay componentes, o ninguno de producción', () => {
-    expect(() => sbomDeProduccion(sbom({ components: [] }), paquete)).toThrow(/sin componentes/);
-    expect(() => sbomDeProduccion(sbom(), {})).toThrow(/sin componentes de producción/);
+    expect(() => sbomDeProduccion(sbom({ components: [] }), arbol)).toThrow(/sin componentes/);
+    expect(() => sbomDeProduccion(sbom(), { directas: [], nodos: new Map() })).toThrow(/sin componentes de producción/);
   });
 
   it('falla si no tiene la forma de CycloneDX', () => {
-    expect(() => sbomDeProduccion({}, paquete)).toThrow(/CycloneDX/);
-    expect(() => sbomDeProduccion(sbom({ components: {} }), paquete)).toThrow(/CycloneDX/);
-    expect(() => sbomDeProduccion(sbom({ dependencies: undefined }), paquete)).toThrow(/CycloneDX/);
-    expect(() => sbomDeProduccion(null, paquete)).toThrow(/CycloneDX/);
+    expect(() => sbomDeProduccion({}, arbol)).toThrow(/CycloneDX/);
+    expect(() => sbomDeProduccion(sbom({ components: {} }), arbol)).toThrow(/CycloneDX/);
+    expect(() => sbomDeProduccion(sbom({ metadata: {} }), arbol)).toThrow(/CycloneDX/);
+    expect(() => sbomDeProduccion(null, arbol)).toThrow(/CycloneDX/);
   });
 });
 
@@ -190,7 +209,23 @@ describe('el script sobre un proyecto instalado', () => {
     return carpeta;
   }
 
-  const correr = (dir, ...opciones) => spawnSync(process.execPath, [script, ...opciones, dir], { encoding: 'utf8' });
+  const correr = (dir, opciones = [], env = {}) =>
+    spawnSync(process.execPath, [script, ...opciones, dir], { encoding: 'utf8', env: { ...process.env, ...env } });
+
+  // Un proyecto con los package.json en las rutas dadas, para armar árboles con copias anidadas.
+  function arbolInstalado(raiz, instalados) {
+    carpeta = mkdtempSync(join(tmpdir(), 'arcli-licencias-'));
+    writeFileSync(join(carpeta, 'package.json'), JSON.stringify({ name: 'prueba', version: '1.0.0', ...raiz }));
+    for (const [ruta, campos] of Object.entries(instalados)) {
+      mkdirSync(join(carpeta, ruta), { recursive: true });
+      writeFileSync(
+        join(carpeta, ruta, 'package.json'),
+        JSON.stringify({ version: '1.0.0', license: 'MIT', ...campos }),
+      );
+    }
+    return carpeta;
+  }
+  const leerSbom = (archivo) => JSON.parse(readFileSync(archivo, 'utf8'));
 
   it('falla con una dependencia GPL', { timeout: 30_000 }, () => {
     const resultado = correr(proyecto({ permitida: 'MIT', 'falsa-gpl': 'GPL-3.0-only' }));
@@ -227,7 +262,7 @@ describe('el script sobre un proyecto instalado', () => {
       JSON.stringify({ name: 'compartida', version: '1.0.0', license: 'MIT' }),
     );
     const archivo = join(dir, 'sbom.cdx.json');
-    const resultado = correr(dir, '--sbom', archivo);
+    const resultado = correr(dir, ['--sbom', archivo]);
     expect(resultado.stderr).toBe('');
     expect(resultado.status).toBe(0);
     const guardado = JSON.parse(readFileSync(archivo, 'utf8'));
@@ -267,4 +302,103 @@ describe('el script sobre un proyecto instalado', () => {
     expect(resultado.status).toBe(1);
     expect(resultado.stderr).toContain('sin componentes');
   });
+
+  it('no cuenta un peer opcional y sí un peer obligatorio', { timeout: 30_000 }, () => {
+    const dir = arbolInstalado(
+      { dependencies: { ui: '1.0.0', plugin: '1.0.0' }, devDependencies: { tipos: '1.0.0', base: '1.0.0' } },
+      {
+        // Como @inquirer/core con @types/node: peer opcional que solo instala desarrollo.
+        'node_modules/ui': {
+          name: 'ui',
+          peerDependencies: { tipos: '*' },
+          peerDependenciesMeta: { tipos: { optional: true } },
+        },
+        'node_modules/tipos': { name: 'tipos', dependencies: { 'sub-tipos': '1.0.0' } },
+        'node_modules/sub-tipos': { name: 'sub-tipos', license: 'GPL-3.0-only' },
+        // Un peer obligatorio se usa en producción aunque lo declare desarrollo.
+        'node_modules/plugin': { name: 'plugin', peerDependencies: { base: '1.0.0' } },
+        'node_modules/base': { name: 'base', license: 'GPL-3.0-only' },
+      },
+    );
+    const resultado = correr(dir);
+    expect(resultado.status).toBe(1);
+    expect(resultado.stderr).toContain('base@1.0.0: GPL-3.0-only');
+    expect(resultado.stderr).not.toContain('sub-tipos');
+
+    writeFileSync(
+      join(dir, 'node_modules', 'base', 'package.json'),
+      JSON.stringify({ name: 'base', version: '1.0.0', license: 'MIT' }),
+    );
+    const archivo = join(dir, 'sbom.cdx.json');
+    expect(correr(dir, ['--sbom', archivo]).status).toBe(0);
+    expect(
+      leerSbom(archivo)
+        .components.map(({ name }) => name)
+        .sort(),
+    ).toEqual(['base', 'plugin', 'ui']);
+  });
+
+  it('una optionalDependency real queda optional en el SBOM y una dependencia, required', { timeout: 30_000 }, () => {
+    const dir = arbolInstalado(
+      { dependencies: { prod: '1.0.0' }, optionalDependencies: { opt: '1.0.0' }, devDependencies: { dev: '1.0.0' } },
+      {
+        'node_modules/prod': { name: 'prod', dependencies: { compartida: '1.0.0' } },
+        'node_modules/opt': { name: 'opt' },
+        'node_modules/dev': { name: 'dev', dependencies: { compartida: '1.0.0' } },
+        'node_modules/compartida': { name: 'compartida' },
+      },
+    );
+    const archivo = join(dir, 'sbom.cdx.json');
+    expect(correr(dir, ['--sbom', archivo]).status).toBe(0);
+    const componentes = leerSbom(archivo).components;
+    const scope = Object.fromEntries(componentes.map(({ name, scope }) => [name, scope]));
+    expect(scope).toEqual({ compartida: 'required', opt: 'optional', prod: 'required' });
+    const etiquetas = componentes.flatMap(({ properties = [] }) => properties.map(({ name }) => name));
+    expect(etiquetas).not.toContain('cdx:npm:package:development');
+  });
+
+  it('el mismo nombre@versión instalado dos veces suma las dependencias de las dos copias', { timeout: 30_000 }, () => {
+    const dir = arbolInstalado(
+      { dependencies: { a: '1.0.0', b: '1.0.0' } },
+      {
+        'node_modules/a': { name: 'a', dependencies: { x: '1.0.0' } },
+        'node_modules/a/node_modules/x': { name: 'x', dependencies: { y: '1.0.0' } },
+        'node_modules/a/node_modules/x/node_modules/y': { name: 'y', version: '1.0.0' },
+        'node_modules/b': { name: 'b', dependencies: { x: '1.0.0' } },
+        'node_modules/b/node_modules/x': { name: 'x', dependencies: { y: '2.0.0' } },
+        'node_modules/b/node_modules/x/node_modules/y': { name: 'y', version: '2.0.0', license: 'GPL-3.0-only' },
+      },
+    );
+    const resultado = correr(dir);
+    expect(resultado.status).toBe(1);
+    expect(resultado.stderr).toContain('y@2.0.0: GPL-3.0-only');
+
+    writeFileSync(
+      join(dir, 'node_modules', 'b', 'node_modules', 'x', 'node_modules', 'y', 'package.json'),
+      JSON.stringify({ name: 'y', version: '2.0.0', license: 'MIT' }),
+    );
+    const archivo = join(dir, 'sbom.cdx.json');
+    expect(correr(dir, ['--sbom', archivo]).status).toBe(0);
+    const guardado = leerSbom(archivo);
+    const refs = guardado.components.map((componente) => componente['bom-ref']);
+    expect(new Set(refs).size).toBe(refs.length);
+    expect(guardado.dependencies.find(({ ref }) => ref === 'x@1.0.0').dependsOn.sort()).toEqual(['y@1.0.0', 'y@2.0.0']);
+  });
+
+  it.each([{ NODE_ENV: 'production' }, { npm_config_omit: 'dev' }, { npm_config_production: 'true' }])(
+    'con %o en el entorno sigue viendo lo compartido con desarrollo',
+    { timeout: 30_000 },
+    (env) => {
+      const dir = proyecto(
+        { prod: { license: 'MIT', dependencies: { compartida: '1.0.0' } }, compartida: 'GPL-3.0-only' },
+        { dev: { license: 'MIT', dependencies: { compartida: '1.0.0' } } },
+      );
+      const paqueteRaiz = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      delete paqueteRaiz.dependencies.compartida;
+      writeFileSync(join(dir, 'package.json'), JSON.stringify(paqueteRaiz));
+      const resultado = correr(dir, [], env);
+      expect(resultado.status).toBe(1);
+      expect(resultado.stderr).toContain('compartida@1.0.0: GPL-3.0-only');
+    },
+  );
 });
