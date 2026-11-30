@@ -65,11 +65,22 @@ const SQLITE_OUTSIDE_DRIVER = {
   message: `SQLite se abre solo desde ${SQLITE_DRIVER} (loadSqliteDriver): ahí se oculta el aviso de Node 22.`,
 };
 /**
- * Los imports prohibidos de una capa y, salvo en los tests, también los de src/testing y node:sqlite. `driver` es el
- * archivo de la capa que sí carga SQLite: en flat config las opciones de la regla se reemplazan, no se suman, así que
- * va en su propio bloque con todo lo demás.
+ * ARQ-33: la base es un paquete. Desde afuera de src/services/data solo se importa su index (o la carpeta); sus
+ * archivos internos (driver, apertura, migraciones, turno, reintento, base dañada) no. Va en todas las capas, también
+ * en los tests de afuera; los de adentro importan con `./` o `../` y no los toca. Dentro de src/services, el import
+ * relativo no dice `services/`: por eso la segunda forma, solo ahí. No ve `import()`.
  */
-const layerImports = ({ files, ignores = [], paths = [], patterns, driver }) => {
+const DATA_MESSAGE =
+  'La base se usa desde su index (src/services/data): sus archivos internos no se importan desde afuera (ARQ-33). Si falta algo, sumalo al index.';
+const DATA_INTERNALS = { regex: '(^|/)services/data/(?!index$)', message: DATA_MESSAGE };
+const DATA_INTERNALS_FROM_SERVICES = { regex: '^(\\.\\./)+data/(?!index$)', message: DATA_MESSAGE };
+/**
+ * Los imports prohibidos de una capa (siempre con los internos de la base) y, salvo en los tests, también los de
+ * src/testing y node:sqlite. `driver` es el archivo de la capa que sí carga SQLite: en flat config las opciones de la
+ * regla se reemplazan, no se suman, así que va en su propio bloque con todo lo demás.
+ */
+const layerImports = ({ files, ignores = [], paths = [], patterns: layerPatterns, driver }) => {
+  const patterns = [...layerPatterns, DATA_INTERNALS];
   const outsideTests = { paths, patterns: [...patterns, TESTING_OUTSIDE_TESTS] };
 
   return [
@@ -364,19 +375,19 @@ export default defineConfig([
     files: ['src/services/**/*.ts'],
     ignores: ['src/services/arca/**'],
     paths: UI_STYLE_IMPORTS,
-    patterns: [UI_BARREL, SDK_INTERNAL_PATHS, SDK_TYPES_OUTSIDE_ARCA, SERVICES_ON_CLI],
+    patterns: [UI_BARREL, SDK_INTERNAL_PATHS, SDK_TYPES_OUTSIDE_ARCA, SERVICES_ON_CLI, DATA_INTERNALS_FROM_SERVICES],
     driver: SQLITE_DRIVER,
   }),
   ...layerImports({
     files: ['src/services/arca/**/*.ts'],
     ignores: [SDK_TYPES_FILE],
     paths: UI_STYLE_IMPORTS,
-    patterns: [UI_BARREL, SDK_INTERNAL_PATHS, SERVICES_ON_CLI],
+    patterns: [UI_BARREL, SDK_INTERNAL_PATHS, SERVICES_ON_CLI, DATA_INTERNALS_FROM_SERVICES],
   }),
   ...layerImports({
     files: [SDK_TYPES_FILE],
     paths: UI_STYLE_IMPORTS,
-    patterns: [UI_BARREL, SERVICES_ON_CLI],
+    patterns: [UI_BARREL, SERVICES_ON_CLI, DATA_INTERNALS_FROM_SERVICES],
   }),
   ...layerImports({
     files: ['src/ui/**/*.ts'],
