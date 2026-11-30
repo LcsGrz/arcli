@@ -19,42 +19,43 @@ yarn dev --ayuda
 
 ## Scripts
 
-| Script                     | Qué hace                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| `yarn dev`                 | Corre el CLI desde el código fuente                                                        |
-| `yarn build`               | Compila TypeScript a `dist/`                                                               |
-| `yarn typecheck`           | Chequeo de tipos de código y tests                                                         |
-| `yarn test`                | Suite de Vitest                                                                            |
-| `yarn test:coverage`       | Suite con cobertura (falla si baja de los pisos configurados)                              |
-| `yarn test:e2e`            | Tests de punta a punta sobre el `dist/` compilado (antes, `yarn build`)                    |
-| `yarn test:arca`           | Tests contra ARCA testing con tu config; solo local (antes, `yarn build`)                  |
-| `yarn lint`                | ESLint, Prettier y los guardarraíles (`lint:eslint`, `lint:prettier`, `lint:guardrails`)   |
-| `yarn lint:guardrails`     | Código muerto, duplicación, ciclos y lockfile (ver [Guardarraíles](#guardarraíles))        |
-| `yarn check:repo`          | Los tests del formato del CHANGELOG y de las docs al día con el código                     |
-| `yarn lint:eslint:fix`     | Corrige lo que ESLint puede arreglar solo                                                  |
-| `yarn lint:prettier:fix`   | Formatea con Prettier                                                                      |
-| `yarn docs:comprobantes`   | Escribe `docs/comprobantes/` desde `scripts/docs/comprobantes.ts`                          |
-| `yarn docs:readme-iconos`  | Escribe `docs/assets/iconos/` desde `site/src/icons.ts` y los títulos del README           |
-| `yarn contrato:actualizar` | Regenera la lista del contrato público (`src/cli/__tests__/public-contract.txt`)           |
-| `yarn monotributo:tabla`   | Actualiza la tabla de categorías incluida desde la página de ARCA (ver abajo)              |
-| `yarn pack:check`          | Empaqueta `dist`, lo instala en una carpeta temporal y corre `arcli --version` y `--ayuda` |
-| `yarn open-source:check`   | `typecheck`, `test:coverage`, `build`, publint, `test:e2e` y `pack:check`                  |
+| Script                     | Qué hace                                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `yarn dev`                 | Corre el CLI desde el código fuente                                                            |
+| `yarn build`               | Compila TypeScript a `dist/`                                                                   |
+| `yarn typecheck`           | Chequeo de tipos de código y tests                                                             |
+| `yarn test`                | Suite de Vitest                                                                                |
+| `yarn test:coverage`       | Suite con cobertura (falla si baja de los pisos configurados)                                  |
+| `yarn test:e2e`            | Tests de punta a punta sobre el `dist/` compilado (antes, `yarn build`)                        |
+| `yarn test:arca`           | Tests contra ARCA testing con tu config; solo local (antes, `yarn build`)                      |
+| `yarn lint`                | ESLint, Prettier y los guardarraíles (`lint:eslint`, `lint:prettier`, `lint:guardrails`)       |
+| `yarn lint:guardrails`     | Código muerto, duplicación, ciclos, lockfile y licencias (ver [Guardarraíles](#guardarraíles)) |
+| `yarn check:repo`          | Los tests del formato del CHANGELOG y de las docs al día con el código                         |
+| `yarn lint:eslint:fix`     | Corrige lo que ESLint puede arreglar solo                                                      |
+| `yarn lint:prettier:fix`   | Formatea con Prettier                                                                          |
+| `yarn docs:comprobantes`   | Escribe `docs/comprobantes/` desde `scripts/docs/comprobantes.ts`                              |
+| `yarn docs:readme-iconos`  | Escribe `docs/assets/iconos/` desde `site/src/icons.ts` y los títulos del README               |
+| `yarn contrato:actualizar` | Regenera la lista del contrato público (`src/cli/__tests__/public-contract.txt`)               |
+| `yarn monotributo:tabla`   | Actualiza la tabla de categorías incluida desde la página de ARCA (ver abajo)                  |
+| `yarn pack:check`          | Empaqueta `dist`, lo instala en una carpeta temporal y corre `arcli --version` y `--ayuda`     |
+| `yarn open-source:check`   | `typecheck`, `test:coverage`, `build`, publint, `test:e2e` y `pack:check`                      |
 
-Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado. Antes de cada push corre `lint:guardrails` y `check:repo` (unos 15 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
+Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado. Antes de cada push corre `lint:guardrails` y `check:repo` (unos 10 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
 
 ### Guardarraíles
 
 Controles baratos que corren con `yarn lint` (en el CI, en el job de Linux) y frenan que el código empeore sin que nadie lo note:
 
-| Herramienta        | Qué controla                                                                                                                                                                      | Config                    | Si falla                                                                                                                                                                                         |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| knip               | Archivos, exports y dependencias sin usar, y dependencias usadas sin declarar. Una segunda corrida (`--production`) no cuenta los tests: falla con un export que solo usa un test | `knip.jsonc`              | Borrá lo que sobra (`yarn knip --fix` saca los `export` sin uso). Si el export existe para testear, marcalo con `/** @internal */`. Si es a propósito, sumalo a `ignore*` con el motivo en el PR |
-| jscpd              | Copias textuales en `src/` (sin tests): falla si pasan del 0,4 % de las líneas (hoy 0,35 %)                                                                                       | `.jscpd.json`             | Unificá la copia nueva. No detecta la misma lógica escrita distinto: eso se busca a mano ([estandares.md](estandares.md))                                                                        |
-| dependency-cruiser | Ciclos de imports en `src/` que existen al ejecutar (no los de `import type`)                                                                                                     | `.dependency-cruiser.cjs` | Mové lo compartido a un módulo que no dependa de ninguno de los dos. Las capas las controla ESLint                                                                                               |
-| lockfile-lint      | Que `yarn.lock` solo baje paquetes por HTTPS del registro de npm o de Yarn                                                                                                        | script `lint:guardrails`  | Un paquete de otro origen en el lockfile: revisalo antes de aceptarlo                                                                                                                            |
-| publint            | Que el paquete publicado esté bien formado (`exports`, `bin`, archivos)                                                                                                           | —                         | Corre en el CI y en `open-source:check`, después del build                                                                                                                                       |
+| Herramienta        | Qué controla                                                                                                                                                                                                                                                                                                    | Config                                | Si falla                                                                                                                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| knip               | Archivos, exports y dependencias sin usar, y dependencias usadas sin declarar. Una segunda corrida (`--production`) no cuenta los tests: falla con un export que solo usa un test                                                                                                                               | `knip.jsonc`                          | Borrá lo que sobra (`yarn knip --fix` saca los `export` sin uso). Si el export existe para testear, marcalo con `/** @internal */`. Si es a propósito, sumalo a `ignore*` con el motivo en el PR |
+| jscpd              | Copias textuales en `src/` (sin tests): falla si pasan del 0,4 % de las líneas (hoy 0,35 %)                                                                                                                                                                                                                     | `.jscpd.json`                         | Unificá la copia nueva. No detecta la misma lógica escrita distinto: eso se busca a mano ([estandares.md](estandares.md))                                                                        |
+| dependency-cruiser | Ciclos de imports en `src/` que existen al ejecutar (no los de `import type`)                                                                                                                                                                                                                                   | `.dependency-cruiser.cjs`             | Mové lo compartido a un módulo que no dependa de ninguno de los dos. Las capas las controla ESLint                                                                                               |
+| lockfile-lint      | Que `yarn.lock` solo baje paquetes por HTTPS del registro de npm o de Yarn                                                                                                                                                                                                                                      | script `lint:guardrails`              | Un paquete de otro origen en el lockfile: revisalo antes de aceptarlo                                                                                                                            |
+| licencias          | Que toda dependencia de producción, también las indirectas, tenga una licencia de la lista permitida (`LICENCIAS_PERMITIDAS` en el script). Falla con GPL, AGPL, LGPL, SSPL, `UNLICENSED` o sin licencia declarada. Con `OR` alcanza una opción permitida (así pasa `node-forge`, que se usa bajo BSD-3-Clause) | `scripts/licenses/check-licenses.mjs` | Buscá otra dependencia. Si no hay, la excepción va en `EXCEPCIONES` del script, con la licencia exacta, la fecha y el motivo (`{ licencia, fecha, motivo }`), y la aprueba quien mantiene ARCLI  |
+| publint            | Que el paquete publicado esté bien formado (`exports`, `bin`, archivos)                                                                                                                                                                                                                                         | —                                     | Corre en el CI y en `open-source:check`, después del build                                                                                                                                       |
 
-En GitHub, el workflow `Seguridad` corre CodeQL (consultas `security-extended`) en cada PR, en `main`, en `dev` y los lunes, y en los PRs revisa las dependencias nuevas: falla con una vulnerabilidad alta o una licencia GPL o AGPL. El repo tiene activados secret scanning y push protection. La publicación en npm usa trusted publishing (OIDC desde el workflow `Release`, sin token guardado).
+En GitHub, el workflow `Seguridad` corre CodeQL (consultas `security-extended`) en cada PR, en `main`, en `dev` y los lunes, y en los PRs revisa las dependencias nuevas, de producción y de desarrollo: falla con una vulnerabilidad alta o una licencia GPL, AGPL o SSPL (el control completo de las de producción es el guardarraíl de licencias). El repo tiene activados secret scanning y push protection. La publicación en npm usa trusted publishing (OIDC desde el workflow `Release`, sin token guardado), con procedencia, y cada release de GitHub lleva el SBOM de las dependencias de producción (ver [CI y publicación](#ci-y-publicación)).
 
 ## Tests
 
@@ -181,7 +182,7 @@ Como `main` es la default, GitHub y `gh pr create` proponen `main` como base: lo
 Hay tres workflows en `.github/workflows/`:
 
 - **CI** (`ci.yml`): en cada push a `main` o `dev` y en cada pull request instala sin scripts de dependencias (`--ignore-scripts`) y corre lint, typecheck, tests con cobertura, build, los tests de punta a punta y `pack:check`. En Linux con Node 22 (el mínimo de `engines`), 24 y 26; en Windows y macOS con Node 24.
-- **Release** (`release.yml`): se dispara al publicar una release de GitHub y publica en npm lo que apunta su tag. Falla si el tag no coincide con la versión de `package.json` o no está en `main`. Tiene dos jobs: `build` valida, empaqueta y prueba el `.tgz` sin permiso para publicar; `publish` solo baja ese `.tgz` y lo publica. No usa cache y no corre scripts de dependencias.
+- **Release** (`release.yml`): se dispara al publicar una release de GitHub y publica en npm lo que apunta su tag. Falla si el tag no coincide con la versión de `package.json` o no está en `main`. Tiene tres jobs: `build` valida, empaqueta y prueba el `.tgz` sin permiso para publicar y arma el SBOM; `sbom` adjunta el SBOM a la release de GitHub; `publish` solo baja el `.tgz` y lo publica. No usa cache y no corre scripts de dependencias.
 
   `publish` corre en el environment `npm`, que solo acepta tags `v*` y espera tu aprobación en Actions ("Review deployments"). Los tags `v*` están protegidos por un ruleset ("Tags de release"): solo un admin del repo los puede crear, mover o borrar.
 
@@ -189,9 +190,11 @@ Hay tres workflows en `.github/workflows/`:
 
 - **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
 
-Las actions están fijadas por SHA (con la versión en un comentario), para que un tag movido no cambie lo que corre. Para actualizarlas, reemplazá el SHA por el del tag nuevo. Los dos workflows tienen permisos mínimos (`contents: read`; solo el job `publish` del release suma `id-token: write`).
+Las actions están fijadas por SHA (con la versión en un comentario), para que un tag movido no cambie lo que corre. Para actualizarlas, reemplazá el SHA por el del tag nuevo. Los workflows tienen permisos mínimos (`contents: read`): en el release, `publish` suma `id-token: write` y `sbom` suma `contents: write` para adjuntar el archivo, sin checkout ni código del repo.
 
-`Release` publica con [npm Trusted Publishers](https://docs.npmjs.com/trusted-publishers) (OIDC), sin `NPM_TOKEN`. El paquete `arcli` en npm tiene que tener este repo y `release.yml` como publicador de confianza. El job `publish` necesita `id-token: write` y npm 11.5.1 o superior (Node 24).
+`Release` publica con [npm Trusted Publishers](https://docs.npmjs.com/trusted-publishers) (OIDC), sin `NPM_TOKEN`. El paquete `arcli` en npm tiene que tener este repo y `release.yml` como publicador de confianza. El job `publish` necesita `id-token: write` y npm 11.5.1 o superior (Node 24). Publica con `--provenance`: npm firma de qué commit y workflow salió el paquete (se ve en la página de npm y con `npm audit signatures`), y si no puede firmar, no publica.
+
+El SBOM (`arcli-sbom.cdx.json`, CycloneDX) lista las dependencias de producción con las versiones de `yarn.lock`, con las que se probó el paquete. Lo arma `node scripts/licenses/check-licenses.mjs --sbom`, el mismo control de licencias de `yarn lint`, con el árbol de producción que arma desde `node_modules` (sin peers opcionales) y las licencias de `npm sbom`. No usa `npm sbom --omit dev`, que sobre el árbol de yarn pierde dependencias de producción compartidas con las de desarrollo; el porqué, en el comentario del script. Queda como archivo de la release de GitHub.
 
 ### Sacar una versión
 
@@ -269,6 +272,8 @@ node scripts/agent/stryker.mjs src/modules/billing
 ```
 
 El script instala Stryker con versión fija en `node_modules/.cache/arcli-stryker`, corre todo con `HOME` y `ARCLI_CONFIG_DIR` temporales y `pool: 'forks'` (`vitest.stryker.config.ts`, que falla si no lo lanza el script), y vigila la carpeta de config de siempre, y la de `ARCLI_CONFIG_DIR` si es otra, cada 3 s: si cambia alguna, corta Stryker y sale con 3. El informe queda en `reports/stryker/` (ignorado), junto con el archivo incremental: la próxima corrida reusa los resultados de lo que no cambió. Un archivo chico tarda un par de minutos; un módulo grande, decenas.
+
+Los estáticos (lo que se evalúa al cargar el módulo, como una tabla de constantes) se mutan por defecto (TEST-24): con `ignoreStatic`, Stryker 10.1.1 con vitest no los ignora sino que los informa como vivos, y los tests sí los matan. `--sin-estaticos` los saltea (más rápido en módulos grandes, pero vuelven esos falsos vivos) y `--cobertura <perTest|all|off>` cambia la cobertura por test (`perTest` por defecto; `all` no mejoró en la medición y no admite `--sin-estaticos`). Antes de pedir un test por un vivo, aplicá el mutante a mano y corré los tests del archivo: si alguno falla, era falso.
 
 ### Permisos
 
