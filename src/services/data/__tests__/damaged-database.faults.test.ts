@@ -444,4 +444,46 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
     // Guardó en la que puso el otro, no en la que apartó.
     await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });
   });
+
+  // Repuso la dañada y al abrirla la base estaba tomada: el reintento (ARQ-31) la encuentra sana, pero quien guarda
+  // se tiene que enterar de que se repuso (revisión de #340).
+  it('save: si después de reponer abrir da locked, el reintento igual avisa la recuperación', async () => {
+    const { dataDirectory, file } = await damagedBase((path) => truncateSync(path, 100));
+    const lock = lockOf(dataDirectory);
+    let repaired = false;
+    let busy = false;
+
+    vi.mocked(loadSqliteDriver).mockImplementation(async () => {
+      const driver = await actualDriver.loadSqliteDriver();
+
+      return {
+        open(path, options) {
+          if (repaired && !busy && path === file) {
+            busy = true;
+            throw Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 });
+          }
+
+          const connection = driver.open(path, options);
+
+          if (path !== lock) {
+            return connection;
+          }
+
+          return {
+            ...connection,
+            close: () => connection.close(),
+            exec(sql) {
+              connection.exec(sql);
+              repaired ||= sql === 'ROLLBACK';
+            },
+          };
+        },
+      };
+    });
+
+    const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
+
+    expect(busy).toBe(true);
+    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
+  });
 });
