@@ -192,9 +192,8 @@ describe('createCertificateRequest', () => {
     expect(other.privateKeyPem).not.toBe(request.privateKeyPem);
   });
 
-  // Tests primero: con node-forge falla; pasa a `it` con el reemplazo (ARQ-14).
-  it.fails('una razon social con tildes o simbolos va en UTF8String, con sus bytes UTF-8', () => {
-    // node-forge la metia en PrintableString con un byte Latin-1 por letra, que no es DER valido.
+  it('una razon social con tildes o simbolos va en UTF8String, con sus bytes UTF-8', () => {
+    // Antes iba en PrintableString con un byte Latin-1 por letra, que no es DER valido.
     const subject = subjectOf(
       decode(
         createCertificateRequest({ alias: 'arcli', cuit: '20111111112', organization: 'Gómez & Ñandú S.R.L.' }).csrPem,
@@ -204,5 +203,13 @@ describe('createCertificateRequest', () => {
     expect(subject[1]).toEqual({ oid: OIDS.organizationName, tag: TAG.UTF8, value: 'Gómez & Ñandú S.R.L.' });
     expect(subject[0]!.tag).toBe(TAG.PRINTABLE);
     expect(subject[3]!.tag).toBe(TAG.PRINTABLE);
+  });
+
+  it('un alias con tildes tambien va en UTF8String', () => {
+    const subject = subjectOf(
+      decode(createCertificateRequest({ alias: 'facturación', cuit: '20111111112' }).csrPem).subject,
+    );
+
+    expect(subject[1]).toEqual({ oid: OIDS.commonName, tag: TAG.UTF8, value: 'facturación' });
   });
 });
