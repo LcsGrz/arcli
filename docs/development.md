@@ -270,6 +270,8 @@ node scripts/agent/stryker.mjs src/modules/billing
 
 El script instala Stryker con versión fija en `node_modules/.cache/arcli-stryker`, corre todo con `HOME` y `ARCLI_CONFIG_DIR` temporales y `pool: 'forks'` (`vitest.stryker.config.ts`, que falla si no lo lanza el script), y vigila la carpeta de config de siempre, y la de `ARCLI_CONFIG_DIR` si es otra, cada 3 s: si cambia alguna, corta Stryker y sale con 3. El informe queda en `reports/stryker/` (ignorado), junto con el archivo incremental: la próxima corrida reusa los resultados de lo que no cambió. Un archivo chico tarda un par de minutos; un módulo grande, decenas.
 
+Los estáticos (lo que se evalúa al cargar el módulo, como una tabla de constantes) se mutan por defecto (TEST-24): con `ignoreStatic`, Stryker 10.1.1 con vitest no los ignora sino que los informa como vivos, y los tests sí los matan. `--sin-estaticos` los saltea (más rápido en módulos grandes, pero vuelven esos falsos vivos) y `--cobertura <perTest|all|off>` cambia la cobertura por test (`perTest` por defecto; `all` no mejoró en la medición y no admite `--sin-estaticos`). Antes de pedir un test por un vivo, aplicá el mutante a mano y corré los tests del archivo: si alguno falla, era falso.
+
 ### Permisos
 
 `.claude/settings.json` le impide a Claude leer o editar certificados, claves y tickets de ARCA (`*.key`, `*.pem`, `*.p12`, `*.pfx`, `TA-*.json`, en el repo y en tu home) y correr `npm publish` o `yarn publish`: se publica solo con el workflow `Release`. Las reglas de lectura frenan las herramientas de archivos de Claude, no a un script que los abra, así que no es una barrera completa. El repo no habilita mergear PRs ni publicar sin confirmación: si mantenés ARCLI y lo querés, sumalo en tu `.claude/settings.local.json`.
