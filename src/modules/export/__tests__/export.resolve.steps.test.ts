@@ -141,12 +141,15 @@ it('la descripción de un ítem que ARCA no acepta corta en la resolución, sin 
   expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
 });
 
-// TEST-23: un texto en blanco (`--cliente "  "`) es lo mismo que no escribirlo.
+// TEST-23: un texto en blanco (`--cliente "  "`) es lo mismo que no escribirlo, y corta antes de consultar las tablas.
 it.each([
   ['el cliente', { clientName: '   ' }, 'Falta el nombre del cliente'],
   ['el país de destino', { destinationCountry: '   ' }, 'Falta el país de destino'],
-])('%s en blanco falta, como si no estuviera', async (_name, blank, message) => {
-  await expect(resolve({ ...INVOICE, ...blank })).rejects.toThrow(message);
+])('%s en blanco falta, como si no estuviera, sin consultar nada', async (_name, blank, message) => {
+  const gateway = fakeExportGateway();
+
+  await expect(resolve({ ...INVOICE, ...blank }, gateway)).rejects.toThrow(message);
+  expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
 });
 
 it('una descripción en blanco usa la de siempre, no un ítem sin descripción', async () => {
