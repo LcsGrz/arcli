@@ -191,9 +191,10 @@ export function exportPaymentDateStep<S extends { readonly options?: ExportOptio
 
       return type !== undefined && !EXPORT_TYPES_WITH_PAYMENT_DATE.includes(type);
     },
-    // Si `finalize` volvio aca, no se eligio fecha del comprobante (la pregunta de la fecha ya controla contra esta): va
-    // la de hoy, y se compara con ella para no aceptar de nuevo la misma.
-    validate: (state, retry) => validateExportPaymentDate(state.options?.voucherDate, { undecided: !retry }),
+    // Si `finalize` volvio aca, la fecha del comprobante es la de los opcionales, que pasan sin preguntar con la suya
+    // (TUI-50), o la de hoy si no se eligio: se compara exacto con esa, para no aceptar una que vuelva a fallar.
+    validate: (state, retry, failed) =>
+      validateExportPaymentDate(failed?.options?.voucherDate ?? state.options?.voucherDate, { undecided: !retry }),
     writes: ['paymentDate'],
   });
 }

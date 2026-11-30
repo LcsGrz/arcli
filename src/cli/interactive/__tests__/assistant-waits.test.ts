@@ -75,10 +75,8 @@ const FC_USD: Steps = [
   [/Agregamos/, ['Moneda']],
   [/Moneda del comprobante/, 'Dólares'],
   [/Cómo te pagan/, 'En dólares'],
+  // Cambia por TUI-50: despues del monto en USD, los opcionales pasan con lo respondido, sin volver a preguntarlos.
   [/Monto total en USD/, '1000'],
-  [/Agregamos/, ['Moneda']],
-  [/Moneda del comprobante/, 'Dólares'],
-  [/Cómo te pagan/, 'En dólares'],
 ];
 const FE_GOODS: Steps = [
   INVOICE,

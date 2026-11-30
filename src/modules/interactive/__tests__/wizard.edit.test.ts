@@ -387,19 +387,18 @@ describe('runWizard: datos editables en "¿Emitimos?" (TUI-29)', () => {
 
     await runEditable(steps, {}, new Map(), { confirm, finalize });
 
-    // Primera pasada con la insistencia (monto, nota, monto con el error, nota) y la edicion (nota): finalize falla de
-    // nuevo y vuelve al monto con el error, aunque antes se insistio; despues sigue como siempre (nota).
+    // Primera pasada con la insistencia (monto, nota, monto con el error) y la edicion (nota): finalize falla de nuevo
+    // y vuelve al monto con el error, aunque antes se insistio. Cambia por TUI-50: despues del monto, la nota pasa con
+    // su respuesta (antes se volvia a preguntar).
     expect(runs.map(({ error, name }) => [name, error])).toEqual([
       ['monto', undefined],
       ['nota', undefined],
       ['monto', 'el monto no va'],
       ['nota', undefined],
-      ['nota', undefined],
       ['monto', 'el monto no va'],
-      ['nota', undefined],
     ]);
     expect(calls).toHaveLength(2);
-    expect(calls[1]?.state).toEqual({ monto: '80', nota: 'ok' });
+    expect(calls[1]?.state).toEqual({ monto: '80', nota: 'n2' });
   });
 
   // Al editar, el paso decide si su aviso cambio comparando con `before`, el estado que llego a "¿Emitimos?" (TUI-29

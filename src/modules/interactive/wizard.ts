@@ -60,8 +60,9 @@ export interface WizardStep<S> {
    * Lo que muestra un paso salteado al pasar hacia adelante, en el lugar de la pregunta: por ejemplo, la cotizacion que
    * exige ARCA y que por eso no se pregunta. No escribe nada ni entra en la historia: "Volver" lo pasa de largo. Con
    * `resume` no se llama. Al editar datos (TUI-29) se llama con `before`, el estado que llego a "¿Emitimos?" antes de
-   * este paso de edicion: el paso decide si su aviso cambio (por ejemplo, otra moneda) y solo entonces lo muestra; fuera
-   * de la edicion, `before` no va.
+   * este paso de edicion: el paso decide si su aviso cambio (por ejemplo, otra moneda) y solo entonces lo muestra.
+   * Despues de volver al dueño por `finalize` (TUI-50), los pasos que siguen al dueño lo reciben con el estado que no
+   * paso `finalize`. En el resto, `before` no va.
    */
   readonly skipNotice?: (state: S, context: { readonly before?: S }) => Promise<void>;
   /**
@@ -93,13 +94,14 @@ export interface WizardStep<S> {
   };
   /**
    * Cuando el motor da por respondido el paso con su respuesta guardada, sin preguntar (el paso de edicion de
-   * "¿Emitimos?" y `resume`), escribe lo que devuelve en vez de `previous`: recompone la respuesta sobre el estado
-   * actual. Sirve para un paso que escribe un objeto entero (el `advanced` del grupo de opcionales) que un paso anterior
-   * pudo cambiar en esta pasada: sin `reapply`, lo pisaria con su copia vieja. Lo que devuelve queda como su respuesta
-   * (la proxima edicion parte de eso). Lo reaplicado nunca hace olvidar a los que dependen del paso: por eso no se
-   * declara `dependsOn` sobre campos que el `reapply` de otro paso pueda cambiar (por ejemplo, los `cleared` del grupo).
-   * Contrato: con el mismo estado con el que se respondio, da lo mismo que `previous`. A diferencia de `dependsOn`, que
-   * olvida la respuesta y vuelve a preguntar, `reapply` la conserva.
+   * "¿Emitimos?", `resume` y lo que sigue al dueño despues de `finalize`), escribe lo que devuelve en vez de
+   * `previous`: recompone la respuesta sobre el estado actual. Sirve para un paso que escribe un objeto entero (el
+   * `advanced` del grupo de opcionales) que un paso anterior pudo cambiar en esta pasada: sin `reapply`, lo pisaria con
+   * su copia vieja. Lo que devuelve queda como su respuesta (la proxima edicion parte de eso). Lo reaplicado nunca hace
+   * olvidar a los que dependen del paso: por eso no se declara `dependsOn` sobre campos que el `reapply` de otro paso
+   * pueda cambiar (por ejemplo, los `cleared` del grupo). Contrato: con el mismo estado con el que se respondio, da lo
+   * mismo que `previous`. A diferencia de `dependsOn`, que olvida la respuesta y vuelve a preguntar, `reapply` la
+   * conserva.
    */
   readonly reapply?: (state: S, previous: Partial<S>, memo: StepMemo) => Partial<S>;
   /** Devuelve los campos que completa, BACK para volver al paso anterior o `NOT_ASKED` si no pregunto nada. */
@@ -125,13 +127,21 @@ interface StepRunOptions<S> {
    * el campo).
    */
   readonly failedFields?: readonly string[] | undefined;
+  /**
+   * El estado con todas las respuestas que no paso `finalize`, si se volvio a este paso por su error (no con `resume`):
+   * lo que sigue pasa sin preguntar con lo que tenia (TUI-50), asi que la pregunta puede validar contra eso (por
+   * ejemplo, la fecha del comprobante elegida en los opcionales, que van despues).
+   */
+  readonly failedState?: S | undefined;
 }
 
 /**
  * Control final, con todas las respuestas: si falla, el asistente vuelve al ultimo paso que escribe `field` (`writes`),
  * con `message`, en vez de terminar. Con varios campos, al dueño del primero que tenga uno respondido. Si ningun paso
  * respondido los escribe, o si el dueño insiste con la misma respuesta, termina igual (el error queda para la vista
- * previa).
+ * previa). Despues del dueño, lo que sigue pasa sin preguntar con su respuesta (o `reapply`), como al editar (TUI-50):
+ * se pregunta lo que olvido un `dependsOn` del dueño, lo que no tiene respuesta y lo que habia dado `NOT_ASKED`. Con Esc
+ * se vuelve a navegar como siempre.
  */
 export type WizardFinalize<S> = (
   state: S,
@@ -388,7 +398,8 @@ export function stepMemo(memos: Map<string, unknown>, name: string): StepMemo {
  * respuesta para ofrecerla de nuevo (todos se vuelven a preguntar; lo recordado solo arranca marcado o escrito). Si una
  * respuesta cambia, se olvidan solo las de los pasos que dependen de ella (`dependsOn`, tambien de forma indirecta),
  * con su memo: el resto sigue ofreciendo la suya, que igual pasa por la validacion del paso. Al final corre `finalize`:
- * si falla, vuelve al paso que escribe el campo (una vez por respuesta: si el paso la repite, termina). Con `resume`
+ * si falla, vuelve al paso que escribe el campo (una vez por respuesta: si el paso la repite, termina), y lo que sigue
+ * pasa sin preguntar si tiene respuesta (TUI-50). Con `resume`
  * arranca en el paso que escribe el campo de un error de afuera. Despues de `finalize` corre `confirm` (la vista
  * previa): si vuelve, retoma en la ultima pregunta respondida. Si pide editar datos, recorre el flujo de nuevo
  * preguntando solo eso y lo que quedo sin respuesta (`EditPass`), y vuelve a `confirm`. Devuelve el estado final, o
@@ -437,6 +448,12 @@ export async function runWizard<S>(
   let resumeAt = options.resume ? findResumeIndex(steps, initial, answers, memos, options.resume.fields) : -1;
   /** Con "No, editar datos" en "¿Emitimos?", el paso de edicion en curso (TUI-29). */
   let editing: EditPass<S> | undefined;
+  /**
+   * Despues de volver al dueño por `finalize` (TUI-50): los pasos que siguen a `from` pasan sin preguntar con su respuesta
+   * (o `reapply`), como al editar, hasta el final o hasta una vuelta con Esc. `before` es el estado que no paso
+   * `finalize`, para `skipNotice`.
+   */
+  let retryPass: { readonly before: S; readonly from: number } | undefined;
   /** Con Esc en la primera pregunta editada: lo marcado, para que `confirm` reabra la lista. */
   let reopen: WizardConfirmContext['reopen'];
 
@@ -473,6 +490,7 @@ export async function runWizard<S>(
     if (index >= steps.length) {
       // El paso de edicion termina al llegar al final: si `finalize` falla, vuelve al dueño del campo como siempre.
       editing = undefined;
+      retryPass = undefined;
 
       // Al reabrir la lista, lo de antes de editar ya paso `finalize`: no se controla de nuevo.
       if (!reopen) {
@@ -483,7 +501,10 @@ export async function runWizard<S>(
         const owner = failed && !insisted.has(key) ? ownerIndex(history, fields) : -1;
 
         if (failed && owner >= 0) {
+          const failedState = state;
+
           ({ index, state } = history[owner] as (typeof history)[number]);
+          retryPass = { before: failedState, from: index };
           history.length = owner;
           failure = { answer: answers.get(steps[index]?.name ?? ''), fields, index, key, message: failed.message };
           continue;
@@ -546,7 +567,10 @@ export async function runWizard<S>(
       // Al pasar hacia adelante y al editar (con el estado de antes, para que el paso compare), no al retomar con
       // `resume`, que recorre sin mostrar nada.
       if (!(resumeAt > index)) {
-        await step.skipNotice?.(state, editing ? { before: editing.before.state } : {});
+        // Despues de volver al dueño por `finalize`, con el estado que no paso `finalize` (TUI-50).
+        const retried = retryPass && index > retryPass.from ? { before: retryPass.before } : {};
+
+        await step.skipNotice?.(state, editing ? { before: editing.before.state } : retried);
       }
 
       index += 1;
@@ -563,9 +587,11 @@ export async function runWizard<S>(
 
     const stored = answers.get(step.name);
     // Al editar, pasa sin preguntar lo que no esta marcado ni se pregunto ya en este paso de edicion; lo que no tiene
-    // respuesta (la olvido un `dependsOn` o antes se salteaba) se pregunta igual, como en `resume`.
+    // respuesta (la olvido un `dependsOn` o antes se salteaba) se pregunta igual, como en `resume`. Despues de volver al
+    // dueño por `finalize`, lo que sigue al dueño pasa igual (TUI-50).
     const passes =
       resumeAt > index ||
+      (retryPass !== undefined && index > retryPass.from) ||
       (editing !== undefined &&
         !editing.asked.has(index) &&
         !(step.edit !== undefined && editing.marked.includes(step.edit.id)));
@@ -602,7 +628,15 @@ export async function runWizard<S>(
 
     failure = undefined;
 
-    const result = await step.run(state, { error: retry?.message, failedFields: retry?.fields, memo, previous });
+    // De vuelta por `finalize` (no por `resume`), el estado que no lo paso: lo que sigue pasa con eso (TUI-50).
+    const failedState = retry && retryPass?.from === index ? retryPass.before : undefined;
+    const result = await step.run(state, {
+      error: retry?.message,
+      failedFields: retry?.fields,
+      failedState,
+      memo,
+      previous,
+    });
 
     if (result === BACK && editing) {
       // Al editar, Esc vuelve a la pregunta editada anterior; desde la primera, se descarta todo y se reabre la lista.
@@ -621,6 +655,9 @@ export async function runWizard<S>(
 
     if (result === BACK) {
       const last = history.pop();
+
+      // Con Esc se vuelve a navegar como siempre: lo que sigue se vuelve a preguntar.
+      retryPass = undefined;
 
       if (!last) {
         return undefined;
