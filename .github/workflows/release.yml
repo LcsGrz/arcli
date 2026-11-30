@@ -80,6 +80,40 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # SBOM CycloneDX de las dependencias de producción con las versiones de yarn.lock, con las que se probó el
+      # paquete (quien instala puede recibir otra dentro de los rangos de package.json). Las licencias las controló
+      # `yarn lint`.
+      - name: SBOM de las dependencias de producción
+        run: npm sbom --omit dev --sbom-format cyclonedx --sbom-type library > arcli-sbom.cdx.json
+
+      - name: Guardar el SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: arcli-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # Adjunta el SBOM a la release de GitHub. Es el único job que escribe en el repo: no hace checkout ni corre código
+  # del repo o de dependencias. --clobber: "Re-run jobs" lo vuelve a subir sin fallar.
+  sbom:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Bajar el SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+
+      - name: Adjuntar a la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" arcli-sbom.cdx.json --clobber --repo "$GITHUB_REPOSITORY"
+
   # Solo publica el .tgz que armo `build`: no hace checkout ni instala nada.
   # El environment `npm` solo acepta tags `v*` y espera la aprobación de quien mantiene el repo.
   publish:
@@ -102,5 +136,7 @@ jobs:
         with:
           name: paquete
 
+      # Con trusted publishing npm ya genera la procedencia; --provenance la vuelve obligatoria: si no se puede firmar
+      # (repo privado, sin id-token), falla en vez de publicar sin ella.
       - name: Publish to npm
-        run: npm publish ./arcli-*.tgz
+        run: npm publish --provenance ./arcli-*.tgz
