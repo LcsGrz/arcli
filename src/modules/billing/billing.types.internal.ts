@@ -1,5 +1,6 @@
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { VoucherKindDefinition } from './billing.types';
@@ -47,6 +48,11 @@ export interface BillingResponseSummary {
 export interface BillingExecutionResult {
   readonly dryRun: boolean;
   readonly environment: 'produccion' | 'testing';
+  /**
+   * Si se guardó en esta computadora (LIBRO-1). Solo lo emitido con CAE, y solo si quien emite pasó la base: sin CAE
+   * (vista previa, rechazo) no está.
+   */
+  readonly localRecord?: LocalSaveReport;
   readonly payload: UnnumberedVoucherRequest;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;

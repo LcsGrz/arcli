@@ -29,6 +29,7 @@ import { isCountryCuitMissing } from '../../modules/interactive/export-optionals
 import { activityToSave } from '../../modules/interactive/steps/config-offer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
@@ -38,6 +39,7 @@ import { attachExportPdf } from '../commands/export.command.pdf';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
+import { openLocalVoucherRecords } from '../local-records';
 
 import { waitForArca } from './arca-wait';
 import { editable, optionalsEdit } from './editable-data';
@@ -477,7 +479,7 @@ export async function emitExportVoucher(
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
-      emit: ({ resolved, warnings }, interruption) =>
+      emit: ({ resolved, warnings }, interruption, onWaiting) =>
         emitExport({
           ...interruption,
           clock: systemClock,
@@ -486,6 +488,7 @@ export async function emitExportVoucher(
           onEmitted: (result) => {
             recordExportEmission(result);
           },
+          records: openLocalVoucherRecords(runtime, { onWaiting }),
           resolved,
           runtime,
           warnings,
@@ -494,6 +497,7 @@ export async function emitExportVoucher(
         buildExportEquivalentCommand(input, { activity, environment: runtime.environment, platform: process.platform }),
       format: (result, { previewShown }) =>
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
+      localSave: localSaveOfExport,
       generatePdf: (result, _previewed, pdf, delivery) =>
         offerExportPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: input.pdf,

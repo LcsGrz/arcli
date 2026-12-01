@@ -7,7 +7,11 @@ import { vouchersDatabaseSpec } from './sqlite-voucher-record-store';
 import { readExistingDatabase } from './store-operations';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
 
-/** Lo que DATOS-1 muestra de comprobantes.db de un CUIT y entorno. */
+/**
+ * Lo que DATOS-1 muestra de comprobantes.db de un CUIT y entorno.
+ *
+ * @internal Lo conecta DATOS-1 (LIBRO-1 PR 4).
+ */
 export interface VoucherDatabaseDescription {
   readonly exists: boolean;
   /** El tamaño del archivo, en bytes; sin base, no está. */
@@ -23,6 +27,7 @@ export interface VoucherDatabaseDescription {
   readonly setAside: readonly string[];
 }
 
+/** @internal Lo conecta DATOS-1 (LIBRO-1 PR 4). */
 export interface DescribeVoucherDatabaseOptions extends VoucherBackupsOptions {
   /** Un momento ISO UTC, para contar lo guardado después (`savedSince`). */
   readonly since?: string;

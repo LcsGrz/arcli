@@ -149,6 +149,7 @@ const SUMMARY_KEYS = [
   'estado',
   'eventos',
   'exportacion',
+  'guardadoLocal',
   'numero',
   'observacion',
   'observaciones',

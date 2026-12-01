@@ -215,6 +215,7 @@ const SUMMARY_KEYS = [
   'errores',
   'estado',
   'eventos',
+  'guardadoLocal',
   'numero',
   'observacion',
   'observaciones',

@@ -45,6 +45,7 @@ exit: 2
     "verificacionPermisos": [],
     "tipoExpo": 2
   },
+  "guardadoLocal": null,
   "numero": 8,
   "observaciones": [
     "1560: El campo Dst_cmp no es valido."

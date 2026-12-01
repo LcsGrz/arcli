@@ -373,6 +373,14 @@ asistente.comandoEquivalente
   eliminar
     línea 14
     + 	"asistente": {},
+copias
+  establecer
+    línea 19
+    - 	"puntoVentaPorDefecto": 7
+    + 	"puntoVentaPorDefecto": 7,
+    + 	"copias": false
+  eliminar
+    igual
 aliasCbu
   establecer
     línea 16

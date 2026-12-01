@@ -14,6 +14,9 @@ exit: 0
     "errores": [],
     "estado": "aprobado",
     "eventos": [],
+    "guardadoLocal": {
+      "guardado": true
+    },
     "observaciones": [],
     "observacion": null,
     "numero": 42,

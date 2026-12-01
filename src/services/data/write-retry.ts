@@ -11,23 +11,34 @@ import { isSqliteDatabaseMoved } from './sqlite-errors';
  * guardados) un guardado salió `locked` con `BEGIN IMMEDIATE` esperando 5,077 s en 27 pedidos (unos 190 ms por vuelta
  * de `BUSY_SLICE_MS`, no 10). Con 30 s entran unos 6 intentos de 5 s: si perder uno tiene probabilidad p, perder todos
  * pasa de p³ a p⁶. Un intento que empieza antes de los 30 s termina igual: el peor caso es 30 s más lo que dure ese.
+ *
+ * @internal Exportado para los tests.
  */
 export const WRITE_RETRY_BUDGET_MS = 30_000;
 
 /**
  * La pausa entre intentos, al azar en este rango (ms). Sin ella, los procesos que esperan vuelven a pedir la base todos
  * juntos y uno puede perder siempre (Windows, CI del 26/11: un guardado de 8 procesos × 100 salió `locked` tras los 3).
+ *
+ * @internal Exportado para los tests.
  */
 export const RETRY_PAUSE_MS = { max: 300, min: 50 } as const;
 
 /**
  * Cuántas veces se corre la unidad si cada vez encuentra la base movida por otro (ARQ-37): las mismas que se vuelve a
  * mirar una base que otro movió entre mirarla y abrirla (`VANISHED_ATTEMPTS` en database-file.ts).
+ *
+ * @internal Exportado para los tests.
  */
 export const MOVED_ATTEMPTS = 3;
 
-/** Todo solo para tests: producción usa los valores por defecto. */
+/** Salvo `onRetry`, todo solo para tests: producción usa los valores por defecto. */
 export interface WriteRetryOptions {
+  /**
+   * La base está tomada y se va a volver a intentar, antes de la pausa: el primer momento en que el proceso no está
+   * bloqueado por SQLite, para avisar que se espera (LIBRO-1). Un error suyo se ignora.
+   */
+  readonly onRetry?: () => void;
   /** Solo tests: la espera, sin esperar de verdad. */
   readonly pause?: (ms: number) => Promise<unknown>;
   /** Solo tests: de 0 (incluido) a 1 (excluido), como `Math.random`. */
@@ -60,6 +71,7 @@ export async function withWriteRetry<T>(
   {
     budgetMs = WRITE_RETRY_BUDGET_MS,
     now = () => performance.now(),
+    onRetry,
     pause = setTimeout,
     random = Math.random,
   }: WriteRetryOptions = {},
@@ -82,6 +94,12 @@ export async function withWriteRetry<T>(
       if (!(error instanceof LocalDataError) || error.reason !== 'locked' || now() - started >= budgetMs) {
         throw error;
       }
+    }
+
+    try {
+      onRetry?.();
+    } catch {
+      // Es un aviso: no cambia el reintento.
     }
 
     await pause(Math.round(RETRY_PAUSE_MS.min + random() * (RETRY_PAUSE_MS.max - RETRY_PAUSE_MS.min)));

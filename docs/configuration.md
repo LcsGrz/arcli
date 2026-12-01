@@ -155,6 +155,22 @@ Lo que solo cambia el [modo interactivo](modo-interactivo.md), no los comandos c
 arcli config establecer asistente.comandoEquivalente no
 ```
 
+### Datos locales
+
+Cada comprobante que se emite con CAE, con flags o en el asistente, se guarda en esta computadora: en `datos/<CUIT>/<entorno>/comprobantes.db`, dentro de la carpeta de la config (ver [Ubicación del archivo](#ubicación-del-archivo)). Testing y producción van en bases separadas. La vista previa y lo que ARCA rechaza no se guardan.
+
+| Clave    | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                               |
+| -------- | ------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copias` | boolean | `true`            | Hacer la copia diaria de la base (la primera vez que se guarda algo cada día), en `datos/<CUIT>/<entorno>/copias/`. Apagarla no borra las que ya hay; la copia de antes de actualizar ARCLI se hace igual |
+
+```bash
+arcli config establecer copias no
+```
+
+- Se guardan las últimas 7 copias diarias y las 2 de antes de actualizar ARCLI.
+- La base tiene los datos de tus receptores (nombre, CUIT, domicilio) y los importes. La carpeta y los archivos se crean solo para tu usuario (permisos `0700` y `0600` en macOS y Linux).
+- Si no se puede guardar (la base la usa otro ARCLI, el disco está lleno, la carpeta es de solo lectura), la emisión sale igual, con el mismo CAE y el mismo exit code, y un aviso que dice que el comprobante está emitido y no hay que repetirlo. Ver [Datos locales](troubleshooting.md#datos-locales) en la solución de problemas.
+
 ### Certificados con `arcli certificado`
 
 `arcli certificado generar` y `arcli certificado importar` guardan la clave y el certificado en `certificados/<CUIT>/`, junto a `config.json`, y configuran `cert.<entorno>` y `key.<entorno>` apuntando ahí. Si ya tenés las rutas configuradas a mano, siguen andando igual. Ver [Comando `arcli certificado`](cli-reference.md#comando-arcli-certificado).

@@ -28,7 +28,7 @@ export interface SqliteConnection {
   close(): void;
 }
 
-export interface SqliteConnectionOptions {
+interface SqliteConnectionOptions {
   /**
    * Cuánto espera cada sentencia, en total, si otro proceso tiene la base, en ms. Se espera de a vueltas cortas
    * (`BUSY_SLICE_MS`), no con un solo `busy_timeout` así de largo.
@@ -144,6 +144,8 @@ function checkedParameters(parameters: SqliteParameters = {}): SqliteParameters 
  * 3 intentos. Con vueltas de 10 ms (pausas de 1, 2, 5 y 2 ms) el que espera vuelve a mirar enseguida, y la espera
  * total sigue siendo `timeoutMs`, medida con el reloj. En Windows cada pausa dura al menos lo que el reloj del sistema
  * (unos 15,6 ms), así que una vuelta puede durar unos 60 ms: igual mira cada unos 16 ms, no cada 100.
+ *
+ * @internal Exportado para los tests.
  */
 export const BUSY_SLICE_MS = 10;
 
@@ -184,14 +186,18 @@ function patienceOf(database: NativeDatabase, sql: string, multiple: boolean): P
  * `LocalDataError('locked')`): la sentencia, sin valores; cómo esperó; cuánto, con el reloj, y cuántas veces se le
  * pidió a SQLite.
  */
-export interface SqliteBusyDetail {
+interface SqliteBusyDetail {
   readonly sql: string;
   readonly patience: Patience;
   readonly waitedMs: number;
   readonly tries: number;
 }
 
-/** El detalle de un SQLITE_BUSY que salió del driver; `undefined` si no lo es. */
+/**
+ * El detalle de un SQLITE_BUSY que salió del driver; `undefined` si no lo es.
+ *
+ * @internal Exportado para los tests.
+ */
 export function sqliteBusyDetailOf(error: unknown): SqliteBusyDetail | undefined {
   return isSqliteBusy(error) ? (error as { busy?: SqliteBusyDetail }).busy : undefined;
 }

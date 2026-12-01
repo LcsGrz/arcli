@@ -14,7 +14,6 @@
 export type LocalDataErrorReason =
   'damaged' | 'disk-full' | 'locked' | 'mismatch' | 'newer-version' | 'path-too-long' | 'read-only' | 'unavailable';
 
-/** @internal Lo conecta LIBRO-1. */
 export class LocalDataError extends Error {
   override readonly name = 'LocalDataError';
 

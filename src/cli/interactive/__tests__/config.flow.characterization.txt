@@ -53,6 +53,9 @@ Salida y listados
 Asistente
   Mostrar el comando equivalente: sí (por defecto) [asistente.comandoEquivalente]
 
+Datos locales
+  Copia diaria: sí (por defecto) [copias]
+
 Preguntas
   cuit
     escribe: CUIT del emisor (11 dígitos):
@@ -221,6 +224,12 @@ Preguntas
       "no" No
       Symbol(mantener) Dejar el de por defecto (sí)
       propone nada
+  copias
+    elige: Copia diaria:
+      "si" Sí
+      "no" No
+      Symbol(mantener) Dejar el de por defecto (sí)
+      propone nada
 
 # Todas las claves
 Cuenta
@@ -276,6 +285,9 @@ Salida y listados
 
 Asistente
   Mostrar el comando equivalente: no [asistente.comandoEquivalente]
+
+Datos locales
+  Copia diaria: no [copias]
 
 Preguntas
   cuit
@@ -441,6 +453,12 @@ Preguntas
       propone "20"
   asistente.comandoEquivalente
     elige: Mostrar el comando equivalente:
+      "si" Sí
+      "no" No
+      Symbol(borrar) Volver al de por defecto (sí)
+      propone "no"
+  copias
+    elige: Copia diaria:
       "si" Sí
       "no" No
       Symbol(borrar) Volver al de por defecto (sí)

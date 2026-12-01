@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { parseCuit } from '../../lib/identity/cuit';
 import { useArcaDeadlines } from '../../testing/arca-deadlines';
 import type { ArcaBehavior } from '../../testing/arca-server';
 import { reportCliError } from '../error-output';
@@ -46,11 +47,17 @@ interface JsonVoucher {
   readonly numero: number | null;
 }
 
-/** Cada test, su CUIT: el almacenamiento de tickets es por CUIT. */
+/**
+ * Cada test, su CUIT: el almacenamiento de tickets es por CUIT. Con el dígito verificador bien: la base local de lo
+ * emitido (LIBRO-1) no guarda con un CUIT inválido, y avisaría en stderr.
+ */
 let cuit = 20123456700;
 
 beforeEach(() => {
-  cuit += 1;
+  do {
+    cuit += 1;
+  } while (!parseCuit(cuit).ok);
+
   profile.writeConfig({
     cert: { testing: arca.certPath },
     consultarPadron: false,

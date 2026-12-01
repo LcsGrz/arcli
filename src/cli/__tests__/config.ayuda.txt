@@ -80,6 +80,8 @@ Claves
     - bruto: Salida bruta (true/false, si/no o 1/0)
   Asistente
     - asistente.comandoEquivalente: Mostrar el comando equivalente (true/false, si/no o 1/0; por defecto si)
+  Datos locales
+    - copias: Copia diaria (true/false, si/no o 1/0; por defecto si)
   Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.
 
 Ejemplos
@@ -162,6 +164,8 @@ Claves
     - bruto: Salida bruta (true/false, si/no o 1/0)
   Asistente
     - asistente.comandoEquivalente: Mostrar el comando equivalente (true/false, si/no o 1/0; por defecto si)
+  Datos locales
+    - copias: Copia diaria (true/false, si/no o 1/0; por defecto si)
   Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.
 
 Ejemplos

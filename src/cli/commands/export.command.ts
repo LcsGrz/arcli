@@ -7,6 +7,7 @@ import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/expor
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { serializeExportResult } from '../../modules/export/export.serialize';
 import type { ExportExecutionResult } from '../../modules/export/export.types';
+import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { planEmissionConfirmation, resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
 import { systemClock } from '../../services/time/system-clock';
@@ -17,6 +18,12 @@ import { recordExportEmission, recordFailedExportPdf } from '../emitted-vouchers
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
 import { guardEmission } from '../interruption';
+import {
+  LOCAL_RECORDS_WAITING_TEXT,
+  openLocalVoucherRecords,
+  withLocalSaveWarnings,
+  writeLocalSaveNotices,
+} from '../local-records';
 import { startSpinner } from '../spinner';
 
 import { interruptiblePdfSteps } from './billing.command.pdf';
@@ -140,6 +147,15 @@ export async function executeExportCommand(
 
     spinner = runtime.outputJson ? null : startSpinner(`Emitiendo ${formatVoucherWithArticle(voucherKind)} en ARCA...`);
 
+    // Si la base está tomada, después del primer intento el spinner dice que se espera a guardar (diseño 2.6).
+    const records = openLocalVoucherRecords(runtime, {
+      onWaiting: () => {
+        if (spinner) {
+          spinner.text = LOCAL_RECORDS_WAITING_TEXT;
+        }
+      },
+    });
+
     await guardEmission(
       { json: runtime.outputJson, onCut: () => spinner?.stop() },
       (interruption) =>
@@ -151,6 +167,7 @@ export async function executeExportCommand(
           onEmitted: (result) => {
             recordExportEmission(result);
           },
+          records,
           resolved,
           runtime,
           warnings,
@@ -162,7 +179,10 @@ export async function executeExportCommand(
           throw outcome.error;
         }
 
-        const [result] = outcome.results;
+        const [emitted] = outcome.results;
+        const save = localSaveOfExport(emitted);
+        // En JSON, lo que pasó al guardar va también en `avisos`.
+        const result = runtime.outputJson ? withLocalSaveWarnings(emitted, save) : emitted;
         const outputOptions = {
           environment: runtime.environment,
           outputJson: runtime.outputJson,
@@ -177,6 +197,7 @@ export async function executeExportCommand(
         // Como en A, B y C: en JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE.
         if (!runtime.outputJson) {
           writeExportResult(result, outputOptions);
+          writeLocalSaveNotices([save]);
         }
 
         const withPdf = await attachExportPdf(
@@ -189,6 +210,7 @@ export async function executeExportCommand(
 
         if (runtime.outputJson) {
           writeExportResult(withPdf, outputOptions);
+          writeLocalSaveNotices([save]);
         } else if (withPdf.pdf) {
           writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
         }

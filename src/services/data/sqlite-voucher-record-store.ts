@@ -36,6 +36,11 @@ export interface SqliteVoucherRecordStoreOptions {
    */
   readonly backups?: { readonly enabled: boolean };
   /**
+   * La base está tomada por otro proceso y una operación la va a volver a intentar (después del primer intento): para
+   * avisar que se espera, hasta unos 35 s. Cada intento bloquea el proceso, así que antes no se puede avisar.
+   */
+  readonly onWaiting?: () => void;
+  /**
    * @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms (por defecto 5000).
    * El driver la hace de a vueltas cortas (`BUSY_SLICE_MS`).
    */
@@ -200,8 +205,6 @@ const NUMBERS_PER_QUERY = 500;
  * cierra, y la base se crea en la primera escritura (`save`, `saveAll`, `recordLastNumber`). Leer sin base no crea
  * nada. Cada operación entera se reintenta si la base está tomada por otro proceso (abrir también puede escribir:
  * migrar). Solo las escrituras apartan y reponen una base dañada (damaged.ts); leer una dañada da `damaged` sin tocarla.
- *
- * @internal Lo conecta LIBRO-1 PR 2.
  */
 export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOptions): VoucherRecordStore {
   const migrations = [...VOUCHERS_MIGRATIONS, ...(options.extraMigrations ?? [])];
@@ -213,8 +216,10 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     version: options.version,
   });
 
+  const retry: WriteRetryOptions = { ...options.writeRetry, onRetry: options.onWaiting ?? options.writeRetry?.onRetry };
+
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
-    readExistingDatabase(spec(), context, query, options.writeRetry);
+    readExistingDatabase(spec(), context, query, retry);
 
   /**
    * Una escritura en un `BEGIN IMMEDIATE`, creando la base o reponiendo una dañada si hace falta, con la copia diaria
@@ -245,7 +250,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       } finally {
         connection.close();
       }
-    }, options.writeRetry);
+    }, retry);
   }
 
   return {
