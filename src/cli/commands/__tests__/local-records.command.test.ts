@@ -12,6 +12,7 @@ import {
   LOCAL_DATA_REASONS,
 } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
+import { REPEATED_SIGNAL_MS } from '../../interruption';
 
 import {
   batch,
@@ -128,41 +129,36 @@ const DO_NOT_REPEAT = /No (lo|los) vuelvas a emitir/;
 const CAE = '75123456789012';
 
 describe('se guarda cada comprobante emitido (LIBRO-1 PR 2)', () => {
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails(
-    'fc: con el detalle que tiene ARCLI (descripción, nombre y domicilio), fuente emitido y guardadoLocal',
-    async () => {
-      const run = await runBilling(
-        [
-          ...FC,
-          ...['--descripcion', 'Servicios de noviembre'],
-          ...['--receptor-nombre', 'Ana Ficticia', '--receptor-domicilio', 'Calle Falsa 123'],
-          '--emitir',
-        ],
-        { json: true },
-      );
+  it('fc: con el detalle que tiene ARCLI (descripción, nombre y domicilio), fuente emitido y guardadoLocal', async () => {
+    const run = await runBilling(
+      [
+        ...FC,
+        ...['--descripcion', 'Servicios de noviembre'],
+        ...['--receptor-nombre', 'Ana Ficticia', '--receptor-domicilio', 'Calle Falsa 123'],
+        '--emitir',
+      ],
+      { json: true },
+    );
 
-      expect(run.events.at(-1)).toBe('fin: exit 0');
-      expect(await stored(CAE)).toMatchObject({
-        cae: CAE,
-        descripcion: 'Servicios de noviembre',
-        detalleCompleto: true,
-        fuente: 'emitido',
-        numero: 42,
-        puntoVenta: 3,
-        receptorDomicilio: 'Calle Falsa 123',
-        receptorNombre: 'Ana Ficticia',
-        servicio: 'wsfe',
-        tipo: 11,
-      });
-      expect((await stored(CAE))?.loteId).toBeUndefined();
-      expect(json(run)).toMatchObject({ cae: CAE, estado: 'aprobado', guardadoLocal: { guardado: true } });
-      expect(plain(run.stderr)).not.toMatch(DO_NOT_REPEAT);
-    },
-  );
+    expect(run.events.at(-1)).toBe('fin: exit 0');
+    expect(await stored(CAE)).toMatchObject({
+      cae: CAE,
+      descripcion: 'Servicios de noviembre',
+      detalleCompleto: true,
+      fuente: 'emitido',
+      numero: 42,
+      puntoVenta: 3,
+      receptorDomicilio: 'Calle Falsa 123',
+      receptorNombre: 'Ana Ficticia',
+      servicio: 'wsfe',
+      tipo: 11,
+    });
+    expect((await stored(CAE))?.loteId).toBeUndefined();
+    expect(json(run)).toMatchObject({ cae: CAE, estado: 'aprobado', guardadoLocal: { guardado: true } });
+    expect(plain(run.stderr)).not.toMatch(DO_NOT_REPEAT);
+  });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fe', FE, undefined, 19],
     ['nce', E_NOTE, EXPORT_CREDIT_NOTE_KIND, 21],
     ['nde', E_NOTE, EXPORT_DEBIT_NOTE_KIND, 20],
@@ -181,16 +177,14 @@ describe('se guarda cada comprobante emitido (LIBRO-1 PR 2)', () => {
     expect(json(run)).toMatchObject({ guardadoLocal: { guardado: true } });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la vista previa no crea la base, y su JSON trae guardadoLocal en null', async () => {
+  it('la vista previa no crea la base, y su JSON trae guardadoLocal en null', async () => {
     const run = await runBilling([...FC, '--previsualizar'], { json: true });
 
     expect(json(run)).toHaveProperty('guardadoLocal', null);
     expect(existsSync(files().folder)).toBe(false);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un lote (--cargar): cada uno con su CAE y el mismo lote; el rechazado no', async () => {
+  it('un lote (--cargar): cada uno con su CAE y el mismo lote; el rechazado no', async () => {
     const run = await runBilling(['--cargar', batch(3), '--emitir'], {
       arca: ['A', 'R', 'A'],
       distinctCaes: true,
@@ -209,8 +203,7 @@ describe('se guarda cada comprobante emitido (LIBRO-1 PR 2)', () => {
     ]);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un lote cortado por una emisión incierta: lo que tenía CAE queda guardado', async () => {
+  it('un lote cortado por una emisión incierta: lo que tenía CAE queda guardado', async () => {
     const run = await runBilling(['--cargar', batch(2), '--emitir'], {
       arca: ['A', 'incierta'],
       distinctCaes: true,
@@ -221,8 +214,7 @@ describe('se guarda cada comprobante emitido (LIBRO-1 PR 2)', () => {
     expect(await stored(caeFor(42, true))).toMatchObject({ numero: 42, totalCentavos: 100_000 });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('produccion va a su propia base', async () => {
+  it('produccion va a su propia base', async () => {
     await runBilling([...FC, '--emitir'], { environment: 'produccion', json: true });
 
     expect(await stored(CAE, 'produccion')).toMatchObject({ cae: CAE });
@@ -233,16 +225,14 @@ describe('se guarda cada comprobante emitido (LIBRO-1 PR 2)', () => {
 describe('copias (LIBRO-1 PR 2, diseño 3.3)', () => {
   const backups = () => (existsSync(files().backups) ? readdirSync(files().backups) : []);
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('por defecto, la primera escritura del día deja la copia diaria', async () => {
+  it('por defecto, la primera escritura del día deja la copia diaria', async () => {
     await runBilling([...FC, '--emitir'], { json: true });
 
     expect(existsSync(files().vouchers)).toBe(true);
     expect(backups()).toHaveLength(1);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('con copias en no, se guarda igual pero sin copia diaria', async () => {
+  it('con copias en no, se guarda igual pero sin copia diaria', async () => {
     await runBilling([...FC, '--emitir'], { config: { copias: false }, json: true });
 
     expect(existsSync(files().vouchers)).toBe(true);
@@ -251,8 +241,7 @@ describe('copias (LIBRO-1 PR 2, diseño 3.3)', () => {
 });
 
 describe('si guardar falla, la emisión sale igual (LIBRO-1 PR 2, diseño 2.3)', () => {
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails.each(LOCAL_DATA_REASONS)(
+  it.each(LOCAL_DATA_REASONS)(
     '%s: mismo CAE y exit 0; el aviso en stderr y en avisos, y guardadoLocal con el motivo',
     async (reason: LocalDataErrorReason) => {
       data.store = () => failingVoucherRecordStore(reason);
@@ -273,8 +262,7 @@ describe('si guardar falla, la emisión sale igual (LIBRO-1 PR 2, diseño 2.3)',
     },
   );
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en texto: el CAE sale en stdout y después el aviso en stderr, que dice qué pasó', async () => {
+  it('en texto: el CAE sale en stdout y después el aviso en stderr, que dice qué pasó', async () => {
     data.store = () => failingVoucherRecordStore('locked');
 
     const run = await runBilling([...FC, '--emitir']);
@@ -290,8 +278,7 @@ describe('si guardar falla, la emisión sale igual (LIBRO-1 PR 2, diseño 2.3)',
     expect(plain(run.stderr)).toMatch(/arcli consultar fc 42 --pv 3/);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la E: mismo CAE y exit 0, con el aviso y guardadoLocal', async () => {
+  it('la E: mismo CAE y exit 0, con el aviso y guardadoLocal', async () => {
     data.store = () => failingVoucherRecordStore('read-only');
 
     const run = await runExport([...FE, '--emitir'], { json: true });
@@ -302,29 +289,64 @@ describe('si guardar falla, la emisión sale igual (LIBRO-1 PR 2, diseño 2.3)',
     expect(plain(run.stderr)).toMatch(/arcli consultar fe 42 --pv 3/);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails(
-    'un lote con la base tomada: se intenta una vez, el lote sigue y se avisa una sola vez con la lista',
-    async () => {
-      const store = failingVoucherRecordStore('locked');
+  it('un lote con la base tomada: se intenta una vez, el lote sigue y se avisa una sola vez con la lista', async () => {
+    const store = failingVoucherRecordStore('locked');
 
-      data.store = () => store;
+    data.store = () => store;
 
-      const run = await runBilling(['--cargar', batch(3), '--emitir'], { distinctCaes: true, json: true });
-      const warning = plain(run.stderr);
+    const run = await runBilling(['--cargar', batch(3), '--emitir'], { distinctCaes: true, json: true });
+    const warning = plain(run.stderr);
 
-      expect(run.events.at(-1)).toBe('fin: exit 0');
-      expect(store.saved).toHaveLength(1);
-      expect(jsonList(run).map(({ cae, guardadoLocal }) => [cae, guardadoLocal])).toEqual(
-        [42, 43, 44].map((numero) => [caeFor(numero, true), { guardado: false, motivo: 'base-tomada' }]),
-      );
-      expect(warning.match(new RegExp(DO_NOT_REPEAT, 'g'))).toHaveLength(1);
+    expect(run.events.at(-1)).toBe('fin: exit 0');
+    expect(store.saved).toHaveLength(1);
+    expect(jsonList(run).map(({ cae, guardadoLocal }) => [cae, guardadoLocal])).toEqual(
+      [42, 43, 44].map((numero) => [caeFor(numero, true), { guardado: false, motivo: 'base-tomada' }]),
+    );
+    expect(warning.match(new RegExp(DO_NOT_REPEAT, 'g'))).toHaveLength(1);
 
-      for (const numero of ['42', '43', '44']) {
-        expect(warning).toMatch(new RegExp(`\\b${numero}\\b`));
+    for (const numero of ['42', '43', '44']) {
+      expect(warning).toMatch(new RegExp(`\\b${numero}\\b`));
+    }
+  });
+});
+
+describe('Ctrl+C mientras se guarda (LIBRO-1 PR 2, decisión 3)', () => {
+  /** Una base que, al guardar, recibe dos Ctrl+C separados (la segunda deja de esperar) y después tarda. */
+  function interruptedStore(): VoucherRecordStore {
+    return fakeVoucherRecordStore(async () => {
+      const now = Math.floor(performance.now());
+      const clock = vi.spyOn(performance, 'now');
+
+      for (const sent of [0, 1]) {
+        clock.mockReturnValue(now + sent * REPEATED_SIGNAL_MS);
+        process.emit('SIGINT', 'SIGINT');
+        await new Promise((resolve) => setTimeout(resolve, 5));
       }
-    },
-  );
+
+      clock.mockRestore();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      return { kind: 'saved' };
+    });
+  }
+
+  it('la emisión se entrega con su CAE, sin EMISSION_UNCERTAIN, y el guardado queda interrumpido', async () => {
+    // Si la señal se reenviara al proceso, acá no tiene que matar al worker.
+    vi.spyOn(process, 'kill').mockImplementation(() => true);
+
+    data.store = interruptedStore;
+
+    const run = await runBilling([...FC, '--emitir'], { json: true });
+
+    expect(run.events.some((text) => text.includes('EMISSION_UNCERTAIN'))).toBe(false);
+    expect(json(run)).toMatchObject({
+      cae: CAE,
+      estado: 'aprobado',
+      guardadoLocal: { guardado: false, motivo: 'interrumpido' },
+    });
+    expect(run.events.at(-1)).toBe('fin: exit 0');
+    expect(plain(run.stderr)).toMatch(DO_NOT_REPEAT);
+  });
 });
 
 describe('otros avisos del guardado (LIBRO-1 PR 2, diseño 2.3 y decisión P7)', () => {
@@ -339,8 +361,7 @@ describe('otros avisos del guardado (LIBRO-1 PR 2, diseño 2.3 y decisión P7)',
     return { result: json(run), saved: store.saved.length, stderr: plain(run.stderr) };
   }
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la base dañada que se repuso: se guardó y se avisa', async () => {
+  it('la base dañada que se repuso: se guardó y se avisa', async () => {
     const { result, saved, stderr } = await emitWith({
       kind: 'saved',
       recovered: { restoredFrom: 'copias/comprobantes-2026-11-17.db', setAside: 'comprobantes.danada-1.db' },
@@ -351,8 +372,7 @@ describe('otros avisos del guardado (LIBRO-1 PR 2, diseño 2.3 y decisión P7)',
     expect(stderr).toMatch(/La base estaba dañada/);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la copia diaria que falló: se guardó y se avisa', async () => {
+  it('la copia diaria que falló: se guardó y se avisa', async () => {
     const { result, saved, stderr } = await emitWith({ backupFailed: { reason: 'disk-full' }, kind: 'saved' });
 
     expect(saved).toBe(1);
@@ -360,8 +380,7 @@ describe('otros avisos del guardado (LIBRO-1 PR 2, diseño 2.3 y decisión P7)',
     expect(stderr).toMatch(/copia diaria/);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails.each<[string, SaveOutcome]>([
+  it.each<[string, SaveOutcome]>([
     ['replaced', { kind: 'replaced', previousCae: '75999999999999' }],
     ['cae-on-other-number', { kind: 'cae-on-other-number', saved: { numero: 41, puntoVenta: 3, tipo: 11 } }],
   ])('%s: se avisa en producción y no en testing', async (_name, outcome) => {
@@ -401,8 +420,7 @@ describe('la espera de la base tomada (LIBRO-1 PR 2, diseño 2.6)', () => {
     });
   }
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('si guardar tarda más de 1 s, el spinner dice que espera a la base', async () => {
+  it('si guardar tarda más de 1 s, el spinner dice que espera a la base', async () => {
     data.store = await slowStore(1300);
 
     const run = await runBilling([...FC, '--emitir']);
@@ -413,8 +431,7 @@ describe('la espera de la base tomada (LIBRO-1 PR 2, diseño 2.6)', () => {
     expect(spinners.texts.find((text) => WAITING.test(text))).toMatch(/otro ARCLI/);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('si guardar es rápido, el spinner no cambia', async () => {
+  it('si guardar es rápido, el spinner no cambia', async () => {
     data.store = await slowStore(0);
 
     await runBilling([...FC, '--emitir']);

@@ -9,6 +9,7 @@ import type { BillingExecutionResult } from '../../modules/billing/billing.types
 import { getVoucherKindByShortcut } from '../../modules/billing/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
 import { certificateWarnings, type CliArcaRuntime, resolveArcaRuntime } from '../arca-runtime';
@@ -16,6 +17,13 @@ import { type BillingGateways, createBillingGateways } from '../billing-gateways
 import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
 import { getGlobalOptions, registerGlobalOptions } from '../global-options';
 import { type DeliveryInterruption, guardEmission, isCutting } from '../interruption';
+import {
+  batchIdFor,
+  LOCAL_RECORDS_WAITING_TEXT,
+  openLocalVoucherRecords,
+  withLocalSaveWarnings,
+  writeLocalSaveNotices,
+} from '../local-records';
 import { withPendingSpinner } from '../pending-spinner';
 import { startSpinner } from '../spinner';
 
@@ -65,16 +73,23 @@ export async function writeResultsWithPdfs(
     readonly output: Parameters<typeof writeBillingCommandResults>[1];
   },
 ): Promise<void> {
+  const saves = results.map(localSaveOfBilling);
+  // En JSON, lo que paso al guardar va tambien en `avisos` de cada uno.
+  const shown = options.output.outputJson
+    ? results.map((result, index) => withLocalSaveWarnings(result, saves[index]))
+    : results;
   const pdfOptions = {
     config: options.config,
     inputs: options.inputs.slice(0, results.length),
     interactive: options.interactive,
-    results,
+    results: shown,
   };
 
-  // En JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE y despues se pregunta.
+  // En JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE (y si no se guardo, el aviso) y despues
+  // se pregunta.
   if (!options.output.outputJson) {
     writeBillingCommandResults(results, options.output);
+    writeLocalSaveNotices(saves);
   }
 
   // Tras la segunda señal no se espera ni se pregunta nada: solo se muestra lo que se sabe.
@@ -86,6 +101,7 @@ export async function writeResultsWithPdfs(
 
   if (options.output.outputJson) {
     writeBillingCommandResults(withPdfs, options.output);
+    writeLocalSaveNotices(saves);
   } else {
     writePdfOutcomes(results, withPdfs);
   }
@@ -206,6 +222,15 @@ export async function executeBillingCommand(
       },
     };
 
+    // Si la base esta tomada, el spinner dice que se espera a guardar (diseño 2.6).
+    const records = openLocalVoucherRecords(runtime, {
+      onWaiting: () => {
+        if (spinner) {
+          spinner.text = LOCAL_RECORDS_WAITING_TEXT;
+        }
+      },
+    });
+
     await guardEmission(
       { json: runtime.outputJson, onCut: () => spinner?.stop() },
       (interruption) =>
@@ -214,9 +239,11 @@ export async function executeBillingCommand(
           clock: systemClock,
           gateway: gateways.billing,
           items: planBillingEmission(preview.items),
+          loteId: batchIdFor(plan.isBatch),
           onEmitted: (result) => {
             recordEmission(result);
           },
+          records,
           runtime,
           scope: plan,
         }),

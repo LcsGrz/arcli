@@ -52,6 +52,9 @@ exit: 0
     "verificacionPermisos": [],
     "tipoExpo": 2
   },
+  "guardadoLocal": {
+    "guardado": true
+  },
   "numero": 8,
   "observaciones": [],
   "observacion": null,
