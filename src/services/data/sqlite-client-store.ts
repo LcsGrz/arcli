@@ -93,9 +93,9 @@ function checkUnique(connection: SqliteConnection, client: ClientData, ownId: st
   if (
     client.tipoDocumento !== undefined &&
     client.numeroDocumento !== undefined &&
-    other('tipo_documento = :tipo AND numero_documento = :numero', {
-      numero: client.numeroDocumento,
-      tipo: client.tipoDocumento,
+    other('tipo_documento = :tipo_documento AND numero_documento = :numero_documento', {
+      numero_documento: client.numeroDocumento,
+      tipo_documento: client.tipoDocumento,
     })
   ) {
     throw clientAlreadyExistsError('documento');
@@ -207,7 +207,9 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
   };
 
   const findByDocument = (numeroDocumento: string) =>
-    read((connection) => findActiveBy(connection, 'numero_documento = :numero', { numero: numeroDocumento }));
+    read((connection) =>
+      findActiveBy(connection, 'numero_documento = :numero_documento', { numero_documento: numeroDocumento }),
+    );
 
   return {
     async create(data) {
