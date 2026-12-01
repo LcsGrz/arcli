@@ -443,8 +443,11 @@ describe('una base cortada muy reciente (ARQ-12 PR 4b)', () => {
 
   // ARQ-35: la espera medía con `Date.now`; atrasar la hora del sistema la estiraba sin tope. "Reciente" sigue con la
   // hora del sistema (compara con la fecha del archivo): con la hora yendo atrás, la cortada es reciente siempre.
-  // Con `Date.now` no vencería nunca: el tope es el del test.
-  it('si la hora del sistema retrocede, la espera igual vence y la aparta', { timeout: 5000 }, async () => {
+  // Con `Date.now` no vencería nunca: el tope es el del test. Acá la espera no duerme (el reloj monótono falso ya pasó
+  // los 3 s al primer vistazo), así que lo que dura es armar la base y apartarla: unos 100 ms en macOS, 0,4 a 0,8 s en
+  // Windows y 6,7 s una vez en un runner frenado (ARQ-43, CI del 1/12). 20 s, como las otras de este bloque, sigue
+  // acotando: sin tope, el test no termina.
+  it('si la hora del sistema retrocede, la espera igual vence y la aparta', { timeout: 20_000 }, async () => {
     const { dataDirectory, file } = await damagedBase(() => undefined);
 
     truncateSync(file, 100);
