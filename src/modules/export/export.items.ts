@@ -12,6 +12,7 @@ import {
   type ExportItemInput,
   type ExportItemPayload,
   type ExportUnit,
+  type ExportVoucherInput,
 } from './export.types';
 
 export const DEFAULT_EXPORT_ITEM_DESCRIPTION = 'Según detalle';
@@ -240,7 +241,7 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
     const sum = formatArgentineAmount(roundAmount(total));
 
     return {
-      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (${formatArgentineAmount(amount)}).`,
+      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (${formatArgentineAmount(amount)}). Con \`--item\` el monto es opcional: si lo pasás, tiene que ser la suma (error 1610).`,
       question: `La suma de los ítems (${sum}) no coincide con el monto total (${formatArgentineAmount(amount)}).`,
     };
   },
@@ -251,6 +252,38 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
 /** Se valida antes de consultar ARCA: un total que no cierra no tiene por que autenticar en WSAA. */
 export function assertExportItemsTotal(inputs: readonly ExportItemInput[] | undefined, amount: number): void {
   assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, items: inputs }, {});
+}
+
+/** Descripcion, cantidad y precio de un item: lo que no depende de la tabla de unidades. */
+function assertExportItemValues(item: ExportItemInput): void {
+  if (!item.description.trim()) {
+    throw new InputValidationError('Cada ítem necesita una descripción.');
+  }
+
+  if (new Big(item.quantity).lte(0)) {
+    throw new InputValidationError(`La cantidad del ítem "${item.description}" tiene que ser mayor a 0.`);
+  }
+
+  if (!(item.unitPrice > 0)) {
+    throw new InputValidationError(`El precio del ítem "${item.description}" tiene que ser mayor a 0.`);
+  }
+}
+
+/**
+ * EXPO-14 (decidido el 1/12): con items, el monto total es opcional y sale de su suma, la misma que controla la 1610
+ * (`EXPORT_ITEMS_TOTAL_RULE`, cada renglon redondeado a dos decimales); asi el total cierra por construccion. Antes de
+ * sumar se valida cada item, para que el error sea el suyo y no "Falta el monto". Con monto se deja: si no coincide, lo
+ * dice la regla. Sin items el monto sigue siendo obligatorio (`assertExportLocalFields`). Vale para flags, `--cargar` y
+ * las notas E, porque se aplica al entrar a `ExportService.resolve`.
+ */
+export function completeExportAmount<T extends Pick<ExportVoucherInput, 'amount' | 'items'>>(input: T): T {
+  if (input.amount !== undefined || !input.items?.length) {
+    return input;
+  }
+
+  input.items.forEach(assertExportItemValues);
+
+  return { ...input, amount: sumExportItems(input.items) };
 }
 
 /**
@@ -281,20 +314,9 @@ export function buildExportItems(
   }
 
   const items = inputs.map((item) => {
-    if (!item.description.trim()) {
-      throw new InputValidationError('Cada ítem necesita una descripción.');
-    }
+    assertExportItemValues(item);
 
     const quantity = new Big(item.quantity);
-
-    if (quantity.lte(0)) {
-      throw new InputValidationError(`La cantidad del ítem "${item.description}" tiene que ser mayor a 0.`);
-    }
-
-    if (!(item.unitPrice > 0)) {
-      throw new InputValidationError(`El precio del ítem "${item.description}" tiene que ser mayor a 0.`);
-    }
-
     const unit = resolveUnitCode(item.unit, units);
 
     assertNotTotalOnlyUnit(unit, item.description.trim());

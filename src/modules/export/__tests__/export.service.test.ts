@@ -981,6 +981,82 @@ describe('ExportService.resolve: tablas que no responden (EXPO-13, ARQ-22)', () 
   );
 });
 
+/**
+ * EXPO-14 (decidido el 1/12, paso aditivo de la 2.7): con ítems, el monto es opcional y el total es su suma, cada
+ * renglón redondeado a dos decimales (1610); sin ítems sigue obligatorio y con los dos tienen que coincidir.
+ */
+describe('ExportService.resolve: el monto sale de los ítems (EXPO-14)', () => {
+  const service = new ExportService({ clock: { now: () => NOW } });
+  const ITEMS = [
+    { description: 'Uno', quantity: 3, unit: 7, unitPrice: 33.335 },
+    { description: 'Dos', quantity: 1, unit: 7, unitPrice: 0.01 },
+  ];
+
+  it('con ítems y sin monto, `Imp_total` es la suma de los renglones redondeados: lo mismo que con el monto', async () => {
+    const withoutAmount = await service.resolve(
+      { ...INPUT, amount: undefined, items: ITEMS },
+      createGateway(),
+      RUNTIME,
+    );
+    const withAmount = await service.resolve({ ...INPUT, amount: 100.02, items: ITEMS }, createGateway(), RUNTIME);
+
+    expect(withoutAmount.payload.Imp_total).toBe(100.02);
+    expect(withoutAmount.payload.Items.Item.map((item) => item.Pro_total_item)).toEqual([100.01, 0.01]);
+    expect(withoutAmount.payload).toEqual(withAmount.payload);
+  });
+
+  it('en una nota E también', async () => {
+    const { payload } = await service.resolve(
+      {
+        associatedVoucher: { number: 12 },
+        emit: true,
+        items: [{ description: 'Ajuste', quantity: 2, unit: 7, unitPrice: 250 }],
+        voucherKind: EXPORT_CREDIT_NOTE_KIND,
+      },
+      createGateway(),
+      RUNTIME,
+    );
+
+    expect(payload.Imp_total).toBe(500);
+  });
+
+  it('con los dos, si no coinciden es un error de entrada con la regla, antes de ir a ARCA', async () => {
+    const gateway = createGateway();
+
+    await expect(service.resolve({ ...INPUT, amount: 100, items: ITEMS }, gateway, RUNTIME)).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message:
+        'La suma de los ítems (100,02) no coincide con `--monto` (100). Con `--item` el monto es opcional: si lo pasás, tiene que ser la suma (error 1610).',
+    });
+    expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
+  });
+
+  it('sin monto ni ítems sigue siendo obligatorio, y el error nombra las dos formas', async () => {
+    const gateway = createGateway();
+
+    await expect(
+      service.resolve({ ...INPUT, amount: undefined, items: undefined }, gateway, RUNTIME),
+    ).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: 'Falta el monto total. Usá `--monto` o, con el detalle, `--item`: el total es la suma de los ítems.',
+    });
+    await expect(service.resolve({ ...INPUT, amount: undefined, items: [] }, gateway, RUNTIME)).rejects.toThrow(
+      /Falta el monto total/,
+    );
+    expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
+  });
+
+  it('sin monto, un ítem inválido da el error del ítem, no el del monto', async () => {
+    await expect(
+      service.resolve(
+        { ...INPUT, amount: undefined, items: [{ description: 'Uno', quantity: 1, unit: 7, unitPrice: 0 }] },
+        createGateway(),
+        RUNTIME,
+      ),
+    ).rejects.toThrow('El precio del ítem "Uno" tiene que ser mayor a 0.');
+  });
+});
+
 describe('ExportService.resolve: notas E', () => {
   const service = new ExportService({ clock: { now: () => NOW } });
   const NOTE_INPUT: ExportVoucherInput = {

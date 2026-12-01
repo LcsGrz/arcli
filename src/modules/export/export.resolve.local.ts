@@ -25,6 +25,13 @@ import type { ExportType, ExportVoucherInput } from './export.types';
  * cliente, domicilio, destino y actividad pueden salir del asociado, asi que se validan despues de consultarlo.
  */
 export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportVoucherKind): void {
+  // Con items ya lo completo `completeExportAmount`: aca llega sin monto solo si tampoco hay items (EXPO-14).
+  if (input.amount === undefined) {
+    throw new InputValidationError(
+      'Falta el monto total. Usá `--monto` o, con el detalle, `--item`: el total es la suma de los ítems.',
+    );
+  }
+
   if (typeof input.amount !== 'number' || !(input.amount > 0)) {
     throw new InputValidationError('Falta el monto total o no es válido. Usá `--monto`.');
   }

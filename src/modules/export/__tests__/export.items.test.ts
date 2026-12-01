@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildExportItems, parseExportItemArgument, resolveUnitCode } from '../export.items';
+import { buildExportItems, completeExportAmount, parseExportItemArgument, resolveUnitCode } from '../export.items';
 import type { ExportUnit } from '../export.types';
 
 const UNITS: readonly ExportUnit[] = [
@@ -152,5 +152,34 @@ describe('buildExportItems', () => {
         buildExportItems([{ description, quantity: 1, unitPrice: 100, unit: 7 }], 100, UNITS, 'Según detalle'),
       ).toThrow('Cada ítem necesita una descripción.');
     }
+  });
+});
+
+/** EXPO-14: con ítems y sin monto, el total es la suma de los renglones, cada uno redondeado a dos decimales (1610). */
+describe('completeExportAmount', () => {
+  const ITEMS = [
+    { description: 'Uno', quantity: 3, unitPrice: 33.335 },
+    { description: 'Dos', quantity: 1, unitPrice: 0.01 },
+  ];
+
+  it('sin monto, suma los ítems redondeando cada renglón', () => {
+    expect(completeExportAmount({ items: ITEMS })).toEqual({ amount: 100.02, items: ITEMS });
+  });
+
+  it('con monto, o sin ítems, deja la entrada como está', () => {
+    const withAmount = { amount: 100, items: ITEMS };
+
+    expect(completeExportAmount(withAmount)).toBe(withAmount);
+    expect(completeExportAmount({})).toEqual({});
+    expect(completeExportAmount({ items: [] })).toEqual({ items: [] });
+  });
+
+  it('valida cada ítem antes de sumar: el error es el del ítem', () => {
+    expect(() => completeExportAmount({ items: [{ description: 'Uno', quantity: 0, unitPrice: 100 }] })).toThrow(
+      'La cantidad del ítem "Uno" tiene que ser mayor a 0.',
+    );
+    expect(() => completeExportAmount({ items: [{ description: ' ', quantity: 1, unitPrice: 100 }] })).toThrow(
+      'Cada ítem necesita una descripción.',
+    );
   });
 });
