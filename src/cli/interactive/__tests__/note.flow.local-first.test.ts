@@ -118,8 +118,7 @@ afterEach(() => {
 });
 
 describe('nota A, B o C sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11)', () => {
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('la vista previa lo verifica en ARCA con una consulta y, si coincide, sigue sin aviso', async () => {
+  it('la vista previa lo verifica en ARCA con una consulta y, si coincide, sigue sin aviso', async () => {
     const { asked, gateway } = notesArca(ARCA_INVOICE);
     const store = memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
 
@@ -134,8 +133,7 @@ describe('nota A, B o C sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11)
     expect(terminal.text()).not.toContain('No se pudo verificar');
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('si ARCA tiene otra fecha, la vista previa sale con la de ARCA, la guarda y avisa', async () => {
+  it('si ARCA tiene otra fecha, la vista previa sale con la de ARCA, la guarda y avisa', async () => {
     const { gateway } = notesArca(ARCA_INVOICE);
     const store = memoryVoucherRecordStore([storedInvoice({ ...ARCA_INVOICE, date: '20261109' }, SCOPE)]);
 
@@ -152,8 +150,7 @@ describe('nota A, B o C sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11)
     expect(store.saved).toContainEqual(expect.objectContaining({ fecha: '2026-11-10', fuente: 'arca', numero: 14 }));
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('si ARCA no responde al verificar, sigue con lo guardado y lo avisa', async () => {
+  it('si ARCA no responde al verificar, sigue con lo guardado y lo avisa', async () => {
     const { gateway } = notesArca(ARCA_INVOICE, async () => {
       throw new Error('socket hang up');
     });

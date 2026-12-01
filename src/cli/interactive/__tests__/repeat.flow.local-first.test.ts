@@ -35,7 +35,7 @@ import { createScript, KEEP_EXPORT_ITEMS, type ScriptedAnswer } from './script';
  * Repetir importa elegir, no de dónde salió.
  *
  * Los guards "leído de la base arma lo mismo" no dependen de la implementación: fijan que el mapeo de ida y vuelta no
- * pierde nada de lo que Repetir copia, así una diferencia en el `it.fails` es del cableado y no del mapeo.
+ * pierde nada de lo que Repetir copia, así una diferencia en el `it` es del cableado y no del mapeo.
  */
 
 let script = createScript([]);
@@ -155,22 +155,18 @@ describe('Repetir A, B y C desde lo guardado (LIBRO-1 PR 3b)', () => {
     expect(fromRecord.input).toEqual(fromArca.input);
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails.each(ABC_CASES)(
-    '$name: en producción sale de la base, sin pedirlo a ARCA, y copia lo mismo',
-    async (example) => {
-      localData.store = () => memoryVoucherRecordStore();
+  it.each(ABC_CASES)('$name: en producción sale de la base, sin pedirlo a ARCA, y copia lo mismo', async (example) => {
+    localData.store = () => memoryVoucherRecordStore();
 
-      const fromArca = await repeatAbc('testing', example);
+    const fromArca = await repeatAbc('testing', example);
 
-      localData.store = () => memoryVoucherRecordStore([storedInvoice(example.invoice, example.scope)]);
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(example.invoice, example.scope)]);
 
-      const fromRecord = await repeatAbc('produccion', example);
+    const fromRecord = await repeatAbc('produccion', example);
 
-      expect(fromRecord.asked).not.toContain(14);
-      expect(fromRecord.input).toEqual(fromArca.input);
-    },
-  );
+    expect(fromRecord.asked).not.toContain(14);
+    expect(fromRecord.input).toEqual(fromArca.input);
+  });
 
   it('sin leyenda de orígenes en la lista de Repetir', async () => {
     const [example] = ABC_CASES;
@@ -269,8 +265,7 @@ describe('Repetir E desde lo guardado (LIBRO-1 PR 3b)', () => {
     expect(fromRecord.input).toEqual(fromArca.input);
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('en producción sale de la base, sin pedirla a ARCA, y copia lo mismo', async () => {
+  it('en producción sale de la base, sin pedirla a ARCA, y copia lo mismo', async () => {
     localData.store = () => memoryVoucherRecordStore();
 
     const fromArca = await repeatExport('testing');

@@ -126,8 +126,7 @@ describe('nota E en producción (LIBRO-1 PR 3b)', () => {
     expect(terminal.text()).not.toContain('999');
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('lo traído de ARCA se guarda', async () => {
+  it('lo traído de ARCA se guarda', async () => {
     const store = memoryVoucherRecordStore();
 
     localData.store = () => store;
@@ -140,8 +139,7 @@ describe('nota E en producción (LIBRO-1 PR 3b)', () => {
     );
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('en testing también lo guarda', async () => {
+  it('en testing también lo guarda', async () => {
     const store = memoryVoucherRecordStore();
 
     localData.store = () => store;

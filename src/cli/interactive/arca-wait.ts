@@ -31,25 +31,33 @@ export interface ArcaWaitOptions {
 /**
  * Espera a ARCA con un spinner (sin texto, sin spinner). Ctrl+C la corta enseguida: vuelve al menu como un Ctrl+C en una
  * pregunta y corta las consultas que `run` tenga en curso (`withCancellableQueries`). `run` solo trae datos: no escribe
- * nada, porque lo que haga despues de cortada no se ve. `signal` es para lo que no pasa por el SDK, como un `fetch`.
+ * nada, porque lo que haga despues de cortada no se ve. `signal` es para lo que no pasa por el SDK, como un `fetch`;
+ * `setText` le cambia el texto al spinner (por ejemplo, si se espera a la base de esta computadora).
  */
 export function waitForArca<T>(
   text: string | null,
-  run: (signal: AbortSignal) => Promise<T>,
+  run: (signal: AbortSignal, setText: (text: string) => void) => Promise<T>,
   { pending = false, query = false }: ArcaWaitOptions = {},
 ): Promise<T> {
-  // Adentro de otra espera ya gira su spinner: dos a la vez se pisan.
-  const spin = isWaiting()
-    ? (_text: string | null, wait: () => Promise<T>) => wait()
-    : pending
-      ? withPendingSpinner
-      : withSpinner;
-
-  return spin(text, () =>
+  const wait = (setText: (text: string) => void): Promise<T> =>
     interruptibleWait((signal) =>
-      withCancellableQueries(signal, () => (query ? asQuery(() => run(signal)) : run(signal))),
-    ),
-  );
+      withCancellableQueries(signal, () => (query ? asQuery(() => run(signal, setText)) : run(signal, setText))),
+    );
+
+  // Adentro de otra espera ya gira su spinner: dos a la vez se pisan.
+  if (isWaiting()) {
+    return wait(() => undefined);
+  }
+
+  return pending
+    ? withPendingSpinner(text, wait)
+    : withSpinner(text, (spinner) =>
+        wait((next) => {
+          if (spinner) {
+            spinner.text = next;
+          }
+        }),
+      );
 }
 
 /**

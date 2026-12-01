@@ -227,6 +227,10 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
   },
 }));
 
+// El selector guarda lo que trae de ARCA también en testing (LIBRO-1 PR 3b): en memoria, sin abrir SQLite en cada corrida.
+vi.mock('../../../services/data', async (original) =>
+  (await import('./local-first.fixture')).withLocalData(await original()),
+);
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}

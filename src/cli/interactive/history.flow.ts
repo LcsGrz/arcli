@@ -4,7 +4,7 @@ import { formatVoucherLabel } from '../../modules/billing/voucher-names';
 import { formatExportVoucherDetailAsText } from '../../modules/export/export.history.presenter';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { BACK } from '../../modules/interactive/wizard';
-import { formatVoucherDetailAsText } from '../../modules/vouchers/voucher-history.presenter';
+import { formatVoucherDetailAsText, savedLegend } from '../../modules/vouchers/voucher-history.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { writeTerminalOutput } from '../../ui';
 
@@ -34,21 +34,26 @@ async function browseExportVouchers(
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
     onPick: (picked) =>
       writeTerminalOutput(
-        formatExportVoucherDetailAsText({
-          environment: session.runtime.environment,
-          pointOfSale: picked.pointOfSale,
-          voucher: picked.invoice,
-          voucherKind,
-        }),
+        formatExportVoucherDetailAsText(
+          {
+            environment: session.runtime.environment,
+            pointOfSale: picked.pointOfSale,
+            voucher: picked.invoice,
+            voucherKind,
+          },
+          { legend: savedLegend(picked.origin) },
+        ),
       ),
     pointOfSale,
+    showOrigins: true,
     voucherKind,
   });
 }
 
 /**
  * Consultar comprobantes de cualquier tipo, tambien la E: la lista de los ultimos, cargar mas o buscar por numero.
- * Al elegir uno muestra el detalle y vuelve a la lista.
+ * Al elegir uno muestra el detalle y vuelve a la lista. Como `ultimos` y `consultar`: lo guardado en esta computadora
+ * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle.
  */
 export async function runHistoryFlow(baseSession: InteractiveSession): Promise<void> {
   const ready = await requirePointOfSale(baseSession);
@@ -83,14 +88,18 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
     onPick: (picked) =>
       writeTerminalOutput(
-        formatVoucherDetailAsText({
-          environment: session.runtime.environment,
-          pointOfSale: picked.pointOfSale,
-          voucher: picked.invoice,
-          voucherKind,
-        }),
+        formatVoucherDetailAsText(
+          {
+            environment: session.runtime.environment,
+            pointOfSale: picked.pointOfSale,
+            voucher: picked.invoice,
+            voucherKind,
+          },
+          { legend: savedLegend(picked.origin) },
+        ),
       ),
     pointOfSale,
+    showOrigins: true,
     voucherKind,
   });
 }

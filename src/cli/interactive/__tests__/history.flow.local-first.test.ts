@@ -105,8 +105,7 @@ afterEach(() => {
 });
 
 describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('pide a ARCA el último número y solo los que no están guardados, y guarda lo traído', async () => {
+  it('pide a ARCA el último número y solo los que no están guardados, y guarda lo traído', async () => {
     const store = memoryVoucherRecordStore(SAVED);
     const gateway = arcaHistory(INVOICES);
 
@@ -121,12 +120,19 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     expect(gateway.getLastNumber).toHaveBeenCalledOnce();
     expect(askedToArca(gateway)).toEqual([6, 4, 2, 1]);
     expect(store.saved.map((record) => record.numero)).toEqual([6, 4, 2, 1]);
-    // Las seis en la lista, de la más nueva a la más vieja.
-    expect(listTexts(1).filter((text) => /00003-0000000[1-6]/.test(text))).toHaveLength(6);
+    // Las seis en la lista, de la más nueva a la más vieja (el número solo es el `short` de cada opción; la fila también
+    // lo lleva).
+    expect(listTexts(1).filter((text) => /^00003-0000000[1-6]$/.test(text))).toEqual([
+      '00003-00000006',
+      '00003-00000005',
+      '00003-00000004',
+      '00003-00000003',
+      '00003-00000002',
+      '00003-00000001',
+    ]);
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('bajo la lista, la leyenda de orígenes de `ultimos`', async () => {
+  it('bajo la lista, la leyenda de orígenes de `ultimos`', async () => {
     localData.store = () => memoryVoucherRecordStore(SAVED);
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
@@ -138,8 +144,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(2, 4)));
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('con "Cargar más", la leyenda suma las dos tandas y la segunda tampoco pide lo guardado', async () => {
+  it('con "Cargar más", la leyenda suma las dos tandas y la segunda tampoco pide lo guardado', async () => {
     const gateway = arcaHistory(INVOICES);
 
     localData.store = () => memoryVoucherRecordStore(SAVED);
@@ -158,8 +163,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     expect(gateway.getLastNumber).toHaveBeenCalledOnce();
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('el detalle de uno guardado lleva el pie "Guardado en esta computadora el …"', async () => {
+  it('el detalle de uno guardado lleva el pie "Guardado en esta computadora el …"', async () => {
     localData.store = () => memoryVoucherRecordStore(SAVED);
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
@@ -188,8 +192,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     expect(terminal.text()).not.toContain('Guardado en esta computadora');
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('a mano, uno guardado sale de la base, sin pedirlo a ARCA, y con el pie', async () => {
+  it('a mano, uno guardado sale de la base, sin pedirlo a ARCA, y con el pie', async () => {
     const gateway = arcaHistory(INVOICES);
 
     localData.store = () => memoryVoucherRecordStore(SAVED);
@@ -226,8 +229,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 });
 
 describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('pide a ARCA solo la que no está guardada, la guarda y muestra la leyenda', async () => {
+  it('pide a ARCA solo la que no está guardada, la guarda y muestra la leyenda', async () => {
     const store = memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
 
     localData.store = () => store;
@@ -244,8 +246,7 @@ describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
     expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(1, 1)));
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('el detalle de la guardada es el de siempre, con el pie', async () => {
+  it('el detalle de la guardada es el de siempre, con el pie', async () => {
     localData.store = () => memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
@@ -263,8 +264,7 @@ describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
 });
 
 describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('todo va a ARCA, sin leer la base, pero lo traído se guarda', async () => {
+  it('todo va a ARCA, sin leer la base, pero lo traído se guarda', async () => {
     const store = memoryVoucherRecordStore(SAVED);
     const gateway = arcaHistory(INVOICES);
 
@@ -298,8 +298,7 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
     expect(terminal.text()).not.toContain('Guardado en esta computadora');
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('la E también: todo a ARCA y lo traído se guarda', async () => {
+  it('la E también: todo a ARCA y lo traído se guarda', async () => {
     const store = memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
 
     localData.store = () => store;
@@ -317,8 +316,7 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
 });
 
 describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails.each<LocalDataErrorReason>(['damaged', 'read-only', 'newer-version'])(
+  it.each<LocalDataErrorReason>(['damaged', 'read-only', 'newer-version'])(
     'si leerla falla (%s), la lista sale de ARCA y avisa en el panel "Datos locales"',
     async (reason) => {
       const gateway = arcaHistory(INVOICES);
@@ -335,7 +333,8 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
 
       expect(askedToArca(gateway)).toEqual([6, 5, 4, 3, 2, 1]);
       expect(terminal.text()).toContain(INVOICES[4].cae);
-      expect(terminal.text()).toContain('Datos locales');
+      // El título del panel va en mayúsculas.
+      expect(terminal.text()).toMatch(/Datos locales/i);
       expect(terminal.text()).not.toContain('Guardado en esta computadora');
     },
   );
@@ -366,8 +365,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
       return gateway;
     }
 
-    // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-    it.fails('dice "Buscando comprobantes...", no "Buscando en ARCA..."', async () => {
+    it('dice "Buscando comprobantes...", no "Buscando en ARCA..."', async () => {
       localData.store = () => memoryVoucherRecordStore(SAVED);
       script = createScript([
         [/Qué comprobantes querés consultar/, 'Factura C'],
@@ -380,8 +378,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
       expect(spinnerTexts()).not.toContain('Buscando en ARCA...');
     });
 
-    // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-    it.fails('con la base tomada por otro ARCLI, el texto de espera de `consultar` y `ultimos`', async () => {
+    it('con la base tomada por otro ARCLI, el texto de espera de `consultar` y `ultimos`', async () => {
       const store = memoryVoucherRecordStore(SAVED);
       const read = store.findByNumbers.bind(store);
 

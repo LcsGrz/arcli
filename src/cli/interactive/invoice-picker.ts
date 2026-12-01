@@ -8,7 +8,7 @@ import {
   formatVoucherSubject,
   formatVoucherWithArticle,
 } from '../../modules/billing/voucher-names';
-import { resolveRowsPerList } from '../../modules/config/config.schemas';
+import { type ArcliEnvironment, resolveRowsPerList } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { formatExportVoucherPickerRows } from '../../modules/export/export.history.presenter';
 import type { ExportVoucherKind } from '../../modules/export/export.kinds';
@@ -16,19 +16,39 @@ import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import type { OtherSystemInvoice } from '../../modules/interactive/note-input';
 import { validatePositiveInteger } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
+import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import {
-  fetchVouchersBackwards,
   type IssuedVoucher,
+  type ListedVoucher,
   type UnreadableVoucher,
   VoucherQueryError,
 } from '../../modules/vouchers/voucher-history';
-import { formatSkippedVouchers, formatVoucherPickerRows } from '../../modules/vouchers/voucher-history.presenter';
+import {
+  formatSkippedVouchers,
+  formatVoucherPickerRows,
+  originsLegend,
+} from '../../modules/vouchers/voucher-history.presenter';
+import {
+  isArcaOnly,
+  type LocalLookupReport,
+  lookupVoucherIfExists,
+  lookupVoucherList,
+  lookupVoucherPage,
+  type VoucherLookupOptions,
+  type VoucherOrigin,
+} from '../../modules/vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
+import type {
+  VoucherDetail,
+  VoucherList,
+  VoucherSource as VoucherLookupSource,
+} from '../../modules/vouchers/voucher-query';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
-import { colorize, noticePanel, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, noticePanel, renderSubtitle, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
+import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
-import { waitForArca } from './arca-wait';
+import { type ArcaWaitOptions, waitForArca } from './arca-wait';
 import { PinnedSeparator } from './list-select';
 import {
   askTextStep,
@@ -43,9 +63,13 @@ import {
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
-/** Comprobante elegido y el punto de venta donde se emitio (a mano puede ser otro que el configurado). */
+/**
+ * Comprobante elegido, el punto de venta donde se emitio (a mano puede ser otro que el configurado) y de donde salio:
+ * de lo guardado en esta computadora o de ARCA (LIBRO-1 PR 3b).
+ */
 export interface PickedVoucher<T> {
   readonly invoice: T;
+  readonly origin: VoucherOrigin;
   readonly pointOfSale: number;
 }
 
@@ -59,11 +83,17 @@ interface MissingVoucher<M> {
 
 /**
  * De donde salen los comprobantes de la lista: wsfe para A, B y C, wsfex para la E. Cada uno sabe pedir el ultimo
- * numero, pedir uno y armar las filas. `M` es lo que se devuelve si un comprobante que no existe igual sirve.
+ * numero, sacar los suyos de lo que trae `voucher-lookup` (lo guardado primero y lo que falta de ARCA) y armar las
+ * filas. `M` es lo que se devuelve si un comprobante que no existe igual sirve.
  */
 interface VoucherSource<T extends { readonly number: number; readonly unreadable?: undefined }, M = never> {
+  /** El tipo con su gateway, para `voucher-lookup`. */
+  readonly lookup: VoucherLookupSource;
   getLastNumber(pointOfSale: number): Promise<number>;
-  getVoucher(number: number, pointOfSale: number): Promise<T | null | undefined>;
+  /** Los de la lista, con su tipo (la lista de `voucher-lookup` es de A, B y C o de la E). */
+  vouchersOf(list: VoucherList): ReadonlyArray<ListedVoucher<T>>;
+  /** El de un detalle, con su tipo; de otro servicio, ninguno. */
+  voucherOf(detail: VoucherDetail): T | undefined;
   formatRows(pointOfSale: number, vouchers: readonly T[], separator: string, width: number): string[];
   /**
    * Si el comprobante ingresado a mano no existe y hay algo mas que decir que "No existe", o igual sirve. Con
@@ -76,8 +106,11 @@ interface VoucherSource<T extends { readonly number: number; readonly unreadable
   ): Promise<MissingVoucher<M> | undefined>;
 }
 
-/** Solo el nombre y la familia: tambien la E, que no es un VoucherKindDefinition. */
-type PickerVoucherKind = Pick<VoucherKindDefinition, 'family'> & { readonly displayName: string };
+/** El nombre, la familia y el atajo (para los avisos de la base): tambien la E, que no es un VoucherKindDefinition. */
+type PickerVoucherKind = Pick<VoucherKindDefinition, 'family'> & {
+  readonly displayName: string;
+  readonly shortcut: string;
+};
 
 interface PickVoucherOptions<T> {
   readonly message: string;
@@ -89,6 +122,11 @@ interface PickVoucherOptions<T> {
   readonly pointOfSale: number;
   /** El elegido la vez anterior, al volver a la pregunta: arranca marcado (o escrito, si se ingreso a mano). */
   readonly previous?: { readonly number: number; readonly pointOfSale: number };
+  /**
+   * Debajo de la lista, cuantos salieron de esta computadora y cuantos de ARCA (la leyenda de `ultimos`). Solo en Mis
+   * comprobantes: en Repetir y Notas importa elegir, no el origen.
+   */
+  readonly showOrigins?: boolean;
   readonly voucherKind: PickerVoucherKind;
 }
 
@@ -96,7 +134,13 @@ interface PickInvoiceOptions extends PickVoucherOptions<IssuedVoucher> {
   readonly voucherKind: VoucherKindDefinition;
 }
 
+/** El spinner del selector: si contesta la base, "en ARCA" mentiria. */
+const SEARCHING_TEXT = 'Buscando comprobantes...';
+
 const LOAD_MORE = 'cargar-mas';
+
+/** Lo que no salio de la base. */
+const ARCA_ORIGIN: VoucherOrigin = { kind: 'arca' };
 const BY_NUMBER = 'a-mano';
 
 type PickerChoice<T> = T | typeof BY_NUMBER | typeof LOAD_MORE;
@@ -162,11 +206,31 @@ export async function orShowQueryError<T>(search: () => Promise<T>): Promise<T |
 }
 
 /**
- * Pide punto de venta y numero, y lo busca en ARCA. Volver, un comprobante inexistente o un error de ARCA vuelven a la
- * lista, salvo que la fuente acepte el inexistente igual (`describeMissing`).
+ * Lo que el selector usa para buscar (LIBRO-1 PR 3b): la base de esta computadora, si se lee (`isArcaOnly`), y la espera
+ * con su spinner, al que la base tomada le cambia el texto.
+ */
+interface PickerLookup {
+  readonly environment: ArcliEnvironment;
+  readonly options: VoucherLookupOptions;
+  readonly search: <R>(run: () => Promise<R>, options?: ArcaWaitOptions) => Promise<R>;
+}
+
+/** Los avisos de la base de una busqueda (dañada, sin permiso, version nueva): el panel "Datos locales". */
+function warnLocalLookup(
+  local: LocalLookupReport,
+  scope: { readonly environment: ArcliEnvironment; readonly pointOfSale: number; readonly shortcut: string },
+): void {
+  writeLocalDataNotices(describeLocalLookup(local, scope));
+}
+
+/**
+ * Pide punto de venta y numero, y lo busca: primero en lo guardado y, si no esta, en ARCA. Volver, un comprobante
+ * inexistente o un error de ARCA vuelven a la lista, salvo que la fuente acepte el inexistente igual
+ * (`describeMissing`).
  */
 async function askVoucherByNumber<T extends { readonly number: number; readonly unreadable?: undefined }, M>(
   source: VoucherSource<T, M>,
+  lookup: PickerLookup,
   voucherKind: PickerVoucherKind,
   defaultPointOfSale: number,
   previous?: { readonly number: number; readonly pointOfSale: number },
@@ -178,35 +242,46 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
   }
 
   const { number, pointOfSale } = typed;
+  const { environment } = lookup;
   const search = await orShowQueryError(() =>
-    waitForArca('Buscando en ARCA...', async () => {
-      try {
-        const found = await asQuery(() => source.getVoucher(number, pointOfSale));
+    lookup.search(
+      async () => {
+        try {
+          const found = await asQuery(() =>
+            lookupVoucherIfExists(
+              source.lookup,
+              { environment, number, pointOfSale },
+              { ...lookup.options, queryArca: (run) => run(source.lookup) },
+            ),
+          );
+          const invoice = found && source.voucherOf(found);
 
-        return {
-          invoice: found,
-          missing: found ? undefined : await source.describeMissing?.(pointOfSale, number),
-        };
-      } catch (error) {
-        const missing =
-          error instanceof VoucherQueryError ? await source.describeMissing?.(pointOfSale, number, error) : undefined;
+          return {
+            found: found && invoice ? { invoice, local: found.local, origin: found.origin } : undefined,
+            missing: found ? undefined : await source.describeMissing?.(pointOfSale, number),
+          };
+        } catch (error) {
+          const missing =
+            error instanceof VoucherQueryError ? await source.describeMissing?.(pointOfSale, number, error) : undefined;
 
-        if (!missing) {
-          throw error;
+          if (!missing) {
+            throw error;
+          }
+
+          return { found: undefined, missing };
         }
-
-        return { invoice: undefined, missing };
-      }
-    }),
+      },
+      { pending: true },
+    ),
   );
 
   if (!search) {
     return BACK;
   }
 
-  const { invoice, missing } = search;
+  const { found, missing } = search;
 
-  if (!invoice) {
+  if (!found) {
     writeTerminalOutput(
       noticePanel(
         missing?.notice ??
@@ -218,7 +293,9 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
     return missing?.accepted === undefined ? BACK : { accepted: missing.accepted };
   }
 
-  return { invoice, pointOfSale };
+  warnLocalLookup(found.local, { environment, pointOfSale, shortcut: voucherKind.shortcut });
+
+  return { invoice: found.invoice, origin: found.origin, pointOfSale };
 }
 
 /**
@@ -305,7 +382,9 @@ function invoiceSource(session: InteractiveSession, voucherKind: VoucherKindDefi
   return {
     formatRows: formatVoucherPickerRows,
     getLastNumber: (pointOfSale) => historyGateway.getLastNumber(pointOfSale, arcaType),
-    getVoucher: (number, pointOfSale) => historyGateway.getVoucher(number, pointOfSale, arcaType),
+    lookup: { gateway: historyGateway, service: 'wsfe', voucherKind },
+    voucherOf: (detail) => (detail.service === 'wsfe' ? detail.voucher : undefined),
+    vouchersOf: (list) => (list.service === 'wsfe' ? list.vouchers : []),
   };
 }
 
@@ -320,7 +399,9 @@ export async function pickExportVoucher(
   return pickVoucher(session, options, {
     formatRows: (_pointOfSale, vouchers, separator, width) => formatExportVoucherPickerRows(vouchers, separator, width),
     getLastNumber: (pointOfSale) => gateway.getLastVoucherNumber(arcaType, pointOfSale),
-    getVoucher: (number, pointOfSale) => gateway.getVoucher({ arcaType, number, pointOfSale }),
+    lookup: { gateway, service: 'wsfex', voucherKind: options.voucherKind },
+    voucherOf: (detail) => (detail.service === 'wsfex' ? detail.voucher : undefined),
+    vouchersOf: (list) => (list.service === 'wsfex' ? list.vouchers : []),
   });
 }
 
@@ -333,41 +414,86 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   options: PickVoucherOptions<T>,
   source: VoucherSource<T, M>,
 ): Promise<Back | M | PickedVoucher<T>> {
-  const { message, onPick, pointOfSale, previous, voucherKind } = options;
+  const { message, onPick, pointOfSale, previous, showOrigins = false, voucherKind } = options;
+  const { environment } = session.runtime;
   // Comprobantes por tanda: los primeros y cada "cargar mas".
   const pageSize = resolveRowsPerList(session.runtime.config);
-  // Los que cada tanda salteo porque existen y no se pudieron leer: se avisan si la tanda se muestra.
-  const skippedIn = new WeakMap<T[], readonly UnreadableVoucher[]>();
-  let skippedAny = false;
-  const listFrom = async (fromNumber: number): Promise<T[]> => {
-    const listed = await fetchVouchersBackwards(
-      fromNumber,
-      (number) => asQuery(() => source.getVoucher(number, pointOfSale)),
-      {
-        limit: pageSize,
-      },
-    );
+  // Con que se le cambia el texto al spinner en curso si la base esta tomada; sin spinner (cargando mas), nada.
+  const waiting: { setText: (text: string) => void } = { setText: () => undefined };
+  const lookup: PickerLookup = {
+    environment,
+    // Lo guardado primero, salvo en testing (decision 10); lo traido de ARCA se guarda igual (LIBRO-1 PR 3b).
+    options: {
+      arcaOnly: isArcaOnly({}, session.runtime),
+      records: openLocalVoucherRecords(session.runtime, {
+        onWaiting: () => waiting.setText(LOCAL_RECORDS_BUSY_TEXT),
+      }),
+    },
+    search: (run, waitOptions) =>
+      waitForArca(
+        SEARCHING_TEXT,
+        async (_signal, setText) => {
+          waiting.setText = setText;
 
-    // Los que no se pudieron leer no se pueden elegir.
-    const batch = listed.filter((voucher): voucher is T => !voucher.unreadable);
+          try {
+            return await run();
+          } finally {
+            waiting.setText = () => undefined;
+          }
+        },
+        waitOptions,
+      ),
+  };
+  // De donde salio cada uno de la lista: para la leyenda y para quien lo elige.
+  const originOf = new WeakMap<T, VoucherOrigin>();
+  // Por tanda, los que salteo porque existen y no se pudieron leer, y lo que paso con la base: se avisan si se muestra.
+  const skippedIn = new WeakMap<T[], readonly UnreadableVoucher[]>();
+  const localIn = new WeakMap<T[], LocalLookupReport>();
+  let skippedAny = false;
+  let lastNumber = 0;
+  // Desde el ultimo numero (la primera tanda, tambien al reintentarla) registra el ultimo; las demas son paginas.
+  const listFrom = async (fromNumber: number): Promise<T[]> => {
+    const request = { environment, limit: pageSize, pointOfSale };
+    const list = await asQuery(() =>
+      fromNumber === lastNumber
+        ? lookupVoucherList(source.lookup, { ...request, lastNumber }, lookup.options)
+        : lookupVoucherPage(source.lookup, { ...request, fromNumber }, lookup.options),
+    );
+    const listed = source.vouchersOf(list);
+    const batch: T[] = [];
+
+    listed.forEach((voucher, index) => {
+      // Los que no se pudieron leer no se pueden elegir.
+      if (!voucher.unreadable) {
+        batch.push(voucher);
+        originOf.set(voucher, list.origins[index] ?? ARCA_ORIGIN);
+      }
+    });
 
     skippedIn.set(
       batch,
       listed.filter((voucher): voucher is UnreadableVoucher => voucher.unreadable === true),
     );
+    localIn.set(batch, list.local);
 
     return batch;
   };
-  const warnSkipped = (batch: T[]) => {
+  const warnBatch = (batch: T[]) => {
     const notice = formatSkippedVouchers(pointOfSale, skippedIn.get(batch) ?? []);
 
     if (notice) {
       skippedAny = true;
       writeTerminalOutput(notice);
     }
+
+    warnLocalLookup(localIn.get(batch) ?? {}, { environment, pointOfSale, shortcut: voucherKind.shortcut });
   };
-  const lastNumber = await waitForArca('Buscando en ARCA...', () => source.getLastNumber(pointOfSale), { query: true });
-  const firstBatch = await orShowQueryError(() => waitForArca('Buscando en ARCA...', () => listFrom(lastNumber)));
+  const originsOnScreen = (): string[] =>
+    showOrigins ? originsLegend(invoices.map((voucher) => originOf.get(voucher) ?? ARCA_ORIGIN)) : [];
+
+  lastNumber = await waitForArca(SEARCHING_TEXT, () => source.getLastNumber(pointOfSale), { query: true });
+
+  const firstBatch = await orShowQueryError(() => lookup.search(() => listFrom(lastNumber), { pending: true }));
   const invoices: T[] = firstBatch ?? [];
   // La primera tanda fallo y todavia no se pudo cargar: no se sabe si hay comprobantes.
   let firstBatchPending = !firstBatch;
@@ -400,7 +526,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   };
 
   if (firstBatch) {
-    warnSkipped(firstBatch);
+    warnBatch(firstBatch);
     warnIfEmpty();
   }
 
@@ -438,7 +564,14 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
           });
         }
 
-        choices.push(listRule(), new Separator(' '));
+        choices.push(
+          listRule(),
+          // La leyenda de `ultimos`, centrada debajo de la linea de cierre, con lo cargado hasta ahora.
+          ...originsOnScreen().flatMap((line) =>
+            renderSubtitle({ text: line, width: statusBarWidth() - 1 }).map((row) => new Separator(row)),
+          ),
+          new Separator(' '),
+        );
       }
 
       choices.push({
@@ -468,7 +601,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
         if ('loaded' in result) {
           nextNumber -= pageSize;
-          warnSkipped(result.loaded);
+          warnBatch(result.loaded);
 
           if (firstBatchPending) {
             // Como si la primera tanda llegara ahora.
@@ -515,7 +648,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       let picked: PickedVoucher<T>;
 
       if (answer === BY_NUMBER) {
-        const byNumber = await askVoucherByNumber(source, voucherKind, pointOfSale, previous);
+        const byNumber = await askVoucherByNumber(source, lookup, voucherKind, pointOfSale, previous);
 
         if (byNumber === BACK) {
           defaultChoice = BY_NUMBER;
@@ -529,7 +662,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
         picked = byNumber;
       } else {
-        picked = { invoice: answer, pointOfSale };
+        picked = { invoice: answer, origin: originOf.get(answer) ?? ARCA_ORIGIN, pointOfSale };
       }
 
       if (!onPick) {

@@ -1,5 +1,6 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
+import { verifyStoredAssociated } from '../../modules/billing/billing.associated-verify';
 import { formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
@@ -42,15 +43,18 @@ import {
   noteRuleScope,
   noteRuleValidator,
   type NoteState,
+  noteWithVerifiedAssociated,
   requiredNoteCancellation,
 } from '../../modules/interactive/note-input';
 import { consumerContext } from '../../modules/interactive/steps/consumer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { validateAmount, validateDate } from '../../modules/interactive/validators';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { describeAssociatedVerification, describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
+import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
 import {
@@ -63,6 +67,7 @@ import {
   receiverEdit,
   type StepEdit,
 } from './editable-data';
+import type { EmissionContext } from './emission-closing';
 import { runExportNoteFlow } from './export-note.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { pickNoteInvoice } from './invoice-picker';
@@ -358,7 +363,12 @@ export function noteSteps(
         }
 
         if ('otherSystem' in picked) {
-          return { invoice: undefined, invoicePointOfSale: picked.pointOfSale, otherSystemInvoice: picked };
+          return {
+            invoice: undefined,
+            invoicePointOfSale: picked.pointOfSale,
+            invoiceSavedAt: undefined,
+            otherSystemInvoice: picked,
+          };
         }
 
         const { invoice } = picked;
@@ -384,6 +394,8 @@ export function noteSteps(
           currency: undefined,
           invoice,
           invoicePointOfSale: picked.pointOfSale,
+          // Si salio de lo guardado en esta computadora, la vista previa lo verifica en ARCA (decision 11).
+          invoiceSavedAt: picked.origin.kind === 'local' ? picked.origin.savedAt : undefined,
           ivaRate: copy.ivaRate,
         };
       },
@@ -606,6 +618,7 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
   const { pointOfSale, session } = ready;
   // La moneda de los opcionales solo se usa en las de periodo; las de una factura van en la de la factura o en pesos.
   const retry = noteAmountRetry(session);
+  const verified: VerifiedInvoices = new WeakMap();
 
   await runWizard(
     noteSteps(session, pointOfSale, kind, retry),
@@ -617,18 +630,82 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
         (state, context) =>
           state.exported
             ? undefined
-            : previewAndEmit(
-                session,
-                buildNoteInput(state, noteInputEnv(session, pointOfSale)),
-                noteReadAssociated(state, noteInputEnv(session, pointOfSale)),
-                context,
-              ),
+            : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, verified),
         { fixed: 'asociado' },
       ).confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
       finalize: retry.finalize(noteFinalize(() => noteRuleEnv(session, pointOfSale))),
     },
   );
+}
+
+/**
+ * El asociado guardado ya verificado en ARCA en este flujo, con lo que vale (el mismo o el de ARCA). Por el objeto de la
+ * factura elegida: al editar otros datos no se vuelve a consultar; al elegir otra, si.
+ */
+type VerifiedInvoices = WeakMap<IssuedVoucher, IssuedVoucher>;
+
+/** La nota con su asociado ya verificado, si lo esta: sin marca de guardado y con lo que vale. */
+function verifiedNoteState(state: NoteState, verified: VerifiedInvoices): NoteState {
+  const invoice = state.invoice && verified.get(state.invoice);
+
+  return invoice ? { ...state, invoice, invoiceSavedAt: undefined } : state;
+}
+
+/**
+ * La vista previa y la emision de una nota A, B, C o FCE. Si el asociado salio de lo guardado en esta computadora, se
+ * verifica en ARCA dentro del spinner de la vista previa (decision 11): si difiere en algo que la nota usa, sale con
+ * lo de ARCA, que se guarda; si ARCA no responde, con lo guardado. En los dos casos, con un aviso.
+ */
+function previewNote(
+  session: InteractiveSession,
+  pointOfSale: number,
+  state: NoteState,
+  context: EmissionContext<BillingPreviewItem>,
+  verified: VerifiedInvoices,
+): ReturnType<typeof previewAndEmit> {
+  const env = noteInputEnv(session, pointOfSale);
+  const read = noteReadAssociated(state, env);
+  const stored = read && 'voucher' in read && read.stored ? read : undefined;
+  const invoiceKind = state.invoiceKind;
+
+  if (!stored || !state.invoice || !invoiceKind) {
+    return previewAndEmit(session, buildNoteInput(state, env), read, context);
+  }
+
+  const storedInvoice = state.invoice;
+
+  return previewAndEmit(session, buildNoteInput(state, env), read, context, async (setText) => {
+    const result = await verifyStoredAssociated({
+      gateway: session.historyGateway,
+      read: stored,
+      records: openLocalVoucherRecords(session.runtime, { onWaiting: () => setText(LOCAL_RECORDS_BUSY_TEXT) }),
+    });
+    const next = noteWithVerifiedAssociated(state, result);
+
+    // Coincidio o vale lo de ARCA: no se vuelve a verificar. Si ARCA no respondio, la proxima vista previa reintenta.
+    if (next.invoice && next.invoiceSavedAt === undefined) {
+      verified.set(storedInvoice, next.invoice);
+    }
+
+    return {
+      associated: result.read,
+      input: buildNoteInput(next, env),
+      notify: () => {
+        for (const text of result.verification ? describeAssociatedVerification(result.verification) : []) {
+          writeTerminalOutput(noticePanel(text, 'warning'));
+        }
+
+        writeLocalDataNotices(
+          describeLocalLookup(result.local ?? {}, {
+            environment: session.runtime.environment,
+            pointOfSale: stored.pointOfSale,
+            shortcut: invoiceKind.shortcut,
+          }),
+        );
+      },
+    };
+  });
 }
 
 /** `de la factura C`, `del recibo C`: para "Fecha de…". */
