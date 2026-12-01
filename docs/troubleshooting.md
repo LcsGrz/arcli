@@ -573,7 +573,7 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 
 ### Windows: la ruta de la carpeta de datos es demasiado larga
 
-- **Severidad:** rara
+- **Severidad:** ocasional
 - **Síntoma:** el aviso dice que la ruta de la carpeta de datos es demasiado larga para Windows (`motivo: "ruta-larga"`).
 - **Causa:** la carpeta de la config está muy adentro (por ejemplo, con `ARCLI_CONFIG_DIR`) y la ruta de `datos\<CUIT>\<entorno>\comprobantes.db` pasa el largo que SQLite puede abrir.
 - **Solución:** usá una carpeta de la config con una ruta más corta (sin `ARCLI_CONFIG_DIR`, va a la de siempre).
