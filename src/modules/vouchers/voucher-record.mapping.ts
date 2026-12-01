@@ -59,8 +59,6 @@ export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOpti
 /**
  * Lo emitido en A, B o C (también FCE, recibos y notas): el detalle entero, con lo que mandó ARCLI y lo que contestó
  * ARCA. Sin CAE (vista previa, rechazo) no se guarda; el observado con CAE sí.
- *
- * @internal Lo conecta LIBRO-1 PR 2.
  */
 export function recordFromBillingEmission(
   result: BillingExecutionResult,
@@ -140,8 +138,6 @@ export function recordFromBillingEmission(
 /**
  * Lo emitido en la E y sus notas (WSFEX). WSFEX no tiene tipo de emisión: autoriza solo con CAE. `Fecha_pago` no tiene
  * columna (no es el vencimiento del pago de WSFE): va a `extras.wsfex.fechaPago`.
- *
- * @internal Lo conecta LIBRO-1 PR 2.
  */
 export function recordFromExportEmission(
   result: ExportExecutionResult,

@@ -27,6 +27,7 @@ import { vouchersDatabaseSpec } from './sqlite-voucher-record-store';
  * desde una copia, para DATOS-1. Cómo se hacen y cuántas quedan está en backup-files.ts.
  */
 
+/** @internal Lo conecta DATOS-1. */
 export interface LocalDataBackup {
   readonly kind: BackupKind;
   /** La ruta absoluta de la copia. */
@@ -49,6 +50,7 @@ export interface VoucherBackupsOptions {
   readonly busyTimeoutMs?: number;
 }
 
+/** @internal Lo conecta DATOS-1. */
 export interface RestoredVoucherBackup {
   /** La copia desde la que se repuso la base (no se borra ni se mueve). */
   readonly restoredFrom: string;

@@ -127,8 +127,7 @@ async function emit(
 }
 
 describe('emitBilling guarda lo emitido (LIBRO-1 PR 2)', () => {
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('guarda el comprobante con CAE, con lo que mandó ARCLI y lo que contestó ARCA', async () => {
+  it('guarda el comprobante con CAE, con lo que mandó ARCLI y lo que contestó ARCA', async () => {
     const records = fakeVoucherRecordStore();
     const { results } = await emit([{}], { records });
 
@@ -151,8 +150,7 @@ describe('emitBilling guarda lo emitido (LIBRO-1 PR 2)', () => {
     expect(localRecordOf(results[0])).toMatchObject({ kind: 'saved' });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('guarda después de que ARCA contestó y antes de seguir con el próximo', async () => {
+  it('guarda después de que ARCA contestó y antes de seguir con el próximo', async () => {
     const calls: string[] = [];
     const records = fakeVoucherRecordStore((record) => {
       calls.push(`guardar ${record.numero}`);
@@ -165,8 +163,7 @@ describe('emitBilling guarda lo emitido (LIBRO-1 PR 2)', () => {
     expect(calls).toEqual(['emitir 1000', 'guardar 42', 'emitir 2000', 'guardar 43']);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en un lote, la vista previa, el rechazo y el incierto no se guardan; lo que tiene CAE sí', async () => {
+  it('en un lote, la vista previa, el rechazo y el incierto no se guardan; lo que tiene CAE sí', async () => {
     const records = fakeVoucherRecordStore();
     const outcome = await emit([{}, { preview: true }, { answer: 'R' }, {}, { answer: 'incierta' }], { records });
 
@@ -184,8 +181,7 @@ describe('emitBilling: si guardar falla, la emisión no cambia (LIBRO-1 PR 2)', 
   const withoutLocalRecord = (results: readonly BillingExecutionResult[]) =>
     results.map(({ localRecord: _localRecord, ...rest }: BillingExecutionResult & { localRecord?: unknown }) => rest);
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails.each(LOCAL_DATA_REASONS)('%s: mismo resultado, sin error, y el guardado dice por qué', async (reason) => {
+  it.each(LOCAL_DATA_REASONS)('%s: mismo resultado, sin error, y el guardado dice por qué', async (reason) => {
     const records = failingVoucherRecordStore(reason);
     const outcome = await emit([{}], { records });
     const plain = await emit([{}]);
@@ -197,8 +193,7 @@ describe('emitBilling: si guardar falla, la emisión no cambia (LIBRO-1 PR 2)', 
     expect(localRecordOf(outcome.results[0])).toMatchObject({ kind: 'failed', reason });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un error que no es de la base tampoco corta ni cambia la emisión', async () => {
+  it('un error que no es de la base tampoco corta ni cambia la emisión', async () => {
     const records = fakeVoucherRecordStore(() => {
       throw new TypeError("Cannot read properties of undefined (reading 'run')");
     });
@@ -210,8 +205,7 @@ describe('emitBilling: si guardar falla, la emisión no cambia (LIBRO-1 PR 2)', 
     expect(localRecordOf(outcome.results[0])).toMatchObject({ kind: 'failed' });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails.each(LASTING_REASONS)(
+  it.each(LASTING_REASONS)(
     '%s en un lote: no se vuelve a intentar en esta corrida y el resto queda salteado con esa razón',
     async (reason) => {
       const records = failingVoucherRecordStore(reason);
@@ -228,8 +222,7 @@ describe('emitBilling: si guardar falla, la emisión no cambia (LIBRO-1 PR 2)', 
     },
   );
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('dañada no corta el lote: se repone al próximo intento (no está en la lista del diseño 2.1.4)', async () => {
+  it('dañada no corta el lote: se repone al próximo intento (no está en la lista del diseño 2.1.4)', async () => {
     const records = fakeVoucherRecordStore((_record, position) => {
       if (position === 0) {
         throw new LocalDataError('damaged', 'base falsa: damaged');
@@ -246,8 +239,7 @@ describe('emitBilling: si guardar falla, la emisión no cambia (LIBRO-1 PR 2)', 
     ]);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('lo que pasó además al guardar (dañada repuesta, copia que falló) vuelve en el resultado', async () => {
+  it('lo que pasó además al guardar (dañada repuesta, copia que falló) vuelve en el resultado', async () => {
     const records = fakeVoucherRecordStore(() => ({
       backupFailed: { reason: 'disk-full' },
       kind: 'saved',
@@ -280,8 +272,7 @@ describe('emitBilling: Ctrl+C mientras se guarda (LIBRO-1 PR 2, diseño 2.1.1 y 
     return { abandoned, records };
   }
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno suelto con CAE sigue emitido: no es EMISSION_UNCERTAIN ni un error', async () => {
+  it('uno suelto con CAE sigue emitido: no es EMISSION_UNCERTAIN ni un error', async () => {
     const { abandoned, records } = abandonedWhileSaving();
     const outcome = await emit([{}], { abandoned, records });
 
@@ -290,8 +281,14 @@ describe('emitBilling: Ctrl+C mientras se guarda (LIBRO-1 PR 2, diseño 2.1.1 y 
     expect(outcome.results.map((result) => result.response.cae)).toEqual([caeOf(42)]);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en un lote, el que tenía CAE queda emitido y el corte no lo marca sin confirmar', async () => {
+  it('el guardado se deja de esperar: queda sin guardar, interrumpido (decisión 3)', async () => {
+    const { abandoned, records } = abandonedWhileSaving();
+    const { results } = await emit([{}], { abandoned, records });
+
+    expect(localRecordOf(results[0])).toEqual({ kind: 'failed', reason: 'interrupted' });
+  });
+
+  it('en un lote, el que tenía CAE queda emitido y el corte no lo marca sin confirmar', async () => {
     const { abandoned, records } = abandonedWhileSaving();
     const outcome = await emit([{}, {}], { abandoned, records });
 

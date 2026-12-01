@@ -1,6 +1,7 @@
 import type { EmitDecisionSource } from '../billing/billing.emit-decision';
 import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { ExportVoucherKind } from './export.kinds';
 
@@ -386,6 +387,8 @@ export interface ExportExecutionResult {
   readonly display: ExportDisplayInfo;
   readonly dryRun: boolean;
   readonly environment: 'produccion' | 'testing';
+  /** Si se guardó en esta computadora (LIBRO-1), como en A, B y C (`BillingExecutionResult.localRecord`). */
+  readonly localRecord?: LocalSaveReport;
   readonly payload: ExportVoucherPayload;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;

@@ -8,6 +8,7 @@ import { DEFAULT_BUSY_TIMEOUT_MS, openOrCreateDatabase } from './database-file';
 import { loadSqliteDriver } from './sqlite-driver';
 import { withWriteRetry } from './write-retry';
 
+/** @internal Lo conecta CLIENTES-1. */
 export interface ClientsDatabaseOptions {
   readonly clock: Clock;
   readonly cuit: string;

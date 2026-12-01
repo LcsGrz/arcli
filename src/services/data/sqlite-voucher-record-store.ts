@@ -252,8 +252,6 @@ const NUMBERS_PER_QUERY = 500;
  * cierra, y la base se crea en la primera escritura (`save`, `saveAll`, `recordLastNumber`). Leer sin base no crea
  * nada. Cada operación entera se reintenta si la base está tomada por otro proceso (abrir también puede escribir:
  * migrar). Solo las escrituras apartan y reponen una base dañada (damaged.ts); leer una dañada da `damaged` sin tocarla.
- *
- * @internal Lo conecta LIBRO-1 PR 2.
  */
 export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOptions): VoucherRecordStore {
   const migrations = [...VOUCHERS_MIGRATIONS, ...(options.extraMigrations ?? [])];

@@ -1,4 +1,5 @@
 import { DEPRECATED_BILLING_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import type { BillingExecutionResult } from './billing.types.internal';
@@ -43,6 +44,8 @@ function formatVoucherSummary(result: BillingExecutionResult): Record<string, un
     errores: errors.map(withSpanishKeys),
     estado: result.response.status,
     eventos: events.map(withSpanishKeys),
+    // LIBRO-1: si quedó guardado en esta computadora; `null` sin nada que guardar (vista previa, rechazo sin CAE).
+    guardadoLocal: serializeLocalSave(result.localRecord),
     observaciones: result.response.observaciones,
     observacion: result.response.observacion,
     numero: result.voucherNumber ?? null,

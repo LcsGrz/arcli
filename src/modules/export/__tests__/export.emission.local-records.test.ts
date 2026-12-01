@@ -117,8 +117,7 @@ async function emit(input: ExportVoucherInput, result: 'A' | 'incierta' | 'R', r
 }
 
 describe('emitExport guarda lo emitido (LIBRO-1 PR 2)', () => {
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)('%s: guarda por wsfex, con el detalle de la E', async (_name, input, tipo) => {
+  it.each(FAMILIES)('%s: guarda por wsfex, con el detalle de la E', async (_name, input, tipo) => {
     const records = fakeVoucherRecordStore();
     const outcome = await emit(input, 'A', records);
 
@@ -136,8 +135,7 @@ describe('emitExport guarda lo emitido (LIBRO-1 PR 2)', () => {
     expect(localRecordOf(outcome.results[0])).toMatchObject({ kind: 'saved' });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('el rechazo y el incierto no se guardan; el aprobado sí', async () => {
+  it('el rechazo y el incierto no se guardan; el aprobado sí', async () => {
     const records = fakeVoucherRecordStore();
     const rejected = await emit(INVOICE, 'R', records);
     const uncertain = await emit(INVOICE, 'incierta', records);
@@ -151,8 +149,7 @@ describe('emitExport guarda lo emitido (LIBRO-1 PR 2)', () => {
     expect(records.saved).toHaveLength(1);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('si guardar falla, la emisión sale igual y el guardado dice por qué', async () => {
+  it('si guardar falla, la emisión sale igual y el guardado dice por qué', async () => {
     const records = failingVoucherRecordStore('locked');
     const outcome = await emit(INVOICE, 'A', records);
 

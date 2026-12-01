@@ -2,6 +2,9 @@ import type { Clock } from '../../lib/time/clock';
 import { type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from '../billing/billing.batch-run';
 import { shouldEmit } from '../billing/billing.emit-decision';
 import type { EmissionInterruption } from '../billing/emission-interruption';
+import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
+import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
+import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
 import { type ExportRuntime, ExportService } from './export.service';
@@ -47,6 +50,8 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   readonly input: Pick<ExportVoucherInput, 'emit'>;
   /** Apenas ARCA responde. Tambien un rechazo. Ver `OnEmitted`. */
   readonly onEmitted?: OnEmitted<ExportExecutionResult>;
+  /** La base de esta computadora (LIBRO-1), como en `emitBilling`: lo que tiene CAE se guarda por wsfex. */
+  readonly records?: VoucherRecordStore;
   readonly runtime: ExportRuntime;
 }
 
@@ -57,8 +62,11 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
 export async function emitExport(options: EmitExportOptions): Promise<EmissionOutcome<ExportExecutionResult>> {
   const { gateway, input, onEmitted, resolved, runtime, warnings } = options;
   const service = new ExportService({ clock: options.clock });
+  // Como en `emitBilling`: afuera de la carrera con `abandoned`.
+  const recorder = createLocalRecorder(options.records, { abandoned: options.abandoned });
+  const reports = new Map<ExportExecutionResult, LocalSaveReport>();
 
-  return emitBatch({
+  const outcome = await emitBatch({
     emit: async (_item, _position, beforeSending) => {
       if (!shouldEmit(input)) {
         throw new Error('emitExport recibió una entrada que no pide emitir.');
@@ -68,7 +76,17 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     },
     interruption: options,
     items: [{ index: 1 }],
-    onAnswered: (_item, result, position) => notifyEmitted(onEmitted, result, position),
+    onAnswered: async (_item, result, position) => {
+      await notifyEmitted(onEmitted, result, position);
+
+      const report = await recorder.save(() => recordFromExportEmission(result));
+
+      if (report) {
+        reports.set(result, report);
+      }
+    },
     scope: { isBatch: false, total: 1 },
   });
+
+  return { ...outcome, results: withLocalRecords(outcome.results, reports) };
 }
