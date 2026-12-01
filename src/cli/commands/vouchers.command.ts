@@ -25,7 +25,7 @@ import { type CliArcaRuntime, type CliLocalRuntime, loadLocalRuntime } from '../
 import { outputState, settleOutput } from '../closed-output';
 import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createVoucherQueryHelp } from '../help';
-import { openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
+import { openLocalVoucherRecords, writeLocalDataNotices, writeLocalDataNoticesAfterJson } from '../local-records';
 import { integerOption } from '../option-parsers';
 import {
   formatLookedUpDetailAsText,
@@ -75,19 +75,15 @@ function isArcaOnly(options: ArcaOption, runtime: Pick<CliLocalRuntime, 'environ
   return options.arca === true || runtime.environment === 'testing';
 }
 
-/** Lo que pasó con la base, en stderr. Con `--json` va después del JSON, como el aviso de los ilegibles. */
+/** Lo que pasó con la base, en stderr. Con `--json`, después del JSON y solo si stdout no falló. */
 async function warnLocalLookup(runtime: Pick<CliLocalRuntime, 'outputJson'>, report: LocalLookupReport): Promise<void> {
   const notices = describeLocalLookup(report);
 
-  if (notices.length === 0) {
-    return;
-  }
-
   if (runtime.outputJson) {
-    await settleOutput('stdout');
+    await writeLocalDataNoticesAfterJson(notices);
+  } else {
+    writeLocalDataNotices(notices);
   }
-
-  writeLocalDataNotices(notices);
 }
 
 /** Con `--json` el aviso va a stderr, como el del certificado. Si fallo stdout, ahi va el JSON que lo dice. */

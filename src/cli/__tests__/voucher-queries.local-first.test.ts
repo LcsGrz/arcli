@@ -13,7 +13,8 @@ import { openSqliteVoucherRecordStore } from '../../services/data';
 import { stripAnsi } from '../../ui';
 import { createArcaQuery, createExportQuery } from '../arca-query';
 import { resolveArcaRuntime } from '../arca-runtime';
-import { reportCliError } from '../error-output';
+import { outputState } from '../closed-output';
+import { reportCliError, reportOutputFailure } from '../error-output';
 import { createProgram } from '../program';
 
 import { PROFILE_CUIT } from './arca-profile.fixture';
@@ -660,5 +661,44 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     ]);
     expect(callsOf('saveAll').length + callsOf('recordLastNumber').length, 'intentó guardar').toBeGreaterThan(0);
     expect(result.stderr.trim(), 'el aviso').not.toBe('');
+  });
+});
+
+describe('con --json y stdout caído', () => {
+  /** Corre con stdout fallando un turno después (como un disco lleno) y termina como `index.ts`: lo que queda en stderr. */
+  async function runWithStdoutLost(args: readonly string[]): Promise<string> {
+    let stderr = '';
+
+    vi.mocked(process.stdout.write).mockImplementation(() => {
+      setImmediate(() => outputState.failures.set('stdout', Object.assign(new Error('write'), { code: 'ENOSPC' })));
+
+      return true;
+    });
+    vi.mocked(process.stderr.write).mockImplementation((chunk) => ((stderr += String(chunk)), true));
+
+    try {
+      await createProgram().parseAsync(['node', 'arcli', ...args]);
+      reportOutputFailure(outputState.failures, { commandError: undefined, json: true });
+    } finally {
+      outputState.failures.clear();
+    }
+
+    return stderr;
+  }
+
+  it('ultimos: el aviso de la base no acompaña a OUTPUT_WRITE_ERROR', async () => {
+    storeSpy.faults = { recordLastNumber: fault('disk-full'), saveAll: fault('disk-full') };
+
+    const stderr = await runWithStdoutLost(['ultimos', 'fc', '--cantidad', '2', '--json']);
+
+    expect(JSON.parse(stderr)).toMatchObject({ codigo: 'OUTPUT_WRITE_ERROR' });
+  });
+
+  it('consultar: el aviso de la base no acompaña a OUTPUT_WRITE_ERROR', async () => {
+    storeSpy.faults = { save: fault('disk-full') };
+
+    const stderr = await runWithStdoutLost(['consultar', 'fc', '12', '--json']);
+
+    expect(JSON.parse(stderr)).toMatchObject({ codigo: 'OUTPUT_WRITE_ERROR' });
   });
 });

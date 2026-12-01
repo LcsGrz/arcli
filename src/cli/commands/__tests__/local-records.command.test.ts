@@ -14,6 +14,8 @@ import {
   LOCAL_DATA_REASONS,
 } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
+import { outputState } from '../../closed-output';
+import { reportOutputFailure } from '../../error-output';
 
 import {
   batch,
@@ -310,6 +312,30 @@ describe('si guardar falla, la emisión sale igual (LIBRO-1 PR 2, diseño 2.3)',
     for (const numero of ['42', '43', '44']) {
       expect(warning).toMatch(new RegExp(`\\b${numero}\\b`));
     }
+  });
+});
+
+describe('con --json y stdout caído', () => {
+  it('el aviso del guardado no acompaña a OUTPUT_WRITE_ERROR', async () => {
+    data.store = () => failingVoucherRecordStore('disk-full');
+
+    let lost = '';
+
+    vi.mocked(process.stdout.write).mockImplementation(() => {
+      setImmediate(() => outputState.failures.set('stdout', Object.assign(new Error('write'), { code: 'ENOSPC' })));
+
+      return true;
+    });
+    vi.mocked(process.stderr.write).mockImplementation((chunk) => ((lost += String(chunk)), true));
+
+    try {
+      await runBilling([...FC, '--emitir'], { json: true });
+      reportOutputFailure(outputState.failures, { commandError: undefined, json: true });
+    } finally {
+      outputState.failures.clear();
+    }
+
+    expect(JSON.parse(lost)).toMatchObject({ codigo: 'OUTPUT_WRITE_ERROR' });
   });
 });
 

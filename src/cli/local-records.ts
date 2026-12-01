@@ -12,6 +12,7 @@ import { openSqliteVoucherRecordStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 import { attentionNoticesPanel, writeTerminalError } from '../ui';
 
+import { outputState, settleOutput } from './closed-output';
 import { dataDirectory } from './data-directory';
 import { CLI_VERSION } from './version';
 
@@ -77,6 +78,29 @@ export function withLocalSaveWarnings<R extends { readonly warnings?: readonly s
  */
 export function writeLocalSaveNotices(subjects: ReadonlyArray<LocalSaveSubject | undefined>): void {
   writeLocalDataNotices(describeLocalSaves(subjects.filter((subject) => subject !== undefined)));
+}
+
+/**
+ * Como `writeLocalSaveNotices`, después del JSON de stdout: si escribirlo falló, no se escribe nada, así stderr queda
+ * solo con el JSON de `OUTPUT_WRITE_ERROR`, que sí se puede leer.
+ */
+export async function writeLocalSaveNoticesAfterJson(
+  subjects: ReadonlyArray<LocalSaveSubject | undefined>,
+): Promise<void> {
+  await writeLocalDataNoticesAfterJson(describeLocalSaves(subjects.filter((subject) => subject !== undefined)));
+}
+
+/** `writeLocalDataNotices` después del JSON de stdout: si escribirlo falló, nada. */
+export async function writeLocalDataNoticesAfterJson(notices: readonly LocalSaveNotice[]): Promise<void> {
+  if (notices.length === 0) {
+    return;
+  }
+
+  await settleOutput('stdout');
+
+  if (!outputState.failures.has('stdout')) {
+    writeLocalDataNotices(notices);
+  }
 }
 
 /** Los avisos de la base en un panel de atención en stderr (también con `--json`). Sin avisos, nada. */
