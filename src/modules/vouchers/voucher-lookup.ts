@@ -49,7 +49,7 @@ export interface LocalLookupReport {
 }
 
 /** Un guardado de lo traído de ARCA que reemplazó otro CAE o encontró su CAE con otro número. */
-export interface LocalLookupConflict {
+interface LocalLookupConflict {
   readonly cae: string;
   readonly number: number;
   readonly outcome: Extract<SaveOutcome, { readonly kind: 'cae-on-other-number' | 'replaced' }>;
