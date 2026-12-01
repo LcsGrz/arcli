@@ -2,8 +2,9 @@ import { chmodSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, stat
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ensureClientsDatabase } from '../clients-database';
+import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { SqliteMigration } from '../migrations';
+import { openSqliteClientStore } from '../sqlite-client-store';
 import { openSqliteConnection } from '../sqlite-driver';
 
 import {
@@ -225,7 +226,9 @@ describe('clientes.db (ARQ-12)', () => {
     chmodSync(join(dataDirectory, 'datos'), 0o755);
     chmodSync(cuitFolder, 0o755);
 
-    await ensureClientsDatabase({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+    await openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION }).create(
+      companyClient(),
+    );
 
     expect(permissions(join(dataDirectory, 'datos'))).toBe(0o700);
     expect(permissions(cuitFolder)).toBe(0o700);
@@ -235,7 +238,9 @@ describe('clientes.db (ARQ-12)', () => {
   it('clientes.db crea su turno en datos/ y nada más al lado', async () => {
     const dataDirectory = temporaryDataDirectory();
 
-    await ensureClientsDatabase({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+    await openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION }).create(
+      companyClient(),
+    );
 
     expect(readdirSync(join(dataDirectory, 'datos')).sort()).toEqual([`.turno-${CUIT}-clientes.db`, CUIT]);
     expect(readdirSync(join(dataDirectory, 'datos', CUIT))).toEqual(['clientes.db']);

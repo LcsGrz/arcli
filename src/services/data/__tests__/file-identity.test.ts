@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fileIdentity } from '../database-file';
+import { fileIdentity } from '../database-identity';
 
 import { temporaryDataDirectory } from './local-data.fixtures';
 

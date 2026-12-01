@@ -3,7 +3,8 @@ import { statSync } from 'node:fs';
 import type { VoucherBackupsOptions } from './backups';
 import { latestVersion } from './migrations';
 import { listSetAsideFiles } from './set-aside';
-import { readExistingVouchers, vouchersDatabaseSpec } from './sqlite-voucher-record-store';
+import { vouchersDatabaseSpec } from './sqlite-voucher-record-store';
+import { readExistingDatabase } from './store-operations';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
 
 /**
@@ -48,7 +49,7 @@ export async function describeVoucherDatabase(
     schema: latestVersion(VOUCHERS_MIGRATIONS),
     version: options.version,
   });
-  const counts = await readExistingVouchers(spec, context, (connection) => ({
+  const counts = await readExistingDatabase(spec, context, (connection) => ({
     savedSince:
       options.since === undefined
         ? undefined
