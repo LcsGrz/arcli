@@ -332,6 +332,13 @@ const configure = (extra: Record<string, unknown> = {}) =>
 
 const fault = (reason: LocalDataErrorReason) => new LocalDataError(reason, `la base falla: ${reason}`);
 
+/** Por qué no se pudo leer, como lo dice el aviso. */
+const READ_TEXTS: Partial<Record<LocalDataErrorReason, string>> = {
+  damaged: 'la base está dañada',
+  locked: 'la base la está usando otro ARCLI',
+  'newer-version': 'la base la actualizó un ARCLI más nuevo (actualizá ARCLI para usarla)',
+};
+
 /** Los que leen la base, por si uno se usa en lugar de otro. */
 const READS = ['findByCae', 'findByNumber', 'findByNumbers'] as const;
 
@@ -435,7 +442,9 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
 
     expect(jsonOf(result)).toMatchObject({ numero: 12, origen: 'arca' });
     expect(callsOf('save').length + callsOf('saveAll').length, 'intentó guardarlo').toBeGreaterThan(0);
-    expect(result.stderr.trim(), 'el aviso').not.toBe('');
+    expect(flat(result.stderr)).toContain(
+      'Lo que trajo ARCA no se pudo guardar en esta computadora: no se puede escribir en la carpeta de datos. Cuando lo arregles, se guarda en la próxima consulta.',
+    );
   });
 
   it.each<LocalDataErrorReason>(['damaged', 'locked', 'newer-version'])(
@@ -452,7 +461,9 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
         READS.some((method) => callsOf(method).length > 0),
         'intentó leer la base',
       ).toBe(true);
-      expect(result.stderr.trim(), 'el aviso').not.toBe('');
+      expect(flat(result.stderr)).toContain(
+        `No se pudo leer lo guardado en esta computadora: ${READ_TEXTS[reason]}. Se consultó a ARCA.`,
+      );
     },
   );
 
@@ -500,6 +511,21 @@ describe.each(SERVICES)('consultar %s: siempre a ARCA', (service) => {
     jsonOf(await run(['consultar', service, '12', '--testing', '--json']));
 
     await expect(find(service, 12, 'testing')).resolves.toMatchObject({ cae: caeOf(12), fuente: 'arca' });
+  });
+});
+
+describe('consultar: lo traído de ARCA distinto de lo guardado (como al emitir)', () => {
+  it('en producción, un número guardado con otro CAE: vale el de ARCA y se avisa', async () => {
+    await localStore().save({ ...(await arcaRecord('fc', 12)), cae: '76999999999999' });
+    log.length = 0;
+
+    const result = await run(['consultar', 'fc', '12', '--arca', '--json']);
+
+    expect(jsonOf(result)).toMatchObject({ cae: caeOf(12), origen: 'arca' });
+    expect(flat(result.stderr)).toContain(
+      `Al guardar fc 12 del punto de venta 3: ese número ya estaba guardado con otro CAE (76999999999999). Vale el que dio ARCA (${caeOf(12)}); el anterior quedó marcado como reemplazado.`,
+    );
+    await expect(find('fc', 12)).resolves.toMatchObject({ cae: caeOf(12) });
   });
 });
 
@@ -645,7 +671,9 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
 
     expect(rowsOf(result).map((row) => row.origen)).toEqual(['arca', 'arca', 'arca', 'arca']);
     expect(log.slice(1)).toHaveLength(4);
-    expect(result.stderr.trim(), 'el aviso').not.toBe('');
+    expect(flat(result.stderr)).toContain(
+      'No se pudo leer lo guardado en esta computadora: la base la está usando otro ARCLI. Se consultó a ARCA.',
+    );
   });
 
   it('si guardar lo traído o el último número falla, la lista sale igual con un aviso', async () => {
@@ -660,7 +688,9 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
       [38, 'arca'],
     ]);
     expect(callsOf('saveAll').length + callsOf('recordLastNumber').length, 'intentó guardar').toBeGreaterThan(0);
-    expect(result.stderr.trim(), 'el aviso').not.toBe('');
+    expect(flat(result.stderr)).toContain(
+      'Lo que trajo ARCA no se pudo guardar en esta computadora: no hay lugar en el disco. Cuando lo arregles, se guarda en la próxima consulta.',
+    );
   });
 });
 

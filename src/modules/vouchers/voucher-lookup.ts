@@ -17,6 +17,7 @@ import {
 import { failureOf, isLasting, type LocalSaveFailureReason } from './voucher-record-saving';
 import type {
   LocalDataRecovery,
+  SaveOutcome,
   SaveSideEffects,
   StoredVoucherRecord,
   VoucherRecord,
@@ -40,6 +41,18 @@ export interface LocalLookupReport {
   readonly saveFailed?: LocalSaveFailureReason;
   readonly recovered?: LocalDataRecovery;
   readonly backupFailed?: { readonly reason: LocalDataErrorReason };
+  /**
+   * Lo que ARCA trajo y no coincidía con lo guardado (`replaced`, `cae-on-other-number`), con el CAE y el número de lo
+   * traído: en producción se avisa como al emitir.
+   */
+  readonly conflicts?: readonly LocalLookupConflict[];
+}
+
+/** Un guardado de lo traído de ARCA que reemplazó otro CAE o encontró su CAE con otro número. */
+export interface LocalLookupConflict {
+  readonly cae: string;
+  readonly number: number;
+  readonly outcome: Extract<SaveOutcome, { readonly kind: 'cae-on-other-number' | 'replaced' }>;
 }
 
 export interface VoucherLookupOptions {
@@ -81,6 +94,26 @@ function withSideEffects(report: LocalLookupReport, effects: readonly SaveSideEf
   const backupFailed = report.backupFailed ?? effects.find((effect) => effect.backupFailed)?.backupFailed;
 
   return { ...report, ...(recovered ? { recovered } : {}), ...(backupFailed ? { backupFailed } : {}) };
+}
+
+/** Suma lo que pasó al guardar cada uno de `saved` (`outcomes`, en el mismo orden). */
+function withOutcomes(
+  report: LocalLookupReport,
+  saved: readonly VoucherRecord[],
+  outcomes: readonly SaveOutcome[],
+): LocalLookupReport {
+  const conflicts = outcomes.flatMap((outcome, index): LocalLookupConflict[] => {
+    const record = saved[index];
+
+    return record && (outcome.kind === 'replaced' || outcome.kind === 'cae-on-other-number')
+      ? [{ cae: record.cae, number: record.numero, outcome }]
+      : [];
+  });
+  const withEffects = withSideEffects(report, outcomes);
+
+  return conflicts.length === 0
+    ? withEffects
+    : { ...withEffects, conflicts: [...(withEffects.conflicts ?? []), ...conflicts] };
 }
 
 /** Escribir después de una lectura que falló por algo que no se arregla en la corrida es volver a esperar: no se intenta. */
@@ -151,7 +184,7 @@ export async function lookupVoucher(
     if (record && records) {
       const saved = await attempt(() => records.save(record));
 
-      local = saved.ok ? withSideEffects(local, [saved.value]) : { ...local, saveFailed: saved.reason };
+      local = saved.ok ? withOutcomes(local, [record], [saved.value]) : { ...local, saveFailed: saved.reason };
     }
 
     return { ...detail, local, origin: { kind: 'arca' } };
@@ -219,7 +252,7 @@ async function assembleList<T extends { readonly number: number; readonly unread
   return { local, origins: rows.map((row) => row.origin), vouchers: rows.map((row) => row.voucher) };
 }
 
-/** El último número y lo traído de ARCA (en una sola transacción). Si el primero falla por algo que dura, no sigue. */
+/** El último número y después lo traído de ARCA (este, en una sola transacción). Si el primero falla por algo que dura, no sigue. */
 async function saveFetched<T extends { readonly number: number; readonly unreadable?: undefined }>(
   records: VoucherRecordStore,
   access: ServiceAccess<T>,
@@ -252,7 +285,7 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
 
   const savedAll = await attempt(() => records.saveAll(toSave));
 
-  return savedAll.ok ? withSideEffects(local, savedAll.value) : { ...local, saveFailed: savedAll.reason };
+  return savedAll.ok ? withOutcomes(local, toSave, savedAll.value) : { ...local, saveFailed: savedAll.reason };
 }
 
 /**

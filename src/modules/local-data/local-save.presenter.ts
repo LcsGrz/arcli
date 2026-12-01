@@ -4,7 +4,7 @@ import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
-import type { LocalSaveFailureReason, LocalSaveReport } from '../vouchers/voucher-record-saving';
+import { isLasting, type LocalSaveFailureReason, type LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
 
 /*
@@ -171,8 +171,22 @@ function sideNotices(subject: LocalSaveSubject): string[] {
   return notices;
 }
 
+/**
+ * Cuándo se guarda lo que no se pudo guardar: consultarlo lo trae de ARCA y lo guarda, pero con una falla que no se
+ * arregla sola (`isLasting`: base tomada, solo lectura, disco lleno, CUIT inválido…) primero hay que arreglarla.
+ */
+function whenSaved(reason: LocalSaveFailureReason, plural: boolean, command: string): string {
+  if (isLasting(reason)) {
+    return `Cuando lo arregles, se ${plural ? 'guardan al consultarlos' : 'guarda al consultarlo'} con ${command}.`;
+  }
+
+  return plural
+    ? `Se guardan la próxima vez que los consultes con ${command}.`
+    : `Se guarda la próxima vez que lo consultes con ${command}.`;
+}
+
 function failureNotice(subject: LocalSaveSubject, reason: LocalSaveFailureReason): string {
-  return `El comprobante está emitido (CAE ${subject.cae}), pero no se pudo guardar en esta computadora: ${failureText(reason, [subject])}. No lo vuelvas a emitir: se guarda la próxima vez que lo consultes con ${consultCommand(subject, subject.number)}.`;
+  return `El comprobante está emitido (CAE ${subject.cae}), pero no se pudo guardar en esta computadora: ${failureText(reason, [subject])}. No lo vuelvas a emitir. ${whenSaved(reason, false, consultCommand(subject, subject.number))}`;
 }
 
 /** Los avisos de un comprobante, para sus `avisos` del `--json`. Sin nada que avisar, vacío. */
@@ -223,7 +237,7 @@ export function describeLocalSaves(subjects: readonly LocalSaveSubject[]): Local
     const [first] = group;
     const numbers = listNumbers(group.map(({ number }) => number));
 
-    return `${first.shortcut} ${numbers} del punto de venta ${first.pointOfSale}: ${failureText(reason, group)}. Se guardan la próxima vez que los consultes con ${consultCommand(first, '<número>')}.`;
+    return `${first.shortcut} ${numbers} del punto de venta ${first.pointOfSale}: ${failureText(reason, group)}. ${whenSaved(reason, true, consultCommand(first, '<número>'))}`;
   });
 
   return [
@@ -235,24 +249,47 @@ export function describeLocalSaves(subjects: readonly LocalSaveSubject[]): Local
   ];
 }
 
+/** De qué comprobantes es una consulta: para los avisos que los nombran. */
+export interface LocalLookupScope {
+  readonly environment: ArcliEnvironment;
+  readonly pointOfSale: number;
+  /** El atajo con el que se consultó (`fc`, `fe`). */
+  readonly shortcut: string;
+}
+
+/** Por qué no se pudo leer: dañada, sin decir que no se pudo reponer (leer no repone; guardar sí). */
+const readFailureText = (reason: LocalSaveFailureReason): string =>
+  reason === 'damaged' ? 'la base está dañada' : failureText(reason, []);
+
 /**
- * Los avisos de la base en una consulta (`consultar`, `ultimos`): no la hacen fallar, pero se dice qué pasó. Sin nada
- * que avisar, vacío.
+ * Los avisos de la base en una consulta (`consultar`, `ultimos`): no la hacen fallar, pero se dice qué pasó. Lo que ARCA
+ * trajo distinto de lo guardado se avisa como al emitir (solo en producción). Sin nada que avisar, vacío.
  */
-export function describeLocalLookup(report: LocalLookupReport): LocalSaveNotice[] {
+export function describeLocalLookup(report: LocalLookupReport, scope: LocalLookupScope): LocalSaveNotice[] {
+  // Si la lectura la encontró dañada y después guardar la repuso, alcanza con decir cómo se repuso.
+  const readFailed = report.readFailed === 'damaged' && report.recovered ? undefined : report.readFailed;
   const texts = [
-    ...(report.readFailed
-      ? [`No se pudo leer lo guardado en esta computadora: ${failureText(report.readFailed, [])}. Se consultó a ARCA.`]
+    ...(readFailed
+      ? [`No se pudo leer lo guardado en esta computadora: ${readFailureText(readFailed)}. Se consultó a ARCA.`]
+      : []),
+    ...(report.recovered
+      ? [`${recoveryText(report.recovered)}${report.readFailed ? ' Esta vez se consultó a ARCA.' : ''}`]
       : []),
     ...(report.saveFailed
       ? [
-          `Lo que trajo ARCA no se pudo guardar en esta computadora: ${failureText(report.saveFailed, [])}. Se vuelve a intentar en la próxima consulta.`,
+          `Lo que trajo ARCA no se pudo guardar en esta computadora: ${failureText(report.saveFailed, [])}. ${
+            isLasting(report.saveFailed)
+              ? 'Cuando lo arregles, se guarda en la próxima consulta.'
+              : 'Se vuelve a intentar en la próxima consulta.'
+          }`,
         ]
       : []),
-    ...(report.recovered ? [recoveryText(report.recovered)] : []),
     ...(report.backupFailed
       ? [`Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[report.backupFailed.reason]}.`]
       : []),
+    ...(report.conflicts ?? []).flatMap(({ cae, number, outcome }) =>
+      sideNotices({ ...scope, cae, number, report: outcome }),
+    ),
   ];
 
   return texts.map((text) => ({ text }));

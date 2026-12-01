@@ -76,8 +76,18 @@ function isArcaOnly(options: ArcaOption, runtime: Pick<CliLocalRuntime, 'environ
 }
 
 /** Lo que pasó con la base, en stderr. Con `--json`, después del JSON y solo si stdout no falló. */
-async function warnLocalLookup(runtime: Pick<CliLocalRuntime, 'outputJson'>, report: LocalLookupReport): Promise<void> {
-  const notices = describeLocalLookup(report);
+async function warnLocalLookup(
+  runtime: Pick<CliLocalRuntime, 'outputJson'>,
+  lookup: { readonly local: LocalLookupReport } & Pick<
+    LookedUpVoucherList,
+    'environment' | 'pointOfSale' | 'voucherKind'
+  >,
+): Promise<void> {
+  const notices = describeLocalLookup(lookup.local, {
+    environment: lookup.environment,
+    pointOfSale: lookup.pointOfSale,
+    shortcut: lookup.voucherKind.shortcut,
+  });
 
   if (runtime.outputJson) {
     await writeLocalDataNoticesAfterJson(notices);
@@ -149,7 +159,7 @@ export function registerVoucherQueryCommands(program: Command): void {
       });
 
       await warnUnreadableInJson(runtime, list);
-      await warnLocalLookup(runtime, list.local);
+      await warnLocalLookup(runtime, list);
     },
   );
 
@@ -190,7 +200,7 @@ export function registerVoucherQueryCommands(program: Command): void {
         text: () => formatLookedUpDetailAsText(detailed),
       });
 
-      await warnLocalLookup(local, detailed.local);
+      await warnLocalLookup(local, detailed);
     },
   );
 }
