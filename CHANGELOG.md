@@ -115,7 +115,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🔧 Cambiado
 
-- **Asistente:** en producción, Mis comprobantes, Repetir y Notas usan lo guardado en esta computadora, guardan lo traído de ARCA y verifican el asociado.
+- **Asistente:** en producción, Mis comprobantes, Repetir y Notas usan lo guardado en esta computadora, guardan lo traído de ARCA y verifican el asociado (#355).
 - **Factura E:** en el asistente, el país de destino y el CUIT del país se eligen de una lista con filtro donde también podés escribir (#257).
 - **Factura E:** en el asistente, "¿Cómo te pagan?" arranca en pesos, como A, B y C; antes, en dólares. "Repetir" propone lo de la factura (#286).
 - **Notas:** sin `--apv`, el asociado de A, B, C y FCE es del punto de venta de la nota, como en la `E` (#288).
