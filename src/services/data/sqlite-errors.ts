@@ -62,12 +62,25 @@ export function isSqliteBusy(error: unknown): boolean {
 }
 
 /**
+ * SQLITE_ERROR (1) por una tabla o columna que falta. Las sentencias de ARCLI son fijas y las prueban los tests contra
+ * el esquema: si falta una, alguien cambió la base a mano (borró una tabla hija o una columna), y `quick_check` no lo
+ * ve porque el esquema sigue coherente (ARQ-38). SQLite no tiene un código propio para esto: va por el mensaje, que es
+ * estable (`no such table: X`, `no such column: X`).
+ */
+const MISSING_SCHEMA_MESSAGE = /^no such (table|column):/;
+
+/**
  * Por código base: 5 y 6 → `locked`; 11 y 26 → `damaged`; 10 y 14 → `unavailable`; 8 → `read-only`; 13 → `disk-full`;
- * 19 → `unique`. `undefined` si no es un error de SQLite o el código no está en la lista. El driver de Node los lanza con
- * `code: 'ERR_SQLITE_ERROR'` y el código extendido en `errcode`.
+ * 19 → `unique`; 1 por una tabla o columna que falta → `damaged`. `undefined` si no es un error de SQLite o el código
+ * no está en la lista (otro 1 es un SQL mal escrito). El driver de Node los lanza con `code: 'ERR_SQLITE_ERROR'` y el
+ * código extendido en `errcode`.
  */
 export function classifySqliteError(error: unknown): SqliteErrorKind | undefined {
   const primary = primaryCodeOf(error);
+
+  if (primary === 1) {
+    return MISSING_SCHEMA_MESSAGE.test((error as Error).message) ? 'damaged' : undefined;
+  }
 
   return primary === undefined ? undefined : KIND_BY_PRIMARY_CODE.get(primary);
 }

@@ -50,6 +50,22 @@ describe('SqliteVoucherRecordStore: el primer save crea la base (ARQ-12)', () =>
   });
 });
 
+// Una tabla o columna que falta pasa `quick_check` (el esquema es coherente) y SQLite da un SQLITE_ERROR genérico al
+// leerla: es la base que alguien cambió a mano, `damaged`, no un error crudo de SQLite (ARQ-38).
+describe('SqliteVoucherRecordStore: una tabla o columna que falta (ARQ-38)', () => {
+  it.each([
+    ['la tabla hija permisos', 'DROP TABLE permisos'],
+    ['la columna descripcion', 'ALTER TABLE comprobantes DROP COLUMN descripcion'],
+  ])('sin %s, findByCae da damaged', async (_name, sql) => {
+    const dataDirectory = temporaryDataDirectory();
+
+    await openStore(dataDirectory).save(voucherRecord());
+    inspect(vouchersFile(dataDirectory), (database) => database.exec(sql));
+
+    await expectLocalDataError(openStore(dataDirectory).findByCae('76123456789012'), 'damaged');
+  });
+});
+
 // Los permisos POSIX no aplican en Windows (ACL): ahí la carpeta del usuario ya es solo suya (TEST-21).
 describe.skipIf(!withPermissions)('SqliteVoucherRecordStore: permisos (ARQ-12)', () => {
   let previousUmask: number;

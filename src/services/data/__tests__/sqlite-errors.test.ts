@@ -56,6 +56,16 @@ describe('classifySqliteError (ARQ-12): por el código base, no el extendido', (
     expect(isSqliteDatabaseMoved(undefined)).toBe(false);
   });
 
+  it('1 por una tabla o columna que falta es damaged: la base la cambiaron a mano (ARQ-38)', () => {
+    expect(classifySqliteError(sqliteError(1, 'no such table: permisos'))).toBe('damaged');
+    expect(classifySqliteError(sqliteError(1, 'no such column: descripcion'))).toBe('damaged');
+    // Solo al principio del mensaje y con su forma exacta.
+    expect(classifySqliteError(sqliteError(1, 'near "SELEC": syntax error'))).toBeUndefined();
+    expect(classifySqliteError(sqliteError(1, 'otra cosa: no such table: x'))).toBeUndefined();
+    // Otro código con ese texto no cambia: va por el código.
+    expect(classifySqliteError(sqliteError(21, 'no such table: x'))).toBeUndefined();
+  });
+
   it('un código de SQLite fuera de la lista no se clasifica', () => {
     // 1 SQLITE_ERROR (un SQL mal escrito) y 21 SQLITE_MISUSE: errores de programación, no de la base.
     expect(classifySqliteError(sqliteError(1))).toBeUndefined();
