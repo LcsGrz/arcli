@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
-import { runNoteFlow } from '../note.flow';
+import { noteSteps, runNoteFlow } from '../note.flow';
 
 import {
   ANY_LEGEND,
@@ -284,5 +285,181 @@ describe('nota sobre un asociado guardado que no coincide con ARCA: se rehace co
 
     expect(terminal.text()).toContain('no coincide con ARCA');
     expect(terminal.text()).toMatch(/arcli ndb -m 25000 .*10[.,]5/);
+  });
+});
+
+/*
+ * Segunda revisión de LIBRO-1 PR 3b: los caminos de la nota rehecha con lo de ARCA. Esc en la pregunta que se rehace,
+ * "No, editar datos" después, NC FCE y nota sobre un recibo, un documento que ARCLI no maneja y que sin asociado
+ * guardado no cambie nada.
+ */
+describe('la nota rehecha con lo de ARCA: sus caminos', () => {
+  const ARCA_WITH_OTHER_RECEIVER: IssuedVoucher = {
+    ...ARCA_INVOICE,
+    documentNumber: 20222222223,
+    documentTypeCode: 80,
+  };
+  const OVER_B = [
+    [/Sobre qué comprobante/, 'Facturas'],
+    [/Qué factura\?/, 'Factura B'],
+    [/A qué la asociamos/, 'A una factura'],
+    [/Sobre qué factura B/, '00003-00000014'],
+    [/Monto de la nota de débito/, '25.000'],
+    [/Agregamos/, []],
+  ] as const;
+
+  it('Esc en la pregunta que se rehace: avisa, vuelve a la última pregunta y al seguir la vuelve a preguntar', async () => {
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([
+      ...OVER_B,
+      [/Condición frente al IVA/, BACK],
+      // De vuelta en la última pregunta, con lo guardado: al seguir se rehace de nuevo.
+      [/Agregamos/, []],
+      [/Condición frente al IVA/, 'Sujeto exento'],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(ARCA_WITH_OTHER_RECEIVER).gateway), 'debito');
+
+    expect(terminal.text()).toContain(
+      'Para seguir con la factura B 00003-00000014 como la tiene ARCA, respondé lo que cambió.',
+    );
+    expect(terminal.text()).toMatch(/arcli ndb -m 25000 .*--cuit 20222222223/);
+    expect(terminal.text()).not.toContain('--consumidor-final');
+  });
+
+  it('"No, editar datos" después de rehacer: lo editado y lo de ARCA siguen', async () => {
+    const arca: IssuedVoucher = {
+      ...ARCA_INVOICE,
+      ivaAliquots: [{ amount: 10.5, base: 100, id: 4 }],
+      ivaAmount: 10.5,
+      total: 110.5,
+    };
+    const { asked, gateway } = notesArca(arca);
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([
+      ...OVER_B,
+      [/Emitimos/, 'No, editar datos'],
+      [/Qué datos cambiamos/, ['Monto de la nota de débito']],
+      [/Monto de la nota de débito/, '30.000'],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', gateway), 'debito');
+
+    expect(terminal.text()).toMatch(/arcli ndb -m 30000 .*10[.,]5/);
+    // Se verificó una sola vez.
+    expect(asked.filter(({ inPreview, number }) => inPreview && number === 14)).toHaveLength(1);
+  });
+
+  it('NC FCE: con otra fecha en ARCA, sale con la de ARCA', async () => {
+    const fce = issuedInvoice(2, {
+      date: '20261110',
+      documentNumber: 30709965812,
+      documentTypeCode: 80,
+      ivaAliquots: [{ amount: 210, base: 1000, id: 5 }],
+      ivaAmount: 210,
+      netAmount: 1000,
+      total: 1210,
+    });
+    const gateway = arcaHistory([fce]);
+
+    localData.store = () =>
+      memoryVoucherRecordStore([storedInvoice({ ...fce, date: '20261109' }, { puntoVenta: 3, tipo: 201 })]);
+    script = createScript([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura de crédito electrónica A'],
+      [/Sobre qué factura de crédito electrónica A/, '00003-00000002'],
+      [/Total o parcial/, 'Parcial'],
+      [/Monto de la nota de crédito/, '100'],
+      [/Condición frente al IVA/, 'Responsable inscripto'],
+      [/comprador rechazó/, 'No'],
+      [/Agregamos/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', gateway), 'credito');
+
+    expect(terminal.text()).toMatch(/00003-00000002 guardada en esta computadora no coincide con ARCA/);
+    expect(terminal.text()).toContain('--afecha 10/11/2026');
+  });
+
+  it('nota sobre un recibo: con otro total en ARCA, "Anular el total" sale con el de ARCA', async () => {
+    const receipt = issuedInvoice(4, { netAmount: 3000, total: 3000 });
+
+    localData.store = () =>
+      memoryVoucherRecordStore([
+        storedInvoice({ ...receipt, netAmount: 2500, total: 2500 }, { puntoVenta: 3, tipo: 15 }),
+      ]);
+    script = createScript([
+      [/Sobre qué comprobante/, 'Recibos'],
+      [/Qué recibo\?/, 'Recibo C'],
+      [/A qué la asociamos/, 'A un recibo'],
+      [/Sobre qué recibo C/, '00003-00000004'],
+      [/Total o parcial/, 'Anular el total ($ 2.500)'],
+      [/Agregamos/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', arcaHistory([receipt])), 'credito');
+
+    expect(terminal.text()).toMatch(/recibo C 00003-00000004 guardado en esta computadora no coincide con ARCA/);
+    expect(terminal.text()).toMatch(/arcli ncc -m 3000 /);
+  });
+
+  it('ARCA trae un documento que ARCLI no maneja: lo avisa y vuelve, sin emitir lo guardado', async () => {
+    const arca: IssuedVoucher = { ...ARCA_INVOICE, documentNumber: 123, documentTypeCode: 1 };
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([
+      ...OVER_B,
+      [/Agregamos/, BACK],
+      [/Monto de la nota de débito/, BACK],
+      [/Sobre qué factura B/, BACK],
+      [/A qué la asociamos/, BACK],
+      [/Sobre qué comprobante/, BACK],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(arca).gateway), 'debito');
+
+    expect(terminal.text()).toContain('El comprobante tiene un tipo de documento que el asistente no soporta.');
+    expect(terminal.text()).not.toContain('arcli ndb');
+  });
+
+  it('con "reopen" después de que ARCA no respondió, no vuelve a consultar ARCA (TUI-29)', async () => {
+    const { asked, gateway } = notesArca(ARCA_INVOICE, async () => {
+      throw new Error('socket hang up');
+    });
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([
+      ...OVER_B,
+      [/Emitimos/, 'No, editar datos'],
+      [/Qué datos cambiamos/, ['Monto de la nota de débito']],
+      // Esc en la primera pregunta editada: reabre la lista con la vista previa de antes.
+      [/Monto de la nota de débito/, BACK],
+      [/Qué datos cambiamos/, BACK],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', gateway), 'debito');
+
+    expect(asked.filter(({ inPreview, number }) => inPreview && number === 14)).toHaveLength(1);
+  });
+
+  it('sin asociado guardado, los reapply de "factura" y "alcance" no cambian nada', () => {
+    script = createScript([]);
+    const steps = noteSteps(createLocalFirstSession('produccion', arcaHistory([])), 3, 'credito');
+    const step = (name: string) => steps.find((candidate) => candidate.name === name)!;
+    const state = { invoice: ARCA_INVOICE, invoiceKind: undefined, kind: 'credito' as const };
+    const memo = { get: () => undefined, set: () => undefined };
+    const invoiceAnswer = { invoice: ARCA_INVOICE, invoicePointOfSale: 3 };
+    const partial = { annulsTotal: false, totalAmount: 50 };
+    const total = { annulsTotal: true, totalAmount: 121 };
+
+    expect(step('factura').reapply?.(state, invoiceAnswer, memo)).toBe(invoiceAnswer);
+    expect(step('alcance').reapply?.(state, partial, memo)).toBe(partial);
+    expect(step('alcance').reapply?.(state, total, memo)).toEqual(total);
   });
 });

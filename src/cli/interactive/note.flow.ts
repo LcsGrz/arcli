@@ -407,7 +407,7 @@ export function noteSteps(
       reapply: (state, previous) => {
         const arca = previous.invoice && verified.get(previous.invoice);
 
-        return arca && arca !== previous.invoice
+        return arca && arca !== previous.invoice && copyInvoiceReceiver(arca)
           ? noteInvoiceFromArca(previous, arca, requireStepValue(state.invoiceKind, 'invoiceKind').letter)
           : previous;
       },
@@ -682,6 +682,39 @@ function editsAfterReplace(stored: IssuedVoucher, arca: IssuedVoucher): string[]
 }
 
 /**
+ * Rehacer la nota con el asociado de ARCA (`{ edit }`, ver `previewNote`). Si ARCA trae un receptor con un documento que
+ * ARCLI no maneja, no se puede: lo avisa, como al elegir una factura asi, y vuelve a la ultima pregunta. Con `reopen`
+ * (Esc en la primera pregunta de la nota rehecha), el asistente volvio a lo guardado: lo avisa y vuelve a la ultima
+ * pregunta; al seguir, se rehace de nuevo. Nunca se emite lo guardado, y cada vuelta la decide quien emite.
+ */
+function redoWithArca(
+  stored: IssuedVoucher,
+  arca: IssuedVoucher,
+  invoiceKind: VoucherKindDefinition,
+  pointOfSale: number,
+  context?: EmissionContext<BillingPreviewItem>,
+): Back | { readonly edit: readonly string[] } {
+  if (!copyInvoiceReceiver(arca)) {
+    writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
+
+    return BACK;
+  }
+
+  if (context?.reopen) {
+    writeTerminalOutput(
+      noticePanel(
+        `Para seguir con ${formatVoucherWithArticle(invoiceKind)} ${formatVoucherNumber(pointOfSale, arca.number)} como la tiene ARCA, respondé lo que cambió. Para elegir otra, volvé hasta "¿Sobre qué ${formatVoucherLabel(invoiceKind)}?".`,
+        'muted',
+      ),
+    );
+
+    return BACK;
+  }
+
+  return { edit: editsAfterReplace(stored, arca) };
+}
+
+/**
  * La vista previa y la emision de una nota A, B, C o FCE. Si el asociado salio de lo guardado en esta computadora,
  * antes se verifica en ARCA (decision 11). Si coincide, sigue. Si ARCA no responde, sigue con lo guardado y lo avisa.
  * Si difiere en algo que la nota usa, vale ARCA: lo avisa, se guarda y la nota se rehace desde el asociado de ARCA
@@ -703,13 +736,13 @@ async function previewNote(
   const invoiceKind = state.invoiceKind;
   const known = storedInvoice && verified.get(storedInvoice);
 
-  // Ya se encontro distinto y se rehizo, pero llega lo guardado: Esc en la pregunta que se rehacia. Se vuelve a la
-  // ultima pregunta, sin emitir lo guardado ni volver a rehacer (seria un ciclo); de ahi se puede volver a elegir.
-  if (storedInvoice && known && known !== storedInvoice && redone.has(storedInvoice)) {
-    return BACK;
+  // Ya se encontro distinto en ARCA, pero llega lo guardado: lo guardado nunca se emite.
+  if (storedInvoice && known && known !== storedInvoice && redone.has(storedInvoice) && invoiceKind) {
+    return redoWithArca(storedInvoice, known, invoiceKind, state.invoicePointOfSale ?? pointOfSale, context);
   }
 
-  if (!stored || !storedInvoice || !invoiceKind) {
+  // Con `reopen` se reusa la vista previa de antes (TUI-29): no se vuelve a consultar ARCA.
+  if (!stored || !storedInvoice || !invoiceKind || (context.reopen && context.previewed)) {
     return previewAndEmit(session, buildNoteInput(state, env), read, context);
   }
 
@@ -740,7 +773,7 @@ async function previewNote(
     verified.set(storedInvoice, result.read.voucher);
     redone.add(storedInvoice);
 
-    return { edit: editsAfterReplace(storedInvoice, result.read.voucher) };
+    return redoWithArca(storedInvoice, result.read.voucher, invoiceKind, stored.pointOfSale);
   }
 
   const next = noteWithVerifiedAssociated(state, result);
