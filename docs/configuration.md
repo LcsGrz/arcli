@@ -157,7 +157,7 @@ arcli config establecer asistente.comandoEquivalente no
 
 ### Datos locales
 
-Cada comprobante que se emite con CAE, con flags o en el asistente, se guarda en esta computadora: en `datos/<CUIT>/<entorno>/comprobantes.db`, dentro de la carpeta de la config (ver [Ubicación del archivo](#ubicación-del-archivo)). Testing y producción van en bases separadas. La vista previa y lo que ARCA rechaza no se guardan.
+Cada comprobante que se emite con CAE, con flags o en el asistente, se guarda en esta computadora: en `datos/<CUIT>/<entorno>/comprobantes.db`, dentro de la carpeta de la config (ver [Ubicación del archivo](#ubicación-del-archivo)). Testing y producción van en bases separadas. La vista previa y lo que ARCA rechaza no se guardan. Lo que `consultar` y `ultimos` traen de ARCA también se guarda, y en producción `consultar` contesta con lo guardado sin ir a ARCA (ver [Consultas](consultas.md#comprobantes-emitidos)).
 
 | Clave    | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                               |
 | -------- | ------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

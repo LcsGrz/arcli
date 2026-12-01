@@ -665,8 +665,10 @@ De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` 
 ```json
 {
   "atajo": "fb",
-  "numero": 12,
+  "comprobante": "Factura B",
+  "tipoArca": 6,
   "cae": "86400940834444",
+  "numero": 12,
   "entorno": "produccion",
   "puntoVenta": 3,
   "origen": "local",
@@ -674,7 +676,7 @@ De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` 
 }
 ```
 
-(Recortado: el resto de los campos es el de arriba.)
+(Recortado: el resto de los campos va en el medio, como arriba. `origen` y `guardadoEl` van al final, también en cada elemento de `comprobantes` de `ultimos`.)
 
 | Campo        | Tipo                | Descripción                                                                              |
 | ------------ | ------------------- | ---------------------------------------------------------------------------------------- |

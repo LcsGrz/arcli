@@ -35,7 +35,7 @@
   en moneda extranjera (la cotización oficial: sin `--cm` para usarla y con `--cm` para compararla) y en las notas
   (el asociado). La de `fe` sale siempre (tablas de WSFEX). Todas necesitan el
   certificado configurado.
-- Para saber si un punto de venta sirve sin emitir: `arcli ultimos fc --pv N --json` (solo lectura). Si no está
+- Para saber si un punto de venta sirve sin emitir: `arcli ultimos fc --pv N --json` (no emite; guarda en `datos/` lo que trae). Si no está
   habilitado, da `ARCA_LAST_VOUCHER_ERROR`. En testing, `estado` no lo puede confirmar.
 
 ## Exit codes

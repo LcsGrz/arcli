@@ -548,6 +548,7 @@ export function createVoucherQueryHelp(): string {
         '  - arcli ultimos nca --cantidad 25   últimas 25 notas de crédito A',
         '  - arcli consultar fb 14             detalle de la factura B número 14',
         '  - arcli consultar fb 14 --json      lo mismo, en JSON',
+        '  - arcli consultar fb 14 --arca      en ARCA, aunque esté guardado en esta computadora',
         '  - arcli ultimos fe --pv 4           últimas facturas de exportación E del punto de venta 4',
       ].join('\n'),
     ),
@@ -557,7 +558,9 @@ export function createVoucherQueryHelp(): string {
       [
         '  - El tipo es el atajo del comprobante: fa, fb, fc, nca, ndb, fcea, fe, nce, etc. La E se consulta en WSFEX.',
         '  - Sin --pv usa el punto de venta de la config.',
-        '  - Solo consulta: no emite ni modifica nada.',
+        '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
+        '  - Con --arca, o en testing, va siempre a ARCA (y guarda lo que trae).',
+        '  - No emite nada.',
       ].join('\n'),
     ),
     '',
