@@ -6,6 +6,7 @@ import { describeLocalLookup } from '../../modules/local-data/local-save.present
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../../modules/vouchers/voucher-history';
 import { formatUnreadableVouchers } from '../../modules/vouchers/voucher-history.presenter';
 import {
+  isArcaOnly,
   type LocalLookupReport,
   type LookedUpVoucherList,
   lookupVoucher,
@@ -72,14 +73,6 @@ function openVoucherQuery(
   const { gateway, runtime } = createArcaQuery(command, (arca) => new ArcaVoucherHistoryGateway(arca));
 
   return { runtime, source: { ...voucher, gateway } };
-}
-
-/**
- * Con `--arca` o en testing no se lee lo guardado (decisión 10: ARCA reinicia la homologación y los números vuelven
- * con otro CAE); lo traído se guarda igual.
- */
-function isArcaOnly(options: ArcaOption, runtime: Pick<CliLocalRuntime, 'environment'>): boolean {
-  return options.arca === true || runtime.environment === 'testing';
 }
 
 /**

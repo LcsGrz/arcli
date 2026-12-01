@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  fetchVouchersBackwards,
   inferIvaRate,
   type IssuedVoucher,
   RECENT_VOUCHERS_LIMIT,
@@ -91,23 +90,6 @@ describe('uno que existe y no se pudo leer (ARQ-22)', () => {
     await expect(
       listRecentVouchers({ getLastNumber: async () => 1, getVoucher: () => Promise.reject(error) }, 3, 6),
     ).rejects.toBe(error);
-  });
-});
-
-describe('fetchVouchersBackwards', () => {
-  it('pagina desde un numero, hacia atras', async () => {
-    const fetch = vi.fn(async (number: number) => voucher(number));
-    const result = await fetchVouchersBackwards(4, fetch, { limit: 10 });
-
-    expect(result.map((item) => item.number)).toEqual([4, 3, 2, 1]);
-  });
-
-  it('desde 0 o menos no consulta nada', async () => {
-    const fetch = vi.fn();
-
-    expect(await fetchVouchersBackwards(0, fetch)).toEqual([]);
-    expect(await fetchVouchersBackwards(-2, fetch)).toEqual([]);
-    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

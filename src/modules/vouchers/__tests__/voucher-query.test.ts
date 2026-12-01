@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExportIssuedVoucher } from '../../export/export.types';
 import type { IssuedVoucher } from '../voucher-history';
 import {
-  getVoucher,
+  findVoucher,
   parseQueriedNumber,
   resolveQueryableVoucher,
   resolveQueryPointOfSale,
   validateVoucherQuantity,
+  voucherNotFoundError,
   type VoucherSource,
 } from '../voucher-query';
 
@@ -71,12 +72,12 @@ describe('la entrada', () => {
   });
 });
 
-describe('getVoucher', () => {
+describe('findVoucher y voucherNotFoundError', () => {
   it.each([
     ['fc', wsfe],
     ['nce', wsfex],
   ])('%s: el comprobante con su tipo', async (shortcut, source) => {
-    await expect(getVoucher(source(true).source, { ...SCOPE, number: 7 })).resolves.toEqual({
+    await expect(findVoucher(source(true).source, { ...SCOPE, number: 7 })).resolves.toEqual({
       ...SCOPE,
       ...resolveQueryableVoucher(shortcut),
       voucher: { number: 7 },
@@ -86,14 +87,12 @@ describe('getVoucher', () => {
   it.each([
     ['la factura C', wsfe],
     ['la nota de crédito de exportación E', wsfex],
-  ])('si ARCA no tiene %s, VOUCHER_NOT_FOUND', async (name, source) => {
-    const error: unknown = await getVoucher(source(false).source, {
-      environment: 'produccion',
-      number: 7,
-      pointOfSale: 3,
-    }).catch((reason: unknown) => reason);
+  ])('si ARCA no tiene %s, undefined; el error es VOUCHER_NOT_FOUND', async (name, source) => {
+    const request = { environment: 'produccion', number: 7, pointOfSale: 3 } as const;
+    const { source: missing } = source(false);
 
-    expect(error).toMatchObject({
+    await expect(findVoucher(missing, request)).resolves.toBeUndefined();
+    expect(voucherNotFoundError(missing, request)).toMatchObject({
       code: 'VOUCHER_NOT_FOUND',
       message: `No existe ${name} N° 00003-00000007 en ARCA (producción).`,
     });
