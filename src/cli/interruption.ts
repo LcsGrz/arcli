@@ -147,11 +147,19 @@ export interface GuardedEmissionOptions {
   readonly onCut: () => void;
 }
 
-function waitingNotice(signal: NodeJS.Signals): string {
-  return [
-    'Esperamos a que ARCA conteste, para no dejar la emisión sin confirmar.',
-    ...(signal === 'SIGINT' ? ['Con otro Ctrl+C salís sin esperar la respuesta.'] : []),
-  ].join(' ');
+function waitingNotice(signal: NodeJS.Signals, saving: boolean): string {
+  // Mientras se guarda en esta computadora, ARCA ya contestó: lo que se deja de esperar es el guardado (LIBRO-1).
+  return saving
+    ? [
+        'ARCA ya confirmó la emisión: estamos guardándola en esta computadora.',
+        ...(signal === 'SIGINT'
+          ? ['Con otro Ctrl+C dejás de esperar el guardado (el comprobante queda emitido).']
+          : []),
+      ].join(' ')
+    : [
+        'Esperamos a que ARCA conteste, para no dejar la emisión sin confirmar.',
+        ...(signal === 'SIGINT' ? ['Con otro Ctrl+C salís sin esperar la respuesta.'] : []),
+      ].join(' ');
 }
 
 /** Lo que necesita quien entrega lo emitido para no perderlo por una señal. */
@@ -185,6 +193,10 @@ export async function guardEmission<R>(
   let ending: NodeJS.Signals | undefined;
   let resent: NodeJS.Signals | undefined;
   let hasSent = false;
+  /** Se está guardando en esta computadora lo que ARCA ya autorizó (LIBRO-1). */
+  let isSaving = false;
+  /** La segunda señal dejó de esperar un guardado en esta computadora: aunque el resultado salga sin error, es un corte. */
+  let abandonedSaving = false;
   let isDelivering = false;
   let isWritten = false;
   let exitAfterPdf: (() => void) | undefined;
@@ -268,13 +280,14 @@ export async function guardEmission<R>(
       void resend(signal, pdf.signal.aborted ? exitAfterPdf : undefined);
     } else if (isDelivering ? pdf.signal.aborted : !isFirst) {
       cut = { signal, stopListening };
+      abandonedSaving = !isDelivering && isSaving;
       abandon?.();
     } else if (isDelivering) {
       pdf.abort();
     } else if (!options.json) {
       try {
         options.beforeNotice?.();
-        writeTerminalError(() => noticePanel(waitingNotice(signal), 'warning'));
+        writeTerminalError(() => noticePanel(waitingNotice(signal, isSaving), 'warning'));
       } catch {
         // Un error aca cortaria el proceso con algo enviado: sin aviso, igual se espera.
       }
@@ -326,6 +339,9 @@ export async function guardEmission<R>(
       outcome = await emit(
         {
           abandoned,
+          onSaving: (saving) => {
+            isSaving = saving;
+          },
           onSending: () => {
             hasSent = true;
           },
@@ -359,7 +375,9 @@ export async function guardEmission<R>(
       throw promptCancellation();
     }
 
-    if (!('error' in outcome)) {
+    // Sin error no hay corte, salvo que la segunda señal haya dejado de esperar el guardado en esta computadora de lo que
+    // ARCA ya autorizó: lo emitido sale entero y después se corta igual, sin PDF ni nada más (LIBRO-1).
+    if (!('error' in outcome) && !abandonedSaving) {
       cut = undefined;
     }
 

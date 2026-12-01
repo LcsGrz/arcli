@@ -9,7 +9,7 @@ import {
 import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
-import { attentionPanel, uiSymbol, writeTerminalError } from '../ui';
+import { attentionNoticesPanel, writeTerminalError } from '../ui';
 
 import { dataDirectory } from './data-directory';
 import { CLI_VERSION } from './version';
@@ -20,42 +20,21 @@ import { CLI_VERSION } from './version';
  * superficies guardan igual por construcción.
  */
 
-/** Lo que tarda una operación antes de avisar que se espera a la base (ARQ-31: hasta unos 35 s si está tomada). */
-const SLOW_LOCAL_RECORD_MS = 1000;
-
 /** El texto del spinner mientras se espera a la base. */
 export const LOCAL_RECORDS_WAITING_TEXT =
   'Guardando en esta computadora: la base la está usando otro ARCLI (esperamos hasta 35 s)...';
 
 export interface LocalRecordsOptions {
-  /** Una operación tarda más de `SLOW_LOCAL_RECORD_MS`: para cambiar el texto del spinner. */
+  /**
+   * La base está tomada por otro proceso y se va a volver a intentar: para cambiar el texto del spinner. Llega después
+   * del primer intento, que puede bloquear el proceso hasta 5 s (ARQ-31): antes no hay cómo avisar.
+   */
   readonly onWaiting?: () => void;
-}
-
-/** Corre `operation` y, si tarda más de `SLOW_LOCAL_RECORD_MS`, llama a `onWaiting` una vez. */
-async function noticingWait<T>(operation: () => Promise<T>, onWaiting: (() => void) | undefined): Promise<T> {
-  const timer = onWaiting
-    ? setTimeout(() => {
-        try {
-          onWaiting();
-        } catch {
-          // Un error del aviso no corta el guardado.
-        }
-      }, SLOW_LOCAL_RECORD_MS)
-    : undefined;
-
-  timer?.unref();
-
-  try {
-    return await operation();
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /**
  * La base de comprobantes del CUIT y el entorno de `runtime`, en `datos/` de la carpeta de datos, con las copias
- * diarias según la clave `copias`. No abre nada hasta la primera operación. Si una tarda, `onWaiting`.
+ * diarias según la clave `copias`. No abre nada hasta la primera operación.
  */
 export function openLocalVoucherRecords(
   runtime: {
@@ -65,26 +44,15 @@ export function openLocalVoucherRecords(
   },
   options: LocalRecordsOptions = {},
 ): VoucherRecordStore {
-  const store = openSqliteVoucherRecordStore({
+  return openSqliteVoucherRecordStore({
     backups: { enabled: areBackupsEnabled(runtime.config) },
     clock: systemClock,
     cuit: String(runtime.cuit),
     dataDirectory: dataDirectory(),
     environment: runtime.environment,
+    onWaiting: options.onWaiting,
     version: CLI_VERSION,
   });
-  const { onWaiting } = options;
-
-  return {
-    findByCae: (cae) => noticingWait(() => store.findByCae(cae), onWaiting),
-    findByNumber: (number) => noticingWait(() => store.findByNumber(number), onWaiting),
-    findByNumbers: (tipo, puntoVenta, numeros) =>
-      noticingWait(() => store.findByNumbers(tipo, puntoVenta, numeros), onWaiting),
-    recordLastNumber: (tipo, puntoVenta, numero) =>
-      noticingWait(() => store.recordLastNumber(tipo, puntoVenta, numero), onWaiting),
-    save: (record) => noticingWait(() => store.save(record), onWaiting),
-    saveAll: (records) => noticingWait(() => store.saveAll(records), onWaiting),
-  };
 }
 
 /** El `lote_id` de un `--cargar` con un array: uno por corrida, el mismo para todos. Uno suelto va sin lote. */
@@ -113,13 +81,9 @@ export function writeLocalSaveNotices(subjects: ReadonlyArray<LocalSaveSubject |
     return;
   }
 
-  const content = notices
-    .map(({ items = [], text }) => [text, ...items.map((item) => `${uiSymbol('bullet')} ${item}`)].join('\n'))
-    .join('\n\n');
-
   try {
-    writeTerminalError(() => attentionPanel('Datos locales', content));
+    writeTerminalError(() => attentionNoticesPanel('Datos locales', notices));
   } catch {
-    // El comprobante ya se mostro: un aviso que no se pudo escribir no cambia la emision.
+    // El comprobante ya se mostró: un aviso que no se pudo escribir no cambia la emisión.
   }
 }

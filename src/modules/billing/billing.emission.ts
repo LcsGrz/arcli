@@ -67,7 +67,10 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   const service = new BillingService({ clock: options.clock });
   // Afuera de la carrera con `abandoned` de `emitBatch` (en `onAnswered`): esperar a la base nunca deja sin confirmar
   // algo que ya tiene CAE (diseño 2.1.1). Con Ctrl+C, el guardado se deja de esperar.
-  const recorder = createLocalRecorder(options.records, { abandoned: options.abandoned });
+  const recorder = createLocalRecorder(options.records, {
+    abandoned: options.abandoned,
+    onSaving: options.onSaving,
+  });
   const reports = new Map<BillingExecutionResult, LocalSaveReport>();
 
   const outcome = await emitBatch({

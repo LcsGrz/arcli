@@ -20,20 +20,10 @@ import type { BillingExecutionResult } from '../billing.types.internal';
 /**
  * LIBRO-1 PR 2 (diseño 2.1 y 2.3): `emitBilling` guarda en la base local cada comprobante con CAE apenas ARCA contesta,
  * y un guardado que falla nunca cambia la emisión. Con una base falsa (`src/testing/voucher-record-stores.ts`).
- *
- * Firmas que se suponen (diseño 2.1): `EmitBillingOptions.records?: VoucherRecordStore` y cada resultado con
- * `localRecord: LocalSaveReport`, un dato con `kind` (`saved`, `already-saved`, `replaced`, `cae-on-other-number`,
- * `failed`, `skipped`), `reason` en `failed` y `skipped`, y `recovered`/`backupFailed` si vienen.
+ * Lo que pasó al guardar vuelve en `localRecord` de cada resultado.
  */
 
-/** Lo que se supone de `LocalSaveReport`: solo lo que afirman estos tests. */
-interface LocalSaveReport {
-  readonly kind: string;
-  readonly reason?: string;
-}
-
-const localRecordOf = (result: BillingExecutionResult) =>
-  (result as BillingExecutionResult & { readonly localRecord?: LocalSaveReport }).localRecord;
+const localRecordOf = (result: BillingExecutionResult | undefined) => result?.localRecord;
 
 const runtime = { config: { verificarFce: false }, cuit: 20111111112, environment: 'testing' as const, pointOfSale: 3 };
 const clock = { now: () => new Date('2026-11-18T15:00:00.000Z') };
@@ -90,8 +80,7 @@ async function emit(
   });
   const answers = entries.filter(({ preview }) => !preview).map(({ answer = 'A' }) => answer);
   let next = 42;
-  // La opción nueva va por una variable: hasta LIBRO-1 PR 2 `EmitBillingOptions` no la tiene.
-  const emitOptions: EmitBillingOptions & { readonly records?: VoucherRecordStore } = {
+  const emitOptions: EmitBillingOptions = {
     clock,
     gateway: fakeBillingGateway({
       createVoucher: async ({ ImpTotal }) => {
@@ -179,7 +168,7 @@ describe('emitBilling guarda lo emitido (LIBRO-1 PR 2)', () => {
 describe('emitBilling: si guardar falla, la emisión no cambia (LIBRO-1 PR 2)', () => {
   /** Lo que sale sin base: con la base fallando tiene que ser lo mismo, salvo `localRecord`. */
   const withoutLocalRecord = (results: readonly BillingExecutionResult[]) =>
-    results.map(({ localRecord: _localRecord, ...rest }: BillingExecutionResult & { localRecord?: unknown }) => rest);
+    results.map(({ localRecord: _localRecord, ...rest }) => rest);
 
   it.each(LOCAL_DATA_REASONS)('%s: mismo resultado, sin error, y el guardado dice por qué', async (reason) => {
     const records = failingVoucherRecordStore(reason);

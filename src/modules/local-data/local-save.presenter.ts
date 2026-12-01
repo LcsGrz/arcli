@@ -57,6 +57,7 @@ const FAILURE_TEXTS: Readonly<Record<LocalSaveFailureReason, string>> = {
   damaged: 'la base está dañada y no se pudo reponer',
   'disk-full': 'no hay lugar en el disco',
   interrupted: 'se cortó mientras se guardaba',
+  'invalid-cuit': 'el CUIT de la configuración no es válido',
   locked: 'la base la está usando otro ARCLI',
   mismatch: 'la base de la carpeta de datos es de otro CUIT o de otro entorno',
   'newer-version': 'la base la actualizó un ARCLI más nuevo (actualizá ARCLI para usarla)',
@@ -71,6 +72,7 @@ const JSON_REASONS: Readonly<Record<LocalSaveFailureReason, string>> = {
   damaged: 'danada',
   'disk-full': 'disco-lleno',
   interrupted: 'interrumpido',
+  'invalid-cuit': 'no-disponible',
   locked: 'base-tomada',
   mismatch: 'otra-base',
   'newer-version': 'version-nueva',
@@ -100,6 +102,17 @@ export function serializeLocalSave(report: LocalSaveReport | undefined): LocalSa
 const unsaved = (report: LocalSaveReport): LocalSaveFailureReason | undefined =>
   report.kind === 'failed' || report.kind === 'skipped' ? report.reason : undefined;
 
+/** Por qué no se guardó, para seguir a "no se pudo guardar en esta computadora: ". Con un CUIT inválido, cómo corregirlo. */
+function failureText(reason: LocalSaveFailureReason, subjects: readonly LocalSaveSubject[]): string {
+  if (reason !== 'invalid-cuit') {
+    return FAILURE_TEXTS[reason];
+  }
+
+  const cuit = subjects.map(({ report }) => (report.kind === 'failed' ? report.cuit : undefined)).find(Boolean);
+
+  return `el CUIT de la configuración${cuit ? ` (${cuit})` : ''} no es válido. Corregilo con \`arcli config establecer cuit <CUIT>\``;
+}
+
 const consultCommand = (subject: LocalSaveSubject, number: number | string): string =>
   `\`arcli consultar ${subject.shortcut} ${number} --pv ${subject.pointOfSale} --${subject.environment}\``;
 
@@ -110,11 +123,16 @@ function recoveryText(recovered: LocalDataRecovery): string {
   const setAside = recovered.setAside && `\`${basename(recovered.setAside)}\``;
   const restored = recovered.restoredFrom
     ? `se repuso desde la copia \`${basename(recovered.restoredFrom)}\``
-    : 'se empezó una nueva';
+    : 'se empezó una nueva, vacía';
 
-  return setAside
-    ? `La base estaba dañada: quedó apartada como ${setAside} y ${restored}. Lo guardado después de esa copia quedó en la apartada.`
-    : `La base no estaba: ${restored}.`;
+  if (!setAside) {
+    return `La base no estaba: ${restored}.`;
+  }
+
+  // Lo que no está en la base nueva quedó en la apartada: lo de después de la copia, o todo si no había copia.
+  const kept = recovered.restoredFrom ? 'Lo guardado después de esa copia' : 'Lo guardado antes';
+
+  return `La base estaba dañada: quedó apartada como ${setAside} y ${restored}. ${kept} quedó en la apartada.`;
 }
 
 /** Lo que pasó además al guardar, que no es una falla: la base repuesta, la copia que no se hizo y, en producción, ARCA. */
@@ -153,7 +171,7 @@ function sideNotices(subject: LocalSaveSubject): string[] {
 }
 
 function failureNotice(subject: LocalSaveSubject, reason: LocalSaveFailureReason): string {
-  return `El comprobante está emitido (CAE ${subject.cae}), pero no se pudo guardar en esta computadora: ${FAILURE_TEXTS[reason]}. No lo vuelvas a emitir. Para verlo: ${consultCommand(subject, subject.number)}.`;
+  return `El comprobante está emitido (CAE ${subject.cae}), pero no se pudo guardar en esta computadora: ${failureText(reason, [subject])}. No lo vuelvas a emitir. Para verlo: ${consultCommand(subject, subject.number)}.`;
 }
 
 /** Los avisos de un comprobante, para sus `avisos` del `--json`. Sin nada que avisar, vacío. */
@@ -204,7 +222,7 @@ export function describeLocalSaves(subjects: readonly LocalSaveSubject[]): Local
     const [first] = group;
     const numbers = listNumbers(group.map(({ number }) => number));
 
-    return `${first.shortcut} ${numbers} del punto de venta ${first.pointOfSale}: ${FAILURE_TEXTS[reason]}. Para verlos: ${consultCommand(first, '<número>')}.`;
+    return `${first.shortcut} ${numbers} del punto de venta ${first.pointOfSale}: ${failureText(reason, group)}. Para verlos: ${consultCommand(first, '<número>')}.`;
   });
 
   return [

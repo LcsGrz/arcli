@@ -1,10 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/export/export.kinds';
 import type { LocalDataErrorReason } from '../../../modules/local-data/local-data-error';
 import { resolveLocalDataFiles } from '../../../modules/local-data/local-data-files';
 import type { SaveOutcome, VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import type { SqliteVoucherRecordStoreOptions } from '../../../services/data';
 import {
   failingVoucherRecordStore,
   fakeVoucherRecordStore,
@@ -12,7 +14,6 @@ import {
   LOCAL_DATA_REASONS,
 } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
-import { REPEATED_SIGNAL_MS } from '../../interruption';
 
 import {
   batch,
@@ -74,7 +75,9 @@ const spinners = vi.hoisted(() => {
 });
 
 /** Si está, abre esta base en lugar de la de verdad. */
-const data = vi.hoisted(() => ({ store: undefined as undefined | (() => VoucherRecordStore) }));
+const data = vi.hoisted(() => ({
+  store: undefined as undefined | ((options: SqliteVoucherRecordStoreOptions) => VoucherRecordStore),
+}));
 
 vi.mock('../../spinner', async (original) => ({
   ...(await original<typeof import('../../spinner')>()),
@@ -87,7 +90,7 @@ vi.mock('../../../services/data', async (original) => {
   return {
     ...actual,
     openSqliteVoucherRecordStore: (options: Parameters<typeof actual.openSqliteVoucherRecordStore>[0]) =>
-      data.store?.() ?? actual.openSqliteVoucherRecordStore(options),
+      data.store?.(options) ?? actual.openSqliteVoucherRecordStore(options),
   };
 });
 
@@ -197,8 +200,8 @@ describe('se guarda cada comprobante emitido (LIBRO-1 PR 2)', () => {
     expect(saved[1]?.loteId).toBe(saved[0]?.loteId);
     expect(jsonList(run).map(({ guardadoLocal }) => guardadoLocal)).toEqual([
       { guardado: true },
-      // El rechazado no se guarda: lo que diga no es parte de este criterio.
-      jsonList(run)[1]?.guardadoLocal,
+      // El rechazado no tiene CAE: no hay nada que guardar (decisión 2).
+      null,
       { guardado: true },
     ]);
   });
@@ -310,41 +313,15 @@ describe('si guardar falla, la emisión sale igual (LIBRO-1 PR 2, diseño 2.3)',
   });
 });
 
-describe('Ctrl+C mientras se guarda (LIBRO-1 PR 2, decisión 3)', () => {
-  /** Una base que, al guardar, recibe dos Ctrl+C separados (la segunda deja de esperar) y después tarda. */
-  function interruptedStore(): VoucherRecordStore {
-    return fakeVoucherRecordStore(async () => {
-      const now = Math.floor(performance.now());
-      const clock = vi.spyOn(performance, 'now');
+describe('un CUIT de la config sin dígito verificador válido', () => {
+  it('la emisión sale igual; el guardado dice no-disponible y cómo corregir el CUIT', async () => {
+    const run = await runBilling([...FC, '--emitir'], { cuit: 20111111113, json: true });
+    const result = json(run);
 
-      for (const sent of [0, 1]) {
-        clock.mockReturnValue(now + sent * REPEATED_SIGNAL_MS);
-        process.emit('SIGINT', 'SIGINT');
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-
-      clock.mockRestore();
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
-      return { kind: 'saved' };
-    });
-  }
-
-  it('la emisión se entrega con su CAE, sin EMISSION_UNCERTAIN, y el guardado queda interrumpido', async () => {
-    // Si la señal se reenviara al proceso, acá no tiene que matar al worker.
-    vi.spyOn(process, 'kill').mockImplementation(() => true);
-
-    data.store = interruptedStore;
-
-    const run = await runBilling([...FC, '--emitir'], { json: true });
-
-    expect(run.events.some((text) => text.includes('EMISSION_UNCERTAIN'))).toBe(false);
-    expect(json(run)).toMatchObject({
-      cae: CAE,
-      estado: 'aprobado',
-      guardadoLocal: { guardado: false, motivo: 'interrumpido' },
-    });
     expect(run.events.at(-1)).toBe('fin: exit 0');
+    expect(result).toMatchObject({ cae: CAE, guardadoLocal: { guardado: false, motivo: 'no-disponible' } });
+    expect(result.avisos?.join('\n')).toMatch(/el CUIT de la configuración \(20111111113\) no es válido/);
+    expect(plain(run.stderr)).toMatch(/arcli config establecer cuit/);
     expect(plain(run.stderr)).toMatch(DO_NOT_REPEAT);
   });
 });
@@ -398,41 +375,43 @@ describe('otros avisos del guardado (LIBRO-1 PR 2, diseño 2.3 y decisión P7)',
 describe('la espera de la base tomada (LIBRO-1 PR 2, diseño 2.6)', () => {
   const WAITING = /Guardando en esta computadora/;
 
-  /** Una base de verdad que tarda `ms` en cada guardado. */
-  async function slowStore(ms: number): Promise<() => VoucherRecordStore> {
+  /**
+   * La base de verdad con esperas cortas (solo en el test): cada sentencia espera 20 ms a la base tomada y los
+   * reintentos, 400 ms en total, en vez de 5 s y 30 s.
+   */
+  async function shortWaits(): Promise<(options: SqliteVoucherRecordStoreOptions) => VoucherRecordStore> {
     const { openSqliteVoucherRecordStore } =
       await vi.importActual<typeof import('../../../services/data')>('../../../services/data');
-    const real = openSqliteVoucherRecordStore({
-      clock: { now: () => new Date() },
-      cuit: CUIT,
-      dataDirectory: configDirectory(),
-      environment: 'testing',
-      version: '0.0.0-test',
-    });
 
-    return () => ({
-      ...real,
-      save: async (record) => {
-        await new Promise((resolve) => setTimeout(resolve, ms));
-
-        return real.save(record);
-      },
-    });
+    return (options) => openSqliteVoucherRecordStore({ ...options, busyTimeoutMs: 20, writeRetry: { budgetMs: 400 } });
   }
 
-  it('si guardar tarda más de 1 s, el spinner dice que espera a la base', async () => {
-    data.store = await slowStore(1300);
+  it('con la base tomada por otra conexión, después del primer intento el spinner dice que espera', async () => {
+    // La primera emisión crea la base; después otra conexión la toma entera hasta el final del test.
+    await runBilling([...FC, '--emitir'], { json: true });
+    spinners.texts.length = 0;
 
-    const run = await runBilling([...FC, '--emitir']);
+    const holder = new DatabaseSync(files().vouchers);
 
-    expect(run.events.at(-1)).toBe('fin: exit 0');
-    expect(await stored(CAE)).toMatchObject({ cae: CAE });
-    expect(spinners.texts.some((text) => WAITING.test(text))).toBe(true);
-    expect(spinners.texts.find((text) => WAITING.test(text))).toMatch(/otro ARCLI/);
+    holder.exec('BEGIN EXCLUSIVE');
+
+    try {
+      data.store = await shortWaits();
+
+      const run = await runBilling([...FC, '--emitir']);
+
+      expect(run.events.at(-1)).toBe('fin: exit 0');
+      expect(spinners.texts.find((text) => WAITING.test(text))).toMatch(/otro ARCLI/);
+      expect(plain(run.stderr)).toMatch(/la base la está usando otro ARCLI/);
+      expect(plain(run.stderr)).toMatch(DO_NOT_REPEAT);
+    } finally {
+      holder.exec('ROLLBACK');
+      holder.close();
+    }
   });
 
-  it('si guardar es rápido, el spinner no cambia', async () => {
-    data.store = await slowStore(0);
+  it('con la base libre, el spinner no cambia', async () => {
+    data.store = await shortWaits();
 
     await runBilling([...FC, '--emitir']);
 

@@ -1,4 +1,5 @@
 import { LocalDataError, type LocalDataErrorReason } from '../local-data/local-data-error';
+import { InvalidLocalDataCuitError } from '../local-data/local-data-files';
 
 import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from './voucher-record-store';
 
@@ -7,11 +8,15 @@ import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from './voucher-r
  * como dato (`LocalSaveReport`) y quien emite lo entrega junto con la emisión, que no cambia por un guardado que falla.
  */
 
+/** Las que no se arreglan en la misma corrida: las de la base salvo `damaged`, y un CUIT de la config inválido. */
+type LastingReason = Exclude<LocalDataErrorReason, 'damaged'> | 'invalid-cuit';
+
 /**
- * Por qué no se guardó: las de la base (`LocalDataError`), `interrupted` (se dejó de esperar el guardado, con la
- * segunda Ctrl+C: la emisión ya estaba entregada) o `unexpected` (un error que no es de la base).
+ * Por qué no se guardó: las de la base (`LocalDataError`), `invalid-cuit` (el CUIT de la config no es un CUIT válido:
+ * no hay carpeta donde guardar), `interrupted` (se dejó de esperar el guardado, con la segunda Ctrl+C: la emisión ya
+ * estaba entregada) o `unexpected` (un error que no es de la base).
  */
-export type LocalSaveFailureReason = LocalDataErrorReason | 'interrupted' | 'unexpected';
+export type LocalSaveFailureReason = LocalDataErrorReason | 'interrupted' | 'invalid-cuit' | 'unexpected';
 
 /**
  * Qué pasó al guardar un comprobante emitido:
@@ -24,15 +29,21 @@ export type LocalSaveFailureReason = LocalDataErrorReason | 'interrupted' | 'une
  */
 export type LocalSaveReport =
   | SaveOutcome
-  | { readonly kind: 'failed'; readonly reason: LocalSaveFailureReason }
-  | { readonly kind: 'skipped'; readonly reason: LocalDataErrorReason };
+  | {
+      readonly kind: 'failed';
+      readonly reason: LocalSaveFailureReason;
+      /** Con `invalid-cuit`, el CUIT de la config que no es válido. */
+      readonly cuit?: string;
+    }
+  | { readonly kind: 'skipped'; readonly reason: LastingReason };
 
 /**
  * Las razones que cortan los guardados que siguen en la misma corrida: un lote de 50 con la base tomada no espera 50
  * veces. `damaged` no corta: el próximo guardado aparta la base y la repone.
  */
-const LASTING_REASONS: ReadonlySet<LocalDataErrorReason> = new Set<LocalDataErrorReason>([
+const LASTING_REASONS: ReadonlySet<LocalSaveFailureReason> = new Set<LastingReason>([
   'disk-full',
+  'invalid-cuit',
   'locked',
   'mismatch',
   'newer-version',
@@ -40,6 +51,19 @@ const LASTING_REASONS: ReadonlySet<LocalDataErrorReason> = new Set<LocalDataErro
   'read-only',
   'unavailable',
 ]);
+
+const isLasting = (reason: LocalSaveFailureReason): reason is LastingReason => LASTING_REASONS.has(reason);
+
+/** Por qué falló un guardado, según el error. */
+function failureOf(error: unknown): Extract<LocalSaveReport, { readonly kind: 'failed' }> {
+  if (error instanceof LocalDataError) {
+    return { kind: 'failed', reason: error.reason };
+  }
+
+  return error instanceof InvalidLocalDataCuitError
+    ? { cuit: error.cuit, kind: 'failed', reason: 'invalid-cuit' }
+    : { kind: 'failed', reason: 'unexpected' };
+}
 
 export interface LocalRecorder {
   /**
@@ -55,6 +79,8 @@ export interface LocalRecorderOptions {
    * `abandoned` de la emisión (ARQ-11).
    */
   readonly abandoned?: Promise<unknown>;
+  /** Empieza (`true`) y termina (`false`) cada guardado; un error suyo se ignora. */
+  readonly onSaving?: (saving: boolean) => void;
 }
 
 /**
@@ -65,7 +91,7 @@ export function createLocalRecorder(
   records: VoucherRecordStore | undefined,
   options: LocalRecorderOptions = {},
 ): LocalRecorder {
-  let lasting: LocalDataErrorReason | undefined;
+  let lasting: LastingReason | undefined;
   let interrupted = false;
   const abandoned = options.abandoned?.then(() => {
     interrupted = true;
@@ -107,21 +133,33 @@ export function createLocalRecorder(
         .then(
           (outcome): LocalSaveReport => outcome,
           (error: unknown): LocalSaveReport => {
-            if (!(error instanceof LocalDataError)) {
-              return { kind: 'failed', reason: 'unexpected' };
+            const failure = failureOf(error);
+
+            if (isLasting(failure.reason)) {
+              lasting = failure.reason;
             }
 
-            if (LASTING_REASONS.has(error.reason)) {
-              lasting = error.reason;
-            }
-
-            return { kind: 'failed', reason: error.reason };
+            return failure;
           },
         );
 
-      return abandoned ? Promise.race([attempt, abandoned]) : attempt;
+      notify(options.onSaving, true);
+
+      try {
+        return await (abandoned ? Promise.race([attempt, abandoned]) : attempt);
+      } finally {
+        notify(options.onSaving, false);
+      }
     },
   };
+}
+
+function notify(onSaving: LocalRecorderOptions['onSaving'], saving: boolean): void {
+  try {
+    onSaving?.(saving);
+  } catch {
+    // Es un aviso para quien muestra la espera: no cambia el guardado.
+  }
 }
 
 /** Los resultados con lo que pasó al guardar cada uno (`localRecord`), en el mismo orden. */

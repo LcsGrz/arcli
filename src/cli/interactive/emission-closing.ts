@@ -211,7 +211,7 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
   /** Sale de la entrada, como la escribiria quien usa el CLI. */
   readonly equivalentCommand: () => string;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
-  /** Lo que paso al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
+  /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
   readonly localSave: (result: R) => LocalSaveSubject | undefined;
   /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en

@@ -32,8 +32,13 @@ export const RETRY_PAUSE_MS = { max: 300, min: 50 } as const;
  */
 export const MOVED_ATTEMPTS = 3;
 
-/** Todo solo para tests: producción usa los valores por defecto. */
+/** Salvo `onRetry`, todo solo para tests: producción usa los valores por defecto. */
 export interface WriteRetryOptions {
+  /**
+   * La base está tomada y se va a volver a intentar, antes de la pausa: el primer momento en que el proceso no está
+   * bloqueado por SQLite, para avisar que se espera (LIBRO-1). Un error suyo se ignora.
+   */
+  readonly onRetry?: () => void;
   /** Solo tests: la espera, sin esperar de verdad. */
   readonly pause?: (ms: number) => Promise<unknown>;
   /** Solo tests: de 0 (incluido) a 1 (excluido), como `Math.random`. */
@@ -66,6 +71,7 @@ export async function withWriteRetry<T>(
   {
     budgetMs = WRITE_RETRY_BUDGET_MS,
     now = () => performance.now(),
+    onRetry,
     pause = setTimeout,
     random = Math.random,
   }: WriteRetryOptions = {},
@@ -88,6 +94,12 @@ export async function withWriteRetry<T>(
       if (!(error instanceof LocalDataError) || error.reason !== 'locked' || now() - started >= budgetMs) {
         throw error;
       }
+    }
+
+    try {
+      onRetry?.();
+    } catch {
+      // Es un aviso: no cambia el reintento.
     }
 
     await pause(Math.round(RETRY_PAUSE_MS.min + random() * (RETRY_PAUSE_MS.max - RETRY_PAUSE_MS.min)));

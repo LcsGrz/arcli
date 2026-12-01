@@ -106,7 +106,7 @@ export const arcliConfigSchema = z.object({
   ticketPath: z.string().trim().min(1).optional(),
   /** Completar el IVA receptor desde el padron al facturar con --cuit. Sin definir, si. */
   consultarPadron: z.boolean().optional(),
-  /** La copia diaria de la base de comprobantes de esta computadora (LIBRO-1). Sin definir, si. */
+  /** La copia diaria de la base de comprobantes de esta computadora (LIBRO-1). Sin definir, sí. */
   copias: z.boolean().optional(),
   verificarFce: z.boolean().optional(),
 });

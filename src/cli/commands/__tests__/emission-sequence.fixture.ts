@@ -76,6 +76,8 @@ export interface RunOptions {
   readonly answers?: readonly Answer[];
   readonly arca?: readonly ArcaStep[];
   readonly config?: Record<string, unknown>;
+  /** El CUIT emisor del perfil. Por defecto, 20111111112. */
+  readonly cuit?: number;
   /** Un CAE distinto por número (`751234567890` y el número): en un lote, cada uno con el suyo. */
   readonly distinctCaes?: boolean;
   /** Por defecto, testing. */
@@ -383,8 +385,8 @@ export function emissionRuntime(options: RunOptions): CliArcaRuntime {
       verificarFce: false,
       ...options.config,
     }),
-    context: { cuit: 20111111112 },
-    cuit: 20111111112,
+    context: { cuit: options.cuit ?? 20111111112 },
+    cuit: options.cuit ?? 20111111112,
     environment: options.environment ?? 'testing',
     outputJson: options.json ?? false,
     outputRaw: options.raw ?? false,

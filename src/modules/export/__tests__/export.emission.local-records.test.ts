@@ -12,13 +12,11 @@ import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } 
 import type { ExportExecutionResult, ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 
 /**
- * LIBRO-1 PR 2 (diseño 2.1): `emitExport` guarda la E y sus notas como `emitBilling`, por wsfex. Firmas que se suponen:
- * `EmitExportOptions.records?: VoucherRecordStore` y el resultado con `localRecord` (ver
- * billing.emission.local-records.test.ts).
+ * LIBRO-1 PR 2 (diseño 2.1): `emitExport` guarda la E y sus notas como `emitBilling`, por wsfex, y lo que pasó al guardar
+ * vuelve en `localRecord` (ver billing.emission.local-records.test.ts).
  */
 
-const localRecordOf = (result: ExportExecutionResult | undefined) =>
-  (result as (ExportExecutionResult & { readonly localRecord?: { readonly kind: string } }) | undefined)?.localRecord;
+const localRecordOf = (result: ExportExecutionResult | undefined) => result?.localRecord;
 
 const clock = { now: () => new Date('2026-11-18T15:00:00.000Z') };
 const runtime = {
@@ -102,8 +100,7 @@ function readsOnly({ authorize: _authorize, ...reads }: ExportGateway): ExportPr
 async function emit(input: ExportVoucherInput, result: 'A' | 'incierta' | 'R', records?: VoucherRecordStore) {
   const gateway = gatewayWith(result);
   const { resolved, warnings } = await previewExport({ clock, gateway: readsOnly(gateway), input, runtime });
-  // La opción nueva va por una variable: hasta LIBRO-1 PR 2 `EmitExportOptions` no la tiene.
-  const options: EmitExportOptions & { readonly records?: VoucherRecordStore } = {
+  const options: EmitExportOptions = {
     clock,
     gateway,
     input,

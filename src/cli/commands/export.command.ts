@@ -147,7 +147,7 @@ export async function executeExportCommand(
 
     spinner = runtime.outputJson ? null : startSpinner(`Emitiendo ${formatVoucherWithArticle(voucherKind)} en ARCA...`);
 
-    // Si la base esta tomada, el spinner dice que se espera a guardar (diseño 2.6).
+    // Si la base está tomada, después del primer intento el spinner dice que se espera a guardar (diseño 2.6).
     const records = openLocalVoucherRecords(runtime, {
       onWaiting: () => {
         if (spinner) {
@@ -181,7 +181,7 @@ export async function executeExportCommand(
 
         const [emitted] = outcome.results;
         const save = localSaveOfExport(emitted);
-        // En JSON, lo que paso al guardar va tambien en `avisos`.
+        // En JSON, lo que pasó al guardar va también en `avisos`.
         const result = runtime.outputJson ? withLocalSaveWarnings(emitted, save) : emitted;
         const outputOptions = {
           environment: runtime.environment,

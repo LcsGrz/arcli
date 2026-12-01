@@ -63,7 +63,10 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   const { gateway, input, onEmitted, resolved, runtime, warnings } = options;
   const service = new ExportService({ clock: options.clock });
   // Como en `emitBilling`: afuera de la carrera con `abandoned`.
-  const recorder = createLocalRecorder(options.records, { abandoned: options.abandoned });
+  const recorder = createLocalRecorder(options.records, {
+    abandoned: options.abandoned,
+    onSaving: options.onSaving,
+  });
   const reports = new Map<ExportExecutionResult, LocalSaveReport>();
 
   const outcome = await emitBatch({

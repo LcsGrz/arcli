@@ -74,7 +74,7 @@ export async function writeResultsWithPdfs(
   },
 ): Promise<void> {
   const saves = results.map(localSaveOfBilling);
-  // En JSON, lo que paso al guardar va tambien en `avisos` de cada uno.
+  // En JSON, lo que pasó al guardar va también en `avisos` de cada uno.
   const shown = options.output.outputJson
     ? results.map((result, index) => withLocalSaveWarnings(result, saves[index]))
     : results;
@@ -85,7 +85,7 @@ export async function writeResultsWithPdfs(
     results: shown,
   };
 
-  // En JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE (y si no se guardo, el aviso) y despues
+  // En JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE (y si no se guardó, el aviso) y después
   // se pregunta.
   if (!options.output.outputJson) {
     writeBillingCommandResults(results, options.output);
@@ -222,7 +222,7 @@ export async function executeBillingCommand(
       },
     };
 
-    // Si la base esta tomada, el spinner dice que se espera a guardar (diseño 2.6).
+    // Si la base está tomada, después del primer intento el spinner dice que se espera a guardar (diseño 2.6).
     const records = openLocalVoucherRecords(runtime, {
       onWaiting: () => {
         if (spinner) {

@@ -38,6 +38,11 @@ export interface SqliteVoucherRecordStoreOptions {
    */
   readonly backups?: { readonly enabled: boolean };
   /**
+   * La base está tomada por otro proceso y una operación la va a volver a intentar (después del primer intento): para
+   * avisar que se espera, hasta unos 35 s. Cada intento bloquea el proceso, así que antes no se puede avisar.
+   */
+  readonly onWaiting?: () => void;
+  /**
    * @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms (por defecto 5000).
    * El driver la hace de a vueltas cortas (`BUSY_SLICE_MS`).
    */
@@ -269,8 +274,10 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     version: options.version,
   });
 
+  const retry: WriteRetryOptions = { ...options.writeRetry, onRetry: options.onWaiting ?? options.writeRetry?.onRetry };
+
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
-    readExistingVouchers(spec(), context, query, options.writeRetry);
+    readExistingVouchers(spec(), context, query, retry);
 
   /**
    * Una escritura en un `BEGIN IMMEDIATE`, creando la base o reponiendo una dañada si hace falta, con la copia diaria
@@ -301,7 +308,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       } finally {
         connection.close();
       }
-    }, options.writeRetry);
+    }, retry);
   }
 
   return {

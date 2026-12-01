@@ -9,6 +9,7 @@ import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportVoucherInput } from '../../../modules/export/export.types';
 import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import type { SqliteVoucherRecordStoreOptions } from '../../../services/data';
 import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
@@ -16,6 +17,7 @@ import { failingVoucherRecordStore } from '../../../testing/voucher-record-store
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
+import { guardEmission, REPEATED_SIGNAL_MS, ResentSignalError } from '../../interruption';
 import { emitExportVoucher } from '../export.flow';
 import { chooseOne } from '../prompts';
 import { type InteractiveSession, previewAndEmit } from '../session';
@@ -30,8 +32,10 @@ import { type InteractiveSession, previewAndEmit } from '../session';
  * Si la implementación la pone en `InteractiveSession`, este archivo tiene que armar la sesión con ella.
  */
 
-/** Si está, abre esta base en lugar de la de verdad. */
-const data = vi.hoisted(() => ({ store: undefined as undefined | (() => VoucherRecordStore) }));
+/** Si está, abre esta base en lugar de la de verdad, con las opciones que arma la fábrica. */
+const data = vi.hoisted(() => ({
+  store: undefined as undefined | ((options: SqliteVoucherRecordStoreOptions) => VoucherRecordStore),
+}));
 
 vi.mock('../../../services/data', async (original) => {
   const actual = await original<typeof import('../../../services/data')>();
@@ -39,7 +43,7 @@ vi.mock('../../../services/data', async (original) => {
   return {
     ...actual,
     openSqliteVoucherRecordStore: (options: Parameters<typeof actual.openSqliteVoucherRecordStore>[0]) =>
-      data.store?.() ?? actual.openSqliteVoucherRecordStore(options),
+      data.store?.(options) ?? actual.openSqliteVoucherRecordStore(options),
   };
 });
 vi.mock('../prompts', () => ({ askTextStep: vi.fn(), chooseOne: vi.fn(), confirm: vi.fn() }));
@@ -72,7 +76,9 @@ beforeEach(() => {
   vi.mocked(chooseOne).mockResolvedValue('emitir');
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Otra emisión suelta lo que la anterior todavía escucha por el eco.
+  await guardEmission({ json: true, onCut: () => undefined }, async () => ({ results: [] }));
   data.store = undefined;
   resetEmittedInThisRun();
   vi.restoreAllMocks();
@@ -210,5 +216,72 @@ describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
 
     expect(store.saved).toHaveLength(1);
     expect(plain(output)).toMatch(/No lo vuelvas a emitir/);
+  });
+});
+
+describe('Ctrl+C mientras el asistente guarda (LIBRO-1 PR 2, decisión 3)', () => {
+  /**
+   * La base de verdad (SQLite en la carpeta del test), con `signals` Ctrl+C separados al empezar el guardado: con dos,
+   * el guardado se deja de esperar antes de que termine.
+   */
+  function realStoreInterruptedWith(signals: number) {
+    return async () => {
+      const { openSqliteVoucherRecordStore } =
+        await vi.importActual<typeof import('../../../services/data')>('../../../services/data');
+      let pending: Promise<unknown> = Promise.resolve();
+
+      data.store = (options) => {
+        const real = openSqliteVoucherRecordStore(options);
+
+        return {
+          ...real,
+          save: async (record) => {
+            const now = Math.floor(performance.now());
+            const clock = vi.spyOn(performance, 'now');
+
+            for (let sent = 0; sent < signals; sent += 1) {
+              clock.mockReturnValue(now + sent * REPEATED_SIGNAL_MS);
+              process.emit('SIGINT', 'SIGINT');
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+
+            clock.mockRestore();
+
+            const saving = real.save(record);
+
+            pending = saving.catch(() => undefined);
+
+            return saving;
+          },
+        };
+      };
+
+      // Lo que se siguió guardando solo tiene que terminar antes de borrar la carpeta.
+      return () => pending;
+    };
+  }
+
+  it('una señal: avisa que ARCA ya confirmó, guarda y sigue', async () => {
+    await realStoreInterruptedWith(1)();
+
+    await expect(previewAndEmit(createSession(), INVOICE)).resolves.toBe(true);
+
+    expect(plain(output)).toMatch(/ARCA ya confirmó la emisión: estamos guardándola en esta computadora/);
+    expect(plain(output)).not.toMatch(/Esperamos a que ARCA conteste/);
+    expect(await stored(CAE)).toMatchObject({ cae: CAE, numero: 42 });
+  });
+
+  it('dos señales: se ve el CAE y el aviso de no guardado, y corta como ARQ-11', async () => {
+    vi.spyOn(process, 'kill').mockImplementation(() => true);
+
+    const settled = await realStoreInterruptedWith(2)();
+    const error = await previewAndEmit(createSession(), INVOICE).catch((thrown: unknown) => thrown);
+
+    await settled();
+    expect(error).toBeInstanceOf(ResentSignalError);
+    expect(plain(output)).toContain(CAE);
+    expect(plain(output)).toMatch(/No lo vuelvas a emitir/);
+    expect(plain(output)).toMatch(/se cortó mientras se guardaba/);
+    expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGINT');
   });
 });
