@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { classifySqliteError } from '../sqlite-errors';
+import { classifySqliteError, isSqliteDatabaseMoved, isSqliteMissingSchema } from '../sqlite-errors';
 
 /** Como los lanza node:sqlite: `code` del error de Node y `errcode` extendido de SQLite. */
 function sqliteError(errcode: number, errstr = 'error de prueba'): Error {
@@ -44,6 +44,27 @@ describe('classifySqliteError (ARQ-12): por el código base, no el extendido', (
     expect(classifySqliteError(Object.assign(new Error('otro'), { code: 'ERR_SQLITE_ERROR', errcode: '5' }))).toBe(
       undefined,
     );
+  });
+
+  it('1032 (READONLY_DBMOVED) es la base movida por otro, también envuelto; otro read-only no (ARQ-37)', () => {
+    expect(isSqliteDatabaseMoved(sqliteError(1032))).toBe(true);
+    expect(isSqliteDatabaseMoved(new Error('envuelto', { cause: sqliteError(1032) }))).toBe(true);
+    expect(isSqliteDatabaseMoved(sqliteError(8))).toBe(false);
+    expect(isSqliteDatabaseMoved(sqliteError(1544))).toBe(false);
+    expect(isSqliteDatabaseMoved(new Error('envuelto', { cause: sqliteError(1544) }))).toBe(false);
+    expect(isSqliteDatabaseMoved(Object.assign(new Error('otro'), { errcode: 1032 }))).toBe(false);
+    expect(isSqliteDatabaseMoved(undefined)).toBe(false);
+  });
+
+  it('una tabla o columna que falta (1) se reconoce aparte y no se clasifica: solo leer la toma como damaged (ARQ-38)', () => {
+    expect(isSqliteMissingSchema(sqliteError(1, 'no such table: permisos'))).toBe(true);
+    expect(isSqliteMissingSchema(sqliteError(1, 'no such column: descripcion'))).toBe(true);
+    expect(classifySqliteError(sqliteError(1, 'no such table: permisos'))).toBeUndefined();
+    // Solo al principio del mensaje, con su forma exacta y con el código 1.
+    expect(isSqliteMissingSchema(sqliteError(1, 'near "SELEC": syntax error'))).toBe(false);
+    expect(isSqliteMissingSchema(sqliteError(1, 'otra cosa: no such table: x'))).toBe(false);
+    expect(isSqliteMissingSchema(sqliteError(21, 'no such table: x'))).toBe(false);
+    expect(isSqliteMissingSchema(new Error('no such table: x'))).toBe(false);
   });
 
   it('un código de SQLite fuera de la lista no se clasifica', () => {
