@@ -468,18 +468,18 @@ ARCLI serializa un resumen del resultado. Con `--bruto` se agrega además el cam
 
 Cada comprobante emitido con CAE se guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)). Si no se puede, la emisión no cambia (`cae`, `estado` y exit code son los de ARCA): `guardadoLocal` dice por qué, `avisos` trae el texto, que dice que el comprobante está emitido y no hay que repetirlo, y el mismo aviso sale en **stderr**. En un lote, stderr lo dice una sola vez, con la lista.
 
-| `motivo`        | Qué pasó                                                                  |
-| --------------- | ------------------------------------------------------------------------- |
-| `base-tomada`   | Otro ARCLI tuvo la base tomada más de unos 35 s                           |
-| `solo-lectura`  | No se puede escribir en la carpeta de datos                               |
-| `disco-lleno`   | No hay lugar en el disco                                                  |
-| `danada`        | La base está dañada y no se pudo reponer                                  |
-| `version-nueva` | La base la actualizó un ARCLI más nuevo                                   |
-| `otra-base`     | La base de la carpeta es de otro CUIT o entorno                           |
-| `ruta-larga`    | En Windows, la ruta de la carpeta de datos es demasiado larga             |
-| `no-disponible` | No se pudo abrir la carpeta de datos                                      |
-| `interrumpido`  | Se cortó (Ctrl+C o `SIGTERM`) mientras se guardaba: la emisión se entrega |
-| `inesperado`    | Falló algo que no es de la base                                           |
+| `motivo`        | Qué pasó                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `base-tomada`   | Otro ARCLI tuvo la base tomada más de unos 35 s                                                                          |
+| `solo-lectura`  | No se puede escribir en la carpeta de datos                                                                              |
+| `disco-lleno`   | No hay lugar en el disco                                                                                                 |
+| `danada`        | La base está dañada y no se pudo reponer                                                                                 |
+| `version-nueva` | La base la actualizó un ARCLI más nuevo                                                                                  |
+| `otra-base`     | La base de la carpeta es de otro CUIT o entorno                                                                          |
+| `ruta-larga`    | En Windows, la ruta de la carpeta de datos es demasiado larga                                                            |
+| `no-disponible` | No se pudo abrir la carpeta de datos, o el CUIT de la config no es válido                                                |
+| `interrumpido`  | Dos señales (Ctrl+C o `SIGTERM`) mientras se guardaba: la emisión se entrega y ARCLI corta, sin PDF ni el resto del lote |
+| `inesperado`    | Falló algo que no es de la base                                                                                          |
 
 En un lote, después de la primera falla que no se arregla sola (todas menos `danada`, `interrumpido` e `inesperado`) el resto no se intenta y sale con el mismo `motivo`. Que la copia diaria no se pudo hacer, o que la base dañada se repuso desde una copia, va en `avisos` con `guardado: true`.
 

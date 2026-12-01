@@ -559,7 +559,7 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 
 - **Severidad:** a veces
 - **Síntoma:** después del comprobante, un aviso en stderr: "El comprobante está emitido (CAE …), pero no se pudo guardar en esta computadora: … No lo vuelvas a emitir." Con `--json`, el mismo texto en `avisos` y `guardadoLocal: { "guardado": false, "motivo": … }`.
-- **Causa:** según `motivo`: `base-tomada` (otro ARCLI la tuvo tomada más de unos 35 s), `solo-lectura`, `disco-lleno`, `danada` (dañada y sin poder reponerse), `version-nueva` (la actualizó un ARCLI más nuevo), `otra-base` (es de otro CUIT o entorno), `ruta-larga` (Windows), `no-disponible` (no se pudo abrir la carpeta), `interrumpido` (cortaste con Ctrl+C mientras se guardaba) o `inesperado`.
+- **Causa:** según `motivo`: `base-tomada` (otro ARCLI la tuvo tomada más de unos 35 s), `solo-lectura`, `disco-lleno`, `danada` (dañada y sin poder reponerse), `version-nueva` (la actualizó un ARCLI más nuevo), `otra-base` (es de otro CUIT o entorno), `ruta-larga` (Windows), `no-disponible` (no se pudo abrir la carpeta, o el CUIT de la config no es válido: el aviso dice cómo corregirlo con `arcli config establecer cuit`), `interrumpido` (cortaste dos veces con Ctrl+C mientras se guardaba: ARCLI se cierra ahí, sin PDF ni el resto del lote) o `inesperado`.
 - **Solución:** no lo vuelvas a emitir: está en ARCA. Para verlo, el comando del aviso (`arcli consultar …`). Arreglá la causa (cerrá el otro ARCLI, liberá espacio, actualizá ARCLI) y lo que emitas después se guarda. En un lote, después de la primera falla que no se arregla sola no se vuelve a intentar: el aviso lista todos los que no se guardaron.
 - **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
 
