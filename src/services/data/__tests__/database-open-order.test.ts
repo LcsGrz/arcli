@@ -165,4 +165,19 @@ describe('orden al abrir una base (ARQ-12)', () => {
 
     expect(calls).not.toContain('PRAGMA secure_delete = ON');
   });
+
+  // Una conexión que queda abierta deja la base tomada (en Windows, el archivo no se puede mover ni borrar).
+  it('cada escritura de clientes.db cierra lo que abre, también cuando la operación falla', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const clients = openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+
+    await clients.create(companyClient());
+    await expect(clients.create(companyClient())).rejects.toMatchObject({ code: 'CLIENT_ALREADY_EXISTS' });
+
+    const opened = calls.filter((call) => call.startsWith('open ')).length;
+
+    expect(opened).toBeGreaterThan(0);
+    expect(calls.filter((call) => call === 'close')).toHaveLength(opened);
+    expect(calls.at(-1)).toBe('close');
+  });
 });
