@@ -19,7 +19,6 @@ export type { BackupKind } from './backup-files';
 export { openSqliteClientStore } from './sqlite-client-store';
 /** @internal Lo conecta CLIENTES-1 PR 2. */
 export type { SqliteClientStoreOptions } from './sqlite-client-store';
-/** El adaptador de comprobantes.db: lo abre src/cli/local-records.ts. */
 export { openSqliteVoucherRecordStore } from './sqlite-voucher-record-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-records.ts. */
 export type { SqliteVoucherRecordStoreOptions } from './sqlite-voucher-record-store';

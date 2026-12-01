@@ -26,6 +26,7 @@ import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
+/** @internal Lo conecta CLIENTES-1 PR 2. */
 export interface SqliteClientStoreOptions {
   readonly clock: Clock;
   readonly cuit: string;
