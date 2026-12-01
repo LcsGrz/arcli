@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { storedRecord } from '../../../testing/voucher-record-stores';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import { issuedVoucherFromRecord, recordFromIssuedVoucher } from '../../vouchers/voucher-record.mapping';
-import * as associatedLookup from '../billing.associated-lookup';
+import { type AssociatedField, compareAssociated } from '../billing.associated-lookup';
 
 /*
  * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Notas y Núcleo; decisión 11): el asociado de una nota A, B, C o FCE
@@ -11,26 +11,7 @@ import * as associatedLookup from '../billing.associated-lookup';
  * difieren de lo que la nota usa: CAE, fecha, receptor, condición de IVA, moneda y cotización, importes, alícuotas y
  * concepto. Sin diferencias, `[]`. Lo demás (vencimiento del CAE, observaciones, resultado, período del servicio) no
  * cuenta.
- *
- * La firma queda fijada acá; mientras no esté exportada, `compareAssociated` falla diciendo que falta. Al implementarla,
- * se importa directo y el accesor se borra.
  */
-
-/** Los datos del asociado que usa la nota, uno por grupo del criterio 4. */
-type AssociatedField =
-  'amounts' | 'cae' | 'concept' | 'currency' | 'date' | 'ivaAliquots' | 'ivaCondition' | 'receiver';
-
-type CompareAssociated = (saved: IssuedVoucher, arca: IssuedVoucher) => readonly AssociatedField[];
-
-function compareAssociated(saved: IssuedVoucher, arca: IssuedVoucher): readonly AssociatedField[] {
-  const planned = (associatedLookup as unknown as { readonly compareAssociated?: CompareAssociated }).compareAssociated;
-
-  if (typeof planned !== 'function') {
-    throw new Error('compareAssociated no está exportada desde billing.associated-lookup.ts (LIBRO-1 PR 3b)');
-  }
-
-  return planned(saved, arca);
-}
 
 /** Una factura A a un responsable inscripto, con IVA 21 %, como la da ARCA. */
 const ARCA_INVOICE: IssuedVoucher = {
@@ -62,13 +43,11 @@ function savedOf(voucher: IssuedVoucher): IssuedVoucher {
 }
 
 describe('compareAssociated (LIBRO-1 PR 3b)', () => {
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('lo guardado de ARCA, leído de la base, coincide con ARCA', () => {
+  it('lo guardado de ARCA, leído de la base, coincide con ARCA', () => {
     expect(compareAssociated(savedOf(ARCA_INVOICE), ARCA_INVOICE)).toEqual([]);
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('también en dólares con cotización, con exento, no gravado y tributos', () => {
+  it('también en dólares con cotización, con exento, no gravado y tributos', () => {
     const odd: IssuedVoucher = {
       ...ARCA_INVOICE,
       currency: 'DOL',
@@ -89,8 +68,7 @@ describe('compareAssociated (LIBRO-1 PR 3b)', () => {
     expect(compareAssociated(savedOf(odd), odd)).toEqual([]);
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails.each<[AssociatedField, Partial<IssuedVoucher>]>([
+  it.each<[AssociatedField, Partial<IssuedVoucher>]>([
     ['cae', { cae: '86400940834694' }],
     ['date', { date: '20261109' }],
     ['receiver', { documentNumber: 20111111112 }],
@@ -111,8 +89,7 @@ describe('compareAssociated (LIBRO-1 PR 3b)', () => {
     expect(compareAssociated(savedOf(ARCA_INVOICE), { ...ARCA_INVOICE, ...change })).toEqual([field]);
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('lo que la nota no usa no cuenta', () => {
+  it('lo que la nota no usa no cuenta', () => {
     const arca: IssuedVoucher = {
       ...ARCA_INVOICE,
       caeExpiration: '20261121',
@@ -125,8 +102,7 @@ describe('compareAssociated (LIBRO-1 PR 3b)', () => {
     expect(compareAssociated(savedOf(ARCA_INVOICE), arca)).toEqual([]);
   });
 
-  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
-  it.fails('varias diferencias: cada grupo una vez', () => {
+  it('varias diferencias: cada grupo una vez', () => {
     const arca: IssuedVoucher = { ...ARCA_INVOICE, date: '20261109', ivaAmount: 20, netAmount: 90, total: 110 };
 
     expect([...compareAssociated(savedOf(ARCA_INVOICE), arca)].sort()).toEqual(['amounts', 'date']);

@@ -1,9 +1,13 @@
 import { basename } from 'node:path';
 
+import type { AssociatedVerification } from '../billing/billing.associated-verify';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { formatVoucherWithArticle } from '../billing/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
+import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { isLasting, type LocalSaveFailureReason, type LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
 
@@ -293,4 +297,35 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
   ];
 
   return texts.map((text) => ({ text }));
+}
+
+/** `la factura B 00003-00000014`; uno que ARCLI no conoce, `el comprobante 00003-00000014`. */
+function associatedLabel({ arcaType, number, pointOfSale }: AssociatedVerification): string {
+  const kind = getVoucherKindByArcaType(arcaType);
+
+  return `${kind ? formatVoucherWithArticle(kind) : 'el comprobante'} ${formatVoucherNumber(pointOfSale, number)}`;
+}
+
+/**
+ * LIBRO-1 PR 3b (decisión 11): el aviso de la verificación en ARCA del asociado guardado de una nota, para la vista
+ * previa del asistente. Si coincidía, o ARCA no lo tiene (la vista previa lo dice con sus reglas), nada.
+ *
+ * @internal Lo cablea el asistente en LIBRO-1 PR 3b (src/cli/interactive); al usarlo, sacar esta marca.
+ */
+export function describeAssociatedVerification(verification: AssociatedVerification): string[] {
+  const label = associatedLabel(verification);
+  const subject = `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  const saved = label.startsWith('la ') ? 'guardada' : 'guardado';
+
+  switch (verification.kind) {
+    case 'replaced':
+      return [`${subject} ${saved} en esta computadora no coincide con ARCA; se usa lo de ARCA.`];
+    case 'unverified':
+      return [
+        `No se pudo verificar en ARCA ${label} (${verification.reason.replace(/\.$/, '')}); se usa lo guardado en esta computadora.`,
+      ];
+    case 'matched':
+    case 'missing':
+      return [];
+  }
 }

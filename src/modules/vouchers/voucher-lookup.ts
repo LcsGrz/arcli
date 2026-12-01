@@ -1,7 +1,9 @@
+import type { ArcliEnvironment } from '../config/config.schemas';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
-import { fetchVoucherNumbers, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
+import { fetchVoucherNumbers, type IssuedVoucher, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
 import {
+  findVoucher,
   getVoucher,
   type QueryableVoucher,
   type VoucherDetail,
@@ -73,6 +75,17 @@ export type LookedUpVoucherList = VoucherList & {
   readonly origins: readonly VoucherOrigin[];
 };
 
+/**
+ * Con `--arca` o en testing no se lee lo guardado (decisión 10: ARCA reinicia la homologación y los números vuelven
+ * con otro CAE); lo traído se guarda igual. La misma regla para los comandos y el asistente.
+ */
+export function isArcaOnly(
+  options: { readonly arca?: boolean },
+  runtime: { readonly environment: ArcliEnvironment },
+): boolean {
+  return options.arca === true || runtime.environment === 'testing';
+}
+
 type Attempt<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: LocalSaveFailureReason };
 
@@ -139,6 +152,10 @@ function detailOfRecord(
     : { ...scope, ...voucher, voucher: issuedVoucherFromRecord(record) };
 }
 
+type LookupVoucherOptions = VoucherLookupOptions & {
+  readonly queryArca: <T>(run: (source: VoucherSource) => Promise<T>) => Promise<T>;
+};
+
 /**
  * Un comprobante emitido (`consultar`): primero lo guardado y, si no está (o falta su detalle), ARCA, con
  * `queryArca`, que abre la conexión solo si hace falta (así, contestar desde la base no lee el certificado). Lo traído
@@ -147,10 +164,32 @@ function detailOfRecord(
 export async function lookupVoucher(
   voucher: QueryableVoucher,
   request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
-  options: VoucherLookupOptions & {
-    readonly queryArca: <T>(run: (source: VoucherSource) => Promise<T>) => Promise<T>;
-  },
+  options: LookupVoucherOptions,
 ): Promise<LookedUpVoucherDetail> {
+  return lookupDetail<never>(voucher, request, options, getVoucher);
+}
+
+/**
+ * Como `lookupVoucher`, pero si ARCA dice que no existe devuelve `undefined` (sin guardar nada) en vez de
+ * `VOUCHER_NOT_FOUND`: el asistente lo describe a su manera. Los demás errores de ARCA pasan.
+ *
+ * @internal Lo cablea el asistente en LIBRO-1 PR 3b (src/cli/interactive); al usarlo, sacar esta marca.
+ */
+export async function lookupVoucherIfExists(
+  ...[voucher, request, options]: Parameters<typeof lookupVoucher>
+): Promise<LookedUpVoucherDetail | undefined> {
+  return lookupDetail(voucher, request, options, findVoucher);
+}
+
+async function lookupDetail<Missing extends undefined>(
+  voucher: QueryableVoucher,
+  request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
+  options: LookupVoucherOptions,
+  fetch: (
+    source: VoucherSource,
+    request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
+  ) => Promise<VoucherDetail | Missing>,
+): Promise<LookedUpVoucherDetail | Missing> {
   const { arcaOnly, records } = options;
   const scope = { environment: request.environment, pointOfSale: request.pointOfSale };
   let local: LocalLookupReport = {};
@@ -178,7 +217,12 @@ export async function lookupVoucher(
   }
 
   return options.queryArca(async (source) => {
-    const detail = await getVoucher(source, request);
+    const detail = await fetch(source, request);
+
+    if (!detail) {
+      return detail;
+    }
+
     const record = records && canWrite(local) ? recordOfDetail(detail) : undefined;
 
     if (record && records) {
@@ -189,6 +233,26 @@ export async function lookupVoucher(
 
     return { ...detail, local, origin: { kind: 'arca' } };
   });
+}
+
+/**
+ * Guarda un A, B o C que trajo de ARCA quien llama (el asistente, al verificar el asociado guardado de una nota), como
+ * `lookupVoucher` guarda lo suyo: lo que pasó vuelve como dato y nunca falla. CAEA o sin tipo de emisión, no se guarda.
+ */
+export async function saveArcaVoucher(
+  records: VoucherRecordStore,
+  voucher: IssuedVoucher,
+  scope: { readonly arcaType: number; readonly pointOfSale: number },
+): Promise<LocalLookupReport> {
+  const record = recordFromIssuedVoucher(voucher, { puntoVenta: scope.pointOfSale, tipo: scope.arcaType });
+
+  if (!record) {
+    return {};
+  }
+
+  const saved = await attempt(() => records.save(record));
+
+  return saved.ok ? withOutcomes({}, [record], [saved.value]) : { saveFailed: saved.reason };
 }
 
 /** Cómo se lee, se guarda y se pide a ARCA un comprobante de un servicio. */
@@ -205,14 +269,21 @@ interface AssembledList<T> {
   readonly vouchers: Array<ListedVoucher<T>>;
 }
 
+/**
+ * Dónde arranca la lista: desde el último número de ARCA (que se registra) o desde un número dado (una página más, sin
+ * pedir ni registrar el último).
+ */
+type ListStart = { readonly kind: 'last' } | { readonly fromNumber: number; readonly kind: 'page' };
+
 async function assembleList<T extends { readonly number: number; readonly unreadable?: undefined }>(
   access: ServiceAccess<T>,
   { arcaType, limit, pointOfSale }: { readonly arcaType: number; readonly limit: number; readonly pointOfSale: number },
   { arcaOnly, records }: VoucherLookupOptions,
+  start: ListStart,
 ): Promise<AssembledList<T>> {
   // El último número, siempre a ARCA: la base no sabe si se emitió algo desde otra computadora.
-  const last = await access.lastNumber();
-  const numbers = recentVoucherNumbers(last, limit);
+  const last = start.kind === 'last' ? await access.lastNumber() : undefined;
+  const numbers = recentVoucherNumbers(start.kind === 'last' ? (last ?? 0) : start.fromNumber, limit);
   const saved = new Map<number, StoredVoucherRecord>();
   let local: LocalLookupReport = {};
 
@@ -252,25 +323,35 @@ async function assembleList<T extends { readonly number: number; readonly unread
   return { local, origins: rows.map((row) => row.origin), vouchers: rows.map((row) => row.voucher) };
 }
 
-/** El último número y después lo traído de ARCA (este, en una sola transacción). Si el primero falla por algo que dura, no sigue. */
+/**
+ * El último número (si se pidió) y después lo traído de ARCA (este, en una sola transacción). Si el primero falla por
+ * algo que dura, no sigue.
+ */
 async function saveFetched<T extends { readonly number: number; readonly unreadable?: undefined }>(
   records: VoucherRecordStore,
   access: ServiceAccess<T>,
-  { arcaType, last, pointOfSale }: { readonly arcaType: number; readonly last: number; readonly pointOfSale: number },
+  {
+    arcaType,
+    last,
+    pointOfSale,
+  }: { readonly arcaType: number; readonly last: number | undefined; readonly pointOfSale: number },
   fetched: ReadonlyArray<ListedVoucher<T>>,
   report: LocalLookupReport,
 ): Promise<LocalLookupReport> {
   let local = report;
-  const lastSaved = await attempt(() => records.recordLastNumber(arcaType, pointOfSale, last));
 
-  if (!lastSaved.ok) {
-    local = { ...local, saveFailed: lastSaved.reason };
+  if (last !== undefined) {
+    const lastSaved = await attempt(() => records.recordLastNumber(arcaType, pointOfSale, last));
 
-    if (isLasting(lastSaved.reason)) {
-      return local;
+    if (!lastSaved.ok) {
+      local = { ...local, saveFailed: lastSaved.reason };
+
+      if (isLasting(lastSaved.reason)) {
+        return local;
+      }
+    } else {
+      local = withSideEffects(local, [lastSaved.value]);
     }
-  } else {
-    local = withSideEffects(local, [lastSaved.value]);
   }
 
   const toSave = fetched.flatMap((voucher) => {
@@ -297,6 +378,29 @@ export async function lookupVoucherList(
   request: Pick<VoucherList, 'environment' | 'pointOfSale'> & { readonly limit: number },
   options: VoucherLookupOptions,
 ): Promise<LookedUpVoucherList> {
+  return lookupList(source, request, options, { kind: 'last' });
+}
+
+/**
+ * Una página desde `fromNumber` hacia atrás (`limit` números, sin bajar de 1), para "Cargar más" del asistente: lo
+ * guardado de la base y lo que falta de ARCA, que se guarda. No pide ni registra el último número.
+ *
+ * @internal Lo cablea el asistente en LIBRO-1 PR 3b (src/cli/interactive); al usarlo, sacar esta marca.
+ */
+export async function lookupVoucherPage(
+  source: VoucherSource,
+  request: Pick<VoucherList, 'environment' | 'pointOfSale'> & { readonly fromNumber: number; readonly limit: number },
+  options: VoucherLookupOptions,
+): Promise<LookedUpVoucherList> {
+  return lookupList(source, request, options, { fromNumber: request.fromNumber, kind: 'page' });
+}
+
+async function lookupList(
+  source: VoucherSource,
+  request: Pick<VoucherList, 'environment' | 'pointOfSale'> & { readonly limit: number },
+  options: VoucherLookupOptions,
+  start: ListStart,
+): Promise<LookedUpVoucherList> {
   const { environment, limit, pointOfSale } = request;
   const arcaType = source.voucherKind.arcaType;
   const scope = { puntoVenta: pointOfSale, tipo: arcaType };
@@ -313,6 +417,7 @@ export async function lookupVoucherList(
       },
       where,
       options,
+      start,
     );
 
     return { environment, pointOfSale, service, voucherKind, ...list };
@@ -328,6 +433,7 @@ export async function lookupVoucherList(
     },
     where,
     options,
+    start,
   );
 
   return { environment, pointOfSale, service, voucherKind, ...list };

@@ -1,5 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import type { AssociatedPointOfSaleOrigin, ReadAssociated } from '../billing/billing.associated-lookup';
+import type { VerifiedAssociated } from '../billing/billing.associated-verify';
 import { resolveRequiredCancellation } from '../billing/billing.associated-vouchers';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema, type BillingConcept } from '../billing/billing.schemas';
@@ -53,6 +54,11 @@ export interface NoteState {
   /** Se eligio una factura E: el asistente de la nota E ya corrio y el resto de los pasos no aplica. */
   readonly exported?: boolean;
   readonly invoice?: IssuedVoucher;
+  /**
+   * Si `invoice` salió de lo guardado en esta computadora, cuándo se guardó (ISO UTC): la vista previa lo verifica en
+   * ARCA (LIBRO-1 PR 3b, decisión 11). Sin definir si vino de ARCA.
+   */
+  readonly invoiceSavedAt?: string;
   /** El tipo del asociado: una factura, un recibo u otra nota de la misma letra. */
   readonly invoiceKind?: VoucherKindDefinition;
   /** Punto de venta de la factura asociada; ingresada a mano puede no ser el configurado. */
@@ -156,9 +162,35 @@ export function noteReadAssociated(
     return { arcaType, number, origin, pointOfSale, queryReason };
   }
 
-  return invoice && !isPeriodNote(state)
-    ? { arcaType, number: invoice.number, pointOfSale: invoicePointOfSale ?? env.pointOfSale, voucher: invoice }
-    : undefined;
+  if (!invoice || isPeriodNote(state)) {
+    return undefined;
+  }
+
+  const read = {
+    arcaType,
+    number: invoice.number,
+    pointOfSale: invoicePointOfSale ?? env.pointOfSale,
+    voucher: invoice,
+  };
+
+  return state.invoiceSavedAt === undefined ? read : { ...read, stored: { savedAt: state.invoiceSavedAt } };
+}
+
+/**
+ * La nota después de verificar en ARCA su asociado guardado (`verifyStoredAssociated`): si difería, con lo de ARCA;
+ * si coincidía o se reemplazó, ya sin marca de guardado (no se vuelve a verificar al editar). Si ARCA no respondió o
+ * no lo tiene, igual: la próxima vista previa lo intenta de nuevo.
+ *
+ * @internal Lo cablea el asistente en LIBRO-1 PR 3b (src/cli/interactive); al usarlo, sacar esta marca.
+ */
+export function noteWithVerifiedAssociated(state: NoteState, verified: VerifiedAssociated): NoteState {
+  const { read, verification } = verified;
+
+  if (verification?.kind === 'replaced' && read && 'voucher' in read) {
+    return { ...state, invoice: read.voucher, invoiceSavedAt: undefined };
+  }
+
+  return verification?.kind === 'matched' ? { ...state, invoiceSavedAt: undefined } : state;
 }
 
 /** Los campos de la entrada de la nota, sin validar: lo que leen las reglas mientras se pregunta. */

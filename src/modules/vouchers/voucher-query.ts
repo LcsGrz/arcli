@@ -101,34 +101,39 @@ export function resolveQueryPointOfSale(requested: number | undefined, configure
   return pointOfSale;
 }
 
-/** Un comprobante emitido. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`. */
-export async function getVoucher(
+/** Un comprobante emitido, o `undefined` si ARCA dice que no existe. */
+export async function findVoucher(
   source: VoucherSource,
   { environment, number, pointOfSale }: VoucherScope & { readonly number: number },
-): Promise<VoucherDetail> {
-  const notFound = () =>
-    new AppError(
-      `No existe ${formatVoucherWithArticle(source.voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)} en ARCA (${formatEnvironmentLabel(environment)}).`,
-      { code: 'VOUCHER_NOT_FOUND' },
-    );
-
+): Promise<VoucherDetail | undefined> {
   if (source.service === 'wsfex') {
     const { gateway, service, voucherKind } = source;
     const voucher = await gateway.getVoucher({ arcaType: voucherKind.arcaType, number, pointOfSale });
 
-    if (!voucher) {
-      throw notFound();
-    }
-
-    return { environment, pointOfSale, service, voucher, voucherKind };
+    return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
   }
 
   const { gateway, service, voucherKind } = source;
   const voucher = await gateway.getVoucher(number, pointOfSale, voucherKind.arcaType);
 
-  if (!voucher) {
-    throw notFound();
+  return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
+}
+
+/** Un comprobante emitido. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`. */
+export async function getVoucher(
+  source: VoucherSource,
+  request: VoucherScope & { readonly number: number },
+): Promise<VoucherDetail> {
+  const detail = await findVoucher(source, request);
+
+  if (!detail) {
+    const { environment, number, pointOfSale } = request;
+
+    throw new AppError(
+      `No existe ${formatVoucherWithArticle(source.voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)} en ARCA (${formatEnvironmentLabel(environment)}).`,
+      { code: 'VOUCHER_NOT_FOUND' },
+    );
   }
 
-  return { environment, pointOfSale, service, voucher, voucherKind };
+  return detail;
 }

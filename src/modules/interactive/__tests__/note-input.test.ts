@@ -10,6 +10,7 @@ import {
   type NoteInputEnv,
   noteReadAssociated,
   type NoteState,
+  noteWithVerifiedAssociated,
   requiredNoteCancellation,
 } from '../note-input';
 
@@ -82,6 +83,42 @@ describe('buildNoteInput', () => {
       voucher: state.invoice,
     });
     expect(noteReadAssociated(overInvoice(), ENV)).toMatchObject({ pointOfSale: 3 });
+  });
+
+  it('el asociado sacado de lo guardado lleva la marca, para que la vista previa lo verifique (LIBRO-1 PR 3b)', () => {
+    expect(noteReadAssociated(overInvoice({ invoiceSavedAt: '2026-11-18T15:00:00.000Z' }), ENV)).toMatchObject({
+      number: 14,
+      stored: { savedAt: '2026-11-18T15:00:00.000Z' },
+    });
+    expect(noteReadAssociated(overInvoice(), ENV)).not.toHaveProperty('stored');
+  });
+
+  it('después de verificar: con lo de ARCA si difería y sin marca si se verificó (LIBRO-1 PR 3b)', () => {
+    const state = overInvoice({ invoiceSavedAt: '2026-11-18T15:00:00.000Z' });
+    const reference = { arcaType: 6, number: 14, pointOfSale: 3 };
+    const arca = invoice({ date: '20261111' });
+
+    expect(
+      noteWithVerifiedAssociated(state, {
+        read: { ...reference, voucher: arca },
+        verification: { ...reference, fields: ['date'], kind: 'replaced' },
+      }),
+    ).toEqual({ ...state, invoice: arca, invoiceSavedAt: undefined });
+    expect(
+      noteWithVerifiedAssociated(state, {
+        read: { ...reference, voucher: state.invoice! },
+        verification: { ...reference, kind: 'matched' },
+      }),
+    ).toEqual({ ...state, invoiceSavedAt: undefined });
+    expect(
+      noteWithVerifiedAssociated(state, {
+        read: { ...reference, voucher: state.invoice! },
+        verification: { ...reference, kind: 'unverified', reason: 'socket hang up' },
+      }),
+    ).toBe(state);
+    expect(
+      noteWithVerifiedAssociated(state, { read: undefined, verification: { ...reference, kind: 'missing' } }),
+    ).toBe(state);
   });
 
   it('por período no hay asociado leído, aunque haya quedado un comprobante elegido', () => {
