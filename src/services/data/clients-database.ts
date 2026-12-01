@@ -13,7 +13,9 @@ import type { SqliteMigration } from './migrations';
  *
  * Con `secure_delete` (CLIENTES-1, decidido el 1/12): son datos personales de terceros, y lo que se vacía al eliminar
  * un cliente (o al cambiar un dato) SQLite lo sobrescribe con ceros en vez de dejarlo en las páginas libres del
- * archivo. No alcanza a las copias ya hechas ni a lo que el sistema haya dejado en el disco.
+ * archivo. No alcanza a las copias ya hechas (las diarias, hasta 7 días, y las de antes de migrar, las 2 más nuevas sin
+ * límite de tiempo) ni a lo que el `-journal` de cada escritura (las páginas de antes, borrado sin sobrescribir) o el
+ * sistema hayan dejado en el disco.
  */
 export function clientsDatabaseSpec(
   options: { readonly busyTimeoutMs?: number; readonly cuit: string; readonly dataDirectory: string },
