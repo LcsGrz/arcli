@@ -1,4 +1,5 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import { getExportVoucherKindByArcaType } from './export.kinds';
@@ -86,6 +87,8 @@ export function serializeExportResult(
     estado: result.response.status,
     eventos: events.map(withSpanishKeys),
     exportacion: formatExportBlock(result),
+    // LIBRO-1: si quedó guardado en esta computadora; `null` sin nada que guardar (vista previa, rechazo sin CAE).
+    guardadoLocal: serializeLocalSave(result.localRecord),
     numero: result.payload.Cbte_nro,
     observaciones: result.response.observaciones,
     observacion: result.response.observacion,

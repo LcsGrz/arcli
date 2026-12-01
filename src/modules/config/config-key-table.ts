@@ -52,6 +52,7 @@ const CONFIG_KEY_TABLE = {
   verificarFce: { stored: 'verificarFce' },
   consultarPadron: { stored: 'consultarPadron' },
   'asistente.comandoEquivalente': { stored: 'asistente.comandoEquivalente' },
+  copias: { stored: 'copias' },
 } as const satisfies Record<string, ConfigKeyRow>;
 
 export type ConfigPublicKey = keyof typeof CONFIG_KEY_TABLE;
@@ -88,6 +89,7 @@ export const BOOLEAN_CONFIG_KEYS: readonly ConfigPublicKey[] = [
   'asistente.comandoEquivalente',
   'bruto',
   'consultarPadron',
+  'copias',
   'emitir',
   'json',
   'verificarFce',

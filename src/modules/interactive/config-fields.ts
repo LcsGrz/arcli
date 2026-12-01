@@ -151,6 +151,12 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     read: (c) => yesNoValue(c.asistente?.comandoEquivalente),
   },
   {
+    choiceLabels: YES_NO_LABELS,
+    choices: ['si', 'no'],
+    key: 'copias',
+    read: (c) => yesNoValue(c.copias),
+  },
+  {
     choiceLabels: PDF_MODE_LABELS,
     choices: arcliPdfModeSchema.options,
     key: 'pdf',

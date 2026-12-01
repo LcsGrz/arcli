@@ -7,6 +7,7 @@ import type { BillingExecutionResult, BillingGateway } from '../../modules/billi
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import { validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back, type WizardConfirmContext, type WizardConfirmResult } from '../../modules/interactive/wizard';
+import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import type { VoucherHistoryGateway } from '../../modules/vouchers/voucher-history';
 import { ArcaBillingGateway } from '../../services/arca/arca-billing.gateway';
 import { type ArcaClient, ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -17,6 +18,7 @@ import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
+import { openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
@@ -168,7 +170,7 @@ export async function previewAndEmit(
 
   return closeWithEmission<BillingExecutionResult, BillingPreviewItem>(
     {
-      emit: (item, interruption) =>
+      emit: (item, interruption, onWaiting) =>
         emitBilling({
           ...interruption,
           clock: systemClock,
@@ -179,6 +181,7 @@ export async function previewAndEmit(
           onEmitted: (result) => {
             recordEmission(result);
           },
+          records: openLocalVoucherRecords(runtime, { onWaiting }),
           runtime,
           scope: SINGLE,
         }),
@@ -193,6 +196,7 @@ export async function previewAndEmit(
         }),
       format: (result, { previewShown }) =>
         formatBillingOutputs([result], { environment: runtime.environment, previewShown, raw: false }),
+      localSave: localSaveOfBilling,
       generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: entry.pdf,
       preview: async () => {
