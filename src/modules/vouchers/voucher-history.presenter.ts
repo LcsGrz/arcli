@@ -1,8 +1,8 @@
-import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { attentionPanel, listingPanel, noticePanel, ticketPanel } from '../../ui/components';
+import { attentionPanel, listingPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import {
   CONSUMER_DOCUMENT_TYPE_CODE,
@@ -29,6 +29,7 @@ import { formatLatestVouchersTitle, formatNoVouchersEmitted } from '../billing/v
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { IssuedVoucher, ListedVoucher, UnreadableVoucher } from './voucher-history';
+import type { VoucherOrigin } from './voucher-lookup';
 import { formatVoucherNumber } from './voucher-number';
 
 export interface VoucherListReport {
@@ -60,6 +61,27 @@ export function formatReceiver(voucher: IssuedVoucher): string {
     : formatNumericLabel(voucher.documentNumber);
 
   return `${label} ${number}`;
+}
+
+/**
+ * El pie de `consultar` si salió de lo guardado (LIBRO-1 PR 3a): "Guardado en esta computadora el DD/MM/AAAA", con el
+ * día en Argentina. De ARCA, sin pie.
+ */
+export function savedLegend(origin: VoucherOrigin): string[] {
+  return origin.kind === 'local'
+    ? [
+        `Guardado en esta computadora el ${formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date(origin.savedAt)))}`,
+      ]
+    : [];
+}
+
+/** La leyenda de `ultimos`: cuántos salieron de cada lado. Si todo vino de ARCA, como antes de LIBRO-1: sin leyenda. */
+export function originsLegend(origins: readonly VoucherOrigin[]): string[] {
+  const fromHere = origins.filter((origin) => origin.kind === 'local').length;
+
+  return fromHere > 0
+    ? [`De esta computadora: ${fromHere} ${uiSymbol('separator')} de ARCA: ${origins.length - fromHere}`]
+    : [];
 }
 
 /** Titulo del listado de ultimos comprobantes, tambien usado por el selector del modo interactivo. */
@@ -418,7 +440,11 @@ function formatVoucherExtraRows(voucher: IssuedVoucher): Row[] {
   return rows;
 }
 
-export function formatVoucherDetailAsText(report: VoucherDetailReport): string {
+/** `legend`, debajo del ticket y antes de las observaciones: de dónde salió el comprobante (`savedLegend`). */
+export function formatVoucherDetailAsText(
+  report: VoucherDetailReport,
+  { legend = [] }: { readonly legend?: readonly string[] } = {},
+): string {
   const { pointOfSale, voucher, voucherKind } = report;
   const foreignCurrency = Boolean(voucher.currency && voucher.currency !== ARCA_LOCAL_CURRENCY_CODE);
   const rows: Row[] = [
@@ -468,11 +494,12 @@ export function formatVoucherDetailAsText(report: VoucherDetailReport): string {
     },
   );
   const observations = voucher.observations ?? [];
+  const withOrigin = withLegend(ticket, legend);
 
   return observations.length > 0
     ? [
-        ticket,
+        withOrigin,
         attentionPanel('Observaciones', observations.map((item, index) => `${index + 1}. ${item}`).join('\n')),
       ].join('\n\n')
-    : ticket;
+    : withOrigin;
 }
