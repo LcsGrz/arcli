@@ -273,7 +273,9 @@ async function recoverWithLock(
   spec: DatabaseSpec,
   context: MigrationContext,
 ): Promise<LocalDataRecovery | undefined> {
-  for (const deadline = Date.now() + RECENT_DAMAGE_WAIT_MS; ; await pause(RECENT_DAMAGE_POLL_MS)) {
+  // La espera, con `performance.now` (no retrocede si cambia la hora del sistema, ARQ-35); "reciente" y el temporal vivo
+  // comparan con la fecha de un archivo, así que esos siguen con `Date.now`.
+  for (const deadline = performance.now() + RECENT_DAMAGE_WAIT_MS; ; await pause(RECENT_DAMAGE_POLL_MS)) {
     const damage = damageOf(driver, spec, context);
 
     if (damage === undefined) {
@@ -284,7 +286,7 @@ async function recoverWithLock(
       throw damage;
     }
 
-    if (!isRecent(spec.file) || Date.now() >= deadline) {
+    if (!isRecent(spec.file) || performance.now() >= deadline) {
       break;
     }
   }

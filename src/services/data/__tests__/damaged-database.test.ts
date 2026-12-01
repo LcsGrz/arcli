@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { SaveOutcome } from '../../../modules/vouchers/voucher-record-store';
 import { openSqliteConnection } from '../sqlite-driver';
@@ -438,6 +438,43 @@ describe('una base cortada muy reciente (ARQ-12 PR 4b)', () => {
     // La espera de 3 s más armar la nueva y moverla, con margen para un runner lento que se frena unos segundos (#315).
     expect(Date.now() - started).toBeLessThan(15_000);
     expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(DAMAGED_NAME);
+    expect(caes(file)).toEqual([NEXT.cae]);
+  });
+
+  // ARQ-35: la espera medía con `Date.now`; atrasar la hora del sistema la estiraba sin tope. "Reciente" sigue con la
+  // hora del sistema (compara con la fecha del archivo): con la hora yendo atrás, la cortada es reciente siempre.
+  // Con `Date.now` no vencería nunca: el tope es el del test.
+  it('si la hora del sistema retrocede, la espera igual vence y la aparta', { timeout: 5000 }, async () => {
+    const { dataDirectory, file } = await damagedBase(() => undefined);
+
+    truncateSync(file, 100);
+
+    const realDate = Date.now();
+    const realPerformance = performance.now();
+    let looks = 0;
+    let ticks = 0;
+
+    // Cada vez que se mira la hora del sistema, una hora atrás.
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      looks += 1;
+
+      return realDate - looks * 3_600_000;
+    });
+    // El reloj monótono avanza más que la espera (3 s) cada vez que se mira.
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      ticks += 1;
+
+      return realPerformance + ticks * 3001;
+    });
+
+    try {
+      const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
+
+      expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(DAMAGED_NAME);
+    } finally {
+      vi.restoreAllMocks();
+    }
+
     expect(caes(file)).toEqual([NEXT.cae]);
   });
 });

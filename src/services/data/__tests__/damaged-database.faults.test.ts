@@ -374,23 +374,23 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
   it('si el otro retiene el turno más que la espera, leer da locked y no "no está"', async () => {
     const { dataDirectory, file } = await damagedBase(() => undefined);
     const holder = await openSqliteConnection(lockOf(dataDirectory), { timeoutMs: 100 });
-    const realNow = Date.now.bind(Date);
+    const realNow = performance.now();
     let calls = 0;
 
     actualFs.renameSync(file, asideOf(file));
     holder.exec('BEGIN EXCLUSIVE');
-    // Cada vez que se mira el reloj pasaron 41 s: la espera del turno (40 s) vence en la primera vuelta.
-    vi.spyOn(Date, 'now').mockImplementation(() => {
+    // Cada vez que se mira el reloj de las esperas pasaron 41 s: la del turno (40 s) vence en la primera vuelta.
+    vi.spyOn(performance, 'now').mockImplementation(() => {
       calls += 1;
 
-      return realNow() + calls * 41_000;
+      return realNow + calls * 41_000;
     });
 
     try {
       // Sin reintento (ARQ-31): el que se prueba es el `locked` de la espera del turno, no el presupuesto.
       await expectLocalDataError(openStore(dataDirectory, { writeRetry: { budgetMs: 0 } }).findByCae(cae(1)), 'locked');
     } finally {
-      vi.mocked(Date.now).mockRestore();
+      vi.mocked(performance.now).mockRestore();
       holder.exec('ROLLBACK');
       holder.close();
     }
