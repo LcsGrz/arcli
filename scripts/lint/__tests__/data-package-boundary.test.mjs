@@ -36,7 +36,7 @@ describe('la base como paquete (ARQ-33)', () => {
       "import { openSqliteVoucherRecordStore } from '../../services/data';",
     ],
     ['src/cli/__tests__/tildes.test.ts', "import { listVoucherBackups } from '../../services/data/index';"],
-    ['src/services/files/conf-config-store.ts', "import { ensureClientsDatabase } from '../data';"],
+    ['src/services/files/conf-config-store.ts', "import { openSqliteClientStore } from '../data';"],
     ['src/services/arca/arca-client.factory.ts', "import type { LocalDataBackup } from '../data/index';"],
   ])('%s puede importar el index: %s', async (file, code) => {
     expect(await restrictedImports(file, code)).toEqual([]);

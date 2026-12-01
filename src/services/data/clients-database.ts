@@ -1,47 +1,37 @@
 import { basename, dirname, join } from 'node:path';
 
-import type { Clock } from '../../lib/time/clock';
 import { resolveClientsDatabaseFile } from '../../modules/local-data/local-data-files';
 
 import { CLIENTS_MIGRATIONS } from './clients-schema';
-import { DEFAULT_BUSY_TIMEOUT_MS, openOrCreateDatabase } from './database-file';
-import { loadSqliteDriver } from './sqlite-driver';
-import { withWriteRetry } from './write-retry';
-
-export interface ClientsDatabaseOptions {
-  readonly clock: Clock;
-  readonly cuit: string;
-  readonly dataDirectory: string;
-  readonly version: string;
-}
+import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS } from './database-file';
+import type { SqliteMigration } from './migrations';
 
 /**
- * Crea `datos/<CUIT>/clientes.db` en v1 si no está, o la abre y la verifica (versión, `application_id`, `metadatos`),
- * con el mismo driver y las mismas reglas que comprobantes.db. Sin store todavía: lo suma CLIENTES-1.
+ * Lo que distingue a `datos/<CUIT>/clientes.db` (una por CUIT, compartida entre entornos): ruta, carpetas, dueño,
+ * pasos del esquema, copias (`datos/<CUIT>/copias/clientes-….db`) y su turno en `datos/`. Valida el CUIT antes de
+ * armar una ruta.
  *
- * @internal Lo conecta CLIENTES-1.
+ * Con `secure_delete` (CLIENTES-1, decidido el 1/12): son datos personales de terceros, y lo que se vacía al eliminar
+ * un cliente (o al cambiar un dato) SQLite lo sobrescribe con ceros en vez de dejarlo en las páginas libres del
+ * archivo. No alcanza a las copias ya hechas (las diarias, hasta 7 días, y las de antes de migrar, las 2 más nuevas sin
+ * límite de tiempo) ni a lo que el `-journal` de cada escritura (las páginas de antes, borrado sin sobrescribir) o el
+ * sistema hayan dejado en el disco.
  */
-export async function ensureClientsDatabase(options: ClientsDatabaseOptions): Promise<void> {
+export function clientsDatabaseSpec(
+  options: { readonly busyTimeoutMs?: number; readonly cuit: string; readonly dataDirectory: string },
+  migrations: readonly SqliteMigration[] = CLIENTS_MIGRATIONS,
+): DatabaseSpec {
   const file = resolveClientsDatabaseFile(options.dataDirectory, options.cuit);
   const cuitFolder = dirname(file);
-  const driver = await loadSqliteDriver();
 
-  await withWriteRetry(async () =>
-    (
-      await openOrCreateDatabase(
-        driver,
-        {
-          // Las de antes de migrar (las diarias de clientes las decide CLIENTES-1): `datos/<CUIT>/copias/clientes-….db`.
-          backups: { folder: join(cuitFolder, 'copias'), prefix: 'clientes' },
-          lock: join(options.dataDirectory, 'datos', `.turno-${basename(cuitFolder)}-clientes.db`),
-          busyTimeoutMs: DEFAULT_BUSY_TIMEOUT_MS,
-          file,
-          folders: [join(options.dataDirectory, 'datos'), cuitFolder],
-          identity: { base: 'clientes', emisor_cuit: basename(cuitFolder) },
-          migrations: CLIENTS_MIGRATIONS,
-        },
-        { now: options.clock.now().toISOString(), version: options.version },
-      )
-    ).close(),
-  );
+  return {
+    backups: { folder: join(cuitFolder, 'copias'), prefix: 'clientes' },
+    busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
+    connectionPragmas: ['PRAGMA secure_delete = ON'],
+    file,
+    folders: [join(options.dataDirectory, 'datos'), cuitFolder],
+    identity: { base: 'clientes', emisor_cuit: basename(cuitFolder) },
+    lock: join(options.dataDirectory, 'datos', `.turno-${basename(cuitFolder)}-clientes.db`),
+    migrations,
+  };
 }

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { InputValidationError } from '../../lib/errors/app-error';
 import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
+
+import { parseAtBoundary } from './boundary-validation';
 
 /**
  * Lo que entra a comprobantes.db, validado en el borde del adaptador (LIBRO-1) antes de abrir la base.
@@ -137,22 +138,10 @@ const lastNumberSchema = z.object({
   tipo: z.number().int().min(1).max(999),
 });
 
-function validate(schema: z.ZodType, value: unknown, subject: string): void {
-  const parsed = schema.safeParse(value);
-
-  if (!parsed.success) {
-    const fields = parsed.error.issues.map(({ message, path }) => `${path.join('.')} (${message})`).join(', ');
-
-    throw new InputValidationError(`${subject} no es válido: ${fields}.`, {
-      campos: parsed.error.issues.map(({ path }) => path.join('.')),
-    });
-  }
-}
-
 export function validateRecord(record: VoucherRecord): void {
-  validate(recordSchema, record, 'El comprobante a guardar');
+  parseAtBoundary(recordSchema, record, 'El comprobante a guardar');
 }
 
 export function validateLastNumber(tipo: number, puntoVenta: number, numero: number): void {
-  validate(lastNumberSchema, { numero, puntoVenta, tipo }, 'El último número a guardar');
+  parseAtBoundary(lastNumberSchema, { numero, puntoVenta, tipo }, 'El último número a guardar');
 }

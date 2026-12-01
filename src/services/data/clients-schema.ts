@@ -30,5 +30,22 @@ CREATE TABLE contactos (id INTEGER PRIMARY KEY, cliente_id TEXT NOT NULL REFEREN
 CREATE UNIQUE INDEX contactos_sin_repetir ON contactos (cliente_id, medio, valor_normalizado) WHERE borrado_el IS NULL;
 `;
 
+/**
+ * La menor 1001 (CLIENTES-1, decidido el 1/12): solo suma columnas nullable y un índice no único, así que un ARCLI de
+ * la v1 la sigue leyendo y escribiendo (no las conoce y quedan NULL en lo que guarde). El nombre de fantasía se muestra
+ * y se busca; el último uso ordena la lista (`clientes_por_uso`, solo los vigentes); la persona de contacto es un texto
+ * del cliente, como el domicilio, y no un medio de `contactos`. El teléfono no necesita columna: va en `contactos` con
+ * `medio = 'telefono'`, como los emails. La referencia de los tests es __tests__/fixtures/clientes-1001.sql.
+ */
+const CLIENTS_1001_DDL = `
+ALTER TABLE clientes ADD COLUMN nombre_fantasia TEXT;
+ALTER TABLE clientes ADD COLUMN contacto TEXT;
+ALTER TABLE clientes ADD COLUMN ultimo_uso_el TEXT;
+CREATE INDEX clientes_por_uso ON clientes (ultimo_uso_el) WHERE borrado_el IS NULL;
+`;
+
 /** Los pasos de clientes.db, en orden. */
-export const CLIENTS_MIGRATIONS: readonly SqliteMigration[] = [{ version: 1000, up: (exec) => exec(CLIENTS_V1_DDL) }];
+export const CLIENTS_MIGRATIONS: readonly SqliteMigration[] = [
+  { version: 1000, up: (exec) => exec(CLIENTS_V1_DDL) },
+  { version: 1001, up: (exec) => exec(CLIENTS_1001_DDL) },
+];
