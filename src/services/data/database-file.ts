@@ -56,6 +56,11 @@ export interface DatabaseSpec {
   readonly backups: BackupTarget;
   /** El archivo del turno de la base (database-lock.ts), en `datos/`. */
   readonly lock: string;
+  /**
+   * Pragmas de cada conexión que escribe, además de los de siempre y después de ellos (clientes.db: `secure_delete`,
+   * CLIENTES-1).
+   */
+  readonly connectionPragmas?: readonly string[];
 }
 
 const ERRNO_REASONS: Readonly<Record<string, LocalDataErrorReason>> = {
@@ -154,8 +159,8 @@ const CONNECTION_PRAGMAS = [
 ];
 
 /** De a una: así, con la base tomada, cada una espera de a vueltas (`SqliteConnection.exec`, ARQ-30). */
-function applyConnectionPragmas(connection: SqliteConnection): void {
-  CONNECTION_PRAGMAS.forEach((pragma) => connection.exec(pragma));
+function applyConnectionPragmas(connection: SqliteConnection, spec: Pick<DatabaseSpec, 'connectionPragmas'>): void {
+  [...CONNECTION_PRAGMAS, ...(spec.connectionPragmas ?? [])].forEach((pragma) => connection.exec(pragma));
 }
 
 function openConnection(driver: SqliteDriver, file: string, spec: DatabaseSpec, readOnly = false): SqliteConnection {
@@ -172,7 +177,7 @@ export function openWritableConnection(driver: SqliteDriver, file: string, spec:
   const connection = openConnection(driver, file, spec);
 
   try {
-    applyConnectionPragmas(connection);
+    applyConnectionPragmas(connection, spec);
 
     return connection;
   } catch (error) {
@@ -319,7 +324,7 @@ export function openVerified(driver: SqliteDriver, spec: DatabaseSpec, context: 
 
   try {
     checkVersionAndOwner(connection, spec);
-    applyConnectionPragmas(connection);
+    applyConnectionPragmas(connection, spec);
     checkHealthAndIdentity(connection, spec);
     migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
 

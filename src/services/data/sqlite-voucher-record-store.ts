@@ -2,7 +2,6 @@ import { basename, dirname, join } from 'node:path';
 
 import type { Clock } from '../../lib/time/clock';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
-import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { resolveLocalDataFiles } from '../../modules/local-data/local-data-files';
 import type {
   LocalDataRecovery,
@@ -13,11 +12,11 @@ import type {
   VoucherRecordStore,
 } from '../../modules/vouchers/voucher-record-store';
 
-import { hasDailyBackup, writeBackup } from './backup-files';
 import { openRecoveringDatabase } from './damaged';
-import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, openExistingDatabase, toLocalDataError } from './database-file';
+import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, toLocalDataError } from './database-file';
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
+import { dailyBackup, readExistingDatabase } from './store-operations';
 import { completeRecord, decodeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
 import { validateLastNumber, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
@@ -193,57 +192,6 @@ export function vouchersDatabaseSpec(
   };
 }
 
-/**
- * La copia diaria, después del COMMIT: si `enabled` y es la primera escritura del día argentino. Si falla, lo guardado
- * queda igual y se devuelve la razón, para que quien llama avise.
- */
-function dailyBackup(
-  connection: SqliteConnection,
-  spec: DatabaseSpec,
-  now: Date,
-): { readonly backupFailed?: { readonly reason: LocalDataErrorReason } } {
-  try {
-    if (!hasDailyBackup(spec.backups, now)) {
-      writeBackup(connection, spec.backups, now, 'daily');
-    }
-
-    return {};
-  } catch (error) {
-    const mapped = toLocalDataError(error);
-
-    return { backupFailed: { reason: mapped instanceof LocalDataError ? mapped.reason : 'unavailable' } };
-  }
-}
-
-/**
- * Lee una base que ya existe, con el reintento si está tomada; sin base, `undefined` y no se crea nada. Lo usan las
- * lecturas del store y `describeVoucherDatabase`.
- */
-export async function readExistingVouchers<T>(
-  spec: DatabaseSpec,
-  context: () => MigrationContext,
-  query: (connection: SqliteConnection) => T,
-  writeRetry?: WriteRetryOptions,
-): Promise<T | undefined> {
-  const driver = await loadSqliteDriver();
-
-  return withWriteRetry(async () => {
-    const connection = await openExistingDatabase(driver, spec, context());
-
-    if (connection === undefined) {
-      return undefined;
-    }
-
-    try {
-      return query(connection);
-    } catch (error) {
-      throw toLocalDataError(error);
-    } finally {
-      connection.close();
-    }
-  }, writeRetry);
-}
-
 /** Cuántos números se piden por sentencia en `findByNumbers` (muy por debajo del límite de parámetros de SQLite). */
 const NUMBERS_PER_QUERY = 500;
 
@@ -266,7 +214,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
   });
 
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
-    readExistingVouchers(spec(), context, query, options.writeRetry);
+    readExistingDatabase(spec(), context, query, options.writeRetry);
 
   /**
    * Una escritura en un `BEGIN IMMEDIATE`, creando la base o reponiendo una dañada si hace falta, con la copia diaria
