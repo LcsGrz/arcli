@@ -1,8 +1,9 @@
 /**
  * La base local en SQLite como paquete (ARQ-33): lo único que se importa desde fuera de src/services/data. Los
- * puertos, las rutas y los errores son del núcleo (src/modules/vouchers/voucher-record-store.ts y
- * src/modules/local-data/); acá van los adaptadores que los implementan. El driver, la apertura, las migraciones, el
- * turno entre procesos, el reintento y la base dañada son internos: ESLint no deja importarlos desde afuera.
+ * puertos, las rutas y los errores son del núcleo (src/modules/vouchers/voucher-record-store.ts,
+ * src/modules/clients/client-store.ts y src/modules/local-data/); acá van los adaptadores que los implementan. El
+ * driver, la apertura, las migraciones, el turno entre procesos, el reintento y la base dañada son internos: ESLint no
+ * deja importarlos desde afuera.
  *
  * Los `@internal` se van cuando los conecta su ticket (LIBRO-1, DATOS-1, CLIENTES-1): hasta entonces nadie de
  * producción los importa y knip los marcaría.
@@ -14,10 +15,10 @@ export { listVoucherBackups, restoreVoucherBackup } from './backups';
 export type { LocalDataBackup, RestoredVoucherBackup, VoucherBackupsOptions } from './backups';
 /** @internal Lo conecta DATOS-1. */
 export type { BackupKind } from './backup-files';
-/** @internal Lo conecta CLIENTES-1. */
-export { ensureClientsDatabase } from './clients-database';
-/** @internal Lo conecta CLIENTES-1. */
-export type { ClientsDatabaseOptions } from './clients-database';
+/** @internal Lo conecta CLIENTES-1 PR 2. */
+export { openSqliteClientStore } from './sqlite-client-store';
+/** @internal Lo conecta CLIENTES-1 PR 2. */
+export type { SqliteClientStoreOptions } from './sqlite-client-store';
 /** @internal Lo conecta LIBRO-1 PR 2. */
 export { openSqliteVoucherRecordStore } from './sqlite-voucher-record-store';
 /** @internal Lo conecta LIBRO-1 PR 2. */

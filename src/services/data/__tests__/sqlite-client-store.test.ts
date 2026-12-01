@@ -5,15 +5,13 @@ import { describe, expect, it } from 'vitest';
 import {
   CLIENT_CUIT,
   CLIENT_CUIT_DASHED,
-  type ClientData,
-  type ClientStore,
   companyClient,
   foreignClient,
   OTHER_CLIENT_CUIT,
   personClient,
-  type SqliteClientStoreOptions,
 } from '../../../modules/clients/__tests__/client-store.fixtures';
-import * as data from '../index';
+import type { ClientData, ClientStore } from '../../../modules/clients/client-store';
+import { openSqliteClientStore, type SqliteClientStoreOptions } from '../index';
 
 import {
   APPLICATION_ID,
@@ -30,7 +28,7 @@ import {
 
 /*
  * CLIENTES-1 PR 1 (diseño, secciones 2 y 6, y lo decidido el 1/12): el store de clientes.db sobre SQLite, con bases
- * reales en una carpeta temporal. Firmas supuestas en src/modules/clients/__tests__/client-store.fixtures.ts.
+ * reales en una carpeta temporal. El puerto está en src/modules/clients/client-store.ts.
  */
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
@@ -41,13 +39,7 @@ function openClients(
   dataDirectory: string,
   options: Partial<Omit<SqliteClientStoreOptions, 'dataDirectory'>> = {},
 ): ClientStore {
-  const open = (data as Record<string, unknown>).openSqliteClientStore;
-
-  expect(open, 'openSqliteClientStore todavía no está en src/services/data/index.ts (CLIENTES-1 PR 1)').toBeTypeOf(
-    'function',
-  );
-
-  return (open as (options: SqliteClientStoreOptions) => ClientStore)({
+  return openSqliteClientStore({
     clock: movableClock(),
     cuit: CUIT,
     version: VERSION,
@@ -78,8 +70,7 @@ const MIGRATION_CLIENTS_BACKUP = /^clientes-2026-11-26.*antes-de.*\.db$/;
 
 describe('SqliteClientStore: sin base (CLIENTES-1)', () => {
   // Leer no crea nada: un comando que solo busca no deja una base vacía.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('list, findById, findByAlias y findByDocument sin base no encuentran nada y no crean datos/', async () => {
+  it('list, findById, findByAlias y findByDocument sin base no encuentran nada y no crean datos/', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openClients(dataDirectory);
 
@@ -90,8 +81,7 @@ describe('SqliteClientStore: sin base (CLIENTES-1)', () => {
     expect(readdirSync(dataDirectory)).toEqual([]);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('resolve sin base da CLIENT_NOT_FOUND y no crea nada', async () => {
+  it('resolve sin base da CLIENT_NOT_FOUND y no crea nada', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await expect(openClients(dataDirectory).resolve('loro')).rejects.toMatchObject({ code: 'CLIENT_NOT_FOUND' });
@@ -99,8 +89,7 @@ describe('SqliteClientStore: sin base (CLIENTES-1)', () => {
   });
 
   // `../x` llevaría la base afuera de datos/.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('con un CUIT emisor inválido, create lanza y no crea nada', async () => {
+  it('con un CUIT emisor inválido, create lanza y no crea nada', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await expect(openClients(dataDirectory, { cuit: '../x' }).create(companyClient())).rejects.toThrow(/CUIT/);
@@ -110,8 +99,7 @@ describe('SqliteClientStore: sin base (CLIENTES-1)', () => {
 
 describe('SqliteClientStore: crear y leer (CLIENTES-1)', () => {
   // Todos los datos decididos el 1/12, ida y vuelta.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('guarda y devuelve todos los datos, con un id UUID y las fechas del reloj', async () => {
+  it('guarda y devuelve todos los datos, con un id UUID y las fechas del reloj', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openClients(dataDirectory);
     const client: ClientData = companyClient({
@@ -139,8 +127,7 @@ describe('SqliteClientStore: crear y leer (CLIENTES-1)', () => {
     await expect(store.findById(created.id)).resolves.toEqual(created);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('un cliente del exterior, sin documento argentino, también se guarda', async () => {
+  it('un cliente del exterior, sin documento argentino, también se guarda', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(foreignClient());
 
@@ -149,8 +136,7 @@ describe('SqliteClientStore: crear y leer (CLIENTES-1)', () => {
   });
 
   // El índice único distingue mayúsculas: el alias se normaliza antes de guardar y al buscar.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('normaliza el alias al guardar y lo encuentra escrito con mayúsculas y tildes', async () => {
+  it('normaliza el alias al guardar y lo encuentra escrito con mayúsculas y tildes', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(companyClient({ alias: 'Lóro' }));
 
@@ -159,8 +145,7 @@ describe('SqliteClientStore: crear y leer (CLIENTES-1)', () => {
   });
 
   // Un texto con la tilde aparte (NFD, como lo pega macOS) se busca y se muestra igual que uno en NFC.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('guarda la razón social en NFC', async () => {
+  it('guarda la razón social en NFC', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(personClient({ nombre: 'Juan Pérez' }));
 
@@ -168,16 +153,14 @@ describe('SqliteClientStore: crear y leer (CLIENTES-1)', () => {
   });
 
   // El mismo email con otras mayúsculas es el mismo: va una vez, como se escribió primero.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('un email repetido con otras mayúsculas va una sola vez', async () => {
+  it('un email repetido con otras mayúsculas va una sola vez', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(personClient({ emails: ['Juan@Example.org', 'juan@example.org'] }));
 
     expect(created.emails).toEqual(['Juan@Example.org']);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('findByDocument encuentra por los dígitos del documento', async () => {
+  it('findByDocument encuentra por los dígitos del documento', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(companyClient());
 
@@ -188,8 +171,7 @@ describe('SqliteClientStore: crear y leer (CLIENTES-1)', () => {
 
 describe('SqliteClientStore: datos inválidos (CLIENTES-1)', () => {
   // Validado en el borde, antes de abrir la base: un error claro y nada creado.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('sin razón social ni documento no se guarda, y no crea la base', async () => {
+  it('sin razón social ni documento no se guarda, y no crea la base', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openClients(dataDirectory);
 
@@ -199,8 +181,7 @@ describe('SqliteClientStore: datos inválidos (CLIENTES-1)', () => {
     expect(readdirSync(dataDirectory)).toEqual([]);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('uno del exterior sin país no se guarda', async () => {
+  it('uno del exterior sin país no se guarda', async () => {
     const store = openClients(temporaryDataDirectory());
 
     await expect(store.create(foreignClient({ pais: undefined }))).rejects.toMatchObject({
@@ -208,8 +189,7 @@ describe('SqliteClientStore: datos inválidos (CLIENTES-1)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails.each(['12345678', '3f2b8c1e-9a4d-4e5f-8b6a-1c2d3e4f5a6b'])(
+  it.each(['12345678', '3f2b8c1e-9a4d-4e5f-8b6a-1c2d3e4f5a6b'])(
     'un alias %j (documento o id) no se guarda',
     async (alias) => {
       const store = openClients(temporaryDataDirectory());
@@ -220,8 +200,7 @@ describe('SqliteClientStore: datos inválidos (CLIENTES-1)', () => {
 });
 
 describe('SqliteClientStore: únicos entre los vigentes (CLIENTES-1)', () => {
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('el mismo documento otra vez: CLIENT_ALREADY_EXISTS con el campo documento', async () => {
+  it('el mismo documento otra vez: CLIENT_ALREADY_EXISTS con el campo documento', async () => {
     const store = openClients(temporaryDataDirectory());
 
     await store.create(companyClient());
@@ -233,8 +212,7 @@ describe('SqliteClientStore: únicos entre los vigentes (CLIENTES-1)', () => {
     await expect(store.list()).resolves.toHaveLength(1);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('el mismo alias con otras mayúsculas: CLIENT_ALREADY_EXISTS con el campo alias', async () => {
+  it('el mismo alias con otras mayúsculas: CLIENT_ALREADY_EXISTS con el campo alias', async () => {
     const store = openClients(temporaryDataDirectory());
 
     await store.create(companyClient());
@@ -245,8 +223,7 @@ describe('SqliteClientStore: únicos entre los vigentes (CLIENTES-1)', () => {
   });
 
   // Uno eliminado ya no ocupa el documento ni el alias.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('después de eliminarlo, se puede volver a crear con el mismo documento y alias', async () => {
+  it('después de eliminarlo, se puede volver a crear con el mismo documento y alias', async () => {
     const store = openClients(temporaryDataDirectory());
     const first = await store.create(companyClient());
 
@@ -260,8 +237,7 @@ describe('SqliteClientStore: únicos entre los vigentes (CLIENTES-1)', () => {
 });
 
 describe('SqliteClientStore: resolve (CLIENTES-1)', () => {
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('encuentra por id, por alias y por documento con o sin guiones', async () => {
+  it('encuentra por id, por alias y por documento con o sin guiones', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(companyClient());
 
@@ -271,8 +247,7 @@ describe('SqliteClientStore: resolve (CLIENTES-1)', () => {
     await expect(store.resolve(CLIENT_CUIT_DASHED)).resolves.toEqual(created);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('lo que no está da CLIENT_NOT_FOUND, también un eliminado', async () => {
+  it('lo que no está da CLIENT_NOT_FOUND, también un eliminado', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(companyClient());
 
@@ -298,8 +273,7 @@ describe('SqliteClientStore: list (CLIENTES-1)', () => {
 
   const ids = (clients: readonly { readonly id: string }[]) => clients.map(({ id }) => id).sort();
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['ñandu', 'company', 'la razón social, sin tildes'],
     ['PAJARO', 'company', 'el nombre de fantasía, sin mayúsculas'],
     ['acme-us', 'foreign', 'el alias'],
@@ -312,8 +286,7 @@ describe('SqliteClientStore: list (CLIENTES-1)', () => {
     expect(ids(await store.list(filter))).toEqual([clients[expected].id]);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('sin texto, todos; con un texto que no está en ninguno, ninguno', async () => {
+  it('sin texto, todos; con un texto que no está en ninguno, ninguno', async () => {
     const store = openClients(temporaryDataDirectory());
     const clients = await threeClients(store);
 
@@ -321,8 +294,7 @@ describe('SqliteClientStore: list (CLIENTES-1)', () => {
     await expect(store.list('zzz')).resolves.toEqual([]);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('no lista los eliminados', async () => {
+  it('no lista los eliminados', async () => {
     const store = openClients(temporaryDataDirectory());
     const clients = await threeClients(store);
 
@@ -332,8 +304,7 @@ describe('SqliteClientStore: list (CLIENTES-1)', () => {
   });
 
   // El último usado primero; los que nunca se usaron, después.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('ordena por último uso, del más nuevo al más viejo, y touch lo anota con el reloj', async () => {
+  it('ordena por último uso, del más nuevo al más viejo, y touch lo anota con el reloj', async () => {
     const clock = movableClock();
     const store = openClients(temporaryDataDirectory(), { clock });
     const clients = await threeClients(store);
@@ -348,8 +319,7 @@ describe('SqliteClientStore: list (CLIENTES-1)', () => {
     expect(listed.map(({ lastUsedAt }) => lastUsedAt)).toEqual([LATER, NOW, undefined]);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('touch de uno que no está da CLIENT_NOT_FOUND', async () => {
+  it('touch de uno que no está da CLIENT_NOT_FOUND', async () => {
     const store = openClients(temporaryDataDirectory());
 
     await store.create(companyClient());
@@ -362,8 +332,7 @@ describe('SqliteClientStore: list (CLIENTES-1)', () => {
 
 describe('SqliteClientStore: update (CLIENTES-1)', () => {
   // Cambia solo lo que se pasa; `null` vacía (lo que hace `--sin-<campo>`).
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('cambia lo que se pasa, vacía lo que viene en null y deja el resto', async () => {
+  it('cambia lo que se pasa, vacía lo que viene en null y deja el resto', async () => {
     const clock = movableClock();
     const store = openClients(temporaryDataDirectory(), { clock });
     const created = await store.create(companyClient({ notas: 'Llamar antes' }));
@@ -388,8 +357,7 @@ describe('SqliteClientStore: update (CLIENTES-1)', () => {
   });
 
   // Dos ARCLI con la misma ficha abierta: el segundo no pisa lo que guardó el primero.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('con un updatedAt viejo (otro lo cambió) lanza y no cambia nada', async () => {
+  it('con un updatedAt viejo (otro lo cambió) lanza y no cambia nada', async () => {
     const dataDirectory = temporaryDataDirectory();
     const clock = movableClock();
     const created = await openClients(dataDirectory, { clock }).create(companyClient());
@@ -411,8 +379,7 @@ describe('SqliteClientStore: update (CLIENTES-1)', () => {
     await expect(openClients(dataDirectory).findById(created.id)).resolves.toEqual(first);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('a un alias o documento de otro: CLIENT_ALREADY_EXISTS y no cambia nada', async () => {
+  it('a un alias o documento de otro: CLIENT_ALREADY_EXISTS y no cambia nada', async () => {
     const store = openClients(temporaryDataDirectory());
     const company = await store.create(companyClient());
     const person = await store.create(personClient());
@@ -432,8 +399,7 @@ describe('SqliteClientStore: update (CLIENTES-1)', () => {
   });
 
   // Las mismas reglas que al crear: no puede quedar sin razón social ni documento.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('vaciar la razón social y el documento juntos no se acepta', async () => {
+  it('vaciar la razón social y el documento juntos no se acepta', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(personClient());
 
@@ -447,8 +413,7 @@ describe('SqliteClientStore: update (CLIENTES-1)', () => {
     await expect(store.findById(created.id)).resolves.toEqual(created);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('uno que no está da CLIENT_NOT_FOUND', async () => {
+  it('uno que no está da CLIENT_NOT_FOUND', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(companyClient());
 
@@ -462,8 +427,7 @@ describe('SqliteClientStore: update (CLIENTES-1)', () => {
 
 describe('SqliteClientStore: remove (CLIENTES-1, P7: marcar y vaciar)', () => {
   // Datos personales de terceros: eliminar no deja en la base nada de lo que identifica al cliente.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('marca borrado_el y no deja en clientes ni contactos ningún dato personal', async () => {
+  it('marca borrado_el y no deja en clientes ni contactos ningún dato personal', async () => {
     const dataDirectory = temporaryDataDirectory();
     const clock = movableClock();
     const store = openClients(dataDirectory, { clock });
@@ -506,8 +470,7 @@ describe('SqliteClientStore: remove (CLIENTES-1, P7: marcar y vaciar)', () => {
   });
 
   // Nunca DELETE: la fila queda (con su id) para que un comprobante que la apunte no quede colgado.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('la fila del cliente queda en la base', async () => {
+  it('la fila del cliente queda en la base', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openClients(dataDirectory);
     const created = await store.create(personClient());
@@ -519,8 +482,7 @@ describe('SqliteClientStore: remove (CLIENTES-1, P7: marcar y vaciar)', () => {
     );
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('uno que no está, o ya eliminado, da CLIENT_NOT_FOUND', async () => {
+  it('uno que no está, o ya eliminado, da CLIENT_NOT_FOUND', async () => {
     const store = openClients(temporaryDataDirectory());
     const created = await store.create(personClient());
 
@@ -535,8 +497,7 @@ describe('SqliteClientStore: remove (CLIENTES-1, P7: marcar y vaciar)', () => {
 
 describe('SqliteClientStore: copias de clientes.db (CLIENTES-1)', () => {
   // La primera escritura del día argentino deja una copia en datos/<CUIT>/copias/clientes-….db.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('con las copias prendidas, una por día en datos/<CUIT>/copias', async () => {
+  it('con las copias prendidas, una por día en datos/<CUIT>/copias', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openClients(dataDirectory, { backups: { enabled: true } });
 
@@ -549,8 +510,7 @@ describe('SqliteClientStore: copias de clientes.db (CLIENTES-1)', () => {
     expect(names[0]).toMatch(DAILY_CLIENTS_BACKUP);
   });
 
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('con las copias apagadas, ninguna', async () => {
+  it('con las copias apagadas, ninguna', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await openClients(dataDirectory, { backups: { enabled: false } }).create(companyClient());
@@ -560,8 +520,7 @@ describe('SqliteClientStore: copias de clientes.db (CLIENTES-1)', () => {
   });
 
   // Leer no escribe: tampoco copia.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('leer no hace la copia diaria', async () => {
+  it('leer no hace la copia diaria', async () => {
     const dataDirectory = temporaryDataDirectory();
     const clock = movableClock();
 
@@ -603,8 +562,7 @@ describe('clientes.db menor 1001 (CLIENTES-1)', () => {
     );
 
   // La primera migración real de clientes.db: columnas nullable para lo que se busca o se ordena, y lo de v1 intacto.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('abre una v1, la lleva a 1001 con nombre_fantasia y ultimo_uso_el, y lee lo que había', async () => {
+  it('abre una v1, la lleva a 1001 con nombre_fantasia y ultimo_uso_el, y lee lo que había', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = v1Base(dataDirectory);
 
@@ -627,8 +585,7 @@ describe('clientes.db menor 1001 (CLIENTES-1)', () => {
   });
 
   // Antes de migrar queda una copia de la v1, aunque las diarias estén apagadas.
-  // Tests primero (CLIENTES-1 PR 1): pasa a it() al implementarlo.
-  it.fails('deja la copia de antes de migrar en datos/<CUIT>/copias, en v1', async () => {
+  it('deja la copia de antes de migrar en datos/<CUIT>/copias, en v1', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     v1Base(dataDirectory);
