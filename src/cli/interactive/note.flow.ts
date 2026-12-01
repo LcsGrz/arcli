@@ -31,13 +31,16 @@ import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/intera
 import {
   asksOwnNoteData,
   buildNoteInput,
+  copyNoteInvoice,
   isPeriodNote,
   noteCurrency,
   noteFinalCurrency,
   noteFinalize,
   type NoteInputEnv,
+  noteInvoiceFromArca,
   type NoteKind,
   noteReadAssociated,
+  noteReceiverChanged,
   noteReceiverKey,
   type NoteRuleEnv,
   noteRuleScope,
@@ -57,6 +60,7 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
+import { waitForArca } from './arca-wait';
 import {
   amountEdit,
   conceptEdit,
@@ -256,6 +260,8 @@ export function noteSteps(
   // De credito o de debito, como `kind` del estado inicial: la etiqueta del monto en "¿Qué datos cambiamos?" sale de aca.
   kind: NoteKind,
   retry: AmountCurrencyRetry<NoteState> = noteAmountRetry(session),
+  // Los asociados guardados que la vista previa ya verifico en ARCA (`previewNote`).
+  verified: VerifiedInvoices = new WeakMap(),
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
   const officialExchangeRate = officialExchangeRateLoader(session);
@@ -372,32 +378,38 @@ export function noteSteps(
         }
 
         const { invoice } = picked;
-        const receiver = copyInvoiceReceiver(invoice);
+        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir).
+        const copied = copyNoteInvoice(invoice, invoiceKind.letter);
 
-        if (!receiver) {
+        if (!copied) {
           writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
 
           return BACK;
         }
 
-        const copy = copyInvoiceAmounts(invoice, invoiceKind.letter);
+        const { limitation } = copyInvoiceAmounts(invoice, invoiceKind.letter);
 
-        if (copy.limitation) {
+        if (limitation) {
           writeTerminalOutput(
-            noticePanel(`${copy.limitation} La nota solo puede ser parcial; revisá la alícuota.`, 'warning'),
+            noticePanel(`${limitation} La nota solo puede ser parcial; revisá la alícuota.`, 'warning'),
           );
         }
 
-        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir).
         return {
-          ...receiver,
-          currency: undefined,
-          invoice,
+          ...copied,
           invoicePointOfSale: picked.pointOfSale,
           // Si salio de lo guardado en esta computadora, la vista previa lo verifica en ARCA (decision 11).
           invoiceSavedAt: picked.origin.kind === 'local' ? picked.origin.savedAt : undefined,
-          ivaRate: copy.ivaRate,
         };
+      },
+      // Si la vista previa encontro en ARCA el asociado guardado distinto, al rehacer el flujo (`previewNote`) todo lo
+      // que se copio de el sale de nuevo de lo de ARCA (decision 11).
+      reapply: (state, previous) => {
+        const arca = previous.invoice && verified.get(previous.invoice);
+
+        return arca && arca !== previous.invoice
+          ? noteInvoiceFromArca(previous, arca, requireStepValue(state.invoiceKind, 'invoiceKind').letter)
+          : previous;
       },
       skip: isPeriodNote,
     },
@@ -500,6 +512,9 @@ export function noteSteps(
       dependsOn: ['factura'],
       edit: amount,
       name: 'alcance',
+      // Anular el total es anular el del asociado: si cambio por lo de ARCA (decision 11), el monto es el nuevo.
+      reapply: (state, previous) =>
+        previous.annulsTotal && state.invoice ? { annulsTotal: true, totalAmount: state.invoice.total } : previous,
       run: (state, { previous }) => askAnnulScope(state, previous?.annulsTotal),
       skip: (state) => !canAnnulTotal(state),
     },
@@ -619,9 +634,11 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
   // La moneda de los opcionales solo se usa en las de periodo; las de una factura van en la de la factura o en pesos.
   const retry = noteAmountRetry(session);
   const verified: VerifiedInvoices = new WeakMap();
+  // Los asociados con los que ya se rehizo la nota: no se rehace dos veces (ver `previewNote`).
+  const redone = new WeakSet<IssuedVoucher>();
 
   await runWizard(
-    noteSteps(session, pointOfSale, kind, retry),
+    noteSteps(session, pointOfSale, kind, retry, verified),
     { advanced: initialAdvancedOptions(session.runtime.config), kind },
     undefined,
     {
@@ -630,7 +647,7 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
         (state, context) =>
           state.exported
             ? undefined
-            : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, verified),
+            : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, { redone, verified }),
         { fixed: 'asociado' },
       ).confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
@@ -640,72 +657,99 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
 }
 
 /**
- * El asociado guardado ya verificado en ARCA en este flujo, con lo que vale (el mismo o el de ARCA). Por el objeto de la
- * factura elegida: al editar otros datos no se vuelve a consultar; al elegir otra, si.
+ * El asociado guardado ya verificado en ARCA en este flujo, con lo que vale: el mismo si coincidio, el de ARCA si no.
+ * Por el objeto de la factura elegida: al editar otros datos no se vuelve a consultar; al elegir otra, si.
+ *
+ * @internal Exportado para los tests.
  */
-type VerifiedInvoices = WeakMap<IssuedVoucher, IssuedVoucher>;
+export type VerifiedInvoices = WeakMap<IssuedVoucher, IssuedVoucher>;
 
-/** La nota con su asociado ya verificado, si lo esta: sin marca de guardado y con lo que vale. */
+/** La nota con su asociado ya verificado y que coincidio con ARCA: sin marca de guardado, no se vuelve a consultar. */
 function verifiedNoteState(state: NoteState, verified: VerifiedInvoices): NoteState {
-  const invoice = state.invoice && verified.get(state.invoice);
-
-  return invoice ? { ...state, invoice, invoiceSavedAt: undefined } : state;
+  return state.invoice && verified.get(state.invoice) === state.invoice
+    ? { ...state, invoiceSavedAt: undefined }
+    : state;
 }
 
 /**
- * La vista previa y la emision de una nota A, B, C o FCE. Si el asociado salio de lo guardado en esta computadora, se
- * verifica en ARCA dentro del spinner de la vista previa (decision 11): si difiere en algo que la nota usa, sale con
- * lo de ARCA, que se guarda; si ARCA no responde, con lo guardado. En los dos casos, con un aviso.
+ * Lo que se vuelve a preguntar al rehacer la nota con el asociado de ARCA: la condicion frente al IVA, si ARCA tiene
+ * otro receptor (la respondida era de otro). El resto se recompone sin preguntar (los `reapply` de "factura" y "alcance").
  */
-function previewNote(
+function editsAfterReplace(stored: IssuedVoucher, arca: IssuedVoucher): string[] {
+  return noteReceiverChanged(stored, arca) && copyInvoiceReceiver(arca)?.documentType !== 'consumidor-final'
+    ? [ivaConditionEdit().id]
+    : [];
+}
+
+/**
+ * La vista previa y la emision de una nota A, B, C o FCE. Si el asociado salio de lo guardado en esta computadora,
+ * antes se verifica en ARCA (decision 11). Si coincide, sigue. Si ARCA no responde, sigue con lo guardado y lo avisa.
+ * Si difiere en algo que la nota usa, vale ARCA: lo avisa, se guarda y la nota se rehace desde el asociado de ARCA
+ * (`{ edit }`): lo copiado de el (receptor, concepto, alicuota deducida y el total si se anula entero) sale de ARCA, y
+ * lo que eligio quien emite se mantiene y lo controla la vista previa, salvo la condicion frente al IVA de un receptor
+ * que cambio, que se vuelve a preguntar.
+ */
+async function previewNote(
   session: InteractiveSession,
   pointOfSale: number,
   state: NoteState,
   context: EmissionContext<BillingPreviewItem>,
-  verified: VerifiedInvoices,
+  { redone, verified }: { readonly redone: WeakSet<IssuedVoucher>; readonly verified: VerifiedInvoices },
 ): ReturnType<typeof previewAndEmit> {
   const env = noteInputEnv(session, pointOfSale);
   const read = noteReadAssociated(state, env);
   const stored = read && 'voucher' in read && read.stored ? read : undefined;
+  const storedInvoice = state.invoice;
   const invoiceKind = state.invoiceKind;
+  const known = storedInvoice && verified.get(storedInvoice);
 
-  if (!stored || !state.invoice || !invoiceKind) {
+  // Ya se encontro distinto y se rehizo, pero llega lo guardado: Esc en la pregunta que se rehacia. Se vuelve a la
+  // ultima pregunta, sin emitir lo guardado ni volver a rehacer (seria un ciclo); de ahi se puede volver a elegir.
+  if (storedInvoice && known && known !== storedInvoice && redone.has(storedInvoice)) {
+    return BACK;
+  }
+
+  if (!stored || !storedInvoice || !invoiceKind) {
     return previewAndEmit(session, buildNoteInput(state, env), read, context);
   }
 
-  const storedInvoice = state.invoice;
+  const result = await waitForArca(
+    'Consultando ARCA...',
+    (_signal, setText) =>
+      verifyStoredAssociated({
+        gateway: session.historyGateway,
+        read: stored,
+        records: openLocalVoucherRecords(session.runtime, { onWaiting: () => setText(LOCAL_RECORDS_BUSY_TEXT) }),
+      }),
+    { pending: true },
+  );
 
-  return previewAndEmit(session, buildNoteInput(state, env), read, context, async (setText) => {
-    const result = await verifyStoredAssociated({
-      gateway: session.historyGateway,
-      read: stored,
-      records: openLocalVoucherRecords(session.runtime, { onWaiting: () => setText(LOCAL_RECORDS_BUSY_TEXT) }),
-    });
-    const next = noteWithVerifiedAssociated(state, result);
+  for (const text of result.verification ? describeAssociatedVerification(result.verification) : []) {
+    writeTerminalOutput(noticePanel(text, 'warning'));
+  }
 
-    // Coincidio o vale lo de ARCA: no se vuelve a verificar. Si ARCA no respondio, la proxima vista previa reintenta.
-    if (next.invoice && next.invoiceSavedAt === undefined) {
-      verified.set(storedInvoice, next.invoice);
-    }
+  writeLocalDataNotices(
+    describeLocalLookup(result.local ?? {}, {
+      environment: session.runtime.environment,
+      pointOfSale: stored.pointOfSale,
+      shortcut: invoiceKind.shortcut,
+    }),
+  );
 
-    return {
-      associated: result.read,
-      input: buildNoteInput(next, env),
-      notify: () => {
-        for (const text of result.verification ? describeAssociatedVerification(result.verification) : []) {
-          writeTerminalOutput(noticePanel(text, 'warning'));
-        }
+  if (result.verification?.kind === 'replaced' && result.read && 'voucher' in result.read) {
+    verified.set(storedInvoice, result.read.voucher);
+    redone.add(storedInvoice);
 
-        writeLocalDataNotices(
-          describeLocalLookup(result.local ?? {}, {
-            environment: session.runtime.environment,
-            pointOfSale: stored.pointOfSale,
-            shortcut: invoiceKind.shortcut,
-          }),
-        );
-      },
-    };
-  });
+    return { edit: editsAfterReplace(storedInvoice, result.read.voucher) };
+  }
+
+  const next = noteWithVerifiedAssociated(state, result);
+
+  if (next.invoiceSavedAt === undefined) {
+    verified.set(storedInvoice, storedInvoice);
+  }
+
+  return previewAndEmit(session, buildNoteInput(next, env), result.read, context);
 }
 
 /** `de la factura C`, `del recibo C`: para "Fecha de…". */

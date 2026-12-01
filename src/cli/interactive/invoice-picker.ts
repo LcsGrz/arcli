@@ -259,6 +259,8 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
 
           return {
             found: found && invoice ? { invoice, local: found.local, origin: found.origin } : undefined,
+            // Lo que pasó con la base se avisa también si no existe (por ejemplo, dañada: se consultó a ARCA).
+            local: looked.local,
             missing: found ? undefined : await source.describeMissing?.(pointOfSale, number),
           };
         } catch (error) {
@@ -269,7 +271,7 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
             throw error;
           }
 
-          return { found: undefined, missing };
+          return { found: undefined, local: undefined, missing };
         }
       },
       { pending: true },
@@ -280,9 +282,12 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
     return BACK;
   }
 
-  const { found, missing } = search;
+  const { found, local, missing } = search;
+  const scope = { environment, pointOfSale, shortcut: voucherKind.shortcut };
 
   if (!found) {
+    warnLocalLookup(local ?? {}, scope);
+
     writeTerminalOutput(
       noticePanel(
         missing?.notice ??
@@ -294,7 +299,7 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
     return missing?.accepted === undefined ? BACK : { accepted: missing.accepted };
   }
 
-  warnLocalLookup(found.local, { environment, pointOfSale, shortcut: voucherKind.shortcut });
+  warnLocalLookup(found.local, scope);
 
   return { invoice: found.invoice, origin: found.origin, pointOfSale };
 }

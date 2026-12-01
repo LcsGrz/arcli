@@ -10,6 +10,7 @@ import {
   createLocalFirstSession,
   issuedInvoice,
   localData,
+  storedEmittedInvoice,
   storedInvoice,
   textsOf,
   useTerminalCapture,
@@ -167,6 +168,26 @@ describe('nota A, B o C sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11)
     expect(terminal.text()).toContain('--afecha 10/11/2026');
   });
 
+  // Revisión de LIBRO-1 PR 3b: lo común en producción es lo guardado al emitir la factura.
+  it('guardada al emitir, coincide con ARCA: sin aviso y el mismo comando que desde ARCA', async () => {
+    const commandOf = () => /arcli ndb [^\n]*?--testing|arcli ndb [^\n]*?--produccion/.exec(terminal.text())?.[0];
+
+    localData.store = () => memoryVoucherRecordStore();
+    script = createScript(DEBIT_NOTE);
+    await runNoteFlow(createLocalFirstSession('testing', notesArca(ARCA_INVOICE).gateway), 'debito');
+
+    const fromArca = commandOf()?.replace(' --testing', '');
+
+    terminal.clear();
+    localData.store = () => memoryVoucherRecordStore([storedEmittedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript(DEBIT_NOTE);
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(ARCA_INVOICE).gateway), 'debito');
+
+    expect(terminal.text()).not.toContain('no coincide con ARCA');
+    expect(commandOf()?.replace(' --produccion', '')).toBe(fromArca);
+    expect(fromArca).toContain('arcli ndb -m 25000');
+  });
+
   it('sin leyenda de orígenes en la lista de Notas', async () => {
     localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
     script = createScript(DEBIT_NOTE);
@@ -188,5 +209,80 @@ describe('nota A, B o C sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11)
     expect(asked.filter(({ number }) => number === 14)).toEqual([{ inPreview: false, number: 14 }]);
     expect(terminal.text()).toContain('--afecha 10/11/2026');
     expect(terminal.text()).not.toContain('no coincide con ARCA');
+  });
+});
+
+/*
+ * Revisión de LIBRO-1 PR 3b (hallazgo 1): si lo guardado no coincide con ARCA, la nota no sigue armada con lo copiado
+ * de lo guardado. Se rehace desde el asociado de ARCA: el total que se anula, el receptor y la alícuota deducida.
+ */
+describe('nota sobre un asociado guardado que no coincide con ARCA: se rehace con lo de ARCA', () => {
+  it('NC "Anular el total": guardada por $ 121 y en ARCA por $ 242, sale con -m 242', async () => {
+    const arca: IssuedVoucher = {
+      ...ARCA_INVOICE,
+      ivaAliquots: [{ amount: 42, base: 200, id: 5 }],
+      ivaAmount: 42,
+      netAmount: 200,
+      total: 242,
+    };
+    const stored = ARCA_INVOICE;
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(stored, SCOPE)]);
+    script = createScript([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/A qué la asociamos/, 'A una factura'],
+      [/Sobre qué factura B/, '00003-00000014'],
+      [/Total o parcial/, 'Anular el total ($ 121)'],
+      [/Agregamos/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(arca).gateway), 'credito');
+
+    expect(terminal.text()).toContain('no coincide con ARCA');
+    expect(terminal.text()).toMatch(/arcli ncb -m 242 /);
+    expect(terminal.text()).not.toMatch(/-m 121 /);
+  });
+
+  it('receptor distinto: sale con el documento de ARCA, pregunta su condición frente al IVA y no da 10183', async () => {
+    const arca: IssuedVoucher = { ...ARCA_INVOICE, documentNumber: 20222222223, documentTypeCode: 80 };
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/A qué la asociamos/, 'A una factura'],
+      [/Sobre qué factura B/, '00003-00000014'],
+      [/Monto de la nota de débito/, '25.000'],
+      [/Agregamos/, []],
+      // Lo respondido era de consumidor final: con el receptor de ARCA se vuelve a preguntar.
+      [/Condición frente al IVA/, 'Sujeto exento'],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(arca).gateway), 'debito');
+
+    expect(terminal.text()).toContain('no coincide con ARCA');
+    expect(terminal.text()).toMatch(/arcli ndb -m 25000 .*--cuit 20222222223/);
+    expect(terminal.text()).not.toContain('--consumidor-final');
+    expect(terminal.text()).not.toContain('10183');
+  });
+
+  it('alícuota deducida distinta: sale con la de ARCA', async () => {
+    const arca: IssuedVoucher = {
+      ...ARCA_INVOICE,
+      ivaAliquots: [{ amount: 10.5, base: 100, id: 4 }],
+      ivaAmount: 10.5,
+      total: 110.5,
+    };
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript(DEBIT_NOTE);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(arca).gateway), 'debito');
+
+    expect(terminal.text()).toContain('no coincide con ARCA');
+    expect(terminal.text()).toMatch(/arcli ndb -m 25000 .*10[.,]5/);
   });
 });

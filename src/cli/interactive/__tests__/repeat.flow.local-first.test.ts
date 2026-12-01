@@ -21,6 +21,8 @@ import {
   createLocalFirstSession,
   issuedInvoice,
   localData,
+  storedEmittedExportVoucher,
+  storedEmittedInvoice,
   storedExportVoucher,
   storedInvoice,
   textsOf,
@@ -168,6 +170,20 @@ describe('Repetir A, B y C desde lo guardado (LIBRO-1 PR 3b)', () => {
     expect(fromRecord.input).toEqual(fromArca.input);
   });
 
+  // Revisión de LIBRO-1 PR 3b: lo común en producción es lo guardado al emitir, no lo traído de ARCA.
+  it.each(ABC_CASES)('$name: guardado al emitir, copia lo mismo que desde ARCA', async (example) => {
+    localData.store = () => memoryVoucherRecordStore();
+
+    const fromArca = await repeatAbc('testing', example);
+
+    localData.store = () => memoryVoucherRecordStore([storedEmittedInvoice(example.invoice, example.scope)]);
+
+    const fromRecord = await repeatAbc('produccion', example);
+
+    expect(fromRecord.asked).not.toContain(14);
+    expect(fromRecord.input).toEqual(fromArca.input);
+  });
+
   it('sin leyenda de orígenes en la lista de Repetir', async () => {
     const [example] = ABC_CASES;
 
@@ -275,6 +291,23 @@ describe('Repetir E desde lo guardado (LIBRO-1 PR 3b)', () => {
     const fromRecord = await repeatExport('produccion');
 
     expect(fromRecord.asked).toBe(0);
+    expect(fromRecord.input).toEqual(fromArca.input);
+  });
+
+  // Revisión de LIBRO-1 PR 3b: lo guardado al emitir la E (con su idioma, que FEXGetCMP también devuelve).
+  it('guardada al emitir, copia lo mismo que desde ARCA', async () => {
+    const arca: ExportIssuedVoucher = { ...EXPORT_INVOICE, language: 1 };
+
+    localData.store = () => memoryVoucherRecordStore();
+
+    const fromArca = await repeatExport('testing', arca);
+
+    localData.store = () => memoryVoucherRecordStore([storedEmittedExportVoucher(arca)]);
+
+    const fromRecord = await repeatExport('produccion', arca);
+
+    expect(fromRecord.asked).toBe(0);
+    expect(fromArca.input?.items).toHaveLength(2);
     expect(fromRecord.input).toEqual(fromArca.input);
   });
 

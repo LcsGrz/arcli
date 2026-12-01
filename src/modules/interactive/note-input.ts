@@ -11,7 +11,7 @@ import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { type AdvancedOptions, type BillingRuleScope, initialAdvancedOptions } from './billing-optionals';
 import { noteKindChoices } from './choices';
 import { resolveReceiverIdentity } from './consumer-identification';
-import { copyInvoiceAmounts } from './invoice-copy';
+import { copyInvoiceAmounts, copyInvoiceReceiver } from './invoice-copy';
 import { explicitIvaRate } from './iva-rate';
 import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
@@ -177,18 +177,47 @@ export function noteReadAssociated(
 }
 
 /**
- * La nota después de verificar en ARCA su asociado guardado (`verifyStoredAssociated`): si difería, con lo de ARCA;
- * si coincidía o se reemplazó, ya sin marca de guardado (no se vuelve a verificar al editar). Si ARCA no respondió o
- * no lo tiene, igual: la próxima vista previa lo intenta de nuevo.
+ * Lo que la nota copia del comprobante que ajusta, al elegirlo: el receptor y el concepto, el comprobante y la alícuota
+ * deducida de sus importes. La moneda vuelve a elegirse. `undefined` si su tipo de documento no lo maneja ARCLI.
+ */
+export function copyNoteInvoice(
+  invoice: IssuedVoucher,
+  letter: VoucherKindDefinition['letter'],
+):
+  | Pick<NoteState, 'concept' | 'currency' | 'documentNumber' | 'documentType' | 'invoice' | 'ivaCondition' | 'ivaRate'>
+  | undefined {
+  const receiver = copyInvoiceReceiver(invoice);
+
+  return receiver
+    ? { ...receiver, currency: undefined, invoice, ivaRate: copyInvoiceAmounts(invoice, letter).ivaRate }
+    : undefined;
+}
+
+/**
+ * La respuesta del paso del asociado con lo de ARCA en lugar de lo guardado, cuando la verificación encontró que no
+ * coincidía (LIBRO-1 PR 3b, decisión 11): todo lo que ese paso copia sale de nuevo de ARCA, y ya sin la marca de
+ * guardado. Si ARCA trae un documento que ARCLI no maneja, solo cambia el comprobante (la emisión lo valida).
+ */
+export function noteInvoiceFromArca(
+  previous: Partial<NoteState>,
+  arca: IssuedVoucher,
+  letter: VoucherKindDefinition['letter'],
+): Partial<NoteState> {
+  return { ...previous, ...(copyNoteInvoice(arca, letter) ?? { invoice: arca }), invoiceSavedAt: undefined };
+}
+
+/** Si ARCA tiene otro receptor que lo guardado: la condición frente al IVA que se respondió era de otro. */
+export function noteReceiverChanged(stored: IssuedVoucher, arca: IssuedVoucher): boolean {
+  return stored.documentTypeCode !== arca.documentTypeCode || stored.documentNumber !== arca.documentNumber;
+}
+
+/**
+ * La nota sin la marca de guardado si la verificación en ARCA coincidió: no se vuelve a verificar al editar. Si ARCA no
+ * respondió o no lo tiene, igual: la próxima vista previa lo intenta de nuevo. Lo de ARCA distinto no pasa por acá:
+ * se rehace el paso del asociado (`noteInvoiceFromArca`).
  */
 export function noteWithVerifiedAssociated(state: NoteState, verified: VerifiedAssociated): NoteState {
-  const { read, verification } = verified;
-
-  if (verification?.kind === 'replaced' && read && 'voucher' in read) {
-    return { ...state, invoice: read.voucher, invoiceSavedAt: undefined };
-  }
-
-  return verification?.kind === 'matched' ? { ...state, invoiceSavedAt: undefined } : state;
+  return verified.verification?.kind === 'matched' ? { ...state, invoiceSavedAt: undefined } : state;
 }
 
 /** Los campos de la entrada de la nota, sin validar: lo que leen las reglas mientras se pregunta. */

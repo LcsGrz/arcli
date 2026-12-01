@@ -7,6 +7,7 @@ import {
   certificateBanner,
   dataPanel,
   errorListPanel,
+  noticePanel,
   productionBanner,
   renderRowActionsList,
   sectionHeading,
@@ -50,7 +51,11 @@ import {
 import type { ArcliConfig } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
-import { describeLocalSaves, type LocalSaveSubject } from '../local-data/local-save.presenter';
+import {
+  describeAssociatedVerification,
+  describeLocalSaves,
+  type LocalSaveSubject,
+} from '../local-data/local-save.presenter';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../monotributo/monotributo.bundled';
 import {
   formatMonotributoCategoryAsText,
@@ -716,6 +721,19 @@ function localSavePanels(): string[] {
   return cases.map((subjects) => attentionNoticesPanel('Datos locales', describeLocalSaves(subjects)));
 }
 
+/**
+ * Los avisos de la vista previa de una nota sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11): no coincide con
+ * ARCA y ARCA no respondió al verificarlo.
+ */
+function associatedVerificationNotices(): string[] {
+  const reference = { arcaType: 6, number: 21, pointOfSale: 3 };
+
+  return [
+    ...describeAssociatedVerification({ ...reference, fields: ['date'], kind: 'replaced' }),
+    ...describeAssociatedVerification({ ...reference, kind: 'unverified', reason: 'socket hang up' }),
+  ].map((text) => noticePanel(text, 'warning'));
+}
+
 function buildComponentsScene(): string {
   const notice = testingBanner();
   const certificateNotice = certificateBanner({
@@ -803,6 +821,7 @@ function buildComponentsScene(): string {
     ),
     attentionPanel('Demo avisos', `${uiSymbol('bullet')} La cotización sale de ARCA.`),
     ...localSavePanels(),
+    ...associatedVerificationNotices(),
     tipPanel('Demo sugerencias', `${uiSymbol('bullet')} Revisá \`--fecha\`.`),
     errorListPanel('Demo errores', '1. 10016: la fecha no corresponde.'),
     dataPanel(

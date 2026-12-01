@@ -226,6 +226,24 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 
     expect(terminal.text()).toContain('No existe la factura C N° 00003-00000009.');
   });
+
+  // Revisión de LIBRO-1 PR 3b (hallazgo 3): lo que pasó con la base se avisa también si no existe.
+  it('a mano, con la base dañada y uno que no existe: el panel "Datos locales" y que no existe', async () => {
+    localData.store = () =>
+      memoryVoucherRecordStore(SAVED, { findByNumber: new LocalDataError('damaged', 'base falsa: damaged') });
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/^Número/, '9'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
+
+    expect(terminal.text()).toMatch(/Datos locales .*la base está dañada/i);
+    expect(terminal.text()).toContain('No existe la factura C N° 00003-00000009.');
+  });
 });
 
 describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {

@@ -4,12 +4,16 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
+import { getVoucherKindByArcaType } from '../../../modules/billing/voucher-kind-map';
 import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/config/config.schemas';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
+import { billingResult, exportResult } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { originsLegend } from '../../../modules/vouchers/voucher-history.presenter';
 import type { VoucherOrigin } from '../../../modules/vouchers/voucher-lookup';
 import {
+  recordFromBillingEmission,
+  recordFromExportEmission,
   recordFromExportIssuedVoucher,
   recordFromIssuedVoucher,
 } from '../../../modules/vouchers/voucher-record.mapping';
@@ -90,6 +94,87 @@ export function storedExportVoucher(voucher: ExportIssuedVoucher): StoredVoucher
   );
 }
 
+/**
+ * Lo guardado al emitir (`fuente = 'emitido'`, lo común en producción) el comprobante A, B o C que ARCA devuelve como
+ * `voucher`: la solicitud que lo autorizó, armada con sus datos, y la respuesta con su CAE y su número.
+ */
+export function storedEmittedInvoice(voucher: IssuedVoucher, scope = { puntoVenta: 3, tipo: 11 }): StoredVoucherRecord {
+  const voucherKind = getVoucherKindByArcaType(scope.tipo);
+  const consumer = voucher.documentTypeCode === 99;
+  const sent = billingResult(
+    {
+      CanMisMonExt: voucher.sameCurrency === undefined ? undefined : voucher.sameCurrency ? 'S' : 'N',
+      CbteFch: voucher.date,
+      CbteTipo: scope.tipo,
+      Concepto: voucher.concept,
+      CondicionIVAReceptorId: voucher.receiverIvaConditionCode ?? (consumer ? 5 : 1),
+      DocNro: voucher.documentNumber,
+      DocTipo: voucher.documentTypeCode,
+      FchServDesde: voucher.serviceFrom,
+      FchServHasta: voucher.serviceTo,
+      FchVtoPago: voucher.paymentDueDate,
+      ImpIVA: voucher.ivaAmount,
+      ImpNeto: voucher.netAmount,
+      ImpOpEx: voucher.exemptAmount ?? 0,
+      ImpTotConc: voucher.untaxedAmount ?? 0,
+      ImpTotal: voucher.total,
+      ImpTrib: voucher.taxesAmount ?? 0,
+      Iva: voucher.ivaAliquots?.map((iva) => ({ BaseImp: iva.base, Id: iva.id, Importe: iva.amount })),
+      MonCotiz: voucher.exchangeRate ?? 1,
+      MonId: voucher.currency ?? 'PES',
+      PtoVta: scope.puntoVenta,
+    },
+    {
+      response: { ...billingResult().response, arcaNumber: voucher.number, cae: voucher.cae ?? null },
+      voucherNumber: voucher.number,
+      ...(voucherKind ? { voucherKind } : {}),
+    },
+  );
+
+  return storedRecord(recordFromBillingEmission(sent), SAVED_AT);
+}
+
+/** Lo guardado al emitir la E que ARCA devuelve como `voucher` (`fuente = 'emitido'`). */
+export function storedEmittedExportVoucher(voucher: ExportIssuedVoucher): StoredVoucherRecord {
+  const sent = exportResult(
+    {
+      Actividades: { Actividad: voucher.activities.map((id) => ({ Id: id })) },
+      CanMisMonExt: voucher.sameCurrency === undefined ? undefined : voucher.sameCurrency ? 'S' : 'N',
+      Cbte_nro: voucher.number,
+      Cbte_Tipo: voucher.arcaType,
+      Cliente: voucher.clientName,
+      Cuit_pais_cliente: voucher.clientCountryCuit,
+      Domicilio_cliente: voucher.clientAddress,
+      Dst_cmp: voucher.destinationCountry,
+      Fecha_cbte: voucher.date,
+      Forma_pago: voucher.paymentTerms ?? '',
+      Id_impositivo: voucher.clientTaxId ?? '',
+      Idioma_cbte: voucher.language ?? 1,
+      Imp_total: voucher.total,
+      Incoterms: voucher.incoterm ?? '',
+      Incoterms_Ds: voucher.incotermDescription ?? '',
+      Items: {
+        Item: (voucher.items ?? []).map((item) => ({
+          Pro_bonificacion: item.discount,
+          Pro_codigo: item.code ?? '',
+          Pro_ds: item.description,
+          Pro_precio_uni: item.unitPrice,
+          Pro_qty: item.quantity,
+          Pro_total_item: item.total,
+          Pro_umed: item.unit,
+        })),
+      },
+      Moneda_ctz: voucher.exchangeRate,
+      Moneda_Id: voucher.currencyCode,
+      Punto_vta: voucher.pointOfSale,
+      Tipo_expo: voucher.exportType,
+    },
+    { response: { ...exportResult().response, arcaNumber: voucher.number, cae: voucher.cae ?? '' } },
+  );
+
+  return storedRecord(recordFromExportEmission(sent), SAVED_AT);
+}
+
 /** ARCA de A/B/C con esos comprobantes: el último es el mayor y cada uno se pide por número. */
 export function arcaHistory(vouchers: readonly IssuedVoucher[]) {
   return {
@@ -162,7 +247,7 @@ export function textsOf(value: unknown): string[] {
 }
 
 /** Lo escrito en stdout y stderr desde que empezó el test, sin color, sin bordes y con un espacio entre palabras. */
-export function useTerminalCapture(): { readonly text: () => string } {
+export function useTerminalCapture(): { readonly clear: () => void; readonly text: () => string } {
   let output = '';
   let directory = '';
 
@@ -190,5 +275,10 @@ export function useTerminalCapture(): { readonly text: () => string } {
   });
 
   // Un aviso largo se parte en varias líneas del panel: se lee como una sola.
-  return { text: () => stripAnsi(output).replace(/[│┃║╏╎┊▎\s]+/g, ' ') };
+  return {
+    clear: () => {
+      output = '';
+    },
+    text: () => stripAnsi(output).replace(/[│┃║╏╎┊▎\s]+/g, ' '),
+  };
 }

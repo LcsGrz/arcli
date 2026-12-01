@@ -147,17 +147,6 @@ export function emissionStep<S, P>(
   };
 }
 
-/**
- * Lo que la vista previa resuelve dentro de su spinner, antes de consultar (LIBRO-1 PR 3b): el asociado de una nota que
- * salio de lo guardado, verificado en ARCA. Devuelve la entrada y el asociado con que sigue, y los avisos, que se
- * escriben despues del spinner. `setText` le cambia el texto (la base tomada).
- */
-export type PreviewPreparation = (setText: (text: string) => void) => Promise<{
-  readonly associated?: ReadAssociated;
-  readonly input: BillingCommandInput;
-  readonly notify?: () => void;
-}>;
-
 /** Un comprobante suelto, como el del comando sin `--cargar`. */
 const SINGLE = { inputIndexes: [1], invalidItems: [], isBatch: false, total: 1 } as const;
 
@@ -165,23 +154,19 @@ const SINGLE = { inputIndexes: [1], invalidItems: [], isBatch: false, total: 1 }
  * El cierre de los flujos de A, B, C, FCE y recibos (`closeWithEmission`), con los casos de uso de los comandos con
  * flags: valida, avisa y emite exactamente lo mismo. Lo confirmado sale con lo que mostro la vista previa, sin armarlo
  * de nuevo (ARQ-21). `associated` es el asociado de una nota que el flujo ya leyo: no se consulta otra vez. `context`
- * es el de `emissionStep`, para "No, editar datos" (TUI-29). `prepare`, si esta, cambia la entrada y el asociado dentro
- * del spinner de la vista previa (`PreviewPreparation`): el comando equivalente sale de lo que devuelve.
+ * es el de `emissionStep`, para "No, editar datos" (TUI-29).
  */
 export async function previewAndEmit(
   session: InteractiveSession,
   rawInput: BillingCommandInput,
   associated?: ReadAssociated,
   context: EmissionContext<BillingPreviewItem> = WITHOUT_EDIT,
-  prepare?: PreviewPreparation,
 ): Promise<Back | boolean | { readonly edit: readonly string[] }> {
   const { runtime } = session;
-  const withPointOfSale = (input: BillingCommandInput): BillingCommandInput => ({
-    ...input,
-    pointOfSale: input.pointOfSale ?? session.typedPointOfSale,
-  });
-  let entry = withPointOfSale(rawInput);
-  let read = associated;
+  const entry: BillingCommandInput = {
+    ...rawInput,
+    pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale,
+  };
 
   return closeWithEmission<BillingExecutionResult, BillingPreviewItem>(
     {
@@ -215,40 +200,24 @@ export async function previewAndEmit(
       generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: entry.pdf,
       preview: async () => {
-        let notify: (() => void) | undefined;
+        const [item] = await waitForArca(
+          'Consultando ARCA...',
+          () =>
+            previewBilling({
+              associated,
+              clock: systemClock,
+              gateways: {
+                ...createBillingGateways(session.arca),
+                billing: session.billingGateway,
+                history: session.historyGateway,
+              },
+              plan: { ...SINGLE, inputs: [entry] },
+              runtime,
+            }),
+          { pending: true },
+        );
 
-        try {
-          const [item] = await waitForArca(
-            'Consultando ARCA...',
-            async (_signal, setText) => {
-              const prepared = await prepare?.(setText);
-
-              if (prepared) {
-                entry = withPointOfSale(prepared.input);
-                read = prepared.associated;
-                notify = prepared.notify;
-              }
-
-              return previewBilling({
-                associated: read,
-                clock: systemClock,
-                gateways: {
-                  ...createBillingGateways(session.arca),
-                  billing: session.billingGateway,
-                  history: session.historyGateway,
-                },
-                plan: { ...SINGLE, inputs: [entry] },
-                runtime,
-              });
-            },
-            { pending: true },
-          );
-
-          return item;
-        } finally {
-          // Lo de la preparacion se avisa aunque la vista previa rechace la entrada: ya se verifico y se guardo.
-          notify?.();
-        }
+        return item;
       },
       runtime,
     },
