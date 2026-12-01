@@ -67,10 +67,17 @@ export function parseClientRef(ref: string): ClientRef {
 
 /**
  * Si el cliente tiene cada palabra de `term` (sin tildes ni mayúsculas) en la razón social, el nombre de fantasía, el
- * alias, el documento o un email: la misma búsqueda que las listas del asistente. Sin texto, todos.
+ * alias, el documento o un email: la misma búsqueda que las listas del asistente. Sin texto, todos. Un texto que se lee
+ * como documento (`30-71111111-1`, `12.345.678`) busca también sus dígitos en el documento.
  */
 export function clientMatchesSearch(client: StoredClient, term: string): boolean {
   const fields = [client.nombre, client.nombreFantasia, client.alias, client.numeroDocumento, ...(client.emails ?? [])];
 
-  return containsSearchWords(fields.filter((field) => field !== undefined).join('\n'), term);
+  if (containsSearchWords(fields.filter((field) => field !== undefined).join('\n'), term)) {
+    return true;
+  }
+
+  const ref = parseClientRef(term);
+
+  return ref.kind === 'document' && client.numeroDocumento?.includes(ref.value) === true;
 }

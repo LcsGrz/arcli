@@ -8,12 +8,12 @@ import type { LocalDataErrorReason } from '../../modules/local-data/local-data-e
 
 import {
   clearAllContacts,
+  clearedAssignments,
   CLIENT_COLUMNS,
   DATA_ASSIGNMENTS,
   DATA_INSERT,
   dataParameters,
   decodeClient,
-  PERSONAL_DATA_CLEARED,
   readContacts,
   writeContacts,
 } from './client-rows';
@@ -90,13 +90,11 @@ function checkUnique(connection: SqliteConnection, client: ClientData, ownId: st
       },
     );
 
+  // Solo el número, sin el tipo: un CUIT y un CUIL con el mismo número son la misma persona, y `<cliente>` busca por
+  // número (el índice de la v1 es por tipo y número, así que esto lo controla el código).
   if (
-    client.tipoDocumento !== undefined &&
     client.numeroDocumento !== undefined &&
-    other('tipo_documento = :tipo_documento AND numero_documento = :numero_documento', {
-      numero_documento: client.numeroDocumento,
-      tipo_documento: client.tipoDocumento,
-    })
+    other('numero_documento = :numero_documento', { numero_documento: client.numeroDocumento })
   ) {
     throw clientAlreadyExistsError('documento');
   }
@@ -243,7 +241,7 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
         return connection
           .all(
             `SELECT ${CLIENT_COLUMNS} FROM clientes WHERE borrado_el IS NULL
-            ORDER BY ultimo_uso_el IS NULL, ultimo_uso_el DESC, nombre_busqueda, id`,
+            ORDER BY ultimo_uso_el IS NULL, ultimo_uso_el DESC, nombre_busqueda IS NULL, nombre_busqueda, id`,
           )
           .map((row) => decodeClient(row, contacts.get(String(row.id))));
       });
@@ -251,12 +249,14 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       return (clients ?? []).filter((client) => clientMatchesSearch(client, filter));
     },
 
-    async remove(id) {
+    async remove(rawId) {
+      const id = rawId.toLowerCase();
+
       await write((connection, writeContext) => {
         existing(connection, id);
         clearAllContacts(connection, id, writeContext);
         connection.run(
-          `UPDATE clientes SET ${PERSONAL_DATA_CLEARED}, borrado_el = :ahora, actualizado_el = :ahora,
+          `UPDATE clientes SET ${clearedAssignments(connection, 'clientes')}, borrado_el = :ahora, actualizado_el = :ahora,
             version_arcli_actualizado = :version, esquema_actualizado = :esquema
           WHERE id = :id AND borrado_el IS NULL`,
           { ...versionParameters(writeContext), ahora: writeContext.now, id },
@@ -280,7 +280,9 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       return found;
     },
 
-    async touch(id) {
+    async touch(rawId) {
+      const id = rawId.toLowerCase();
+
       await write((connection, writeContext) => {
         const { changes } = connection.run(
           'UPDATE clientes SET ultimo_uso_el = :ahora WHERE id = :id AND borrado_el IS NULL',
@@ -293,7 +295,9 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       }, notFound(id));
     },
 
-    async update(id, changes, { expectedUpdatedAt }) {
+    async update(rawId, changes, { expectedUpdatedAt }) {
+      const id = rawId.toLowerCase();
+
       validateClientChanges(changes);
 
       return write((connection, writeContext) => {

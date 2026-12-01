@@ -33,9 +33,6 @@ const DATA_COLUMNS: ReadonlyArray<readonly [field: ScalarField, column: string, 
   ['extras', 'extras', 'json'],
 ];
 
-/** Todas las columnas con datos del cliente, también la de búsqueda y el último uso: lo que vacía eliminar. */
-const PERSONAL_COLUMNS = [...DATA_COLUMNS.map(([, column]) => column), 'nombre_busqueda', 'ultimo_uso_el'];
-
 /** Lo que se lee de `clientes`, con columnas nombradas. */
 export const CLIENT_COLUMNS = [
   'id',
@@ -82,8 +79,42 @@ export const DATA_INSERT = {
   values: [...DATA_COLUMNS.map(([, column]) => `:${column}`), ':nombre_busqueda'].join(', '),
 };
 
-/** Eliminar: todas las columnas con datos del cliente en NULL (queda el id, las fechas y las versiones). */
-export const PERSONAL_DATA_CLEARED = PERSONAL_COLUMNS.map((column) => `${column} = NULL`).join(', ');
+/**
+ * Lo que eliminar conserva de cada tabla: la identidad de la fila, a quién pertenece y cuándo y con qué versión se
+ * escribió. Todo lo demás se vacía.
+ */
+const KEPT_ON_REMOVE = {
+  clientes: [
+    'id',
+    'creado_el',
+    'actualizado_el',
+    'borrado_el',
+    'version_arcli_guardado',
+    'version_arcli_actualizado',
+    'esquema_guardado',
+    'esquema_actualizado',
+  ],
+  contactos: ['id', 'cliente_id', 'medio', 'orden', 'fuente', 'creado_el', 'actualizado_el', 'borrado_el'],
+} as const;
+
+/**
+ * `col = NULL, …` de las columnas de `table` que eliminar no conserva, leídas de la base y no de una lista fija: una
+ * menor que este ARCLI no conoce solo suma columnas nullable, y un dato personal nuevo también se vacía. Las NOT NULL
+ * (las de la v1, como `contactos.valor`) quedan `''` o `0`.
+ */
+export function clearedAssignments(connection: SqliteConnection, table: keyof typeof KEPT_ON_REMOVE): string {
+  const kept = new Set<string>(KEPT_ON_REMOVE[table]);
+
+  return connection
+    .all(`SELECT name, type, "notnull" FROM pragma_table_info('${table}')`)
+    .filter(({ name }) => !kept.has(String(name)))
+    .map(({ name, notnull, type }) => {
+      const empty = Number(notnull) === 0 ? 'NULL' : /int/i.test(String(type)) ? '0' : "''";
+
+      return `"${String(name).replace(/"/g, '""')}" = ${empty}`;
+    })
+    .join(', ');
+}
 
 /** Un cliente de su fila y sus contactos. Lo NULL no aparece; las columnas que no conoce, tampoco. */
 export function decodeClient(row: Row, contacts: ClientContacts | undefined): StoredClient {
@@ -148,8 +179,9 @@ interface WriteContext {
 
 /**
  * Deja vigentes exactamente `values` de ese medio, en ese orden: el que ya estaba (mismo valor normalizado) se
- * actualiza, el nuevo se agrega y el que ya no está se marca `borrado_el` y se vacía (`valor` y `valor_normalizado`
- * son NOT NULL: quedan `''`), para que un dato de un tercero no quede en la base. Nunca DELETE.
+ * actualiza, el nuevo se agrega y el que ya no está se marca `borrado_el` y se vacía como al eliminar
+ * (`clearedAssignments`: `valor` y `valor_normalizado` son NOT NULL y quedan `''`), para que un dato de un tercero no
+ * quede en la base. Nunca DELETE.
  */
 function syncContacts(
   connection: SqliteConnection,
@@ -214,8 +246,7 @@ function clearContact(
   context: WriteContext,
 ): void {
   connection.run(
-    `UPDATE contactos SET valor = '', valor_normalizado = '', extras = NULL, ultimo_uso_el = NULL,
-      borrado_el = :ahora, actualizado_el = :ahora
+    `UPDATE contactos SET ${clearedAssignments(connection, 'contactos')}, borrado_el = :ahora, actualizado_el = :ahora
     WHERE ${where} AND borrado_el IS NULL`,
     { ...parameters, ahora: context.now },
   );

@@ -65,16 +65,17 @@ export type ClientChanges = { readonly [K in keyof ClientData]?: ClientData[K] |
 export interface ClientStore {
   create(data: ClientData): Promise<StoredClient>;
   findByAlias(alias: string): Promise<StoredClient | undefined>;
-  /** Solo dígitos. */
+  /** El número, sin guiones. Es único entre los vigentes, sea CUIT, CUIL o DNI. */
   findByDocument(numeroDocumento: string): Promise<StoredClient | undefined>;
   findById(id: string): Promise<StoredClient | undefined>;
   /**
    * Los vigentes que tienen cada palabra del texto (sin tildes ni mayúsculas) en la razón social, el nombre de
-   * fantasía, el alias, el documento o un email; sin texto, todos. Primero los usados, del último uso al más viejo;
-   * después los que nunca se usaron, por razón social.
+   * fantasía, el alias, el documento (también escrito con guiones o puntos) o un email; sin texto, todos. Primero los
+   * usados, del último uso al más viejo; después los que nunca se usaron, por razón social, y los sin razón social al
+   * final.
    */
   list(filter?: string): Promise<readonly StoredClient[]>;
-  /** Marca `borrado_el` y vacía todos sus datos (queda el id). Uno que no está: `CLIENT_NOT_FOUND`. */
+  /** Marca `borrado_el` y vacía todos sus datos y contactos (queda el id). Uno que no está: `CLIENT_NOT_FOUND`. */
   remove(id: string): Promise<void>;
   /** Por id, alias o documento (con o sin guiones), según `parseClientRef`. Si no está: `CLIENT_NOT_FOUND`. */
   resolve(ref: string): Promise<StoredClient>;
