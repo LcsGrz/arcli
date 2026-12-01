@@ -336,4 +336,28 @@ describe('describeLocalLookup (consultar y ultimos)', () => {
     ]);
     expect(texts({ conflicts }, { ...scope, environment: 'testing' })).toEqual([]);
   });
+
+  it('CUIT inválido al leer o al guardar: cómo corregirlo, sin CUIT que mostrar', () => {
+    const fix = 'el CUIT de la configuración no es válido. Corregilo con `arcli config establecer cuit <CUIT>`';
+
+    expect(texts({ readFailed: 'invalid-cuit' })).toEqual([
+      `No se pudo leer lo guardado en esta computadora: ${fix}. Se consultó a ARCA.`,
+    ]);
+    expect(texts({ saveFailed: 'invalid-cuit' })).toEqual([
+      `Lo que trajo ARCA no se pudo guardar en esta computadora: ${fix}. Cuando lo arregles, se guarda en la próxima consulta.`,
+    ]);
+  });
+
+  it('leer falló por otra cosa y guardar repuso la base: los dos avisos', () => {
+    expect(texts({ readFailed: 'unexpected', recovered: { setAside: '/d/c.danada.db' } })).toEqual([
+      'No se pudo leer lo guardado en esta computadora: falló algo inesperado. Se consultó a ARCA.',
+      'La base estaba dañada: quedó apartada como `c.danada.db` y se empezó una nueva, vacía. Lo guardado antes quedó en la apartada. Esta vez se consultó a ARCA.',
+    ]);
+  });
+
+  it('repuesta al guardar sin que leer fallara: no dice que se consultó a ARCA', () => {
+    expect(texts({ recovered: { setAside: '/d/c.danada.db' } })).toEqual([
+      'La base estaba dañada: quedó apartada como `c.danada.db` y se empezó una nueva, vacía. Lo guardado antes quedó en la apartada.',
+    ]);
+  });
 });

@@ -818,4 +818,57 @@ describe('la base tomada: se ve que espera', () => {
 
     expect(spinnerLog).toEqual(['gira: Consultando ARCA...', `texto: ${WAITING}`, 'para']);
   });
+
+  it('consultar: si lo guardado no alcanza, el spinner que espera para antes de que gire el de ARCA', async () => {
+    storeSpy.waits = ['findByNumber'];
+
+    expect((await runInTerminal(['consultar', 'fc', '12'])).code).toBe(0);
+    expect(spinnerLog).toEqual([`gira: ${WAITING}`, 'para', 'gira: Consultando ARCA...', 'para']);
+  });
+
+  it('ultimos --json, sin spinner: esperar a la base no la vuelve ilegible', async () => {
+    await storeFromArca('fc', [41]);
+    storeSpy.waits = ['findByNumbers'];
+
+    const result = await run(['ultimos', 'fc', '--cantidad', '2', '--json']);
+
+    expect(rowsOf(result).map((row) => [row.numero, row.origen])).toEqual([
+      [41, 'local'],
+      [40, 'arca'],
+    ]);
+    expect(flat(result.stderr)).not.toContain('No se pudo leer');
+  });
+});
+
+describe('sin --json, los avisos de la base van a stderr', () => {
+  const READ_FAILED =
+    'No se pudo leer lo guardado en esta computadora: la base la está usando otro ARCLI. Se consultó a ARCA.';
+
+  beforeEach(() => {
+    storeSpy.faults = Object.fromEntries(READS.map((method) => [method, fault('locked')]));
+  });
+
+  it.each([
+    { args: ['consultar', 'fc', '12'], command: 'consultar' },
+    { args: ['ultimos', 'fc', '--cantidad', '2'], command: 'ultimos' },
+  ])('$command', async ({ args }) => {
+    const result = await run(args);
+
+    expect(result.code).toBe(0);
+    expect(flat(result.stderr)).toContain(READ_FAILED);
+  });
+
+  it('aunque stdout se haya cortado: solo con --json se callan', async () => {
+    vi.mocked(process.stdout.write).mockImplementation(() => {
+      outputState.failures.set('stdout', Object.assign(new Error('write'), { code: 'EPIPE' }));
+
+      return true;
+    });
+
+    try {
+      expect(flat((await run(['consultar', 'fc', '12'])).stderr)).toContain(READ_FAILED);
+    } finally {
+      outputState.failures.clear();
+    }
+  });
 });

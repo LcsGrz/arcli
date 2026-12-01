@@ -304,6 +304,23 @@ describe('lookupVoucherList', () => {
     expect(records.calls).toEqual(['findByNumbers', 'recordLastNumber']);
   });
 
+  it('si registrar el último número falla por algo que no dura, guarda igual lo traído', async () => {
+    const records = store([], { recordLastNumber: fault('damaged') });
+    const result = await lookupVoucherList(wsfe().source, request, { arcaOnly: false, records });
+
+    expect(result.local).toEqual({ saveFailed: 'damaged' });
+    expect(records.calls).toEqual(['findByNumbers', 'recordLastNumber', 'saveAll']);
+    expect(records.saved.map((record) => record.numero)).toEqual([4, 3, 2, 1]);
+  });
+
+  it('si guardar lo traído falla, la lista sale igual con saveFailed', async () => {
+    const records = store([], { saveAll: fault('disk-full') });
+    const result = await lookupVoucherList(wsfe().source, request, { arcaOnly: false, records });
+
+    expect(result.vouchers.map((voucher) => voucher.number)).toEqual([4, 3, 2, 1]);
+    expect(result.local).toEqual({ saveFailed: 'disk-full' });
+  });
+
   it('lo que pasó además al escribir vuelve en local', async () => {
     const records = store();
     const recovered = { setAside: '/datos/comprobantes.danada.db' };
