@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -135,6 +135,34 @@ describe.skipIf(!withPermissions)('SqliteVoucherRecordStore: permisos (ARQ-12)',
       expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
     } finally {
       chmodSync(dirname(file), 0o700);
+    }
+  });
+
+  // Sin base y con el archivo del turno, leer espera el turno (ARQ-34). Si no se puede tomar porque `datos/` o el
+  // archivo del turno son de solo lectura, nadie de este usuario puede estar cambiando la base ahí: no está (ARQ-37).
+  it.each([
+    ['datos/', (lock: string) => dirname(lock)],
+    ['el archivo del turno', (lock: string) => lock],
+    ['datos/ y el archivo del turno', (lock: string) => [dirname(lock), lock]],
+  ] as const)('sin base, con %s de solo lectura: leer da undefined y no crea nada', async (_name, readOnly) => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+    const lock = join(dataDirectory, 'datos', `.turno-${CUIT}-testing-comprobantes.db`);
+
+    await openStore(dataDirectory).save(voucherRecord());
+    expect(existsSync(lock)).toBe(true);
+    rmSync(file);
+
+    const paths = [readOnly(lock)].flat();
+    const modes = paths.map((path) => permissions(path));
+
+    paths.forEach((path) => chmodSync(path, path === lock ? 0o400 : 0o500));
+
+    try {
+      await expect(openStore(dataDirectory).findByCae('76123456789012')).resolves.toBeUndefined();
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      paths.forEach((path, index) => chmodSync(path, modes[index] ?? 0o700));
     }
   });
 });

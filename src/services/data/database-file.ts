@@ -362,12 +362,23 @@ export async function withLockOf<T>(driver: SqliteDriver, spec: DatabaseSpec, wo
   }
 }
 
-/** Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). */
+/**
+ * Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). También
+ * `false`, sin esperar, si no se puede pedir por solo lectura (con `datos/` de solo lectura SQLite no puede crear el
+ * `-journal` del turno, SQLITE_READONLY_DIRECTORY): ahí nadie de este usuario puede estar apartando ni reponiendo la
+ * base, y leer no tiene que fallar por no poder pedir un turno (ARQ-37).
+ */
 async function waitForTurnOf(driver: SqliteDriver, spec: DatabaseSpec): Promise<boolean> {
   try {
     return await waitForTurn(driver, spec.lock);
   } catch (error) {
-    throw toLocalDataError(error);
+    const mapped = toLocalDataError(error);
+
+    if (mapped instanceof LocalDataError && mapped.reason === 'read-only') {
+      return false;
+    }
+
+    throw mapped;
   }
 }
 

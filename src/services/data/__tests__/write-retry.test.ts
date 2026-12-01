@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { LocalDataError } from '../../../modules/local-data/local-data-error';
-import { RETRY_PAUSE_MS, withWriteRetry, WRITE_RETRY_BUDGET_MS } from '../write-retry';
+import { MOVED_ATTEMPTS, RETRY_PAUSE_MS, withWriteRetry, WRITE_RETRY_BUDGET_MS } from '../write-retry';
 
 const locked = () => new LocalDataError('locked', 'tomada por otro proceso');
 
@@ -291,5 +291,51 @@ describe('withWriteRetry: la pausa entre intentos, para que los procesos que esp
 
     expect(performance.now() - started).toBeGreaterThanOrEqual(RETRY_PAUSE_MS.min - 5);
     expect(ticks).toBeGreaterThan(0);
+  });
+});
+
+/** SQLITE_READONLY_DBMOVED como sale de la unidad: un `read-only` con el error de SQLite en `cause`. */
+const moved = () =>
+  new LocalDataError('read-only', 'attempt to write a readonly database', {
+    cause: Object.assign(new Error('attempt to write a readonly database'), {
+      code: 'ERR_SQLITE_ERROR',
+      errcode: 1032,
+    }),
+  });
+
+describe('withWriteRetry (ARQ-37): una base que otro movió después de abrirla se vuelve a mirar', () => {
+  it('movida una vez: la corre de nuevo enseguida, sin pausa ni presupuesto', async () => {
+    const { options, pause } = pauses();
+    const unit = vi
+      .fn<() => string>()
+      .mockImplementationOnce(() => {
+        throw moved();
+      })
+      .mockReturnValue('guardado');
+
+    await expect(withWriteRetry(unit, { ...options, budgetMs: 0 })).resolves.toBe('guardado');
+    expect(unit).toHaveBeenCalledTimes(2);
+    expect(pause).not.toHaveBeenCalled();
+  });
+
+  it(`movida cada vez: a los ${MOVED_ATTEMPTS} intentos sale como vino (read-only)`, async () => {
+    const { options } = pauses();
+    const unit = vi.fn<() => string>(() => {
+      throw moved();
+    });
+
+    await expect(withWriteRetry(unit, options)).rejects.toMatchObject({ reason: 'read-only' });
+    expect(unit).toHaveBeenCalledTimes(MOVED_ATTEMPTS);
+  });
+
+  it('otro read-only (carpeta de solo lectura, 1544) no se reintenta', async () => {
+    const unit = vi.fn<() => string>(() => {
+      throw new LocalDataError('read-only', 'sin permiso', {
+        cause: Object.assign(new Error('readonly directory'), { code: 'ERR_SQLITE_ERROR', errcode: 1544 }),
+      });
+    });
+
+    await expect(withWriteRetry(unit, pauses().options)).rejects.toMatchObject({ reason: 'read-only' });
+    expect(unit).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,8 @@ import { setTimeout } from 'node:timers/promises';
 
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
+import { isSqliteDatabaseMoved } from './sqlite-errors';
+
 /**
  * Cuánto se sigue reintentando una unidad de escritura con la base tomada por otro proceso, en ms, contado desde el
  * primer intento (ARQ-31). Antes eran 3 intentos fijos, y no alcanzaban: entre varios procesos que esperan no hay orden
@@ -17,6 +19,12 @@ export const WRITE_RETRY_BUDGET_MS = 30_000;
  * juntos y uno puede perder siempre (Windows, CI del 26/11: un guardado de 8 procesos × 100 salió `locked` tras los 3).
  */
 export const RETRY_PAUSE_MS = { max: 300, min: 50 } as const;
+
+/**
+ * Cuántas veces se corre la unidad si cada vez encuentra la base movida por otro (ARQ-37): las mismas que se vuelve a
+ * mirar una base que otro movió entre mirarla y abrirla (`VANISHED_ATTEMPTS` en database-file.ts).
+ */
+export const MOVED_ATTEMPTS = 3;
 
 /** Todo solo para tests: producción usa los valores por defecto. */
 export interface WriteRetryOptions {
@@ -42,6 +50,10 @@ export interface WriteRetryOptions {
  * error sale enseguida. Cada intento ya esperó hasta 5 s por sentencia en el driver, de a vueltas cortas
  * (`BUSY_SLICE_MS`, ARQ-30); entre uno y otro hay además una pausa al azar (`RETRY_PAUSE_MS`), sin bloquear el proceso,
  * para que los que esperan no vuelvan a la vez. Es solo para la base local: una emisión a ARCA nunca se reintenta así.
+ *
+ * Una base que otro movió después de abrirla (SQLITE_READONLY_DBMOVED, `isSqliteDatabaseMoved`: restaurar apartó la
+ * que esta tenía abierta) también se vuelve a correr, enseguida y sin contar el presupuesto, hasta `MOVED_ATTEMPTS`
+ * veces en total: el intento siguiente abre la que quedó (ARQ-37). Después sale como vino (`read-only`).
  */
 export async function withWriteRetry<T>(
   unit: () => Promise<T> | T,
@@ -57,11 +69,16 @@ export async function withWriteRetry<T>(
   }
 
   const started = now();
+  let moved = 0;
 
   for (;;) {
     try {
       return await unit();
     } catch (error) {
+      if (isSqliteDatabaseMoved(error) && (moved += 1) < MOVED_ATTEMPTS) {
+        continue;
+      }
+
       if (!(error instanceof LocalDataError) || error.reason !== 'locked' || now() - started >= budgetMs) {
         throw error;
       }
