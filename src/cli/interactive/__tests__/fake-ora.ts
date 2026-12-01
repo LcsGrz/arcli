@@ -10,11 +10,14 @@ interface FakeSpinner {
 }
 
 const started: FakeSpinner[] = [];
+/** Cada texto que mostró algún spinner, en orden: el del comienzo y los que se le pusieron después. */
+const shown: string[] = [];
 
 export function fakeOra(): { default: (options: { readonly text?: string }) => { start: () => FakeSpinner } } {
   return {
     default: (options) => ({
       start: () => {
+        let text = options.text ?? '';
         const spinner: FakeSpinner = {
           isSpinning: true,
           stop: () => {
@@ -22,8 +25,16 @@ export function fakeOra(): { default: (options: { readonly text?: string }) => {
 
             return spinner;
           },
-          text: options.text ?? '',
+          get text() {
+            return text;
+          },
+          set text(next: string) {
+            text = next;
+            shown.push(next);
+          },
         };
+
+        shown.push(text);
 
         started.push(spinner);
 
@@ -38,6 +49,12 @@ export function spinning(): string[] {
   return started.filter((spinner) => spinner.isSpinning).map((spinner) => spinner.text);
 }
 
+/** Todos los textos que mostraron los spinners desde el último `resetSpinners`, también los ya frenados. */
+export function spinnerTexts(): string[] {
+  return [...shown];
+}
+
 export function resetSpinners(): void {
   started.splice(0);
+  shown.splice(0);
 }

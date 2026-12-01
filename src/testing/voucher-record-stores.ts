@@ -1,5 +1,10 @@
 import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
-import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
+import type {
+  SaveOutcome,
+  StoredVoucherRecord,
+  VoucherRecord,
+  VoucherRecordStore,
+} from '../modules/vouchers/voucher-record-store';
 
 /**
  * Bases de comprobantes falsas para los tests de LIBRO-1 (guardar al emitir): anotan lo que se guarda y contestan lo que
@@ -34,6 +39,77 @@ export function fakeVoucherRecordStore(
     saveAll: notWhileEmitting,
     saved,
   };
+}
+
+/** Una base en memoria para las consultas (LIBRO-1 PR 3): anota qué se llamó y qué se guardó. */
+export interface MemoryVoucherRecordStore extends VoucherRecordStore {
+  /** Los métodos llamados, en orden, también los que fallaron. */
+  readonly calls: string[];
+  /** Lo que recibieron `save` y `saveAll`, en orden, si no fallaron. */
+  readonly saved: VoucherRecord[];
+}
+
+/**
+ * Una base en memoria con `records` guardados, que contesta las lecturas como el adaptador (los de otro tipo o punto de
+ * venta no vienen). `faults` hace fallar esas operaciones con ese error (`LocalDataError` para las de la base).
+ */
+export function memoryVoucherRecordStore(
+  records: readonly StoredVoucherRecord[] = [],
+  faults: Partial<Record<keyof VoucherRecordStore, Error>> = {},
+): MemoryVoucherRecordStore {
+  const calls: string[] = [];
+  const saved: VoucherRecord[] = [];
+  const run = async <T>(method: keyof VoucherRecordStore, value: () => T): Promise<T> => {
+    calls.push(method);
+
+    if (faults[method]) {
+      throw faults[method];
+    }
+
+    return value();
+  };
+
+  return {
+    calls,
+    findByCae: (value) => run('findByCae', () => records.find((record) => record.cae === value)),
+    findByNumber: (number) =>
+      run('findByNumber', () =>
+        records.find(
+          (record) =>
+            record.tipo === number.tipo && record.puntoVenta === number.puntoVenta && record.numero === number.numero,
+        ),
+      ),
+    findByNumbers: (type, pointOfSale, numbers) =>
+      run('findByNumbers', () =>
+        records.filter(
+          (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
+        ),
+      ),
+    recordLastNumber: () => run('recordLastNumber', () => ({})),
+    save: (record) =>
+      run('save', () => {
+        saved.push(record);
+
+        return { kind: 'saved' } as const;
+      }),
+    saveAll: (list) =>
+      run('saveAll', () => {
+        saved.push(...list);
+
+        return list.map(() => ({ kind: 'saved' }) as const);
+      }),
+    saved,
+  };
+}
+
+/** Lo guardado de un registro (de `recordFromIssuedVoucher` o de la E), como lo devuelve la base. */
+export function storedRecord(record: VoucherRecord | undefined, savedAt: string): StoredVoucherRecord {
+  if (!record) {
+    throw new Error('El comprobante de prueba no se guardaría: le falta el CAE o es CAEA.');
+  }
+
+  // Lo traído de ARCA no tiene `documentos` (la base tampoco los devuelve).
+  return { ...record, savedAt };
 }
 
 /** Una base que no se puede usar: cada `save` falla con esa razón, como el adaptador. */

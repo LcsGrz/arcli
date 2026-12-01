@@ -1,0 +1,407 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ExportIssuedVoucher, ExportVoucherQuery } from '../../../modules/export/export.types';
+import { BACK } from '../../../modules/interactive/wizard';
+import { LocalDataError, type LocalDataErrorReason } from '../../../modules/local-data/local-data-error';
+import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
+import { LOCAL_RECORDS_BUSY_TEXT } from '../../local-records';
+import { runHistoryFlow } from '../history.flow';
+
+import { resetSpinners, spinnerTexts } from './fake-ora';
+import {
+  ANY_LEGEND,
+  arcaHistory,
+  createLocalFirstSession,
+  issuedInvoice,
+  legendFor,
+  localData,
+  SAVED_LEGEND,
+  storedExportVoucher,
+  storedInvoice,
+  textsOf,
+  useTerminalCapture,
+} from './local-first.fixture';
+import { createScript } from './script';
+
+/*
+ * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Pantallas; criterios 1, 2 y 6 del brief): Consultas > Mis
+ * comprobantes mira primero lo guardado en esta computadora. En producción, a ARCA se le pide el último número y solo
+ * lo que falta; lo traído se guarda; bajo la lista, la leyenda de `ultimos` con lo acumulado; el detalle de uno guardado
+ * lleva el pie de `consultar`. En testing todo va a ARCA, como hoy, pero lo traído se guarda. La base nunca hace fallar
+ * la consulta: cae a ARCA con el panel "Datos locales".
+ */
+
+let script = createScript([]);
+
+vi.mock('../prompts', () => ({
+  askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
+  chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
+  chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
+    script.chooseStepWhileLoading(...args),
+  eraseLastAnswer: () => undefined,
+  fitPageSize: () => 12,
+}));
+vi.mock('../../../services/data', async (original) =>
+  (await import('./local-first.fixture')).withLocalData(await original()),
+);
+vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
+
+/** La factura E de servicios de testing, en el punto de venta 4, y la siguiente. */
+const EXPORT_INVOICE: ExportIssuedVoucher = {
+  activities: [620100],
+  arcaType: 19,
+  cae: '76443017205075',
+  caeExpiration: '20261109',
+  clientAddress: '123 Main St, Miami, FL',
+  clientCountryCuit: 55000002126,
+  clientName: 'ACME LLC',
+  currencyCode: 'DOL',
+  date: '20261030',
+  destinationCountry: 212,
+  exchangeRate: 1174.605,
+  exportType: 2,
+  number: 1,
+  pointOfSale: 4,
+  result: 'A',
+  total: 1500,
+};
+const EXPORT_VOUCHERS = [EXPORT_INVOICE, { ...EXPORT_INVOICE, cae: '76443017205076', number: 2, total: 2500 }];
+
+const exportGateway = {
+  getLastVoucherNumber: vi.fn(async () => EXPORT_VOUCHERS.length),
+  getVoucher: vi.fn(
+    async (query: ExportVoucherQuery) =>
+      EXPORT_VOUCHERS.find((voucher) => voucher.arcaType === query.arcaType && voucher.number === query.number) ?? null,
+  ),
+};
+
+vi.mock('../../../services/arca/arca-client.factory', () => ({
+  ArcaClientFactory: class {
+    public createExportGateway() {
+      return exportGateway;
+    }
+  },
+}));
+
+const terminal = useTerminalCapture();
+
+/** Las facturas C 1 a 6 del punto de venta 3 en ARCA; la 5 y la 3 también guardadas. */
+const INVOICES = [1, 2, 3, 4, 5, 6].map((number) => issuedInvoice(number));
+const SAVED = [storedInvoice(INVOICES[4]), storedInvoice(INVOICES[2])];
+
+/** Los números que se le pidieron a ARCA, en orden. */
+const askedToArca = (gateway: ReturnType<typeof arcaHistory>) =>
+  gateway.getVoucher.mock.calls.map(([number]) => number);
+
+/** Lo que mostró la lista la vez `call` (empieza en 1: la 0 es el tipo de comprobante). */
+const listTexts = (call: number) => textsOf(script.chooseStep.mock.calls[call]);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  expect(script.remaining()).toBe(0);
+});
+
+describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('pide a ARCA el último número y solo los que no están guardados, y guarda lo traído', async () => {
+    const store = memoryVoucherRecordStore(SAVED);
+    const gateway = arcaHistory(INVOICES);
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', gateway));
+
+    expect(gateway.getLastNumber).toHaveBeenCalledOnce();
+    expect(askedToArca(gateway)).toEqual([6, 4, 2, 1]);
+    expect(store.saved.map((record) => record.numero)).toEqual([6, 4, 2, 1]);
+    // Las seis en la lista, de la más nueva a la más vieja.
+    expect(listTexts(1).filter((text) => /00003-0000000[1-6]/.test(text))).toHaveLength(6);
+  });
+
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('bajo la lista, la leyenda de orígenes de `ultimos`', async () => {
+    localData.store = () => memoryVoucherRecordStore(SAVED);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
+
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(2, 4)));
+  });
+
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('con "Cargar más", la leyenda suma las dos tandas y la segunda tampoco pide lo guardado', async () => {
+    const gateway = arcaHistory(INVOICES);
+
+    localData.store = () => memoryVoucherRecordStore(SAVED);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', gateway, { config: { filasPorLista: 3 } }));
+
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(1, 2)));
+    expect(listTexts(2)).toContainEqual(expect.stringContaining(legendFor(2, 4)));
+    expect(askedToArca(gateway)).toEqual([6, 4, 2, 1]);
+    // "Cargar más" no vuelve a pedir el último número.
+    expect(gateway.getLastNumber).toHaveBeenCalledOnce();
+  });
+
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('el detalle de uno guardado lleva el pie "Guardado en esta computadora el …"', async () => {
+    localData.store = () => memoryVoucherRecordStore(SAVED);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, '00003-00000005'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
+
+    expect(terminal.text()).toContain('00003-00000005');
+    expect(terminal.text()).toContain(INVOICES[4].cae);
+    expect(terminal.text()).toContain(SAVED_LEGEND);
+  });
+
+  it('el detalle de uno traído de ARCA no lleva el pie', async () => {
+    localData.store = () => memoryVoucherRecordStore(SAVED);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, '00003-00000006'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
+
+    expect(terminal.text()).toContain(INVOICES[5].cae);
+    expect(terminal.text()).not.toContain('Guardado en esta computadora');
+  });
+
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('a mano, uno guardado sale de la base, sin pedirlo a ARCA, y con el pie', async () => {
+    const gateway = arcaHistory(INVOICES);
+
+    localData.store = () => memoryVoucherRecordStore(SAVED);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/^Número/, '3'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', gateway, { config: { filasPorLista: 1 } }));
+
+    // La lista pidió solo la 6; la 3, ingresada a mano, salió de la base.
+    expect(askedToArca(gateway)).toEqual([6]);
+    expect(terminal.text()).toContain(INVOICES[2].cae);
+    expect(terminal.text()).toContain(SAVED_LEGEND);
+  });
+
+  it('a mano, uno que no existe sigue diciendo que no existe', async () => {
+    localData.store = () => memoryVoucherRecordStore(SAVED);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/^Número/, '9'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
+
+    expect(terminal.text()).toContain('No existe la factura C N° 00003-00000009.');
+  });
+});
+
+describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('pide a ARCA solo la que no está guardada, la guarda y muestra la leyenda', async () => {
+    const store = memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory([]), { pointOfSale: 4 }));
+
+    expect(exportGateway.getLastVoucherNumber).toHaveBeenCalledWith(19, 4);
+    expect(exportGateway.getVoucher.mock.calls).toEqual([[{ arcaType: 19, number: 2, pointOfSale: 4 }]]);
+    expect(store.saved.map((record) => record.numero)).toEqual([2]);
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(1, 1)));
+  });
+
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('el detalle de la guardada es el de siempre, con el pie', async () => {
+    localData.store = () => memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, '00004-00000001'],
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory([]), { pointOfSale: 4 }));
+
+    expect(terminal.text()).toContain('FACTURA DE EXPORTACIÓN E');
+    expect(terminal.text()).toContain('123 Main St, Miami, FL');
+    expect(terminal.text()).toContain(EXPORT_INVOICE.cae);
+    expect(terminal.text()).toContain(SAVED_LEGEND);
+  });
+});
+
+describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('todo va a ARCA, sin leer la base, pero lo traído se guarda', async () => {
+    const store = memoryVoucherRecordStore(SAVED);
+    const gateway = arcaHistory(INVOICES);
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, '00003-00000005'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('testing', gateway));
+
+    expect(askedToArca(gateway)).toEqual([6, 5, 4, 3, 2, 1]);
+    expect(store.calls).not.toContain('findByNumbers');
+    expect(store.calls).not.toContain('findByNumber');
+    expect(store.saved.map((record) => record.numero)).toEqual([6, 5, 4, 3, 2, 1]);
+  });
+
+  it('sin leyenda ni pie, como hoy', async () => {
+    localData.store = () => memoryVoucherRecordStore(SAVED);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, '00003-00000005'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('testing', arcaHistory(INVOICES)));
+
+    expect(listTexts(1).join('\n')).not.toMatch(ANY_LEGEND);
+    expect(terminal.text()).not.toMatch(ANY_LEGEND);
+    expect(terminal.text()).not.toContain('Guardado en esta computadora');
+  });
+
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails('la E también: todo a ARCA y lo traído se guarda', async () => {
+    const store = memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('testing', arcaHistory([]), { pointOfSale: 4 }));
+
+    expect(exportGateway.getVoucher).toHaveBeenCalledTimes(2);
+    expect(store.calls).not.toContain('findByNumbers');
+    expect(store.saved.map((record) => record.numero)).toEqual([2, 1]);
+  });
+});
+
+describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
+  // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+  it.fails.each<LocalDataErrorReason>(['damaged', 'read-only', 'newer-version'])(
+    'si leerla falla (%s), la lista sale de ARCA y avisa en el panel "Datos locales"',
+    async (reason) => {
+      const gateway = arcaHistory(INVOICES);
+
+      localData.store = () =>
+        memoryVoucherRecordStore(SAVED, { findByNumbers: new LocalDataError(reason, `base falsa: ${reason}`) });
+      script = createScript([
+        [/Qué comprobantes querés consultar/, 'Factura C'],
+        [/Qué factura C querés ver/, '00003-00000005'],
+        [/Qué factura C querés ver/, BACK],
+      ]);
+
+      await runHistoryFlow(createLocalFirstSession('produccion', gateway));
+
+      expect(askedToArca(gateway)).toEqual([6, 5, 4, 3, 2, 1]);
+      expect(terminal.text()).toContain(INVOICES[4].cae);
+      expect(terminal.text()).toContain('Datos locales');
+      expect(terminal.text()).not.toContain('Guardado en esta computadora');
+    },
+  );
+
+  describe('con spinner', () => {
+    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+
+    beforeEach(() => {
+      resetSpinners();
+      // El spinner sale solo en una terminal con ancho conocido.
+      Object.assign(process.stdout, { columns: 100, isTTY: true });
+    });
+
+    afterEach(() => {
+      Object.assign(process.stdout, tty);
+    });
+
+    /** ARCA que tarda un poco en dar el último número: el spinner llega a aparecer. */
+    function slowHistory() {
+      const gateway = arcaHistory(INVOICES);
+
+      gateway.getLastNumber.mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        return 6;
+      });
+
+      return gateway;
+    }
+
+    // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+    it.fails('dice "Buscando comprobantes...", no "Buscando en ARCA..."', async () => {
+      localData.store = () => memoryVoucherRecordStore(SAVED);
+      script = createScript([
+        [/Qué comprobantes querés consultar/, 'Factura C'],
+        [/Qué factura C querés ver/, BACK],
+      ]);
+
+      await runHistoryFlow(createLocalFirstSession('produccion', slowHistory()));
+
+      expect(spinnerTexts()).toContain('Buscando comprobantes...');
+      expect(spinnerTexts()).not.toContain('Buscando en ARCA...');
+    });
+
+    // Tests primero (LIBRO-1 PR 3b): pasa a it() al implementarlo.
+    it.fails('con la base tomada por otro ARCLI, el texto de espera de `consultar` y `ultimos`', async () => {
+      const store = memoryVoucherRecordStore(SAVED);
+      const read = store.findByNumbers.bind(store);
+
+      localData.store = (options) => ({
+        ...store,
+        findByNumbers: async (...args) => {
+          options.onWaiting?.();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+
+          return read(...args);
+        },
+      });
+      script = createScript([
+        [/Qué comprobantes querés consultar/, 'Factura C'],
+        [/Qué factura C querés ver/, BACK],
+      ]);
+
+      await runHistoryFlow(createLocalFirstSession('produccion', slowHistory()));
+
+      expect(spinnerTexts()).toContain(LOCAL_RECORDS_BUSY_TEXT);
+    });
+  });
+});
