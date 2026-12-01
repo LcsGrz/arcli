@@ -1,0 +1,158 @@
+import { z } from 'zod';
+
+import { InputValidationError } from '../../lib/errors/app-error';
+import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
+
+/**
+ * Lo que entra a comprobantes.db, validado en el borde del adaptador (LIBRO-1) antes de abrir la base.
+ */
+
+const isoDate = z.iso.date();
+const cents = z.number().int().refine(Number.isSafeInteger, 'tiene que ser un entero exacto');
+const digits = z.string().regex(/^\d+$/, 'tiene que tener solo dígitos');
+/** Como el CHECK de `cotizacion`: sin signo y con 6 decimales (`1515.500000`). */
+const sixDecimals = z.string().regex(/^\d+\.\d{6}$/, 'tiene que ser un decimal con 6 decimales, como 1515.500000');
+/** Los ítems: con 6 decimales; con signo, por si un renglón resta. */
+const itemDecimal = z.string().regex(/^-?\d+\.\d{6}$/, 'tiene que ser un decimal con 6 decimales, como 2.500000');
+const nonEmpty = z.string().min(1, 'no puede estar vacío');
+const positive = z.number().int().min(0);
+
+/**
+ * Lo que entra a la base, validado en el borde del adaptador con los mismos límites que los CHECK del esquema: uno
+ * inválido lanza un error claro con el campo, y no un CHECK crudo de SQLite. Lo vacío no se guarda como `''`: no va.
+ */
+const recordSchema = z.object({
+  actividades: z.array(z.number().int()).optional(),
+  alicuotasIva: z
+    .array(z.object({ alicuotaId: z.number().int(), baseCentavos: cents, importeCentavos: cents }))
+    .optional(),
+  asociados: z
+    .array(
+      z.object({
+        cuit: digits.optional(),
+        fecha: isoDate.optional(),
+        numero: positive,
+        puntoVenta: positive,
+        tipo: positive,
+      }),
+    )
+    .optional(),
+  cae: digits,
+  caeVencimiento: isoDate.optional(),
+  concepto: z.number().int().optional(),
+  cotizacion: sixDecimals.optional(),
+  cotizacionFecha: isoDate.optional(),
+  descripcion: nonEmpty.optional(),
+  detalleCompleto: z.boolean().optional(),
+  documentos: z
+    .array(
+      z.object({
+        clase: nonEmpty,
+        contenido: z.unknown().refine((value) => value !== undefined, 'falta el contenido'),
+        operacion: nonEmpty.optional(),
+      }),
+    )
+    .optional(),
+  exentoCentavos: cents.optional(),
+  exportacion: z
+    .object({
+      formaPago: nonEmpty.optional(),
+      idSolicitud: z.number().int().optional(),
+      idioma: z.number().int().optional(),
+      incoterm: nonEmpty.optional(),
+      incotermDescripcion: nonEmpty.optional(),
+      observaciones: nonEmpty.optional(),
+      observacionesComerciales: nonEmpty.optional(),
+      permisoExistente: nonEmpty.optional(),
+      tipoExpo: z.number().int().optional(),
+    })
+    .optional(),
+  extras: z.record(z.string(), z.unknown()).optional(),
+  fecha: isoDate,
+  fuente: nonEmpty,
+  items: z
+    .array(
+      z.object({
+        alicuotaIvaId: z.number().int().optional(),
+        bonificacion: itemDecimal.optional(),
+        cantidad: itemDecimal.optional(),
+        codigo: nonEmpty.optional(),
+        descripcion: nonEmpty.optional(),
+        enviadoAArca: z.boolean(),
+        precioUnitario: itemDecimal.optional(),
+        total: itemDecimal.optional(),
+        unidad: z.number().int().optional(),
+      }),
+    )
+    .optional(),
+  ivaCentavos: cents.optional(),
+  loteId: nonEmpty.optional(),
+  mismaMoneda: z.boolean().optional(),
+  moneda: nonEmpty.optional(),
+  netoCentavos: cents.optional(),
+  noGravadoCentavos: cents.optional(),
+  numero: z.number().int().min(1).max(99_999_999),
+  observacionesArca: z.array(z.string()).optional(),
+  opcionales: z.array(z.object({ opcionalId: nonEmpty, valor: z.string().optional() })).optional(),
+  periodoAsociadoDesde: isoDate.optional(),
+  periodoAsociadoHasta: isoDate.optional(),
+  permisos: z.array(z.object({ destino: z.number().int().optional(), permiso: nonEmpty })).optional(),
+  puntoVenta: z.number().int().min(1).max(99_999),
+  receptorCondicionIva: z.number().int().optional(),
+  receptorCuitPais: digits.optional(),
+  receptorDomicilio: nonEmpty.optional(),
+  receptorIdImpositivo: nonEmpty.optional(),
+  receptorNombre: nonEmpty.optional(),
+  receptorNumeroDocumento: digits.optional(),
+  receptorPais: z.number().int().optional(),
+  receptorTipoDocumento: z.number().int().optional(),
+  resultado: nonEmpty.optional(),
+  servicio: nonEmpty,
+  servicioDesde: isoDate.optional(),
+  servicioHasta: isoDate.optional(),
+  tipo: z.number().int().min(1).max(999),
+  totalCentavos: cents,
+  tributos: z
+    .array(
+      z.object({
+        alicuota: z
+          .string()
+          .regex(/^\d+(\.\d+)?$/, 'tiene que ser un decimal, como 3.5')
+          .optional(),
+        baseCentavos: cents.optional(),
+        descripcion: nonEmpty.optional(),
+        importeCentavos: cents,
+        tributoId: z.number().int(),
+      }),
+    )
+    .optional(),
+  tributosCentavos: cents.optional(),
+  vencimientoPago: isoDate.optional(),
+});
+
+/** El último número de `ultimos_numeros`: 0 es "todavía ninguno". */
+const lastNumberSchema = z.object({
+  numero: z.number().int().min(0).max(99_999_999),
+  puntoVenta: z.number().int().min(1).max(99_999),
+  tipo: z.number().int().min(1).max(999),
+});
+
+function validate(schema: z.ZodType, value: unknown, subject: string): void {
+  const parsed = schema.safeParse(value);
+
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map(({ message, path }) => `${path.join('.')} (${message})`).join(', ');
+
+    throw new InputValidationError(`${subject} no es válido: ${fields}.`, {
+      campos: parsed.error.issues.map(({ path }) => path.join('.')),
+    });
+  }
+}
+
+export function validateRecord(record: VoucherRecord): void {
+  validate(recordSchema, record, 'El comprobante a guardar');
+}
+
+export function validateLastNumber(tipo: number, puntoVenta: number, numero: number): void {
+  validate(lastNumberSchema, { numero, puntoVenta, tipo }, 'El último número a guardar');
+}

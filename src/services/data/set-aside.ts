@@ -1,10 +1,20 @@
-import { closeSync, existsSync, linkSync, openSync, renameSync, rmSync, statSync, unlinkSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  linkSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 
-import { argentineStamp } from './backup-files';
+import { argentineStamp, argentineStampToIso } from './backup-files';
 import { fileIdentity, toLocalDataError } from './database-file';
 import { NO_HARD_LINKS } from './database-temporary';
 
@@ -29,6 +39,55 @@ export interface Reservation {
   readonly aside: string;
   /** Lo que hay en cada nombre mientras es solo la reserva (para no borrar después lo que se movió ahí). */
   readonly placeholders: ReadonlyMap<string, string | undefined>;
+}
+
+export interface SetAsideFile {
+  readonly path: string;
+  readonly reason: 'danada' | 'reemplazada';
+  /** ISO UTC, del nombre (hora argentina, al segundo). */
+  readonly createdAt: string;
+}
+
+/**
+ * Las apartadas de esta base (dañadas o reemplazadas al restaurar), de la más vieja a la más nueva por fecha y
+ * contador. Las de 0 bytes (una reserva, o una que quedó de un proceso muerto) no cuentan. Sin carpeta, ninguna.
+ */
+export function listSetAsideFiles(file: string): SetAsideFile[] {
+  const pattern = new RegExp(
+    `^${basename(file, '.db')}\\.(danada|reemplazada)-(\\d{4}-\\d{2}-\\d{2}-\\d{6})(?:-(\\d+))?\\.db$`,
+  );
+  let names: string[];
+
+  try {
+    names = readdirSync(dirname(file));
+  } catch {
+    return [];
+  }
+
+  const found = names.flatMap((name) => {
+    const match = pattern.exec(name);
+    const path = join(dirname(file), name);
+
+    if (!match) {
+      return [];
+    }
+
+    try {
+      if (statSync(path).size === 0) {
+        return [];
+      }
+    } catch {
+      return [];
+    }
+
+    const [, reason = 'danada', stamp = '', counter = '1'] = match;
+
+    return [{ counter: Number(counter), path, reason: reason as SetAsideFile['reason'], stamp }];
+  });
+
+  return found
+    .sort((a, b) => a.stamp.localeCompare(b.stamp) || a.counter - b.counter)
+    .map(({ path, reason, stamp }) => ({ createdAt: argentineStampToIso(stamp), path, reason }));
 }
 
 export function reserve(file: string, reason: 'danada' | 'reemplazada', now: Date): Reservation {

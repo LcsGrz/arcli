@@ -8,6 +8,7 @@ import {
   formatArcaDateAsArgentineDate,
   formatArcaPeriodAsArgentinePeriod,
   formatDateAsArcaDate,
+  isValidArcaDate,
   maxArcaDate,
   minArcaDate,
   parseArgentineDateInputAsArcaDate,
@@ -171,4 +172,19 @@ describe('arca-date', () => {
       expect(() => parseArgentineDateInputAsArcaDate('5/3/202', new Date())).toThrow(InputValidationError);
     });
   });
+});
+
+describe('isValidArcaDate', () => {
+  it('una fecha yyyymmdd que existe es válida', () => {
+    expect(isValidArcaDate('20261126')).toBe(true);
+    expect(isValidArcaDate('20240229')).toBe(true);
+  });
+
+  // Lo que ARCA manda cuando no informa una fecha, o algo con otra forma: no es válida y no lanza.
+  it.each(['00000000', '0', '', '20261131', '20230229', 'x20261126', '20261126x', '202611261', ' 20261126'])(
+    '%j no es válida',
+    (value) => {
+      expect(isValidArcaDate(value)).toBe(false);
+    },
+  );
 });

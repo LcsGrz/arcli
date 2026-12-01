@@ -10,8 +10,10 @@ import * as vouchers from '../sqlite-voucher-record-store';
  * es lo que el resto del CLI puede usar: sumar algo es decidir que deja de ser interno.
  */
 describe('src/services/data/index (ARQ-33)', () => {
-  it('expone solo abrir las bases y las copias, sin el driver ni lo de abrir, migrar o reponer', () => {
+  // LIBRO-1 suma describeVoucherDatabase a propósito: lo que DATOS-1 muestra de la base (diseño 3.1).
+  it('expone solo abrir las bases, describirlas y las copias, sin el driver ni lo de abrir, migrar o reponer', () => {
     expect(Object.keys(data).sort()).toEqual([
+      'describeVoucherDatabase',
       'ensureClientsDatabase',
       'listVoucherBackups',
       'openSqliteVoucherRecordStore',

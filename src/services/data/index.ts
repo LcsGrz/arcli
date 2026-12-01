@@ -18,7 +18,11 @@ export type { BackupKind } from './backup-files';
 export { ensureClientsDatabase } from './clients-database';
 /** @internal Lo conecta CLIENTES-1. */
 export type { ClientsDatabaseOptions } from './clients-database';
-/** @internal Lo conecta LIBRO-1. */
+/** @internal Lo conecta LIBRO-1 PR 2. */
 export { openSqliteVoucherRecordStore } from './sqlite-voucher-record-store';
-/** @internal Lo conecta LIBRO-1. */
+/** @internal Lo conecta LIBRO-1 PR 2. */
 export type { SqliteVoucherRecordStoreOptions } from './sqlite-voucher-record-store';
+/** @internal Lo conecta DATOS-1 (LIBRO-1 PR 4). */
+export { describeVoucherDatabase } from './voucher-database-description';
+/** @internal Lo conecta DATOS-1 (LIBRO-1 PR 4). */
+export type { DescribeVoucherDatabaseOptions, VoucherDatabaseDescription } from './voucher-database-description';
