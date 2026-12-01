@@ -13,6 +13,13 @@ arcli consultar fb 14             # detalle de la factura B número 14
 
 `consultar` muestra también el comprobante asociado de una nota, el período de servicio, el vencimiento del pago, si se cobra en la misma moneda y los datos de FCE. `ultimos` acepta `--cantidad` (hasta 50) y los dos, `--pv` para otro punto de venta. También con la factura de exportación (`fe`, `nce`, `nde`). Detalle en la [referencia](cli-reference.md#consultar-comprobantes-emitidos).
 
+**Primero lo guardado en esta computadora.** En producción, `consultar` contesta con el comprobante guardado (los que emitiste con ARCLI y los que ya consultaste), sin ir a ARCA ni leer el certificado, y lo dice al pie: "Guardado en esta computadora el 18/11". Si no está guardado, lo busca en ARCA y lo guarda para la próxima. `ultimos` pide siempre a ARCA el último número y, de la lista, solo los que no están guardados; debajo dice cuántos salieron de cada lado.
+
+- `--arca` va a ARCA aunque esté guardado (y guarda lo que trae).
+- En testing van siempre a ARCA: la homologación se reinicia y un número puede volver con otro CAE.
+- Con `--json`, cada comprobante dice de dónde salió en `origen` (`"local"` o `"arca"`) y, si es local, cuándo se guardó en `guardadoEl`. Ver [Entrada y salida](input-output.md#comprobantes-emitidos-ultimos-y-consultar).
+- Si la base no se puede leer o guardar, la consulta sale igual, desde ARCA, con un aviso.
+
 ## Estado de ARCA y tablas
 
 ```bash

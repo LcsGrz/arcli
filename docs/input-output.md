@@ -590,7 +590,7 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
 
 ## Comprobantes emitidos (`ultimos` y `consultar`)
 
-`arcli ultimos <tipo> --json` devuelve el tipo de comprobante y la lista, del más nuevo al más viejo. Uno que existe (vino con su número y su CAE) y ARCLI no pudo leer va en su lugar solo con `numero`, `cae` y `error` (`{ "cae": "86400940834444", "error": "No se pudieron leer los datos que devolvió ARCA.", "numero": 12 }`), sin los demás campos; los que se leyeron no traen `error`. Además, un aviso en stderr, en texto, dice cuáles son (sin `--json` sale debajo de la lista):
+`arcli ultimos <tipo> --json` devuelve el tipo de comprobante y la lista, del más nuevo al más viejo. Uno que existe (vino con su número y su CAE) y ARCLI no pudo leer va en su lugar solo con `numero`, `cae` y `error` (`{ "cae": "86400940834444", "error": "No se pudieron leer los datos que devolvió ARCA.", "numero": 12 }`), sin los demás campos (más `origen`, que es `"arca"`); los que se leyeron no traen `error`. Además, un aviso en stderr, en texto, dice cuáles son (sin `--json` sale debajo de la lista):
 
 ```json
 {
@@ -620,7 +620,8 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
       "servicioDesde": "20261001",
       "servicioHasta": "20261031",
       "tributos": [],
-      "vencimientoPago": "20261011"
+      "vencimientoPago": "20261011",
+      "origen": "arca"
     }
   ],
   "entorno": "testing",
@@ -658,6 +659,27 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
 | `observaciones`                  | `string[]`        | Observaciones de ARCA al autorizarlo                                                                                                                                |
 
 De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` cuando ARCA no los informa. La `E` (`fe`, `nce`, `nde`) tiene su propio formato.
+
+**De dónde salió.** Cada comprobante (en `consultar`, en la raíz; en `ultimos`, en cada elemento de `comprobantes`) trae `origen`: `"local"` si salió de lo guardado en esta computadora o `"arca"` si se pidió a ARCA. Los locales traen además `guardadoEl`, cuándo se guardó (fecha y hora ISO, en UTC); los de ARCA no lo traen. El resto del JSON es el mismo venga de donde venga, también en la `E`. En testing y con `--arca` siempre es `"arca"`. Un `consultar` en producción de un comprobante guardado:
+
+```json
+{
+  "atajo": "fb",
+  "numero": 12,
+  "cae": "86400940834444",
+  "entorno": "produccion",
+  "puntoVenta": 3,
+  "origen": "local",
+  "guardadoEl": "2026-11-18T15:00:00.000Z"
+}
+```
+
+(Recortado: el resto de los campos es el de arriba.)
+
+| Campo        | Tipo                | Descripción                                                                              |
+| ------------ | ------------------- | ---------------------------------------------------------------------------------------- |
+| `origen`     | `"local" \| "arca"` | De dónde salió el comprobante: lo guardado en esta computadora o ARCA                    |
+| `guardadoEl` | `string`            | Solo si `origen` es `"local"`: cuándo se guardó, ISO en UTC (`2026-11-18T15:00:00.000Z`) |
 
 ## Padrón (`padron`)
 
