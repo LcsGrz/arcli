@@ -2,6 +2,7 @@ import { ConfigurationError, InputValidationError } from '../../lib/errors/app-e
 import type { LocalFiles } from '../../lib/files/local-files';
 import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
 import {
+  attentionNoticesPanel,
   attentionPanel,
   certificateBanner,
   dataPanel,
@@ -49,6 +50,7 @@ import {
 import type { ArcliConfig } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
+import { describeLocalSaves, type LocalSaveSubject } from '../local-data/local-save.presenter';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../monotributo/monotributo.bundled';
 import {
   formatMonotributoCategoryAsText,
@@ -658,6 +660,36 @@ function buildJsonScene(): string {
   ].join('\n\n');
 }
 
+/** Un comprobante emitido y lo que pasó al guardarlo en esta computadora (LIBRO-1). */
+function localSave(number: number, report: LocalSaveSubject['report'], environment = 'testing' as const) {
+  return { cae: `751234567890${number}`, environment, number, pointOfSale: 3, report, shortcut: 'fc' } as const;
+}
+
+/** El panel "Datos locales" de cada caso: una falla, un lote, la base repuesta, la copia fallida y un aviso de producción. */
+function localSavePanels(): string[] {
+  const cases: ReadonlyArray<readonly LocalSaveSubject[]> = [
+    [localSave(42, { kind: 'failed', reason: 'locked' })],
+    [
+      localSave(42, { kind: 'failed', reason: 'locked' }),
+      localSave(43, { kind: 'skipped', reason: 'locked' }),
+      localSave(44, { kind: 'skipped', reason: 'locked' }),
+    ],
+    [
+      localSave(42, {
+        kind: 'saved',
+        recovered: {
+          restoredFrom: 'datos/20111111112/testing/copias/comprobantes-2026-11-17-0930.db',
+          setAside: 'datos/20111111112/testing/comprobantes.danada-2026-11-18-1500.db',
+        },
+      }),
+    ],
+    [localSave(42, { backupFailed: { reason: 'disk-full' }, kind: 'saved' })],
+    [{ ...localSave(42, { kind: 'replaced', previousCae: '75999999999999' }), environment: 'produccion' }],
+  ];
+
+  return cases.map((subjects) => attentionNoticesPanel('Datos locales', describeLocalSaves(subjects)));
+}
+
 function buildComponentsScene(): string {
   const notice = testingBanner();
   const certificateNotice = certificateBanner({
@@ -744,6 +776,7 @@ function buildComponentsScene(): string {
       { footer: toneText('APROBADO', 'success'), tone: 'success' },
     ),
     attentionPanel('Demo avisos', `${uiSymbol('bullet')} La cotización sale de ARCA.`),
+    ...localSavePanels(),
     tipPanel('Demo sugerencias', `${uiSymbol('bullet')} Revisá \`--fecha\`.`),
     errorListPanel('Demo errores', '1. 10016: la fecha no corresponde.'),
     dataPanel(
