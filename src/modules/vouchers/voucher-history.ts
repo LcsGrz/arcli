@@ -164,21 +164,6 @@ export interface ListVouchersOptions {
 }
 
 /**
- * Comprobantes desde `fromNumber` hacia atras (incluido), para paginar sin volver a pedir el ultimo numero.
- *
- * @internal Exportado para los tests.
- */
-export async function listVouchersFrom(
-  gateway: VoucherHistoryGateway,
-  pointOfSale: number,
-  voucherType: number,
-  fromNumber: number,
-  options: ListVouchersOptions = {},
-): Promise<Array<ListedVoucher<IssuedVoucher>>> {
-  return fetchVouchersBackwards(fromNumber, (number) => gateway.getVoucher(number, pointOfSale, voucherType), options);
-}
-
-/**
  * Pide los comprobantes desde `fromNumber` hacia atras, del mas nuevo al mas viejo, y descarta los que no existen. Los
  * que existen y no se entienden van en su lugar como `UnreadableVoucher`. Si no se sabe si uno existe, falla la lista.
  * Sirve para wsfe y para wsfex: cada uno sabe como pedir uno.

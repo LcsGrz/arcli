@@ -70,9 +70,19 @@ function store(records: readonly StoredVoucherRecord[] = [], faults: Partial<Rec
   return {
     calls,
     findByCae: (value) => run('findByCae', () => records.find((record) => record.cae === value)),
-    findByNumber: (number) => run('findByNumber', () => records.find((record) => record.numero === number.numero)),
-    findByNumbers: (_type, _pointOfSale, numbers) =>
-      run('findByNumbers', () => records.filter((record) => numbers.includes(record.numero))),
+    findByNumber: (number) =>
+      run('findByNumber', () =>
+        records.find(
+          (record) =>
+            record.tipo === number.tipo && record.puntoVenta === number.puntoVenta && record.numero === number.numero,
+        ),
+      ),
+    findByNumbers: (type, pointOfSale, numbers) =>
+      run('findByNumbers', () =>
+        records.filter(
+          (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
+        ),
+      ),
     recordLastNumber: () => run('recordLastNumber', () => ({})),
     save: (record) =>
       run('save', () => {
@@ -124,6 +134,18 @@ describe('lookupVoucher', () => {
     expect(opened).not.toHaveBeenCalled();
     expect(result).toMatchObject({ local: {}, origin: { kind: 'local', savedAt: SAVED_AT }, voucher: { number: 2 } });
     expect(records.saved).toEqual([]);
+  });
+
+  it('lo guardado de otro tipo o punto de venta no cuenta', async () => {
+    const records = store([
+      { ...stored(2), tipo: 6 },
+      { ...stored(2), puntoVenta: 4 },
+    ]);
+    const { opened, queryArca } = arca(wsfe().source);
+    const result = await lookupVoucher(FC, request, { arcaOnly: false, queryArca, records });
+
+    expect(opened).toHaveBeenCalledOnce();
+    expect(result.origin).toEqual({ kind: 'arca' });
   });
 
   it('sin el detalle completo: va a ARCA y guarda lo traído, con fuente arca', async () => {
