@@ -7,6 +7,7 @@ import { toArcaCurrencyCode, toIsoCurrencyCode } from '../../../modules/billing/
 import { exportActivityProblem } from '../../../modules/export/export.catalogs';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';
+import { isTolerableTableError } from '../../../modules/export/export.tables';
 import type {
   ExportActivity,
   ExportCountry,
@@ -68,13 +69,26 @@ export function loadExportTables(
 
 /**
  * La tabla de actividades de WSFEX, solo cuando se pregunta la actividad: si la factura que se repite la trae o esta en
- * la config, no se consulta (y una falla de ARCA en esa tabla no corta el flujo). Una vez por comprobante, porque el
- * gateway la recuerda (`cacheExportTables`).
+ * la config, no se consulta. Una vez por comprobante, porque el gateway la recuerda (`cacheExportTables`). Si la consulta
+ * falla es como la tabla vacia (EXPO-13): la pregunta es de texto, el codigo va sin validar y la vista previa avisa
+ * (`unreadExportTableWarnings`); si no vale, ARCA lo rechaza al emitir (error 2105). Sigue con los mismos errores que la
+ * vista previa (`isTolerableTableError`): uno de token o de WSAA corta aca, como cortaria despues.
  */
 export function activitiesLoader(
   gateway: Pick<ExportGateway, 'getActivities'>,
 ): () => Promise<readonly ExportActivity[]> {
-  return () => waitForArca('Consultando las actividades de WSFEX...', () => gateway.getActivities());
+  return async () => {
+    try {
+      return await waitForArca('Consultando las actividades de WSFEX...', () => gateway.getActivities());
+    } catch (error) {
+      // Ctrl+C mientras se consultaba vuelve al menu.
+      if (isPromptCancellation(error) || !isTolerableTableError(error)) {
+        throw error;
+      }
+
+      return [];
+    }
+  };
 }
 
 /**

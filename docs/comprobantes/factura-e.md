@@ -26,7 +26,7 @@ Sin esto no se puede emitir. Lo que guardaste en la config no hace falta repetir
 
 ### Importe
 
-El total del comprobante, en formato argentino: punto para miles y coma para decimales.
+El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item` es opcional: el total es la suma de los ítems.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Ej.: `--actividad 620100`
 
 ### Ítems
 
-Repetible. La suma tiene que dar el monto. Sin ítems, va un renglón con `--descripcion`.
+Repetible. El total es la suma de los ítems y, si pasás `-m`, tienen que coincidir. Sin ítems, va un renglón con `-m` y `--descripcion`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |

@@ -52,6 +52,12 @@ export const OPTIONS = {
     rows: [['-m', '--monto <número>', '15000, 15.000 o 1.500,50']],
     text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales.',
   },
+  montoE: {
+    ej: '-m 15000',
+    name: 'Importe',
+    rows: [['-m', '--monto <número>', '15000, 15.000 o 1.500,50']],
+    text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item` es opcional: el total es la suma de los ítems.',
+  },
   concepto: {
     ej: '--cs',
     name: 'Concepto',
@@ -271,7 +277,7 @@ export const OPTIONS = {
       ['', '--item <partes>', '"código|descripción|cantidad|precio|unidad"'],
       ['', '--descripcion <texto>', 'Detalle cuando no hay ítems'],
     ],
-    text: 'Repetible. La suma tiene que dar el monto. Sin ítems, va un renglón con `--descripcion`.',
+    text: 'Repetible. El total es la suma de los ítems y, si pasás `-m`, tienen que coincidir. Sin ítems, va un renglón con `-m` y `--descripcion`.',
   },
   expoDatos: {
     ej: '--idioma 2',
@@ -663,7 +669,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'e',
     na: ['--cuit', '--ir', '--concepto'],
     opt: ['tipoExpo', 'actividad', 'item', 'clienteExtra', 'expoDatos', 'permiso', 'monedaE', ...EXPO_OPT],
-    req: ['monto', 'cliente', 'pais'],
+    req: ['montoE', 'cliente', 'pais'],
     tips: [
       'El CUIT del país de destino sale solo de la tabla de ARCA.',
       'Sin `--numero`, ARCLI toma el que sigue en ARCA para ese punto de venta.',
@@ -677,7 +683,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'e',
     na: ['--fecha-pago', '--misma-moneda', '--permiso-existente'],
     opt: ['permisoNota', 'item', 'expoDatos', ...EXPO_OPT],
-    req: ['monto', 'asociadoE'],
+    req: ['montoE', 'asociadoE'],
     rest: 'Cliente, destino, moneda y actividad salen de la factura, que ARCLI consulta en ARCA.',
     target: 'una Factura E',
     tips: ['Los permisos de embarque van solo si la factura es de bienes (`--tipo-expo 1`).'],

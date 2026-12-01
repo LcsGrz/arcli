@@ -39,10 +39,10 @@ arcli fe -m 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-d
 
 ARCA pide al menos un renglón (ítem) en cada comprobante `E`. El CLI lo carga de dos formas:
 
-| Forma     | Flags                                                             | Qué le manda a ARCA                                                                                                                            |
-| --------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rápida    | `-m` y, si querés, `--descripcion`                                | Un solo renglón: la descripción (por defecto "Según detalle"), cantidad 1, unidad "unidades" (código 7) y el monto como precio                 |
-| Detallada | `-m` y uno o más `--item "descripcion\|cantidad\|precio\|unidad"` | Un renglón por `--item`. La suma de los renglones (cada uno redondeado a dos decimales) tiene que dar `-m`: si no, es error antes de ir a ARCA |
+| Forma     | Flags                                                                        | Qué le manda a ARCA                                                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rápida    | `-m` y, si querés, `--descripcion`                                           | Un solo renglón: la descripción (por defecto "Según detalle"), cantidad 1, unidad "unidades" (código 7) y el monto como precio                                            |
+| Detallada | uno o más `--item "descripcion\|cantidad\|precio\|unidad"`; `-m` es opcional | Un renglón por `--item`. El total es la suma de los renglones (cada uno redondeado a dos decimales); con `-m`, tiene que dar lo mismo: si no, es error antes de ir a ARCA |
 
 Rápida, para un servicio:
 
@@ -54,11 +54,11 @@ arcli fe -m 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-d
 Detallada, con bienes en litros: 1.000 litros de jugo de naranja a 1,50 USD.
 
 ```bash
-arcli fe -m 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212 \
+arcli fe --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212 \
   --tipo-expo 1 --incoterm FOB --item "Jugo de naranja|1000|1,50|litros" --previsualizar
 ```
 
-Detallada, con varios renglones que suman `-m` (1.500 + 500 + 100 = 2.100):
+Detallada, con varios renglones y `-m` para controlar que sumen eso (1.500 + 500 + 100 = 2.100):
 
 ```bash
 arcli fe -m 2100 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212 \
@@ -72,7 +72,7 @@ En el [modo interactivo](modo-interactivo.md#ítems-de-la-e) no se pregunta el m
 
 ### Errores comunes
 
-- la suma de los `--item` no da `--monto`
+- con `--monto` y `--item`, la suma de los ítems no da `--monto` (sin `--monto`, el total es la suma)
 - la actividad no está en la tabla de WSFEX (no es la del padrón)
 
 Detalle de flags: [Factura de exportación `E`](cli-reference.md#factura-de-exportación-e-wsfex).
