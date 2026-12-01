@@ -107,6 +107,19 @@ describe('verifyStoredAssociated (LIBRO-1 PR 3b)', () => {
     expect(result.local).toEqual({ saveFailed: 'locked' });
   });
 
+  // Revisión de mutantes de LIBRO-1 PR 3b: el reemplazo del CAE guardado vuelve como dato, para avisarlo.
+  it('si difiere en el CAE y la base tenía el otro: el reemplazo vuelve como dato', async () => {
+    const records = memoryVoucherRecordStore();
+    const outcome = { kind: 'replaced', previousCae: '86400940834694' } as const;
+    const result = await verifyStoredAssociated({
+      gateway: arca(async () => ARCA_INVOICE),
+      read: stored({ ...ARCA_INVOICE, cae: '86400940834694' }),
+      records: { ...records, save: async () => outcome },
+    });
+
+    expect(result.local).toEqual({ conflicts: [{ cae: ARCA_INVOICE.cae, number: 14, outcome }] });
+  });
+
   it('sin base, lo de ARCA sin guardar', async () => {
     const result = await verifyStoredAssociated({
       gateway: arca(async () => ARCA_INVOICE),
@@ -177,6 +190,29 @@ describe('verifyStoredAssociated (LIBRO-1 PR 3b)', () => {
 
     expect(result).toEqual({ read: undefined, verification: { ...REFERENCE, kind: 'missing' } });
     expect(describeAssociatedVerification(result.verification!)).toEqual([]);
+  });
+});
+
+// Revisión de mutantes de LIBRO-1 PR 3b: los bordes del texto del aviso.
+describe('describeAssociatedVerification', () => {
+  it('saca solo el punto final del motivo, no los de adentro', () => {
+    expect(
+      describeAssociatedVerification({
+        ...REFERENCE,
+        kind: 'unverified',
+        reason: 'getaddrinfo ENOTFOUND servicios1.afip.gov.ar.',
+      }),
+    ).toEqual([
+      'No se pudo verificar en ARCA la factura A 00003-00000014 (getaddrinfo ENOTFOUND servicios1.afip.gov.ar); se usa lo guardado en esta computadora.',
+    ]);
+  });
+
+  it('un tipo que ARCLI no conoce se nombra "el comprobante"', () => {
+    expect(
+      describeAssociatedVerification({ ...REFERENCE, arcaType: 999, kind: 'unverified', reason: 'socket hang up' }),
+    ).toEqual([
+      'No se pudo verificar en ARCA el comprobante 00003-00000014 (socket hang up); se usa lo guardado en esta computadora.',
+    ]);
   });
 });
 

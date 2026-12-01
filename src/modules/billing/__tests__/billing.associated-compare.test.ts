@@ -93,6 +93,19 @@ describe('compareAssociated (LIBRO-1 PR 3b)', () => {
     expect(compareAssociated(savedOf(ARCA_INVOICE), { ...ARCA_INVOICE, ...change })).toEqual([field]);
   });
 
+  // Revisión de mutantes de LIBRO-1 PR 3b: los bordes de la moneda y del receptor.
+  it.each([
+    ['con espacios en lo guardado', 'DOL ', 'DOL'],
+    ['con espacios en ARCA', 'DOL', 'DOL '],
+    ['en minúsculas', 'dol', 'DOL'],
+  ])('la misma moneda %s no cuenta', (_case, saved, arca) => {
+    expect(compareAssociated({ ...ARCA_INVOICE, currency: saved }, { ...ARCA_INVOICE, currency: arca })).toEqual([]);
+  });
+
+  it('otro tipo de documento con el mismo número es otro receptor', () => {
+    expect(compareAssociated(savedOf(ARCA_INVOICE), { ...ARCA_INVOICE, documentTypeCode: 86 })).toEqual(['receiver']);
+  });
+
   it('lo que la nota no usa no cuenta', () => {
     const arca: IssuedVoucher = {
       ...ARCA_INVOICE,

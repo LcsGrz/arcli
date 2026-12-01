@@ -121,6 +121,8 @@ describe('buildNoteInput', () => {
     expect(
       noteWithVerifiedAssociated(state, { read: undefined, verification: { ...reference, kind: 'missing' } }),
     ).toBe(state);
+    // Sin verificación (no salió de lo guardado), igual.
+    expect(noteWithVerifiedAssociated(state, { read: { ...reference, voucher: state.invoice! } })).toBe(state);
   });
 
   it('con lo de ARCA distinto, todo lo copiado del asociado sale de ARCA (LIBRO-1 PR 3b, decisión 11)', () => {
@@ -163,6 +165,12 @@ describe('buildNoteInput', () => {
 
   it('el receptor cambió si cambia el tipo o el número de documento', () => {
     expect(noteReceiverChanged(invoice(), invoice({ total: 500 }))).toBe(false);
+    expect(
+      noteReceiverChanged(
+        invoice({ documentNumber: 20111111112, documentTypeCode: 80 }),
+        invoice({ documentNumber: 20111111112, documentTypeCode: 86 }),
+      ),
+    ).toBe(true);
     expect(noteReceiverChanged(invoice(), invoice({ documentNumber: 30709965812, documentTypeCode: 80 }))).toBe(true);
     expect(
       noteReceiverChanged(

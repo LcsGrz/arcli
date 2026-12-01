@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
+import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
+import { LOCAL_RECORDS_BUSY_TEXT } from '../../local-records';
 import { noteSteps, runNoteFlow } from '../note.flow';
 
+import { resetSpinners, spinnerTexts } from './fake-ora';
 import {
   ANY_LEGEND,
   arcaHistory,
@@ -60,6 +63,7 @@ vi.mock('../prompts', () => ({
 vi.mock('../../../services/data', async (original) =>
   (await import('./local-first.fixture')).withLocalData(await original()),
 );
+vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
 
 const terminal = useTerminalCapture();
 
@@ -461,5 +465,230 @@ describe('la nota rehecha con lo de ARCA: sus caminos', () => {
     expect(step('factura').reapply?.(state, invoiceAnswer, memo)).toBe(invoiceAnswer);
     expect(step('alcance').reapply?.(state, partial, memo)).toBe(partial);
     expect(step('alcance').reapply?.(state, total, memo)).toEqual(total);
+  });
+});
+
+/*
+ * Revisión de mutantes de LIBRO-1 PR 3b: lo que la verificación del asociado guardado hace y ningún test fijaba. Cuándo
+ * se vuelve a consultar ARCA al editar, el asociado que ARCA ya no tiene, el punto de venta del aviso de Esc, la
+ * condición frente al IVA que no se vuelve a preguntar, los avisos de la base y el spinner.
+ */
+describe('la verificación del asociado guardado: cuándo consulta y qué avisa', () => {
+  const OVER_B = [
+    [/Sobre qué comprobante/, 'Facturas'],
+    [/Qué factura\?/, 'Factura B'],
+    [/A qué la asociamos/, 'A una factura'],
+    [/Sobre qué factura B/, '00003-00000014'],
+    [/Monto de la nota de débito/, '25.000'],
+    [/Agregamos/, []],
+  ] as const;
+  const EDIT_AMOUNT = [
+    [/Emitimos/, 'No, editar datos'],
+    [/Qué datos cambiamos/, ['Monto de la nota de débito']],
+    [/Monto de la nota de débito/, '30.000'],
+    [/Emitimos/, 'No, dejar sin emitir'],
+  ] as const;
+  const inPreview = (asked: readonly Asked[]) => asked.filter((call) => call.inPreview && call.number === 14);
+
+  it('si coincidió, al editar otro dato la vista previa no vuelve a consultar ARCA', async () => {
+    const { asked, gateway } = notesArca(ARCA_INVOICE);
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([...OVER_B, ...EDIT_AMOUNT]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', gateway), 'debito');
+
+    expect(inPreview(asked)).toHaveLength(1);
+    expect(terminal.text()).toContain('arcli ndb -m 30000');
+  });
+
+  it('si ARCA no respondió, al editar la próxima vista previa lo intenta de nuevo', async () => {
+    let answers = 0;
+    const { asked, gateway } = notesArca(ARCA_INVOICE, async () => {
+      answers += 1;
+
+      if (answers === 1) {
+        throw new Error('socket hang up');
+      }
+
+      return ARCA_INVOICE;
+    });
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([...OVER_B, ...EDIT_AMOUNT]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', gateway), 'debito');
+
+    expect(inPreview(asked)).toHaveLength(2);
+    expect(terminal.text()).toContain('arcli ndb -m 30000');
+  });
+
+  it('si ARCA ya no lo tiene, la vista previa lo dice y no sale nada con lo guardado', async () => {
+    const { gateway } = notesArca(ARCA_INVOICE, async () => undefined);
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+    script = createScript([
+      ...OVER_B,
+      [/Agregamos/, BACK],
+      [/Monto de la nota de débito/, BACK],
+      [/Sobre qué factura B/, BACK],
+      [/A qué la asociamos/, BACK],
+      [/Sobre qué comprobante/, BACK],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', gateway), 'debito');
+
+    expect(terminal.text()).toContain('ARCA no tiene la factura B 00003-00000014.');
+    expect(terminal.text()).not.toContain('no coincide con ARCA');
+    expect(terminal.text()).not.toContain('arcli ndb');
+  });
+
+  it('de otro punto de venta: el aviso de Esc en la pregunta que se rehace nombra el suyo', async () => {
+    const arca: IssuedVoucher = { ...ARCA_INVOICE, documentNumber: 20222222223, documentTypeCode: 80 };
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, { puntoVenta: 5, tipo: 6 })]);
+    script = createScript([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/A qué la asociamos/, 'A una factura'],
+      [/Sobre qué factura B/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '5'],
+      [/^Número/, '14'],
+      [/Monto de la nota de débito/, '25.000'],
+      [/Agregamos/, []],
+      [/Condición frente al IVA/, BACK],
+      [/Agregamos/, []],
+      [/Condición frente al IVA/, 'Sujeto exento'],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(arca).gateway), 'debito');
+
+    expect(terminal.text()).toContain('Para seguir con la factura B 00005-00000014 como la tiene ARCA');
+    expect(terminal.text()).toMatch(/arcli ndb -m 25000 .*--apv 5 --ar 14/);
+  });
+
+  it('con el mismo receptor (con CUIT) y otra fecha en ARCA, no vuelve a preguntar la condición frente al IVA', async () => {
+    const stored: IssuedVoucher = {
+      ...ARCA_INVOICE,
+      date: '20261109',
+      documentNumber: 20222222223,
+      documentTypeCode: 80,
+      receiverIvaConditionCode: 4,
+    };
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(stored, SCOPE)]);
+    script = createScript([
+      ...OVER_B.slice(0, 5),
+      // La primera vez se pregunta: ARCA no devuelve la condición del receptor de la factura.
+      [/Condición frente al IVA/, 'Sujeto exento'],
+      [/Agregamos/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(
+      createLocalFirstSession('produccion', notesArca({ ...stored, date: '20261110' }).gateway),
+      'debito',
+    );
+
+    expect(terminal.text()).toContain('no coincide con ARCA');
+    expect(terminal.text()).toMatch(/arcli ndb -m 25000 .*--ir sujeto-exento .*--afecha 10\/11\/2026/);
+  });
+
+  it('guardada a un CUIT y en ARCA a consumidor final: sale a consumidor final, sin preguntar la condición', async () => {
+    const stored: IssuedVoucher = {
+      ...ARCA_INVOICE,
+      documentNumber: 20222222223,
+      documentTypeCode: 80,
+      receiverIvaConditionCode: 4,
+    };
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(stored, SCOPE)]);
+    script = createScript([
+      ...OVER_B.slice(0, 5),
+      [/Condición frente al IVA/, 'Sujeto exento'],
+      [/Agregamos/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(ARCA_INVOICE).gateway), 'debito');
+
+    expect(terminal.text()).toContain('no coincide con ARCA');
+    expect(terminal.text()).toMatch(/arcli ndb -m 25000 .*--consumidor-final/);
+  });
+
+  it('lo de ARCA que se guarda con un CAE distinto del guardado: avisa cuál vale', async () => {
+    const records = memoryVoucherRecordStore([storedInvoice({ ...ARCA_INVOICE, cae: '76000000009999' }, SCOPE)]);
+
+    localData.store = () => ({
+      ...records,
+      save: async (record: VoucherRecord) => {
+        await records.save(record);
+
+        return { kind: 'replaced', previousCae: '76000000009999' };
+      },
+    });
+    script = createScript([...OVER_B, [/Emitimos/, 'No, dejar sin emitir']]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(ARCA_INVOICE).gateway), 'debito');
+
+    expect(terminal.text()).toContain(
+      `ese número ya estaba guardado con otro CAE (76000000009999). Vale el que dio ARCA (${ARCA_INVOICE.cae})`,
+    );
+  });
+
+  it('una factura con tributos: avisa que la nota solo puede ser parcial', async () => {
+    const taxed = { ...ARCA_INVOICE, taxesAmount: 5, total: 126 };
+
+    localData.store = () => memoryVoucherRecordStore([storedInvoice(taxed, SCOPE)]);
+    script = createScript([...OVER_B, [/Emitimos/, 'No, dejar sin emitir']]);
+
+    await runNoteFlow(createLocalFirstSession('produccion', notesArca(taxed).gateway), 'debito');
+
+    expect(terminal.text()).toContain(
+      'El comprobante tiene tributos o percepciones, que ARCLI no maneja. La nota solo puede ser parcial; revisá la alícuota.',
+    );
+  });
+
+  describe('con spinner', () => {
+    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+
+    beforeEach(() => {
+      resetSpinners();
+      // El spinner sale solo en una terminal con ancho conocido.
+      Object.assign(process.stdout, { columns: 100, isTTY: true });
+    });
+
+    afterEach(() => {
+      Object.assign(process.stdout, tty);
+    });
+
+    it('si ARCA contesta enseguida, la verificación no muestra spinner', async () => {
+      localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+      script = createScript([...OVER_B, [/Emitimos/, 'No, dejar sin emitir']]);
+
+      await runNoteFlow(createLocalFirstSession('produccion', notesArca(ARCA_INVOICE).gateway), 'debito');
+
+      expect(spinnerTexts()).not.toContain('Consultando ARCA...');
+    });
+
+    it('con la base tomada al guardar lo de ARCA, el texto de espera de la base', async () => {
+      const records = memoryVoucherRecordStore([storedInvoice({ ...ARCA_INVOICE, date: '20261109' }, SCOPE)]);
+
+      localData.store = (options) => ({
+        ...records,
+        save: async (record: VoucherRecord) => {
+          options.onWaiting?.();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+
+          return records.save(record);
+        },
+      });
+      script = createScript([...OVER_B, [/Emitimos/, 'No, dejar sin emitir']]);
+
+      await runNoteFlow(createLocalFirstSession('produccion', notesArca(ARCA_INVOICE).gateway), 'debito');
+
+      expect(spinnerTexts()).toContain(LOCAL_RECORDS_BUSY_TEXT);
+    });
   });
 });
