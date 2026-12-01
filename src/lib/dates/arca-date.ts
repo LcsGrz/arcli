@@ -80,8 +80,6 @@ export function arcaDateToIsoDate(value: string): string {
 
 /**
  * Fecha ISO (`YYYY-MM-DD`) como fecha ARCA (yyyymmdd): `2026-11-26` → `20261126`.
- *
- * @internal Lo conecta LIBRO-1 PR 2 (los mapeos de la base local).
  */
 export function isoDateToArcaDate(value: string): string {
   return value.replaceAll('-', '');

@@ -58,6 +58,7 @@ exit: 0
     ],
     "tipoExpo": 1
   },
+  "guardadoLocal": null,
   "numero": 8,
   "observaciones": [],
   "observacion": null,

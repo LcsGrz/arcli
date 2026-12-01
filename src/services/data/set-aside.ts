@@ -15,7 +15,8 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 
 import { argentineStamp, argentineStampToIso } from './backup-files';
-import { fileIdentity, toLocalDataError } from './database-file';
+import { toLocalDataError } from './database-file';
+import { fileIdentity } from './database-identity';
 import { NO_HARD_LINKS } from './database-temporary';
 
 /**

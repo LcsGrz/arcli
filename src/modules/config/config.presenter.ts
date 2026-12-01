@@ -23,6 +23,7 @@ import { RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 import { formatSavedAccount } from './cbu-alias-change';
 import type { ArcliConfig } from './config.schemas';
 import {
+  areBackupsEnabled,
   formatEnvironmentLabel,
   isEquivalentCommandShown,
   isPadronLookupEnabled,
@@ -50,6 +51,7 @@ interface PublicConfigSnapshot {
   };
   readonly concepto?: ArcliConfig['conceptoPorDefecto'];
   readonly condicionVenta?: string;
+  readonly copias: boolean;
   readonly cotizacion?: number;
   readonly cuit?: string;
   /** Solo si la respuesta trae una clave deprecada (`comprobantesPorLista`). */
@@ -113,6 +115,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     },
     concepto: config.conceptoPorDefecto,
     condicionVenta: config.condicionVenta,
+    copias: areBackupsEnabled(config),
     cotizacion: config.cotizacionPorDefecto,
     cuit: config.cuit,
     emisor: { ...config.emisor, logo: config.emisor.logo ? maskPath(config.emisor.logo) : undefined },
@@ -275,6 +278,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   ticketPath: (c, raw) => (raw.ticketPath ? c.ticketPath : undefined),
   verificarFce: (c) => optionalYesNo(c.verificarFce),
   consultarPadron: (_c, raw) => optionalYesNo(raw.consultarPadron),
+  copias: (_c, raw) => optionalYesNo(raw.copias),
 };
 
 interface ConfigDefault {
@@ -292,6 +296,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   alicuota: marked(() => formatIvaRate(DEFAULT_IVA_RATE)),
   'asistente.comandoEquivalente': marked(() => yesNo(isEquivalentCommandShown({}))),
   consultarPadron: marked(() => yesNo(isPadronLookupEnabled({}))),
+  copias: marked(() => yesNo(areBackupsEnabled({}))),
   cotizacion: marked(() => 'la oficial de ARCA'),
   'emisor.condicionIva': unmarked('según la letra'),
   entorno: marked(() => formatEnvironmentLabel('testing')),

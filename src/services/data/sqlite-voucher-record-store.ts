@@ -2,7 +2,6 @@ import { basename, dirname, join } from 'node:path';
 
 import type { Clock } from '../../lib/time/clock';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
-import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { resolveLocalDataFiles } from '../../modules/local-data/local-data-files';
 import type {
   LocalDataRecovery,
@@ -13,12 +12,11 @@ import type {
   VoucherRecordStore,
 } from '../../modules/vouchers/voucher-record-store';
 
-import { hasDailyBackup, writeBackup } from './backup-files';
 import { openRecoveringDatabase } from './damaged';
-import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, openExistingDatabase, toLocalDataError } from './database-file';
+import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, toLocalDataError } from './database-file';
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
-import { isSqliteMissingSchema } from './sqlite-errors';
+import { dailyBackup, readExistingDatabase } from './store-operations';
 import { completeRecord, decodeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
 import { validateLastNumber, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
@@ -37,6 +35,11 @@ export interface SqliteVoucherRecordStoreOptions {
    * clave de config `copias`. La de antes de migrar se hace siempre, aunque `enabled` sea `false`.
    */
   readonly backups?: { readonly enabled: boolean };
+  /**
+   * La base está tomada por otro proceso y una operación la va a volver a intentar (después del primer intento): para
+   * avisar que se espera, hasta unos 35 s. Cada intento bloquea el proceso, así que antes no se puede avisar.
+   */
+  readonly onWaiting?: () => void;
   /**
    * @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms (por defecto 5000).
    * El driver la hace de a vueltas cortas (`BUSY_SLICE_MS`).
@@ -194,62 +197,6 @@ export function vouchersDatabaseSpec(
   };
 }
 
-/**
- * La copia diaria, después del COMMIT: si `enabled` y es la primera escritura del día argentino. Si falla, lo guardado
- * queda igual y se devuelve la razón, para que quien llama avise.
- */
-function dailyBackup(
-  connection: SqliteConnection,
-  spec: DatabaseSpec,
-  now: Date,
-): { readonly backupFailed?: { readonly reason: LocalDataErrorReason } } {
-  try {
-    if (!hasDailyBackup(spec.backups, now)) {
-      writeBackup(connection, spec.backups, now, 'daily');
-    }
-
-    return {};
-  } catch (error) {
-    const mapped = toLocalDataError(error);
-
-    return { backupFailed: { reason: mapped instanceof LocalDataError ? mapped.reason : 'unavailable' } };
-  }
-}
-
-/**
- * Lee una base que ya existe, con el reintento si está tomada; sin base, `undefined` y no se crea nada. Lo usan las
- * lecturas del store y `describeVoucherDatabase`.
- */
-export async function readExistingVouchers<T>(
-  spec: DatabaseSpec,
-  context: () => MigrationContext,
-  query: (connection: SqliteConnection) => T,
-  writeRetry?: WriteRetryOptions,
-): Promise<T | undefined> {
-  const driver = await loadSqliteDriver();
-
-  return withWriteRetry(async () => {
-    const connection = await openExistingDatabase(driver, spec, context());
-
-    if (connection === undefined) {
-      return undefined;
-    }
-
-    try {
-      return query(connection);
-    } catch (error) {
-      // Solo la consulta, ya abierta y verificada: una tabla o columna que falta es una base cambiada a mano (ARQ-38).
-      if (isSqliteMissingSchema(error)) {
-        throw new LocalDataError('damaged', `${spec.file} está dañada: ${(error as Error).message}.`, { cause: error });
-      }
-
-      throw toLocalDataError(error);
-    } finally {
-      connection.close();
-    }
-  }, writeRetry);
-}
-
 /** Cuántos números se piden por sentencia en `findByNumbers` (muy por debajo del límite de parámetros de SQLite). */
 const NUMBERS_PER_QUERY = 500;
 
@@ -258,8 +205,6 @@ const NUMBERS_PER_QUERY = 500;
  * cierra, y la base se crea en la primera escritura (`save`, `saveAll`, `recordLastNumber`). Leer sin base no crea
  * nada. Cada operación entera se reintenta si la base está tomada por otro proceso (abrir también puede escribir:
  * migrar). Solo las escrituras apartan y reponen una base dañada (damaged.ts); leer una dañada da `damaged` sin tocarla.
- *
- * @internal Lo conecta LIBRO-1 PR 2.
  */
 export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOptions): VoucherRecordStore {
   const migrations = [...VOUCHERS_MIGRATIONS, ...(options.extraMigrations ?? [])];
@@ -271,8 +216,10 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     version: options.version,
   });
 
+  const retry: WriteRetryOptions = { ...options.writeRetry, onRetry: options.onWaiting ?? options.writeRetry?.onRetry };
+
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
-    readExistingVouchers(spec(), context, query, options.writeRetry);
+    readExistingDatabase(spec(), context, query, retry);
 
   /**
    * Una escritura en un `BEGIN IMMEDIATE`, creando la base o reponiendo una dañada si hace falta, con la copia diaria
@@ -303,7 +250,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       } finally {
         connection.close();
       }
-    }, options.writeRetry);
+    }, retry);
   }
 
   return {

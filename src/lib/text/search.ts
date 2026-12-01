@@ -15,3 +15,14 @@ export function searchWords(term: string): string[] {
 export function sameSearch(left: string, right: string): boolean {
   return searchWords(left).join(' ') === searchWords(right).join(' ');
 }
+
+/**
+ * Si `text` tiene cada palabra de `term`, en cualquier orden, sin mayusculas ni tildes: "dolar canad" encuentra
+ * "Dólares canadienses (CAD)". Sin nada escrito, todo coincide. La usan las listas del asistente y la busqueda de
+ * clientes guardados (CLIENTES-1), para que filtren igual.
+ */
+export function containsSearchWords(text: string, term: string): boolean {
+  const haystack = normalizeSearchText(text);
+
+  return searchWords(term).every((word) => haystack.includes(word));
+}

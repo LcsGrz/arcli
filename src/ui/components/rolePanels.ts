@@ -1,4 +1,5 @@
 import { renderPanel } from '../primitives/renderPanel';
+import { uiSymbol } from '../primitives/symbols';
 import { centerText, colorize, type UiTextColor, visibleWidth, wrapPlainText } from '../primitives/text';
 import type { UiBorderType, UiWidthPreset } from '../theme/theme';
 
@@ -106,6 +107,24 @@ export function listingPanel(
 /** Observaciones y avisos. */
 export function attentionPanel(title: string, content: PanelContent): string {
   return messagePanelFor('attention', 'warning', title, content);
+}
+
+/** Un aviso de `attentionNoticesPanel`: un párrafo y, si trae, su lista. */
+export interface AttentionNotice {
+  readonly items?: readonly string[];
+  readonly text: string;
+}
+
+/**
+ * Varios avisos en un panel de atención: un párrafo por aviso, separados por una línea en blanco, y la lista de cada uno
+ * con viñetas (al partirse, la línea sigue alineada al texto).
+ */
+export function attentionNoticesPanel(title: string, notices: readonly AttentionNotice[]): string {
+  const content = notices
+    .map(({ items = [], text }) => [text, ...items.map((item) => `${uiSymbol('bullet')} ${item}`)].join('\n'))
+    .join('\n\n');
+
+  return attentionPanel(title, content);
 }
 
 /** Sugerencias. */

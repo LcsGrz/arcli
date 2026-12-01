@@ -297,6 +297,7 @@ describe('runConfigMenu', () => {
       'PDF',
       'Salida y listados',
       'Asistente',
+      'Datos locales',
     ]);
   });
 

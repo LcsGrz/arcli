@@ -551,6 +551,34 @@ También se reconocen por el mensaje, sin código: receptor igual al emisor (si 
 - **Solución:** no hace falta hacer nada: ARCLI ya pide esa. Con `--cotizacion-moneda` en servicios (o con `--misma-moneda`), tiene que ser exactamente esa cotización: si no coincide, ARCLI frena antes con `INPUT_VALIDATION_ERROR` y la que corresponde. Sacá `--cotizacion-moneda`.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e)
 
+## Datos locales
+
+Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)). Si no se puede guardar, la emisión no cambia: el comprobante está emitido, con el mismo CAE y exit code.
+
+### El comprobante está emitido, pero no se pudo guardar en esta computadora
+
+- **Severidad:** a veces
+- **Síntoma:** después del comprobante, un aviso en stderr: "El comprobante está emitido (CAE …), pero no se pudo guardar en esta computadora: … No lo vuelvas a emitir." Con `--json`, el mismo texto en `avisos` y `guardadoLocal: { "guardado": false, "motivo": … }`.
+- **Causa:** según `motivo`: `base-tomada` (otro ARCLI la tuvo tomada más de unos 35 s), `solo-lectura`, `disco-lleno`, `danada` (dañada y sin poder reponerse), `version-nueva` (la actualizó un ARCLI más nuevo), `otra-base` (es de otro CUIT o entorno), `ruta-larga` (Windows), `no-disponible` (no se pudo abrir la carpeta, o el CUIT de la config no es válido: el aviso dice cómo corregirlo con `arcli config establecer cuit`), `interrumpido` (cortaste dos veces con Ctrl+C mientras se guardaba: ARCLI se cierra ahí, sin PDF ni el resto del lote) o `inesperado`.
+- **Solución:** no lo vuelvas a emitir: está en ARCA. Para verlo, el comando del aviso (`arcli consultar …`). Arreglá la causa (cerrá el otro ARCLI, liberá espacio, actualizá ARCLI) y lo que emitas después se guarda. En un lote, después de la primera falla que no se arregla sola no se vuelve a intentar: el aviso lista todos los que no se guardaron.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### La carpeta de datos está en Dropbox, iCloud u otra carpeta sincronizada
+
+- **Severidad:** a veces
+- **Síntoma:** avisos de base tomada o dañada sin otro ARCLI abierto, o copias `comprobantes (1).db` que aparecen solas.
+- **Causa:** el sincronizador copia la base mientras ARCLI la escribe, o la escriben dos computadoras a la vez. SQLite no se lleva bien con eso.
+- **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` en vez de la base.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### Windows: la ruta de la carpeta de datos es demasiado larga
+
+- **Severidad:** ocasional
+- **Síntoma:** el aviso dice que la ruta de la carpeta de datos es demasiado larga para Windows (`motivo: "ruta-larga"`).
+- **Causa:** la carpeta de la config está muy adentro (por ejemplo, con `ARCLI_CONFIG_DIR`) y la ruta de `datos\<CUIT>\<entorno>\comprobantes.db` pasa el largo que SQLite puede abrir.
+- **Solución:** usá una carpeta de la config con una ruta más corta (sin `ARCLI_CONFIG_DIR`, va a la de siempre).
+- **Documentación relacionada:** [Variables de entorno](configuration.md#variables-de-entorno)
+
 ## Batch
 
 ### El lote tiene comprobantes inválidos

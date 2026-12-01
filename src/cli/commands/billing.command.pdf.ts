@@ -10,7 +10,7 @@ import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
 import { PdfPlugin, type PdfRenderer } from '../../services/pdf/pdf-plugin';
 import { withConfigService } from '../config-service';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
-import type { DeliveryInterruption } from '../interruption';
+import { type DeliveryInterruption, isCutting } from '../interruption';
 import { startSpinner } from '../spinner';
 
 /** @internal Exportado para los tests. */
@@ -60,6 +60,11 @@ export function withCancellationAsNo(deps: PdfStepDependencies): PdfStepDependen
 /** Los de siempre, con las señales atajadas salvo en las preguntas. Ya cortado no se pregunta: es "No". */
 export function interruptiblePdfSteps(interruption: DeliveryInterruption): PdfStepDependencies {
   const deps = defaultPdfStepDependencies;
+
+  // Ya se está cortando (dos señales antes de entregar, por ejemplo mientras se guardaba): no se pregunta ni se genera.
+  if (isCutting()) {
+    return withoutGeneratingPdfs(deps);
+  }
 
   return {
     ...deps,

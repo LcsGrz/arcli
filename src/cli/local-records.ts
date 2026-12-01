@@ -1,0 +1,89 @@
+import { randomUUID } from 'node:crypto';
+
+import { type ArcliConfig, type ArcliEnvironment, areBackupsEnabled } from '../modules/config/config.schemas';
+import {
+  describeLocalSave,
+  describeLocalSaves,
+  type LocalSaveSubject,
+} from '../modules/local-data/local-save.presenter';
+import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
+import { openSqliteVoucherRecordStore } from '../services/data';
+import { systemClock } from '../services/time/system-clock';
+import { attentionNoticesPanel, writeTerminalError } from '../ui';
+
+import { dataDirectory } from './data-directory';
+import { CLI_VERSION } from './version';
+
+/*
+ * LIBRO-1 (diseño 2.1.2 y 2.6): la base de comprobantes de esta computadora para los cuatro lugares que emiten
+ * (comandos y asistente, A/B/C y la E), y los avisos de lo que pasó al guardar. Una sola fábrica: así las cuatro
+ * superficies guardan igual por construcción.
+ */
+
+/** El texto del spinner mientras se espera a la base. */
+export const LOCAL_RECORDS_WAITING_TEXT =
+  'Guardando en esta computadora: la base la está usando otro ARCLI (esperamos hasta 35 s)...';
+
+export interface LocalRecordsOptions {
+  /**
+   * La base está tomada por otro proceso y se va a volver a intentar: para cambiar el texto del spinner. Llega después
+   * del primer intento, que puede bloquear el proceso hasta 5 s (ARQ-31): antes no hay cómo avisar.
+   */
+  readonly onWaiting?: () => void;
+}
+
+/**
+ * La base de comprobantes del CUIT y el entorno de `runtime`, en `datos/` de la carpeta de datos, con las copias
+ * diarias según la clave `copias`. No abre nada hasta la primera operación.
+ */
+export function openLocalVoucherRecords(
+  runtime: {
+    readonly config: Pick<ArcliConfig, 'copias'>;
+    readonly cuit: number;
+    readonly environment: ArcliEnvironment;
+  },
+  options: LocalRecordsOptions = {},
+): VoucherRecordStore {
+  return openSqliteVoucherRecordStore({
+    backups: { enabled: areBackupsEnabled(runtime.config) },
+    clock: systemClock,
+    cuit: String(runtime.cuit),
+    dataDirectory: dataDirectory(),
+    environment: runtime.environment,
+    onWaiting: options.onWaiting,
+    version: CLI_VERSION,
+  });
+}
+
+/** El `lote_id` de un `--cargar` con un array: uno por corrida, el mismo para todos. Uno suelto va sin lote. */
+export function batchIdFor(isBatch: boolean): string | undefined {
+  return isBatch ? randomUUID() : undefined;
+}
+
+/** El resultado con los avisos del guardado en sus `avisos`, para el `--json`. Sin nada que avisar, el mismo. */
+export function withLocalSaveWarnings<R extends { readonly warnings?: readonly string[] }>(
+  result: R,
+  subject: LocalSaveSubject | undefined,
+): R {
+  const notices = subject ? describeLocalSave(subject) : [];
+
+  return notices.length === 0 ? result : { ...result, warnings: [...(result.warnings ?? []), ...notices] };
+}
+
+/**
+ * Los avisos del guardado de una corrida, en un panel de atención en stderr, después del comprobante: también con
+ * `--json`, que deja stdout para el JSON. Sin nada que avisar, no escribe nada.
+ */
+export function writeLocalSaveNotices(subjects: ReadonlyArray<LocalSaveSubject | undefined>): void {
+  const notices = describeLocalSaves(subjects.filter((subject) => subject !== undefined));
+
+  if (notices.length === 0) {
+    return;
+  }
+
+  try {
+    writeTerminalError(() => attentionNoticesPanel('Datos locales', notices));
+  } catch {
+    // El comprobante ya se mostró: un aviso que no se pudo escribir no cambia la emisión.
+  }
+}

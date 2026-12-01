@@ -182,6 +182,10 @@ consultarPadron
   error: La configuración guardada tiene un dato inválido. `consultarPadron`: tiene que ser true o false.
   detalles: [{"mensaje":"`consultarPadron` tiene que ser true o false.","ruta":["consultarPadron"]}]
   sugerencia: Corregilo con `arcli config establecer consultarPadron <valor>` o borralo con `arcli config eliminar consultarPadron`.
+copias
+  error: La configuración guardada tiene un dato inválido. `copias`: tiene que ser true o false.
+  detalles: [{"mensaje":"`copias` tiene que ser true o false.","ruta":["copias"]}]
+  sugerencia: Corregilo con `arcli config establecer copias <valor>` o borralo con `arcli config eliminar copias`.
 verificarFce
   error: La configuración guardada tiene un dato inválido. `verificarFce`: tiene que ser true o false.
   detalles: [{"mensaje":"`verificarFce` tiene que ser true o false.","ruta":["verificarFce"]}]

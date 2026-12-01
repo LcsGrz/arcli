@@ -19,12 +19,26 @@ export interface LocalDataFiles {
   readonly vouchers: string;
 }
 
+/**
+ * El CUIT de los datos locales no es un CUIT (formato o dígito verificador). Es el de la config: al emitir, el aviso
+ * dice cómo corregirlo (LIBRO-1).
+ */
+export class InvalidLocalDataCuitError extends ConfigurationError {
+  public constructor(
+    public readonly cuit: string,
+    reason: string,
+  ) {
+    super(`El CUIT de los datos locales no es válido: ${reason}.`, { cuit });
+    this.name = 'InvalidLocalDataCuitError';
+  }
+}
+
 /** `datos/<CUIT>/`, con el CUIT validado: uno que no es un CUIT (`../x`) no llega a una ruta. */
 function cuitFolder(dataDirectory: string, cuit: string): string {
   const parsed = parseCuit(cuit);
 
   if (!parsed.ok) {
-    throw new ConfigurationError(`El CUIT de los datos locales no es válido: ${parsed.reason}.`, { cuit });
+    throw new InvalidLocalDataCuitError(cuit, parsed.reason);
   }
 
   return join(dataDirectory, 'datos', parsed.value);

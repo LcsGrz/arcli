@@ -54,6 +54,7 @@
 	"puntoVentaPorDefecto": 3,
 	"ticketPath": "<config>/tickets-propios",
 	"consultarPadron": false,
+	"copias": false,
 	"verificarFce": true
 }
 
@@ -179,10 +180,10 @@ ticketPath
     línea 55
     - 	"ticketPath": "<config>/tickets-propios",
 verificarFce
-    línea 56
-    - 	"consultarPadron": false,
+    línea 57
+    - 	"copias": false,
     - 	"verificarFce": true
-    + 	"consultarPadron": false
+    + 	"copias": false
 consultarPadron
     línea 56
     - 	"consultarPadron": false,
@@ -192,6 +193,9 @@ asistente.comandoEquivalente
     - 		"comandoEquivalente": false
     - 	},
     + 	"asistente": {},
+copias
+    línea 57
+    - 	"copias": false,
 aliasCbu
     línea 32
     - 	"aliasCbu": "mi.alias.cbu",

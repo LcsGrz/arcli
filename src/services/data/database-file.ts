@@ -1,10 +1,11 @@
-import { closeSync, fstatSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
 
 import { type BackupTarget, discardBackup, pruneMigrationBackups, writeBackup } from './backup-files';
+import { fileIdentity, SQLITE_MIN_SIZE, vanished, VANISHED_ATTEMPTS } from './database-identity';
 import { waitForTurn, withDatabaseLock } from './database-lock';
 import { createTemporaryFile, publishTemporary, removeStaleTemporaries, removeTemporary } from './database-temporary';
 import {
@@ -40,8 +41,6 @@ const WINDOWS_MAX_DATABASE_PATH = 250;
 
 /** La cabecera de un archivo de SQLite (https://www.sqlite.org/fileformat.html#the_database_header). */
 const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'latin1');
-/** El tamaño de página más chico: una base de SQLite nunca pesa menos. */
-const SQLITE_MIN_SIZE = 512;
 
 /** Lo que distingue una base de ARCLI de otra: la base y su dueño, en `metadatos`. */
 export interface DatabaseSpec {
@@ -56,6 +55,11 @@ export interface DatabaseSpec {
   readonly backups: BackupTarget;
   /** El archivo del turno de la base (database-lock.ts), en `datos/`. */
   readonly lock: string;
+  /**
+   * Pragmas de cada conexión que escribe, además de los de siempre y después de ellos (clientes.db: `secure_delete`,
+   * CLIENTES-1).
+   */
+  readonly connectionPragmas?: readonly string[];
 }
 
 const ERRNO_REASONS: Readonly<Record<string, LocalDataErrorReason>> = {
@@ -154,8 +158,8 @@ const CONNECTION_PRAGMAS = [
 ];
 
 /** De a una: así, con la base tomada, cada una espera de a vueltas (`SqliteConnection.exec`, ARQ-30). */
-function applyConnectionPragmas(connection: SqliteConnection): void {
-  CONNECTION_PRAGMAS.forEach((pragma) => connection.exec(pragma));
+function applyConnectionPragmas(connection: SqliteConnection, spec: Pick<DatabaseSpec, 'connectionPragmas'>): void {
+  [...CONNECTION_PRAGMAS, ...(spec.connectionPragmas ?? [])].forEach((pragma) => connection.exec(pragma));
 }
 
 function openConnection(driver: SqliteDriver, file: string, spec: DatabaseSpec, readOnly = false): SqliteConnection {
@@ -172,7 +176,7 @@ export function openWritableConnection(driver: SqliteDriver, file: string, spec:
   const connection = openConnection(driver, file, spec);
 
   try {
-    applyConnectionPragmas(connection);
+    applyConnectionPragmas(connection, spec);
 
     return connection;
   } catch (error) {
@@ -319,7 +323,7 @@ export function openVerified(driver: SqliteDriver, spec: DatabaseSpec, context: 
 
   try {
     checkVersionAndOwner(connection, spec);
-    applyConnectionPragmas(connection);
+    applyConnectionPragmas(connection, spec);
     checkHealthAndIdentity(connection, spec);
     migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
 
@@ -518,53 +522,6 @@ export async function openExistingDatabase(
         throw error;
       }
     }
-  }
-}
-
-/** Cuántas veces se vuelve a mirar una base que otro movió entre que se miró y se abrió. */
-const VANISHED_ATTEMPTS = 3;
-
-/**
- * Qué archivo está en esa ruta (dispositivo, inodo y fecha de creación); `undefined` si ninguno. Con `bigint`: en
- * Windows el inodo es el File ID de NTFS (número de secuencia en los 16 bits altos), que pasa de 2^53 en un disco
- * usado, y como `number` dos archivos vecinos dan el mismo (ARQ-29, CI de #319). La fecha de creación no los distingue
- * ahí: NTFS le pone al archivo nuevo la del que estaba en esa ruta (file system tunneling).
- */
-export function fileIdentity(file: string): string | undefined {
-  try {
-    const { birthtimeNs, dev, ino } = statSync(file, { bigint: true });
-
-    // Con la fecha de creación: en Linux el inodo de un archivo recién borrado se reusa enseguida (CI de #318).
-    return `${dev}:${ino}:${birthtimeNs}`;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * No se pudo abrir porque el archivo ya no es el que se miró: otro proceso lo movió en el medio (apartó la dañada o
- * restauró una copia). Se vuelve a mirar y vale la que puso el otro (crear espera su turno). En una ruta UNC de
- * Windows, que se abre sin `mustExist`, SQLite crea en ese hueco un archivo vacío y lo que se ve es `mismatch` sobre un
- * archivo nuevo de menos de 512 bytes: también se vuelve a mirar (esa carrera en UNC no está probada).
- *
- * Sin `before` (ARQ-32, CI de #328): se vio que estaba y, al tomar su identidad, ya no; el otro todavía no puso la
- * nueva cuando falla el open (SQLITE_CANTOPEN). También es una base movida por otro: se vuelve a mirar y, sin base, se
- * espera su turno. Uno que no se puede abrir de verdad (sin permiso, ruta larga) sale antes, al mirarla o al tomar su
- * identidad con el archivo ahí; si no, igual sale tras los intentos.
- */
-function vanished(error: unknown, file: string, before: string | undefined): boolean {
-  if (!(error instanceof LocalDataError) || (before !== undefined && fileIdentity(file) === before)) {
-    return false;
-  }
-
-  return error.reason === 'unavailable' || (error.reason === 'mismatch' && fileSize(file) < SQLITE_MIN_SIZE);
-}
-
-function fileSize(file: string): number {
-  try {
-    return statSync(file).size;
-  } catch {
-    return 0;
   }
 }
 

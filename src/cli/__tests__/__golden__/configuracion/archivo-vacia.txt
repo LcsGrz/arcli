@@ -356,6 +356,14 @@ asistente.comandoEquivalente
     - 	}
     + 	},
     + 	"asistente": {}
+copias
+  establecer
+    línea 12
+    - 	}
+    + 	},
+    + 	"copias": false
+  eliminar
+    igual
 aliasCbu
   establecer
     línea 12

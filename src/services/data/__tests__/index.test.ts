@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import * as backups from '../backups';
-import * as clients from '../clients-database';
 import * as data from '../index';
+import * as clients from '../sqlite-client-store';
 import * as vouchers from '../sqlite-voucher-record-store';
 
 /**
@@ -11,11 +11,13 @@ import * as vouchers from '../sqlite-voucher-record-store';
  */
 describe('src/services/data/index (ARQ-33)', () => {
   // LIBRO-1 suma describeVoucherDatabase a propósito: lo que DATOS-1 muestra de la base (diseño 3.1).
+  // CLIENTES-1 suma openSqliteClientStore a propósito: el store de clientes.db (diseño, PR 1). Absorbe a
+  // ensureClientsDatabase, que se va: crear la base es la primera escritura del store.
   it('expone solo abrir las bases, describirlas y las copias, sin el driver ni lo de abrir, migrar o reponer', () => {
     expect(Object.keys(data).sort()).toEqual([
       'describeVoucherDatabase',
-      'ensureClientsDatabase',
       'listVoucherBackups',
+      'openSqliteClientStore',
       'openSqliteVoucherRecordStore',
       'restoreVoucherBackup',
     ]);
@@ -25,6 +27,6 @@ describe('src/services/data/index (ARQ-33)', () => {
     expect(data.openSqliteVoucherRecordStore).toBe(vouchers.openSqliteVoucherRecordStore);
     expect(data.listVoucherBackups).toBe(backups.listVoucherBackups);
     expect(data.restoreVoucherBackup).toBe(backups.restoreVoucherBackup);
-    expect(data.ensureClientsDatabase).toBe(clients.ensureClientsDatabase);
+    expect(data.openSqliteClientStore).toBe(clients.openSqliteClientStore);
   });
 });
