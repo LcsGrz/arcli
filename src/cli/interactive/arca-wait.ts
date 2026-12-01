@@ -53,14 +53,15 @@ export function waitForArca<T>(
 }
 
 /**
- * Emite como los comandos (`guardEmission`), con el spinner: con algo enviado, Ctrl+C espera la respuesta y lo avisa;
+ * Emite como los comandos (`guardEmission`), con el spinner (`setSpinnerText` le cambia el texto: por ejemplo, si se
+ * espera a la base de esta computadora para guardar): con algo enviado, Ctrl+C espera la respuesta y lo avisa;
  * con dos, deja de esperar y el proceso corta recien con el error escrito (que no se sabe si se emitio). Sin nada
  * enviado, corta las consultas y vuelve al menu como un Ctrl+C en una pregunta. `deliver` escribe el resultado y genera
  * el PDF; un error que lance, como el de la emision, sigue de largo hasta el menu.
  */
 export async function emitWaitingForArca<R>(
   text: string,
-  emit: (interruption: EmissionInterruption) => Promise<EmissionOutcome<R>>,
+  emit: (interruption: EmissionInterruption, setSpinnerText: (text: string) => void) => Promise<EmissionOutcome<R>>,
   deliver: (outcome: EmissionOutcome<R>, delivery: DeliveryInterruption) => Promise<void>,
 ): Promise<void> {
   const spinner = startSpinner(text);
@@ -73,7 +74,14 @@ export async function emitWaitingForArca<R>(
   try {
     await guardEmission(
       { beforeNotice: stop, cancelBeforeSending: true, json: false, onCut: stop },
-      (interruption, queries) => withCancellableQueries(queries, () => emit(interruption)),
+      (interruption, queries) =>
+        withCancellableQueries(queries, () =>
+          emit(interruption, (next) => {
+            if (spinner) {
+              spinner.text = next;
+            }
+          }),
+        ),
       async (outcome, delivery) => {
         stop();
         await deliver(outcome, delivery);

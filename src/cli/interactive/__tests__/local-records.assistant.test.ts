@@ -170,8 +170,7 @@ async function stored(cae: string) {
 const plain = (text: string) => stripAnsi(text).replace(/[│┃║╏╎┊▎\s]+/g, ' ');
 
 describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('A, B y C (previewAndEmit): queda en la base, con el nombre del receptor', async () => {
+  it('A, B y C (previewAndEmit): queda en la base, con el nombre del receptor', async () => {
     await expect(previewAndEmit(createSession(), INVOICE)).resolves.toBe(true);
 
     expect(await stored(CAE)).toMatchObject({
@@ -183,15 +182,13 @@ describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
     });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la E (emitExportVoucher): queda en la base por wsfex', async () => {
+  it('la E (emitExportVoucher): queda en la base por wsfex', async () => {
     await expect(emitExportVoucher(createSession(), exportGateway(), EXPORT_INVOICE)).resolves.toBe(true);
 
     expect(await stored(CAE)).toMatchObject({ fuente: 'emitido', receptorNombre: 'ACME LLC', servicio: 'wsfex' });
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('si la base falla, sigue autorizado, se ve el CAE y se avisa que no lo repita', async () => {
+  it('si la base falla, sigue autorizado, se ve el CAE y se avisa que no lo repita', async () => {
     const store = failingVoucherRecordStore('read-only');
 
     data.store = () => store;
@@ -204,8 +201,7 @@ describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
     expect(plain(output)).toMatch(/arcli consultar fc 42 --pv 3/);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la E con la base fallando: sigue autorizada y se avisa', async () => {
+  it('la E con la base fallando: sigue autorizada y se avisa', async () => {
     const store = failingVoucherRecordStore('locked');
 
     data.store = () => store;

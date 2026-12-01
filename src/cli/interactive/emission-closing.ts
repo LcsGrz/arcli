@@ -5,6 +5,7 @@ import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
 import { isAuthorized } from '../../modules/interactive/steps/config-offer';
 import { BACK, type Back, type WizardConfirmContext, type WizardEditable } from '../../modules/interactive/wizard';
+import type { LocalSaveSubject } from '../../modules/local-data/local-save.presenter';
 import {
   type EmissionChoice,
   type EmissionConfirmationPlan,
@@ -16,6 +17,7 @@ import { colorize, noticePanel, renderPanel, uiSymbol, writeTerminalOutput } fro
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
+import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-records';
 
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData } from './emission-prompt';
@@ -199,12 +201,18 @@ export const WITHOUT_EDIT: WizardConfirmContext = { editable: [] };
 export interface EmissionClosing<R extends ClosingResult, P extends { readonly preview: R }> {
   /**
    * El caso de uso de `modules`, con la entrada confirmada y lo que lo corta con Ctrl+C. Anota lo emitido apenas ARCA
-   * responde.
+   * responde y lo guarda en esta computadora (LIBRO-1); `onWaiting`, para la base que tarda (diseño 2.6).
    */
-  readonly emit: (previewed: P, interruption: EmissionInterruption) => Promise<EmissionOutcome<R>>;
+  readonly emit: (
+    previewed: P,
+    interruption: EmissionInterruption,
+    onWaiting: () => void,
+  ) => Promise<EmissionOutcome<R>>;
   /** Sale de la entrada, como la escribiria quien usa el CLI. */
   readonly equivalentCommand: () => string;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
+  /** Lo que paso al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
+  readonly localSave: (result: R) => LocalSaveSubject | undefined;
   /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
@@ -276,7 +284,8 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
   await emitWaitingForArca(
     `Emitiendo ${label} en ARCA...`,
-    (interruption) => closing.emit(previewed, interruption),
+    (interruption, setSpinnerText) =>
+      closing.emit(previewed, interruption, () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT)),
     async (outcome, delivery) => {
       // Lo muestra el menu, como cualquier error de un flujo.
       if ('error' in outcome) {
@@ -291,6 +300,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       }
 
       writeTerminalOutput(closing.format(result, { previewShown: true }));
+      writeLocalSaveNotices([closing.localSave(result)]);
       await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
       authorized = isAuthorized(result.response);
     },

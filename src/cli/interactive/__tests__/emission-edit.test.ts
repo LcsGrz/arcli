@@ -112,6 +112,7 @@ function createClosing(pdf: 'nunca' | 'siempre' = 'nunca') {
     equivalentCommand,
     format,
     generatePdf: vi.fn(async () => undefined),
+    localSave: () => undefined,
     preview,
     runtime: { config: { pdf } as CliArcaRuntime['config'], environment: 'testing' },
   };
