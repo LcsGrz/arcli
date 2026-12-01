@@ -4,7 +4,6 @@ import type { ExportIssuedVoucher } from '../../export/export.types';
 import type { IssuedVoucher } from '../voucher-history';
 import {
   getVoucher,
-  listVouchers,
   parseQueriedNumber,
   resolveQueryableVoucher,
   resolveQueryPointOfSale,
@@ -69,32 +68,6 @@ describe('la entrada', () => {
     expect(resolveQueryPointOfSale(undefined, 3)).toBe(3);
     expect(() => resolveQueryPointOfSale(0, 3)).toThrow('El punto de venta tiene que ser');
     expect(() => resolveQueryPointOfSale(undefined, undefined)).toThrow('Falta el punto de venta');
-  });
-});
-
-describe('listVouchers', () => {
-  it('por wsfe', async () => {
-    const { gateway, source } = wsfe(true);
-
-    await expect(listVouchers(source, { ...SCOPE, limit: 1 })).resolves.toEqual({
-      ...SCOPE,
-      ...resolveQueryableVoucher('fc'),
-      vouchers: [{ number: 2 }],
-    });
-    expect(gateway.getLastNumber).toHaveBeenCalledWith(3, 11);
-    expect(gateway.getVoucher.mock.calls).toEqual([[2, 3, 11]]);
-  });
-
-  it('por wsfex', async () => {
-    const { gateway, source } = wsfex(true);
-
-    await expect(listVouchers(source, { ...SCOPE, limit: 1 })).resolves.toEqual({
-      ...SCOPE,
-      ...resolveQueryableVoucher('nce'),
-      vouchers: [{ number: 2 }],
-    });
-    expect(gateway.getLastVoucherNumber).toHaveBeenCalledWith(21, 3);
-    expect(gateway.getVoucher.mock.calls).toEqual([[{ arcaType: 21, number: 2, pointOfSale: 3 }]]);
   });
 });
 

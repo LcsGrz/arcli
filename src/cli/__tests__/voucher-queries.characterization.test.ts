@@ -242,7 +242,7 @@ describe.each(FAMILIES)('%s', (shortcut, type) => {
     expect(json.code).toBe(0);
     expect((JSON.parse(json.stdout) as { comprobantes: unknown[] }).comprobantes).toEqual([
       expect.objectContaining({ numero: 41 }),
-      { cae: '76463926585300', error: 'No se pudieron leer los datos que devolvió ARCA.', numero: 40 },
+      { cae: '76463926585300', error: 'No se pudieron leer los datos que devolvió ARCA.', numero: 40, origen: 'arca' },
       expect.objectContaining({ numero: 39 }),
     ]);
     expect(flat(json.stderr)).toBe(notice);
@@ -436,7 +436,11 @@ describe('el orden de los errores', () => {
     await expectRejected(['consultar', shortcut, '0', '--pv', '0'], invalidNumber('0'));
   });
 
-  it.each(QUERIES)('$name: el perfil, antes que el punto de venta', async ({ args }) => {
+  // `ultimos` va siempre a ARCA (el último número): el perfil se resuelve antes de todo.
+  const LISTS = QUERIES.filter(({ args }) => args[0] === 'ultimos');
+  const DETAILS = QUERIES.filter(({ args }) => args[0] === 'consultar');
+
+  it.each(LISTS)('$name: el perfil, antes que el punto de venta', async ({ args }) => {
     configure({ ...NO_PROFILE, puntoVentaPorDefecto: undefined });
 
     const { error } = await run([...args, '--json']);
@@ -446,10 +450,28 @@ describe('el orden de los errores', () => {
     expect(log).toEqual([]);
   });
 
-  it.each(QUERIES)('$name: el certificado vencido, antes que el punto de venta', async ({ args }) => {
+  it.each(LISTS)('$name: el certificado vencido, antes que el punto de venta', async ({ args }) => {
     profile.moveClockAfterExpiry(profile.healthy, 1);
 
     expect((await run([...args, '--pv', '0', '--json'])).error).toMatchObject({ codigo: 'CERTIFICATE_EXPIRED' });
+    expect(log).toEqual([]);
+  });
+
+  // `consultar` lee primero lo guardado, sin el certificado (LIBRO-1 PR 3a): el punto de venta va antes que el perfil.
+  it.each(DETAILS)('$name: el punto de venta, antes que el perfil', async ({ args }) => {
+    configure({ ...NO_PROFILE, puntoVentaPorDefecto: undefined });
+
+    expect((await run([...args, '--json'])).error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect((await run([...args, '--pv', '0', '--json'])).error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect((await run([...args, '--pv', '3', '--json'])).error).toMatchObject({ codigo: 'CONFIGURATION_ERROR' });
+    expect(log).toEqual([]);
+  });
+
+  it.each(DETAILS)('$name: el punto de venta, antes que el certificado vencido', async ({ args }) => {
+    profile.moveClockAfterExpiry(profile.healthy, 1);
+
+    expect((await run([...args, '--pv', '0', '--json'])).error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect((await run([...args, '--pv', '3', '--json'])).error).toMatchObject({ codigo: 'CERTIFICATE_EXPIRED' });
     expect(log).toEqual([]);
   });
 });

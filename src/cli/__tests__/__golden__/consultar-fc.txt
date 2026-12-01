@@ -36,7 +36,8 @@ exit: 0
   "tributos": [],
   "vencimientoPago": null,
   "entorno": "testing",
-  "puntoVenta": 3
+  "puntoVenta": 3,
+  "origen": "arca"
 }
 
 

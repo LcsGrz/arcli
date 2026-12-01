@@ -68,7 +68,7 @@ describe('describeLocalSaves', () => {
 
     expect(notice?.text).toMatch(/No los vuelvas a emitir/);
     expect(notice?.items).toEqual([
-      'fc 42, 43 y 44 del punto de venta 3: la base la está usando otro ARCLI. Para verlos: `arcli consultar fc <número> --pv 3 --testing`.',
+      'fc 42, 43 y 44 del punto de venta 3: la base la está usando otro ARCLI. Se guardan la próxima vez que los consultes con `arcli consultar fc <número> --pv 3 --testing`.',
     ]);
   });
 
@@ -91,7 +91,7 @@ describe('describeLocalSaves', () => {
   it('uno solo: el aviso con el CAE y el comando para verlo, sin lista', () => {
     expect(describeLocalSaves([subject(42, { kind: 'failed', reason: 'disk-full' })])).toEqual([
       {
-        text: 'El comprobante está emitido (CAE 75123456789042), pero no se pudo guardar en esta computadora: no hay lugar en el disco. No lo vuelvas a emitir. Para verlo: `arcli consultar fc 42 --pv 3 --testing`.',
+        text: 'El comprobante está emitido (CAE 75123456789042), pero no se pudo guardar en esta computadora: no hay lugar en el disco. No lo vuelvas a emitir: se guarda la próxima vez que lo consultes con `arcli consultar fc 42 --pv 3 --testing`.',
       },
     ]);
   });

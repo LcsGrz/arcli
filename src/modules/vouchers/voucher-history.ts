@@ -163,18 +163,6 @@ export interface ListVouchersOptions {
   readonly limit?: number;
 }
 
-/** Ultimos comprobantes emitidos, del mas nuevo al mas viejo. */
-export async function listRecentVouchers(
-  gateway: VoucherHistoryGateway,
-  pointOfSale: number,
-  voucherType: number,
-  options: ListVouchersOptions = {},
-): Promise<Array<ListedVoucher<IssuedVoucher>>> {
-  const lastNumber = await gateway.getLastNumber(pointOfSale, voucherType);
-
-  return listVouchersFrom(gateway, pointOfSale, voucherType, lastNumber, options);
-}
-
 /**
  * Comprobantes desde `fromNumber` hacia atras (incluido), para paginar sin volver a pedir el ultimo numero.
  *
@@ -200,10 +188,27 @@ export async function fetchVouchersBackwards<T extends { readonly unreadable?: u
   fetch: (number: number) => Promise<T | null | undefined>,
   options: ListVouchersOptions = {},
 ): Promise<Array<ListedVoucher<T>>> {
-  const limit = options.limit ?? RECENT_VOUCHERS_LIMIT;
+  const vouchers = await fetchVoucherNumbers(recentVoucherNumbers(fromNumber, options.limit), fetch, options);
+
+  return vouchers.filter((voucher): voucher is ListedVoucher<T> => voucher !== undefined);
+}
+
+/** Los numeros de una lista desde `fromNumber` hacia atras (incluido), sin pasar del 1. */
+export function recentVoucherNumbers(fromNumber: number, limit = RECENT_VOUCHERS_LIMIT): number[] {
+  return Array.from({ length: Math.max(0, Math.min(limit, fromNumber)) }, (_, index) => fromNumber - index);
+}
+
+/**
+ * Pide esos numeros y devuelve uno por numero, en el mismo orden: `undefined` si no existe, `UnreadableVoucher` si no
+ * se entiende y, si no se sabe si uno existe, falla la lista.
+ */
+export async function fetchVoucherNumbers<T extends { readonly unreadable?: undefined }>(
+  numbers: readonly number[],
+  fetch: (number: number) => Promise<T | null | undefined>,
+  options: Pick<ListVouchersOptions, 'concurrency'> = {},
+): Promise<Array<ListedVoucher<T> | undefined>> {
   const concurrency = options.concurrency ?? 4;
-  const numbers = Array.from({ length: Math.max(0, Math.min(limit, fromNumber)) }, (_, index) => fromNumber - index);
-  const vouchers: Array<ListedVoucher<T> | null | undefined> = [];
+  const vouchers: Array<ListedVoucher<T> | undefined> = [];
   const orUnreadable = (error: unknown): UnreadableVoucher => {
     if (!(error instanceof VoucherQueryError && error.existing)) {
       throw error;
@@ -216,8 +221,10 @@ export async function fetchVouchersBackwards<T extends { readonly unreadable?: u
   for (let start = 0; start < numbers.length; start += concurrency) {
     const batch = numbers.slice(start, start + concurrency);
 
-    vouchers.push(...(await Promise.all(batch.map((number) => fetch(number).catch(orUnreadable)))));
+    const fetched = await Promise.all(batch.map((number) => fetch(number).catch(orUnreadable)));
+
+    vouchers.push(...fetched.map((voucher) => voucher ?? undefined));
   }
 
-  return vouchers.filter((voucher): voucher is ListedVoucher<T> => voucher !== null && voucher !== undefined);
+  return vouchers;
 }

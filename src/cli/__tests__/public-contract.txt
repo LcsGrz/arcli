@@ -138,6 +138,7 @@ flag arcli constatar --qr
 flag arcli constatar --testing
 flag arcli constatar -f
 flag arcli constatar -m
+flag arcli consultar --arca
 flag arcli consultar --json
 flag arcli consultar --produccion
 flag arcli consultar --punto-venta
@@ -2479,6 +2480,7 @@ flag arcli recibo -c
 flag arcli recibo -d
 flag arcli recibo -f
 flag arcli recibo -m
+flag arcli ultimos --arca
 flag arcli ultimos --cantidad
 flag arcli ultimos --json
 flag arcli ultimos --produccion

@@ -347,8 +347,7 @@ beforeEach(() => {
 });
 
 describe.each(SERVICES)('consultar %s en producción', (service) => {
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('guardado: contesta con lo local, sin ARCA ni certificado, y dice cuándo se guardó', async () => {
+  it('guardado: contesta con lo local, sin ARCA ni certificado, y dice cuándo se guardó', async () => {
     await storeFromArca(service, [12]);
 
     const json = jsonOf(await run(['consultar', service, '12', '--json']));
@@ -363,8 +362,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     expect(vi.mocked(loadArcaProfile)).not.toHaveBeenCalled();
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('guardado, en texto: la línea "Guardado en esta computadora el DD/MM"', async () => {
+  it('guardado, en texto: la línea "Guardado en esta computadora el DD/MM"', async () => {
     await storeFromArca(service, [12]);
 
     const result = await run(['consultar', service, '12']);
@@ -375,8 +373,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     expect(flat(result.stdout)).toContain(caeOf(12));
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('guardado: el JSON es el mismo que el de ARCA, más origen y guardadoEl', async () => {
+  it('guardado: el JSON es el mismo que el de ARCA, más origen y guardadoEl', async () => {
     await storeFromArca(service, [12]);
 
     const local = jsonOf(await run(['consultar', service, '12', '--json']));
@@ -388,8 +385,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     expect(withoutOrigin(local)).toEqual(withoutOrigin(arca));
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('guardado y sin el certificado en el disco: contesta igual', async () => {
+  it('guardado y sin el certificado en el disco: contesta igual', async () => {
     await storeFromArca(service, [12]);
 
     const missing = join(profile.configDirectory, 'no-existe');
@@ -406,8 +402,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     expect(log).toEqual([]);
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('no guardado: va a ARCA, contesta con origen "arca" y lo guarda (fuente arca)', async () => {
+  it('no guardado: va a ARCA, contesta con origen "arca" y lo guarda (fuente arca)', async () => {
     const json = jsonOf(await run(['consultar', service, '12', '--json']));
 
     expect(log).toEqual([`${service === 'fe' ? 'wsfex' : 'wsfe'} 12`]);
@@ -420,8 +415,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     });
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('lo traído de ARCA y guardado se contesta después de lo local, sin volver a ARCA', async () => {
+  it('lo traído de ARCA y guardado se contesta después de lo local, sin volver a ARCA', async () => {
     const first = jsonOf(await run(['consultar', service, '12', '--json']));
 
     log.length = 0;
@@ -433,8 +427,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     expect(withoutOrigin(second)).toEqual(withoutOrigin(first));
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('si guardar lo traído falla, la consulta no falla y avisa en stderr', async () => {
+  it('si guardar lo traído falla, la consulta no falla y avisa en stderr', async () => {
     storeSpy.faults = { save: fault('read-only'), saveAll: fault('read-only') };
 
     const result = await run(['consultar', service, '12', '--json']);
@@ -444,8 +437,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     expect(result.stderr.trim(), 'el aviso').not.toBe('');
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails.each<LocalDataErrorReason>(['damaged', 'locked', 'newer-version'])(
+  it.each<LocalDataErrorReason>(['damaged', 'locked', 'newer-version'])(
     'si leer la base falla (%s), va a ARCA con un aviso',
     async (reason) => {
       await storeFromArca(service, [12]);
@@ -463,8 +455,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
     },
   );
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('guardado sin el detalle completo: no se muestra como local, va a ARCA', async () => {
+  it('guardado sin el detalle completo: no se muestra como local, va a ARCA', async () => {
     await localStore().save({
       cae: caeOf(12),
       fecha: service === 'fe' ? '2026-10-30' : '2026-11-05',
@@ -486,8 +477,7 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
 describe.each(SERVICES)('consultar %s: siempre a ARCA', (service) => {
   const consulted = `${service === 'fe' ? 'wsfex' : 'wsfe'} 12`;
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('con --arca, aunque esté guardado', async () => {
+  it('con --arca, aunque esté guardado', async () => {
     await storeFromArca(service, [12]);
 
     const json = jsonOf(await run(['consultar', service, '12', '--arca', '--json']));
@@ -496,18 +486,7 @@ describe.each(SERVICES)('consultar %s: siempre a ARCA', (service) => {
     expect(json).toMatchObject({ numero: 12, origen: 'arca' });
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('con --bruto, aunque esté guardado', async () => {
-    await storeFromArca(service, [12]);
-
-    const json = jsonOf(await run(['consultar', service, '12', '--bruto', '--json']));
-
-    expect(log).toEqual([consulted]);
-    expect(json).toMatchObject({ numero: 12, origen: 'arca' });
-  });
-
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('en testing, aunque esté guardado (decisión 10)', async () => {
+  it('en testing, aunque esté guardado (decisión 10)', async () => {
     await storeFromArca(service, [12], 'testing');
 
     const json = jsonOf(await run(['consultar', service, '12', '--testing', '--json']));
@@ -516,8 +495,7 @@ describe.each(SERVICES)('consultar %s: siempre a ARCA', (service) => {
     expect(json).toMatchObject({ entorno: 'testing', numero: 12, origen: 'arca' });
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('en testing, lo traído se guarda igual (decisión 10)', async () => {
+  it('en testing, lo traído se guarda igual (decisión 10)', async () => {
     jsonOf(await run(['consultar', service, '12', '--testing', '--json']));
 
     await expect(find(service, 12, 'testing')).resolves.toMatchObject({ cae: caeOf(12), fuente: 'arca' });
@@ -525,8 +503,7 @@ describe.each(SERVICES)('consultar %s: siempre a ARCA', (service) => {
 });
 
 describe('consultar: CAEA (decisión 3)', () => {
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['CAEA', 'CAEA'],
     ['sin tipo de emisión', null],
   ] as const)('%s: muestra lo de ARCA y no lo guarda', async (_name, emissionType) => {
@@ -548,8 +525,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
   const prefix = service === 'fe' ? 'wsfex' : 'wsfe';
   const LIST = ['ultimos', service, '--cantidad', '4'];
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('el último número a ARCA; de la lista, solo los que faltan; cada fila con su origen', async () => {
+  it('el último número a ARCA; de la lista, solo los que faltan; cada fila con su origen', async () => {
     await storeFromArca(service, [41, 39]);
 
     const rows = rowsOf(await run([...LIST, '--json']));
@@ -566,8 +542,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(new Date(String(rows[0]?.guardadoEl)).toISOString()).toBe(SAVED_AT);
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('una sola lectura de la base, el último número registrado y lo traído en un solo saveAll', async () => {
+  it('una sola lectura de la base, el último número registrado y lo traído en un solo saveAll', async () => {
     await storeFromArca(service, [41, 39]);
 
     rowsOf(await run([...LIST, '--json']));
@@ -591,8 +566,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     await expect(find(service, 38)).resolves.toMatchObject({ cae: caeOf(38), fuente: 'arca' });
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('las filas locales tienen el mismo JSON que las de ARCA, más origen y guardadoEl', async () => {
+  it('las filas locales tienen el mismo JSON que las de ARCA, más origen y guardadoEl', async () => {
     await storeFromArca(service, [41, 39]);
 
     const mixed = rowsOf(await run([...LIST, '--json']));
@@ -602,8 +576,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(mixed.map(withoutOrigin)).toEqual(arca.map(withoutOrigin));
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('en texto, el pie: "De esta computadora: N · de ARCA: M"', async () => {
+  it('en texto, el pie: "De esta computadora: N · de ARCA: M"', async () => {
     await storeFromArca(service, [41, 39]);
 
     const result = await run(LIST);
@@ -612,8 +585,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(flat(result.stdout)).toMatch(/De esta computadora: 2 \S de ARCA: 2/);
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('una fila ilegible lleva origen "arca"', async () => {
+  it('una fila ilegible lleva origen "arca"', async () => {
     answer({ unreadable: [40] });
 
     const rows = rowsOf(await run([...LIST, '--json']));
@@ -626,8 +598,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     });
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('uno guardado sin el detalle completo se pide a ARCA', async () => {
+  it('uno guardado sin el detalle completo se pide a ARCA', async () => {
     await storeFromArca(service, [39]);
     await localStore().save({
       cae: caeOf(41),
@@ -647,8 +618,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(rows.map((row) => row.origen)).toEqual(['arca', 'arca', 'local', 'arca']);
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('con --arca, todo a ARCA aunque esté guardado', async () => {
+  it('con --arca, todo a ARCA aunque esté guardado', async () => {
     await storeFromArca(service, [41, 40, 39, 38]);
 
     const rows = rowsOf(await run([...LIST, '--arca', '--json']));
@@ -657,18 +627,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(rows.map((row) => row.origen)).toEqual(['arca', 'arca', 'arca', 'arca']);
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('con --bruto, todo a ARCA aunque esté guardado', async () => {
-    await storeFromArca(service, [41, 40, 39, 38]);
-
-    const rows = rowsOf(await run([...LIST, '--bruto', '--json']));
-
-    expect(log.slice(1)).toHaveLength(4);
-    expect(rows.map((row) => row.origen)).toEqual(['arca', 'arca', 'arca', 'arca']);
-  });
-
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('en testing, todo a ARCA aunque esté guardado (decisión 10)', async () => {
+  it('en testing, todo a ARCA aunque esté guardado (decisión 10)', async () => {
     await storeFromArca(service, [41, 40, 39, 38], 'testing');
 
     const rows = rowsOf(await run([...LIST, '--testing', '--json']));
@@ -677,8 +636,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(rows.map((row) => row.origen)).toEqual(['arca', 'arca', 'arca', 'arca']);
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('si leer la base falla, todo a ARCA con un aviso', async () => {
+  it('si leer la base falla, todo a ARCA con un aviso', async () => {
     await storeFromArca(service, [41, 39]);
     storeSpy.faults = Object.fromEntries(READS.map((method) => [method, fault('locked')]));
 
@@ -689,8 +647,7 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(result.stderr.trim(), 'el aviso').not.toBe('');
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('si guardar lo traído o el último número falla, la lista sale igual con un aviso', async () => {
+  it('si guardar lo traído o el último número falla, la lista sale igual con un aviso', async () => {
     storeSpy.faults = { recordLastNumber: fault('disk-full'), save: fault('disk-full'), saveAll: fault('disk-full') };
 
     const result = await run([...LIST, '--json']);

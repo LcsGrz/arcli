@@ -67,7 +67,11 @@ export function formatExportVoucherPickerRows(
   return alignVoucherPickerRows(vouchers.map(voucherColumns), separator, width);
 }
 
-export function formatExportVoucherListAsText(report: ExportVoucherListReport): string {
+/** `legend`, como en `formatVoucherListAsText`. */
+export function formatExportVoucherListAsText(
+  report: ExportVoucherListReport,
+  { legend }: { readonly legend?: readonly string[] } = {},
+): string {
   const { pointOfSale, voucherKind, vouchers } = report;
 
   if (vouchers.length === 0) {
@@ -81,6 +85,7 @@ export function formatExportVoucherListAsText(report: ExportVoucherListReport): 
     vouchers.map((voucher) =>
       voucher.unreadable ? formatUnreadableRow(pointOfSale, voucher) : formatListColumns(voucherColumns(voucher)),
     ),
+    { legend },
   );
 
   return [listing, formatUnreadableVouchers(pointOfSale, vouchers)].filter(Boolean).join('\n\n');

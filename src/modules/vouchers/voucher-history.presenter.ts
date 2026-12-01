@@ -232,7 +232,11 @@ export function formatVoucherPickerRows(
   );
 }
 
-export function formatVoucherListAsText(report: VoucherListReport): string {
+/** `legend`: lo que va debajo del listado (de dónde salieron los datos), como en `listingPanel`. */
+export function formatVoucherListAsText(
+  report: VoucherListReport,
+  { legend }: { readonly legend?: readonly string[] } = {},
+): string {
   const { pointOfSale, voucherKind, vouchers } = report;
 
   if (vouchers.length === 0) {
@@ -242,6 +246,7 @@ export function formatVoucherListAsText(report: VoucherListReport): string {
   const listing = listingPanel(
     formatVoucherListTitle(report),
     vouchers.map((voucher) => formatVoucherListRow(pointOfSale, voucher)),
+    { legend },
   );
 
   return [listing, formatUnreadableVouchers(pointOfSale, vouchers)].filter(Boolean).join('\n\n');

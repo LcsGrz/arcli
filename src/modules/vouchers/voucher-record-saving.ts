@@ -52,10 +52,11 @@ const LASTING_REASONS: ReadonlySet<LocalSaveFailureReason> = new Set<LastingReas
   'unavailable',
 ]);
 
-const isLasting = (reason: LocalSaveFailureReason): reason is LastingReason => LASTING_REASONS.has(reason);
+/** Si después de esta falla no vale la pena volver a usar la base en la misma corrida. */
+export const isLasting = (reason: LocalSaveFailureReason): reason is LastingReason => LASTING_REASONS.has(reason);
 
-/** Por qué falló un guardado, según el error. */
-function failureOf(error: unknown): Extract<LocalSaveReport, { readonly kind: 'failed' }> {
+/** Por qué falló una operación de la base, según el error. También la usan las consultas (voucher-lookup.ts). */
+export function failureOf(error: unknown): Extract<LocalSaveReport, { readonly kind: 'failed' }> {
   if (error instanceof LocalDataError) {
     return { kind: 'failed', reason: error.reason };
   }

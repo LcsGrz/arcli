@@ -4,6 +4,7 @@ import { type ArcliConfig, type ArcliEnvironment, areBackupsEnabled } from '../m
 import {
   describeLocalSave,
   describeLocalSaves,
+  type LocalSaveNotice,
   type LocalSaveSubject,
 } from '../modules/local-data/local-save.presenter';
 import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
@@ -75,8 +76,11 @@ export function withLocalSaveWarnings<R extends { readonly warnings?: readonly s
  * `--json`, que deja stdout para el JSON. Sin nada que avisar, no escribe nada.
  */
 export function writeLocalSaveNotices(subjects: ReadonlyArray<LocalSaveSubject | undefined>): void {
-  const notices = describeLocalSaves(subjects.filter((subject) => subject !== undefined));
+  writeLocalDataNotices(describeLocalSaves(subjects.filter((subject) => subject !== undefined)));
+}
 
+/** Los avisos de la base en un panel de atención en stderr (también con `--json`). Sin avisos, nada. */
+export function writeLocalDataNotices(notices: readonly LocalSaveNotice[]): void {
   if (notices.length === 0) {
     return;
   }
@@ -84,6 +88,6 @@ export function writeLocalSaveNotices(subjects: ReadonlyArray<LocalSaveSubject |
   try {
     writeTerminalError(() => attentionNoticesPanel('Datos locales', notices));
   } catch {
-    // El comprobante ya se mostró: un aviso que no se pudo escribir no cambia la emisión.
+    // El comprobante ya se mostró: un aviso que no se pudo escribir no cambia la emisión ni la consulta.
   }
 }

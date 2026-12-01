@@ -44,20 +44,17 @@ function helpOf(name: string): string {
 }
 
 describe.each(['consultar', 'ultimos'])('%s: el contrato de LIBRO-1 PR 3a', (name) => {
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('la ayuda muestra --arca', () => {
+  it('la ayuda muestra --arca', () => {
     expect(helpOf(name)).toMatch(/--arca\b/);
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('--arca está en public-contract.txt', () => {
+  it('--arca está en public-contract.txt', () => {
     expect(read('src/cli/__tests__/public-contract.txt').split(/\r?\n/)).toContain(`flag arcli ${name} --arca`);
   });
 });
 
 describe('docs de consultar y ultimos', () => {
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('consultas.md: primero lo guardado, --arca y de dónde salió', () => {
+  it('consultas.md: primero lo guardado, --arca y de dónde salió', () => {
     const doc = section(read('docs/consultas.md'), '## Comprobantes emitidos');
 
     expect(doc).toContain('`--arca`');
@@ -65,8 +62,7 @@ describe('docs de consultar y ultimos', () => {
     expect(doc).toContain('`origen`');
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('input-output.md: origen y guardadoEl en el JSON de consultar y ultimos', () => {
+  it('input-output.md: origen y guardadoEl en el JSON de consultar y ultimos', () => {
     const doc = section(read('docs/input-output.md'), '## Comprobantes emitidos (`ultimos` y `consultar`)');
 
     expect(doc).toContain('`origen`');
@@ -74,8 +70,7 @@ describe('docs de consultar y ultimos', () => {
     expect(doc).toContain('"origen": "local"');
   });
 
-  // Tests primero (LIBRO-1 PR 3a): pasa a it() al implementarlo.
-  it.fails('CHANGELOG: lo sin publicar dice que consultar contesta con lo guardado y suma --arca', () => {
+  it('CHANGELOG: lo sin publicar dice que consultar contesta con lo guardado y suma --arca', () => {
     const unreleased = section(read('CHANGELOG.md'), '## [Sin publicar]');
 
     expect(unreleased).toContain('`--arca`');
