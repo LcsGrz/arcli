@@ -1,3 +1,4 @@
+import { isQueryCancelled } from '../../lib/errors/query-cancelled';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { type LocalLookupReport, saveArcaVoucher } from '../vouchers/voucher-lookup';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -45,7 +46,7 @@ export interface VerifiedAssociated {
  * Verifica en ARCA, con una consulta, el asociado que el asistente sacó de lo guardado (`read.stored`). Lo que no salió
  * de la base vuelve igual, sin consultar. Si ARCA lo tiene distinto en algo que la nota usa (`compareAssociated`), vale
  * ARCA: devuelve lo de ARCA y lo guarda en `records`. Si ARCA no responde o no se puede leer, sigue con lo guardado.
- * Nunca falla: lo que pasó vuelve como dato y los textos los arma quien llama (`describeAssociatedVerification`).
+ * Solo falla con la cancelación (Ctrl+C): lo demás vuelve como dato y los textos los arma quien llama (`describeAssociatedVerification`).
  */
 export async function verifyStoredAssociated(options: {
   readonly gateway: Pick<VoucherHistoryGateway, 'getVoucher'>;
@@ -65,6 +66,11 @@ export async function verifyStoredAssociated(options: {
   try {
     arca = await gateway.getVoucher(read.number, read.pointOfSale, read.arcaType);
   } catch (error) {
+    // Ctrl+C no es que ARCA no respondió: se deja de esperar y la cancelación sigue de largo.
+    if (isQueryCancelled(error)) {
+      throw error;
+    }
+
     return { read: trusted, verification: { ...reference, kind: 'unverified', reason: reasonOf(error) } };
   }
 

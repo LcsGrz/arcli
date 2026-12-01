@@ -1,11 +1,13 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { compareAssociated } from '../../../modules/billing/billing.associated-lookup';
 import {
   detailedExportRecord,
   detailedRecord,
   withoutRawData,
 } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
+import { issuedVoucherFromRecord } from '../../../modules/vouchers/voucher-record.mapping';
 import type { VoucherRecord, VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
 
 import {
@@ -280,6 +282,39 @@ describe('SqliteVoucherRecordStore: completar sin pisar (LIBRO-1)', () => {
 
     expect(rows(dataDirectory, 'SELECT orden, alicuota_id FROM alicuotas_iva')).toEqual([{ alicuota_id: 5, orden: 1 }]);
     expect(count(dataDirectory, 'SELECT count(*) FROM tributos')).toBe(1);
+  });
+
+  // LIBRO-1 PR 3b (decisión 11): al verificar el asociado guardado de una nota, lo de ARCA se guarda. Lo que la base no
+  // corrige (alícuotas de un registro completo, un dato que ARCA no informa) no puede contar como diferencia: si no,
+  // cada nota repetiría el aviso y la consulta.
+  it('lo de ARCA con otras alícuotas y sin condición de IVA: leído de vuelta, compareAssociated no ve diferencias', async () => {
+    const store = libroStore(temporaryDataDirectory());
+    const arca = fromArca({
+      alicuotasIva: [{ alicuotaId: 4, baseCentavos: 1_000_000, importeCentavos: 105_000 }],
+      receptorCondicionIva: undefined,
+    });
+
+    await store.save(detailedRecord());
+    await store.save(arca);
+
+    const saved = await store.findByNumber({ numero: 1, puntoVenta: 2, tipo: 1 });
+
+    expect(saved?.alicuotasIva).toEqual([{ alicuotaId: 5, baseCentavos: 1_000_000, importeCentavos: 210_000 }]);
+    expect(saved?.receptorCondicionIva).toBe(1);
+    expect(compareAssociated(issuedVoucherFromRecord(saved!), issuedVoucherFromRecord(arca))).toEqual([]);
+  });
+
+  it('lo de ARCA con otra fecha: la base la corrige y, leída de vuelta, ya coincide', async () => {
+    const store = libroStore(temporaryDataDirectory());
+    const arca = fromArca({ fecha: '2026-11-25' });
+
+    await store.save(detailedRecord());
+    await store.save(arca);
+
+    const saved = await store.findByNumber({ numero: 1, puntoVenta: 2, tipo: 1 });
+
+    expect(saved?.fecha).toBe('2026-11-25');
+    expect(compareAssociated(issuedVoucherFromRecord(saved!), issuedVoucherFromRecord(arca))).toEqual([]);
   });
 
   it('con detalle_completo = 0, las tablas hijas se escriben con lo que llega', async () => {

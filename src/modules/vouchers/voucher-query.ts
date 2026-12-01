@@ -119,21 +119,13 @@ export async function findVoucher(
   return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
 }
 
-/** Un comprobante emitido. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`. */
-export async function getVoucher(
-  source: VoucherSource,
-  request: VoucherScope & { readonly number: number },
-): Promise<VoucherDetail> {
-  const detail = await findVoucher(source, request);
-
-  if (!detail) {
-    const { environment, number, pointOfSale } = request;
-
-    throw new AppError(
-      `No existe ${formatVoucherWithArticle(source.voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)} en ARCA (${formatEnvironmentLabel(environment)}).`,
-      { code: 'VOUCHER_NOT_FOUND' },
-    );
-  }
-
-  return detail;
+/** `VOUCHER_NOT_FOUND`: ARCA dice que no existe (`findVoucher` dio `undefined`). */
+export function voucherNotFoundError(
+  voucher: Pick<VoucherSource, 'voucherKind'>,
+  { environment, number, pointOfSale }: VoucherScope & { readonly number: number },
+): AppError {
+  return new AppError(
+    `No existe ${formatVoucherWithArticle(voucher.voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)} en ARCA (${formatEnvironmentLabel(environment)}).`,
+    { code: 'VOUCHER_NOT_FOUND' },
+  );
 }

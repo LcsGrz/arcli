@@ -247,13 +247,14 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
     lookup.search(
       async () => {
         try {
-          const found = await asQuery(() =>
+          const looked = await asQuery(() =>
             lookupVoucherIfExists(
               source.lookup,
               { environment, number, pointOfSale },
               { ...lookup.options, queryArca: (run) => run(source.lookup) },
             ),
           );
+          const found = 'missing' in looked ? undefined : looked;
           const invoice = found && source.voucherOf(found);
 
           return {

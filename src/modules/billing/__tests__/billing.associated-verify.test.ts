@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { QueryCancelledError } from '../../../lib/errors/query-cancelled';
 import { unreadableVoucherError, voucherQueryError } from '../../../services/arca/voucher-query-error';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { LocalDataError } from '../../local-data/local-data-error';
@@ -150,6 +151,22 @@ describe('verifyStoredAssociated (LIBRO-1 PR 3b)', () => {
         /^No se pudo verificar en ARCA la factura A 00003-00000014 \(.+\); se usa lo guardado en esta computadora\.$/,
       ),
     ]);
+  });
+
+  it('Ctrl+C mientras verifica: la cancelación sigue de largo, no es "ARCA no respondió"', async () => {
+    const cancelled = new QueryCancelledError();
+    const records = memoryVoucherRecordStore();
+
+    await expect(
+      verifyStoredAssociated({
+        gateway: arca(async () => {
+          throw cancelled;
+        }),
+        read: stored(ARCA_INVOICE),
+        records,
+      }),
+    ).rejects.toBe(cancelled);
+    expect(records.calls).toEqual([]);
   });
 
   it('si ARCA no lo tiene: sin asociado leído, para que la vista previa aplique sus reglas', async () => {

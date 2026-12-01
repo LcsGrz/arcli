@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
 import { storedRecord } from '../../../testing/voucher-record-stores';
+import { billingResult } from '../../vouchers/__tests__/voucher-record.fixtures';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
-import { issuedVoucherFromRecord, recordFromIssuedVoucher } from '../../vouchers/voucher-record.mapping';
+import {
+  issuedVoucherFromRecord,
+  recordFromBillingEmission,
+  recordFromIssuedVoucher,
+} from '../../vouchers/voucher-record.mapping';
 import { type AssociatedField, compareAssociated } from '../billing.associated-lookup';
 
 /*
  * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Notas y Núcleo; decisión 11): el asociado de una nota A, B, C o FCE
  * que salió de lo guardado se verifica en ARCA en la vista previa. `compareAssociated(guardado, arca)` dice en qué
- * difieren de lo que la nota usa: CAE, fecha, receptor, condición de IVA, moneda y cotización, importes, alícuotas y
- * concepto. Sin diferencias, `[]`. Lo demás (vencimiento del CAE, observaciones, resultado, período del servicio) no
- * cuenta.
+ * difieren de lo que la nota usa: CAE, fecha, receptor, condición de IVA, moneda y cotización, importes y concepto. Sin
+ * diferencias, `[]`. Lo demás (vencimiento del CAE, observaciones, resultado, período del servicio), lo que ARCA no
+ * informa y las alícuotas (la base no las reescribe en un registro completo) no cuentan: si no, el aviso se repetiría
+ * en cada nota.
  */
 
 /** Una factura A a un responsable inscripto, con IVA 21 %, como la da ARCA. */
@@ -82,8 +88,6 @@ describe('compareAssociated (LIBRO-1 PR 3b)', () => {
     ['amounts', { exemptAmount: 5 }],
     ['amounts', { untaxedAmount: 5 }],
     ['amounts', { taxesAmount: 5 }],
-    ['ivaAliquots', { ivaAliquots: [{ amount: 10.5, base: 100, id: 4 }] }],
-    ['ivaAliquots', { ivaAliquots: undefined }],
     ['concept', { concept: 1 }],
   ])('ARCA con otro dato en %s (%o): lo dice', (field, change) => {
     expect(compareAssociated(savedOf(ARCA_INVOICE), { ...ARCA_INVOICE, ...change })).toEqual([field]);
@@ -102,9 +106,130 @@ describe('compareAssociated (LIBRO-1 PR 3b)', () => {
     expect(compareAssociated(savedOf(ARCA_INVOICE), arca)).toEqual([]);
   });
 
+  it.each<[string, Partial<IssuedVoucher>]>([
+    ['la condición de IVA', { receiverIvaConditionCode: undefined }],
+    ['el CAE', { cae: undefined }],
+    ['el concepto', { concept: undefined }],
+    ['la moneda y la cotización', { currency: undefined, exchangeRate: undefined }],
+    ['exento, no gravado y tributos', { exemptAmount: undefined, taxesAmount: undefined, untaxedAmount: undefined }],
+  ])('ARCA no informa %s: no cuenta (la base no lo corrige)', (_what, change) => {
+    expect(compareAssociated(savedOf(ARCA_INVOICE), { ...ARCA_INVOICE, ...change })).toEqual([]);
+  });
+
+  it('las alícuotas no cuentan: en un registro completo la base no las reescribe y la nota no las usa', () => {
+    expect(
+      compareAssociated(savedOf(ARCA_INVOICE), {
+        ...ARCA_INVOICE,
+        ivaAliquots: [{ amount: 10.5, base: 100, id: 4 }],
+      }),
+    ).toEqual([]);
+    expect(compareAssociated(savedOf(ARCA_INVOICE), { ...ARCA_INVOICE, ivaAliquots: undefined })).toEqual([]);
+  });
+
   it('varias diferencias: cada grupo una vez', () => {
     const arca: IssuedVoucher = { ...ARCA_INVOICE, date: '20261109', ivaAmount: 20, netAmount: 90, total: 110 };
 
     expect([...compareAssociated(savedOf(ARCA_INVOICE), arca)].sort()).toEqual(['amounts', 'date']);
+  });
+});
+
+/*
+ * Paridad con lo emitido (`fuente = 'emitido'`, lo común en producción): lo que se guardó al emitir, leído de la base,
+ * contra lo que ARCA devuelve de esa misma emisión (FECompConsultar con lo que recibió FECAESolicitar, como en
+ * src/cli/__tests__/voucher-queries.emitted-parity.test.ts, mapeado como `ArcaVoucherHistoryGateway`).
+ */
+describe('compareAssociated con lo emitido (LIBRO-1 PR 3b)', () => {
+  type Payload = NonNullable<Parameters<typeof billingResult>[0]>;
+
+  /** Lo que da `ArcaVoucherHistoryGateway` de FECompConsultar para esa solicitud. */
+  function arcaOf(payload: Payload, options: { readonly withIvaCondition?: boolean } = {}): IssuedVoucher {
+    const sent = billingResult(payload);
+    const request = sent.payload;
+    const withIvaCondition = options.withIvaCondition ?? true;
+
+    return {
+      associatedVouchers: [],
+      cae: sent.response.cae ?? undefined,
+      caeExpiration: sent.response.caeVencimiento ?? undefined,
+      concept: request.Concepto,
+      currency: request.MonId,
+      date: request.CbteFch ?? '',
+      documentNumber: request.DocNro ?? 0,
+      documentTypeCode: request.DocTipo ?? 99,
+      emissionType: 'CAE',
+      exchangeRate: request.MonCotiz,
+      exemptAmount: request.ImpOpEx ?? 0,
+      ivaAliquots: (request.Iva ?? []).map((iva) => ({ amount: iva.Importe, base: iva.BaseImp, id: iva.Id })),
+      ivaAmount: request.ImpIVA ?? 0,
+      netAmount: request.ImpNeto ?? 0,
+      number: sent.response.arcaNumber ?? 0,
+      observations: [],
+      optionals: [],
+      paymentDueDate: request.FchVtoPago,
+      ...(withIvaCondition ? { receiverIvaConditionCode: request.CondicionIVAReceptorId } : {}),
+      result: 'A',
+      serviceFrom: request.FchServDesde,
+      serviceTo: request.FchServHasta,
+      taxes: [],
+      taxesAmount: request.ImpTrib ?? 0,
+      total: request.ImpTotal ?? 0,
+      untaxedAmount: request.ImpTotConc ?? 0,
+    };
+  }
+
+  const emittedOf = (payload: Payload) =>
+    issuedVoucherFromRecord(
+      storedRecord(recordFromBillingEmission(billingResult(payload)), '2026-11-26T15:00:00.000Z'),
+    );
+
+  it.each<[string, Payload]>([
+    ['una factura A a un responsable inscripto', {}],
+    [
+      'una factura B a consumidor final',
+      {
+        CbteTipo: 6,
+        CondicionIVAReceptorId: 5,
+        DocNro: 0,
+        DocTipo: 99,
+        ImpIVA: 21,
+        ImpNeto: 100,
+        ImpTotal: 121,
+        Iva: [{ BaseImp: 100, Id: 5, Importe: 21 }],
+      },
+    ],
+    [
+      'una factura C sin IVA',
+      { CbteTipo: 11, CondicionIVAReceptorId: 5, ImpIVA: 0, ImpNeto: 5000, ImpTotal: 5000, Iva: undefined },
+    ],
+    [
+      'en dólares, con cotización y cobro en la misma moneda',
+      {
+        CanMisMonExt: 'S',
+        ImpIVA: 21,
+        ImpNeto: 100,
+        ImpTotal: 121,
+        MonCotiz: 1174.605,
+        MonId: 'DOL',
+        Iva: [{ BaseImp: 100, Id: 5, Importe: 21 }],
+      },
+    ],
+    [
+      'con exento y no gravado',
+      {
+        ImpIVA: 21,
+        ImpNeto: 100,
+        ImpOpEx: 10.5,
+        ImpTotConc: 7,
+        ImpTotal: 138.5,
+        Iva: [{ BaseImp: 100, Id: 5, Importe: 21 }],
+      },
+    ],
+    ['de productos', { Concepto: 1, FchServDesde: undefined, FchServHasta: undefined, FchVtoPago: undefined }],
+  ])('%s: lo guardado al emitir coincide con ARCA', (_case, payload) => {
+    expect(compareAssociated(emittedOf(payload), arcaOf(payload))).toEqual([]);
+  });
+
+  it('si ARCA no devuelve la condición de IVA del receptor, tampoco hay diferencia', () => {
+    expect(compareAssociated(emittedOf({}), arcaOf({}, { withIvaCondition: false }))).toEqual([]);
   });
 });

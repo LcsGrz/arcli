@@ -5,10 +5,10 @@ import type { LocalDataErrorReason } from '../local-data/local-data-error';
 import { fetchVoucherNumbers, type IssuedVoucher, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
 import {
   findVoucher,
-  getVoucher,
   type QueryableVoucher,
   type VoucherDetail,
   type VoucherList,
+  voucherNotFoundError,
   type VoucherSource,
 } from './voucher-query';
 import {
@@ -167,27 +167,34 @@ export async function lookupVoucher(
   request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
   options: LookupVoucherOptions,
 ): Promise<LookedUpVoucherDetail> {
-  return lookupDetail<never>(voucher, request, options, getVoucher);
+  return lookupDetail(voucher, request, options, () => {
+    throw voucherNotFoundError(voucher, request);
+  });
+}
+
+/** Un comprobante que ARCA dice que no existe, con lo que pasó con la base al buscarlo (`readFailed`). */
+export interface MissingLookedUpVoucher {
+  readonly local: LocalLookupReport;
+  readonly missing: true;
 }
 
 /**
- * Como `lookupVoucher`, pero si ARCA dice que no existe devuelve `undefined` (sin guardar nada) en vez de
- * `VOUCHER_NOT_FOUND`: el asistente lo describe a su manera. Los demás errores de ARCA pasan.
+ * Como `lookupVoucher`, pero si ARCA dice que no existe devuelve `{ missing: true, local }` (sin guardar nada) en vez
+ * de `VOUCHER_NOT_FOUND`: el asistente lo describe a su manera y igual puede avisar si la base no se pudo leer. Los
+ * demás errores de ARCA pasan.
  */
 export async function lookupVoucherIfExists(
   ...[voucher, request, options]: Parameters<typeof lookupVoucher>
-): Promise<LookedUpVoucherDetail | undefined> {
-  return lookupDetail(voucher, request, options, findVoucher);
+): Promise<LookedUpVoucherDetail | MissingLookedUpVoucher> {
+  return lookupDetail<MissingLookedUpVoucher>(voucher, request, options, (local) => ({ local, missing: true }));
 }
 
-async function lookupDetail<Missing extends undefined>(
+/** Lo de `lookupVoucher`; si ARCA no lo tiene, lo que diga `onMissing` con el reporte de la base. */
+async function lookupDetail<Missing>(
   voucher: QueryableVoucher,
   request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
   options: LookupVoucherOptions,
-  fetch: (
-    source: VoucherSource,
-    request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
-  ) => Promise<VoucherDetail | Missing>,
+  onMissing: (local: LocalLookupReport) => Missing,
 ): Promise<LookedUpVoucherDetail | Missing> {
   const { arcaOnly, records } = options;
   const scope = { environment: request.environment, pointOfSale: request.pointOfSale };
@@ -216,10 +223,10 @@ async function lookupDetail<Missing extends undefined>(
   }
 
   return options.queryArca(async (source) => {
-    const detail = await fetch(source, request);
+    const detail = await findVoucher(source, request);
 
     if (!detail) {
-      return detail;
+      return onMissing(local);
     }
 
     const record = records && canWrite(local) ? recordOfDetail(detail) : undefined;

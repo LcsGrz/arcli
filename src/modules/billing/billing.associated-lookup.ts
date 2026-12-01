@@ -549,37 +549,49 @@ function checkLookedUpAssociated(options: {
   };
 }
 
-/* LIBRO-1 PR 3b (decisión 11): lo que se compara al verificar el asociado guardado (`verifyStoredAssociated`). */
+/*
+ * LIBRO-1 PR 3b (decisión 11): lo que se compara al verificar el asociado guardado (`verifyStoredAssociated`). Solo
+ * cuenta lo que, guardado lo de ARCA, la base corrige; si no, cada nota repetiría el aviso y la consulta:
+ * - un dato que ARCA no informa no cuenta (completar no escribe un valor vacío de ARCA, `completeRecord`);
+ * - las alícuotas no se comparan: con el detalle completo, las tablas hijas no se reescriben (nunca se borran filas,
+ *   diseño 2.2), y la nota no las usa (la alícuota sale del neto y el IVA, `copyInvoiceAmounts`).
+ */
 
 /** Los datos del asociado que usa una nota, por grupo: lo que `compareAssociated` dice que difiere. */
-export type AssociatedField =
-  'amounts' | 'cae' | 'concept' | 'currency' | 'date' | 'ivaAliquots' | 'ivaCondition' | 'receiver';
+export type AssociatedField = 'amounts' | 'cae' | 'concept' | 'currency' | 'date' | 'ivaCondition' | 'receiver';
 
-const sameCents = (left: number | undefined, right: number | undefined) => toCents(left ?? 0) === toCents(right ?? 0);
+/** Igual, o ARCA no lo informa. */
+const sameOrUninformed = <T>(saved: T | undefined, arca: T | undefined, same = (left: T, right: T) => left === right) =>
+  arca === undefined || (saved !== undefined && same(saved, arca));
 
-/** La moneda sin informar es pesos, con cotización 1: lo que ARCA asume. */
-const currencyOf = (voucher: IssuedVoucher) =>
-  `${(voucher.currency ?? ARCA_LOCAL_CURRENCY_CODE).trim().toUpperCase()} ${toSixDecimals(voucher.exchangeRate ?? 1)}`;
+const sameCents = (saved: number | undefined, arca: number | undefined) =>
+  sameOrUninformed(saved ?? 0, arca, (left, right) => toCents(left) === toCents(right));
 
-/** Las alícuotas, en centavos y por código, para comparar sin importar el orden. Sin informar, ninguna. */
-const aliquotsOf = (voucher: IssuedVoucher) =>
-  (voucher.ivaAliquots ?? [])
-    .map(({ amount, base, id }) => `${id} ${toCents(base)} ${toCents(amount)}`)
-    .sort()
-    .join('|');
+/** La moneda sin informar en lo guardado es pesos, con cotización 1: lo que ARCA asume. */
+const sameCurrency = (saved: IssuedVoucher, arca: IssuedVoucher) =>
+  sameOrUninformed(
+    saved.currency ?? ARCA_LOCAL_CURRENCY_CODE,
+    arca.currency,
+    (left, right) => left.trim().toUpperCase() === right.trim().toUpperCase(),
+  ) &&
+  sameOrUninformed(
+    saved.exchangeRate ?? 1,
+    arca.exchangeRate,
+    (left, right) => toSixDecimals(left) === toSixDecimals(right),
+  );
 
 /** Lo que se compara de cada grupo. Lo que la nota no usa (vencimiento del CAE, observaciones, resultado, período) no está. */
 const ASSOCIATED_FIELDS: ReadonlyArray<
   readonly [AssociatedField, (saved: IssuedVoucher, arca: IssuedVoucher) => boolean]
 > = [
-  ['cae', (saved, arca) => (saved.cae ?? '') === (arca.cae ?? '')],
+  ['cae', (saved, arca) => sameOrUninformed(saved.cae, arca.cae)],
   ['date', (saved, arca) => saved.date === arca.date],
   [
     'receiver',
     (saved, arca) => saved.documentTypeCode === arca.documentTypeCode && saved.documentNumber === arca.documentNumber,
   ],
-  ['ivaCondition', (saved, arca) => saved.receiverIvaConditionCode === arca.receiverIvaConditionCode],
-  ['currency', (saved, arca) => currencyOf(saved) === currencyOf(arca)],
+  ['ivaCondition', (saved, arca) => sameOrUninformed(saved.receiverIvaConditionCode, arca.receiverIvaConditionCode)],
+  ['currency', sameCurrency],
   [
     'amounts',
     (saved, arca) =>
@@ -590,13 +602,12 @@ const ASSOCIATED_FIELDS: ReadonlyArray<
       sameCents(saved.untaxedAmount, arca.untaxedAmount) &&
       sameCents(saved.taxesAmount, arca.taxesAmount),
   ],
-  ['ivaAliquots', (saved, arca) => aliquotsOf(saved) === aliquotsOf(arca)],
-  ['concept', (saved, arca) => saved.concept === arca.concept],
+  ['concept', (saved, arca) => sameOrUninformed(saved.concept, arca.concept)],
 ];
 
 /**
- * En qué difiere lo guardado de un asociado de lo que tiene ARCA, solo en lo que usa la nota: CAE, fecha, receptor,
- * condición de IVA, moneda y cotización, importes (en centavos), alícuotas y concepto. Cada grupo una vez; sin
+ * En qué difiere lo guardado de un asociado de lo que tiene ARCA, solo en lo que usa la nota y ARCA informa: CAE,
+ * fecha, receptor, condición de IVA, moneda y cotización, importes (en centavos) y concepto. Cada grupo una vez; sin
  * diferencias, `[]`.
  */
 export function compareAssociated(saved: IssuedVoucher, arca: IssuedVoucher): readonly AssociatedField[] {

@@ -385,7 +385,7 @@ describe('lookupVoucherPage (LIBRO-1 PR 3b)', () => {
 describe('lookupVoucherIfExists (LIBRO-1 PR 3b)', () => {
   const request = { ...SCOPE, number: 2 };
 
-  it('si ARCA dice que no existe, undefined, sin error ni guardado', async () => {
+  it('si ARCA dice que no existe, missing, sin error ni guardado', async () => {
     const records = store();
     const result = await lookupVoucherIfExists(FC, request, {
       arcaOnly: false,
@@ -393,8 +393,19 @@ describe('lookupVoucherIfExists (LIBRO-1 PR 3b)', () => {
       records,
     });
 
-    expect(result).toBeUndefined();
+    expect(result).toEqual({ local: {}, missing: true });
     expect(records.saved).toEqual([]);
+  });
+
+  it('si no existe y la base no se pudo leer, lo dice igual: el selector avisa la base', async () => {
+    const records = store([], { findByNumber: fault('damaged') });
+    const result = await lookupVoucherIfExists(FC, request, {
+      arcaOnly: false,
+      ...arca(wsfe(() => undefined).source),
+      records,
+    });
+
+    expect(result).toEqual({ local: { readFailed: 'damaged' }, missing: true });
   });
 
   it('guardado: lo de la base, sin abrir ARCA', async () => {
@@ -417,7 +428,7 @@ describe('lookupVoucherIfExists (LIBRO-1 PR 3b)', () => {
       records,
     });
 
-    expect(result?.origin).toEqual({ kind: 'arca' });
+    expect(result).toMatchObject({ origin: { kind: 'arca' } });
     expect(records.saved.map((record) => record.numero)).toEqual([2]);
   });
 
