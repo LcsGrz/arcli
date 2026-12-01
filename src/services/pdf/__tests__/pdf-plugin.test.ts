@@ -200,6 +200,92 @@ describe('PdfPlugin', () => {
 
     expect(existsSync(path)).toBe(false);
   });
+
+  // TEST-23: los huecos de Stryker de la 2.6.
+  it('takes the browser from PUPPETEER_EXECUTABLE_PATH before the system one', () => {
+    const path = join(createTempDir(), 'pdf');
+    const plugin = new PdfPlugin({
+      env: { PUPPETEER_EXECUTABLE_PATH: '/env/chrome' },
+      findSystemBrowser: () => '/chrome',
+      path,
+    });
+
+    expect(plugin.getStatus()).toMatchObject({ browser: '/env/chrome', browserSource: 'entorno' });
+  });
+
+  it('does not run npm again when the expected version is already installed', async () => {
+    const path = join(createTempDir(), 'pdf');
+    const runProcess = vi.fn<ProcessRunner>(async () => ({ code: 0, output: '' }));
+
+    fakeNpmInstall(path);
+
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => '/chrome', path, runProcess });
+
+    await expect(plugin.install()).resolves.toMatchObject({ installed: true });
+    expect(runProcess).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the last five lines of the npm output', async () => {
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => undefined,
+      path: join(createTempDir(), 'pdf'),
+      runProcess: async () => ({ code: 1, output: 'l1\nl2\nl3\nl4\nl5\nl6\nl7\n' }),
+    });
+
+    await expect(plugin.install()).rejects.toMatchObject({ details: { salida: 'l3\nl4\nl5\nl6\nl7' } });
+  });
+
+  it('a missing plugin or browser is PDF_PLUGIN_MISSING and says how to install it', () => {
+    const path = join(createTempDir(), 'pdf');
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path });
+    const failure = () => {
+      try {
+        plugin.load();
+      } catch (error) {
+        return error;
+      }
+
+      return undefined;
+    };
+    const missing = { code: 'PDF_PLUGIN_MISSING', suggestion: expect.stringContaining('arcli pdf instalar') };
+
+    expect(failure()).toMatchObject(missing);
+
+    fakeNpmInstall(path);
+
+    expect(failure()).toMatchObject({ ...missing, message: expect.stringMatching(/No se encontró un navegador/) });
+  });
+
+  it('uninstalling when nothing is installed is not an error', () => {
+    const plugin = new PdfPlugin({ env: {}, path: join(createTempDir(), 'nunca-instalado') });
+
+    expect(() => plugin.uninstall()).not.toThrow();
+  });
+});
+
+describe('runProcessWithSpawn', () => {
+  it('collects stdout and stderr and returns the exit code', async () => {
+    const result = await runProcessWithSpawn(
+      process.execPath,
+      ['-e', "process.stdout.write('salida'); process.stderr.write('error'); process.exit(3)"],
+      { cwd: createTempDir(), env: process.env, timeoutMs: 10_000 },
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.output).toContain('salida');
+    expect(result.output).toContain('error');
+  });
+
+  it('a command that cannot start fails with code 1 and the reason', async () => {
+    const result = await runProcessWithSpawn(join(createTempDir(), 'no-existe'), [], {
+      cwd: createTempDir(),
+      env: process.env,
+      timeoutMs: 10_000,
+    });
+
+    expect(result).toMatchObject({ code: 1, output: expect.stringMatching(/ENOENT/) });
+  });
 });
 
 describe('exportBillingPdf', () => {

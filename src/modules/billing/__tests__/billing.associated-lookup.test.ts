@@ -753,6 +753,16 @@ describe('classifyAssociatedPointOfSale, si ARCA contesta sin el último número
     ).resolves.toBe('unknown');
   });
 
+  // TEST-23: sin la lista no se puede decir que es de otro sistema, aunque ese punto de venta no tenga comprobantes.
+  it('si la lista de puntos de venta falla y no hay comprobantes en ese punto: unknown, no other', async () => {
+    const failing = { getSalesPoints: vi.fn(async () => Promise.reject(new Error('ARCA no responde'))) };
+    const history = { getLastNumber: vi.fn(async () => 0) };
+
+    await expect(
+      classifyAssociatedPointOfSale({ history, pointOfSale: 50, salesPoints: failing, voucherType: 11 }),
+    ).resolves.toBe('unknown');
+  });
+
   it('con el gateway real y ARCA contestando sin cbteNro: unknown, no other', async () => {
     const history = new ArcaVoucherHistoryGateway({
       electronicBillingService: { getLastVoucher: async () => ({}) },
