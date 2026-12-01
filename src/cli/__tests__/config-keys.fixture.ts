@@ -48,6 +48,7 @@ const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, ali
   concepto: ['productos-servicios'],
   condicionVenta: ['a 45 días'],
   consultarPadron: ['no'],
+  copias: ['no'],
   cotizacion: ['1.350,5'],
   cuenta: [CBU, ALIAS],
   cuit: ['20-12345678-6'],

@@ -23,13 +23,11 @@ async function configJson(): Promise<Record<string, unknown>> {
 const plain = (text: string) => stripAnsi(text).replace(/[│┃║╏╎┊▎─┌┐└┘\s]+/g, ' ');
 
 describe('la clave copias (LIBRO-1 PR 2)', () => {
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('sin configurar, arcli config --json dice copias en true', async () => {
+  it('sin configurar, arcli config --json dice copias en true', async () => {
     expect(await configJson()).toHaveProperty('copias', true);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('se apaga y se vuelve a prender con config establecer', async () => {
+  it('se apaga y se vuelve a prender con config establecer', async () => {
     expect((await runCli('config', 'establecer', 'copias', 'no')).code).toBe(0);
     expect(await configJson()).toHaveProperty('copias', false);
 
@@ -37,14 +35,12 @@ describe('la clave copias (LIBRO-1 PR 2)', () => {
     expect(await configJson()).toHaveProperty('copias', true);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un valor que no es sí o no se rechaza y no cambia nada', async () => {
+  it('un valor que no es sí o no se rechaza y no cambia nada', async () => {
     expect((await runCli('config', 'establecer', 'copias', 'quizas')).code).toBe(1);
     expect(await configJson()).toHaveProperty('copias', true);
   });
 
-  // Tests primero (LIBRO-1 PR 2): pasa a it() al implementarlo.
-  it.fails('arcli config la muestra en la sección "Datos locales", prendida por defecto', async () => {
+  it('arcli config la muestra en la sección "Datos locales", prendida por defecto', async () => {
     const { code, stdout } = await runCli('config');
     const [, section = ''] = plain(stdout).split(' Datos locales ');
 

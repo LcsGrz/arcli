@@ -9,6 +9,7 @@ exit: 0
   "cert": {
     "testing": ".../config/testing.crt"
   },
+  "copias": true,
   "cotizacion": 1,
   "emisor": {},
   "emitir": false,

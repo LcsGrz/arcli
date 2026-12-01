@@ -106,6 +106,8 @@ export const arcliConfigSchema = z.object({
   ticketPath: z.string().trim().min(1).optional(),
   /** Completar el IVA receptor desde el padron al facturar con --cuit. Sin definir, si. */
   consultarPadron: z.boolean().optional(),
+  /** La copia diaria de la base de comprobantes de esta computadora (LIBRO-1). Sin definir, si. */
+  copias: z.boolean().optional(),
   verificarFce: z.boolean().optional(),
 });
 
@@ -115,6 +117,11 @@ export type ArcliEnvironment = z.infer<typeof arcliEnvironmentSchema>;
 /** El padrón se consulta salvo que se haya apagado con `consultarPadron false`. */
 export function isPadronLookupEnabled(config: Pick<ArcliConfig, 'consultarPadron'>): boolean {
   return config.consultarPadron ?? true;
+}
+
+/** La base de comprobantes hace su copia diaria salvo que se haya apagado con `copias false` (LIBRO-1). */
+export function areBackupsEnabled(config: Pick<ArcliConfig, 'copias'>): boolean {
+  return config.copias ?? true;
 }
 
 /** El asistente muestra el comando equivalente antes de "¿Emitimos?" salvo que se haya apagado (TUI-47). */

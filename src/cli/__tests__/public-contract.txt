@@ -12,6 +12,7 @@ clave comprobantesPorLista
 clave concepto
 clave condicionVenta
 clave consultarPadron
+clave copias
 clave cotizacion
 clave cuenta
 clave cuit

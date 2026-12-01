@@ -215,6 +215,7 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   concepto: ['productos', 'Servicios', ' productos-servicios ', '1'],
   condicionVenta: ['contado', 'Contado', 'a 30 días', 'a'.repeat(100), 'a'.repeat(101)],
   consultarPadron: BOOLEANS,
+  copias: BOOLEANS,
   cotizacion: ['1', '1.350,5', '1350.5', '1,123456', '1,1234567', '0'],
   cuenta: ['0110599520000012345678', '0110599520 0000 12345678', '0110599520000012345677', '123'],
   cuit: ['20-12345678-6', '20123456786', '20123456780', '123'],
