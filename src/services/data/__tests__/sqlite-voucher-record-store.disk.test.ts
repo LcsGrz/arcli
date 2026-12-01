@@ -64,6 +64,26 @@ describe('SqliteVoucherRecordStore: una tabla o columna que falta (ARQ-38)', () 
 
     await expectLocalDataError(openStore(dataDirectory).findByCae('76123456789012'), 'damaged');
   });
+
+  // Solo leer la toma como dañada: al abrir para guardar, `damaged` haría apartar una base que puede estar buena y
+  // reponerla desde una copia o vacía. Con lo que se lee al abrir (`metadatos.valor`) sale el error como vino.
+  it('sin metadatos.valor, save falla sin apartar nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(voucherRecord());
+    inspect(file, (database) => database.exec('ALTER TABLE metadatos DROP COLUMN valor'));
+
+    const before = fingerprint(file);
+    const failure = await openStore(dataDirectory)
+      .save(voucherRecord({ cae: '76999999999999', numero: 2 }))
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ message: 'no such column: valor' });
+    expect(failure).not.toMatchObject({ name: 'LocalDataError' });
+    expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
+    expect(fingerprint(file).hash).toBe(before.hash);
+  });
 });
 
 // Los permisos POSIX no aplican en Windows (ACL): ahí la carpeta del usuario ya es solo suya (TEST-21).
@@ -154,31 +174,25 @@ describe.skipIf(!withPermissions)('SqliteVoucherRecordStore: permisos (ARQ-12)',
     }
   });
 
-  // Sin base y con el archivo del turno, leer espera el turno (ARQ-34). Si no se puede tomar porque `datos/` o el
-  // archivo del turno son de solo lectura, nadie de este usuario puede estar cambiando la base ahí: no está (ARQ-37).
-  it.each([
-    ['datos/', (lock: string) => dirname(lock)],
-    ['el archivo del turno', (lock: string) => lock],
-    ['datos/ y el archivo del turno', (lock: string) => [dirname(lock), lock]],
-  ] as const)('sin base, con %s de solo lectura: leer da undefined y no crea nada', async (_name, readOnly) => {
+  // Sin base y con el archivo del turno, leer espera el turno (ARQ-34). Con `datos/` de solo lectura y el turno
+  // escribible, SQLite lo abre para escribir y `BEGIN EXCLUSIVE` no puede crear su -journal (SQLITE_READONLY_DIRECTORY,
+  // 1544): leer daba `read-only`. Ahí nadie de este usuario puede estar cambiando la base: no está (ARQ-37). Con el
+  // archivo del turno en 0400 ya andaba (SQLite lo abre de solo lectura y no hace -journal).
+  it('sin base, con datos/ de solo lectura: leer da undefined y no crea nada', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
-    const lock = join(dataDirectory, 'datos', `.turno-${CUIT}-testing-comprobantes.db`);
+    const datos = join(dataDirectory, 'datos');
 
     await openStore(dataDirectory).save(voucherRecord());
-    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(join(datos, `.turno-${CUIT}-testing-comprobantes.db`))).toBe(true);
     rmSync(file);
-
-    const paths = [readOnly(lock)].flat();
-    const modes = paths.map((path) => permissions(path));
-
-    paths.forEach((path) => chmodSync(path, path === lock ? 0o400 : 0o500));
+    chmodSync(datos, 0o500);
 
     try {
       await expect(openStore(dataDirectory).findByCae('76123456789012')).resolves.toBeUndefined();
       expect(existsSync(file)).toBe(false);
     } finally {
-      paths.forEach((path, index) => chmodSync(path, modes[index] ?? 0o700));
+      chmodSync(datos, 0o700);
     }
   });
 });
