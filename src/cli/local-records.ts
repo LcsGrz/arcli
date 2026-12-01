@@ -4,6 +4,7 @@ import { type ArcliConfig, type ArcliEnvironment, areBackupsEnabled } from '../m
 import {
   describeLocalSave,
   describeLocalSaves,
+  type LocalSaveNotice,
   type LocalSaveSubject,
 } from '../modules/local-data/local-save.presenter';
 import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
@@ -11,6 +12,7 @@ import { openSqliteVoucherRecordStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 import { attentionNoticesPanel, writeTerminalError } from '../ui';
 
+import { outputState, settleOutput } from './closed-output';
 import { dataDirectory } from './data-directory';
 import { CLI_VERSION } from './version';
 
@@ -23,6 +25,10 @@ import { CLI_VERSION } from './version';
 /** El texto del spinner mientras se espera a la base. */
 export const LOCAL_RECORDS_WAITING_TEXT =
   'Guardando en esta computadora: la base la está usando otro ARCLI (esperamos hasta 35 s)...';
+
+/** El de `consultar` y `ultimos`, que esperan a la base al leer o al guardar. */
+export const LOCAL_RECORDS_BUSY_TEXT =
+  'Esperando la base de esta computadora: la está usando otro ARCLI (hasta unos 35 s)...';
 
 export interface LocalRecordsOptions {
   /**
@@ -75,8 +81,34 @@ export function withLocalSaveWarnings<R extends { readonly warnings?: readonly s
  * `--json`, que deja stdout para el JSON. Sin nada que avisar, no escribe nada.
  */
 export function writeLocalSaveNotices(subjects: ReadonlyArray<LocalSaveSubject | undefined>): void {
-  const notices = describeLocalSaves(subjects.filter((subject) => subject !== undefined));
+  writeLocalDataNotices(describeLocalSaves(subjects.filter((subject) => subject !== undefined)));
+}
 
+/**
+ * Como `writeLocalSaveNotices`, después del JSON de stdout: si escribirlo falló, no se escribe nada, así stderr queda
+ * solo con el JSON de `OUTPUT_WRITE_ERROR`, que sí se puede leer.
+ */
+export async function writeLocalSaveNoticesAfterJson(
+  subjects: ReadonlyArray<LocalSaveSubject | undefined>,
+): Promise<void> {
+  await writeLocalDataNoticesAfterJson(describeLocalSaves(subjects.filter((subject) => subject !== undefined)));
+}
+
+/** `writeLocalDataNotices` después del JSON de stdout: si escribirlo falló, nada. */
+export async function writeLocalDataNoticesAfterJson(notices: readonly LocalSaveNotice[]): Promise<void> {
+  if (notices.length === 0) {
+    return;
+  }
+
+  await settleOutput('stdout');
+
+  if (!outputState.failures.has('stdout')) {
+    writeLocalDataNotices(notices);
+  }
+}
+
+/** Los avisos de la base en un panel de atención en stderr (también con `--json`). Sin avisos, nada. */
+export function writeLocalDataNotices(notices: readonly LocalSaveNotice[]): void {
   if (notices.length === 0) {
     return;
   }
@@ -84,6 +116,6 @@ export function writeLocalSaveNotices(subjects: ReadonlyArray<LocalSaveSubject |
   try {
     writeTerminalError(() => attentionNoticesPanel('Datos locales', notices));
   } catch {
-    // El comprobante ya se mostró: un aviso que no se pudo escribir no cambia la emisión.
+    // El comprobante ya se mostró: un aviso que no se pudo escribir no cambia la emisión ni la consulta.
   }
 }

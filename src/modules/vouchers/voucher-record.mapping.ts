@@ -228,8 +228,6 @@ function itemRecord(item: ExportIssuedItem): RecordItem {
 /**
  * Un comprobante de A/B/C que trajo ARCA (`FECompConsultar`). Solo se guarda lo autorizado con CAE: con CAEA o sin
  * tipo de emisión (lo conservador), no (decisión 3). El tipo y el punto de venta son los de la consulta.
- *
- * @internal Lo conecta LIBRO-1 PR 3a.
  */
 export function recordFromIssuedVoucher(
   voucher: IssuedVoucher,
@@ -308,8 +306,6 @@ const isDefaultDocument = (voucher: IssuedVoucher) => voucher.documentTypeCode =
  * Un comprobante E que trajo ARCA (`FEXGetCMP`). FEXGetCMP no tiene tipo de emisión: WSFEX solo autoriza con CAE, así
  * que con CAE se guarda. El tipo y el punto de venta son los de la consulta, como en A/B/C (services/arca pone 0 si
  * ARCA no los informa); país y cotización en 0 tampoco son algo que dijo ARCA y quedan sin saber.
- *
- * @internal Lo conecta LIBRO-1 PR 3a.
  */
 export function recordFromExportIssuedVoucher(
   voucher: ExportIssuedVoucher,
@@ -363,8 +359,6 @@ export function recordFromExportIssuedVoucher(
  * guardó no aparece; los obligatorios sin dato salen como los da services/arca cuando ARCA no los informa (documento
  * 99 número 0, importes en 0). Un registro sin el detalle completo no alcanza para mostrar: quien lo usa mira
  * `detalleCompleto` antes.
- *
- * @internal Lo conecta LIBRO-1 PR 3a.
  */
 export function issuedVoucherFromRecord(record: Omit<VoucherRecord, 'documentos'>): IssuedVoucher {
   const { periodoAsociadoDesde: from, periodoAsociadoHasta: to } = record;
@@ -426,8 +420,6 @@ const isExportType = (value: number | undefined): value is ExportType =>
 /**
  * Lo guardado de la E con la forma de `FEXGetCMP`. Los obligatorios sin dato salen como los da services/arca (texto
  * vacío, 0); sin tipo de exportación, el de por defecto. Como en A/B/C, quien lo usa mira `detalleCompleto` antes.
- *
- * @internal Lo conecta LIBRO-1 PR 3a.
  */
 export function exportIssuedVoucherFromRecord(record: Omit<VoucherRecord, 'documentos'>): ExportIssuedVoucher {
   const exportData = record.exportacion ?? {};

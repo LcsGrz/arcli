@@ -36,7 +36,8 @@ exit: 0
       "servicioDesde": null,
       "servicioHasta": null,
       "tributos": [],
-      "vencimientoPago": null
+      "vencimientoPago": null,
+      "origen": "arca"
     },
     {
       "cae": "76000000000012",
@@ -67,7 +68,8 @@ exit: 0
       "servicioDesde": null,
       "servicioHasta": null,
       "tributos": [],
-      "vencimientoPago": null
+      "vencimientoPago": null,
+      "origen": "arca"
     }
   ],
   "entorno": "testing",

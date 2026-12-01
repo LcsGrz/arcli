@@ -21,7 +21,7 @@ const NOT_SAVED: LocalSaveSubject = {
 };
 
 const NOTICE =
-  'El comprobante está emitido (CAE 75123456789042), pero no se pudo guardar en esta computadora: la base la está usando otro ARCLI. No lo vuelvas a emitir. Para verlo: `arcli consultar fc 42 --pv 3 --testing`.';
+  'El comprobante está emitido (CAE 75123456789042), pero no se pudo guardar en esta computadora: la base la está usando otro ARCLI. No lo vuelvas a emitir. Cuando lo arregles, se guarda al consultarlo con `arcli consultar fc 42 --pv 3 --testing`.';
 
 describe('withLocalSaveWarnings', () => {
   it('suma el aviso a los avisos que ya tenía el comprobante, sin perderlos', () => {

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui/primitives';
-import { listRecentExportVouchers } from '../export.history';
+import { lookupVoucherList } from '../../vouchers/voucher-lookup';
+import { resolveQueryableVoucher, type VoucherSource } from '../../vouchers/voucher-query';
+import type { ExportGateway } from '../export.gateway';
 import {
   formatExportVoucherDetailAsText,
   formatExportVoucherListAsText,
@@ -34,7 +36,20 @@ const NOTE: ExportIssuedVoucher = {
   total: 500,
 };
 
-describe('listRecentExportVouchers', () => {
+/** Los últimos de la E en ARCA, sin base: lo que hacía `listRecentExportVouchers` antes de LIBRO-1 PR 3a. */
+async function listRecentExportVouchers(
+  gateway: Pick<ExportGateway, 'getLastVoucherNumber' | 'getVoucher'>,
+  pointOfSale: number,
+  arcaType: 19 | 21,
+  { limit = 15 }: { readonly limit?: number } = {},
+) {
+  const source = { ...resolveQueryableVoucher(arcaType === 19 ? 'fe' : 'nce'), gateway } as VoucherSource;
+
+  return (await lookupVoucherList(source, { environment: 'testing', limit, pointOfSale }, { arcaOnly: false }))
+    .vouchers;
+}
+
+describe('los últimos de la E', () => {
   it('pide el último de ese tipo y va hacia atrás, sin los que no existen', async () => {
     const getVoucher = vi.fn(async (query: { number: number }) =>
       query.number === 2 ? null : { ...NOTE, number: query.number },

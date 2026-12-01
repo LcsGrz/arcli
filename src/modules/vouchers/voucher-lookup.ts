@@ -1,0 +1,334 @@
+import type { LocalDataErrorReason } from '../local-data/local-data-error';
+
+import { fetchVoucherNumbers, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
+import {
+  getVoucher,
+  type QueryableVoucher,
+  type VoucherDetail,
+  type VoucherList,
+  type VoucherSource,
+} from './voucher-query';
+import {
+  exportIssuedVoucherFromRecord,
+  issuedVoucherFromRecord,
+  recordFromExportIssuedVoucher,
+  recordFromIssuedVoucher,
+} from './voucher-record.mapping';
+import { failureOf, isLasting, type LocalSaveFailureReason } from './voucher-record-saving';
+import type {
+  LocalDataRecovery,
+  SaveOutcome,
+  SaveSideEffects,
+  StoredVoucherRecord,
+  VoucherRecord,
+  VoucherRecordStore,
+} from './voucher-record-store';
+
+/*
+ * LIBRO-1 PR 3a (docs/backlog/diseno-libro-1.md, 2.4 y 2.5): `consultar` y `ultimos` contestan primero con lo guardado
+ * en esta computadora y lo que traen de ARCA lo guardan (`fuente = 'arca'`). La base nunca hace fallar una consulta:
+ * si leer falla, se va a ARCA; si guardar falla, se contesta igual. Lo que pasó vuelve como dato (`local`).
+ */
+
+/** De dónde salió un comprobante: de la base (con cuándo se guardó, ISO UTC) o de ARCA. */
+export type VoucherOrigin = { readonly kind: 'arca' } | { readonly kind: 'local'; readonly savedAt: string };
+
+/** Lo que pasó con la base en una consulta. Cada clave está solo si pasó. */
+export interface LocalLookupReport {
+  /** No se pudo leer lo guardado: se fue a ARCA. */
+  readonly readFailed?: LocalSaveFailureReason;
+  /** No se pudo guardar lo que trajo ARCA (o el último número). */
+  readonly saveFailed?: LocalSaveFailureReason;
+  readonly recovered?: LocalDataRecovery;
+  readonly backupFailed?: { readonly reason: LocalDataErrorReason };
+  /**
+   * Lo que ARCA trajo y no coincidía con lo guardado (`replaced`, `cae-on-other-number`), con el CAE y el número de lo
+   * traído: en producción se avisa como al emitir.
+   */
+  readonly conflicts?: readonly LocalLookupConflict[];
+}
+
+/** Un guardado de lo traído de ARCA que reemplazó otro CAE o encontró su CAE con otro número. */
+interface LocalLookupConflict {
+  readonly cae: string;
+  readonly number: number;
+  readonly outcome: Extract<SaveOutcome, { readonly kind: 'cae-on-other-number' | 'replaced' }>;
+}
+
+export interface VoucherLookupOptions {
+  /** `true` con `--arca` o en testing (decisión 10): no se lee la base, pero lo traído se guarda igual. */
+  readonly arcaOnly: boolean;
+  /** Sin base, es la consulta de siempre a ARCA. */
+  readonly records?: VoucherRecordStore;
+}
+
+export type LookedUpVoucherDetail = VoucherDetail & {
+  readonly local: LocalLookupReport;
+  readonly origin: VoucherOrigin;
+};
+
+/** `origins[i]` es de dónde salió `vouchers[i]`; los ilegibles son de ARCA. */
+export type LookedUpVoucherList = VoucherList & {
+  readonly local: LocalLookupReport;
+  readonly origins: readonly VoucherOrigin[];
+};
+
+type Attempt<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: LocalSaveFailureReason };
+
+async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
+  try {
+    return { ok: true, value: await run() };
+  } catch (error) {
+    return { ok: false, reason: failureOf(error).reason };
+  }
+}
+
+/** Lo guardado sirve para contestar solo con el detalle completo: si no, faltaría algo que ARCA sí muestra. */
+const isComplete = (record: StoredVoucherRecord | undefined): record is StoredVoucherRecord =>
+  record?.detalleCompleto === true;
+
+/** Junta lo que pasó además al escribir: la primera recuperación y la primera copia que no se hizo. */
+function withSideEffects(report: LocalLookupReport, effects: readonly SaveSideEffects[]): LocalLookupReport {
+  const recovered = report.recovered ?? effects.find((effect) => effect.recovered)?.recovered;
+  const backupFailed = report.backupFailed ?? effects.find((effect) => effect.backupFailed)?.backupFailed;
+
+  return { ...report, ...(recovered ? { recovered } : {}), ...(backupFailed ? { backupFailed } : {}) };
+}
+
+/** Suma lo que pasó al guardar cada uno de `saved` (`outcomes`, en el mismo orden). */
+function withOutcomes(
+  report: LocalLookupReport,
+  saved: readonly VoucherRecord[],
+  outcomes: readonly SaveOutcome[],
+): LocalLookupReport {
+  const conflicts = outcomes.flatMap((outcome, index): LocalLookupConflict[] => {
+    const record = saved[index];
+
+    return record && (outcome.kind === 'replaced' || outcome.kind === 'cae-on-other-number')
+      ? [{ cae: record.cae, number: record.numero, outcome }]
+      : [];
+  });
+  const withEffects = withSideEffects(report, outcomes);
+
+  return conflicts.length === 0
+    ? withEffects
+    : { ...withEffects, conflicts: [...(withEffects.conflicts ?? []), ...conflicts] };
+}
+
+/** Escribir después de una lectura que falló por algo que no se arregla en la corrida es volver a esperar: no se intenta. */
+const canWrite = (report: LocalLookupReport) => !report.readFailed || !isLasting(report.readFailed);
+
+/** Lo de un comprobante de ARCA, para guardar. CAEA o sin tipo de emisión, `undefined` (decisión 3). */
+function recordOfDetail(detail: VoucherDetail): VoucherRecord | undefined {
+  const scope = { puntoVenta: detail.pointOfSale, tipo: detail.voucherKind.arcaType };
+
+  return detail.service === 'wsfex'
+    ? recordFromExportIssuedVoucher(detail.voucher, scope)
+    : recordFromIssuedVoucher(detail.voucher, scope);
+}
+
+/** Lo guardado con la forma de la consulta a ARCA, para mostrarlo con los presenters de siempre. */
+function detailOfRecord(
+  voucher: QueryableVoucher,
+  scope: Pick<VoucherDetail, 'environment' | 'pointOfSale'>,
+  record: StoredVoucherRecord,
+): VoucherDetail {
+  return voucher.service === 'wsfex'
+    ? { ...scope, ...voucher, voucher: exportIssuedVoucherFromRecord(record) }
+    : { ...scope, ...voucher, voucher: issuedVoucherFromRecord(record) };
+}
+
+/**
+ * Un comprobante emitido (`consultar`): primero lo guardado y, si no está (o falta su detalle), ARCA, con
+ * `queryArca`, que abre la conexión solo si hace falta (así, contestar desde la base no lee el certificado). Lo traído
+ * se guarda. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`, como `getVoucher`.
+ */
+export async function lookupVoucher(
+  voucher: QueryableVoucher,
+  request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
+  options: VoucherLookupOptions & {
+    readonly queryArca: <T>(run: (source: VoucherSource) => Promise<T>) => Promise<T>;
+  },
+): Promise<LookedUpVoucherDetail> {
+  const { arcaOnly, records } = options;
+  const scope = { environment: request.environment, pointOfSale: request.pointOfSale };
+  let local: LocalLookupReport = {};
+
+  if (records && !arcaOnly) {
+    const read = await attempt(() =>
+      records.findByNumber({
+        numero: request.number,
+        puntoVenta: request.pointOfSale,
+        tipo: voucher.voucherKind.arcaType,
+      }),
+    );
+
+    if (read.ok && isComplete(read.value)) {
+      return {
+        ...detailOfRecord(voucher, scope, read.value),
+        local,
+        origin: { kind: 'local', savedAt: read.value.savedAt },
+      };
+    }
+
+    if (!read.ok) {
+      local = { readFailed: read.reason };
+    }
+  }
+
+  return options.queryArca(async (source) => {
+    const detail = await getVoucher(source, request);
+    const record = records && canWrite(local) ? recordOfDetail(detail) : undefined;
+
+    if (record && records) {
+      const saved = await attempt(() => records.save(record));
+
+      local = saved.ok ? withOutcomes(local, [record], [saved.value]) : { ...local, saveFailed: saved.reason };
+    }
+
+    return { ...detail, local, origin: { kind: 'arca' } };
+  });
+}
+
+/** Cómo se lee, se guarda y se pide a ARCA un comprobante de un servicio. */
+interface ServiceAccess<T extends { readonly number: number; readonly unreadable?: undefined }> {
+  readonly fetch: (number: number) => Promise<T | null | undefined>;
+  readonly fromRecord: (record: StoredVoucherRecord) => T;
+  readonly lastNumber: () => Promise<number>;
+  readonly toRecord: (voucher: T) => VoucherRecord | undefined;
+}
+
+interface AssembledList<T> {
+  readonly local: LocalLookupReport;
+  readonly origins: readonly VoucherOrigin[];
+  readonly vouchers: Array<ListedVoucher<T>>;
+}
+
+async function assembleList<T extends { readonly number: number; readonly unreadable?: undefined }>(
+  access: ServiceAccess<T>,
+  { arcaType, limit, pointOfSale }: { readonly arcaType: number; readonly limit: number; readonly pointOfSale: number },
+  { arcaOnly, records }: VoucherLookupOptions,
+): Promise<AssembledList<T>> {
+  // El último número, siempre a ARCA: la base no sabe si se emitió algo desde otra computadora.
+  const last = await access.lastNumber();
+  const numbers = recentVoucherNumbers(last, limit);
+  const saved = new Map<number, StoredVoucherRecord>();
+  let local: LocalLookupReport = {};
+
+  if (records && !arcaOnly && numbers.length > 0) {
+    const read = await attempt(() => records.findByNumbers(arcaType, pointOfSale, numbers));
+
+    if (read.ok) {
+      for (const record of read.value.filter(isComplete)) {
+        saved.set(record.numero, record);
+      }
+    } else {
+      local = { readFailed: read.reason };
+    }
+  }
+
+  const missing = numbers.filter((number) => !saved.has(number));
+  const answers = await fetchVoucherNumbers(missing, access.fetch);
+  // Por el número pedido, no por el que vino: así se ve lo que contestó ARCA, como antes de LIBRO-1.
+  const byNumber = new Map(missing.map((number, index) => [number, answers[index]]));
+  const fetched = answers.filter((voucher): voucher is ListedVoucher<T> => voucher !== undefined);
+  const rows = numbers.flatMap((number): Array<{ origin: VoucherOrigin; voucher: ListedVoucher<T> }> => {
+    const record = saved.get(number);
+
+    if (record) {
+      return [{ origin: { kind: 'local', savedAt: record.savedAt }, voucher: access.fromRecord(record) }];
+    }
+
+    const voucher = byNumber.get(number);
+
+    return voucher ? [{ origin: { kind: 'arca' }, voucher }] : [];
+  });
+
+  if (records && canWrite(local)) {
+    local = await saveFetched(records, access, { arcaType, last, pointOfSale }, fetched, local);
+  }
+
+  return { local, origins: rows.map((row) => row.origin), vouchers: rows.map((row) => row.voucher) };
+}
+
+/** El último número y después lo traído de ARCA (este, en una sola transacción). Si el primero falla por algo que dura, no sigue. */
+async function saveFetched<T extends { readonly number: number; readonly unreadable?: undefined }>(
+  records: VoucherRecordStore,
+  access: ServiceAccess<T>,
+  { arcaType, last, pointOfSale }: { readonly arcaType: number; readonly last: number; readonly pointOfSale: number },
+  fetched: ReadonlyArray<ListedVoucher<T>>,
+  report: LocalLookupReport,
+): Promise<LocalLookupReport> {
+  let local = report;
+  const lastSaved = await attempt(() => records.recordLastNumber(arcaType, pointOfSale, last));
+
+  if (!lastSaved.ok) {
+    local = { ...local, saveFailed: lastSaved.reason };
+
+    if (isLasting(lastSaved.reason)) {
+      return local;
+    }
+  } else {
+    local = withSideEffects(local, [lastSaved.value]);
+  }
+
+  const toSave = fetched.flatMap((voucher) => {
+    const record = voucher.unreadable ? undefined : access.toRecord(voucher);
+
+    return record ? [record] : [];
+  });
+
+  if (toSave.length === 0) {
+    return local;
+  }
+
+  const savedAll = await attempt(() => records.saveAll(toSave));
+
+  return savedAll.ok ? withOutcomes(local, toSave, savedAll.value) : { ...local, saveFailed: savedAll.reason };
+}
+
+/**
+ * Los últimos de un tipo (`ultimos`), del más nuevo al más viejo: el último número a ARCA (y se registra), de la lista
+ * se usa lo guardado y se le pide a ARCA solo lo que falta, que después se guarda con un solo `saveAll`.
+ */
+export async function lookupVoucherList(
+  source: VoucherSource,
+  request: Pick<VoucherList, 'environment' | 'pointOfSale'> & { readonly limit: number },
+  options: VoucherLookupOptions,
+): Promise<LookedUpVoucherList> {
+  const { environment, limit, pointOfSale } = request;
+  const arcaType = source.voucherKind.arcaType;
+  const scope = { puntoVenta: pointOfSale, tipo: arcaType };
+  const where = { arcaType, limit, pointOfSale };
+
+  if (source.service === 'wsfex') {
+    const { gateway, service, voucherKind } = source;
+    const list = await assembleList(
+      {
+        fetch: (number) => gateway.getVoucher({ arcaType, number, pointOfSale }),
+        fromRecord: exportIssuedVoucherFromRecord,
+        lastNumber: () => gateway.getLastVoucherNumber(arcaType, pointOfSale),
+        toRecord: (voucher) => recordFromExportIssuedVoucher(voucher, scope),
+      },
+      where,
+      options,
+    );
+
+    return { environment, pointOfSale, service, voucherKind, ...list };
+  }
+
+  const { gateway, service, voucherKind } = source;
+  const list = await assembleList(
+    {
+      fetch: (number) => gateway.getVoucher(number, pointOfSale, arcaType),
+      fromRecord: issuedVoucherFromRecord,
+      lastNumber: () => gateway.getLastNumber(pointOfSale, arcaType),
+      toRecord: (voucher) => recordFromIssuedVoucher(voucher, scope),
+    },
+    where,
+    options,
+  );
+
+  return { environment, pointOfSale, service, voucherKind, ...list };
+}

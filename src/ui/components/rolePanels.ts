@@ -95,13 +95,25 @@ export function listingPanel(
     width: panelWidth,
   });
 
+  return withLegend(panel, legend);
+}
+
+/**
+ * Un panel con su leyenda debajo, afuera del borde, tras una línea en blanco: centrada en el ancho del panel, atenuada
+ * y partida a ese ancho. La de `listingPanel`, y la de cualquier otro panel que explique de dónde salen sus datos (el
+ * pie de `consultar`). Sin leyenda, el panel tal cual.
+ */
+export function withLegend(panel: string, legend: readonly string[]): string {
   if (legend.length === 0) {
     return panel;
   }
 
-  const width = visibleWidth(panel.slice(panel.lastIndexOf('\n') + 1));
+  const lastLine = panel.slice(panel.lastIndexOf('\n') + 1);
+  // Un panel centrado en la terminal (el ticket) empieza con espacios: la leyenda se centra en el panel, no en eso.
+  const indent = /^ */.exec(lastLine)?.[0] ?? '';
+  const lines = renderLegend(legend, visibleWidth(lastLine) - indent.length);
 
-  return [panel, '', ...renderLegend(legend, width)].join('\n');
+  return [panel, '', ...lines.map((line) => (line === '' ? line : `${indent}${line}`))].join('\n');
 }
 
 /** Observaciones y avisos. */

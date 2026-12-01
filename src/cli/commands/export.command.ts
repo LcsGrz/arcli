@@ -23,6 +23,7 @@ import {
   openLocalVoucherRecords,
   withLocalSaveWarnings,
   writeLocalSaveNotices,
+  writeLocalSaveNoticesAfterJson,
 } from '../local-records';
 import { startSpinner } from '../spinner';
 
@@ -210,7 +211,7 @@ export async function executeExportCommand(
 
         if (runtime.outputJson) {
           writeExportResult(withPdf, outputOptions);
-          writeLocalSaveNotices([save]);
+          await writeLocalSaveNoticesAfterJson([save]);
         } else if (withPdf.pdf) {
           writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
         }

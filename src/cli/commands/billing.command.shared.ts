@@ -23,6 +23,7 @@ import {
   openLocalVoucherRecords,
   withLocalSaveWarnings,
   writeLocalSaveNotices,
+  writeLocalSaveNoticesAfterJson,
 } from '../local-records';
 import { withPendingSpinner } from '../pending-spinner';
 import { startSpinner } from '../spinner';
@@ -101,7 +102,7 @@ export async function writeResultsWithPdfs(
 
   if (options.output.outputJson) {
     writeBillingCommandResults(withPdfs, options.output);
-    writeLocalSaveNotices(saves);
+    await writeLocalSaveNoticesAfterJson(saves);
   } else {
     writePdfOutcomes(results, withPdfs);
   }

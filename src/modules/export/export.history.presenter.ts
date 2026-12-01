@@ -1,7 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { listingPanel, noticePanel, ticketPanel } from '../../ui/components';
+import { listingPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { formatCurrencyLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
@@ -67,7 +67,11 @@ export function formatExportVoucherPickerRows(
   return alignVoucherPickerRows(vouchers.map(voucherColumns), separator, width);
 }
 
-export function formatExportVoucherListAsText(report: ExportVoucherListReport): string {
+/** `legend`, como en `formatVoucherListAsText`. */
+export function formatExportVoucherListAsText(
+  report: ExportVoucherListReport,
+  { legend }: { readonly legend?: readonly string[] } = {},
+): string {
   const { pointOfSale, voucherKind, vouchers } = report;
 
   if (vouchers.length === 0) {
@@ -81,6 +85,7 @@ export function formatExportVoucherListAsText(report: ExportVoucherListReport): 
     vouchers.map((voucher) =>
       voucher.unreadable ? formatUnreadableRow(pointOfSale, voucher) : formatListColumns(voucherColumns(voucher)),
     ),
+    { legend },
   );
 
   return [listing, formatUnreadableVouchers(pointOfSale, vouchers)].filter(Boolean).join('\n\n');
@@ -97,7 +102,11 @@ function formatCurrencyRow(voucher: ExportIssuedVoucher): string | undefined {
   return `${name}, cotización ${formatExchangeRate(voucher.exchangeRate)}`;
 }
 
-export function formatExportVoucherDetailAsText(report: ExportVoucherDetailReport): string {
+/** `legend`, debajo del ticket: de dónde salió el comprobante (`savedLegend`). */
+export function formatExportVoucherDetailAsText(
+  report: ExportVoucherDetailReport,
+  { legend = [] }: { readonly legend?: readonly string[] } = {},
+): string {
   const { voucher, voucherKind } = report;
   const associated = formatAssociated(voucher);
   const rows: Array<readonly [string, string | undefined]> = [
@@ -120,7 +129,7 @@ export function formatExportVoucherDetailAsText(report: ExportVoucherDetailRepor
       : []),
   ];
 
-  return ticketPanel(
+  const ticket = ticketPanel(
     voucherKind.displayName,
     renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows) }),
     {
@@ -128,6 +137,8 @@ export function formatExportVoucherDetailAsText(report: ExportVoucherDetailRepor
       tone: voucher.result === 'R' ? 'danger' : 'success',
     },
   );
+
+  return withLegend(ticket, legend);
 }
 
 function serializeKind(voucherKind: ExportVoucherKind): Record<string, unknown> {

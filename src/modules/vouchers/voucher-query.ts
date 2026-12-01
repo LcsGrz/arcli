@@ -6,14 +6,12 @@ import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-
 import { formatVoucherWithArticle } from '../billing/voucher-names';
 import { type ArcliEnvironment, formatEnvironmentLabel, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { ExportGateway } from '../export/export.gateway';
-import { listRecentExportVouchers } from '../export/export.history';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../export/export.kinds';
 import type { ExportIssuedVoucher } from '../export/export.types';
 
 import {
   type IssuedVoucher,
   type ListedVoucher,
-  listRecentVouchers,
   MAX_RECENT_VOUCHERS,
   type VoucherHistoryGateway,
 } from './voucher-history';
@@ -101,24 +99,6 @@ export function resolveQueryPointOfSale(requested: number | undefined, configure
   }
 
   return pointOfSale;
-}
-
-/** Los ultimos de un tipo, del mas nuevo al mas viejo. Son lecturas. */
-export async function listVouchers(
-  source: VoucherSource,
-  { environment, limit, pointOfSale }: VoucherScope & { readonly limit: number },
-): Promise<VoucherList> {
-  if (source.service === 'wsfex') {
-    const { gateway, service, voucherKind } = source;
-    const vouchers = await listRecentExportVouchers(gateway, pointOfSale, voucherKind.arcaType, { limit });
-
-    return { environment, pointOfSale, service, voucherKind, vouchers };
-  }
-
-  const { gateway, service, voucherKind } = source;
-  const vouchers = await listRecentVouchers(gateway, pointOfSale, voucherKind.arcaType, { limit });
-
-  return { environment, pointOfSale, service, voucherKind, vouchers };
 }
 
 /** Un comprobante emitido. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`. */

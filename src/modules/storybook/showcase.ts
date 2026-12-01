@@ -72,9 +72,17 @@ import type { UpdateCheckResult } from '../update-check/update-check.service';
 import type { VoucherCheckAnswer, VoucherCheckReport } from '../voucher-check/voucher-check';
 import { formatVoucherCheckAsText } from '../voucher-check/voucher-check.presenter';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
-import { formatVoucherDetailAsText, formatVoucherListAsText } from '../vouchers/voucher-history.presenter';
+import {
+  formatVoucherDetailAsText,
+  formatVoucherListAsText,
+  originsLegend,
+  savedLegend,
+} from '../vouchers/voucher-history.presenter';
 
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
+
+/** Cuándo se guardó lo de las escenas de lo guardado: las 12:00 del 18/11 en Argentina. */
+const SAMPLE_SAVED_AT = '2026-11-18T15:00:00.000Z';
 
 export type StorybookScene =
   | 'bordes'
@@ -503,8 +511,26 @@ function buildQueriesScene(): string {
         createSampleVoucher({ documentNumber: 12345678, documentTypeCode: 96, number: 1233 }),
       ],
     }),
+    // `ultimos` con algunos de lo guardado en esta computadora (LIBRO-1): la leyenda con cuántos de cada lado.
+    formatVoucherListAsText(
+      {
+        environment: 'produccion',
+        pointOfSale: 3,
+        voucherKind,
+        vouchers: [
+          createSampleVoucher(),
+          createSampleVoucher({ documentNumber: 12345678, documentTypeCode: 96, number: 1233 }),
+        ],
+      },
+      { legend: originsLegend([{ kind: 'local', savedAt: SAMPLE_SAVED_AT }, { kind: 'arca' }]) },
+    ),
     formatVoucherListAsText({ environment: 'testing', pointOfSale: 3, voucherKind, vouchers: [] }),
     formatVoucherDetailAsText({ environment: 'testing', pointOfSale: 3, voucher: createSampleVoucher(), voucherKind }),
+    // `consultar` contestado con lo guardado en esta computadora: el pie debajo del ticket.
+    formatVoucherDetailAsText(
+      { environment: 'produccion', pointOfSale: 3, voucher: createSampleVoucher(), voucherKind },
+      { legend: savedLegend({ kind: 'local', savedAt: SAMPLE_SAVED_AT }) },
+    ),
     // `consultar` de una NC FCE en dólares: asociado, período de servicio, vencimiento, misma moneda y anulación.
     formatVoucherDetailAsText({
       environment: 'testing',

@@ -811,23 +811,26 @@ arcli fa -m 1 --cs --cuit 20168598204 --ir-ri --emitir --json --bruto
 
 ## Consultar comprobantes emitidos
 
-Dos comandos de solo lectura para ver lo que ya está emitido en ARCA, sin abrir el modo interactivo:
+Dos comandos para ver lo que ya está emitido, sin abrir el modo interactivo. No emiten nada: usan primero lo guardado en esta computadora y guardan lo que traen de ARCA.
 
 ```bash
 arcli ultimos fb                  # últimas 15 facturas B del punto de venta configurado
 arcli ultimos nca --cantidad 25   # últimas 25 notas de crédito A
 arcli consultar fb 14             # detalle de la factura B número 14
 arcli consultar fb 14 --json      # lo mismo, en JSON
+arcli consultar fb 14 --arca      # en ARCA, aunque esté guardado en esta computadora
 ```
 
-| Comando                           | Argumentos                                                 | Flags                                                                                                                               |
-| --------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `arcli ultimos <tipo>`            | `tipo`: atajo del comprobante (`fa`, `fb`, `nca`, `fcea`…) | `--cantidad <n>` (1 a 50; por defecto `config.filasPorLista` o 15), `--pv` / `--punto-venta`, `--json`, `--testing`, `--produccion` |
-| `arcli consultar <tipo> <numero>` | `tipo` y número del comprobante                            | `--pv` / `--punto-venta`, `--json`, `--testing`, `--produccion`                                                                     |
+| Comando                           | Argumentos                                                 | Flags                                                                                                                                         |
+| --------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli ultimos <tipo>`            | `tipo`: atajo del comprobante (`fa`, `fb`, `nca`, `fcea`…) | `--cantidad <n>` (1 a 50; por defecto `config.filasPorLista` o 15), `--pv` / `--punto-venta`, `--arca`, `--json`, `--testing`, `--produccion` |
+| `arcli consultar <tipo> <numero>` | `tipo` y número del comprobante                            | `--pv` / `--punto-venta`, `--arca`, `--json`, `--testing`, `--produccion`                                                                     |
 
 `consultar` muestra el CAE, el receptor, los importes con sus alícuotas y tributos, y, si los tiene, el período de servicio, el vencimiento del pago, el comprobante asociado de una nota (o su período asociado), si se cobra en la misma moneda extranjera, los datos de FCE (CBU, alias, transferencia, anulación) y las observaciones de ARCA.
 
 Sin `--pv` usan el punto de venta de la config. Aceptan también la `E` (`fe`, `nde`, `nce`), que se consulta en WSFEX con su certificado. Si el comprobante no existe, `consultar` termina con el error `VOUCHER_NOT_FOUND`. Si ARCA contesta con un error o sin los datos del comprobante, los dos comandos terminan con `ARCA_VOUCHER_QUERY_ERROR` (en la `E`, un error es `ARCA_EXPORT_ERROR`): no se sabe si el comprobante existe, y `ultimos` no muestra una lista incompleta. Uno que existe (vino con su número y su CAE) y ARCLI no pudo leer es la excepción: `consultar` falla diciendo que existe, y `ultimos` lo muestra en su lugar con su número y su CAE (en `--json`, solo `numero`, `cae` y `error`) y avisa. El formato del JSON está en [Entrada y salida](input-output.md#comprobantes-emitidos-ultimos-y-consultar).
+
+**Primero lo guardado.** En producción, `consultar` contesta con lo guardado en esta computadora (lo emitido con ARCLI y lo ya consultado), sin ir a ARCA ni leer el certificado, y lo dice al pie ("Guardado en esta computadora el DD/MM/AAAA"); si no está, lo pide a ARCA y lo guarda. `ultimos` pide siempre a ARCA el último número y, de la lista, solo lo que no está guardado, y lo guarda; si alguno salió de lo guardado, debajo de la lista dice cuántos salieron de cada lado (si todo vino de ARCA, no). `--arca` va siempre a ARCA (y guarda lo que trae); en testing van siempre a ARCA. Con `--json`, cada comprobante trae `origen` (`"local"` o `"arca"`) y, si es local, `guardadoEl`. Si la base no se puede leer o guardar, la consulta sale igual con un aviso en stderr. Un CAEA no se guarda.
 
 ## Consultar el régimen FCE
 

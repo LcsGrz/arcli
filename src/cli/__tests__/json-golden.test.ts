@@ -500,6 +500,7 @@ const UNREADABLE = (numero: number, cae: string) => ({
   cae,
   error: 'No se pudieron leer los datos que devolvió ARCA.',
   numero,
+  origen: 'arca',
 });
 
 /** La fila en su lugar, con el CAE en la misma columna que las legibles. */
