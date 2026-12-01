@@ -20,15 +20,37 @@ const KIND_BY_PRIMARY_CODE: ReadonlyMap<number, SqliteErrorKind> = new Map([
   [26, 'damaged'], // SQLITE_NOTADB
 ]);
 
-/** El código base de un error de SQLite que lanza el driver de Node (`code: 'ERR_SQLITE_ERROR'`, `errcode`). */
-function primaryCodeOf(error: unknown): number | undefined {
+/** El código extendido de un error de SQLite que lanza el driver de Node (`code: 'ERR_SQLITE_ERROR'`, `errcode`). */
+function extendedCodeOf(error: unknown): number | undefined {
   if (!(error instanceof Error)) {
     return undefined;
   }
 
   const { code, errcode } = error as Error & { code?: unknown; errcode?: unknown };
 
-  return code === 'ERR_SQLITE_ERROR' && typeof errcode === 'number' ? errcode & 0xff : undefined;
+  return code === 'ERR_SQLITE_ERROR' && typeof errcode === 'number' ? errcode : undefined;
+}
+
+/** El código base (`errcode & 0xff`). */
+function primaryCodeOf(error: unknown): number | undefined {
+  const extended = extendedCodeOf(error);
+
+  return extended === undefined ? undefined : extended & 0xff;
+}
+
+/** SQLITE_READONLY_DBMOVED (https://www.sqlite.org/rescode.html#readonly_dbmoved). */
+const SQLITE_READONLY_DBMOVED = 1032;
+
+/**
+ * SQLITE_READONLY_DBMOVED (1032), también envuelto en otro error (`cause`, como lo deja `toLocalDataError`): la conexión
+ * quedó sobre un archivo que otro movió después de abrirlo (restaurar una copia aparta la base), y SQLite no deja
+ * escribir en él. No es una carpeta de solo lectura: abriendo de nuevo se escribe en la base que quedó (ARQ-37).
+ */
+export function isSqliteDatabaseMoved(error: unknown): boolean {
+  return (
+    extendedCodeOf(error) === SQLITE_READONLY_DBMOVED ||
+    (error instanceof Error && extendedCodeOf(error.cause) === SQLITE_READONLY_DBMOVED)
+  );
 }
 
 /**
@@ -48,4 +70,14 @@ export function classifySqliteError(error: unknown): SqliteErrorKind | undefined
   const primary = primaryCodeOf(error);
 
   return primary === undefined ? undefined : KIND_BY_PRIMARY_CODE.get(primary);
+}
+
+/**
+ * SQLITE_ERROR (1) por una tabla o columna que falta (`no such table: X`, `no such column: X`: SQLite no tiene un
+ * código propio, va por el mensaje). Las sentencias de ARCLI son fijas y las prueban los tests contra el esquema: al
+ * leer, que falte una es una base cambiada a mano que `quick_check` no ve (ARQ-38). No se usa al abrir ni al guardar:
+ * ahí `damaged` haría que `save` apartara una base que puede estar buena.
+ */
+export function isSqliteMissingSchema(error: unknown): boolean {
+  return primaryCodeOf(error) === 1 && /^no such (table|column):/.test((error as Error).message);
 }

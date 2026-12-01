@@ -4,6 +4,7 @@ import { hasDailyBackup, writeBackup } from './backup-files';
 import { type DatabaseSpec, openExistingDatabase, toLocalDataError } from './database-file';
 import type { MigrationContext } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
+import { isSqliteMissingSchema } from './sqlite-errors';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
 /** Lo que comparten los stores de las bases locales (comprobantes y clientes): leer sin crear y la copia diaria. */
@@ -32,7 +33,8 @@ export function dailyBackup(
 
 /**
  * Lee una base que ya existe, con el reintento si está tomada; sin base, `undefined` y no se crea nada. Lo usan las
- * lecturas de los stores (comprobantes y clientes) y `describeVoucherDatabase`.
+ * lecturas de los stores (comprobantes y clientes) y `describeVoucherDatabase`. Una tabla o columna que falta en la
+ * consulta es `damaged` (ARQ-38).
  */
 export async function readExistingDatabase<T>(
   spec: DatabaseSpec,
@@ -52,6 +54,12 @@ export async function readExistingDatabase<T>(
     try {
       return query(connection);
     } catch (error) {
+      // Solo la consulta, ya abierta y verificada: una tabla o columna que falta es una base cambiada a mano (ARQ-38).
+      // Al abrir y al guardar no: ahí `damaged` haría que `save` apartara una base que puede estar buena.
+      if (isSqliteMissingSchema(error)) {
+        throw new LocalDataError('damaged', `${spec.file} está dañada: ${(error as Error).message}.`, { cause: error });
+      }
+
       throw toLocalDataError(error);
     } finally {
       connection.close();

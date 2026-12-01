@@ -1,10 +1,11 @@
-import { closeSync, fstatSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
 
 import { type BackupTarget, discardBackup, pruneMigrationBackups, writeBackup } from './backup-files';
+import { fileIdentity, SQLITE_MIN_SIZE, vanished, VANISHED_ATTEMPTS } from './database-identity';
 import { waitForTurn, withDatabaseLock } from './database-lock';
 import { createTemporaryFile, publishTemporary, removeStaleTemporaries, removeTemporary } from './database-temporary';
 import {
@@ -40,8 +41,6 @@ const WINDOWS_MAX_DATABASE_PATH = 250;
 
 /** La cabecera de un archivo de SQLite (https://www.sqlite.org/fileformat.html#the_database_header). */
 const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'latin1');
-/** El tamaño de página más chico: una base de SQLite nunca pesa menos. */
-const SQLITE_MIN_SIZE = 512;
 
 /** Lo que distingue una base de ARCLI de otra: la base y su dueño, en `metadatos`. */
 export interface DatabaseSpec {
@@ -367,12 +366,24 @@ export async function withLockOf<T>(driver: SqliteDriver, spec: DatabaseSpec, wo
   }
 }
 
-/** Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). */
+/**
+ * Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). También
+ * `false`, sin esperar, si no se puede pedir por solo lectura (con `datos/` de solo lectura y el archivo del turno
+ * escribible, SQLite lo abre para escribir y `BEGIN EXCLUSIVE` no puede crear su `-journal`: SQLITE_READONLY_DIRECTORY,
+ * 1544; con el archivo en 0400 lo abre de solo lectura y el turno se toma igual): ahí nadie de este usuario puede estar apartando ni reponiendo la
+ * base, y leer no tiene que fallar por no poder pedir un turno (ARQ-37).
+ */
 async function waitForTurnOf(driver: SqliteDriver, spec: DatabaseSpec): Promise<boolean> {
   try {
     return await waitForTurn(driver, spec.lock);
   } catch (error) {
-    throw toLocalDataError(error);
+    const mapped = toLocalDataError(error);
+
+    if (mapped instanceof LocalDataError && mapped.reason === 'read-only') {
+      return false;
+    }
+
+    throw mapped;
   }
 }
 
@@ -480,7 +491,8 @@ export function createDatabase(driver: SqliteDriver, spec: DatabaseSpec, context
  * turno, puede ser que otro la esté cambiando (apartó una dañada o restauró una copia, con el turno) y todavía no puso
  * la nueva: se espera su turno y se vuelve a mirar una vez (ARQ-34). Sin esperar, un CAE guardado daría "no está". Si
  * el turno no se suelta en su espera, `locked`, nunca `undefined`. Sin archivo del turno nadie lo pidió nunca: no se
- * espera ni se crea.
+ * espera ni se crea. Si el turno no se puede pedir por solo lectura (`datos/` de solo lectura, ARQ-37), `undefined`
+ * sin esperar (`waitForTurnOf`).
  */
 export async function openExistingDatabase(
   driver: SqliteDriver,
@@ -510,53 +522,6 @@ export async function openExistingDatabase(
         throw error;
       }
     }
-  }
-}
-
-/** Cuántas veces se vuelve a mirar una base que otro movió entre que se miró y se abrió. */
-const VANISHED_ATTEMPTS = 3;
-
-/**
- * Qué archivo está en esa ruta (dispositivo, inodo y fecha de creación); `undefined` si ninguno. Con `bigint`: en
- * Windows el inodo es el File ID de NTFS (número de secuencia en los 16 bits altos), que pasa de 2^53 en un disco
- * usado, y como `number` dos archivos vecinos dan el mismo (ARQ-29, CI de #319). La fecha de creación no los distingue
- * ahí: NTFS le pone al archivo nuevo la del que estaba en esa ruta (file system tunneling).
- */
-export function fileIdentity(file: string): string | undefined {
-  try {
-    const { birthtimeNs, dev, ino } = statSync(file, { bigint: true });
-
-    // Con la fecha de creación: en Linux el inodo de un archivo recién borrado se reusa enseguida (CI de #318).
-    return `${dev}:${ino}:${birthtimeNs}`;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * No se pudo abrir porque el archivo ya no es el que se miró: otro proceso lo movió en el medio (apartó la dañada o
- * restauró una copia). Se vuelve a mirar y vale la que puso el otro (crear espera su turno). En una ruta UNC de
- * Windows, que se abre sin `mustExist`, SQLite crea en ese hueco un archivo vacío y lo que se ve es `mismatch` sobre un
- * archivo nuevo de menos de 512 bytes: también se vuelve a mirar (esa carrera en UNC no está probada).
- *
- * Sin `before` (ARQ-32, CI de #328): se vio que estaba y, al tomar su identidad, ya no; el otro todavía no puso la
- * nueva cuando falla el open (SQLITE_CANTOPEN). También es una base movida por otro: se vuelve a mirar y, sin base, se
- * espera su turno. Uno que no se puede abrir de verdad (sin permiso, ruta larga) sale antes, al mirarla o al tomar su
- * identidad con el archivo ahí; si no, igual sale tras los intentos.
- */
-function vanished(error: unknown, file: string, before: string | undefined): boolean {
-  if (!(error instanceof LocalDataError) || (before !== undefined && fileIdentity(file) === before)) {
-    return false;
-  }
-
-  return error.reason === 'unavailable' || (error.reason === 'mismatch' && fileSize(file) < SQLITE_MIN_SIZE);
-}
-
-function fileSize(file: string): number {
-  try {
-    return statSync(file).size;
-  } catch {
-    return 0;
   }
 }
 

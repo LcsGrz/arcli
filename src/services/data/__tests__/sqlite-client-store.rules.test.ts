@@ -546,3 +546,18 @@ describe('SqliteClientStore: orden y copias (CLIENTES-1)', () => {
     await expect(store.findById(created.id)).resolves.toEqual(created);
   });
 });
+
+describe('SqliteClientStore: una base cambiada a mano (ARQ-38)', () => {
+  // `quick_check` no ve una tabla que falta: al leer es una base dañada; al guardar sigue como venía (no se aparta).
+  it('sin la tabla contactos, leer da damaged y guardar no la da ni aparta nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const store = openClients(dataDirectory);
+
+    await store.create(companyClient());
+    inspect(clientsFile(dataDirectory), (database) => database.exec('ALTER TABLE contactos RENAME TO otra'));
+
+    await expect(store.list()).rejects.toMatchObject({ name: 'LocalDataError', reason: 'damaged' });
+    await expect(store.create(personClient())).rejects.not.toMatchObject({ reason: 'damaged' });
+    expect(readdirSync(join(dataDirectory, 'datos', CUIT)).sort()).toEqual(['clientes.db']);
+  });
+});

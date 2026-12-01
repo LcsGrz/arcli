@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -47,6 +47,42 @@ describe('SqliteVoucherRecordStore: el primer save crea la base (ARQ-12)', () =>
       undefined,
     );
     expect(existsSync(vouchersFile(dataDirectory, CUIT, 'produccion'))).toBe(true);
+  });
+});
+
+// Una tabla o columna que falta pasa `quick_check` (el esquema es coherente) y SQLite da un SQLITE_ERROR genérico al
+// leerla: es la base que alguien cambió a mano, `damaged`, no un error crudo de SQLite (ARQ-38).
+describe('SqliteVoucherRecordStore: una tabla o columna que falta (ARQ-38)', () => {
+  it.each([
+    ['la tabla hija permisos', 'DROP TABLE permisos'],
+    ['la columna descripcion', 'ALTER TABLE comprobantes DROP COLUMN descripcion'],
+  ])('sin %s, findByCae da damaged', async (_name, sql) => {
+    const dataDirectory = temporaryDataDirectory();
+
+    await openStore(dataDirectory).save(voucherRecord());
+    inspect(vouchersFile(dataDirectory), (database) => database.exec(sql));
+
+    await expectLocalDataError(openStore(dataDirectory).findByCae('76123456789012'), 'damaged');
+  });
+
+  // Solo leer la toma como dañada: al abrir para guardar, `damaged` haría apartar una base que puede estar buena y
+  // reponerla desde una copia o vacía. Con lo que se lee al abrir (`metadatos.valor`) sale el error como vino.
+  it('sin metadatos.valor, save falla sin apartar nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(voucherRecord());
+    inspect(file, (database) => database.exec('ALTER TABLE metadatos DROP COLUMN valor'));
+
+    const before = fingerprint(file);
+    const failure = await openStore(dataDirectory)
+      .save(voucherRecord({ cae: '76999999999999', numero: 2 }))
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ message: 'no such column: valor' });
+    expect(failure).not.toMatchObject({ name: 'LocalDataError' });
+    expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
+    expect(fingerprint(file).hash).toBe(before.hash);
   });
 });
 
@@ -135,6 +171,28 @@ describe.skipIf(!withPermissions)('SqliteVoucherRecordStore: permisos (ARQ-12)',
       expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
     } finally {
       chmodSync(dirname(file), 0o700);
+    }
+  });
+
+  // Sin base y con el archivo del turno, leer espera el turno (ARQ-34). Con `datos/` de solo lectura y el turno
+  // escribible, SQLite lo abre para escribir y `BEGIN EXCLUSIVE` no puede crear su -journal (SQLITE_READONLY_DIRECTORY,
+  // 1544): leer daba `read-only`. Ahí nadie de este usuario puede estar cambiando la base: no está (ARQ-37). Con el
+  // archivo del turno en 0400 ya andaba (SQLite lo abre de solo lectura y no hace -journal).
+  it('sin base, con datos/ de solo lectura: leer da undefined y no crea nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+    const datos = join(dataDirectory, 'datos');
+
+    await openStore(dataDirectory).save(voucherRecord());
+    expect(existsSync(join(datos, `.turno-${CUIT}-testing-comprobantes.db`))).toBe(true);
+    rmSync(file);
+    chmodSync(datos, 0o500);
+
+    try {
+      await expect(openStore(dataDirectory).findByCae('76123456789012')).resolves.toBeUndefined();
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      chmodSync(datos, 0o700);
     }
   });
 });
