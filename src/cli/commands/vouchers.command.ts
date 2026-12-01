@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import type { Ora } from 'ora';
 
 import { resolveRowsPerList } from '../../modules/config/config.schemas';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
@@ -25,8 +26,14 @@ import { type CliArcaRuntime, type CliLocalRuntime, loadLocalRuntime } from '../
 import { outputState, settleOutput } from '../closed-output';
 import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createVoucherQueryHelp } from '../help';
-import { openLocalVoucherRecords, writeLocalDataNotices, writeLocalDataNoticesAfterJson } from '../local-records';
+import {
+  LOCAL_RECORDS_BUSY_TEXT,
+  openLocalVoucherRecords,
+  writeLocalDataNotices,
+  writeLocalDataNoticesAfterJson,
+} from '../local-records';
 import { integerOption } from '../option-parsers';
+import { startSpinner } from '../spinner';
 import {
   formatLookedUpDetailAsText,
   formatLookedUpListAsText,
@@ -73,6 +80,33 @@ function openVoucherQuery(
  */
 function isArcaOnly(options: ArcaOption, runtime: Pick<CliLocalRuntime, 'environment'>): boolean {
   return options.arca === true || runtime.environment === 'testing';
+}
+
+/**
+ * La espera de la base en `consultar`. Leer lo guardado va antes de cualquier spinner: si la base está tomada, arranca
+ * uno propio (en stderr y sin `--json`, como todos). Al guardar lo traído, cambia el texto del de ARCA.
+ */
+function waitingSpinner(runtime: Pick<CliLocalRuntime, 'outputJson'>) {
+  let own: Ora | null = null;
+  let followed: Ora | null = null;
+
+  return {
+    follow(spinner: Ora | null): void {
+      followed = spinner;
+    },
+    onWaiting(): void {
+      if (followed) {
+        followed.text = LOCAL_RECORDS_BUSY_TEXT;
+      } else if (!own && !runtime.outputJson) {
+        own = startSpinner(LOCAL_RECORDS_BUSY_TEXT);
+      }
+    },
+    stop(): void {
+      own?.stop();
+      own = null;
+      followed = null;
+    },
+  };
 }
 
 /** Lo que pasó con la base, en stderr. Con `--json`, después del JSON y solo si stdout no falló. */
@@ -145,13 +179,24 @@ export function registerVoucherQueryCommands(program: Command): void {
       const { runtime, source } = openVoucherQuery(self, voucher);
       const limit = options.cantidad ?? resolveRowsPerList(runtime.config);
       const pointOfSale = requestedPointOfSale(options, runtime);
-      const list = await withQuerySpinner(runtime, () =>
-        lookupVoucherList(
+      let spinner: Ora | null = null;
+      // La base tomada: el spinner de la consulta dice que espera, como al emitir.
+      const records = openLocalVoucherRecords(runtime, {
+        onWaiting: () => {
+          if (spinner) {
+            spinner.text = LOCAL_RECORDS_BUSY_TEXT;
+          }
+        },
+      });
+      const list = await withQuerySpinner(runtime, (current) => {
+        spinner = current;
+
+        return lookupVoucherList(
           source,
           { environment: runtime.environment, limit, pointOfSale },
-          { arcaOnly: isArcaOnly(options, runtime), records: openLocalVoucherRecords(runtime) },
-        ),
-      );
+          { arcaOnly: isArcaOnly(options, runtime), records },
+        );
+      });
 
       writeQueryOutput(runtime, {
         json: () => serializeLookedUpList(list),
@@ -181,19 +226,30 @@ export function registerVoucherQueryCommands(program: Command): void {
       // Primero lo guardado, sin leer el certificado: el runtime de ARCA se arma solo si hay que ir a ARCA.
       const local = loadLocalRuntime(getGlobalOptions(self));
       const pointOfSale = requestedPointOfSale(options, local);
+      const waiting = waitingSpinner(local);
       const detailed = await lookupVoucher(
         voucher,
         { environment: local.environment, number, pointOfSale },
         {
           arcaOnly: isArcaOnly(options, local),
           queryArca: (run) => {
+            // Lo que se esperó al leer ya pasó: el aviso del certificado y el spinner de ARCA van limpios.
+            waiting.stop();
+
             const { runtime, source } = openVoucherQuery(self, voucher);
 
-            return withQuerySpinner(runtime, () => run(source));
+            return withQuerySpinner(runtime, (spinner) => {
+              waiting.follow(spinner);
+
+              return run(source);
+            });
           },
-          records: local.cuit === undefined ? undefined : openLocalVoucherRecords({ ...local, cuit: local.cuit }),
+          records:
+            local.cuit === undefined
+              ? undefined
+              : openLocalVoucherRecords({ ...local, cuit: local.cuit }, { onWaiting: waiting.onWaiting }),
         },
-      );
+      ).finally(() => waiting.stop());
 
       writeQueryOutput(local, {
         json: () => serializeLookedUpDetail(detailed),

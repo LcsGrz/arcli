@@ -25,9 +25,6 @@ import { CLOCK_CONFIG, sdk, useClockFixture } from './clock.fixture';
  * `consultar` y `ultimos` leen primero lo guardado en esta computadora. Entra por el CLI entero, con la config real en
  * una carpeta temporal, el SDK de ARCA falso y la base real (SQLite) en `datos/` de esa carpeta. Lo guardado se precarga
  * con el store del index, con el mapeo de lo que trae ARCA: así lo local y lo de ARCA son el mismo comprobante.
- *
- * Contradice a propósito a src/cli/__tests__/queries-before-libro-3a.test.ts (LIBRO-1 PR 2, #348), que fija que
- * todavía no se lee la base: al implementar el PR 3a hay que borrarlo.
  */
 
 const log = vi.hoisted(() => [] as string[]);
@@ -36,6 +33,38 @@ const log = vi.hoisted(() => [] as string[]);
 const storeSpy = vi.hoisted(() => ({
   calls: [] as Array<{ readonly args: unknown[]; readonly method: string }>,
   faults: {} as Partial<Record<string, Error>>,
+  /** Las operaciones que encuentran la base tomada: avisan que esperan (`onWaiting`) antes de seguir. */
+  waits: [] as string[],
+}));
+
+/** Los textos de cada spinner, el del principio y los que se le cambian, y cuándo para. */
+const spinnerLog = vi.hoisted(() => [] as string[]);
+
+vi.mock('ora', () => ({
+  default: ({ text }: { text: string }) => {
+    let current = text;
+    const spinner = {
+      start: () => {
+        spinnerLog.push(`gira: ${current}`);
+
+        return spinner;
+      },
+      stop: () => {
+        spinnerLog.push('para');
+
+        return spinner;
+      },
+      get text() {
+        return current;
+      },
+      set text(next: string) {
+        current = next;
+        spinnerLog.push(`texto: ${next}`);
+      },
+    };
+
+    return spinner;
+  },
 }));
 
 vi.mock('@arcasdk/core', async (original) =>
@@ -61,6 +90,10 @@ vi.mock('../../services/data', async (original) => {
 
           return async (...args: unknown[]) => {
             storeSpy.calls.push({ args, method: property });
+
+            if (storeSpy.waits.includes(property)) {
+              options.onWaiting?.();
+            }
 
             const fault = storeSpy.faults[property];
 
@@ -346,6 +379,8 @@ beforeEach(() => {
   log.length = 0;
   storeSpy.calls.length = 0;
   storeSpy.faults = {};
+  storeSpy.waits = [];
+  spinnerLog.length = 0;
   vi.mocked(createArcaQuery).mockClear();
   vi.mocked(createExportQuery).mockClear();
   vi.mocked(resolveArcaRuntime).mockClear();
@@ -730,5 +765,57 @@ describe('con --json y stdout caído', () => {
     const stderr = await runWithStdoutLost(['consultar', 'fc', '12', '--json']);
 
     expect(JSON.parse(stderr)).toMatchObject({ codigo: 'OUTPUT_WRITE_ERROR' });
+  });
+});
+
+describe('la base tomada: se ve que espera', () => {
+  const WAITING = 'Esperando la base de esta computadora: la está usando otro ARCLI (hasta unos 35 s)...';
+  const original = [process.stdout.isTTY, process.stdout.columns] as const;
+
+  /** En una terminal, donde hay spinner. */
+  async function runInTerminal(args: readonly string[]): Promise<Run> {
+    [process.stdout.isTTY, process.stdout.columns] = [true, 100];
+
+    try {
+      return await run(args);
+    } finally {
+      [process.stdout.isTTY, process.stdout.columns] = original;
+    }
+  }
+
+  it('consultar: leer lo guardado con la base tomada muestra un spinner que espera, y para antes de mostrarlo', async () => {
+    await storeFromArca('fc', [12]);
+    storeSpy.waits = ['findByNumber'];
+
+    const result = await runInTerminal(['consultar', 'fc', '12']);
+
+    expect(result.code).toBe(0);
+    expect(log).toEqual([]);
+    expect(spinnerLog).toEqual([`gira: ${WAITING}`, 'para']);
+  });
+
+  it('consultar --json: sin spinner, aunque espere', async () => {
+    await storeFromArca('fc', [12]);
+    storeSpy.waits = ['findByNumber'];
+
+    jsonOf(await runInTerminal(['consultar', 'fc', '12', '--json']));
+
+    expect(spinnerLog).toEqual([]);
+  });
+
+  it('consultar: guardar lo traído con la base tomada cambia el texto del spinner de ARCA', async () => {
+    storeSpy.waits = ['save'];
+
+    await runInTerminal(['consultar', 'fc', '12']);
+
+    expect(spinnerLog).toEqual(['gira: Consultando ARCA...', `texto: ${WAITING}`, 'para']);
+  });
+
+  it('ultimos: con la base tomada, el spinner dice que espera', async () => {
+    storeSpy.waits = ['findByNumbers'];
+
+    await runInTerminal(['ultimos', 'fc', '--cantidad', '2']);
+
+    expect(spinnerLog).toEqual(['gira: Consultando ARCA...', `texto: ${WAITING}`, 'para']);
   });
 });

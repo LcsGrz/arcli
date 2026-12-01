@@ -26,6 +26,10 @@ import { CLI_VERSION } from './version';
 export const LOCAL_RECORDS_WAITING_TEXT =
   'Guardando en esta computadora: la base la está usando otro ARCLI (esperamos hasta 35 s)...';
 
+/** El de `consultar` y `ultimos`, que esperan a la base al leer o al guardar. */
+export const LOCAL_RECORDS_BUSY_TEXT =
+  'Esperando la base de esta computadora: la está usando otro ARCLI (hasta unos 35 s)...';
+
 export interface LocalRecordsOptions {
   /**
    * La base está tomada por otro proceso y se va a volver a intentar: para cambiar el texto del spinner. Llega después

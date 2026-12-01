@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import type { Ora } from 'ora';
 
 import { type ArcaClient, ArcaClientFactory } from '../services/arca/arca-client.factory';
 import type { ArcaExportGateway } from '../services/arca/arca-export.gateway';
@@ -38,7 +39,7 @@ export function createExportQuery(command: Command): ArcaQuery<ArcaExportGateway
 /** Spinner en stderr mientras corre la consulta; con `--json` no hay. Se detiene tambien si la consulta falla, y el error queda marcado. */
 export function withQuerySpinner<T>(
   runtime: Pick<CliArcaRuntime, 'outputJson'>,
-  run: () => Promise<T>,
+  run: (spinner: Ora | null) => Promise<T>,
   text = 'Consultando ARCA...',
 ): Promise<T> {
   return queryWithSpinner(runtime.outputJson ? null : text, run);
