@@ -96,8 +96,10 @@ function hasCurrentDatabase(file: string): boolean {
  * casos sin tocar nada. Con la base abierta por otro programa (Windows), `locked`. Nada se borra.
  *
  * Antes de apartar la actual se espera a que termine la escritura de otro ARCLI que esté en curso (`BEGIN EXCLUSIVE`).
- * Un ARCLI que ya la tenía abierta y escribe después puede dejar eso en la reemplazada: DATOS-1 tiene que pedir
- * restaurar sin otros ARCLI abiertos.
+ * Un ARCLI que ya la tenía abierta y escribe después no escribe en la reemplazada: SQLite da
+ * SQLITE_READONLY_DBMOVED y vuelve a correr la operación sobre la restaurada (`withWriteRetry`, ARQ-37). La escritura
+ * que estaba en curso sí queda en la reemplazada, y una lectura ya abierta lee esa: DATOS-1 tiene que pedir restaurar
+ * sin otros ARCLI abiertos.
  *
  * @internal Lo conecta DATOS-1.
  */

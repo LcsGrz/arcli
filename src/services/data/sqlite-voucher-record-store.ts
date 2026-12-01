@@ -18,6 +18,7 @@ import { openRecoveringDatabase } from './damaged';
 import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, openExistingDatabase, toLocalDataError } from './database-file';
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
+import { isSqliteMissingSchema } from './sqlite-errors';
 import { completeRecord, decodeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
 import { validateLastNumber, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
@@ -237,6 +238,11 @@ export async function readExistingVouchers<T>(
     try {
       return query(connection);
     } catch (error) {
+      // Solo la consulta, ya abierta y verificada: una tabla o columna que falta es una base cambiada a mano (ARQ-38).
+      if (isSqliteMissingSchema(error)) {
+        throw new LocalDataError('damaged', `${spec.file} está dañada: ${(error as Error).message}.`, { cause: error });
+      }
+
       throw toLocalDataError(error);
     } finally {
       connection.close();

@@ -362,12 +362,24 @@ export async function withLockOf<T>(driver: SqliteDriver, spec: DatabaseSpec, wo
   }
 }
 
-/** Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). */
+/**
+ * Espera a que nadie tenga el turno de la base, sin crear su archivo; `false` si no está (`waitForTurn`). También
+ * `false`, sin esperar, si no se puede pedir por solo lectura (con `datos/` de solo lectura y el archivo del turno
+ * escribible, SQLite lo abre para escribir y `BEGIN EXCLUSIVE` no puede crear su `-journal`: SQLITE_READONLY_DIRECTORY,
+ * 1544; con el archivo en 0400 lo abre de solo lectura y el turno se toma igual): ahí nadie de este usuario puede estar apartando ni reponiendo la
+ * base, y leer no tiene que fallar por no poder pedir un turno (ARQ-37).
+ */
 async function waitForTurnOf(driver: SqliteDriver, spec: DatabaseSpec): Promise<boolean> {
   try {
     return await waitForTurn(driver, spec.lock);
   } catch (error) {
-    throw toLocalDataError(error);
+    const mapped = toLocalDataError(error);
+
+    if (mapped instanceof LocalDataError && mapped.reason === 'read-only') {
+      return false;
+    }
+
+    throw mapped;
   }
 }
 
@@ -475,7 +487,8 @@ export function createDatabase(driver: SqliteDriver, spec: DatabaseSpec, context
  * turno, puede ser que otro la esté cambiando (apartó una dañada o restauró una copia, con el turno) y todavía no puso
  * la nueva: se espera su turno y se vuelve a mirar una vez (ARQ-34). Sin esperar, un CAE guardado daría "no está". Si
  * el turno no se suelta en su espera, `locked`, nunca `undefined`. Sin archivo del turno nadie lo pidió nunca: no se
- * espera ni se crea.
+ * espera ni se crea. Si el turno no se puede pedir por solo lectura (`datos/` de solo lectura, ARQ-37), `undefined`
+ * sin esperar (`waitForTurnOf`).
  */
 export async function openExistingDatabase(
   driver: SqliteDriver,
