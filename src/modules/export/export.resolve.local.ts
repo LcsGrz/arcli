@@ -28,7 +28,7 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
   // Con items ya lo completo `completeExportAmount`: aca llega sin monto solo si tampoco hay items (EXPO-14).
   if (input.amount === undefined) {
     throw new InputValidationError(
-      'Falta el monto total. Usá `--monto` o, con el detalle, `--item`: el total es la suma de los ítems.',
+      'Falta el monto total. Usá `--monto` (`montoTotal`) o, con el detalle, `--item` (`items`): el total es la suma de los ítems.',
     );
   }
 

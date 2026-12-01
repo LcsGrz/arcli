@@ -241,7 +241,7 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
     const sum = formatArgentineAmount(roundAmount(total));
 
     return {
-      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (${formatArgentineAmount(amount)}). Con \`--item\` el monto es opcional: si lo pasás, tiene que ser la suma (error 1610).`,
+      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (\`montoTotal\`), que es ${formatArgentineAmount(amount)}. Con \`--item\` (\`items\`) el monto es opcional: si va, tiene que ser la suma (error 1610).`,
       question: `La suma de los ítems (${sum}) no coincide con el monto total (${formatArgentineAmount(amount)}).`,
     };
   },
@@ -283,7 +283,16 @@ export function completeExportAmount<T extends Pick<ExportVoucherInput, 'amount'
 
   input.items.forEach(assertExportItemValues);
 
-  return { ...input, amount: sumExportItems(input.items) };
+  const amount = sumExportItems(input.items);
+
+  // Cada renglon se redondea a dos decimales: uno de 0,004 suma 0, y "falta el monto" no diria por que.
+  if (amount === 0) {
+    throw new InputValidationError(
+      'Los ítems suman 0: cada renglón se redondea a dos decimales y la E no puede ir en cero. Revisá cantidades y precios.',
+    );
+  }
+
+  return { ...input, amount };
 }
 
 /**

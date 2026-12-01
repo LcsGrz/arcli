@@ -158,7 +158,7 @@ describe('reglas de la E (export.rules.ts)', () => {
     expect(EXPORT_ITEMS_TOTAL_RULE.check({ amount: 100.02, items }, {})).toBeUndefined();
     expect(EXPORT_ITEMS_TOTAL_RULE.check({ amount: 100, items }, {})).toEqual({
       message:
-        'La suma de los ítems (100,02) no coincide con `--monto` (100). Con `--item` el monto es opcional: si lo pasás, tiene que ser la suma (error 1610).',
+        'La suma de los ítems (100,02) no coincide con `--monto` (`montoTotal`), que es 100. Con `--item` (`items`) el monto es opcional: si va, tiene que ser la suma (error 1610).',
       question: 'La suma de los ítems (100,02) no coincide con el monto total (100).',
     });
     expect(EXPORT_ITEMS_TOTAL_RULE.check({ amount: 100 }, {})).toBeUndefined();

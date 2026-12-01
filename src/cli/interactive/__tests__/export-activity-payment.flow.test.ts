@@ -343,6 +343,33 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
     const text = printed().replace(/[\s│╏]+/g, ' ');
 
     expect(text).toMatch(/No se pudo consultar la tabla de actividades de WSFEX \(.+?\): la actividad 999999 va sin/);
+    // La pregunta y la vista previa son dos resoluciones: la falla no se recuerda y la vista previa vuelve a consultar
+    // (con un timeout, dos esperas). Queda anotado para un ticket.
+    expect(gateway.getActivities).toHaveBeenCalledTimes(2);
+  });
+
+  // Revisión de EXPO-13: el mismo criterio que el núcleo (`isTolerableTableError`). Un token que no vale corta en la
+  // pregunta, como cortaría en la vista previa.
+  it('si la tabla falla por el token, corta en la pregunta con ese error, sin emitir', async () => {
+    const token = new AppError('ARCA devolvió un error al consultar las actividades: ValidacionDeToken: No valido', {
+      code: 'ARCA_EXPORT_ERROR',
+    });
+
+    vi.mocked(gateway.getActivities).mockRejectedValue(token);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Pesos'],
+      ...singleExportItem('100'),
+      [/Forma de pago/, ''],
+    ]);
+
+    await expect(runExportFlow(createSession())).rejects.toBe(token);
+    expect(listCall(/actividad/i)).toBeUndefined();
+    expect(gateway.authorize).not.toHaveBeenCalled();
   });
 
   // Criterio 3: lo de hoy. Con la forma de pago por defecto, ARCA la recibe y el comando no lleva `--forma-pago`.

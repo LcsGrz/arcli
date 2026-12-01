@@ -558,7 +558,7 @@ describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
       {
         code: 'INPUT_VALIDATION_ERROR',
         message: expect.stringContaining(
-          'La suma de los ítems (1.000,02) no coincide con `--monto` (1.000). Con `--item` el monto es opcional',
+          'La suma de los ítems (1.000,02) no coincide con `--monto` (`montoTotal`), que es 1.000. Con `--item` (`items`) el monto es opcional',
         ),
       },
     );
@@ -587,6 +587,42 @@ describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
     await expect(run(['--cargar', fromFile({ ...FILE, items: undefined }), '--emitir'])).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
       message: expect.stringContaining('Falta el monto total'),
+    });
+  });
+
+  // Revisión de EXPO-14: `--item` reemplaza los ítems del archivo, así que su `montoTotal` (o `monto`) ya no va.
+  it.each(['montoTotal', 'monto'])(
+    '`--cargar` con `%s` y `--item` por flag: el total es la suma del flag',
+    async (key) => {
+      await run(['--cargar', fromFile({ ...FILE, [key]: 1000.02 }), '--item', 'Uno|1|5', '--emitir']);
+
+      expect(JSON.parse(stdout)).toMatchObject({ estado: 'aprobado', solicitud: { Imp_total: 5 } });
+    },
+  );
+
+  it('`--cargar` con `montoTotal`, `--item` y `-m` por flag: `-m` se valida contra la suma', async () => {
+    await expect(
+      run(['--cargar', fromFile({ ...FILE, montoTotal: 5 }), '--item', 'Uno|1|5', '-m', '6', '--emitir']),
+    ).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('La suma de los ítems (5) no coincide'),
+    });
+  });
+
+  // Revisión de EXPO-14: un renglón que redondea a 0 no es "falta el monto".
+  it('`--item` que redondea a 0 sin `-m`: el error dice que los ítems suman 0', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--item', 'Muestra|1|0,004', '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('Los ítems suman 0'),
+    });
+  });
+
+  it('los errores del monto nombran también las claves del JSON', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--emitir'])).rejects.toMatchObject({
+      message: expect.stringContaining('`--monto` (`montoTotal`)'),
+    });
+    await expect(run([...WITHOUT_AMOUNT, ...ITEMS, '-m', '1000', '--emitir'])).rejects.toMatchObject({
+      message: expect.stringContaining('`--monto` (`montoTotal`)'),
     });
   });
 });

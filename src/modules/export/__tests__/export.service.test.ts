@@ -1026,7 +1026,7 @@ describe('ExportService.resolve: el monto sale de los ítems (EXPO-14)', () => {
     await expect(service.resolve({ ...INPUT, amount: 100, items: ITEMS }, gateway, RUNTIME)).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
       message:
-        'La suma de los ítems (100,02) no coincide con `--monto` (100). Con `--item` el monto es opcional: si lo pasás, tiene que ser la suma (error 1610).',
+        'La suma de los ítems (100,02) no coincide con `--monto` (`montoTotal`), que es 100. Con `--item` (`items`) el monto es opcional: si va, tiene que ser la suma (error 1610).',
     });
     expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
   });
@@ -1038,7 +1038,8 @@ describe('ExportService.resolve: el monto sale de los ítems (EXPO-14)', () => {
       service.resolve({ ...INPUT, amount: undefined, items: undefined }, gateway, RUNTIME),
     ).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
-      message: 'Falta el monto total. Usá `--monto` o, con el detalle, `--item`: el total es la suma de los ítems.',
+      message:
+        'Falta el monto total. Usá `--monto` (`montoTotal`) o, con el detalle, `--item` (`items`): el total es la suma de los ítems.',
     });
     await expect(service.resolve({ ...INPUT, amount: undefined, items: [] }, gateway, RUNTIME)).rejects.toThrow(
       /Falta el monto total/,

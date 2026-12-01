@@ -613,7 +613,7 @@ export function createExportShortcutHelp(kind: ExportVoucherKind = EXPORT_VOUCHE
       compactList([
         `Vista previa: ${minimal}`,
         `Emitir: ${minimal} --emitir`,
-        `Con ítems, que tienen que sumar --monto: ${minimal} --item ${item}`,
+        `Con ítems, sin -m (el total es su suma): ${minimal.replace(/ -m \S+/, '')} --item ${item}`,
         `Desde un JSON: arcli ${shortcut} --cargar ${file} --json`,
         'Más ejemplos: arcli ejemplos',
       ]),
