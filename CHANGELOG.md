@@ -76,7 +76,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Config:** `config establecer cuenta <CBU> [ALIAS]` guarda el CBU y su alias juntos, y `config eliminar cuenta` borra los dos (#284).
 - **Errores:** con `--json`, `EMISSION_UNCERTAIN` de A, B, C, FCE y recibos trae `detalles.numero`, como la `E`; en un lote, si hay uno sin confirmar (#297).
 - **Asistente:** con `asistente.comandoEquivalente` en no, el asistente deja de mostrar el comando equivalente antes de "¿Emitimos…?" (#321).
-- **Factura E:** con `--item`, `-m` es opcional: el total es la suma de los ítems y, si pasás los dos, tienen que coincidir.
+- **Factura E:** con `--item`, `-m` es opcional: el total es la suma de los ítems y, si pasás los dos, tienen que coincidir (#350).
 
 <details><summary>Detalle</summary>
 
@@ -215,7 +215,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Factura E:** si la tabla de actividades de WSFEX no responde, el asistente deja escribir la actividad y sigue con aviso, como `--actividad`.
+- **Factura E:** si la tabla de actividades de WSFEX no responde, el asistente deja escribir la actividad y sigue con aviso, como `--actividad` (#350).
 - **Facturas:** si ARCA no contesta, ningún comando queda colgado: 30 segundos por consulta, 60 el login en WSAA y 120 la emisión (#302).
 - **Facturas:** si ARCA contesta sin el último número, facturar y `ultimos` cortan con un error, sin pedir el 1 ni decir que no hay (#314).
 - **Facturas:** un último número que ARCA manda como texto (`"41"`) pide el 42, no el 411 (#314).
