@@ -5,6 +5,7 @@ import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
 import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
+import { completeExportAmount } from './export.items';
 import { EXPORT_VOUCHER_KIND } from './export.kinds';
 import { assertExportNoteMatchesAssociated } from './export.notes';
 import { resolveExportNumber } from './export.numbering';
@@ -99,13 +100,15 @@ export class ExportService {
    * si es el de la entrada, no se consulta de nuevo.
    */
   public async resolve(
-    rawInput: ExportVoucherInput,
+    given: ExportVoucherInput,
     gateway: ExportPreviewGateway,
     runtime: ExportRuntime,
     read?: ExportIssuedVoucher,
   ): Promise<ResolvedExportVoucher> {
     const now = this.clock.now();
-    const voucherKind = rawInput.voucherKind ?? EXPORT_VOUCHER_KIND;
+    const voucherKind = given.voucherKind ?? EXPORT_VOUCHER_KIND;
+    // Con items y sin monto, el total es su suma (EXPO-14).
+    const rawInput = completeExportAmount(given);
 
     assertExportLocalFields(rawInput, voucherKind);
 

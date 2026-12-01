@@ -81,8 +81,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Config:** `config establecer cuenta <CBU> [ALIAS]` guarda el CBU y su alias juntos, y `config eliminar cuenta` borra los dos (#284).
 - **Errores:** con `--json`, `EMISSION_UNCERTAIN` de A, B, C, FCE y recibos trae `detalles.numero`, como la `E`; en un lote, si hay uno sin confirmar (#297).
 - **Asistente:** con `asistente.comandoEquivalente` en no, el asistente deja de mostrar el comando equivalente antes de "¿Emitimos…?" (#321).
+- **Factura E:** con `--item`, `-m` es opcional: el total es la suma de los ítems y, si pasás los dos, tienen que coincidir (#350).
 
 <details><summary>Detalle</summary>
+
+**El total de la `E` sale de los ítems.** La `E` y sus notas exigían `--monto` también con `--item`, y los ítems tenían que sumarlo. Ahora, con `--item` (o `items` en el JSON de `--cargar`), `-m` (`montoTotal`) es opcional: el total es la suma de los ítems, cada renglón redondeado a dos decimales, como ya los controlaba ARCLI. Si pasás los dos y no coinciden, sigue siendo `INPUT_VALIDATION_ERROR` antes de ir a ARCA, ahora con el texto de la regla. Con `--cargar`, un `--item` por flag reemplaza los ítems del JSON y descarta su `montoTotal` (o `monto`): el total es la suma de los del flag. Sin ítems, `-m` sigue siendo obligatorio y la forma rápida (`-m` con `--descripcion`) no cambia. Los comandos y JSON de antes andan igual.
 
 **Los comprobantes, guardados en esta computadora.** Cada comprobante que ARCA autoriza con CAE (A, B, C, FCE, recibos, notas y la `E` con sus notas, con flags, `--cargar` o el asistente) se guarda apenas ARCA contesta, antes de mostrarlo, en `datos/<CUIT>/<entorno>/comprobantes.db` de la carpeta de la config, con lo que se mandó, lo que contestó ARCA y lo que solo tiene ARCLI (descripción, nombre y domicilio del receptor). Un `--cargar` con varios queda con un mismo lote. La vista previa, un rechazo sin CAE y una emisión sin confirmar no se guardan. Si no se puede guardar (otro ARCLI tiene la base tomada más de unos 35 s, disco lleno, carpeta de solo lectura), la emisión no cambia: mismo CAE, PDF y exit code, y un aviso después del comprobante dice que está emitido, que no lo repitas y con qué consultarlo; en un lote, una sola vez con la lista, y sin volver a intentar con la base tomada. Con `--json`, el aviso va también en `avisos` y `guardadoLocal` es `{ "guardado": false, "motivo": "base-tomada" }` (o `solo-lectura`, `disco-lleno`, etc.); guardado, `{ "guardado": true }`, y en la vista previa, `null`. Si la base está tomada, después del primer intento el spinner dice que espera. Con dos `Ctrl+C` mientras se guarda se deja de esperar: el comprobante queda emitido, con su aviso, y ARCLI corta ahí, sin PDF ni el resto del lote. Un CUIT de la config inválido no impide emitir: el aviso dice cómo corregirlo (`motivo: "no-disponible"`). Ver [Datos locales](docs/configuration.md#datos-locales) y [Guardado local](docs/input-output.md#guardado-local).
 
@@ -221,6 +224,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
+- **Factura E:** si la tabla de actividades de WSFEX no responde, el asistente deja escribir la actividad y sigue con aviso, como `--actividad` (#350).
 - **Facturas:** si ARCA no contesta, ningún comando queda colgado: 30 segundos por consulta, 60 el login en WSAA y 120 la emisión (#302).
 - **Facturas:** si ARCA contesta sin el último número, facturar y `ultimos` cortan con un error, sin pedir el 1 ni decir que no hay (#314).
 - **Facturas:** un último número que ARCA manda como texto (`"41"`) pide el 42, no el 411 (#314).

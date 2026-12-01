@@ -601,7 +601,7 @@ WSFEX pide un certificado autorizado al servicio `wsfex`. ARCLI usa `exportacion
 
 **Obligatorio**
 
-- importe total: `--monto`
+- importe total: `--monto`, salvo con `--item`, donde el total es la suma de los ítems
 - cliente y domicilio en el exterior: `--cliente`, `--domicilio-cliente`
 - país de destino: `--pais-destino`, por código (`203`) o por nombre (`Brasil`)
 
@@ -612,7 +612,7 @@ WSFEX pide un certificado autorizado al servicio `wsfex`. ARCLI usa `exportacion
   publica un CUIT para ese país —Irlanda, Alemania, las zonas francas…—, la `E` va solo con `--id-impositivo`:
   ARCA pide uno de los dos, error 1580)
 - `--tipo-expo` (`1` bienes, `2` servicios, `4` otros; por defecto `2`)
-- el detalle, en una de dos formas ([lado a lado](exportacion.md#el-detalle-de-la-e-rápido-o-por-ítems)): rápida, sin `--item`, va un renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1, unidad `unidades` y `--monto` como precio; detallada, un `--item` por renglón, que tienen que sumar `--monto`
+- el detalle, en una de dos formas ([lado a lado](exportacion.md#el-detalle-de-la-e-rápido-o-por-ítems)): rápida, sin `--item`, va un renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1, unidad `unidades` y `--monto` como precio; detallada, un `--item` por renglón, y el total es su suma (con `--monto`, tienen que coincidir)
 - `--incoterm` y `--incoterms-desc`, `--idioma`, `--forma-pago` (por defecto `Transferencia Internacional`)
 - `--permiso` y `--permiso-existente` para permisos de embarque (solo con `--tipo-expo 1`; en `2` y `4` ARCA exige `Permiso_existente` vacío)
 - `--numero` y `--id-solicitud` si los querés fijar a mano (por defecto, los siguientes de WSFEX)
@@ -623,7 +623,7 @@ WSFEX pide un certificado autorizado al servicio `wsfex`. ARCLI usa `exportacion
 
 Sin `--tipo-expo`, `--moneda` ni `--forma-pago`, la `E` sale de servicios (`Tipo_expo` `2`), en dólares (`DOL`) y con forma de pago `Transferencia Internacional`. Las claves `moneda` y `cotizacion` de la config son de los comprobantes locales y no aplican a exportación.
 
-La actividad es opcional y no tiene default: cada emisor tiene la suya. Si no la informás, la `E` va sin actividad, que ARCA no exige. La tabla de actividades de WSFEX (`FEXGetPARAM_Actividades`) no es la del padrón y es más chica (por ejemplo, `620900` no está y `620100` sí), así que un código que no está es error de validación antes de ir a ARCA, con las actividades que empiezan igual.
+La actividad es opcional y no tiene default: cada emisor tiene la suya. Si no la informás, la `E` va sin actividad, que ARCA no exige. La tabla de actividades de WSFEX (`FEXGetPARAM_Actividades`) no es la del padrón y es más chica (por ejemplo, `620900` no está y `620100` sí), así que un código que no está es error de validación antes de ir a ARCA, con las actividades que empiezan igual. Si ARCA devuelve la tabla vacía o la consulta falla, el código va sin validar, con un aviso en `avisos`, y lo controla ARCA al emitir; en el asistente, la actividad se escribe.
 
 El pago de una exportación se hace en la moneda extranjera del comprobante (`Moneda_Id`/`Moneda_ctz`). Si además se cobra en esa misma moneda, `--misma-moneda` manda `CanMisMonExt` en `S`, que es el campo de WSFEX que lo declara; sin el flag va en `N`, salvo en pesos, donde ARCA pide que el campo no vaya (error 1605).
 
@@ -691,12 +691,12 @@ Los flags globales (`--testing`, `--produccion`, `--json`, `--bruto`) y los de m
 Cada `--item` se separa con `|` para no pelear con las comas de los importes. La forma completa es `codigo|descripcion|cantidad|precio|unidad`; con cuatro partes se omite el código y con tres la unidad, que queda en `unidad` (código `7` de ARCA). La unidad puede ser el código numérico o el nombre de la tabla de unidades, que se compara sin mayúsculas y acepta singular o plural (`unidad` o `unidades`). Las unidades 0, 97 (seña o anticipo) y 99 (bonificación) no se aceptan: ARCA las pide sin cantidad ni precio (error 1775). El código va hasta 50 caracteres y la descripción hasta 4000.
 
 ```bash
-arcli fe -m 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 203 \
+arcli fe --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 203 \
   --actividad 620100 --item "001|Servicio de consultoría|1|1000|unidad" \
   --item "002|Soporte|2|250|unidades" --previsualizar
 ```
 
-WSFEX no valida que `Imp_total` coincida con la suma de los ítems, así que ARCLI lo valida antes de ir a ARCA: si la suma no da `--monto`, el comando corta con un error de validación.
+Hay dos formas, y con las dos ARCA recibe al menos un ítem. La **rápida**, `-m` con `--descripcion`, manda un renglón por el total en unidades (código `7`). La **detallada**, un `--item` por renglón, no necesita `-m`: el total es la suma de los ítems, cada renglón redondeado a dos decimales. Si además pasás `-m`, tiene que dar lo mismo: WSFEX no controla que `Imp_total` coincida con los ítems, así que ARCLI lo valida antes de ir a ARCA y, si no coinciden, el comando corta con un error de validación (la regla 1610 del manual). Sin `-m` ni `--item` falta el monto. En `--cargar` es igual con `montoTotal` e `items`.
 
 #### Qué no aplica
 
@@ -723,7 +723,7 @@ El JSON de salida y el de `--cargar` están en [Entrada y salida](input-output.m
 
 `arcli nce` (`nota-credito e`, tipo ARCA `21`) y `arcli nde` (`nota-debito e`, tipo `20`) ajustan una Factura de exportación `E` ya emitida por WSFEX. Usan el mismo servicio, credenciales y flags que `fe`, más el comprobante asociado.
 
-Antes de armar la nota, ARCLI consulta el asociado en ARCA (`FEXGetCMP`) y toma de ahí lo que no venga por flag: cliente, domicilio, ID impositivo, país de destino, CUIT del país, tipo de exportación, moneda y cotización, idioma, incoterm, forma de pago y actividad. Por eso alcanza con el monto y el asociado (el número de la nota también sale de ARCA):
+Antes de armar la nota, ARCLI consulta el asociado en ARCA (`FEXGetCMP`) y toma de ahí lo que no venga por flag: cliente, domicilio, ID impositivo, país de destino, CUIT del país, tipo de exportación, moneda y cotización, idioma, incoterm, forma de pago y actividad. Por eso alcanza con el monto (o los `--item`, que lo dan con su suma) y el asociado (el número de la nota también sale de ARCA):
 
 ```bash
 arcli nce -m 500 --ar 1

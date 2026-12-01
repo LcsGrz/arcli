@@ -1,6 +1,10 @@
 import { Command } from 'commander';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
@@ -453,6 +457,173 @@ describe('executeExportCommand: fecha del comprobante (ARCA 1500)', () => {
       message: expect.stringContaining(
         'al 30/11/2026, hasta 5 días antes o después de hoy y, en servicios, no después del fin de mes (error 1500)',
       ),
+    });
+  });
+});
+
+/**
+ * EXPO-13 (decidido el 1/12): si `FEXGetPARAM_Actividades` no responde, `fe --actividad` sigue con aviso, como cuando
+ * ARCA devuelve la tabla vacia. El codigo va como se escribio y, si no vale, ARCA lo rechaza al emitir (error 2105).
+ */
+describe('executeExportCommand: la tabla de actividades no responde (EXPO-13)', () => {
+  const WARNING = 'No se pudo consultar la tabla de actividades de WSFEX';
+  const answered = () => new AppError('ARCA devolvió un error: interno', { code: 'ARCA_EXPORT_ERROR' });
+  const failing = (error: Error) => gateway({ getActivities: vi.fn(async () => Promise.reject(error)) });
+
+  it.each([
+    ['un error de WSFEX', answered()],
+    ['sin conexión', new Error('connect ETIMEDOUT 10.0.0.1:443')],
+  ])('con --json emite con la actividad escrita y el aviso en `avisos` (%s)', async (_case, error) => {
+    const used = failing(error);
+
+    await run([...BASE, '--actividad', '471100', '--emitir'], { gateway: used });
+
+    const json = JSON.parse(stdout);
+
+    expect(json).toMatchObject({ cae: '75123456789012', estado: 'aprobado' });
+    expect(json.avisos).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(new RegExp(`^${WARNING} \\(.+\\): la actividad 471100 va sin validar\\.`)),
+      ]),
+    );
+    expect(vi.mocked(used.authorize).mock.calls[0]?.[0]).toMatchObject({
+      Actividades: { Actividad: [{ Id: 471100 }] },
+    });
+  });
+
+  it('sin --json emite y muestra el aviso', async () => {
+    const used = failing(answered());
+
+    await run([...BASE, '--actividad', '471100', '--emitir'], { gateway: used, json: false });
+
+    expect(used.authorize).toHaveBeenCalledTimes(1);
+    expect(stdout).toContain(WARNING);
+    expect(stdout).toContain('la actividad 471100 va sin validar');
+  });
+});
+
+/**
+ * EXPO-14 (decidido el 1/12, paso aditivo de la 2.7): con `--item` (o `items` en `--cargar`) el monto es opcional y el
+ * total es la suma de los ítems; sin ítems sigue obligatorio y con los dos tienen que coincidir (1610).
+ */
+describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
+  /** `BASE` sin `-m`. */
+  const WITHOUT_AMOUNT = BASE.filter((_arg, index) => index !== BASE.indexOf('-m') && index !== BASE.indexOf('-m') + 1);
+  const ITEMS = ['--item', 'Consultoría|3|333,335', '--item', 'Soporte|1|0,01'];
+  const directory = mkdtempSync(join(tmpdir(), 'arcli-expo-14-'));
+  const fromFile = (content: Record<string, unknown>) => {
+    const path = join(directory, 'entrada.json');
+
+    writeFileSync(path, JSON.stringify(content), 'utf8');
+
+    return path;
+  };
+  const FILE = {
+    cliente: 'ACME LLC',
+    cotizacionMoneda: 1000,
+    domicilioCliente: '123 Main St',
+    items: [
+      { cantidad: 3, descripcion: 'Consultoría', precioUnitario: 333.335 },
+      { cantidad: 1, descripcion: 'Soporte', precioUnitario: 0.01 },
+    ],
+    paisDestino: 212,
+  };
+
+  afterAll(() => {
+    rmSync(directory, { force: true, recursive: true });
+  });
+
+  it('`fe --item` sin `-m` emite con el total de los ítems, cada renglón redondeado', async () => {
+    const used = await run([...WITHOUT_AMOUNT, ...ITEMS, '--emitir']);
+    const sent = vi.mocked(used.authorize).mock.calls[0]?.[0];
+
+    expect(JSON.parse(stdout)).toMatchObject({ estado: 'aprobado', solicitud: { Imp_total: 1000.02 } });
+    expect(sent).toMatchObject({ Imp_total: 1000.02 });
+    expect(sent?.Items.Item.map((item) => item.Pro_total_item)).toEqual([1000.01, 0.01]);
+  });
+
+  it('`fe --item` con `-m` que coincide: lo mismo que sin `-m`', async () => {
+    await run([...WITHOUT_AMOUNT, ...ITEMS, '-m', '1.000,02', '--previsualizar']);
+    const withAmount = JSON.parse(stdout).solicitud;
+
+    stdout = '';
+    await run([...WITHOUT_AMOUNT, ...ITEMS, '--previsualizar']);
+
+    expect(JSON.parse(stdout).solicitud).toEqual(withAmount);
+  });
+
+  it('`fe --item` con `-m` distinto: error de entrada con la regla, sin ir a ARCA', async () => {
+    const used = gateway();
+
+    await expect(run([...WITHOUT_AMOUNT, ...ITEMS, '-m', '1000', '--emitir'], { gateway: used })).rejects.toMatchObject(
+      {
+        code: 'INPUT_VALIDATION_ERROR',
+        message: expect.stringContaining(
+          'La suma de los ítems (1.000,02) no coincide con `--monto` (`montoTotal`), que es 1.000. Con `--item` (`items`) el monto es opcional',
+        ),
+      },
+    );
+    expect(used.getDestinationCountries).not.toHaveBeenCalled();
+  });
+
+  it('sin `-m` ni `--item` sigue siendo obligatorio', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('Falta el monto total. Usá `--monto`'),
+    });
+  });
+
+  it('`--cargar` con `items` y sin `montoTotal` emite con la suma; con `montoTotal` distinto, el error', async () => {
+    await run(['--cargar', fromFile(FILE), '--emitir']);
+
+    expect(JSON.parse(stdout)).toMatchObject({ estado: 'aprobado', solicitud: { Imp_total: 1000.02 } });
+
+    await expect(run(['--cargar', fromFile({ ...FILE, montoTotal: 1000 }), '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('La suma de los ítems (1.000,02) no coincide'),
+    });
+  });
+
+  it('`--cargar` sin `items` ni `montoTotal` sigue siendo obligatorio', async () => {
+    await expect(run(['--cargar', fromFile({ ...FILE, items: undefined }), '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('Falta el monto total'),
+    });
+  });
+
+  // Revisión de EXPO-14: `--item` reemplaza los ítems del archivo, así que su `montoTotal` (o `monto`) ya no va.
+  it.each(['montoTotal', 'monto'])(
+    '`--cargar` con `%s` y `--item` por flag: el total es la suma del flag',
+    async (key) => {
+      await run(['--cargar', fromFile({ ...FILE, [key]: 1000.02 }), '--item', 'Uno|1|5', '--emitir']);
+
+      expect(JSON.parse(stdout)).toMatchObject({ estado: 'aprobado', solicitud: { Imp_total: 5 } });
+    },
+  );
+
+  it('`--cargar` con `montoTotal`, `--item` y `-m` por flag: `-m` se valida contra la suma', async () => {
+    await expect(
+      run(['--cargar', fromFile({ ...FILE, montoTotal: 5 }), '--item', 'Uno|1|5', '-m', '6', '--emitir']),
+    ).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('La suma de los ítems (5) no coincide'),
+    });
+  });
+
+  // Revisión de EXPO-14: un renglón que redondea a 0 no es "falta el monto".
+  it('`--item` que redondea a 0 sin `-m`: el error dice que los ítems suman 0', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--item', 'Muestra|1|0,004', '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('Los ítems suman 0'),
+    });
+  });
+
+  it('los errores del monto nombran también las claves del JSON', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--emitir'])).rejects.toMatchObject({
+      message: expect.stringContaining('`--monto` (`montoTotal`)'),
+    });
+    await expect(run([...WITHOUT_AMOUNT, ...ITEMS, '-m', '1000', '--emitir'])).rejects.toMatchObject({
+      message: expect.stringContaining('`--monto` (`montoTotal`)'),
     });
   });
 });
