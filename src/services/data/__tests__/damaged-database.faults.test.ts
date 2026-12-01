@@ -230,9 +230,14 @@ describe('una base que otro proceso movió entre mirarla y abrirla (ARQ-12 PR 4b
   });
 });
 
-/** Sobre el archivo `ino`, la cabecera como la leyó SQLite en una base cortada (CI de #318, Linux con Node 22.22.1). */
-function headerlessConnection(connection: SqliteConnection, path: string, ino: number): SqliteConnection {
-  const blind = actualFs.statSync(path).ino === ino;
+/**
+ * Sobre el archivo `ino`, la cabecera como la leyó SQLite en una base cortada (CI de #318, Linux con Node 22.22.1). El
+ * inodo va como `bigint`: en Windows, como `number`, la base repuesta podía dar el mismo que la cortada (el File ID de
+ * NTFS pasa de 2^53, ARQ-29) y también se leía sin cabecera, así que `save` daba `damaged` después de apartarla
+ * (ARQ-36, CI de #335 y #338).
+ */
+function headerlessConnection(connection: SqliteConnection, path: string, ino: bigint): SqliteConnection {
+  const blind = actualFs.statSync(path, { bigint: true }).ino === ino;
 
   return {
     ...connection,
@@ -246,11 +251,18 @@ function headerlessConnection(connection: SqliteConnection, path: string, ino: n
   };
 }
 
+/** Un `damaged` porque mover la base dio EBUSY o EPERM (set-aside.ts): el camino de Windows con la base abierta por otro. */
+function movingWasBusy(error: unknown): boolean {
+  const { cause, reason } = (error ?? {}) as { cause?: { code?: unknown }; reason?: unknown };
+
+  return reason === 'damaged' && (cause?.code === 'EBUSY' || cause?.code === 'EPERM');
+}
+
 describe('una base cortada que SQLite lee sin cabecera (ARQ-12 PR 4b)', () => {
   // La cabecera del archivo dice que es de ARCLI: es una base dañada, no la de otro programa.
   it('leer da damaged y save la aparta, no mismatch', async () => {
     const { dataDirectory, file } = await damagedBase((path) => cutFile(path, (size) => Math.floor(size / 2)));
-    const { ino } = actualFs.statSync(file);
+    const { ino } = actualFs.statSync(file, { bigint: true });
 
     vi.mocked(loadSqliteDriver).mockImplementation(async () => {
       const driver = await actualDriver.loadSqliteDriver();
@@ -260,7 +272,18 @@ describe('una base cortada que SQLite lee sin cabecera (ARQ-12 PR 4b)', () => {
 
     await expectLocalDataError(openStore(dataDirectory).findByCae(cae(1)), 'damaged');
 
-    const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
+    const save = () => openStore(dataDirectory, { backups: OFF }).save(NEXT);
+    // En Windows, algo de afuera (un antivirus, el indexador) puede tener la base abierta justo al moverla: ese save da
+    // `damaged` sin tocarla y el siguiente la aparta, como dice el diseño (arriba, "una dañada abierta por otro").
+    const outcome = await save().catch((error: unknown) => {
+      if (!movingWasBusy(error)) {
+        throw error;
+      }
+
+      expect(setAsideNames(file)).toEqual([]);
+
+      return save();
+    });
 
     expect(recoveryOf(outcome)?.setAside).toMatch(/danada/);
     expect(setAsideNames(file)).toHaveLength(1);
