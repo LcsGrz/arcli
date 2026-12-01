@@ -10,6 +10,7 @@ import {
   lookupVoucherIfExists,
   lookupVoucherList,
   lookupVoucherPage,
+  saveArcaExportVoucher,
 } from '../voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../voucher-query';
 import type { StoredVoucherRecord } from '../voucher-record-store';
@@ -219,6 +220,16 @@ describe('lookupVoucherList', () => {
     expect(records.saved.map((record) => record.numero)).toEqual([3, 1]);
   });
 
+  it('con el último número que ya pidió quien llama: no lo pide de nuevo, pero lo registra (LIBRO-1 PR 3b)', async () => {
+    const records = store();
+    const { gateway, source } = wsfe();
+    const result = await lookupVoucherList(source, { ...request, lastNumber: 2 }, { arcaOnly: false, records });
+
+    expect(gateway.getLastNumber).not.toHaveBeenCalled();
+    expect(result.vouchers.map((voucher) => voucher.number)).toEqual([2, 1]);
+    expect(records.calls).toEqual(['findByNumbers', 'recordLastNumber', 'saveAll']);
+  });
+
   it('uno que ARCA dice que no existe no va en la lista', async () => {
     const { source } = wsfe((number) => (number === 3 ? undefined : issued(number)));
     const result = await lookupVoucherList(source, request, { arcaOnly: false, records: store() });
@@ -419,5 +430,46 @@ describe('lookupVoucherIfExists (LIBRO-1 PR 3b)', () => {
     await expect(
       lookupVoucherIfExists(FC, request, { arcaOnly: false, ...arca(source), records: store() }),
     ).rejects.toBe(error);
+  });
+});
+
+describe('saveArcaExportVoucher (LIBRO-1 PR 3b)', () => {
+  const exported = {
+    activities: [620100],
+    arcaType: 19,
+    cae: '76443017205075',
+    clientAddress: '123 Main St, Miami, FL',
+    clientName: 'ACME LLC',
+    currencyCode: 'DOL',
+    date: '20261030',
+    destinationCountry: 212,
+    exchangeRate: 1174.605,
+    exportType: 2,
+    number: 1,
+    pointOfSale: 4,
+    result: 'A',
+    total: 1500,
+  } satisfies ExportIssuedVoucher;
+
+  it('guarda la E en su tipo y punto de venta, con fuente arca', async () => {
+    const records = store();
+
+    expect(await saveArcaExportVoucher(records, exported)).toEqual({});
+    expect(records.saved).toEqual([
+      expect.objectContaining({ cae: exported.cae, fuente: 'arca', numero: 1, puntoVenta: 4, tipo: 19 }),
+    ]);
+  });
+
+  it('sin CAE no guarda nada', async () => {
+    const records = store();
+
+    expect(await saveArcaExportVoucher(records, { ...exported, cae: '' })).toEqual({});
+    expect(records.calls).toEqual([]);
+  });
+
+  it('si guardar falla, lo devuelve como dato', async () => {
+    const records = store([], { save: fault('read-only') });
+
+    expect(await saveArcaExportVoucher(records, exported)).toEqual({ saveFailed: 'read-only' });
   });
 });

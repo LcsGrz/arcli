@@ -160,22 +160,6 @@ export function inferIvaRate(netAmount: number, ivaAmount: number): BillingIvaRa
 
 export interface ListVouchersOptions {
   readonly concurrency?: number;
-  readonly limit?: number;
-}
-
-/**
- * Pide los comprobantes desde `fromNumber` hacia atras, del mas nuevo al mas viejo, y descarta los que no existen. Los
- * que existen y no se entienden van en su lugar como `UnreadableVoucher`. Si no se sabe si uno existe, falla la lista.
- * Sirve para wsfe y para wsfex: cada uno sabe como pedir uno.
- */
-export async function fetchVouchersBackwards<T extends { readonly unreadable?: undefined }>(
-  fromNumber: number,
-  fetch: (number: number) => Promise<T | null | undefined>,
-  options: ListVouchersOptions = {},
-): Promise<Array<ListedVoucher<T>>> {
-  const vouchers = await fetchVoucherNumbers(recentVoucherNumbers(fromNumber, options.limit), fetch, options);
-
-  return vouchers.filter((voucher): voucher is ListedVoucher<T> => voucher !== undefined);
 }
 
 /** Los numeros de una lista desde `fromNumber` hacia atras (incluido), sin pasar del 1. */

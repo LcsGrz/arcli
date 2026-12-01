@@ -180,8 +180,6 @@ export function noteReadAssociated(
  * La nota después de verificar en ARCA su asociado guardado (`verifyStoredAssociated`): si difería, con lo de ARCA;
  * si coincidía o se reemplazó, ya sin marca de guardado (no se vuelve a verificar al editar). Si ARCA no respondió o
  * no lo tiene, igual: la próxima vista previa lo intenta de nuevo.
- *
- * @internal Lo cablea el asistente en LIBRO-1 PR 3b (src/cli/interactive); al usarlo, sacar esta marca.
  */
 export function noteWithVerifiedAssociated(state: NoteState, verified: VerifiedAssociated): NoteState {
   const { read, verification } = verified;

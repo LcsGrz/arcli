@@ -309,8 +309,6 @@ function associatedLabel({ arcaType, number, pointOfSale }: AssociatedVerificati
 /**
  * LIBRO-1 PR 3b (decisión 11): el aviso de la verificación en ARCA del asociado guardado de una nota, para la vista
  * previa del asistente. Si coincidía, o ARCA no lo tiene (la vista previa lo dice con sus reglas), nada.
- *
- * @internal Lo cablea el asistente en LIBRO-1 PR 3b (src/cli/interactive); al usarlo, sacar esta marca.
  */
 export function describeAssociatedVerification(verification: AssociatedVerification): string[] {
   const label = associatedLabel(verification);

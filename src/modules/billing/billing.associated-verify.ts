@@ -46,8 +46,6 @@ export interface VerifiedAssociated {
  * de la base vuelve igual, sin consultar. Si ARCA lo tiene distinto en algo que la nota usa (`compareAssociated`), vale
  * ARCA: devuelve lo de ARCA y lo guarda en `records`. Si ARCA no responde o no se puede leer, sigue con lo guardado.
  * Nunca falla: lo que pasó vuelve como dato y los textos los arma quien llama (`describeAssociatedVerification`).
- *
- * @internal Lo cablea el asistente en LIBRO-1 PR 3b (src/cli/interactive); al usarlo, sacar esta marca.
  */
 export async function verifyStoredAssociated(options: {
   readonly gateway: Pick<VoucherHistoryGateway, 'getVoucher'>;
