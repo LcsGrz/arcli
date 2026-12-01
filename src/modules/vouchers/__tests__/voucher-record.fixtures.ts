@@ -1,3 +1,8 @@
+import type { BillingExecutionResult } from '../../billing/billing.types.internal';
+import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
+import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
+import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
+import type { ExportExecutionResult, ExportVoucherPayload } from '../../export/export.types';
 import type { VoucherRecord } from '../voucher-record-store';
 
 /*
@@ -98,4 +103,129 @@ export function detailedExportRecord(overrides: Partial<VoucherRecord> = {}): Vo
 /** Sin `documentos` ni `savedAt`: lo que vuelve igual al leer. */
 export function withoutRawData(record: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'documentos' && key !== 'savedAt'));
+}
+
+/** El CAE de `billingResult`. */
+const EMITTED_CAE = '76123456789012';
+
+/** Una Factura A ficticia emitida con CAE (CUIT de prueba). */
+export function billingResult(
+  payload: Partial<UnnumberedVoucherRequest> = {},
+  overrides: Partial<BillingExecutionResult> = {},
+): BillingExecutionResult {
+  const voucherKind = getVoucherKindByShortcut('fa');
+
+  if (!voucherKind) {
+    throw new Error('Falta el atajo fa.');
+  }
+
+  return {
+    dryRun: false,
+    environment: 'testing',
+    payload: {
+      CantReg: 1,
+      CbteFch: '20261126',
+      CbteTipo: voucherKind.arcaType,
+      Concepto: 2,
+      CondicionIVAReceptorId: 1,
+      DocNro: 20111111112,
+      DocTipo: 80,
+      FchServDesde: '20261101',
+      FchServHasta: '20261130',
+      FchVtoPago: '20261210',
+      ImpIVA: 2100,
+      ImpNeto: 10_000,
+      ImpOpEx: 0,
+      ImpTotConc: 0,
+      ImpTotal: 12_100,
+      ImpTrib: 0,
+      Iva: [{ BaseImp: 10_000, Id: 5, Importe: 2100 }],
+      MonCotiz: 1,
+      MonId: 'PES',
+      PtoVta: 2,
+      ...payload,
+    },
+    receiver: { ivaConditionFromPadron: false, name: 'Cliente de Prueba SA' },
+    response: {
+      arcaNumber: 15,
+      cae: EMITTED_CAE,
+      caeVencimiento: '20261206',
+      errors: [],
+      events: [],
+      observacion: null,
+      observaciones: [],
+      raw: { CbteDesde: 15, CodAutorizacion: EMITTED_CAE },
+      resultado: 'A',
+      status: 'aprobado',
+      suggestions: [],
+    },
+    voucherKind,
+    voucherNumber: 15,
+    ...overrides,
+  };
+}
+
+/** Una Factura E ficticia de servicios emitida con CAE. */
+export function exportResult(
+  payload: Partial<ExportVoucherPayload> = {},
+  overrides: Partial<ExportExecutionResult> = {},
+): ExportExecutionResult {
+  return {
+    display: { unitNames: {} },
+    dryRun: false,
+    environment: 'testing',
+    payload: {
+      Actividades: { Actividad: [{ Id: 620100 }] },
+      CanMisMonExt: 'S',
+      Cbte_nro: 12,
+      Cbte_Tipo: 19,
+      Cliente: 'ACME LLC',
+      Cuit_pais_cliente: 50000000016,
+      Domicilio_cliente: '123 Main St',
+      Dst_cmp: 212,
+      Fecha_cbte: '20261030',
+      Forma_pago: 'Transferencia',
+      Id: 5,
+      Id_impositivo: '12-3456789',
+      Idioma_cbte: 1,
+      Imp_total: 1500,
+      Incoterms: '',
+      Incoterms_Ds: '',
+      Items: {
+        Item: [
+          {
+            Pro_bonificacion: 0,
+            Pro_codigo: 'S-1',
+            Pro_ds: 'Servicios',
+            Pro_precio_uni: 600,
+            Pro_qty: 2.5,
+            Pro_total_item: 1500,
+            Pro_umed: 7,
+          },
+        ],
+      },
+      Moneda_ctz: 1174.5,
+      Moneda_Id: 'DOL',
+      Obs: '',
+      Obs_comerciales: '',
+      Permiso_existente: '',
+      Punto_vta: 4,
+      Tipo_expo: 2,
+      ...payload,
+    },
+    response: {
+      cae: '76111111111111',
+      caeVencimiento: '20261109',
+      errors: [],
+      events: [],
+      observacion: null,
+      observaciones: [],
+      raw: null,
+      resultado: 'A',
+      status: 'aprobado',
+      suggestions: [],
+    },
+    voucherKind: EXPORT_VOUCHER_KIND,
+    ...overrides,
+  };
 }

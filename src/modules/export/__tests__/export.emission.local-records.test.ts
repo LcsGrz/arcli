@@ -97,7 +97,12 @@ function readsOnly({ authorize: _authorize, ...reads }: ExportGateway): ExportPr
   return reads;
 }
 
-async function emit(input: ExportVoucherInput, result: 'A' | 'incierta' | 'R', records?: VoucherRecordStore) {
+async function emit(
+  input: ExportVoucherInput,
+  result: 'A' | 'incierta' | 'R',
+  records?: VoucherRecordStore,
+  extra: Partial<Pick<EmitExportOptions, 'abandoned' | 'onSaving'>> = {},
+) {
   const gateway = gatewayWith(result);
   const { resolved, warnings } = await previewExport({ clock, gateway: readsOnly(gateway), input, runtime });
   const options: EmitExportOptions = {
@@ -108,6 +113,7 @@ async function emit(input: ExportVoucherInput, result: 'A' | 'incierta' | 'R', r
     resolved,
     runtime,
     warnings,
+    ...extra,
   };
 
   return emitExport(options);
@@ -154,5 +160,32 @@ describe('emitExport guarda lo emitido (LIBRO-1 PR 2)', () => {
     expect(outcome).not.toHaveProperty('error');
     expect(outcome.results[0]?.response.cae).toBe('75123456789012');
     expect(localRecordOf(outcome.results[0])).toMatchObject({ kind: 'failed', reason: 'locked' });
+  });
+});
+
+describe('emitExport: la espera del guardado y Ctrl+C (LIBRO-1 PR 2, diseño 2.1.1)', () => {
+  it('avisa cuándo empieza y cuándo termina de guardar, para la espera visible', async () => {
+    const saving: boolean[] = [];
+
+    await emit(INVOICE, 'A', fakeVoucherRecordStore(), { onSaving: (value) => saving.push(value) });
+
+    expect(saving).toEqual([true, false]);
+  });
+
+  it('con Ctrl+C mientras guarda, la E sigue emitida y el guardado queda interrumpido', async () => {
+    let abandon: () => void = () => undefined;
+    const abandoned = new Promise<void>((resolve) => {
+      abandon = resolve;
+    });
+    const records = fakeVoucherRecordStore(() => {
+      abandon();
+
+      return new Promise(() => undefined);
+    });
+    const outcome = await emit(INVOICE, 'A', records, { abandoned });
+
+    expect(outcome).not.toHaveProperty('error');
+    expect(outcome.results[0]?.response.cae).toBe('75123456789012');
+    expect(localRecordOf(outcome.results[0])).toEqual({ kind: 'failed', reason: 'interrupted' });
   });
 });

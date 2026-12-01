@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { billingResult, exportResult } from '../../vouchers/__tests__/voucher-record.fixtures';
 import type { LocalSaveReport } from '../../vouchers/voucher-record-saving';
 import {
   describeLocalSave,
   describeLocalSaves,
+  localSaveOfBilling,
+  localSaveOfExport,
   type LocalSaveSubject,
   serializeLocalSave,
 } from '../local-save.presenter';
@@ -132,5 +135,105 @@ describe('describeLocalSave', () => {
 
     expect(describeLocalSave(subject(42, report))).toEqual([]);
     expect(describeLocalSave(subject(42, report, { environment: 'produccion' }))).toHaveLength(1);
+  });
+});
+
+describe('localSaveOfBilling y localSaveOfExport', () => {
+  const failed: LocalSaveReport = { kind: 'failed', reason: 'locked' };
+
+  it('A/B/C: el número es el que informó ARCA y, si no informó, el enviado', () => {
+    const base = billingResult({}, { localRecord: failed });
+    const withNumbers = (arcaNumber: number | undefined, voucherNumber: number | undefined) =>
+      localSaveOfBilling({ ...base, response: { ...base.response, arcaNumber }, voucherNumber });
+
+    expect(withNumbers(16, 15)).toEqual({
+      cae: '76123456789012',
+      environment: 'testing',
+      number: 16,
+      pointOfSale: 2,
+      report: failed,
+      shortcut: 'fa',
+    });
+    expect(withNumbers(undefined, 15)?.number).toBe(15);
+    expect(withNumbers(undefined, undefined)).toBeUndefined();
+  });
+
+  it('A/B/C sin guardado (sin base) o sin CAE: nada que avisar', () => {
+    const base = billingResult({}, { localRecord: failed });
+
+    expect(localSaveOfBilling(billingResult())).toBeUndefined();
+    expect(localSaveOfBilling({ ...base, response: { ...base.response, cae: null } })).toBeUndefined();
+  });
+
+  it('E: el número es el que informó ARCA y, si no informó, el enviado', () => {
+    const base = exportResult({ Cbte_nro: 12 }, { localRecord: failed });
+
+    expect(localSaveOfExport({ ...base, response: { ...base.response, arcaNumber: 13 } })).toEqual({
+      cae: '76111111111111',
+      environment: 'testing',
+      number: 13,
+      pointOfSale: 4,
+      report: failed,
+      shortcut: 'fe',
+    });
+    expect(localSaveOfExport(base)?.number).toBe(12);
+  });
+
+  it('E sin guardado (sin base) o sin CAE: nada que avisar', () => {
+    const base = exportResult({}, { localRecord: failed });
+
+    expect(localSaveOfExport(exportResult())).toBeUndefined();
+    expect(localSaveOfExport({ ...base, response: { ...base.response, cae: null } })).toBeUndefined();
+  });
+});
+
+describe('los textos del guardado (revisión de mutantes del PR #348)', () => {
+  it('un CUIT inválido en un lote: el grupo sin el CUIT lo dice igual, sin paréntesis vacío', () => {
+    const [notice] = describeLocalSaves([
+      subject(42, { cuit: '20111111113', kind: 'failed', reason: 'invalid-cuit' }),
+      subject(7, { kind: 'skipped', reason: 'invalid-cuit' }, { shortcut: 'fb' }),
+    ]);
+
+    expect(notice?.items).toEqual([
+      expect.stringMatching(/^fc 42 del punto de venta 3: el CUIT de la configuración \(20111111113\) no es válido\./),
+      expect.stringMatching(/^fb 7 del punto de venta 3: el CUIT de la configuración no es válido\./),
+    ]);
+  });
+
+  it('la base dañada repuesta desde una copia: lo de después de la copia quedó en la apartada', () => {
+    expect(
+      describeLocalSave(
+        subject(42, {
+          kind: 'saved',
+          recovered: { restoredFrom: 'copias/comprobantes-2026-11-17.db', setAside: 'datos/comprobantes.danada-1.db' },
+        }),
+      ),
+    ).toEqual([
+      'La base estaba dañada: quedó apartada como `comprobantes.danada-1.db` y se repuso desde la copia `comprobantes-2026-11-17.db`. Lo guardado después de esa copia quedó en la apartada.',
+    ]);
+  });
+
+  it('en producción, el número ya guardado con otro CAE: cuál era y cuál vale', () => {
+    expect(
+      describeLocalSave(
+        subject(42, { kind: 'replaced', previousCae: '75999999999999' }, { environment: 'produccion' }),
+      ),
+    ).toEqual([
+      'Al guardar fc 42 del punto de venta 3: ese número ya estaba guardado con otro CAE (75999999999999). Vale el que dio ARCA (75123456789042); el anterior quedó marcado como reemplazado.',
+    ]);
+  });
+
+  it('en producción, el CAE ya guardado con otro número: cuál y cómo revisarlo', () => {
+    expect(
+      describeLocalSave(
+        subject(
+          42,
+          { kind: 'cae-on-other-number', saved: { numero: 41, puntoVenta: 5, tipo: 11 } },
+          { environment: 'produccion' },
+        ),
+      ),
+    ).toEqual([
+      'El CAE 75123456789042 de fc 42 del punto de venta 3 ya estaba guardado con el número 41 del punto de venta 5: no se pisó. Revisalo con `arcli consultar fc 42 --pv 3 --produccion`.',
+    ]);
   });
 });
