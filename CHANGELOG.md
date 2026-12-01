@@ -64,12 +64,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - Un argumento que empieza con `-V` y sigue con otras letras (`-Vx`) sale con `INPUT_VALIDATION_ERROR` y exit code `1`; antes mostraba la versión con `0`. `-V` suelto, no como valor de un flag, sigue mostrándola.
 > - Un valor que empieza con `-V` después de un flag que pide valor (`--descripcion -Varios`, también `-V`) ahora llega al flag y el comando corre: con `--emitir` o `emitir true`, emite. Antes salía la versión con `0` sin hacer nada.
 >
+> - Toda emisión con CAE crea o escribe archivos en `datos/` de la carpeta de la config (`comprobantes.db` y sus copias diarias), y el `--json` de la emisión suma `guardadoLocal`. Si no se puede guardar, sale un aviso en stderr y en `avisos`; `cae`, `estado` y el exit code no cambian.
+> - `config --json` suma `copias`, siempre presente.
+>
 > No se saca ni se renombra ningún comando, flag ni clave de config o de `--json`. Un comprobante que no existe sigue siendo `VOUCHER_NOT_FOUND`.
 
 ---
 
 ### ✨ Agregado
 
+- **Facturas:** cada comprobante emitido con CAE se guarda en esta computadora; si no se puede, la emisión sale igual, con un aviso.
+- **Config:** la clave `copias` prende o apaga la copia diaria de los comprobantes guardados; por defecto, sí.
 - **Consultas:** `arcli constatar` verifica en ARCA un comprobante recibido, con sus datos o su QR, y sale con `2` si no coincide (#323).
 - **Asistente:** "No, editar datos" en "¿Emitimos…?" cambia solo lo marcado y vuelve a la vista previa, en facturas, recibos, notas, Repetir y la `E` (#330, #331).
 - **Asistente:** Consultas suma "Constatar un comprobante recibido", que pregunta los datos o la URL del QR y muestra la ficha de `arcli constatar` (#327).
@@ -78,6 +83,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** con `asistente.comandoEquivalente` en no, el asistente deja de mostrar el comando equivalente antes de "¿Emitimos…?" (#321).
 
 <details><summary>Detalle</summary>
+
+**Los comprobantes, guardados en esta computadora.** Cada comprobante que ARCA autoriza con CAE (A, B, C, FCE, recibos, notas y la `E` con sus notas, con flags, `--cargar` o el asistente) se guarda apenas ARCA contesta, antes de mostrarlo, en `datos/<CUIT>/<entorno>/comprobantes.db` de la carpeta de la config, con lo que se mandó, lo que contestó ARCA y lo que solo tiene ARCLI (descripción, nombre y domicilio del receptor). Un `--cargar` con varios queda con un mismo lote. La vista previa, un rechazo sin CAE y una emisión sin confirmar no se guardan. Si no se puede guardar (otro ARCLI tiene la base tomada más de unos 35 s, disco lleno, carpeta de solo lectura), la emisión no cambia: mismo CAE, PDF y exit code, y un aviso después del comprobante dice que está emitido, que no lo repitas y con qué consultarlo; en un lote, una sola vez con la lista, y sin volver a intentar con la base tomada. Con `--json`, el aviso va también en `avisos` y `guardadoLocal` es `{ "guardado": false, "motivo": "base-tomada" }` (o `solo-lectura`, `disco-lleno`, etc.); guardado, `{ "guardado": true }`, y en la vista previa, `null`. Si la base está tomada, el spinner lo dice mientras espera. Ver [Datos locales](docs/configuration.md#datos-locales) y [Guardado local](docs/input-output.md#guardado-local).
+
+**Copias diarias.** La primera vez que se guarda algo cada día queda una copia de la base en `datos/<CUIT>/<entorno>/copias/` (las últimas 7, y las 2 de antes de actualizar ARCLI). `arcli config establecer copias no`, o Configuración → Modificar configuración → Datos locales, las apaga; las que hay no se borran. `arcli config --json` trae `copias` resuelto: `true` si no lo configuraste.
 
 **`arcli constatar`.** Le pregunta a ARCA (servicio WSCDC, que hay que autorizar como `wsfe`) si un comprobante de cualquier emisor existe y coincide: `arcli constatar fa 3-1234 --emisor <cuit> -f <fecha> -m <total> --cae <código> --cuit <receptor>`, o `arcli constatar --qr <url>` con la dirección que trae su QR. El tipo es el atajo o el código de ARCA, también de los que ARCLI no emite, como la A con leyenda "Operación sujeta a retención" (51). En clase A, A con leyenda y FCE de cualquier letra el receptor va con `--cuit`; en B y C comunes, solo si el importe supera $ 10.000.000. ARCA da por bueno un importe que difiere hasta $ 1 o un 0,01 %. Lo que el tipo necesita (el receptor, una fecha desde 2013) se pide antes de consultar, también con `--qr` y en tipos que ARCLI no emite, como la T; si ARCA igual rechaza un dato de la consulta (errores 1 a 10, observaciones 101 y 113 a 118), sale `INPUT_VALIDATION_ERROR`, no un no constatado. Sale con `0` si está constatado, `2` si no (con el motivo de ARCA en `observaciones`) y `1` con un error, que nunca es un "no constatado": `WSCDC_SERVICE_NOT_AUTHORIZED` si falta autorizar `wscdc` y `ARCA_VOUCHER_CHECK_ERROR` si ARCA contesta con un error, dos códigos nuevos. El `--json` está en [Entrada y salida](docs/input-output.md#constatación-constatar). Al emitir, `-m 0` sigue siendo un error.
 

@@ -277,9 +277,16 @@ Una clave desconocida (`montototal`, `vencimiento`, `moneda`) o un tipo incorrec
   "solicitud": { "...": "payload enviado a ARCA; si se emitió, con CbteDesde/CbteHasta" },
   "previsualizacion": true,
   "sugerencias": ["texto en español sugiriendo cómo resolver errores comunes de ARCA"],
+  "guardadoLocal": { "guardado": true },
   "pdf": { "ruta": "/ruta/al/archivo.pdf" }
 }
 ```
+
+`guardadoLocal`: cada comprobante con CAE se guarda en esta computadora (`datos/<CUIT>/<entorno>/comprobantes.db`,
+en la carpeta de la config). `null` en la vista previa y en un rechazo sin CAE. Si no se pudo guardar es
+`{ "guardado": false, "motivo": "base-tomada" | "solo-lectura" | "disco-lleno" | "danada" | "version-nueva" |
+"otra-base" | "ruta-larga" | "no-disponible" | "interrumpido" | "inesperado" }`, con el aviso en `avisos` y en stderr:
+**el comprobante está emitido, no lo reemitas**; `cae`, `estado` y el exit code son los de ARCA.
 
 En la E (`fe`, `nce`, `nde`) el objeto agrega `exportacion` (`cliente`, `comprobanteAsociado` —`null` en la
 factura; en las notas `{atajo, tipoArca, puntoVenta, numero, fecha, total}`—, `destino`, `domicilioCliente`,
@@ -341,7 +348,9 @@ actividades de WSFEX para la `E`; `--actividad` lo pisa), `ticketPath` (carpeta 
 ticket WSAA; por defecto una carpeta junto al archivo de config), `monotributo.tope` (tope de ingresos anuales
 propio en pesos, pisa el de la categoría; `arcli monotributo` lo muestra), `asistente.comandoEquivalente`
 (booleano, por defecto `true`: con `false` el modo interactivo no muestra el comando equivalente antes de emitir;
-en `config --json` sale siempre como `"asistente": { "comandoEquivalente": … }`, con el valor resuelto).
+en `config --json` sale siempre como `"asistente": { "comandoEquivalente": … }`, con el valor resuelto), `copias`
+(booleano, por defecto `true`: la copia diaria de la base de comprobantes guardados, en `datos/<CUIT>/<entorno>/copias/`;
+apagarla no borra las que hay; en `config --json` sale siempre, con el valor resuelto).
 Para el PDF: `pdf` (`siempre`/`preguntar`/`nunca`), `pdfCarpeta` (por defecto `~/arcli/comprobantes`; una subcarpeta
 por CUIT emisor, los de testing en `testing/<CUIT>/`, y nunca se pisa un PDF existente: se suma `-2`, `-3`), `pdfNavegador` (ruta a Chrome/Chromium/Edge), `condicionVenta` (default de `--condicion-venta`; se omite por comprobante con `--sin-condicion-venta` o JSON `null`), `emisor.razonSocial`, `emisor.domicilio`,
 `emisor.inicioActividades` (fecha con año), `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` (PNG o JPG).

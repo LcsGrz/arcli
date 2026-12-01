@@ -452,6 +452,7 @@ ARCLI serializa un resumen del resultado. Con `--bruto` se agrega además el cam
 | `errores`          | `object[]`                                                       | Errores de ARCA, con `codigo` y `mensaje`                                                                                                                                                                                                                                        |
 | `estado`           | `"aprobado" \| "observado" \| "rechazado" \| "previsualizacion"` | Estado normalizado que arma ARCLI; `previsualizacion` en la vista previa, sin emitir                                                                                                                                                                                             |
 | `eventos`          | `object[]`                                                       | Eventos de ARCA, con `codigo` y `mensaje`                                                                                                                                                                                                                                        |
+| `guardadoLocal`    | `object \| null`                                                 | Si quedó guardado en esta computadora (ver [Guardado local](#guardado-local)): `{ "guardado": true }`, o `{ "guardado": false, "motivo": … }` si no se pudo; `null` en la vista previa y en un rechazo sin CAE                                                                   |
 | `numero`           | `number \| null`                                                 | Número del comprobante emitido; `null` en una vista previa, salvo en la `E`, que ya trae el que va a llevar                                                                                                                                                                      |
 | `observaciones`    | `string[]`                                                       | Observaciones amigables                                                                                                                                                                                                                                                          |
 | `observacion`      | `string \| null`                                                 | Observaciones unidas en una sola cadena                                                                                                                                                                                                                                          |
@@ -462,6 +463,25 @@ ARCLI serializa un resumen del resultado. Con `--bruto` se agrega además el cam
 | `solicitud`        | `object`                                                         | Solicitud enviada o previsualizada; si se emitió, con el número en `CbteDesde` y `CbteHasta`                                                                                                                                                                                     |
 | `sugerencias`      | `string[]`                                                       | Sugerencias generadas por ARCLI                                                                                                                                                                                                                                                  |
 | `tipoArca`         | `number`                                                         | Tipo ARCA del comprobante                                                                                                                                                                                                                                                        |
+
+### Guardado local
+
+Cada comprobante emitido con CAE se guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)). Si no se puede, la emisión no cambia (`cae`, `estado` y exit code son los de ARCA): `guardadoLocal` dice por qué, `avisos` trae el texto, que dice que el comprobante está emitido y no hay que repetirlo, y el mismo aviso sale en **stderr**. En un lote, stderr lo dice una sola vez, con la lista.
+
+| `motivo`        | Qué pasó                                                                  |
+| --------------- | ------------------------------------------------------------------------- |
+| `base-tomada`   | Otro ARCLI tuvo la base tomada más de unos 35 s                           |
+| `solo-lectura`  | No se puede escribir en la carpeta de datos                               |
+| `disco-lleno`   | No hay lugar en el disco                                                  |
+| `danada`        | La base está dañada y no se pudo reponer                                  |
+| `version-nueva` | La base la actualizó un ARCLI más nuevo                                   |
+| `otra-base`     | La base de la carpeta es de otro CUIT o entorno                           |
+| `ruta-larga`    | En Windows, la ruta de la carpeta de datos es demasiado larga             |
+| `no-disponible` | No se pudo abrir la carpeta de datos                                      |
+| `interrumpido`  | Se cortó (Ctrl+C o `SIGTERM`) mientras se guardaba: la emisión se entrega |
+| `inesperado`    | Falló algo que no es de la base                                           |
+
+En un lote, después de la primera falla que no se arregla sola (todas menos `danada`, `interrumpido` e `inesperado`) el resto no se intenta y sale con el mismo `motivo`. Que la copia diaria no se pudo hacer, o que la base dañada se repuso desde una copia, va en `avisos` con `guardado: true`.
 
 ### Aviso del certificado
 
@@ -894,6 +914,7 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
   "cert": { "testing": ".../certs/testing.crt" },
   "concepto": "servicios",
   "consultarPadron": true,
+  "copias": true,
   "cotizacion": 1,
   "cuit": "20333333334",
   "emisor": { "razonSocial": "Ana Gomez", "domicilio": "Calle 1, CABA" },
@@ -911,7 +932,7 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 }
 ```
 
-Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `asistente`, `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `asistente` trae `comandoEquivalente`, `true` si no se configuró. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
+Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `asistente`, `copias`, `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `asistente` trae `comandoEquivalente`, `true` si no se configuró. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
 
 Si en el archivo hay otras claves inválidas, `config establecer` y `config eliminar` guardan igual el cambio pedido, sin tocar el resto, y salen con exit code `0`. El JSON no trae las claves rotas y suma `avisos` (`string[]`), con un texto por cada una que queda y cómo arreglarla; sin `--json`, el aviso sale en stderr. Si la rota es `json`, manda el flag. Un valor inválido, o un cambio que produce un problema nuevo, se rechaza y no se guarda nada. Los demás comandos siguen frenando hasta que no quede ninguna.
 
