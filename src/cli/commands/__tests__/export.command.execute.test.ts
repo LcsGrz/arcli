@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
@@ -453,5 +454,46 @@ describe('executeExportCommand: fecha del comprobante (ARCA 1500)', () => {
         'al 30/11/2026, hasta 5 días antes o después de hoy y, en servicios, no después del fin de mes (error 1500)',
       ),
     });
+  });
+});
+
+/**
+ * EXPO-13 (decidido el 1/12): si `FEXGetPARAM_Actividades` no responde, `fe --actividad` sigue con aviso, como cuando
+ * ARCA devuelve la tabla vacia. El codigo va como se escribio y, si no vale, ARCA lo rechaza al emitir (error 2105).
+ */
+describe('executeExportCommand: la tabla de actividades no responde (EXPO-13)', () => {
+  const WARNING = 'No se pudo consultar la tabla de actividades de WSFEX';
+  const answered = () => new AppError('ARCA devolvió un error: interno', { code: 'ARCA_EXPORT_ERROR' });
+  const failing = (error: Error) => gateway({ getActivities: vi.fn(async () => Promise.reject(error)) });
+
+  it.each([
+    ['un error de WSFEX', answered()],
+    ['sin conexión', new Error('connect ETIMEDOUT 10.0.0.1:443')],
+  ])('con --json emite con la actividad escrita y el aviso en `avisos` (%s)', async (_case, error) => {
+    const used = failing(error);
+
+    await run([...BASE, '--actividad', '471100', '--emitir'], { gateway: used });
+
+    const json = JSON.parse(stdout);
+
+    expect(json).toMatchObject({ cae: '75123456789012', estado: 'aprobado' });
+    expect(json.avisos).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(new RegExp(`^${WARNING} \\(.+\\): la actividad 471100 va sin validar\\.`)),
+      ]),
+    );
+    expect(vi.mocked(used.authorize).mock.calls[0]?.[0]).toMatchObject({
+      Actividades: { Actividad: [{ Id: 471100 }] },
+    });
+  });
+
+  it('sin --json emite y muestra el aviso', async () => {
+    const used = failing(answered());
+
+    await run([...BASE, '--actividad', '471100', '--emitir'], { gateway: used, json: false });
+
+    expect(used.authorize).toHaveBeenCalledTimes(1);
+    expect(stdout).toContain(WARNING);
+    expect(stdout).toContain('la actividad 471100 va sin validar');
   });
 });

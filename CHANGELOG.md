@@ -212,6 +212,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
+- **Factura E:** si la tabla de actividades de WSFEX no responde, el asistente deja escribir la actividad y sigue con aviso, como `--actividad`.
 - **Facturas:** si ARCA no contesta, ningún comando queda colgado: 30 segundos por consulta, 60 el login en WSAA y 120 la emisión (#302).
 - **Facturas:** si ARCA contesta sin el último número, facturar y `ultimos` cortan con un error, sin pedir el 1 ni decir que no hay (#314).
 - **Facturas:** un último número que ARCA manda como texto (`"41"`) pide el 42, no el 411 (#314).

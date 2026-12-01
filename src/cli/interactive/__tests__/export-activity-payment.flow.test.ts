@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../../modules/export/export.types';
@@ -319,6 +320,29 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
     expect(options?.optional).toBe(true);
     expect(command).toContain('--actividad 999999');
     expect(printed()).toMatch(/tabla de actividades de WSFEX: 999999 va sin validar/);
+  });
+
+  // EXPO-13 (decidido el 1/12): si la consulta falla, lo mismo que con la tabla vacía, con el aviso de la tabla que no
+  // respondió en la vista previa. Antes cortaba el flujo con el error.
+  it.each([
+    ['un error de WSFEX', new AppError('ARCA devolvió un error: interno', { code: 'ARCA_EXPORT_ERROR' })],
+    ['sin conexión', new Error('connect ETIMEDOUT 10.0.0.1:443')],
+  ])('si la tabla no responde (%s) se pregunta como texto y emite con aviso', async (_case, error) => {
+    vi.mocked(gateway.getActivities).mockRejectedValue(error);
+
+    const { command, sent } = await emitted([
+      [/Forma de pago/, ''],
+      [/actividad/i, '999999'],
+    ]);
+    const [, rows] = listCall(/actividad/i) ?? [];
+
+    expect(rows).toEqual([]);
+    expect(sent).toMatchObject({ Actividades: { Actividad: [{ Id: 999999 }] } });
+    expect(command).toContain('--actividad 999999');
+    // El panel de avisos parte las líneas: se compara el texto corrido.
+    const text = printed().replace(/[\s│╏]+/g, ' ');
+
+    expect(text).toMatch(/No se pudo consultar la tabla de actividades de WSFEX \(.+?\): la actividad 999999 va sin/);
   });
 
   // Criterio 3: lo de hoy. Con la forma de pago por defecto, ARCA la recibe y el comando no lleva `--forma-pago`.
