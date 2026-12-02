@@ -30,6 +30,7 @@ import { vouchersDatabaseSpec } from './sqlite-voucher-record-store';
  * solo cambia su `DatabaseSpec`. Cómo se hacen y cuántas quedan está en backup-files.ts.
  */
 
+/** @internal Lo conecta DATOS-1 (comandos `datos` y asistente). */
 export interface LocalDataBackup {
   readonly kind: BackupKind;
   /** La ruta absoluta de la copia. */
@@ -56,6 +57,7 @@ export interface VoucherBackupsOptions extends ClientBackupsOptions {
   readonly environment: ArcliEnvironment;
 }
 
+/** @internal Lo conecta DATOS-1 (comandos `datos` y asistente). */
 export interface RestoredVoucherBackup {
   /** La copia desde la que se repuso la base (no se borra ni se mueve). */
   readonly restoredFrom: string;
@@ -66,12 +68,18 @@ export interface RestoredVoucherBackup {
 /**
  * Las copias de comprobantes.db de un CUIT y entorno, de la más nueva a la más vieja. Sin carpeta de copias, ninguna
  * (y no se crea nada). No abre ninguna: una copia de la lista puede estar dañada (`restoreVoucherBackup` lo dice).
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
  */
 export function listVoucherBackups(options: VoucherBackupsOptions): Promise<readonly LocalDataBackup[]> {
   return listBackups(vouchersDatabaseSpec(options));
 }
 
-/** Las copias de clientes.db de un CUIT, como `listVoucherBackups`. */
+/**
+ * Las copias de clientes.db de un CUIT, como `listVoucherBackups`.
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+ */
 export function listClientBackups(options: ClientBackupsOptions): Promise<readonly LocalDataBackup[]> {
   return listBackups(clientsDatabaseSpec(options));
 }
@@ -110,6 +118,8 @@ function hasCurrentDatabase(file: string): boolean {
  * SQLITE_READONLY_DBMOVED y vuelve a correr la operación sobre la restaurada (`withWriteRetry`, ARQ-37). La escritura
  * que estaba en curso sí queda en la reemplazada, y una lectura ya abierta lee esa: DATOS-1 tiene que pedir restaurar
  * sin otros ARCLI abiertos.
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
  */
 export function restoreVoucherBackup(options: VoucherBackupsOptions, backup: string): Promise<RestoredVoucherBackup> {
   return restoreBackup(vouchersDatabaseSpec(options), options, backup);
@@ -120,6 +130,8 @@ export function restoreVoucherBackup(options: VoucherBackupsOptions, backup: str
  * `clientes.reemplazada-<día>-<hora>.db`, con las mismas reglas que `restoreVoucherBackup` (una copia dañada, de otra
  * base u otro CUIT, o de un ARCLI más nuevo no toca nada; nada se borra). clientes.db no tiene tabla de eventos: no se
  * anota nada adentro, y queda la reemplazada.
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
  */
 export function restoreClientBackup(options: ClientBackupsOptions, backup: string): Promise<RestoredVoucherBackup> {
   return restoreBackup(clientsDatabaseSpec(options), options, backup);

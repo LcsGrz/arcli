@@ -1,0 +1,128 @@
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { stripAnsi } from '../../../ui/primitives';
+import {
+  formatLocalDataBackupsAsText,
+  formatLocalRestoreAsText,
+  formatLocalRestorePlanAsText,
+} from '../local-data-backups.presenter';
+import type { LocalRestorePlan } from '../local-data-restore';
+
+import { backupView, FOLDER } from './local-data-port.fixtures';
+
+/**
+ * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Comandos"): el texto de `arcli datos copias` y de `arcli datos
+ * restaurar` (la confirmación y el resultado), que también usa el asistente.
+ */
+
+/** El texto sin color ni bordes, con los espacios juntos; el separador `·` también en ASCII (`-`). */
+const plain = (text: string) =>
+  stripAnsi(text)
+    .replace(/[│┃║╏╎┊▎─┌┐└┘╭╮╰╯\s]+/g, ' ')
+    .replace(/ - /g, ' · ');
+
+const TESTING = { base: 'comprobantes', environment: 'testing' } as const;
+const COPY_27 = backupView('comprobantes-2026-11-27-120000.db', '2026-11-27T15:00:00.000Z');
+const MIGRATION_25 = backupView(
+  'comprobantes-2026-11-25-120000-antes-de-1001.db',
+  '2026-11-25T15:00:00.000Z',
+  'migration',
+);
+
+describe('el texto de arcli datos copias (DATOS-1)', () => {
+  it('cada copia con su nombre, fecha y hora argentina, tipo y tamaño, en el orden que llegan', () => {
+    const shown = plain(formatLocalDataBackupsAsText(TESTING, [COPY_27, MIGRATION_25], true));
+
+    expect(shown).toContain('COPIAS · COMPROBANTES · TESTING');
+    expect(shown).toContain('comprobantes-2026-11-27-120000.db 27/11/2026 12:00 · diaria · 2 KB');
+    expect(shown).toContain(
+      'comprobantes-2026-11-25-120000-antes-de-1001.db 25/11/2026 12:00 · antes de actualizar ARCLI · 2 KB',
+    );
+    expect(shown.indexOf('2026-11-27')).toBeLessThan(shown.indexOf('2026-11-25'));
+    expect(shown).toContain('`arcli datos restaurar <copia>`');
+    expect(shown).not.toContain('ana-ficticia');
+  });
+
+  it('sin copias: lo dice y cuándo se hace la primera', () => {
+    expect(plain(formatLocalDataBackupsAsText(TESTING, [], true))).toContain(
+      'Todavía no hay copias de comprobantes de testing: la primera se hace al emitir o consultar.',
+    );
+    expect(plain(formatLocalDataBackupsAsText({ base: 'clientes' }, [], true))).toContain(
+      'Todavía no hay copias de clientes: la primera se hace al guardar un cliente.',
+    );
+  });
+
+  it('sin copias y con copias apagada: cómo prenderla', () => {
+    expect(plain(formatLocalDataBackupsAsText(TESTING, [], false))).toContain('`arcli config establecer copias si`');
+  });
+});
+
+describe('la confirmación de arcli datos restaurar (DATOS-1)', () => {
+  const plan = (overrides: Partial<LocalRestorePlan> = {}): LocalRestorePlan => ({
+    backup: COPY_27,
+    currentExists: true,
+    database: TESTING,
+    savedAfter: 3,
+    ...overrides,
+  });
+
+  it('la copia y su fecha, que la actual queda apartada, lo guardado después y cerrar los otros ARCLI', () => {
+    const shown = plain(formatLocalRestorePlanAsText(plan()));
+
+    expect(shown).toContain('comprobantes-2026-11-27-120000.db');
+    expect(shown).toContain('27/11/2026 12:00 · diaria');
+    expect(shown).toContain('comprobantes.reemplazada-<día>-<hora>.db: no se borra');
+    expect(shown).toMatch(/\b3 comprobantes se guardaron después de la copia/);
+    expect(shown).toContain('`arcli consultar`');
+    expect(shown).toMatch(/otros ARCLI/);
+  });
+
+  it('de clientes: los creados, cambiados o eliminados, sin consultar', () => {
+    const shown = plain(
+      formatLocalRestorePlanAsText(
+        plan({
+          backup: backupView('clientes-2026-11-26-120000.db', '2026-11-26T15:00:00.000Z'),
+          database: { base: 'clientes' },
+          savedAfter: 1,
+        }),
+      ),
+    );
+
+    expect(shown).toContain('Clientes (los dos entornos)');
+    expect(shown).toContain('clientes.reemplazada-');
+    expect(shown).toContain('1 cliente se creó, cambió o eliminó después de la copia: queda solo en la apartada.');
+    expect(shown).not.toContain('consultar');
+  });
+
+  it.each([
+    [{ currentExists: false, savedAfter: 0 }, 'Todavía no hay base: se crea desde la copia.'],
+    [{ savedAfter: 0 }, 'Después de la copia no se guardó nada más.'],
+    [{ savedAfter: undefined }, 'no sabemos cuánto se guardó después de la copia'],
+  ])('%o: %s', (overrides, expected) => {
+    expect(plain(formatLocalRestorePlanAsText(plan(overrides)))).toContain(expected);
+  });
+
+  it('sin base no dice que aparta nada', () => {
+    expect(plain(formatLocalRestorePlanAsText(plan({ currentExists: false })))).not.toContain('reemplazada');
+  });
+});
+
+describe('el resultado de arcli datos restaurar (DATOS-1)', () => {
+  it('de qué copia salió y dónde quedó la anterior, enmascarada', () => {
+    const replaced = join(FOLDER, 'testing', 'comprobantes.reemplazada-2026-12-01-101500.db');
+    const shown = plain(
+      formatLocalRestoreAsText({ database: TESTING, replaced, restoredFrom: COPY_27.path, savedAfter: 3 }),
+    );
+
+    expect(shown).toContain('Restaurada desde comprobantes-2026-11-27-120000.db');
+    expect(shown).toContain('La anterior quedó como comprobantes.reemplazada-2026-12-01-101500.db');
+    expect(shown).not.toContain('ana-ficticia');
+  });
+
+  it('sin base anterior, no hay fila de la apartada', () => {
+    expect(
+      plain(formatLocalRestoreAsText({ database: { base: 'clientes' }, restoredFrom: COPY_27.path })),
+    ).not.toContain('La anterior');
+  });
+});

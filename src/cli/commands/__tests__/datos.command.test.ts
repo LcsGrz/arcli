@@ -153,8 +153,7 @@ describe('las bases del fixture (guarda de los tests de DATOS-1)', () => {
 });
 
 describe('códigos de error de los comandos datos (DATOS-1, P3)', () => {
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('LOCAL_DATA_ERROR y LOCAL_DATA_RESTORE_CONFIRMATION son códigos de ARCLI', () => {
+  it('LOCAL_DATA_ERROR y LOCAL_DATA_RESTORE_CONFIRMATION son códigos de ARCLI', () => {
     expect(ERROR_CODES).toEqual(expect.arrayContaining(['LOCAL_DATA_ERROR', 'LOCAL_DATA_RESTORE_CONFIRMATION']));
   });
 });

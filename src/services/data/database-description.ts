@@ -15,7 +15,11 @@ import { readExistingDatabase } from './store-operations';
  * momento). Las dos bases se describen igual (`describeDatabase`): cambian su `DatabaseSpec` y las consultas.
  */
 
-/** Lo que DATOS-1 muestra de comprobantes.db de un CUIT y entorno. */
+/**
+ * Lo que DATOS-1 muestra de comprobantes.db de un CUIT y entorno.
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+ */
 export interface VoucherDatabaseDescription {
   readonly exists: boolean;
   /** El tamaño del archivo, en bytes; sin base, no está. */
@@ -31,12 +35,17 @@ export interface VoucherDatabaseDescription {
   readonly setAside: readonly string[];
 }
 
+/** @internal Lo conecta DATOS-1 (comandos `datos` y asistente). */
 export interface DescribeVoucherDatabaseOptions extends VoucherBackupsOptions {
   /** Un momento ISO UTC, para contar lo guardado después (`savedSince`). */
   readonly since?: string;
 }
 
-/** Lo que DATOS-1 muestra de clientes.db de un CUIT (una para los dos entornos). */
+/**
+ * Lo que DATOS-1 muestra de clientes.db de un CUIT (una para los dos entornos).
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+ */
 export interface ClientDatabaseDescription {
   readonly exists: boolean;
   /** El tamaño del archivo, en bytes; sin base, no está. */
@@ -52,6 +61,7 @@ export interface ClientDatabaseDescription {
   readonly setAside: readonly string[];
 }
 
+/** @internal Lo conecta DATOS-1 (comandos `datos` y asistente). */
 export interface DescribeClientDatabaseOptions extends ClientBackupsOptions {
   /** Un momento ISO UTC, para contar lo cambiado después (`savedSince`). */
   readonly since?: string;
@@ -60,6 +70,8 @@ export interface DescribeClientDatabaseOptions extends ClientBackupsOptions {
 /**
  * Cómo está comprobantes.db (diseño de LIBRO-1, 3.1). Mirar no crea nada ni aparta una dañada: leer una dañada da
  * `damaged`, como `findByCae`. Si la base está tomada, se reintenta como toda lectura.
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
  */
 export async function describeVoucherDatabase(
   options: DescribeVoucherDatabaseOptions,
@@ -72,7 +84,11 @@ export async function describeVoucherDatabase(
   return { ...rest, vouchers: records };
 }
 
-/** Cómo está clientes.db, con las mismas reglas que `describeVoucherDatabase`. */
+/**
+ * Cómo está clientes.db, con las mismas reglas que `describeVoucherDatabase`.
+ *
+ * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+ */
 export async function describeClientDatabase(
   options: DescribeClientDatabaseOptions,
 ): Promise<ClientDatabaseDescription> {
