@@ -74,7 +74,16 @@ export async function planLocalRestore(port: LocalDataPort, request: LocalRestor
   try {
     const current = await port.describe(database, backup.createdAt);
 
-    return { backup, currentExists: current.exists, database, savedAfter: current.savedSince ?? 0 };
+    if (current.problem === undefined) {
+      return { backup, currentExists: current.exists, database, savedAfter: current.savedSince ?? 0 };
+    }
+
+    if (!UNREADABLE_CURRENT.has(current.problem)) {
+      // Tomada, sin permiso, sin lugar: restaurar tampoco podría.
+      throw new LocalDataError(current.problem, 'No se pudo leer la base actual.');
+    }
+
+    return { backup, currentExists: current.exists, database };
   } catch (error) {
     if (error instanceof LocalDataError && UNREADABLE_CURRENT.has(error.reason)) {
       return { backup, currentExists: true, database };

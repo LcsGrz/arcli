@@ -114,6 +114,36 @@ describe('planLocalRestore (DATOS-1)', () => {
     },
   );
 
+  it.each(['damaged', 'mismatch', 'newer-version'] as const)(
+    'el puerto dice que la actual no se puede leer (%s): se restaura igual, sin saber cuánto se guardó después',
+    async (problem) => {
+      const port = withCopies({
+        descriptions: { 'comprobantes-testing': { exists: true, problem, records: 0, setAside: [] } },
+      });
+
+      await expect(planLocalRestore(port, request('ultima'))).resolves.toEqual({
+        backup: COPY_27,
+        currentExists: true,
+        database: { base: 'comprobantes', environment: 'testing' },
+      });
+    },
+  );
+
+  it.each(['locked', 'read-only', 'unavailable'] as const)(
+    'el puerto dice que la actual no se puede leer (%s): LOCAL_DATA_ERROR, porque restaurar tampoco podría',
+    async (problem) => {
+      const port = withCopies({
+        descriptions: { 'comprobantes-testing': { exists: true, problem, records: 0, setAside: [] } },
+      });
+
+      expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+        codigo: 'LOCAL_DATA_ERROR',
+        detalles: { motivo: problem },
+      });
+      expect(port.calls.restore).toEqual([]);
+    },
+  );
+
   it('la base tomada al contar: LOCAL_DATA_ERROR locked', async () => {
     const port = withCopies({ describeError: { 'comprobantes-testing': new LocalDataError('locked', 'tomada') } });
 

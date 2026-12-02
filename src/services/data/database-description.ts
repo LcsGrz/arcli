@@ -1,8 +1,10 @@
 import { statSync } from 'node:fs';
 
+import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
+
 import type { ClientBackupsOptions, VoucherBackupsOptions } from './backups';
 import { clientsDatabaseSpec } from './clients-database';
-import type { DatabaseSpec } from './database-file';
+import { type DatabaseSpec, toLocalDataError } from './database-file';
 import { latestVersion } from './migrations';
 import { listSetAsideFiles } from './set-aside';
 import type { SqliteConnection } from './sqlite-driver';
@@ -31,6 +33,11 @@ export interface VoucherDatabaseDescription {
    * restaurar una copia de ese momento. Sin `since`, no está.
    */
   readonly savedSince?: number;
+  /**
+   * Por qué no se pudo leer (dañada, de otra base, de un ARCLI más nuevo, sin permiso, tomada más que la espera). Con
+   * un problema, `vouchers` es 0 (no se sabe) y no hay `savedSince`; `exists` y `sizeBytes` salen del archivo.
+   */
+  readonly problem?: LocalDataErrorReason;
   /** Las bases apartadas (`comprobantes.danada-…` y `comprobantes.reemplazada-…`), con su ruta, de la más vieja a la más nueva. Nunca se borran. */
   readonly setAside: readonly string[];
 }
@@ -57,6 +64,8 @@ export interface ClientDatabaseDescription {
    * restaurar una copia de ese momento. Sin `since`, no está.
    */
   readonly savedSince?: number;
+  /** Como en `VoucherDatabaseDescription`: con un problema, `clients` es 0 (no se sabe). */
+  readonly problem?: LocalDataErrorReason;
   /** Las apartadas (`clientes.danada-…` y `clientes.reemplazada-…`), con su ruta, de la más vieja a la más nueva. */
   readonly setAside: readonly string[];
 }
@@ -68,8 +77,9 @@ export interface DescribeClientDatabaseOptions extends ClientBackupsOptions {
 }
 
 /**
- * Cómo está comprobantes.db (diseño de LIBRO-1, 3.1). Mirar no crea nada ni aparta una dañada: leer una dañada da
- * `damaged`, como `findByCae`. Si la base está tomada, se reintenta como toda lectura.
+ * Cómo está comprobantes.db (diseño de LIBRO-1, 3.1). Mirar no crea nada ni aparta una dañada. Una que no se puede
+ * leer (`LocalDataError`: dañada, de otra base, sin permiso, tomada después de reintentar como toda lectura) no corta:
+ * vuelve con `problem` y lo que se sabe sin abrirla (DATOS-1, decidido el 2/12). Otro error (un bug) sale como vino.
  *
  * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
  */
@@ -104,6 +114,7 @@ export async function describeClientDatabase(
 interface DatabaseDescription {
   readonly exists: boolean;
   readonly sizeBytes?: number;
+  readonly problem?: LocalDataErrorReason;
   readonly records: number;
   readonly savedSince?: number;
   readonly setAside: readonly string[];
@@ -127,12 +138,24 @@ async function describeDatabase(
     schema: latestVersion(spec.migrations),
     version: options.version,
   });
-  const counts = await readExistingDatabase(spec, context, (connection) => ({
-    records: count(connection, queries.records),
-    savedSince: options.since === undefined ? undefined : count(connection, queries.since, { since: options.since }),
-    sizeBytes: statSync(spec.file).size,
-  }));
   const setAside = listSetAsideFiles(spec.file).map(({ path }) => path);
+  let counts: { readonly records: number; readonly savedSince?: number; readonly sizeBytes: number } | undefined;
+
+  try {
+    counts = await readExistingDatabase(spec, context, (connection) => ({
+      records: count(connection, queries.records),
+      savedSince: options.since === undefined ? undefined : count(connection, queries.since, { since: options.since }),
+      sizeBytes: statSync(spec.file).size,
+    }));
+  } catch (error) {
+    const mapped = toLocalDataError(error);
+
+    if (!(mapped instanceof LocalDataError)) {
+      throw error;
+    }
+
+    return { ...fileFacts(spec.file), problem: mapped.reason, records: 0, setAside };
+  }
 
   if (counts === undefined) {
     return { exists: false, records: 0, setAside, ...(options.since === undefined ? {} : { savedSince: 0 }) };
@@ -145,4 +168,15 @@ async function describeDatabase(
     sizeBytes: counts.sizeBytes,
     ...(counts.savedSince === undefined ? {} : { savedSince: counts.savedSince }),
   };
+}
+
+/** Lo que se sabe de una base sin abrirla: si hay algo en su lugar y, si es un archivo, cuánto pesa. */
+function fileFacts(file: string): { readonly exists: boolean; readonly sizeBytes?: number } {
+  try {
+    const stats = statSync(file);
+
+    return stats.isFile() ? { exists: true, sizeBytes: stats.size } : { exists: true };
+  } catch (error) {
+    return { exists: (error as NodeJS.ErrnoException).code !== 'ENOENT' };
+  }
 }

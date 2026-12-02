@@ -1,4 +1,4 @@
-import { copyFileSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, statSync, truncateSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -6,8 +6,10 @@ import { describeVoucherDatabase, type DescribeVoucherDatabaseOptions } from '..
 
 import {
   CUIT,
+  fingerprint,
   movableClock,
   openStore,
+  OTHER_CUIT,
   temporaryDataDirectory,
   VERSION,
   voucherRecord,
@@ -122,5 +124,46 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
       savedSince: 2,
       vouchers: 1,
     });
+  });
+
+  // DATOS-1 (decidido el 2/12): una base que no se puede leer no corta `arcli datos`.
+  it('una base dañada no corta: problem damaged, con lo que se sabe sin abrirla, sin apartarla ni tocarla', async () => {
+    const dataDirectory = temporaryDataDirectory();
+
+    await openStore(dataDirectory).save(voucherRecord());
+
+    const file = vouchersFile(dataDirectory);
+
+    truncateSync(file, 100);
+
+    const before = fingerprint(file);
+    const described = await describeVoucherDatabase(options(dataDirectory, '2026-01-01T00:00:00.000Z'));
+
+    expect(described).toEqual({ exists: true, problem: 'damaged', setAside: [], sizeBytes: 100, vouchers: 0 });
+    expect(fingerprint(file)).toEqual(before);
+  });
+
+  it('la base de otro CUIT en su lugar: problem mismatch', async () => {
+    const dataDirectory = temporaryDataDirectory();
+
+    await openStore(dataDirectory, { cuit: OTHER_CUIT }).save(voucherRecord());
+    mkdirSync(dirname(vouchersFile(dataDirectory)), { recursive: true });
+    copyFileSync(vouchersFile(dataDirectory, OTHER_CUIT), vouchersFile(dataDirectory));
+
+    await expect(describeVoucherDatabase(options(dataDirectory))).resolves.toMatchObject({
+      exists: true,
+      problem: 'mismatch',
+    });
+  });
+
+  it('una carpeta en el lugar de la base: existe, sin tamaño, con su problema', async () => {
+    const dataDirectory = temporaryDataDirectory();
+
+    mkdirSync(vouchersFile(dataDirectory), { recursive: true });
+
+    const described = await describeVoucherDatabase(options(dataDirectory));
+
+    expect(described).toMatchObject({ exists: true, problem: expect.any(String), vouchers: 0 });
+    expect(described).not.toHaveProperty('sizeBytes');
   });
 });

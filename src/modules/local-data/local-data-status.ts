@@ -1,6 +1,7 @@
 import type { ArcliEnvironment } from '../config/config.schemas';
 
 import { toLocalDataAppError } from './local-data-app-errors';
+import type { LocalDataErrorReason } from './local-data-error';
 import { resolveLocalDataFolder } from './local-data-files';
 
 /*
@@ -30,6 +31,8 @@ export interface LocalDataBackupView {
 export interface LocalDatabaseDescription {
   readonly exists: boolean;
   readonly sizeBytes?: number;
+  /** Por qué no se pudo leer: con un problema, `records` no vale (no se sabe) y no hay `savedSince`. */
+  readonly problem?: LocalDataErrorReason;
   /** Comprobantes vigentes o clientes sin eliminar. */
   readonly records: number;
   /** Lo guardado o cambiado después de `since`; solo si se pidió. */
@@ -45,8 +48,9 @@ export interface RestoredLocalBackup {
 }
 
 /**
- * Lo que el núcleo necesita de las bases locales de un CUIT. Los errores son `LocalDataError` (`damaged`, `mismatch`,
- * `locked`, …): quien llama los pasa por `toLocalDataAppError`.
+ * Lo que el núcleo necesita de las bases locales de un CUIT. `describe` no lanza por una base que no se puede leer:
+ * la devuelve con `problem`. Los demás errores son `LocalDataError` (`damaged`, `mismatch`, `locked`, …): quien llama
+ * los pasa por `toLocalDataAppError`.
  */
 export interface LocalDataPort {
   describe(database: LocalDatabaseRef, since?: string): Promise<LocalDatabaseDescription>;
@@ -63,8 +67,10 @@ export interface LocalDatabaseStatus {
   readonly environment: ArcliEnvironment | null;
   readonly exists: boolean;
   readonly sizeBytes?: number;
-  /** Comprobantes vigentes o clientes sin eliminar. */
-  readonly records: number;
+  /** Comprobantes vigentes o clientes sin eliminar; `null` si la base no se pudo leer (`problem`). */
+  readonly records: number | null;
+  /** Por qué no se pudo leer (dañada, de otra base, sin permiso, tomada): no corta `arcli datos` (decidido el 2/12). */
+  readonly problem?: LocalDataErrorReason;
   readonly lastBackup?: LocalDataBackupView;
   /** Las apartadas, con su ruta. */
   readonly setAside: readonly string[];
@@ -98,8 +104,9 @@ export function environmentOf(database: LocalDatabaseRef): ArcliEnvironment | nu
 
 /**
  * Cómo están las bases de un CUIT: comprobantes de cada entorno y clientes, cada una con su última copia. Mirar no
- * crea nada. Un CUIT inválido es `InvalidLocalDataCuitError` antes de tocar el puerto; una base que no se puede leer
- * (dañada, de otro CUIT, tomada), `LOCAL_DATA_ERROR`.
+ * crea nada. Un CUIT inválido es `InvalidLocalDataCuitError` antes de tocar el puerto. Una base que no se puede leer
+ * (dañada, de otro CUIT, sin permiso, tomada) no corta: va con su `problem` y lo que se sabe sin abrirla; `records`
+ * es `null`. Otro `LocalDataError` del puerto (al listar las copias) es `LOCAL_DATA_ERROR`.
  */
 export async function readLocalDataStatus(
   port: LocalDataPort,
@@ -132,8 +139,9 @@ async function readStatus(port: LocalDataPort, request: LocalDataStatusRequest):
       base: database.base,
       environment: environmentOf(database),
       exists: description.exists,
-      records: description.records,
+      records: description.problem === undefined ? description.records : null,
       setAside: description.setAside,
+      ...(description.problem === undefined ? {} : { problem: description.problem }),
       ...(description.sizeBytes === undefined ? {} : { sizeBytes: description.sizeBytes }),
       ...(lastBackup === undefined ? {} : { lastBackup }),
     });

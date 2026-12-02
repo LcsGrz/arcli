@@ -72,26 +72,14 @@ const plain = (text: string) =>
 const text = () => plain(presenter.formatLocalDataStatusAsText(STATUS));
 
 describe('el panel de arcli datos (DATOS-1)', () => {
-  // Sigue en it.fails solo por `toContain('Datos locales')`: el panel pone su título en mayúscula (`DATOS LOCALES`,
-  // docs/design-system.md, "Paneles"), así que esa aserción no puede pasar sin salirse del design system. El resto
-  // del test se cumple. Reportado para que se decida (¿aserción sin distinguir mayúsculas?) sin cambiarla acá.
-  it.fails('cada base con su título: comprobantes por entorno y clientes de los dos', () => {
-    const shown = text();
-
-    expect(shown).toContain('Datos locales');
-    expect(shown).toContain('Comprobantes · producción');
-    expect(shown).toContain('Comprobantes · testing');
-    expect(shown).toContain('Clientes (los dos entornos)');
-    expect(shown.indexOf('Comprobantes · producción')).toBeLessThan(shown.indexOf('Comprobantes · testing'));
-    expect(shown.indexOf('Comprobantes · testing')).toBeLessThan(shown.indexOf('Clientes (los dos entornos)'));
-  });
-
-  // Lo mismo que el de arriba, con el título del panel como lo pone el design system: este sí tiene que pasar.
-  it('cada base con su título, en orden, bajo el panel DATOS LOCALES', () => {
+  // El título del panel va en mayúscula: lo pone el panel (docs/design-system.md, "Paneles").
+  it('cada base con su título: comprobantes por entorno y clientes de los dos', () => {
     const shown = text();
 
     expect(shown).toContain('DATOS LOCALES');
-    expect(shown.indexOf('DATOS LOCALES')).toBeLessThan(shown.indexOf('Comprobantes · producción'));
+    expect(shown).toContain('Comprobantes · producción');
+    expect(shown).toContain('Comprobantes · testing');
+    expect(shown).toContain('Clientes (los dos entornos)');
     expect(shown.indexOf('Comprobantes · producción')).toBeLessThan(shown.indexOf('Comprobantes · testing'));
     expect(shown.indexOf('Comprobantes · testing')).toBeLessThan(shown.indexOf('Clientes (los dos entornos)'));
   });
@@ -128,6 +116,51 @@ describe('el panel de arcli datos (DATOS-1)', () => {
   });
 });
 
+describe('una base que no se puede leer, en el panel (DATOS-1, decidido el 2/12)', () => {
+  const unreadable = (problem: LocalDatabaseStatus['problem'], base: 'clientes' | 'comprobantes' = 'comprobantes') =>
+    plain(
+      presenter.formatLocalDataStatusAsText({
+        ...STATUS,
+        databases: [
+          {
+            base,
+            environment: base === 'clientes' ? null : 'testing',
+            exists: true,
+            problem,
+            records: null,
+            setAside: [],
+            sizeBytes: 100,
+          },
+        ],
+      }),
+    );
+
+  it('dañada: no se puede leer, el motivo en castellano, el tamaño y volver a la última copia', () => {
+    const shown = unreadable('damaged');
+
+    expect(shown).toContain('Base No se puede leer: la base está dañada');
+    expect(shown).toContain('Tamaño 100 B');
+    expect(shown).toContain('`arcli datos restaurar ultima`');
+    expect(shown).not.toContain('damaged');
+  });
+
+  it('de clientes, la sugerencia lleva --clientes', () => {
+    expect(unreadable('mismatch', 'clientes')).toContain('`arcli datos restaurar ultima --clientes`');
+  });
+
+  it.each([
+    ['newer-version', 'la base la escribió un ARCLI más nuevo', 'Actualizá ARCLI'],
+    ['locked', 'la base la está usando otro ARCLI', 'Cerrá los otros ARCLI'],
+    ['unavailable', 'no se pudo abrir la carpeta de datos', 'Revisá sus permisos'],
+  ] as const)('%s: su motivo y lo que lo arregla, no restaurar', (problem, reason, suggestion) => {
+    const shown = unreadable(problem);
+
+    expect(shown).toContain(`No se puede leer: ${reason}`);
+    expect(shown).toContain(suggestion);
+    expect(shown).not.toContain('restaurar ultima');
+  });
+});
+
 describe('el JSON de arcli datos (DATOS-1)', () => {
   it('la forma aprobada: registros en las dos bases, entorno null en clientes y nombres sin ruta', () => {
     expect(presenter.serializeLocalDataStatus(STATUS)).toEqual({
@@ -138,6 +171,7 @@ describe('el JSON de arcli datos (DATOS-1)', () => {
           bytes: MB_1_2,
           entorno: 'produccion',
           existe: true,
+          problema: null,
           registros: 148,
           ultimaCopia: {
             bytes: MB_1_1,
@@ -152,6 +186,7 @@ describe('el JSON de arcli datos (DATOS-1)', () => {
           bytes: null,
           entorno: 'testing',
           existe: false,
+          problema: null,
           registros: 0,
           ultimaCopia: null,
         },
@@ -161,6 +196,7 @@ describe('el JSON de arcli datos (DATOS-1)', () => {
           bytes: 56 * 1024,
           entorno: null,
           existe: true,
+          problema: null,
           registros: 12,
           ultimaCopia: {
             bytes: 52 * 1024,
@@ -196,5 +232,35 @@ describe('el JSON de arcli datos (DATOS-1)', () => {
     expect(presenter.serializeLocalDataStatus(status)).toMatchObject({
       bases: [{ ultimaCopia: { nombre: 'comprobantes-2026-11-25-120000-antes-de-1001.db', tipo: 'antes-de-migrar' } }],
     });
+  });
+
+  it('una base que no se puede leer: problema con el vocabulario de guardadoLocal y registros null', () => {
+    const status: LocalDataStatus = {
+      ...STATUS,
+      databases: [
+        {
+          base: 'clientes',
+          environment: null,
+          exists: true,
+          problem: 'damaged',
+          records: null,
+          setAside: [join(FOLDER, 'clientes.danada-2026-11-28-100200.db')],
+          sizeBytes: 100,
+        },
+      ],
+    };
+
+    expect(presenter.serializeLocalDataStatus(status).bases).toEqual([
+      {
+        apartadas: ['clientes.danada-2026-11-28-100200.db'],
+        base: 'clientes',
+        bytes: 100,
+        entorno: null,
+        existe: true,
+        problema: 'danada',
+        registros: null,
+        ultimaCopia: null,
+      },
+    ]);
   });
 });

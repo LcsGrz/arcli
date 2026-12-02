@@ -77,19 +77,42 @@ describe('readLocalDataStatus (DATOS-1)', () => {
     expect(port.calls.describe).toEqual([]);
   });
 
-  it('una base que no se puede leer: LOCAL_DATA_ERROR con el motivo', async () => {
+  // Decidido el 2/12: una base que no se puede leer no corta `arcli datos`.
+  it('una base que no se puede leer no corta: va con su problema, lo que se sabe sin abrirla y registros null', async () => {
+    const copy = backupView('clientes-2026-11-26-120000.db', '2026-11-26T15:00:00.000Z');
     const port = fakeLocalDataPort({
-      describeError: { clientes: new LocalDataError('damaged', '/x/clientes.db está dañada.') },
+      backups: { clientes: [copy] },
+      descriptions: {
+        clientes: { exists: true, problem: 'damaged', records: 0, setAside: ['/x/clientes.danada.db'], sizeBytes: 100 },
+        'comprobantes-testing': { exists: true, records: 4, setAside: [], sizeBytes: 20 },
+      },
+    });
+
+    const { databases } = await readLocalDataStatus(port, { ...request, environments: ['testing'] });
+
+    expect(databases).toEqual([
+      { base: 'comprobantes', environment: 'testing', exists: true, records: 4, setAside: [], sizeBytes: 20 },
+      {
+        base: 'clientes',
+        environment: null,
+        exists: true,
+        lastBackup: copy,
+        problem: 'damaged',
+        records: null,
+        setAside: ['/x/clientes.danada.db'],
+        sizeBytes: 100,
+      },
+    ]);
+  });
+
+  it('un LocalDataError que el puerto lanza (en vez de devolverlo como problema): LOCAL_DATA_ERROR sin la ruta', async () => {
+    const port = fakeLocalDataPort({
+      describeError: { clientes: new LocalDataError('read-only', '/x/clientes.db: sin permiso.') },
     });
     const error = await readLocalDataStatus(port, request).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(AppError);
-    expect(serializeError(error)).toMatchObject({
-      codigo: 'LOCAL_DATA_ERROR',
-      detalles: { motivo: 'damaged' },
-      error: 'La base está dañada.',
-    });
-    // El mensaje no lleva la ruta del usuario.
+    expect(serializeError(error)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'read-only' } });
     expect(JSON.stringify(serializeError(error))).not.toContain('/x/');
   });
 

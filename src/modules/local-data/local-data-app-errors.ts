@@ -62,6 +62,25 @@ function failureText(reason: LocalDataErrorReason, operation: LocalDataOperation
   }
 }
 
+/**
+ * Lo que se dice de una base que no se pudo leer, sin el punto final (`la base está dañada`) y qué hacer: el panel de
+ * `arcli datos` la muestra en vez de cortar (decidido el 2/12). Las que se arreglan volviendo a una copia (dañada, de
+ * otra base) no llevan sugerencia: la arma el panel con la base.
+ */
+export function localDataProblemText(reason: LocalDataErrorReason): {
+  readonly reason: string;
+  readonly suggestion?: string;
+} {
+  const { message, suggestion } = failureText(reason, 'read');
+  const text = message.replace(/\.$/, '');
+  const restorable = reason === 'damaged' || reason === 'mismatch';
+
+  return {
+    reason: `${text.charAt(0).toLowerCase()}${text.slice(1)}`,
+    ...(restorable || suggestion === undefined ? {} : { suggestion }),
+  };
+}
+
 /** Un `LocalDataError` como `LOCAL_DATA_ERROR`, con su motivo en `details.motivo` y la causa original. */
 function localDataAppError(error: LocalDataError, operation: LocalDataOperation): AppError {
   const { message, suggestion } = failureText(error.reason, operation);

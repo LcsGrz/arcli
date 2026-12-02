@@ -241,6 +241,24 @@ describe('describeClientDatabase (DATOS-1)', () => {
     });
   });
 
+  // DATOS-1 (decidido el 2/12): una base que no se puede leer no corta `arcli datos`.
+  it('una clientes.db dañada no corta: problem damaged, el tamaño del archivo y sin tocarla', async () => {
+    const { dataDirectory, file } = await withClientCopy();
+
+    truncateSync(file, 100);
+
+    const before = fingerprint(file);
+
+    await expect(describeClientDatabase({ ...options(dataDirectory), since: NOW })).resolves.toEqual({
+      clients: 0,
+      exists: true,
+      problem: 'damaged',
+      setAside: [],
+      sizeBytes: 100,
+    });
+    expect(fingerprint(file)).toEqual(before);
+  });
+
   it('sin since, no trae savedSince', async () => {
     const { dataDirectory } = await withClientCopy();
 

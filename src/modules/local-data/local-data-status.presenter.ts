@@ -7,7 +7,9 @@ import { sheetPanel } from '../../ui/components';
 import { colorize, renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
+import { localDataProblemText } from './local-data-app-errors';
 import type { LocalDataBackupView, LocalDatabaseName, LocalDatabaseStatus, LocalDataStatus } from './local-data-status';
+import { serializeLocalDataReason } from './local-save.presenter';
 
 /*
  * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Comandos" y "JSON"): el panel y el JSON de `arcli datos` (también
@@ -70,14 +72,43 @@ function setAsideText(setAside: readonly string[]): string {
   return `${names.length} (la más nueva: ${names.at(-1) ?? ''})`;
 }
 
-function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, string]> {
-  const separator = ` ${uiSymbol('separator')} `;
-  const base: readonly [string, string] = [
-    'Base',
-    database.exists
-      ? `${formatBytes(database.sizeBytes ?? 0)}${separator}${formatRecordCount(database.base, database.records)}`
-      : colorize(NOT_CREATED[database.base], 'muted'),
+/** `arcli datos restaurar ultima`, con `--clientes` en clientes. */
+function restoreLatestCommand(base: LocalDatabaseName): string {
+  return base === 'clientes' ? '`arcli datos restaurar ultima --clientes`' : '`arcli datos restaurar ultima`';
+}
+
+/** Una base que no se pudo leer: el motivo, el tamaño si se sabe y qué hacer. */
+function problemRows(
+  database: LocalDatabaseStatus,
+  problem: NonNullable<LocalDatabaseStatus['problem']>,
+): Array<readonly [string, string]> {
+  const { reason, suggestion } = localDataProblemText(problem);
+
+  return [
+    ['Base', colorize(`No se puede leer: ${reason}`, 'warning')],
+    ...(database.sizeBytes === undefined ? [] : [['Tamaño', formatBytes(database.sizeBytes)] as const]),
+    ['Qué hacer', suggestion ?? `Volvé a la última copia con ${restoreLatestCommand(database.base)}.`],
   ];
+}
+
+function baseRows(database: LocalDatabaseStatus): Array<readonly [string, string]> {
+  if (database.problem !== undefined) {
+    return problemRows(database, database.problem);
+  }
+
+  const separator = ` ${uiSymbol('separator')} `;
+
+  return [
+    [
+      'Base',
+      database.exists
+        ? `${formatBytes(database.sizeBytes ?? 0)}${separator}${formatRecordCount(database.base, database.records ?? 0)}`
+        : colorize(NOT_CREATED[database.base], 'muted'),
+    ],
+  ];
+}
+
+function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, string]> {
   const lastBackup: Array<readonly [string, string]> = database.lastBackup
     ? [['Última copia', formatBackupSummary(database.lastBackup)]]
     : database.exists
@@ -86,7 +117,7 @@ function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, st
   const setAside: Array<readonly [string, string]> =
     database.setAside.length > 0 ? [['Apartadas', setAsideText(database.setAside)]] : [];
 
-  return [base, ...lastBackup, ...setAside];
+  return [...baseRows(database), ...lastBackup, ...setAside];
 }
 
 /** La clave `copias` y cómo cambiarla. */
@@ -139,6 +170,7 @@ export function serializeLocalDataStatus(status: LocalDataStatus) {
       bytes: database.sizeBytes ?? null,
       entorno: database.environment,
       existe: database.exists,
+      problema: database.problem === undefined ? null : serializeLocalDataReason(database.problem),
       registros: database.records,
       ultimaCopia: database.lastBackup ? serializeBackupSummary(database.lastBackup) : null,
     })),
