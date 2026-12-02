@@ -602,6 +602,8 @@
   flex-shrink: 0;
   font: 400 1.25rem / 1 var(--font-mono);
   color: var(--fg-mute);
+  /* La caja se estira a todo el alto de la pregunta: gira sobre el centro del signo, no de la caja */
+  transform-origin: 50% 0.5em;
   transition: transform 0.2s ease;
 }
 
@@ -1667,7 +1669,8 @@
 .arcli-landing :is(.beam-request, .beam-response) {
   stroke-width: 3;
   stroke-linecap: round;
-  stroke-dasharray: 70 330;
+  /* Un pulso de 70 y un hueco más largo que la línea (400): el patrón no se repite y el pulso no vuelve a asomar */
+  stroke-dasharray: 70 500;
   opacity: 0;
 }
 
@@ -1762,29 +1765,6 @@
   .arcli-landing .beam-node.from {
     animation-name: arcli-beam-hit-from;
   }
-
-  /* Las preguntas se despliegan suave donde el navegador anima hasta `height: auto` */
-  @supports (interpolate-size: allow-keywords) {
-    .arcli-landing details {
-      interpolate-size: allow-keywords;
-    }
-
-    .arcli-landing details::details-content {
-      height: 0;
-      overflow: clip;
-      transition:
-        height 0.35s ease,
-        content-visibility 0.35s allow-discrete;
-    }
-
-    .arcli-landing details[open]::details-content {
-      height: auto;
-    }
-
-    .arcli-landing details[open] p {
-      animation: arcli-fade 0.4s ease 0.05s backwards;
-    }
-  }
 }
 
 @keyframes arcli-ribbon {
@@ -1811,14 +1791,7 @@
   }
 }
 
-@keyframes arcli-fade {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-/* El trazo mide 400: el pulso de 70 entra desde la izquierda (offset 70) y sale por la derecha (offset -400) */
+/* El trazo mide 400: el pulso de 70 entra desde la izquierda (offset 70) y sale entero por la derecha (offset -400) */
 @keyframes arcli-beam-request {
   0% {
     stroke-dashoffset: 70;

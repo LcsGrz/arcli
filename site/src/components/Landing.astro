@@ -41,6 +41,7 @@ import Ways from './landing/Ways.astro';
 </div>
 
 <script>
+  import { smoothDetails } from './landing/faq';
   import { followPointer } from './landing/glow';
   import { startRolls } from './landing/roll';
 
@@ -48,5 +49,6 @@ import Ways from './landing/Ways.astro';
   if (root) {
     startRolls(root);
     followPointer(root.querySelectorAll<HTMLElement>('.vlist a, .pick-row'));
+    smoothDetails(root.querySelectorAll<HTMLDetailsElement>('.faq details'));
   }
 </script>
