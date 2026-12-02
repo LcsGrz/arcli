@@ -24,9 +24,9 @@ export function smoothDetails(items: Iterable<HTMLDetailsElement>) {
       const from = running ? answer.getBoundingClientRect().height : undefined;
       running?.cancel();
 
-      const opening = !details.open || answer.dataset.closing === 'true';
+      const opening = !details.open || details.dataset.closing === 'true';
       details.open = true;
-      delete answer.dataset.closing;
+      delete details.dataset.closing;
 
       const full = answer.getBoundingClientRect().height;
       const margin = getComputedStyle(answer).marginBottom;
@@ -34,14 +34,14 @@ export function smoothDetails(items: Iterable<HTMLDetailsElement>) {
       const shown = { height: `${full}px`, marginBottom: margin, opacity: 1 };
       const start = from === undefined ? (opening ? closed : shown) : { ...shown, height: `${from}px` };
 
-      if (!opening) answer.dataset.closing = 'true';
+      if (!opening) details.dataset.closing = 'true';
       answer.style.overflow = 'hidden';
       running = answer.animate([start, opening ? shown : closed], { duration: DURATION_MS, easing: EASING });
       running.onfinish = () => {
         running = undefined;
         answer.style.overflow = '';
         if (!opening) details.open = false;
-        delete answer.dataset.closing;
+        delete details.dataset.closing;
       };
     });
   }

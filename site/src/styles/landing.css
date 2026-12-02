@@ -604,10 +604,11 @@
   color: var(--fg-mute);
   /* La caja se estira a todo el alto de la pregunta: gira sobre el centro del signo, no de la caja */
   transform-origin: 50% 0.5em;
-  transition: transform 0.2s ease;
+  transition: transform 0.3s ease;
 }
 
-.arcli-landing details[open] summary::after {
+/* Al cerrar, `landing/faq.ts` marca `data-closing` y el signo vuelve junto con la respuesta, no cuando termina */
+.arcli-landing details[open]:not([data-closing]) summary::after {
   transform: rotate(45deg);
 }
 
