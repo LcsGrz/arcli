@@ -19,8 +19,7 @@ import { readExistingDatabase } from './store-operations';
 
 /**
  * Lo que DATOS-1 muestra de comprobantes.db de un CUIT y entorno.
- *
- * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+
  */
 export interface VoucherDatabaseDescription {
   readonly exists: boolean;
@@ -42,7 +41,6 @@ export interface VoucherDatabaseDescription {
   readonly setAside: readonly string[];
 }
 
-/** @internal Lo conecta DATOS-1 (comandos `datos` y asistente). */
 export interface DescribeVoucherDatabaseOptions extends VoucherBackupsOptions {
   /** Un momento ISO UTC, para contar lo guardado después (`savedSince`). */
   readonly since?: string;
@@ -50,8 +48,7 @@ export interface DescribeVoucherDatabaseOptions extends VoucherBackupsOptions {
 
 /**
  * Lo que DATOS-1 muestra de clientes.db de un CUIT (una para los dos entornos).
- *
- * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+
  */
 export interface ClientDatabaseDescription {
   readonly exists: boolean;
@@ -70,7 +67,6 @@ export interface ClientDatabaseDescription {
   readonly setAside: readonly string[];
 }
 
-/** @internal Lo conecta DATOS-1 (comandos `datos` y asistente). */
 export interface DescribeClientDatabaseOptions extends ClientBackupsOptions {
   /** Un momento ISO UTC, para contar lo cambiado después (`savedSince`). */
   readonly since?: string;
@@ -80,8 +76,7 @@ export interface DescribeClientDatabaseOptions extends ClientBackupsOptions {
  * Cómo está comprobantes.db (diseño de LIBRO-1, 3.1). Mirar no crea nada ni aparta una dañada. Una que no se puede
  * leer (`LocalDataError`: dañada, de otra base, sin permiso, tomada después de reintentar como toda lectura) no corta:
  * vuelve con `problem` y lo que se sabe sin abrirla (DATOS-1, decidido el 2/12). Otro error (un bug) sale como vino.
- *
- * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+
  */
 export async function describeVoucherDatabase(
   options: DescribeVoucherDatabaseOptions,
@@ -96,8 +91,7 @@ export async function describeVoucherDatabase(
 
 /**
  * Cómo está clientes.db, con las mismas reglas que `describeVoucherDatabase`.
- *
- * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+
  */
 export async function describeClientDatabase(
   options: DescribeClientDatabaseOptions,

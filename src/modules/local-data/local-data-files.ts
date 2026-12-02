@@ -46,8 +46,7 @@ function cuitFolder(dataDirectory: string, cuit: string): string {
 
 /**
  * La carpeta de los datos de un CUIT (`datos/<CUIT>/`), con el CUIT validado, sin tocar el disco.
- *
- * @internal Lo conecta DATOS-1 (comandos `datos` y asistente).
+
  */
 export function resolveLocalDataFolder(dataDirectory: string, cuit: string): string {
   return cuitFolder(dataDirectory, cuit);

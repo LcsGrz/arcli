@@ -31,6 +31,8 @@ export interface LocalRestoreRequest {
 /**
  * La base que se restaura: clientes con `--clientes` o con un nombre `clientes-….db`; si no, comprobantes del entorno.
  * `ultima` sin `--clientes` es de comprobantes.
+ *
+ * @internal Exportada para sus tests; la usa `planLocalRestore`.
  */
 export function resolveRestoreDatabase(request: LocalRestoreRequest): LocalDatabaseRef {
   return request.clients || request.backup.startsWith(CLIENTS_BACKUP_PREFIX)

@@ -84,6 +84,7 @@ import {
   savedLegend,
 } from '../vouchers/voucher-history.presenter';
 
+import { buildLocalDataSamples } from './local-data-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
 
 /** Cuándo se guardó lo de las escenas de lo guardado: las 12:00 del 18/11 en Argentina. */
@@ -392,7 +393,7 @@ function buildConfigScene(): string {
   const doctor = buildConfigDoctorReport(config, SAMPLE_NOW, SAMPLE_FILES, [{ environment: 'testing' }]);
 
   return [
-    sceneTitle('Configuración', 'Vista actual, revisión y paso a producción'),
+    sceneTitle('Configuración', 'Vista actual, revisión, paso a producción y datos locales'),
     formatConfigAsText(config, { pdfFolder: '~/arcli/comprobantes', ticketPath: '/Users/demo/.arcli/tickets' }),
     formatConfigDoctorAsText(doctor),
     productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: false }),
@@ -404,6 +405,7 @@ function buildConfigScene(): string {
       sessionInTesting: false,
     }),
     productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: true }),
+    ...buildLocalDataSamples(),
   ].join('\n\n');
 }
 

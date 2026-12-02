@@ -165,12 +165,12 @@ describe('arcli datos (DATOS-1)', () => {
     bytes: null,
     entorno,
     existe: false,
+    problema: null,
     registros: 0,
     ultimaCopia: null,
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('--json sin nada guardado: las tres bases sin crear, y no crea datos/', async () => {
+  it('--json sin nada guardado: las tres bases sin crear, y no crea datos/', async () => {
     expect(json(await run('datos', '--json'))).toEqual({
       bases: [empty('comprobantes', 'produccion'), empty('comprobantes', 'testing'), empty('clientes', null)],
       carpeta: maskPath(cuitFolder()),
@@ -180,8 +180,7 @@ describe('arcli datos (DATOS-1)', () => {
     expect(existsSync(join(testFolder(), 'datos'))).toBe(false);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('--json con datos: tamaño, registros, la última copia y las apartadas de cada base', async () => {
+  it('--json con datos: tamaño, registros, la última copia y las apartadas de cada base', async () => {
     await seedVouchers();
     await seedClients();
     copyFileSync(vouchersFile(), join(dirname(vouchersFile()), 'comprobantes.danada-2026-11-20-100000.db'));
@@ -196,6 +195,7 @@ describe('arcli datos (DATOS-1)', () => {
         bytes: statSync(vouchersFile()).size,
         entorno: 'testing',
         existe: true,
+        problema: null,
         registros: 4,
         ultimaCopia: {
           bytes: statSync(voucherCopy(COPY_27)).size,
@@ -210,6 +210,7 @@ describe('arcli datos (DATOS-1)', () => {
         bytes: statSync(clientsFile()).size,
         entorno: null,
         existe: true,
+        problema: null,
         registros: 2,
         ultimaCopia: {
           bytes: statSync(clientCopy(CLIENTS_COPY_26)).size,
@@ -221,8 +222,7 @@ describe('arcli datos (DATOS-1)', () => {
     ]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['--testing', 'testing'],
     ['--produccion', 'produccion'],
   ] as const)('%s filtra los comprobantes; clientes queda', async (flag, environment) => {
@@ -236,15 +236,13 @@ describe('arcli datos (DATOS-1)', () => {
     ]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('--json dice si las copias diarias están prendidas (la clave copias)', async () => {
+  it('--json dice si las copias diarias están prendidas (la clave copias)', async () => {
     expect((await runCli('config', 'establecer', 'copias', 'no')).code).toBe(0);
 
     expect(json(await run('datos', '--json'))).toMatchObject({ copias: false });
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('en texto: cada base con su estado y la carpeta enmascarada', async () => {
+  it('en texto: cada base con su estado y la carpeta enmascarada', async () => {
     await seedVouchers();
     await seedClients();
 
@@ -252,7 +250,7 @@ describe('arcli datos (DATOS-1)', () => {
     const shown = plain(stdout);
 
     expect(code).toBe(0);
-    expect(shown).toContain('Datos locales');
+    expect(shown).toContain('DATOS LOCALES');
     expect(shown).toMatch(/Copias diarias Sí/);
     expect(shown).toMatch(/Comprobantes · producción Base Todavía no hay: se crea al emitir o consultar/);
     expect(shown).toMatch(/Comprobantes · testing Base \d+ KB · 4 comprobantes/);
@@ -263,8 +261,7 @@ describe('arcli datos (DATOS-1)', () => {
     expect(stdout).not.toContain(testFolder());
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin CUIT configurado: CONFIGURATION_ERROR con cómo configurarlo, y no crea nada', async () => {
+  it('sin CUIT configurado: CONFIGURATION_ERROR con cómo configurarlo, y no crea nada', async () => {
     expect((await runCli('config', 'eliminar', 'cuit')).code).toBe(0);
 
     const result = await run('datos', '--json');
@@ -275,8 +272,7 @@ describe('arcli datos (DATOS-1)', () => {
 });
 
 describe('arcli datos copias (DATOS-1)', () => {
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin copias: lo dice, con el JSON vacío', async () => {
+  it('sin copias: lo dice, con el JSON vacío', async () => {
     const text = await run('datos', 'copias');
 
     expect(text.code).toBe(0);
@@ -289,15 +285,13 @@ describe('arcli datos copias (DATOS-1)', () => {
     });
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin copias y con copias apagada: dice cómo prenderla', async () => {
+  it('sin copias y con copias apagada: dice cómo prenderla', async () => {
     expect((await runCli('config', 'establecer', 'copias', 'no')).code).toBe(0);
 
     expect(plain((await run('datos', 'copias')).stdout)).toContain('arcli config establecer copias si');
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('--json: de la más nueva a la más vieja, con nombre, ruta, fecha, tipo y tamaño', async () => {
+  it('--json: de la más nueva a la más vieja, con nombre, ruta, fecha, tipo y tamaño', async () => {
     await seedVouchers();
     addMigrationCopy();
 
@@ -321,8 +315,7 @@ describe('arcli datos copias (DATOS-1)', () => {
     });
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('en texto: nombre, fecha y hora, tipo y tamaño, en orden', async () => {
+  it('en texto: nombre, fecha y hora, tipo y tamaño, en orden', async () => {
     await seedVouchers();
     addMigrationCopy();
 
@@ -339,8 +332,7 @@ describe('arcli datos copias (DATOS-1)', () => {
     expect(shown).toMatch(/\d+ KB/);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin flags, las del entorno configurado; --testing y --produccion lo eligen', async () => {
+  it('sin flags, las del entorno configurado; --testing y --produccion lo eligen', async () => {
     await seedVouchers('testing');
     expect((await runCli('config', 'establecer', 'entorno', 'produccion')).code).toBe(0);
 
@@ -352,8 +344,7 @@ describe('arcli datos copias (DATOS-1)', () => {
     expect((await names('--testing')).copias.map(({ nombre }) => nombre)).toEqual([COPY_27, COPY_26]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('--clientes: las de clientes.db, sin entorno', async () => {
+  it('--clientes: las de clientes.db, sin entorno', async () => {
     await seedVouchers();
     await seedClients();
 
@@ -380,8 +371,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     await seedClients();
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('<nombre> --reemplazar --json: repone la base, aparta la actual y cuenta lo guardado después', async () => {
+  it('<nombre> --reemplazar --json: repone la base, aparta la actual y cuenta lo guardado después', async () => {
     const before = hashOf(vouchersFile());
     const result = json(await run('datos', 'restaurar', COPY_26, '--reemplazar', '--json'));
     const [aside = ''] = setAsideIn(dirname(vouchersFile()));
@@ -403,8 +393,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(voucherCount(voucherCopy(COPY_26))).toBe(1);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('ultima: la copia más nueva de comprobantes', async () => {
+  it('ultima: la copia más nueva de comprobantes', async () => {
     expect(json(await run('datos', 'restaurar', 'ultima', '--reemplazar', '--json'))).toMatchObject({
       base: 'comprobantes',
       guardadosDespues: 1,
@@ -414,8 +403,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(clientCount(clientsFile())).toBe(2);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('ultima --clientes: la más nueva de clientes.db, sin entorno, y comprobantes no se toca', async () => {
+  it('ultima --clientes: la más nueva de clientes.db, sin entorno, y comprobantes no se toca', async () => {
     const vouchersBefore = hashOf(vouchersFile());
 
     expect(json(await run('datos', 'restaurar', 'ultima', '--clientes', '--reemplazar', '--json'))).toEqual({
@@ -429,8 +417,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(hashOf(vouchersFile())).toBe(vouchersBefore);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('con un nombre clientes-….db, la base sale del nombre', async () => {
+  it('con un nombre clientes-….db, la base sale del nombre', async () => {
     expect(json(await run('datos', 'restaurar', CLIENTS_COPY_26, '--reemplazar', '--json'))).toMatchObject({
       base: 'clientes',
       entorno: null,
@@ -440,8 +427,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(voucherCount(vouchersFile())).toBe(4);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('en texto con --reemplazar: dice de qué copia salió y dónde quedó la actual', async () => {
+  it('en texto con --reemplazar: dice de qué copia salió y dónde quedó la actual', async () => {
     const { code, stdout } = await run('datos', 'restaurar', COPY_26, '--reemplazar');
     const [aside = ''] = setAsideIn(dirname(vouchersFile()));
 
@@ -451,8 +437,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(aside).toMatch(/^comprobantes\.reemplazada-/);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin terminal y sin --reemplazar: LOCAL_DATA_RESTORE_CONFIRMATION y no toca nada', async () => {
+  it('sin terminal y sin --reemplazar: LOCAL_DATA_RESTORE_CONFIRMATION y no toca nada', async () => {
     const before = hashOf(vouchersFile());
     const result = await run('datos', 'restaurar', COPY_26);
 
@@ -466,8 +451,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(setAsideIn(dirname(vouchersFile()))).toEqual([]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('con --json no pregunta aunque haya terminal: el error sale en JSON por stderr', async () => {
+  it('con --json no pregunta aunque haya terminal: el error sale en JSON por stderr', async () => {
     asTerminal();
 
     const before = hashOf(vouchersFile());
@@ -479,8 +463,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(hashOf(vouchersFile())).toBe(before);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('en una terminal muestra qué va a pasar, pregunta y, con "Sí, restaurar", restaura', async () => {
+  it('en una terminal muestra qué va a pasar, pregunta y, con "Sí, restaurar", restaura', async () => {
     asTerminal();
     vi.mocked(confirm).mockResolvedValueOnce(true);
 
@@ -498,8 +481,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(voucherCount(vouchersFile())).toBe(1);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['"No, dejar la actual"', () => vi.mocked(confirm).mockResolvedValueOnce(false)],
     [
       'Ctrl+C',
@@ -518,8 +500,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(setAsideIn(dirname(vouchersFile()))).toEqual([]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['una copia que no está', 'comprobantes-2026-01-01-120000.db'],
     ['una ruta afuera de las copias', join('..', '..', 'otra', COPY_26)],
     ['algo que no es el nombre de una copia', 'comprobantes.db'],
@@ -536,16 +517,14 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(hashOf(vouchersFile())).toBe(before);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('ultima sin copias en ese entorno: LOCAL_DATA_ERROR not-found', async () => {
+  it('ultima sin copias en ese entorno: LOCAL_DATA_ERROR not-found', async () => {
     const result = await run('datos', 'restaurar', 'ultima', '--produccion', '--reemplazar', '--json');
 
     expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'not-found' } });
     expect(existsSync(vouchersFile('produccion'))).toBe(false);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('una copia dañada: LOCAL_DATA_ERROR damaged y no toca la base', async () => {
+  it('una copia dañada: LOCAL_DATA_ERROR damaged y no toca la base', async () => {
     truncateSync(voucherCopy(COPY_26), 100);
 
     const before = hashOf(vouchersFile());
@@ -557,8 +536,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(setAsideIn(dirname(vouchersFile()))).toEqual([]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('restaurar en testing no toca producción', async () => {
+  it('restaurar en testing no toca producción', async () => {
     await seedVouchers('produccion');
     expect((await runCli('config', 'establecer', 'entorno', 'produccion')).code).toBe(0);
 

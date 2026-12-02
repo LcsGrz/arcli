@@ -5,25 +5,16 @@
  * driver, la apertura, las migraciones, el turno entre procesos, el reintento y la base dañada son internos: ESLint no
  * deja importarlos desde afuera.
  *
- * Los `@internal` se van cuando los conecta su ticket (LIBRO-1, DATOS-1, CLIENTES-1): hasta entonces nadie de
- * producción los importa y knip los marcaría.
+ * Lo que todavía no usa producción va marcado como interno hasta que lo conecta su ticket (CLIENTES-1): si no, knip
+ * lo marcaría.
  */
 
-/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
 export { listClientBackups, listVoucherBackups, restoreClientBackup, restoreVoucherBackup } from './backups';
-/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
-export type { ClientBackupsOptions, LocalDataBackup, RestoredVoucherBackup, VoucherBackupsOptions } from './backups';
-/** @internal Lo conecta DATOS-1. */
-export type { BackupKind } from './backup-files';
-/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
+/** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
+export type { ClientBackupsOptions } from './backups';
 export { describeClientDatabase, describeVoucherDatabase } from './database-description';
-/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
-export type {
-  ClientDatabaseDescription,
-  DescribeClientDatabaseOptions,
-  DescribeVoucherDatabaseOptions,
-  VoucherDatabaseDescription,
-} from './database-description';
+/** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
+export type { DescribeVoucherDatabaseOptions } from './database-description';
 /** @internal Lo conecta CLIENTES-1 PR 2. */
 export { openSqliteClientStore } from './sqlite-client-store';
 /** @internal Lo conecta CLIENTES-1 PR 2. */

@@ -90,8 +90,6 @@ const JSON_REASONS: Readonly<Record<LocalSaveFailureReason, string>> = {
 /**
  * El motivo de una base que no se pudo usar en el `--json`, con el vocabulario de `guardadoLocal` (`danada`,
  * `base-tomada`, `otra-base`, …): también es el `problema` de cada base en el de `arcli datos` (DATOS-1).
- *
- * @internal Lo exporta DATOS-1 para local-data-status.presenter.ts, que conectan los comandos `datos`.
  */
 export function serializeLocalDataReason(reason: LocalSaveFailureReason): string {
   return JSON_REASONS[reason];

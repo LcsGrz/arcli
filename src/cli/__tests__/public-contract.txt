@@ -57,6 +57,9 @@ comando arcli config revisar
 comando arcli config ruta
 comando arcli constatar
 comando arcli consultar
+comando arcli datos
+comando arcli datos copias
+comando arcli datos restaurar
 comando arcli ejemplos
 comando arcli estado
 comando arcli fa
@@ -144,6 +147,18 @@ flag arcli consultar --produccion
 flag arcli consultar --punto-venta
 flag arcli consultar --pv
 flag arcli consultar --testing
+flag arcli datos --json
+flag arcli datos --produccion
+flag arcli datos --testing
+flag arcli datos copias --clientes
+flag arcli datos copias --json
+flag arcli datos copias --produccion
+flag arcli datos copias --testing
+flag arcli datos restaurar --clientes
+flag arcli datos restaurar --json
+flag arcli datos restaurar --produccion
+flag arcli datos restaurar --reemplazar
+flag arcli datos restaurar --testing
 flag arcli estado --json
 flag arcli estado --produccion
 flag arcli estado --testing

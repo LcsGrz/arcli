@@ -43,6 +43,7 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   // Los argumentos son opcionales (va `--qr` o los datos), pero sin ellos corta antes la validación.
   constatar: ['fb', '3-1', '--emisor', '30709965812', '-f', '1/11/2026', '-m', '1', '--cae', '76463926585341'],
   consultar: ['fc', '1'],
+  'datos restaurar': ['ultima'],
   'fce-obligado': ['20123456786'],
   padron: ['20123456786'],
   // Sin tabla, lista las que hay: no usa el entorno (ver abajo).

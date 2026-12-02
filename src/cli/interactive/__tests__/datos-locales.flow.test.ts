@@ -157,8 +157,7 @@ describe('el guion (guarda de los tests de DATOS-1)', () => {
 });
 
 describe('Configuración > Datos locales (DATOS-1)', () => {
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('Configuración ofrece "Datos locales (nuevo)" con ver, copias y restaurar', async () => {
+  it('Configuración ofrece "Datos locales (nuevo)" con ver, copias y restaurar', async () => {
     await runScript(['Datos locales']);
 
     const [config, submenu] = questions;
@@ -174,21 +173,19 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
     );
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('Ver datos locales muestra el panel de arcli datos', async () => {
+  it('Ver datos locales muestra el panel de arcli datos', async () => {
     await runScript(['Datos locales', 'Ver datos locales']);
 
     const shown = shownAfter('Ver datos locales');
 
-    expect(shown).toContain('Datos locales');
+    expect(shown).toContain('DATOS LOCALES');
     expect(shown).toMatch(/Comprobantes · testing Base \d+ KB · 4 comprobantes/);
     expect(shown).toMatch(/Clientes \(los dos entornos\) Base \d+ KB · 2 clientes/);
     expect(shown).toMatch(/datos\/20111111112/);
     expect(shown).not.toContain(directory);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('Copias lista las de comprobantes del entorno de la sesión y, debajo, las de clientes', async () => {
+  it('Copias lista las de comprobantes del entorno de la sesión y, debajo, las de clientes', async () => {
     await runScript(['Datos locales', 'Copias']);
 
     const shown = shownAfter('Copias');
@@ -198,8 +195,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
     expect(shown.indexOf(COPY_26)).toBeLessThan(shown.indexOf(CLIENTS_COPY_26));
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('con la sesión en producción, Copias no muestra las de testing', async () => {
+  it('con la sesión en producción, Copias no muestra las de testing', async () => {
     await runScript(['Datos locales', 'Copias'], { produccion: true });
 
     const shown = shownAfter('Copias');
@@ -208,8 +204,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
     expect(shown).toContain(CLIENTS_COPY_26);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('Restaurar una copia: se elige de la lista, muestra lo mismo que el comando y pregunta igual', async () => {
+  it('Restaurar una copia: se elige de la lista, muestra lo mismo que el comando y pregunta igual', async () => {
     await runScript(['Datos locales', 'Restaurar una copia', COPY_26, 'Sí, restaurar']);
 
     const confirmation = questions.find(({ message }) => message === '¿Restauramos?');
@@ -224,16 +219,14 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
     expect(setAsideIn(dirname(paths().vouchersFile()))).toEqual([expect.stringMatching(/^comprobantes\.reemplazada-/)]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('Restaurar una copia de clientes desde la misma lista', async () => {
+  it('Restaurar una copia de clientes desde la misma lista', async () => {
     await runScript(['Datos locales', 'Restaurar una copia', CLIENTS_COPY_26, 'Sí, restaurar']);
 
     expect(clientCount(paths().clientsFile())).toBe(1);
     expect(voucherCount(paths().vouchersFile())).toBe(4);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('"No, dejar la actual" no toca nada y el menú sigue', async () => {
+  it('"No, dejar la actual" no toca nada y el menú sigue', async () => {
     const before = hashOf(paths().vouchersFile());
 
     await runScript(['Datos locales', 'Restaurar una copia', COPY_26, 'No, dejar la actual', 'Ver datos locales']);
@@ -244,8 +237,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
   });
 
   // El asistente abre la base por operación: lo que muestra después de restaurar es la restaurada.
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('después de restaurar, Ver datos locales muestra la base restaurada', async () => {
+  it('después de restaurar, Ver datos locales muestra la base restaurada', async () => {
     await runScript([
       'Datos locales',
       'Restaurar una copia',

@@ -1051,6 +1051,108 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 
 Los errores de los dos comandos son los `CERTIFICATE_*` de la [tabla de códigos](#códigos-de-error); ninguno toca la config ni los archivos.
 
+## Datos locales (`datos`)
+
+Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el archivo. Las fechas son ISO 8601 en UTC. `arcli datos --json`:
+
+```json
+{
+  "bases": [
+    {
+      "apartadas": [],
+      "base": "comprobantes",
+      "bytes": 1258291,
+      "entorno": "produccion",
+      "existe": true,
+      "problema": null,
+      "registros": 148,
+      "ultimaCopia": {
+        "bytes": 1153434,
+        "fecha": "2026-12-01T12:14:00.000Z",
+        "nombre": "comprobantes-2026-12-01-091400.db",
+        "tipo": "diaria"
+      }
+    },
+    {
+      "apartadas": [],
+      "base": "comprobantes",
+      "bytes": null,
+      "entorno": "testing",
+      "existe": false,
+      "problema": null,
+      "registros": 0,
+      "ultimaCopia": null
+    },
+    {
+      "apartadas": ["clientes.danada-2026-11-28-100200.db"],
+      "base": "clientes",
+      "bytes": 57344,
+      "entorno": null,
+      "existe": true,
+      "problema": null,
+      "registros": 12,
+      "ultimaCopia": null
+    }
+  ],
+  "carpeta": ".../datos/20123456789",
+  "copias": true,
+  "cuit": "20123456789"
+}
+```
+
+| Campo                 | Tipo             | Descripción                                                                                                                                                                |
+| --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carpeta`             | `string`         | `datos/<CUIT>/`, enmascarada                                                                                                                                               |
+| `copias`              | `boolean`        | La clave `copias`: si se hace la copia diaria                                                                                                                              |
+| `bases[]`             | `array`          | Comprobantes de producción y de testing (con `--testing` o `--produccion`, solo ese) y clientes                                                                            |
+| `bases[].base`        | `string`         | `comprobantes` o `clientes`                                                                                                                                                |
+| `bases[].entorno`     | `string \| null` | `produccion` o `testing`; `null` en clientes, que es una para los dos                                                                                                      |
+| `bases[].existe`      | `boolean`        | Si hay base (se crea al emitir, consultar o guardar un cliente)                                                                                                            |
+| `bases[].bytes`       | `number \| null` | Tamaño del archivo; `null` si no hay base                                                                                                                                  |
+| `bases[].registros`   | `number \| null` | Comprobantes vigentes o clientes sin eliminar; `null` si la base no se pudo leer                                                                                           |
+| `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
+| `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay                                                                   |
+| `bases[].apartadas`   | `string[]`       | Los nombres de las bases apartadas (`….danada-…` y `….reemplazada-…`), de la más vieja a la más nueva. Nunca se borran                                                     |
+
+`arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`):
+
+```json
+{
+  "base": "comprobantes",
+  "copias": [
+    {
+      "bytes": 1153434,
+      "fecha": "2026-12-01T12:14:00.000Z",
+      "nombre": "comprobantes-2026-12-01-091400.db",
+      "ruta": ".../copias/comprobantes-2026-12-01-091400.db",
+      "tipo": "diaria"
+    }
+  ],
+  "cuit": "20123456789",
+  "entorno": "produccion"
+}
+```
+
+Sin copias, `copias` es `[]`. `arcli datos restaurar <copia> --reemplazar --json`:
+
+```json
+{
+  "apartada": ".../produccion/comprobantes.reemplazada-2026-12-02-101500.db",
+  "base": "comprobantes",
+  "entorno": "produccion",
+  "guardadosDespues": 3,
+  "restauradaDesde": ".../copias/comprobantes-2026-12-01-091400.db"
+}
+```
+
+| Campo              | Tipo             | Descripción                                                                                                                                              |
+| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `restauradaDesde`  | `string`         | La copia, que no se mueve ni se borra                                                                                                                    |
+| `apartada`         | `string \| null` | Donde quedó la base que estaba; `null` si no había                                                                                                       |
+| `guardadosDespues` | `number \| null` | Comprobantes guardados (o clientes creados, cambiados o eliminados) después de la copia: quedan solo en la apartada. `null` si la actual no se pudo leer |
+
+Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE_CONFIRMATION`, de la [tabla de códigos](#códigos-de-error); sin CUIT en la config, `CONFIGURATION_ERROR`.
+
 ## Acceso directo y autocompletado
 
 `arcli acceso-directo --json` devuelve dónde quedó el acceso directo:
@@ -1183,8 +1285,8 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
 | `CLIENT_NOT_FOUND`                    | ninguno todavía (llega con los comandos de clientes)                                                                | No hay un cliente guardado con ese id, alias o documento (tampoco uno eliminado)                                                                                                                                                                                                                                                                                                                                                                              | Revisá lo escrito                                                                                                                                                                                                                                                                                                   |
 | `CLIENT_ALREADY_EXISTS`               | ninguno todavía (llega con los comandos de clientes)                                                                | Otro cliente guardado ya tiene ese documento o ese alias (`detalles.campo`)                                                                                                                                                                                                                                                                                                                                                                                   | Usá otro alias, o editá el cliente que ya está                                                                                                                                                                                                                                                                      |
 | `CLIENT_CHANGED`                      | ninguno todavía (llega con los comandos de clientes)                                                                | Otro ARCLI cambió el cliente mientras se editaba: no se guardó nada                                                                                                                                                                                                                                                                                                                                                                                           | Volvé a abrirlo y repetí el cambio                                                                                                                                                                                                                                                                                  |
-| `LOCAL_DATA_ERROR`                    | ninguno todavía (llega con los comandos de datos locales)                                                           | No se pudo leer o restaurar una base de esta computadora; el motivo va en `detalles.motivo`: `damaged`, `mismatch`, `newer-version`, `locked`, `read-only`, `disk-full`, `unavailable`, `path-too-long` o `not-found` (esa copia no está). Al restaurar, nada se toca                                                                                                                                                                                         | Lo que dice la sugerencia: elegir otra copia, actualizar ARCLI o cerrar los otros ARCLI                                                                                                                                                                                                                             |
-| `LOCAL_DATA_RESTORE_CONFIRMATION`     | ninguno todavía (llega con los comandos de datos locales)                                                           | Restaurar reemplaza la base actual y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                              | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                  |
+| `LOCAL_DATA_ERROR`                    | `datos`, `datos copias` y `datos restaurar`                                                                         | No se pudo leer o restaurar una base de esta computadora; el motivo va en `detalles.motivo`: `damaged`, `mismatch`, `newer-version`, `locked`, `read-only`, `disk-full`, `unavailable`, `path-too-long` o `not-found` (esa copia no está). Al restaurar, nada se toca                                                                                                                                                                                         | Lo que dice la sugerencia: elegir otra copia, actualizar ARCLI o cerrar los otros ARCLI                                                                                                                                                                                                                             |
+| `LOCAL_DATA_RESTORE_CONFIRMATION`     | `datos restaurar`                                                                                                   | Restaurar reemplaza la base actual y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                              | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                  |
 | `PADRON_SERVICE_NOT_AUTHORIZED`       | `padron`                                                                                                            | El certificado no está autorizado para `ws_sr_constancia_inscripcion`                                                                                                                                                                                                                                                                                                                                                                                         | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Al facturar no corta: se usa `ivaReceptor` de la config con un aviso                                                                                                                                                                            |
 | `FCE_SERVICE_NOT_AUTHORIZED`          | `fce-obligado`                                                                                                      | El certificado no está autorizado para `wsfecred`                                                                                                                                                                                                                                                                                                                                                                                                             | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Con `verificarFce` o en una nota FCE con `--anulacion` no corta: sale como aviso                                                                                                                                                                |
 | `WSFE_SERVICE_NOT_AUTHORIZED`         | facturación (A, B, C, FCE, recibo), `ultimos`, `consultar` y `parametros`                                           | El certificado no está autorizado a facturar (`wsfe`). Al facturar, ese comprobante no se emitió                                                                                                                                                                                                                                                                                                                                                              | Autorizalo en WSASS (testing) o en el Administrador de Relaciones (producción): [certificados](certificado-testing-completa.md#3-autorizar-el-servicio-web)                                                                                                                                                         |

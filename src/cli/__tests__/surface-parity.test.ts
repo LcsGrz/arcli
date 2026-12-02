@@ -293,7 +293,7 @@ describe('asistente', () => {
 });
 
 /**
- * Tests primero de DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Asistente"): las tres operaciones de los datos locales,
+ * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Asistente"): las tres operaciones de los datos locales,
  * en los comandos (`arcli datos`, `datos copias`, `datos restaurar`) y en Configuración > Datos locales, como las del
  * plugin de PDF. Los nombres todavía no están en `Operation`: se leen como texto.
  */
@@ -302,13 +302,11 @@ describe('datos locales (DATOS-1)', () => {
   const coverageOf = (coverage: SurfaceCoverage, operation: string) =>
     (coverage as Readonly<Record<string, { readonly en: readonly string[] }>>)[operation]?.en;
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('el catálogo tiene datos-ver, datos-copias y datos-restaurar', () => {
+  it('el catálogo tiene datos-ver, datos-copias y datos-restaurar', () => {
     expect(OPERATIONS).toEqual(expect.arrayContaining(DATA_OPERATIONS));
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('cada una tiene su comando, con sus flags', () => {
+  it('cada una tiene su comando, con sus flags', () => {
     expect(DATA_OPERATIONS.map((operation) => coverageOf(COMMAND_COVERAGE, operation))).toEqual([
       ['datos'],
       ['datos copias'],
@@ -323,8 +321,7 @@ describe('datos locales (DATOS-1)', () => {
     );
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('las tres están en Configuración > Datos locales', () => {
+  it('las tres están en Configuración > Datos locales', () => {
     expect(screens.get('Configuración')).toContain('Datos locales');
     expect(DATA_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation))).toEqual([
       ['Configuración > Datos locales'],

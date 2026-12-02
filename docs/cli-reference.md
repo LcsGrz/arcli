@@ -993,6 +993,33 @@ Abre una terminal con ARCLI. Si termina con un error, la ventana espera un Enter
 - **Quitarlo:** borrá el ícono como cualquier archivo.
 - En el modo interactivo está en Configuración → Acceso directo en el escritorio.
 
+## Datos locales
+
+Lo que ARCLI guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)): dónde está, cuánto ocupa, sus copias y cómo volver a una. No consulta ARCA. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
+
+| Comando                                                                                       | Descripción                                                                                                                        |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli datos [--testing\|--produccion]`                                                       | La carpeta, si las copias diarias están prendidas y, por base, su tamaño, cuántos registros tiene, su última copia y las apartadas |
+| `arcli datos copias [--testing\|--produccion] [--clientes]`                                   | Las copias de una base, de la más nueva a la más vieja: nombre, fecha y hora, tipo y tamaño                                        |
+| `arcli datos restaurar <copia\|ultima> [--testing\|--produccion] [--clientes] [--reemplazar]` | Vuelve a una copia: la base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra                                |
+
+```bash
+arcli datos
+arcli datos copias
+arcli datos copias --clientes
+arcli datos restaurar ultima
+arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
+```
+
+- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres; `--testing` o `--produccion` deja solo los comprobantes de ese entorno (clientes sale siempre). Mirar no crea nada.
+- **Las copias:** una diaria (la primera vez que ARCLI guarda algo en el día) y otra antes de actualizar ARCLI; quedan las últimas 7 diarias y 2 de antes de actualizar. La diaria se apaga con `arcli config establecer copias no`.
+- `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y cómo volver a una copia.
+- **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Con un nombre `clientes-….db`, la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes`. Restaurar en testing no toca producción.
+- Antes de restaurar, en una terminal muestra la fecha de la copia, que la actual queda apartada, cuántos comprobantes se guardaron después de la copia (quedan solo en la apartada; se vuelven a traer con `arcli consultar`) y que hay que cerrar los otros ARCLI, y pregunta. Sin terminal o con `--json`, hace falta `--reemplazar`; si no, `LOCAL_DATA_RESTORE_CONFIRMATION` y no toca nada.
+- Una copia que no está da `LOCAL_DATA_ERROR` con `detalles.motivo: "not-found"`; una dañada, de otra base o de un ARCLI más nuevo, `LOCAL_DATA_ERROR` con su motivo, sin tocar la base.
+- Los tres aceptan `--json`, con las rutas enmascaradas como en `arcli config --json`. El formato está en [Entrada y salida](input-output.md#datos-locales-datos).
+- En el modo interactivo está en Configuración → Datos locales.
+
 ## Configuración
 
 Comandos `config` y claves disponibles: [Configuración](configuration.md).

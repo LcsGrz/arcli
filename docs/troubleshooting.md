@@ -571,6 +571,14 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 - **Solución:** los datos que ves son los de ARCA: no hace falta repetir nada. Arreglá la causa y la próxima consulta vuelve a guardar.
 - **Documentación relacionada:** [Consultas](consultas.md#comprobantes-emitidos)
 
+### La base está dañada o se perdió algo: volver a una copia
+
+- **Severidad:** ocasional
+- **Síntoma:** `arcli datos` muestra una base con "No se puede leer" (con `--json`, `problema` distinto de `null`), o borraste o cambiaste algo que querés recuperar.
+- **Causa:** el disco o un corte de luz dañaron la base, o la escribió un sincronizador (ver abajo).
+- **Solución:** mirá las copias con `arcli datos copias` (o `--clientes`) y volvé a una con `arcli datos restaurar <copia>` o `arcli datos restaurar ultima`. Cerrá antes los otros ARCLI. La base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra. Lo que se guardó después de la copia queda solo en la apartada: los comprobantes se vuelven a traer de ARCA con `arcli consultar`. Si dice `LOCAL_DATA_ERROR` con motivo `damaged`, esa copia también está dañada: probá con otra.
+- **Documentación relacionada:** [Datos locales](cli-reference.md#datos-locales)
+
 ### La carpeta de datos está en Dropbox, iCloud u otra carpeta sincronizada
 
 - **Severidad:** a veces

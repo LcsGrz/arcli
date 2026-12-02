@@ -27,7 +27,11 @@ export interface LocalDataBackupView {
   readonly sizeBytes: number;
 }
 
-/** Lo que dicen `describeVoucherDatabase` y `describeClientDatabase`, con el conteo de las dos con el mismo nombre. */
+/**
+ * Lo que dicen `describeVoucherDatabase` y `describeClientDatabase`, con el conteo de las dos con el mismo nombre.
+ *
+ * @internal Exportada para el puerto falso de los tests.
+ */
 export interface LocalDatabaseDescription {
   readonly exists: boolean;
   readonly sizeBytes?: number;
@@ -41,7 +45,11 @@ export interface LocalDatabaseDescription {
   readonly setAside: readonly string[];
 }
 
-/** Lo que devuelve restaurar: de qué copia salió y dónde quedó la base que estaba (sin base, no hay). */
+/**
+ * Lo que devuelve restaurar: de qué copia salió y dónde quedó la base que estaba (sin base, no hay).
+ *
+ * @internal Exportada para el puerto falso de los tests.
+ */
 export interface RestoredLocalBackup {
   readonly restoredFrom: string;
   readonly replaced?: string;

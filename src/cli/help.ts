@@ -513,6 +513,40 @@ export function createMonotributoHelp(): string {
   ].join('\n');
 }
 
+export function createLocalDataHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Ver dónde guarda ARCLI tus comprobantes y clientes en esta computadora, cuánto ocupan y su última copia.',
+        'Volver a una copia si la base se dañó o se perdió algo: la actual queda apartada, no se borra.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli datos',
+        'arcli datos copias',
+        'arcli datos copias --clientes',
+        'arcli datos restaurar ultima',
+        'arcli datos restaurar comprobantes-2026-11-26-120000.db --testing',
+        'arcli datos restaurar ultima --reemplazar --json',
+      ]),
+    ),
+    '',
+    section(
+      'Copias',
+      compactList([
+        'Una por día, la primera vez que ARCLI guarda algo, y otra antes de actualizar ARCLI. Quedan las últimas 7 diarias y 2 de antes de actualizar.',
+        'La diaria se apaga con arcli config establecer copias no; la de antes de actualizar se hace igual.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createCompletionHelp(): string {
   return [
     '',
