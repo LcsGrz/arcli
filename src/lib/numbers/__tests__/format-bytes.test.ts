@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { importPending } from '../../../testing/pending-module';
+import { formatBytes } from '../format-bytes';
 
 /**
  * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "JSON"): `formatBytes`, el tamaño de una base o una copia como lo lee
@@ -9,25 +9,26 @@ import { importPending } from '../../../testing/pending-module';
  * Windows.
  */
 
-const { formatBytes } = await importPending<{ formatBytes: (bytes: number) => string }>(
-  new URL('../format-bytes.ts', import.meta.url),
-);
-
 describe('formatBytes (DATOS-1)', () => {
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     [0, '0 B'],
     [830, '830 B'],
     [1024, '1 KB'],
     [56 * 1024, '56 KB'],
     [Math.round(1.2 * 1024 * 1024), '1,2 MB'],
   ])('%i bytes se ven como %s', (bytes, expected) => {
-    expect(formatBytes?.(bytes)).toBe(expected);
+    expect(formatBytes(bytes)).toBe(expected);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('los decimales van con coma, nunca con punto', () => {
-    expect(formatBytes?.(Math.round(3.5 * 1024 * 1024))).toBe('3,5 MB');
-    expect(formatBytes?.(Math.round(1.2 * 1024 * 1024))).not.toContain('.');
+  it('los decimales van con coma, nunca con punto', () => {
+    expect(formatBytes(Math.round(3.5 * 1024 * 1024))).toBe('3,5 MB');
+    expect(formatBytes(Math.round(1.2 * 1024 * 1024))).not.toContain('.');
+  });
+
+  it('desde 10 de la unidad, sin decimales; y lo que redondea a 1024 pasa a la unidad siguiente', () => {
+    expect(formatBytes(Math.round(12.7 * 1024))).toBe('13 KB');
+    expect(formatBytes(1023)).toBe('1023 B');
+    expect(formatBytes(1024 * 1024 - 100)).toBe('1 MB');
+    expect(formatBytes(5 * 1024 ** 3)).toBe('5 GB');
   });
 });
