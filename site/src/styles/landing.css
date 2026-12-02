@@ -1456,3 +1456,441 @@
     white-space: nowrap;
   }
 }
+
+/* ---------- Movimiento (DOCS-13) ----------
+   La portada se ve completa quieta: cada efecto tiene su estado de reposo acá arriba, y las animaciones van más abajo,
+   dentro de `prefers-reduced-motion: no-preference`. Elegidos el 2/12 sobre un prototipo con 25 propuestas. */
+
+/* La cinta de atajos, arriba de todo */
+.arcli-landing .ribbon {
+  overflow: hidden;
+  padding-block: 0.85rem;
+  border-bottom: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--panel) 45%, transparent);
+  /* La máscara solo mira la opacidad: cualquier color opaco sirve */
+  mask-image: linear-gradient(90deg, transparent, var(--fg) 12%, var(--fg) 88%, transparent);
+}
+
+.arcli-landing .ribbon-track {
+  display: flex;
+  gap: 2.4rem;
+  width: max-content;
+}
+
+.arcli-landing .ribbon span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  white-space: nowrap;
+  color: var(--fg-soft);
+  font-size: var(--step--1);
+}
+
+.arcli-landing .ribbon span::after {
+  content: '·';
+  margin-left: 1.85rem;
+  color: var(--fg-mute);
+}
+
+.arcli-landing .ribbon code {
+  color: var(--celeste);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+/* "desde tu terminal" del título, con degradé (quieto, se ve igual) */
+.arcli-landing .title-accent {
+  background: linear-gradient(
+      90deg,
+      var(--celeste-strong),
+      var(--lavanda),
+      var(--arcli-term-teal),
+      var(--celeste-strong)
+    )
+    0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (forced-colors: active) {
+  .arcli-landing .title-accent {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* El reflejo del botón primario, guardado a la izquierda hasta el hover */
+.arcli-landing .btn.primary {
+  position: relative;
+  overflow: hidden;
+}
+
+.arcli-landing .btn.primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateX(-120%);
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--arcli-term-strong) 45%, transparent) 50%,
+    transparent 70%
+  );
+}
+
+/* El nombre de cada atajo de "Del monto al CAE", con el mouse o el foco */
+.arcli-landing .chips code[data-tip] {
+  position: relative;
+  cursor: help;
+}
+
+.arcli-landing .chips code[data-tip]:is(:hover, :focus-visible) {
+  z-index: 3;
+  border-color: var(--celeste);
+}
+
+.arcli-landing .chips code[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.5rem);
+  translate: -50% 0.25rem;
+  visibility: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--arcli-term-line);
+  border-radius: 0.4rem;
+  background: var(--arcli-term-raised);
+  color: var(--arcli-term-fg);
+  font: 500 0.74rem / 1.2 var(--font-text);
+  pointer-events: none;
+  box-shadow: var(--arcli-shadow-panel);
+  transition:
+    opacity 0.15s ease,
+    translate 0.15s ease,
+    visibility 0.15s;
+}
+
+.arcli-landing .chips code[data-tip]:is(:hover, :focus-visible)::after {
+  visibility: visible;
+  opacity: 1;
+  translate: -50% 0;
+}
+
+/* La luz que sigue al mouse en las filas de comprobantes y de formas de uso (`landing/glow.ts`) */
+.arcli-landing :is(.vlist a, .pick-row) {
+  position: relative;
+  isolation: isolate;
+}
+
+.arcli-landing :is(.vlist a, .pick-row)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(16rem circle at var(--mx, 50%) var(--my, 50%), var(--glow), transparent 70%);
+  transition: opacity 0.25s ease;
+}
+
+.arcli-landing :is(.vlist a, .pick-row):hover::before {
+  opacity: 1;
+}
+
+/* El cursor del comando que se tipea en la instalación */
+.arcli-landing .type-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: -0.2em;
+  background: currentColor;
+}
+
+/* El confeti de "Copiar" (`landing/confetti.ts`) va en el body, fuera de la portada */
+.arcli-confetti {
+  position: fixed;
+  z-index: 1000;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* El haz de Seguridad: quieto, la línea y la leyenda ya lo cuentan; los pulsos solo aparecen animados. La leyenda va
+   debajo del haz y, en el celular, de todo el ancho. */
+.arcli-landing .beam {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  max-width: 44rem;
+  margin: 0 auto 2.2rem;
+}
+
+.arcli-landing .beam-node {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--panel);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 0.9rem;
+  line-height: 1.1;
+}
+
+.arcli-landing .beam-node small {
+  font: 500 0.7rem / 1 var(--font-mono);
+  color: var(--fg-mute);
+}
+
+.arcli-landing .beam-wire {
+  display: block;
+  width: 100%;
+  height: 22px;
+  overflow: visible;
+}
+
+.arcli-landing .beam-base {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.arcli-landing :is(.beam-request, .beam-response) {
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 70 330;
+  opacity: 0;
+}
+
+.arcli-landing .beam-request {
+  stroke: var(--celeste);
+}
+
+.arcli-landing .beam-response {
+  stroke: var(--arcli-term-teal);
+}
+
+.arcli-landing .beam-label {
+  grid-column: 2;
+  text-align: center;
+  font: 500 0.72rem / 1.3 var(--font-mono);
+  color: var(--fg-mute);
+}
+
+.arcli-landing .beam-label b {
+  font-weight: 600;
+  color: var(--celeste);
+}
+
+.arcli-landing .beam-label i {
+  font-style: normal;
+  color: var(--arcli-term-teal);
+}
+
+@media (max-width: 30rem) {
+  .arcli-landing .beam {
+    gap: 0.5rem;
+  }
+
+  .arcli-landing .beam-label {
+    grid-column: 1 / -1;
+    margin-top: 0.35rem;
+  }
+
+  .arcli-landing .beam-node {
+    padding: 0.5rem 0.6rem;
+    font-size: 0.8rem;
+  }
+}
+
+/* Las animaciones, solo si el sistema no pide menos movimiento */
+@media (prefers-reduced-motion: no-preference) {
+  .arcli-landing .ribbon-track {
+    animation: arcli-ribbon 55s linear infinite;
+  }
+
+  .arcli-landing .ribbon:hover .ribbon-track {
+    animation-play-state: paused;
+  }
+
+  .arcli-landing .title-accent {
+    animation: arcli-flow 7s linear infinite;
+  }
+
+  .arcli-landing .btn.primary:hover::after {
+    transform: translateX(120%);
+    transition: transform 0.7s ease;
+  }
+
+  .arcli-landing .pick-row:hover .pick-go span {
+    display: inline-block;
+    animation: arcli-nudge 0.6s ease-in-out infinite alternate;
+  }
+
+  .arcli-landing .type-cursor {
+    animation: arcli-blink 1s steps(1) infinite;
+  }
+
+  /* Un ciclo de 4,4 s: sale el pedido, llega a ARCA, vuelve el CAE y una pausa antes de repetir */
+  .arcli-landing :is(.beam-request, .beam-response, .beam-node) {
+    animation-duration: 4.4s;
+    animation-iteration-count: infinite;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+  }
+
+  .arcli-landing .beam-request {
+    animation-name: arcli-beam-request;
+  }
+
+  .arcli-landing .beam-response {
+    animation-name: arcli-beam-response;
+  }
+
+  .arcli-landing .beam-node.to {
+    animation-name: arcli-beam-hit-to;
+  }
+
+  .arcli-landing .beam-node.from {
+    animation-name: arcli-beam-hit-from;
+  }
+
+  /* Las preguntas se despliegan suave donde el navegador anima hasta `height: auto` */
+  @supports (interpolate-size: allow-keywords) {
+    .arcli-landing details {
+      interpolate-size: allow-keywords;
+    }
+
+    .arcli-landing details::details-content {
+      height: 0;
+      overflow: clip;
+      transition:
+        height 0.35s ease,
+        content-visibility 0.35s allow-discrete;
+    }
+
+    .arcli-landing details[open]::details-content {
+      height: auto;
+    }
+
+    .arcli-landing details[open] p {
+      animation: arcli-fade 0.4s ease 0.05s backwards;
+    }
+  }
+}
+
+@keyframes arcli-ribbon {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes arcli-flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes arcli-nudge {
+  to {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes arcli-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes arcli-fade {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* El trazo mide 400: el pulso de 70 entra desde la izquierda (offset 70) y sale por la derecha (offset -400) */
+@keyframes arcli-beam-request {
+  0% {
+    stroke-dashoffset: 70;
+    opacity: 1;
+  }
+
+  38% {
+    stroke-dashoffset: -400;
+    opacity: 1;
+  }
+
+  38.1%,
+  100% {
+    stroke-dashoffset: -400;
+    opacity: 0;
+  }
+}
+
+@keyframes arcli-beam-response {
+  0%,
+  46% {
+    stroke-dashoffset: 70;
+    opacity: 0;
+  }
+
+  46.1% {
+    stroke-dashoffset: 70;
+    opacity: 1;
+  }
+
+  84% {
+    stroke-dashoffset: -400;
+    opacity: 1;
+  }
+
+  84.1%,
+  100% {
+    stroke-dashoffset: -400;
+    opacity: 0;
+  }
+}
+
+@keyframes arcli-beam-hit-to {
+  0%,
+  34%,
+  48%,
+  100% {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  39% {
+    border-color: var(--celeste);
+    box-shadow:
+      0 0 0 4px var(--glow),
+      0 0 18px var(--glow);
+  }
+}
+
+@keyframes arcli-beam-hit-from {
+  0%,
+  80%,
+  94%,
+  100% {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  85% {
+    border-color: var(--arcli-term-teal);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--arcli-term-teal) 18%, transparent),
+      0 0 18px color-mix(in srgb, var(--arcli-term-teal) 18%, transparent);
+  }
+}

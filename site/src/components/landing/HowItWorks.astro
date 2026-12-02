@@ -1,11 +1,23 @@
 ---
-/** Cómo es facturar: los cuatro pasos, cada uno con su visual (atajos, comandos, vista previa y resultado). */
+/**
+ * Cómo es facturar: los cuatro pasos, cada uno con su visual (atajos, comandos, vista previa y resultado). Cada atajo
+ * muestra su comprobante al pasar el mouse o con el foco (`data-tip`), y lo lleva escrito para los lectores de pantalla.
+ */
 import { HOW_PREVIEW, HOW_RESULT, HOW_SNIPPET, HOW_STEPS, PROFILES, SECTIONS } from '../../data/landing';
+import COMPROBANTES from '../../generated/comprobantes.json';
 import { url } from '../../lib/site';
 import Section from './Section.astro';
 import Snippet from './Snippet.astro';
 import Step from './Step.astro';
 import TermPanel from './TermPanel.astro';
+
+/** El comprobante de un atajo; falla el build si el atajo no está en los datos. */
+function voucherName(atajo: string): string {
+  const voucher = COMPROBANTES.find((item) => item.atajo === atajo);
+  if (!voucher) throw new Error(`HowItWorks: el atajo ${atajo} no está en generated/comprobantes.json.`);
+
+  return voucher.titulo;
+}
 ---
 
 <Section {...SECTIONS.howItWorks}>
@@ -15,7 +27,7 @@ import TermPanel from './TermPanel.astro';
         <ul class="chipboard">
           {
             PROFILES.map((profile) => (
-              <li><span class="persona-tag">{profile.short}</span><div class="chips">{profile.chips.map((chip) => <code>{chip}</code>)}</div></li>
+              <li><span class="persona-tag">{profile.short}</span><div class="chips">{profile.chips.map((chip) => <code tabindex="0" data-tip={voucherName(chip)}>{chip}<span class="sr-only">: {voucherName(chip)}</span></code>)}</div></li>
             ))
           }
         </ul>

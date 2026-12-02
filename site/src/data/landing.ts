@@ -27,7 +27,9 @@ export const HERO = {
   meta: ['Windows, macOS y Linux', 'Código abierto, licencia MIT'],
   release: { href: 'ayuda/novedades/', text: 'Mirá qué trae esta versión' },
   tagline: 'Gratis. De código abierto. Sin entrar al portal de ARCA.',
-  title: 'El CLI de facturación electrónica de ARCA (ex AFIP), desde tu terminal',
+  title: 'El CLI de facturación electrónica de ARCA (ex AFIP),',
+  /** El final del título, con el degradé que fluye. */
+  titleAccent: 'desde tu terminal',
 } as const;
 
 export const HERO_ACTIONS = {
@@ -448,6 +450,15 @@ export const TRUST = [
   { icon: 'cruz', text: 'Ante la duda, no reintenta.', title: 'No duplica' },
   { icon: 'codigo', text: 'Licencia MIT.', title: 'Código abierto' },
 ] as const;
+
+/** El haz arriba de la franja: de tu computadora a ARCA sale el pedido y vuelve el CAE. */
+export const TRUST_BEAM = {
+  from: { name: 'Tu computadora', note: 'ARCLI' },
+  label: 'directo, sin servidores intermedios',
+  request: 'pedido',
+  response: 'CAE',
+  to: { name: 'ARCA', note: 'web services' },
+} as const;
 
 // Preguntas frecuentes: dos columnas, la primera abierta.
 

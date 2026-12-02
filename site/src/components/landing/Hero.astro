@@ -14,7 +14,7 @@ import Install from './Install.astro';
     <AsciiLogo variant="hero" />
     <a class="release" href={url(HERO.release.href)}><b>v{brand.version}</b> {HERO.release.text} <span aria-hidden="true">→</span></a>
 
-    <h1>{HERO.title}</h1>
+    <h1>{HERO.title} <span class="title-accent">{HERO.titleAccent}</span></h1>
     <p class="lead">{HERO.lead}</p>
     <p class="tagline">{HERO.tagline}</p>
 

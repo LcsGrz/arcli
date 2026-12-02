@@ -1,6 +1,6 @@
 ---
 /**
- * Portada del sitio, como quedó en la maqueta (DOCS-5): logo, demo, instalación y después ¿Qué facturás?, Para empezar,
+ * Portada del sitio, como quedó en la maqueta (DOCS-5): la cinta de atajos, logo, demo, instalación y después ¿Qué facturás?, Para empezar,
  * Cómo es facturar, Formas de uso, Características, ¿Factura en línea o ARCLI?, Seguridad, preguntas y el cierre.
  *
  * Cada sección es un componente de `landing/` y sus textos y listas están en `data/landing.ts`. El CSS está en
@@ -18,12 +18,14 @@ import Features from './landing/Features.astro';
 import FirstSteps from './landing/FirstSteps.astro';
 import Hero from './landing/Hero.astro';
 import HowItWorks from './landing/HowItWorks.astro';
+import Ribbon from './landing/Ribbon.astro';
 import Trust from './landing/Trust.astro';
 import Vouchers from './landing/Vouchers.astro';
 import Ways from './landing/Ways.astro';
 ---
 
 <div class="arcli-landing not-content">
+  <Ribbon />
   <Hero />
   <div class="lbody">
     <Vouchers />
@@ -39,8 +41,12 @@ import Ways from './landing/Ways.astro';
 </div>
 
 <script>
+  import { followPointer } from './landing/glow';
   import { startRolls } from './landing/roll';
 
   const root = document.querySelector<HTMLElement>('.arcli-landing');
-  if (root) startRolls(root);
+  if (root) {
+    startRolls(root);
+    followPointer(root.querySelectorAll<HTMLElement>('.vlist a, .pick-row'));
+  }
 </script>

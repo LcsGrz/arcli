@@ -31,7 +31,12 @@ const [ai] = INSTALL;
 
 <script>
   import { INSTALL, INSTALL_COPY } from '../../data/landing';
+  import { burst } from './confetti';
   import { syncRolls } from './roll';
+
+  /** Milisegundos por letra del comando que se tipea (npm, pnpm, yarn). */
+  const TYPE_MS = 16;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   const tabs = document.querySelector('.install .tabs');
   const code = document.getElementById('install-code');
@@ -42,9 +47,26 @@ const [ai] = INSTALL;
   const prompt = code?.textContent ?? '';
   const aiNote = [...(note?.childNodes ?? [])].map((node) => node.cloneNode(true));
   let copyText = prompt;
+  let typing: ReturnType<typeof setInterval> | undefined;
+
+  /** Escribe el comando letra por letra, con un cursor que titila; lo que se copia es siempre el comando entero. */
+  function typeCommand(target: HTMLElement, cmd: string) {
+    const text = document.createTextNode('');
+    const cursor = document.createElement('span');
+    cursor.className = 'type-cursor';
+    cursor.setAttribute('aria-hidden', 'true');
+    target.append(text, cursor);
+    let shown = 0;
+    typing = setInterval(() => {
+      shown += 1;
+      text.nodeValue = cmd.slice(0, shown);
+      if (shown >= cmd.length) clearInterval(typing);
+    }, TYPE_MS);
+  }
 
   function showInstall(key: string) {
     if (!code || !note) return;
+    clearInterval(typing);
     const option = INSTALL.find((item) => item.key === key);
     if (!option?.cmd) {
       copyText = prompt;
@@ -57,7 +79,9 @@ const [ai] = INSTALL;
       dollar.className = 'dollar';
       dollar.textContent = '$ ';
       code.className = '';
-      code.replaceChildren(dollar, option.cmd);
+      code.replaceChildren(dollar);
+      if (reduceMotion.matches) code.append(option.cmd);
+      else typeCommand(code, option.cmd);
       note.textContent = option.note;
     }
     syncRolls(note, false);
@@ -70,6 +94,7 @@ const [ai] = INSTALL;
     try {
       await navigator.clipboard.writeText(copyText);
       if (label) label.textContent = INSTALL_COPY.done;
+      burst(copyButton);
     } catch {
       if (code) getSelection()?.selectAllChildren(code);
       if (label) label.textContent = INSTALL_COPY.selected;
