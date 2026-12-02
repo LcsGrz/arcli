@@ -28,6 +28,7 @@ export function clientsDatabaseSpec(
     backups: { folder: join(cuitFolder, 'copias'), prefix: 'clientes' },
     busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
     connectionPragmas: ['PRAGMA secure_delete = ON'],
+    eventLog: false,
     file,
     folders: [join(options.dataDirectory, 'datos'), cuitFolder],
     identity: { base: 'clientes', emisor_cuit: basename(cuitFolder) },

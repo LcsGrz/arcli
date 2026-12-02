@@ -190,6 +190,7 @@ export function vouchersDatabaseSpec(
     backups: { folder: files.backups, prefix: 'comprobantes' },
     lock: join(options.dataDirectory, 'datos', `.turno-${basename(cuitFolder)}-${options.environment}-comprobantes.db`),
     busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
+    eventLog: true,
     file: files.vouchers,
     folders: [join(options.dataDirectory, 'datos'), cuitFolder, files.folder],
     identity: { base: 'comprobantes', emisor_cuit: basename(cuitFolder), entorno: options.environment },

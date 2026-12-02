@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Clock } from '../../../lib/time/clock';
 import { companyClient, personClient } from '../../../modules/clients/__tests__/client-store.fixtures';
-import type { LocalDataBackup, RestoredVoucherBackup } from '../index';
+import type { ClientBackupsOptions } from '../index';
 import * as data from '../index';
 
 import {
@@ -24,57 +24,13 @@ import {
 } from './local-data.fixtures';
 
 /**
- * Tests primero de DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Qué ya existe" y P3): listar, restaurar y describir
- * clientes.db, simétricos a los de comprobantes.db (`listVoucherBackups`, `restoreVoucherBackup`,
- * `describeVoucherDatabase`). clientes.db es una por CUIT para los dos entornos (`datos/<CUIT>/clientes.db`) y sus
- * copias van en `datos/<CUIT>/copias/clientes-….db`.
- *
- * Se supone que salen del index del paquete de datos con estas firmas (las opciones son las de comprobantes sin el
- * entorno):
- *
- *   listClientBackups(options: ClientBackupsOptions): Promise<readonly LocalDataBackup[]>
- *   restoreClientBackup(options: ClientBackupsOptions, backup: string): Promise<RestoredVoucherBackup>
- *   describeClientDatabase(options: ClientBackupsOptions & { since?: string }): Promise<ClientDatabaseDescription>
+ * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Qué ya existe" y P3): listar, restaurar y describir clientes.db,
+ * simétricos a los de comprobantes.db (`listVoucherBackups`, `restoreVoucherBackup`, `describeVoucherDatabase`).
+ * clientes.db es una por CUIT para los dos entornos (`datos/<CUIT>/clientes.db`) y sus copias van en
+ * `datos/<CUIT>/copias/clientes-….db`.
  */
 
-interface ClientBackupsOptions {
-  readonly clock: Clock;
-  readonly cuit: string;
-  readonly dataDirectory: string;
-  readonly version: string;
-}
-
-interface ClientDatabaseDescription {
-  readonly exists: boolean;
-  readonly sizeBytes?: number;
-  /** Los clientes sin eliminar. */
-  readonly clients: number;
-  /** Los creados o cambiados (`actualizado_el`) después de `since`, también los eliminados; sin `since`, no está. */
-  readonly savedSince?: number;
-  readonly setAside: readonly string[];
-}
-
-interface PlannedClientBackups {
-  describeClientDatabase(
-    options: ClientBackupsOptions & { readonly since?: string },
-  ): Promise<ClientDatabaseDescription>;
-  listClientBackups(options: ClientBackupsOptions): Promise<readonly LocalDataBackup[]>;
-  restoreClientBackup(options: ClientBackupsOptions, backup: string): Promise<RestoredVoucherBackup>;
-}
-
-const planned = data as unknown as Partial<PlannedClientBackups>;
-
-/** La función del index, o un error que dice que falta: el test falla en su aserción y no con "is not a function". */
-function plannedFunction<K extends keyof PlannedClientBackups>(name: K): PlannedClientBackups[K] {
-  return (
-    planned[name] ??
-    ((() => Promise.reject(new Error(`Falta ${name} en src/services/data/index.ts`))) as PlannedClientBackups[K])
-  );
-}
-
-const listClientBackups = plannedFunction('listClientBackups');
-const restoreClientBackup = plannedFunction('restoreClientBackup');
-const describeClientDatabase = plannedFunction('describeClientDatabase');
+const { describeClientDatabase, listClientBackups, restoreClientBackup } = data;
 
 /** 16:00 del 26/11 (13:00 en Argentina): una hora después de la copia diaria de `NOW`. */
 const LATER = '2026-11-26T16:00:00.000Z';
@@ -130,16 +86,14 @@ describe('la base de clientes del fixture (guarda de los tests de DATOS-1)', () 
 });
 
 describe('listClientBackups (DATOS-1)', () => {
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin base ni copias, ninguna, y no crea nada', async () => {
+  it('sin base ni copias, ninguna, y no crea nada', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await expect(listClientBackups(options(dataDirectory))).resolves.toEqual([]);
     expect(existsSync(join(dataDirectory, 'datos'))).toBe(false);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('cada copia de clientes.db con su ruta, fecha, tamaño y tipo, de la más nueva a la más vieja', async () => {
+  it('cada copia de clientes.db con su ruta, fecha, tamaño y tipo, de la más nueva a la más vieja', async () => {
     const { copy, dataDirectory } = await withClientCopy();
     const older = join(clientBackupsFolder(dataDirectory), 'clientes-2026-11-20-090000-antes-de-1001.db');
 
@@ -151,8 +105,7 @@ describe('listClientBackups (DATOS-1)', () => {
     ]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('no lista las copias de comprobantes.db ni las de otro CUIT', async () => {
+  it('no lista las copias de comprobantes.db ni las de otro CUIT', async () => {
     const { copy, dataDirectory } = await withClientCopy();
 
     // Una copia diaria de comprobantes de testing, en datos/<CUIT>/testing/copias.
@@ -170,8 +123,7 @@ describe('listClientBackups (DATOS-1)', () => {
 });
 
 describe('restoreClientBackup (DATOS-1)', () => {
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('repone clientes.db desde la copia y aparta la actual como reemplazada, sin borrar nada', async () => {
+  it('repone clientes.db desde la copia y aparta la actual como reemplazada, sin borrar nada', async () => {
     const { copy, dataDirectory, file } = await withClientCopy();
     const current = fingerprint(file);
     const copyBefore = fingerprint(copy);
@@ -186,8 +138,7 @@ describe('restoreClientBackup (DATOS-1)', () => {
     expect(clientCount(file)).toBe(1);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('la base restaurada se sigue usando: se puede crear un cliente', async () => {
+  it('la base restaurada se sigue usando: se puede crear un cliente', async () => {
     const { copy, dataDirectory, open } = await withClientCopy();
 
     await restoreClientBackup(options(dataDirectory), copy);
@@ -197,8 +148,7 @@ describe('restoreClientBackup (DATOS-1)', () => {
     );
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('una copia dañada da damaged y no toca la base', async () => {
+  it('una copia dañada da damaged y no toca la base', async () => {
     const { copy, dataDirectory, file } = await withClientCopy();
 
     truncateSync(copy, 100);
@@ -210,8 +160,7 @@ describe('restoreClientBackup (DATOS-1)', () => {
     expect(readdirSync(dirname(file)).filter((name) => name.includes('reemplazada'))).toEqual([]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('una copia de comprobantes.db puesta entre las de clientes da mismatch y no toca la base', async () => {
+  it('una copia de comprobantes.db puesta entre las de clientes da mismatch y no toca la base', async () => {
     const { dataDirectory, file } = await withClientCopy();
     const other = temporaryDataDirectory();
 
@@ -227,8 +176,7 @@ describe('restoreClientBackup (DATOS-1)', () => {
     expect(fingerprint(file)).toEqual(before);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin base, la crea desde la copia y no hay reemplazada', async () => {
+  it('sin base, la crea desde la copia y no hay reemplazada', async () => {
     const { copy } = await withClientCopy();
     const fresh = temporaryDataDirectory();
 
@@ -238,8 +186,7 @@ describe('restoreClientBackup (DATOS-1)', () => {
 });
 
 describe('describeClientDatabase (DATOS-1)', () => {
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin base dice que no existe, con cero clientes, y no crea datos/', async () => {
+  it('sin base dice que no existe, con cero clientes, y no crea datos/', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await expect(describeClientDatabase(options(dataDirectory))).resolves.toEqual({
@@ -250,8 +197,7 @@ describe('describeClientDatabase (DATOS-1)', () => {
     expect(readdirSync(dataDirectory)).toEqual([]);
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('con base: el tamaño del archivo y los clientes sin eliminar', async () => {
+  it('con base: el tamaño del archivo y los clientes sin eliminar', async () => {
     const { clock, company, dataDirectory, file, open } = await withClientCopy();
 
     clock.set('2026-11-26T17:00:00.000Z');
@@ -264,28 +210,23 @@ describe('describeClientDatabase (DATOS-1)', () => {
     });
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails(
-    'lista las apartadas de clientes.db (dañadas y reemplazadas), y no las copias ni las de comprobantes',
-    async () => {
-      const { dataDirectory, file } = await withClientCopy();
-      const damaged = join(dirname(file), 'clientes.danada-2026-11-20-100000.db');
-      const replaced = join(dirname(file), 'clientes.reemplazada-2026-11-21-110000.db');
+  it('lista las apartadas de clientes.db (dañadas y reemplazadas), y no las copias ni las de comprobantes', async () => {
+    const { dataDirectory, file } = await withClientCopy();
+    const damaged = join(dirname(file), 'clientes.danada-2026-11-20-100000.db');
+    const replaced = join(dirname(file), 'clientes.reemplazada-2026-11-21-110000.db');
 
-      copyFileSync(file, damaged);
-      copyFileSync(file, replaced);
-      mkdirSync(join(dirname(file), 'testing'), { recursive: true });
-      copyFileSync(file, join(dirname(file), 'testing', 'comprobantes.danada-2026-11-22-100000.db'));
+    copyFileSync(file, damaged);
+    copyFileSync(file, replaced);
+    mkdirSync(join(dirname(file), 'testing'), { recursive: true });
+    copyFileSync(file, join(dirname(file), 'testing', 'comprobantes.danada-2026-11-22-100000.db'));
 
-      const { setAside } = await describeClientDatabase(options(dataDirectory));
+    const { setAside } = await describeClientDatabase(options(dataDirectory));
 
-      expect(setAside).toEqual([damaged, replaced]);
-    },
-  );
+    expect(setAside).toEqual([damaged, replaced]);
+  });
 
   // Lo que queda solo en la apartada al restaurar la copia: lo creado y lo cambiado después.
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('cuenta los creados o cambiados después de una fecha', async () => {
+  it('cuenta los creados o cambiados después de una fecha', async () => {
     const { clock, company, dataDirectory, open } = await withClientCopy();
 
     await expect(describeClientDatabase({ ...options(dataDirectory), since: NOW })).resolves.toMatchObject({
@@ -300,8 +241,7 @@ describe('describeClientDatabase (DATOS-1)', () => {
     });
   });
 
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('sin since, no trae savedSince', async () => {
+  it('sin since, no trae savedSince', async () => {
     const { dataDirectory } = await withClientCopy();
 
     expect(await describeClientDatabase(options(dataDirectory))).not.toHaveProperty('savedSince');
@@ -310,8 +250,7 @@ describe('describeClientDatabase (DATOS-1)', () => {
 
 describe('el index de src/services/data (DATOS-1)', () => {
   // index.test.ts fija la lista exacta: al sumar estas tres, se actualiza allá también.
-  // Tests primero (DATOS-1): pasa a it() al implementarlo.
-  it.fails('exporta listar, restaurar y describir clientes.db', () => {
+  it('exporta listar, restaurar y describir clientes.db', () => {
     expect(Object.keys(data)).toEqual(
       expect.arrayContaining(['describeClientDatabase', 'listClientBackups', 'restoreClientBackup']),
     );

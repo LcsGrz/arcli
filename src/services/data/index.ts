@@ -9,12 +9,21 @@
  * producción los importa y knip los marcaría.
  */
 
-/** @internal Lo conecta DATOS-1. */
-export { listVoucherBackups, restoreVoucherBackup } from './backups';
-/** @internal Lo conecta DATOS-1. */
-export type { LocalDataBackup, RestoredVoucherBackup, VoucherBackupsOptions } from './backups';
+/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
+export { listClientBackups, listVoucherBackups, restoreClientBackup, restoreVoucherBackup } from './backups';
+/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
+export type { ClientBackupsOptions, LocalDataBackup, RestoredVoucherBackup, VoucherBackupsOptions } from './backups';
 /** @internal Lo conecta DATOS-1. */
 export type { BackupKind } from './backup-files';
+/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
+export { describeClientDatabase, describeVoucherDatabase } from './database-description';
+/** @internal Lo conecta DATOS-1 (los comandos `datos` y el asistente, de interfaz). */
+export type {
+  ClientDatabaseDescription,
+  DescribeClientDatabaseOptions,
+  DescribeVoucherDatabaseOptions,
+  VoucherDatabaseDescription,
+} from './database-description';
 /** @internal Lo conecta CLIENTES-1 PR 2. */
 export { openSqliteClientStore } from './sqlite-client-store';
 /** @internal Lo conecta CLIENTES-1 PR 2. */
@@ -22,7 +31,3 @@ export type { SqliteClientStoreOptions } from './sqlite-client-store';
 export { openSqliteVoucherRecordStore } from './sqlite-voucher-record-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-records.ts. */
 export type { SqliteVoucherRecordStoreOptions } from './sqlite-voucher-record-store';
-/** @internal Lo conecta DATOS-1 (LIBRO-1 PR 4). */
-export { describeVoucherDatabase } from './voucher-database-description';
-/** @internal Lo conecta DATOS-1 (LIBRO-1 PR 4). */
-export type { DescribeVoucherDatabaseOptions, VoucherDatabaseDescription } from './voucher-database-description';
