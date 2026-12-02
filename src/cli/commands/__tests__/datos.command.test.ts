@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ERROR_CODES } from '../../../lib/errors/error-codes';
 import { serializeError } from '../../../lib/errors/serialize-error';
+import { maskPath } from '../../../lib/paths/mask-path';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
 import { stripAnsi } from '../../../ui';
 import { runCli, testFolder, useConfigKeysFixture } from '../../__tests__/config-keys.fixture';
@@ -20,8 +21,9 @@ import { createProgram } from '../../program';
  * Las bases y sus copias, de nombre conocido, las arma local-data-seed.fixture.ts.
  *
  * Se supone que la confirmación de restaurar usa `confirm` de src/cli/interactive/prompts (como `certificado
- * importar`) con "¿Restauramos?", "Sí, restaurar" y "No, dejar la actual", y que las rutas del JSON son absolutas (la
- * de la carpeta, `ruta` de cada copia, `restauradaDesde` y `apartada`), como `ruta` en `arcli pdf --json`.
+ * importar`) con "¿Restauramos?", "Sí, restaurar" y "No, dejar la actual". Las rutas del JSON (la carpeta, `ruta` de
+ * cada copia, `restauradaDesde` y `apartada`) van enmascaradas con `maskPath`, como en `arcli config --json`
+ * (decidido el 1/12).
  */
 
 vi.mock('../../interactive/prompts', async (original) => ({
@@ -172,7 +174,7 @@ describe('arcli datos (DATOS-1)', () => {
   it.fails('--json sin nada guardado: las tres bases sin crear, y no crea datos/', async () => {
     expect(json(await run('datos', '--json'))).toEqual({
       bases: [empty('comprobantes', 'produccion'), empty('comprobantes', 'testing'), empty('clientes', null)],
-      carpeta: cuitFolder(),
+      carpeta: maskPath(cuitFolder()),
       copias: true,
       cuit: CUIT,
     });
@@ -304,7 +306,7 @@ describe('arcli datos copias (DATOS-1)', () => {
       bytes: statSync(voucherCopy(name)).size,
       fecha,
       nombre: name,
-      ruta: voucherCopy(name),
+      ruta: maskPath(voucherCopy(name)),
       tipo,
     });
 
@@ -363,7 +365,7 @@ describe('arcli datos copias (DATOS-1)', () => {
           bytes: statSync(clientCopy(CLIENTS_COPY_26)).size,
           fecha: '2026-11-26T15:00:00.000Z',
           nombre: CLIENTS_COPY_26,
-          ruta: clientCopy(CLIENTS_COPY_26),
+          ruta: maskPath(clientCopy(CLIENTS_COPY_26)),
           tipo: 'diaria',
         },
       ],
@@ -382,17 +384,21 @@ describe('arcli datos restaurar (DATOS-1)', () => {
   // Tests primero (DATOS-1): pasa a it() al implementarlo.
   it.fails('<nombre> --reemplazar --json: repone la base, aparta la actual y cuenta lo guardado después', async () => {
     const before = hashOf(vouchersFile());
-    const result = json<{ apartada: string }>(await run('datos', 'restaurar', COPY_26, '--reemplazar', '--json'));
+    const result = json(await run('datos', 'restaurar', COPY_26, '--reemplazar', '--json'));
+    const [aside = ''] = setAsideIn(dirname(vouchersFile()));
+    const asidePath = join(dirname(vouchersFile()), aside);
 
+    expect(aside).toMatch(/^comprobantes\.reemplazada-\d{4}-\d{2}-\d{2}-\d{6}(-\d+)?\.db$/);
     expect(result).toEqual({
-      apartada: expect.stringMatching(/comprobantes\.reemplazada-\d{4}-\d{2}-\d{2}-\d{6}(-\d+)?\.db$/),
+      apartada: maskPath(asidePath),
       base: 'comprobantes',
       entorno: 'testing',
       guardadosDespues: 3,
-      restauradaDesde: voucherCopy(COPY_26),
+      restauradaDesde: maskPath(voucherCopy(COPY_26)),
     });
-    expect(dirname(result.apartada)).toBe(dirname(vouchersFile()));
-    expect(hashOf(result.apartada)).toBe(before);
+    expect(hashOf(asidePath)).toBe(before);
+    // Enmascarada: sin la carpeta del usuario.
+    expect(JSON.stringify(result)).not.toContain(testFolder());
     expect(voucherCount(vouchersFile())).toBe(1);
     // La copia queda: no se mueve ni se borra.
     expect(voucherCount(voucherCopy(COPY_26))).toBe(1);
@@ -403,7 +409,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(json(await run('datos', 'restaurar', 'ultima', '--reemplazar', '--json'))).toMatchObject({
       base: 'comprobantes',
       guardadosDespues: 1,
-      restauradaDesde: voucherCopy(COPY_27),
+      restauradaDesde: maskPath(voucherCopy(COPY_27)),
     });
     expect(voucherCount(vouchersFile())).toBe(3);
     expect(clientCount(clientsFile())).toBe(2);
@@ -414,11 +420,11 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     const vouchersBefore = hashOf(vouchersFile());
 
     expect(json(await run('datos', 'restaurar', 'ultima', '--clientes', '--reemplazar', '--json'))).toEqual({
-      apartada: expect.stringMatching(/clientes\.reemplazada-.*\.db$/),
+      apartada: expect.stringMatching(/^\.\.\.\/\d{11}\/clientes\.reemplazada-.*\.db$/),
       base: 'clientes',
       entorno: null,
       guardadosDespues: 1,
-      restauradaDesde: clientCopy(CLIENTS_COPY_26),
+      restauradaDesde: maskPath(clientCopy(CLIENTS_COPY_26)),
     });
     expect(clientCount(clientsFile())).toBe(1);
     expect(hashOf(vouchersFile())).toBe(vouchersBefore);
@@ -429,7 +435,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(json(await run('datos', 'restaurar', CLIENTS_COPY_26, '--reemplazar', '--json'))).toMatchObject({
       base: 'clientes',
       entorno: null,
-      restauradaDesde: clientCopy(CLIENTS_COPY_26),
+      restauradaDesde: maskPath(clientCopy(CLIENTS_COPY_26)),
     });
     expect(clientCount(clientsFile())).toBe(1);
     expect(voucherCount(vouchersFile())).toBe(4);
@@ -562,7 +568,7 @@ describe('arcli datos restaurar (DATOS-1)', () => {
 
     expect(json(await run('datos', 'restaurar', COPY_26, '--testing', '--reemplazar', '--json'))).toMatchObject({
       entorno: 'testing',
-      restauradaDesde: voucherCopy(COPY_26, 'testing'),
+      restauradaDesde: maskPath(voucherCopy(COPY_26, 'testing')),
     });
     expect(voucherCount(vouchersFile('testing'))).toBe(1);
     expect(hashOf(vouchersFile('produccion'))).toBe(production);

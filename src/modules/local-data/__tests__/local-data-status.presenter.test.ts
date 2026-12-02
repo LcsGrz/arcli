@@ -1,19 +1,21 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { ArcliEnvironment } from '../../modules/config/config.schemas';
-import { importPending } from '../../testing/pending-module';
-import { stripAnsi } from '../../ui';
+import { maskPath } from '../../../lib/paths/mask-path';
+import { importPending } from '../../../testing/pending-module';
+import { stripAnsi } from '../../../ui/primitives';
+import type { ArcliEnvironment } from '../../config/config.schemas';
 
 /**
  * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Comandos" y "JSON"): el presenter de `arcli datos`, que también usa
  * Configuración > Datos locales del asistente. Recibe datos (lo que describen los adaptadores de las dos bases) y
  * devuelve el panel o el JSON; no toca el disco.
  *
- * Se supone src/cli/local-data-status.presenter.ts (en la app y no en modules: el núcleo no arma paneles, ARQ-7) con
- * `formatLocalDataStatusAsText(status)` y `serializeLocalDataStatus(status)`, y la vista `LocalDataStatus` de abajo
- * (rutas absolutas: el presenter las enmascara en el texto con `maskPath` y las deja enteras en el JSON). Si la
- * implementación elige otros nombres o lugar, se cambian acá sin tocar las aserciones.
+ * Se supone src/modules/local-data/local-data-status.presenter.ts (como pdf.presenter.ts y config.presenter.ts) con
+ * `formatLocalDataStatusAsText(status)` y `serializeLocalDataStatus(status)`, y la vista `LocalDataStatus` de abajo.
+ * La vista trae rutas absolutas y el presenter las enmascara con `maskPath`, en el texto y en el JSON (como
+ * `config --json`, decidido el 1/12). Si la implementación elige otros nombres, se cambian acá sin tocar las
+ * aserciones.
  */
 
 /** Una copia, como la da `listVoucherBackups` (y `listClientBackups`). */
@@ -200,7 +202,7 @@ describe('el JSON de arcli datos (DATOS-1)', () => {
           },
         },
       ],
-      carpeta: FOLDER,
+      carpeta: maskPath(FOLDER),
       copias: true,
       cuit: CUIT,
     });
