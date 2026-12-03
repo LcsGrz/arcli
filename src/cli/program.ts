@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { registerBillingFamilyCommands } from './commands/billing-family.command';
 import { registerBillingShortcutCommands } from './commands/billing-shortcuts.command';
 import { registerCertificateCommand } from './commands/certificate.command';
+import { registerClientsCommand } from './commands/clients.command';
 import { registerCompletionCommands } from './commands/completion.command';
 import { registerConfigCommand } from './commands/config.command';
 import { registerDesktopShortcutCommand } from './commands/desktop-shortcut.command';
@@ -45,6 +46,7 @@ export function createProgram(): Command {
   registerBillingShortcutCommands(program);
   registerBillingFamilyCommands(program);
   registerCertificateCommand(program);
+  registerClientsCommand(program);
   registerCompletionCommands(program);
   registerConfigCommand(program);
   registerLocalDataCommand(program);

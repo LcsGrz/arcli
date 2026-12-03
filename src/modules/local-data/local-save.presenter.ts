@@ -148,6 +148,11 @@ function recoveryText(recovered: LocalDataRecovery): string {
   return `La base estaba dañada: quedó apartada como ${setAside} y ${restored}. ${kept} quedó en la apartada.`;
 }
 
+/** La copia diaria que no se hizo después de guardar (comprobantes o clientes): lo guardado vale igual. */
+export function describeBackupFailure(reason: LocalSaveFailureReason): string {
+  return `Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[reason]}.`;
+}
+
 /** Lo que pasó además al guardar, que no es una falla: la base repuesta, la copia que no se hizo y, en producción, ARCA. */
 function sideNotices(subject: LocalSaveSubject): string[] {
   const { report } = subject;
@@ -158,9 +163,7 @@ function sideNotices(subject: LocalSaveSubject): string[] {
 
   const notices = [
     ...(report.recovered ? [recoveryText(report.recovered)] : []),
-    ...(report.backupFailed
-      ? [`Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[report.backupFailed.reason]}.`]
-      : []),
+    ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
   ];
 
   // En testing ARCA reinicia la homologación y los números vuelven con otro CAE: sería ruido (decisión P7).
@@ -296,9 +299,7 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
           }`,
         ]
       : []),
-    ...(report.backupFailed
-      ? [`Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[report.backupFailed.reason]}.`]
-      : []),
+    ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
     ...(report.conflicts ?? []).flatMap(({ cae, number, outcome }) =>
       sideNotices({ ...scope, cae, number, report: outcome }),
     ),

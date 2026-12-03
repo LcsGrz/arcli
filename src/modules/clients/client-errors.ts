@@ -2,7 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 
 /**
  * Los errores de los clientes guardados (CLIENTES-1). Sus códigos son contrato (`ERROR_CODES` y la tabla de
- * docs/input-output.md) aunque todavía ningún comando los muestre: los conecta CLIENTES-1 PR 2.
+ * docs/input-output.md); los muestran los comandos `arcli clientes`.
  */
 
 /**
@@ -39,8 +39,6 @@ export function clientChangedError(): AppError {
 /**
  * Eliminar un cliente necesita confirmación: sin terminal o con `--json` no se puede preguntar, o quien usa el CLI dijo
  * que no. No se tocó nada.
- *
- * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
  */
 export function clientDeleteConfirmationError(): AppError {
   return new AppError('Eliminar un cliente necesita confirmación: no se eliminó.', {

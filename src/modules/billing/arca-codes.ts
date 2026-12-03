@@ -114,8 +114,6 @@ export function ivaConditionCode(ivaCondition: BillingIvaCondition): number {
 
 /**
  * El valor de `--iva-receptor` de ese código (`1` -> `responsable-inscripto`); uno que no está en la tabla, nada.
- *
- * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
  */
 export function ivaConditionFromCode(code: number | undefined): BillingIvaCondition | undefined {
   return findByCode(IVA_CONDITIONS, code);
