@@ -306,6 +306,26 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       return found ?? [];
     },
 
+    async findByReceiver(numeroDocumento, limit) {
+      if (!/^\d+$/.test(numeroDocumento) || !Number.isInteger(limit) || limit < 1) {
+        return [];
+      }
+
+      const found = await read((connection) =>
+        connection
+          .all(
+            `SELECT ${RECORD_COLUMNS} FROM comprobantes
+            WHERE receptor_numero_documento = :numero_documento AND reemplazado_por IS NULL
+            ORDER BY fecha DESC, numero DESC, punto_venta DESC, tipo_arca DESC
+            LIMIT :limite`,
+            { limite: limit, numero_documento: numeroDocumento },
+          )
+          .map((row) => decodeRecord(connection, row)),
+      );
+
+      return found ?? [];
+    },
+
     async recordLastNumber(tipo, puntoVenta, numero) {
       validateLastNumber(tipo, puntoVenta, numero);
 
