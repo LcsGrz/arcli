@@ -12,8 +12,12 @@ import {
   type ExportType,
 } from './export.types';
 
-/** Codigo de pais de Argentina en la tabla DST_pais: no es un destino de exportacion. */
-const ARGENTINA_COUNTRY_CODE = 200;
+/**
+ * El código de Argentina en la tabla de países de ARCA (DST_pais): no es un destino ni un país del exterior.
+ *
+ * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
+ */
+export const ARGENTINA_COUNTRY_CODE = 200;
 
 /**
  * El aviso de una tabla de WSFEX que ARCA devolvio vacia: el dato no se pudo validar y va como se escribio

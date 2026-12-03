@@ -1,0 +1,171 @@
+import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
+
+import { clientNotFoundError } from './client-errors';
+import {
+  assertClientCanBeSaved,
+  clientChangesFromInput,
+  type ClientCountries,
+  clientDataFromInput,
+  type ClientEditInput,
+  type ClientInput,
+} from './client-input';
+import { type ClientPadronOptions, completeClientFromPadron, padronChangesFor, padronCuitOf } from './client-padron';
+import { clientDisplayName, formatClientDocument } from './client-rules';
+import type { ClientStore, StoredClient } from './client-store';
+
+/**
+ * Los casos de uso de `arcli clientes` (CLIENTES-1 PR 2): lo que los comandos (y mañana el asistente) llaman sin
+ * lógica propia. Reciben los puertos ya armados; no saben de flags ni de terminal.
+ */
+
+/** Cuántos comprobantes muestra `clientes ver` (diseño P3, decidido el 3/12). */
+export const CLIENT_LATEST_VOUCHERS = 5;
+
+/** Cuántos parecidos sugiere `CLIENT_NOT_FOUND`. */
+const SIMILAR_CLIENTS = 3;
+
+/** Un cliente guardado con lo que hay que avisar (el padrón que falló o que no se consultó). */
+export interface ClientResult {
+  readonly client: StoredClient;
+  readonly warnings: readonly string[];
+}
+
+/**
+ * El cliente de `<cliente>` (id, alias o documento). Si no está, `CLIENT_NOT_FOUND` con hasta 3 parecidos por nombre
+ * (la búsqueda de la lista) en la sugerencia.
+ */
+export async function findClient(store: ClientStore, ref: string): Promise<StoredClient> {
+  try {
+    return await store.resolve(ref);
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== 'CLIENT_NOT_FOUND') {
+      throw error;
+    }
+
+    const similar = ref.trim() === '' ? [] : (await store.list(ref)).slice(0, SIMILAR_CLIENTS);
+
+    throw clientNotFoundError(ref.trim(), similar.map(similarLabel));
+  }
+}
+
+/** `Ñandú Norte SA (CUIT 30-71222222-7)`, `Acme Inc. (acme-us)`: el nombre y con qué buscarlo. */
+function similarLabel(client: StoredClient): string {
+  const name = clientDisplayName(client);
+  const handle = client.alias ?? formatClientDocument(client);
+
+  return handle && handle !== name ? `${name} (${handle})` : name;
+}
+
+/** Lo que muestra `clientes ver`: el cliente y sus últimos comprobantes de esta computadora, si tiene documento. */
+export interface ClientDetail {
+  readonly client: StoredClient;
+  /** Del entorno de `vouchers`, del más nuevo al más viejo; sin documento (del exterior), vacío. */
+  readonly vouchers: readonly StoredVoucherRecord[];
+}
+
+/**
+ * `clientes ver`: el cliente y sus últimos `CLIENT_LATEST_VOUCHERS` comprobantes guardados, buscando por su documento
+ * en la base del entorno (`findByReceiver`). Lo emitido por fuera de ARCLI no está. Sin base de comprobantes, ninguno.
+ */
+export async function showClient(
+  ports: { readonly clients: ClientStore; readonly vouchers: Pick<VoucherRecordStore, 'findByReceiver'> },
+  ref: string,
+): Promise<ClientDetail> {
+  const client = await findClient(ports.clients, ref);
+  const vouchers =
+    client.numeroDocumento === undefined
+      ? []
+      : await ports.vouchers.findByReceiver(client.numeroDocumento, CLIENT_LATEST_VOUCHERS);
+
+  return { client, vouchers };
+}
+
+/** Lo que necesitan `agregar` y `editar` además de la base. */
+export interface ClientWriteOptions {
+  /** La tabla de países de ARCA, para `paisDestino` por nombre; sin ella, solo el código. */
+  readonly countries?: ClientCountries;
+  readonly padron: ClientPadronOptions;
+}
+
+/**
+ * `clientes agregar`: valida lo escrito, completa desde el padrón lo que falta (un CUIT, `padron.enabled`, en
+ * producción), mira lo mínimo para guardar y lo crea. El padrón que falla no corta: queda en `warnings`.
+ */
+export async function addClient(
+  store: ClientStore,
+  input: ClientInput,
+  options: ClientWriteOptions,
+): Promise<ClientResult> {
+  const written = await clientDataFromInput(input, options.countries);
+  const { data, warnings } = await completeClientFromPadron(written, options.padron);
+
+  assertClientCanBeSaved(data);
+
+  return { client: await store.create(data), warnings };
+}
+
+/**
+ * `clientes editar`: cambia solo lo que se pasó (`clear` vacía; `emails` reemplaza la lista) y, con `padron`, pisa
+ * razón social, condición y domicilio con lo del padrón (lo escrito en esta misma corrida gana). Si el padrón falla,
+ * corta sin cambiar nada. Si otro ARCLI lo cambió en el medio, `CLIENT_CHANGED`.
+ */
+export async function editClient(
+  store: ClientStore,
+  ref: string,
+  input: ClientEditInput,
+  options: ClientWriteOptions & { readonly refreshFromPadron?: boolean },
+): Promise<ClientResult> {
+  const changes = await clientChangesFromInput(input, options.countries);
+
+  if (Object.keys(changes).length === 0 && !options.refreshFromPadron) {
+    throw new InputValidationError(
+      'No hay nada para cambiar.',
+      undefined,
+      'Pasá el dato nuevo (`--telefono`, `--email`…), uno para vaciar (`--sin-telefono`…) o `--padron`.',
+    );
+  }
+
+  const client = await findClient(store, ref);
+  let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
+
+  if (options.refreshFromPadron) {
+    // Si esta misma corrida cambia el documento, se consulta el nuevo.
+    const cuit = padronCuitOf(
+      changes.tipoDocumento
+        ? { numeroDocumento: changes.numeroDocumento ?? undefined, tipoDocumento: changes.tipoDocumento }
+        : client,
+    );
+
+    if (cuit === undefined) {
+      throw new InputValidationError(
+        'El padrón se consulta por CUIT, y este cliente no tiene.',
+        { campo: 'padron' },
+        'Completá los datos a mano.',
+      );
+    }
+
+    fromPadron = await padronChangesFor(cuit, options.padron);
+  }
+
+  const all = { ...fromPadron.changes, ...changes };
+
+  // `--padron` en testing, solo: no hay nada que guardar.
+  if (Object.keys(all).length === 0) {
+    return { client, warnings: fromPadron.warnings };
+  }
+
+  const updated = await store.update(client.id, all, { expectedUpdatedAt: client.updatedAt });
+
+  return { client: updated, warnings: fromPadron.warnings };
+}
+
+/**
+ * `clientes eliminar`, después de confirmar (eso es de quien llama: sin confirmación, `clientDeleteConfirmationError`):
+ * lo marca y vacía sus datos. Devuelve quién era, para decirlo.
+ */
+export async function removeClient(store: ClientStore, client: StoredClient): Promise<StoredClient> {
+  await store.remove(client.id);
+
+  return client;
+}

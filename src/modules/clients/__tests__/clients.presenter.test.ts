@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { importPending } from '../../../testing/pending-module';
 import { stripAnsi } from '../../../ui/primitives';
 import type { StoredClient } from '../client-store';
+import { formatClientAsText, formatClientListAsText, serializeClient, serializeClientList } from '../clients.presenter';
 
 import { CLIENT_CUIT, CLIENT_DNI, companyClient, foreignClient, personClient } from './client-store.fixtures';
 
@@ -15,17 +15,10 @@ import { CLIENT_CUIT, CLIENT_DNI, companyClient, foreignClient, personClient } f
  * - `formatClientListAsText(clients, filter?)`: el panel de `arcli clientes`, o qué hacer si no hay ninguno.
  * - `formatClientAsText(client)`: la ficha de `clientes ver`.
  *
- * Los nombres los eligieron estos tests (el diseño no los fija). Todavía no existe: se carga con `importPending`.
+ * Los nombres los eligieron estos tests (el diseño no los fija).
  */
 
-interface ClientsPresenter {
-  formatClientAsText(client: StoredClient): string;
-  formatClientListAsText(clients: readonly StoredClient[], filter?: string): string;
-  serializeClient(client: StoredClient): Record<string, unknown>;
-  serializeClientList(clients: readonly StoredClient[]): { readonly clientes: readonly unknown[] };
-}
-
-const presenter = () => importPending<ClientsPresenter>(new URL('../clients.presenter.ts', import.meta.url));
+const presenter = async () => ({ formatClientAsText, formatClientListAsText, serializeClient, serializeClientList });
 
 const CREATED = '2026-11-20T15:00:00.000Z';
 const UPDATED = '2026-11-21T15:00:00.000Z';
@@ -42,8 +35,7 @@ const stored = (data: Partial<StoredClient>): StoredClient => ({
 const plain = (text: string) => stripAnsi(text).replace(/[│┃║╏╎┊▎─┌┐└┘╭╮╰╯\s]+/g, ' ');
 
 describe('serializeClient (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un cliente con todo: cada dato con su nombre del contrato', async () => {
+  it('un cliente con todo: cada dato con su nombre del contrato', async () => {
     const { serializeClient } = await presenter();
 
     expect(
@@ -79,8 +71,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('lo que no tiene va en null y los emails en [], sin omitir claves', async () => {
+  it('lo que no tiene va en null y los emails en [], sin omitir claves', async () => {
     const { serializeClient } = await presenter();
 
     expect(serializeClient?.(stored({ nombre: 'Juan Pérez', numeroDocumento: CLIENT_DNI, tipoDocumento: 96 }))).toEqual(
@@ -105,39 +96,30 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
     );
   });
 
-  it.fails.each([
+  it.each([
     [80, 'cuit'],
     [86, 'cuil'],
     [96, 'dni'],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'el documento de tipo %i sale como %s',
-    async (tipoDocumento, tipo) => {
-      const { serializeClient } = await presenter();
+  ])('el documento de tipo %i sale como %s', async (tipoDocumento, tipo) => {
+    const { serializeClient } = await presenter();
 
-      expect(serializeClient?.(stored({ nombre: 'X', numeroDocumento: '20111111112', tipoDocumento }))).toMatchObject({
-        documento: { numero: '20111111112', tipo },
-      });
-    },
-  );
+    expect(serializeClient?.(stored({ nombre: 'X', numeroDocumento: '20111111112', tipoDocumento }))).toMatchObject({
+      documento: { numero: '20111111112', tipo },
+    });
+  });
 
-  it.fails.each([
+  it.each([
     [1, 'responsable-inscripto'],
     [4, 'sujeto-exento'],
     [5, 'consumidor-final'],
     [6, 'responsable-monotributo'],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'la condición de IVA %i sale con el valor de --iva-receptor (%s)',
-    async (condicionIva, slug) => {
-      const { serializeClient } = await presenter();
+  ])('la condición de IVA %i sale con el valor de --iva-receptor (%s)', async (condicionIva, slug) => {
+    const { serializeClient } = await presenter();
 
-      expect(serializeClient?.(stored(personClient({ condicionIva })))).toMatchObject({ condicionIva: slug });
-    },
-  );
+    expect(serializeClient?.(stored(personClient({ condicionIva })))).toMatchObject({ condicionIva: slug });
+  });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno del exterior: documento null y exterior con país, CUIT del país e ID impositivo', async () => {
+  it('uno del exterior: documento null y exterior con país, CUIT del país e ID impositivo', async () => {
     const { serializeClient } = await presenter();
 
     expect(serializeClient?.(stored(foreignClient()))).toMatchObject({
@@ -151,8 +133,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
 });
 
 describe('serializeClientList (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('{ clientes: [Cliente] } en el orden recibido', async () => {
+  it('{ clientes: [Cliente] } en el orden recibido', async () => {
     const { serializeClient, serializeClientList } = await presenter();
     const list = [stored({ ...personClient(), id: 'b' }), stored({ ...companyClient(), id: 'a' })];
 
@@ -162,8 +143,7 @@ describe('serializeClientList (CLIENTES-1 PR 2)', () => {
 });
 
 describe('formatClientListAsText (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('sin clientes: cómo agregar el primero', async () => {
+  it('sin clientes: cómo agregar el primero', async () => {
     const { formatClientListAsText } = await presenter();
     const shown = plain(formatClientListAsText?.([]) ?? '');
 
@@ -171,8 +151,7 @@ describe('formatClientListAsText (CLIENTES-1 PR 2)', () => {
     expect(shown).toContain('arcli clientes agregar');
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un filtro sin resultados dice cuál, no que no hay clientes', async () => {
+  it('un filtro sin resultados dice cuál, no que no hay clientes', async () => {
     const { formatClientListAsText } = await presenter();
     const shown = plain(formatClientListAsText?.([], 'globex') ?? '');
 
@@ -180,8 +159,7 @@ describe('formatClientListAsText (CLIENTES-1 PR 2)', () => {
     expect(shown).not.toContain('Todavía no guardaste clientes');
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('cada cliente en su fila, en el orden recibido, con cuántos al pie', async () => {
+  it('cada cliente en su fila, en el orden recibido, con cuántos al pie', async () => {
     const { formatClientListAsText } = await presenter();
     const shown = plain(
       formatClientListAsText?.([
@@ -199,8 +177,7 @@ describe('formatClientListAsText (CLIENTES-1 PR 2)', () => {
     expect(shown.indexOf('Juan Pérez')).toBeLessThan(shown.indexOf('Distribuidora'));
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno solo: "1 cliente", en singular', async () => {
+  it('uno solo: "1 cliente", en singular', async () => {
     const { formatClientListAsText } = await presenter();
 
     expect(plain(formatClientListAsText?.([stored(companyClient())]) ?? '')).toMatch(/\b1 cliente\b(?!s)/);
@@ -208,8 +185,7 @@ describe('formatClientListAsText (CLIENTES-1 PR 2)', () => {
 });
 
 describe('formatClientAsText (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la ficha: título con la razón social y una fila por dato que tiene', async () => {
+  it('la ficha: título con la razón social y una fila por dato que tiene', async () => {
     const { formatClientAsText } = await presenter();
     const shown = plain(
       formatClientAsText?.(
@@ -232,8 +208,7 @@ describe('formatClientAsText (CLIENTES-1 PR 2)', () => {
     expect(shown).not.toMatch(/Teléfono/);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno sin razón social se titula con el nombre de fantasía o el alias', async () => {
+  it('uno sin razón social se titula con el nombre de fantasía o el alias', async () => {
     const { formatClientAsText } = await presenter();
 
     expect(plain(formatClientAsText?.(stored(companyClient({ nombre: undefined }))) ?? '')).toMatch(/PÁJARO AZUL/i);

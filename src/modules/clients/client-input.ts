@@ -1,0 +1,315 @@
+import { InputValidationError } from '../../lib/errors/app-error';
+import { parseCuit } from '../../lib/identity/cuit';
+import { parseDni } from '../../lib/identity/dni';
+import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
+import { billingIvaConditionSchema } from '../billing/billing.schemas';
+import { ARGENTINA_COUNTRY_CODE, resolveExportDestinationCountry } from '../export/export.catalogs';
+import type { ExportCountry } from '../export/export.types';
+
+import { normalizeClientAlias, normalizeClientEmail } from './client-rules';
+import type { ClientChanges, ClientData } from './client-store';
+
+/**
+ * Lo que escribió quien usa el CLI para agregar o editar un cliente (CLIENTES-1 PR 2), sin saber de dónde vino: los
+ * flags de `arcli clientes agregar` y `editar`, y mañana el asistente. Cada dato como texto, tal cual; lo que no se
+ * pasó no está. Reglas propias de ARCLI salvo las que nombran su fuente.
+ */
+export interface ClientInput {
+  readonly alias?: string;
+  /** El valor de `--iva-receptor` (`responsable-inscripto`): quien llama ya juntó `--iva-receptor`, `--ir` y `--ir-*`. */
+  readonly condicionIva?: string;
+  readonly contacto?: string;
+  readonly cuil?: string;
+  readonly cuit?: string;
+  /** E: el CUIT del país, con o sin guiones. */
+  readonly cuitPais?: string;
+  readonly dni?: string;
+  readonly domicilio?: string;
+  /** En el orden en que se pasaron. En `editar`, reemplazan la lista entera. */
+  readonly emails?: readonly string[];
+  readonly idImpositivo?: string;
+  /** La razón social. */
+  readonly nombre?: string;
+  readonly nombreFantasia?: string;
+  readonly notas?: string;
+  /** E: el código de ARCA (`212`) o el nombre del país, si quien llama tiene la tabla de países. */
+  readonly paisDestino?: string;
+  readonly telefono?: string;
+}
+
+/** Lo que `editar` puede vaciar (`--sin-alias`, `--sin-email`…): el nombre de su dato en `ClientData`. */
+export const CLEARABLE_CLIENT_FIELDS = [
+  'alias',
+  'contacto',
+  'domicilio',
+  'emails',
+  'nombreFantasia',
+  'notas',
+  'telefono',
+] as const satisfies ReadonlyArray<keyof ClientData>;
+
+export type ClearableClientField = (typeof CLEARABLE_CLIENT_FIELDS)[number];
+
+/** Lo de `editar`: los datos que cambian y los que se vacían. */
+export interface ClientEditInput extends ClientInput {
+  readonly clear?: readonly ClearableClientField[];
+}
+
+/** De dónde sacar la tabla de países de ARCA, para un `paisDestino` escrito por nombre. Sin ella, solo el código. */
+export type ClientCountries = () => Promise<readonly ExportCountry[]>;
+
+/** El dato de `ClientInput` con que se escribe cada campo, para nombrarlo en el error (`detalles.campo`). */
+type InputField = keyof ClientInput | 'documento';
+
+function invalid(field: InputField, message: string, suggestion?: string): InputValidationError {
+  return new InputValidationError(message, { campo: field }, suggestion);
+}
+
+/** Un texto con algo escrito, sin espacios a los costados. */
+function requiredText(field: InputField, label: string, value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+
+  if (trimmed === '') {
+    throw invalid(field, `${label} no puede estar vacío.`);
+  }
+
+  return trimmed;
+}
+
+const DOCUMENT_FIELDS = ['cuit', 'cuil', 'dni'] as const;
+
+/**
+ * El documento: uno solo de CUIT, CUIL o DNI, con las reglas de siempre de `--cuit`, `--cuil` y `--dni` (`parseCuit`
+ * con el dígito verificador y `parseDni`, de 6 a 8 dígitos, propias de ARCLI).
+ */
+function parseDocument(input: ClientInput): Pick<ClientData, 'numeroDocumento' | 'tipoDocumento'> {
+  const given = DOCUMENT_FIELDS.filter((field) => input[field] !== undefined);
+
+  if (given.length > 1) {
+    throw invalid(
+      'documento',
+      `${given.map((field) => `\`--${field}\``).join(' y ')} juntos no: un cliente tiene un solo documento.`,
+      'Dejá uno: `--cuit`, `--cuil` o `--dni`.',
+    );
+  }
+
+  const [field] = given;
+
+  if (field === undefined) {
+    return {};
+  }
+
+  const raw = input[field] ?? '';
+
+  if (field === 'dni') {
+    const dni = parseDni(raw);
+
+    if (!dni.ok) {
+      throw invalid('dni', `\`--dni\` ${raw.trim()} no es válido: tiene que tener ${dni.reason}.`);
+    }
+
+    return { numeroDocumento: dni.value, tipoDocumento: documentTypeCode('dni') };
+  }
+
+  const cuit = parseCuit(raw);
+
+  if (!cuit.ok) {
+    throw invalid(field, `\`--${field}\` ${raw.trim()} no es válido: ${cuit.reason}.`);
+  }
+
+  return { numeroDocumento: cuit.value, tipoDocumento: documentTypeCode(field) };
+}
+
+function parseAlias(raw: string | undefined): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  const alias = normalizeClientAlias(raw);
+
+  if (!alias.ok) {
+    throw invalid('alias', `El alias ${alias.reason}.`, 'Usá un nombre corto para reconocerlo, como `acme`.');
+  }
+
+  return alias.value;
+}
+
+function parseEmails(raw: readonly string[] | undefined): string[] | undefined {
+  return raw?.map((value) => {
+    const email = normalizeClientEmail(value);
+
+    if (email === undefined) {
+      throw invalid('emails', `El email "${value.trim()}" no es válido.`, 'Escribilo como `nombre@dominio.com`.');
+    }
+
+    return email;
+  });
+}
+
+/** El valor de `--iva-receptor` como el código de ARCA que se guarda; los valores son los de facturar. */
+function parseIvaCondition(raw: string | undefined): number | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  const parsed = billingIvaConditionSchema.safeParse(raw.trim().toLowerCase());
+
+  if (!parsed.success) {
+    throw invalid(
+      'condicionIva',
+      `La condición de IVA "${raw.trim()}" no existe.`,
+      `Usá uno de: ${billingIvaConditionSchema.options.join(', ')}.`,
+    );
+  }
+
+  return ivaConditionCode(parsed.data);
+}
+
+/** El CUIT del país: 11 dígitos, con o sin guiones (ARCA los informa en DST_CUIT; ARCLI no tiene la tabla sin red). */
+function parseCountryCuit(raw: string | undefined): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  const digits = raw.trim().replace(/[-.\s]/g, '');
+
+  if (!/^\d{11}$/.test(digits)) {
+    throw invalid('cuitPais', `\`--cuit-pais\` ${raw.trim()} no es válido: tiene que tener 11 dígitos.`);
+  }
+
+  return digits;
+}
+
+/**
+ * El país del exterior: el código de ARCA (`212`) se toma sin la tabla, que necesita red y certificado; el nombre se
+ * busca en la tabla con la regla de la E (`resolveExportDestinationCountry`), si quien llama la tiene. Argentina no.
+ */
+async function parseCountry(raw: string | undefined, countries?: ClientCountries): Promise<number | undefined> {
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  const trimmed = raw.trim();
+
+  if (/^\d+$/.test(trimmed)) {
+    const code = Number(trimmed);
+
+    if (code === ARGENTINA_COUNTRY_CODE || code === 0) {
+      throw invalid(
+        'paisDestino',
+        code === 0
+          ? '`--pais-destino` 0 no es un país.'
+          : 'Argentina no es un país del exterior: un cliente de acá va con su CUIT, CUIL o DNI.',
+      );
+    }
+
+    return code;
+  }
+
+  if (!countries) {
+    throw invalid(
+      'paisDestino',
+      `\`--pais-destino\` "${trimmed}" tiene que ser el código de ARCA del país.`,
+      'Por ejemplo, 212 para Estados Unidos. Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
+    );
+  }
+
+  try {
+    return resolveExportDestinationCountry(trimmed, await countries()).code;
+  } catch (error) {
+    if (error instanceof InputValidationError) {
+      throw new InputValidationError(error.message, { campo: 'paisDestino' }, error.suggestion);
+    }
+
+    throw error;
+  }
+}
+
+/** Los datos que se pasaron, validados y como se guardan; lo que no se pasó no está. */
+async function parseClientFields(input: ClientInput, countries?: ClientCountries): Promise<ClientData> {
+  const data: ClientData = {
+    ...parseDocument(input),
+    alias: parseAlias(input.alias),
+    condicionIva: parseIvaCondition(input.condicionIva),
+    contacto: requiredText('contacto', 'El contacto', input.contacto),
+    cuitPais: parseCountryCuit(input.cuitPais),
+    domicilio: requiredText('domicilio', 'El domicilio', input.domicilio),
+    emails: parseEmails(input.emails),
+    idImpositivo: requiredText('idImpositivo', 'El ID impositivo', input.idImpositivo),
+    nombre: requiredText('nombre', 'La razón social', input.nombre),
+    nombreFantasia: requiredText('nombreFantasia', 'El nombre de fantasía', input.nombreFantasia),
+    notas: requiredText('notas', 'Las notas', input.notas),
+    pais: await parseCountry(input.paisDestino, countries),
+    telefono: requiredText('telefono', 'El teléfono', input.telefono),
+  };
+
+  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as ClientData;
+}
+
+/**
+ * Un cliente nuevo desde lo que se escribió. Uno del exterior con CUIT del país o ID impositivo necesita el país. Lo
+ * mínimo para guardar (`assertClientCanBeSaved`) se mira después del padrón, que puede traer la razón social.
+ */
+export async function clientDataFromInput(input: ClientInput, countries?: ClientCountries): Promise<ClientData> {
+  const data = await parseClientFields(input, countries);
+
+  if ((data.cuitPais !== undefined || data.idImpositivo !== undefined) && data.pais === undefined) {
+    throw invalid(
+      'paisDestino',
+      'Un cliente del exterior con CUIT del país o ID impositivo necesita el país.',
+      'Sumá `--pais-destino` con el código de ARCA del país.',
+    );
+  }
+
+  return data;
+}
+
+/**
+ * Lo mínimo para guardar un cliente: la razón social o el documento (decidido el 3/12, la regla del store de PR 1,
+ * `client-validation.ts`). Se mira acá para decirlo con los flags y antes de abrir la base.
+ */
+export function assertClientCanBeSaved(data: ClientData): void {
+  if (data.nombre === undefined && data.numeroDocumento === undefined) {
+    throw invalid(
+      'nombre',
+      'Falta la razón social o el documento del cliente.',
+      'Usá `--nombre`, o su documento con `--cuit`, `--cuil` o `--dni`.',
+    );
+  }
+}
+
+/**
+ * Los cambios de `editar`: solo lo que se pasó, y lo de `clear` en `null` (se vacía). `emails` reemplaza la lista. Un
+ * dato que se pasa y se vacía a la vez es un error. Sin nada que cambiar, `{}`.
+ */
+export async function clientChangesFromInput(
+  input: ClientEditInput,
+  countries?: ClientCountries,
+): Promise<ClientChanges> {
+  const { clear = [], ...given } = input;
+  const data = await parseClientFields(given, countries);
+  const both = clear.find((field) => data[field] !== undefined);
+
+  if (both !== undefined) {
+    throw invalid(both, `\`${clearFlagOf(both)}\` y \`${setFlagOf(both)}\` juntos no: o se cambia o se vacía.`);
+  }
+
+  return { ...data, ...Object.fromEntries(clear.map((field) => [field, null])) };
+}
+
+/** El flag que vacía ese dato, para los mensajes: `emails` es `--sin-email`. */
+function clearFlagOf(field: ClearableClientField): string {
+  return `--sin-${flagWord(field)}`;
+}
+
+function setFlagOf(field: ClearableClientField): string {
+  return `--${flagWord(field)}`;
+}
+
+function flagWord(field: ClearableClientField): string {
+  return field === 'emails' ? 'email' : field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}

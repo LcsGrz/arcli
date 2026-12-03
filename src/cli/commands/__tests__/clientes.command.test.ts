@@ -67,8 +67,7 @@ describe('los clientes del fixture (guarda de los tests de CLIENTES-1 PR 2)', ()
 });
 
 describe('el código de la confirmación de eliminar (CLIENTES-1 PR 2, P2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('CLIENT_DELETE_CONFIRMATION es un código de ARCLI', () => {
+  it('CLIENT_DELETE_CONFIRMATION es un código de ARCLI', () => {
     expect(ERROR_CODES).toContain('CLIENT_DELETE_CONFIRMATION');
   });
 });
