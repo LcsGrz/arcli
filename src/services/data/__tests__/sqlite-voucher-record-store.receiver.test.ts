@@ -51,8 +51,7 @@ function lookupOf(store: VoucherRecordStore) {
 }
 
 describe('findByReceiver (CLIENTES-1 PR 2, P3)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('los de ese receptor, del más nuevo al más viejo, hasta el límite', async () => {
+  it('los de ese receptor, del más nuevo al más viejo, hasta el límite', async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll([
@@ -76,8 +75,7 @@ describe('findByReceiver (CLIENTES-1 PR 2, P3)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('la fecha del comprobante manda, no cuándo se guardó; en la misma fecha, el número más alto', async () => {
+  it('la fecha del comprobante manda, no cuándo se guardó; en la misma fecha, el número más alto', async () => {
     const clock = movableClock('2026-11-20T15:00:00.000Z');
     const store = openStore(temporaryDataDirectory(), { clock });
 
@@ -90,8 +88,7 @@ describe('findByReceiver (CLIENTES-1 PR 2, P3)', () => {
     expect((await lookupOf(store)(RECEIVER, 5)).map(({ numero }) => numero)).toEqual([7, 6, 2]);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno reemplazado no viene: solo el CAE vigente de ese número', async () => {
+  it('uno reemplazado no viene: solo el CAE vigente de ese número', async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.save(toReceiver(1, '2026-11-21'));
@@ -100,8 +97,7 @@ describe('findByReceiver (CLIENTES-1 PR 2, P3)', () => {
     expect((await lookupOf(store)(RECEIVER, 5)).map(({ cae }) => cae)).toEqual(['76299999999999']);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un receptor sin comprobantes: lista vacía', async () => {
+  it('un receptor sin comprobantes: lista vacía', async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.save(toReceiver(1, '2026-11-21', OTHER_RECEIVER));
@@ -109,16 +105,14 @@ describe('findByReceiver (CLIENTES-1 PR 2, P3)', () => {
     expect(await lookupOf(store)(RECEIVER, 5)).toEqual([]);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('sin base: lista vacía, y no la crea', async () => {
+  it('sin base: lista vacía, y no la crea', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     expect(await lookupOf(openStore(dataDirectory))(RECEIVER, 5)).toEqual([]);
     expect(existsSync(vouchersFile(dataDirectory))).toBe(false);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('con la base dañada: LocalDataError damaged', async () => {
+  it('con la base dañada: LocalDataError damaged', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openStore(dataDirectory);
 
