@@ -1,5 +1,6 @@
 import { copyFileSync, mkdirSync, readdirSync, statSync, truncateSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
 import { describeVoucherDatabase, type DescribeVoucherDatabaseOptions } from '../index';
@@ -165,5 +166,38 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
 
     expect(described).toMatchObject({ exists: true, problem: expect.any(String), vouchers: 0 });
     expect(described).not.toHaveProperty('sizeBytes');
+  });
+
+  // DATOS-1, revisión de #356: con la base tomada, describir reintenta como toda lectura y avisa con `onWaiting`
+  // antes de cada pausa, así `arcli datos` y el asistente muestran que esperan.
+  it('con la base tomada avisa con onWaiting y, cuando se suelta, la describe', async () => {
+    const dataDirectory = temporaryDataDirectory();
+
+    await openStore(dataDirectory).save(voucherRecord());
+
+    const holder = new DatabaseSync(vouchersFile(dataDirectory));
+    let waits = 0;
+
+    holder.exec('BEGIN EXCLUSIVE');
+
+    try {
+      const described = await describeVoucherDatabase({
+        ...options(dataDirectory),
+        busyTimeoutMs: 20,
+        onWaiting: () => {
+          waits += 1;
+
+          if (holder.isTransaction) {
+            holder.exec('ROLLBACK');
+          }
+        },
+      });
+
+      expect(waits).toBeGreaterThanOrEqual(1);
+      expect(described).toMatchObject({ exists: true, vouchers: 1 });
+      expect(described).not.toHaveProperty('problem');
+    } finally {
+      holder.close();
+    }
   });
 });

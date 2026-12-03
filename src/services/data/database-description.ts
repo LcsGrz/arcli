@@ -46,6 +46,11 @@ export interface VoucherDatabaseDescription {
 export interface DescribeVoucherDatabaseOptions extends VoucherBackupsOptions {
   /** Un momento ISO UTC, para contar lo guardado después (`savedSince`). */
   readonly since?: string;
+  /**
+   * La base está tomada y se va a volver a intentar (hasta unos 30 s, como toda lectura): para avisar que se espera.
+   * Llega después del primer intento, que puede bloquear hasta 5 s. Un error suyo se ignora.
+   */
+  readonly onWaiting?: () => void;
 }
 
 /**
@@ -71,6 +76,11 @@ export interface ClientDatabaseDescription {
 export interface DescribeClientDatabaseOptions extends ClientBackupsOptions {
   /** Un momento ISO UTC, para contar lo cambiado después (`savedSince`). */
   readonly since?: string;
+  /**
+   * La base está tomada y se va a volver a intentar (hasta unos 30 s, como toda lectura): para avisar que se espera.
+   * Llega después del primer intento, que puede bloquear hasta 5 s. Un error suyo se ignora.
+   */
+  readonly onWaiting?: () => void;
 }
 
 /**
@@ -123,7 +133,7 @@ interface DescriptionQueries {
 
 async function describeDatabase(
   spec: DatabaseSpec,
-  options: Pick<DescribeClientDatabaseOptions, 'clock' | 'since' | 'version'>,
+  options: Pick<DescribeClientDatabaseOptions, 'clock' | 'onWaiting' | 'since' | 'version'>,
   queries: DescriptionQueries,
 ): Promise<DatabaseDescription> {
   const count = (connection: SqliteConnection, sql: string, parameters?: Record<string, string>) =>
@@ -137,11 +147,17 @@ async function describeDatabase(
   let counts: { readonly records: number; readonly savedSince?: number; readonly sizeBytes: number } | undefined;
 
   try {
-    counts = await readExistingDatabase(spec, context, (connection) => ({
-      records: count(connection, queries.records),
-      savedSince: options.since === undefined ? undefined : count(connection, queries.since, { since: options.since }),
-      sizeBytes: statSync(spec.file).size,
-    }));
+    counts = await readExistingDatabase(
+      spec,
+      context,
+      (connection) => ({
+        records: count(connection, queries.records),
+        savedSince:
+          options.since === undefined ? undefined : count(connection, queries.since, { since: options.since }),
+        sizeBytes: statSync(spec.file).size,
+      }),
+      { onRetry: options.onWaiting },
+    );
   } catch (error) {
     const mapped = toLocalDataError(error);
 

@@ -295,7 +295,7 @@ describe('asistente', () => {
 /**
  * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Asistente"): las tres operaciones de los datos locales,
  * en los comandos (`arcli datos`, `datos copias`, `datos restaurar`) y en Configuración > Datos locales, como las del
- * plugin de PDF. Los nombres todavía no están en `Operation`: se leen como texto.
+ * plugin de PDF.
  */
 describe('datos locales (DATOS-1)', () => {
   const DATA_OPERATIONS = ['datos-ver', 'datos-copias', 'datos-restaurar'];

@@ -19,7 +19,7 @@ import {
 } from '../../modules/local-data/local-data-status.presenter';
 import { bold, noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
-import { listLocalBackups, type LocalData, openLocalData, readLocalData } from '../local-data';
+import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 import type { GlobalCliOptions } from '../types';
 
 import { type Choice, chooseStep, confirm } from './prompts';
@@ -56,7 +56,9 @@ function openSession(flags: EnvironmentFlags): Session {
 async function showStatus(flags: EnvironmentFlags): Promise<void> {
   const { localData } = openSession(flags);
 
-  writeTerminalOutput(formatLocalDataStatusAsText(await readLocalData(localData)));
+  const status = await withLocalDataWaiting(localData, () => readLocalData(localData));
+
+  writeTerminalOutput(formatLocalDataStatusAsText(status));
 }
 
 async function showBackups(flags: EnvironmentFlags): Promise<void> {
@@ -123,11 +125,14 @@ async function restoreBackup(flags: EnvironmentFlags): Promise<void> {
   }
 
   const { database } = picked;
-  const plan = await planLocalRestore(session.localData.port, {
-    backup: basename(picked.backup.path),
-    clients: database.base === 'clientes',
-    environment: database.base === 'clientes' ? resolveActiveEnvironment(session.config, flags) : database.environment,
-  });
+  const plan = await withLocalDataWaiting(session.localData, () =>
+    planLocalRestore(session.localData.port, {
+      backup: basename(picked.backup.path),
+      clients: database.base === 'clientes',
+      environment:
+        database.base === 'clientes' ? resolveActiveEnvironment(session.config, flags) : database.environment,
+    }),
+  );
 
   writeTerminalOutput(formatLocalRestorePlanAsText(plan));
 

@@ -21,7 +21,7 @@ import { withConfigService } from '../config-service';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createLocalDataHelp } from '../help';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
-import { listLocalBackups, type LocalData, openLocalData, readLocalData } from '../local-data';
+import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 
 /*
  * DATOS-1: `arcli datos`, `arcli datos copias` y `arcli datos restaurar <copia|ultima>`. Solo miran (o restauran) los
@@ -48,8 +48,9 @@ interface LocalDataContext {
 function createContext(command: Command): LocalDataContext {
   const config = withConfigService((service) => service.getConfig());
   const environment = resolveEnvironment(getGlobalOptions(command), config);
+  const json = resolveOutputJson(command, config);
 
-  return { environment, json: resolveOutputJson(command, config), localData: openLocalData(config) };
+  return { environment, json, localData: openLocalData(config, { quiet: json }) };
 }
 
 /** Comprobantes del entorno, o clientes, que es una para los dos. */
@@ -60,7 +61,9 @@ function databaseOf(environment: ArcliEnvironment, clients: boolean): LocalDatab
 async function showStatus(command: Command): Promise<void> {
   const requested = explicitEnvironment(getGlobalOptions(command));
   const { json, localData } = createContext(command);
-  const status = await readLocalData(localData, requested === undefined ? undefined : [requested]);
+  const status = await withLocalDataWaiting(localData, () =>
+    readLocalData(localData, requested === undefined ? undefined : [requested]),
+  );
 
   if (json) {
     writeTerminalJson(serializeLocalDataStatus(status));
@@ -115,7 +118,9 @@ async function confirmRestore(plan: LocalRestorePlan, replace: boolean, interact
 
 async function restore(backup: string, command: Command, options: LocalDataCommandOptions): Promise<void> {
   const { environment, json, localData } = createContext(command);
-  const plan = await planLocalRestore(localData.port, { backup, clients: options.clientes === true, environment });
+  const plan = await withLocalDataWaiting(localData, () =>
+    planLocalRestore(localData.port, { backup, clients: options.clientes === true, environment }),
+  );
 
   await confirmRestore(
     plan,
