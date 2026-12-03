@@ -330,3 +330,88 @@ describe('datos locales (DATOS-1)', () => {
     ]);
   });
 });
+
+/**
+ * Tests primero de CLIENTES-1 PR 2 (docs/backlog/diseno-clientes-1-2.md, "Asistente"): las cinco operaciones de los
+ * clientes guardados, en los comandos con sus flags. En el asistente entran con el menú "Clientes (nuevo)" (PR 4):
+ * hasta entonces, cada una con su excepción citando el ticket. Los nombres todavía no están en `Operation`: se leen
+ * como texto.
+ */
+describe('clientes (CLIENTES-1 PR 2)', () => {
+  const CLIENT_OPERATIONS = [
+    'clientes-listar',
+    'clientes-ver',
+    'clientes-agregar',
+    'clientes-editar',
+    'clientes-eliminar',
+  ];
+  const coverageOf = (coverage: SurfaceCoverage, operation: string) =>
+    (coverage as Readonly<Record<string, { readonly en: readonly string[]; readonly excepcion?: string }>>)[operation];
+  /** Los de `agregar`, que `editar` repite. */
+  const ENTRY_FLAGS = [
+    '--cuit',
+    '--dni',
+    '--cuil',
+    '--nombre',
+    '--nombre-fantasia',
+    '--alias',
+    '--iva-receptor',
+    '--ir',
+    '--ir-cf',
+    '--ir-ri',
+    '--domicilio',
+    '--email',
+    '--telefono',
+    '--contacto',
+    '--notas',
+    '--pais-destino',
+    '--cuit-pais',
+    '--id-impositivo',
+    '--sin-padron',
+    '--json',
+  ];
+
+  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
+  it.fails('el catálogo tiene las cinco operaciones de clientes', () => {
+    expect(OPERATIONS).toEqual(expect.arrayContaining(CLIENT_OPERATIONS));
+  });
+
+  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
+  it.fails('cada una tiene su comando', () => {
+    expect(CLIENT_OPERATIONS.map((operation) => coverageOf(COMMAND_COVERAGE, operation)?.en)).toEqual([
+      ['clientes'],
+      ['clientes ver'],
+      ['clientes agregar'],
+      ['clientes editar'],
+      ['clientes eliminar'],
+    ]);
+  });
+
+  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
+  it.fails('los comandos tienen sus flags', () => {
+    expect(commands.flags.get('clientes')).toEqual(expect.arrayContaining(['--json']));
+    expect(commands.flags.get('clientes ver')).toEqual(expect.arrayContaining(['--testing', '--produccion', '--json']));
+    expect(commands.flags.get('clientes agregar')).toEqual(expect.arrayContaining(ENTRY_FLAGS));
+    expect(commands.flags.get('clientes editar')).toEqual(
+      expect.arrayContaining([
+        ...ENTRY_FLAGS,
+        '--padron',
+        '--sin-alias',
+        '--sin-contacto',
+        '--sin-domicilio',
+        '--sin-email',
+        '--sin-nombre-fantasia',
+        '--sin-notas',
+        '--sin-telefono',
+      ]),
+    );
+    expect(commands.flags.get('clientes eliminar')).toEqual(expect.arrayContaining(['--confirmar', '--json']));
+  });
+
+  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
+  it.fails('en el asistente, cada una exceptuada con el ticket hasta el menú de clientes (PR 4)', () => {
+    expect(CLIENT_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation))).toEqual(
+      CLIENT_OPERATIONS.map(() => ({ en: [], excepcion: expect.stringMatching(/^CLIENTES-1: \S/) })),
+    );
+  });
+});
