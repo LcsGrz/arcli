@@ -385,6 +385,12 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* Los datos, en su propia fila a lo ancho y repartidos de punta a punta */
+  .arcli-landing .hero-facts {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+
   .arcli-landing .hero-facts > div {
     padding-left: 0;
     border-left: 0;
@@ -1087,6 +1093,8 @@
   color: var(--fg-mute);
 }
 
+/* En el celular, los pasos uno abajo del otro: el número a la izquierda, el texto a su derecha y la línea vertical
+   que une los números (cada paso la tira hasta el número del siguiente) */
 @media (max-width: 48rem) {
   .arcli-landing .timeline {
     grid-template-columns: minmax(0, 1fr);
@@ -1094,6 +1102,32 @@
 
   .arcli-landing .timeline::before {
     display: none;
+  }
+
+  .arcli-landing .timeline li {
+    padding-left: 3.5rem;
+  }
+
+  .arcli-landing .timeline li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    top: 1.2rem;
+    bottom: calc(-1 * (var(--gap-lg) + 1.2rem));
+    left: calc(1.2rem - 1px);
+    width: 2px;
+    background: linear-gradient(var(--celeste), var(--lavanda));
+    opacity: 0.6;
+  }
+
+  .arcli-landing .tl-n {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+  }
+
+  .arcli-landing .timeline h3 {
+    margin-top: 0.3rem;
   }
 }
 
