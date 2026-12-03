@@ -10,7 +10,7 @@ import type { LocalDataBackupView, LocalDatabaseRef, LocalDataPort } from './loc
  * DATOS-1: `arcli datos restaurar <copia|ultima>` y Restaurar una copia del asistente. En dos pasos, para que la
  * confirmación quede en la app: `planLocalRestore` elige la copia y cuenta lo que se guardó después (sin tocar nada),
  * y `runLocalRestore` restaura. Restaurar es solo por nombre de copia (decidido el 1/12): una ruta o un nombre que no
- * está en la lista de esa base es `not-found`.
+ * está en la lista de esa base es `no-existe`.
  */
 
 /** El argumento que elige la copia más nueva de la base. */
@@ -59,18 +59,20 @@ const UNREADABLE_CURRENT = new Set<string>(['damaged', 'mismatch', 'newer-versio
 
 /**
  * Elige la copia (por nombre exacto en la lista de esa base, o la más nueva con `ultima`) y cuenta lo que se guardó
- * después. No toca nada. La que no está: `LOCAL_DATA_ERROR` `not-found`; la base tomada: `LOCAL_DATA_ERROR` `locked`.
+ * después. No restaura nada, pero contar abre la base como cualquier lectura: si es de un ARCLI más viejo la migra (con
+ * su copia de antes de migrar). Por eso la copia se elige antes de contar: una de migración recién hecha no pasa a ser
+ * la `ultima`. La que no está: `LOCAL_DATA_ERROR` `no-existe`; la base tomada: `LOCAL_DATA_ERROR` `base-tomada`.
  */
 export async function planLocalRestore(port: LocalDataPort, request: LocalRestoreRequest): Promise<LocalRestorePlan> {
   const database = resolveRestoreDatabase(request);
   const backups = await port.listBackups(database).catch((error: unknown) => {
-    throw toLocalDataAppError(error, 'read');
+    throw toLocalDataAppError(error, 'read', database);
   });
   const backup =
     request.backup === LATEST_BACKUP ? backups[0] : backups.find(({ path }) => basename(path) === request.backup);
 
   if (backup === undefined) {
-    throw localBackupNotFoundError(request.backup, database.base === 'clientes');
+    throw localBackupNotFoundError(request.backup, database);
   }
 
   try {
@@ -91,7 +93,7 @@ export async function planLocalRestore(port: LocalDataPort, request: LocalRestor
       return { backup, currentExists: true, database };
     }
 
-    throw toLocalDataAppError(error, 'read');
+    throw toLocalDataAppError(error, 'read', database);
   }
 }
 
@@ -120,6 +122,6 @@ export async function runLocalRestore(port: LocalDataPort, plan: LocalRestorePla
       ...(plan.savedAfter === undefined ? {} : { savedAfter: plan.savedAfter }),
     };
   } catch (error) {
-    throw toLocalDataAppError(error, 'restore');
+    throw toLocalDataAppError(error, 'restore', plan.database);
   }
 }

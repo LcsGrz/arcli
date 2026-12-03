@@ -117,7 +117,24 @@ describe('el panel de arcli datos (DATOS-1)', () => {
 });
 
 describe('una base que no se puede leer, en el panel (DATOS-1, decidido el 2/12)', () => {
-  const unreadable = (problem: LocalDatabaseStatus['problem'], base: 'clientes' | 'comprobantes' = 'comprobantes') =>
+  const LAST = {
+    createdAt: '2026-11-30T21:02:00.000Z',
+    kind: 'daily' as const,
+    path: join(FOLDER, 'testing', 'copias', 'comprobantes-2026-11-30-180200.db'),
+    sizeBytes: 2048,
+  };
+  const unreadable = (
+    problem: LocalDatabaseStatus['problem'],
+    {
+      base = 'comprobantes',
+      lastBackup,
+      setAside = [],
+    }: {
+      base?: 'clientes' | 'comprobantes';
+      lastBackup?: LocalDatabaseStatus['lastBackup'];
+      setAside?: readonly string[];
+    } = {},
+  ) =>
     plain(
       presenter.formatLocalDataStatusAsText({
         ...STATUS,
@@ -128,32 +145,58 @@ describe('una base que no se puede leer, en el panel (DATOS-1, decidido el 2/12)
             exists: true,
             problem,
             records: null,
-            setAside: [],
+            setAside,
             sizeBytes: 100,
+            ...(lastBackup === undefined ? {} : { lastBackup }),
           },
         ],
       }),
     );
 
-  it('dañada: no se puede leer, el motivo en castellano, el tamaño y volver a la última copia', () => {
-    const shown = unreadable('damaged');
+  it('dañada: no se puede leer, el motivo en castellano, el tamaño y volver a la última copia de ese entorno', () => {
+    const shown = unreadable('damaged', { lastBackup: LAST });
 
     expect(shown).toContain('Base No se puede leer: la base está dañada');
     expect(shown).toContain('Tamaño 100 B');
-    expect(shown).toContain('`arcli datos restaurar ultima`');
+    // Con el entorno explícito: sin él, `ultima` usaría el de la config (revisión de #356).
+    expect(shown).toContain('`arcli datos restaurar ultima --testing`');
     expect(shown).not.toContain('damaged');
   });
 
   it('de clientes, la sugerencia lleva --clientes', () => {
-    expect(unreadable('mismatch', 'clientes')).toContain('`arcli datos restaurar ultima --clientes`');
+    const shown = unreadable('mismatch', { base: 'clientes', lastBackup: LAST });
+
+    expect(shown).toContain('`arcli datos restaurar ultima --clientes`');
+    expect(shown).toContain('la base es de otro CUIT o no es una base de clientes');
+    expect(shown).not.toContain('otro entorno');
+  });
+
+  it('sin copias no sugiere restaurar: dice que no hay a cuál volver', () => {
+    const shown = unreadable('damaged');
+
+    expect(shown).toContain('Qué hacer No hay copias para volver a una.');
+    expect(shown).not.toContain('restaurar');
+  });
+
+  it('el orden: Base, Tamaño, Última copia, Apartadas y al final Qué hacer', () => {
+    const shown = unreadable('damaged', {
+      lastBackup: LAST,
+      setAside: [join(FOLDER, 'testing', 'comprobantes.danada-x.db')],
+    });
+    const order = ['Base No se puede leer', 'Tamaño', 'Última copia', 'Apartadas', 'Qué hacer'].map((label) =>
+      shown.indexOf(label),
+    );
+
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
   });
 
   it.each([
     ['newer-version', 'la base la escribió un ARCLI más nuevo', 'Actualizá ARCLI'],
     ['locked', 'la base la está usando otro ARCLI', 'Cerrá los otros ARCLI'],
-    ['unavailable', 'no se pudo abrir la carpeta de datos', 'Revisá sus permisos'],
+    ['unavailable', 'no se pudo abrir la base o su carpeta', 'Revisá los permisos'],
   ] as const)('%s: su motivo y lo que lo arregla, no restaurar', (problem, reason, suggestion) => {
-    const shown = unreadable(problem);
+    const shown = unreadable(problem, { lastBackup: LAST });
 
     expect(shown).toContain(`No se puede leer: ${reason}`);
     expect(shown).toContain(suggestion);

@@ -62,7 +62,8 @@ function addRestoredEvent(connection: SqliteConnection, context: MigrationContex
 
 /**
  * Arma en un temporal una base desde `source` (una copia ya verificada con `openVerifiedCopy`), con el evento
- * `base-repuesta` si la base anota eventos (`eventLog`). La copia no se mueve ni se toca. Devuelve el temporal, todavía sin ponerlo en su lugar.
+ * `base-repuesta` si la base anota eventos (`eventLog`). La copia no se mueve ni se toca. Devuelve el temporal,
+ * todavía sin ponerlo en su lugar.
  */
 export function buildFromCopy(
   driver: SqliteDriver,
@@ -124,9 +125,12 @@ function buildReplacement(
 
   return {
     temporary: buildTemporary(spec, context, (temporary) =>
-      buildEmptyDatabase(driver, spec, context, temporary, (connection) =>
-        addRestoredEvent(connection, context, datos),
-      ),
+      buildEmptyDatabase(driver, spec, context, temporary, (connection) => {
+        // clientes.db no tiene tabla `eventos` (`eventLog: false`).
+        if (spec.eventLog) {
+          addRestoredEvent(connection, context, datos);
+        }
+      }),
     ),
   };
 }

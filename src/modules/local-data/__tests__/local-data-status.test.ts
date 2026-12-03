@@ -112,7 +112,7 @@ describe('readLocalDataStatus (DATOS-1)', () => {
     const error = await readLocalDataStatus(port, request).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(AppError);
-    expect(serializeError(error)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'read-only' } });
+    expect(serializeError(error)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'solo-lectura' } });
     expect(JSON.stringify(serializeError(error))).not.toContain('/x/');
   });
 

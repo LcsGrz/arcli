@@ -40,7 +40,8 @@ describe('el texto de arcli datos copias (DATOS-1)', () => {
       'comprobantes-2026-11-25-120000-antes-de-1001.db 25/11/2026 12:00 · antes de actualizar ARCLI · 2 KB',
     );
     expect(shown.indexOf('2026-11-27')).toBeLessThan(shown.indexOf('2026-11-25'));
-    expect(shown).toContain('`arcli datos restaurar <copia>`');
+    // Con el entorno: sin él, restaurar usaría el de la config.
+    expect(shown).toContain('`arcli datos restaurar <copia> --testing`');
     expect(shown).not.toContain('ana-ficticia');
   });
 

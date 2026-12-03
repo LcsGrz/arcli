@@ -111,10 +111,11 @@ export function environmentOf(database: LocalDatabaseRef): ArcliEnvironment | nu
 }
 
 /**
- * Cómo están las bases de un CUIT: comprobantes de cada entorno y clientes, cada una con su última copia. Mirar no
- * crea nada. Un CUIT inválido es `InvalidLocalDataCuitError` antes de tocar el puerto. Una base que no se puede leer
- * (dañada, de otro CUIT, sin permiso, tomada) no corta: va con su `problem` y lo que se sabe sin abrirla; `records`
- * es `null`. Otro `LocalDataError` del puerto (al listar las copias) es `LOCAL_DATA_ERROR`.
+ * Cómo están las bases de un CUIT: comprobantes de cada entorno y clientes, cada una con su última copia. Sin base no
+ * se crea nada; una que existe se abre como en cualquier lectura y, si es de un ARCLI más viejo, se migra (con su copia
+ * de antes de migrar). Un CUIT inválido es `InvalidLocalDataCuitError` antes de tocar el puerto. Una base que no se
+ * puede leer (dañada, de otro CUIT, sin permiso, tomada) no corta: va con su `problem` y lo que se sabe sin abrirla;
+ * `records` es `null`. Otro `LocalDataError` del puerto (al listar las copias) es `LOCAL_DATA_ERROR`.
  */
 export async function readLocalDataStatus(
   port: LocalDataPort,

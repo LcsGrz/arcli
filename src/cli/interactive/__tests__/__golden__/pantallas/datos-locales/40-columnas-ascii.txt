@@ -56,7 +56,7 @@
 +--------------------------------------+
 
     Para volver a una: `arcli datos
-          restaurar <copia>`.
+     restaurar <copia> --testing`.
 
 
 + COPIAS - CLIENTES (LOS DOS ENTORNOS) +
@@ -68,7 +68,7 @@
 +--------------------------------------+
 
     Para volver a una: `arcli datos
-          restaurar <copia>`.
+     restaurar <copia> --clientes`.
 
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: Copias

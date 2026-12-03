@@ -16,7 +16,7 @@
 
 ════════════════════════════════════════════════════════════════════════════════════════════
 
-                    Para volver a una: `arcli datos restaurar <copia>`.
+               Para volver a una: `arcli datos restaurar <copia> --testing`.
 
 
 ═ COPIAS · CLIENTES (LOS DOS ENTORNOS) ═════════════════════════════════════════════════════
@@ -26,7 +26,7 @@
 
 ════════════════════════════════════════════════════════════════════════════════════════════
 
-                    Para volver a una: `arcli datos restaurar <copia>`.
+               Para volver a una: `arcli datos restaurar <copia> --clientes`.
 
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: Copias

@@ -19,7 +19,6 @@ import { readExistingDatabase } from './store-operations';
 
 /**
  * Lo que DATOS-1 muestra de comprobantes.db de un CUIT y entorno.
-
  */
 export interface VoucherDatabaseDescription {
   readonly exists: boolean;
@@ -37,7 +36,10 @@ export interface VoucherDatabaseDescription {
    * un problema, `vouchers` es 0 (no se sabe) y no hay `savedSince`; `exists` y `sizeBytes` salen del archivo.
    */
   readonly problem?: LocalDataErrorReason;
-  /** Las bases apartadas (`comprobantes.danada-…` y `comprobantes.reemplazada-…`), con su ruta, de la más vieja a la más nueva. Nunca se borran. */
+  /**
+   * Las bases apartadas (`comprobantes.danada-…` y `comprobantes.reemplazada-…`), con su ruta, de la más vieja a la
+   * más nueva. Nunca se borran.
+   */
   readonly setAside: readonly string[];
 }
 
@@ -48,7 +50,6 @@ export interface DescribeVoucherDatabaseOptions extends VoucherBackupsOptions {
 
 /**
  * Lo que DATOS-1 muestra de clientes.db de un CUIT (una para los dos entornos).
-
  */
 export interface ClientDatabaseDescription {
   readonly exists: boolean;
@@ -73,10 +74,11 @@ export interface DescribeClientDatabaseOptions extends ClientBackupsOptions {
 }
 
 /**
- * Cómo está comprobantes.db (diseño de LIBRO-1, 3.1). Mirar no crea nada ni aparta una dañada. Una que no se puede
- * leer (`LocalDataError`: dañada, de otra base, sin permiso, tomada después de reintentar como toda lectura) no corta:
- * vuelve con `problem` y lo que se sabe sin abrirla (DATOS-1, decidido el 2/12). Otro error (un bug) sale como vino.
-
+ * Cómo está comprobantes.db (diseño de LIBRO-1, 3.1). Sin base no crea nada, y no aparta una dañada; una que existe se
+ * abre como cualquier lectura: si es de un ARCLI más viejo se migra, con su copia de antes de migrar. Una que no se
+ * puede leer (`LocalDataError`: dañada, de otra base, sin permiso, tomada después de reintentar como toda lectura) no
+ * corta: vuelve con `problem` y lo que se sabe sin abrirla (DATOS-1, decidido el 2/12). Otro error (un bug) sale como
+ * vino.
  */
 export async function describeVoucherDatabase(
   options: DescribeVoucherDatabaseOptions,
@@ -91,7 +93,6 @@ export async function describeVoucherDatabase(
 
 /**
  * Cómo está clientes.db, con las mismas reglas que `describeVoucherDatabase`.
-
  */
 export async function describeClientDatabase(
   options: DescribeClientDatabaseOptions,

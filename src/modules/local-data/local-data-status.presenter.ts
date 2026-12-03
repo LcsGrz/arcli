@@ -8,7 +8,15 @@ import { colorize, renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } fro
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
 import { localDataProblemText } from './local-data-app-errors';
-import type { LocalDataBackupView, LocalDatabaseName, LocalDatabaseStatus, LocalDataStatus } from './local-data-status';
+import { restoreCommandFor } from './local-data-commands';
+import type { LocalDataErrorReason } from './local-data-error';
+import type {
+  LocalDataBackupView,
+  LocalDatabaseName,
+  LocalDatabaseRef,
+  LocalDatabaseStatus,
+  LocalDataStatus,
+} from './local-data-status';
 import { serializeLocalDataReason } from './local-save.presenter';
 
 /*
@@ -72,28 +80,39 @@ function setAsideText(setAside: readonly string[]): string {
   return `${names.length} (la más nueva: ${names.at(-1) ?? ''})`;
 }
 
-/** `arcli datos restaurar ultima`, con `--clientes` en clientes. */
-function restoreLatestCommand(base: LocalDatabaseName): string {
-  return base === 'clientes' ? '`arcli datos restaurar ultima --clientes`' : '`arcli datos restaurar ultima`';
+/** La base de una fila del estado, para armar sus comandos. */
+function refOf(database: LocalDatabaseStatus): LocalDatabaseRef {
+  return database.base === 'clientes' || database.environment === null
+    ? { base: 'clientes' }
+    : { base: 'comprobantes', environment: database.environment };
 }
 
-/** Una base que no se pudo leer: el motivo, el tamaño si se sabe y qué hacer. */
-function problemRows(
-  database: LocalDatabaseStatus,
-  problem: NonNullable<LocalDatabaseStatus['problem']>,
-): Array<readonly [string, string]> {
-  const { reason, suggestion } = localDataProblemText(problem);
+/**
+ * Qué hacer con una base que no se pudo leer. Dañada o de otra base: volver a la última copia, con la base explícita
+ * (`--testing`, `--produccion` o `--clientes`: sin el flag, `ultima` usaría el entorno de la config); sin copias, lo
+ * dice. Las demás llevan lo suyo (actualizar ARCLI, cerrar los otros, permisos).
+ */
+function problemAdvice(database: LocalDatabaseStatus, problem: LocalDataErrorReason): string {
+  const { suggestion } = localDataProblemText(problem, refOf(database));
 
-  return [
-    ['Base', colorize(`No se puede leer: ${reason}`, 'warning')],
-    ...(database.sizeBytes === undefined ? [] : [['Tamaño', formatBytes(database.sizeBytes)] as const]),
-    ['Qué hacer', suggestion ?? `Volvé a la última copia con ${restoreLatestCommand(database.base)}.`],
-  ];
+  if (suggestion !== undefined) {
+    return suggestion;
+  }
+
+  return database.lastBackup === undefined
+    ? 'No hay copias para volver a una.'
+    : `Volvé a la última copia con ${restoreCommandFor(refOf(database))}.`;
 }
 
 function baseRows(database: LocalDatabaseStatus): Array<readonly [string, string]> {
   if (database.problem !== undefined) {
-    return problemRows(database, database.problem);
+    return [
+      [
+        'Base',
+        colorize(`No se puede leer: ${localDataProblemText(database.problem, refOf(database)).reason}`, 'warning'),
+      ],
+      ...(database.sizeBytes === undefined ? [] : [['Tamaño', formatBytes(database.sizeBytes)] as const]),
+    ];
   }
 
   const separator = ` ${uiSymbol('separator')} `;
@@ -117,7 +136,10 @@ function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, st
   const setAside: Array<readonly [string, string]> =
     database.setAside.length > 0 ? [['Apartadas', setAsideText(database.setAside)]] : [];
 
-  return [...baseRows(database), ...lastBackup, ...setAside];
+  const advice: Array<readonly [string, string]> =
+    database.problem === undefined ? [] : [['Qué hacer', problemAdvice(database, database.problem)]];
+
+  return [...baseRows(database), ...lastBackup, ...setAside, ...advice];
 }
 
 /** La clave `copias` y cómo cambiarla. */

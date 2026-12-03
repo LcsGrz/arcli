@@ -504,34 +504,34 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     ['una copia que no está', 'comprobantes-2026-01-01-120000.db'],
     ['una ruta afuera de las copias', join('..', '..', 'otra', COPY_26)],
     ['algo que no es el nombre de una copia', 'comprobantes.db'],
-  ])('%s: LOCAL_DATA_ERROR not-found, sugiere arcli datos copias y no toca nada', async (_name, name) => {
+  ])('%s: LOCAL_DATA_ERROR no-existe, sugiere arcli datos copias y no toca nada', async (_name, name) => {
     const before = hashOf(vouchersFile());
     const result = await run('datos', 'restaurar', name, '--reemplazar', '--json');
 
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stderr)).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
-      detalles: { motivo: 'not-found' },
+      detalles: { motivo: 'no-existe' },
       sugerencia: expect.stringContaining('arcli datos copias'),
     });
     expect(hashOf(vouchersFile())).toBe(before);
   });
 
-  it('ultima sin copias en ese entorno: LOCAL_DATA_ERROR not-found', async () => {
+  it('ultima sin copias en ese entorno: LOCAL_DATA_ERROR no-existe', async () => {
     const result = await run('datos', 'restaurar', 'ultima', '--produccion', '--reemplazar', '--json');
 
-    expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'not-found' } });
+    expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'no-existe' } });
     expect(existsSync(vouchersFile('produccion'))).toBe(false);
   });
 
-  it('una copia dañada: LOCAL_DATA_ERROR damaged y no toca la base', async () => {
+  it('una copia dañada: LOCAL_DATA_ERROR danada y no toca la base', async () => {
     truncateSync(voucherCopy(COPY_26), 100);
 
     const before = hashOf(vouchersFile());
     const result = await run('datos', 'restaurar', COPY_26, '--reemplazar', '--json');
 
     expect(result.code).toBe(1);
-    expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'damaged' } });
+    expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'danada' } });
     expect(hashOf(vouchersFile())).toBe(before);
     expect(setAsideIn(dirname(vouchersFile()))).toEqual([]);
   });

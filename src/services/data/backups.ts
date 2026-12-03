@@ -66,7 +66,6 @@ export interface RestoredVoucherBackup {
 /**
  * Las copias de comprobantes.db de un CUIT y entorno, de la más nueva a la más vieja. Sin carpeta de copias, ninguna
  * (y no se crea nada). No abre ninguna: una copia de la lista puede estar dañada (`restoreVoucherBackup` lo dice).
-
  */
 export function listVoucherBackups(options: VoucherBackupsOptions): Promise<readonly LocalDataBackup[]> {
   return listBackups(vouchersDatabaseSpec(options));
@@ -74,7 +73,6 @@ export function listVoucherBackups(options: VoucherBackupsOptions): Promise<read
 
 /**
  * Las copias de clientes.db de un CUIT, como `listVoucherBackups`.
-
  */
 export function listClientBackups(options: ClientBackupsOptions): Promise<readonly LocalDataBackup[]> {
   return listBackups(clientsDatabaseSpec(options));
@@ -105,16 +103,16 @@ function hasCurrentDatabase(file: string): boolean {
 
 /**
  * Repone comprobantes.db desde una copia sana de la misma base, CUIT y entorno, apartando la actual (sana o dañada)
- * como `comprobantes.reemplazada-<día>-<hora>.db` con su `-journal`, y anota el evento `base-repuesta` (`restoreBackup`). Una copia
- * dañada da `damaged`; de otra base, CUIT o entorno, `mismatch`; de un ARCLI más nuevo, `newer-version`: en todos los
- * casos sin tocar nada. Con la base abierta por otro programa (Windows), `locked`. Nada se borra.
+ * como `comprobantes.reemplazada-<día>-<hora>.db` con su `-journal`, y anota el evento `base-repuesta`
+ * (`restoreBackup`). Una copia dañada da `damaged`; de otra base, CUIT o entorno, `mismatch`; de un ARCLI más nuevo,
+ * `newer-version`: en todos los casos sin tocar nada. Con la base abierta por otro programa (Windows), `locked`. Nada
+ * se borra.
  *
  * Antes de apartar la actual se espera a que termine la escritura de otro ARCLI que esté en curso (`BEGIN EXCLUSIVE`).
  * Un ARCLI que ya la tenía abierta y escribe después no escribe en la reemplazada: SQLite da
  * SQLITE_READONLY_DBMOVED y vuelve a correr la operación sobre la restaurada (`withWriteRetry`, ARQ-37). La escritura
  * que estaba en curso sí queda en la reemplazada, y una lectura ya abierta lee esa: DATOS-1 tiene que pedir restaurar
  * sin otros ARCLI abiertos.
-
  */
 export function restoreVoucherBackup(options: VoucherBackupsOptions, backup: string): Promise<RestoredVoucherBackup> {
   return restoreBackup(vouchersDatabaseSpec(options), options, backup);
@@ -125,7 +123,6 @@ export function restoreVoucherBackup(options: VoucherBackupsOptions, backup: str
  * `clientes.reemplazada-<día>-<hora>.db`, con las mismas reglas que `restoreVoucherBackup` (una copia dañada, de otra
  * base u otro CUIT, o de un ARCLI más nuevo no toca nada; nada se borra). clientes.db no tiene tabla de eventos: no se
  * anota nada adentro, y queda la reemplazada.
-
  */
 export function restoreClientBackup(options: ClientBackupsOptions, backup: string): Promise<RestoredVoucherBackup> {
   return restoreBackup(clientsDatabaseSpec(options), options, backup);

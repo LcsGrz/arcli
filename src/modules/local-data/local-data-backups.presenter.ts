@@ -6,6 +6,7 @@ import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/
 import { colorize, renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
+import { restoreCommandFor } from './local-data-commands';
 import type { LocalRestorePlan, LocalRestoreResult } from './local-data-restore';
 import { environmentOf, type LocalDataBackupView, type LocalDatabaseRef } from './local-data-status';
 import {
@@ -59,7 +60,7 @@ export function formatLocalDataBackupsAsText(
   ]);
 
   return listingPanel(`Copias ${uiSymbol('separator')} ${titleOf(database)}`, lines, {
-    legend: ['Para volver a una: `arcli datos restaurar <copia>`.'],
+    legend: [`Para volver a una: ${restoreCommandFor(database, '<copia>')}.`],
   });
 }
 

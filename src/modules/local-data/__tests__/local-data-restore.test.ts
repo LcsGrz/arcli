@@ -6,8 +6,21 @@ import { localDataRestoreConfirmationError } from '../local-data-app-errors';
 import { serializeLocalDataBackups, serializeLocalRestore } from '../local-data-backups.presenter';
 import { LocalDataError, type LocalDataErrorReason } from '../local-data-error';
 import { planLocalRestore, resolveRestoreDatabase, runLocalRestore } from '../local-data-restore';
+import type { LocalDataBackupView } from '../local-data-status';
 
 import { backupView, fakeLocalDataPort, FOLDER } from './local-data-port.fixtures';
+
+/** `detalles.motivo`, con el vocabulario de `guardadoLocal.motivo` (decidido el 2/12). */
+const MOTIVOS: Readonly<Record<LocalDataErrorReason, string>> = {
+  damaged: 'danada',
+  'disk-full': 'disco-lleno',
+  locked: 'base-tomada',
+  mismatch: 'otra-base',
+  'newer-version': 'version-nueva',
+  'path-too-long': 'ruta-larga',
+  'read-only': 'solo-lectura',
+  unavailable: 'no-disponible',
+};
 
 /** DATOS-1: `arcli datos restaurar <copia|ultima>` y Restaurar una copia del asistente, en el núcleo. */
 
@@ -80,23 +93,52 @@ describe('planLocalRestore (DATOS-1)', () => {
     ['la ruta entera de una copia de la lista', COPY_26.path],
     ['algo que no es una copia', 'comprobantes.db'],
     ['una de comprobantes con --clientes', 'comprobantes-2026-11-26-120000.db'],
-  ])('%s: LOCAL_DATA_ERROR not-found con arcli datos copias, sin tocar nada', async (name, backup) => {
+  ])('%s: LOCAL_DATA_ERROR no-existe con arcli datos copias de esa base, sin tocar nada', async (name, backup) => {
     const port = withCopies();
     const clients = name.includes('--clientes');
 
     expect(await failureOf(planLocalRestore(port, request(backup, clients)))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
-      detalles: { motivo: 'not-found' },
-      sugerencia: expect.stringContaining(clients ? '`arcli datos copias --clientes`' : '`arcli datos copias`'),
+      detalles: { motivo: 'no-existe' },
+      sugerencia: expect.stringContaining(
+        clients ? '`arcli datos copias --clientes`' : '`arcli datos copias --testing`',
+      ),
     });
     expect(port.calls.restore).toEqual([]);
   });
 
-  it('ultima sin copias: not-found', async () => {
+  it('ultima sin copias: no-existe', async () => {
     expect(await failureOf(planLocalRestore(fakeLocalDataPort(), request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
-      detalles: { motivo: 'not-found' },
+      detalles: { motivo: 'no-existe' },
     });
+  });
+
+  it('una ruta pedida sale enmascarada en el mensaje, sin la carpeta del usuario', async () => {
+    const failure = await failureOf(planLocalRestore(withCopies(), request(COPY_26.path)));
+
+    expect(failure.error).toContain('.../copias/comprobantes-2026-11-26-120000.db');
+    expect(failure.error).not.toContain('ana-ficticia');
+  });
+
+  // Revisión de #356: elegir la copia antes de contar. Contar abre la base y, si la migra, hace una copia de antes de
+  // migrar, que no puede pasar a ser la `ultima`.
+  it('ultima se elige antes de contar: una copia que aparece al abrir la base no gana', async () => {
+    const backups: Record<string, LocalDataBackupView[]> = { 'comprobantes-testing': [COPY_27, COPY_26] };
+    const port = fakeLocalDataPort({ backups });
+    const describe = port.describe.bind(port);
+
+    port.describe = (database, since) => {
+      backups['comprobantes-testing'] = [
+        backupView('comprobantes-2026-11-28-120000-antes-de-1002.db', '2026-11-28T15:00:00.000Z', 'migration'),
+        COPY_27,
+        COPY_26,
+      ];
+
+      return describe(database, since);
+    };
+
+    await expect(planLocalRestore(port, request('ultima'))).resolves.toMatchObject({ backup: COPY_27 });
   });
 
   it.each(['damaged', 'mismatch', 'newer-version'] as const)(
@@ -138,7 +180,7 @@ describe('planLocalRestore (DATOS-1)', () => {
 
       expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
         codigo: 'LOCAL_DATA_ERROR',
-        detalles: { motivo: problem },
+        detalles: { motivo: MOTIVOS[problem] },
       });
       expect(port.calls.restore).toEqual([]);
     },
@@ -149,7 +191,7 @@ describe('planLocalRestore (DATOS-1)', () => {
 
     expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
-      detalles: { motivo: 'locked' },
+      detalles: { motivo: 'base-tomada' },
       sugerencia: expect.stringContaining('otros ARCLI'),
     });
   });
@@ -187,7 +229,7 @@ describe('runLocalRestore (DATOS-1)', () => {
 
   it.each<[LocalDataErrorReason, RegExp]>([
     ['damaged', /La copia está dañada: no se restauró nada/],
-    ['mismatch', /La copia es de otra base, de otro CUIT o de otro entorno: no se restauró nada/],
+    ['mismatch', /La copia es de otro CUIT, de otro entorno o no es una base de comprobantes: no se restauró nada/],
     ['newer-version', /La copia la escribió un ARCLI más nuevo: no se restauró nada/],
     ['locked', /otro ARCLI: no se restauró nada/],
   ])('una copia o una base que no deja (%s): LOCAL_DATA_ERROR con el motivo', async (reason, message) => {
@@ -195,9 +237,35 @@ describe('runLocalRestore (DATOS-1)', () => {
     const plan = await planLocalRestore(port, request('ultima'));
     const failure = await failureOf(runLocalRestore(port, plan));
 
-    expect(failure).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: reason } });
+    expect(failure).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: MOTIVOS[reason] } });
     expect(failure.error).toMatch(message);
     expect(JSON.stringify(failure)).not.toContain('ana-ficticia');
+  });
+});
+
+describe('los textos de LOCAL_DATA_ERROR (revisión de #356)', () => {
+  const restoreFailure = async (reason: LocalDataErrorReason, clients = false) => {
+    const port = withCopies({ restoreError: new LocalDataError(reason, 'x') });
+
+    return failureOf(runLocalRestore(port, await planLocalRestore(port, request('ultima', clients))));
+  };
+
+  it('una copia de clientes que no corresponde no habla de entornos', async () => {
+    const failure = await restoreFailure('mismatch', true);
+
+    expect(failure.error).toBe('La copia es de otro CUIT o no es una base de clientes: no se restauró nada.');
+    expect(failure.sugerencia).toContain('`arcli datos copias --clientes`');
+  });
+
+  it('unavailable al restaurar: la copia puede no estar, y cómo ver cuáles hay', async () => {
+    const failure = await restoreFailure('unavailable');
+
+    expect(failure.error).toContain('No se pudo abrir la copia (puede que ya no esté)');
+    expect(failure.sugerencia).toContain('`arcli datos copias --testing`');
+  });
+
+  it('una copia dañada: elegir otra de esa base', async () => {
+    expect((await restoreFailure('damaged')).sugerencia).toBe('Elegí otra con `arcli datos copias --testing`.');
   });
 });
 

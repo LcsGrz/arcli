@@ -1016,7 +1016,7 @@ arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 - `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y cómo volver a una copia.
 - **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Con un nombre `clientes-….db`, la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes`. Restaurar en testing no toca producción.
 - Antes de restaurar, en una terminal muestra la fecha de la copia, que la actual queda apartada, cuántos comprobantes se guardaron después de la copia (quedan solo en la apartada; se vuelven a traer con `arcli consultar`) y que hay que cerrar los otros ARCLI, y pregunta. Sin terminal o con `--json`, hace falta `--reemplazar`; si no, `LOCAL_DATA_RESTORE_CONFIRMATION` y no toca nada.
-- Una copia que no está da `LOCAL_DATA_ERROR` con `detalles.motivo: "not-found"`; una dañada, de otra base o de un ARCLI más nuevo, `LOCAL_DATA_ERROR` con su motivo, sin tocar la base.
+- Una copia que no está da `LOCAL_DATA_ERROR` con `detalles.motivo: "no-existe"`; una dañada, de otra base o de un ARCLI más nuevo, `LOCAL_DATA_ERROR` con su motivo, sin tocar la base.
 - Los tres aceptan `--json`, con las rutas enmascaradas como en `arcli config --json`. El formato está en [Entrada y salida](input-output.md#datos-locales-datos).
 - En el modo interactivo está en Configuración → Datos locales.
 
