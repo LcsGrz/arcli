@@ -1,34 +1,90 @@
 ---
-/** Arriba de todo: el logo, la versión, el título, la demo, la instalación y los botones para empezar. */
+/**
+ * Arriba de todo, a pantalla completa (DOCS-15): la versión, el título con el logo de fondo y los botones; abajo, una
+ * grilla con la demo, la instalación, las letras de los comprobantes y la banda de código abierto; al pie, la cinta de
+ * atajos. Elegido el 3/12 sobre un prototipo con varias versiones.
+ */
 import brand from '../../generated/brand.json';
-import { HERO, HERO_ACTIONS } from '../../data/landing';
+import { HERO, HERO_ACTIONS, HERO_LETTERS, HERO_OPEN } from '../../data/landing';
+import { LETTER_COLORS } from '../../lib/familia';
 import { url } from '../../lib/site';
 import AsciiLogo from '../AsciiLogo.astro';
+import Chip from '../Chip.astro';
 import Button from './Button.astro';
 import Demo from './Demo.astro';
 import Install from './Install.astro';
+import LandingIcon from './LandingIcon.astro';
+import Ribbon from './Ribbon.astro';
 ---
 
 <section class="hero">
   <div class="wrap">
-    <AsciiLogo variant="hero" />
-    <a class="release" href={url(HERO.release.href)}><b>v{brand.version}</b> {HERO.release.text} <span aria-hidden="true">→</span></a>
+    <div class="hero-head">
+      <a class="release" href={url(HERO.release.href)}><b>v{brand.version}</b> {HERO.release.text} <span aria-hidden="true">→</span></a>
 
-    <h1>{HERO.title} <span class="title-accent">{HERO.titleAccent}</span></h1>
-    <p class="lead">{HERO.lead}</p>
-    <p class="tagline">{HERO.tagline}</p>
+      <div class="hero-title">
+        <AsciiLogo variant="hero" />
+        <h1>{HERO.title} <span class="title-accent">{HERO.titleAccent}</span></h1>
+        <p class="lead">{HERO.lead}</p>
+      </div>
 
-    <Demo />
-    <Install />
-
-    <div class="actions">
-      <Button link={HERO_ACTIONS.ghost} variant="ghost" />
-      <Button link={HERO_ACTIONS.primary} variant="primary" />
+      <div class="actions">
+        <Button link={HERO_ACTIONS.ghost} variant="ghost" />
+        <Button link={HERO_ACTIONS.primary} variant="primary" />
+      </div>
     </div>
 
-    <p class="meta">
-      <span><i class="dot" aria-hidden="true"></i>v{brand.version}</span>
-      {HERO.meta.map((item) => <span>{item}</span>)}
-    </p>
+    <div class="hero-grid">
+      <div class="hero-cell hero-demo"><Demo /></div>
+      <div class="hero-install"><Install /></div>
+
+      <div class="hero-cell hero-letters">
+        <p class="eyebrow">{HERO_LETTERS.title}</p>
+        <ul class="letters">
+          {
+            HERO_LETTERS.items.map((item) => (
+              <li>
+                <Chip class="letter" color={LETTER_COLORS[item.letter]}>
+                  <b>{item.letter}</b>
+                  <small>{item.who}</small>
+                </Chip>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="hero-note">{HERO_LETTERS.note}</p>
+      </div>
+
+      <div class="hero-cell hero-open">
+        <div class="hero-open-main">
+          <strong>{HERO_OPEN.title}</strong>
+          <span>{HERO_OPEN.text}</span>
+        </div>
+        <dl class="hero-facts">
+          <div>
+            <dt>{HERO_OPEN.license.label}</dt>
+            <dd>{HERO_OPEN.license.value}</dd>
+          </div>
+          <div>
+            <dt>{HERO_OPEN.systems.label}</dt>
+            <dd class="systems">
+              {
+                HERO_OPEN.systems.items.map((system) => (
+                  <span title={system.name}>
+                    <LandingIcon name={system.icon} filled size="1.15rem" />
+                    <span class="sr-only">{system.name}</span>
+                  </span>
+                ))
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>{HERO_OPEN.version}</dt>
+            <dd>v{brand.version}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
   </div>
+  <Ribbon />
 </section>

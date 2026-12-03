@@ -1,6 +1,7 @@
 ---
 /**
- * Portada del sitio, como quedó en la maqueta (DOCS-5): la cinta de atajos, logo, demo, instalación y después ¿Qué facturás?, Para empezar,
+ * Portada del sitio, como quedó en la maqueta (DOCS-5): arriba, a pantalla completa, el título, la demo, la instalación y la cinta de
+ * atajos (DOCS-15), y después ¿Qué facturás?, Para empezar,
  * Cómo es facturar, Formas de uso, Características, ¿Factura en línea o ARCLI?, Seguridad, preguntas y el cierre.
  *
  * Cada sección es un componente de `landing/` y sus textos y listas están en `data/landing.ts`. El CSS está en
@@ -18,14 +19,12 @@ import Features from './landing/Features.astro';
 import FirstSteps from './landing/FirstSteps.astro';
 import Hero from './landing/Hero.astro';
 import HowItWorks from './landing/HowItWorks.astro';
-import Ribbon from './landing/Ribbon.astro';
 import Trust from './landing/Trust.astro';
 import Vouchers from './landing/Vouchers.astro';
 import Ways from './landing/Ways.astro';
 ---
 
 <div class="arcli-landing not-content">
-  <Ribbon />
   <Hero />
   <div class="lbody">
     <Vouchers />

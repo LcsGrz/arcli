@@ -24,12 +24,38 @@ export interface LandingLink {
 
 export const HERO = {
   lead: 'Emití facturas, consultá comprobantes y automatizá tu facturación con comandos, un asistente interactivo o tu IA favorita.',
-  meta: ['Windows, macOS y Linux', 'Código abierto, licencia MIT'],
   release: { href: 'ayuda/novedades/', text: 'Mirá qué trae esta versión' },
-  tagline: 'Gratis. De código abierto. Sin entrar al portal de ARCA.',
   title: 'El CLI de facturación electrónica de ARCA (ex AFIP),',
   /** El final del título, con el degradé que fluye. */
   titleAccent: 'desde tu terminal',
+} as const;
+
+/** El bloque de las letras, al lado de la demo: cada una con quién la usa. El color es el de las docs (`lib/familia.ts`). */
+export const HERO_LETTERS = {
+  items: [
+    { letter: 'A', who: 'Responsable inscripto' },
+    { letter: 'B', who: 'Consumidor final' },
+    { letter: 'C', who: 'Monotributo' },
+    { letter: 'E', who: 'Exportación' },
+  ],
+  note: 'Facturas, notas, FCE y recibos.',
+  title: 'Comprobantes',
+} as const;
+
+/** La banda de abajo de la demo: gratis, la licencia, los sistemas (con su ícono) y la versión. */
+export const HERO_OPEN = {
+  license: { label: 'Licencia', value: 'MIT' },
+  systems: {
+    items: [
+      { icon: 'windows', name: 'Windows' },
+      { icon: 'apple', name: 'macOS' },
+      { icon: 'linux', name: 'Linux' },
+    ],
+    label: 'Sistemas',
+  },
+  text: 'Sin cuentas ni suscripciones. De tu compu a ARCA, sin servidores en el medio.',
+  title: 'Gratis y de código abierto',
+  version: 'Versión',
 } as const;
 
 export const HERO_ACTIONS = {
@@ -46,7 +72,6 @@ export type DemoKey = 'asistente' | 'comandos' | 'consultas' | 'ia';
 
 export interface Demo {
   readonly alt?: string;
-  readonly caption: string;
   readonly key: DemoKey;
   readonly label: string;
   /** El GIF, en su WebP (lo genera `scripts/outputs/assets.mjs` desde el GIF de `docs/assets`); sin `src` es el chat. */
@@ -56,27 +81,22 @@ export interface Demo {
 export const DEMOS: readonly Demo[] = [
   {
     alt: 'El asistente de ARCLI emitiendo una Factura C en testing',
-    caption: 'Una Factura C en testing con el asistente: monto, receptor, vista previa, comando equivalente y CAE.',
     key: 'asistente',
     label: 'Asistente',
     src: 'assets/demo/interactivo.webp',
   },
   {
     alt: 'ARCLI emitiendo con un comando y flags',
-    caption: 'Lo mismo con un comando: vista previa, confirmación y CAE. Ideal para repetir o automatizar.',
     key: 'comandos',
     label: 'Comandos',
     src: 'assets/demo/comandos.webp',
   },
   {
-    caption:
-      'Le pedís la factura a tu asistente de IA (Claude, ChatGPT, Gemini u otro) en tus palabras: usa ARCLI para armar el comando, te muestra la vista previa y emite cuando confirmás.',
     key: 'ia',
     label: 'Con IA',
   },
   {
     alt: 'ARCLI consultando los últimos comprobantes',
-    caption: 'Los últimos comprobantes emitidos y el detalle de uno, sin emitir nada.',
     key: 'consultas',
     label: 'Consultas',
     src: 'assets/demo/consultar.webp',
@@ -157,8 +177,6 @@ export const INSTALL: readonly InstallOption[] = [
     note: 'Solo Yarn 1: Yarn 2 o superior no instala paquetes globales.',
   },
 ];
-
-export const INSTALL_HEADING = 'Instalalo en 5 minutos';
 
 /** El botón de copiar: como está, después de copiar y si el navegador no deja copiar (queda seleccionado). */
 export const INSTALL_COPY = { done: 'Copiado', idle: 'Copiar', selected: 'Seleccionado: ⌘C' } as const;

@@ -101,32 +101,64 @@
   color: var(--lavanda);
 }
 
-/* ---------- Hero ---------- */
+/* ---------- Hero (DOCS-15) ----------
+   A pantalla completa: arriba la versión, el título con el logo de fondo y los botones; abajo la grilla (demo,
+   instalación, letras y la banda de código abierto) y, al pie, la cinta de atajos. Elegido el 3/12 sobre un
+   prototipo con varias versiones. */
 
 .arcli-landing .hero {
   position: relative;
   isolation: isolate;
-  padding-block: clamp(3rem, 8vw, 5.5rem) 0;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - var(--sl-nav-height));
+  padding-top: clamp(1.5rem, 3vw, 2.5rem);
   text-align: center;
 }
 
+.arcli-landing .hero > .wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(1.5rem, 3vw, 2.2rem);
+}
+
 .arcli-landing .hero::before {
-  /* Un brillo detrás del logo */
+  /* Un brillo detrás del título y la demo */
   content: '';
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
-  mask-image: none;
-  height: 42rem;
-  background: radial-gradient(ellipse 75% 70% at 50% 28%, var(--sl-color-gray-6), transparent 72%);
+  background: radial-gradient(ellipse 60% 70% at 75% 35%, var(--sl-color-gray-6), transparent 70%);
+}
+
+.arcli-landing .hero-head,
+.arcli-landing .hero-title {
+  display: grid;
+  justify-items: center;
+  gap: 1.1rem;
+}
+
+/* El logo va de fondo, centrado detrás del título y la bajada: así queda en el medio entre la versión y los botones */
+.arcli-landing .hero-title {
+  position: relative;
+}
+
+.arcli-landing .hero-title > :not(.logo) {
+  position: relative;
 }
 
 .arcli-landing .logo {
   container-type: inline-size;
-  width: 100%;
-  max-width: 44rem;
-  margin-inline: auto;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(62rem, calc(100vw - 2rem));
+  opacity: 0.06;
+  pointer-events: none;
 }
 
 .arcli-landing .logo pre {
@@ -140,6 +172,8 @@
   font-feature-settings:
     'liga' 0,
     'calt' 0;
+  /* La firma de abajo corre el centro: media línea más abajo, el dibujo queda centrado con el texto */
+  translate: 0 calc(100cqi / 31.2 * 1.16 / 2);
 }
 
 .arcli-landing .logo .sign {
@@ -148,34 +182,218 @@
 }
 
 .arcli-landing .hero h1 {
-  /* El título de MARCA-1 es más largo que el de la maqueta: un poco más chico para que entre en dos líneas */
-  margin: clamp(2rem, 4.5vw, 2.75rem) auto 0;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
+  margin: 0;
+  max-width: 22ch;
+  font-size: clamp(2.1rem, 1rem + 3.4vw, 3.7rem);
   font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
   text-wrap: balance;
-  max-width: 28ch;
-  font-size: clamp(1.75rem, 1.1rem + 2.3vw, 2.6rem);
 }
 
 .arcli-landing .lead {
-  max-width: 58ch;
-  margin: 1.1rem auto 0;
+  max-width: 52ch;
+  margin: 0;
   font-size: var(--step-1);
   color: var(--fg-soft);
-  text-wrap: balance;
+  text-wrap: pretty;
+}
+
+.arcli-landing .hero-head .actions {
+  margin-top: 0;
+}
+
+/* La grilla: la demo a la izquierda; a la derecha la instalación, que se estira hasta el alto de la demo, y las
+   letras; abajo, la banda de código abierto a lo ancho */
+.arcli-landing .hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 0.9rem;
+  text-align: left;
+}
+
+.arcli-landing .hero-cell {
+  min-width: 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.arcli-landing .hero-demo {
+  grid-row: span 2;
+  padding: 0.75rem;
+}
+
+/* Sin `contain`, el prompt largo estiraría la fila: así el alto lo pone la demo y el texto scrollea */
+.arcli-landing .hero-install {
+  min-height: 14rem;
+  contain: size;
+}
+
+.arcli-landing .hero-note {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--fg-mute);
+}
+
+/* Las letras, con el color de cada familia en las docs (`Chip.astro`) */
+.arcli-landing .letters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arcli-landing .letter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  height: 100%;
+  padding: 0.6rem 0.65rem;
+  border-radius: var(--arcli-radius-md);
+  transition:
+    translate 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.arcli-landing .letter:hover {
+  --chip-fill: 26%;
+
+  translate: 0 -2px;
+}
+
+.arcli-landing .letter b {
+  font: 700 1.2rem / 1 var(--font-mono);
+}
+
+.arcli-landing .letter small {
+  font: 500 0.68rem / 1.15 var(--font-text);
+  color: var(--fg-soft);
+}
+
+/* La banda de código abierto */
+.arcli-landing .hero-open {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+  padding: 1rem 1.25rem;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--verde) 10%, transparent), transparent 45%),
+    color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.arcli-landing .hero-open-main {
+  margin-right: auto;
+}
+
+.arcli-landing .hero-open-main strong {
+  display: block;
+  color: var(--fg);
+}
+
+.arcli-landing .hero-open-main span {
+  font-size: 0.82rem;
+  color: var(--fg-mute);
+}
+
+.arcli-landing .hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.25rem;
+  margin: 0;
+}
+
+.arcli-landing .hero-facts > div {
+  display: grid;
+  gap: 0.15rem;
+  padding-left: 1.25rem;
+  border-left: 1px solid var(--line);
+}
+
+.arcli-landing .hero-facts dt {
+  font: 600 0.66rem / 1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-mute);
+}
+
+.arcli-landing .hero-facts dd {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--fg-soft);
+}
+
+.arcli-landing .systems {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.1rem;
+}
+
+.arcli-landing .systems > span {
+  display: inline-flex;
+}
+
+/* En el celular se apila con la demo primero, la instalación vuelve a un alto fijo y el logo de fondo no va (tapaba el
+   título) */
+@media (max-width: 54rem) {
+  .arcli-landing .hero {
+    min-height: 0;
+  }
+
+  .arcli-landing .logo {
+    display: none;
+  }
+
+  .arcli-landing .hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .arcli-landing .hero-demo {
+    grid-row: auto;
+  }
+
+  .arcli-landing .hero-install {
+    height: 16rem;
+    contain: none;
+  }
+
+  .arcli-landing .letters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .arcli-landing .hero-facts > div {
+    padding-left: 0;
+    border-left: 0;
+  }
 }
 
 /* Instalacion: pestañas por gestor y una para pedirselo a un asistente de IA. */
 .arcli-landing .install {
-  /* Instalacion: el texto ocupa todo el ancho y el boton va abajo */
-  margin: 2rem auto 0;
+  /* Instalacion: el texto ocupa todo el alto de la caja y scrollea; el boton va abajo */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   text-align: left;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg-raised);
   overflow: hidden;
-  max-width: 50rem;
+}
+
+.arcli-landing .install [role='tabpanel'] {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .arcli-landing .tabs {
@@ -217,28 +435,54 @@
 }
 
 .arcli-landing .install-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1rem 1.2rem 0.6rem;
 }
 
+/* El relleno va en el texto y no en la caja: la barra de desplazamiento queda pegada al borde */
 .arcli-landing .install-body pre {
   flex: 1;
   min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
   margin: 0;
-  padding-top: 0.3rem;
+  padding: 1.3rem 1.2rem 0.6rem;
   font-size: 0.92rem;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .arcli-landing .install-body pre.prompt-ai {
-  overflow-y: auto;
   line-height: 1.55;
   color: var(--fg-soft);
-  max-height: none;
   font-size: 0.82rem;
+}
+
+/* Las barras de desplazamiento de la portada (el prompt de instalación y el chat de la demo), como las del menú de las
+   docs (`marco.css`) */
+.arcli-landing :is(.install-body pre, .chat) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sl-color-gray-5) transparent;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar {
+  width: 8px;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 99px;
+  background: var(--sl-color-gray-5) padding-box;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--arcli-celeste) 55%, transparent) padding-box;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .arcli-landing .dollar {
@@ -316,61 +560,34 @@
   border-color: var(--fg-mute);
 }
 
-.arcli-landing .meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem 1rem;
-  margin-top: 1.25rem;
-  font-size: var(--step--1);
-  color: var(--fg-mute);
-}
-
-.arcli-landing .meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.arcli-landing .dot {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  background: var(--verde);
-}
-
 /* ---------- Demo ---------- */
 
-.arcli-landing .demo {
-  margin-top: clamp(3rem, 7vw, 4.5rem);
-}
-
+/* Las pestañas de la demo, como un control segmentado de cuatro partes iguales */
 .arcli-landing .demo-tabs {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.2rem;
+  margin-bottom: 0.75rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--arcli-radius-lg);
+  background: var(--bg);
 }
 
 .arcli-landing .demo-tabs .tab {
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  padding: 0.4rem 1rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 0.45rem;
 }
 
-.arcli-landing .demo-tabs .tab[aria-selected='true'] {
-  border-color: transparent;
-}
-
+/* La ventana tiene siempre el alto del GIF, también con el chat de "Con IA", que scrollea adentro */
 .arcli-landing .window {
-  max-width: 60rem;
-  margin: 0 auto;
+  position: relative;
+  aspect-ratio: 1100 / 780;
+  margin: 0;
   border: 1px solid var(--arcli-term-line);
   border-radius: var(--radius);
   background: var(--panel);
   overflow: hidden;
-  box-shadow: var(--arcli-shadow-pdf);
 }
 
 /* `display: block` le gana al atributo `hidden`: sin esto, en "Con IA" el GIF seguía visible arriba del chat. */
@@ -385,14 +602,6 @@
   aspect-ratio: 1100 / 780;
   object-fit: cover;
   object-position: top;
-}
-
-.arcli-landing .demo-caption {
-  max-width: 60ch;
-  margin: 1rem auto 0;
-  text-align: center;
-  font-size: var(--step--1);
-  color: var(--fg-mute);
 }
 
 /* ---------- Secciones ---------- */
@@ -694,7 +903,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem 1rem;
-  margin: 2.5rem auto 0;
   width: fit-content;
   max-width: 100%;
   padding: 0.4rem 0.5rem 0.4rem 0.45rem;
@@ -772,11 +980,13 @@
   color: var(--celeste);
 }
 
+/* Con alto mínimo: la nota cambia con cada pestaña y la caja no salta */
 .arcli-landing .install-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  min-height: 4.25rem;
   padding: 0.6rem 0.75rem 0.75rem 1.2rem;
   border-top: 1px solid var(--line-soft);
 }
@@ -803,23 +1013,6 @@
 .arcli-landing .brand-word {
   font-weight: 700;
   color: var(--fg);
-}
-
-/* ---------- Portada: demo y despues instalacion ---------- */
-.arcli-landing .hero .demo {
-  margin-top: clamp(2.25rem, 5vw, 3.25rem);
-}
-
-.arcli-landing .install-heading {
-  margin: clamp(2.5rem, 6vw, 3.5rem) 0 0;
-  font: 600 0.78rem / 1 var(--font-mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--celeste);
-}
-
-.arcli-landing .install-heading + .install {
-  margin-top: 1rem;
 }
 
 /* Nombre de la IA que va cambiando, con un scroll rapido */
@@ -1378,12 +1571,6 @@
   display: none;
 }
 
-.arcli-landing .hero .tagline {
-  margin: 0.6rem auto 0;
-  color: var(--fg-mute);
-  font-size: 0.95rem;
-}
-
 /* El cierre: de la bajada a los botones, un poco más que del título al contenido en las secciones */
 .arcli-landing .cta .actions {
   margin-top: calc(var(--space-content) + var(--space-related));
@@ -1464,11 +1651,12 @@
    La portada se ve completa quieta: cada efecto tiene su estado de reposo acá arriba, y las animaciones van más abajo,
    dentro de `prefers-reduced-motion: no-preference`. Elegidos el 2/12 sobre un prototipo con 25 propuestas. */
 
-/* La cinta de atajos, arriba de todo */
+/* La cinta de atajos, al pie del hero */
 .arcli-landing .ribbon {
   overflow: hidden;
+  margin-top: clamp(1.75rem, 3vw, 2.5rem);
   padding-block: 0.85rem;
-  border-bottom: 1px solid var(--line-soft);
+  border-block: 1px solid var(--line-soft);
   background: color-mix(in srgb, var(--panel) 45%, transparent);
   /* La máscara solo mira la opacidad: cualquier color opaco sirve */
   mask-image: linear-gradient(90deg, transparent, var(--fg) 12%, var(--fg) 88%, transparent);
