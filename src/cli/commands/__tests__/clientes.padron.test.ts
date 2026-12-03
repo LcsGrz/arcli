@@ -115,8 +115,7 @@ describe('la config y el padrón falso (guarda de los tests de abajo)', () => {
 });
 
 describe('clientes agregar con el padrón (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en producción completa razón social, condición y domicilio desde el padrón', async () => {
+  it('en producción completa razón social, condición y domicilio desde el padrón', async () => {
     configure();
 
     const saved = json<Cliente>(await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--json'));
@@ -132,8 +131,7 @@ describe('clientes agregar con el padrón (CLIENTES-1 PR 2)', () => {
     expect(await storeOfTest().findById(saved.id)).toMatchObject({ condicionIva: 1, nombre: PADRON_NAME });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('lo escrito gana: completa solo lo que falta', async () => {
+  it('lo escrito gana: completa solo lo que falta', async () => {
     configure();
 
     const saved = json<Cliente>(
@@ -156,32 +154,27 @@ describe('clientes agregar con el padrón (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  it.fails.each([
+  it.each([
     ['no contesta', () => sdk.padron.getTaxpayerDetails.mockRejectedValue(new Error('connect ETIMEDOUT'))],
     [
       'no autoriza el servicio',
       () => sdk.padron.getTaxpayerDetails.mockRejectedValue(new Error('ns1:cms.cert.notAuthorized')),
     ],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'si el padrón %s: guarda igual, con lo escrito, y lo avisa',
-    async (_name, arrange) => {
-      configure();
-      arrange();
+  ])('si el padrón %s: guarda igual, con lo escrito, y lo avisa', async (_name, arrange) => {
+    configure();
+    arrange();
 
-      const saved = json<Cliente>(
-        await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', 'Distribuidora Ñandú SRL', '--json'),
-      );
+    const saved = json<Cliente>(
+      await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', 'Distribuidora Ñandú SRL', '--json'),
+    );
 
-      expect(sdk.padron.getTaxpayerDetails).toHaveBeenCalledTimes(1);
-      expect(saved).toMatchObject({ domicilio: null, nombre: 'Distribuidora Ñandú SRL', padronConsultadoEl: null });
-      expect(saved.avisos.join('\n')).toMatch(/padrón/i);
-      expect(await storeOfTest().findById(saved.id)).toBeDefined();
-    },
-  );
+    expect(sdk.padron.getTaxpayerDetails).toHaveBeenCalledTimes(1);
+    expect(saved).toMatchObject({ domicilio: null, nombre: 'Distribuidora Ñandú SRL', padronConsultadoEl: null });
+    expect(saved.avisos.join('\n')).toMatch(/padrón/i);
+    expect(await storeOfTest().findById(saved.id)).toBeDefined();
+  });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('si el padrón falla en texto: el aviso sale en stderr y la ficha en stdout', async () => {
+  it('si el padrón falla en texto: el aviso sale en stderr y la ficha en stdout', async () => {
     configure();
     sdk.padron.getTaxpayerDetails.mockRejectedValue(new Error('connect ETIMEDOUT'));
 
@@ -199,8 +192,7 @@ describe('clientes agregar con el padrón (CLIENTES-1 PR 2)', () => {
     expect(stderr).toMatch(/padrón/i);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en testing no consulta, y lo dice', async () => {
+  it('en testing no consulta, y lo dice', async () => {
     configure({ entornoPorDefecto: 'testing' });
 
     const saved = json<Cliente>(
@@ -212,8 +204,7 @@ describe('clientes agregar con el padrón (CLIENTES-1 PR 2)', () => {
     expect(saved.avisos.join('\n')).toMatch(/testing/i);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--testing en el comando también evita la consulta', async () => {
+  it('--testing en el comando también evita la consulta', async () => {
     configure();
 
     const saved = json<Cliente>(
@@ -233,35 +224,30 @@ describe('clientes agregar con el padrón (CLIENTES-1 PR 2)', () => {
     expect(saved.avisos.join('\n')).toMatch(/testing/i);
   });
 
-  it.fails.each([
+  it.each([
     ['--sin-padron', {}, ['--sin-padron']],
     ['consultarPadron no', { consultarPadron: false }, []],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'con %s no consulta y guarda sin avisos',
-    async (_name, config, flags) => {
-      configure(config);
+  ])('con %s no consulta y guarda sin avisos', async (_name, config, flags) => {
+    configure(config);
 
-      const saved = json<Cliente>(
-        await run(
-          'clientes',
-          'agregar',
-          '--cuit',
-          CLIENT_CUIT,
-          '--nombre',
-          'Distribuidora Ñandú SRL',
-          ...flags,
-          '--json',
-        ),
-      );
+    const saved = json<Cliente>(
+      await run(
+        'clientes',
+        'agregar',
+        '--cuit',
+        CLIENT_CUIT,
+        '--nombre',
+        'Distribuidora Ñandú SRL',
+        ...flags,
+        '--json',
+      ),
+    );
 
-      expect(sdk.padron.getTaxpayerDetails).not.toHaveBeenCalled();
-      expect(saved).toMatchObject({ avisos: [], domicilio: null, padronConsultadoEl: null });
-    },
-  );
+    expect(sdk.padron.getTaxpayerDetails).not.toHaveBeenCalled();
+    expect(saved).toMatchObject({ avisos: [], domicilio: null, padronConsultadoEl: null });
+  });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('con DNI no hay padrón que consultar', async () => {
+  it('con DNI no hay padrón que consultar', async () => {
     configure();
 
     const saved = json<Cliente>(
@@ -280,8 +266,7 @@ describe('clientes editar --padron (CLIENTES-1 PR 2)', () => {
     ]);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('vuelve a completar desde el padrón, pisando lo que trae', async () => {
+  it('vuelve a completar desde el padrón, pisando lo que trae', async () => {
     configure();
 
     const edited = json<Cliente>(await run('clientes', 'editar', 'loro', '--padron', '--json'));
@@ -296,8 +281,7 @@ describe('clientes editar --padron (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('sin --padron, editar no consulta', async () => {
+  it('sin --padron, editar no consulta', async () => {
     configure();
 
     const edited = json<Cliente>(await run('clientes', 'editar', 'loro', '--notas', 'Factura a 30 días', '--json'));
@@ -306,8 +290,7 @@ describe('clientes editar --padron (CLIENTES-1 PR 2)', () => {
     expect(edited.nombre).toBe('Nombre Viejo SA');
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('si el padrón falla, no cambia nada y lo avisa', async () => {
+  it('si el padrón falla, no cambia nada y lo avisa', async () => {
     configure();
     sdk.padron.getTaxpayerDetails.mockRejectedValue(new Error('connect ETIMEDOUT'));
 

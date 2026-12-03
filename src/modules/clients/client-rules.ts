@@ -45,8 +45,6 @@ export function normalizeClientAlias(raw: string): ClientAliasResult {
 /**
  * Un email como se guarda: sin espacios a los costados. `undefined` si no tiene forma de email (algo, una `@` y un
  * dominio con punto, sin espacios): regla propia, para frenar un error de tipeo; no se comprueba que exista.
- *
- * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
  */
 export function normalizeClientEmail(raw: string): string | undefined {
   const value = raw.trim();
@@ -101,8 +99,6 @@ type ClientDocument = Pick<StoredClient, 'numeroDocumento' | 'tipoDocumento'>;
 
 /**
  * `30-71111111-1` (CUIT y CUIL), `12.345.678` (DNI).
- *
- * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
  */
 export function formatClientDocumentNumber(client: ClientDocument): string | undefined {
   if (client.numeroDocumento === undefined) {
@@ -116,8 +112,6 @@ export function formatClientDocumentNumber(client: ClientDocument): string | und
 
 /**
  * `CUIT 30-71111111-1`, `DNI 12.345.678`; sin documento, nada.
- *
- * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
  */
 export function formatClientDocument(client: ClientDocument): string | undefined {
   const number = formatClientDocumentNumber(client);
@@ -127,8 +121,6 @@ export function formatClientDocument(client: ClientDocument): string | undefined
 
 /**
  * Con qué se nombra a un cliente: la razón social, el nombre de fantasía, el alias o el documento.
- *
- * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
  */
 export function clientDisplayName(client: StoredClient): string {
   return client.nombre ?? client.nombreFantasia ?? client.alias ?? formatClientDocument(client) ?? 'Cliente sin nombre';

@@ -37,7 +37,11 @@ import type { StoredClient } from './client-store';
 /** El documento en el `--json`: `cuit`, `cuil` o `dni`. */
 type ClientDocumentKind = 'cuil' | 'cuit' | 'dni';
 
-/** Un comprobante de `ultimosComprobantes` en `clientes ver --json`. */
+/**
+ * Un comprobante de `ultimosComprobantes` en `clientes ver --json`.
+ *
+ * @internal Exportado para los tests.
+ */
 export interface SerializedClientVoucher {
   readonly cae: string;
   /** `Factura C`. */
@@ -66,7 +70,11 @@ function documentKindOf(client: StoredClient): ClientDocumentKind | undefined {
   return kind === 'cuit' || kind === 'cuil' || kind === 'dni' ? kind : undefined;
 }
 
-/** El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`. */
+/**
+ * El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`.
+ *
+ * @internal Exportado para los tests.
+ */
 export function serializeClient(client: StoredClient) {
   const kind = documentKindOf(client);
 
@@ -120,6 +128,7 @@ function voucherName(tipo: number): string {
   );
 }
 
+/** @internal Exportado para los tests. */
 export function serializeClientVoucher(record: StoredVoucherRecord): SerializedClientVoucher {
   return {
     cae: record.cae,

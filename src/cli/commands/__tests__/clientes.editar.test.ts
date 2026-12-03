@@ -91,8 +91,7 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
   /** El Cliente guardado del fixture de empresa, por el comando. */
   const before = async () => json<Cliente>(await run('clientes', 'ver', 'loro', '--json'));
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('cambia solo lo que se pasa, y actualizadoEl', async () => {
+  it('cambia solo lo que se pasa, y actualizadoEl', async () => {
     await seedClients([companyClient()]);
 
     const { actualizadoEl, ...previous } = await before();
@@ -110,8 +109,7 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     expect((await before()).telefono).toBe('11 4444-5555');
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--email reemplaza la lista entera', async () => {
+  it('--email reemplaza la lista entera', async () => {
     await seedClients([companyClient({ emails: ['compras@example.com', 'pagos@example.com'] })]);
 
     const edited = json<Cliente>(await run('clientes', 'editar', 'loro', '--email', 'nuevo@example.com', '--json'));
@@ -119,24 +117,19 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     expect(edited.emails).toEqual(['nuevo@example.com']);
   });
 
-  it.fails.each([
+  it.each([
     ['--sin-email', 'emails', []],
     ['--sin-telefono', 'telefono', null],
     ['--sin-domicilio', 'domicilio', null],
     ['--sin-notas', 'notas', null],
-  ] as const)(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    '%s vacía el dato',
-    async (flag, key, empty) => {
-      await seedClients([companyClient({ notas: 'Factura a 30 días', telefono: '11 4444-5555' })]);
+  ] as const)('%s vacía el dato', async (flag, key, empty) => {
+    await seedClients([companyClient({ notas: 'Factura a 30 días', telefono: '11 4444-5555' })]);
 
-      expect(json<Cliente>(await run('clientes', 'editar', 'loro', flag, '--json'))[key]).toEqual(empty);
-      expect((await before())[key]).toEqual(empty);
-    },
-  );
+    expect(json<Cliente>(await run('clientes', 'editar', 'loro', flag, '--json'))[key]).toEqual(empty);
+    expect((await before())[key]).toEqual(empty);
+  });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--sin-alias lo saca: después se lo encuentra por el documento, no por el alias', async () => {
+  it('--sin-alias lo saca: después se lo encuentra por el documento, no por el alias', async () => {
     const [company] = await seedClients([companyClient()]);
 
     expect(json<Cliente>(await run('clientes', 'editar', 'loro', '--sin-alias', '--json')).alias).toBeNull();
@@ -144,8 +137,7 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     expect(json<Cliente>(await run('clientes', 'ver', CLIENT_CUIT, '--json')).id).toBe(company!.id);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un alias que ya tiene otro: CLIENT_ALREADY_EXISTS y no cambia nada', async () => {
+  it('un alias que ya tiene otro: CLIENT_ALREADY_EXISTS y no cambia nada', async () => {
     await seedClients([companyClient(), personClient({ alias: 'juan' })]);
 
     const result = await run('clientes', 'editar', 'juan', '--alias', 'loro', '--json');
@@ -154,8 +146,7 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     expect(json<Cliente>(await run('clientes', 'ver', 'juan', '--json')).alias).toBe('juan');
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('si otro ARCLI lo cambió en el medio: CLIENT_CHANGED y queda lo del otro', async () => {
+  it('si otro ARCLI lo cambió en el medio: CLIENT_CHANGED y queda lo del otro', async () => {
     await seedClients([companyClient()]);
     race.armed = true;
 
@@ -167,8 +158,7 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     expect(now.telefono).toBeNull();
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno que no está: CLIENT_NOT_FOUND', async () => {
+  it('uno que no está: CLIENT_NOT_FOUND', async () => {
     await seedClients([companyClient()]);
 
     expect(failure(await run('clientes', 'editar', 'globex', '--notas', 'x', '--json'))).toMatchObject({
@@ -176,8 +166,7 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--cuit y --dni juntos: INPUT_VALIDATION_ERROR y no cambia nada', async () => {
+  it('--cuit y --dni juntos: INPUT_VALIDATION_ERROR y no cambia nada', async () => {
     await seedClients([companyClient()]);
 
     const result = await run('clientes', 'editar', 'loro', '--cuit', OTHER_CLIENT_CUIT, '--dni', CLIENT_DNI, '--json');
@@ -194,8 +183,7 @@ describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {
 
   const companyStillThere = async () => (await storeOfTest().findByAlias('loro')) !== undefined;
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--confirmar --json: lo elimina y dice quién era', async () => {
+  it('--confirmar --json: lo elimina y dice quién era', async () => {
     const company = await storeOfTest().findByAlias('loro');
 
     expect(json(await run('clientes', 'eliminar', 'loro', '--confirmar', '--json'))).toEqual({
@@ -209,8 +197,7 @@ describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {
     );
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('sin terminal y sin --confirmar: CLIENT_DELETE_CONFIRMATION, sin preguntar ni tocar nada', async () => {
+  it('sin terminal y sin --confirmar: CLIENT_DELETE_CONFIRMATION, sin preguntar ni tocar nada', async () => {
     const result = await run('clientes', 'eliminar', 'loro');
 
     expect(result.code).toBe(1);
@@ -222,8 +209,7 @@ describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {
     expect(await companyStillThere()).toBe(true);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('con --json no pregunta aunque haya terminal: el error sale en JSON por stderr', async () => {
+  it('con --json no pregunta aunque haya terminal: el error sale en JSON por stderr', async () => {
     asTerminal();
 
     const { code, stderr } = await run('clientes', 'eliminar', 'loro', '--json');
@@ -234,8 +220,7 @@ describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {
     expect(await companyStillThere()).toBe(true);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en una terminal muestra quién es, pregunta y, con "Sí, eliminar", lo elimina', async () => {
+  it('en una terminal muestra quién es, pregunta y, con "Sí, eliminar", lo elimina', async () => {
     asTerminal();
     vi.mocked(confirm).mockResolvedValueOnce(true);
 
@@ -251,30 +236,25 @@ describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {
     expect(await companyStillThere()).toBe(false);
   });
 
-  it.fails.each([
+  it.each([
     ['"No, dejarlo"', () => vi.mocked(confirm).mockResolvedValueOnce(false)],
     [
       'Ctrl+C',
       () => vi.mocked(confirm).mockRejectedValueOnce(Object.assign(new Error('Ctrl+C'), { name: 'ExitPromptError' })),
     ],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'en una terminal, %s lo deja',
-    async (_name, answer) => {
-      asTerminal();
-      answer();
+  ])('en una terminal, %s lo deja', async (_name, answer) => {
+    asTerminal();
+    answer();
 
-      const result = await run('clientes', 'eliminar', 'loro');
+    const result = await run('clientes', 'eliminar', 'loro');
 
-      expect(confirm).toHaveBeenCalledTimes(1);
-      expect(failure(result)).toMatchObject({ codigo: 'CLIENT_DELETE_CONFIRMATION' });
-      expect(await companyStillThere()).toBe(true);
-      expect(await savedCount()).toBe(2);
-    },
-  );
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(failure(result)).toMatchObject({ codigo: 'CLIENT_DELETE_CONFIRMATION' });
+    expect(await companyStillThere()).toBe(true);
+    expect(await savedCount()).toBe(2);
+  });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno que no está: CLIENT_NOT_FOUND antes de preguntar', async () => {
+  it('uno que no está: CLIENT_NOT_FOUND antes de preguntar', async () => {
     asTerminal();
 
     const result = await run('clientes', 'eliminar', 'globex', '--confirmar');

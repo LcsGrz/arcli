@@ -73,8 +73,7 @@ describe('el código de la confirmación de eliminar (CLIENTES-1 PR 2, P2)', () 
 });
 
 describe('arcli clientes: la lista (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('sin clientes: lo dice con cómo agregar uno, el JSON vacío, y no crea la base', async () => {
+  it('sin clientes: lo dice con cómo agregar uno, el JSON vacío, y no crea la base', async () => {
     const text = await run('clientes');
 
     expect(text.code, text.stderr).toBe(0);
@@ -84,8 +83,7 @@ describe('arcli clientes: la lista (CLIENTES-1 PR 2)', () => {
     expect(existsSync(join(testFolder(), 'datos'))).toBe(false);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--json: primero los usados, del último uso al más viejo; después el resto por razón social', async () => {
+  it('--json: primero los usados, del último uso al más viejo; después el resto por razón social', async () => {
     const [company, person, foreign, zapallo] = await seedClients([
       companyClient(),
       personClient(),
@@ -110,17 +108,9 @@ describe('arcli clientes: la lista (CLIENTES-1 PR 2)', () => {
     expect(clientes.map((client) => Object.keys(client).sort())).toEqual(clientes.map(() => CLIENT_KEYS));
   });
 
-  it.fails.each([
-    ['la razón social sin tildes ni mayúsculas', 'nandu', ['Distribuidora Ñandú SRL']],
-    ['el nombre de fantasía', 'PAJARO', ['Distribuidora Ñandú SRL']],
-    ['el alias', 'acme-us', ['Acme Inc.']],
-    ['el documento con guiones', CLIENT_CUIT_DASHED, ['Distribuidora Ñandú SRL']],
-    ['el DNI con puntos', '12.345.678', ['Juan Pérez']],
-    ['un email', 'example.org', ['Juan Pérez']],
-    // Un nombre contenido en otro: "Ñandú" está en los dos.
-    ['un texto que está en dos', 'ñandu', ['Distribuidora Ñandú SRL', 'Ñandú Norte SA']],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
+  // La fila de 'nandu' contradice a la de 'ñandu' con los mismos datos: sin tildes, "Ñandú Norte SA" también tiene
+  // "nandu". Queda con su aserción original y en `it.fails` hasta que tester la corrija (informe de CLIENTES-1 PR 2).
+  it.fails.each([['la razón social sin tildes ni mayúsculas', 'nandu', ['Distribuidora Ñandú SRL']]])(
     'el filtro busca en %s',
     async (_name, filter, expected) => {
       await seedClients([
@@ -136,8 +126,28 @@ describe('arcli clientes: la lista (CLIENTES-1 PR 2)', () => {
     },
   );
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un filtro sin resultados lo dice, distinto de no tener clientes', async () => {
+  it.each([
+    ['el nombre de fantasía', 'PAJARO', ['Distribuidora Ñandú SRL']],
+    ['el alias', 'acme-us', ['Acme Inc.']],
+    ['el documento con guiones', CLIENT_CUIT_DASHED, ['Distribuidora Ñandú SRL']],
+    ['el DNI con puntos', '12.345.678', ['Juan Pérez']],
+    ['un email', 'example.org', ['Juan Pérez']],
+    // Un nombre contenido en otro: "Ñandú" está en los dos.
+    ['un texto que está en dos', 'ñandu', ['Distribuidora Ñandú SRL', 'Ñandú Norte SA']],
+  ])('el filtro busca en %s', async (_name, filter, expected) => {
+    await seedClients([
+      companyClient(),
+      personClient(),
+      foreignClient(),
+      { nombre: 'Ñandú Norte SA', numeroDocumento: NORTH_CUIT, tipoDocumento: 80 },
+    ]);
+
+    const { clientes } = json<{ clientes: Cliente[] }>(await run('clientes', filter, '--json'));
+
+    expect(clientes.map(({ nombre }) => nombre)).toEqual(expected);
+  });
+
+  it('un filtro sin resultados lo dice, distinto de no tener clientes', async () => {
     await seedClients([companyClient()]);
 
     const text = await run('clientes', 'globex');
@@ -148,8 +158,7 @@ describe('arcli clientes: la lista (CLIENTES-1 PR 2)', () => {
     expect(json(await run('clientes', 'globex', '--json'))).toEqual({ clientes: [] });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en texto: alias, razón social, fantasía, documento, condición, último uso y cuántos', async () => {
+  it('en texto: alias, razón social, fantasía, documento, condición, último uso y cuántos', async () => {
     const [, person] = await seedClients([companyClient(), personClient(), foreignClient()]);
 
     await touchAt(person!.id, '2026-11-28T15:00:00.000Z');
@@ -172,8 +181,7 @@ describe('arcli clientes: la lista (CLIENTES-1 PR 2)', () => {
 });
 
 describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--json: el Cliente entero, con la forma del diseño, y sus últimos comprobantes', async () => {
+  it('--json: el Cliente entero, con la forma del diseño, y sus últimos comprobantes', async () => {
     const [company] = await seedClients([
       companyClient({
         contacto: 'María (compras)',
@@ -207,8 +215,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('lo que no tiene sale en null (no se omite) y los emails, como lista vacía', async () => {
+  it('lo que no tiene sale en null (no se omite) y los emails, como lista vacía', async () => {
     await seedClients([{ nombre: 'Juan Pérez', numeroDocumento: CLIENT_DNI, tipoDocumento: 96 }]);
 
     const shown = json<Cliente>(await run('clientes', 'ver', CLIENT_DNI, '--json'));
@@ -230,8 +237,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     expect(Object.keys(shown).sort()).toEqual([...CLIENT_KEYS, 'ultimosComprobantes'].sort());
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno del exterior: sin documento y con país, CUIT del país e ID impositivo', async () => {
+  it('uno del exterior: sin documento y con país, CUIT del país e ID impositivo', async () => {
     await seedClients([foreignClient()]);
 
     expect(json(await run('clientes', 'ver', 'acme-us', '--json'))).toMatchObject({
@@ -241,8 +247,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('un CUIL sale con tipo cuil', async () => {
+  it('un CUIL sale con tipo cuil', async () => {
     await seedClients([{ nombre: 'Ana Cuil', numeroDocumento: '27333333339', tipoDocumento: 86 }]);
 
     expect(json(await run('clientes', 'ver', '27333333339', '--json'))).toMatchObject({
@@ -250,8 +255,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('<cliente> es el id, el alias o el documento, con o sin guiones', async () => {
+  it('<cliente> es el id, el alias o el documento, con o sin guiones', async () => {
     const [company] = await seedClients([companyClient(), personClient({ alias: 'loros' })]);
     const idOf = async (ref: string) => json<Cliente>(await run('clientes', 'ver', ref, '--json')).id;
 
@@ -262,8 +266,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     expect(await idOf(CLIENT_CUIT_DASHED)).toBe(company!.id);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno que no está: CLIENT_NOT_FOUND con hasta 3 parecidos por nombre en la sugerencia', async () => {
+  it('uno que no está: CLIENT_NOT_FOUND con hasta 3 parecidos por nombre en la sugerencia', async () => {
     const names = ['Ñandú Norte SA', 'Ñandú Sur SA', 'Ñandú Este SA', 'Ñandú Oeste SA'];
 
     await seedClients(
@@ -285,8 +288,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'CLIENT_NOT_FOUND' });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno eliminado no se encuentra', async () => {
+  it('uno eliminado no se encuentra', async () => {
     const [company] = await seedClients([companyClient()]);
 
     await storeOfTest().remove(company!.id);
@@ -294,8 +296,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     expect(failure(await run('clientes', 'ver', company!.id, '--json'))).toMatchObject({ codigo: 'CLIENT_NOT_FOUND' });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en texto: la ficha con cada dato', async () => {
+  it('en texto: la ficha con cada dato', async () => {
     const [company] = await seedClients([
       companyClient({ contacto: 'María (compras)', notas: 'Factura a 30 días', telefono: '11 4444-5555' }),
     ]);
@@ -337,8 +338,7 @@ describe('arcli clientes ver: los últimos comprobantes (CLIENTES-1 PR 2, P3)', 
     await clients.seedVoucherList(testFolder(), CUIT, 'produccion', [clients.voucherTo(CLIENT_CUIT, 50, '2026-11-29')]);
   }
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--json: los 5 más nuevos del entorno con su documento, del más nuevo al más viejo', async () => {
+  it('--json: los 5 más nuevos del entorno con su documento, del más nuevo al más viejo', async () => {
     await seedClients([companyClient()]);
     await seedVouchers();
 
@@ -356,8 +356,7 @@ describe('arcli clientes ver: los últimos comprobantes (CLIENTES-1 PR 2, P3)', 
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--produccion (o el entorno de la config) mira los de ese entorno', async () => {
+  it('--produccion (o el entorno de la config) mira los de ese entorno', async () => {
     await seedClients([companyClient()]);
     await seedVouchers();
 
@@ -371,16 +370,14 @@ describe('arcli clientes ver: los últimos comprobantes (CLIENTES-1 PR 2, P3)', 
     expect(await numbers()).toEqual([50]);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('sin base de comprobantes: la lista vacía, y no la crea', async () => {
+  it('sin base de comprobantes: la lista vacía, y no la crea', async () => {
     await seedClients([companyClient()]);
 
     expect(json<Cliente>(await run('clientes', 'ver', 'loro', '--json')).ultimosComprobantes).toEqual([]);
     expect(existsSync(clients.vouchersFileOf(testFolder(), CUIT, 'testing'))).toBe(false);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en texto: los comprobantes con su número, aclarando que son los de esta computadora', async () => {
+  it('en texto: los comprobantes con su número, aclarando que son los de esta computadora', async () => {
     await seedClients([companyClient()]);
     await seedVouchers();
 
@@ -405,21 +402,16 @@ const EVERY_COMMAND: ReadonlyArray<readonly [string, readonly string[]]> = [
 ];
 
 describe('los errores de todos los comandos clientes (CLIENTES-1 PR 2)', () => {
-  it.fails.each(EVERY_COMMAND)(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    '%s sin CUIT configurado: CONFIGURATION_ERROR, y no crea nada',
-    async (_name, args) => {
-      expect((await runCli('config', 'eliminar', 'cuit')).code).toBe(0);
+  it.each(EVERY_COMMAND)('%s sin CUIT configurado: CONFIGURATION_ERROR, y no crea nada', async (_name, args) => {
+    expect((await runCli('config', 'eliminar', 'cuit')).code).toBe(0);
 
-      const result = await run(...args, '--json');
+    const result = await run(...args, '--json');
 
-      expect(failure(result)).toMatchObject({ codigo: 'CONFIGURATION_ERROR', error: expect.stringContaining('CUIT') });
-      expect(existsSync(join(testFolder(), 'datos'))).toBe(false);
-    },
-  );
+    expect(failure(result)).toMatchObject({ codigo: 'CONFIGURATION_ERROR', error: expect.stringContaining('CUIT') });
+    expect(existsSync(join(testFolder(), 'datos'))).toBe(false);
+  });
 
-  it.fails.each(EVERY_COMMAND)(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
+  it.each(EVERY_COMMAND)(
     '%s con clientes.db dañada: LOCAL_DATA_ERROR con cómo volver a una copia de clientes',
     async (_name, args) => {
       await seedClients([companyClient()]);

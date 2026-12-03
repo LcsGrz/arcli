@@ -19,7 +19,11 @@ import type { ClientStore, StoredClient } from './client-store';
  * lógica propia. Reciben los puertos ya armados; no saben de flags ni de terminal.
  */
 
-/** Cuántos comprobantes muestra `clientes ver` (diseño P3, decidido el 3/12). */
+/**
+ * Cuántos comprobantes muestra `clientes ver` (diseño P3, decidido el 3/12).
+ *
+ * @internal Exportado para los tests.
+ */
 export const CLIENT_LATEST_VOUCHERS = 5;
 
 /** Cuántos parecidos sugiere `CLIENT_NOT_FOUND`. */

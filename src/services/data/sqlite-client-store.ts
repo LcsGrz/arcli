@@ -26,7 +26,7 @@ import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
-/** @internal Lo conecta CLIENTES-1 PR 2. */
+/** Las opciones de `openSqliteClientStore`; el CLI las arma en src/cli/local-clients.ts. */
 export interface SqliteClientStoreOptions {
   readonly clock: Clock;
   readonly cuit: string;
@@ -45,6 +45,11 @@ export interface SqliteClientStoreOptions {
    * quien llama lo diga. Sin indicar, no se avisa.
    */
   readonly onBackupFailed?: (failure: { readonly reason: LocalDataErrorReason }) => void;
+  /**
+   * La base está tomada por otro proceso y una operación la va a volver a intentar (después del primer intento): para
+   * avisar que se espera, como en la de comprobantes.
+   */
+  readonly onWaiting?: () => void;
   /** @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms. */
   readonly busyTimeoutMs?: number;
   /** @internal Solo tests: el reintento con la base tomada, para no esperar los 30 s. */
@@ -123,8 +128,6 @@ function nextUpdatedAt(now: string, previous: string): string {
  * está tomada. `create` crea la base; leer, `update`, `remove` y `touch` sin base no crean nada. Una base dañada no se
  * aparta ni se repone (da `damaged`): eso es de comprobantes.db, que tiene de dónde reponerse sin perder lo emitido.
  * Los cambios no borran filas: eliminar marca `borrado_el` y vacía los datos, con `secure_delete` (clients-database.ts).
- *
- * @internal Lo conecta CLIENTES-1 PR 2.
  */
 export function openSqliteClientStore(options: SqliteClientStoreOptions): ClientStore {
   const migrations = [...CLIENTS_MIGRATIONS, ...(options.extraMigrations ?? [])];
@@ -136,8 +139,10 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
     version: options.version,
   });
 
+  const retry: WriteRetryOptions = { ...options.writeRetry, onRetry: options.onWaiting ?? options.writeRetry?.onRetry };
+
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
-    readExistingDatabase(spec(), context, query, options.writeRetry);
+    readExistingDatabase(spec(), context, query, retry);
 
   /**
    * Una escritura en un `BEGIN IMMEDIATE`, con la copia diaria después del COMMIT. Sin base, `create` la crea; si no,
@@ -178,7 +183,7 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       } finally {
         connection.close();
       }
-    }, options.writeRetry);
+    }, retry);
   }
 
   /** Uno vigente por id, o `CLIENT_NOT_FOUND` (también sin base). */

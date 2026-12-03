@@ -371,13 +371,11 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     '--json',
   ];
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('el catálogo tiene las cinco operaciones de clientes', () => {
+  it('el catálogo tiene las cinco operaciones de clientes', () => {
     expect(OPERATIONS).toEqual(expect.arrayContaining(CLIENT_OPERATIONS));
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('cada una tiene su comando', () => {
+  it('cada una tiene su comando', () => {
     expect(CLIENT_OPERATIONS.map((operation) => coverageOf(COMMAND_COVERAGE, operation)?.en)).toEqual([
       ['clientes'],
       ['clientes ver'],
@@ -387,8 +385,7 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     ]);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('los comandos tienen sus flags', () => {
+  it('los comandos tienen sus flags', () => {
     expect(commands.flags.get('clientes')).toEqual(expect.arrayContaining(['--json']));
     expect(commands.flags.get('clientes ver')).toEqual(expect.arrayContaining(['--testing', '--produccion', '--json']));
     expect(commands.flags.get('clientes agregar')).toEqual(expect.arrayContaining(ENTRY_FLAGS));
@@ -408,8 +405,7 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(commands.flags.get('clientes eliminar')).toEqual(expect.arrayContaining(['--confirmar', '--json']));
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en el asistente, cada una exceptuada con el ticket hasta el menú de clientes (PR 4)', () => {
+  it('en el asistente, cada una exceptuada con el ticket hasta el menú de clientes (PR 4)', () => {
     expect(CLIENT_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation))).toEqual(
       CLIENT_OPERATIONS.map(() => ({ en: [], excepcion: expect.stringMatching(/^CLIENTES-1: \S/) })),
     );

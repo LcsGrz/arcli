@@ -14,8 +14,6 @@ import {
 
 /**
  * El código de Argentina en la tabla de países de ARCA (DST_pais): no es un destino ni un país del exterior.
- *
- * @internal Todavía sin uso en producción: lo usan los comandos `arcli clientes` (CLIENTES-1 PR 2).
  */
 export const ARGENTINA_COUNTRY_CODE = 200;
 

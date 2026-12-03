@@ -5,6 +5,27 @@ import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
+/**
+ * `--iva-receptor`, `--ir` y los `--ir-*`: los de la emisión y los de `arcli clientes`. Se leen con
+ * `resolveIvaReceptorFlags`.
+ */
+export function registerIvaReceptorOptions(command: Command, description: string): Command {
+  return command
+    .option('--iva-receptor <tipo>', description)
+    .option('--ir <tipo>', 'alias de --iva-receptor')
+    .option('--ir-ce', 'IVA receptor: cliente del exterior')
+    .option('--ir-cf', 'IVA receptor: consumidor final')
+    .option('--ir-il', 'IVA receptor: IVA liberado')
+    .option('--ir-ina', 'IVA receptor: IVA no alcanzado')
+    .option('--ir-ms', 'IVA receptor: monotributista social')
+    .option('--ir-mtip', 'IVA receptor: monotributo trabajador independiente promovido')
+    .option('--ir-pe', 'IVA receptor: proveedor del exterior')
+    .option('--ir-ri', 'IVA receptor: responsable inscripto')
+    .option('--ir-rm', 'IVA receptor: responsable monotributo')
+    .option('--ir-se', 'IVA receptor: sujeto exento')
+    .option('--ir-snc', 'IVA receptor: sujeto no categorizado');
+}
+
 export function registerBillingOptions(command: Command): void {
   command
     .option(
@@ -52,23 +73,12 @@ export function registerBillingOptions(command: Command): void {
     .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil'))
     .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni'))
     .option('--consumidor-final', 'usar consumidor final con documento 0 (alias: --cfinal)')
-    .option('--cfinal', 'alias de --consumidor-final')
-    .option(
-      '--iva-receptor <tipo>',
-      'condición IVA del receptor; con --cuit, sin este flag, se toma del padrón (alias: --ir)',
-    )
-    .option('--ir <tipo>', 'alias de --iva-receptor')
-    .option('--ir-ce', 'IVA receptor: cliente del exterior')
-    .option('--ir-cf', 'IVA receptor: consumidor final')
-    .option('--ir-il', 'IVA receptor: IVA liberado')
-    .option('--ir-ina', 'IVA receptor: IVA no alcanzado')
-    .option('--ir-ms', 'IVA receptor: monotributista social')
-    .option('--ir-mtip', 'IVA receptor: monotributo trabajador independiente promovido')
-    .option('--ir-pe', 'IVA receptor: proveedor del exterior')
-    .option('--ir-ri', 'IVA receptor: responsable inscripto')
-    .option('--ir-rm', 'IVA receptor: responsable monotributo')
-    .option('--ir-se', 'IVA receptor: sujeto exento')
-    .option('--ir-snc', 'IVA receptor: sujeto no categorizado')
+    .option('--cfinal', 'alias de --consumidor-final');
+  registerIvaReceptorOptions(
+    command,
+    'condición IVA del receptor; con --cuit, sin este flag, se toma del padrón (alias: --ir)',
+  );
+  command
     .option('--sd <fecha>', 'alias de --servicio-desde')
     .option(
       '--servicio-desde <fecha>',

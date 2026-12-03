@@ -31,8 +31,7 @@ import {
 useClientsCommandFixture();
 
 describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('con todos los flags: guarda y saca el Cliente, con avisos vacío', async () => {
+  it('con todos los flags: guarda y saca el Cliente, con avisos vacío', async () => {
     const saved = json<Cliente>(
       await run(
         'clientes',
@@ -89,24 +88,19 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
     expect(stored).toMatchObject({ alias: 'loro', condicionIva: 1, numeroDocumento: CLIENT_CUIT, tipoDocumento: 80 });
   });
 
-  it.fails.each([
+  it.each([
     ['--ir', ['--ir', 'responsable-monotributo'], 'responsable-monotributo'],
     ['--ir-cf', ['--ir-cf'], 'consumidor-final'],
     ['--ir-ri', ['--ir-ri'], 'responsable-inscripto'],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'la condición de IVA también con %s',
-    async (_name, flags, expected) => {
-      const saved = json<Cliente>(
-        await run('clientes', 'agregar', '--dni', CLIENT_DNI, '--nombre', 'Juan Pérez', ...flags, '--json'),
-      );
+  ])('la condición de IVA también con %s', async (_name, flags, expected) => {
+    const saved = json<Cliente>(
+      await run('clientes', 'agregar', '--dni', CLIENT_DNI, '--nombre', 'Juan Pérez', ...flags, '--json'),
+    );
 
-      expect(saved.condicionIva).toBe(expected);
-    },
-  );
+    expect(saved.condicionIva).toBe(expected);
+  });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('--email repetido: en el orden en que se pasaron, uno repetido una sola vez', async () => {
+  it('--email repetido: en el orden en que se pasaron, uno repetido una sola vez', async () => {
     const saved = json<Cliente>(
       await run(
         'clientes',
@@ -128,8 +122,7 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
     expect(saved.emails).toEqual(['juan@example.org', 'otro@example.org']);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('uno del exterior: --pais-destino con el código, --cuit-pais y --id-impositivo, sin documento', async () => {
+  it('uno del exterior: --pais-destino con el código, --cuit-pais y --id-impositivo, sin documento', async () => {
     const saved = json<Cliente>(
       await run(
         'clientes',
@@ -155,27 +148,21 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
     });
   });
 
-  it.fails.each([
+  it.each([
     ['DNI y razón social', ['--dni', CLIENT_DNI, '--nombre', 'Juan Pérez']],
     ['CUIT y alias, sin razón social', ['--cuit', CLIENT_CUIT, '--alias', 'loro', '--sin-padron']],
     ['CUIT y nombre de fantasía', ['--cuit', CLIENT_CUIT, '--nombre-fantasia', 'Pájaro Azul', '--sin-padron']],
     ['alias y razón social, sin documento', ['--alias', 'acme-us', '--nombre', 'Acme Inc.']],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'alcanza con %s',
-    async (_name, flags) => {
-      json(await run('clientes', 'agregar', ...flags, '--json'));
+    // Lo mínimo es la razón social o el documento (decidido el 3/12, tras los tests de aceptación).
+    ['solo el CUIT', ['--cuit', CLIENT_CUIT, '--sin-padron']],
+    ['solo la razón social', ['--nombre', 'Juan Pérez']],
+  ])('alcanza con %s', async (_name, flags) => {
+    json(await run('clientes', 'agregar', ...flags, '--json'));
 
-      expect(await savedCount()).toBe(1);
-    },
-  );
+    expect(await savedCount()).toBe(1);
+  });
 
-  it.fails.each([
-    ['solo el CUIT: nada con qué reconocerlo', ['--cuit', CLIENT_CUIT, '--sin-padron'], /nombre|razón social|alias/i],
-    ['solo la razón social: sin documento ni alias', ['--nombre', 'Juan Pérez'], /documento|alias/i],
-    ['nada', [], /documento|alias/i],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
+  it.each([['nada', [], /documento|alias/i]])(
     'no alcanza con %s: INPUT_VALIDATION_ERROR que dice qué falta, y no crea la base',
     async (_name, flags, missing) => {
       const result = await run('clientes', 'agregar', ...flags, '--json');
@@ -188,44 +175,35 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
     },
   );
 
-  it.fails.each([
+  it.each([
     ['--cuit y --dni juntos', ['--cuit', CLIENT_CUIT, '--dni', CLIENT_DNI, '--nombre', 'X'], /cuit|dni|documento/i],
     ['un alias solo de dígitos', ['--dni', CLIENT_DNI, '--nombre', 'Juan Pérez', '--alias', '12345'], /alias/i],
     ['un email inválido', ['--dni', CLIENT_DNI, '--nombre', 'Juan Pérez', '--email', 'no-es-un-email'], /email/i],
     ['un CUIT con el dígito verificador mal', ['--cuit', '30711111112', '--nombre', 'X', '--sin-padron'], /cuit/i],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    '%s: INPUT_VALIDATION_ERROR que nombra el campo, y no guarda nada',
-    async (_name, flags, field) => {
-      const result = await run('clientes', 'agregar', ...flags, '--json');
-      const error = JSON.parse(result.stderr) as Record<string, unknown>;
+  ])('%s: INPUT_VALIDATION_ERROR que nombra el campo, y no guarda nada', async (_name, flags, field) => {
+    const result = await run('clientes', 'agregar', ...flags, '--json');
+    const error = JSON.parse(result.stderr) as Record<string, unknown>;
 
-      expect(result.code).toBe(1);
-      expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
-      expect(JSON.stringify(error)).toMatch(field);
-      expect(existsSync(clientsFile())).toBe(false);
-    },
-  );
+    expect(result.code).toBe(1);
+    expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(JSON.stringify(error)).toMatch(field);
+    expect(existsSync(clientsFile())).toBe(false);
+  });
 
-  it.fails.each([
+  it.each([
     ['el documento (escrito con guiones)', ['--cuit', CLIENT_CUIT_DASHED, '--nombre', 'Otra SA'], 'documento'],
     ['el alias (con otras mayúsculas)', ['--dni', CLIENT_DNI, '--nombre', 'Juan Pérez', '--alias', 'LORO'], 'alias'],
-  ])(
-    // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-    'otro cliente ya tiene %s: CLIENT_ALREADY_EXISTS con el campo, y no guarda',
-    async (_name, flags, campo) => {
-      await seedClients([companyClient()]);
+  ])('otro cliente ya tiene %s: CLIENT_ALREADY_EXISTS con el campo, y no guarda', async (_name, flags, campo) => {
+    await seedClients([companyClient()]);
 
-      const result = await run('clientes', 'agregar', ...flags, '--sin-padron', '--json');
+    const result = await run('clientes', 'agregar', ...flags, '--sin-padron', '--json');
 
-      expect(result.code).toBe(1);
-      expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', detalles: { campo } });
-      expect(await savedCount()).toBe(1);
-    },
-  );
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', detalles: { campo } });
+    expect(await savedCount()).toBe(1);
+  });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en texto: sale la ficha guardada', async () => {
+  it('en texto: sale la ficha guardada', async () => {
     const { code, stderr, stdout } = await run(
       'clientes',
       'agregar',
@@ -245,8 +223,7 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
     expect(shown).toMatch(/Alias loro/);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('en producción sin certificado: el padrón no se puede consultar, guarda igual y lo avisa', async () => {
+  it('en producción sin certificado: el padrón no se puede consultar, guarda igual y lo avisa', async () => {
     expect((await runCli('config', 'establecer', 'entorno', 'produccion')).code).toBe(0);
 
     const saved = json<Cliente>(
@@ -259,8 +236,7 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
     expect(await savedCount()).toBe(1);
   });
 
-  // Tests primero (CLIENTES-1 PR 2): pasa a it() al implementarlo.
-  it.fails('no pide certificado ni red con --sin-padron, aun en producción', async () => {
+  it('no pide certificado ni red con --sin-padron, aun en producción', async () => {
     expect((await runCli('config', 'establecer', 'entorno', 'produccion')).code).toBe(0);
 
     const saved = json<Cliente>(

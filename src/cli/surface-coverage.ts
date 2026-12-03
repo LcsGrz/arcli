@@ -38,6 +38,11 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'certificado-estado': { en: ['certificado'] },
   'certificado-generar': { en: ['certificado generar'] },
   'certificado-importar': { en: ['certificado importar'] },
+  'clientes-agregar': { en: ['clientes agregar'] },
+  'clientes-editar': { en: ['clientes editar'] },
+  'clientes-eliminar': { en: ['clientes eliminar'] },
+  'clientes-listar': { en: ['clientes'] },
+  'clientes-ver': { en: ['clientes ver'] },
   'config-borrar': { en: ['config eliminar'] },
   'config-cambiar': { en: ['config establecer'] },
   'config-guiada': {
@@ -80,6 +85,9 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   },
 };
 
+/** Los clientes entran al asistente con su menú (CLIENTES-1 PR 4); hasta entonces, solo como comando. */
+const CLIENTS_PENDING_MENU = 'CLIENTES-1: el menú "Clientes" del asistente llega en PR 4; por ahora, `arcli clientes`';
+
 /**
  * Cada lugar es la opcion del menu, con su submenu adelante.
  *
@@ -89,6 +97,11 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'certificado-estado': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-generar': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-importar': { en: ['Configuración > Certificados de ARCA'] },
+  'clientes-agregar': { en: [], excepcion: CLIENTS_PENDING_MENU },
+  'clientes-editar': { en: [], excepcion: CLIENTS_PENDING_MENU },
+  'clientes-eliminar': { en: [], excepcion: CLIENTS_PENDING_MENU },
+  'clientes-listar': { en: [], excepcion: CLIENTS_PENDING_MENU },
+  'clientes-ver': { en: [], excepcion: CLIENTS_PENDING_MENU },
   'config-borrar': { en: ['Configuración > Modificar configuración'] },
   'config-cambiar': { en: ['Configuración > Modificar configuración'] },
   'config-guiada': { en: ['Configuración > Configuración guiada'] },
