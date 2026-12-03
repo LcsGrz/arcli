@@ -993,6 +993,60 @@ Abre una terminal con ARCLI. Si termina con un error, la ventana espera un Enter
 - **Quitarlo:** borrá el ícono como cualquier archivo.
 - En el modo interactivo está en Configuración → Acceso directo en el escritorio.
 
+## Clientes
+
+Una agenda de clientes en esta computadora (`datos/<CUIT>/clientes.db`, una para los dos entornos). No consulta ARCA, salvo el padrón al agregar. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`. Guía: [Clientes](clientes.md).
+
+| Comando                                                  | Descripción                                                                                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli clientes [texto]`                                 | La lista: primero los usados, después por razón social. El texto filtra por razón social, nombre de fantasía, alias, documento o email |
+| `arcli clientes ver <cliente> [--testing\|--produccion]` | La ficha y sus últimos 5 comprobantes guardados en esta computadora, del entorno, buscando por su documento                            |
+| `arcli clientes agregar [flags]`                         | Guarda un cliente y muestra la ficha. Hace falta la razón social o el documento                                                        |
+| `arcli clientes editar <cliente> [flags] [--sin-<dato>]` | Cambia solo lo que se pasa                                                                                                             |
+| `arcli clientes eliminar <cliente> [--confirmar]`        | Pregunta y, si se confirma, vacía sus datos y deja de aparecer. Lo emitido no cambia                                                   |
+
+`<cliente>` es su alias, su documento (con o sin guiones) o su id. Si no está, `CLIENT_NOT_FOUND`, con hasta 3 parecidos en la sugerencia.
+
+Flags de `agregar` y `editar`:
+
+| Flag                                                                                                                        | Descripción                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--cuit`, `--cuil` o `--dni <numero>`                                                                                       | El documento, con o sin guiones. Uno solo                                                               |
+| `--nombre <texto>`                                                                                                          | La razón social, o nombre y apellido                                                                    |
+| `--nombre-fantasia <texto>`                                                                                                 | El nombre de fantasía                                                                                   |
+| `--alias <texto>`                                                                                                           | Un nombre corto para encontrarlo; no puede ser solo números. No es el alias del CBU de la FCE           |
+| `--iva-receptor`, `--ir <tipo>` y `--ir-*`                                                                                  | La condición de IVA, con los valores de facturar                                                        |
+| `--domicilio <texto>`                                                                                                       | El domicilio                                                                                            |
+| `--email <direccion>`                                                                                                       | Un email; se repite para varios. En `editar`, reemplaza la lista                                        |
+| `--telefono <texto>`                                                                                                        | El teléfono                                                                                             |
+| `--contacto <texto>`                                                                                                        | La persona de contacto                                                                                  |
+| `--notas <texto>`                                                                                                           | Notas propias                                                                                           |
+| `--pais-destino <codigo>`                                                                                                   | Un cliente del exterior: el código de ARCA del país (`212`, Estados Unidos)                             |
+| `--cuit-pais <numero>`                                                                                                      | Un cliente del exterior: el CUIT del país                                                               |
+| `--id-impositivo <texto>`                                                                                                   | Un cliente del exterior: su ID impositivo                                                               |
+| `--sin-padron`                                                                                                              | No completar desde el padrón                                                                            |
+| `--padron`                                                                                                                  | Solo `editar`: vuelve a traer del padrón razón social, condición de IVA y domicilio, y pisa lo guardado |
+| `--sin-alias`, `--sin-nombre-fantasia`, `--sin-domicilio`, `--sin-email`, `--sin-telefono`, `--sin-contacto`, `--sin-notas` | Solo `editar`: vacían ese dato                                                                          |
+| `--testing` o `--produccion`                                                                                                | El entorno del padrón (y en `ver`, el de los comprobantes)                                              |
+
+```bash
+arcli clientes agregar --cuit 30-71234567-1 --nombre "ACME S.A." --alias acme --ir-ri
+arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212
+arcli clientes acme
+arcli clientes ver acme --json
+arcli clientes editar acme --email compras@acme.com.ar --email pagos@acme.com.ar
+arcli clientes editar acme --sin-notas
+arcli clientes eliminar acme --confirmar --json
+```
+
+- **El padrón al agregar:** con `--cuit`, en producción y con `consultarPadron` prendido, completa razón social, condición de IVA y domicilio que no se escribieron (lo escrito gana). Si falla, guarda igual y lo dice en `avisos` (en texto, en stderr). En testing no se consulta y también se avisa. Con DNI, CUIL o sin documento no hay padrón.
+- **`editar --padron`** consulta aunque `consultarPadron` esté apagado. Si el padrón falla, corta con su error y no cambia nada. En testing no consulta y lo avisa.
+- **Eliminar** en una terminal muestra la ficha, que lo emitido no cambia y que las copias de esta computadora lo guardan hasta 7 días, y pregunta. Sin terminal o con `--json`, hace falta `--confirmar`; si no (o si se contesta que no), `CLIENT_DELETE_CONFIRMATION` y no toca nada.
+- **Errores:** un dato inválido (documento, email, alias solo de números, `--cuit` y `--dni` juntos) es `INPUT_VALIDATION_ERROR` con `detalles.campo`; un documento o alias que ya tiene otro, `CLIENT_ALREADY_EXISTS`; si otro ARCLI cambió el cliente mientras se editaba, `CLIENT_CHANGED`; una base dañada, tomada o de solo lectura, `LOCAL_DATA_ERROR` con la sugerencia `arcli datos restaurar ultima --clientes` si se arregla volviendo a una copia.
+- Listar o ver sin la base no la crea. Si otro ARCLI la tiene tomada, la espera hasta unos 30 s con un aviso en la terminal (sin aviso con `--json`).
+- Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
+- Todavía no está en el modo interactivo ni se factura con `--cliente`: llegan en las próximas versiones.
+
 ## Datos locales
 
 Lo que ARCLI guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)): dónde está, cuánto ocupa, sus copias y cómo volver a una. No consulta ARCA. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.

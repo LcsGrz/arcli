@@ -1,0 +1,78 @@
+[← Documentación](README.md)
+
+# Clientes
+
+Una agenda de tus clientes en esta computadora: documento, razón social, condición de IVA, domicilio, emails y notas. Se maneja con `arcli clientes` y funciona sin certificado ni conexión, salvo para completar los datos desde el padrón. Todavía no se factura con ella ni aparece en el asistente: eso llega en las próximas versiones.
+
+```bash
+arcli clientes agregar --cuit 30-71234567-1 --nombre "ACME S.A." --alias acme
+arcli clientes                    # la lista
+arcli clientes acme               # buscar por nombre, alias, documento o email
+arcli clientes ver acme           # la ficha y sus últimos comprobantes
+arcli clientes editar acme --email compras@acme.com.ar
+arcli clientes eliminar acme
+```
+
+## Agregar
+
+Lo mínimo es la razón social (`--nombre`) o el documento (`--cuit`, `--cuil` o `--dni`). Lo demás es opcional:
+
+- `--alias`: un nombre corto para encontrarlo (`acme`). No puede ser solo números. No es el `--alias` del CBU de la FCE.
+- `--nombre-fantasia`, `--domicilio`, `--telefono`, `--contacto` y `--notas`.
+- `--email`: se repite para guardar varios.
+- La condición de IVA, con los mismos flags que al facturar: `--iva-receptor` (o `--ir`) con su valor, o un atajo como `--ir-ri` o `--ir-cf`.
+- Un cliente del exterior va sin documento, con `--pais-destino` (el código de ARCA del país, como `212` para Estados Unidos) y, si los tenés, `--cuit-pais` y `--id-impositivo`.
+
+```bash
+arcli clientes agregar --dni 30123456 --nombre "Juan Pérez" --ir-cf --email juan@example.com
+arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212 --id-impositivo 98-7654321
+```
+
+**El padrón.** Con `--cuit`, en producción y con `consultarPadron` prendido (ver [Configuración](configuration.md#al-facturar)), completa la razón social, la condición de IVA y el domicilio que no escribiste: lo que escribiste gana. Si el padrón no contesta o el certificado no tiene el servicio, lo guarda igual y te avisa. En testing no se consulta, porque sus datos son de prueba y la agenda es la misma para los dos entornos. `--sin-padron` lo saltea.
+
+No puede haber dos clientes con el mismo documento ni con el mismo alias: el segundo da `CLIENT_ALREADY_EXISTS`.
+
+## Buscar y ver
+
+`arcli clientes` lista primero los que usaste, del más reciente al más viejo, y después el resto por razón social. Con un texto, filtra por razón social, nombre de fantasía, alias, documento (con o sin guiones) o email, sin importar tildes ni mayúsculas.
+
+`arcli clientes ver <cliente>` muestra la ficha. `<cliente>` es su alias, su documento (con o sin guiones) o su id. Si no está, `CLIENT_NOT_FOUND` sugiere hasta 3 parecidos.
+
+Debajo de la ficha salen sus últimos 5 comprobantes guardados en esta computadora, buscando por su documento: los que emitiste o consultaste con ARCLI en el entorno de la config (o el de `--testing` o `--produccion`). Lo emitido por fuera de ARCLI no está.
+
+## Editar
+
+`arcli clientes editar <cliente>` cambia solo lo que pases, con los mismos flags de agregar:
+
+- `--email` reemplaza la lista entera.
+- `--sin-alias`, `--sin-nombre-fantasia`, `--sin-domicilio`, `--sin-email`, `--sin-telefono`, `--sin-contacto` y `--sin-notas` vacían ese dato.
+- `--padron` vuelve a traer del padrón la razón social, la condición de IVA y el domicilio, y pisa lo guardado. Si el padrón falla, no cambia nada.
+
+```bash
+arcli clientes editar acme --telefono "11 4444-5555" --sin-notas
+arcli clientes editar acme --padron --produccion
+```
+
+Si otro ARCLI cambió el mismo cliente mientras tanto, no se pisa lo suyo: `CLIENT_CHANGED`, y lo volvés a editar.
+
+## Eliminar
+
+`arcli clientes eliminar <cliente>` muestra quién es y pregunta "¿Lo eliminamos?". Sin terminal o con `--json` no se puede preguntar: hace falta `--confirmar`, o sale `CLIENT_DELETE_CONFIRMATION` sin tocar nada.
+
+```bash
+arcli clientes eliminar acme --confirmar
+```
+
+Se vacían sus datos y deja de aparecer en la lista. Lo emitido no cambia.
+
+## Dónde quedan y privacidad
+
+Son datos personales de tus clientes. ARCLI los guarda en una sola base para los dos entornos, `datos/<CUIT>/clientes.db`, dentro de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)), con permisos solo para tu usuario en macOS y Linux. No salen de esta computadora: no van a ARCA, salvo el CUIT que se consulta en el padrón, ni a los logs ni a `--bruto`.
+
+- **Copias:** la base entra en las copias diarias, que quedan 7 días (ver [Datos locales](cli-reference.md#datos-locales)). Un cliente eliminado sigue en esas copias hasta que se borran, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
+- **Carpetas sincronizadas:** si la carpeta de la config está dentro de iCloud, OneDrive, Dropbox o similar, tus clientes y sus copias se suben a la nube. `arcli datos` te dice dónde está.
+- Para volver a una copia de la agenda: `arcli datos restaurar ultima --clientes`.
+
+## JSON
+
+Todos aceptan `--json`. El formato de cada uno está en [Entrada y salida](input-output.md#clientes-clientes).
