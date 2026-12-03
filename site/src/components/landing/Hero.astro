@@ -1,13 +1,12 @@
 ---
 /**
- * Arriba de todo, a pantalla completa (DOCS-15): la versión, el título con el logo de fondo y los botones; abajo, una
+ * Arriba de todo, a pantalla completa (DOCS-15): el título con el logo de fondo y los botones; abajo, una
  * grilla con la demo, la instalación, las letras de los comprobantes y la banda de código abierto; al pie, la cinta de
  * atajos. Elegido el 3/12 sobre un prototipo con varias versiones.
  */
 import brand from '../../generated/brand.json';
 import { HERO, HERO_ACTIONS, HERO_LETTERS, HERO_OPEN } from '../../data/landing';
 import { LETTER_COLORS } from '../../lib/familia';
-import { url } from '../../lib/site';
 import AsciiLogo from '../AsciiLogo.astro';
 import Chip from '../Chip.astro';
 import Button from './Button.astro';
@@ -20,12 +19,12 @@ import Ribbon from './Ribbon.astro';
 <section class="hero">
   <div class="wrap">
     <div class="hero-head">
-      <a class="release" href={url(HERO.release.href)}><b>v{brand.version}</b> {HERO.release.text} <span aria-hidden="true">→</span></a>
-
       <div class="hero-title">
         <AsciiLogo variant="hero" />
-        <h1>{HERO.title} <span class="title-accent">{HERO.titleAccent}</span></h1>
-        <p class="lead">{HERO.lead}</p>
+        <div class="hero-text">
+          <h1>{HERO.title} <span class="title-accent">{HERO.titleAccent}</span></h1>
+          <p class="lead">{HERO.lead}</p>
+        </div>
       </div>
 
       <div class="actions">

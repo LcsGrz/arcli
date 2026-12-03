@@ -102,7 +102,7 @@
 }
 
 /* ---------- Hero (DOCS-15) ----------
-   A pantalla completa: arriba la versión, el título con el logo de fondo y los botones; abajo la grilla (demo,
+   A pantalla completa: arriba el título con el logo de fondo y los botones; abajo la grilla (demo,
    instalación, letras y la banda de código abierto) y, al pie, la cinta de atajos. Elegido el 3/12 sobre un
    prototipo con varias versiones. */
 
@@ -117,11 +117,14 @@
 }
 
 .arcli-landing .hero > .wrap {
+  /* El mismo espacio del logo a los botones y de los botones a la grilla: los botones quedan centrados entre los dos */
+  --hero-gap: clamp(1.5rem, 3vw, 2.2rem);
+
   flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(1.5rem, 3vw, 2.2rem);
+  gap: var(--hero-gap);
 }
 
 .arcli-landing .hero::before {
@@ -134,28 +137,32 @@
   background: radial-gradient(ellipse 60% 70% at 75% 35%, var(--sl-color-gray-6), transparent 70%);
 }
 
-.arcli-landing .hero-head,
+.arcli-landing .hero-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--hero-gap);
+}
+
+/* El logo va de fondo, en la misma celda que el título y la bajada y centrado con ellos. Ocupa su alto: los botones
+   arrancan donde termina el logo y no lo tocan */
 .arcli-landing .hero-title {
+  display: grid;
+  place-items: center;
+}
+
+.arcli-landing .hero-title > * {
+  grid-area: 1 / 1;
+}
+
+.arcli-landing .hero-text {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 1.1rem;
 }
 
-/* El logo va de fondo, centrado detrás del título y la bajada: así queda en el medio entre la versión y los botones */
-.arcli-landing .hero-title {
-  position: relative;
-}
-
-.arcli-landing .hero-title > :not(.logo) {
-  position: relative;
-}
-
 .arcli-landing .logo {
   container-type: inline-size;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
   width: min(62rem, calc(100vw - 2rem));
   opacity: 0.06;
   pointer-events: none;
@@ -349,6 +356,11 @@
 @media (max-width: 54rem) {
   .arcli-landing .hero {
     min-height: 0;
+  }
+
+  /* En el celular el hero es largo: pegada abajo taparía media pantalla mientras se baja */
+  .arcli-landing .ribbon {
+    position: static;
   }
 
   .arcli-landing .logo {
@@ -897,37 +909,6 @@
   .arcli-landing *::after {
     transition: none !important;
   }
-}
-
-/* El anuncio de la versión, arriba del título */
-
-.arcli-landing .release {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem 1rem;
-  width: fit-content;
-  max-width: 100%;
-  padding: 0.4rem 0.5rem 0.4rem 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--bg-raised);
-  font-size: 0.85rem;
-  text-decoration: none;
-  color: var(--fg-soft);
-}
-
-.arcli-landing .release b {
-  padding: 0.15rem 0.6rem;
-  border-radius: 99px;
-  background: var(--celeste-wash);
-  color: var(--celeste-strong);
-  font: 600 0.75rem / 1.4 var(--font-mono);
-}
-
-.arcli-landing .release:hover {
-  border-color: var(--fg-mute);
-  color: var(--fg);
 }
 
 /* Tablas */
@@ -1654,13 +1635,18 @@
    La portada se ve completa quieta: cada efecto tiene su estado de reposo acá arriba, y las animaciones van más abajo,
    dentro de `prefers-reduced-motion: no-preference`. Elegidos el 2/12 sobre un prototipo con 25 propuestas. */
 
-/* La cinta de atajos, al pie del hero */
+/* La cinta de atajos, al pie del hero. Queda pegada abajo de la pantalla mientras se ve el hero, así se ve entera aunque
+   el hero mida más que la pantalla; al terminar el hero, se queda en su lugar. El fondo es opaco porque pasa por
+   encima de la grilla */
 .arcli-landing .ribbon {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   overflow: hidden;
   margin-top: clamp(1.75rem, 3vw, 2.5rem);
   padding-block: 0.85rem;
   border-block: 1px solid var(--line-soft);
-  background: color-mix(in srgb, var(--panel) 45%, transparent);
+  background: color-mix(in srgb, var(--panel) 45%, var(--bg));
   /* La máscara solo mira la opacidad: cualquier color opaco sirve */
   mask-image: linear-gradient(90deg, transparent, var(--fg) 12%, var(--fg) 88%, transparent);
 }

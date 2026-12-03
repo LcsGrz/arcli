@@ -24,7 +24,6 @@ export interface LandingLink {
 
 export const HERO = {
   lead: 'Emití facturas, consultá comprobantes y automatizá tu facturación con comandos, un asistente interactivo o tu IA favorita.',
-  release: { href: 'ayuda/novedades/', text: 'Mirá qué trae esta versión' },
   title: 'El CLI de facturación electrónica de ARCA (ex AFIP),',
   /** El final del título, con el degradé que fluye. */
   titleAccent: 'desde tu terminal',
