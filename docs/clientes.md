@@ -50,10 +50,10 @@ arcli clientes agregar --cuit 30546689979 --alias acme --ir-ri
 arcli fc --cliente acme -m 15000 --cs
 ```
 
-- **Dónde:** `fa`, `fb`, `fc` (y `factura a|b|c`), FCE, recibos, notas por período y `fe`. En una nota sobre un comprobante asociado no va: el receptor sale de ese comprobante.
+- **Dónde:** `fa`, `fb`, `fc` (y `factura a|b|c`), FCE, recibos, notas por período, `fe` y `nce`/`nde` sin asociado. En una nota sobre un comprobante asociado no va: el receptor sale de ese comprobante.
 - **Lo escrito gana:** flags > `--cargar` > cliente guardado > config. `arcli fc --cliente acme --receptor-domicilio "Otra 123"` usa ese domicilio y lo demás de `acme`. Con `--cuit`, `--cuil`, `--dni` o `--consumidor-final` son dos receptores: error.
-- **El padrón:** manda lo guardado y no se consulta. Solo si falta la condición de IVA o no sirve para la letra (un consumidor final en una A), en producción y con `consultarPadron`, la trae del padrón; en testing usa la de la config.
-- **La E:** con un cliente del exterior, `arcli fe --cliente globex` completa nombre, domicilio, país, CUIT del país e ID impositivo. Un cliente con documento argentino se factura con `fa`, `fb` o `fc`, y uno del exterior no va en `fa`, `fb` ni `fc`.
+- **El padrón:** manda lo guardado y no se consulta. Solo si falta la condición de IVA o no sirve para la letra (un consumidor final en una A), en producción y con `consultarPadron`, la trae del padrón. Sin padrón (en testing o con `consultarPadron` apagado), si falta va la de la config; si no sirve para la letra es un error que dice con qué comprobante va (`arcli fa --cliente acme`) o que pases la condición con `--ir-*`.
+- **La E:** con un cliente del exterior, `arcli fe --cliente globex` completa nombre, domicilio, país, CUIT del país e ID impositivo (otro `--pais-destino` descarta el CUIT del país y el ID impositivo). Un cliente con documento argentino se factura con `fa`, `fb` o `fc`, y uno del exterior no va en `fa`, `fb` ni `fc`.
 - **En un lote:** la clave `cliente` de cada comprobante de `--cargar`, o `--cliente` para todos (ver [Lotes y JSON](lotes-y-json.md)). Si uno no está, no se emite ninguno.
 - **Lo emitido:** queda vinculado al cliente (`clientes ver` lo muestra), anota su último uso (por eso la lista lo pone primero) y, con `--json`, sale con `clienteGuardado`.
 - Si la agenda no se puede leer, no se emite: `LOCAL_DATA_ERROR` con cómo volver a una copia. En la `E`, hasta la 3.0, `--cliente` se toma como el nombre del receptor, con un aviso.
