@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  carryStyles,
   colorize,
   padEndVisible,
   renderForTarget,
   shouldUseColor,
   stripAnsi,
   visibleWidth,
+  wrapBalancedText,
   wrapIndentedPlainText,
   wrapPanelLines,
   wrapPlainText,
@@ -62,11 +64,11 @@ describe('cortes por grafema', () => {
     expect(wrapPlainText(line, visibleWidth(line))).toEqual([line]);
   });
 
-  it('respeta los codigos ANSI al cortar', () => {
+  it('respeta los codigos ANSI al cortar: cada parte cierra su color y la siguiente lo vuelve a abrir', () => {
     const wrapped = wrapPlainText('\u001B[36m東京都港区\u001B[39m', 4);
 
     expect(wrapped.map(stripAnsi)).toEqual(['東京', '都港', '区']);
-    expect(wrapped.join('')).toBe('\u001B[36m東京都港区\u001B[39m');
+    expect(wrapped).toEqual(['\u001B[36m東京\u001B[39m', '\u001B[36m都港\u001B[39m', '\u001B[36m区\u001B[39m']);
   });
 
   it('alinea el valor con una etiqueta con emoji o CJK', () => {
@@ -79,9 +81,20 @@ describe('cortes por grafema', () => {
 describe('wrapIndentedPlainText', () => {
   it('keeps the label when the first word of the value does not fit', () => {
     expect(wrapIndentedPlainText('  Ruta          .../arcli/certificados/123/x.crt', 34)).toEqual([
-      '  Ruta          .../arcli/certific',
-      '                ados/123/x.crt',
+      '  Ruta          .../arcli/',
+      '                certificados/123/',
+      '                x.crt',
     ]);
+  });
+
+  it('una palabra que no entra en la columna pero sí debajo baja entera, con la etiqueta arriba', () => {
+    expect(
+      wrapIndentedPlainText('  La anterior quedó como      comprobantes.reemplazada-2026-12-03-234939.db', 66),
+    ).toEqual(['  La anterior quedó como', '    comprobantes.reemplazada-2026-12-03-234939.db']);
+  });
+
+  it('una palabra que no entra en ninguna línea se parte después de un guion o un punto', () => {
+    expect(wrapPlainText('comprobantes-2026-11-26-120000.db', 30)).toEqual(['comprobantes-2026-11-26-', '120000.db']);
   });
 
   it('deja igual las lineas que entran', () => {
@@ -301,5 +314,43 @@ describe('wrapPanelLines', () => {
       '1. Un mensaje',
       '   bastante largo',
     ]);
+  });
+});
+
+describe('carryStyles', () => {
+  it('un valor de color partido en un panel cierra el color en cada línea, así no pinta el borde', () => {
+    const yellow = (text: string) => `\u001B[33m${text}\u001B[39m`;
+    const lines = wrapPanelLines([`  Base      ${yellow('No se puede leer: la base está dañada')}`], 30);
+
+    expect(lines.map(stripAnsi)).toEqual([
+      '  Base      No se puede leer:',
+      '            la base está',
+      '            dañada',
+    ]);
+    expect(lines.every((line) => line.endsWith('\u001B[39m'))).toBe(true);
+    expect(lines[1]).toBe(`            ${yellow('la base está')}`);
+  });
+
+  it('deja igual un texto sin estilos', () => {
+    expect(carryStyles(['uno', 'dos'])).toEqual(['uno', 'dos']);
+  });
+});
+
+describe('wrapBalancedText', () => {
+  it('reparte el texto en líneas parejas, sin una palabra suelta al final', () => {
+    const text = 'Los de esta computadora en testing: lo emitido por fuera de ARCLI no está.';
+
+    expect(wrapPlainText(text, 68)).toEqual([
+      'Los de esta computadora en testing: lo emitido por fuera de ARCLI no',
+      'está.',
+    ]);
+    expect(wrapBalancedText(text, 68)).toEqual([
+      'Los de esta computadora en testing: lo',
+      'emitido por fuera de ARCLI no está.',
+    ]);
+  });
+
+  it('lo que entra en una línea queda igual', () => {
+    expect(wrapBalancedText('5 clientes', 40)).toEqual(['5 clientes']);
   });
 });

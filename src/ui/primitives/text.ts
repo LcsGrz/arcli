@@ -207,6 +207,128 @@ function splitAtVisibleColumn(line: string, column: number): [string, string] {
   return [line.slice(0, index), line.slice(index)];
 }
 
+// Donde se puede partir una palabra que no entra en ninguna linea (un nombre de archivo, una ruta): despues de un
+// guion, un punto, una barra o un guion bajo, mejor que en cualquier letra.
+const WORD_BREAK_AFTER = new Set(['-', '.', '/', '\\', '_']);
+/** Lo mínimo que tiene que quedar para la línea siguiente al partir en un guion o un punto. */
+const MIN_WORD_TAIL = 5;
+
+/**
+ * Parte una palabra mas larga que `room`: en el ultimo guion, punto o barra que entre, si deja por lo menos un tercio
+ * de la linea; si no, en la columna. `comprobantes-2026-11-26-` y `120000.db`, no `comprobantes-2026-11-26-120000.d`
+ * y `b`.
+ */
+function splitLongWord(word: string, room: number): [string, string] {
+  const plain = stripAnsi(splitAtVisibleColumn(word, room)[0]);
+  const total = visibleWidth(word);
+
+  for (let index = plain.length - 1; index >= 0; index -= 1) {
+    if (WORD_BREAK_AFTER.has(plain.charAt(index))) {
+      const column = stringWidth(plain.slice(0, index + 1));
+
+      if (column * 3 < room) {
+        break;
+      }
+
+      // Que no quede sola la extensión (`.db`): mejor el guion de antes.
+      if (total - column >= MIN_WORD_TAIL) {
+        return splitAtVisibleColumn(word, column);
+      }
+    }
+  }
+
+  return splitAtVisibleColumn(word, room);
+}
+
+// Un codigo de color o estilo (SGR) y lo que cierra cada uno: los mismos cierres puntuales que `colorize` y `bold`.
+// eslint-disable-next-line no-control-regex
+const SGR_ALL = /\u001B\[([0-9;]*)m/g;
+const SGR_CLOSE: Readonly<Record<string, string>> = {
+  background: '49',
+  dim: '22',
+  foreground: '39',
+  hidden: '28',
+  intense: '22',
+  inverse: '27',
+  italic: '23',
+  strike: '29',
+  underline: '24',
+};
+const SGR_OPEN_KIND: Readonly<Record<number, string>> = {
+  1: 'intense',
+  2: 'dim',
+  3: 'italic',
+  4: 'underline',
+  7: 'inverse',
+  8: 'hidden',
+  9: 'strike',
+};
+
+function sgrOpenKind(code: number): string | undefined {
+  if ((code >= 30 && code <= 38) || (code >= 90 && code <= 97)) {
+    return 'foreground';
+  }
+
+  if ((code >= 40 && code <= 48) || (code >= 100 && code <= 107)) {
+    return 'background';
+  }
+
+  return SGR_OPEN_KIND[code];
+}
+
+/** Lo que queda prendido despues de `sequence` (`\u001B[33m`, `\u001B[39m`, `\u001B[0m`). */
+function applySgr(active: Map<string, string>, sequence: string, params: string): void {
+  const code = Number(params.split(';')[0] || '0');
+
+  if (code === 0) {
+    active.clear();
+
+    return;
+  }
+
+  const kind = sgrOpenKind(code);
+
+  if (kind !== undefined) {
+    active.set(kind, sequence);
+
+    return;
+  }
+
+  for (const [open, close] of Object.entries(SGR_CLOSE)) {
+    if (close === String(code)) {
+      active.delete(open);
+    }
+  }
+}
+
+/**
+ * Las partes de una linea partida, cada una con sus estilos cerrados al final y vueltos a abrir en la siguiente: un
+ * panel dibuja el borde y el relleno entre ellas, y un color sin cerrar los pintaria.
+ *
+ * @internal Exportado para los tests.
+ */
+export function carryStyles(lines: readonly string[]): string[] {
+  const active = new Map<string, string>();
+
+  return lines.map((line, index) => {
+    const reopen = [...active.values()].join('');
+
+    for (const match of line.matchAll(SGR_ALL)) {
+      applySgr(active, match[0], match[1] ?? '');
+    }
+
+    const close =
+      index === lines.length - 1
+        ? ''
+        : [...new Set([...active.keys()].map((kind) => `\u001B[${SGR_CLOSE[kind] ?? '0'}m`))].join('');
+
+    // Después de la sangría: el estilo es del texto, no de los espacios que lo alinean.
+    const lead = /^ */.exec(line)?.[0] ?? '';
+
+    return `${lead}${reopen}${line.slice(lead.length)}${close}`;
+  });
+}
+
 /**
  * `value` recortado para que ocupe hasta `width` columnas visibles, terminado en `ellipsis` si no entraba. Sin partir
  * grafemas ni codigos ANSI, como el corte de los paneles.
@@ -255,7 +377,7 @@ export function wrapPlainText(value: string, width: number): string[] {
       let remaining = word;
 
       while (visibleWidth(remaining) > width) {
-        const [head, tail] = splitAtVisibleColumn(remaining, width);
+        const [head, tail] = splitLongWord(remaining, width);
 
         wrapped.push(head);
         remaining = tail;
@@ -268,7 +390,39 @@ export function wrapPlainText(value: string, width: number): string[] {
       wrapped.push(currentLine);
     }
 
-    return wrapped.length > 0 ? wrapped : [''];
+    return wrapped.length > 0 ? carryStyles(wrapped) : [''];
+  });
+}
+
+/**
+ * Como `wrapPlainText`, pero si la ultima linea queda casi vacia (una palabra suelta, o menos de un tercio del ancho:
+ * `…por fuera de ARCLI no` / `está.`), con las lineas parejas: las mismas lineas, cada una lo mas angosta posible.
+ * Para texto centrado: leyendas y avisos.
+ */
+export function wrapBalancedText(value: string, width: number): string[] {
+  return value.split('\n').flatMap((line) => {
+    let best = wrapPlainText(line, width);
+    const last = best.at(-1) ?? '';
+
+    if (best.length < 2 || (/\s/.test(last.trim()) && visibleWidth(last) * 3 >= width)) {
+      return best;
+    }
+
+    // Mas angosto que la palabra mas larga, la partiria.
+    const longestWord = Math.max(...line.split(/\s+/).map((word) => visibleWidth(word)));
+
+    for (let narrower = width - 1; narrower >= longestWord; narrower -= 1) {
+      const candidate = wrapPlainText(line, narrower);
+
+      // Una linea mas: hasta aca.
+      if (candidate.length !== best.length) {
+        break;
+      }
+
+      best = candidate;
+    }
+
+    return best;
   });
 }
 
@@ -301,7 +455,7 @@ function wrapWords(words: readonly string[], firstPrefix: string, continuationPr
     let remaining = word;
 
     for (let room = Math.max(1, width - visibleWidth(prefix)); visibleWidth(remaining) > room;) {
-      const [head, tail] = splitAtVisibleColumn(remaining, room);
+      const [head, tail] = splitLongWord(remaining, room);
 
       wrapped.push(`${prefix}${head}`);
       remaining = tail;
@@ -400,15 +554,19 @@ export function wrapIndentedPlainText(
     if (columnMatch) {
       const [prefix, rest] = splitAtVisibleColumn(line, prefixWidth);
       const values = rest.split(/\s+/);
-
-      if (!stacksAtColumn(prefixWidth, width) && !stacked) {
-        return wrapWords(values, prefix, ' '.repeat(prefixWidth), width);
-      }
-
-      // Sin lugar para la columna: etiqueta en una linea y el valor debajo, con sangria.
       const indent = columnMatch[1]?.match(/^\s*/)?.[0] ?? '';
       const valueIndent = `${indent}  `;
 
+      const wordDropsBelow = values.some(
+        (word) => visibleWidth(word) > width - prefixWidth && visibleWidth(word) <= width - valueIndent.length,
+      );
+
+      if (!stacksAtColumn(prefixWidth, width) && !stacked && !wordDropsBelow) {
+        return wrapWords(values, prefix, ' '.repeat(prefixWidth), width);
+      }
+
+      // Sin lugar para la columna, o con una palabra que no entra en ella pero si debajo (un nombre de archivo):
+      // etiqueta en una linea y el valor debajo, con sangria. Asi la palabra baja entera en vez de partirse.
       return [
         ...wrapLabel(trimTrailingSpaces(prefix), indent, width),
         ...wrapWords(values, valueIndent, valueIndent, width),
@@ -450,7 +608,7 @@ export function wrapPanelLines(lines: readonly string[], width: number): string[
     }
   }
 
-  return flattened.flatMap((line) => wrapIndentedPlainText(line, width, stackedColumns));
+  return flattened.flatMap((line) => carryStyles(wrapIndentedPlainText(line, width, stackedColumns)));
 }
 
 export function maxVisibleWidth(lines: readonly string[]): number {

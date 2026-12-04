@@ -89,8 +89,8 @@
 == pantalla ==
 ┌                                                                                          ┐
 
-   Cotización: 1.174,60 por USD, la de aduana del día hábil anterior. ARCA no acepta otra
-                                       en servicios.
+                     Cotización: 1.174,60 por USD, la de aduana del día
+                     hábil anterior. ARCA no acepta otra en servicios.
 
 └                                                                                          ┘
 
