@@ -69,7 +69,8 @@ export function parseClientRef(ref: string): ClientRef {
   }
 
   if (DOCUMENT_LIKE.test(trimmed)) {
-    return { kind: 'document', value: trimmed.replace(/\D/g, '') };
+    // Sin los ceros de adelante, como se guarda (`clientDataFromInput`, `DocNro` de ARCA).
+    return { kind: 'document', value: trimmed.replace(/\D/g, '').replace(/^0+(?=\d)/, '') };
   }
 
   const alias = normalizeClientAlias(trimmed);

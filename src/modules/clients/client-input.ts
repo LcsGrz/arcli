@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
+import { parseDocumentNumber } from '../../lib/numbers/strict-integer';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import { ARGENTINA_COUNTRY_CODE, resolveExportDestinationCountry } from '../export/export.catalogs';
@@ -65,8 +66,21 @@ function invalid(field: InputField, message: string, suggestion?: string): Input
   return new InputValidationError(message, { campo: field }, suggestion);
 }
 
+/** Cómo se dice que un texto no puede quedar vacío, con su género y número. */
+type TextField = 'contacto' | 'domicilio' | 'idImpositivo' | 'nombre' | 'nombreFantasia' | 'notas' | 'telefono';
+
+const EMPTY_TEXT: Readonly<Record<TextField, string>> = {
+  contacto: 'El contacto no puede estar vacío.',
+  domicilio: 'El domicilio no puede estar vacío.',
+  idImpositivo: 'El ID impositivo no puede estar vacío.',
+  nombre: 'La razón social no puede estar vacía.',
+  nombreFantasia: 'El nombre de fantasía no puede estar vacío.',
+  notas: 'Las notas no pueden estar vacías.',
+  telefono: 'El teléfono no puede estar vacío.',
+};
+
 /** Un texto con algo escrito, sin espacios a los costados. */
-function requiredText(field: InputField, label: string, value: string | undefined): string | undefined {
+function requiredText(field: TextField, value: string | undefined): string | undefined {
   if (value === undefined) {
     return undefined;
   }
@@ -74,7 +88,7 @@ function requiredText(field: InputField, label: string, value: string | undefine
   const trimmed = value.trim();
 
   if (trimmed === '') {
-    throw invalid(field, `${label} no puede estar vacío.`);
+    throw invalid(field, EMPTY_TEXT[field]);
   }
 
   return trimmed;
@@ -103,22 +117,31 @@ function parseDocument(input: ClientInput): Pick<ClientData, 'numeroDocumento' |
     return {};
   }
 
-  const raw = input[field] ?? '';
+  const raw = (input[field] ?? '').trim();
+  // Como `--dni`, `--cuit` y `--cuil` al facturar (`parseDocumentNumber`): con guiones, puntos o espacios, y sin los
+  // ceros de adelante, que ARCA no guarda (`DocNro` es un número). Así `findByReceiver` encuentra lo emitido.
+  const parsed = parseDocumentNumber(raw);
+
+  if (parsed === undefined) {
+    throw invalid(field, `\`--${field}\` ${raw} no es válido: usá solo números, con o sin guiones.`);
+  }
+
+  const digits = String(parsed);
 
   if (field === 'dni') {
-    const dni = parseDni(raw);
+    const dni = parseDni(digits);
 
     if (!dni.ok) {
-      throw invalid('dni', `\`--dni\` ${raw.trim()} no es válido: tiene que tener ${dni.reason}.`);
+      throw invalid('dni', `\`--dni\` ${raw} no es válido: tiene que tener ${dni.reason}.`);
     }
 
     return { numeroDocumento: dni.value, tipoDocumento: documentTypeCode('dni') };
   }
 
-  const cuit = parseCuit(raw);
+  const cuit = parseCuit(digits);
 
   if (!cuit.ok) {
-    throw invalid(field, `\`--${field}\` ${raw.trim()} no es válido: ${cuit.reason}.`);
+    throw invalid(field, `\`--${field}\` ${raw} no es válido: ${cuit.reason}.`);
   }
 
   return { numeroDocumento: cuit.value, tipoDocumento: documentTypeCode(field) };
@@ -235,16 +258,16 @@ async function parseClientFields(input: ClientInput, countries?: ClientCountries
     ...parseDocument(input),
     alias: parseAlias(input.alias),
     condicionIva: parseIvaCondition(input.condicionIva),
-    contacto: requiredText('contacto', 'El contacto', input.contacto),
+    contacto: requiredText('contacto', input.contacto),
     cuitPais: parseCountryCuit(input.cuitPais),
-    domicilio: requiredText('domicilio', 'El domicilio', input.domicilio),
+    domicilio: requiredText('domicilio', input.domicilio),
     emails: parseEmails(input.emails),
-    idImpositivo: requiredText('idImpositivo', 'El ID impositivo', input.idImpositivo),
-    nombre: requiredText('nombre', 'La razón social', input.nombre),
-    nombreFantasia: requiredText('nombreFantasia', 'El nombre de fantasía', input.nombreFantasia),
-    notas: requiredText('notas', 'Las notas', input.notas),
+    idImpositivo: requiredText('idImpositivo', input.idImpositivo),
+    nombre: requiredText('nombre', input.nombre),
+    nombreFantasia: requiredText('nombreFantasia', input.nombreFantasia),
+    notas: requiredText('notas', input.notas),
     pais: await parseCountry(input.paisDestino, countries),
-    telefono: requiredText('telefono', 'El teléfono', input.telefono),
+    telefono: requiredText('telefono', input.telefono),
   };
 
   return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as ClientData;

@@ -202,7 +202,9 @@ describe('formatClientAsText (CLIENTES-1 PR 2)', () => {
     expect(shown).toMatch(/Alias loro/);
     expect(shown).toMatch(/Nombre de fantasía Pájaro Azul/);
     expect(shown).toMatch(/CUIT 30-71111111-1/);
-    expect(shown).toMatch(/Condición de IVA Responsable inscripto \(padrón, 28\/11\/2026\)/);
+    // Revisión del 3/12: la consulta al padrón va en su fila, no junto a la condición (la condición puede ser escrita).
+    expect(shown).toMatch(/Condición de IVA Responsable inscripto(?! \(padrón)/);
+    expect(shown).toMatch(/Padrón consultado 28\/11\/2026/);
     expect(shown).toMatch(/Emails compras@example\.com, pagos@example\.com/);
     // Lo que no tiene no ocupa una fila.
     expect(shown).not.toMatch(/Teléfono/);

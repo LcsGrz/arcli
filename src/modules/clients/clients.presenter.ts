@@ -244,18 +244,15 @@ function clientRows(client: StoredClient): Array<readonly [string, string | unde
     ['País', client.pais === undefined ? undefined : `${client.pais} (código de ARCA)`],
     ['CUIT del país', client.cuitPais ? formatCuit(client.cuitPais) : undefined],
     ['ID impositivo', client.idImpositivo],
-    [
-      'Condición de IVA',
-      condition && client.padronConsultadoEl
-        ? `${condition} (padrón, ${formatDay(client.padronConsultadoEl)})`
-        : condition,
-    ],
+    ['Condición de IVA', condition],
     ['Domicilio', client.domicilio],
     [emails.length === 1 ? 'Email' : 'Emails', emails.length > 0 ? emails.join(', ') : undefined],
     ['Teléfono', client.telefono],
     ['Contacto', client.contacto],
     ['Notas', client.notas],
     ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
+    // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.
+    ['Padrón consultado', client.padronConsultadoEl ? formatDay(client.padronConsultadoEl) : undefined],
   ];
 }
 

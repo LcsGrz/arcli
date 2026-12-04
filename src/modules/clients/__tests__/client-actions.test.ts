@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../../lib/errors/app-error';
 import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
-import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
+import { memoryVoucherRecordStore, storedRecord } from '../../../testing/voucher-record-stores';
+import { LocalDataError } from '../../local-data/local-data-error';
 import type { PadronGateway, Taxpayer } from '../../padron/padron';
 import { addClient, CLIENT_LATEST_VOUCHERS, editClient, findClient, removeClient, showClient } from '../client-actions';
 import { clientDeleteConfirmationError } from '../client-errors';
@@ -92,7 +93,10 @@ describe('clientDataFromInput', () => {
     ['un alias de dígitos', { alias: '12345' }, 'alias', /alias no puede ser solo números/],
     ['un email sin dominio', { emails: ['ok@example.com', 'no-es-un-email'] }, 'emails', /"no-es-un-email"/],
     ['una condición que no existe', { condicionIva: 'inscripto' }, 'condicionIva', /"inscripto" no existe/],
-    ['un texto vacío', { nombre: '  ' }, 'nombre', /razón social no puede estar vacío/],
+    ['una razón social vacía', { nombre: '  ' }, 'nombre', /^La razón social no puede estar vacía\.$/],
+    ['unas notas vacías', { notas: '' }, 'notas', /^Las notas no pueden estar vacías\.$/],
+    ['un teléfono vacío', { telefono: ' ' }, 'telefono', /^El teléfono no puede estar vacío\.$/],
+    ['un DNI con letras', { dni: '12A45678' }, 'dni', /solo números/],
     ['un CUIT del país corto', { cuitPais: '123', paisDestino: '212' }, 'cuitPais', /11 dígitos/],
     ['Argentina como país', { paisDestino: '200' }, 'paisDestino', /Argentina/],
     ['CUIT del país sin país', { cuitPais: '55000002126' }, 'paisDestino', /necesita el país/],
@@ -312,7 +316,81 @@ describe('findClient', () => {
   });
 });
 
+describe('el documento como al facturar (revisión del 3/12)', () => {
+  it.each([
+    ['DNI con puntos', { dni: '12.345.678' }, CLIENT_DNI],
+    ['DNI con guiones y espacios', { dni: '12-345 678' }, CLIENT_DNI],
+    ['DNI con un cero adelante', { dni: '01234567' }, '1234567'],
+    ['CUIT con espacios', { cuit: '30 71111111 1' }, CLIENT_CUIT],
+    ['CUIT con un cero adelante', { cuit: '030711111111' }, CLIENT_CUIT],
+  ])('%s: se guarda sin separadores ni ceros adelante', async (_name, input, numeroDocumento) => {
+    expect(await clientDataFromInput(input)).toMatchObject({ numeroDocumento });
+  });
+
+  it('`--dni 01234567` ve sus comprobantes, que ARCA guarda sin el cero', async () => {
+    const clients = memoryClientStore();
+    const record = storedRecord(
+      {
+        cae: '76100000000001',
+        fecha: '2026-11-27',
+        fuente: 'emitido',
+        numero: 1,
+        puntoVenta: 2,
+        receptorNumeroDocumento: '1234567',
+        receptorTipoDocumento: 96,
+        servicio: 'wsfe',
+        tipo: 11,
+        totalCentavos: 100,
+      },
+      '2026-11-28T15:00:00.000Z',
+    );
+
+    await addClient(clients, { dni: '01234567', nombre: 'Ana' }, { padron: padron().options });
+
+    const shown = await showClient({ clients, vouchers: memoryVoucherRecordStore([record]) }, '01234567');
+
+    expect(shown.vouchers.map(({ cae }) => cae)).toEqual(['76100000000001']);
+  });
+});
+
 describe('showClient', () => {
+  it.each([
+    ['LocalDataError', new LocalDataError('damaged', 'base falsa'), /comprobantes/],
+    [
+      'el LOCAL_DATA_ERROR que arma quien llama',
+      new AppError('La base está dañada.', {
+        code: 'LOCAL_DATA_ERROR',
+        suggestion: 'Volvé a la última copia con `arcli datos restaurar ultima`.',
+      }),
+      /dañada.*arcli datos restaurar ultima/,
+    ],
+  ])('si la base de comprobantes falla (%s): la ficha sin comprobantes y un aviso', async (_name, fault, text) => {
+    const shown = await showClient(
+      {
+        clients: memoryClientStore([companyClient()]),
+        vouchers: memoryVoucherRecordStore([], { findByReceiver: fault }),
+      },
+      'loro',
+    );
+
+    expect(shown.client.alias).toBe('loro');
+    expect(shown.vouchers).toEqual([]);
+    expect(shown.warnings).toHaveLength(1);
+    expect(shown.warnings[0]).toMatch(text);
+  });
+
+  it('un error que no es de la base sí corta', async () => {
+    await expect(
+      showClient(
+        {
+          clients: memoryClientStore([companyClient()]),
+          vouchers: memoryVoucherRecordStore([], { findByReceiver: new TypeError('bug') }),
+        },
+        'loro',
+      ),
+    ).rejects.toThrow('bug');
+  });
+
   it('los últimos 5 comprobantes por su documento', async () => {
     const clients = memoryClientStore([companyClient()]);
     const vouchers = memoryVoucherRecordStore();
@@ -334,6 +412,20 @@ describe('showClient', () => {
 });
 
 describe('addClient', () => {
+  it.each([
+    ['el documento', { cuit: CLIENT_CUIT_DASHED, nombre: 'Otra SA' }, 'documento', /Editá el cliente/],
+    ['el alias', { alias: 'LORO', dni: CLIENT_DNI, nombre: 'Juan' }, 'alias', /Usá otro alias/],
+  ])('otro ya tiene %s: CLIENT_ALREADY_EXISTS antes del padrón, sin red', async (_name, input, campo, suggestion) => {
+    const store = memoryClientStore([companyClient()]);
+    const { gateway, options } = padron();
+    const error = await failureOf(() => addClient(store, input, { padron: options }));
+
+    expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', detalles: { campo } });
+    expect(error.sugerencia).toMatch(suggestion);
+    expect(gateway.getTaxpayer).not.toHaveBeenCalled();
+    expect(store.created).toEqual([]);
+  });
+
   it('guarda lo escrito completado con el padrón, con los avisos', async () => {
     const store = memoryClientStore();
     const { options } = padron();
@@ -370,7 +462,7 @@ describe('addClient', () => {
     expect(await failureOf(() => addClient(store, { alias: 'acme' }, { padron: padron().options }))).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
     });
-    expect(store.calls).toEqual([]);
+    expect(store.created).toEqual([]);
   });
 
   it('una entrada inválida no consulta el padrón', async () => {
@@ -405,6 +497,7 @@ describe('editClient', () => {
 
     expect(await failureOf(() => editClient(store, 'loro', {}, { padron: padron().options }))).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
+      detalles: { campo: 'cambios' },
     });
     expect(store.calls).toEqual([]);
   });
@@ -461,6 +554,19 @@ describe('editClient', () => {
     expect(
       await failureOf(() => editClient(store, 'juan', {}, { padron: padron().options, refreshFromPadron: true })),
     ).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'padron' } });
+  });
+});
+
+describe('sugerencias de los errores del store', () => {
+  it('CLIENT_CHANGED: repetir el cambio', async () => {
+    const store = memoryClientStore([companyClient()]);
+    const client = await findClient(store, 'loro');
+
+    await store.update(client.id, { notas: 'otro' }, { expectedUpdatedAt: client.updatedAt });
+
+    expect(
+      await failureOf(() => store.update(client.id, { notas: 'yo' }, { expectedUpdatedAt: client.updatedAt })),
+    ).toMatchObject({ codigo: 'CLIENT_CHANGED', sugerencia: expect.stringContaining('Repetí el cambio') });
   });
 });
 
