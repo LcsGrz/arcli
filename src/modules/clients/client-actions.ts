@@ -68,7 +68,7 @@ function similarLabel(client: StoredClient): string {
 /** Lo que muestra `clientes ver`: el cliente y sus últimos comprobantes de esta computadora, si tiene documento. */
 export interface ClientDetail {
   readonly client: StoredClient;
-  /** Del entorno de `vouchers`, del más nuevo al más viejo; sin documento (del exterior), vacío. */
+  /** Del entorno de `vouchers`, del más nuevo al más viejo: por su documento o facturados con `--cliente`. */
   readonly vouchers: readonly StoredVoucherRecord[];
   /** La base de comprobantes que no se pudo leer: la ficha sale igual, con `vouchers` vacío. */
   readonly warnings: readonly string[];
@@ -86,14 +86,11 @@ export async function showClient(
 ): Promise<ClientDetail> {
   const client = await findClient(ports.clients, ref);
 
-  if (client.numeroDocumento === undefined) {
-    return { client, vouchers: [], warnings: [] };
-  }
-
   try {
     return {
       client,
-      vouchers: await ports.vouchers.findByReceiver(client.numeroDocumento, CLIENT_LATEST_VOUCHERS),
+      // Por su documento y por el vínculo (`--cliente`): así aparecen también los de la E, que no tienen documento.
+      vouchers: await ports.vouchers.findByReceiver(client.numeroDocumento, CLIENT_LATEST_VOUCHERS, client.id),
       warnings: [],
     };
   } catch (error) {

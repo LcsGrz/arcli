@@ -274,7 +274,7 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
   ];
 
   if (vouchers.length === 0) {
-    return listingPanel('Últimos comprobantes', ['Ninguno guardado con su documento.'], { legend });
+    return listingPanel('Últimos comprobantes', ['Ninguno guardado para este cliente.'], { legend });
   }
 
   const { header, rows } = formatTableRows(
@@ -297,7 +297,7 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
 
 /**
  * La ficha de `clientes ver`, `agregar` y `editar`: el título es el nombre y una fila por dato que tiene. Con
- * `latest` (`ver`), debajo sus últimos comprobantes de esta computadora; un cliente sin documento no tiene.
+ * `latest` (`ver`), debajo sus últimos comprobantes de esta computadora (por su documento o por el vínculo).
  */
 export function formatClientAsText(client: StoredClient, latest?: ClientVouchersView): string {
   const rows = clientRows(client);
@@ -306,7 +306,7 @@ export function formatClientAsText(client: StoredClient, latest?: ClientVouchers
     renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
   );
 
-  if (!latest || client.numeroDocumento === undefined) {
+  if (!latest) {
     return sheet;
   }
 

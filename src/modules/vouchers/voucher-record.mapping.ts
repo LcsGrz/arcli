@@ -41,6 +41,8 @@ import type { RecordItem, VoucherRecord } from './voucher-record-store';
 /** Un `--cargar` con varios: todos los comprobantes llevan el mismo `loteId`. */
 export interface RecordFromEmissionOptions {
   readonly loteId?: string;
+  /** El cliente guardado al que se facturó (`--cliente`): su id. */
+  readonly clienteId?: string;
 }
 
 /**
@@ -104,6 +106,7 @@ export function recordFromBillingEmission(
     fuente: 'emitido',
     items: options.items?.map((item) => ({ ...item })),
     ivaCentavos: toCents(payload.ImpIVA),
+    clienteId: options.clienteId,
     loteId: options.loteId,
     mismaMoneda: sameCurrency(payload.CanMisMonExt),
     moneda: text(payload.MonId),
@@ -189,6 +192,7 @@ export function recordFromExportEmission(
         unitPrice: item.Pro_precio_uni,
       }),
     ),
+    clienteId: options.clienteId,
     loteId: options.loteId,
     mismaMoneda: sameCurrency(payload.CanMisMonExt),
     moneda: text(payload.Moneda_Id),

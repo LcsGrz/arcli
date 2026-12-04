@@ -131,6 +131,11 @@ export interface VoucherRecord extends VoucherNumber {
   readonly ivaCentavos?: number;
   /** El mismo para todos los comprobantes de un `--cargar` con varios. */
   readonly loteId?: string;
+  /**
+   * El cliente guardado al que se facturó (`--cliente`, CLIENTES-1 PR 3): su id en clientes.db. Solo lo tiene ARCLI;
+   * `findByReceiver` encuentra por él lo que no tiene documento (la E).
+   */
+  readonly clienteId?: string;
   readonly mismaMoneda?: boolean;
   readonly moneda?: string;
   readonly netoCentavos?: number;
@@ -245,9 +250,15 @@ export interface VoucherRecordStore {
   /**
    * Los vigentes con ese número de documento del receptor (solo dígitos), del más nuevo al más viejo por fecha del
    * comprobante y, en la misma fecha, por número; hasta `limit` (CLIENTES-1 PR 2: los últimos de `clientes ver`). No
-   * mira el tipo de documento: el número de un CUIT y el de un DNI no se cruzan (11 dígitos contra 6 a 8).
+   * mira el tipo de documento: el número de un CUIT y el de un DNI no se cruzan (11 dígitos contra 6 a 8). Con
+   * `clienteId`, también los facturados a ese cliente guardado (`--cliente`, CLIENTES-1 PR 3), aunque no tengan su
+   * documento (la E); cada uno una vez. Sin documento ni cliente, `[]`.
    */
-  findByReceiver(numeroDocumento: string, limit: number): Promise<readonly StoredVoucherRecord[]>;
+  findByReceiver(
+    numeroDocumento: string | undefined,
+    limit: number,
+    clienteId?: string,
+  ): Promise<readonly StoredVoucherRecord[]>;
   /**
    * El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. Es
    * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.

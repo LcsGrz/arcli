@@ -123,3 +123,37 @@ describe('findByReceiver (CLIENTES-1 PR 2, P3)', () => {
     await expectLocalDataError(lookupOf(store)(RECEIVER, 5), 'damaged');
   });
 });
+
+describe('findByReceiver por el cliente guardado (CLIENTES-1 PR 3)', () => {
+  const CLIENT_ID = '6f1c1d6e-6d0b-4c4f-9a57-1d3c4b5a6e7f';
+
+  it('cliente_id se guarda y se lee', async () => {
+    const store = openStore(temporaryDataDirectory());
+
+    await store.save({ ...toReceiver(1, '2026-11-21'), clienteId: CLIENT_ID });
+
+    expect(await store.findByCae('76200000000001')).toMatchObject({ clienteId: CLIENT_ID });
+  });
+
+  it('por documento y por vínculo, cada uno una vez, del más nuevo al más viejo', async () => {
+    const store = openStore(temporaryDataDirectory());
+    // Una E, sin documento, facturada al cliente.
+    const withoutDocument = {
+      ...toReceiver(2, '2026-11-22'),
+      receptorNumeroDocumento: undefined,
+      receptorTipoDocumento: undefined,
+    };
+
+    await store.saveAll([
+      toReceiver(1, '2026-11-21'),
+      { ...withoutDocument, clienteId: CLIENT_ID },
+      // Con su documento y su vínculo: una sola vez.
+      { ...toReceiver(3, '2026-11-23'), clienteId: CLIENT_ID },
+      toReceiver(4, '2026-11-24', OTHER_RECEIVER),
+    ]);
+
+    expect((await store.findByReceiver(RECEIVER, 5, CLIENT_ID)).map(({ numero }) => numero)).toEqual([3, 2, 1]);
+    expect((await store.findByReceiver(undefined, 5, CLIENT_ID)).map(({ numero }) => numero)).toEqual([3, 2]);
+    expect(await store.findByReceiver(undefined, 5)).toEqual([]);
+  });
+});

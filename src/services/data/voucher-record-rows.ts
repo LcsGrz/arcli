@@ -69,6 +69,7 @@ const SCALAR_COLUMNS: readonly ScalarColumn[] = [
   scalar('descripcion', 'descripcion', 'text', 'arcli'),
   scalar('actividades', 'actividades', 'json'),
   scalar('loteId', 'lote_id', 'text', 'arcli'),
+  scalar('clienteId', 'cliente_id', 'text', 'arcli'),
 ];
 
 /** Una tabla hija: sus columnas (sin `cae` ni `orden`) y el campo de `VoucherRecord` con la lista. */

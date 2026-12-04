@@ -88,6 +88,7 @@ const recordSchema = z.object({
     .optional(),
   ivaCentavos: cents.optional(),
   loteId: nonEmpty.optional(),
+  clienteId: nonEmpty.optional(),
   mismaMoneda: z.boolean().optional(),
   moneda: nonEmpty.optional(),
   netoCentavos: cents.optional(),
