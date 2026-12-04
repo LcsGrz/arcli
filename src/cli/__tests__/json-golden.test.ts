@@ -503,13 +503,15 @@ const UNREADABLE = (numero: number, cae: string) => ({
   origen: 'arca',
 });
 
-/** La fila en su lugar, con el CAE en la misma columna que las legibles. */
+/**
+ * La fila en su lugar, con su CAE (lo único que se sabe de ella); las legibles van sin CAE, que se ve con `consultar`.
+ */
 function expectUnreadableRow(stdout: string, number: string, cae: string): void {
   const rows = stdout.split('\n').filter((row) => /\d{5}-\d{8} {2}/.test(row));
   const row = rows.find((candidate) => candidate.includes(number)) ?? '';
 
-  expect(row).toMatch(new RegExp(`${number}  No se pudieron leer sus datos +${cae}`));
-  expect(new Set(rows.map((candidate) => candidate.indexOf('CAE ')))).toHaveProperty('size', 1);
+  expect(row).toMatch(new RegExp(`${number}  No se pudieron leer sus datos \\S ${cae}`));
+  expect(rows.filter((candidate) => candidate.includes('CAE '))).toEqual([row]);
 }
 
 function writeInput(name: string, content: unknown): string {

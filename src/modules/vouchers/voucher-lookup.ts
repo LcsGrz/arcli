@@ -70,10 +70,15 @@ export type LookedUpVoucherDetail = VoucherDetail & {
   readonly origin: VoucherOrigin;
 };
 
-/** `origins[i]` es de dónde salió `vouchers[i]`; los ilegibles son de ARCA. */
+/**
+ * `origins[i]` es de dónde salió `vouchers[i]`; los ilegibles son de ARCA. `savedFromArca`, cuántos de los traídos de
+ * ARCA se guardaron nuevos o reemplazaron a otro en esta computadora (`countNewlySaved`): lo que ya estaba guardado,
+ * los ilegibles, los CAEA y los que no se pudieron guardar no cuentan.
+ */
 export type LookedUpVoucherList = VoucherList & {
   readonly local: LocalLookupReport;
   readonly origins: readonly VoucherOrigin[];
+  readonly savedFromArca: number;
 };
 
 /**
@@ -288,6 +293,7 @@ interface ServiceAccess<T extends { readonly number: number; readonly unreadable
 interface AssembledList<T> {
   readonly local: LocalLookupReport;
   readonly origins: readonly VoucherOrigin[];
+  readonly savedFromArca: number;
   readonly vouchers: Array<ListedVoucher<T>>;
 }
 
@@ -339,16 +345,43 @@ async function assembleList<T extends { readonly number: number; readonly unread
     return voucher ? [{ origin: { kind: 'arca' }, voucher }] : [];
   });
 
+  let savedFromArca = 0;
+
   if (records && canWrite(local)) {
-    local = await saveFetched(records, access, { arcaType, last, pointOfSale }, fetched, local);
+    ({ local, savedFromArca } = await saveFetched(records, access, { arcaType, last, pointOfSale }, fetched, local));
   }
 
-  return { local, origins: rows.map((row) => row.origin), vouchers: rows.map((row) => row.voucher) };
+  return {
+    local,
+    origins: rows.map((row) => row.origin),
+    savedFromArca,
+    vouchers: rows.map((row) => row.voucher),
+  };
+}
+
+/**
+ * Cuántos CAE distintos de `saved` entraron a la base (`outcomes`, en el mismo orden): nuevos (`saved`) o en lugar de
+ * otro CAE de su número (`replaced`). Uno que ya estaba (`already-saved`, aunque se complete o esté reemplazado) o cuyo
+ * CAE está con otro número no cuenta, y un CAE que llega dos veces cuenta una: con `--arca` o en testing, una consulta
+ * que no trae nada nuevo no dice que guardó.
+ */
+function countNewlySaved(saved: readonly VoucherRecord[], outcomes: readonly SaveOutcome[]): number {
+  const caes = new Set<string>();
+
+  outcomes.forEach((outcome, index) => {
+    const record = saved[index];
+
+    if (record && (outcome.kind === 'saved' || outcome.kind === 'replaced')) {
+      caes.add(record.cae);
+    }
+  });
+
+  return caes.size;
 }
 
 /**
  * El último número (si se pidió) y después lo traído de ARCA (este, en una sola transacción). Si el primero falla por
- * algo que dura, no sigue.
+ * algo que dura, no sigue. `savedFromArca`: `countNewlySaved` de lo guardado.
  */
 async function saveFetched<T extends { readonly number: number; readonly unreadable?: undefined }>(
   records: VoucherRecordStore,
@@ -360,7 +393,7 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
   }: { readonly arcaType: number; readonly last: number | undefined; readonly pointOfSale: number },
   fetched: ReadonlyArray<ListedVoucher<T>>,
   report: LocalLookupReport,
-): Promise<LocalLookupReport> {
+): Promise<{ readonly local: LocalLookupReport; readonly savedFromArca: number }> {
   let local = report;
 
   if (last !== undefined) {
@@ -370,7 +403,7 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
       local = { ...local, saveFailed: lastSaved.reason };
 
       if (isLasting(lastSaved.reason)) {
-        return local;
+        return { local, savedFromArca: 0 };
       }
     } else {
       local = withSideEffects(local, [lastSaved.value]);
@@ -384,12 +417,17 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
   });
 
   if (toSave.length === 0) {
-    return local;
+    return { local, savedFromArca: 0 };
   }
 
   const savedAll = await attempt(() => records.saveAll(toSave));
 
-  return savedAll.ok ? withOutcomes(local, toSave, savedAll.value) : { ...local, saveFailed: savedAll.reason };
+  return savedAll.ok
+    ? {
+        local: withOutcomes(local, toSave, savedAll.value),
+        savedFromArca: countNewlySaved(toSave, savedAll.value),
+      }
+    : { local: { ...local, saveFailed: savedAll.reason }, savedFromArca: 0 };
 }
 
 /**

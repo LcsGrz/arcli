@@ -193,12 +193,15 @@ describe('nota A, B o C sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11)
     expect(fromArca).toContain('arcli ndb -m 25000');
   });
 
-  it('sin leyenda de orígenes en la lista de Notas', async () => {
-    localData.store = () => memoryVoucherRecordStore([storedInvoice(ARCA_INVOICE, SCOPE)]);
+  it('sin leyenda de orígenes en la lista de Notas, aunque traiga de ARCA y guarde', async () => {
+    const store = memoryVoucherRecordStore();
+
+    localData.store = () => store;
     script = createScript(DEBIT_NOTE);
 
     await runNoteFlow(createLocalFirstSession('produccion', notesArca(ARCA_INVOICE).gateway), 'debito');
 
+    expect(store.saved).not.toHaveLength(0);
     expect(textsOf(script.chooseStep.mock.calls).join('\n')).not.toMatch(ANY_LEGEND);
     expect(terminal.text()).not.toMatch(ANY_LEGEND);
   });
