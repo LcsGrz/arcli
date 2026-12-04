@@ -187,6 +187,8 @@ describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {
     const company = await storeOfTest().findByAlias('loro');
 
     expect(json(await run('clientes', 'eliminar', 'loro', '--confirmar', '--json'))).toEqual({
+      // Siempre, como en agregar y editar: la copia diaria que no se hizo.
+      avisos: [],
       eliminado: { alias: 'loro', id: company!.id, nombre: 'Distribuidora Ñandú SRL' },
     });
     expect(await companyStillThere()).toBe(false);

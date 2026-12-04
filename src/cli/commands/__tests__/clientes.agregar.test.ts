@@ -191,6 +191,21 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
   });
 
   it.each([
+    ['--iva-receptor y --ir juntos', ['--iva-receptor', 'consumidor-final', '--ir', 'responsable-inscripto']],
+    ['--ir y un --ir-*', ['--ir', 'consumidor-final', '--ir-ri']],
+    ['dos --ir-*', ['--ir-cf', '--ir-ri']],
+  ])('%s: INPUT_VALIDATION_ERROR con detalles.campo condicionIva', async (_name, flags) => {
+    const result = await run('clientes', 'agregar', '--dni', CLIENT_DNI, '--nombre', 'Juan Pérez', ...flags, '--json');
+
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      detalles: { campo: 'condicionIva' },
+    });
+    expect(existsSync(clientsFile())).toBe(false);
+  });
+
+  it.each([
     ['el documento (escrito con guiones)', ['--cuit', CLIENT_CUIT_DASHED, '--nombre', 'Otra SA'], 'documento'],
     ['el alias (con otras mayúsculas)', ['--dni', CLIENT_DNI, '--nombre', 'Juan Pérez', '--alias', 'LORO'], 'alias'],
   ])('otro cliente ya tiene %s: CLIENT_ALREADY_EXISTS con el campo, y no guarda', async (_name, flags, campo) => {

@@ -367,7 +367,6 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     '--pais-destino',
     '--cuit-pais',
     '--id-impositivo',
-    '--sin-padron',
     '--json',
   ];
 
@@ -388,7 +387,9 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
   it('los comandos tienen sus flags', () => {
     expect(commands.flags.get('clientes')).toEqual(expect.arrayContaining(['--json']));
     expect(commands.flags.get('clientes ver')).toEqual(expect.arrayContaining(['--testing', '--produccion', '--json']));
-    expect(commands.flags.get('clientes agregar')).toEqual(expect.arrayContaining(ENTRY_FLAGS));
+    expect(commands.flags.get('clientes agregar')).toEqual(expect.arrayContaining([...ENTRY_FLAGS, '--sin-padron']));
+    // `editar` solo consulta el padrón con `--padron`: `--sin-padron` no haría nada.
+    expect(commands.flags.get('clientes editar')).not.toContain('--sin-padron');
     expect(commands.flags.get('clientes editar')).toEqual(
       expect.arrayContaining([
         ...ENTRY_FLAGS,

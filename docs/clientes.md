@@ -5,11 +5,11 @@
 Una agenda de tus clientes en esta computadora: documento, razón social, condición de IVA, domicilio, emails y notas. Se maneja con `arcli clientes` y funciona sin certificado ni conexión, salvo para completar los datos desde el padrón. Todavía no se factura con ella ni aparece en el asistente: eso llega en las próximas versiones.
 
 ```bash
-arcli clientes agregar --cuit 30-71234567-1 --nombre "ACME S.A." --alias acme
+arcli clientes agregar --cuit 30-54668997-9 --nombre "ACME S.A." --alias acme
 arcli clientes                    # la lista
 arcli clientes acme               # buscar por nombre, alias, documento o email
 arcli clientes ver acme           # la ficha y sus últimos comprobantes
-arcli clientes editar acme --email compras@acme.com.ar
+arcli clientes editar acme --email compras@example.com
 arcli clientes eliminar acme
 ```
 
@@ -21,11 +21,12 @@ Lo mínimo es la razón social (`--nombre`) o el documento (`--cuit`, `--cuil` o
 - `--nombre-fantasia`, `--domicilio`, `--telefono`, `--contacto` y `--notas`.
 - `--email`: se repite para guardar varios.
 - La condición de IVA, con los mismos flags que al facturar: `--iva-receptor` (o `--ir`) con su valor, o un atajo como `--ir-ri` o `--ir-cf`.
-- Un cliente del exterior va sin documento, con `--pais-destino` (el código de ARCA del país, como `212` para Estados Unidos) y, si los tenés, `--cuit-pais` y `--id-impositivo`.
+- Un cliente del exterior va sin documento, con `--pais-destino` y, si los tenés, `--cuit-pais` y `--id-impositivo`. `--pais-destino` es el código de ARCA del país (`212` para Estados Unidos) o su nombre: con el código no se conecta a nada; con el nombre consulta la tabla de países en ARCA, como `arcli fe`, y necesita el certificado.
 
 ```bash
 arcli clientes agregar --dni 30123456 --nombre "Juan Pérez" --ir-cf --email juan@example.com
 arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212 --id-impositivo 98-7654321
+arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino "Estados Unidos"
 ```
 
 **El padrón.** Con `--cuit`, en producción y con `consultarPadron` prendido (ver [Configuración](configuration.md#al-facturar)), completa la razón social, la condición de IVA y el domicilio que no escribiste: lo que escribiste gana. Si el padrón no contesta o el certificado no tiene el servicio, lo guarda igual y te avisa. En testing no se consulta, porque sus datos son de prueba y la agenda es la misma para los dos entornos. `--sin-padron` lo saltea.
@@ -38,11 +39,11 @@ No puede haber dos clientes con el mismo documento ni con el mismo alias: el seg
 
 `arcli clientes ver <cliente>` muestra la ficha. `<cliente>` es su alias, su documento (con o sin guiones) o su id. Si no está, `CLIENT_NOT_FOUND` sugiere hasta 3 parecidos.
 
-Debajo de la ficha salen sus últimos 5 comprobantes guardados en esta computadora, buscando por su documento: los que emitiste o consultaste con ARCLI en el entorno de la config (o el de `--testing` o `--produccion`). Lo emitido por fuera de ARCLI no está.
+Debajo de la ficha salen sus últimos 5 comprobantes guardados en esta computadora, buscando por su documento: los que emitiste o consultaste con ARCLI en el entorno de la config (o el de `--testing` o `--produccion`). Lo emitido por fuera de ARCLI no está. Si la base de comprobantes no se puede leer (dañada, tomada), la ficha sale igual, sin ellos y con un aviso.
 
 ## Editar
 
-`arcli clientes editar <cliente>` cambia solo lo que pases, con los mismos flags de agregar:
+`arcli clientes editar <cliente>` cambia solo lo que pases, con los mismos flags de agregar (salvo `--sin-padron`: editar solo consulta el padrón con `--padron`):
 
 - `--email` reemplaza la lista entera.
 - `--sin-alias`, `--sin-nombre-fantasia`, `--sin-domicilio`, `--sin-email`, `--sin-telefono`, `--sin-contacto` y `--sin-notas` vacían ese dato.

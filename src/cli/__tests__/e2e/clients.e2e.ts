@@ -98,6 +98,7 @@ describe('arcli clientes con el CLI compilado (CLIENTES-1)', () => {
     expect(edited.emails).toEqual(['compras@example.com']);
 
     expect(json(run('clientes', 'eliminar', 'acme', '--confirmar', '--json'))).toEqual({
+      avisos: [],
       eliminado: { alias: 'acme', id: added.id, nombre: 'ACME S.A.' },
     });
     expect(json<{ clientes: Cliente[] }>(run('clientes', '--json')).clientes).toEqual([]);

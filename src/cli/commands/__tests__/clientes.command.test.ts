@@ -108,25 +108,11 @@ describe('arcli clientes: la lista (CLIENTES-1 PR 2)', () => {
     expect(clientes.map((client) => Object.keys(client).sort())).toEqual(clientes.map(() => CLIENT_KEYS));
   });
 
-  // La fila de 'nandu' contradice a la de 'ñandu' con los mismos datos: sin tildes, "Ñandú Norte SA" también tiene
-  // "nandu". Queda con su aserción original y en `it.fails` hasta que tester la corrija (informe de CLIENTES-1 PR 2).
-  it.fails.each([['la razón social sin tildes ni mayúsculas', 'nandu', ['Distribuidora Ñandú SRL']]])(
-    'el filtro busca en %s',
-    async (_name, filter, expected) => {
-      await seedClients([
-        companyClient(),
-        personClient(),
-        foreignClient(),
-        { nombre: 'Ñandú Norte SA', numeroDocumento: NORTH_CUIT, tipoDocumento: 80 },
-      ]);
-
-      const { clientes } = json<{ clientes: Cliente[] }>(await run('clientes', filter, '--json'));
-
-      expect(clientes.map(({ nombre }) => nombre)).toEqual(expected);
-    },
-  );
-
   it.each([
+    // Sin tildes, "Ñandú Norte SA" también tiene "nandu".
+    ['la razón social sin tildes ni mayúsculas', 'nandu', ['Distribuidora Ñandú SRL', 'Ñandú Norte SA']],
+    // Cada palabra tiene que estar: "norte" deja solo uno.
+    ['cada palabra del texto', 'nandu norte', ['Ñandú Norte SA']],
     ['el nombre de fantasía', 'PAJARO', ['Distribuidora Ñandú SRL']],
     ['el alias', 'acme-us', ['Acme Inc.']],
     ['el documento con guiones', CLIENT_CUIT_DASHED, ['Distribuidora Ñandú SRL']],
@@ -196,6 +182,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
 
     expect(json(await run('clientes', 'ver', 'loro', '--json'))).toEqual({
       actualizadoEl: '2026-11-20T15:00:00.000Z',
+      avisos: [],
       alias: 'loro',
       condicionIva: 'responsable-inscripto',
       contacto: 'María (compras)',
@@ -234,7 +221,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
       telefono: null,
       ultimoUsoEl: null,
     });
-    expect(Object.keys(shown).sort()).toEqual([...CLIENT_KEYS, 'ultimosComprobantes'].sort());
+    expect(Object.keys(shown).sort()).toEqual([...CLIENT_KEYS, 'avisos', 'ultimosComprobantes'].sort());
   });
 
   it('uno del exterior: sin documento y con país, CUIT del país e ID impositivo', async () => {
@@ -375,6 +362,23 @@ describe('arcli clientes ver: los últimos comprobantes (CLIENTES-1 PR 2, P3)', 
 
     expect(json<Cliente>(await run('clientes', 'ver', 'loro', '--json')).ultimosComprobantes).toEqual([]);
     expect(existsSync(clients.vouchersFileOf(testFolder(), CUIT, 'testing'))).toBe(false);
+  });
+
+  it('con comprobantes.db dañada: la ficha sale igual, sin comprobantes y con un aviso', async () => {
+    await seedClients([companyClient()]);
+    await seedVouchers();
+    truncateSync(clients.vouchersFileOf(testFolder(), CUIT, 'testing'), 100);
+
+    const shown = json<Cliente>(await run('clientes', 'ver', 'loro', '--json'));
+
+    expect(shown).toMatchObject({ alias: 'loro', ultimosComprobantes: [] });
+    expect(shown.avisos?.join('\n')).toMatch(/comprobantes/);
+
+    const text = await run('clientes', 'ver', 'loro');
+
+    expect(text.code, text.stderr).toBe(0);
+    expect(plain(text.stdout)).toContain('DISTRIBUIDORA ÑANDÚ SRL');
+    expect(plain(text.stderr)).toMatch(/No se pudieron leer los comprobantes/);
   });
 
   it('en texto: los comprobantes con su número, aclarando que son los de esta computadora', async () => {

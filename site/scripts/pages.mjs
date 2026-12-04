@@ -126,7 +126,7 @@ export const PAGES = [
     src: 'docs/consultas.md',
   },
   {
-    description: 'Una agenda de tus clientes en esta computadora, con `arcli clientes`: agregar, buscar, editar y eliminar.',
+    description: 'Una agenda de tus clientes en esta computadora, con arcli clientes: agregar, buscar, editar y eliminar.',
     icon: 'libro',
     label: 'Clientes',
     slug: 'mas/clientes',

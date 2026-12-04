@@ -191,7 +191,6 @@ flag arcli clientes editar --sin-domicilio
 flag arcli clientes editar --sin-email
 flag arcli clientes editar --sin-nombre-fantasia
 flag arcli clientes editar --sin-notas
-flag arcli clientes editar --sin-padron
 flag arcli clientes editar --sin-telefono
 flag arcli clientes editar --telefono
 flag arcli clientes editar --testing
