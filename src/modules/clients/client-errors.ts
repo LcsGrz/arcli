@@ -5,17 +5,36 @@ import { AppError } from '../../lib/errors/app-error';
  * docs/input-output.md); los muestran los comandos `arcli clientes`.
  */
 
+/** Un cliente parecido al buscado: cómo se llama y, si tiene, con qué encontrarlo (su alias o su documento). */
+export interface SimilarClient {
+  readonly handle?: string;
+  readonly name: string;
+}
+
+const LIST_HINT = 'Mirá los guardados con `arcli clientes`.';
+
 /**
- * Ninguno vigente con ese id, alias o documento (uno eliminado tampoco). `similar`: cómo se ven los parecidos por
- * nombre (`findClient`, hasta 3), para la sugerencia; sin ninguno, cómo ver la lista.
+ * Los parecidos, cada uno con lo que se escribe para encontrarlo entre paréntesis: `Juan Pérez (12.345.678)`. Si
+ * ninguno tiene alias ni documento, la lista.
  */
-export function clientNotFoundError(ref: string, similar: readonly string[] = []): AppError {
+function similarSuggestion(similar: readonly SimilarClient[]): string {
+  if (!similar.some((client) => client.handle !== undefined)) {
+    return LIST_HINT;
+  }
+
+  const names = similar.map(({ handle, name }) => (handle === undefined ? name : `${name} (${handle})`));
+
+  return `Parecidos: ${names.join(', ')}. Usá lo que va entre paréntesis.`;
+}
+
+/**
+ * Ninguno vigente con ese id, alias o documento (uno eliminado tampoco). `similar`: los parecidos por nombre
+ * (`findClient`, hasta 3), para la sugerencia; sin ninguno, cómo ver la lista.
+ */
+export function clientNotFoundError(ref: string, similar: readonly SimilarClient[] = []): AppError {
   return new AppError(`No hay un cliente guardado con "${ref}".`, {
     code: 'CLIENT_NOT_FOUND',
-    suggestion:
-      similar.length > 0
-        ? `Parecidos: ${similar.join(', ')}. Usá su alias o su documento.`
-        : 'Mirá los guardados con `arcli clientes`.',
+    suggestion: similar.length > 0 ? similarSuggestion(similar) : LIST_HINT,
   });
 }
 

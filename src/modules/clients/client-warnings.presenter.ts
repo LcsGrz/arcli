@@ -12,10 +12,10 @@ import { toLocalDataAppError } from '../local-data/local-data-app-errors';
  */
 export function describeClientVouchersFailure(error: unknown): string {
   const known = toLocalDataAppError(error, 'read');
-  const text = known instanceof Error ? known.message.replace(/\.$/, '') : String(known);
-  // Dentro del paréntesis, en minúscula, como `localDataProblemText`.
-  const reason = `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  // El mensaje ya dice qué base (`La base de comprobantes de testing está dañada.`), sin el error entre paréntesis.
+  const message = known instanceof Error ? known.message.trim() : String(known);
+  const reason = /[.!?]$/.test(message) ? message : `${message}.`;
   const suggestion = known instanceof AppError && known.suggestion ? ` ${known.suggestion}` : '';
 
-  return `No se pudieron leer los comprobantes de esta computadora (${reason}): la ficha sale sin sus últimos comprobantes.${suggestion}`;
+  return `${reason} La ficha sale sin sus últimos comprobantes.${suggestion}`;
 }

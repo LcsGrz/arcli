@@ -287,7 +287,8 @@ describe('padronChangesFor (editar --padron)', () => {
 
     expect(plain).toMatchObject({
       codigo: 'UNEXPECTED_ERROR',
-      error: expect.stringMatching(/padrón.*ETIMEDOUT.*no se cambió/),
+      // Sin el error entero entre paréntesis (galería de la 2.7).
+      error: 'No se pudo consultar el padrón de ARCA: connect ETIMEDOUT. No se cambió el cliente.',
     });
     expect(authorized).toMatchObject({ codigo: 'PADRON_SERVICE_NOT_AUTHORIZED' });
   });
@@ -319,7 +320,8 @@ describe('findClient', () => {
     const error = await failureOf(() => findClient(store, 'nandu'));
 
     expect(error).toMatchObject({ codigo: 'CLIENT_NOT_FOUND', error: 'No hay un cliente guardado con "nandu".' });
-    expect(error.sugerencia).toContain('Ñandú Norte SA (CUIT 30-71222222-0)');
+    // Entre paréntesis, lo que se escribe para encontrarlo (galería de la 2.7).
+    expect(error.sugerencia).toContain('Ñandú Norte SA (30-71222222-0)');
     expect(String(error.sugerencia).match(/Ñandú/g)).toHaveLength(3);
   });
 
@@ -376,7 +378,7 @@ describe('showClient', () => {
         code: 'LOCAL_DATA_ERROR',
         suggestion: 'Volvé a la última copia con `arcli datos restaurar ultima`.',
       }),
-      /\(la base está dañada\).*arcli datos restaurar ultima/,
+      /^La base está dañada\. La ficha sale sin sus últimos comprobantes\. .*arcli datos restaurar ultima/,
     ],
   ])('si la base de comprobantes falla (%s): la ficha sin comprobantes y un aviso', async (_name, fault, text) => {
     const shown = await showClient(

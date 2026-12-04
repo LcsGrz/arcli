@@ -1,5 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
+import { formatCuit } from '../../lib/identity/format-cuit';
 import type { Clock } from '../../lib/time/clock';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -52,9 +53,17 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 }
 
-/** Por qué no se pudo consultar, en una línea: el mensaje del error sin el punto final. */
-function failureReason(error: unknown): string {
-  return errorText(error).replace(/\.$/, '');
+/**
+ * Por qué no se pudo consultar (la primera oración del error, en minúscula y sin el punto) y lo demás que dice, que
+ * suele ser qué hacer (`Configurala con …`).
+ */
+function failureParts(error: unknown): { readonly reason: string; readonly rest?: string } {
+  const text = errorText(error).trim();
+  const split = /\.\s+(?=[A-ZÁÉÍÓÚÑ¿`])/.exec(text);
+  const first = (split ? text.slice(0, split.index) : text).replace(/\.$/, '');
+  const reason = `${first.charAt(0).toLowerCase()}${first.slice(1)}`;
+
+  return split ? { reason, rest: text.slice(split.index + split[0].length) } : { reason };
 }
 
 /** El certificado no tiene el servicio del padrón: cómo dejar de consultarlo, como al facturar. */
@@ -62,6 +71,22 @@ function failureHint(error: unknown): string {
   return error instanceof AppError && error.code === 'PADRON_SERVICE_NOT_AUTHORIZED'
     ? ' Para no consultarlo: `--sin-padron`, o `arcli config establecer consultarPadron false`.'
     : '';
+}
+
+/**
+ * El aviso de un padrón que falló al agregar: qué pasó (la primera oración del error, en minúscula), que se guardó con
+ * lo escrito y qué hacer (el resto del error, su sugerencia y cómo completarlo después con `editar --padron`). Antes
+ * iba el error entero entre paréntesis (revisión de la galería de la 2.7).
+ */
+function lookupFailedWarning(error: unknown, data: ClientData, cuit: string): string {
+  const { reason, rest } = failureParts(error);
+  const suggestion = error instanceof AppError && error.suggestion ? ` ${error.suggestion}` : '';
+  const hint = failureHint(error);
+  const later = hint
+    ? hint
+    : ` Después, completalo con \`arcli clientes editar ${data.alias ?? formatCuit(cuit)} --padron\`.`;
+
+  return `No se pudo consultar el padrón de ARCA: ${reason}. Se guardó con lo escrito.${rest ? ` ${rest}` : ''}${suggestion}${later}`;
 }
 
 async function lookup(options: Pick<ClientPadronOptions, 'gateway'>, cuit: string): Promise<Taxpayer | null> {
@@ -94,18 +119,13 @@ export async function completeClientFromPadron(
   try {
     taxpayer = await lookup(options, cuit);
   } catch (error) {
-    return {
-      data,
-      warnings: [
-        `No se pudo consultar el padrón de ARCA (${failureReason(error)}): ${SAVED_AS_WRITTEN}.${failureHint(error)}`,
-      ],
-    };
+    return { data, warnings: [lookupFailedWarning(error, data, cuit)] };
   }
 
   if (!taxpayer) {
     return {
       data,
-      warnings: [`El CUIT ${cuit} no figura en el padrón de ARCA: ${SAVED_AS_WRITTEN}.`],
+      warnings: [`El CUIT ${formatCuit(cuit)} no figura en el padrón de ARCA: ${SAVED_AS_WRITTEN}.`],
     };
   }
 
@@ -135,11 +155,14 @@ export async function padronChangesFor(
   try {
     taxpayer = await lookup(options, cuit);
   } catch (error) {
-    throw new AppError(`No se pudo consultar el padrón de ARCA (${failureReason(error)}): no se cambió el cliente.`, {
+    const { reason, rest } = failureParts(error);
+    const suggestion = [rest, error instanceof AppError ? error.suggestion : undefined].filter(Boolean).join(' ');
+
+    throw new AppError(`No se pudo consultar el padrón de ARCA: ${reason}. No se cambió el cliente.`, {
       cause: error,
       code: error instanceof AppError ? error.code : 'UNEXPECTED_ERROR',
       details: error instanceof AppError ? error.details : undefined,
-      suggestion: error instanceof AppError && error.suggestion ? error.suggestion : 'Probá de nuevo en un rato.',
+      suggestion: suggestion || 'Probá de nuevo en un rato.',
     });
   }
 
