@@ -499,10 +499,33 @@ export function stacksAtColumn(column: number, width: number): boolean {
   return width - column < MIN_VALUE_COLUMN_WIDTH;
 }
 
-function labelColumnWidth(line: string): number | null {
-  const prefix = LABEL_VALUE_LINE.exec(stripAnsi(line))?.[1];
+/**
+ * Si alguna palabra del valor no entra en su columna pero sí debajo de la etiqueta (un nombre de archivo): la fila se
+ * apila para que baje entera en vez de partirse.
+ */
+function wordDropsBelow(values: readonly string[], column: number, indent: string, width: number): boolean {
+  const valueIndentWidth = indent.length + 2;
 
-  return prefix === undefined ? null : visibleWidth(prefix);
+  return values.some((word) => visibleWidth(word) > width - column && visibleWidth(word) <= width - valueIndentWidth);
+}
+
+/**
+ * La columna del valor de una fila etiqueta/valor que no entra en `width` y se apila (sin lugar para el valor o con una
+ * palabra que baja); `null` si no se apila.
+ */
+function stackedColumnOf(line: string, width: number): number | null {
+  const match = LABEL_VALUE_LINE.exec(stripAnsi(line));
+
+  if (match === null || visibleWidth(line) <= width) {
+    return null;
+  }
+
+  const column = visibleWidth(match[1] ?? '');
+  const indent = match[1]?.match(/^\s*/)?.[0] ?? '';
+
+  return stacksAtColumn(column, width) || wordDropsBelow((match[2] ?? '').split(/\s+/), column, indent, width)
+    ? column
+    : null;
 }
 
 // La etiqueta de una fila apilada, por palabras. Si se parte, cada linea abre y cierra su estilo: un panel dibuja
@@ -557,11 +580,7 @@ export function wrapIndentedPlainText(
       const indent = columnMatch[1]?.match(/^\s*/)?.[0] ?? '';
       const valueIndent = `${indent}  `;
 
-      const wordDropsBelow = values.some(
-        (word) => visibleWidth(word) > width - prefixWidth && visibleWidth(word) <= width - valueIndent.length,
-      );
-
-      if (!stacksAtColumn(prefixWidth, width) && !stacked && !wordDropsBelow) {
+      if (!stacksAtColumn(prefixWidth, width) && !stacked && !wordDropsBelow(values, prefixWidth, indent, width)) {
         return wrapWords(values, prefix, ' '.repeat(prefixWidth), width);
       }
 
@@ -593,17 +612,17 @@ export function wrapIndentedPlainText(
 }
 
 /**
- * Las lineas de un panel. Si una fila no entra y su columna no deja lugar para el valor, se apilan todas las de esa
- * columna: mezcladas con filas en columnas, la tabla se lee mal.
+ * Las lineas de un panel. Si una fila no entra y se apila (su columna no deja lugar para el valor, o una palabra baja
+ * debajo de la etiqueta), se apilan todas las de esa columna: mezcladas con filas en columnas, la tabla se lee mal.
  */
 export function wrapPanelLines(lines: readonly string[], width: number): string[] {
   const flattened = flattenVisibleLines(lines);
   const stackedColumns = new Set<number>();
 
   for (const line of flattened) {
-    const column = labelColumnWidth(line);
+    const column = stackedColumnOf(line, width);
 
-    if (column !== null && visibleWidth(line) > width && stacksAtColumn(column, width)) {
+    if (column !== null) {
       stackedColumns.add(column);
     }
   }

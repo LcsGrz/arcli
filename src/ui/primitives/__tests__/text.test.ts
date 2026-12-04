@@ -290,6 +290,19 @@ describe('wrapPanelLines', () => {
     ]);
   });
 
+  // Revisión de #362: una palabra que baja debajo de la etiqueta (un nombre de archivo) apila toda la columna.
+  it('stacks every row of a column when a word of one drops below its label', () => {
+    const file = 'comprobantes-2026-11-27-120000-largo.db';
+
+    expect(file.length).toBe(39);
+    expect(wrapPanelLines(['  Base                  Comprobantes', `  Restaurada desde      ${file}x`], 60)).toEqual([
+      '  Base',
+      '    Comprobantes',
+      '  Restaurada desde',
+      `    ${file}x`,
+    ]);
+  });
+
   it('keeps the columns when the values have room', () => {
     expect(wrapPanelLines(['  Moneda  Pesos argentinos (ARS)', '  CAE     123'], 24)).toEqual([
       '  Moneda  Pesos',
