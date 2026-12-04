@@ -52,14 +52,14 @@ function prCreate(words, branch) {
   return { decision: 'deny', reason: `${why} Usá \`gh pr create --base dev\`.` };
 }
 
-/** `yarn dev:real` corre con la config real de quien mantiene el proyecto (ARQ-20): solo a propósito. */
+/** `yarn dev:prod` corre con la config real de quien mantiene el proyecto (ARQ-20, ARQ-40): solo a propósito. */
 function realConfig(words) {
   const [first = '', second = '', third = ''] = words;
   const script = second.startsWith('-') ? third : second;
-  if (first !== 'yarn' || script !== 'dev:real') return undefined;
+  if (first !== 'yarn' || script !== 'dev:prod') return undefined;
   return {
     decision: 'ask',
-    reason: '`yarn dev:real` usa la config real. Para probar, `yarn dev` con `ARCLI_CONFIG_DIR=$(mktemp -d)`.',
+    reason: '`yarn dev:prod` usa la config real. Para probar, `yarn dev` con `ARCLI_CONFIG_DIR=$(mktemp -d)`.',
   };
 }
 

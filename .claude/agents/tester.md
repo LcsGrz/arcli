@@ -29,7 +29,7 @@ Sos el especialista de tests de arcli. Tu trabajo es que un comportamiento quede
 
 - **Datos ficticios** siempre: CUITs de prueba, nada real de la persona.
 - **ARCA solo en testing**, y solo con `yarn build && yarn test:arca` si el brief lo autoriza. Producción, nunca. Real-ARCA no va al CI.
-- **Nunca la config real.** Los tests usan el setup aislado; los comandos del CLI, `ARCLI_CONFIG_DIR=$(mktemp -d)` (también `yarn dev`, aunque ya no use la real por defecto; `yarn dev:real` nunca).
+- **Nunca la config real.** Los tests usan el setup aislado; los comandos del CLI, `ARCLI_CONFIG_DIR=$(mktemp -d)` (también `yarn dev`, aunque ya no use la real por defecto; `yarn dev:prod` nunca).
 - **Stryker solo con el script aislado** (`node scripts/agent/stryker.mjs`), nunca `npx stryker` directo: el 19/11 una corrida pisó la config real.
 - Un test afirma lo que ve quien usa el CLI o lo que recibe ARCA, no detalles internos. Cada test cubre un comportamiento o un borde distinto.
 - Rutas y saltos de línea que funcionen en Windows, Linux y macOS.

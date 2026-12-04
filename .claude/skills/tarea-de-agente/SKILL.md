@@ -26,7 +26,7 @@ Te llama el orquestador (la sesión principal) con un brief: el pedido, el nivel
 ## Mientras trabajás
 
 - Si el plan resulta incorrecto o el cambio toca algo del contrato público (comando, flag, clave de config, campo de `--json`, un default) que el brief no autoriza, **frená y devolvé el informe** con la pregunta. No improvises una decisión de producto.
-- Nada contra ARCA producción. Contra testing, solo si el brief lo autoriza. Nunca leas ni muestres certificados, claves ni tickets, y nunca toques la config real (`~/Library/Preferences/arcli`): los comandos del CLI van con `ARCLI_CONFIG_DIR=$(mktemp -d)`. `yarn dev` ya no usa la real por defecto (usa la carpeta `arcli-dev`, solo testing), pero igual va con la temporal; `yarn dev:real` no se corre.
+- Nada contra ARCA producción. Contra testing, solo si el brief lo autoriza. Nunca leas ni muestres certificados, claves ni tickets, y nunca toques la config real (`~/Library/Preferences/arcli`): los comandos del CLI van con `ARCLI_CONFIG_DIR=$(mktemp -d)`. `yarn dev` ya no usa la real por defecto (usa la carpeta `arcli-dev`, solo testing), pero igual va con la temporal; `yarn dev:prod` no se corre.
 - Commits chicos con mensaje convencional en español (`fix: …`, `feat: …`, `test: …`), terminados en `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - No abras el PR ni mergees salvo que el brief lo pida. Si lo pide, `gh pr create --base dev` y el cuerpo termina en `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 

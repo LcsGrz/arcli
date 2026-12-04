@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// `yarn dev` y `yarn dev:real`: corren el CLI desde src/ con tsx. Solo desarrollo; el CLI publicado no pasa por acá.
+// `yarn dev` y `yarn dev:prod`: corren el CLI desde src/ con tsx. Solo desarrollo; el CLI publicado no pasa por acá.
 //
 // `yarn dev` usa una carpeta de datos propia (la del sistema con el nombre `arcli-dev`) salvo que ARCLI_CONFIG_DIR
 // ya venga definida, y es solo testing: si la carpeta tiene el entorno en producción o un certificado de producción,
-// o el comando pide producción, frena antes de correr. `yarn dev:real` usa la carpeta real, a propósito, y lo avisa.
+// o el comando pide producción, frena antes de correr. `yarn dev:prod` usa la carpeta real, a propósito, y lo avisa.
 // Detalle: docs/development.md#config-de-desarrollo.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -28,12 +28,12 @@ const SAFE_COMMANDS = new Set(['config', 'storybook']);
 
 /**
  * El entorno con que corre el CLI. En `dev`, ARCLI_CONFIG_DIR explícita se respeta y si no, la carpeta `arcli-dev`.
- * En `real`, sin ARCLI_CONFIG_DIR (aunque venga heredada), así el CLI resuelve la de siempre.
+ * En `prod`, sin ARCLI_CONFIG_DIR (aunque venga heredada), así el CLI resuelve la de siempre (la real).
  */
 export function resolveDevEnvironment({ env, mode, devDirectory }) {
   const next = { ...env };
 
-  if (mode === 'real') {
+  if (mode === 'prod') {
     delete next[VARIABLE];
     return { directory: undefined, env: next };
   }
@@ -98,21 +98,21 @@ async function defaultDevDirectory() {
 
 async function main() {
   const [mode, ...args] = process.argv.slice(2);
-  if (mode !== 'dev' && mode !== 'real') {
-    process.stderr.write('Uso: node scripts/dev/dev.mjs <dev|real> [comando de arcli]\n');
+  if (mode !== 'dev' && mode !== 'prod') {
+    process.stderr.write('Uso: node scripts/dev/dev.mjs <dev|prod> [comando de arcli]\n');
     process.exit(2);
   }
 
   const fallback = mode === 'dev' ? await defaultDevDirectory() : undefined;
   const { directory, env } = resolveDevEnvironment({ devDirectory: () => fallback, env: process.env, mode });
 
-  if (mode === 'real') {
-    process.stderr.write('yarn dev:real usa tu configuración real de ARCLI.\n');
+  if (mode === 'prod') {
+    process.stderr.write('yarn dev:prod usa tu configuración real de ARCLI.\n');
   } else {
     const reason = productionBlock({ args, config: readDevConfig(directory) });
     if (reason) {
       process.stderr.write(
-        `${reason}\nCarpeta: ${directory}\nPara usar tu configuración real, a propósito: \`yarn dev:real\`.\n`,
+        `${reason}\nCarpeta: ${directory}\nPara usar tu configuración real, a propósito: \`yarn dev:prod\`.\n`,
       );
       process.exit(1);
     }

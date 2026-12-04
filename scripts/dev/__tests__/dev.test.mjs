@@ -37,9 +37,9 @@ describe('resolveDevEnvironment', () => {
     );
   });
 
-  it('yarn dev:real saca ARCLI_CONFIG_DIR aunque venga heredada y no toca el entorno original', () => {
+  it('yarn dev:prod saca ARCLI_CONFIG_DIR aunque venga heredada y no toca el entorno original', () => {
     const original = { ARCLI_CONFIG_DIR: '/sistema/arcli-dev', PATH: '/bin' };
-    const { directory, env } = resolveDevEnvironment({ devDirectory, env: original, mode: 'real' });
+    const { directory, env } = resolveDevEnvironment({ devDirectory, env: original, mode: 'prod' });
 
     expect(directory).toBeUndefined();
     expect(env).toEqual({ PATH: '/bin' });
@@ -146,6 +146,6 @@ describe('el script', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('solo testing');
     expect(result.stderr).toContain(directory);
-    expect(result.stderr).toContain('`yarn dev:real`');
+    expect(result.stderr).toContain('`yarn dev:prod`');
   });
 });
