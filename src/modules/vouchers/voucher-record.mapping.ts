@@ -399,6 +399,7 @@ export function issuedVoucherFromRecord(record: Omit<VoucherRecord, 'documentos'
     optionals: record.opcionales?.map((optional) => ({ id: optional.opcionalId, value: optional.valor ?? '' })),
     paymentDueDate: arcaDate(record.vencimientoPago),
     receiverIvaConditionCode: record.receptorCondicionIva,
+    receiverName: record.receptorNombre,
     result: record.resultado,
     sameCurrency: record.mismaMoneda,
     serviceFrom: arcaDate(record.servicioDesde),

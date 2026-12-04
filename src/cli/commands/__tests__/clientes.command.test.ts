@@ -302,7 +302,10 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
     expect(shown).toMatch(/Domicilio Calle Falsa 123, CABA/);
     expect(shown).toMatch(/Emails? compras@example\.com/);
     expect(shown).toMatch(/Teléfono 11 4444-5555/);
-    expect(shown).toMatch(/Contacto María \(compras\)/);
+    // La ficha va por partes (Identificación y Contacto) y la persona de contacto es "Persona" (galería de la 2.7).
+    expect(shown).toMatch(/Identificación Alias loro/);
+    expect(shown).toMatch(/Contacto Emails? compras@example\.com/);
+    expect(shown).toMatch(/Persona María \(compras\)/);
     expect(shown).toMatch(/Notas Factura a 30 días/);
     expect(shown).toMatch(/Último uso 28\/11\/2026/);
   });
@@ -378,7 +381,10 @@ describe('arcli clientes ver: los últimos comprobantes (CLIENTES-1 PR 2, P3)', 
 
     expect(text.code, text.stderr).toBe(0);
     expect(plain(text.stdout)).toContain('DISTRIBUIDORA ÑANDÚ SRL');
-    expect(plain(text.stderr)).toMatch(/No se pudieron leer los comprobantes/);
+    // Dice qué base y qué hacer, en un aviso de atención (galería de la 2.7).
+    expect(plain(text.stderr)).toMatch(
+      /DATOS LOCALES.*La base de comprobantes de testing está dañada\. La ficha sale sin sus últimos comprobantes\. Volvé a la última copia con `arcli datos restaurar ultima --testing`\./,
+    );
   });
 
   it('en texto: los comprobantes con su número, aclarando que son los de esta computadora', async () => {

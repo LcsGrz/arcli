@@ -1,0 +1,126 @@
+import type { AppError } from '../../lib/errors/app-error';
+import { clientNotFoundError } from '../clients/client-errors';
+import type { StoredClient } from '../clients/client-store';
+import {
+  formatClientAsText,
+  formatClientListAsText,
+  formatClientRemovalAsText,
+  formatClientRemovedText,
+} from '../clients/clients.presenter';
+import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
+
+/*
+ * CLIENTES-1 en el storybook (escena Clientes): la lista con y sin búsqueda, la ficha de una empresa con sus últimos
+ * comprobantes, la de un cliente del exterior con el nombre del país, lo que se ve al agregar (con y sin nombre, y el
+ * aviso del padrón), antes de eliminar y después, y el error con parecidos. Todo ficticio.
+ */
+
+const stored = (partial: Partial<StoredClient> & Pick<StoredClient, 'id'>): StoredClient => ({
+  createdAt: '2026-11-20T15:00:00.000Z',
+  updatedAt: '2026-11-20T15:00:00.000Z',
+  ...partial,
+});
+
+const COMPANY = stored({
+  alias: 'acme',
+  condicionIva: 1,
+  contacto: 'María Gómez (compras)',
+  domicilio: 'Av. Corrientes 1234, piso 5, CABA',
+  emails: ['compras@acme-ar.example', 'pagos@acme-ar.example'],
+  id: '0b5d8f6e-1c2a-4e3b-9f00-000000000001',
+  lastUsedAt: '2026-12-02T18:30:00.000Z',
+  nombre: 'Acme Argentina SA',
+  nombreFantasia: 'Acme',
+  notas: 'Factura a 30 días. Mandar copia a pagos.',
+  numeroDocumento: '30711111111',
+  telefono: '11 4444-5555',
+  tipoDocumento: 80,
+});
+
+const PERSON = stored({
+  condicionIva: 5,
+  id: '0b5d8f6e-1c2a-4e3b-9f00-000000000002',
+  lastUsedAt: '2026-11-30T14:10:00.000Z',
+  nombre: 'Juan Pérez',
+  numeroDocumento: '12345678',
+  tipoDocumento: 96,
+});
+
+/** Del exterior, con el país cargado por nombre (el nombre, como lo informa ARCA, en `extras`). */
+const FOREIGN = stored({
+  alias: 'acme-us',
+  cuitPais: '55000002126',
+  domicilio: '1 Main St, Springfield, IL',
+  emails: ['billing@acme-us.example'],
+  extras: { 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } },
+  id: '0b5d8f6e-1c2a-4e3b-9f00-000000000003',
+  idImpositivo: 'US-000-TEST',
+  lastUsedAt: '2026-11-15T16:45:00.000Z',
+  nombre: 'Acme Inc.',
+  pais: 212,
+});
+
+/** Del exterior, cargado por código sin red: sin el nombre del país. */
+const FOREIGN_BY_CODE = stored({
+  alias: 'globex',
+  id: '0b5d8f6e-1c2a-4e3b-9f00-000000000004',
+  nombre: 'Globex Corp.',
+  pais: 203,
+});
+
+const NEW_COMPANY = stored({
+  alias: 'espiga',
+  id: '0b5d8f6e-1c2a-4e3b-9f00-000000000005',
+  nombre: 'Panadería La Espiga SRL',
+  numeroDocumento: '30700000008',
+  tipoDocumento: 80,
+});
+
+/** Guardado sin padrón y sin nombre: se titula con el CUIT. */
+const WITHOUT_NAME = stored({
+  id: '0b5d8f6e-1c2a-4e3b-9f00-000000000006',
+  numeroDocumento: '30699999993',
+  tipoDocumento: 80,
+});
+
+const voucher = (numero: number, fecha: string, totalCentavos: number, tipo = 11): StoredVoucherRecord =>
+  ({
+    cae: `761000000000${String(numero).padStart(2, '0')}`,
+    fecha,
+    numero,
+    puntoVenta: 2,
+    tipo,
+    totalCentavos,
+  }) as StoredVoucherRecord;
+
+export function buildClientSamples(): string[] {
+  return [
+    formatClientListAsText([COMPANY, PERSON, FOREIGN, FOREIGN_BY_CODE]),
+    formatClientListAsText([COMPANY, FOREIGN], 'acme'),
+    formatClientAsText(COMPANY, {
+      latest: {
+        environment: 'produccion',
+        vouchers: [
+          voucher(13, '2026-12-02', 1_210_000, 13),
+          voucher(12, '2026-12-02', 24_200_000),
+          voucher(11, '2026-12-01', 36_300_000),
+        ],
+      },
+    }),
+    formatClientAsText(FOREIGN),
+    formatClientAsText(FOREIGN_BY_CODE),
+    formatClientAsText(NEW_COMPANY, { saved: true }),
+    formatClientAsText(WITHOUT_NAME, { saved: true }),
+    formatClientRemovalAsText(PERSON),
+    formatClientRemovedText(PERSON),
+  ];
+}
+
+/** El aviso del padrón al agregar sin certificado (`clientes agregar` lo muestra en un panel de atención). */
+export const SAMPLE_PADRON_WARNING =
+  'No se pudo consultar el padrón de ARCA: falta la ruta del certificado para producción. Se guardó con lo escrito. Configurala con `arcli config establecer cert.produccion <ruta>`. Después, completalo con `arcli clientes editar 30-69999999-3 --padron`.';
+
+/** `CLIENT_NOT_FOUND` con un parecido sin alias. */
+export function sampleClientNotFound(): AppError {
+  return clientNotFoundError('perez', [{ handle: '12.345.678', name: 'Juan Pérez' }]);
+}

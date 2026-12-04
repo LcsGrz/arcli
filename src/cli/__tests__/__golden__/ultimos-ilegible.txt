@@ -55,7 +55,7 @@ exit: 0
 
 ┌                                                                                          ┐
                                                                                             
-    ARCLI no pudo leer los datos de 1 comprobante: 00003-00000041. Existe en ARCA: no lo    
-                                          repitas.                                          
+                       ARCLI no pudo leer los datos de 1 comprobante:                       
+                       00003-00000041. Existe en ARCA: no lo repitas.                       
                                                                                             
 └                                                                                          ┘

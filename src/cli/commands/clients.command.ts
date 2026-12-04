@@ -12,12 +12,11 @@ import {
   type ClientInput,
 } from '../../modules/clients/client-input';
 import type { ClientPadronOptions } from '../../modules/clients/client-padron';
-import { clientDisplayName } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
 import {
-  CLIENT_REMOVAL_NOTE,
   formatClientAsText,
   formatClientListAsText,
+  formatClientRemovalAsText,
   formatClientRemovedText,
   serializeClientDetail,
   serializeClientList,
@@ -31,7 +30,7 @@ import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-s
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { attentionPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import {
   createClientsAddHelp,
@@ -40,10 +39,11 @@ import {
   createClientsRemoveHelp,
 } from '../clients-help';
 import { withConfigService } from '../config-service';
+import { confirmBelow } from '../confirm-below';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { confirm, isPromptCancellation } from '../interactive/prompts';
+import { isPromptCancellation } from '../interactive/prompts';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords } from '../local-records';
 import { queryWithSpinner, startSpinner } from '../spinner';
@@ -78,10 +78,13 @@ function createContext(command: Command): ClientsContext {
 
 const isTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
-/** Los avisos (el padrón, la copia diaria) en texto: en stderr, así stdout queda con la ficha. */
-function writeWarnings(warnings: readonly string[]): void {
-  for (const warning of warnings) {
-    writeTerminalError(() => noticePanel(warning, 'warning'));
+/**
+ * Los avisos en texto, en un panel de atención con de qué son (`Padrón`, `Datos locales`): en stderr, así stdout
+ * queda con la ficha. Alineados a la izquierda: suelen ser de varias líneas, con qué hacer.
+ */
+function writeWarnings(title: string, warnings: readonly string[]): void {
+  if (warnings.length > 0) {
+    writeTerminalError(() => attentionPanel(title, warnings.join('\n\n')));
   }
 }
 
@@ -260,18 +263,28 @@ const warningsOf = (context: ClientsContext, warnings: readonly string[] = []) =
   ...context.clients.backupWarnings(),
 ];
 
-/** Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha con los avisos en stderr. */
-function writeResult(context: ClientsContext, result: { client: StoredClient; warnings: readonly string[] }): void {
-  const warnings = warningsOf(context, result.warnings);
+/** Los títulos de los avisos en texto. */
+const PADRON_WARNINGS = 'Padrón';
+const LOCAL_DATA_WARNINGS = 'Datos locales';
 
+/**
+ * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha (con el pie "Guardado" al agregar) y los
+ * avisos en stderr: los del padrón y los de las copias, cada uno con su título.
+ */
+function writeResult(
+  context: ClientsContext,
+  result: { client: StoredClient; warnings: readonly string[] },
+  saved = false,
+): void {
   if (context.json) {
-    writeTerminalJson(serializeClientResult({ ...result, warnings }));
+    writeTerminalJson(serializeClientResult({ ...result, warnings: warningsOf(context, result.warnings) }));
 
     return;
   }
 
-  writeTerminalOutput(formatClientAsText(result.client));
-  writeWarnings(warnings);
+  writeTerminalOutput(formatClientAsText(result.client, { saved }));
+  writeWarnings(PADRON_WARNINGS, result.warnings);
+  writeWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
 }
 
 async function listClients(text: string | undefined, command: Command): Promise<void> {
@@ -300,8 +313,9 @@ async function viewClient(ref: string, command: Command): Promise<void> {
     return;
   }
 
-  writeTerminalOutput(formatClientAsText(client, { environment: context.environment, vouchers }));
-  writeWarnings(warnings);
+  writeTerminalOutput(formatClientAsText(client, { latest: { environment: context.environment, vouchers } }));
+  // La base de comprobantes que no se pudo leer.
+  writeWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
 
 async function addClientCommand(options: OptionValues, command: Command): Promise<void> {
@@ -313,7 +327,7 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
     padron: padronOptions(command, context, enabled),
   });
 
-  writeResult(context, result);
+  writeResult(context, result, true);
 }
 
 async function editClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {
@@ -341,15 +355,8 @@ async function confirmRemoval(client: StoredClient, context: ClientsContext, con
     throw clientDeleteConfirmationError();
   }
 
-  writeTerminalOutput(
-    [
-      formatClientAsText(client),
-      noticePanel(`Se elimina ${clientDisplayName(client)} de esta computadora. ${CLIENT_REMOVAL_NOTE}`, 'warning'),
-    ].join('\n\n'),
-  );
-
   try {
-    if (await confirm('¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo')) {
+    if (await confirmBelow(formatClientRemovalAsText(client), '¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo')) {
       return;
     }
   } catch (error) {
@@ -377,7 +384,7 @@ async function removeClientCommand(ref: string, options: OptionValues, command: 
   }
 
   writeTerminalOutput(formatClientRemovedText(removed));
-  writeWarnings(warnings);
+  writeWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
 
 const CLIENT_ARGUMENT = 'el cliente: su alias, su documento (con o sin guiones) o su id';

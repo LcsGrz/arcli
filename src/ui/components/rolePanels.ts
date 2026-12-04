@@ -1,6 +1,6 @@
 import { renderPanel } from '../primitives/renderPanel';
 import { uiSymbol } from '../primitives/symbols';
-import { centerText, colorize, type UiTextColor, visibleWidth, wrapPlainText } from '../primitives/text';
+import { centerText, colorize, type UiTextColor, visibleWidth, wrapBalancedText } from '../primitives/text';
 import type { UiBorderType, UiWidthPreset } from '../theme/theme';
 
 // Un panel por rol (docs/design-system.md, "Paneles"): cada uno fija su borde, ancho y color, asi el mismo
@@ -72,10 +72,10 @@ export interface ListingOptions {
 /** Bordes y margen de dos espacios de cada lado: lo que el panel suma al contenido. */
 const PANEL_FRAME_WIDTH = 6;
 
-/** Las líneas de la leyenda, cada una partida al ancho del panel y centrada en él. */
+/** Las líneas de la leyenda, cada una partida al ancho del panel en líneas parejas y centrada en él. */
 function renderLegend(legend: readonly string[], width: number): string[] {
   return legend.flatMap((item) =>
-    item === '' ? [''] : wrapPlainText(item, width).map((line) => centerText(colorize(line, 'muted'), width)),
+    item === '' ? [''] : wrapBalancedText(item, width).map((line) => centerText(colorize(line, 'muted'), width)),
   );
 }
 

@@ -153,7 +153,8 @@ describe('repetir un comprobante', () => {
     ]);
 
     expect(await repeat(createSession([invoice({ documentNumber: 1234, documentTypeCode: 89 })]))).toBeUndefined();
-    expect(printed()).toContain('tipo de documento que el asistente no soporta');
+    // El aviso va centrado y partido en líneas parejas: se compara sin los saltos.
+    expect(printed().replace(/\s+/g, ' ')).toContain('tipo de documento que el asistente no soporta');
   });
 
   it('volver desde "¿Mismo monto?" vuelve a la lista y otra factura reemplaza todo lo copiado', async () => {

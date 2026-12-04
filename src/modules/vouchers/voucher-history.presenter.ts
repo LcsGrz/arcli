@@ -450,7 +450,9 @@ export function formatVoucherDetailAsText(
   const rows: Row[] = [
     ['Número', formatVoucherNumber(pointOfSale, voucher.number)],
     ['Fecha del comprobante', formatArcaDateAsArgentineDate(voucher.date)],
-    ['Receptor', formatReceiver(voucher)],
+    // Lo guardado en esta computadora trae la razón social (ARCA no la informa): va arriba y el documento, debajo.
+    ['Receptor', voucher.receiverName ?? formatReceiver(voucher)],
+    ['Documento del receptor', voucher.receiverName ? formatReceiver(voucher) : undefined],
     ...formatReceiverIvaRows(voucher),
     // 0 no es un concepto de ARCA: sin dato, la fila no va.
     ['Concepto', voucher.concept ? formatConceptLabel(voucher.concept) : undefined],

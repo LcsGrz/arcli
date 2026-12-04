@@ -9,7 +9,7 @@
 ┌ DATOS LOCALES ───────────────────────────────────────────────────────────────────────────┐
 │                                                                                          │
 │  Carpeta                       .../datos/20111111112                                     │
-│  Copias diarias                Sí (se cambia con `arcli config establecer copias no`)    │
+│  Copias diarias                Sí                                                        │
 │                                                                                          │
 │  Comprobantes · producción                                                               │
 │    Base                        Todavía no hay: se crea al emitir o consultar             │
@@ -23,6 +23,8 @@
 │    Última copia                26/11/2026 12:00 · diaria · 52 KB                         │
 │                                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
+
+           Las copias diarias se apagan con `arcli config establecer copias no`.
 
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: Ver datos locales

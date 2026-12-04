@@ -2,7 +2,8 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { clientAlreadyExistsError, clientNotFoundError } from './client-errors';
+import { extrasWithCountry, resolveNamedClientCountry } from './client-country';
+import { clientAlreadyExistsError, clientNotFoundError, type SimilarClient } from './client-errors';
 import {
   assertClientCanBeSaved,
   type ClientCountries,
@@ -11,10 +12,9 @@ import {
   parseClientEditInput,
   parseClientInput,
   type ParsedClient,
-  resolveClientCountry,
 } from './client-input';
 import { type ClientPadronOptions, completeClientFromPadron, padronChangesFor, padronCuitOf } from './client-padron';
-import { clientDisplayName, formatClientDocument } from './client-rules';
+import { clientDisplayName, formatClientDocumentNumber } from './client-rules';
 import type { ClientChanges, ClientData, ClientStore, StoredClient } from './client-store';
 import { describeClientVouchersFailure } from './client-warnings.presenter';
 
@@ -53,16 +53,19 @@ export async function findClient(store: ClientStore, ref: string): Promise<Store
 
     const similar = ref.trim() === '' ? [] : (await store.list(ref)).slice(0, SIMILAR_CLIENTS);
 
-    throw clientNotFoundError(ref.trim(), similar.map(similarLabel));
+    throw clientNotFoundError(ref.trim(), similar.map(similarClient));
   }
 }
 
-/** `Ñandú Norte SA (CUIT 30-71222222-7)`, `Acme Inc. (acme-us)`: el nombre y con qué buscarlo. */
-function similarLabel(client: StoredClient): string {
+/**
+ * `Ñandú Norte SA` con `30-71222222-7`, `Acme Inc.` con `acme-us`: el nombre y lo que se escribe para encontrarlo (el
+ * alias o el documento, que `<cliente>` acepta con guiones o puntos). Sin ninguno, solo el nombre.
+ */
+function similarClient(client: StoredClient): SimilarClient {
   const name = clientDisplayName(client);
-  const handle = client.alias ?? formatClientDocument(client);
+  const handle = client.alias ?? formatClientDocumentNumber(client);
 
-  return handle && handle !== name ? `${name} (${handle})` : name;
+  return handle && handle !== name ? { handle, name } : { name };
 }
 
 /** Lo que muestra `clientes ver`: el cliente y sus últimos comprobantes de esta computadora, si tiene documento. */
@@ -131,11 +134,23 @@ export async function addClient(
   return { client: await store.create(data), warnings };
 }
 
-/** Lo validado sin red, con el país escrito por nombre ya resuelto con la tabla de ARCA. */
-async function withCountry<T extends ClientChanges>(parsed: ParsedClient<T>, countries?: ClientCountries): Promise<T> {
-  return parsed.countryName === undefined
-    ? parsed.data
-    : { ...parsed.data, pais: await resolveClientCountry(parsed.countryName, countries) };
+/**
+ * Lo validado sin red, con el país escrito por nombre ya resuelto con la tabla de ARCA y su nombre en `extras` (sobre
+ * los `extras` que ya tenía el cliente, al editar).
+ */
+async function withCountry<T extends ClientChanges>(
+  parsed: ParsedClient<T>,
+  countries?: ClientCountries,
+  extras?: ClientData['extras'],
+): Promise<T> {
+  if (parsed.countryName === undefined) {
+    return parsed.data;
+  }
+
+  const country = await resolveNamedClientCountry(parsed.countryName, countries);
+  const named = extrasWithCountry(extras, country);
+
+  return { ...parsed.data, ...(named === undefined ? {} : { extras: named }), pais: country.code };
 }
 
 /** `CLIENT_ALREADY_EXISTS` si otro vigente ya tiene ese documento o ese alias (los dos ya normalizados). */
@@ -172,7 +187,7 @@ export async function editClient(
 
   // Que exista, antes de la red (la tabla de países, el padrón).
   const client = await findClient(store, ref);
-  const changes = await withCountry(parsed, options.countries);
+  const changes = await withCountry(parsed, options.countries, client.extras);
   let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
 
   if (options.refreshFromPadron) {

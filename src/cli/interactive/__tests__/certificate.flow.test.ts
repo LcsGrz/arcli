@@ -144,6 +144,14 @@ describe('runImportCertificate', () => {
     await expect(runImportCertificate()).resolves.toBe(BACK);
 
     expect(state.config.cert).toEqual({ testing: '/otra/carpeta/cert.crt' });
+    // Revisión de #362 (decidido por Lucas): arranca en "No", como restaurar y eliminar.
+    expect(confirm).toHaveBeenCalledWith(
+      '¿Lo reemplazamos por el nuevo?',
+      'Sí, reemplazar',
+      'No, dejar el actual',
+      undefined,
+      expect.objectContaining({ defaultAnswer: false }),
+    );
   });
 
   it('muestra el error de un certificado que no corresponde y vuelve', async () => {

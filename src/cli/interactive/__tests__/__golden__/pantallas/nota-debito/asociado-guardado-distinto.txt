@@ -47,8 +47,8 @@
 == pantalla ==
 ┌                                                                                          ┐
 
-   La factura B 00003-00000021 guardada en esta computadora no coincide con ARCA; se usa
-                                        lo de ARCA.
+                        La factura B 00003-00000021 guardada en esta
+                    computadora no coincide con ARCA; se usa lo de ARCA.
 
 └                                                                                          ┘
 

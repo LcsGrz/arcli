@@ -56,8 +56,8 @@
 == pantalla ==
 ┌                                                                                          ┐
 
-    Cotización: 1.174,60 por USD, la oficial del día hábil anterior. ARCA no acepta otra
-                                    si te pagan en USD.
+                   Cotización: 1.174,60 por USD, la oficial del día hábil
+                     anterior. ARCA no acepta otra si te pagan en USD.
 
 └                                                                                          ┘
 

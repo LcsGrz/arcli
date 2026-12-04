@@ -31,18 +31,41 @@ const MIGRATION_25 = backupView(
 );
 
 describe('el texto de arcli datos copias (DATOS-1)', () => {
-  it('cada copia con su nombre, fecha y hora argentina, tipo y tamaño, en el orden que llegan', () => {
+  // Agrupadas por tipo, en una tabla con las mismas columnas en cada grupo (galería de la 2.7, `copias-agrupadas`).
+  it('cada copia con su nombre, fecha y hora argentina y tamaño, agrupadas por tipo, en el orden que llegan', () => {
     const shown = plain(formatLocalDataBackupsAsText(TESTING, [COPY_27, MIGRATION_25], true));
 
     expect(shown).toContain('COPIAS · COMPROBANTES · TESTING');
-    expect(shown).toContain('comprobantes-2026-11-27-120000.db 27/11/2026 12:00 · diaria · 2 KB');
+    expect(shown).toContain('Diarias Copia Hecha Tamaño comprobantes-2026-11-27-120000.db 27/11/2026 12:00 2 KB');
     expect(shown).toContain(
-      'comprobantes-2026-11-25-120000-antes-de-1001.db 25/11/2026 12:00 · antes de actualizar ARCLI · 2 KB',
+      'Antes de actualizar ARCLI Copia Hecha Tamaño comprobantes-2026-11-25-120000-antes-de-1001.db 25/11/2026 12:00 2 KB',
     );
     expect(shown.indexOf('2026-11-27')).toBeLessThan(shown.indexOf('2026-11-25'));
     // Con el entorno: sin él, restaurar usaría el de la config.
     expect(shown).toContain('`arcli datos restaurar <copia> --testing`');
     expect(shown).not.toContain('ana-ficticia');
+  });
+
+  it('las de clientes: una tabla con el tipo en una columna (galería de la 2.7, `copias-clientes-tabla`)', () => {
+    const clients = { ...COPY_27, path: join(FOLDER, 'copias', 'clientes-2026-11-27-120000.db') };
+    const shown = plain(formatLocalDataBackupsAsText({ base: 'clientes' }, [clients], true));
+
+    expect(shown).toContain('Copia Hecha Tipo Tamaño clientes-2026-11-27-120000.db 27/11/2026 12:00 diaria 2 KB');
+    expect(shown).not.toContain('Diarias');
+  });
+
+  // Revisión de #362: a 40 columnas el nombre (33 col) entra en el panel; con la sangría del grupo se partía.
+  it('a 40 columnas, en dos líneas, el nombre de la copia va entero, sin la sangría del grupo', () => {
+    process.stdout.columns = 40;
+
+    try {
+      const lines = stripAnsi(formatLocalDataBackupsAsText(TESTING, [COPY_27], true)).split('\n');
+
+      expect(lines.some((line) => line.includes('comprobantes-2026-11-27-120000.db'))).toBe(true);
+      expect(lines.every((line) => line.length <= 40)).toBe(true);
+    } finally {
+      process.stdout.columns = undefined as never;
+    }
   });
 
   it('sin copias: lo dice y cuándo se hace la primera', () => {

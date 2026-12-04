@@ -25,9 +25,13 @@ function causeOf(error: unknown): { readonly reason: string; readonly suggestion
  * qué hacer, si el error lo trae (el `LOCAL_DATA_ERROR` que arma quien llama lleva el comando con la base).
  */
 export function describeClientVouchersFailure(error: unknown): string {
-  const { reason, suggestion } = causeOf(error);
+  const known = toLocalDataAppError(error, 'read');
+  // El mensaje ya dice qué base (`La base de comprobantes de testing está dañada.`), sin el error entre paréntesis.
+  const message = known instanceof Error ? known.message.trim() : String(known);
+  const reason = /[.!?]$/.test(message) ? message : `${message}.`;
+  const suggestion = known instanceof AppError && known.suggestion ? ` ${known.suggestion}` : '';
 
-  return `No se pudieron leer los comprobantes de esta computadora (${reason}): la ficha sale sin sus últimos comprobantes.${suggestion}`;
+  return `${reason} La ficha sale sin sus últimos comprobantes.${suggestion}`;
 }
 
 /**

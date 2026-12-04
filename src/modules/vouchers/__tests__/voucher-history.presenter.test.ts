@@ -131,6 +131,21 @@ describe('voucher-history.presenter', () => {
     ).toMatch(/Cotización\s+1\.200,50[\s\S]*Importe total\s+[\d.,]+ USD/);
   });
 
+  // Galería de la 2.7: consultar desde lo guardado no decía a quién; ARCA no lo informa, lo guardado sí.
+  it('con la razón social guardada, el receptor por su nombre y el documento debajo', () => {
+    const company = { ...voucher, documentNumber: 30711111111, documentTypeCode: 80 };
+    const text = stripAnsi(
+      formatVoucherDetailAsText({ ...base, voucher: { ...company, receiverName: 'Acme Argentina SA' } }),
+    );
+
+    expect(text).toMatch(/Receptor\s+Acme Argentina SA/);
+    expect(text).toMatch(/Documento del receptor\s+CUIT 30-71111111-1/);
+    expect(stripAnsi(formatVoucherDetailAsText({ ...base, voucher: company }))).not.toContain('Documento del receptor');
+    expect(serializeVoucherDetail({ ...base, voucher: { ...company, receiverName: 'Acme' } })).not.toHaveProperty(
+      'receiverName',
+    );
+  });
+
   it('IVA receptor y concepto en 0 (comprobante viejo) no van como "0" (TUI-20)', () => {
     const text = stripAnsi(
       formatVoucherDetailAsText({
