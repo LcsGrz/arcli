@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { serializeError } from '../../../lib/errors/serialize-error';
 import { CLIENT_CUIT, CLIENT_DNI, companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
+import { stripAnsi } from '../../../ui';
 import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
 import * as clients from '../../__tests__/clients-seed.fixture';
 import { sdk, useClockFixture } from '../../__tests__/clock.fixture';
@@ -190,6 +191,17 @@ describe('clientes agregar con el padrón (CLIENTES-1 PR 2)', () => {
     expect(code, stderr).toBe(0);
     expect(stdout.toUpperCase()).toContain('DISTRIBUIDORA ÑANDÚ SRL');
     expect(stderr).toMatch(/padrón/i);
+    // Revisión de #362: en un panel de atención, alineado a la izquierda (no centrado como `noticePanel`): cada línea
+    // del aviso arranca pegada al borde, con el margen del panel y nada más.
+    const inside = stripAnsi(stderr)
+      .split('\n')
+      .filter((line) => /\p{L}/u.test(line) && !/^[╭╰┌└+]/.test(line));
+
+    expect(inside.length).toBeGreaterThan(0);
+    expect(
+      inside.every((line) => /^\S {2}\S/.test(line)),
+      inside.join('\n'),
+    ).toBe(true);
   });
 
   it('en testing no consulta, y lo dice', async () => {

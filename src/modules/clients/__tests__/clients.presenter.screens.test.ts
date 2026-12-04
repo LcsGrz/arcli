@@ -136,4 +136,18 @@ describe('la ficha de un cliente', () => {
     expect(stripAnsi(formatClientRemovalAsText(stored(personClient())))).toContain('ELIMINAR CLIENTE');
     expect(shown[notice]).toMatch(/^Se elimina Juan Pérez de esta computadora\./);
   });
+
+  // Revisión de #362: sin sacar la sangría (`lines` la saca), cada línea del aviso arranca pegada al borde, con el
+  // margen del panel y nada más; centrado (`noticePanel`) arrancaría más adentro.
+  it('antes de eliminar, cada línea del aviso arranca en el margen del panel', () => {
+    const raw = stripAnsi(formatClientRemovalAsText(stored(personClient()))).split('\n');
+    const title = raw.findIndex((line) => line.includes('ELIMINAR CLIENTE'));
+    const inside = raw.slice(title + 1).filter((line) => /\p{L}/u.test(line));
+
+    expect(inside.length).toBeGreaterThan(1);
+    expect(
+      inside.every((line) => /^\S {2}\S/.test(line)),
+      inside.join('\n'),
+    ).toBe(true);
+  });
 });
