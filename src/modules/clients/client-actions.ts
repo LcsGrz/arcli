@@ -5,15 +5,17 @@ import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/vouche
 import { clientAlreadyExistsError, clientNotFoundError } from './client-errors';
 import {
   assertClientCanBeSaved,
-  clientChangesFromInput,
   type ClientCountries,
-  clientDataFromInput,
   type ClientEditInput,
   type ClientInput,
+  parseClientEditInput,
+  parseClientInput,
+  type ParsedClient,
+  resolveClientCountry,
 } from './client-input';
 import { type ClientPadronOptions, completeClientFromPadron, padronChangesFor, padronCuitOf } from './client-padron';
 import { clientDisplayName, formatClientDocument } from './client-rules';
-import type { ClientData, ClientStore, StoredClient } from './client-store';
+import type { ClientChanges, ClientData, ClientStore, StoredClient } from './client-store';
 import { describeClientVouchersFailure } from './client-warnings.presenter';
 
 /**
@@ -119,14 +121,24 @@ export async function addClient(
   input: ClientInput,
   options: ClientWriteOptions,
 ): Promise<ClientResult> {
-  const written = await clientDataFromInput(input, options.countries);
-  // Uno repetido corta antes del padrón: sin red ni certificado. `create` lo vuelve a mirar en su transacción.
-  await assertNotSaved(store, written);
+  const parsed = parseClientInput(input);
+
+  // Uno repetido corta antes de la red (la tabla de países, el padrón). `create` lo vuelve a mirar en su transacción.
+  await assertNotSaved(store, parsed.data);
+
+  const written = await withCountry(parsed, options.countries);
   const { data, warnings } = await completeClientFromPadron(written, options.padron);
 
   assertClientCanBeSaved(data);
 
   return { client: await store.create(data), warnings };
+}
+
+/** Lo validado sin red, con el país escrito por nombre ya resuelto con la tabla de ARCA. */
+async function withCountry<T extends ClientChanges>(parsed: ParsedClient<T>, countries?: ClientCountries): Promise<T> {
+  return parsed.countryName === undefined
+    ? parsed.data
+    : { ...parsed.data, pais: await resolveClientCountry(parsed.countryName, countries) };
 }
 
 /** `CLIENT_ALREADY_EXISTS` si otro vigente ya tiene ese documento o ese alias (los dos ya normalizados). */
@@ -151,9 +163,9 @@ export async function editClient(
   input: ClientEditInput,
   options: ClientWriteOptions & { readonly refreshFromPadron?: boolean },
 ): Promise<ClientResult> {
-  const changes = await clientChangesFromInput(input, options.countries);
+  const parsed = parseClientEditInput(input);
 
-  if (Object.keys(changes).length === 0 && !options.refreshFromPadron) {
+  if (Object.keys(parsed.data).length === 0 && parsed.countryName === undefined && !options.refreshFromPadron) {
     throw new InputValidationError(
       'No hay nada para cambiar.',
       { campo: 'cambios' },
@@ -161,7 +173,9 @@ export async function editClient(
     );
   }
 
+  // Que exista, antes de la red (la tabla de países, el padrón).
   const client = await findClient(store, ref);
+  const changes = await withCountry(parsed, options.countries);
   let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
 
   if (options.refreshFromPadron) {

@@ -97,6 +97,7 @@ describe('clientDataFromInput', () => {
     ['unas notas vacías', { notas: '' }, 'notas', /^Las notas no pueden estar vacías\.$/],
     ['un teléfono vacío', { telefono: ' ' }, 'telefono', /^El teléfono no puede estar vacío\.$/],
     ['un DNI con letras', { dni: '12A45678' }, 'dni', /solo números/],
+    ['un DNI vacío', { dni: ' ' }, 'dni', /^`--dni` vacío no es un documento válido\.$/],
     ['un CUIT del país corto', { cuitPais: '123', paisDestino: '212' }, 'cuitPais', /11 dígitos/],
     ['Argentina como país', { paisDestino: '200' }, 'paisDestino', /Argentina/],
     ['CUIT del país sin país', { cuitPais: '55000002126' }, 'paisDestino', /necesita el país/],
@@ -105,6 +106,19 @@ describe('clientDataFromInput', () => {
 
     expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo } });
     expect(error.error).toMatch(message);
+  });
+
+  it('Argentina por nombre: el mismo error que con el código 200, no el de `fe`', async () => {
+    const countries = async () => [
+      { code: 200, name: 'ARGENTINA' },
+      { code: 212, name: 'ESTADOS UNIDOS' },
+    ];
+    const byName = await failureOf(() => clientDataFromInput({ paisDestino: 'Argentina' }, countries));
+    const byCode = await failureOf(() => clientDataFromInput({ paisDestino: '200' }, countries));
+
+    expect(byName).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'paisDestino' } });
+    expect(byName.error).toBe(byCode.error);
+    expect(byName.error).not.toContain('factura');
   });
 
   it('el país por código sin la tabla; por nombre, con la tabla de ARCA', async () => {
@@ -362,7 +376,7 @@ describe('showClient', () => {
         code: 'LOCAL_DATA_ERROR',
         suggestion: 'Volvé a la última copia con `arcli datos restaurar ultima`.',
       }),
-      /dañada.*arcli datos restaurar ultima/,
+      /\(la base está dañada\).*arcli datos restaurar ultima/,
     ],
   ])('si la base de comprobantes falla (%s): la ficha sin comprobantes y un aviso', async (_name, fault, text) => {
     const shown = await showClient(
@@ -408,6 +422,66 @@ describe('showClient', () => {
       [],
     );
     expect(vouchers.calls).toEqual([]);
+  });
+});
+
+describe('el país por nombre va después de lo que se valida sin red', () => {
+  const countries = () => vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]);
+
+  it('agregar con un alias tomado: CLIENT_ALREADY_EXISTS sin pedir la tabla', async () => {
+    const table = countries();
+    const error = await failureOf(() =>
+      addClient(
+        memoryClientStore([companyClient()]),
+        { alias: 'loro', nombre: 'Acme Inc.', paisDestino: 'Estados Unidos' },
+        { countries: table, padron: padron().options },
+      ),
+    );
+
+    expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', detalles: { campo: 'alias' } });
+    expect(table).not.toHaveBeenCalled();
+  });
+
+  it('editar uno que no está: CLIENT_NOT_FOUND sin pedir la tabla', async () => {
+    const table = countries();
+
+    expect(
+      await failureOf(() =>
+        editClient(
+          memoryClientStore([companyClient()]),
+          'globex',
+          { paisDestino: 'Estados Unidos' },
+          { countries: table, padron: padron().options },
+        ),
+      ),
+    ).toMatchObject({ codigo: 'CLIENT_NOT_FOUND' });
+    expect(table).not.toHaveBeenCalled();
+  });
+
+  it('con todo en orden, la resuelve: agregar y editar', async () => {
+    const store = memoryClientStore([foreignClient({ pais: 203 })]);
+    const table = countries();
+
+    expect(
+      (
+        await editClient(
+          store,
+          'acme-us',
+          { paisDestino: 'estados unidos' },
+          { countries: table, padron: padron().options },
+        )
+      ).client.pais,
+    ).toBe(212);
+    expect(
+      (
+        await addClient(
+          store,
+          { nombre: 'Globex', paisDestino: 'Estados Unidos' },
+          { countries: table, padron: padron().options },
+        )
+      ).client.pais,
+    ).toBe(212);
+    expect(table).toHaveBeenCalledTimes(2);
   });
 });
 
