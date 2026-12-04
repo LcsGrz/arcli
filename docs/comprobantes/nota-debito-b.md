@@ -106,6 +106,16 @@ A quién le facturás. Sin ninguno, consumidor final. Desde $ 10.000.000 hay que
 
 Ej.: `--cuit 20168598204`
 
+### Cliente guardado
+
+Solo en una nota por período: sobre un comprobante asociado, el receptor sale de ese comprobante.
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--cliente <alias\|documento>` |  | Un cliente de `arcli clientes`, por alias, documento o id |
+
+Ej.: `--cliente acme`
+
 ### IVA
 
 El monto es el total con IVA: ARCLI calcula el neto y el IVA.

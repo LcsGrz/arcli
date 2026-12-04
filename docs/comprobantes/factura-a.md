@@ -75,6 +75,16 @@ Sale sola del padrón de ARCA con el CUIT. Usala solo si querés indicarla vos.
 
 Ej.: `--ir-ri`
 
+### Cliente guardado
+
+Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado.
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--cliente <alias\|documento>` |  | Un cliente de `arcli clientes`, por alias, documento o id |
+
+Ej.: `--cliente acme`
+
 ### IVA
 
 El monto es el total con IVA: ARCLI calcula el neto y el IVA.

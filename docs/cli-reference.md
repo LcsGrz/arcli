@@ -186,26 +186,43 @@ En la práctica, siempre necesitás:
 - una identidad
 - una condición de IVA receptor
 
-| Flag                    | Alias         | Tipo                                                                                                                                                                                                                                                                                                     | Valor por defecto                                        | Descripción                                                         |
-| ----------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------- |
-| `--cuit <numero>`       | ninguno       | `string`                                                                                                                                                                                                                                                                                                 | ninguno                                                  | CUIT del receptor: 11 dígitos, con o sin guiones, puntos o espacios |
-| `--cuil <numero>`       | ninguno       | `string`                                                                                                                                                                                                                                                                                                 | ninguno                                                  | CUIL del receptor: 11 dígitos, con o sin guiones, puntos o espacios |
-| `--dni <numero>`        | ninguno       | `string`                                                                                                                                                                                                                                                                                                 | ninguno                                                  | DNI del receptor: de 6 a 8 dígitos, con o sin puntos o espacios     |
-| `--consumidor-final`    | `--cfinal`    | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Documento `0` e IVA receptor `consumidor-final`                     |
-| `--iva-receptor <tipo>` | `--ir <tipo>` | `'cliente-del-exterior' \| 'consumidor-final' \| 'iva-liberado' \| 'iva-no-alcanzado' \| 'monotributista-social' \| 'monotributo-trabajador-independiente-promovido' \| 'proveedor-del-exterior' \| 'responsable-inscripto' \| 'responsable-monotributo' \| 'sujeto-exento' \| 'sujeto-no-categorizado'` | Con `--cuit`, la del padrón; si no, `config.ivaReceptor` | Condición IVA del receptor                                          |
-| `--ir-ce`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Cliente del exterior                                                |
-| `--ir-cf`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Consumidor final                                                    |
-| `--ir-il`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | IVA liberado                                                        |
-| `--ir-ina`              | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | IVA no alcanzado                                                    |
-| `--ir-ms`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Monotributista social                                               |
-| `--ir-mtip`             | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Monotributo trabajador independiente promovido                      |
-| `--ir-pe`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Proveedor del exterior                                              |
-| `--ir-ri`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Responsable inscripto                                               |
-| `--ir-rm`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Responsable monotributo                                             |
-| `--ir-se`               | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Sujeto exento                                                       |
-| `--ir-snc`              | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Sujeto no categorizado                                              |
+| Flag                           | Alias         | Tipo                                                                                                                                                                                                                                                                                                     | Valor por defecto                                        | Descripción                                                                        |
+| ------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `--cliente <alias\|documento>` | ninguno       | `string`                                                                                                                                                                                                                                                                                                 | ninguno                                                  | Cliente guardado: completa el receptor (ver [Cliente guardado](#cliente-guardado)) |
+| `--cuit <numero>`              | ninguno       | `string`                                                                                                                                                                                                                                                                                                 | ninguno                                                  | CUIT del receptor: 11 dígitos, con o sin guiones, puntos o espacios                |
+| `--cuil <numero>`              | ninguno       | `string`                                                                                                                                                                                                                                                                                                 | ninguno                                                  | CUIL del receptor: 11 dígitos, con o sin guiones, puntos o espacios                |
+| `--dni <numero>`               | ninguno       | `string`                                                                                                                                                                                                                                                                                                 | ninguno                                                  | DNI del receptor: de 6 a 8 dígitos, con o sin puntos o espacios                    |
+| `--consumidor-final`           | `--cfinal`    | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Documento `0` e IVA receptor `consumidor-final`                                    |
+| `--iva-receptor <tipo>`        | `--ir <tipo>` | `'cliente-del-exterior' \| 'consumidor-final' \| 'iva-liberado' \| 'iva-no-alcanzado' \| 'monotributista-social' \| 'monotributo-trabajador-independiente-promovido' \| 'proveedor-del-exterior' \| 'responsable-inscripto' \| 'responsable-monotributo' \| 'sujeto-exento' \| 'sujeto-no-categorizado'` | Con `--cuit`, la del padrón; si no, `config.ivaReceptor` | Condición IVA del receptor                                                         |
+| `--ir-ce`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Cliente del exterior                                                               |
+| `--ir-cf`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Consumidor final                                                                   |
+| `--ir-il`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | IVA liberado                                                                       |
+| `--ir-ina`                     | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | IVA no alcanzado                                                                   |
+| `--ir-ms`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Monotributista social                                                              |
+| `--ir-mtip`                    | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Monotributo trabajador independiente promovido                                     |
+| `--ir-pe`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Proveedor del exterior                                                             |
+| `--ir-ri`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Responsable inscripto                                                              |
+| `--ir-rm`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Responsable monotributo                                                            |
+| `--ir-se`                      | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Sujeto exento                                                                      |
+| `--ir-snc`                     | ninguno       | `boolean`                                                                                                                                                                                                                                                                                                | `false`                                                  | Sujeto no categorizado                                                             |
 
 El IVA receptor tiene que ser válido para la letra del comprobante. Por ejemplo, `fa` no admite `--ir-cf` y `fb` no admite `--ir-ri`. Ver [IVA receptor](validation-rules.md#iva-receptor).
+
+#### Cliente guardado
+
+`--cliente <alias|documento>` factura a un cliente de [`arcli clientes`](clientes.md): lo busca por alias, documento (con o sin guiones) o id, y completa documento, condición de IVA, nombre y domicilio del receptor. Vale en `fa`, `fb`, `fc` (y `factura a|b|c`), FCE, recibos, notas por período y `fe` (ver [Factura E](#factura-de-exportación-e-wsfex)).
+
+```bash
+arcli fc --cliente acme -m 15000 --cs
+```
+
+- **Lo escrito gana:** flags > `--cargar` > cliente guardado > config. `--cliente acme --receptor-domicilio "Otra 123"` usa ese domicilio y lo demás de `acme`.
+- **Un solo receptor:** no va con `--cuit`, `--cuil`, `--dni` ni `--consumidor-final` (`INPUT_VALIDATION_ERROR`, antes de ARCA).
+- **No aplica** a una nota sobre un comprobante asociado (el receptor sale de ese comprobante) ni a las notas FCE. Un cliente del exterior se factura con `arcli fe --cliente`, y una A o una FCE piden un cliente con CUIT.
+- **Padrón:** manda lo guardado. Solo si falta la condición de IVA o no sirve para la letra, se consulta el padrón (en producción y con `consultarPadron`); en testing, la de la config.
+- Un cliente que no está es `CLIENT_NOT_FOUND` con los parecidos; una base de clientes que no se puede leer, `LOCAL_DATA_ERROR` con cómo volver a una copia (`arcli datos restaurar ultima --clientes`). Los dos antes de ARCA.
+- Lo emitido sale con `clienteGuardado` en el `--json` ([Entrada y salida](input-output.md)), queda vinculado al cliente (`arcli clientes ver` lo muestra) y anota su último uso.
+- Sin `--cliente` ni la clave `cliente` de `--cargar`, ARCLI no abre la base de clientes.
 
 ### Contenido
 
@@ -602,8 +619,18 @@ WSFEX pide un certificado autorizado al servicio `wsfex`. ARCLI usa `exportacion
 **Obligatorio**
 
 - importe total: `--monto`, salvo con `--item`, donde el total es la suma de los ítems
-- cliente y domicilio en el exterior: `--cliente`, `--domicilio-cliente`
+- cliente y domicilio en el exterior: `--receptor-nombre`, `--receptor-domicilio`
 - país de destino: `--pais-destino`, por código (`203`) o por nombre (`Brasil`)
+
+Con un cliente del exterior guardado en [`arcli clientes`](clientes.md), `--cliente <alias>` completa nombre, domicilio, país, CUIT del país e ID impositivo; lo escrito en esos flags gana a lo guardado:
+
+```bash
+arcli fe --cliente acme-us -m 1500 --actividad 620100 --previsualizar
+```
+
+Un cliente guardado con documento argentino no va en la `E` (se le factura con `fa`, `fb` o `fc`), y en `nce`/`nde` el receptor sale de la factura asociada, así que no llevan un cliente guardado.
+
+**Hasta la 3.0, `--cliente` con un nombre sigue andando.** Si lo que escribís no es un cliente guardado (alias, documento o id), se toma como el nombre del receptor, como antes, con un aviso de deprecado: usá `--receptor-nombre`. Lo mismo con `--domicilio-cliente`, que pasa a `--receptor-domicilio`. Si la base de clientes no se puede leer, `--cliente` se toma como nombre, con un aviso de la base. `--cliente` con un nombre y `--receptor-nombre` juntos son dos nombres: `INPUT_VALIDATION_ERROR`.
 
 **Opcional**
 
@@ -632,7 +659,7 @@ La factura `E` no lleva comprobantes asociados ni datos opcionales, así que `so
 #### Ejemplo mínimo funcional
 
 ```bash
-arcli fe --monto 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 203 \
+arcli fe --monto 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
   --actividad 620100
 ```
 
@@ -640,7 +667,7 @@ Con los datos del receptor del exterior (CUIT del país, ID impositivo, razón s
 salida JSON:
 
 ```bash
-arcli fe -m 1500 --cliente "ACME LLC" --id-impositivo "12-3456789" --domicilio-cliente "123 Main St" \
+arcli fe -m 1500 --receptor-nombre "ACME LLC" --id-impositivo "12-3456789" --receptor-domicilio "123 Main St" \
   --pais-destino 212 --cuit-pais 55000002126 --tipo-expo 1 --incoterm FOB --actividad 620100 \
   --item "001|Bienes varios|1|1500|unidad" --emitir --json
 ```
@@ -648,7 +675,7 @@ arcli fe -m 1500 --cliente "ACME LLC" --id-impositivo "12-3456789" --domicilio-c
 Cobrando en dólares, con la cotización de aduana de ARCA (sin `--cm`) y el pago en la misma moneda (`--misma-moneda`):
 
 ```bash
-arcli fe -m 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212 \
+arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
   --actividad 620100 --misma-moneda --previsualizar
 ```
 
@@ -657,8 +684,10 @@ arcli fe -m 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-d
 | Parámetro                         | Alias           | Tipo                                 | Requerido   | Cuándo usarlo                                                                                                                                                                                                           |
 | --------------------------------- | --------------- | ------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--monto <numero>`                | `-m`            | `number`                             | Sí          | Siempre                                                                                                                                                                                                                 |
-| `--cliente <texto>`               | ninguno         | `string`                             | Sí          | Siempre: nombre o razón social del cliente del exterior                                                                                                                                                                 |
-| `--domicilio-cliente <texto>`     | ninguno         | `string`                             | Sí          | Siempre                                                                                                                                                                                                                 |
+| `--receptor-nombre <texto>`       | ninguno         | `string`                             | Sí          | Siempre: nombre o razón social del cliente del exterior, salvo con `--cliente`                                                                                                                                          |
+| `--receptor-domicilio <texto>`    | ninguno         | `string`                             | Sí          | Siempre, salvo con `--cliente`                                                                                                                                                                                          |
+| `--cliente <alias\|documento>`    | ninguno         | `string`                             | No          | Un cliente guardado del exterior: completa nombre, domicilio, país, CUIT del país e ID impositivo. Con un nombre, deprecado hasta la 3.0: `--receptor-nombre`                                                           |
+| `--domicilio-cliente <texto>`     | ninguno         | `string`                             | No          | Deprecado hasta la 3.0: `--receptor-domicilio`                                                                                                                                                                          |
 | `--pais-destino <codigo\|nombre>` | ninguno         | `string`                             | Sí          | Siempre: código de ARCA o nombre tal como lo informa ARCA                                                                                                                                                               |
 | `--id-impositivo <texto>`         | ninguno         | `string`                             | No          | ID fiscal del cliente en su país                                                                                                                                                                                        |
 | `--cuit-pais <numero>`            | ninguno         | `integer`                            | No          | CUIT del país del cliente; sin el flag sale de la tabla de ARCA, y si la tabla no trae el destino va solo `--id-impositivo` (1580)                                                                                      |
@@ -691,7 +720,7 @@ Los flags globales (`--testing`, `--produccion`, `--json`, `--bruto`) y los de m
 Cada `--item` se separa con `|` para no pelear con las comas de los importes. La forma completa es `codigo|descripcion|cantidad|precio|unidad`; con cuatro partes se omite el código y con tres la unidad, que queda en `unidad` (código `7` de ARCA). La unidad puede ser el código numérico o el nombre de la tabla de unidades, que se compara sin mayúsculas y acepta singular o plural (`unidad` o `unidades`). Las unidades 0, 97 (seña o anticipo) y 99 (bonificación) no se aceptan: ARCA las pide sin cantidad ni precio (error 1775). El código va hasta 50 caracteres y la descripción hasta 4000.
 
 ```bash
-arcli fe --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 203 \
+arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
   --actividad 620100 --item "001|Servicio de consultoría|1|1000|unidad" \
   --item "002|Soporte|2|250|unidades" --previsualizar
 ```
@@ -732,7 +761,7 @@ arcli nce -m 500 --ar 1
 En bienes y otros (`--tipo-expo 1` o `4`) el asociado es opcional, por ejemplo para un descuento por volumen sobre varias facturas: sin `--ar` la nota no hereda nada y cliente, domicilio, país de destino y lo demás van por flag, como en `fe`. Se emite solo por comando: el asistente siempre pide el asociado. En servicios, ARCA lo exige (error 2047).
 
 ```bash
-arcli nce -m 300 --tipo-expo 1 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212 \
+arcli nce -m 300 --tipo-expo 1 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
   --incoterm FOB --actividad 620100 --descripcion "Descuento por volumen" --previsualizar
 ```
 
@@ -1047,7 +1076,7 @@ arcli clientes eliminar acme --confirmar --json
 - **`ver`** con la base de comprobantes dañada o tomada no corta: la ficha sale sin comprobantes y con un aviso (en `--json`, en `avisos`).
 - Listar o ver sin la base no la crea. Si otro ARCLI la tiene tomada, la espera hasta unos 35 s con un aviso en la terminal (sin aviso con `--json`).
 - Todos aceptan `--json`; `ver`, `agregar`, `editar` y `eliminar` traen siempre `avisos`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
-- Todavía no está en el modo interactivo ni se factura con `--cliente`: llegan en las próximas versiones.
+- Para facturarle a un cliente guardado: `--cliente <alias|documento>` en cualquier comprobante (ver [Cliente guardado](#cliente-guardado)). Todavía no está en el modo interactivo: llega en las próximas versiones.
 
 ## Datos locales
 
