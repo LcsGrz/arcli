@@ -102,7 +102,7 @@ function failureText(
 
 /** El estado corto de una base que no se pudo leer, para su fila en el panel de `arcli datos`. */
 const PROBLEM_STATUS: Readonly<Record<LocalDataErrorReason, string>> = {
-  damaged: 'Dañada: no se puede leer',
+  damaged: 'Dañada',
   'disk-full': 'No hay lugar en el disco',
   locked: 'La está usando otro ARCLI',
   mismatch: 'De otra base: no se puede leer',
@@ -114,7 +114,7 @@ const PROBLEM_STATUS: Readonly<Record<LocalDataErrorReason, string>> = {
 
 /**
  * Lo que dice `arcli datos` de una base que no se pudo leer (la muestra en vez de cortar, decidido el 2/12): el estado
- * corto para su fila (`Dañada: no se puede leer`) y, para el aviso de debajo del panel, qué pasó con la base nombrada y
+ * corto para su fila (`Dañada`) y, para el aviso de debajo del panel, qué pasó con la base nombrada y
  * qué hacer. Las que se arreglan volviendo a una copia (dañada, de otra base) lo sugieren si hay copias; si no, lo dicen.
  */
 export function localDataProblemText(

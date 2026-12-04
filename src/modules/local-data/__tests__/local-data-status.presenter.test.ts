@@ -191,7 +191,7 @@ describe('una base que no se puede leer, en el panel (DATOS-1, decidido el 2/12)
   it('dañada: en el panel solo "Dañada", el tamaño, y debajo el aviso con la base y cómo volver a la copia', () => {
     const shown = unreadable('damaged', { lastBackup: LAST });
 
-    expect(shown).toContain('Base Dañada: no se puede leer Tamaño 100 B');
+    expect(shown).toContain('Base Dañada Tamaño 100 B');
     expect(shown).toContain(
       'BASE DAÑADA La base de comprobantes de testing está dañada. Volvé a la última copia con `arcli datos restaurar ultima --testing`.',
     );

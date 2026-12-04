@@ -98,7 +98,8 @@ describe('localDataProblemText: la base que no se puede leer en arcli datos (dec
     expect(localDataProblemText('damaged', TESTING, true)).toEqual({
       notice:
         'La base de comprobantes de testing está dañada. Volvé a la última copia con `arcli datos restaurar ultima --testing`.',
-      status: 'Dañada: no se puede leer',
+      // Revisión de #362: solo "Dañada", como en el plan; que no se puede leer ya lo dice el aviso.
+      status: 'Dañada',
     });
   });
 
