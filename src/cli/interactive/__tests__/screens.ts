@@ -355,11 +355,21 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
         chooseStep(message, choices, defaultValue),
       chooseStep,
       chooseStepWhileLoading,
-      confirm: (message: string, yesLabel: string, noLabel = 'Cancelar') =>
-        chooseStep(message, [
-          { name: yesLabel, value: true },
-          { name: noLabel, value: false },
-        ]),
+      confirm: (
+        message: string,
+        yesLabel: string,
+        noLabel = 'Cancelar',
+        _live?: unknown,
+        options: { readonly defaultAnswer?: boolean } = {},
+      ) =>
+        chooseStep(
+          message,
+          [
+            { name: yesLabel, value: true },
+            { name: noLabel, value: false },
+          ],
+          options.defaultAnswer,
+        ),
       editRowsStep,
     },
     remaining: script.remaining,

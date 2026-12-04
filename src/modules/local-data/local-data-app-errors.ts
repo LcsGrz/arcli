@@ -1,5 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
 import { maskPath } from '../../lib/paths/mask-path';
+import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
 import { LocalDataError, type LocalDataErrorReason } from './local-data-error';
@@ -28,6 +29,18 @@ interface FailureText {
   readonly suggestion?: string;
 }
 
+/** De qué base son, en minúscula: `comprobantes de testing`, `clientes`. */
+export function databaseNoun(database: LocalDatabaseRef): string {
+  return database.base === 'clientes' ? 'clientes' : `comprobantes de ${formatEnvironmentLabel(database.environment)}`;
+}
+
+/** La base que falló, con su nombre si se sabe cuál es: `la base de clientes`. */
+function baseOf(database: LocalDatabaseRef | undefined): string {
+  return database === undefined ? 'la base' : `la base de ${databaseNoun(database)}`;
+}
+
+const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 /** De quién no es una base o una copia que no corresponde: clientes.db no tiene entorno. */
 function mismatchText(database: LocalDatabaseRef | undefined): string {
   return database?.base === 'clientes'
@@ -46,7 +59,9 @@ function failureText(
   database?: LocalDatabaseRef,
 ): FailureText {
   const restoring = operation === 'restore';
-  const subject = restoring ? 'La copia' : 'La base';
+  // Con la base, dice cuál (LOCAL_DATA_ERROR de `arcli clientes` o de `consultar`: hay una por entorno y la de clientes).
+  const base = capitalized(baseOf(database));
+  const subject = restoring ? 'La copia' : base;
   const outcome = restoring ? `: ${NOTHING_TOUCHED}` : '';
   const listCommand = database === undefined ? '`arcli datos copias`' : backupsCommandFor(database);
   const otherCopy = `Elegí otra con ${listCommand}.`;
@@ -69,7 +84,7 @@ function failureText(
         suggestion: 'Actualizá ARCLI para usarla.',
       };
     case 'locked':
-      return { message: `La base la está usando otro ARCLI${outcome}.`, suggestion: CLOSE_OTHERS };
+      return { message: `${base} la está usando otro ARCLI${outcome}.`, suggestion: CLOSE_OTHERS };
     case 'read-only':
       return { message: `No se puede escribir en la carpeta de datos${outcome}.`, suggestion: CHECK_PERMISSIONS };
     case 'disk-full':
@@ -82,30 +97,40 @@ function failureText(
             message: `No se pudo abrir la copia (puede que ya no esté) o la carpeta de datos${outcome}.`,
             suggestion: `Mirá cuáles hay con ${listCommand}.`,
           }
-        : { message: 'No se pudo abrir la base o su carpeta.', suggestion: CHECK_PERMISSIONS };
+        : { message: `No se pudo abrir ${baseOf(database)} o su carpeta.`, suggestion: CHECK_PERMISSIONS };
   }
 }
 
+/** El estado corto de una base que no se pudo leer, para su fila en el panel de `arcli datos`. */
+const PROBLEM_STATUS: Readonly<Record<LocalDataErrorReason, string>> = {
+  damaged: 'Dañada: no se puede leer',
+  'disk-full': 'No hay lugar en el disco',
+  locked: 'La está usando otro ARCLI',
+  mismatch: 'De otra base: no se puede leer',
+  'newer-version': 'De un ARCLI más nuevo: no se puede leer',
+  'path-too-long': 'La ruta es demasiado larga',
+  'read-only': 'Sin permiso para escribir',
+  unavailable: 'No se pudo abrir',
+};
+
 /**
- * Lo que se dice de una base que no se pudo leer, sin el punto final (`la base está dañada`) y qué hacer: el panel de
- * `arcli datos` la muestra en vez de cortar (decidido el 2/12). Las que se arreglan volviendo a una copia (dañada, de
- * otra base) no llevan sugerencia: la arma el panel con la base.
+ * Lo que dice `arcli datos` de una base que no se pudo leer (la muestra en vez de cortar, decidido el 2/12): el estado
+ * corto para su fila (`Dañada: no se puede leer`) y, para el aviso de debajo del panel, qué pasó con la base nombrada y
+ * qué hacer. Las que se arreglan volviendo a una copia (dañada, de otra base) lo sugieren si hay copias; si no, lo dicen.
  */
 export function localDataProblemText(
   reason: LocalDataErrorReason,
   database: LocalDatabaseRef,
+  hasBackup: boolean,
 ): {
-  readonly reason: string;
-  readonly suggestion?: string;
+  readonly notice: string;
+  readonly status: string;
 } {
   const { message, suggestion } = failureText(reason, 'read', database);
-  const text = message.replace(/\.$/, '');
   const restorable = reason === 'damaged' || reason === 'mismatch';
+  const advice = restorable && !hasBackup ? 'No hay copias para volver a una.' : suggestion;
 
-  return {
-    reason: `${text.charAt(0).toLowerCase()}${text.slice(1)}`,
-    ...(restorable || suggestion === undefined ? {} : { suggestion }),
-  };
+  return { notice: advice === undefined ? message : `${message} ${advice}`, status: PROBLEM_STATUS[reason] };
 }
 
 /**

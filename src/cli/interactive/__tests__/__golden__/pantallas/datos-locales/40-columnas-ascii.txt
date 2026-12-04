@@ -11,8 +11,7 @@
 |  Carpeta                             |
 |    .../datos/20111111112             |
 |  Copias diarias                      |
-|    Sí (se cambia con `arcli config   |
-|    establecer copias no`)            |
+|    Sí                                |
 |                                      |
 |  Comprobantes - producción           |
 |    Base                              |
@@ -35,6 +34,9 @@
 |                                      |
 +--------------------------------------+
 
+Las copias diarias se apagan con `arcli
+     config establecer copias no`.
+
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: Ver datos locales
   > Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
@@ -45,13 +47,14 @@
 == pantalla ==
 +-- COPIAS - COMPROBANTES - TESTING ---+
 |                                      |
-|  comprobantes-2026-11-27-120000.db   |
-|    27/11/2026 12:00 - diaria - 140   |
-|    KB                                |
+|  Diarias                             |
+|    comprobantes-2026-11-27-          |
+|    120000.db                         |
+|      27/11/2026 12:00 - 140 KB       |
 |                                      |
-|  comprobantes-2026-11-26-120000.db   |
-|    26/11/2026 12:00 - diaria - 140   |
-|    KB                                |
+|    comprobantes-2026-11-26-          |
+|    120000.db                         |
+|      26/11/2026 12:00 - 140 KB       |
 |                                      |
 +--------------------------------------+
 
@@ -93,14 +96,14 @@
 |  Base                                |
 |    Comprobantes - testing            |
 |  Copia                               |
-|    comprobantes-2026-11-26-120000.d  |
-|    b                                 |
+|    comprobantes-2026-11-26-          |
+|    120000.db                         |
 |  Hecha                               |
 |    26/11/2026 12:00 - diaria         |
 |                                      |
 |  La base actual queda apartada como  |
-|  comprobantes.reemplazada-<día>-<ho  |
-|  ra>.db: no se borra.                |
+|  comprobantes.reemplazada-<día>-     |
+|  <hora>.db: no se borra.             |
 |                                      |
 |  3 comprobantes se guardaron         |
 |  después de la copia: quedan solo    |
@@ -114,9 +117,9 @@
 +--------------------------------------+
 
 ? [lista] ¿Restauramos?
-  arranca en: (ninguna)
+  arranca en: No, dejar la actual
   · Sí, restaurar
-  · No, dejar la actual
+  > No, dejar la actual
   = No, dejar la actual
 
 == pantalla ==

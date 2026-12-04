@@ -29,15 +29,23 @@ describe('LOCAL_DATA_ERROR al mirar una base (DATOS-1)', () => {
   it.each<[LocalDataErrorReason, string, string | null]>([
     [
       'locked',
-      'La base la está usando otro ARCLI.',
+      'La base de comprobantes de testing la está usando otro ARCLI.',
       'Cerrá los otros ARCLI (y lo que tenga abierta la base) y probá de nuevo.',
     ],
     ['read-only', 'No se puede escribir en la carpeta de datos.', 'Revisá los permisos de la carpeta de datos.'],
     ['disk-full', 'No hay lugar en el disco.', 'Liberá espacio y probá de nuevo.'],
     ['path-too-long', 'La ruta de la carpeta de datos es demasiado larga para Windows.', null],
-    ['newer-version', 'La base la escribió un ARCLI más nuevo.', 'Actualizá ARCLI para usarla.'],
-    ['unavailable', 'No se pudo abrir la base o su carpeta.', 'Revisá los permisos de la carpeta de datos.'],
-  ])('%s: el motivo en castellano, sin decir que no se restauró nada', (reason, message, suggestion) => {
+    [
+      'newer-version',
+      'La base de comprobantes de testing la escribió un ARCLI más nuevo.',
+      'Actualizá ARCLI para usarla.',
+    ],
+    [
+      'unavailable',
+      'No se pudo abrir la base de comprobantes de testing o su carpeta.',
+      'Revisá los permisos de la carpeta de datos.',
+    ],
+  ])('%s: el motivo en castellano, con la base, sin decir que no se restauró nada', (reason, message, suggestion) => {
     const failure = appError(reason, 'read', TESTING);
 
     expect(failure.codigo).toBe('LOCAL_DATA_ERROR');
@@ -47,12 +55,17 @@ describe('LOCAL_DATA_ERROR al mirar una base (DATOS-1)', () => {
 
   it('dañada, con la base: volver a la última copia de esa base, con su entorno', () => {
     expect(appError('damaged', 'read', PRODUCTION)).toMatchObject({
-      error: 'La base está dañada.',
+      error: 'La base de comprobantes de producción está dañada.',
       sugerencia: 'Volvé a la última copia con `arcli datos restaurar ultima --produccion`.',
     });
     expect(appError('mismatch', 'read', CLIENTS).sugerencia).toBe(
       'Volvé a la última copia con `arcli datos restaurar ultima --clientes`.',
     );
+  });
+
+  // Revisión de la galería de la 2.7: "La base está dañada." no decía cuál (hay una por entorno y la de clientes).
+  it('dañada, con la base de clientes: el mensaje dice cuál', () => {
+    expect(appError('damaged', 'read', CLIENTS).error).toBe('La base de clientes está dañada.');
   });
 
   // `arcli datos` no sabe qué base falló al listar: no puede sugerir restaurar una.
@@ -80,20 +93,24 @@ describe('LOCAL_DATA_ERROR al restaurar (DATOS-1)', () => {
   });
 });
 
-describe('localDataProblemText: el motivo en el panel de arcli datos (decidido el 2/12)', () => {
-  it('el motivo en minúscula y sin el punto final', () => {
-    expect(localDataProblemText('damaged', TESTING).reason).toBe('la base está dañada');
-    expect(localDataProblemText('unavailable', TESTING).reason).toBe('no se pudo abrir la base o su carpeta');
+describe('localDataProblemText: la base que no se puede leer en arcli datos (decidido el 2/12 y el 4/12)', () => {
+  it('el estado corto para la fila y el aviso con la base y qué hacer', () => {
+    expect(localDataProblemText('damaged', TESTING, true)).toEqual({
+      notice:
+        'La base de comprobantes de testing está dañada. Volvé a la última copia con `arcli datos restaurar ultima --testing`.',
+      status: 'Dañada: no se puede leer',
+    });
   });
 
-  // Las arregla volver a una copia: la sugerencia la arma el panel (con o sin copias).
-  it.each(['damaged', 'mismatch'] as const)('%s: sin sugerencia propia', (reason) => {
-    expect(localDataProblemText(reason, TESTING)).not.toHaveProperty('suggestion');
-    expect(localDataProblemText(reason, CLIENTS)).not.toHaveProperty('suggestion');
+  // Las arregla volver a una copia: sin copias, lo dice.
+  it.each(['damaged', 'mismatch'] as const)('%s sin copias: lo dice en vez de sugerir restaurar', (reason) => {
+    expect(localDataProblemText(reason, CLIENTS, false).notice).toMatch(/\. No hay copias para volver a una\.$/);
   });
 
   it('las demás traen lo que las arregla', () => {
-    expect(localDataProblemText('read-only', TESTING).suggestion).toBe('Revisá los permisos de la carpeta de datos.');
+    expect(localDataProblemText('read-only', TESTING, false).notice).toBe(
+      'No se puede escribir en la carpeta de datos. Revisá los permisos de la carpeta de datos.',
+    );
   });
 });
 

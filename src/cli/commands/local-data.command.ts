@@ -18,9 +18,10 @@ import {
 } from '../../modules/local-data/local-data-status.presenter';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
+import { confirmBelow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createLocalDataHelp } from '../help';
-import { confirm, isPromptCancellation } from '../interactive/prompts';
+import { isPromptCancellation } from '../interactive/prompts';
 import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 
 /*
@@ -101,10 +102,10 @@ async function confirmRestore(plan: LocalRestorePlan, replace: boolean, interact
     throw localDataRestoreConfirmationError();
   }
 
-  writeTerminalOutput(formatLocalRestorePlanAsText(plan));
-
   try {
-    if (await confirm('¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual')) {
+    if (
+      await confirmBelow(formatLocalRestorePlanAsText(plan), '¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual')
+    ) {
       return;
     }
   } catch (error) {

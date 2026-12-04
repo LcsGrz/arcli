@@ -315,7 +315,7 @@ describe('arcli datos copias (DATOS-1)', () => {
     });
   });
 
-  it('en texto: nombre, fecha y hora, tipo y tamaño, en orden', async () => {
+  it('en texto: nombre, fecha y hora y tamaño, en orden y agrupadas por tipo', async () => {
     await seedVouchers();
     addMigrationCopy();
 
@@ -323,13 +323,22 @@ describe('arcli datos copias (DATOS-1)', () => {
     const shown = plain(stdout);
 
     expect(code).toBe(0);
-    expect(shown.indexOf(COPY_27)).toBeGreaterThanOrEqual(0);
+    expect(shown.indexOf('Diarias')).toBeGreaterThanOrEqual(0);
+    expect(shown.indexOf('Diarias')).toBeLessThan(shown.indexOf(COPY_27));
     expect(shown.indexOf(COPY_27)).toBeLessThan(shown.indexOf(COPY_26));
-    expect(shown.indexOf(COPY_26)).toBeLessThan(shown.indexOf(MIGRATION_COPY_25));
+    expect(shown.indexOf(COPY_26)).toBeLessThan(shown.indexOf('Antes de actualizar ARCLI'));
+    expect(shown.indexOf('Antes de actualizar ARCLI')).toBeLessThan(shown.indexOf(MIGRATION_COPY_25));
     expect(shown).toContain('27/11/2026 12:00');
-    expect(shown).toContain('diaria');
-    expect(shown).toContain('antes de actualizar ARCLI');
     expect(shown).toMatch(/\d+ KB/);
+  });
+
+  it('--clientes, en texto: una tabla con el tipo en una columna', async () => {
+    await seedClients();
+
+    const shown = plain((await run('datos', 'copias', '--clientes')).stdout);
+
+    expect(shown).toMatch(/Copia +Hecha +Tipo +Tamaño/);
+    expect(shown).toMatch(new RegExp(`${CLIENTS_COPY_26.replaceAll('.', '\\.')} +26/11/2026 12:00 +diaria +\\d+ KB`));
   });
 
   it('sin flags, las del entorno configurado; --testing y --produccion lo eligen', async () => {
@@ -472,7 +481,11 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     const shown = plain(stdout + stderr);
 
     expect(code, stderr).toBe(0);
-    expect(confirm).toHaveBeenCalledWith('¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual');
+    // Arranca en "No" (un Enter de más no restaura) y pegada al panel (tanda de UI de la 2.7).
+    expect(confirm).toHaveBeenCalledWith('¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual', undefined, {
+      compactTop: true,
+      defaultAnswer: false,
+    });
     // La fecha de la copia, que la actual queda apartada, lo guardado después y cerrar los otros ARCLI.
     expect(shown).toContain('26/11/2026 12:00');
     expect(shown).toMatch(/reemplazada/);

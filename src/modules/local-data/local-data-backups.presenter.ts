@@ -1,17 +1,25 @@
 import { basename } from 'node:path';
 
 import { formatArgentineDateTime } from '../../lib/dates/argentine-date-time';
+import { formatBytes } from '../../lib/numbers/format-bytes';
 import { maskPath } from '../../lib/paths/mask-path';
-import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
-import { colorize, renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
-import { formatEnvironmentLabel } from '../config/config.schemas';
+import { attentionPanel, formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
+import {
+  bold,
+  colorize,
+  panelContentWidth,
+  renderKeyValueRows,
+  resolveKeyValueLabelWidth,
+  uiSymbol,
+  visibleWidth,
+} from '../../ui/primitives';
 
+import { databaseNoun } from './local-data-app-errors';
 import { restoreCommandFor } from './local-data-commands';
 import type { LocalRestorePlan, LocalRestoreResult } from './local-data-restore';
 import { environmentOf, type LocalDataBackupView, type LocalDatabaseRef } from './local-data-status';
 import {
   formatBackupKindLabel,
-  formatBackupSummary,
   formatLocalDatabaseTitle,
   formatRecordCount,
   serializeBackupSummary,
@@ -25,20 +33,100 @@ import {
 
 const titleOf = (database: LocalDatabaseRef) => formatLocalDatabaseTitle(database.base, environmentOf(database));
 
-/** De qué base son, en minúscula: `comprobantes de testing`, `clientes`. */
-function databaseNoun(database: LocalDatabaseRef): string {
-  return database.base === 'clientes' ? 'clientes' : `comprobantes de ${formatEnvironmentLabel(database.environment)}`;
-}
-
 /** Cuándo se hace la primera copia diaria de una base. */
 const FIRST_BACKUP: Readonly<Record<LocalDatabaseRef['base'], string>> = {
   clientes: 'la primera se hace al guardar un cliente',
   comprobantes: 'la primera se hace al emitir o consultar',
 };
 
+/** Un grupo de copias de la lista: las diarias o las de antes de actualizar ARCLI. */
+interface BackupGroup {
+  readonly backups: readonly LocalDataBackupView[];
+  readonly title?: string;
+}
+
+/** Los grupos de la base de comprobantes, en este orden; uno sin copias no va. */
+const BACKUP_GROUPS: ReadonlyArray<readonly [LocalDataBackupView['kind'], string]> = [
+  ['daily', 'Diarias'],
+  ['migration', 'Antes de actualizar ARCLI'],
+];
+
 /**
- * La lista de `arcli datos copias`: de la más nueva a la más vieja, cada una con su nombre y, debajo, la fecha y hora,
- * el tipo y el tamaño. Sin copias, lo dice y cuándo se hace la primera (con `copias` apagada, cómo prenderla).
+ * Las de comprobantes, agrupadas por tipo; las de clientes, en una sola tabla con el tipo en una columna (decidido el
+ * 4/12 en la galería de la 2.7).
+ */
+function backupGroups(database: LocalDatabaseRef, backups: readonly LocalDataBackupView[]): BackupGroup[] {
+  if (database.base === 'clientes') {
+    return [{ backups }];
+  }
+
+  return BACKUP_GROUPS.map(([kind, title]) => ({
+    backups: backups.filter((backup) => backup.kind === kind),
+    title,
+  })).filter((group) => group.backups.length > 0);
+}
+
+/** Sangría de la tabla bajo el título de su grupo. */
+const GROUP_INDENT = '  ';
+
+/**
+ * Las filas de la lista: una tabla por grupo, con las mismas columnas (Copia, Hecha, Tamaño y, sin grupos, Tipo). Un
+ * grupo cuya tabla no entra a lo ancho (una copia de nombre largo, una terminal angosta) va con cada copia en dos
+ * líneas: el nombre entero y debajo la fecha, el tipo y el tamaño.
+ */
+function backupListLines(groups: readonly BackupGroup[]): string[] {
+  const grouped = groups.some((group) => group.title !== undefined);
+  const indent = grouped ? GROUP_INDENT : '';
+  const cells = (backup: LocalDataBackupView) => [
+    basename(backup.path),
+    formatArgentineDateTime(backup.createdAt),
+    ...(grouped ? [] : [formatBackupKindLabel(backup.kind)]),
+    formatBytes(backup.sizeBytes),
+  ];
+  const titles = ['Copia', 'Hecha', ...(grouped ? [] : ['Tipo']), 'Tamaño'];
+  const fitsWide = (table: { header: string; rows: readonly string[] }) =>
+    [table.header, ...table.rows].every(
+      (line) => visibleWidth(indent) + visibleWidth(line) <= panelContentWidth('wide'),
+    );
+  // Con todas las columnas alineadas entre grupos si entran; si no, cada grupo con las suyas.
+  const shared = formatTableRows(
+    titles,
+    groups.flatMap((group) => group.backups.map(cells)),
+  );
+  const sharedFits = fitsWide(shared);
+  let used = 0;
+
+  return groups.flatMap((group, index) => {
+    const table = sharedFits
+      ? { header: shared.header, rows: shared.rows.slice(used, used + group.backups.length) }
+      : formatTableRows(titles, group.backups.map(cells));
+
+    used += group.backups.length;
+
+    const body = fitsWide(table)
+      ? [bold(table.header), ...table.rows]
+      : group.backups.flatMap((backup, row) => [
+          ...(row > 0 ? [''] : []),
+          basename(backup.path),
+          `  ${colorize(
+            cells(backup)
+              .slice(1)
+              .join(` ${uiSymbol('separator')} `),
+            'muted',
+          )}`,
+        ]);
+
+    return [
+      ...(index > 0 ? [''] : []),
+      ...(group.title === undefined ? [] : [colorize(group.title, 'info')]),
+      ...body.map((line) => (line === '' ? line : `${indent}${line}`)),
+    ];
+  });
+}
+
+/**
+ * La lista de `arcli datos copias`: de la más nueva a la más vieja, con su nombre, cuándo se hizo, el tipo y el tamaño.
+ * Sin copias, lo dice y cuándo se hace la primera (con `copias` apagada, cómo prenderla).
  */
 export function formatLocalDataBackupsAsText(
   database: LocalDatabaseRef,
@@ -53,15 +141,11 @@ export function formatLocalDataBackupsAsText(
     return noticePanel(message, 'info');
   }
 
-  const lines = backups.flatMap((backup, index) => [
-    ...(index > 0 ? [''] : []),
-    basename(backup.path),
-    `  ${colorize(formatBackupSummary(backup), 'muted')}`,
-  ]);
-
-  return listingPanel(`Copias ${uiSymbol('separator')} ${titleOf(database)}`, lines, {
-    legend: [`Para volver a una: ${restoreCommandFor(database, '<copia>')}.`],
-  });
+  return listingPanel(
+    `Copias ${uiSymbol('separator')} ${titleOf(database)}`,
+    backupListLines(backupGroups(database, backups)),
+    { legend: [`Para volver a una: ${restoreCommandFor(database, '<copia>')}.`] },
+  );
 }
 
 /** El `--json` de `arcli datos copias`: las de una base, de la más nueva a la más vieja. */

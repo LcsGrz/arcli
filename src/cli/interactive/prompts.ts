@@ -201,6 +201,7 @@ export async function confirm(
   yesLabel: string,
   noLabel = 'Cancelar',
   live?: LiveChoices<boolean>,
+  options: ConfirmOptions = {},
 ): Promise<boolean> {
   return chooseOne(
     message,
@@ -208,9 +209,17 @@ export async function confirm(
       { name: yesLabel, value: true },
       { name: noLabel, value: false },
     ],
-    undefined,
-    { escapeValue: false, filter: false, live },
+    options.defaultAnswer,
+    { compactTop: options.compactTop, escapeValue: false, filter: false, live },
   );
+}
+
+/** Cómo arranca una confirmación. */
+export interface ConfirmOptions {
+  /** Una sola línea en blanco arriba: va pegada al panel que explica qué pasa (ver src/cli/confirm-below.ts). */
+  readonly compactTop?: boolean;
+  /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
+  readonly defaultAnswer?: boolean;
 }
 
 /** Ctrl+C dentro de un prompt de @inquirer. */
