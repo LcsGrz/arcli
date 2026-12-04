@@ -230,7 +230,11 @@ describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {
     const shown = plain(stdout + stderr);
 
     expect(code, stderr).toBe(0);
-    expect(confirm).toHaveBeenCalledWith('¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo');
+    // Arranca en "No" (un Enter de más no elimina) y pegada al panel (tanda de UI de la 2.7).
+    expect(confirm).toHaveBeenCalledWith('¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo', undefined, {
+      compactTop: true,
+      defaultAnswer: false,
+    });
     expect(shown).toContain('Distribuidora Ñandú SRL');
     expect(shown).toMatch(/CUIT 30-71111111-1/);
     // Lo emitido no cambia y las copias lo guardan hasta 7 días.

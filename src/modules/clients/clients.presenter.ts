@@ -2,12 +2,17 @@ import Big from 'big.js';
 
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
+import { findSearchMatches } from '../../lib/text/search';
+import { titleCaseName, upperFirst } from '../../lib/text/title-case';
+import { attentionPanel, formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
+  bold,
+  colorize,
+  type KeyValueRow,
+  type KeyValueSection,
   padEndVisible,
   panelContentWidth,
-  renderKeyValueRows,
-  resolveKeyValueLabelWidth,
+  renderKeyValueSections,
   uiSymbol,
   visibleWidth,
 } from '../../ui/primitives';
@@ -26,6 +31,7 @@ import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
+import { clientCountryName } from './client-country';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
 import type { StoredClient } from './client-store';
 
@@ -56,7 +62,7 @@ export interface SerializedClientVoucher {
 }
 
 /** Lo que `clientes ver` muestra además del cliente: sus últimos comprobantes de esta computadora, en ese entorno. */
-export interface ClientVouchersView {
+interface ClientVouchersView {
   readonly environment: ArcliEnvironment;
   readonly vouchers: readonly StoredVoucherRecord[];
 }
@@ -90,7 +96,13 @@ export function serializeClient(client: StoredClient) {
     exterior:
       client.pais === undefined
         ? null
-        : { cuitPais: orNull(client.cuitPais), idImpositivo: orNull(client.idImpositivo), pais: client.pais },
+        : {
+            cuitPais: orNull(client.cuitPais),
+            idImpositivo: orNull(client.idImpositivo),
+            pais: client.pais,
+            // Como lo informa ARCA; `null` si se cargó por código sin consultar la tabla.
+            paisNombre: orNull(clientCountryName(client)),
+          },
     id: client.id,
     nombre: orNull(client.nombre),
     nombreFantasia: orNull(client.nombreFantasia),
@@ -172,9 +184,43 @@ function formatDay(iso: string): string {
   return formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date(iso)));
 }
 
-/** `Exterior · país 212`: ARCLI no tiene la tabla de países sin ARCA, así que va el código. */
+/**
+ * `Estados Unidos (212)`, con el nombre guardado de la tabla de ARCA. Cargado por código sin red no hay nombre: el
+ * código solo, o con `fallback` (`212 (código de ARCA)` en la ficha).
+ */
+function formatCountry(client: StoredClient, fallback: (code: number) => string): string | undefined {
+  if (client.pais === undefined) {
+    return undefined;
+  }
+
+  const name = clientCountryName(client);
+
+  return name === undefined ? fallback(client.pais) : `${titleCaseName(name)} (${client.pais})`;
+}
+
+/** `Exterior · Estados Unidos (212)`, o `Exterior · país 212` sin el nombre. */
 function formatForeign(client: StoredClient): string | undefined {
-  return client.pais === undefined ? undefined : `Exterior ${uiSymbol('separator')} país ${client.pais}`;
+  const country = formatCountry(client, (code) => `país ${code}`);
+
+  return country === undefined ? undefined : `Exterior ${uiSymbol('separator')} ${country}`;
+}
+
+/** Lo que coincide con la búsqueda, en negrita (sin color, igual: el texto no cambia). */
+function highlighted(text: string, filter: string | undefined): string {
+  if (filter === undefined || text === '') {
+    return text;
+  }
+
+  const matches = findSearchMatches(text, filter);
+  let cursor = 0;
+  let out = '';
+
+  for (const { end, start } of matches) {
+    out += `${text.slice(cursor, start)}${bold(text.slice(start, end))}`;
+    cursor = end;
+  }
+
+  return `${out}${text.slice(cursor)}`;
 }
 
 function formatIvaCondition(client: StoredClient): string | undefined {
@@ -193,30 +239,35 @@ function listName(client: StoredClient): string {
 const GAP = '  ';
 
 /**
- * Las filas de la lista: alias, nombre y documento en la primera línea, y debajo la condición de IVA y el último uso.
- * Si la primera no entra en el panel, el documento baja a la segunda.
+ * Las filas de la lista: alias, nombre y documento en la primera línea, y debajo la condición de IVA y el último uso,
+ * con una línea en blanco entre clientes. Si la primera no entra en el panel, el documento baja a la segunda. Con
+ * `filter`, lo que coincide va en negrita.
  */
-function clientListLines(clients: readonly StoredClient[]): string[] {
+function clientListLines(clients: readonly StoredClient[], filter?: string): string[] {
   const aliasWidth = Math.max(0, ...clients.map((client) => visibleWidth(client.alias ?? '')));
   const nameWidth = Math.max(0, ...clients.map((client) => visibleWidth(listName(client))));
   const indent = aliasWidth === 0 ? '' : ' '.repeat(aliasWidth) + GAP;
 
-  return clients.flatMap((client) => {
+  return clients.flatMap((client, index) => {
     const identity = formatClientDocument(client) ?? formatForeign(client);
-    const alias = aliasWidth === 0 ? '' : padEndVisible(client.alias ?? '', aliasWidth) + GAP;
+    const alias = aliasWidth === 0 ? '' : padEndVisible(highlighted(client.alias ?? '', filter), aliasWidth) + GAP;
+    const name = highlighted(listName(client), filter);
+    const shownIdentity = identity === undefined ? undefined : highlighted(identity, filter);
     const fits =
       identity === undefined ||
       visibleWidth(indent) + nameWidth + GAP.length + visibleWidth(identity) <= panelContentWidth('wide');
     const first = fits
-      ? `${alias}${padEndVisible(listName(client), nameWidth)}${identity ? `${GAP}${identity}` : ''}`
-      : `${alias}${listName(client)}`;
+      ? `${alias}${padEndVisible(name, nameWidth)}${shownIdentity ? `${GAP}${shownIdentity}` : ''}`
+      : `${alias}${name}`;
     const second = [
-      fits ? undefined : identity,
+      fits ? undefined : shownIdentity,
       formatIvaCondition(client),
       client.lastUsedAt ? `usado el ${formatDay(client.lastUsedAt)}` : undefined,
     ].filter((part) => part !== undefined);
+    // La segunda línea empieza en mayúscula aunque falte la condición: `Usado el 15/11/2026`.
+    const detail = upperFirst(second.join(` ${uiSymbol('separator')} `));
 
-    return [first.trimEnd(), ...(second.length > 0 ? [`${indent}${second.join(` ${uiSymbol('separator')} `)}`] : [])];
+    return [...(index > 0 ? [''] : []), first.trimEnd(), ...(second.length > 0 ? [`${indent}${detail}`] : [])];
   });
 }
 
@@ -238,33 +289,73 @@ export function formatClientListAsText(clients: readonly StoredClient[], filter?
     );
   }
 
-  return listingPanel('Clientes', clientListLines(clients), {
+  return listingPanel('Clientes', clientListLines(clients, searched), {
     legend: [searched === undefined ? countOf(clients.length) : `${countOf(clients.length)} con "${searched}"`],
   });
 }
 
-/** Las filas de la ficha; una sin valor no se muestra. */
-function clientRows(client: StoredClient): Array<readonly [string, string | undefined]> {
-  const condition = formatIvaCondition(client);
+type ClientRow = KeyValueRow;
+
+const hasValue = ([, value]: ClientRow) => value !== undefined && value !== null && value !== '';
+
+/**
+ * La ficha por partes (decidido el 4/12 en la galería de la 2.7): Identificación, Exterior (país con su nombre, CUIT
+ * del país e ID impositivo) y Contacto, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
+ * título (un cliente sin nombre se titula con su alias o su documento): en su lugar, que no tiene nombre.
+ */
+function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly ClientRow[]> {
+  const title = clientDisplayName(client);
+  const notTitle = (value: string | undefined) => (value === title ? undefined : value);
   const emails = client.emails ?? [];
+  const document = formatClientDocument(client) === title ? undefined : formatClientDocumentNumber(client);
 
   return [
-    ['Alias', client.alias],
-    ['Nombre de fantasía', client.nombre ? client.nombreFantasia : undefined],
-    [documentTypeLabel(client.tipoDocumento) ?? 'Documento', formatClientDocumentNumber(client)],
-    ['País', client.pais === undefined ? undefined : `${client.pais} (código de ARCA)`],
-    ['CUIT del país', client.cuitPais ? formatCuit(client.cuitPais) : undefined],
-    ['ID impositivo', client.idImpositivo],
-    ['Condición de IVA', condition],
-    ['Domicilio', client.domicilio],
-    [emails.length === 1 ? 'Email' : 'Emails', emails.length > 0 ? emails.join(', ') : undefined],
-    ['Teléfono', client.telefono],
-    ['Contacto', client.contacto],
-    ['Notas', client.notas],
-    ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
-    // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.
-    ['Padrón consultado', client.padronConsultadoEl ? formatDay(client.padronConsultadoEl) : undefined],
+    {
+      rows: [
+        ['Alias', notTitle(client.alias)],
+        ['Nombre', client.nombre || client.nombreFantasia ? undefined : colorize('sin cargar', 'muted')],
+        ['Nombre de fantasía', client.nombre ? client.nombreFantasia : undefined],
+        [documentTypeLabel(client.tipoDocumento) ?? 'Documento', document],
+        ['Condición de IVA', formatIvaCondition(client)],
+        ['Domicilio', client.domicilio],
+      ],
+      title: 'Identificación',
+    },
+    {
+      rows: [
+        ['País', formatCountry(client, (code) => `${code} (código de ARCA)`)],
+        ['CUIT del país', client.cuitPais ? formatCuit(client.cuitPais) : undefined],
+        ['ID impositivo', client.idImpositivo],
+      ],
+      title: 'Exterior',
+    },
+    {
+      rows: [
+        [emails.length === 1 ? 'Email' : 'Emails', emails.length > 0 ? emails.join(', ') : undefined],
+        ['Teléfono', client.telefono],
+        ['Persona', client.contacto],
+        ['Notas', client.notas],
+      ],
+      title: 'Contacto',
+    },
+    [
+      ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
+      // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.
+      ['Padrón consultado', client.padronConsultadoEl ? formatDay(client.padronConsultadoEl) : undefined],
+    ],
   ];
+}
+
+/** Las líneas de la ficha. Con una sola sección con datos, sin títulos: una ficha corta no necesita partes. */
+function clientSheetLines(client: StoredClient): string[] {
+  const blocks = clientBlocks(client);
+  const sections = blocks.filter((block): block is KeyValueSection => 'title' in block && block.rows.some(hasValue));
+  const shown =
+    sections.length > 1
+      ? blocks
+      : [blocks.flatMap((block) => ('title' in block ? block.rows : block)).filter(hasValue)];
+
+  return renderKeyValueSections(shown, { labelTone: 'muted', preset: 'standard' });
 }
 
 /** Los últimos comprobantes de la ficha, en una tabla, con de dónde salen en la leyenda. */
@@ -277,33 +368,52 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
     return listingPanel('Últimos comprobantes', ['Ninguno guardado con su documento.'], { legend });
   }
 
-  const { header, rows } = formatTableRows(
-    ['Número', 'Fecha', 'Comprobante', 'Total'],
-    vouchers.map((record) => {
-      const total = totalInPesos(record);
+  const cells = vouchers.map((record) => {
+    const total = totalInPesos(record);
 
-      return [
-        formatVoucherNumber(record.puntoVenta, record.numero),
-        formatArcaDateAsArgentineDate(isoDateToArcaDate(record.fecha)),
-        voucherName(record.tipo),
-        // Sin cotización, en su moneda: `1.500 USD`.
-        total === null ? formatMoneyLabel(fromCents(record.totalCentavos), record.moneda) : formatMoneyLabel(total),
-      ];
-    }),
-  );
+    return [
+      formatVoucherNumber(record.puntoVenta, record.numero),
+      formatArcaDateAsArgentineDate(isoDateToArcaDate(record.fecha)),
+      voucherName(record.tipo),
+      // Sin cotización, en su moneda: `1.500 USD`.
+      total === null ? formatMoneyLabel(fromCents(record.totalCentavos), record.moneda) : formatMoneyLabel(total),
+    ];
+  });
+  const { header, rows } = formatTableRows(['Número', 'Fecha', 'Comprobante', 'Total'], cells);
 
-  return listingPanel('Últimos comprobantes', [header, ...rows], { legend });
+  if ([header, ...rows].every((line) => visibleWidth(line) <= panelContentWidth('wide'))) {
+    return listingPanel('Últimos comprobantes', [bold(header), ...rows], { legend });
+  }
+
+  // En una terminal angosta la tabla no entra: cada comprobante en dos líneas, el número y la fecha, y debajo qué es
+  // y el total (docs/design-system.md, "Tablas que no entran a lo ancho").
+  const separator = ` ${uiSymbol('separator')} `;
+  const stacked = cells.flatMap(([number, date, name, total], index) => [
+    ...(index > 0 ? [''] : []),
+    `${number ?? ''}${separator}${date ?? ''}`,
+    `  ${name ?? ''}${separator}${total ?? ''}`,
+  ]);
+
+  return listingPanel('Últimos comprobantes', stacked, { legend });
+}
+
+/** Lo que acompaña a la ficha. */
+export interface ClientSheetOptions {
+  /** `ver`: debajo, sus últimos comprobantes de esta computadora; un cliente sin documento no tiene. */
+  readonly latest?: ClientVouchersView;
+  /** `agregar`: el pie verde "Guardado", así se lee que quedó guardado. */
+  readonly saved?: boolean;
 }
 
 /**
- * La ficha de `clientes ver`, `agregar` y `editar`: el título es el nombre y una fila por dato que tiene. Con
- * `latest` (`ver`), debajo sus últimos comprobantes de esta computadora; un cliente sin documento no tiene.
+ * La ficha de `clientes ver`, `agregar`, `editar` y `eliminar`: el título es el nombre y una fila por dato que tiene,
+ * por partes.
  */
-export function formatClientAsText(client: StoredClient, latest?: ClientVouchersView): string {
-  const rows = clientRows(client);
+export function formatClientAsText(client: StoredClient, { latest, saved = false }: ClientSheetOptions = {}): string {
   const sheet = sheetPanel(
     clientDisplayName(client),
-    renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
+    clientSheetLines(client),
+    saved ? { footer: 'GUARDADO', footerTone: 'success' } : undefined,
   );
 
   if (!latest || client.numeroDocumento === undefined) {
@@ -313,8 +423,23 @@ export function formatClientAsText(client: StoredClient, latest?: ClientVouchers
   return [sheet, clientVouchersPanel(latest)].join('\n\n');
 }
 
-/** Lo que se dice antes de eliminar: lo emitido no cambia y las copias diarias lo guardan unos días. */
+/**
+ * Lo que se dice antes de eliminar: lo emitido no cambia y las copias diarias lo guardan unos días.
+ *
+ * @internal Exportado para los tests.
+ */
 export const CLIENT_REMOVAL_NOTE = 'Lo emitido no cambia. Las copias de esta computadora lo guardan hasta 7 días.';
+
+/** Antes de eliminar (la pregunta la hace quien llama): la ficha y qué pasa con lo emitido y con las copias. */
+export function formatClientRemovalAsText(client: StoredClient): string {
+  return [
+    formatClientAsText(client),
+    attentionPanel(
+      'Eliminar cliente',
+      `Se elimina ${clientDisplayName(client)} de esta computadora. ${CLIENT_REMOVAL_NOTE}`,
+    ),
+  ].join('\n\n');
+}
 
 /** Después de eliminar, en texto. */
 export function formatClientRemovedText(client: StoredClient): string {

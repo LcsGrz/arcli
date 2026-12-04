@@ -587,7 +587,10 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
     script = createScript([[/Cuál repetimos/, '00004-00000001']]);
 
     expect(await repeatOf({ ...INVOICE, destinationCountry: 1 })).toBeUndefined();
-    expect(printed()).toContain('El destino de la factura (1) ya no está en la tabla de países de ARCA');
+    // El aviso va centrado y partido en líneas parejas: se compara sin los saltos.
+    expect(printed().replace(/\s+/g, ' ')).toContain(
+      'El destino de la factura (1) ya no está en la tabla de países de ARCA',
+    );
   });
 
   it('volver desde el editor vuelve a la lista', async () => {

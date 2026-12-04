@@ -83,20 +83,20 @@ describe('lo que suman los comandos al Cliente', () => {
 
 describe('formatClientAsText con los últimos comprobantes', () => {
   it('la tabla, con el número, y de dónde salen', () => {
-    const shown = plain(formatClientAsText(client, { environment: 'testing', vouchers: [voucher()] }));
+    const shown = plain(formatClientAsText(client, { latest: { environment: 'testing', vouchers: [voucher()] } }));
 
     expect(shown).toMatch(/00002-00000007 27\/11\/2026 Factura C \$ 7\.000,50/);
     expect(shown).toContain('de esta computadora en testing');
   });
 
   it('sin ninguno lo dice; uno del exterior, sin documento, no muestra la tabla', () => {
-    expect(plain(formatClientAsText(client, { environment: 'produccion', vouchers: [] }))).toContain(
+    expect(plain(formatClientAsText(client, { latest: { environment: 'produccion', vouchers: [] } }))).toContain(
       'Ninguno guardado',
     );
 
     const foreign = { ...client, ...foreignClient(), numeroDocumento: undefined, tipoDocumento: undefined };
 
-    expect(plain(formatClientAsText(foreign, { environment: 'testing', vouchers: [] }))).not.toContain(
+    expect(plain(formatClientAsText(foreign, { latest: { environment: 'testing', vouchers: [] } }))).not.toContain(
       'ÚLTIMOS COMPROBANTES',
     );
   });

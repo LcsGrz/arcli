@@ -50,8 +50,8 @@
 == pantalla ==
 ┌                                                                                          ┐
 
-   Cotización: 1.174,60 por USD, la de aduana del día hábil anterior. ARCA no acepta otra
-                                       en servicios.
+                     Cotización: 1.174,60 por USD, la de aduana del día
+                     hábil anterior. ARCA no acepta otra en servicios.
 
 └                                                                                          ┘
 
@@ -193,8 +193,8 @@ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-d
 == pantalla ==
 ┌                                                                                          ┐
 
-   Cotización: 1.350,25 por EUR, la de aduana del día hábil anterior. ARCA no acepta otra
-                                       en servicios.
+                     Cotización: 1.350,25 por EUR, la de aduana del día
+                     hábil anterior. ARCA no acepta otra en servicios.
 
 └                                                                                          ┘
 

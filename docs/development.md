@@ -189,7 +189,7 @@ Las reglas de la salida están en el [design system](design-system.md). Para ite
 
 ```bash
 yarn dev storybook              # todas las escenas
-yarn dev storybook colores      # o: bordes, certificados, componentes, comprobantes, configuracion, consultas, errores, json
+yarn dev storybook colores      # o: bordes, certificados, clientes, componentes, comprobantes, configuracion, consultas, datos, errores, json
 ```
 
 ## Ramas

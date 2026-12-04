@@ -136,7 +136,8 @@ async function restoreBackup(flags: EnvironmentFlags): Promise<void> {
 
   writeTerminalOutput(formatLocalRestorePlanAsText(plan));
 
-  if (!(await confirm('¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual'))) {
+  // Arranca en "No", como `arcli datos restaurar`: reemplaza la base.
+  if (!(await confirm('¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual', undefined, { defaultAnswer: false }))) {
     writeTerminalOutput(noticePanel('No se restauró nada: la base sigue como estaba.', 'muted'));
 
     return;

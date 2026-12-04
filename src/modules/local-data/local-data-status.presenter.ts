@@ -3,12 +3,11 @@ import { basename } from 'node:path';
 import { formatArgentineDateTime } from '../../lib/dates/argentine-date-time';
 import { formatBytes } from '../../lib/numbers/format-bytes';
 import { maskPath } from '../../lib/paths/mask-path';
-import { sheetPanel } from '../../ui/components';
-import { colorize, renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
+import { attentionPanel, sheetPanel, withLegend } from '../../ui/components';
+import { colorize, renderKeyValueSections, uiSymbol } from '../../ui/primitives';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
 import { localDataProblemText } from './local-data-app-errors';
-import { restoreCommandFor } from './local-data-commands';
 import type { LocalDataErrorReason } from './local-data-error';
 import type {
   LocalDataBackupView,
@@ -88,29 +87,18 @@ function refOf(database: LocalDatabaseStatus): LocalDatabaseRef {
 }
 
 /**
- * Qué hacer con una base que no se pudo leer. Dañada o de otra base: volver a la última copia, con la base explícita
- * (`--testing`, `--produccion` o `--clientes`: sin el flag, `ultima` usaría el entorno de la config); sin copias, lo
- * dice. Las demás llevan lo suyo (actualizar ARCLI, cerrar los otros, permisos).
+ * Lo que se dice de una base que no se pudo leer. Dañada o de otra base: volver a la última copia, con la base
+ * explícita (`--testing`, `--produccion` o `--clientes`: sin el flag, `ultima` usaría el entorno de la config); sin
+ * copias, lo dice. Las demás llevan lo suyo (actualizar ARCLI, cerrar los otros, permisos).
  */
-function problemAdvice(database: LocalDatabaseStatus, problem: LocalDataErrorReason): string {
-  const { suggestion } = localDataProblemText(problem, refOf(database));
-
-  if (suggestion !== undefined) {
-    return suggestion;
-  }
-
-  return database.lastBackup === undefined
-    ? 'No hay copias para volver a una.'
-    : `Volvé a la última copia con ${restoreCommandFor(refOf(database))}.`;
+function problemText(database: LocalDatabaseStatus, problem: LocalDataErrorReason) {
+  return localDataProblemText(problem, refOf(database), database.lastBackup !== undefined);
 }
 
 function baseRows(database: LocalDatabaseStatus): Array<readonly [string, string]> {
   if (database.problem !== undefined) {
     return [
-      [
-        'Base',
-        colorize(`No se puede leer: ${localDataProblemText(database.problem, refOf(database)).reason}`, 'warning'),
-      ],
+      ['Base', colorize(problemText(database, database.problem).status, 'warning')],
       ...(database.sizeBytes === undefined ? [] : [['Tamaño', formatBytes(database.sizeBytes)] as const]),
     ];
   }
@@ -136,42 +124,58 @@ function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, st
   const setAside: Array<readonly [string, string]> =
     database.setAside.length > 0 ? [['Apartadas', setAsideText(database.setAside)]] : [];
 
-  const advice: Array<readonly [string, string]> =
-    database.problem === undefined ? [] : [['Qué hacer', problemAdvice(database, database.problem)]];
-
-  return [...baseRows(database), ...lastBackup, ...setAside, ...advice];
+  return [...baseRows(database), ...lastBackup, ...setAside];
 }
 
-/** La clave `copias` y cómo cambiarla. */
-function backupsText(enabled: boolean): string {
+/** Cómo cambiar la clave `copias`: va en la leyenda, no en el valor. */
+function backupsLegend(enabled: boolean): string {
   return enabled
-    ? 'Sí (se cambia con `arcli config establecer copias no`)'
-    : 'No (se cambia con `arcli config establecer copias si`)';
+    ? 'Las copias diarias se apagan con `arcli config establecer copias no`.'
+    : 'Las copias diarias se prenden con `arcli config establecer copias si`.';
 }
 
-/** El panel de `arcli datos`: la carpeta, las copias diarias y cada base con su última copia y sus apartadas. */
+/**
+ * El aviso de las bases que no se pudieron leer, debajo del panel: cuál, qué le pasa y qué hacer. Si todas están
+ * dañadas, el título lo dice.
+ */
+function problemsPanel(databases: readonly LocalDatabaseStatus[]): string | undefined {
+  const notices = databases.flatMap((database) =>
+    database.problem === undefined ? [] : [problemText(database, database.problem).notice],
+  );
+
+  if (notices.length === 0) {
+    return undefined;
+  }
+
+  const allDamaged = databases.every((database) => database.problem === undefined || database.problem === 'damaged');
+  const title = allDamaged ? (notices.length === 1 ? 'Base dañada' : 'Bases dañadas') : 'No se puede leer';
+
+  return attentionPanel(title, notices.join('\n\n'));
+}
+
+/**
+ * El panel de `arcli datos`: la carpeta, si hay copias diarias (con cómo cambiarlo en la leyenda) y cada base con su
+ * última copia y sus apartadas. Las bases que no se pudieron leer, en un aviso debajo con qué hacer.
+ */
 export function formatLocalDataStatusAsText(status: LocalDataStatus): string {
   const header: Array<readonly [string, string]> = [
     ['Carpeta', maskPath(status.folder)],
-    ['Copias diarias', backupsText(status.backupsEnabled)],
+    ['Copias diarias', status.backupsEnabled ? 'Sí' : 'No'],
   ];
   const sections = status.databases.map((database) => ({
     rows: databaseRows(database),
     title: formatLocalDatabaseTitle(database.base, database.environment),
   }));
-  // Un solo ancho de etiqueta para todo el panel, así los valores quedan en la misma columna.
-  const labelWidth = resolveKeyValueLabelWidth('standard', [...header, ...sections.flatMap(({ rows }) => rows)]);
-  const lines = [
-    ...renderKeyValueRows(header, { labelTone: 'muted', labelWidth: labelWidth + 2 }),
-    ...sections.flatMap(({ rows, title }) => [
-      '',
-      colorize(title, 'info'),
-      // Corridos bajo el título, así la sección se lee aun sin color (NO_COLOR, pipes).
-      ...renderKeyValueRows(rows, { indent: 2, labelTone: 'muted', labelWidth }),
-    ]),
-  ];
+  const panel = withLegend(
+    sheetPanel(
+      'Datos locales',
+      renderKeyValueSections([header, ...sections], { labelTone: 'muted', preset: 'standard' }),
+    ),
+    [backupsLegend(status.backupsEnabled)],
+  );
+  const problems = problemsPanel(status.databases);
 
-  return sheetPanel('Datos locales', lines);
+  return problems === undefined ? panel : [panel, problems].join('\n\n');
 }
 
 export function serializeBackupSummary(backup: LocalDataBackupView) {

@@ -61,6 +61,11 @@ export interface IssuedVoucher {
   readonly optionals?: readonly IssuedOptional[];
   readonly paymentDueDate?: string;
   readonly receiverIvaConditionCode?: number;
+  /**
+   * La razón social del receptor. ARCA no la informa al consultar: solo la tiene lo guardado en esta computadora (al
+   * emitir, del padrón o de `--receptor-nombre`). No va en el `--json`.
+   */
+  readonly receiverName?: string;
   readonly result?: string;
   /** `CanMisMonExt`: `true` si se cobra en la misma moneda extranjera; `undefined` si ARCA no lo informa. */
   readonly sameCurrency?: boolean;
