@@ -21,7 +21,7 @@ Lo mínimo es la razón social (`--nombre`) o el documento (`--cuit`, `--cuil` o
 - `--nombre-fantasia`, `--domicilio`, `--telefono`, `--contacto` y `--notas`.
 - `--email`: se repite para guardar varios.
 - La condición de IVA, con los mismos flags que al facturar: `--iva-receptor` (o `--ir`) con su valor, o un atajo como `--ir-ri` o `--ir-cf`.
-- Un cliente del exterior va sin documento, con `--pais-destino` y, si los tenés, `--cuit-pais` y `--id-impositivo`. `--pais-destino` es el código de ARCA del país (`212` para Estados Unidos) o su nombre: con el código no se conecta a nada; con el nombre consulta la tabla de países en ARCA, como `arcli fe`, y necesita el certificado.
+- Un cliente del exterior va sin documento, con `--pais-destino` y, si los tenés, `--cuit-pais` y `--id-impositivo`. `--pais-destino` es el código de ARCA del país (`212` para Estados Unidos) o su nombre: con el código no se conecta a nada; con el nombre consulta la tabla de países en ARCA, como `arcli fe`, y necesita el certificado. Cargado por nombre, la ficha muestra el país con su nombre, "Estados Unidos (212)"; por código, solo el código.
 
 ```bash
 arcli clientes agregar --dni 30123456 --nombre "Juan Pérez" --ir-cf --email juan@example.com
@@ -58,7 +58,7 @@ Si otro ARCLI cambió el mismo cliente mientras tanto, no se pisa lo suyo: `CLIE
 
 ## Eliminar
 
-`arcli clientes eliminar <cliente>` muestra quién es y pregunta "¿Lo eliminamos?". Sin terminal o con `--json` no se puede preguntar: hace falta `--confirmar`, o sale `CLIENT_DELETE_CONFIRMATION` sin tocar nada.
+`arcli clientes eliminar <cliente>` muestra quién es y pregunta "¿Lo eliminamos?", con "No" marcado: un Enter de más no elimina nada. Sin terminal o con `--json` no se puede preguntar: hace falta `--confirmar`, o sale `CLIENT_DELETE_CONFIRMATION` sin tocar nada.
 
 ```bash
 arcli clientes eliminar acme --confirmar
