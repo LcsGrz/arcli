@@ -43,7 +43,7 @@ Debajo de la ficha salen sus últimos 5 comprobantes guardados en esta computado
 
 ## Facturar a un cliente guardado
 
-`--cliente <alias|documento>` factura a un cliente de la agenda sin escribir su documento, condición de IVA, nombre ni domicilio. Lo busca como `clientes ver`: por alias, documento (con o sin guiones) o id.
+`--cliente <alias|documento>` factura a un cliente de la agenda sin escribir su documento, condición de IVA, nombre ni domicilio. En A, B y C, sin razón social, el nombre del receptor es su nombre de fantasía. Lo busca como `clientes ver`: por alias, documento (con o sin guiones) o id.
 
 ```bash
 arcli clientes agregar --cuit 30546689979 --alias acme --ir-ri
