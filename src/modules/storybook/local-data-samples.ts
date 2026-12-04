@@ -9,9 +9,10 @@ import type { LocalDataBackupView } from '../local-data/local-data-status';
 import { formatLocalDataStatusAsText } from '../local-data/local-data-status.presenter';
 
 /*
- * DATOS-1 en el storybook (escena Configuración): `arcli datos` con una base de cada tipo (con datos, sin crear y una
- * que no se puede leer), `datos copias` con y sin copias, y lo que muestra `datos restaurar` antes y después. Datos de
- * ejemplo, sin tocar el disco.
+ * DATOS-1 en el storybook (escena Datos): `arcli datos` con una base de cada tipo (con datos, sin crear, con una
+ * apartada y una que no se puede leer), `datos copias` de comprobantes (agrupadas), de clientes (en tabla) y sin
+ * copias, y lo que muestra `datos restaurar` antes y después. Datos de ejemplo, sin tocar el disco. Los nombres de las
+ * copias son como los reales: `<base>-AAAA-MM-DD-HHMMSS.db`.
  */
 
 const FOLDER = join('/', 'Users', 'demo', 'Library', 'Preferences', 'arcli', 'datos', '20123456789');
@@ -26,6 +27,13 @@ const backup = (
 ) => ({ createdAt, kind, path: join(folder, 'copias', name), sizeBytes }) satisfies LocalDataBackupView;
 
 const DAILY = backup(PRODUCTION, 'comprobantes-2026-12-01-091400.db', '2026-12-01T12:14:00.000Z', 1_153_434, 'daily');
+const PREVIOUS_DAILY = backup(
+  PRODUCTION,
+  'comprobantes-2026-11-30-180500.db',
+  '2026-11-30T21:05:00.000Z',
+  1_120_000,
+  'daily',
+);
 const MIGRATION = backup(
   PRODUCTION,
   'comprobantes-2026-11-28-180200-antes-de-1001.db',
@@ -34,6 +42,7 @@ const MIGRATION = backup(
   'migration',
 );
 const CLIENTS = backup(FOLDER, 'clientes-2026-11-30-180200.db', '2026-11-30T21:02:00.000Z', 53_248, 'daily');
+const PREVIOUS_CLIENTS = backup(FOLDER, 'clientes-2026-11-27-101500.db', '2026-11-27T13:15:00.000Z', 49_152, 'daily');
 
 export function buildLocalDataSamples(): string[] {
   return [
@@ -79,7 +88,12 @@ export function buildLocalDataSamples(): string[] {
       ],
       folder: FOLDER,
     }),
-    formatLocalDataBackupsAsText({ base: 'comprobantes', environment: 'produccion' }, [DAILY, MIGRATION], true),
+    formatLocalDataBackupsAsText(
+      { base: 'comprobantes', environment: 'produccion' },
+      [DAILY, PREVIOUS_DAILY, MIGRATION],
+      true,
+    ),
+    formatLocalDataBackupsAsText({ base: 'clientes' }, [CLIENTS, PREVIOUS_CLIENTS], true),
     formatLocalDataBackupsAsText({ base: 'comprobantes', environment: 'testing' }, [], false),
     formatLocalRestorePlanAsText({
       backup: DAILY,

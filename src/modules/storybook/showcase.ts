@@ -84,6 +84,7 @@ import {
   savedLegend,
 } from '../vouchers/voucher-history.presenter';
 
+import { buildClientSamples, SAMPLE_PADRON_WARNING, sampleClientNotFound } from './client-samples';
 import { buildLocalDataSamples } from './local-data-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
 
@@ -93,11 +94,13 @@ const SAMPLE_SAVED_AT = '2026-11-18T15:00:00.000Z';
 export type StorybookScene =
   | 'bordes'
   | 'certificados'
+  | 'clientes'
   | 'colores'
   | 'componentes'
   | 'comprobantes'
   | 'configuracion'
   | 'consultas'
+  | 'datos'
   | 'errores'
   | 'json';
 
@@ -393,7 +396,7 @@ function buildConfigScene(): string {
   const doctor = buildConfigDoctorReport(config, SAMPLE_NOW, SAMPLE_FILES, [{ environment: 'testing' }]);
 
   return [
-    sceneTitle('Configuración', 'Vista actual, revisión, paso a producción y datos locales'),
+    sceneTitle('Configuración', 'Vista actual, revisión y paso a producción'),
     formatConfigAsText(config, { pdfFolder: '~/arcli/comprobantes', ticketPath: '/Users/demo/.arcli/tickets' }),
     formatConfigDoctorAsText(doctor),
     productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: false }),
@@ -405,7 +408,21 @@ function buildConfigScene(): string {
       sessionInTesting: false,
     }),
     productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: true }),
-    ...buildLocalDataSamples(),
+  ].join('\n\n');
+}
+
+/** `arcli datos`, `datos copias` y `datos restaurar` (también Configuración > Datos locales del asistente). */
+function buildLocalDataScene(): string {
+  return [sceneTitle('Datos locales', 'Estado, copias y restaurar una copia'), ...buildLocalDataSamples()].join('\n\n');
+}
+
+/** `arcli clientes` y sus subcomandos. */
+function buildClientsScene(): string {
+  return [
+    sceneTitle('Clientes', 'Lista, búsqueda, fichas, agregar y eliminar'),
+    ...buildClientSamples(),
+    attentionPanel('Padrón', SAMPLE_PADRON_WARNING),
+    formatAppError(sampleClientNotFound()),
   ].join('\n\n');
 }
 
@@ -711,8 +728,9 @@ function localSavePanels(): string[] {
       localSave(42, {
         kind: 'saved',
         recovered: {
-          restoredFrom: 'datos/20111111112/testing/copias/comprobantes-2026-11-17-0930.db',
-          setAside: 'datos/20111111112/testing/comprobantes.danada-2026-11-18-1500.db',
+          // Con la hora como en los nombres reales: HHMMSS.
+          restoredFrom: 'datos/20111111112/testing/copias/comprobantes-2026-11-17-093000.db',
+          setAside: 'datos/20111111112/testing/comprobantes.danada-2026-11-18-150000.db',
         },
       }),
     ],
@@ -841,11 +859,13 @@ export function renderStorybookShowcase(scene?: StorybookScene, version?: string
   const scenes: Record<StorybookScene, string> = {
     bordes: buildBordersScene(),
     certificados: buildCertificatesScene(),
+    clientes: buildClientsScene(),
     colores: buildColorsScene(),
     componentes: buildComponentsScene(),
     comprobantes: buildBillingScene(),
     configuracion: buildConfigScene(),
     consultas: buildQueriesScene(),
+    datos: buildLocalDataScene(),
     errores: buildErrorScene(),
     json: buildJsonScene(),
   };
@@ -858,6 +878,8 @@ export function renderStorybookShowcase(scene?: StorybookScene, version?: string
       scenes.bordes,
       scenes.componentes,
       scenes.configuracion,
+      scenes.datos,
+      scenes.clientes,
       scenes.comprobantes,
       scenes.consultas,
       scenes.certificados,
