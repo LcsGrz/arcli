@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readdirSync, statSync, truncateSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, statSync, truncateSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import {
   VERSION,
   voucherRecord,
   vouchersFile,
+  withPermissions,
 } from './local-data.fixtures';
 
 /*
@@ -166,6 +167,45 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
 
     expect(described).toMatchObject({ exists: true, problem: expect.any(String), vouchers: 0 });
     expect(described).not.toHaveProperty('sizeBytes');
+  });
+
+  // Sin permiso para entrar a la carpeta del entorno no se sabe si la base está: se dice que hay algo, con su problema.
+  it.runIf(withPermissions)('sin permiso sobre la carpeta: existe, con su problema y sin tamaño', async () => {
+    const dataDirectory = temporaryDataDirectory();
+
+    await openStore(dataDirectory).save(voucherRecord());
+
+    const folder = dirname(vouchersFile(dataDirectory));
+
+    chmodSync(folder, 0o000);
+
+    try {
+      const described = await describeVoucherDatabase(options(dataDirectory));
+
+      expect(described).toMatchObject({ exists: true, problem: 'unavailable', vouchers: 0 });
+      expect(described).not.toHaveProperty('sizeBytes');
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  });
+
+  // Un error que no es de la base (un bug) no se disfraza de problema de la base.
+  it('un error que no es de la base sale como vino', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const bug = new Error('el reloj se rompió');
+
+    await openStore(dataDirectory).save(voucherRecord());
+
+    await expect(
+      describeVoucherDatabase({
+        ...options(dataDirectory),
+        clock: {
+          now: () => {
+            throw bug;
+          },
+        },
+      }),
+    ).rejects.toBe(bug);
   });
 
   // DATOS-1, revisión de #356: con la base tomada, describir reintenta como toda lectura y avisa con `onWaiting`

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, truncateSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, truncateSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -263,6 +263,26 @@ describe('describeClientDatabase (DATOS-1)', () => {
     const { dataDirectory } = await withClientCopy();
 
     expect(await describeClientDatabase(options(dataDirectory))).not.toHaveProperty('savedSince');
+  });
+
+  // Mirar abre la base como cualquier lectura: una de un ARCLI más viejo se migra, con su copia de antes de migrar
+  // fechada con el reloj de quien mira.
+  it('una clientes.db de un ARCLI más viejo se migra al describirla, con su copia de antes de migrar', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = clientsFile(dataDirectory);
+
+    mkdirSync(dirname(file), { recursive: true });
+    inspect(file, (database) => {
+      database.exec(readFileSync(new URL('fixtures/clientes-v1.sql', import.meta.url), 'utf8'));
+      database.exec(`INSERT INTO metadatos (clave, valor) VALUES ('base', 'clientes'), ('emisor_cuit', '${CUIT}'),
+        ('creada_el', '${NOW}'), ('creada_por_version', '${VERSION}')`);
+    });
+
+    await expect(describeClientDatabase(options(dataDirectory))).resolves.toMatchObject({ clients: 0, exists: true });
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1001);
+    expect(readdirSync(clientBackupsFolder(dataDirectory))).toEqual([
+      expect.stringMatching(/^clientes-2026-11-26-120000-antes-de-1001\.db$/),
+    ]);
   });
 });
 

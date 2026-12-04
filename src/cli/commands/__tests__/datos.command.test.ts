@@ -432,8 +432,9 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     const [aside = ''] = setAsideIn(dirname(vouchersFile()));
 
     expect(code).toBe(0);
-    expect(plain(stdout)).toContain(COPY_26);
-    expect(plain(stdout)).toContain(aside);
+    expect(plain(stdout)).toContain(`Restaurada desde ${COPY_26}`);
+    expect(plain(stdout)).toContain(`La anterior quedó como ${aside}`);
+    expect(stdout).not.toContain('restauradaDesde');
     expect(aside).toMatch(/^comprobantes\.reemplazada-/);
   });
 
@@ -498,6 +499,38 @@ describe('arcli datos restaurar (DATOS-1)', () => {
     expect(failure(result)).toMatchObject({ codigo: 'LOCAL_DATA_RESTORE_CONFIRMATION' });
     expect(hashOf(vouchersFile())).toBe(before);
     expect(setAsideIn(dirname(vouchersFile()))).toEqual([]);
+  });
+
+  // Solo Ctrl+C es "no": otro error de la pregunta (un bug) sale como vino, y tampoco se toca nada.
+  it('en una terminal, otro error de la pregunta sale como vino y no toca nada', async () => {
+    asTerminal();
+
+    const bug = new Error('la pregunta se rompió');
+
+    vi.mocked(confirm).mockRejectedValueOnce(bug);
+
+    const before = hashOf(vouchersFile());
+    const result = await run('datos', 'restaurar', COPY_26);
+
+    expect(result.error).toBe(bug);
+    expect(hashOf(vouchersFile())).toBe(before);
+    expect(setAsideIn(dirname(vouchersFile()))).toEqual([]);
+  });
+
+  // Preguntar necesita las dos: con la salida redirigida (`arcli datos restaurar x > archivo`) no se ve la pregunta.
+  it.each([
+    ['solo la entrada es terminal', { stdin: true, stdout: false }],
+    ['solo la salida es terminal', { stdin: false, stdout: true }],
+  ])('%s: no pregunta, LOCAL_DATA_RESTORE_CONFIRMATION y no toca nada', async (_name, terminal) => {
+    process.stdin.isTTY = terminal.stdin as never;
+    process.stdout.isTTY = terminal.stdout as never;
+
+    const before = hashOf(vouchersFile());
+    const result = await run('datos', 'restaurar', COPY_26);
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(failure(result)).toMatchObject({ codigo: 'LOCAL_DATA_RESTORE_CONFIRMATION' });
+    expect(hashOf(vouchersFile())).toBe(before);
   });
 
   it.each([

@@ -107,6 +107,27 @@ describe('la confirmación de arcli datos restaurar (DATOS-1)', () => {
   it('sin base no dice que aparta nada', () => {
     expect(plain(formatLocalRestorePlanAsText(plan({ currentExists: false })))).not.toContain('reemplazada');
   });
+
+  // Sin base, después de la fecha viene directo lo que pasa con la copia: no queda una línea de la apartada.
+  it('sin base, a la fecha le sigue que se crea desde la copia', () => {
+    expect(plain(formatLocalRestorePlanAsText(plan({ currentExists: false, savedAfter: 0 })))).toContain(
+      '27/11/2026 12:00 · diaria Todavía no hay base: se crea desde la copia.',
+    );
+  });
+
+  it.each([
+    [{ savedAfter: 1 }, '1 comprobante se guardó después de la copia: queda solo en la apartada.'],
+    [
+      {
+        backup: backupView('clientes-2026-11-26-120000.db', '2026-11-26T15:00:00.000Z'),
+        database: { base: 'clientes' as const },
+        savedAfter: 2,
+      },
+      '2 clientes se crearon, cambiaron o eliminaron después de la copia: quedan solo en la apartada.',
+    ],
+  ])('singular y plural: %s', (overrides, expected) => {
+    expect(plain(formatLocalRestorePlanAsText(plan(overrides)))).toContain(expected);
+  });
 });
 
 describe('el resultado de arcli datos restaurar (DATOS-1)', () => {
@@ -125,5 +146,12 @@ describe('el resultado de arcli datos restaurar (DATOS-1)', () => {
     expect(
       plain(formatLocalRestoreAsText({ database: { base: 'clientes' }, restoredFrom: COPY_27.path })),
     ).not.toContain('La anterior');
+  });
+
+  // Solo la base y la copia, y al pie que nada se borró.
+  it('sin base anterior: la base, la copia y Nada se borró, sin otra fila', () => {
+    expect(plain(formatLocalRestoreAsText({ database: { base: 'clientes' }, restoredFrom: COPY_27.path }))).toMatch(
+      /^ ?COPIA RESTAURADA Base Clientes \(los dos entornos\) Restaurada desde comprobantes-2026-11-27-120000\.db [^\p{L}\d]* Nada se borró ?$/u,
+    );
   });
 });

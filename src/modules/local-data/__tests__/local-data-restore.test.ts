@@ -186,6 +186,20 @@ describe('planLocalRestore (DATOS-1)', () => {
     },
   );
 
+  it('si no se pueden listar las copias: LOCAL_DATA_ERROR con su motivo, sin contar ni restaurar', async () => {
+    const port = withCopies();
+
+    port.listBackups = () => Promise.reject(new LocalDataError('read-only', '/Users/ana-ficticia/copias'));
+
+    expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+      codigo: 'LOCAL_DATA_ERROR',
+      detalles: { motivo: 'solo-lectura' },
+      error: 'No se puede escribir en la carpeta de datos.',
+    });
+    expect(port.calls.describe).toEqual([]);
+    expect(port.calls.restore).toEqual([]);
+  });
+
   it('la base tomada al contar: LOCAL_DATA_ERROR locked', async () => {
     const port = withCopies({ describeError: { 'comprobantes-testing': new LocalDataError('locked', 'tomada') } });
 

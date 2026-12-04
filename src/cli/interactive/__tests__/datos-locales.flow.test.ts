@@ -51,6 +51,8 @@ vi.mock('../../spinner', () => ({
 interface Question {
   readonly message: string;
   readonly options: readonly string[];
+  /** Los títulos de la lista (los separadores con texto), como se ven. */
+  readonly titles: readonly string[];
 }
 
 let directory = '';
@@ -83,7 +85,11 @@ async function runScript(answers: readonly string[], flags: EnvironmentFlags = {
     const next = pending[0];
     const index = next === undefined ? -1 : names.findIndex((name) => name.includes(next));
 
-    questions.push({ message: stripAnsi(message), options: names });
+    const titles = choices.flatMap((choice) =>
+      Separator.isSeparator(choice) && choice.separator.trim() !== '' ? [stripAnsi(choice.separator)] : [],
+    );
+
+    questions.push({ message: stripAnsi(message), options: names, titles });
     turns += 1;
 
     if (turns > 40) {
@@ -233,7 +239,77 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
 
     expect(hashOf(paths().vouchersFile())).toBe(before);
     expect(setAsideIn(dirname(paths().vouchersFile()))).toEqual([]);
+    expect(shownAfter('No, dejar la actual')).toContain('No se restauró nada: la base sigue como estaba.');
     expect(shownAfter('Ver datos locales')).toMatch(/\b4 comprobantes\b/);
+  });
+
+  it('Volver en la lista de copias no toca nada y el menú sigue', async () => {
+    const before = hashOf(paths().vouchersFile());
+
+    // "Ver datos locales" no está en la lista de copias: ahí el guion vuelve, y lo contesta en el menú.
+    await runScript(['Datos locales', 'Restaurar una copia', 'Ver datos locales']);
+
+    expect(questions.map(({ message }) => message)).toContain('¿A qué copia volvemos?');
+    expect(questions.map(({ message }) => message)).not.toContain('¿Restauramos?');
+    expect(hashOf(paths().vouchersFile())).toBe(before);
+    expect(shownAfter('Ver datos locales')).toMatch(/\b4 comprobantes\b/);
+  });
+
+  it('la lista de copias tiene un título por base, en el orden de la sesión', async () => {
+    await runScript(['Datos locales', 'Restaurar una copia']);
+
+    expect(questions.find(({ message }) => message === '¿A qué copia volvemos?')?.titles).toEqual([
+      'Comprobantes · testing',
+      'Clientes (los dos entornos)',
+    ]);
+  });
+
+  // En producción no hay copias de comprobantes: su título no aparece vacío, solo el de clientes.
+  it('una base sin copias no aparece en la lista para restaurar', async () => {
+    await runScript(['Datos locales', 'Restaurar una copia'], { produccion: true });
+
+    const list = questions.find(({ message }) => message === '¿A qué copia volvemos?');
+
+    expect(list?.titles).toEqual(['Clientes (los dos entornos)']);
+    expect(list?.options).toEqual([CLIENTS_COPY_26]);
+  });
+
+  // Un error de ARCLI se muestra y el menú sigue: quien usa el asistente puede probar otra opción o volver.
+  it('un error (sin CUIT) se muestra y el menú de datos locales sigue', async () => {
+    withConfigService((service) => service.unsetValue('cuit'));
+
+    await runScript(['Datos locales', 'Ver datos locales', 'Copias']);
+
+    expect(shownAfter('Ver datos locales')).toMatch(/CUIT/);
+    expect(questions.map(({ message }) => message).filter((message) => message.includes('datos locales'))).toHaveLength(
+      3,
+    );
+  });
+
+  describe('sin ninguna copia', () => {
+    beforeEach(() => {
+      rmSync(dirname(paths().voucherCopy(COPY_26)), { force: true, recursive: true });
+      rmSync(dirname(paths().clientCopy(CLIENTS_COPY_26)), { force: true, recursive: true });
+    });
+
+    it('Restaurar una copia lo dice y cuándo se hace la primera, sin una lista vacía', async () => {
+      await runScript(['Datos locales', 'Restaurar una copia', 'Ver datos locales']);
+
+      expect(questions.map(({ message }) => message)).not.toContain('¿A qué copia volvemos?');
+      expect(shownAfter('Restaurar una copia')).toContain(
+        'Todavía no hay copias para restaurar: ARCLI hace una por día, la primera vez que guarda algo.',
+      );
+    });
+
+    it('con copias apagada, dice cómo prenderla', async () => {
+      withConfigService((service) => service.setValue('copias', 'no'));
+
+      await runScript(['Datos locales', 'Restaurar una copia']);
+
+      expect(shownAfter('Restaurar una copia')).toContain(
+        'Todavía no hay copias para restaurar. Las copias diarias están apagadas: se prenden con `arcli config establecer copias si`.',
+      );
+    });
   });
 
   // El asistente abre la base por operación: lo que muestra después de restaurar es la restaurada.

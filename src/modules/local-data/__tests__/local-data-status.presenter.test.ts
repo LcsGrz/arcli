@@ -101,6 +101,39 @@ describe('el panel de arcli datos (DATOS-1)', () => {
     expect(text()).toContain('Apartadas 1 (clientes.danada-2026-11-28-100200.db)');
   });
 
+  // Hasta tres se nombran todas; con más, la cuenta y la más nueva (la última de la lista), así la fila no se alarga.
+  it.each([
+    [3, 'Apartadas 3 (clientes.danada-1.db, clientes.danada-2.db, clientes.danada-3.db)'],
+    [4, 'Apartadas 4 (la más nueva: clientes.danada-4.db) Qué'],
+  ])('con %i apartadas: %s', (count, expected) => {
+    const clients = STATUS.databases[2] as LocalDatabaseStatus;
+    const setAside = Array.from({ length: count }, (_, index) => join(FOLDER, `clientes.danada-${index + 1}.db`));
+    const shown = plain(
+      presenter.formatLocalDataStatusAsText({
+        ...STATUS,
+        databases: [{ ...clients, problem: 'damaged', setAside }],
+      }),
+    );
+
+    expect(shown).toContain(expected);
+  });
+
+  it('una base que está pero sin copias: Última copia, todavía no hay', () => {
+    const production = STATUS.databases[0] as LocalDatabaseStatus;
+    const withoutBackup: LocalDatabaseStatus = {
+      base: production.base,
+      environment: production.environment,
+      exists: true,
+      records: production.records,
+      setAside: [],
+      sizeBytes: MB_1_2,
+    };
+
+    expect(plain(presenter.formatLocalDataStatusAsText({ ...STATUS, databases: [withoutBackup] }))).toMatch(
+      /148 comprobantes Última copia Todavía no hay/,
+    );
+  });
+
   it('la carpeta enmascarada, sin la del usuario', () => {
     const shown = text();
 
@@ -176,6 +209,36 @@ describe('una base que no se puede leer, en el panel (DATOS-1, decidido el 2/12)
 
     expect(shown).toContain('Qué hacer No hay copias para volver a una.');
     expect(shown).not.toContain('restaurar');
+  });
+
+  it('de otra base y sin copias: tampoco sugiere restaurar', () => {
+    const shown = unreadable('mismatch');
+
+    expect(shown).toContain('Qué hacer No hay copias para volver a una.');
+    expect(shown).not.toContain('restaurar');
+  });
+
+  // Una carpeta en el lugar de la base: no hay tamaño que mostrar (ni `NaN B`).
+  it('sin tamaño conocido no hay fila Tamaño', () => {
+    const shown = plain(
+      presenter.formatLocalDataStatusAsText({
+        ...STATUS,
+        databases: [
+          {
+            base: 'comprobantes',
+            environment: 'testing',
+            exists: true,
+            problem: 'unavailable',
+            records: null,
+            setAside: [],
+          },
+        ],
+      }),
+    );
+
+    expect(shown).toContain('No se puede leer: no se pudo abrir la base o su carpeta');
+    expect(shown).not.toContain('Tamaño');
+    expect(shown).not.toContain('NaN');
   });
 
   it('el orden: Base, Tamaño, Última copia, Apartadas y al final Qué hacer', () => {

@@ -31,4 +31,15 @@ describe('formatBytes (DATOS-1)', () => {
     expect(formatBytes(1024 * 1024 - 100)).toBe('1 MB');
     expect(formatBytes(5 * 1024 ** 3)).toBe('5 GB');
   });
+
+  // TB es la unidad más grande: de ahí no se pasa, ni al dividir ni al redondear (no hay `1 undefined`).
+  it('desde TB no hay unidad siguiente: queda en TB aunque pase de 1024', () => {
+    expect(formatBytes(2 * 1024 ** 5)).toBe('2048 TB');
+    expect(formatBytes(1024 ** 5 - 1)).toBe('1024 TB');
+  });
+
+  it('los bytes van enteros, sin decimales aunque el número los traiga', () => {
+    expect(formatBytes(1.5)).toBe('2 B');
+    expect(formatBytes(9.4)).toBe('9 B');
+  });
 });
