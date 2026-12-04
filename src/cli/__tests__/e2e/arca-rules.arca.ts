@@ -938,7 +938,10 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
 
   describe.skipIf(!EXPORT_POINT_OF_SALE)('WSFEX v3.1.0: factura y notas E (ARCLI_ARCA_PV_E)', () => {
     const pv = EXPORT_POINT_OF_SALE ?? '';
-    const client = ['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--actividad', '620100', '--pv', pv];
+    const client = [
+      ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'],
+      ...['--actividad', '620100', '--pv', pv],
+    ];
     const servicesArgs = ['fe', '-m', '100', '--pais-destino', '212', ...client];
     const goodsArgs = ['fe', '-m', '100', '--pais-destino', '212', '--tipo-expo', '1', '--incoterm', 'FOB', ...client];
 
@@ -1285,14 +1288,14 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--cliente', 'A'.repeat(201)),
+        blockedBy: () => withFlag(services(), '--receptor-nombre', 'A'.repeat(201)),
         codes: [1651],
         mutate: (request) => (request.Cliente = 'A'.repeat(201)),
         rule: 'cliente de más de 200 caracteres',
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--domicilio-cliente', 'A'.repeat(301)),
+        blockedBy: () => withFlag(services(), '--receptor-domicilio', 'A'.repeat(301)),
         codes: [1661],
         mutate: (request) => (request.Domicilio_cliente = 'A'.repeat(301)),
         rule: 'domicilio de más de 300 caracteres',
@@ -1321,7 +1324,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--cliente', ' '),
+        blockedBy: () => withFlag(services(), '--receptor-nombre', ' '),
         // El manual dice 1650, pero ARCA testing rechaza el vacío con 1651 ("Campo obligatorio de hasta 200 posiciones").
         codes: [1651],
         mutate: (request) => (request.Cliente = ''),
@@ -1329,7 +1332,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--domicilio-cliente', ' '),
+        blockedBy: () => withFlag(services(), '--receptor-domicilio', ' '),
         // El manual dice 1660, pero ARCA testing rechaza el vacío con 1661 ("Campo obligatorio de hasta 300 posiciones").
         codes: [1661],
         mutate: (request) => (request.Domicilio_cliente = ''),

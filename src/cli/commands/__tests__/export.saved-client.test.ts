@@ -75,9 +75,8 @@ describe('guarda: el arnés emite la E y siembra clientes del exterior (vale hoy
   });
 });
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
-  it.fails.each([
+  it.each([
     ['fe', ['fe']],
     ['factura e', ['factura', 'e']],
   ])('%s: ARCA recibe nombre, domicilio, país, CUIT del país e ID impositivo, sin aviso', async (_name, command) => {
@@ -90,14 +89,14 @@ describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
     expect(warningsOf(result)).not.toMatch(DEPRECATED);
   });
 
-  it.fails('el JSON trae clienteGuardado', async () => {
+  it('el JSON trae clienteGuardado', async () => {
     const [saved] = await seed(FOREIGN);
     const result = json(await run('fe', ...AMOUNT, '--cliente', 'acme-us', ...EMIT));
 
     expect(result.clienteGuardado).toEqual({ alias: 'acme-us', id: saved!.id });
   });
 
-  it.fails('lo escrito gana: --receptor-nombre y --receptor-domicilio pisan lo guardado', async () => {
+  it('lo escrito gana: --receptor-nombre y --receptor-domicilio pisan lo guardado', async () => {
     await seed(FOREIGN);
     json(
       await run(
@@ -111,7 +110,7 @@ describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
     ]);
   });
 
-  it.fails('un cliente con documento argentino: error antes de ARCA', async () => {
+  it('un cliente con documento argentino: error antes de ARCA', async () => {
     await seed(companyClient());
 
     // Con país y domicilio escritos: lo único que falta para emitir es que el receptor sirva para la E.
@@ -125,7 +124,7 @@ describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
     expectNothingSentToArca();
   });
 
-  it.fails('lo emitido queda con cliente_id y clientes ver lo muestra por el vínculo', async () => {
+  it('lo emitido queda con cliente_id y clientes ver lo muestra por el vínculo', async () => {
     const [saved] = await seed(FOREIGN);
 
     json(await run('fe', ...AMOUNT, '--cliente', 'acme-us', ...EMIT));
@@ -138,7 +137,7 @@ describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
     ]);
   });
 
-  it.fails('anota el último uso del cliente', async () => {
+  it('anota el último uso del cliente', async () => {
     const [saved] = await seed(FOREIGN);
 
     json(await run('fe', ...AMOUNT, '--cliente', 'acme-us', ...EMIT));
@@ -147,7 +146,6 @@ describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
   });
 });
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', () => {
   it('--cliente con un nombre que no es un guardado: emite como hoy y avisa con --receptor-nombre', async () => {
     const result = await run(
@@ -196,11 +194,15 @@ describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', (
     expectNothingSentToArca();
   });
 
-  it.fails('clientes.db ilegible: toma --cliente como nombre, con el aviso de la base', async () => {
+  it('clientes.db ilegible: toma --cliente como nombre, con el aviso de la base', async () => {
     await seed(FOREIGN);
     truncateSync(fixture.clientsFile(), 100);
 
-    const result = await run('fe', ...AMOUNT, '--cliente', 'acme-us', '--pais-destino', '212', ...EMIT);
+    // El domicilio, escrito: la E lo pide, y sin la base no sale del cliente guardado.
+    const result = await run(
+      ...['fe', ...AMOUNT, '--cliente', 'acme-us', '--receptor-domicilio', '1 Main St, Springfield'],
+      ...['--pais-destino', '212', ...EMIT],
+    );
 
     expect(json(result)).not.toHaveProperty('clienteGuardado');
     expect(wsfexSent()).toEqual([expect.objectContaining({ Cliente: 'acme-us' })]);
@@ -208,7 +210,6 @@ describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', (
   });
 });
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('--cargar de la E: cliente, receptorNombre y receptorDomicilio (CLIENTES-1 PR 3)', () => {
   const ITEM = {
     items: [{ cantidad: 1, codigo: '001', descripcion: 'Servicios', precioUnitario: 1500 }],
@@ -216,7 +217,7 @@ describe('--cargar de la E: cliente, receptorNombre y receptorDomicilio (CLIENTE
   };
   const load = (content: Json) => run('fe', '--cargar', fixture.writeInput('comprobante.json', content), ...EMIT);
 
-  it.fails('la clave cliente con un guardado completa el receptor', async () => {
+  it('la clave cliente con un guardado completa el receptor', async () => {
     const [saved] = await seed(FOREIGN);
     const result = json(await load({ ...ITEM, cliente: 'acme-us' }));
 

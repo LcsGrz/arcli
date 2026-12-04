@@ -69,6 +69,10 @@ export function registerBillingOptions(command: Command): void {
       amountOption('--cotizacion-moneda', EXCHANGE_RATE_DECIMALS),
     )
     .option('--misma-moneda', 'el pago se cancela en la misma moneda extranjera; usa la cotización oficial de ARCA')
+    .option(
+      '--cliente <alias|documento>',
+      'facturar a un cliente guardado (arcli clientes) por alias, documento o id: completa documento, condición de IVA, nombre y domicilio del receptor',
+    )
     .option('--cuit <numero>', 'usar CUIT del receptor', documentNumberOption('--cuit'))
     .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil'))
     .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni'))
@@ -179,6 +183,8 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>>
   '--alias': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--transferencia': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--anulacion': (scope) => scope.isElectronicCredit && scope.isNote,
+  // Las notas FCE siempre van sobre un asociado, que trae el receptor.
+  '--cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),
 };
 
 /**
@@ -192,6 +198,11 @@ export function hideInapplicableBillingOptions(command: Command, scope: VoucherS
 
     if (ALIAS_FLAGS.has(flag) || (applies && !applies(scope))) {
       option.hideHelp();
+    }
+
+    // En una nota sobre un asociado el receptor sale de la factura: el cliente guardado va solo por período.
+    if (flag === '--cliente' && scope.isNote) {
+      option.description = `${option.description}; en notas, solo por período`;
     }
   }
 }

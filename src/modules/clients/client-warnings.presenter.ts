@@ -33,8 +33,6 @@ export function describeClientVouchersFailure(error: unknown): string {
 /**
  * Después del CAE no se pudo anotar el último uso de los clientes guardados (CLIENTES-1 PR 3): lo emitido no cambia.
  * Para el panel de stderr, nunca para el `--json` (la emisión sale igual). Sin fallas, ninguno.
- *
- * @internal Todavía sin uso en producción: lo conecta la CLI de `--cliente` (CLIENTES-1 PR 3).
  */
 export function describeSavedClientUses(
   results: ReadonlyArray<{ readonly savedClient?: SavedClientLink; readonly savedClientUseFailed?: unknown }>,

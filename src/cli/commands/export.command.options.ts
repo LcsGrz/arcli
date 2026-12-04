@@ -40,7 +40,12 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
     flags: '-m, --monto <numero>',
     parser: amountOption('--monto'),
   },
-  { description: 'nombre o razón social del cliente del exterior', flags: '--cliente <texto>' },
+  // CLIENTES-1 PR 3: `--cliente` es un cliente guardado; con un nombre que no lo es, sigue siendo el nombre hasta la 3.0.
+  {
+    description:
+      'facturar a un cliente guardado del exterior (arcli clientes) por alias o id: completa nombre, domicilio, país, CUIT del país e ID impositivo (con un nombre, deprecado: --receptor-nombre)',
+    flags: '--cliente <alias|documento>',
+  },
   // CLIENTES-1 PR 3: el nombre y el domicilio con los flags de A, B y C; `--domicilio-cliente` queda deprecado.
   { description: 'nombre o razón social del receptor del exterior', flags: '--receptor-nombre <texto>' },
   { description: 'domicilio del receptor en el exterior', flags: '--receptor-domicilio <texto>' },

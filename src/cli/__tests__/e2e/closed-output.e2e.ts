@@ -336,7 +336,7 @@ function plain(text: string): string {
 
 const INVOICE = ['fc', '-m', '1000', '--cs', '--cfinal', '--emitir'];
 const EXPORT_INVOICE = [
-  ...['fe', '-m', '1500', '--cm', '1000', '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St'],
+  ...['fe', '-m', '1500', '--cm', '1000', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'],
   ...['--pais-destino', '212', '--cuit-pais', '55000002126', '--emitir'],
 ];
 

@@ -102,7 +102,7 @@ async function run(args: readonly string[]) {
 
 const INVOICE = ['fc', '-m', '1000', '--cs', '--cfinal', '--emitir'];
 const EXPORT_INVOICE = [
-  ...['fe', '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
+  ...['fe', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
   ...['--cuit-pais', '55000002126', '-m', '1500', '--moneda', 'PES', '--item', '001|Consultoria|1|1500|7', '--emitir'],
 ];
 

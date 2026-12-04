@@ -36,8 +36,6 @@ function clientRefOf({ file, flags }: { readonly file: ExportJsonInput; readonly
  * Antes de armar la entrada de la E: si `--cliente` (o la clave `cliente`) es un cliente guardado. Uno que no está es
  * un nombre; una base que no se puede leer también, con su error para el aviso. Sin `cliente`, `undefined` y no lee la
  * base (leer tampoco la crea).
- *
- * @internal Todavía sin uso en producción: lo conecta la CLI de `--cliente` (CLIENTES-1 PR 3).
  */
 export async function lookupExportSavedClient(options: {
   readonly file?: ExportJsonInput;

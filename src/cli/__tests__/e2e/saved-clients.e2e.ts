@@ -165,22 +165,17 @@ describe('facturar a un cliente guardado con el CLI compilado (CLIENTES-1 PR 3)'
     expect(bodies('FECAESolicitar').join('')).toContain(`<DocNro>${CLIENT_CUIT}</DocNro>`);
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails(
-    'fc --cliente acme: ARCA recibe el CUIT, el JSON trae clienteGuardado y lo guardado, cliente_id',
-    async () => {
-      const { id } = await addAcme();
-      const emitted = json(await run('fc', '--cliente', 'acme', '-m', '1000', '--cs', '--emitir'));
+  it('fc --cliente acme: ARCA recibe el CUIT, el JSON trae clienteGuardado y lo guardado, cliente_id', async () => {
+    const { id } = await addAcme();
+    const emitted = json(await run('fc', '--cliente', 'acme', '-m', '1000', '--cs', '--emitir'));
 
-      expect(emitted).toMatchObject({ cae: '75123456789012', clienteGuardado: { alias: 'acme', id } });
-      expect(bodies('FECAESolicitar').join('')).toContain(`<DocNro>${CLIENT_CUIT}</DocNro>`);
-      expect(savedClientIds()).toEqual([{ cliente_id: id, numero: 42 }]);
-      expect(json<{ ultimoUsoEl: string | null }>(await run('clientes', 'ver', 'acme')).ultimoUsoEl).not.toBeNull();
-    },
-  );
+    expect(emitted).toMatchObject({ cae: '75123456789012', clienteGuardado: { alias: 'acme', id } });
+    expect(bodies('FECAESolicitar').join('')).toContain(`<DocNro>${CLIENT_CUIT}</DocNro>`);
+    expect(savedClientIds()).toEqual([{ cliente_id: id, numero: 42 }]);
+    expect(json<{ ultimoUsoEl: string | null }>(await run('clientes', 'ver', 'acme')).ultimoUsoEl).not.toBeNull();
+  });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('fe --cliente con un guardado del exterior: ARCA recibe sus datos y clientes ver lo muestra', async () => {
+  it('fe --cliente con un guardado del exterior: ARCA recibe sus datos y clientes ver lo muestra', async () => {
     const { id } = json<{ readonly id: string }>(
       await run(
         ...['clientes', 'agregar', '--nombre', 'Acme Inc.', '--alias', 'acme-us', '--domicilio', '1 Main St'],
@@ -198,24 +193,19 @@ describe('facturar a un cliente guardado con el CLI compilado (CLIENTES-1 PR 3)'
     ).toHaveLength(1);
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails(
-    'fe --cliente con un nombre: emite como hoy, con el aviso de deprecado que nombra --receptor-nombre',
-    async () => {
-      const result = await run(
-        ...['fe', '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
-        ...FE_AMOUNT,
-        '--emitir',
-      );
-      const emitted = json<{ readonly avisos: readonly string[] }>(result);
+  it('fe --cliente con un nombre: emite como hoy, con el aviso de deprecado que nombra --receptor-nombre', async () => {
+    const result = await run(
+      ...['fe', '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
+      ...FE_AMOUNT,
+      '--emitir',
+    );
+    const emitted = json<{ readonly avisos: readonly string[] }>(result);
 
-      expect(bodies('FEXAuthorize').join('')).toContain('<Cliente>ACME LLC</Cliente>');
-      expect([...emitted.avisos, result.stderr].join('\n')).toContain('--receptor-nombre');
-    },
-  );
+    expect(bodies('FEXAuthorize').join('')).toContain('<Cliente>ACME LLC</Cliente>');
+    expect([...emitted.avisos, result.stderr].join('\n')).toContain('--receptor-nombre');
+  });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('un lote con un cliente que no está: BATCH_VALIDATION_ERROR y no emite ninguno', async () => {
+  it('un lote con un cliente que no está: BATCH_VALIDATION_ERROR y no emite ninguno', async () => {
     await addAcme();
 
     const item = { concepto: 'servicios', montoTotal: 1000 };

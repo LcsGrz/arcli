@@ -18,6 +18,7 @@ import { recordExportEmission, recordFailedExportPdf } from '../emitted-vouchers
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
 import { guardEmission } from '../interruption';
+import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
   LOCAL_RECORDS_WAITING_TEXT,
   openLocalVoucherRecords,
@@ -30,7 +31,7 @@ import { startSpinner } from '../spinner';
 import { interruptiblePdfSteps } from './billing.command.pdf';
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
 import { confirmEmissionOrNotify } from './confirm-emission';
-import { parseExportCommandPlan } from './export.command.parser';
+import { loadExportCommandPlan } from './export.command.parser';
 import { attachExportPdf } from './export.command.pdf';
 
 function writeExportResult(
@@ -90,11 +91,13 @@ export async function executeExportCommand(
   try {
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
-    const plan = parseExportCommandPlan(command, {
-      defaultEmit: runtime.config.output.emitirPorDefecto,
-      emitterCuit: runtime.cuit,
-      voucherKind,
-    });
+    // La base de clientes se abre solo con `--cliente` o la clave `cliente` (CLIENTES-1 PR 3).
+    const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
+    const plan = await loadExportCommandPlan(
+      command,
+      { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
+      savedClients.find,
+    );
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY);
     const gateway = dependencies.createGateway(runtime);
@@ -162,6 +165,7 @@ export async function executeExportCommand(
       (interruption) =>
         emitExport({
           ...interruption,
+          clients: savedClients.touchStore(),
           clock: systemClock,
           gateway,
           input,
@@ -215,6 +219,8 @@ export async function executeExportCommand(
         } else if (withPdf.pdf) {
           writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
         }
+
+        await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);
       },
     );
   } catch (error) {

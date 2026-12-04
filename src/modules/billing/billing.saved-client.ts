@@ -43,7 +43,7 @@ function savedClientRefOf({ file, flags }: Pick<BillingInputLayers, 'file' | 'fl
  * Las referencias a buscar antes de armar la entrada (`lookupSavedClients`): la de `--cliente` o la de cada comprobante
  * de `--cargar` (sin validar todavía: una clave que no es texto la informa después `parseBillingJsonInput`).
  *
- * @internal Todavía sin uso en producción: lo conecta la CLI de `--cliente` (CLIENTES-1 PR 3).
+ * @internal Exportado para los tests.
  */
 export function billingSavedClientRefs(flags: { readonly cliente?: string }, source: unknown): string[] {
   if (flags.cliente?.trim()) {
@@ -63,8 +63,6 @@ export function billingSavedClientRefs(flags: { readonly cliente?: string }, sou
  * Antes de armar la entrada de A, B y C (`resolveBillingInputPlan` con `savedClients`): busca los clientes de
  * `--cliente` o de la clave `cliente` de cada comprobante, una vez cada uno. Sin ninguno, `undefined` y no lee la base.
  * `padron`: `canCompleteSavedClientFromPadron` (producción y `consultarPadron`).
- *
- * @internal Todavía sin uso en producción: lo conecta la CLI de `--cliente` (CLIENTES-1 PR 3).
  */
 export async function lookupBillingSavedClients(options: {
   readonly find: (ref: string) => Promise<StoredClient>;

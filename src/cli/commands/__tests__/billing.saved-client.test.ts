@@ -31,7 +31,7 @@ import {
  * completa documento, condición de IVA, nombre y domicilio del receptor; la clave `cliente` de `--cargar`;
  * `clienteGuardado` en el `--json`; `cliente_id` en comprobantes.db y el último uso del cliente (`touch`).
  *
- * Los `describe` "guarda" valen hoy: muestran que el arnés llega a ARCA, al PDF y a las bases, así un `it.fails` de
+ * Los `describe` "guarda" valen hoy: muestran que el arnés llega a ARCA, al PDF y a las bases, así un `it` de
  * abajo falla por lo que dice y no por el arnés.
  */
 
@@ -116,9 +116,8 @@ describe('guarda: el arnés llega a ARCA, al PDF y a las bases (vale hoy)', () =
   });
 });
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('--cliente completa el receptor (CLIENTES-1 PR 3)', () => {
-  it.fails.each<[string, readonly string[], ClientData, string, Json]>([
+  it.each<[string, readonly string[], ClientData, string, Json]>([
     ['fa', ['fa', ...SERVICES], COMPANY, 'loro', TO_COMPANY],
     ['factura a', ['factura', 'a', ...SERVICES], COMPANY, 'loro', TO_COMPANY],
     ['fb', ['fb', ...SERVICES], PERSON, CLIENT_DNI, TO_PERSON],
@@ -137,7 +136,7 @@ describe('--cliente completa el receptor (CLIENTES-1 PR 3)', () => {
     expect(wsfeSent()).toEqual([expect.objectContaining(expected)]);
   });
 
-  it.fails.each([
+  it.each([
     ['el documento con guiones', '30-71111111-1'],
     ['el documento sin guiones', CLIENT_CUIT],
     ['el alias en mayúsculas', 'LORO'],
@@ -148,7 +147,7 @@ describe('--cliente completa el receptor (CLIENTES-1 PR 3)', () => {
     expect(wsfeSent()).toEqual([expect.objectContaining(TO_COMPANY)]);
   });
 
-  it.fails('lo encuentra por id', async () => {
+  it('lo encuentra por id', async () => {
     const [saved] = await seed(COMPANY);
 
     json(await run('fc', ...SERVICES, '--cliente', saved!.id, ...EMIT));
@@ -156,7 +155,7 @@ describe('--cliente completa el receptor (CLIENTES-1 PR 3)', () => {
     expect(wsfeSent()).toEqual([expect.objectContaining(TO_COMPANY)]);
   });
 
-  it.fails('el PDF lleva el nombre y el domicilio guardados', async () => {
+  it('el PDF lleva el nombre y el domicilio guardados', async () => {
     const receivers = capturePdfReceivers(fixture);
 
     await seed(COMPANY);
@@ -177,7 +176,6 @@ const subsets = <T extends string>(levels: readonly T[]): T[][] =>
 
 const describeLevels = (levels: readonly string[]) => (levels.length ? levels.join(' + ') : 'nada más');
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('precedencia: flag > --cargar > cliente > config (CLIENTES-1 PR 3)', () => {
   /** La condición que escribe cada nivel, con su código de ARCA. El cliente `loro` es responsable inscripto (1). */
   const CONDITION = {
@@ -201,7 +199,7 @@ describe('precedencia: flag > --cargar > cliente > config (CLIENTES-1 PR 3)', ()
     return wsfeSent()[0]?.CondicionIVAReceptorId;
   }
 
-  it.fails.each(subsets(['flag', 'archivo', 'config']).map((levels) => [describeLevels(levels), levels] as const))(
+  it.each(subsets(['flag', 'archivo', 'config']).map((levels) => [describeLevels(levels), levels] as const))(
     'condición de IVA con cliente y %s',
     async (_name, levels) => {
       await seed(COMPANY);
@@ -216,7 +214,7 @@ describe('precedencia: flag > --cargar > cliente > config (CLIENTES-1 PR 3)', ()
     },
   );
 
-  it.fails.each(
+  it.each(
     subsets(['flag', 'archivo', 'config'])
       .filter((levels) => levels.length > 0)
       .map((levels) => [describeLevels(levels), levels] as const),
@@ -234,7 +232,7 @@ describe('precedencia: flag > --cargar > cliente > config (CLIENTES-1 PR 3)', ()
   });
 
   /** Nombre y domicilio solo van al PDF; la config no tiene un valor para ellos. */
-  it.fails.each(subsets(['flag', 'archivo']).map((levels) => [describeLevels(levels), levels] as const))(
+  it.each(subsets(['flag', 'archivo']).map((levels) => [describeLevels(levels), levels] as const))(
     'nombre y domicilio en el PDF con cliente y %s',
     async (_name, levels) => {
       const receivers = capturePdfReceivers(fixture);
@@ -264,7 +262,7 @@ describe('precedencia: flag > --cargar > cliente > config (CLIENTES-1 PR 3)', ()
     },
   );
 
-  it.fails('cada dato por separado: el domicilio escrito y el nombre guardado', async () => {
+  it('cada dato por separado: el domicilio escrito y el nombre guardado', async () => {
     const receivers = capturePdfReceivers(fixture);
 
     await seed(COMPANY);
@@ -276,9 +274,8 @@ describe('precedencia: flag > --cargar > cliente > config (CLIENTES-1 PR 3)', ()
   });
 });
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('cuándo --cliente no aplica: error antes de ARCA (CLIENTES-1 PR 3)', () => {
-  it.fails.each([
+  it.each([
     ['--cuit', ['--cuit', '30709965812']],
     ['--dni', ['--dni', '20123456']],
     ['--cuil', ['--cuil', '20111111112']],
@@ -295,7 +292,7 @@ describe('cuándo --cliente no aplica: error antes de ARCA (CLIENTES-1 PR 3)', (
     expectNothingSentToArca();
   });
 
-  it.fails('una nota sobre un asociado: el receptor sale de la factura, error que lo dice', async () => {
+  it('una nota sobre un asociado: el receptor sale de la factura, error que lo dice', async () => {
     await seed(COMPANY);
 
     const result = await run(
@@ -308,7 +305,7 @@ describe('cuándo --cliente no aplica: error antes de ARCA (CLIENTES-1 PR 3)', (
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  it.fails('un cliente del exterior en fc: error que sugiere arcli fe --cliente', async () => {
+  it('un cliente del exterior en fc: error que sugiere arcli fe --cliente', async () => {
     await seed(foreignClient());
 
     const result = await run('fc', ...SERVICES, '--cliente', 'acme-us', ...EMIT);
@@ -318,7 +315,7 @@ describe('cuándo --cliente no aplica: error antes de ARCA (CLIENTES-1 PR 3)', (
     expectNothingSentToArca();
   });
 
-  it.fails.each([
+  it.each([
     ['fa', ['fa', ...SERVICES]],
     ['fcea', ['fcea', '-m', '5000000', '--cs', '--cbu', CBU]],
   ])('un cliente sin CUIT en %s: error que pide el CUIT', async (_name, args) => {
@@ -331,7 +328,7 @@ describe('cuándo --cliente no aplica: error antes de ARCA (CLIENTES-1 PR 3)', (
     expectNothingSentToArca();
   });
 
-  it.fails('uno que no está: CLIENT_NOT_FOUND con los parecidos, antes de ARCA', async () => {
+  it('uno que no está: CLIENT_NOT_FOUND con los parecidos, antes de ARCA', async () => {
     await seed(COMPANY);
 
     const result = await run('fc', ...SERVICES, '--cliente', 'nandu', ...EMIT);
@@ -343,7 +340,7 @@ describe('cuándo --cliente no aplica: error antes de ARCA (CLIENTES-1 PR 3)', (
     expectNothingSentToArca();
   });
 
-  it.fails('clientes.db dañada: LOCAL_DATA_ERROR con cómo volver a una copia de clientes, antes de ARCA', async () => {
+  it('clientes.db dañada: LOCAL_DATA_ERROR con cómo volver a una copia de clientes, antes de ARCA', async () => {
     await seed(COMPANY);
     truncateSync(fixture.clientsFile(), 100);
 
@@ -357,11 +354,10 @@ describe('cuándo --cliente no aplica: error antes de ARCA (CLIENTES-1 PR 3)', (
   });
 });
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('el padrón con un cliente guardado (CLIENTES-1 PR 3)', () => {
   const production = () => fixture.configure({ consultarPadron: true, entornoPorDefecto: 'produccion' });
 
-  it.fails('completo: manda lo guardado y no consulta el padrón', async () => {
+  it('completo: manda lo guardado y no consulta el padrón', async () => {
     production();
     await seed(COMPANY);
     json(await run('fa', ...SERVICES, '--cliente', 'loro', ...EMIT));
@@ -370,7 +366,7 @@ describe('el padrón con un cliente guardado (CLIENTES-1 PR 3)', () => {
     expect(wsfeSent()).toEqual([expect.objectContaining(TO_COMPANY)]);
   });
 
-  it.fails('sin condición, en producción: la consulta y usa la del padrón', async () => {
+  it('sin condición, en producción: la consulta y usa la del padrón', async () => {
     production();
     await seed(WITHOUT_CONDITION);
     json(await run('fa', ...SERVICES, '--cliente', 'sin-condicion', ...EMIT));
@@ -381,7 +377,7 @@ describe('el padrón con un cliente guardado (CLIENTES-1 PR 3)', () => {
     ]);
   });
 
-  it.fails('con una condición que no sirve para la letra (consumidor final en una A): la consulta', async () => {
+  it('con una condición que no sirve para la letra (consumidor final en una A): la consulta', async () => {
     production();
     await seed(companyClient({ condicionIva: 5 }));
     json(await run('fa', ...SERVICES, '--cliente', 'loro', ...EMIT));
@@ -390,7 +386,7 @@ describe('el padrón con un cliente guardado (CLIENTES-1 PR 3)', () => {
     expect(wsfeSent()).toEqual([expect.objectContaining(TO_COMPANY)]);
   });
 
-  it.fails('sin condición, en testing: no la consulta', async () => {
+  it('sin condición, en testing: no la consulta', async () => {
     fixture.configure({ consultarPadron: true, ivaReceptorPorDefecto: 'responsable-inscripto' });
     await seed(WITHOUT_CONDITION);
     json(await run('fa', ...SERVICES, '--cliente', 'sin-condicion', ...EMIT));
@@ -400,11 +396,10 @@ describe('el padrón con un cliente guardado (CLIENTES-1 PR 3)', () => {
   });
 });
 
-// Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('--cargar con la clave cliente (CLIENTES-1 PR 3)', () => {
   const ITEM = { concepto: 'servicios', montoTotal: 1000 };
 
-  it.fails('un comprobante: la clave cliente completa el receptor', async () => {
+  it('un comprobante: la clave cliente completa el receptor', async () => {
     await seed(COMPANY);
 
     const file = fixture.writeInput('comprobante.json', { ...ITEM, cliente: 'loro' });
@@ -414,7 +409,7 @@ describe('--cargar con la clave cliente (CLIENTES-1 PR 3)', () => {
     expect(wsfeSent()).toEqual([expect.objectContaining(TO_COMPANY)]);
   });
 
-  it.fails('un lote: cada comprobante con su cliente', async () => {
+  it('un lote: cada comprobante con su cliente', async () => {
     await seed(COMPANY, PERSON);
 
     const file = fixture.writeInput('lote.json', [
@@ -427,28 +422,25 @@ describe('--cargar con la clave cliente (CLIENTES-1 PR 3)', () => {
     expect(wsfeSent()).toEqual([expect.objectContaining(TO_COMPANY), expect.objectContaining(TO_PERSON)]);
   });
 
-  it.fails(
-    'un lote con un cliente que no está: BATCH_VALIDATION_ERROR con ese comprobante, y no emite ninguno',
-    async () => {
-      await seed(COMPANY, PERSON);
+  it('un lote con un cliente que no está: BATCH_VALIDATION_ERROR con ese comprobante, y no emite ninguno', async () => {
+    await seed(COMPANY, PERSON);
 
-      const file = fixture.writeInput('lote.json', [
-        { ...ITEM, cliente: 'loro' },
-        { ...ITEM, cliente: 'no-esta' },
-        { ...ITEM, cliente: CLIENT_DNI },
-      ]);
-      const result = await run('fc', '--cargar', file, ...EMIT);
+    const file = fixture.writeInput('lote.json', [
+      { ...ITEM, cliente: 'loro' },
+      { ...ITEM, cliente: 'no-esta' },
+      { ...ITEM, cliente: CLIENT_DNI },
+    ]);
+    const result = await run('fc', '--cargar', file, ...EMIT);
 
-      expect(failure(result)).toMatchObject({
-        codigo: 'BATCH_VALIDATION_ERROR',
-        detalles: { comprobantes: [expect.objectContaining({ codigo: 'CLIENT_NOT_FOUND', indice: 2 })] },
-      });
-      expect((failure(result).detalles as { comprobantes: unknown[] }).comprobantes).toHaveLength(1);
-      expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
-    },
-  );
+    expect(failure(result)).toMatchObject({
+      codigo: 'BATCH_VALIDATION_ERROR',
+      detalles: { comprobantes: [expect.objectContaining({ codigo: 'CLIENT_NOT_FOUND', indice: 2 })] },
+    });
+    expect((failure(result).detalles as { comprobantes: unknown[] }).comprobantes).toHaveLength(1);
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
 
-  it.fails('--cliente en la línea de comandos vale para todo el lote', async () => {
+  it('--cliente en la línea de comandos vale para todo el lote', async () => {
     await seed(COMPANY);
 
     const file = fixture.writeInput('lote.json', [ITEM, { ...ITEM, montoTotal: 2000 }]);
@@ -471,24 +463,21 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
     expect(result).not.toHaveProperty('clienteGuardado');
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('con --cliente: clienteGuardado con id y alias', async () => {
+  it('con --cliente: clienteGuardado con id y alias', async () => {
     const [saved] = await seed(COMPANY);
     const result = json(await run('fc', ...SERVICES, '--cliente', 'loro', ...EMIT));
 
     expect(result.clienteGuardado).toEqual({ alias: 'loro', id: saved!.id });
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('un cliente sin alias: alias null', async () => {
+  it('un cliente sin alias: alias null', async () => {
     const [saved] = await seed(PERSON);
     const result = json(await run('fb', ...SERVICES, '--cliente', CLIENT_DNI, ...EMIT));
 
     expect(result.clienteGuardado).toEqual({ alias: null, id: saved!.id });
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('en un lote, cada comprobante con el suyo', async () => {
+  it('en un lote, cada comprobante con el suyo', async () => {
     const [company, person] = await seed(COMPANY, PERSON);
     const ITEM = { concepto: 'servicios', montoTotal: 1000 };
     const file = fixture.writeInput('lote.json', [
@@ -511,8 +500,7 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
     ]);
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('lo emitido queda en comprobantes.db con cliente_id', async () => {
+  it('lo emitido queda en comprobantes.db con cliente_id', async () => {
     const [saved] = await seed(COMPANY);
 
     json(await run('fc', ...SERVICES, '--cliente', 'loro', ...EMIT));
@@ -522,8 +510,7 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
     ]);
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('después del CAE anota el último uso del cliente', async () => {
+  it('después del CAE anota el último uso del cliente', async () => {
     const [saved] = await seed(COMPANY);
 
     expect(saved!.lastUsedAt).toBeUndefined();
@@ -532,8 +519,7 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
     expect((await fixture.store().findById(saved!.id))?.lastUsedAt).toEqual(expect.any(String));
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('rechazado por ARCA: no anota el último uso', async () => {
+  it('rechazado por ARCA: no anota el último uso', async () => {
     const [saved] = await seed(COMPANY);
 
     sdk.wsfe.createVoucher.mockImplementation(async (request: { CbteDesde: number }) => ({
@@ -560,8 +546,7 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
     expect((await fixture.store().findById(saved!.id))?.lastUsedAt).toBeUndefined();
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
-  it.fails('si touch falla: la emisión no cambia (exit 0, CAE, el mismo JSON) y el aviso va a stderr', async () => {
+  it('si touch falla: la emisión no cambia (exit 0, CAE, el mismo JSON) y el aviso va a stderr', async () => {
     await seed(COMPANY);
     sdk.wsfe.getLastVoucher.mockResolvedValueOnce({ cbteNro: 41 }).mockResolvedValueOnce({ cbteNro: 42 });
 
@@ -580,9 +565,8 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
     expect(failing.stderr).not.toBe('');
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
   // Sin permisos de escritura: en Windows no aplica `chmod`, y root escribe igual.
-  (process.platform === 'win32' || process.getuid?.() === 0 ? it.skip : it.fails)(
+  (process.platform === 'win32' || process.getuid?.() === 0 ? it.skip : it)(
     'si no se puede guardar el comprobante: la emisión sale igual, con clienteGuardado y el último uso',
     async () => {
       const [saved] = await seed(COMPANY);

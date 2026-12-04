@@ -510,7 +510,7 @@ describe.skipIf(Boolean(process.env.CI) || !EXPORT_POINT_OF_SALE)(
   'Flujos de la E contra testing (ARCLI_ARCA_PV_E)',
   () => {
     const pv = EXPORT_POINT_OF_SALE ?? '';
-    const client = ['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'];
+    const client = ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'];
     let date: string | undefined;
 
     /**

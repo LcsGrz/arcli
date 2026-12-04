@@ -256,6 +256,7 @@ flag arcli fa --bruto
 flag arcli fa --cargar
 flag arcli fa --cbu
 flag arcli fa --cfinal
+flag arcli fa --cliente
 flag arcli fa --cm
 flag arcli fa --concepto
 flag arcli fa --condicion-venta
@@ -427,6 +428,7 @@ flag arcli factura-credito-electronica --bruto
 flag arcli factura-credito-electronica --cargar
 flag arcli factura-credito-electronica --cbu
 flag arcli factura-credito-electronica --cfinal
+flag arcli factura-credito-electronica --cliente
 flag arcli factura-credito-electronica --cm
 flag arcli factura-credito-electronica --concepto
 flag arcli factura-credito-electronica --condicion-venta
@@ -503,6 +505,7 @@ flag arcli fb --bruto
 flag arcli fb --cargar
 flag arcli fb --cbu
 flag arcli fb --cfinal
+flag arcli fb --cliente
 flag arcli fb --cm
 flag arcli fb --concepto
 flag arcli fb --condicion-venta
@@ -579,6 +582,7 @@ flag arcli fc --bruto
 flag arcli fc --cargar
 flag arcli fc --cbu
 flag arcli fc --cfinal
+flag arcli fc --cliente
 flag arcli fc --cm
 flag arcli fc --concepto
 flag arcli fc --condicion-venta
@@ -660,6 +664,7 @@ flag arcli fcea --bruto
 flag arcli fcea --cargar
 flag arcli fcea --cbu
 flag arcli fcea --cfinal
+flag arcli fcea --cliente
 flag arcli fcea --cm
 flag arcli fcea --concepto
 flag arcli fcea --condicion-venta
@@ -736,6 +741,7 @@ flag arcli fceb --bruto
 flag arcli fceb --cargar
 flag arcli fceb --cbu
 flag arcli fceb --cfinal
+flag arcli fceb --cliente
 flag arcli fceb --cm
 flag arcli fceb --concepto
 flag arcli fceb --condicion-venta
@@ -812,6 +818,7 @@ flag arcli fcec --bruto
 flag arcli fcec --cargar
 flag arcli fcec --cbu
 flag arcli fcec --cfinal
+flag arcli fcec --cliente
 flag arcli fcec --cm
 flag arcli fcec --concepto
 flag arcli fcec --condicion-venta
@@ -939,6 +946,7 @@ flag arcli nca --bruto
 flag arcli nca --cargar
 flag arcli nca --cbu
 flag arcli nca --cfinal
+flag arcli nca --cliente
 flag arcli nca --cm
 flag arcli nca --concepto
 flag arcli nca --condicion-venta
@@ -1015,6 +1023,7 @@ flag arcli ncb --bruto
 flag arcli ncb --cargar
 flag arcli ncb --cbu
 flag arcli ncb --cfinal
+flag arcli ncb --cliente
 flag arcli ncb --cm
 flag arcli ncb --concepto
 flag arcli ncb --condicion-venta
@@ -1091,6 +1100,7 @@ flag arcli ncc --bruto
 flag arcli ncc --cargar
 flag arcli ncc --cbu
 flag arcli ncc --cfinal
+flag arcli ncc --cliente
 flag arcli ncc --cm
 flag arcli ncc --concepto
 flag arcli ncc --condicion-venta
@@ -1213,6 +1223,7 @@ flag arcli ncea --bruto
 flag arcli ncea --cargar
 flag arcli ncea --cbu
 flag arcli ncea --cfinal
+flag arcli ncea --cliente
 flag arcli ncea --cm
 flag arcli ncea --concepto
 flag arcli ncea --condicion-venta
@@ -1289,6 +1300,7 @@ flag arcli nceb --bruto
 flag arcli nceb --cargar
 flag arcli nceb --cbu
 flag arcli nceb --cfinal
+flag arcli nceb --cliente
 flag arcli nceb --cm
 flag arcli nceb --concepto
 flag arcli nceb --condicion-venta
@@ -1365,6 +1377,7 @@ flag arcli ncec --bruto
 flag arcli ncec --cargar
 flag arcli ncec --cbu
 flag arcli ncec --cfinal
+flag arcli ncec --cliente
 flag arcli ncec --cm
 flag arcli ncec --concepto
 flag arcli ncec --condicion-venta
@@ -1441,6 +1454,7 @@ flag arcli nda --bruto
 flag arcli nda --cargar
 flag arcli nda --cbu
 flag arcli nda --cfinal
+flag arcli nda --cliente
 flag arcli nda --cm
 flag arcli nda --concepto
 flag arcli nda --condicion-venta
@@ -1517,6 +1531,7 @@ flag arcli ndb --bruto
 flag arcli ndb --cargar
 flag arcli ndb --cbu
 flag arcli ndb --cfinal
+flag arcli ndb --cliente
 flag arcli ndb --cm
 flag arcli ndb --concepto
 flag arcli ndb --condicion-venta
@@ -1593,6 +1608,7 @@ flag arcli ndc --bruto
 flag arcli ndc --cargar
 flag arcli ndc --cbu
 flag arcli ndc --cfinal
+flag arcli ndc --cliente
 flag arcli ndc --cm
 flag arcli ndc --concepto
 flag arcli ndc --condicion-venta
@@ -1715,6 +1731,7 @@ flag arcli ndea --bruto
 flag arcli ndea --cargar
 flag arcli ndea --cbu
 flag arcli ndea --cfinal
+flag arcli ndea --cliente
 flag arcli ndea --cm
 flag arcli ndea --concepto
 flag arcli ndea --condicion-venta
@@ -1791,6 +1808,7 @@ flag arcli ndeb --bruto
 flag arcli ndeb --cargar
 flag arcli ndeb --cbu
 flag arcli ndeb --cfinal
+flag arcli ndeb --cliente
 flag arcli ndeb --cm
 flag arcli ndeb --concepto
 flag arcli ndeb --condicion-venta
@@ -1867,6 +1885,7 @@ flag arcli ndec --bruto
 flag arcli ndec --cargar
 flag arcli ndec --cbu
 flag arcli ndec --cfinal
+flag arcli ndec --cliente
 flag arcli ndec --cm
 flag arcli ndec --concepto
 flag arcli ndec --condicion-venta
@@ -2036,6 +2055,7 @@ flag arcli nota-credito-electronica --bruto
 flag arcli nota-credito-electronica --cargar
 flag arcli nota-credito-electronica --cbu
 flag arcli nota-credito-electronica --cfinal
+flag arcli nota-credito-electronica --cliente
 flag arcli nota-credito-electronica --cm
 flag arcli nota-credito-electronica --concepto
 flag arcli nota-credito-electronica --condicion-venta
@@ -2205,6 +2225,7 @@ flag arcli nota-debito-electronica --bruto
 flag arcli nota-debito-electronica --cargar
 flag arcli nota-debito-electronica --cbu
 flag arcli nota-debito-electronica --cfinal
+flag arcli nota-debito-electronica --cliente
 flag arcli nota-debito-electronica --cm
 flag arcli nota-debito-electronica --concepto
 flag arcli nota-debito-electronica --condicion-venta
@@ -2291,6 +2312,7 @@ flag arcli ra --bruto
 flag arcli ra --cargar
 flag arcli ra --cbu
 flag arcli ra --cfinal
+flag arcli ra --cliente
 flag arcli ra --cm
 flag arcli ra --concepto
 flag arcli ra --condicion-venta
@@ -2367,6 +2389,7 @@ flag arcli rb --bruto
 flag arcli rb --cargar
 flag arcli rb --cbu
 flag arcli rb --cfinal
+flag arcli rb --cliente
 flag arcli rb --cm
 flag arcli rb --concepto
 flag arcli rb --condicion-venta
@@ -2443,6 +2466,7 @@ flag arcli rc --bruto
 flag arcli rc --cargar
 flag arcli rc --cbu
 flag arcli rc --cfinal
+flag arcli rc --cliente
 flag arcli rc --cm
 flag arcli rc --concepto
 flag arcli rc --condicion-venta
@@ -2519,6 +2543,7 @@ flag arcli recibo --bruto
 flag arcli recibo --cargar
 flag arcli recibo --cbu
 flag arcli recibo --cfinal
+flag arcli recibo --cliente
 flag arcli recibo --cm
 flag arcli recibo --concepto
 flag arcli recibo --condicion-venta

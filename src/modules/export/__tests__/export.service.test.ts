@@ -699,7 +699,7 @@ describe('ExportService.resolve', () => {
       /Falta el monto total o no es válido/,
     );
     await expect(service.resolve({ ...INPUT, clientAddress: ' ' }, gateway, RUNTIME)).rejects.toThrow(
-      /--domicilio-cliente/,
+      /--receptor-domicilio/,
     );
     expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
     expect(gateway.getLastVoucherNumber).not.toHaveBeenCalled();
