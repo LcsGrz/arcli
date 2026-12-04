@@ -188,6 +188,9 @@ describe('facturar a un cliente guardado con el CLI compilado (CLIENTES-1 PR 3)'
     expect(emitted).toMatchObject({ clienteGuardado: { alias: 'acme-us', id } });
     expect(sent).toContain('<Cliente>Acme Inc.</Cliente>');
     expect(sent).toContain('<Id_impositivo>US-000-TEST</Id_impositivo>');
+    expect(sent).toContain('<Domicilio_cliente>1 Main St</Domicilio_cliente>');
+    expect(sent).toContain('<Dst_cmp>212</Dst_cmp>');
+    expect(sent).toContain('<Cuit_pais_cliente>55000002126</Cuit_pais_cliente>');
     expect(
       json<{ ultimosComprobantes: unknown[] }>(await run('clientes', 'ver', 'acme-us')).ultimosComprobantes,
     ).toHaveLength(1);

@@ -163,6 +163,7 @@ export function resolveExportInput({
       taxId: written(layers, 'idImpositivo'),
     },
     voucherKind,
+    { hasAssociated: associatedVoucher?.number !== undefined, rawFile: file },
   );
 
   return {

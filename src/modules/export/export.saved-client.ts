@@ -6,6 +6,7 @@ import { LocalDataError } from '../local-data/local-data-error';
 
 import type { ExportJsonInput } from './export.json-input';
 import { type ExportVoucherKind, isExportNote } from './export.kinds';
+import { isSameExportCountry } from './export.same';
 
 /**
  * El cliente guardado en la E y la transición de `--cliente` (CLIENTES-1 PR 3, "La transición en la E", decidido el
@@ -55,7 +56,8 @@ export async function lookupExportSavedClient(options: {
       return { ...written, kind: 'name' };
     }
 
-    if (error instanceof LocalDataError || error instanceof AppError) {
+    // Solo la base que no se puede leer: cualquier otro error sale como vino.
+    if (error instanceof LocalDataError || (error instanceof AppError && error.code === 'LOCAL_DATA_ERROR')) {
       return { ...written, kind: 'name', unreadable: error };
     }
 
@@ -93,6 +95,11 @@ const DEPRECATED_ADDRESS_WARNINGS: Readonly<Record<Level, string>> = {
 /** Un número escrito como texto o número: el CUIT del país guardado es texto. */
 const countryCuitOf = (value: string | undefined) => (value === undefined ? undefined : Number(value));
 
+const ADDRESS_KEYS: Readonly<Record<Level, { readonly current: string; readonly deprecated: string }>> = {
+  file: { current: 'La clave "receptorDomicilio"', deprecated: '"domicilioCliente"' },
+  flag: { current: '`--receptor-domicilio`', deprecated: '`--domicilio-cliente`' },
+};
+
 /**
  * El nombre y el domicilio escritos, por nivel: el flag gana al archivo, y en cada uno la clave nueva a la deprecada
  * (que avisa). `--cliente x` como nombre cuenta como nombre de su nivel.
@@ -121,6 +128,17 @@ function writtenReceiver(
   const addressAt = (level: Level) => {
     const values = level === 'flag' ? layers.flags : layers.file;
 
+    // Como los dos nombres: el domicilio nuevo y el deprecado en el mismo nivel son dos domicilios.
+    if (values.receptorDomicilio !== undefined && values.domicilioCliente !== undefined) {
+      const keys = ADDRESS_KEYS[level];
+
+      throw new InputValidationError(
+        `${keys.current} y ${keys.deprecated} son dos domicilios.`,
+        { campo: 'receptorDomicilio' },
+        `Dejá ${keys.current}: ${keys.deprecated} está deprecado.`,
+      );
+    }
+
     if (values.receptorDomicilio === undefined && values.domicilioCliente !== undefined) {
       warnings.push(DEPRECATED_ADDRESS_WARNINGS[level]);
     }
@@ -133,6 +151,30 @@ function writtenReceiver(
   const fileAddress = addressAt('file');
 
   return { address: flagAddress ?? fileAddress, name: flagName ?? fileName, warnings };
+}
+
+/** Lo del receptor que el comprobante de `--cargar` puede traer por su cuenta. */
+const OWN_RECEIVER_KEYS = ['receptorNombre', 'receptorDomicilio', 'domicilioCliente', 'idImpositivo'] as const;
+
+/**
+ * Un cliente guardado y un receptor propio en `--cargar` son dos receptores, como en A, B y C (decidido el 4/12). Por
+ * flag sí se puede pisar un dato del guardado: lo escrito gana.
+ */
+function assertOneExportReceiver(file: ExportJsonInput, from: Level): void {
+  const own = OWN_RECEIVER_KEYS.filter((key) => file[key] !== undefined);
+
+  if (own.length === 0) {
+    return;
+  }
+
+  const ref = NAME_KEYS[from].client;
+  const keys = own.map((key) => `"${key}"`).join(', ');
+
+  throw new InputValidationError(
+    `El comprobante de \`--cargar\` trae su receptor (${keys}) y ${ref} es un cliente guardado: son dos receptores.`,
+    { campo: 'cliente' },
+    `Dejá uno: el receptor del archivo o ${ref}. Para cambiar un dato del cliente guardado, usá el flag.`,
+  );
 }
 
 /**
@@ -148,6 +190,12 @@ export function resolveExportReceiver(
     readonly taxId?: string;
   },
   voucherKind: ExportVoucherKind,
+  context: {
+    /** La nota tiene comprobante asociado: el receptor sale de él. */
+    readonly hasAssociated?: boolean;
+    /** El archivo de `--cargar` como vino, antes de que un flag descarte nada: para los dos receptores. */
+    readonly rawFile?: ExportJsonInput;
+  } = {},
 ): ExportReceiverFields {
   // Sin buscar (quien llama no tiene la base de clientes), `cliente` es el nombre, como antes de los clientes guardados.
   const notLooked = saved === undefined ? clientRefOf(layers) : undefined;
@@ -173,14 +221,16 @@ export function resolveExportReceiver(
 
   const { client, ref } = saved;
 
-  // El receptor de una nota E sale de su asociado (decidido el 4/12).
-  if (isExportNote(voucherKind)) {
+  // El receptor de una nota E con asociado sale de él; sin asociado, va el guardado, como en A, B y C (decidido el 4/12).
+  if (isExportNote(voucherKind) && context.hasAssociated) {
     throw new InputValidationError(
-      `Una nota E va al receptor de su comprobante asociado: no lleva \`--cliente\`.`,
+      `Una nota E sobre un comprobante asociado va al receptor de ese comprobante: no lleva \`--cliente\`.`,
       { campo: 'cliente' },
-      'Sacá `--cliente`: el receptor sale del asociado.',
+      'Sacá `--cliente`, o emitila sin asociado (solo en bienes u otros, `--tipo-expo 1` o `4`).',
     );
   }
+
+  assertOneExportReceiver(context.rawFile ?? {}, saved.from);
 
   if (client.numeroDocumento !== undefined) {
     throw new InputValidationError(
@@ -190,12 +240,19 @@ export function resolveExportReceiver(
     );
   }
 
+  const savedCountry = client.pais === undefined ? undefined : String(client.pais);
+  // Como al mezclar flags y archivo: otro país descarta el CUIT del país y el ID impositivo del guardado.
+  const otherCountry =
+    written.destinationCountry !== undefined &&
+    savedCountry !== undefined &&
+    !isSameExportCountry(written.destinationCountry, savedCountry);
+
   return {
     clientAddress: receiver.address ?? client.domicilio,
-    clientCountryCuit: written.countryCuit ?? countryCuitOf(client.cuitPais),
+    clientCountryCuit: written.countryCuit ?? (otherCountry ? undefined : countryCuitOf(client.cuitPais)),
     clientName: receiver.name ?? client.nombre ?? client.nombreFantasia,
-    clientTaxId: written.taxId ?? client.idImpositivo,
-    destinationCountry: written.destinationCountry ?? (client.pais === undefined ? undefined : String(client.pais)),
+    clientTaxId: written.taxId ?? (otherCountry ? undefined : client.idImpositivo),
+    destinationCountry: written.destinationCountry ?? savedCountry,
     savedClient: savedClientLink(client),
     warnings: receiver.warnings,
   };

@@ -12,6 +12,7 @@ import {
 } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { ClientData, ClientStore } from '../../../modules/clients/client-store';
 import { openSqliteClientStore, type SqliteClientStoreOptions } from '../index';
+import { openSqliteConnection } from '../sqlite-driver';
 
 import {
   APPLICATION_ID,
@@ -600,5 +601,29 @@ describe('clientes.db menor 1001 (CLIENTES-1)', () => {
         scalar(database, 'PRAGMA user_version'),
       ),
     ).toBe(SCHEMA_V1);
+  });
+});
+
+// Revisión de CLIENTES-1 PR 3: el último uso se anota después del CAE, dentro de la emisión, y no puede frenarla.
+describe('SqliteClientStore: touch con la base tomada', () => {
+  it('falla enseguida con locked, sin los reintentos largos de las escrituras', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const store = openClients(dataDirectory);
+    const saved = await store.create(companyClient());
+    const holder = await openSqliteConnection(clientsFile(dataDirectory), { timeoutMs: 100 });
+    const started = performance.now();
+
+    holder.exec('BEGIN IMMEDIATE');
+
+    try {
+      await expect(store.touch(saved.id)).rejects.toMatchObject({ reason: 'locked' });
+    } finally {
+      holder.exec('ROLLBACK');
+      holder.close();
+    }
+
+    expect(performance.now() - started).toBeLessThan(2_000);
+    await store.touch(saved.id);
+    await expect(store.findById(saved.id)).resolves.toMatchObject({ lastUsedAt: NOW });
   });
 });

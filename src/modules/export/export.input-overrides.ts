@@ -16,12 +16,23 @@ type FileKey = keyof ExportJsonInput;
 /** El flag dice otra cosa que el archivo; lo que el archivo no trae no contradice nada. */
 function changes(
   { file, flags }: Levels,
-  key: 'cliente' | 'incoterm' | 'paisDestino' | 'receptorNombre',
+  key: 'incoterm' | 'paisDestino',
   isSame: (flag: string, file: string) => boolean,
 ): boolean {
   const [flag, value] = [flags[key], file[key]];
 
   return flag !== undefined && value !== undefined && !isSame(String(flag), String(value));
+}
+
+/**
+ * El nombre del receptor, por cualquiera de sus dos claves (`receptorNombre`, o `cliente` como nombre hasta la 3.0):
+ * uno distinto en el flag que en el archivo cambia a quién, también si cada uno lo dice con una clave distinta.
+ */
+function changesClientName({ file, flags }: Levels): boolean {
+  const flag = flags.receptorNombre ?? flags.cliente;
+  const value = file.receptorNombre ?? file.cliente;
+
+  return flag !== undefined && value !== undefined && !isSameExportClient(flag, value);
 }
 
 /**
@@ -44,10 +55,7 @@ const DISCARDS: ReadonlyArray<readonly [when: (levels: Levels) => boolean, keys:
   [({ flags }) => flags.mismaMoneda === true, ['cotizacionMoneda']],
   [({ flags }) => flags.cotizacionMoneda !== undefined, ['mismaMoneda']],
   [(levels) => changes(levels, 'paisDestino', isSameExportCountry), ['cuitPais']],
-  [
-    (levels) => changes(levels, 'cliente', isSameExportClient) || changes(levels, 'receptorNombre', isSameExportClient),
-    ['domicilioCliente', 'idImpositivo', 'receptorDomicilio'],
-  ],
+  [changesClientName, ['domicilioCliente', 'idImpositivo', 'receptorDomicilio']],
   [(levels) => changes(levels, 'incoterm', isSameExportIncoterm), ['descripcionIncoterm']],
   // `--item` reemplaza los items del archivo: su total era el de esos items. Sin el, el total es la suma de los del flag
   // (EXPO-14); un `-m` por flag se sigue comparando con ella.

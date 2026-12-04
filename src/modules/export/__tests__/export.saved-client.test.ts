@@ -93,7 +93,82 @@ describe('fe --cliente con un cliente guardado', () => {
   });
 });
 
+describe('revisión: otro país y dos receptores', () => {
+  it.each([
+    ['flag', { flags: { cliente: 'acme-us', paisDestino: '203' } }],
+    ['--cargar', { file: { paisDestino: 203 }, flags: { cliente: 'acme-us' } }],
+  ])('otro país (%s) descarta el CUIT del país y el ID impositivo del guardado', async (_name, options) => {
+    const plan = await resolve(options);
+
+    expect(plan.input).toMatchObject({ clientName: 'Acme Inc.', destinationCountry: '203' });
+    expect(plan.input.clientCountryCuit).toBeUndefined();
+    expect(plan.input.clientTaxId).toBeUndefined();
+  });
+
+  it('el mismo país que el guardado no descarta nada', async () => {
+    expect((await resolve({ flags: { cliente: 'acme-us', paisDestino: '212' } })).input).toMatchObject({
+      clientCountryCuit: 55000002126,
+      clientTaxId: 'US-000-TEST',
+    });
+  });
+
+  it.each([
+    ['receptorNombre', { receptorNombre: 'Otra LLC' }],
+    ['receptorDomicilio', { receptorDomicilio: 'Otra 1' }],
+    ['domicilioCliente', { domicilioCliente: 'Otra 1' }],
+    ['idImpositivo', { idImpositivo: 'X-1' }],
+  ])('un guardado con %s propio en --cargar: dos receptores', async (key, file) => {
+    for (const options of [{ file: { ...file, cliente: 'acme-us' } }, { file, flags: { cliente: 'acme-us' } }]) {
+      const error = await failureOf(() => resolve(options));
+
+      expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'cliente' } });
+      expect(error.error).toContain(`"${key}"`);
+      expect(error.error).toContain('dos receptores');
+    }
+  });
+
+  it('un guardado con --receptor-domicilio por flag sí: lo escrito gana', async () => {
+    expect((await resolve({ flags: { cliente: 'acme-us', receptorDomicilio: 'Otra 1' } })).input.clientAddress).toBe(
+      'Otra 1',
+    );
+  });
+});
+
+describe('revisión: un nombre nuevo descarta el domicilio y el ID impositivo del archivo', () => {
+  const FILE_BY_CLIENT = { cliente: 'ACME LLC', domicilioCliente: 'X', idImpositivo: 'Y', paisDestino: 212 };
+  const FILE_BY_NAME = { idImpositivo: 'Y', paisDestino: 212, receptorDomicilio: 'X', receptorNombre: 'ACME LLC' };
+
+  it.each([
+    ['cliente en el archivo y --receptor-nombre', FILE_BY_CLIENT, { receptorNombre: 'Otra' }],
+    ['receptorNombre en el archivo y --cliente como nombre', FILE_BY_NAME, { cliente: 'Otra' }],
+    ['cliente y --cliente', FILE_BY_CLIENT, { cliente: 'Otra' }],
+    ['receptorNombre y --receptor-nombre', FILE_BY_NAME, { receptorNombre: 'Otra' }],
+  ])('%s', async (_name, file, flags) => {
+    const plan = await resolve({ file, flags });
+
+    expect(plan.input.clientName).toBe('Otra');
+    expect(plan.input.clientAddress).toBeUndefined();
+    expect(plan.input.clientTaxId).toBeUndefined();
+  });
+
+  it('el mismo nombre por la otra clave no descarta nada', async () => {
+    const plan = await resolve({ file: FILE_BY_CLIENT, flags: { receptorNombre: 'acme llc' } });
+
+    expect(plan.input).toMatchObject({ clientAddress: 'X', clientTaxId: 'Y' });
+  });
+});
+
 describe('una nota E con un cliente guardado (decidido el 4/12)', () => {
+  // Decidido el 4/12 tras la revisión: sin asociado, como A, B y C.
+  it('sin asociado (bienes): acepta el cliente guardado', async () => {
+    const plan = await resolve({
+      flags: { cliente: 'acme-us', tipoExpo: 1 },
+      voucherKind: EXPORT_CREDIT_NOTE_KIND,
+    });
+
+    expect(plan.input).toMatchObject({ clientName: 'Acme Inc.', savedClient: { alias: 'acme-us' } });
+  });
+
   it('error: el receptor sale del asociado', async () => {
     const error = await failureOf(() =>
       resolve({
@@ -178,6 +253,32 @@ describe('la transición del nombre', () => {
 
     expect(await lookupExportSavedClient({ file: { receptorNombre: 'ACME' }, find })).toBeUndefined();
     expect(find).not.toHaveBeenCalled();
+  });
+
+  // Revisión: un AppError que no es de la base (otro código) sale como vino; no se toma como base ilegible.
+  it('un AppError que no es LOCAL_DATA_ERROR sí corta', async () => {
+    const fault = new AppError('Otra cosa.', { code: 'UNEXPECTED_ERROR' });
+
+    await expect(resolve({ flags: { cliente: 'acme-us' } }, async () => Promise.reject(fault))).rejects.toBe(fault);
+  });
+
+  // Revisión: dos domicilios en el mismo nivel, como los dos nombres.
+  it.each([
+    [
+      'flags',
+      { flags: { domicilioCliente: '1 A St', receptorDomicilio: '2 B St', receptorNombre: 'X' } },
+      '`--receptor-domicilio`',
+    ],
+    [
+      '--cargar',
+      { file: { domicilioCliente: '1 A St', receptorDomicilio: '2 B St', receptorNombre: 'X' } },
+      '"receptorDomicilio"',
+    ],
+  ])('dos domicilios (%s): error', async (_name, options, key) => {
+    const error = await failureOf(() => resolve(options));
+
+    expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(error.error).toContain(key);
   });
 
   it('sin buscar (quien llama no tiene la base): cliente es el nombre, con el aviso', () => {

@@ -197,6 +197,36 @@ describe('el padrón con un cliente guardado (solo producción, `padron`)', () =
     ).toMatchObject({ ivaConditionSource: 'missing' });
   });
 
+  // Decidido el 4/12 tras la revisión: la de la config nunca reemplaza una condición guardada que no sirve.
+  it.each([
+    ['sin config', {}],
+    ['con config', { defaultIvaCondition: 'consumidor-final' as const }],
+  ])('una condición guardada que no sirve para la letra, sin padrón (%s): error con la regla', async (_n, defaults) => {
+    const error = await failureOf(() =>
+      plan({
+        clients: [companyClient({ nombre: 'ACME S.A.' })],
+        defaults,
+        flags: { cliente: 'loro' },
+        shortcut: 'fb',
+      }),
+    );
+
+    expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'cliente' } });
+    expect(error.error).toBe('ACME S.A. es responsable inscripto: no va en una factura B.');
+    expect(error.sugerencia).toContain('`arcli fa --cliente loro`');
+    expect(error.sugerencia).toContain('`--ir-');
+  });
+
+  it('una condición guardada que no sirve, con la condición escrita: va la escrita', async () => {
+    expect(
+      await one({
+        clients: [companyClient()],
+        flags: { cliente: 'loro', ivaReceptor: 'sujeto-exento' },
+        shortcut: 'fb',
+      }),
+    ).toMatchObject({ ivaCondition: 'sujeto-exento' });
+  });
+
   it('sin `padron` (testing o consultarPadron apagado): nunca', async () => {
     expect(
       await one({
@@ -273,6 +303,20 @@ describe('cuándo no aplica: INPUT_VALIDATION_ERROR', () => {
 
     expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
     expect(error.error).toContain('CUIT');
+  });
+
+  // Revisión de CLIENTES-1 PR 3: el sujeto con su artículo, no en minúscula a mano.
+  it('uno sin CUIT en una FCE: nombra el comprobante con su artículo', async () => {
+    const error = await failureOf(() =>
+      plan({
+        clients: [personClient({ alias: 'juan', condicionIva: 1 })],
+        flags: { cbu: '0110599520000012345678', cliente: 'juan' },
+        shortcut: 'fcea',
+      }),
+    );
+
+    // Antes salía "la factura de crédito electrónica a": la letra va en mayúscula.
+    expect(error.error).toContain('la factura de crédito electrónica A solo');
   });
 
   it('uno que no está: CLIENT_NOT_FOUND con los parecidos', async () => {

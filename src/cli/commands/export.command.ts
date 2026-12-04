@@ -181,6 +181,9 @@ export async function executeExportCommand(
         spinner?.stop();
 
         if ('error' in outcome) {
+          // Como en A, B y C: lo que no se pudo anotar del cliente guardado se avisa antes del error.
+          await writeSavedClientNotices(outcome.results, savedClients, runtime.outputJson);
+
           throw outcome.error;
         }
 

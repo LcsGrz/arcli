@@ -10,13 +10,13 @@ import {
   type SavedClients,
 } from '../clients/saved-client';
 
-import { ivaConditionFromCode } from './arca-codes';
+import { ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
 import type { BillingInputLayers } from './billing.input-groups';
 import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
-import { getVoucherKindByShortcut, isFceInvoice, isNote } from './voucher-kind-map';
-import { formatVoucherSubject } from './voucher-names';
+import type { VoucherKindDefinition, VoucherShortcut } from './billing.types';
+import { getVoucherKindByFamilyAndLetter, getVoucherKindByShortcut, isFceInvoice, isNote } from './voucher-kind-map';
+import { formatVoucherSubject, formatVoucherWithArticle, formatVoucherWithIndefiniteArticle } from './voucher-names';
 
 /**
  * El cliente guardado en la entrada de A, B y C (CLIENTES-1 PR 3, diseño "El flag `--cliente`"): completa documento,
@@ -147,7 +147,7 @@ function assertSavedClientFits(
 
   if ((voucherKind.letter === 'a' || isFceInvoice(voucherKind)) && clientDocumentType(client) !== 'cuit') {
     throw new InputValidationError(
-      `El cliente "${ref}" no tiene CUIT, y ${formatVoucherSubject(voucherKind).toLowerCase()} solo se emite a un CUIT.`,
+      `El cliente "${ref}" no tiene CUIT, y ${formatVoucherWithArticle(voucherKind)} solo se emite a un CUIT.`,
       { campo: 'cliente' },
       `Agregale el CUIT con \`arcli clientes editar ${ref} --cuit <numero>\`, o usá una factura B o C.`,
     );
@@ -183,6 +183,31 @@ export function resolveSavedClient(
   return { client, link: savedClientLink(client) };
 }
 
+/** Cómo se lo nombra en un comando: su alias, su documento o su id. */
+const clientRef = (client: StoredClient) => client.alias ?? client.numeroDocumento ?? client.id;
+
+/**
+ * La condición guardada no sirve para la letra y no se consulta el padrón: la regla de la letra, con el comprobante de
+ * la familia que sí le sirve (`fb` → `fa`) o la condición escrita.
+ */
+function savedConditionDoesNotFit(client: StoredClient, shortcut: VoucherShortcut): InputValidationError {
+  const voucherKind = getVoucherKindByShortcut(shortcut);
+  const condition = ivaConditionLabel(client.condicionIva) ?? '';
+  const name = client.nombre ?? client.nombreFantasia ?? `El cliente "${clientRef(client)}"`;
+  const saved = ivaConditionFromCode(client.condicionIva);
+  const other = (['a', 'b', 'c'] as const)
+    .filter((letter) => letter !== voucherKind?.letter && saved !== undefined && isIvaConditionAllowed(letter, saved))
+    .map((letter) => voucherKind && getVoucherKindByFamilyAndLetter(voucherKind.family, letter))
+    .find((kind) => kind !== null && kind !== undefined);
+  const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientRef(client)}\`, o pasá` : 'Pasá';
+
+  return new InputValidationError(
+    `${name} es ${condition.charAt(0).toLowerCase()}${condition.slice(1)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
+    { campo: 'cliente' },
+    `${alternative} la condición con \`--ir-*\` (o \`--iva-receptor\`).`,
+  );
+}
+
 type ReceiverFields = Pick<
   BillingCommandInput,
   'documentNumber' | 'documentType' | 'ivaCondition' | 'ivaConditionSource' | 'receiverAddress' | 'receiverName'
@@ -191,7 +216,8 @@ type ReceiverFields = Pick<
 /**
  * El receptor con el cliente guardado debajo de lo escrito y encima de la config. La condición guardada manda, sin
  * padrón, si sirve para la letra; si falta o no sirve, el padrón la completa (solo `padron`, con CUIT) y, mientras, la
- * de la config; sin padrón, la de la config o, sin config, la guardada (la validación dice por qué no sirve).
+ * de la config. Sin padrón: si falta, la de la config; si no sirve para la letra, error con la regla (decidido el 4/12:
+ * la de la config no la reemplaza).
  */
 export function savedClientReceiverFields(
   layers: Pick<BillingInputLayers, 'defaults' | 'file' | 'flags' | 'shortcut'>,
@@ -231,7 +257,12 @@ export function savedClientReceiverFields(
     };
   }
 
-  const ivaCondition = fallback ?? saved;
+  // Decidido el 4/12: una condición guardada que no sirve para la letra no se reemplaza por la de la config.
+  if (saved !== undefined) {
+    throw savedConditionDoesNotFit(client, layers.shortcut);
+  }
+
+  const ivaCondition = fallback;
 
   if (!ivaCondition) {
     throw new InputValidationError(missingIvaReceiverMessage('El cliente guardado no tiene condición de IVA'));
