@@ -41,14 +41,14 @@ yarn dev config revisar
 
 No copies ahí los certificados de producción. Si la carpeta tiene `entorno produccion` o un certificado de producción (`cert.produccion`, `key.produccion` o los de `exportacion`), o el comando pide producción (`--produccion`, `config establecer entorno produccion`), `yarn dev` frena antes de correr y dice cómo arreglarlo. `yarn dev config …` y `yarn dev storybook` andan igual, para poder revisarla y arreglarla.
 
-Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno). Para probar con tu configuración real, a propósito, `yarn dev:real <comando>`: corre igual que `yarn dev`, sin `ARCLI_CONFIG_DIR` aunque la tengas definida, y avisa en stderr que usa la real. El wrapper es `scripts/dev/dev.mjs`, con sus tests en `scripts/dev/__tests__/`.
+Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno). Para probar con tu configuración real, a propósito, `yarn dev:prod <comando>`: corre igual que `yarn dev`, sin `ARCLI_CONFIG_DIR` aunque la tengas definida, y avisa en stderr que usa la real. Usa el entorno que tenga esa config (puede ser testing) y no lleva el freno de producción. El wrapper es `scripts/dev/dev.mjs`, con sus tests en `scripts/dev/__tests__/`.
 
 ## Scripts
 
 | Script                     | Qué hace                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `yarn dev`                 | Corre el CLI desde el código fuente, con la [config de desarrollo](#config-de-desarrollo)      |
-| `yarn dev:real`            | Lo mismo, con tu configuración real de ARCLI                                                   |
+| `yarn dev:prod`            | Lo mismo, con tu configuración real de ARCLI                                                   |
 | `yarn datos:ejemplo`       | Siembra datos de ejemplo (solo testing); sin `ARCLI_CONFIG_DIR`, en tu carpeta de datos real   |
 | `yarn build`               | Compila TypeScript a `dist/`                                                                   |
 | `yarn typecheck`           | Chequeo de tipos de código y tests                                                             |
@@ -273,7 +273,7 @@ Para desactivarlo: `"disableAllHooks": true` en `.claude/settings.local.json`, o
 | `stryker run` directo (con `npx`, `yarn` o el binario)            | Lo bloquea: Stryker va solo con `node scripts/agent/stryker.mjs` ([Mutation testing](#mutation-testing)) |
 | `gh pr create` sin `--base dev`                                   | Lo bloquea, salvo `--base main` desde `release/…` o `hotfix/…`, o un PR a otro repo con `-R`             |
 | ARCLI (`arcli`, `yarn dev`, `dist/cli/index.js`) con `produccion` | Pregunta antes de correrlo                                                                               |
-| `yarn dev:real`                                                   | Pregunta antes de correrlo: usa la config real ([Config de desarrollo](#config-de-desarrollo))           |
+| `yarn dev:prod`                                                   | Pregunta antes de correrlo: usa la config real ([Config de desarrollo](#config-de-desarrollo))           |
 
 Reconoce el programa de cada parte del comando y saltea lo que está entre comillas y los heredocs, así que `grep "stryker run"` pasa. Los casos están en `scripts/agent/__tests__/guard-bash.test.mjs`.
 

@@ -62,7 +62,7 @@ describe('guard-bash', () => {
       expect(decide(command)?.decision).toBe('ask');
     });
 
-    it.each(['yarn dev:real', 'yarn -s dev:real config revisar', 'cd /x && yarn dev:real fc -m 1000'])(
+    it.each(['yarn dev:prod', 'yarn -s dev:prod config revisar', 'cd /x && yarn dev:prod fc -m 1000'])(
       'pregunta antes de usar la config real: %s',
       (command) => {
         expect(decide(command)?.decision).toBe('ask');

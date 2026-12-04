@@ -29,7 +29,7 @@ El núcleo (`modules` y `lib`) no sabe quién lo llama y devuelve datos, no text
 
 Gestor de paquetes: `yarn` (no mezclar lockfiles).
 
-- `yarn dev <comando>`: correr el CLI desde `src/`, con una carpeta de datos propia (`arcli-dev`, solo testing) y no la real; `yarn dev:real` usa la real. `yarn dev storybook` muestra la UI sin llamar a ARCA. Detalle en [docs/development.md](docs/development.md#config-de-desarrollo).
+- `yarn dev <comando>`: correr el CLI desde `src/`, con una carpeta de datos propia (`arcli-dev`, solo testing) y no la real; `yarn dev:prod` usa la real. `yarn dev storybook` muestra la UI sin llamar a ARCA. Detalle en [docs/development.md](docs/development.md#config-de-desarrollo).
 - `yarn open-source:check`: lo mismo que el CI. Los scripts están en `package.json` y [docs/development.md](docs/development.md#scripts).
 
 Antes de dar por terminado un cambio: `yarn typecheck`, `yarn lint` y `yarn test`. En Claude Code, un hook al terminar cada respuesta ya corre typecheck, ESLint y los tests relacionados si cambió `src/`, así que no hace falta correrlos a mano después de cada edición. Antes de abrir un PR: `yarn lint` y `yarn open-source:check` (incluye build y e2e). Detalle en [docs/development.md](docs/development.md#trabajar-con-agentes).
