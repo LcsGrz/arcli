@@ -100,7 +100,7 @@ function liveChoice<T>(live: LiveList<T> | undefined): Array<Choice<T>> {
  * ("← Volver") fijo debajo de las opciones, que no se desplaza con ellas. Con `compactTop`, una sola linea en blanco
  * arriba en lugar de dos. Con `filter: false`, escribir no filtra (como al confirmar). Con `live`, lo de arriba de la
  * pregunta y la primera opcion pueden cambiar mientras esta abierta; al cerrarse, por lo que sea, queda escrito
- * `settleTop`.
+ * `settleTop`. Con `pageSize`, las filas que se ven sin desplazar (por defecto, 12).
  */
 export async function chooseOne<T>(
   message: string,
@@ -113,6 +113,7 @@ export async function chooseOne<T>(
     readonly escapeValue?: T;
     readonly filter?: boolean;
     readonly live?: LiveChoices<T>;
+    readonly pageSize?: number;
   } = {},
 ): Promise<T> {
   const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, live } = options;
@@ -124,7 +125,7 @@ export async function chooseOne<T>(
     filter,
     live,
     message,
-    pageSize: MIN_PAGE_SIZE,
+    pageSize: options.pageSize ?? MIN_PAGE_SIZE,
     theme:
       escapeValue === undefined
         ? { ...MENU_THEME, prefix }

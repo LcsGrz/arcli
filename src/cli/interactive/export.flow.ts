@@ -1,5 +1,6 @@
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { emitExport, type ExportPreview, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
@@ -20,10 +21,13 @@ import {
 import { exportTypeChoices } from '../../modules/interactive/choices';
 import { buildExportEquivalentCommand } from '../../modules/interactive/export-equivalent-command';
 import {
+  activeSavedExportClient,
   buildExportInput,
   exportFinalize,
   type ExportFlowState,
   exportRuleScope,
+  type SavedExportClientChoice,
+  savedExportClientChoice,
 } from '../../modules/interactive/export-input';
 import { isCountryCuitMissing } from '../../modules/interactive/export-optionals';
 import { activityToSave } from '../../modules/interactive/steps/config-offer';
@@ -39,6 +43,7 @@ import { attachExportPdf } from '../commands/export.command.pdf';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
+import { openLocalClients } from '../local-clients';
 import { openLocalVoucherRecords } from '../local-records';
 
 import { waitForArca } from './arca-wait';
@@ -66,11 +71,13 @@ import {
   exportOptionalsStep,
   validateExportText,
 } from './export-options';
+import { askClientName, CLIENT_DEPENDENCY, savedFor } from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { completeIssuer } from './pdf.flow';
 import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
 import { offerConfig } from './save-to-config';
+import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
 import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
@@ -132,6 +139,7 @@ function exportSteps(
   tables: ExportTables,
   configuredActivity: number | undefined,
   loaders: ExportFlowLoaders,
+  clients: AssistantClients,
 ): Array<WizardStep<ExportFlowState>> {
   const ruleEnv = exportRuleEnv(configuredActivity);
   const exchangeRateCase = (state: ExportFlowState) => ({
@@ -158,19 +166,21 @@ function exportSteps(
     {
       edit: textEdit('cliente', 'Cliente', (state) => state.clientName),
       name: 'cliente',
-      run: async (_state, { previous }) => {
-        const answer = await askTextStep('Nombre o razón social del cliente del exterior:', {
-          previousAnswer: previous?.clientName,
-          validate: validateExportText('clientName', 'El cliente'),
-        });
-
-        return answer === BACK ? BACK : { clientName: answer.trim() };
-      },
+      run: (_state, { previous }) => askClientName(clients, tables, previous),
+      // "Emitir una factura a este cliente" del menú Clientes ya lo trae.
+      skip: (state) => state.savedClient?.fromMenu === true,
     },
     {
+      dependsOn: [CLIENT_DEPENDENCY],
       edit: textEdit('domicilio', 'Domicilio', (state) => state.clientAddress),
       name: 'domicilio',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
+        const saved = savedFor(state, previous)?.address;
+
+        if (saved !== undefined) {
+          return { clientAddress: saved };
+        }
+
         const answer = await askTextStep('Domicilio del cliente:', {
           previousAnswer: previous?.clientAddress,
           validate: validateExportText('clientAddress', 'El domicilio'),
@@ -181,10 +191,13 @@ function exportSteps(
     },
     {
       // El pais y su CUIT son un solo dato: con otro destino, el CUIT elegido para el anterior se vuelve a preguntar.
+      dependsOn: [CLIENT_DEPENDENCY],
       edit: destination,
       name: 'pais',
-      run: async (_state, { previous }) => {
-        const country = await askDestinationCountry(tables.countries, previous?.destinationCountry);
+      run: async (state, { previous }) => {
+        const country =
+          savedFor(state, previous)?.country ??
+          (await askDestinationCountry(tables.countries, previous?.destinationCountry));
 
         if (country === BACK) {
           return BACK;
@@ -199,14 +212,25 @@ function exportSteps(
     },
     {
       // ARCA pide el CUIT del pais o el ID impositivo (error 1580): si se deja vacio, el ID impositivo es obligatorio.
+      dependsOn: [CLIENT_DEPENDENCY],
       edit: destination,
       name: 'cuit-pais',
       run: async (state, { previous }) => {
+        const saved = savedFor(state, previous);
+
+        // El guardado con CUIT del país, o sin él pero con ID impositivo (ARCA pide uno de los dos, error 1580). Su CUIT
+        // del país va aunque ARCA publique uno, como con `--cliente`.
+        if (saved && (saved.countryCuit !== undefined || saved.taxId !== undefined)) {
+          return { options: { ...state.options, clientCountryCuit: saved.countryCuit } };
+        }
+
         const country = requireStepValue(state.country, 'country');
         // Al volver arranca escrito, si es del destino (REV-74, #10).
         const cuit = await askCountryCuit(
           { country, countryCuits: tables.countryCuits },
-          `ARCA no tiene un CUIT publicado para ${country.name}. Elegí el CUIT del país o escribilo:`,
+          state.countryCuitMissing
+            ? `ARCA no tiene un CUIT publicado para ${country.name}. Elegí el CUIT del país o escribilo:`
+            : `CUIT del país de ${country.name}:`,
           {
             emptyLabel: 'Sin CUIT del país (solo ID impositivo)',
             optional: true,
@@ -216,11 +240,13 @@ function exportSteps(
 
         return cuit === BACK ? BACK : { options: { ...state.options, clientCountryCuit: cuit } };
       },
-      skip: (state) => !state.countryCuitMissing,
+      // Con un cliente guardado que trae su CUIT del país, también: así lo emitido es lo mismo que con `--cliente`.
+      skip: (state) => !state.countryCuitMissing && state.savedClient?.countryCuit === undefined,
     },
     {
       // Sin CUIT del pais es obligatorio: depende de si falta y de si se escribio, no del pais en si.
       dependsOn: [
+        CLIENT_DEPENDENCY,
         { fields: ['countryCuitMissing'], step: 'pais' },
         { fields: ['options.clientCountryCuit'], step: 'cuit-pais' },
       ],
@@ -229,6 +255,12 @@ function exportSteps(
       run: async (state, { previous }) => {
         // Sin CUIT del pais, ARCA pide el ID impositivo (error 1580).
         const required = state.countryCuitMissing && state.options.clientCountryCuit === undefined;
+        const saved = savedFor(state, previous);
+
+        if (saved && (saved.taxId !== undefined || !required)) {
+          return { clientTaxId: saved.taxId };
+        }
+
         const answer = await askTextStep(
           required
             ? 'ID impositivo del cliente en su país (sin CUIT del país, ARCA lo pide):'
@@ -470,21 +502,28 @@ export async function emitExportVoucher(
   gateway: ExportGateway,
   rawInput: ExportVoucherInput,
   context: EmissionContext<ExportPreview> = WITHOUT_EDIT,
-  options: { readonly activity?: number; readonly associated?: ExportIssuedVoucher } = {},
+  options: {
+    readonly activity?: number;
+    readonly associated?: ExportIssuedVoucher;
+    /** El cliente del exterior elegido (CLIENTES-1 PR 4): vínculo, último uso y `--cliente` en el comando equivalente. */
+    readonly savedClient?: SavedExportClientChoice;
+  } = {},
 ): Promise<typeof BACK | boolean | { readonly edit: readonly string[] }> {
   const { runtime } = session;
-  const { activity, associated } = options;
+  const { activity, associated, savedClient } = options;
   // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
-      emit: ({ resolved, warnings }, interruption, onWaiting) =>
-        emitExport({
+      emit: async ({ resolved, warnings }, interruption, onWaiting) => {
+        const clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
+        const outcome = await emitExport({
           ...interruption,
+          clients: clients?.store,
           clock: systemClock,
           gateway,
-          input: { emit: true },
+          input: { emit: true, savedClient: input.savedClient },
           onEmitted: (result) => {
             recordExportEmission(result);
           },
@@ -492,9 +531,19 @@ export async function emitExportVoucher(
           resolved,
           runtime,
           warnings,
-        }),
+        });
+
+        writeSavedClientUseNotices(outcome.results, clients);
+
+        return outcome;
+      },
       equivalentCommand: () =>
-        buildExportEquivalentCommand(input, { activity, environment: runtime.environment, platform: process.platform }),
+        buildExportEquivalentCommand(input, {
+          activity,
+          environment: runtime.environment,
+          platform: process.platform,
+          savedClient,
+        }),
       format: (result, { previewShown }) =>
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
       localSave: localSaveOfExport,
@@ -514,31 +563,52 @@ export async function emitExportVoucher(
 
 /**
  * Factura E paso a paso. Usa ExportService igual que `arcli fe`, asi que valida y emite exactamente lo mismo.
- * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes.
+ * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes. Con `savedClient` (del
+ * menu Clientes) arranca con ese cliente del exterior cargado.
  */
-export async function runExportFlow(session: InteractiveSession): Promise<typeof BACK | void> {
+export async function runExportFlow(
+  session: InteractiveSession,
+  savedClient?: StoredClient,
+): Promise<typeof BACK | void> {
   const { config } = session.runtime;
   const gateway = createExportVoucherGateway(session.runtime);
   const tables = await loadExportTables(gateway);
   const configuredActivity = config.exportacion?.actividad;
+  const clients = assistantClients(config);
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15).
   const emission = emissionStep<ExportFlowState, ExportPreview>((state, context) => {
     const input = buildExportInput(state, { configuredActivity });
 
-    return emitExportVoucher(session, gateway, input, context, { activity: input.activity });
+    return emitExportVoucher(session, gateway, input, context, {
+      activity: input.activity,
+      savedClient: activeSavedExportClient(state),
+    });
   });
+  const fromMenu =
+    savedClient &&
+    savedExportClientChoice(
+      savedClient,
+      tables.countries.find((country) => country.code === savedClient.pais),
+    );
   const state = await runWizard<ExportFlowState>(
     withFinalizeNotice(
-      exportSteps(tables, configuredActivity, {
-        activities: activitiesLoader(gateway),
-        currencies: currenciesLoader(gateway),
-        exchangeRate: exportExchangeRateLoader(gateway),
-        incoterms: () => gateway.getIncoterms(),
-        languages: () => gateway.getLanguages(),
-        units: () => gateway.getUnits(),
-      }),
+      exportSteps(
+        tables,
+        configuredActivity,
+        {
+          activities: activitiesLoader(gateway),
+          currencies: currenciesLoader(gateway),
+          exchangeRate: exportExchangeRateLoader(gateway),
+          incoterms: () => gateway.getIncoterms(),
+          languages: () => gateway.getLanguages(),
+          units: () => gateway.getUnits(),
+        },
+        clients,
+      ),
     ),
-    { options: {} },
+    fromMenu
+      ? { clientName: fromMenu.name ?? fromMenu.ref, options: {}, savedClient: { ...fromMenu, fromMenu: true } }
+      : { options: {} },
     undefined,
     {
       confirm: emission.confirm,

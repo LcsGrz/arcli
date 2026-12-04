@@ -413,8 +413,7 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(commands.flags.get('clientes eliminar')).toEqual(expect.arrayContaining(['--confirmar', '--json']));
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('en el asistente, el menú "Clientes" entre Consultas y Estado de ARCA, con buscar y agregar', () => {
+  it('en el asistente, el menú "Clientes" entre Consultas y Estado de ARCA, con buscar y agregar', () => {
     const main = screens.get('') ?? [];
 
     expect(main.indexOf('Clientes')).toBe(main.indexOf('Consultas') + 1);
@@ -422,8 +421,7 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('en el asistente, cada una en el menú "Clientes", sin la excepción de CLIENTES-1', () => {
+  it('en el asistente, cada una en el menú "Clientes", sin la excepción de CLIENTES-1', () => {
     const coverage = CLIENT_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation));
 
     expect(coverage.filter((place) => place?.excepcion !== undefined)).toEqual([]);

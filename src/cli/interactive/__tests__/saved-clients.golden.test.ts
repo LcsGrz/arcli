@@ -1,0 +1,240 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BACK } from '../../../modules/interactive/wizard';
+import { runClientsMenu } from '../clients.flow';
+import { runInvoiceFlow } from '../invoice.flow';
+import type { InteractiveSession } from '../session';
+
+import { ACME, ACME_US, COOP, JUAN, seedClients } from './saved-clients.fixture';
+import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
+import { createBillingSession, NOW } from './screens.fixtures';
+import type { ScriptedAnswer } from './script';
+
+/**
+ * Golden de pantallas de los clientes guardados en el asistente (CLIENTES-1 PR 4), con el mecanismo de
+ * `screens.golden.test.ts`: el menú Clientes (buscar, la ficha, agregar, editar, eliminar) y "Cliente guardado…" en la
+ * factura, con el comando equivalente con `--cliente`. La base de clientes es de SQLite de verdad, en una carpeta
+ * temporal, sin color y con la hora fija. Los últimos, a 72 y a 40 columnas (este, en ASCII). Para regenerarlos a
+ * propósito, `yarn test <archivo> -u` y revisar el diff.
+ */
+
+const originalTimeZone = process.env.TZ;
+
+process.env.TZ = 'America/Argentina/Buenos_Aires';
+
+let screens = createScreens([]);
+
+vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
+
+vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/shell/shell-argument')>();
+
+  return { ...actual, formatShellCommand: (args: readonly string[]) => actual.formatShellCommand(args, 'linux') };
+});
+
+vi.mock('../../../modules/interactive/equivalent-command', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../modules/interactive/equivalent-command')>();
+
+  return {
+    ...actual,
+    buildEquivalentCommand: (...args: Parameters<typeof actual.buildEquivalentCommand>) => {
+      const command = actual.buildEquivalentCommand(...args);
+
+      screens.section('comando equivalente', command);
+
+      return command;
+    },
+  };
+});
+
+vi.mock('../prompts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../prompts')>()),
+  askText: async () => '',
+  askTextStep: (...args: Parameters<typeof screens.prompts.askTextStep>) => screens.prompts.askTextStep(...args),
+  chooseFromFilterList: (...args: Parameters<typeof screens.prompts.chooseFromFilterList>) =>
+    screens.prompts.chooseFromFilterList(...args),
+  chooseManyStep: (...args: Parameters<typeof screens.prompts.chooseManyStep>) =>
+    screens.prompts.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof screens.prompts.chooseOrTypeStep>) =>
+    screens.prompts.chooseOrTypeStep(...args),
+  chooseOne: (...args: Parameters<typeof screens.prompts.chooseOne>) => screens.prompts.chooseOne(...args),
+  chooseStep: (...args: Parameters<typeof screens.prompts.chooseStep>) => screens.prompts.chooseStep(...args),
+  chooseStepWhileLoading: (...args: Parameters<typeof screens.prompts.chooseStepWhileLoading>) =>
+    screens.prompts.chooseStepWhileLoading(...args),
+  confirm: (...args: Parameters<typeof screens.prompts.confirm>) => screens.prompts.confirm(...args),
+  editRowsStep: (...args: Parameters<typeof screens.prompts.editRowsStep>) => screens.prompts.editRowsStep(...args),
+  eraseLastAnswer: () => undefined,
+  fitPageSize: () => 12,
+  isPromptCancellation: () => false,
+}));
+
+vi.mock('../../../modules/config/config.service', () => ({
+  ConfigService: class {
+    public close() {}
+    public changeValues() {}
+  },
+}));
+
+type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
+
+const MENU = /^¿Qué querés hacer con tus clientes\?/;
+const LIST = /^¿Qué cliente\?/;
+const ACME_ACTIONS = /^¿Qué hacemos con ACME S\.A\.\?/;
+
+let directory = '';
+
+async function golden(
+  name: string,
+  steps: Steps,
+  run: (session: InteractiveSession) => Promise<unknown> = runClientsMenu,
+): Promise<void> {
+  screens = createScreens(run === runClientsMenu ? [...steps, [MENU, BACK]] : steps);
+  await recordFlow(screens, () => run(createBillingSession()));
+  await expectScreens(screens, name);
+}
+
+let restoreTerminal: () => void;
+
+beforeAll(() => {
+  restoreTerminal = withoutTerminal();
+});
+
+afterAll(() => {
+  restoreTerminal();
+
+  if (originalTimeZone === undefined) {
+    delete process.env.TZ;
+  } else {
+    process.env.TZ = originalTimeZone;
+  }
+});
+
+beforeEach(async () => {
+  directory = mkdtempSync(join(tmpdir(), 'arcli-clientes-golden-'));
+  vi.stubEnv('ARCLI_CONFIG_DIR', directory);
+  vi.stubEnv('NO_COLOR', '1');
+  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  await seedClients(ACME, JUAN, COOP, ACME_US);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(directory, { force: true, recursive: true });
+});
+
+/** Lo escrito en la terminal: lo de cada "== pantalla ==", hasta la pregunta que sigue. */
+function panelLines(): string[] {
+  let onScreen = false;
+
+  return screens
+    .transcript()
+    .split('\n')
+    .filter((line) => {
+      if (line.startsWith('== ') || line.startsWith('? [')) {
+        onScreen = line === '== pantalla ==';
+
+        return false;
+      }
+
+      return onScreen;
+    });
+}
+
+/** Buscar a ACME, ver su ficha y volver: lo que miran los golden de ancho. */
+const SEARCH_ACME: Steps = [
+  [MENU, 'Buscar'],
+  [LIST, 'ACME S.A.'],
+  [ACME_ACTIONS, BACK],
+  [LIST, BACK],
+];
+
+describe('golden de pantallas: clientes guardados en el asistente (CLIENTES-1 PR 4)', () => {
+  it('buscar: la lista, la ficha con sus últimos comprobantes y qué hacer', () =>
+    golden('clientes/buscar-y-ficha', SEARCH_ACME));
+
+  it('agregar en testing: documento, nombre, alias propuesto y un dato más', () =>
+    golden('clientes/agregar', [
+      [MENU, 'Agregar'],
+      [/documento/, 'CUIT'],
+      [/^CUIT del cliente/, '20-20179706-4'],
+      [/^Razón social/, 'Empresa de Ejemplo SRL'],
+      [/^Alias/, ''],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Teléfono']],
+      [/^Teléfono/, '11 4444-0000'],
+    ]));
+
+  it('editar: los datos con su valor, el cambiado y "Listo"', () =>
+    golden('clientes/editar', [
+      [MENU, 'Buscar'],
+      [LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [/^¿Qué querés modificar\?/, 'Teléfono'],
+      [/^Teléfono/, '11 5555-6666'],
+      [/^¿Qué querés modificar\?/, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [LIST, BACK],
+    ]));
+
+  it('eliminar: qué pasa con lo emitido, la pregunta que arranca en "No" y la lista sin él', () =>
+    golden('clientes/eliminar', [
+      [MENU, 'Buscar'],
+      [LIST, 'Juan Pérez'],
+      [/^¿Qué hacemos con Juan Pérez\?/, 'Eliminar'],
+      [/^¿Lo eliminamos\?/, 'Sí, eliminar'],
+      [LIST, BACK],
+    ]));
+
+  it('"Cliente guardado…" en la factura A: la regla de la condición, el elegido y --cliente', () =>
+    golden(
+      'clientes/factura-cliente-guardado',
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Cliente guardado'],
+        [/^¿A qué cliente\?/, 'Cooperativa Exenta Ltda'],
+        [/^¿A qué cliente\?/, 'ACME S.A.'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, []],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ],
+      (session) => runInvoiceFlow(session),
+    ));
+
+  it('a 72 columnas', async () => {
+    process.stdout.columns = 72;
+
+    try {
+      await golden('clientes/72-columnas', SEARCH_ACME);
+    } finally {
+      process.stdout.columns = undefined as never;
+    }
+
+    expect(panelLines().filter((line) => line.length > 72)).toEqual([]);
+  });
+
+  it('a 40 columnas, sin color y en ASCII: ninguna línea pasa de 40 ni tiene otros símbolos', async () => {
+    vi.stubEnv('ARCLI_ASCII', '1');
+    process.stdout.columns = 40;
+
+    try {
+      await golden('clientes/40-columnas-ascii', SEARCH_ACME);
+    } finally {
+      process.stdout.columns = undefined as never;
+    }
+
+    const panels = panelLines();
+
+    expect(panels.length).toBeGreaterThan(10);
+    expect(panels.filter((line) => line.length > 40)).toEqual([]);
+    // eslint-disable-next-line no-control-regex
+    expect(panels.join('\n').match(/[^\u0000-\u007F¿¡áéíóúüñÁÉÍÓÚÜÑ]/g)).toBeNull();
+  });
+});

@@ -178,8 +178,7 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
     expect(script.remaining()).toBe(0);
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('la pregunta del nombre lista solo los del exterior; elegir uno saltea domicilio, país e ID', async () => {
+  it('la pregunta del nombre lista solo los del exterior; elegir uno saltea domicilio, país e ID', async () => {
     await seedClients(ACME, ACME_US);
     script = createScript([[/cliente del exterior/, 'ACME LLC'], ...SERVICES_IN_DOLLARS]);
 
@@ -204,8 +203,7 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
     expect(client?.lastUsedAt).toBeDefined();
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('"Usar lo escrito" sigue a mano, sin el cliente', async () => {
+  it('"Usar lo escrito" sigue a mano, sin el cliente', async () => {
     await seedClients(ACME_US);
     script = createScript([
       [/cliente del exterior/, 'Otra Empresa LLC'],

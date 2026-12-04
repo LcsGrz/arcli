@@ -188,9 +188,10 @@ const clientRef = (client: StoredClient) => client.alias ?? client.numeroDocumen
 
 /**
  * La condición guardada no sirve para la letra y no se consulta el padrón: la regla de la letra, con el comprobante de
- * la familia que sí le sirve (`fb` → `fa`) o la condición escrita.
+ * la familia que sí le sirve (`fb` → `fa`) o la condición escrita. El asistente la muestra al elegir el cliente de la
+ * lista (CLIENTES-1 PR 4), para decir lo mismo que el comando.
  */
-function savedConditionDoesNotFit(
+export function savedConditionDoesNotFit(
   client: StoredClient,
   shortcut: VoucherShortcut,
 ): { readonly error: string; readonly suggestion: string } {

@@ -84,7 +84,12 @@ import {
   savedLegend,
 } from '../vouchers/voucher-history.presenter';
 
-import { buildClientSamples, SAMPLE_PADRON_WARNING, sampleClientNotFound } from './client-samples';
+import {
+  buildClientSamples,
+  SAMPLE_PADRON_WARNING,
+  sampleClientNotFound,
+  sampleUnreadableClients,
+} from './client-samples';
 import { buildLocalDataSamples } from './local-data-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
 
@@ -422,6 +427,7 @@ function buildClientsScene(): string {
     sceneTitle('Clientes', 'Lista, búsqueda, fichas, agregar y eliminar'),
     ...buildClientSamples(),
     attentionPanel('Padrón', SAMPLE_PADRON_WARNING),
+    attentionPanel('Datos locales', sampleUnreadableClients()),
     formatAppError(sampleClientNotFound()),
   ].join('\n\n');
 }

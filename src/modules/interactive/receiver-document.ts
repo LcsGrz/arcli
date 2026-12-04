@@ -1,6 +1,8 @@
 import { CONSUMER_DOCUMENT_NUMBER } from '../billing/arca-codes';
 import type { BillingCommandInput, BillingIvaCondition } from '../billing/billing.schemas';
 
+import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
+
 /**
  * El numero de documento que el asistente pasa a la entrada del CLI. A consumidor final no se pregunta, pero va 0
  * como con `--cf`: sin numero, la solicitud a ARCA saldria sin `DocNro` y la vista previa no diria "Consumidor final"
@@ -21,13 +23,28 @@ export interface ReceiverFromPadron {
   readonly name?: string;
 }
 
-/** Nombre, domicilio y origen del IVA para la entrada del CLI: el PDF y la vista previa los muestran. */
+/**
+ * Nombre, domicilio y origen del IVA para la entrada del CLI: el PDF y la vista previa los muestran. Con un cliente
+ * guardado que sigue siendo el receptor, su nombre, su domicilio y el vínculo (`savedClient`), como con `--cliente`.
+ */
 export function receiverInputFields(state: {
   readonly documentNumber?: number;
   readonly documentType?: BillingCommandInput['documentType'];
   readonly ivaCondition?: BillingIvaCondition;
   readonly receiver?: ReceiverFromPadron;
-}): Pick<BillingCommandInput, 'ivaConditionSource' | 'receiverAddress' | 'receiverName'> {
+  readonly savedClient?: SavedClientChoice;
+}): Pick<BillingCommandInput, 'ivaConditionSource' | 'receiverAddress' | 'receiverName' | 'savedClient'> {
+  const saved = activeSavedClient(state);
+
+  if (saved) {
+    return {
+      ivaConditionSource: undefined,
+      receiverAddress: saved.address,
+      receiverName: saved.name,
+      savedClient: saved.link,
+    };
+  }
+
   const receiver =
     state.documentType === 'cuit' && state.receiver?.cuit === state.documentNumber ? state.receiver : undefined;
 

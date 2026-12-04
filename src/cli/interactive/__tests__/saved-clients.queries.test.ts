@@ -106,8 +106,7 @@ describe('Consultas > Datos de un CUIT con los clientes guardados (CLIENTES-1 PR
     expect(script.remaining()).toBe(0);
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('si no está guardado, ofrece "Guardarlo como cliente" junto a emitirle una factura', async () => {
+  it('si no está guardado, ofrece "Guardarlo como cliente" junto a emitirle una factura', async () => {
     script = createScript([
       [/consultar/, 'Datos de un CUIT'],
       [/CUIT a consultar/, '20-20179706-4'],
@@ -123,8 +122,7 @@ describe('Consultas > Datos de un CUIT con los clientes guardados (CLIENTES-1 PR
     expect(options).not.toContain('Ver el cliente');
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('si ya está guardado, ofrece "Ver el cliente" en vez de guardarlo', async () => {
+  it('si ya está guardado, ofrece "Ver el cliente" en vez de guardarlo', async () => {
     await seedClients({
       alias: 'ejemplo',
       condicionIva: 1,
@@ -147,8 +145,7 @@ describe('Consultas > Datos de un CUIT con los clientes guardados (CLIENTES-1 PR
     expect(options).not.toContain('Guardarlo como cliente');
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('"Guardarlo como cliente" lo guarda con lo que trajo el padrón y después ofrece verlo', async () => {
+  it('"Guardarlo como cliente" lo guarda con lo que trajo el padrón y después ofrece verlo', async () => {
     script = createScript([
       [/consultar/, 'Datos de un CUIT'],
       [/CUIT a consultar/, '20201797064'],

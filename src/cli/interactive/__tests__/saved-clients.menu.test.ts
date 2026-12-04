@@ -267,8 +267,7 @@ afterEach(() => {
 });
 
 describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () => {
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('va entre Consultas y Estado de ARCA, marcado como nuevo', async () => {
+  it('va entre Consultas y Estado de ARCA, marcado como nuevo', async () => {
     await walk([SALIR]);
 
     const [menu = []] = optionsOf(MAIN);
@@ -278,11 +277,10 @@ describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () 
     expect(at('Estado de ARCA')).toBe(at('Clientes') + 1);
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('adentro: buscar y agregar; Esc vuelve al menú principal', async () => {
+  it('adentro: buscar y agregar; Esc vuelve al menú principal', async () => {
     await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, BACK], SALIR]);
 
-    const [submenu = []] = optionsOf(CLIENTS_MENU).slice(1);
+    const [submenu = []] = optionsOf(CLIENTS_MENU);
 
     expect(submenu).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
     expect(submenu.indexOf('Buscar un cliente…')).toBeLessThan(submenu.indexOf('Agregar un cliente'));
@@ -290,8 +288,7 @@ describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () 
 });
 
 describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('los más usados arriba, y busca como `arcli clientes <texto>`', async () => {
+  it('los más usados arriba, y busca como `arcli clientes <texto>`', async () => {
     const [, juan] = await seedClients(ACME, JUAN, COOP);
 
     await touchClientAt(dataDirectory(), ISSUER_CUIT, juan?.id ?? '', '2026-11-30T15:00:00.000Z');
@@ -310,34 +307,29 @@ describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
     expect(found('perez')).toEqual([expect.stringContaining('Juan Pérez')]);
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    'elegir uno muestra su ficha con sus últimos comprobantes y ofrece qué hacer; Esc vuelve a la lista',
-    async () => {
-      await seedClients(ACME, JUAN);
+  it('elegir uno muestra su ficha con sus últimos comprobantes y ofrece qué hacer; Esc vuelve a la lista', async () => {
+    await seedClients(ACME, JUAN);
 
-      const written = await walk([
-        [MAIN, 'Clientes'],
-        [CLIENTS_MENU, 'Buscar'],
-        [CLIENT_LIST, 'ACME S.A.'],
-        [ACME_ACTIONS, BACK],
-        [CLIENT_LIST, BACK],
-        [CLIENTS_MENU, BACK],
-        SALIR,
-      ]);
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
 
-      expect(written).toContain('30-71222222-7');
-      expect(written).toContain('Av. Siempreviva 742, CABA');
-      expect(written).toContain('Últimos comprobantes');
-      expect(optionsOf(ACME_ACTIONS)[0]).toEqual(
-        expect.arrayContaining(['Emitir una factura a este cliente', 'Editar', 'Eliminar']),
-      );
-      expect(clientRows()).toHaveLength(2);
-    },
-  );
+    expect(written).toContain('30-71222222-7');
+    expect(written).toContain('Av. Siempreviva 742, CABA');
+    expect(written).toMatch(/Últimos comprobantes/i);
+    expect(optionsOf(ACME_ACTIONS)[0]).toEqual(
+      expect.arrayContaining(['Emitir una factura a este cliente', 'Editar', 'Eliminar']),
+    );
+    expect(clientRows()).toHaveLength(2);
+  });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('"Emitir una factura a este cliente" abre la factura con el receptor cargado', async () => {
+  it('"Emitir una factura a este cliente" abre la factura con el receptor cargado', async () => {
     const [acme] = await seedClients(ACME);
 
     await walk([
@@ -358,8 +350,7 @@ describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
     expect(passed.includes(acme?.id ?? '-') || passed.includes('"acme"')).toBe(true);
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('"Eliminar" confirma como el comando, arrancando en "No"; "Sí, eliminar" lo saca de la lista', async () => {
+  it('"Eliminar" confirma como el comando, arrancando en "No"; "Sí, eliminar" lo saca de la lista', async () => {
     await seedClients(ACME, JUAN);
 
     await walk([
@@ -384,8 +375,7 @@ describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
     expect(stripAnsi(output)).toContain('Lo emitido no cambia');
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('sin clientes lo dice y ofrece agregar uno', async () => {
+  it('sin clientes lo dice y ofrece agregar uno', async () => {
     const written = await walk([
       [MAIN, 'Clientes'],
       [CLIENTS_MENU, 'Buscar'],
@@ -410,35 +400,30 @@ describe('Agregar un cliente (CLIENTES-1 PR 4, P3 a)', () => {
     SALIR,
   ];
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    'corto: documento, el padrón en producción, el alias propuesto y "¿Agregás más datos?"; termina con la ficha',
-    async () => {
-      session.environment = 'produccion';
-      getTaxpayer.mockResolvedValueOnce(ACME_TAXPAYER);
+  it('corto: documento, el padrón en producción, el alias propuesto y "¿Agregás más datos?"; termina con la ficha', async () => {
+    session.environment = 'produccion';
+    getTaxpayer.mockResolvedValueOnce(ACME_TAXPAYER);
 
-      const written = await walk(addAcme('acme-sa'));
+    const written = await walk(addAcme('acme-sa'));
 
-      expect(optionsOf(/documento/i)[0]).toEqual(
-        expect.arrayContaining(['CUIT', 'DNI', 'CUIL', 'Del exterior, sin documento']),
-      );
-      expect(getTaxpayer).toHaveBeenCalledWith(30712222227);
-      // Propuesto desde la razón social que trajo el padrón.
-      expect(startedWith(/alias/i)).toBe('acme-sa');
-      expect(written).toMatch(/GUARDADO/i);
-      expect(await savedClientByDocument('30712222227')).toMatchObject({
-        alias: 'acme-sa',
-        condicionIva: 1,
-        domicilio: 'Av. Siempreviva 742, CABA',
-        nombre: 'ACME S.A.',
-        padronConsultadoEl: expect.any(String),
-        tipoDocumento: 80,
-      });
-    },
-  );
+    expect(optionsOf(/documento/i)[0]).toEqual(
+      expect.arrayContaining(['CUIT', 'DNI', 'CUIL', 'Del exterior, sin documento']),
+    );
+    expect(getTaxpayer).toHaveBeenCalledWith(30712222227);
+    // Propuesto desde la razón social que trajo el padrón.
+    expect(startedWith(/alias/i)).toBe('acme-sa');
+    expect(written).toMatch(/GUARDADO/i);
+    expect(await savedClientByDocument('30712222227')).toMatchObject({
+      alias: 'acme-sa',
+      condicionIva: 1,
+      domicilio: 'Av. Siempreviva 742, CABA',
+      nombre: 'ACME S.A.',
+      padronConsultadoEl: expect.any(String),
+      tipoDocumento: 80,
+    });
+  });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('Enter sin alias lo guarda sin alias', async () => {
+  it('Enter sin alias lo guarda sin alias', async () => {
     session.environment = 'produccion';
     getTaxpayer.mockResolvedValueOnce(ACME_TAXPAYER);
 
@@ -466,35 +451,30 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     SALIR,
   ];
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    'lista los datos con su valor, pregunta el elegido con el de antes y guarda recién con "Listo"',
-    async () => {
-      await seedClients(ACME);
+  it('lista los datos con su valor, pregunta el elegido con el de antes y guarda recién con "Listo"', async () => {
+    await seedClients(ACME);
 
-      let beforeDone: string | undefined;
+    let beforeDone: string | undefined;
 
-      hooks.beforeAnswer = async (message) => {
-        if (EDIT_LIST.test(message) && script.askTextStep.mock.calls.length > 0) {
-          beforeDone = (await savedClient('acme'))?.telefono;
-        }
-      };
+    hooks.beforeAnswer = async (message) => {
+      if (EDIT_LIST.test(message) && script.askTextStep.mock.calls.length > 0) {
+        beforeDone = (await savedClient('acme'))?.telefono;
+      }
+    };
 
-      await walk(editPhone);
+    await walk(editPhone);
 
-      const [fields = []] = optionsOf(EDIT_LIST);
+    const [fields = []] = optionsOf(EDIT_LIST);
 
-      expect(fields.find((field) => field.startsWith('Teléfono'))).toContain('11 4444-5555');
-      // En testing no se consulta el padrón.
-      expect(fields.some((field) => field.includes('padrón'))).toBe(false);
-      expect(startedWith(/Teléfono/)).toBe('11 4444-5555');
-      expect(beforeDone).toBe('11 4444-5555');
-      expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
-    },
-  );
+    expect(fields.find((field) => field.startsWith('Teléfono'))).toContain('11 4444-5555');
+    // En testing no se consulta el padrón.
+    expect(fields.some((field) => field.includes('padrón'))).toBe(false);
+    expect(startedWith(/Teléfono/)).toBe('11 4444-5555');
+    expect(beforeDone).toBe('11 4444-5555');
+    expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
+  });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('si otro ARCLI lo cambió en el medio, lo dice, no pisa lo suyo y vuelve a la ficha', async () => {
+  it('si otro ARCLI lo cambió en el medio, lo dice, no pisa lo suyo y vuelve a la ficha', async () => {
     await seedClients(ACME);
 
     hooks.beforeAnswer = async (message) => {
@@ -514,8 +494,7 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
 });
 
 describe('la base de clientes que no se puede leer, en el menú (CLIENTES-1 PR 4, §5)', () => {
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('lo avisa una vez, con qué hacer, y vuelve al submenú sin cortar el asistente', async () => {
+  it('lo avisa una vez, con qué hacer, y vuelve al submenú sin cortar el asistente', async () => {
     damageClientsBase();
 
     const written = await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, 'Buscar'], [CLIENTS_MENU, BACK], SALIR]);

@@ -315,7 +315,7 @@ describe('el asistente con ARCA y npm colgados', () => {
   it.each([
     ['Esc', '\u001B'],
     ['Ctrl+C', '\u0003'],
-    ['Salir', `${'\u001B[B'.repeat(8)}\r`],
+    ['Salir', `${'\u001B[B'.repeat(9)}\r`],
   ])(
     '%s cierra el proceso enseguida',
     async (_name, keys) => {
@@ -341,8 +341,8 @@ describe.skipIf(process.platform === 'win32')('Ctrl+C en el asistente con ARCA c
     let menusAtCut: number | undefined;
     let isLeaving = false;
     const result = await run([], {
-      // "Estado de ARCA" es la séptima opción.
-      keys: `${'\u001B[B'.repeat(6)}\r`,
+      // "Estado de ARCA" es la octava opción, después de Clientes.
+      keys: `${'\u001B[B'.repeat(7)}\r`,
       onOutput: ({ stderr, stdout }, child) => {
         if (menusAtCut === undefined && stripVTControlCharacters(stderr + stdout).includes('Consultando ARCA...')) {
           menusAtCut = count(stdout, MENU);

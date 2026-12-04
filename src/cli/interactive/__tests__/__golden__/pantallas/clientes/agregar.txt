@@ -1,0 +1,68 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  = Agregar un cliente
+
+? [lista] ¿Qué documento tiene?
+  arranca en: (ninguna)
+  · CUIT
+  · DNI
+  · CUIL
+  · Del exterior, sin documento — Para la factura E
+  = CUIT
+
+? [texto] CUIT del cliente:
+  = "20-20179706-4"
+
+? [texto] Razón social o nombre:
+  aclara al preguntar: (Enter para omitirlo)
+  sin validacion
+  = "Empresa de Ejemplo SRL"
+
+? [texto] Alias para encontrarlo:
+  aclara al preguntar: (vacío, sin alias)
+  arranca escrito: "empresa-de-ejemplo-srl"
+  = ""
+
+? [lista] ¿Agregás más datos?
+  arranca en: No, guardarlo así
+  · Sí, agregar más datos
+  > No, guardarlo así
+  = Sí, agregar más datos
+
+? [seleccion multiple] ¿Qué datos agregás?
+  [ ] Nombre de fantasía
+  [ ] Condición frente al IVA
+  [ ] Domicilio
+  [ ] Emails
+  [ ] Teléfono
+  [ ] Persona de contacto
+  [ ] Notas
+  = Teléfono
+
+? [texto] Teléfono:
+  aclara al preguntar: (Enter para omitirlo)
+  sin validacion
+  = "11 4444-0000"
+
+== pantalla ==
+┌ EMPRESA DE EJEMPLO SRL ──────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Identificación                                                                          │
+│    CUIT                        20-20179706-4                                             │
+│                                                                                          │
+│  Contacto                                                                                │
+│    Teléfono                    11 4444-0000                                              │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                         GUARDADO                                         │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Agregar un cliente
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  > Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  = ← Volver

@@ -339,6 +339,8 @@ describe('runInvoiceFlow', () => {
           expect.objectContaining({ id: 'opcionales' }),
         ],
       }),
+      // Sin cliente guardado (CLIENTES-1 PR 4).
+      undefined,
     );
   });
 

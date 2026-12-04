@@ -2,12 +2,14 @@ import { isIvaConditionAllowed } from '../../modules/billing/billing.iva-recepto
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { isReceipt } from '../../modules/billing/voucher-kind-map';
+import type { StoredClient } from '../../modules/clients/client-store';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {
   conceptChoices,
   exportInvoiceChoice,
   invoiceKindChoices,
+  receiverChoices,
   reciboChoices,
 } from '../../modules/interactive/choices';
 import {
@@ -19,9 +21,16 @@ import {
 } from '../../modules/interactive/invoice-input';
 import { defaultIvaRate } from '../../modules/interactive/iva-rate';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
+import {
+  activeSavedClient,
+  type SavedClientChoice,
+  savedClientChoice,
+  savedClientConditionProblem,
+} from '../../modules/interactive/saved-client-choice';
 import { type ConsumerAmount, type ConsumerContext, consumerContext } from '../../modules/interactive/steps/consumer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
 import {
@@ -39,6 +48,7 @@ import { withFinalizeNotice } from './finalize-notice';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import { type Choice, chooseStep } from './prompts';
+import { assistantClients } from './saved-clients';
 import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
@@ -53,14 +63,22 @@ const ivaConditionFromQueryFits = (state: InvoiceState): boolean =>
     isIvaConditionAllowed(state.voucherKind.letter, state.ivaCondition),
   );
 
-/** Los recibos en "Emitir recibo"; si no, las facturas y la E, salvo con un CUIT del padron (es para el exterior). */
+/** Si el documento del cliente guardado del menu Clientes va en ese comprobante (la A y la FCE, solo CUIT). */
+const fitsSavedClient = (kind: VoucherKindDefinition, client: SavedClientChoice | undefined): boolean =>
+  !client ||
+  receiverChoices(kind.letter, kind.isElectronicCredit).some((choice) => choice.value === client.documentType);
+
+/**
+ * Los recibos en "Emitir recibo"; si no, las facturas y la E, salvo con un CUIT del padron o un cliente guardado (es
+ * para el exterior). Con un cliente del menu Clientes, solo los comprobantes que admiten su documento.
+ */
 function voucherKindChoices(state: InvoiceState): Array<Choice<ExportVoucherKind | VoucherKindDefinition>> {
   if (state.receipt) {
     return reciboChoices().map((choice) => (choice.value.letter === 'c' ? choice : markIfNew(choice, 'recibos-a-b')));
   }
 
   return state.receiverFromQuery
-    ? invoiceKindChoices()
+    ? invoiceKindChoices().filter((choice) => fitsSavedClient(choice.value, state.savedClient))
     : [...invoiceKindChoices(), markIfNew(exportInvoiceChoice(), 'factura-e')];
 }
 
@@ -98,9 +116,13 @@ export const invoiceAmountRetry = <S extends InvoiceState>(): AmountCurrencyRetr
 export function invoiceSteps(
   session: InteractiveSession,
   retry: AmountCurrencyRetry<InvoiceState> = invoiceAmountRetry(),
+  /** El cliente de "Emitir una factura a este cliente" (menu Clientes): su condicion se mira al elegir la letra. */
+  menuClient?: StoredClient,
 ): Array<WizardStep<InvoiceState>> {
   const { config } = session.runtime;
   const rules = (state: InvoiceState) => invoiceRuleScope(state, () => billingRuleEnv(session.runtime, new Date()));
+  // Uno por flujo: la lista se lee una vez y el aviso de la base ilegible sale una sola vez (CLIENTES-1 PR 4).
+  const clients = assistantClients(config);
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const optionals = billingOptionalsGroup<InvoiceState>({
@@ -138,6 +160,15 @@ export function invoiceSteps(
         }
 
         if (voucherKind !== EXPORT_VOUCHER_KIND) {
+          // El cliente del menu Clientes con una condicion que no va en esa letra: la regla del comando, y otra letra.
+          const problem = menuClient && savedClientConditionProblem(menuClient, voucherKind as VoucherKindDefinition);
+
+          if (problem) {
+            writeTerminalOutput(noticePanel(`${problem.error} Elegí otro comprobante.`, 'warning'));
+            picked = voucherKind;
+            continue;
+          }
+
           return { voucherKind: voucherKind as VoucherKindDefinition };
         }
 
@@ -160,6 +191,7 @@ export function invoiceSteps(
       letter: (state) => state.voucherKind?.letter ?? 'c',
       message: (state) => (isReceipt(state.voucherKind) ? '¿A quién le hacés el recibo?' : '¿A quién le facturás?'),
       rules,
+      savedClients: { clients, voucherKind: (state) => state.voucherKind },
       skip: (state) => Boolean(state.receiverFromQuery),
     }).map((step) => editable(step, receiverEdit())),
     // Las opciones son las de la letra, y la marcada sale del padron con el CUIT.
@@ -237,13 +269,31 @@ export function invoiceStateForReceiver(receiver: ReceiverFromPadron): Partial<I
 }
 
 /**
+ * El cliente guardado ya cargado: "Emitir una factura a este cliente" del menu Clientes (CLIENTES-1 PR 4). Como con un
+ * CUIT del padron, no se pregunta a quien se factura, y la condicion guardada solo se pregunta si falta.
+ */
+function invoiceStateForSavedClient(client: StoredClient): Partial<InvoiceState> {
+  const choice = savedClientChoice(client, 'menu');
+
+  return {
+    documentNumber: choice.documentNumber,
+    documentType: choice.documentType,
+    ivaCondition: choice.documentType === 'consumidor-final' ? 'consumidor-final' : choice.ivaCondition,
+    receiverFromQuery: true,
+    savedClient: choice,
+  };
+}
+
+/**
  * "Emitir factura" pregunta entre las facturas y "Emitir recibo" (`receipt`), entre los recibos. Con `receiver` arranca
- * con el CUIT y la condicion IVA del padron. Devuelve BACK si se volvio antes de la vista previa.
+ * con el CUIT y la condicion IVA del padron; con `savedClient`, con el cliente guardado. Devuelve BACK si se volvio
+ * antes de la vista previa.
  */
 export async function runInvoiceFlow(
   baseSession: InteractiveSession,
   receipt = false,
   receiver?: ReceiverFromPadron,
+  savedClient?: StoredClient,
 ): Promise<Back | undefined> {
   // Antes del primer paso, tambien para la E: sin punto de venta no tiene sentido completar todo.
   const ready = await requirePointOfSale(baseSession);
@@ -256,14 +306,23 @@ export async function runInvoiceFlow(
   const retry = invoiceAmountRetry();
   const emission = emissionStep<InvoiceState, BillingPreviewItem>((state, context) =>
     // La E ya paso por su propia vista previa, adentro del primer paso.
-    state.exported ? undefined : previewAndEmit(session, buildInvoiceInput(state, session.runtime), undefined, context),
+    state.exported
+      ? undefined
+      : previewAndEmit(
+          session,
+          buildInvoiceInput(state, session.runtime),
+          undefined,
+          context,
+          activeSavedClient(state),
+        ),
   );
   const state = await runWizard(
-    invoiceSteps(session, retry),
+    invoiceSteps(session, retry, savedClient),
     {
       advanced: initialAdvancedOptions(session.runtime.config),
       receipt,
       ...(receiver ? invoiceStateForReceiver(receiver) : {}),
+      ...(savedClient ? invoiceStateForSavedClient(savedClient) : {}),
     },
     undefined,
     {

@@ -11,6 +11,7 @@ import { resolveReceiverIdentity } from './consumer-identification';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize } from './rule-validator';
+import type { SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -39,6 +40,8 @@ export interface InvoiceState {
    * padron solo se pregunta si no sirve para la letra elegida.
    */
   readonly receiverFromQuery?: boolean;
+  /** El cliente guardado elegido (CLIENTES-1 PR 4): vale mientras sea el receptor (`activeSavedClient`). */
+  readonly savedClient?: SavedClientChoice;
   readonly totalAmount?: number;
   readonly voucherKind?: VoucherKindDefinition;
 }

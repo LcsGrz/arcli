@@ -198,36 +198,32 @@ afterEach(() => {
 });
 
 describe('"Cliente guardado…" en "¿A quién le facturás?" (CLIENTES-1 PR 4)', () => {
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    'va arriba de todo, solo si hay un cliente que sirva para la letra (la A, con CUIT y no del exterior)',
-    async () => {
-      await seedClients(JUAN, ACME_US);
-      await walk(
-        [
-          [/comprobante/, 'Factura A'],
-          [/A quién/, BACK],
-          [/comprobante/, BACK],
-        ],
-        invoice(approvingSession()),
-      );
+  it('va arriba de todo, solo si hay un cliente que sirva para la letra (la A, con CUIT y no del exterior)', async () => {
+    await seedClients(JUAN, ACME_US);
+    await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, BACK],
+        [/comprobante/, BACK],
+      ],
+      invoice(approvingSession()),
+    );
 
-      // Un DNI y uno del exterior no sirven para la A: no se ofrece.
-      expect(receiverOptions()[0]?.some((name) => name.startsWith(SAVED_CLIENT))).toBe(false);
+    // Un DNI y uno del exterior no sirven para la A: no se ofrece.
+    expect(receiverOptions()[0]?.some((name) => name.startsWith(SAVED_CLIENT))).toBe(false);
 
-      await walk(
-        [
-          [/comprobante/, 'Factura C'],
-          [/A quién/, BACK],
-          [/comprobante/, BACK],
-        ],
-        invoice(approvingSession()),
-      );
+    await walk(
+      [
+        [/comprobante/, 'Factura C'],
+        [/A quién/, BACK],
+        [/comprobante/, BACK],
+      ],
+      invoice(approvingSession()),
+    );
 
-      // En la C sirve el del DNI.
-      expect(receiverOptions()[0]?.[0]).toMatch(/^Cliente guardado…/);
-    },
-  );
+    // En la C sirve el del DNI.
+    expect(receiverOptions()[0]?.[0]).toMatch(/^Cliente guardado…/);
+  });
 
   it('sin clientes guardados no se ofrece', async () => {
     await walk(
@@ -242,8 +238,7 @@ describe('"Cliente guardado…" en "¿A quién le facturás?" (CLIENTES-1 PR 4)'
     expect(receiverOptions()[0]?.some((name) => name.startsWith(SAVED_CLIENT))).toBe(false);
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('se ofrece en la FCE A, en los recibos y en las notas por período', async () => {
+  it('se ofrece en la FCE A, en los recibos y en las notas por período', async () => {
     await seedClients(ACME);
     await walk(
       [
@@ -286,66 +281,57 @@ describe('"Cliente guardado…" en "¿A quién le facturás?" (CLIENTES-1 PR 4)'
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    'la lista solo tiene los que sirven para la letra; elegir uno carga el receptor y saltea el número y la condición',
-    async () => {
-      await seedClients(ACME, COOP, JUAN, ACME_US);
+  it('la lista solo tiene los que sirven para la letra; elegir uno carga el receptor y saltea el número y la condición', async () => {
+    await seedClients(ACME, COOP, JUAN, ACME_US);
 
-      const requests = await walk(
-        [
-          [/comprobante/, 'Factura A'],
-          [/A quién/, SAVED_CLIENT],
-          [CLIENT_LIST, 'ACME S.A.'],
-          [/Qué estás facturando/, 'Productos y servicios'],
-          [/Monto total/, '1.210'],
-          [/Agregamos/, []],
-          NO_EMIT,
-        ],
-        invoice(approvingSession()),
-      );
-      const [rows = []] = clientLists();
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'ACME S.A.'],
+        [/Qué estás facturando/, 'Productos y servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      invoice(approvingSession()),
+    );
+    const [rows = []] = clientLists();
 
-      // A: con CUIT y no del exterior. El del DNI y el del exterior no están.
-      expect(rows.some((row) => row.includes('ACME S.A.'))).toBe(true);
-      expect(rows.some((row) => row.includes('Cooperativa Exenta Ltda'))).toBe(true);
-      expect(rows.some((row) => row.includes('Juan Pérez') || row.includes('ACME LLC'))).toBe(false);
-      expect(screens.asked.some((message) => /CUIT del receptor|Condición frente al IVA/.test(message))).toBe(false);
-      expect(requests.at(-1)).toMatchObject({ CondicionIVAReceptorId: 1, DocNro: 30712222227, DocTipo: 80 });
-    },
-  );
+    // A: con CUIT y no del exterior. El del DNI y el del exterior no están.
+    expect(rows.some((row) => row.includes('ACME S.A.'))).toBe(true);
+    expect(rows.some((row) => row.includes('Cooperativa Exenta Ltda'))).toBe(true);
+    expect(rows.some((row) => row.includes('Juan Pérez') || row.includes('ACME LLC'))).toBe(false);
+    expect(screens.asked.some((message) => /CUIT del receptor|Condición frente al IVA/.test(message))).toBe(false);
+    expect(requests.at(-1)).toMatchObject({ CondicionIVAReceptorId: 1, DocNro: 30712222227, DocTipo: 80 });
+  });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    'un cliente con una condición que no sirve para la letra: la regla del comando y vuelve a la lista',
-    async () => {
-      await seedClients(ACME, COOP);
+  it('un cliente con una condición que no sirve para la letra: la regla del comando y vuelve a la lista', async () => {
+    await seedClients(ACME, COOP);
 
-      const requests = await walk(
-        [
-          [/comprobante/, 'Factura A'],
-          [/A quién/, SAVED_CLIENT],
-          [CLIENT_LIST, 'Cooperativa Exenta Ltda'],
-          [CLIENT_LIST, 'ACME S.A.'],
-          [/Qué estás facturando/, 'Servicios'],
-          [/Monto total/, '1.210'],
-          [/Agregamos/, []],
-          NO_EMIT,
-        ],
-        invoice(approvingSession()),
-      );
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Cooperativa Exenta Ltda'],
+        [CLIENT_LIST, 'ACME S.A.'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      invoice(approvingSession()),
+    );
 
-      // La misma regla que `fa --cliente coop` (billing.saved-client.ts, decidida el 4/12): no va en la A.
-      expect(stripAnsi(screens.transcript() + errors)).toMatch(
-        /Cooperativa Exenta Ltda\)? es .*exento.*no va en una Factura A/is,
-      );
-      expect(clientLists()).toHaveLength(2);
-      expect(requests.at(-1)).toMatchObject({ DocNro: 30712222227 });
-    },
-  );
+    // La misma regla que `fa --cliente coop` (billing.saved-client.ts, decidida el 4/12): no va en la A.
+    expect(stripAnsi(screens.transcript() + errors)).toMatch(
+      /Cooperativa Exenta Ltda\)? es .*exento.*no va en una Factura A/is,
+    );
+    expect(clientLists()).toHaveLength(2);
+    expect(requests.at(-1)).toMatchObject({ DocNro: 30712222227 });
+  });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('en el recibo C, uno con DNI va como consumidor final identificado', async () => {
+  it('en el recibo C, uno con DNI va como consumidor final identificado', async () => {
     await seedClients(JUAN);
 
     const requests = await walk(
@@ -375,8 +361,7 @@ describe('lo emitido a un cliente elegido de la lista (CLIENTES-1 PR 4)', () => 
     [/Agregamos/, []],
   ];
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('el comando equivalente usa --cliente y no repite el receptor (P1 a)', async () => {
+  it('el comando equivalente usa --cliente y no repite el receptor (P1 a)', async () => {
     await seedClients(ACME);
     await walk([...acmeInvoiceA, NO_EMIT], invoice(approvingSession()));
 
@@ -386,8 +371,7 @@ describe('lo emitido a un cliente elegido de la lista (CLIENTES-1 PR 4)', () => 
     expect(command).not.toMatch(/--cuit|--ir|--receptor-nombre|--receptor-domicilio/);
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('emite con el documento y la condición guardados, y queda con el vínculo y el último uso', async () => {
+  it('emite con el documento y la condición guardados, y queda con el vínculo y el último uso', async () => {
     await seedClients(ACME);
 
     const session = approvingSession();
@@ -403,8 +387,7 @@ describe('lo emitido a un cliente elegido de la lista (CLIENTES-1 PR 4)', () => 
     expect(client?.lastUsedAt).toBeDefined();
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('el PDF arranca con el nombre y el domicilio del cliente', async () => {
+  it('el PDF arranca con el nombre y el domicilio del cliente', async () => {
     await seedClients(ACME);
     await walk([...acmeInvoiceA, EMIT], invoice(approvingSession()));
 
@@ -414,37 +397,32 @@ describe('lo emitido a un cliente elegido de la lista (CLIENTES-1 PR 4)', () => 
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    '"No, editar datos": el receptor y la condición están en la lista; cambiar la condición deja --cliente y suma --ir',
-    async () => {
-      await seedClients(ACME);
+  it('"No, editar datos": el receptor y la condición están en la lista; cambiar la condición deja --cliente y suma --ir', async () => {
+    await seedClients(ACME);
 
-      const requests = await walk(
-        [
-          ...acmeInvoiceA,
-          EDIT,
-          [WHAT_TO_EDIT, ['Condición frente al IVA']],
-          [/Condición frente al IVA/, 'Responsable monotributo'],
-          NO_EMIT,
-        ],
-        invoice(approvingSession()),
-      );
+    const requests = await walk(
+      [
+        ...acmeInvoiceA,
+        EDIT,
+        [WHAT_TO_EDIT, ['Condición frente al IVA']],
+        [/Condición frente al IVA/, 'Responsable monotributo'],
+        NO_EMIT,
+      ],
+      invoice(approvingSession()),
+    );
 
-      expect(editLists(screens)[0]?.labels).toEqual(expect.arrayContaining(['Receptor', 'Condición frente al IVA']));
-      expect(requests.at(-1)).toMatchObject({ CondicionIVAReceptorId: 6, DocNro: 30712222227 });
+    expect(editLists(screens)[0]?.labels).toEqual(expect.arrayContaining(['Receptor', 'Condición frente al IVA']));
+    expect(requests.at(-1)).toMatchObject({ CondicionIVAReceptorId: 6, DocNro: 30712222227 });
 
-      const command = equivalentCommands('fa').at(-1);
+    const command = equivalentCommands('fa').at(-1);
 
-      // Solo lo cambiado a mano, encima del cliente (los flags ganan).
-      expect(command).toMatch(/ --cliente acme /);
-      expect(command).toMatch(/ --ir responsable-monotributo( |$)/);
-      expect(command).not.toMatch(/--cuit|--receptor-nombre/);
-    },
-  );
+    // Solo lo cambiado a mano, encima del cliente (los flags ganan).
+    expect(command).toMatch(/ --cliente acme /);
+    expect(command).toMatch(/ --ir responsable-monotributo( |$)/);
+    expect(command).not.toMatch(/--cuit|--receptor-nombre/);
+  });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('"No, editar datos" con otro receptor escrito a mano: ya no es el cliente', async () => {
+  it('"No, editar datos" con otro receptor escrito a mano: ya no es el cliente', async () => {
     await seedClients(ACME);
 
     const session = approvingSession();
@@ -478,38 +456,33 @@ describe('un documento escrito a mano que ya está guardado (CLIENTES-1 PR 4, P4
   ];
   const ASKS_TO_USE = /^Es tu cliente ACME S\.A\.\s+¿Usamos sus datos\?/;
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails(
-    '"Sí, usar sus datos" es como elegirlo de la lista: saltea la condición, --cliente y el vínculo',
-    async () => {
-      await seedClients(ACME);
+  it('"Sí, usar sus datos" es como elegirlo de la lista: saltea la condición, --cliente y el vínculo', async () => {
+    await seedClients(ACME);
 
-      const session = approvingSession();
+    const session = approvingSession();
 
-      await walk(
-        [
-          ...typedAcme,
-          [ASKS_TO_USE, 'Sí, usar sus datos'],
-          [/Qué estás facturando/, 'Servicios'],
-          [/Monto total/, '1.210'],
-          [/Agregamos/, []],
-          EMIT,
-        ],
-        invoice(session),
-      );
+    await walk(
+      [
+        ...typedAcme,
+        [ASKS_TO_USE, 'Sí, usar sus datos'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, []],
+        EMIT,
+      ],
+      invoice(session),
+    );
 
-      const client = await savedClient('acme');
+    const client = await savedClient('acme');
 
-      expect(emitted(session)).toEqual([expect.objectContaining({ CondicionIVAReceptorId: 1, DocNro: 30712222227 })]);
-      expect(equivalentCommands('fa')[0]).toMatch(/ --cliente acme( |$)/);
-      expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
-      expect(client?.lastUsedAt).toBeDefined();
-      expect(vi.mocked(offerPdf).mock.calls[0]?.[1]).toMatchObject({ receiverName: 'ACME S.A.' });
-    },
-  );
+    expect(emitted(session)).toEqual([expect.objectContaining({ CondicionIVAReceptorId: 1, DocNro: 30712222227 })]);
+    expect(equivalentCommands('fa')[0]).toMatch(/ --cliente acme( |$)/);
+    expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
+    expect(client?.lastUsedAt).toBeDefined();
+    expect(vi.mocked(offerPdf).mock.calls[0]?.[1]).toMatchObject({ receiverName: 'ACME S.A.' });
+  });
 
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('"No, seguir a mano" pregunta la condición, como siempre, y no lo vincula', async () => {
+  it('"No, seguir a mano" pregunta la condición, como siempre, y no lo vincula', async () => {
     await seedClients(ACME);
 
     const session = approvingSession();
@@ -538,8 +511,7 @@ describe('un documento escrito a mano que ya está guardado (CLIENTES-1 PR 4, P4
 });
 
 describe('la base de clientes que no se puede leer (CLIENTES-1 PR 4, §5)', () => {
-  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
-  it.fails('avisa una sola vez, con qué hacer, y la factura sigue a mano', async () => {
+  it('avisa una sola vez, con qué hacer, y la factura sigue a mano', async () => {
     damageClientsBase();
 
     const requests = await walk(

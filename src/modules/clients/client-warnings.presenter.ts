@@ -70,6 +70,19 @@ export function describeSavedClientUses(
 }
 
 /**
+ * En el asistente, la base de clientes que no se puede leer (CLIENTES-1 PR 4): "Cliente guardado…" y el menú Clientes
+ * no la usan y se sigue a mano (`then`, lo que pasa ahora). Con qué hacer, si el error lo trae.
+ */
+export function describeUnreadableClients(error: unknown, then: string): string {
+  const { reason, suggestion } = causeOf(error);
+  // `la base de clientes está dañada` → `está dañada`: la oración ya dice qué base.
+  const short = reason.replace(/^la base de clientes\s+/i, '');
+
+  // Qué hacer, en su línea: así el comando no se parte al ancho del panel.
+  return `No se pudo leer la base de clientes (${short}): ${then}.${suggestion ? `\n${suggestion.trim()}` : ''}`;
+}
+
+/**
  * En la E, `--cliente x` con la base de clientes ilegible (CLIENTES-1 PR 3, P4 a): no se sabe si `x` es un cliente
  * guardado, así que se toma como el nombre del receptor, como antes. Con qué hacer, si el error lo trae.
  */

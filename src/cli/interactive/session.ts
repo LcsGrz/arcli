@@ -5,6 +5,7 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
+import type { SavedClientChoice } from '../../modules/interactive/saved-client-choice';
 import { validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back, type WizardConfirmContext, type WizardConfirmResult } from '../../modules/interactive/wizard';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
@@ -18,6 +19,7 @@ import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
+import { openLocalClients } from '../local-clients';
 import { openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
@@ -25,6 +27,7 @@ import { waitForArca } from './arca-wait';
 import { closeWithEmission, type EmissionContext, type FixedData, WITHOUT_EDIT } from './emission-closing';
 import { offerPdf } from './pdf.flow';
 import { askTextStep } from './prompts';
+import { writeSavedClientUseNotices } from './saved-clients';
 
 export interface InteractiveSession {
   readonly arca: ArcaClient;
@@ -154,13 +157,15 @@ const SINGLE = { inputIndexes: [1], invalidItems: [], isBatch: false, total: 1 }
  * El cierre de los flujos de A, B, C, FCE y recibos (`closeWithEmission`), con los casos de uso de los comandos con
  * flags: valida, avisa y emite exactamente lo mismo. Lo confirmado sale con lo que mostro la vista previa, sin armarlo
  * de nuevo (ARQ-21). `associated` es el asociado de una nota que el flujo ya leyo: no se consulta otra vez. `context`
- * es el de `emissionStep`, para "No, editar datos" (TUI-29).
+ * es el de `emissionStep`, para "No, editar datos" (TUI-29). `savedClient` es el cliente guardado que se eligió
+ * (CLIENTES-1 PR 4): lo emitido queda con el vínculo y su último uso, y el comando equivalente usa `--cliente`.
  */
 export async function previewAndEmit(
   session: InteractiveSession,
   rawInput: BillingCommandInput,
   associated?: ReadAssociated,
   context: EmissionContext<BillingPreviewItem> = WITHOUT_EDIT,
+  savedClient?: SavedClientChoice,
 ): Promise<Back | boolean | { readonly edit: readonly string[] }> {
   const { runtime } = session;
   const entry: BillingCommandInput = {
@@ -170,9 +175,11 @@ export async function previewAndEmit(
 
   return closeWithEmission<BillingExecutionResult, BillingPreviewItem>(
     {
-      emit: (item, interruption, onWaiting) =>
-        emitBilling({
+      emit: async (item, interruption, onWaiting) => {
+        const clients = entry.savedClient ? openLocalClients(runtime.config) : undefined;
+        const outcome = await emitBilling({
           ...interruption,
+          clients: clients?.store,
           clock: systemClock,
           gateway: session.billingGateway,
           items: planBillingEmission([
@@ -184,7 +191,12 @@ export async function previewAndEmit(
           records: openLocalVoucherRecords(runtime, { onWaiting }),
           runtime,
           scope: SINGLE,
-        }),
+        });
+
+        writeSavedClientUseNotices(outcome.results, clients);
+
+        return outcome;
+      },
       // De la entrada y no de la preparada: sin lo que la vista previa completa (la cotizacion oficial, que pegado otro dia
       // seria vieja). Lo que se emite sale de preparar esa misma entrada (REV-72).
       equivalentCommand: () =>
@@ -193,6 +205,7 @@ export async function previewAndEmit(
           environment: runtime.environment,
           issuerCuit: runtime.cuit,
           platform: process.platform,
+          savedClient,
         }),
       format: (result, { previewShown }) =>
         formatBillingOutputs([result], { environment: runtime.environment, previewShown, raw: false }),

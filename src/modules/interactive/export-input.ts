@@ -1,3 +1,5 @@
+import type { StoredClient } from '../clients/client-store';
+import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
 import type { ExportRuleContext } from '../export/export.rule-types';
 import { EXPORT_RULES } from '../export/export.rules';
 import type { ExportCountry, ExportItemInput, ExportType, ExportVoucherInput } from '../export/export.types';
@@ -33,11 +35,76 @@ export interface ExportFlowState {
   readonly paymentTerms?: string;
   readonly permits?: readonly string[];
   readonly sameCurrency?: boolean;
+  /** El cliente del exterior elegido de la lista (CLIENTES-1 PR 4); escribir otro nombre lo saca. */
+  readonly savedClient?: SavedExportClientChoice;
+}
+
+/**
+ * Un cliente guardado del exterior en la E (CLIENTES-1 PR 4): lo que cargó al elegirlo, para el vínculo de lo emitido y
+ * el comando equivalente con `--cliente` y solo lo que se cambió a mano (P1 a).
+ */
+export interface SavedExportClientChoice {
+  readonly address?: string;
+  /** Su país como está en la tabla de ARCA (`state.country`); sin el país en la tabla, no hay y se pregunta. */
+  readonly country?: ExportCountry;
+  readonly countryCuit?: number;
+  /** Vino de "Emitir una factura a este cliente" del menú Clientes: no se pregunta el nombre. */
+  readonly fromMenu?: boolean;
+  readonly link: SavedClientLink;
+  readonly name?: string;
+  /** Su alias o su id: un cliente del exterior no tiene documento. */
+  readonly ref: string;
+  readonly taxId?: string;
+}
+
+export function savedExportClientChoice(client: StoredClient, country?: ExportCountry): SavedExportClientChoice {
+  return {
+    address: client.domicilio,
+    country,
+    countryCuit: client.cuitPais === undefined ? undefined : Number(client.cuitPais),
+    link: savedClientLink(client),
+    name: client.nombre ?? client.nombreFantasia,
+    ref: client.alias ?? client.id,
+    taxId: client.idImpositivo,
+  };
 }
 
 /** La actividad de `exportacion.actividad` en la config: va si no se escribio otra. */
 export interface ExportInputEnv {
   readonly configuredActivity?: number;
+}
+
+/**
+ * El cliente del exterior guardado, si lo que se cargó de él sigue igual: domicilio, país, CUIT del país e ID
+ * impositivo (el nombre se puede cambiar, como `--receptor-nombre`). Con "No, editar datos" se puede cambiar uno, y
+ * entonces lo emitido ya no es de ese cliente: el comando equivalente vuelve a los flags de siempre, porque
+ * `--cliente` no puede vaciar un dato guardado.
+ */
+export function activeSavedExportClient(state: ExportFlowState): SavedExportClientChoice | undefined {
+  const saved = state.savedClient;
+
+  if (
+    !saved ||
+    state.clientAddress !== saved.address ||
+    state.clientTaxId !== saved.taxId ||
+    state.options.clientCountryCuit !== saved.countryCuit ||
+    saved.country === undefined ||
+    state.country?.code !== saved.country.code
+  ) {
+    return undefined;
+  }
+
+  return saved;
+}
+
+/**
+ * El destino de la entrada: el escrito o, con el cliente guardado, su código, como lo pone `--cliente` (así el comando
+ * equivalente no lo repite y pegado da la misma entrada).
+ */
+function destinationOf(state: ExportFlowState): string | undefined {
+  const saved = activeSavedExportClient(state)?.country;
+
+  return saved ? String(saved.code) : state.destinationCountry;
 }
 
 /**
@@ -54,7 +121,7 @@ export function buildExportInput(state: ExportFlowState, env: ExportInputEnv): E
     clientName: state.clientName,
     clientTaxId: state.clientTaxId,
     currencyCode: state.currencyCode,
-    destinationCountry: state.destinationCountry,
+    destinationCountry: destinationOf(state),
     emit: false,
     exchangeRate: state.exchangeRate,
     exportType: state.exportType,
@@ -64,6 +131,7 @@ export function buildExportInput(state: ExportFlowState, env: ExportInputEnv): E
     permits: state.permits,
     permitsExisting: state.permits ? true : undefined,
     sameCurrency: state.sameCurrency,
+    savedClient: activeSavedExportClient(state)?.link,
   };
 }
 

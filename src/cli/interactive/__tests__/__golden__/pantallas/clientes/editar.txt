@@ -1,0 +1,129 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  = Buscar un cliente…
+
+? [lista con filtro] ¿Qué cliente?
+  arranca en: (ninguna)
+  · acme-us  ACME LLC · Exterior (212)
+  · acme     ACME S.A. · CUIT 30-71222222-7 (busca tambien: Acme 30712222227 compras@acme.example)
+  · coop     Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: 30709965812)
+  · juan     Juan Pérez · DNI 12.345.678 (busca tambien: 12345678 juan@example.com)
+  = acme     ACME S.A. · CUIT 30-71222222-7
+
+== pantalla ==
+┌ ACME S.A. ───────────────────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Identificación                                                                          │
+│    Alias                       acme                                                      │
+│    Nombre de fantasía          Acme                                                      │
+│    CUIT                        30-71222222-7                                             │
+│    Condición de IVA            Responsable inscripto                                     │
+│    Domicilio                   Av. Siempreviva 742, CABA                                 │
+│                                                                                          │
+│  Contacto                                                                                │
+│    Email                       compras@acme.example                                      │
+│    Teléfono                    11 4444-5555                                              │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+═ ÚLTIMOS COMPROBANTES ═════════════════════════════════════════════════════════════════════
+
+   Ninguno guardado para este cliente.
+
+════════════════════════════════════════════════════════════════════════════════════════════
+
+         Los de esta computadora en testing: lo emitido por fuera de ARCLI no está.
+
+? [lista] ¿Qué hacemos con ACME S.A.?
+  arranca en: (ninguna)
+  · Emitir una factura a este cliente — Con sus datos cargados
+  · Editar — Cambiar uno o varios datos
+  · Eliminar — Lo emitido no cambia
+  = Editar
+
+? [lista] ¿Qué querés modificar?
+  arranca en: (ninguna)
+  · Razón social — ACME S.A.
+  · Nombre de fantasía — Acme
+  · Alias — acme
+  · Condición frente al IVA — Responsable inscripto
+  · Domicilio — Av. Siempreviva 742, CABA
+  · Emails — compras@acme.example
+  · Teléfono — 11 4444-5555
+  · Persona de contacto — sin cargar
+  · Notas — sin cargar
+  · Listo — Guardar los cambios
+  = Teléfono — 11 4444-5555
+
+? [texto] Teléfono:
+  aclara al preguntar: (vacío lo borra)
+  arranca escrito: "11 4444-5555"
+  = "11 5555-6666"
+
+? [lista] ¿Qué querés modificar?
+  arranca en: Teléfono — 11 5555-6666
+  · Razón social — ACME S.A.
+  · Nombre de fantasía — Acme
+  · Alias — acme
+  · Condición frente al IVA — Responsable inscripto
+  · Domicilio — Av. Siempreviva 742, CABA
+  · Emails — compras@acme.example
+  > Teléfono — 11 5555-6666
+  · Persona de contacto — sin cargar
+  · Notas — sin cargar
+  · Listo — Guardar los cambios
+  = Listo
+
+== pantalla ==
+┌                                                                                          ┐
+
+                                 Se guardaron los cambios.
+
+└                                                                                          ┘
+
+
+┌ ACME S.A. ───────────────────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Identificación                                                                          │
+│    Alias                       acme                                                      │
+│    Nombre de fantasía          Acme                                                      │
+│    CUIT                        30-71222222-7                                             │
+│    Condición de IVA            Responsable inscripto                                     │
+│    Domicilio                   Av. Siempreviva 742, CABA                                 │
+│                                                                                          │
+│  Contacto                                                                                │
+│    Email                       compras@acme.example                                      │
+│    Teléfono                    11 5555-6666                                              │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+═ ÚLTIMOS COMPROBANTES ═════════════════════════════════════════════════════════════════════
+
+   Ninguno guardado para este cliente.
+
+════════════════════════════════════════════════════════════════════════════════════════════
+
+         Los de esta computadora en testing: lo emitido por fuera de ARCLI no está.
+
+? [lista] ¿Qué hacemos con ACME S.A.?
+  arranca en: Editar
+  · Emitir una factura a este cliente — Con sus datos cargados
+  > Editar — Cambiar uno o varios datos
+  · Eliminar — Lo emitido no cambia
+  = ← Volver
+
+? [lista con filtro] ¿Qué cliente?
+  arranca en: acme     ACME S.A. · CUIT 30-71222222-7
+  · acme-us  ACME LLC · Exterior (212)
+  > acme     ACME S.A. · CUIT 30-71222222-7 (busca tambien: Acme 30712222227 compras@acme.example)
+  · coop     Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: 30709965812)
+  · juan     Juan Pérez · DNI 12.345.678 (busca tambien: 12345678 juan@example.com)
+  = ← Volver
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Buscar un cliente…
+  > Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  = ← Volver
