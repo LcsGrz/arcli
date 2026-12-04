@@ -49,6 +49,7 @@ Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno)
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `yarn dev`                 | Corre el CLI desde el código fuente, con la [config de desarrollo](#config-de-desarrollo)      |
 | `yarn dev:real`            | Lo mismo, con tu configuración real de ARCLI                                                   |
+| `yarn datos:ejemplo`       | Siembra datos de ejemplo (solo testing); sin `ARCLI_CONFIG_DIR`, en tu carpeta de datos real   |
 | `yarn build`               | Compila TypeScript a `dist/`                                                                   |
 | `yarn typecheck`           | Chequeo de tipos de código y tests                                                             |
 | `yarn test`                | Suite de Vitest                                                                                |
