@@ -77,12 +77,8 @@ import type { UpdateCheckResult } from '../update-check/update-check.service';
 import type { VoucherCheckAnswer, VoucherCheckReport } from '../voucher-check/voucher-check';
 import { formatVoucherCheckAsText } from '../voucher-check/voucher-check.presenter';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
-import {
-  formatVoucherDetailAsText,
-  formatVoucherListAsText,
-  originsLegend,
-  savedLegend,
-} from '../vouchers/voucher-history.presenter';
+import { formatVoucherDetailAsText, formatVoucherListAsText, savedLegend } from '../vouchers/voucher-history.presenter';
+import { originsLegend } from '../vouchers/voucher-list.presenter';
 
 import {
   buildClientSamples,
@@ -541,18 +537,22 @@ function buildQueriesScene(): string {
         createSampleVoucher({ documentNumber: 12345678, documentTypeCode: 96, number: 1233 }),
       ],
     }),
-    // `ultimos` con algunos de lo guardado en esta computadora (LIBRO-1): la leyenda con cuántos de cada lado.
+    // `ultimos` que trajo de ARCA lo que no estaba guardado (LIBRO-1): la leyenda con cuántos se guardaron. Con pesos,
+    // dólares, consumidor final y uno que no se pudo leer, en su lugar con su CAE.
     formatVoucherListAsText(
       {
         environment: 'produccion',
         pointOfSale: 3,
         voucherKind,
         vouchers: [
-          createSampleVoucher(),
-          createSampleVoucher({ documentNumber: 12345678, documentTypeCode: 96, number: 1233 }),
+          createSampleVoucher({ number: 1240, total: 242000 }),
+          createSampleVoucher({ documentNumber: 0, documentTypeCode: 99, number: 1239, total: 18750.5 }),
+          { cae: '76123456789010', number: 1238, unreadable: true },
+          createSampleVoucher({ currency: 'DOL', number: 1237, total: 1500 }),
+          createSampleVoucher({ documentNumber: 12345678, documentTypeCode: 96, number: 1236, total: 9800 }),
         ],
       },
-      { legend: originsLegend([{ kind: 'local', savedAt: SAMPLE_SAVED_AT }, { kind: 'arca' }]) },
+      { legend: originsLegend(3) },
     ),
     formatVoucherListAsText({ environment: 'testing', pointOfSale: 3, voucherKind, vouchers: [] }),
     formatVoucherDetailAsText({ environment: 'testing', pointOfSale: 3, voucher: createSampleVoucher(), voucherKind }),

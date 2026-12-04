@@ -19,6 +19,22 @@ describe('formatTableRows', () => {
     });
   });
 
+  it('una columna con align end va a la derecha, con su título', () => {
+    expect(
+      formatTableRows(
+        ['Número', 'Total'],
+        [
+          ['1', '$ 242.000'],
+          ['2', '$ 9.800'],
+        ],
+        { align: ['start', 'end'] },
+      ),
+    ).toEqual({
+      header: 'Número      Total',
+      rows: ['1       $ 242.000', '2         $ 9.800'],
+    });
+  });
+
   it('los colores no cuentan para el ancho', () => {
     const { rows } = formatTableRows(['CUIT', 'PAÍS'], [[colorize('55000002126', 'muted'), 'ESTADOS UNIDOS']]);
 

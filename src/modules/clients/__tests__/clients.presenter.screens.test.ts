@@ -110,6 +110,20 @@ describe('la ficha de un cliente', () => {
     expect(plain(formatClientAsText(stored(companyClient())))).not.toContain('GUARDADO');
   });
 
+  it('los últimos comprobantes, en la tabla de `ultimos`: con encabezado y el total a la derecha', () => {
+    const record = (numero: number, totalCentavos: number) =>
+      ({ cae: String(numero), fecha: '2026-12-02', numero, puntoVenta: 2, tipo: 11, totalCentavos }) as never;
+    const shown = lines(
+      formatClientAsText(stored(companyClient()), {
+        latest: { environment: 'testing', vouchers: [record(14, 24_200_000), record(13, 980_000)] },
+      }),
+    );
+
+    expect(shown).toContain('Número          Fecha       Comprobante      Total');
+    expect(shown).toContain('00002-00000014  02/12/2026  Factura C    $ 242.000');
+    expect(shown).toContain('00002-00000013  02/12/2026  Factura C      $ 9.800');
+  });
+
   describe('a 40 columnas', () => {
     const terminal = useTerminal();
 

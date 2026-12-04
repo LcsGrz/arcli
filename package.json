@@ -46,7 +46,7 @@
     "check:repo": "vitest run src/cli/__tests__/changelog-format.test.ts src/cli/__tests__/docs-sync.test.ts",
     "clean": "node ./scripts/clean-dist.mjs",
     "dev": "node scripts/dev/dev.mjs dev",
-    "dev:real": "node scripts/dev/dev.mjs real",
+    "dev:prod": "node scripts/dev/dev.mjs prod",
     "datos:ejemplo": "tsx scripts/dev/datos-ejemplo.ts",
     "lint": "yarn lint:eslint && yarn lint:prettier && yarn lint:guardrails",
     "lint:eslint": "eslint 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",

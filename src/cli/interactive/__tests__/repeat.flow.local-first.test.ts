@@ -184,13 +184,16 @@ describe('Repetir A, B y C desde lo guardado (LIBRO-1 PR 3b)', () => {
     expect(fromRecord.input).toEqual(fromArca.input);
   });
 
-  it('sin leyenda de orígenes en la lista de Repetir', async () => {
+  it('sin leyenda de orígenes en la lista de Repetir, aunque traiga de ARCA y guarde', async () => {
     const [example] = ABC_CASES;
+    const store = memoryVoucherRecordStore();
 
-    localData.store = () => memoryVoucherRecordStore([storedInvoice(example.invoice, example.scope)]);
+    localData.store = () => store;
 
     await repeatAbc('produccion', example);
 
+    // Los de la lista vinieron de ARCA (con tipo de emisión CAE) y se guardaron: la leyenda tendría qué decir.
+    expect(store.saved).not.toHaveLength(0);
     expect(textsOf(script.chooseStep.mock.calls).join('\n')).not.toMatch(ANY_LEGEND);
     expect(terminal.text()).not.toMatch(ANY_LEGEND);
   });
@@ -311,11 +314,14 @@ describe('Repetir E desde lo guardado (LIBRO-1 PR 3b)', () => {
     expect(fromRecord.input).toEqual(fromArca.input);
   });
 
-  it('sin leyenda de orígenes en la lista de Repetir E', async () => {
-    localData.store = () => memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
+  it('sin leyenda de orígenes en la lista de Repetir E, aunque traiga de ARCA y guarde', async () => {
+    const store = memoryVoucherRecordStore();
+
+    localData.store = () => store;
 
     await repeatExport('produccion');
 
+    expect(store.saved).not.toHaveLength(0);
     expect(textsOf(script.chooseStep.mock.calls).join('\n')).not.toMatch(ANY_LEGEND);
     expect(terminal.text()).not.toMatch(ANY_LEGEND);
   });

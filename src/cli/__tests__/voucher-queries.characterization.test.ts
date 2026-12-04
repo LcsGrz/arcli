@@ -247,7 +247,7 @@ describe.each(FAMILIES)('%s', (shortcut, type) => {
     ]);
     expect(flat(json.stderr)).toBe(notice);
     expect(text).toMatchObject({ code: 0, stderr: '' });
-    expect(flat(text.stdout)).toContain('00003-00000040 No se pudieron leer sus datos CAE 76463926585300');
+    expect(flat(text.stdout)).toMatch(/00003-00000040 No se pudieron leer sus datos \S CAE 76463926585300/);
     expect(flat(text.stdout)).toContain(notice);
   });
 

@@ -9,8 +9,7 @@ import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/confi
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { billingResult, exportResult } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import { originsLegend } from '../../../modules/vouchers/voucher-history.presenter';
-import type { VoucherOrigin } from '../../../modules/vouchers/voucher-lookup';
+import { originsLegend } from '../../../modules/vouchers/voucher-list.presenter';
 import {
   recordFromBillingEmission,
   recordFromExportEmission,
@@ -216,18 +215,13 @@ export function createLocalFirstSession(
   };
 }
 
-/** La leyenda de `ultimos` para tantos de la base y tantos de ARCA, como la arma el presenter. */
-export function legendFor(local: number, arca: number): string {
-  const origins: VoucherOrigin[] = [
-    ...Array.from({ length: local }, () => ({ kind: 'local', savedAt: SAVED_AT }) as const),
-    ...Array.from({ length: arca }, () => ({ kind: 'arca' }) as const),
-  ];
-
-  return stripAnsi(originsLegend(origins).join('\n'));
+/** La leyenda de `ultimos` para tantos traídos de ARCA y guardados, como la arma el presenter. */
+export function legendFor(savedFromArca: number): string {
+  return stripAnsi(originsLegend(savedFromArca).join('\n'));
 }
 
 /** Lo que dice cualquier leyenda de orígenes, para ver que no está. */
-export const ANY_LEGEND = /De esta computadora: \d+/;
+export const ANY_LEGEND = /traídos? de ARCA y guardados? en esta computadora/;
 
 /** Todos los textos de una llamada a un prompt (opciones, separadores, descripciones y opciones aparte), sin color. */
 export function textsOf(value: unknown): string[] {

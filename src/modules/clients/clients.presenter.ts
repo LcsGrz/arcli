@@ -4,7 +4,7 @@ import { formatArcaDateAsArgentineDate, formatDateAsArcaDate, isoDateToArcaDate 
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { findSearchMatches } from '../../lib/text/search';
 import { titleCaseName, upperFirst } from '../../lib/text/title-case';
-import { attentionPanel, formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
+import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -27,6 +27,7 @@ import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
@@ -368,33 +369,21 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
     return listingPanel('Últimos comprobantes', ['Ninguno guardado para este cliente.'], { legend });
   }
 
-  const cells = vouchers.map((record) => {
+  const rows = vouchers.map((record) => {
     const total = totalInPesos(record);
 
-    return [
-      formatVoucherNumber(record.puntoVenta, record.numero),
-      formatArcaDateAsArgentineDate(isoDateToArcaDate(record.fecha)),
-      voucherName(record.tipo),
+    return {
+      date: formatArcaDateAsArgentineDate(isoDateToArcaDate(record.fecha)),
+      detail: voucherName(record.tipo),
+      number: formatVoucherNumber(record.puntoVenta, record.numero),
       // Sin cotización, en su moneda: `1.500 USD`.
-      total === null ? formatMoneyLabel(fromCents(record.totalCentavos), record.moneda) : formatMoneyLabel(total),
-    ];
+      total:
+        total === null ? formatMoneyLabel(fromCents(record.totalCentavos), record.moneda) : formatMoneyLabel(total),
+    };
   });
-  const { header, rows } = formatTableRows(['Número', 'Fecha', 'Comprobante', 'Total'], cells);
 
-  if ([header, ...rows].every((line) => visibleWidth(line) <= panelContentWidth('wide'))) {
-    return listingPanel('Últimos comprobantes', [bold(header), ...rows], { legend });
-  }
-
-  // En una terminal angosta la tabla no entra: cada comprobante en dos líneas, el número y la fecha, y debajo qué es
-  // y el total (docs/design-system.md, "Tablas que no entran a lo ancho").
-  const separator = ` ${uiSymbol('separator')} `;
-  const stacked = cells.flatMap(([number, date, name, total], index) => [
-    ...(index > 0 ? [''] : []),
-    `${number ?? ''}${separator}${date ?? ''}`,
-    `  ${name ?? ''}${separator}${total ?? ''}`,
-  ]);
-
-  return listingPanel('Últimos comprobantes', stacked, { legend });
+  // La misma tabla que `ultimos`: en una terminal angosta, cada comprobante en dos líneas.
+  return listingPanel('Últimos comprobantes', formatVoucherTableLines(rows, 'Comprobante'), { legend });
 }
 
 /** Lo que acompaña a la ficha. */

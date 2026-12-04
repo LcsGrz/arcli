@@ -92,7 +92,9 @@ describe('voucher-history.presenter', () => {
       'ÚLTIMAS FACTURAS B · PV 3 · PRODUCCIÓN',
     );
     expect(text).toContain('00003-00000012  01/10/2026');
-    expect(text).toContain('CAE 86400940834444');
+    // El CAE no va en la tabla: la leyenda dice cómo verlo.
+    expect(text).not.toContain('86400940834444');
+    expect(text).toContain('El detalle de uno, con su CAE: `arcli consultar fb <número> --pv 3`.');
     expect(stripAnsi(formatVoucherListAsText({ ...base, vouchers: [] }))).toContain('No hay facturas B emitidas');
   });
 
