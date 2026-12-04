@@ -21,6 +21,11 @@ export function formatVoucherWithArticle(voucherKind: NamedVoucher): string {
   return `${isMasculineVoucher(voucherKind) ? 'el' : 'la'} ${formatVoucherLabel(voucherKind)}`;
 }
 
+/** `una factura B`, `un recibo C`. */
+export function formatVoucherWithIndefiniteArticle(voucherKind: NamedVoucher): string {
+  return `${isMasculineVoucher(voucherKind) ? 'un' : 'una'} ${formatVoucherLabel(voucherKind)}`;
+}
+
 /** Para empezar una frase: `La factura B`, `El recibo C`. */
 export function formatVoucherSubject(voucherKind: NamedVoucher): string {
   return `${isMasculineVoucher(voucherKind) ? 'El' : 'La'} ${formatVoucherLabel(voucherKind)}`;

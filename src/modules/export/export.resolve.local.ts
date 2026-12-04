@@ -56,11 +56,13 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
  */
 function assertRequiredFields(input: ExportVoucherInput): void {
   if (!input.clientName?.trim()) {
-    throw new InputValidationError('Falta el nombre del cliente. Usá `--cliente`.');
+    throw new InputValidationError(
+      'Falta el nombre del cliente. Usá `--receptor-nombre`, o `--cliente` con un cliente guardado.',
+    );
   }
 
   if (!input.clientAddress?.trim()) {
-    throw new InputValidationError('Falta el domicilio del cliente. Usá `--domicilio-cliente`.');
+    throw new InputValidationError('Falta el domicilio del cliente. Usá `--receptor-domicilio`.');
   }
 
   if (!input.destinationCountry?.trim()) {

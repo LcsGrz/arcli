@@ -244,9 +244,9 @@ function voucherRecordsOf(context: ClientsContext): Pick<VoucherRecordStore, 'fi
   );
 
   return {
-    async findByReceiver(numeroDocumento, limit) {
+    async findByReceiver(numeroDocumento, limit, clienteId) {
       try {
-        return await store.findByReceiver(numeroDocumento, limit);
+        return await store.findByReceiver(numeroDocumento, limit, clienteId);
       } catch (error) {
         throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: context.environment });
       } finally {

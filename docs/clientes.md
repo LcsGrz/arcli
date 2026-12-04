@@ -2,7 +2,7 @@
 
 # Clientes
 
-Una agenda de tus clientes en esta computadora: documento, razón social, condición de IVA, domicilio, emails y notas. Se maneja con `arcli clientes` y funciona sin certificado ni conexión, salvo para completar los datos desde el padrón. Todavía no se factura con ella ni aparece en el asistente: eso llega en las próximas versiones.
+Una agenda de tus clientes en esta computadora: documento, razón social, condición de IVA, domicilio, emails y notas. Se maneja con `arcli clientes` y funciona sin certificado ni conexión, salvo para completar los datos desde el padrón. Para facturarle a un cliente guardado, `--cliente` (ver [abajo](#facturar-a-un-cliente-guardado)). Todavía no aparece en el asistente: eso llega en las próximas versiones.
 
 ```bash
 arcli clientes agregar --cuit 30-54668997-9 --nombre "ACME S.A." --alias acme
@@ -39,7 +39,32 @@ No puede haber dos clientes con el mismo documento ni con el mismo alias: el seg
 
 `arcli clientes ver <cliente>` muestra la ficha. `<cliente>` es su alias, su documento (con o sin guiones) o su id. Si no está, `CLIENT_NOT_FOUND` sugiere hasta 3 parecidos.
 
-Debajo de la ficha salen sus últimos 5 comprobantes guardados en esta computadora, buscando por su documento: los que emitiste o consultaste con ARCLI en el entorno de la config (o el de `--testing` o `--produccion`). Lo emitido por fuera de ARCLI no está. Si la base de comprobantes no se puede leer (dañada, tomada), la ficha sale igual, sin ellos y con un aviso.
+Debajo de la ficha salen sus últimos 5 comprobantes guardados en esta computadora, buscando por su documento y por los que le facturaste con `--cliente` (así aparecen también sus facturas E): los que emitiste o consultaste con ARCLI en el entorno de la config (o el de `--testing` o `--produccion`). Lo emitido por fuera de ARCLI no está. Si la base de comprobantes no se puede leer (dañada, tomada), la ficha sale igual, sin ellos y con un aviso.
+
+## Facturar a un cliente guardado
+
+`--cliente <alias|documento>` factura a un cliente de la agenda sin escribir su documento, condición de IVA, nombre ni domicilio. Lo busca como `clientes ver`: por alias, documento (con o sin guiones) o id.
+
+```bash
+arcli clientes agregar --cuit 30546689979 --alias acme --ir-ri
+arcli fc --cliente acme -m 15000 --cs
+```
+
+- **Dónde:** `fa`, `fb`, `fc` (y `factura a|b|c`), FCE, recibos, notas por período, `fe` y `nce`/`nde` sin asociado. En una nota sobre un comprobante asociado no va: el receptor sale de ese comprobante.
+- **Lo escrito gana:** flags > `--cargar` > cliente guardado > config. `arcli fc --cliente acme --receptor-domicilio "Otra 123"` usa ese domicilio y lo demás de `acme`. Con `--cuit`, `--cuil`, `--dni` o `--consumidor-final` son dos receptores: error.
+- **El padrón:** manda lo guardado y no se consulta. Solo si falta la condición de IVA o no sirve para la letra (un consumidor final en una A), en producción y con `consultarPadron`, la trae del padrón. Si falta y el padrón no la trae (o no se consulta: en testing o con `consultarPadron` apagado), va la de la config. Si no sirve para la letra y el padrón no trae una, nunca se reemplaza por la de la config: es un error que dice con qué comprobante va (`arcli fa --cliente acme`) o que pases la condición con `--ir-*`.
+- **La E:** con un cliente del exterior, `arcli fe --cliente globex` completa nombre, domicilio, país, CUIT del país e ID impositivo (otro `--pais-destino` descarta el CUIT del país y el ID impositivo). Un cliente con documento argentino se factura con `fa`, `fb` o `fc`, y uno del exterior no va en `fa`, `fb` ni `fc`.
+- **En un lote:** la clave `cliente` de cada comprobante de `--cargar`, o `--cliente` para todos (ver [Lotes y JSON](lotes-y-json.md)). Si uno no está, no se emite ninguno.
+- **Lo emitido:** queda vinculado al cliente (`clientes ver` lo muestra), anota su último uso (por eso la lista lo pone primero) y, con `--json`, sale con `clienteGuardado`. En la E guarda además el nombre del país como lo trajo ARCA, así la ficha dice "Estados Unidos (212)" aunque se haya cargado por código.
+- Si la agenda no se puede leer, no se emite: `LOCAL_DATA_ERROR` con cómo volver a una copia. En la `E`, hasta la 3.0, `--cliente` se toma como el nombre del receptor, con un aviso.
+
+La E pide el domicilio: si el cliente no lo tiene guardado, va por flag.
+
+```bash
+arcli fe --cliente globex --receptor-domicilio "1 Main St, Springfield" -m 1500 --actividad 620100
+```
+
+El comando equivalente del asistente sigue saliendo con los datos escritos (`--cuit`, `--ir`, `--receptor-nombre`…), para que se pueda repetir en otra computadora sin la agenda.
 
 ## Editar
 

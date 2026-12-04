@@ -284,8 +284,8 @@ export const PROFILES: readonly Profile[] = [
     short: 'Exportador',
     snippet: [
       {
-        cmd: 'arcli fe -m 1500 --moneda USD --cliente "ACME LLC" --pais-destino 212',
-        comment: 'Servicios a un cliente de Estados Unidos, en dólares',
+        cmd: 'arcli fe -m 1500 --moneda USD --cliente acme-us',
+        comment: 'Servicios a un cliente guardado de Estados Unidos, en dólares',
       },
       { cmd: 'arcli nce -m 500 --ar 1 --apv 4', comment: 'Nota de crédito sobre la Factura E 4-1' },
     ],

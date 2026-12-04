@@ -58,6 +58,12 @@ export interface SqliteClientStoreOptions {
   readonly extraMigrations?: readonly SqliteMigration[];
 }
 
+/**
+ * La espera de SQLite en la escritura rápida (`touch`), en ms: lo que tarda otro ARCLI en un guardado común, no lo que
+ * dura una base tomada de verdad (eso lo espera el resto de las escrituras, hasta `WRITE_RETRY_BUDGET_MS`).
+ */
+const QUICK_BUSY_TIMEOUT_MS = 250;
+
 interface WriteContext extends MigrationContext {
   readonly schema: number;
 }
@@ -151,8 +157,12 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
   async function write<T>(
     work: (connection: SqliteConnection, writeContext: WriteContext) => T,
     whenMissing?: () => T,
+    { quick = false }: { readonly quick?: boolean } = {},
   ): Promise<T> {
-    const databaseSpec = spec();
+    const base = spec();
+    // Rápida: un intento, con una espera corta de SQLite y sin avisar que se espera (el último uso, `touch`).
+    const databaseSpec = quick ? { ...base, busyTimeoutMs: Math.min(base.busyTimeoutMs, QUICK_BUSY_TIMEOUT_MS) } : base;
+    const retryOptions: WriteRetryOptions = quick ? { ...retry, budgetMs: 0, onRetry: undefined } : retry;
     const driver = await loadSqliteDriver();
 
     return withWriteRetry(async () => {
@@ -183,7 +193,7 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       } finally {
         connection.close();
       }
-    }, retry);
+    }, retryOptions);
   }
 
   /** Uno vigente por id, o `CLIENT_NOT_FOUND` (también sin base). */
@@ -286,19 +296,24 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       return found;
     },
 
+    // Se anota después del CAE, dentro de la emisión: con la base tomada falla enseguida (y se avisa), no espera.
     async touch(rawId) {
       const id = rawId.toLowerCase();
 
-      await write((connection, writeContext) => {
-        const { changes } = connection.run(
-          'UPDATE clientes SET ultimo_uso_el = :ahora WHERE id = :id AND borrado_el IS NULL',
-          { ahora: writeContext.now, id },
-        );
+      await write(
+        (connection, writeContext) => {
+          const { changes } = connection.run(
+            'UPDATE clientes SET ultimo_uso_el = :ahora WHERE id = :id AND borrado_el IS NULL',
+            { ahora: writeContext.now, id },
+          );
 
-        if (changes === 0) {
-          throw clientNotFoundError(id);
-        }
-      }, notFound(id));
+          if (changes === 0) {
+            throw clientNotFoundError(id);
+          }
+        },
+        notFound(id),
+        { quick: true },
+      );
     },
 
     async update(rawId, changes, { expectedUpdatedAt }) {

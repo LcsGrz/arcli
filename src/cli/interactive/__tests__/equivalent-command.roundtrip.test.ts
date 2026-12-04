@@ -827,7 +827,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
 
     expect(
       buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing', platform: 'linux' }),
-    ).toContain("-m 1500,50 --cliente 'ACME LLC'");
+    ).toContain("-m 1500,50 --receptor-nombre 'ACME LLC'");
     expect(
       buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing', platform: 'linux' }),
     ).toContain("--item 'Según detalle|1|1500,50'");

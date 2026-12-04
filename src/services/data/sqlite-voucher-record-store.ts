@@ -306,19 +306,24 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       return found ?? [];
     },
 
-    async findByReceiver(numeroDocumento, limit) {
-      if (!/^\d+$/.test(numeroDocumento) || !Number.isInteger(limit) || limit < 1) {
+    async findByReceiver(numeroDocumento, limit, clienteId) {
+      const document = numeroDocumento !== undefined && /^\d+$/.test(numeroDocumento) ? numeroDocumento : null;
+      const client = clienteId?.trim() ? clienteId.trim().toLowerCase() : null;
+
+      if ((document === null && client === null) || !Number.isInteger(limit) || limit < 1) {
         return [];
       }
 
+      // Un NULL no es igual a nada: sin documento (o sin cliente) esa mitad no encuentra ninguno.
       const found = await read((connection) =>
         connection
           .all(
             `SELECT ${RECORD_COLUMNS} FROM comprobantes
-            WHERE receptor_numero_documento = :numero_documento AND reemplazado_por IS NULL
+            WHERE (receptor_numero_documento = :numero_documento OR cliente_id = :cliente_id)
+            AND reemplazado_por IS NULL
             ORDER BY fecha DESC, numero DESC, punto_venta DESC, tipo_arca DESC
             LIMIT :limite`,
-            { limite: limit, numero_documento: numeroDocumento },
+            { cliente_id: client, limite: limit, numero_documento: document },
           )
           .map((row) => decodeRecord(connection, row)),
       );

@@ -172,6 +172,8 @@ function readOtherFlags(command: Command, options: OptionValues): BillingJsonInp
     aliasCbu: pickString(options.alias),
     anulacion: pickSwitch(options.anulacion),
     cbu: pickString(options.cbu),
+    // El cliente guardado (CLIENTES-1 PR 3). En `arcli factura e` es el de la E, que lee `readExportFlags`.
+    cliente: pickString(options.cliente),
     descripcion: pickString(options.descripcion),
     dia: pickNumber(options.dia),
     emitir: fromCli('emitir'),

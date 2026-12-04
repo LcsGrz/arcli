@@ -413,17 +413,30 @@ describe('showClient', () => {
     const spy = vi.spyOn(vouchers, 'findByReceiver');
 
     expect((await showClient({ clients, vouchers }, 'loro')).vouchers).toEqual([]);
-    expect(spy).toHaveBeenCalledWith(CLIENT_CUIT, CLIENT_LATEST_VOUCHERS);
+    expect(spy).toHaveBeenCalledWith(CLIENT_CUIT, CLIENT_LATEST_VOUCHERS, 'cliente-1');
     expect(CLIENT_LATEST_VOUCHERS).toBe(5);
   });
 
-  it('uno del exterior, sin documento: no busca', async () => {
-    const vouchers = memoryVoucherRecordStore();
-
-    expect((await showClient({ clients: memoryClientStore([foreignClient()]), vouchers }, 'acme-us')).vouchers).toEqual(
-      [],
+  it('uno del exterior, sin documento: los facturados con --cliente, por el vínculo (CLIENTES-1 PR 3)', async () => {
+    const clients = memoryClientStore([foreignClient()]);
+    const { id } = await findClient(clients, 'acme-us');
+    const linked = storedRecord(
+      {
+        cae: '76100000000008',
+        clienteId: id,
+        fecha: '2026-11-27',
+        fuente: 'emitido',
+        numero: 8,
+        puntoVenta: 2,
+        servicio: 'wsfex',
+        tipo: 19,
+        totalCentavos: 150_000,
+      },
+      '2026-11-28T15:00:00.000Z',
     );
-    expect(vouchers.calls).toEqual([]);
+    const vouchers = memoryVoucherRecordStore([linked]);
+
+    expect((await showClient({ clients, vouchers }, 'acme-us')).vouchers).toEqual([linked]);
   });
 });
 

@@ -2,8 +2,12 @@ import type { Command } from 'commander';
 
 import type { Clock } from '../../lib/time/clock';
 import type { BillingDefaults } from '../../modules/billing/billing.defaults';
+import type { BillingFlags } from '../../modules/billing/billing.input';
 import { type BillingInputPlan, resolveBillingInputPlan } from '../../modules/billing/billing.input-plan';
+import { lookupBillingSavedClients } from '../../modules/billing/billing.saved-client';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
+import type { StoredClient } from '../../modules/clients/client-store';
+import type { SavedClients } from '../../modules/clients/saved-client';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
 
@@ -11,22 +15,74 @@ import { readBillingFlags } from './billing.command.flags';
 
 export { registerBillingOptions } from './billing.command.options';
 
-/** Lee los flags y el archivo de `--cargar`; la mezcla con la config y las reglas son de `resolveBillingInputPlan`. */
+/** Los flags y el JSON de `--cargar` sin validar (cada ítem lo valida `parseBillingJsonInput`, en un lote por separado). */
+function readBillingCommand(command: Command): { readonly flags: BillingFlags; readonly source: unknown } {
+  const { cargar } = command.optsWithGlobals<Record<string, unknown>>();
+
+  return {
+    flags: readBillingFlags(command),
+    source: typeof cargar === 'string' && cargar ? readJsonFile<unknown>(cargar) : undefined,
+  };
+}
+
+function planOf(
+  read: ReturnType<typeof readBillingCommand>,
+  shortcut: VoucherShortcut,
+  defaults: BillingDefaults,
+  clock: Clock,
+  savedClients: SavedClients | undefined,
+): BillingInputPlan {
+  return resolveBillingInputPlan({
+    defaults,
+    flags: read.flags,
+    // Se lee una sola vez: "hoy" es el mismo día para todo el lote, aunque cruce la medianoche.
+    now: clock.now(),
+    savedClients,
+    shortcut,
+    source: read.source,
+  });
+}
+
+/**
+ * Lee los flags y el archivo de `--cargar`; la mezcla con la config y las reglas son de `resolveBillingInputPlan`. Sin
+ * la base de clientes: con `--cliente` o la clave `cliente`, `loadBillingCommandPlan`.
+ *
+ * @internal Exportado para los tests: el comando usa `loadBillingCommandPlan`.
+ */
 export function parseBillingCommandPlan(
   command: Command,
   shortcut: VoucherShortcut,
   defaults: BillingDefaults = {},
   clock: Clock = systemClock,
 ): BillingInputPlan {
-  const { cargar } = command.optsWithGlobals<Record<string, unknown>>();
+  return planOf(readBillingCommand(command), shortcut, defaults, clock, undefined);
+}
 
-  return resolveBillingInputPlan({
-    defaults,
-    flags: readBillingFlags(command),
-    // Se lee una sola vez: "hoy" es el mismo día para todo el lote, aunque cruce la medianoche.
-    now: clock.now(),
-    shortcut,
-    // Sin asumir la forma: cada ítem se valida con `parseBillingJsonInput` (en un lote, por separado).
-    source: typeof cargar === 'string' && cargar ? readJsonFile<unknown>(cargar) : undefined,
+/** Cómo buscar los clientes guardados de un comando (`savedClientsAccess`) y si el padrón puede completarlos. */
+export interface BillingSavedClientsLookup {
+  readonly find: (ref: string) => Promise<StoredClient>;
+  /** `canCompleteSavedClientFromPadron`. */
+  readonly padron: boolean;
+}
+
+/**
+ * Como `parseBillingCommandPlan`, con los clientes guardados de `--cliente` o de la clave `cliente` de cada comprobante
+ * ya buscados (CLIENTES-1 PR 3). Sin ninguno, no llama a `find`.
+ */
+export async function loadBillingCommandPlan(
+  command: Command,
+  shortcut: VoucherShortcut,
+  defaults: BillingDefaults,
+  lookup: BillingSavedClientsLookup,
+  clock: Clock = systemClock,
+): Promise<BillingInputPlan> {
+  const read = readBillingCommand(command);
+  const savedClients = await lookupBillingSavedClients({
+    find: lookup.find,
+    flags: read.flags,
+    padron: lookup.padron,
+    source: read.source,
   });
+
+  return planOf(read, shortcut, defaults, clock, savedClients);
 }

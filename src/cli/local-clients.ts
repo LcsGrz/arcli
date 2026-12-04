@@ -1,16 +1,18 @@
 import type { Ora } from 'ora';
 
-import type { ClientStore } from '../modules/clients/client-store';
+import { findClient } from '../modules/clients/client-actions';
+import type { ClientStore, StoredClient } from '../modules/clients/client-store';
+import { describeSavedClientUses } from '../modules/clients/client-warnings.presenter';
 import { resolveCuit } from '../modules/config/arca-profile';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
-import { describeBackupFailure } from '../modules/local-data/local-save.presenter';
+import { describeBackupFailure, type LocalSaveNotice } from '../modules/local-data/local-save.presenter';
 import { openSqliteClientStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 
 import { dataDirectory } from './data-directory';
-import { LOCAL_RECORDS_BUSY_TEXT } from './local-records';
+import { LOCAL_RECORDS_BUSY_TEXT, writeLocalDataNotices, writeLocalDataNoticesAfterJson } from './local-records';
 import { startSpinner } from './spinner';
 import { CLI_VERSION } from './version';
 
@@ -63,6 +65,51 @@ function guardStore(store: ClientStore, stopWaiting: () => void): ClientStore {
     touch: guard((id) => store.touch(id)),
     update: guard((id, changes, options) => store.update(id, changes, options)),
   };
+}
+
+/**
+ * Facturar a un cliente guardado (`--cliente`, CLIENTES-1 PR 3): la base se abre recién en la primera búsqueda, así un
+ * comando sin `--cliente` ni clave `cliente` no toca clientes.db.
+ */
+export interface SavedClientsAccess {
+  /** `findClient` sobre la base: `CLIENT_NOT_FOUND` con los parecidos, o `LOCAL_DATA_ERROR` si no se puede leer. */
+  readonly find: (ref: string) => Promise<StoredClient>;
+  /** Los avisos de la base que no cortan (las copias que no se pudieron hacer al anotar el último uso). */
+  readonly notices: () => LocalSaveNotice[];
+  /** La base para anotar el último uso después del CAE (y, en la E, el nombre del país); sin ninguna búsqueda, nada. */
+  readonly touchStore: () => ClientStore | undefined;
+}
+
+export function savedClientsAccess(
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  options: OpenLocalClientsOptions = {},
+): SavedClientsAccess {
+  let opened: LocalClients | undefined;
+  const open = () => (opened ??= openLocalClients(config, options));
+
+  return {
+    find: (ref) => findClient(open().store, ref),
+    notices: () => (opened?.backupWarnings() ?? []).map((text) => ({ text })),
+    touchStore: () => opened?.store,
+  };
+}
+
+/**
+ * Después de emitir con clientes guardados, en stderr (también con `--json`, después del JSON): el último uso que no se
+ * pudo anotar y las copias que no se pudieron hacer. Lo emitido no cambia. Sin nada que avisar, nada.
+ */
+export async function writeSavedClientNotices(
+  results: Parameters<typeof describeSavedClientUses>[0],
+  access: SavedClientsAccess,
+  json: boolean,
+): Promise<void> {
+  const notices = [...describeSavedClientUses(results), ...access.notices()];
+
+  if (json) {
+    await writeLocalDataNoticesAfterJson(notices);
+  } else {
+    writeLocalDataNotices(notices);
+  }
 }
 
 /**

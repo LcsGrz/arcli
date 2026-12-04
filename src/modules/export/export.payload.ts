@@ -105,8 +105,8 @@ function resolvePermits(
  * tampoco lleva `Fecha_pago` (1673): solo va en servicios y otros. La factura en pesos no lleva `CanMisMonExt` (1605).
  */
 export function buildExportPayload(input: ExportVoucherInput, resolution: BuildExportResolution): ExportVoucherPayload {
-  const clientName = requireText(input.clientName, 'el nombre del cliente', '`--cliente`');
-  const clientAddress = requireText(input.clientAddress, 'el domicilio del cliente', '`--domicilio-cliente`');
+  const clientName = requireText(input.clientName, 'el nombre del cliente', '`--receptor-nombre`');
+  const clientAddress = requireText(input.clientAddress, 'el domicilio del cliente', '`--receptor-domicilio`');
 
   if (typeof input.amount !== 'number' || !(input.amount > 0)) {
     throw new InputValidationError('Falta el importe total o no es válido. Usá `--monto`.');

@@ -1,4 +1,5 @@
 import type { AppError } from '../../lib/errors/app-error';
+import type { SavedClients } from '../clients/saved-client';
 
 import type { BillingDefaults } from './billing.defaults';
 import { type EmitDecisionSource, resolveEmitDecision } from './billing.emit-decision';
@@ -17,6 +18,7 @@ import {
 } from './billing.input-groups';
 import { discardOverridden } from './billing.input-overrides';
 import type { BillingJsonInput } from './billing.json-input';
+import { resolveSavedClient, savedClientReceiverFields } from './billing.saved-client';
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { parseZodInput } from './billing.zod-errors';
@@ -44,6 +46,11 @@ export interface BillingInputOptions {
   readonly flags?: BillingFlags;
   /** La referencia de las fechas relativas, la misma para todo el lote. */
   readonly now: Date;
+  /**
+   * Los clientes guardados de `--cliente` o de la clave `cliente`, ya buscados (`lookupSavedClients` con las
+   * referencias de `billingSavedClientRefs`): armar la entrada no lee la base. Sin referencias, no hace falta.
+   */
+  readonly savedClients?: SavedClients;
   readonly shortcut: VoucherShortcut;
 }
 
@@ -56,7 +63,12 @@ export interface ResolvedBillingInput {
  * La entrada de un comprobante A, B, C o FCE: mezcla flags, archivo y config, y la valida. El orden de los controles
  * decide qué error sale cuando hay más de uno: no lo cambies sin mirar `billing.input-conflicts.test.ts`.
  */
-export function resolveBillingInput({ file = {}, flags = {}, ...context }: BillingInputOptions): ResolvedBillingInput {
+export function resolveBillingInput({
+  file = {},
+  flags = {},
+  savedClients,
+  ...context
+}: BillingInputOptions): ResolvedBillingInput {
   const layers: BillingInputLayers = discardOverridden({ ...context, file, flags });
   const assertFlags = (group: BillingFlagGroup): void => {
     const error = flags.errors?.[group];
@@ -78,7 +90,11 @@ export function resolveBillingInput({ file = {}, flags = {}, ...context }: Billi
   assertFlags('identificacion');
 
   const concept = resolveConcept(layers);
-  const receiver = resolveReceiver(layers);
+  // Con un cliente guardado, completa el receptor por debajo de lo escrito (CLIENTES-1 PR 3).
+  const saved = resolveSavedClient({ ...layers, savedClients }, written(layers, 'comprobanteAsociado') !== undefined);
+  const receiver = saved
+    ? savedClientReceiverFields(layers, saved.client, savedClients?.padron ?? false)
+    : resolveReceiver(layers);
 
   assertFlags('moneda');
 
@@ -119,6 +135,7 @@ export function resolveBillingInput({ file = {}, flags = {}, ...context }: Billi
     pointOfSale: written(layers, 'puntoVenta'),
     // En los flags, `null` es que no va: no pasa al archivo.
     saleCondition: flags.condicionVenta === undefined ? file.condicionVenta : flags.condicionVenta,
+    savedClient: saved?.link,
     serviceEndDate,
     serviceStartDate,
     shortcut: context.shortcut,

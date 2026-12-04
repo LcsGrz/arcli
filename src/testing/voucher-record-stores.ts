@@ -86,10 +86,14 @@ export function memoryVoucherRecordStore(
           (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
         ),
       ),
-    findByReceiver: (numeroDocumento, limit) =>
+    findByReceiver: (numeroDocumento, limit, clienteId) =>
       run('findByReceiver', () =>
         records
-          .filter((record) => record.receptorNumeroDocumento === numeroDocumento)
+          .filter(
+            (record) =>
+              (numeroDocumento !== undefined && record.receptorNumeroDocumento === numeroDocumento) ||
+              (clienteId !== undefined && record.clienteId === clienteId),
+          )
           .toSorted((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero)
           .slice(0, limit),
       ),

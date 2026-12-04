@@ -33,6 +33,7 @@ import {
   MAX_EXPORT_REQUEST_ID,
   MAX_EXPORT_VOUCHER_NUMBER,
   type ResolvedExportVoucher,
+  withoutOtherCountryData,
 } from './export.types';
 
 export interface ExportRuntime {
@@ -115,10 +116,12 @@ export class ExportService {
     // La nota completa con su asociado lo que no vino por flag: cliente, destino, moneda, cotizacion, tipo.
     // Sin asociado (solo en notas de bienes y otros, 2047) la nota lleva todo por flag.
     const associated = await resolveExportAssociated(rawInput, gateway, runtime, voucherKind, read);
-    const request = resolveExportRequest({ associated, config: runtime.config, now, rawInput, voucherKind });
+    const written = resolveExportRequest({ associated, config: runtime.config, now, rawInput, voucherKind });
     // Siempre hace falta, tambien con el pais por codigo: el CUIT del pais se compara con su nombre.
     const countryList = await gateway.getDestinationCountries();
-    const destinationCountry = resolveExportDestinationCountry(request.input.destinationCountry, countryList);
+    const destinationCountry = resolveExportDestinationCountry(written.input.destinationCountry, countryList);
+    // Lo que el cliente guardado trajo de su país vale solo si el destino, ya resuelto, es ese país.
+    const request = { ...written, input: withoutOtherCountryData(written.input, destinationCountry.code) };
 
     const started = startExportTables(request, gateway);
 

@@ -214,7 +214,7 @@ describe('runExportFlow', () => {
     // Si despues no se puede escribir la salida, el aviso dice que se emitio (ERR-18).
     expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fe del punto de venta 4, 7.')]);
     expect(printed()).toContain(
-      "arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
+      "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
     );
     expect(savedConfig).toHaveBeenCalledWith('exportacion.actividad', '620100');
   });
@@ -325,7 +325,7 @@ describe('runExportFlow', () => {
         Obs: 'Pedido 42',
       }),
     );
-    expect(printed()).toContain("-m 1500 --cliente 'ACME LLC'");
+    expect(printed()).toContain("-m 1500 --receptor-nombre 'ACME LLC'");
     expect(printed()).toContain(
       "--item 'Bienes varios|2|500|1' --item 'Flete|1|500' --moneda DOL --cm 1200,50 --incoterm FOB --incoterms-desc 'Free on board, BA' --idioma 2 --observaciones 'Pedido 42' --testing --emitir",
     );
@@ -1638,7 +1638,7 @@ describe('runExportFlow: el país y el CUIT del país de una lista donde tambié
 
     expect(byName.sent).toMatchObject({ Dst_cmp: 212 });
     expect(byName.command).toBe(
-      "arcli fe -m 100 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir",
+      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir",
     );
 
     for (const typed of ['estados unidos', '212']) {

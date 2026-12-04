@@ -229,7 +229,7 @@ function renderFamilyExamples(family: VoucherFamily, dates: ExampleDates): strin
     .join('\n\n\n');
 }
 
-const EXPORT_CLIENT = '--cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212';
+const EXPORT_CLIENT = '--receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212';
 
 /** El comando minimo de la factura E por shortcut, sin modo de ejecucion. Lo usa tambien la ayuda de `fe`. */
 const EXPORT_MINIMAL_EXAMPLE = `arcli ${EXPORT_VOUCHER_KIND.shortcut} -m 1500 ${EXPORT_CLIENT} --actividad 620100`;

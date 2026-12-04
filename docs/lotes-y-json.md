@@ -63,6 +63,43 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 - un ítem inválido hace fallar el lote completo
 - asumir que hay resultados parciales cuando la validación corta antes
 
+## Lote a clientes guardados
+
+### Cuándo usarlo
+
+Cuando facturás todos los meses a los mismos clientes y los tenés en [`arcli clientes`](clientes.md).
+
+### Requisitos
+
+- los clientes guardados, con su alias o documento
+- en cada comprobante, la clave `cliente` en lugar de `tipoDocumento`, `numeroDocumento` e `ivaReceptor`
+
+```json
+[
+  { "cliente": "acme", "concepto": "servicios", "montoTotal": 15000 },
+  { "cliente": "30546689979", "concepto": "servicios", "montoTotal": 8000, "receptorDomicilio": "Otra 123" }
+]
+```
+
+### Comando
+
+```bash
+arcli fc --cargar ./abonos.json --emitir --json
+```
+
+Con `--cliente` en la línea de comandos, el mismo cliente vale para todo el lote (y gana a la clave `cliente` de cada comprobante).
+
+### Resultado esperado
+
+- cada comprobante con el documento, la condición de IVA, el nombre y el domicilio de su cliente; lo que el comprobante escribe (`receptorDomicilio`, `ivaReceptor`…) gana a lo guardado
+- en JSON, cada resultado con `clienteGuardado: { id, alias }`
+
+### Errores comunes
+
+- un cliente que no está: `BATCH_VALIDATION_ERROR` con `CLIENT_NOT_FOUND` en su índice, y no se emite ninguno
+- `cliente` junto con `tipoDocumento` o `numeroDocumento` en el mismo comprobante: son dos receptores
+- en la `E`, la clave `cliente` es un cliente guardado; el nombre va en `receptorNombre` y el domicilio en `receptorDomicilio` (`cliente` con un nombre y `domicilioCliente` siguen andando con un aviso hasta la 3.0)
+
 ## Caso de automatización
 
 ### Cuándo usarlo

@@ -89,16 +89,16 @@ describe('formatClientAsText con los últimos comprobantes', () => {
     expect(shown).toContain('de esta computadora en testing');
   });
 
-  it('sin ninguno lo dice; uno del exterior, sin documento, no muestra la tabla', () => {
+  it('sin ninguno lo dice; uno del exterior también tiene la tabla (por el vínculo)', () => {
     expect(plain(formatClientAsText(client, { latest: { environment: 'produccion', vouchers: [] } }))).toContain(
       'Ninguno guardado',
     );
 
     const foreign = { ...client, ...foreignClient(), numeroDocumento: undefined, tipoDocumento: undefined };
 
-    expect(plain(formatClientAsText(foreign, { latest: { environment: 'testing', vouchers: [] } }))).not.toContain(
-      'ÚLTIMOS COMPROBANTES',
-    );
+    expect(
+      plain(formatClientAsText(foreign, { latest: { environment: 'testing', vouchers: [voucher({ tipo: 19 })] } })),
+    ).toContain('Factura de exportación E');
   });
 });
 

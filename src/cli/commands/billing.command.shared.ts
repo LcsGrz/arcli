@@ -8,7 +8,8 @@ import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../modules/billing/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
-import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
+import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
@@ -17,6 +18,7 @@ import { type BillingGateways, createBillingGateways } from '../billing-gateways
 import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
 import { getGlobalOptions, registerGlobalOptions } from '../global-options';
 import { type DeliveryInterruption, guardEmission, isCutting } from '../interruption';
+import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
   batchIdFor,
   LOCAL_RECORDS_WAITING_TEXT,
@@ -30,7 +32,7 @@ import { startSpinner } from '../spinner';
 
 import { runInteractiveBillingPreview } from './billing.command.interactive-preview';
 import { writeBillingCommandResults, writePartialResultsFailure, writePdfOutcomes } from './billing.command.output';
-import { parseBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
+import { loadBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
 import {
   attachPdfs,
   defaultPdfStepDependencies,
@@ -170,7 +172,12 @@ export async function executeBillingCommand(
 
   try {
     const runtime = dependencies.resolveRuntime(globalOptions);
-    const plan = parseBillingCommandPlan(command, shortcut, billingDefaultsFromConfig(runtime.config));
+    // La base de clientes se abre solo con `--cliente` o la clave `cliente` (CLIENTES-1 PR 3).
+    const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
+    const plan = await loadBillingCommandPlan(command, shortcut, billingDefaultsFromConfig(runtime.config), {
+      find: savedClients.find,
+      padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
+    });
     const gateways = dependencies.createGateways(runtime);
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const items = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
@@ -237,6 +244,7 @@ export async function executeBillingCommand(
       (interruption) =>
         emitBilling({
           ...interruption,
+          clients: savedClients.touchStore(),
           clock: systemClock,
           gateway: gateways.billing,
           items: planBillingEmission(preview.items),
@@ -255,12 +263,14 @@ export async function executeBillingCommand(
 
         if ('error' in outcome) {
           await writeInterruptedResults(results, { ...deliveryOptions, interruption });
+          await writeSavedClientNotices(results, savedClients, runtime.outputJson);
 
           throw outcome.error;
         }
 
         setExitCodeForResults(results);
         await writeResultsWithPdfs(results, { ...deliveryOptions, interruption });
+        await writeSavedClientNotices(results, savedClients, runtime.outputJson);
       },
     );
   } catch (error) {

@@ -13,7 +13,7 @@ Bienes o servicios a un cliente del exterior. Usa el servicio wsfex, con su prop
 ## Ejemplo
 
 ```bash
-arcli fe -m 1500 --cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212
+arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212
 ```
 
 Sin `--emitir` muestra la vista previa y pregunta antes de emitir. También se emite desde el [asistente](../modo-interactivo.md), sin recordar flags.
@@ -36,12 +36,15 @@ Ej.: `-m 15000`
 
 ### Cliente del exterior
 
+Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.
+
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--cliente <texto>` |  | Nombre o razón social |
-| `--domicilio-cliente <texto>` |  | Domicilio en el exterior |
+| `--cliente <alias\|documento>` |  | Un cliente guardado del exterior: completa todo lo de esta sección |
+| `--receptor-nombre <texto>` |  | Nombre o razón social |
+| `--receptor-domicilio <texto>` |  | Domicilio en el exterior |
 
-Ej.: `--cliente "ACME LLC"`
+Ej.: `--receptor-nombre "ACME LLC"`
 
 ### País de destino
 

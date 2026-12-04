@@ -19,8 +19,8 @@ export function requireText(value: string | undefined, description: string, flag
  * @internal Exportado para los tests.
  */
 export const EXPORT_TEXT_LIMITS = {
-  clientAddress: { code: 1661, flag: '--domicilio-cliente', label: 'El domicilio del cliente', max: 300 },
-  clientName: { code: 1651, flag: '--cliente', label: 'El nombre del cliente', max: 200 },
+  clientAddress: { code: 1661, flag: '--receptor-domicilio', label: 'El domicilio del cliente', max: 300 },
+  clientName: { code: 1651, flag: '--receptor-nombre', label: 'El nombre del cliente', max: 200 },
   // Tabla de campos: `ID_impositivo` String (C50), sin codigo de control.
   clientTaxId: { code: undefined, flag: '--id-impositivo', label: 'El ID impositivo del cliente', max: 50 },
   commercialObservations: {
