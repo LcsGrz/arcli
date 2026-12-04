@@ -60,6 +60,11 @@ export interface DatabaseSpec {
    * CLIENTES-1).
    */
   readonly connectionPragmas?: readonly string[];
+  /**
+   * Si la base anota lo que le pasa en la tabla `eventos` (comprobantes.db: `base-repuesta` al reponerla o restaurarla).
+   * clientes.db no tiene esa tabla: restaurarla no anota nada (queda la reemplazada).
+   */
+  readonly eventLog: boolean;
 }
 
 const ERRNO_REASONS: Readonly<Record<string, LocalDataErrorReason>> = {

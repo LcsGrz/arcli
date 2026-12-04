@@ -291,3 +291,42 @@ describe('asistente', () => {
     expect(missing).toEqual([]);
   });
 });
+
+/**
+ * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Asistente"): las tres operaciones de los datos locales,
+ * en los comandos (`arcli datos`, `datos copias`, `datos restaurar`) y en Configuración > Datos locales, como las del
+ * plugin de PDF.
+ */
+describe('datos locales (DATOS-1)', () => {
+  const DATA_OPERATIONS = ['datos-ver', 'datos-copias', 'datos-restaurar'];
+  const coverageOf = (coverage: SurfaceCoverage, operation: string) =>
+    (coverage as Readonly<Record<string, { readonly en: readonly string[] }>>)[operation]?.en;
+
+  it('el catálogo tiene datos-ver, datos-copias y datos-restaurar', () => {
+    expect(OPERATIONS).toEqual(expect.arrayContaining(DATA_OPERATIONS));
+  });
+
+  it('cada una tiene su comando, con sus flags', () => {
+    expect(DATA_OPERATIONS.map((operation) => coverageOf(COMMAND_COVERAGE, operation))).toEqual([
+      ['datos'],
+      ['datos copias'],
+      ['datos restaurar'],
+    ]);
+    expect(commands.flags.get('datos')).toEqual(expect.arrayContaining(['--testing', '--produccion', '--json']));
+    expect(commands.flags.get('datos copias')).toEqual(
+      expect.arrayContaining(['--testing', '--produccion', '--clientes', '--json']),
+    );
+    expect(commands.flags.get('datos restaurar')).toEqual(
+      expect.arrayContaining(['--testing', '--produccion', '--clientes', '--reemplazar', '--json']),
+    );
+  });
+
+  it('las tres están en Configuración > Datos locales', () => {
+    expect(screens.get('Configuración')).toContain('Datos locales');
+    expect(DATA_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation))).toEqual([
+      ['Configuración > Datos locales'],
+      ['Configuración > Datos locales'],
+      ['Configuración > Datos locales'],
+    ]);
+  });
+});

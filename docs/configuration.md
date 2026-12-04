@@ -168,6 +168,7 @@ arcli config establecer copias no
 ```
 
 - Se guardan las últimas 7 copias diarias y las 2 de antes de actualizar ARCLI.
+- Para ver qué hay guardado, sus copias y volver a una: `arcli datos`, `arcli datos copias` y `arcli datos restaurar` (ver [Datos locales](cli-reference.md#datos-locales) en la referencia), o Configuración → Datos locales en el modo interactivo.
 - La base tiene los datos de tus receptores (nombre, CUIT, domicilio) y los importes. La carpeta y los archivos se crean solo para tu usuario (permisos `0700` y `0600` en macOS y Linux).
 - Si no se puede guardar (la base la usa otro ARCLI, el disco está lleno, la carpeta es de solo lectura), la emisión sale igual, con el mismo CAE y el mismo exit code, y un aviso que dice que el comprobante está emitido y no hay que repetirlo. Ver [Datos locales](troubleshooting.md#datos-locales) en la solución de problemas.
 

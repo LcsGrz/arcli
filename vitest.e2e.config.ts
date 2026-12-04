@@ -9,5 +9,7 @@ export default defineConfig({
     // runner depende de que `os.homedir()` vea el entorno del worker (TEST-14).
     pool: 'forks',
     testTimeout: 120_000,
+    // Los beforeEach también lanzan el CLI compilado (config, sembrar bases): en Windows pasan los 10 s por defecto.
+    hookTimeout: 120_000,
   },
 });

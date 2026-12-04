@@ -9,6 +9,7 @@ const NEW_OPTION_SINCE = {
   consultas: '2.5.0',
   constatar: '2.7.0',
   'datos-consumidor-final': '2.6.0',
+  'datos-locales': '2.7.0',
   'factura-e': '2.2.0',
   monotributo: '2.6.0',
   'notas-e': '2.5.0',
@@ -21,7 +22,12 @@ const NEW_OPTION_SINCE = {
 export type NewOption = keyof typeof NEW_OPTION_SINCE;
 
 /** Las opciones de Configuracion que tienen marca: el menu principal la marca mientras haya alguna nueva. */
-export const CONFIG_MENU_NEW_OPTIONS: readonly NewOption[] = ['certificados', 'autocompletado', 'acceso-directo'];
+export const CONFIG_MENU_NEW_OPTIONS: readonly NewOption[] = [
+  'certificados',
+  'autocompletado',
+  'acceso-directo',
+  'datos-locales',
+];
 
 const NEW_FOR_MINOR_VERSIONS = 2;
 

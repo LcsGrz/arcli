@@ -10,6 +10,7 @@ import { registerExamplesCommand } from './commands/examples.command';
 import { registerExportShortcutCommand } from './commands/export-shortcut.command';
 import { registerFceObligationCommand } from './commands/fce-obligation.command';
 import { registerInteractiveCommand } from './commands/interactive.command';
+import { registerLocalDataCommand } from './commands/local-data.command';
 import { registerMonotributoCommand } from './commands/monotributo.command';
 import { registerPadronCommand } from './commands/padron.command';
 import { registerParametersCommands } from './commands/parameters.command';
@@ -46,6 +47,7 @@ export function createProgram(): Command {
   registerCertificateCommand(program);
   registerCompletionCommands(program);
   registerConfigCommand(program);
+  registerLocalDataCommand(program);
   registerDesktopShortcutCommand(program);
   registerExamplesCommand(program);
   registerExportShortcutCommand(program);

@@ -54,6 +54,7 @@ import type { GlobalCliOptions } from '../types';
 
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
+import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
 import { askTextStep, type Choice, chooseOne, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
 import { showAssistantError } from './show-assistant-error';
@@ -617,7 +618,16 @@ async function runCompletionMenu(): Promise<void> {
 }
 
 type ConfigOption =
-  'acceso-directo' | 'cambiar' | 'certificados' | 'completado' | 'guiada' | 'pdf' | 'revisar' | 'ver' | 'volver';
+  | 'acceso-directo'
+  | 'cambiar'
+  | 'certificados'
+  | 'completado'
+  | 'datos'
+  | 'guiada'
+  | 'pdf'
+  | 'revisar'
+  | 'ver'
+  | 'volver';
 
 /** Un error aca no corta el menu: se avisa y se puede seguir (por ejemplo, si no hay escritorio). */
 async function runDesktopShortcut(): Promise<void> {
@@ -642,7 +652,7 @@ function showConfig(): void {
   });
 }
 
-/** Submenu de configuracion: ver, revisar, configuracion guiada, modificar y el plugin de PDF. */
+/** Submenu de configuracion: ver, revisar, configuracion guiada, modificar, el plugin de PDF y los datos locales. */
 export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
   for (;;) {
     const option = await chooseOne<ConfigOption>(
@@ -673,6 +683,14 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
           'certificados',
         ),
         { description: 'Estado, instalar o desinstalar', name: 'Plugin de PDF', value: 'pdf' },
+        markIfNew(
+          {
+            description: 'Dónde están tus comprobantes y clientes, sus copias y volver a una',
+            name: 'Datos locales',
+            value: 'datos',
+          },
+          'datos-locales',
+        ),
         markIfNew(
           {
             description: 'Completar comandos y flags con Tab en la terminal',
@@ -714,6 +732,7 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
     if (option === 'cambiar') await runChangeField(flags);
     if (option === 'certificados') await runCertificateMenu();
     if (option === 'pdf') await runPdfPluginMenu();
+    if (option === 'datos') await runLocalDataMenu(flags);
     if (option === 'completado') await runCompletionMenu();
     if (option === 'acceso-directo') await runDesktopShortcut();
   }

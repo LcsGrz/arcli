@@ -38,6 +38,9 @@ export const OPERATIONS = [
   'pdf-estado',
   'pdf-instalar',
   'pdf-desinstalar',
+  'datos-ver',
+  'datos-copias',
+  'datos-restaurar',
 ] as const;
 
 /** @internal Lo lee el test de paridad. */

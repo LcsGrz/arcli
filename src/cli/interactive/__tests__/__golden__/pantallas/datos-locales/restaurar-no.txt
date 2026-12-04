@@ -1,0 +1,52 @@
+? [lista] ¿Qué hacemos con los datos locales?
+  arranca en: (ninguna)
+  · Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
+  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  · Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
+  = Restaurar una copia
+
+? [lista] ¿A qué copia volvemos?
+  arranca en: (ninguna)
+    --- Comprobantes · testing
+  · comprobantes-2026-11-27-120000.db — 27/11/2026 12:00 · diaria · 140 KB
+  · comprobantes-2026-11-26-120000.db — 26/11/2026 12:00 · diaria · 140 KB
+    ---
+    --- Clientes (los dos entornos)
+  · clientes-2026-11-26-120000.db — 26/11/2026 12:00 · diaria · 52 KB
+  = clientes-2026-11-26-120000.db
+
+== pantalla ==
+╭────────────────────────────────── RESTAURAR UNA COPIA ───────────────────────────────────╮
+╏                                                                                          │
+╏  Base                        Clientes (los dos entornos)                                 │
+╏  Copia                       clientes-2026-11-26-120000.db                               │
+╏  Hecha                       26/11/2026 12:00 · diaria                                   │
+╏                                                                                          │
+╏  La base actual queda apartada como clientes.reemplazada-<día>-<hora>.db: no se borra.   │
+╏                                                                                          │
+╏  1 cliente se creó, cambió o eliminó después de la copia: queda solo en la apartada.     │
+╏                                                                                          │
+╏  Cerrá los otros ARCLI antes de seguir: lo que guarden mientras tanto puede quedar en    │
+╏  la apartada.                                                                            │
+╏                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯
+
+? [lista] ¿Restauramos?
+  arranca en: (ninguna)
+  · Sí, restaurar
+  · No, dejar la actual
+  = No, dejar la actual
+
+== pantalla ==
+┌                                                                                          ┐
+
+                      No se restauró nada: la base sigue como estaba.
+
+└                                                                                          ┘
+
+? [lista] ¿Qué hacemos con los datos locales?
+  arranca en: Restaurar una copia
+  · Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
+  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  > Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
+  = ← Volver
