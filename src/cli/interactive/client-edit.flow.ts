@@ -56,6 +56,11 @@ interface EditFieldDef {
   readonly value: (client: StoredClient) => string | undefined;
 }
 
+/** Lo que dice un dato que no se puede vaciar, con su concordancia (la razón social es femenina). */
+const NOT_EMPTY: Partial<Record<EditField, string>> = {
+  nombre: 'La razón social no se puede dejar vacía.',
+};
+
 const EDIT_FIELDS: readonly EditFieldDef[] = [
   { id: 'nombre', label: 'Razón social', value: (client) => client.nombre },
   { id: 'nombreFantasia', label: 'Nombre de fantasía', value: (client) => client.nombreFantasia },
@@ -110,7 +115,7 @@ async function askEditedValue(field: EditFieldDef, current: string | undefined):
     previousAnswer: current,
     validate: (value) => {
       if (!value.trim()) {
-        return clearable ? true : `${field.label} no se puede dejar vacío.`;
+        return clearable ? true : (NOT_EMPTY[field.id] ?? `${field.label} no se puede dejar vacío.`);
       }
 
       if (field.id === 'emails') {
@@ -154,9 +159,8 @@ function editInputOf(draft: EditDraft): ClientEditInput {
  * cliente mientras tanto, lo dice y no pisa lo suyo.
  */
 export async function editClientFlow(context: ClientsContext, client: StoredClient): Promise<void> {
-  const { session } = context;
   const fields = EDIT_FIELDS.filter((field) => !field.foreign || client.pais !== undefined);
-  const canRefresh = session.runtime.environment === 'produccion' && padronCuitOf(client) !== undefined;
+  const canRefresh = context.runtime.environment === 'produccion' && padronCuitOf(client) !== undefined;
   let draft: EditDraft = { changes: {}, padron: false };
   let last: string | undefined;
 
@@ -234,9 +238,9 @@ async function saveEdit(context: ClientsContext, client: StoredClient, draft: Ed
 
   try {
     const result = await editClient(context.clients.store, client.id, editInputOf(draft), {
-      countries: countriesOf(context.session),
+      countries: countriesOf(context),
       expectedUpdatedAt: client.updatedAt,
-      padron: padronOptions(context.session, undefined, true),
+      padron: padronOptions(context, undefined, true),
       refreshFromPadron: draft.padron,
     });
 

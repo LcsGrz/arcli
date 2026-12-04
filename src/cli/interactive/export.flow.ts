@@ -71,7 +71,14 @@ import {
   exportOptionalsStep,
   validateExportText,
 } from './export-options';
-import { askClientName, CLIENT_DEPENDENCY, savedFor } from './export-saved-client';
+import {
+  askClientName,
+  CLIENT_DEPENDENCY,
+  SAVED_COUNTRY_DEPENDENCY,
+  savedDestination,
+  savedFor,
+  savedInCountry,
+} from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { completeIssuer } from './pdf.flow';
@@ -196,7 +203,7 @@ function exportSteps(
       name: 'pais',
       run: async (state, { previous }) => {
         const country =
-          savedFor(state, previous)?.country ??
+          savedDestination(state, previous) ??
           (await askDestinationCountry(tables.countries, previous?.destinationCountry));
 
         if (country === BACK) {
@@ -207,16 +214,17 @@ function exportSteps(
           country,
           countryCuitMissing: isCountryCuitMissing({ country, countryCuits: tables.countryCuits }),
           destinationCountry: country.name,
+          savedCountry: state.savedClient ? country.code === state.savedClient.countryCode : undefined,
         };
       },
     },
     {
       // ARCA pide el CUIT del pais o el ID impositivo (error 1580): si se deja vacio, el ID impositivo es obligatorio.
-      dependsOn: [CLIENT_DEPENDENCY],
+      dependsOn: [CLIENT_DEPENDENCY, SAVED_COUNTRY_DEPENDENCY],
       edit: destination,
       name: 'cuit-pais',
       run: async (state, { previous }) => {
-        const saved = savedFor(state, previous);
+        const saved = savedInCountry(state, previous);
 
         // El guardado con CUIT del país, o sin él pero con ID impositivo (ARCA pide uno de los dos, error 1580). Su CUIT
         // del país va aunque ARCA publique uno, como con `--cliente`.
@@ -241,12 +249,14 @@ function exportSteps(
         return cuit === BACK ? BACK : { options: { ...state.options, clientCountryCuit: cuit } };
       },
       // Con un cliente guardado que trae su CUIT del país, también: así lo emitido es lo mismo que con `--cliente`.
-      skip: (state) => !state.countryCuitMissing && state.savedClient?.countryCuit === undefined,
+      skip: (state) =>
+        !state.countryCuitMissing && !(state.savedCountry === true && state.savedClient?.countryCuit !== undefined),
     },
     {
       // Sin CUIT del pais es obligatorio: depende de si falta y de si se escribio, no del pais en si.
       dependsOn: [
         CLIENT_DEPENDENCY,
+        SAVED_COUNTRY_DEPENDENCY,
         { fields: ['countryCuitMissing'], step: 'pais' },
         { fields: ['options.clientCountryCuit'], step: 'cuit-pais' },
       ],
@@ -255,7 +265,7 @@ function exportSteps(
       run: async (state, { previous }) => {
         // Sin CUIT del pais, ARCA pide el ID impositivo (error 1580).
         const required = state.countryCuitMissing && state.options.clientCountryCuit === undefined;
-        const saved = savedFor(state, previous);
+        const saved = savedInCountry(state, previous);
 
         if (saved && (saved.taxId !== undefined || !required)) {
           return { clientTaxId: saved.taxId };

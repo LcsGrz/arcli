@@ -24,11 +24,14 @@ import {
   COOP,
   damageClientsBase,
   emittedRecord,
+  EXENTO_SIN_DOC,
   JUAN,
+  KIOSCO,
   occurrences,
   removeLocalData,
   savedClient,
   seedClients,
+  SIN_DOC,
   UNREADABLE_CLIENTS,
 } from './saved-clients.fixture';
 import { createScreens, withoutTerminal } from './screens';
@@ -586,5 +589,125 @@ describe('Repetir y las notas sobre una factura no usan los clientes guardados (
 
     expect(screens.asked.some((message) => /cliente/i.test(message))).toBe(false);
     expect(requests.at(-1)).toMatchObject({ DocNro: 30709965812 });
+  });
+});
+
+/** Revisión de #367: lo que el asistente arma con un cliente guardado se repite con el comando equivalente. */
+describe('clientes guardados, revisión de #367', () => {
+  // 2: `--cliente` y `--dni` son dos receptores, así que con el DNI del consumidor final el comando va expandido.
+  it('un cliente sin documento con el DNI del consumidor final: el equivalente lleva el DNI y no --cliente', async () => {
+    await seedClients(SIN_DOC);
+
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura C'],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Cliente Sin Documento'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.000'],
+        [/Agregamos/, ['Datos del consumidor final']],
+        [/Documento del consumidor final/, 'DNI'],
+        [/DNI del consumidor final/, '30.123.456'],
+        EMIT,
+      ],
+      invoice(session),
+    );
+    const command = equivalentCommands('fc').at(-1);
+
+    expect(requests.at(-1)).toMatchObject({ DocNro: 30123456, DocTipo: 96 });
+    expect(command).toMatch(/ --dni 30123456 /);
+    expect(command).toMatch(/ --receptor-nombre 'Cliente Sin Documento' /);
+    expect(command).not.toContain('--cliente');
+    // Lo emitido no se repite con `--cliente`: no queda vinculado.
+    expect((await emittedRecord(CAE))?.clienteId).toBeUndefined();
+  });
+
+  // 3: el nombre del receptor es la razón social o, sin ella, el nombre de fantasía, como con `--cliente`.
+  it('un cliente con solo nombre de fantasía lo lleva como nombre del receptor, y el equivalente no lo repite', async () => {
+    await seedClients(KIOSCO);
+    await walk(
+      [
+        [/comprobante/, 'Factura C'],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Kiosco Fantasía'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.000'],
+        [/Agregamos/, []],
+        EMIT,
+      ],
+      invoice(approvingSession()),
+    );
+
+    expect(vi.mocked(offerPdf).mock.calls[0]?.[1]).toMatchObject({ receiverName: 'Kiosco Fantasía' });
+    expect(equivalentCommands('fc')[0]).toMatch(/ --cliente kiosco( |$)/);
+    expect(equivalentCommands('fc')[0]).not.toContain('--receptor-nombre');
+  });
+
+  // 7: sobre una factura de otro sistema la nota lleva comprobante asociado, y `--cliente` no va con uno.
+  it('una nota sobre una factura de otro sistema no ofrece "Cliente guardado…" ni pregunta si es el cliente', async () => {
+    await seedClients(ACME, JUAN);
+
+    const session = Object.assign(approvingSession(), {
+      arca: {
+        electronicBillingService: {
+          getSalesPoints: async () => ({
+            resultGet: { ptoVenta: [{ bloqueado: 'N', emisionTipo: 'CAE', nro: 3 }] },
+          }),
+        },
+      },
+    });
+
+    await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A una factura'],
+        [/Sobre qué factura C/, 'Ingresar el número a mano'],
+        [/Punto de venta/, '50'],
+        [/^Número/, '99'],
+        [/^Fecha de la factura C 00050-00000099/, '10/11/2026'],
+        [/A quién va la nota/, 'Con DNI'],
+        [/DNI del receptor/, '12345678'],
+        [/concepto ajusta/, 'Servicios'],
+        [/Monto de la nota de crédito/, '100'],
+        [/Condición frente al IVA/, 'Consumidor final'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      () => runNoteFlow(session, 'credito'),
+    );
+
+    expect(
+      receiverOptions()
+        .flat()
+        .some((name) => name.startsWith(SAVED_CLIENT)),
+    ).toBe(false);
+    expect(screens.asked.some((message) => /Es tu cliente/.test(message))).toBe(false);
+  });
+
+  // 8: sin documento va como consumidor final, que solo admite esa condición (`validateDocumentIdentity`), así que con
+  // otra guardada `fb --cliente exento` no se emite: no se fuerza consumidor final, se dice por qué y vuelve a la lista.
+  it('un cliente exento sin documento en una B: no se fuerza consumidor final, dice por qué y vuelve a la lista', async () => {
+    await seedClients(EXENTO_SIN_DOC, SIN_DOC);
+
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura B'],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Asociación Exenta'],
+        [CLIENT_LIST, 'Cliente Sin Documento'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      invoice(approvingSession()),
+    );
+
+    expect(stripAnsi(screens.transcript())).toMatch(/Asociación Exenta\)? no tiene documento.*consumidor final/s);
+    // El que sí va, con su condición guardada (consumidor final) y `--cliente`.
+    expect(requests.at(-1)).toMatchObject({ CondicionIVAReceptorId: 5, DocTipo: 99 });
+    expect(equivalentCommands('fb').at(-1)).toMatch(/ --cliente sin-doc( |$)/);
   });
 });

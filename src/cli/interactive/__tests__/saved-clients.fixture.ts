@@ -65,6 +65,39 @@ export const ACME_US: ClientData = {
   pais: 212,
 };
 
+/** Sin documento, con su condición: va como consumidor final, en B y C (revisión de #367). */
+export const SIN_DOC: ClientData = {
+  alias: 'sin-doc',
+  condicionIva: 5,
+  domicilio: 'Mitre 50, Lanús',
+  nombre: 'Cliente Sin Documento',
+};
+
+/** Exento sin documento: su condición guardada sirve en la B (revisión de #367, 8). */
+export const EXENTO_SIN_DOC: ClientData = {
+  alias: 'exento',
+  condicionIva: 4,
+  nombre: 'Asociación Exenta',
+};
+
+/** Con DNI y solo nombre de fantasía: el nombre del receptor es la fantasía (revisión de #367, 3). */
+export const KIOSCO: ClientData = {
+  alias: 'kiosco',
+  condicionIva: 5,
+  nombreFantasia: 'Kiosco Fantasía',
+  numeroDocumento: '27123456',
+  tipoDocumento: 96,
+};
+
+/** Del exterior con un país que la tabla de WSFEX de prueba no tiene (revisión de #367, 12). */
+export const ACME_ZZ: ClientData = {
+  alias: 'acme-zz',
+  domicilio: '1 Unknown Rd',
+  idImpositivo: 'ZZ-1',
+  nombre: 'ACME Lejana',
+  pais: 999,
+};
+
 /** Guarda los clientes en la base del emisor de prueba, en orden. */
 export function seedClients(...clients: readonly ClientData[]): Promise<StoredClient[]> {
   return seedClientList(dataDirectory(), ISSUER_CUIT, clients);

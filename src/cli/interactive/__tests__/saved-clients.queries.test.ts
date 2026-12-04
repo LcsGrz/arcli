@@ -65,16 +65,20 @@ const TAXPAYER: Taxpayer = {
   taxes: [],
 };
 
-function createSession(): InteractiveSession {
+function createSession(
+  overrides: { readonly consultarPadron?: boolean; readonly environment?: 'produccion' | 'testing' } = {},
+): InteractiveSession {
+  const { consultarPadron = true, environment = 'produccion' } = overrides;
+
   return {
     arca: {} as never,
     billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime: {
-      config: arcliConfigSchema.parse({ consultarPadron: true, cuit: ISSUER_CUIT, puntoVentaPorDefecto: 3 }),
+      config: arcliConfigSchema.parse({ consultarPadron, cuit: ISSUER_CUIT, puntoVentaPorDefecto: 3 }),
       context: { cuit: Number(ISSUER_CUIT) },
       cuit: Number(ISSUER_CUIT),
-      environment: 'produccion',
+      environment,
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
     service: {} as never,
@@ -168,4 +172,32 @@ describe('Consultas > Datos de un CUIT con los clientes guardados (CLIENTES-1 PR
     expect(getTaxpayer).toHaveBeenCalledTimes(1);
     expect(afterPadronOptions()[1]).toContain('Ver el cliente');
   });
+
+  // Revisión de #367 (1): lo que trajo la consulta se guarda aunque `addClient` no consulte el padrón.
+  it.each([
+    ['en testing', { environment: 'testing' as const }],
+    ['con consultarPadron apagado', { consultarPadron: false }],
+  ])(
+    '"Guardarlo como cliente" %s guarda razón social, condición y domicilio de la consulta',
+    async (_name, session) => {
+      script = createScript([
+        [/consultar/, 'Datos de un CUIT'],
+        [/CUIT a consultar/, '20201797064'],
+        [AFTER_PADRON, 'Guardarlo como cliente'],
+        [/alias/i, ''],
+        [/^¿Agregás más datos\?/, 'No'],
+        [AFTER_PADRON, 'No, volver'],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession(session));
+
+      expect(await savedClientByDocument('20201797064')).toMatchObject({
+        condicionIva: 1,
+        domicilio: 'Av. Siempreviva 742, CABA',
+        nombre: 'Empresa de Ejemplo SRL',
+      });
+      expect(getTaxpayer).toHaveBeenCalledTimes(1);
+    },
+  );
 });

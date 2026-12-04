@@ -496,6 +496,8 @@ export function noteSteps(
       rules,
       savedClients: {
         clients,
+        // Solo por período: sobre una factura, también de otro sistema, `--cliente` no va con el asociado.
+        offered: isPeriodNote,
         voucherKind: (state) => state.invoiceKind && noteKindChoices(state.kind ?? 'credito', state.invoiceKind),
       },
       skip: (state) => !asksOwnNoteData(state),

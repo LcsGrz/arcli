@@ -11,20 +11,28 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { attentionPanel, colorize, noticePanel, writeTerminalOutput } from '../../ui';
+import { loadLocalRuntime } from '../arca-runtime';
 import { CANCELLED_NOTICE } from '../emission-texts';
 import { ResentSignalError } from '../interruption';
-import { openLocalClients } from '../local-clients';
+import { type LocalClients, openLocalClients } from '../local-clients';
 import { openLocalVoucherRecords } from '../local-records';
+import type { GlobalCliOptions } from '../types';
 
 import { addClientFlow, type ClientPreset } from './client-add.flow';
 import { editClientFlow } from './client-edit.flow';
 import { SAVED_CLIENTS_HELP, savedClientRows } from './client-rows';
-import { type ClientsContext, type ClientsOutcome, LOCAL_DATA_WARNINGS, writeClientWarnings } from './clients-shared';
+import {
+  type ClientsContext,
+  type ClientsOutcome,
+  type ClientsRuntime,
+  LOCAL_DATA_WARNINGS,
+  writeClientWarnings,
+} from './clients-shared';
 import { runExportFlow } from './export.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { BACK_CHOICE, chooseFromFilterList, chooseOne, chooseStep, confirm, isPromptCancellation } from './prompts';
 import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
-import type { InteractiveSession } from './session';
+import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
 /*
@@ -73,15 +81,18 @@ async function withReadableBase(run: () => Promise<ClientsOutcome>): Promise<Cli
   }
 }
 
-/** La base de comprobantes del entorno, para los últimos de la ficha: si no se puede leer, la ficha sale sin ellos. */
-function voucherRecordsOf(session: InteractiveSession): Pick<VoucherRecordStore, 'findByReceiver'> {
-  const { runtime } = session;
-  const store = openLocalVoucherRecords(runtime);
+/**
+ * La base de comprobantes del entorno, para los últimos de la ficha: si no se puede leer, la ficha sale sin ellos.
+ * Sin CUIT en la config no hay base (tampoco de clientes).
+ */
+function voucherRecordsOf(runtime: ClientsRuntime): Pick<VoucherRecordStore, 'findByReceiver'> {
+  const { cuit } = runtime;
+  const store = cuit === undefined ? undefined : openLocalVoucherRecords({ ...runtime, cuit });
 
   return {
     async findByReceiver(numeroDocumento, limit, clienteId) {
       try {
-        return await store.findByReceiver(numeroDocumento, limit, clienteId);
+        return store ? await store.findByReceiver(numeroDocumento, limit, clienteId) : [];
       } catch (error) {
         throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: runtime.environment });
       }
@@ -97,11 +108,8 @@ type SheetAction = 'editar' | 'eliminar' | 'emitir';
 
 /** La ficha de `clientes ver`, con sus últimos comprobantes del entorno. */
 async function writeSheet(context: ClientsContext, client: StoredClient): Promise<StoredClient> {
-  const { runtime } = context.session;
-  const detail = await showClient(
-    { clients: context.clients.store, vouchers: voucherRecordsOf(context.session) },
-    client.id,
-  );
+  const { runtime } = context;
+  const detail = await showClient({ clients: context.clients.store, vouchers: voucherRecordsOf(runtime) }, client.id);
 
   writeTerminalOutput(
     formatClientAsText(detail.client, { latest: { environment: runtime.environment, vouchers: detail.vouchers } }),
@@ -145,8 +153,8 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       const current = client;
       const emitted = await runEmissionFromMenu(() =>
         isForeignClient(current)
-          ? runExportFlow(context.session, current)
-          : runInvoiceFlow(context.session, false, undefined, current),
+          ? runExportFlow(context.session(), current)
+          : runInvoiceFlow(context.session(), false, undefined, current),
       );
 
       // Volver desde el primer paso de la factura vuelve a esta pregunta.
@@ -225,9 +233,33 @@ async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
   }
 }
 
-/** La base de clientes del CUIT de la config, para una entrada al menú o a "Datos de un CUIT". */
+/**
+ * La base de clientes del CUIT de la config, abierta recién en la primera operación: sin CUIT, el error sale al
+ * buscar o agregar, no al entrar al menú.
+ */
+function lazyLocalClients(config: ClientsRuntime['config']): LocalClients {
+  let opened: LocalClients | undefined;
+  const store = () => (opened ??= openLocalClients(config)).store;
+
+  return {
+    backupWarnings: () => opened?.backupWarnings() ?? [],
+    store: {
+      create: (data) => store().create(data),
+      findByAlias: (alias) => store().findByAlias(alias),
+      findByDocument: (numeroDocumento) => store().findByDocument(numeroDocumento),
+      findById: (id) => store().findById(id),
+      list: (filter) => store().list(filter),
+      remove: (id) => store().remove(id),
+      resolve: (ref) => store().resolve(ref),
+      touch: (id) => store().touch(id),
+      update: (id, changes, options) => store().update(id, changes, options),
+    },
+  };
+}
+
+/** Para "Datos de un CUIT", que ya tiene la sesión de ARCA. */
 export function clientsContextOf(session: InteractiveSession): ClientsContext {
-  return { clients: openLocalClients(session.runtime.config), session };
+  return { clients: lazyLocalClients(session.runtime.config), runtime: session.runtime, session: () => session };
 }
 
 /** El cliente guardado con ese CUIT, para "Datos de un CUIT"; si la base no se puede leer, lo avisa y no hay. */
@@ -259,8 +291,16 @@ type ClientsOption = 'agregar' | 'buscar';
  * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir) y agregar, como `arcli clientes`. Un error se
  * muestra y vuelve a este menú; Ctrl+C vuelve al principal.
  */
-export async function runClientsMenu(session: InteractiveSession): Promise<void> {
-  const context = clientsContextOf(session);
+export async function runClientsMenu(options: GlobalCliOptions): Promise<void> {
+  // Sin certificado: la agenda es local. La sesión de ARCA se arma al emitir o consultar el padrón, y si falta algo,
+  // el error se muestra y sigue en este menú.
+  const runtime = loadLocalRuntime(options);
+  let session: InteractiveSession | undefined;
+  const context: ClientsContext = {
+    clients: lazyLocalClients(runtime.config),
+    runtime,
+    session: () => (session ??= createInteractiveSession(options)),
+  };
   let last: ClientsOption | undefined;
 
   for (;;) {

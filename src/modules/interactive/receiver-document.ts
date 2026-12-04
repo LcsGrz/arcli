@@ -26,22 +26,33 @@ export interface ReceiverFromPadron {
 /**
  * Nombre, domicilio y origen del IVA para la entrada del CLI: el PDF y la vista previa los muestran. Con un cliente
  * guardado que sigue siendo el receptor, su nombre, su domicilio y el vínculo (`savedClient`), como con `--cliente`.
+ * `identity` es el documento que va a ARCA (`resolveReceiverIdentity`): si el del consumidor final reemplaza al del
+ * cliente (uno sin documento con el DNI cargado), `--cliente` no lo puede expresar (`--cliente` y `--dni` son dos
+ * receptores), así que va sin vínculo y con su nombre y domicilio escritos, como el comando expandido.
  */
-export function receiverInputFields(state: {
-  readonly documentNumber?: number;
-  readonly documentType?: BillingCommandInput['documentType'];
-  readonly ivaCondition?: BillingIvaCondition;
-  readonly receiver?: ReceiverFromPadron;
-  readonly savedClient?: SavedClientChoice;
-}): Pick<BillingCommandInput, 'ivaConditionSource' | 'receiverAddress' | 'receiverName' | 'savedClient'> {
+export function receiverInputFields(
+  state: {
+    readonly documentNumber?: number;
+    readonly documentType?: BillingCommandInput['documentType'];
+    readonly ivaCondition?: BillingIvaCondition;
+    readonly receiver?: ReceiverFromPadron;
+    readonly savedClient?: SavedClientChoice;
+  },
+  identity?: { readonly documentNumber?: number; readonly documentType?: BillingCommandInput['documentType'] },
+): Pick<BillingCommandInput, 'ivaConditionSource' | 'receiverAddress' | 'receiverName' | 'savedClient'> {
   const saved = activeSavedClient(state);
 
   if (saved) {
+    const sameReceiver =
+      identity === undefined ||
+      (identity.documentType === saved.documentType &&
+        (saved.documentType === 'consumidor-final' || identity.documentNumber === saved.documentNumber));
+
     return {
       ivaConditionSource: undefined,
       receiverAddress: saved.address,
       receiverName: saved.name,
-      savedClient: saved.link,
+      savedClient: sameReceiver ? saved.link : undefined,
     };
   }
 

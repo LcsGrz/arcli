@@ -7,12 +7,14 @@ import { fakeBillingGateway } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
+import { runClientsMenu } from '../clients.flow';
 import { runExportFlow } from '../export.flow';
 import type { InteractiveSession } from '../session';
 
 import {
   ACME,
   ACME_US,
+  ACME_ZZ,
   emittedRecord,
   ISSUER_CUIT,
   removeLocalData,
@@ -63,6 +65,7 @@ const gateway: ExportGateway = {
   getCurrencies: async () => [{ code: 'DOL', name: 'Dólar Estadounidense' }],
   getDestinationCountries: async () => [
     { code: 200, name: 'ARGENTINA' },
+    { code: 203, name: 'BRASIL' },
     { code: 212, name: 'ESTADOS UNIDOS' },
   ],
   getDestinationCountryCuits: async () => [{ countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 }],
@@ -117,7 +120,16 @@ vi.mock('../../../modules/config/config.service', () => ({
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
+    public getConfig() {
+      return createSession().runtime.config;
+    }
   },
+}));
+
+// El menú Clientes arma la sesión de ARCA recién al emitir (revisión de #367).
+vi.mock('../session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../session')>()),
+  createInteractiveSession: () => createSession(),
 }));
 
 function createSession(): InteractiveSession {
@@ -223,5 +235,153 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
     expect(await emittedRecord(CAE)).toBeDefined();
     expect((await emittedRecord(CAE))?.clienteId).toBeUndefined();
     expect((await savedClient('acme-us'))?.lastUsedAt).toBeUndefined();
+  });
+});
+
+/**
+ * Revisión de #367 (6 y 12): cambiar el receptor desde "No, editar datos" no desvincula al cliente del exterior; el
+ * equivalente es `--cliente` más lo cambiado, con la regla de PR 3 (otro país descarta el CUIT del país y el ID
+ * guardados, y el ID se vuelve a preguntar). Solo vaciar un dato guardado lo desvincula. Un país que no está en la
+ * tabla de WSFEX se pregunta, con un aviso, sin perder el vínculo.
+ */
+describe('la E con un cliente del exterior, revisión de #367', () => {
+  const EDIT_EXPORT = [/Emitimos la factura de exportación E en testing/, 'No, editar datos'] as const;
+  const WHAT_TO_EDIT = /^¿Qué datos cambiamos\?/;
+  const EMIT_AND_SAVE: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
+    [/Emitimos la factura de exportación E en testing/, 'Sí, emitir ahora'],
+    [/Guardamos la actividad 620100/, 'Sí, guardar'],
+  ];
+  /** Hasta "¿Emitimos?", sin emitir: servicios en dólares. */
+  const UNTIL_EMIT = SERVICES_IN_DOLLARS.slice(0, -2);
+  /** El último comando equivalente que se mostró (el de después de editar). */
+  const lastCommand = () =>
+    printed()
+      .split('\n')
+      .filter((line) => line.includes('arcli fe '))
+      .at(-1) ?? '';
+
+  beforeEach(() => {
+    removeLocalData();
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.mocked(gateway.authorize).mockClear();
+  });
+
+  afterEach(() => {
+    resetEmittedInThisRun();
+    vi.restoreAllMocks();
+    expect(script.remaining()).toBe(0);
+  });
+
+  it('otro domicilio: sigue vinculado y el equivalente suma solo --receptor-domicilio', async () => {
+    const [client] = await seedClients(ACME_US);
+
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      ...UNTIL_EMIT,
+      EDIT_EXPORT,
+      [WHAT_TO_EDIT, ['Domicilio']],
+      [/^Domicilio/, '9 Other St'],
+      ...EMIT_AND_SAVE,
+    ]);
+
+    await runExportFlow(createSession());
+
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Domicilio_cliente: '9 Other St' }));
+    expect(lastCommand()).toMatch(/--cliente acme-us --receptor-domicilio '9 Other St' /);
+    expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
+  });
+
+  it('otro país: sigue vinculado, --pais-destino por código y el ID se vuelve a preguntar', async () => {
+    const [client] = await seedClients(ACME_US);
+
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      ...UNTIL_EMIT,
+      EDIT_EXPORT,
+      [WHAT_TO_EDIT, ['País de destino']],
+      [/^País de destino/, '203'],
+      [/ARCA no tiene un CUIT publicado para BRASIL/, 'Sin CUIT del país (solo ID impositivo)'],
+      [/^ID impositivo del cliente en su país \(sin CUIT del país, ARCA lo pide\)/, 'BR-1'],
+      ...EMIT_AND_SAVE,
+    ]);
+
+    await runExportFlow(createSession());
+
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ Cliente: 'ACME LLC', Dst_cmp: 203, Id_impositivo: 'BR-1' }),
+    );
+    expect(lastCommand()).toMatch(/--cliente acme-us --pais-destino 203 --id-impositivo BR-1 /);
+    expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
+  });
+
+  it('vaciar un dato guardado (el ID impositivo) lo desvincula: --cliente no lo puede vaciar', async () => {
+    await seedClients(ACME_US);
+
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      ...UNTIL_EMIT,
+      EDIT_EXPORT,
+      [WHAT_TO_EDIT, ['ID impositivo']],
+      [/^ID impositivo/, ''],
+      ...EMIT_AND_SAVE,
+    ]);
+
+    await runExportFlow(createSession());
+
+    expect(lastCommand()).not.toContain('--cliente');
+    expect(lastCommand()).toContain("--receptor-nombre 'ACME LLC'");
+    expect((await emittedRecord(CAE))?.clienteId).toBeUndefined();
+  });
+
+  it('un país guardado que no está en la tabla de WSFEX se pregunta con un aviso y sigue vinculado', async () => {
+    const [client] = await seedClients(ACME_ZZ);
+
+    script = createScript([
+      [/cliente del exterior/, 'ACME Lejana'],
+      [/^País de destino/, '212'],
+      [/^ID impositivo/, ''],
+      ...SERVICES_IN_DOLLARS,
+    ]);
+
+    await runExportFlow(createSession());
+
+    expect(printed().replace(/\s+/g, ' ')).toContain('(999) no está en la tabla de países de ARCA');
+    expect(printed()).toMatch(/--cliente acme-zz --pais-destino 212 /);
+    expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
+  });
+});
+
+// Revisión de #367 (9): la E desde la ficha de un cliente del exterior, con el flujo de verdad.
+describe('"Emitir una factura a este cliente" con uno del exterior', () => {
+  beforeEach(() => {
+    removeLocalData();
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.mocked(gateway.authorize).mockClear();
+  });
+
+  afterEach(() => {
+    resetEmittedInThisRun();
+    vi.restoreAllMocks();
+    expect(script.remaining()).toBe(0);
+  });
+
+  it('abre la E con sus datos, sin preguntar el nombre, y emite con el vínculo y --cliente', async () => {
+    const [client] = await seedClients(ACME_US);
+
+    script = createScript([
+      [/con tus clientes\?/, 'Buscar'],
+      [/^¿Qué cliente\?/, 'ACME LLC'],
+      [/^¿Qué hacemos con ACME LLC\?/, 'Emitir una factura a este cliente'],
+      ...SERVICES_IN_DOLLARS,
+    ]);
+
+    await runClientsMenu({});
+
+    expect(script.asked.some((message) => /cliente del exterior|Domicilio|País de destino/.test(message))).toBe(false);
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ Cliente: 'ACME LLC', Dst_cmp: 212, Id_impositivo: '12-3456789' }),
+    );
+    expect(printed()).toMatch(/arcli fe -m 1500 --cliente acme-us /);
+    expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
   });
 });

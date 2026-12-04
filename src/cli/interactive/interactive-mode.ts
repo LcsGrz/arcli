@@ -79,7 +79,7 @@ async function resolveSession(options: GlobalCliOptions): Promise<InteractiveSes
 
 /** Devuelve si la opcion corrio: sin una sesion, no. */
 async function runOption(
-  option: Exclude<MenuOption, 'actualizar' | 'config' | 'salir'>,
+  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'salir'>,
   options: GlobalCliOptions,
 ): Promise<boolean> {
   const session = await resolveSession(options);
@@ -94,7 +94,6 @@ async function runOption(
   if (option === 'nota-credito') await runNoteFlow(session, 'credito');
   if (option === 'nota-debito') await runNoteFlow(session, 'debito');
   if (option === 'consultas') await runQueriesMenu(session);
-  if (option === 'clientes') await runClientsMenu(session);
   if (option === 'estado') await runStatusFlow(session);
 
   return true;
@@ -336,6 +335,9 @@ async function runAssistant(
         }
       } else if (option === 'config') {
         await runAndReopenHeader(() => runConfigMenu(options));
+      } else if (option === 'clientes') {
+        // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
+        await runClientsMenu(options);
       } else {
         const ran = await runOption(option, options);
 

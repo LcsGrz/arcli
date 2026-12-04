@@ -259,6 +259,17 @@ const NAV_CLIENTS: readonly ClientData[] = [
   { alias: 'juan', condicionIva: 5, nombre: 'Juan Pérez', numeroDocumento: '30123456', tipoDocumento: 96 },
   { alias: 'acme-us', domicilio: '123 Main St', idImpositivo: '12-3456789', nombre: 'ACME LLC', pais: 212 },
   { alias: 'brasil', cuitPais: '50000000016', domicilio: 'Rua 1', nombre: 'Empresa do Brasil', pais: 203 },
+  // Revisión de #367: sin documento (con el DNI del consumidor final, el equivalente va expandido), solo con nombre de
+  // fantasía, y del exterior con un país que la tabla no tiene (se pregunta, sin perder el vínculo).
+  { alias: 'sin-doc', condicionIva: 5, domicilio: 'Mitre 50', nombre: 'Cliente Sin Documento' },
+  {
+    alias: 'kiosco',
+    condicionIva: 5,
+    nombreFantasia: 'Kiosco Fantasía',
+    numeroDocumento: '27123456',
+    tipoDocumento: 96,
+  },
+  { alias: 'lejana', domicilio: '1 Unknown Rd', idImpositivo: 'ZZ-1', nombre: 'Empresa Lejana', pais: 999 },
 ];
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
@@ -413,6 +424,8 @@ const FLOWS: readonly Flow[] = [
 
 interface Walk {
   readonly billingPayload?: unknown;
+  /** La tabla de países de la corrida: con un cliente guardado, el destino va por código (CLIENTES-1 PR 4). */
+  readonly countries: ReadonlyArray<{ readonly code: number; readonly name: string }>;
   readonly equivalent?: (typeof equivalents)[number];
   readonly error?: unknown;
   readonly events: readonly PromptEvent[];
@@ -459,6 +472,7 @@ async function walk(
 
   return {
     billingPayload,
+    countries: await exportGateway.getDestinationCountries(),
     equivalent: equivalents.at(-1),
     error,
     events: assistant.events,
@@ -715,8 +729,13 @@ function assertCountryCuitOfDestination(path: readonly PromptEvent[], input: Rec
   }
 
   const country = /para (.+)\. Elegí/.exec(path[asked]?.message ?? '')?.[1];
+  const destination = String(input.destinationCountry);
+  // Con un cliente guardado el destino va por código, como lo pone `--cliente`.
+  const named = /^\d+$/.test(destination)
+    ? run.countries.find((entry) => String(entry.code) === destination)?.name
+    : destination;
 
-  expect(country, `CUIT del país ← "${path[asked]?.message}"${context(run)}`).toBe(input.destinationCountry);
+  expect(country, `CUIT del país ← "${path[asked]?.message}"${context(run)}`).toBe(named);
 }
 
 /** Los campos de cada opcional que arrancan vacios: si el opcional no queda marcado, no llegan a la entrada. */

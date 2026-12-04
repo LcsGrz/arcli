@@ -258,7 +258,7 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
     exemptAmount: state.annulsTotal ? copy?.exemptAmount : advanced.exemptAmount,
     ivaCondition: receiver.ivaCondition,
     // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
-    ...receiverInputFields(period ? state : { ...state, savedClient: undefined }),
+    ...receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver),
     ivaRate: explicitIvaRate(state.ivaRate, env.config),
     shortcut: noteKind.shortcut,
     paymentDueDate: advanced.paymentDueDate,

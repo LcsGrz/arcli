@@ -17,6 +17,7 @@ import { waitForArca } from './arca-wait';
 import {
   type ClientsContext,
   type ClientsOutcome,
+  type ClientsRuntime,
   countriesOf,
   ivaConditionChoices,
   LOCAL_DATA_WARNINGS,
@@ -27,7 +28,6 @@ import {
   writeClientWarnings,
 } from './clients-shared';
 import { askTextStep, chooseManyStep, chooseStep, confirm, isPromptCancellation } from './prompts';
-import type { InteractiveSession } from './session';
 import { SKIP_HINT } from './text-hints';
 
 /*
@@ -36,18 +36,18 @@ import { SKIP_HINT } from './text-hints';
  */
 
 /** Si el padrón completa al agregar: con CUIT, en producción y con `consultarPadron` (en testing no se consulta). */
-const padronEnabled = (session: InteractiveSession) =>
-  session.runtime.environment === 'produccion' && isPadronLookupEnabled(session.runtime.config);
+const padronEnabled = (runtime: ClientsRuntime) =>
+  runtime.environment === 'produccion' && isPadronLookupEnabled(runtime.config);
 
 /** El padrón para un CUIT, antes de proponer el alias: un error queda para el aviso de `addClient`. */
 async function lookupTaxpayer(
-  session: InteractiveSession,
+  context: Pick<ClientsContext, 'session'>,
   cuit: string,
 ): Promise<{ readonly error?: unknown; readonly taxpayer?: null | Taxpayer }> {
   try {
     return {
       taxpayer: await waitForArca('Consultando el padrón...', () =>
-        new ArcaPadronGateway(session.arca).getTaxpayer(Number(cuit)),
+        new ArcaPadronGateway(context.session().arca).getTaxpayer(Number(cuit)),
       ),
     };
   } catch (error) {
@@ -57,6 +57,15 @@ async function lookupTaxpayer(
 
     return { error };
   }
+}
+
+/** Razón social, condición y domicilio del padrón, como los escribiría `clientes agregar`. */
+function taxpayerInput(taxpayer: Taxpayer): ClientInput {
+  return {
+    ...(taxpayer.name ? { nombre: taxpayer.name } : {}),
+    ...(taxpayer.ivaCondition ? { condicionIva: taxpayer.ivaCondition } : {}),
+    ...(taxpayer.address ? { domicilio: taxpayer.address } : {}),
+  };
 }
 
 /** Lo que trajo el padrón, en una línea: así se ve qué se va a guardar. */
@@ -251,7 +260,7 @@ export async function addClientFlow(
   openSheet: (client: StoredClient) => Promise<ClientsOutcome>,
   preset?: ClientPreset,
 ): Promise<ClientsOutcome> {
-  const { session } = context;
+  const { runtime } = context;
   const store = context.clients.store;
   const document = preset ? { kind: 'cuit' as const, number: preset.cuit } : await askDocument();
 
@@ -280,12 +289,15 @@ export async function addClientFlow(
 
     input = { [document.kind]: document.number };
 
-    if (document.kind === 'cuit' && lookup === undefined && padronEnabled(session)) {
-      lookup = await lookupTaxpayer(session, document.number);
+    if (document.kind === 'cuit' && lookup === undefined && padronEnabled(runtime)) {
+      lookup = await lookupTaxpayer(context, document.number);
     }
 
     if (lookup?.taxpayer) {
       writeTerminalOutput(noticePanel(describeTaxpayer(lookup.taxpayer), 'info'));
+      // Lo que trajo el padrón va en lo que se guarda, aunque `addClient` no lo consulte (testing, `consultarPadron`
+      // apagado): la consulta ya se hizo, en el asistente o en Datos de un CUIT.
+      input = { ...input, ...taxpayerInput(lookup.taxpayer) };
     }
 
     if (!lookup?.taxpayer?.name) {
@@ -335,8 +347,13 @@ export async function addClientFlow(
   }
 
   const result = await addClient(store, input, {
-    countries: countriesOf(session),
-    padron: padronOptions(session, lookup, isPadronLookupEnabled(session.runtime.config)),
+    countries: countriesOf(context),
+    // Con el padrón ya consultado, `addClient` lo reusa en producción (anota cuándo se consultó) y no avisa en testing.
+    padron: padronOptions(
+      context,
+      lookup,
+      lookup?.taxpayer ? runtime.environment === 'produccion' : isPadronLookupEnabled(runtime.config),
+    ),
   });
 
   writeTerminalOutput(formatClientAsText(result.client, { saved: true }));

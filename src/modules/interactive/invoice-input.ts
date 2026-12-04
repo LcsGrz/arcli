@@ -84,7 +84,7 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
     documentNumber: receiver.documentNumber,
     documentType: receiver.documentType,
     ivaCondition: receiver.ivaCondition,
-    ...receiverInputFields(state),
+    ...receiverInputFields(state, receiver),
     ivaRate: explicitIvaRate(ivaRate, config),
     shortcut: voucherKind.shortcut,
     totalAmount: state.totalAmount,

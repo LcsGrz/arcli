@@ -1,6 +1,7 @@
 import { Separator } from '@inquirer/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ConfigurationError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/config/config.schemas';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
@@ -12,7 +13,7 @@ import { filterRows } from '../filter-list';
 import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
 import type { Choice, FilterListRow } from '../prompts';
-import type { InteractiveSession } from '../session';
+import { createInteractiveSession, type InteractiveSession } from '../session';
 
 import {
   ACME,
@@ -29,7 +30,7 @@ import {
   seedClients,
   UNREADABLE_CLIENTS,
 } from './saved-clients.fixture';
-import { createScript, type ScriptedAnswer } from './script';
+import { createScript, rejecting, type ScriptedAnswer } from './script';
 
 /*
  * CLIENTES-1 PR 4, tests primero (docs/backlog/diseno-clientes-1-4.md §1 y §5, "Decidido el 4/12"): el menú
@@ -266,6 +267,33 @@ afterEach(() => {
   getTaxpayer.mockReset();
 });
 
+// Revisión de #367 (4): la agenda funciona sin certificado; el certificado se pide al emitir o al consultar el padrón.
+describe('el menú Clientes sin certificado', () => {
+  it('busca y muestra la ficha aunque la sesión de ARCA no se pueda armar', async () => {
+    await seedClients(ACME);
+    vi.mocked(createInteractiveSession).mockImplementation(() => {
+      throw new ConfigurationError('Falta el certificado de testing.');
+    });
+
+    try {
+      const written = await walk([
+        [MAIN, 'Clientes'],
+        [CLIENTS_MENU, 'Buscar'],
+        [CLIENT_LIST, 'ACME S.A.'],
+        [ACME_ACTIONS, BACK],
+        [CLIENT_LIST, BACK],
+        [CLIENTS_MENU, BACK],
+        SALIR,
+      ]);
+
+      expect(written).toContain('Av. Siempreviva 742, CABA');
+      expect(written).not.toContain('Falta el certificado');
+    } finally {
+      vi.mocked(createInteractiveSession).mockImplementation(() => createSession());
+    }
+  });
+});
+
 describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () => {
   it('va entre Consultas y Estado de ARCA, marcado como nuevo', async () => {
     await walk([SALIR]);
@@ -450,6 +478,26 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     [CLIENTS_MENU, BACK],
     SALIR,
   ];
+
+  // Revisión de #367 (10): la razón social, en femenino.
+  it('la razón social no se puede vaciar, con el texto en femenino', async () => {
+    await seedClients(ACME);
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Razón social'],
+      [/^Razón social/, rejecting('ACME Argentina S.A.', ['', /^La razón social no se puede dejar vacía\.$/])],
+      [EDIT_LIST, 'Listo'],
+      [/^¿Qué hacemos con ACME Argentina S\.A\.\?/, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect((await savedClient('acme'))?.nombre).toBe('ACME Argentina S.A.');
+  });
 
   it('lista los datos con su valor, pregunta el elegido con el de antes y guarda recién con "Listo"', async () => {
     await seedClients(ACME);

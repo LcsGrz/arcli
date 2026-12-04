@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { BACK } from '../../../modules/interactive/wizard';
 import { runClientsMenu } from '../clients.flow';
 import { runInvoiceFlow } from '../invoice.flow';
-import type { InteractiveSession } from '../session';
 
 import { ACME, ACME_US, COOP, JUAN, seedClients } from './saved-clients.fixture';
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
@@ -75,7 +74,15 @@ vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
     public changeValues() {}
+    public getConfig() {
+      return createBillingSession().runtime.config;
+    }
   },
+}));
+
+vi.mock('../session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../session')>()),
+  createInteractiveSession: () => createBillingSession(),
 }));
 
 type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
@@ -86,13 +93,12 @@ const ACME_ACTIONS = /^¿Qué hacemos con ACME S\.A\.\?/;
 
 let directory = '';
 
-async function golden(
-  name: string,
-  steps: Steps,
-  run: (session: InteractiveSession) => Promise<unknown> = runClientsMenu,
-): Promise<void> {
-  screens = createScreens(run === runClientsMenu ? [...steps, [MENU, BACK]] : steps);
-  await recordFlow(screens, () => run(createBillingSession()));
+/** El menú Clientes, con la config y la sesión de prueba (`createBillingSession`). */
+const clientsMenu = () => runClientsMenu({});
+
+async function golden(name: string, steps: Steps, run: () => Promise<unknown> = clientsMenu): Promise<void> {
+  screens = createScreens(run === clientsMenu ? [...steps, [MENU, BACK]] : steps);
+  await recordFlow(screens, run);
   await expectScreens(screens, name);
 }
 
@@ -205,7 +211,7 @@ describe('golden de pantallas: clientes guardados en el asistente (CLIENTES-1 PR
         [/Agregamos/, []],
         [/Emitimos/, 'No, dejar sin emitir'],
       ],
-      (session) => runInvoiceFlow(session),
+      () => runInvoiceFlow(createBillingSession()),
     ));
 
   it('a 72 columnas', async () => {

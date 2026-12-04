@@ -38,7 +38,16 @@ interface ReceiverSavedClients<S> {
   readonly clients: AssistantClients;
   /** El comprobante que se emite: la regla de la condición guardada lo nombra ("no va en una Factura A"). */
   readonly voucherKind: (state: S) => VoucherKindDefinition | undefined;
+  /**
+   * Si se ofrecen en este comprobante; por defecto, sí. Una nota sobre un comprobante asociado (también uno de otro
+   * sistema) no: `--cliente` no va con un asociado.
+   */
+  readonly offered?: (state: S) => boolean;
 }
+
+/** Los clientes guardados del paso, si se ofrecen en este comprobante. */
+const offeredClients = <S>(saved: ReceiverSavedClients<S> | undefined, state: S) =>
+  saved && (saved.offered?.(state) ?? true) ? saved : undefined;
 
 interface ReceiverStepOptions<S> {
   /** Los pasos de los que salen la letra y si es FCE: si cambian, el tipo de receptor elegido antes no se ofrece. */
@@ -61,14 +70,18 @@ const SAVED_CLIENT = 'cliente-guardado';
 
 type ReceiverAnswer = BillingCommandInput['documentType'] | typeof SAVED_CLIENT;
 
-/** Lo que el receptor toma de un cliente guardado: documento, condición (la guardada, si sirve) y el cliente. */
+/**
+ * Lo que el receptor toma de un cliente guardado: documento, condición (la guardada, si sirve) y el cliente. Sin
+ * documento va como consumidor final, con su condición si sirve para la letra (un exento en una B), como
+ * `savedClientReceiverFields`; sin ella, consumidor final.
+ */
 function receiverFromSavedClient(choice: SavedClientChoice, letter: VoucherLetter): Partial<ReceiverStepState> {
   const receiver = { documentNumber: choice.documentNumber, documentType: choice.documentType, savedClient: choice };
+  const saved = savedIvaConditionFor(receiver, letter);
 
   return {
     ...receiver,
-    ivaCondition:
-      choice.documentType === 'consumidor-final' ? 'consumidor-final' : savedIvaConditionFor(receiver, letter),
+    ivaCondition: choice.documentType === 'consumidor-final' ? (saved ?? 'consumidor-final') : saved,
   };
 }
 
@@ -169,7 +182,7 @@ export function receiverSteps<S extends ReceiverStepState>(
       run: async (state, { previous }) => {
         const letter = options.letter(state);
         const electronicCredit = options.electronicCredit?.(state) ?? false;
-        const saved = options.savedClients;
+        const saved = offeredClients(options.savedClients, state);
         const clients = saved
           ? (await saved.clients.list()).filter((client) => savedClientFitsReceiver(client, letter, electronicCredit))
           : [];
@@ -225,12 +238,14 @@ export function receiverSteps<S extends ReceiverStepState>(
 
         const documentNumber = normalizeDocumentNumber(answer);
 
-        if (!options.savedClients) {
-          return { documentNumber } as Partial<S>;
+        const saved = offeredClients(options.savedClients, state);
+
+        if (!saved) {
+          return { documentNumber, savedClient: undefined } as Partial<S>;
         }
 
         return (await offerTypedSavedClient(
-          options.savedClients,
+          saved,
           state,
           { electronicCredit: options.electronicCredit?.(state) ?? false, letter: options.letter(state) },
           documentNumber,

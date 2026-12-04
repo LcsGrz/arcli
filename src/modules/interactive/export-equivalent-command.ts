@@ -70,9 +70,15 @@ export function buildExportEquivalentCommand(
   // `--cliente` con un nombre está deprecado y, si coincide con un alias, factura a ese cliente guardado (CLIENTES-1 PR 3).
   text('--receptor-nombre', changed(input.clientName, client?.name));
   text('--receptor-domicilio', changed(input.clientAddress, client?.address));
-  text('--pais-destino', changed(input.destinationCountry, client?.country && String(client.country.code)));
-  text('--id-impositivo', changed(input.clientTaxId, client?.taxId));
-  const countryCuit = changed(input.clientCountryCuit, client?.countryCuit);
+  const savedCountry = client?.countryCode === undefined ? undefined : String(client.countryCode);
+
+  text('--pais-destino', changed(input.destinationCountry, savedCountry));
+  // Con otro país, `--cliente` descarta el CUIT del país y el ID guardados: van los de la entrada, aunque sean iguales.
+  const sameCountry = client !== undefined && input.destinationCountry === savedCountry;
+  const inCountry = <T>(value: T, saved: T | undefined) => (sameCountry ? changed(value, saved) : value);
+
+  text('--id-impositivo', inCountry(input.clientTaxId, client?.taxId));
+  const countryCuit = inCountry(input.clientCountryCuit, client?.countryCuit);
 
   if (countryCuit !== undefined) parts.push('--cuit-pais', String(countryCuit));
 

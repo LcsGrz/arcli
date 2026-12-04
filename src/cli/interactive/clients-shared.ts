@@ -8,6 +8,7 @@ import type { Taxpayer } from '../../modules/padron/padron';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
 import { attentionPanel, writeTerminalError } from '../../ui';
+import type { CliLocalRuntime } from '../arca-runtime';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { LocalClients } from '../local-clients';
 
@@ -33,22 +34,29 @@ export function writeClientWarnings(title: string, warnings: readonly string[]):
   }
 }
 
-/** La base de clientes del menú: una por vez que se entra, con las copias que no se pudieron hacer como avisos. */
+/** La config, el entorno y el CUIT, sin certificado: la agenda funciona sin él (revisión de #367). */
+export type ClientsRuntime = Pick<CliLocalRuntime, 'config' | 'cuit' | 'environment'>;
+
+/**
+ * La base de clientes del menú: una por vez que se entra, con las copias que no se pudieron hacer como avisos. La
+ * sesión de ARCA (certificado incluido) se arma recién al emitir, consultar el padrón o la tabla de países.
+ */
 export interface ClientsContext {
   readonly clients: LocalClients;
-  readonly session: InteractiveSession;
+  readonly runtime: ClientsRuntime;
+  readonly session: () => InteractiveSession;
 }
 
 /** El padrón al agregar: lo que ya se consultó (en el asistente o en Consultas) se reusa, sin otra consulta. */
 export function padronOptions(
-  session: InteractiveSession,
+  context: Pick<ClientsContext, 'runtime' | 'session'>,
   lookup: { readonly error?: unknown; readonly taxpayer?: null | Taxpayer } | undefined,
   enabled: boolean,
 ): ClientPadronOptions {
   return {
     clock: systemClock,
     enabled,
-    environment: session.runtime.environment,
+    environment: context.runtime.environment,
     gateway: () => ({
       getTaxpayer: async (cuit) => {
         if (lookup?.error !== undefined) {
@@ -59,17 +67,19 @@ export function padronOptions(
           return lookup.taxpayer ?? null;
         }
 
-        return waitForArca('Consultando el padrón...', () => new ArcaPadronGateway(session.arca).getTaxpayer(cuit));
+        return waitForArca('Consultando el padrón...', () =>
+          new ArcaPadronGateway(context.session().arca).getTaxpayer(cuit),
+        );
       },
     }),
   };
 }
 
 /** La tabla de países de ARCA, solo si el país se escribe por nombre (como `--pais-destino`). */
-export function countriesOf(session: InteractiveSession): ClientCountries {
+export function countriesOf(context: Pick<ClientsContext, 'session'>): ClientCountries {
   return () =>
     waitForArca('Consultando los países en ARCA...', () =>
-      createExportVoucherGateway(session.runtime).getDestinationCountries(),
+      createExportVoucherGateway(context.session().runtime).getDestinationCountries(),
     );
 }
 

@@ -278,7 +278,9 @@ function invoiceStateForSavedClient(client: StoredClient): Partial<InvoiceState>
   return {
     documentNumber: choice.documentNumber,
     documentType: choice.documentType,
-    ivaCondition: choice.documentType === 'consumidor-final' ? 'consumidor-final' : choice.ivaCondition,
+    // Sin documento, consumidor final con su condición, si tiene (la letra se elige después y se controla ahí).
+    ivaCondition:
+      choice.documentType === 'consumidor-final' ? (choice.ivaCondition ?? 'consumidor-final') : choice.ivaCondition,
     receiverFromQuery: true,
     savedClient: choice,
   };

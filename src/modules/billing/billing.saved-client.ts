@@ -10,7 +10,7 @@ import {
   type SavedClients,
 } from '../clients/saved-client';
 
-import { ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
+import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
 import type { BillingInputLayers } from './billing.input-groups';
 import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingCommandInput } from './billing.schemas';
@@ -237,13 +237,17 @@ export function savedClientReceiverFields(
 ): ReceiverFields {
   const { defaults, file, flags } = layers;
   const documentType: BillingCommandInput['documentType'] = clientDocumentType(client) ?? 'consumidor-final';
-  const documentNumber = client.numeroDocumento === undefined ? undefined : Number(client.numeroDocumento);
+  // Sin documento, consumidor final con el 0, como `--consumidor-final` (REV-61): así la entrada es la misma que arma
+  // el asistente y la vista previa dice "Consumidor final".
+  const documentNumber =
+    client.numeroDocumento === undefined ? CONSUMER_DOCUMENT_NUMBER : Number(client.numeroDocumento);
   const written = flags.ivaReceptor ?? file.ivaReceptor;
   const base = {
     documentNumber,
     documentType,
     receiverAddress: flags.receptorDomicilio ?? file.receptorDomicilio ?? client.domicilio,
-    receiverName: flags.receptorNombre ?? file.receptorNombre ?? client.nombre,
+    // La razón social o, sin ella, el nombre de fantasía: la misma regla que la E y el asistente.
+    receiverName: flags.receptorNombre ?? file.receptorNombre ?? client.nombre ?? client.nombreFantasia,
   };
 
   if (written) {

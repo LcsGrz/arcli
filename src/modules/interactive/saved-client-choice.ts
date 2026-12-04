@@ -1,8 +1,9 @@
-import { ivaConditionFromCode } from '../billing/arca-codes';
+import { ivaConditionFromCode, ivaConditionLabel } from '../billing/arca-codes';
 import { isIvaConditionAllowed } from '../billing/billing.iva-receptor';
 import { savedConditionDoesNotFit } from '../billing/billing.saved-client';
 import type { BillingCommandInput, BillingIvaCondition } from '../billing/billing.schemas';
 import type { VoucherKindDefinition, VoucherLetter } from '../billing/billing.types';
+import { formatVoucherSubject } from '../billing/voucher-names';
 import type { StoredClient } from '../clients/client-store';
 import { clientDocumentType, isForeignClient, type SavedClientLink, savedClientLink } from '../clients/saved-client';
 
@@ -71,7 +72,9 @@ export function savedClientFitsReceiver(
 
 /**
  * La condición guardada que no sirve para el comprobante: el error y la sugerencia de `--cliente` (decidido el 4/12),
- * para mostrarlos y volver a la lista. Sin condición guardada, o si sirve, nada: la que falta se pregunta.
+ * para mostrarlos y volver a la lista. Sin condición guardada, o si sirve, nada: la que falta se pregunta. Uno sin
+ * documento va como consumidor final, que solo admite esa condición (`validateDocumentIdentity`): con otra guardada,
+ * `--cliente` tampoco lo emite.
  */
 export function savedClientConditionProblem(
   client: StoredClient,
@@ -79,9 +82,25 @@ export function savedClientConditionProblem(
 ): { readonly error: string; readonly suggestion: string } | undefined {
   const saved = ivaConditionFromCode(client.condicionIva);
 
-  return saved === undefined || isIvaConditionAllowed(voucherKind.letter, saved)
-    ? undefined
-    : savedConditionDoesNotFit(client, voucherKind.shortcut);
+  if (saved === undefined) {
+    return undefined;
+  }
+
+  if (!isIvaConditionAllowed(voucherKind.letter, saved)) {
+    return savedConditionDoesNotFit(client, voucherKind.shortcut);
+  }
+
+  if (clientDocumentType(client) === undefined && saved !== 'consumidor-final') {
+    const name = client.nombre ?? client.nombreFantasia;
+    const label = ivaConditionLabel(client.condicionIva) ?? '';
+
+    return {
+      error: `El cliente "${client.alias ?? client.id}"${name ? ` (${name})` : ''} no tiene documento y es ${label.charAt(0).toLowerCase()}${label.slice(1)}: sin documento va como consumidor final, y ${formatVoucherSubject(voucherKind)} usa consumidor final solo con esa condición.`,
+      suggestion: `Agregale el documento con \`arcli clientes editar ${client.alias ?? client.id} --cuit <numero>\`.`,
+    };
+  }
+
+  return undefined;
 }
 
 interface ReceiverState {
