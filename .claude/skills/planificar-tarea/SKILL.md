@@ -19,7 +19,7 @@ Con la tabla de [docs/estandares.md](../../../docs/estandares.md#cuánto-control
 
 - **1:** un especialista, con los criterios de este plan.
 - **2:** `tester` escribe primero los tests de aceptación, después el especialista, después `revisar-cambio`.
-- **3:** el diseño lo aprueba la persona antes; después tandas como el nivel 2, y al final `node scripts/agent/stryker.mjs --desde origin/dev`.
+- **3:** el diseño lo aprueba la persona antes; después tandas como el nivel 2. Stryker no se corre por PR (tarda horas): va una sola vez antes de cada versión menor o mayor, con la skill `release`.
 
 ## 3. Buscar qué reutilizar
 
