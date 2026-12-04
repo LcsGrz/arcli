@@ -48,13 +48,11 @@ Las copias diarias se apagan con `arcli
 +-- COPIAS - COMPROBANTES - TESTING ---+
 |                                      |
 |  Diarias                             |
-|    comprobantes-2026-11-27-          |
-|    120000.db                         |
-|      27/11/2026 12:00 - 140 KB       |
+|  comprobantes-2026-11-27-120000.db   |
+|    27/11/2026 12:00 - 140 KB         |
 |                                      |
-|    comprobantes-2026-11-26-          |
-|    120000.db                         |
-|      26/11/2026 12:00 - 140 KB       |
+|  comprobantes-2026-11-26-120000.db   |
+|    26/11/2026 12:00 - 140 KB         |
 |                                      |
 +--------------------------------------+
 

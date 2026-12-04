@@ -103,23 +103,34 @@ function backupListLines(groups: readonly BackupGroup[]): string[] {
 
     used += group.backups.length;
 
-    const body = fitsWide(table)
-      ? [bold(table.header), ...table.rows]
-      : group.backups.flatMap((backup, row) => [
-          ...(row > 0 ? [''] : []),
-          basename(backup.path),
-          `  ${colorize(
-            cells(backup)
-              .slice(1)
-              .join(` ${uiSymbol('separator')} `),
-            'muted',
-          )}`,
-        ]);
+    if (fitsWide(table)) {
+      return [
+        ...(index > 0 ? [''] : []),
+        ...(group.title === undefined ? [] : [colorize(group.title, 'info')]),
+        ...[bold(table.header), ...table.rows].map((line) => `${indent}${line}`),
+      ];
+    }
+
+    // En dos líneas, si algún nombre no entra con la sangría del grupo, los nombres van sin ella: así no se parte un
+    // nombre que entra en el panel (`comprobantes-2026-11-27-120000.db` son 33 columnas y a 40 hay 34).
+    const names = group.backups.map((backup) => basename(backup.path));
+    const nameIndent = names.every((name) => visibleWidth(indent) + visibleWidth(name) <= panelContentWidth('wide'))
+      ? indent
+      : '';
 
     return [
       ...(index > 0 ? [''] : []),
       ...(group.title === undefined ? [] : [colorize(group.title, 'info')]),
-      ...body.map((line) => (line === '' ? line : `${indent}${line}`)),
+      ...group.backups.flatMap((backup, row) => [
+        ...(row > 0 ? [''] : []),
+        `${nameIndent}${names[row]}`,
+        `${nameIndent}  ${colorize(
+          cells(backup)
+            .slice(1)
+            .join(` ${uiSymbol('separator')} `),
+          'muted',
+        )}`,
+      ]),
     ];
   });
 }

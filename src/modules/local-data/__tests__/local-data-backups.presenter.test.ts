@@ -54,6 +54,20 @@ describe('el texto de arcli datos copias (DATOS-1)', () => {
     expect(shown).not.toContain('Diarias');
   });
 
+  // Revisión de #362: a 40 columnas el nombre (33 col) entra en el panel; con la sangría del grupo se partía.
+  it('a 40 columnas, en dos líneas, el nombre de la copia va entero, sin la sangría del grupo', () => {
+    process.stdout.columns = 40;
+
+    try {
+      const lines = stripAnsi(formatLocalDataBackupsAsText(TESTING, [COPY_27], true)).split('\n');
+
+      expect(lines.some((line) => line.includes('comprobantes-2026-11-27-120000.db'))).toBe(true);
+      expect(lines.every((line) => line.length <= 40)).toBe(true);
+    } finally {
+      process.stdout.columns = undefined as never;
+    }
+  });
+
   it('sin copias: lo dice y cuándo se hace la primera', () => {
     expect(plain(formatLocalDataBackupsAsText(TESTING, [], true))).toContain(
       'Todavía no hay copias de comprobantes de testing: la primera se hace al emitir o consultar.',
