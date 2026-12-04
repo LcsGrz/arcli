@@ -31,7 +31,14 @@ vi.mock('../interactive/session', async (original) => ({
   ...(await original<typeof import('../interactive/session')>()),
   createInteractiveSession: () => ({
     arca: {},
-    runtime: { certificateNotices: [], config: {}, cuit: 20111111112, environment: 'testing', pointOfSale: 3 },
+    // Con el CUIT en la config, como la sesión real: la base de clientes es la de ese CUIT (CLIENTES-1 PR 4).
+    runtime: {
+      certificateNotices: [],
+      config: { cuit: '20111111112' },
+      cuit: 20111111112,
+      environment: 'testing',
+      pointOfSale: 3,
+    },
   }),
 }));
 // Lee las novedades de la red.
@@ -333,9 +340,9 @@ describe('datos locales (DATOS-1)', () => {
 
 /**
  * Tests primero de CLIENTES-1 PR 2 (docs/backlog/diseno-clientes-1-2.md, "Asistente"): las cinco operaciones de los
- * clientes guardados, en los comandos con sus flags. En el asistente entran con el menú "Clientes (nuevo)" (PR 4):
- * hasta entonces, cada una con su excepción citando el ticket. Los nombres todavía no están en `Operation`: se leen
- * como texto.
+ * clientes guardados, en los comandos con sus flags. En el asistente entran con el menú "Clientes (nuevo)" (PR 4,
+ * docs/backlog/diseno-clientes-1-4.md §1): hasta entonces, cada una con su excepción citando el ticket. Los nombres
+ * todavía no están en `Operation`: se leen como texto.
  */
 describe('clientes (CLIENTES-1 PR 2)', () => {
   const CLIENT_OPERATIONS = [
@@ -406,9 +413,28 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(commands.flags.get('clientes eliminar')).toEqual(expect.arrayContaining(['--confirmar', '--json']));
   });
 
-  it('en el asistente, cada una exceptuada con el ticket hasta el menú de clientes (PR 4)', () => {
-    expect(CLIENT_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation))).toEqual(
-      CLIENT_OPERATIONS.map(() => ({ en: [], excepcion: expect.stringMatching(/^CLIENTES-1: \S/) })),
-    );
+  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
+  it.fails('en el asistente, el menú "Clientes" entre Consultas y Estado de ARCA, con buscar y agregar', () => {
+    const main = screens.get('') ?? [];
+
+    expect(main.indexOf('Clientes')).toBe(main.indexOf('Consultas') + 1);
+    expect(main.indexOf('Estado de ARCA')).toBe(main.indexOf('Clientes') + 1);
+    expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
+  });
+
+  // Tests primero (CLIENTES-1 PR 4): pasa a it() al implementarlo.
+  it.fails('en el asistente, cada una en el menú "Clientes", sin la excepción de CLIENTES-1', () => {
+    const coverage = CLIENT_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation));
+
+    expect(coverage.filter((place) => place?.excepcion !== undefined)).toEqual([]);
+    expect(coverage.every((place) => place?.en.every((screen) => screen.startsWith('Clientes > ')))).toBe(true);
+    // Ver, editar y eliminar se hacen desde la ficha del cliente que se busca.
+    expect(coverage.map((place) => place?.en)).toEqual([
+      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Agregar un cliente'],
+      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente…'],
+    ]);
   });
 });

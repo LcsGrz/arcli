@@ -1,0 +1,139 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+import type { ClientData, StoredClient } from '../../../modules/clients/client-store';
+import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
+import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import { openSqliteVoucherRecordStore } from '../../../services/data';
+import { systemClock } from '../../../services/time/system-clock';
+import { stripAnsi } from '../../../ui';
+import { clientsFileOf, clientStore, seedClientList } from '../../__tests__/clients-seed.fixture';
+import { dataDirectory } from '../../data-directory';
+
+/*
+ * CLIENTES-1 PR 4, tests primero (docs/backlog/diseno-clientes-1-4.md): los clientes guardados del asistente. La base
+ * es la de verdad (SQLite) en la carpeta de datos del test (`ARCLI_CONFIG_DIR`, la del setup): así no se supone cómo
+ * la abre el asistente, solo que es la del CUIT de la config, como `arcli clientes` y `--cliente`. Todos los datos son
+ * ficticios.
+ */
+
+/** El emisor de prueba de `screens.fixtures.ts` (`createBillingSession`) y de las demás sesiones de estos tests. */
+export const ISSUER_CUIT = '20111111112';
+
+/** Responsable inscripto con CUIT: sirve para A, B (no) y C, y para la FCE A. */
+export const ACME: ClientData = {
+  alias: 'acme',
+  condicionIva: 1,
+  domicilio: 'Av. Siempreviva 742, CABA',
+  emails: ['compras@acme.example'],
+  nombre: 'ACME S.A.',
+  nombreFantasia: 'Acme',
+  numeroDocumento: '30712222227',
+  telefono: '11 4444-5555',
+  tipoDocumento: 80,
+};
+
+/**
+ * Exenta con CUIT: aparece en la lista de la A (tiene CUIT) pero su condición no sirve para la A. Su CUIT es el
+ * receptor de la Factura A 3-8 de `screens.fixtures.ts`, para ver que Repetir y las notas sobre esa factura no la usan.
+ */
+export const COOP: ClientData = {
+  alias: 'coop',
+  condicionIva: 4,
+  domicilio: 'Belgrano 100, Rosario',
+  nombre: 'Cooperativa Exenta Ltda',
+  numeroDocumento: '30709965812',
+  tipoDocumento: 80,
+};
+
+/** Consumidor final con DNI: no sirve para la A ni la FCE. */
+export const JUAN: ClientData = {
+  alias: 'juan',
+  condicionIva: 5,
+  emails: ['juan@example.com'],
+  nombre: 'Juan Pérez',
+  numeroDocumento: '12345678',
+  tipoDocumento: 96,
+};
+
+/** Del exterior, sin documento argentino: solo la E. */
+export const ACME_US: ClientData = {
+  alias: 'acme-us',
+  domicilio: '123 Main St, Miami, FL',
+  idImpositivo: '12-3456789',
+  nombre: 'ACME LLC',
+  pais: 212,
+};
+
+/** Guarda los clientes en la base del emisor de prueba, en orden. */
+export function seedClients(...clients: readonly ClientData[]): Promise<StoredClient[]> {
+  return seedClientList(dataDirectory(), ISSUER_CUIT, clients);
+}
+
+/** Lo guardado de ese alias, como lo ve otro proceso. */
+export async function savedClient(alias: string): Promise<StoredClient | undefined> {
+  return clientStore(dataDirectory(), ISSUER_CUIT).findByAlias(alias);
+}
+
+/** El cliente vigente con ese documento. */
+export async function savedClientByDocument(numeroDocumento: string): Promise<StoredClient | undefined> {
+  return clientStore(dataDirectory(), ISSUER_CUIT).findByDocument(numeroDocumento);
+}
+
+/** Otro ARCLI cambia el cliente mientras el asistente lo tiene abierto. */
+export async function changeClientElsewhere(alias: string, notas: string): Promise<void> {
+  const clock = { now: () => new Date('2026-12-01T15:00:00.000Z') };
+  const store = clientStore(dataDirectory(), ISSUER_CUIT, clock);
+  const client = await store.findByAlias(alias);
+
+  if (!client) {
+    throw new Error(`No está el cliente ${alias}`);
+  }
+
+  await store.update(client.id, { notas }, { expectedUpdatedAt: client.updatedAt });
+}
+
+/** Una base de clientes que no es SQLite: dañada, como la que no se puede leer. */
+export function damageClientsBase(): void {
+  const file = clientsFileOf(dataDirectory(), ISSUER_CUIT);
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, 'esto no es una base de SQLite, es texto suelto para que no se pueda abrir'.repeat(20));
+}
+
+/** Sin bases: cada test arranca con la carpeta de datos vacía. */
+export function removeLocalData(): void {
+  rmSync(join(dataDirectory(), 'datos'), { force: true, recursive: true });
+}
+
+/** El comprobante guardado al emitir, por su CAE, en la base del entorno. */
+export async function emittedRecord(
+  cae: string,
+  environment: ArcliEnvironment = 'testing',
+): Promise<StoredVoucherRecord | undefined> {
+  return openSqliteVoucherRecordStore({
+    clock: systemClock,
+    cuit: ISSUER_CUIT,
+    dataDirectory: dataDirectory(),
+    environment,
+    version: '0.0.0-test',
+  }).findByCae(cae);
+}
+
+/** El aviso de la base de clientes que no se puede leer (diseño §5). */
+export const UNREADABLE_CLIENTS = 'No se pudo leer la base de clientes';
+
+/** Cuántas veces aparece `text` en lo escrito, sin color. */
+export function occurrences(written: string, text: string): number {
+  return stripAnsi(written).split(text).length - 1;
+}
+
+/** Los errores del guion (`createScript`): un flujo que los atrapa y muestra igual tiene que hacer fallar el test. */
+export function isScriptError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /Se esperaba|no esta entre|Pregunta sin respuesta|tenia que dar|espera una sola|deshabilitada|no pasa la validacion|no cierra|es una lista/.test(
+      error.message,
+    )
+  );
+}
