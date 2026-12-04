@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { clientCount, voucherCount } from '../../cli/__tests__/local-data-seed.fixture';
 import { openSqliteClientStore, openSqliteVoucherRecordStore } from '../../services/data';
 import { localDataPathsFor, movableClock, SEED_VERSION } from '../local-data-seed';
 
@@ -14,6 +15,7 @@ import { localDataPathsFor, movableClock, SEED_VERSION } from '../local-data-see
  */
 
 const SCRIPT = fileURLToPath(new URL('../../../scripts/dev/datos-ejemplo.ts', import.meta.url));
+const CLI = fileURLToPath(new URL('../../cli/index.ts', import.meta.url));
 /** CUIT de prueba (ficticio, con dígito verificador válido). */
 const CUIT = '20111111112';
 const folders: string[] = [];
@@ -27,13 +29,23 @@ function dataFolder(config?: Record<string, unknown>): string {
   return folder;
 }
 
-function seed(folder: string) {
-  const result = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), SCRIPT], {
+function run(folder: string, args: readonly string[]) {
+  const result = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), ...args], {
     encoding: 'utf8',
     env: { ...process.env, ARCLI_CONFIG_DIR: folder },
   });
 
   return { code: result.status, stderr: result.stderr, stdout: result.stdout };
+}
+
+const seed = (folder: string) => run(folder, [SCRIPT]);
+
+/** Lo que lista `arcli datos copias`: nombre y tipo, de la más nueva a la más vieja. */
+function listedCopies(folder: string, flag: '--clientes' | '--testing') {
+  const listed = run(folder, [CLI, 'datos', 'copias', flag, '--json']);
+  const { copias } = JSON.parse(listed.stdout) as { copias: { nombre: string; tipo: string }[] };
+
+  return copias.map(({ nombre, tipo }) => [nombre, tipo]);
 }
 
 const options = (dataDirectory: string) => ({
@@ -135,6 +147,45 @@ describe('yarn datos:ejemplo', () => {
     ]);
     expect(existsSync(join(paths.cuitFolder, 'produccion'))).toBe(false);
   }, 30_000);
+
+  it('deja copias de comprobantes y de clientes que `arcli datos copias` lista, cada una con menos que la siguiente', () => {
+    const folder = dataFolder({ cuit: CUIT });
+    const { clientCopy, voucherCopy } = localDataPathsFor(folder, CUIT);
+
+    expect(seed(folder).stdout).toContain(
+      '- Copias de clientes: clientes-2026-11-28-120000.db, clientes-2026-11-27-110000.db, clientes-2026-11-26-120000.db, clientes-2026-11-25-120000.db',
+    );
+    expect(listedCopies(folder, '--testing')).toEqual([
+      ['comprobantes-2026-11-28-120000.db', 'diaria'],
+      ['comprobantes-2026-11-27-120000.db', 'diaria'],
+      ['comprobantes-2026-11-26-120000.db', 'diaria'],
+      ['comprobantes-2026-11-25-120000-antes-de-1001.db', 'antes-de-migrar'],
+    ]);
+    expect(listedCopies(folder, '--clientes')).toEqual([
+      ['clientes-2026-11-28-120000.db', 'diaria'],
+      ['clientes-2026-11-27-110000.db', 'diaria'],
+      ['clientes-2026-11-26-120000.db', 'diaria'],
+      ['clientes-2026-11-25-120000.db', 'diaria'],
+    ]);
+    // Restaurar una muestra lo guardado después: cada copia tiene menos que la siguiente y que la base.
+    expect(
+      [
+        'comprobantes-2026-11-25-120000-antes-de-1001.db',
+        'comprobantes-2026-11-26-120000.db',
+        'comprobantes-2026-11-27-120000.db',
+        'comprobantes-2026-11-28-120000.db',
+      ].map((name) => voucherCount(voucherCopy(name))),
+    ).toEqual([1, 1, 3, 5]);
+    expect(voucherCount(localDataPathsFor(folder, CUIT).vouchersFile())).toBe(6);
+    expect(
+      [
+        'clientes-2026-11-25-120000.db',
+        'clientes-2026-11-26-120000.db',
+        'clientes-2026-11-27-110000.db',
+        'clientes-2026-11-28-120000.db',
+      ].map((name) => clientCount(clientCopy(name))),
+    ).toEqual([1, 2, 4, 4]);
+  }, 60_000);
 
   it('la segunda vez no duplica nada y dice que ya estaban', async () => {
     const folder = dataFolder({ cuit: CUIT });

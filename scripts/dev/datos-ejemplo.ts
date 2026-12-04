@@ -41,6 +41,9 @@ const lines = [
       report.migrationCopy.result
     ]
   }`,
+  `- Copias de comprobantes de testing: ${list(report.copies.vouchers)}`,
+  `- Copias de clientes: ${list(report.copies.clients)}`,
+  'Miralas con `arcli datos copias --testing` y `arcli datos copias --clientes` (con el mismo ARCLI_CONFIG_DIR).',
 ];
 const nothingNew =
   report.clients.added.length === 0 && report.vouchers.added === 0 && report.migrationCopy.result !== 'copied';
