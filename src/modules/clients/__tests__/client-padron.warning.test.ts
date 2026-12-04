@@ -40,6 +40,16 @@ describe('el aviso del padrón que falló al agregar', () => {
     );
   });
 
+  // Revisión de #362: al bajar la primera letra del motivo, una sigla queda como está.
+  it.each(['ARCA no respondió a tiempo', 'CUIT inválido para el padrón', 'WSAA: el ticket venció'])(
+    'el motivo que empieza con una sigla la deja en mayúscula: %s',
+    async (reason) => {
+      expect((await warningFor(new Error(`${reason}.`)))[0]).toContain(
+        `No se pudo consultar el padrón de ARCA: ${reason}. Se guardó con lo escrito.`,
+      );
+    },
+  );
+
   it('sin el servicio del padrón: cómo dejar de consultarlo, no cómo completarlo', async () => {
     const [warning] = await warningFor(
       new AppError('El certificado no tiene el servicio del padrón.', { code: 'PADRON_SERVICE_NOT_AUTHORIZED' }),

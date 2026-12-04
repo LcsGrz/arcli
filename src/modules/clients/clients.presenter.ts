@@ -3,7 +3,7 @@ import Big from 'big.js';
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { findSearchMatches } from '../../lib/text/search';
-import { titleCaseName } from '../../lib/text/title-case';
+import { titleCaseName, upperFirst } from '../../lib/text/title-case';
 import { attentionPanel, formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
   bold,
@@ -223,8 +223,6 @@ function highlighted(text: string, filter: string | undefined): string {
   return `${out}${text.slice(cursor)}`;
 }
 
-const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
 function formatIvaCondition(client: StoredClient): string | undefined {
   return client.condicionIva === undefined ? undefined : ivaConditionLabel(client.condicionIva);
 }
@@ -267,7 +265,7 @@ function clientListLines(clients: readonly StoredClient[], filter?: string): str
       client.lastUsedAt ? `usado el ${formatDay(client.lastUsedAt)}` : undefined,
     ].filter((part) => part !== undefined);
     // La segunda línea empieza en mayúscula aunque falte la condición: `Usado el 15/11/2026`.
-    const detail = capitalized(second.join(` ${uiSymbol('separator')} `));
+    const detail = upperFirst(second.join(` ${uiSymbol('separator')} `));
 
     return [...(index > 0 ? [''] : []), first.trimEnd(), ...(second.length > 0 ? [`${indent}${detail}`] : [])];
   });

@@ -1,6 +1,7 @@
 import { AppError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { lowerFirst } from '../../lib/text/title-case';
 import type { Clock } from '../../lib/time/clock';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -54,14 +55,14 @@ function defined<T extends object>(value: T): T {
 }
 
 /**
- * Por qué no se pudo consultar (la primera oración del error, en minúscula y sin el punto) y lo demás que dice, que
- * suele ser qué hacer (`Configurala con …`).
+ * Por qué no se pudo consultar (la primera oración del error, en minúscula salvo una sigla como `ARCA`, y sin el
+ * punto) y lo demás que dice, que suele ser qué hacer (`Configurala con …`).
  */
 function failureParts(error: unknown): { readonly reason: string; readonly rest?: string } {
   const text = errorText(error).trim();
   const split = /\.\s+(?=[A-ZÁÉÍÓÚÑ¿`])/.exec(text);
   const first = (split ? text.slice(0, split.index) : text).replace(/\.$/, '');
-  const reason = `${first.charAt(0).toLowerCase()}${first.slice(1)}`;
+  const reason = lowerFirst(first);
 
   return split ? { reason, rest: text.slice(split.index + split[0].length) } : { reason };
 }

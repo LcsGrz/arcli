@@ -1,3 +1,5 @@
+import { upperFirst } from '../../lib/text/title-case';
+
 import type { BillingConcept, BillingDocumentType, BillingIvaCondition, BillingIvaRate } from './billing.schemas';
 
 /**
@@ -129,7 +131,7 @@ export function ivaConditionLabel(code: number | undefined): string | undefined 
 export function formatIvaConditionName(value: string): string {
   return value
     .split('-')
-    .map((word) => (word === 'iva' ? 'IVA' : `${word.charAt(0).toUpperCase()}${word.slice(1)}`))
+    .map((word) => (word === 'iva' ? 'IVA' : upperFirst(word)))
     .join(' ');
 }
 

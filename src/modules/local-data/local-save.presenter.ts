@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 
+import { upperFirst } from '../../lib/text/title-case';
 import type { AssociatedVerification } from '../billing/billing.associated-verify';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
@@ -321,7 +322,7 @@ function associatedLabel({ arcaType, number, pointOfSale }: AssociatedVerificati
  */
 export function describeAssociatedVerification(verification: AssociatedVerification): string[] {
   const label = associatedLabel(verification);
-  const subject = `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  const subject = upperFirst(label);
   const saved = label.startsWith('la ') ? 'guardada' : 'guardado';
 
   switch (verification.kind) {

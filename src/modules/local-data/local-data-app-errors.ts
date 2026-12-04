@@ -1,5 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
 import { maskPath } from '../../lib/paths/mask-path';
+import { upperFirst } from '../../lib/text/title-case';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
@@ -39,8 +40,6 @@ function baseOf(database: LocalDatabaseRef | undefined): string {
   return database === undefined ? 'la base' : `la base de ${databaseNoun(database)}`;
 }
 
-const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
 /** De quién no es una base o una copia que no corresponde: clientes.db no tiene entorno. */
 function mismatchText(database: LocalDatabaseRef | undefined): string {
   return database?.base === 'clientes'
@@ -60,7 +59,7 @@ function failureText(
 ): FailureText {
   const restoring = operation === 'restore';
   // Con la base, dice cuál (LOCAL_DATA_ERROR de `arcli clientes` o de `consultar`: hay una por entorno y la de clientes).
-  const base = capitalized(baseOf(database));
+  const base = upperFirst(baseOf(database));
   const subject = restoring ? 'La copia' : base;
   const outcome = restoring ? `: ${NOTHING_TOUCHED}` : '';
   const listCommand = database === undefined ? '`arcli datos copias`' : backupsCommandFor(database);
