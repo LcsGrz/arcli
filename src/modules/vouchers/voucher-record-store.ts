@@ -243,6 +243,12 @@ export interface VoucherRecordStore {
   /** Una sola lectura: los vigentes de esos números (los que no están no vienen, sin un orden fijo). */
   findByNumbers(tipo: number, puntoVenta: number, numeros: readonly number[]): Promise<readonly StoredVoucherRecord[]>;
   /**
+   * Los vigentes con ese número de documento del receptor (solo dígitos), del más nuevo al más viejo por fecha del
+   * comprobante y, en la misma fecha, por número; hasta `limit` (CLIENTES-1 PR 2: los últimos de `clientes ver`). No
+   * mira el tipo de documento: el número de un CUIT y el de un DNI no se cruzan (11 dígitos contra 6 a 8).
+   */
+  findByReceiver(numeroDocumento: string, limit: number): Promise<readonly StoredVoucherRecord[]>;
+  /**
    * El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. Es
    * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.
    */

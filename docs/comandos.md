@@ -47,6 +47,7 @@ Se usan una vez, o cada tanto.
 | `arcli config`         | Guardar valores por defecto y revisar si está todo listo ([configuración](configuration.md)) |
 | `arcli certificado`    | Pedir el certificado de ARCA y cargarlo ([certificado de testing](certificado-testing.md))   |
 | `arcli pdf`            | Instalar o revisar el plugin de PDF ([PDF](pdf-en-corto.md))                                 |
+| `arcli clientes`       | La agenda de clientes de esta computadora ([clientes](clientes.md))                          |
 | `arcli acceso-directo` | Un ícono para abrir ARCLI con doble clic                                                     |
 | `arcli completado`     | Autocompletado con Tab en bash, zsh o fish                                                   |
 

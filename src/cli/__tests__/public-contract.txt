@@ -47,6 +47,11 @@ comando arcli acceso-directo
 comando arcli certificado
 comando arcli certificado generar
 comando arcli certificado importar
+comando arcli clientes
+comando arcli clientes agregar
+comando arcli clientes editar
+comando arcli clientes eliminar
+comando arcli clientes ver
 comando arcli completado
 comando arcli completado desinstalar
 comando arcli completado instalar
@@ -119,6 +124,81 @@ flag arcli certificado importar --json
 flag arcli certificado importar --produccion
 flag arcli certificado importar --reemplazar
 flag arcli certificado importar --testing
+flag arcli clientes --json
+flag arcli clientes agregar --alias
+flag arcli clientes agregar --contacto
+flag arcli clientes agregar --cuil
+flag arcli clientes agregar --cuit
+flag arcli clientes agregar --cuit-pais
+flag arcli clientes agregar --dni
+flag arcli clientes agregar --domicilio
+flag arcli clientes agregar --email
+flag arcli clientes agregar --id-impositivo
+flag arcli clientes agregar --ir
+flag arcli clientes agregar --ir-ce
+flag arcli clientes agregar --ir-cf
+flag arcli clientes agregar --ir-il
+flag arcli clientes agregar --ir-ina
+flag arcli clientes agregar --ir-ms
+flag arcli clientes agregar --ir-mtip
+flag arcli clientes agregar --ir-pe
+flag arcli clientes agregar --ir-ri
+flag arcli clientes agregar --ir-rm
+flag arcli clientes agregar --ir-se
+flag arcli clientes agregar --ir-snc
+flag arcli clientes agregar --iva-receptor
+flag arcli clientes agregar --json
+flag arcli clientes agregar --nombre
+flag arcli clientes agregar --nombre-fantasia
+flag arcli clientes agregar --notas
+flag arcli clientes agregar --pais-destino
+flag arcli clientes agregar --produccion
+flag arcli clientes agregar --sin-padron
+flag arcli clientes agregar --telefono
+flag arcli clientes agregar --testing
+flag arcli clientes editar --alias
+flag arcli clientes editar --contacto
+flag arcli clientes editar --cuil
+flag arcli clientes editar --cuit
+flag arcli clientes editar --cuit-pais
+flag arcli clientes editar --dni
+flag arcli clientes editar --domicilio
+flag arcli clientes editar --email
+flag arcli clientes editar --id-impositivo
+flag arcli clientes editar --ir
+flag arcli clientes editar --ir-ce
+flag arcli clientes editar --ir-cf
+flag arcli clientes editar --ir-il
+flag arcli clientes editar --ir-ina
+flag arcli clientes editar --ir-ms
+flag arcli clientes editar --ir-mtip
+flag arcli clientes editar --ir-pe
+flag arcli clientes editar --ir-ri
+flag arcli clientes editar --ir-rm
+flag arcli clientes editar --ir-se
+flag arcli clientes editar --ir-snc
+flag arcli clientes editar --iva-receptor
+flag arcli clientes editar --json
+flag arcli clientes editar --nombre
+flag arcli clientes editar --nombre-fantasia
+flag arcli clientes editar --notas
+flag arcli clientes editar --padron
+flag arcli clientes editar --pais-destino
+flag arcli clientes editar --produccion
+flag arcli clientes editar --sin-alias
+flag arcli clientes editar --sin-contacto
+flag arcli clientes editar --sin-domicilio
+flag arcli clientes editar --sin-email
+flag arcli clientes editar --sin-nombre-fantasia
+flag arcli clientes editar --sin-notas
+flag arcli clientes editar --sin-telefono
+flag arcli clientes editar --telefono
+flag arcli clientes editar --testing
+flag arcli clientes eliminar --confirmar
+flag arcli clientes eliminar --json
+flag arcli clientes ver --json
+flag arcli clientes ver --produccion
+flag arcli clientes ver --testing
 flag arcli completado --json
 flag arcli completado desinstalar --json
 flag arcli completado instalar --json

@@ -15,9 +15,8 @@ export type { ClientBackupsOptions } from './backups';
 export { describeClientDatabase, describeVoucherDatabase } from './database-description';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { DescribeVoucherDatabaseOptions } from './database-description';
-/** @internal Lo conecta CLIENTES-1 PR 2. */
 export { openSqliteClientStore } from './sqlite-client-store';
-/** @internal Lo conecta CLIENTES-1 PR 2. */
+/** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-clients.ts. */
 export type { SqliteClientStoreOptions } from './sqlite-client-store';
 export { openSqliteVoucherRecordStore } from './sqlite-voucher-record-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-records.ts. */

@@ -1,6 +1,8 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 
+import { pickString } from './option-values';
+
 export function resolveIvaShortcut(
   commandOptions: Record<string, unknown>,
 ): BillingCommandInput['ivaCondition'] | undefined {
@@ -23,6 +25,25 @@ export function resolveIvaShortcut(
   }
 
   return shortcuts[0];
+}
+
+/**
+ * La condición de IVA del receptor de `--iva-receptor`, `--ir` o un `--ir-*`: uno solo. El valor va tal cual: lo valida
+ * quien lo usa. La comparten la emisión y `arcli clientes`.
+ */
+export function resolveIvaReceptorFlags(commandOptions: Record<string, unknown>): string | undefined {
+  const ivaShortcut = resolveIvaShortcut(commandOptions);
+  const ivaReceptor = pickString(commandOptions.ivaReceptor, commandOptions.ir);
+
+  if (typeof commandOptions.ivaReceptor === 'string' && typeof commandOptions.ir === 'string') {
+    throw new InputValidationError('Usá `--iva-receptor` o `--ir` para indicar IVA receptor, pero no ambos.');
+  }
+
+  if (ivaReceptor !== undefined && ivaShortcut) {
+    throw new InputValidationError('Usá `--iva-receptor`, `--ir` o un flag corto `--ir-*`, pero no varios a la vez.');
+  }
+
+  return ivaReceptor ?? ivaShortcut;
 }
 
 export function resolveDocumentIdentity(commandOptions: Record<string, unknown>): {

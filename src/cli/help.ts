@@ -74,11 +74,12 @@ function createRules(scope: VoucherScope): string {
   return section('Reglas', compactList(rules));
 }
 
-function section(title: string, body: string): string {
+/** Un bloque de la ayuda: el título y su cuerpo. También lo usa la de `arcli clientes`. */
+export function section(title: string, body: string): string {
   return [title, body].join('\n');
 }
 
-function compactList(values: readonly string[]): string {
+export function compactList(values: readonly string[]): string {
   return values.map((value) => `  - ${value}`).join('\n');
 }
 

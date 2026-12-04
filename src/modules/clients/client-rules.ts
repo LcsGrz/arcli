@@ -1,4 +1,7 @@
+import { formatCuit } from '../../lib/identity/format-cuit';
 import { containsSearchWords, normalizeSearchText } from '../../lib/text/search';
+import { documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
+import { formatNumericLabel } from '../billing/billing.labels';
 
 import type { StoredClient } from './client-store';
 
@@ -39,6 +42,16 @@ export function normalizeClientAlias(raw: string): ClientAliasResult {
   return { ok: true, value };
 }
 
+/**
+ * Un email como se guarda: sin espacios a los costados. `undefined` si no tiene forma de email (algo, una `@` y un
+ * dominio con punto, sin espacios): regla propia, para frenar un error de tipeo; no se comprueba que exista.
+ */
+export function normalizeClientEmail(raw: string): string | undefined {
+  const value = raw.trim();
+
+  return /^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(value) ? value : undefined;
+}
+
 export type ClientRef =
   | { readonly kind: 'alias'; readonly value: string }
   | { readonly kind: 'document'; readonly value: string }
@@ -56,7 +69,8 @@ export function parseClientRef(ref: string): ClientRef {
   }
 
   if (DOCUMENT_LIKE.test(trimmed)) {
-    return { kind: 'document', value: trimmed.replace(/\D/g, '') };
+    // Sin los ceros de adelante, como se guarda (`clientDataFromInput`, `DocNro` de ARCA).
+    return { kind: 'document', value: trimmed.replace(/\D/g, '').replace(/^0+(?=\d)/, '') };
   }
 
   const alias = normalizeClientAlias(trimmed);
@@ -80,4 +94,35 @@ export function clientMatchesSearch(client: StoredClient, term: string): boolean
   const ref = parseClientRef(term);
 
   return ref.kind === 'document' && client.numeroDocumento?.includes(ref.value) === true;
+}
+
+type ClientDocument = Pick<StoredClient, 'numeroDocumento' | 'tipoDocumento'>;
+
+/**
+ * `30-71111111-1` (CUIT y CUIL), `12.345.678` (DNI).
+ */
+export function formatClientDocumentNumber(client: ClientDocument): string | undefined {
+  if (client.numeroDocumento === undefined) {
+    return undefined;
+  }
+
+  return isTaxIdDocumentType(client.tipoDocumento)
+    ? formatCuit(client.numeroDocumento)
+    : formatNumericLabel(Number(client.numeroDocumento));
+}
+
+/**
+ * `CUIT 30-71111111-1`, `DNI 12.345.678`; sin documento, nada.
+ */
+export function formatClientDocument(client: ClientDocument): string | undefined {
+  const number = formatClientDocumentNumber(client);
+
+  return number === undefined ? undefined : `${documentTypeLabel(client.tipoDocumento) ?? 'Documento'} ${number}`;
+}
+
+/**
+ * Con qué se nombra a un cliente: la razón social, el nombre de fantasía, el alias o el documento.
+ */
+export function clientDisplayName(client: StoredClient): string {
+  return client.nombre ?? client.nombreFantasia ?? client.alias ?? formatClientDocument(client) ?? 'Cliente sin nombre';
 }

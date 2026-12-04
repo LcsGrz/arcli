@@ -6,7 +6,12 @@ import type { BillingFlagGroup, BillingFlags } from '../../modules/billing/billi
 import type { BillingJsonInput } from '../../modules/billing/billing.json-input';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
 
-import { resolveConceptShortcut, resolveDocumentIdentity, resolveIvaShortcut } from './billing.command.shortcuts';
+import {
+  resolveConceptShortcut,
+  resolveDocumentIdentity,
+  resolveIvaReceptorFlags,
+  resolveIvaShortcut,
+} from './billing.command.shortcuts';
 import { type OptionValues, pickNumber, pickString, pickSwitch } from './option-values';
 
 const ASSOCIATED_FLAGS = ['ac', 'acuit', 'afecha', 'apv', 'ar', 'asociadoPuntoVenta', 'at'] as const;
@@ -39,9 +44,10 @@ function readAssociatedVoucher(options: OptionValues): BillingJsonInput {
 function readIdentification(options: OptionValues): BillingJsonInput {
   const conceptShortcut = resolveConceptShortcut(options);
   const { documentNumber, documentType } = resolveDocumentIdentity(options);
-  const ivaShortcut = resolveIvaShortcut(options);
+  // Dos `--ir-*` se dicen antes que el concepto; `--iva-receptor` con `--ir` o con un `--ir-*`, después.
+  resolveIvaShortcut(options);
+
   const concepto = pickString(options.concepto);
-  const ivaReceptor = pickString(options.ivaReceptor, options.ir);
 
   if (concepto !== undefined && conceptShortcut) {
     throw new InputValidationError(
@@ -49,17 +55,11 @@ function readIdentification(options: OptionValues): BillingJsonInput {
     );
   }
 
-  if (typeof options.ivaReceptor === 'string' && typeof options.ir === 'string') {
-    throw new InputValidationError('Usá `--iva-receptor` o `--ir` para indicar IVA receptor, pero no ambos.');
-  }
-
-  if (ivaReceptor !== undefined && ivaShortcut) {
-    throw new InputValidationError('Usá `--iva-receptor`, `--ir` o un flag corto `--ir-*`, pero no varios a la vez.');
-  }
+  const ivaReceptor = resolveIvaReceptorFlags(options);
 
   return {
     concepto: concepto ?? conceptShortcut,
-    ivaReceptor: ivaReceptor ?? ivaShortcut,
+    ivaReceptor,
     numeroDocumento: documentNumber,
     tipoDocumento: documentType,
   };
