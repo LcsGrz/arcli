@@ -90,17 +90,42 @@ export function savedClientConditionProblem(
     return savedConditionDoesNotFit(client, voucherKind.shortcut);
   }
 
-  if (clientDocumentType(client) === undefined && saved !== 'consumidor-final') {
-    const name = client.nombre ?? client.nombreFantasia;
-    const label = ivaConditionLabel(client.condicionIva) ?? '';
+  return withoutDocumentProblem(client, formatVoucherSubject(voucherKind));
+}
 
-    return {
-      error: `El cliente "${client.alias ?? client.id}"${name ? ` (${name})` : ''} no tiene documento y es ${label.charAt(0).toLowerCase()}${label.slice(1)}: sin documento va como consumidor final, y ${formatVoucherSubject(voucherKind)} usa consumidor final solo con esa condición.`,
-      suggestion: `Agregale el documento con \`arcli clientes editar ${client.alias ?? client.id} --cuit <numero>\`.`,
-    };
+/**
+ * Sin documento y con una condición guardada que no es consumidor final: ninguna factura le sirve (la A y la FCE piden
+ * CUIT, y la B y la C usan consumidor final solo con esa condición). "Emitir una factura a este cliente" del menú
+ * Clientes lo dice una vez, antes de ofrecer comprobantes.
+ */
+export function savedClientWithoutInvoice(
+  client: StoredClient,
+): { readonly error: string; readonly suggestion: string } | undefined {
+  return isForeignClient(client) ? undefined : withoutDocumentProblem(client, 'una factura');
+}
+
+/**
+ * La regla de `validateDocumentIdentity` con un cliente sin documento: va como consumidor final, que solo admite esa
+ * condición. La sugerencia es la del comando (`--ir-cf`) o agregarle el documento.
+ */
+function withoutDocumentProblem(
+  client: StoredClient,
+  subject: string,
+): { readonly error: string; readonly suggestion: string } | undefined {
+  const saved = ivaConditionFromCode(client.condicionIva);
+
+  if (clientDocumentType(client) !== undefined || saved === undefined || saved === 'consumidor-final') {
+    return undefined;
   }
 
-  return undefined;
+  const ref = client.alias ?? client.id;
+  const name = client.nombre ?? client.nombreFantasia;
+  const label = ivaConditionLabel(client.condicionIva) ?? '';
+
+  return {
+    error: `El cliente "${ref}"${name ? ` (${name})` : ''} no tiene documento y es ${label.charAt(0).toLowerCase()}${label.slice(1)}: sin documento va como consumidor final, y ${subject} usa consumidor final solo con esa condición.`,
+    suggestion: `Agregale el documento con \`arcli clientes editar ${ref}\` y \`--cuit\`, \`--cuil\` o \`--dni\` o, para facturarle como consumidor final, usá \`--cliente ${ref} --ir-cf\`.`,
+  };
 }
 
 interface ReceiverState {

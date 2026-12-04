@@ -1,10 +1,19 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BACK } from '../../../modules/interactive/wizard';
 import { stripAnsi } from '../../../ui';
 import { runClientsMenu } from '../clients.flow';
 
 import { approvingSession, EMIT, emitted, NO_EMIT, recordRequests } from './emission-edit.harness';
-import { ACME, emittedRecord, JUAN, removeLocalData, savedClient, seedClients } from './saved-clients.fixture';
+import {
+  ACME,
+  emittedRecord,
+  EXENTO_SIN_DOC,
+  JUAN,
+  removeLocalData,
+  savedClient,
+  seedClients,
+} from './saved-clients.fixture';
 import { createScreens, withoutTerminal } from './screens';
 import { NOW } from './screens.fixtures';
 import type { ScriptedAnswer } from './script';
@@ -153,7 +162,10 @@ describe('"Emitir una factura a este cliente" desde la ficha (revisión de #367)
       EMIT,
     ]);
 
-    expect(kindOptions().some((name) => /^Factura A|crédito electrónica/.test(name))).toBe(false);
+    // Ni la A ni las FCE: "Factura A…" al principio, o "crédito electrónica" en cualquier parte.
+    expect(kindOptions().some((name) => name.startsWith('Factura A') || name.includes('crédito electrónica'))).toBe(
+      false,
+    );
     expect(kindOptions()).toEqual(expect.arrayContaining([expect.stringMatching(/^Factura B/)]));
     expect(emitted(session.current as ReturnType<typeof approvingSession>)).toEqual([
       expect.objectContaining({ CondicionIVAReceptorId: 5, DocNro: 12345678, DocTipo: 96 }),
@@ -183,5 +195,25 @@ describe('"Emitir una factura a este cliente" desde la ficha (revisión de #367)
     );
     expect(requests.at(-1)).toMatchObject({ CondicionIVAReceptorId: 1, DocNro: 30712222227 });
     expect(lastCommand('fa')).toMatch(/ --cliente acme( |$)/);
+  });
+
+  it('sin documento y una condición que no es consumidor final: lo dice una vez, sin letras, y vuelve a la ficha', async () => {
+    await seedClients(EXENTO_SIN_DOC);
+
+    const requests = await walk([
+      [MENU, 'Buscar'],
+      [LIST, 'Asociación Exenta'],
+      [/^¿Qué hacemos con Asociación Exenta\?/, 'Emitir una factura a este cliente'],
+      [/^¿Qué hacemos con Asociación Exenta\?/, BACK],
+      [LIST, BACK],
+      [MENU, BACK],
+    ]);
+    const transcript = stripAnsi(screens.transcript()).replace(/\s+/g, ' ');
+
+    expect(screens.asked.some((message) => KIND.test(message))).toBe(false);
+    expect(transcript.match(/no tiene documento/g)).toHaveLength(1);
+    expect(transcript).toContain('`--cliente exento --ir-cf`');
+    expect(transcript).not.toContain('--cuit <numero>');
+    expect(requests).toEqual([]);
   });
 });

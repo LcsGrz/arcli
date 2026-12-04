@@ -385,7 +385,7 @@ La agenda de `arcli clientes` ([Clientes](clientes.md)): buscar, ver, agregar, e
 
 En **¿Qué hacemos con ACME S.A.?**:
 
-- **Emitir una factura a este cliente** abre "Emitir factura" con el cliente cargado, como "Emitir una factura a este CUIT" de Consultas: solo ofrece los comprobantes que admiten su documento y, si su condición no va en la letra elegida, lo dice y pide otra. Uno del exterior abre la factura E con sus datos. Al terminar vuelve al menú principal.
+- **Emitir una factura a este cliente** abre "Emitir factura" con el cliente cargado, como "Emitir una factura a este CUIT" de Consultas: solo ofrece los comprobantes que admiten su documento y, si su condición no va en la letra elegida, lo dice y pide otra. Uno sin documento con una condición que no es consumidor final no va en ninguna: lo dice una vez, con qué hacer (agregarle el documento con **Editar** o usar `--ir-cf` en el comando), y vuelve a la ficha. Uno del exterior abre la factura E con sus datos. Al terminar vuelve al menú principal.
 - **Editar**, como `arcli clientes editar`: cada dato con su valor (lo cambiado, con el nuevo), **Actualizar desde el padrón** (en producción y con CUIT) y **Listo**, que guarda todo junto. Esc vuelve sin guardar. Un dato que se puede vaciar se vacía dejándolo vacío. Si otro ARCLI cambió el cliente mientras tanto, no pisa lo suyo: lo dice y muestra lo que quedó. El documento no se cambia acá: `arcli clientes editar <cliente> --cuit …`.
 - **Eliminar**, como `arcli clientes eliminar`: dice que lo emitido no cambia y pregunta **¿Lo eliminamos?**, con **No, dejarlo** marcado. Después vuelve a la lista.
 

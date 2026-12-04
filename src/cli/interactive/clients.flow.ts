@@ -7,6 +7,7 @@ import {
   formatClientRemovedText,
 } from '../../modules/clients/clients.presenter';
 import { isForeignClient } from '../../modules/clients/saved-client';
+import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
@@ -151,6 +152,20 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
 
     if (action === 'emitir') {
       const current = client;
+      // Sin documento y con una condición que no es consumidor final, ninguna factura le sirve: se dice una vez, con qué
+      // hacer, y se vuelve a esta pregunta (sin pedir el punto de venta ni ofrecer letras).
+      const blocked = savedClientWithoutInvoice(current);
+
+      if (blocked) {
+        writeTerminalOutput(
+          noticePanel(
+            `${blocked.error} Agregale el documento con "Editar" o, para facturarle como consumidor final, usá \`--cliente ${current.alias ?? current.id} --ir-cf\` en el comando.`,
+            'warning',
+          ),
+        );
+        continue;
+      }
+
       const emitted = await runEmissionFromMenu(() =>
         isForeignClient(current)
           ? runExportFlow(context.session(), current)

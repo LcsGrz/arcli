@@ -72,8 +72,8 @@ type ReceiverAnswer = BillingCommandInput['documentType'] | typeof SAVED_CLIENT;
 
 /**
  * Lo que el receptor toma de un cliente guardado: documento, condición (la guardada, si sirve) y el cliente. Sin
- * documento va como consumidor final, con su condición si sirve para la letra (un exento en una B), como
- * `savedClientReceiverFields`; sin ella, consumidor final.
+ * documento va como consumidor final, que solo admite esa condición (`validateDocumentIdentity`): uno sin documento con
+ * otra condición guardada no llega acá (`savedClientConditionProblem` lo frena al elegirlo).
  */
 function receiverFromSavedClient(choice: SavedClientChoice, letter: VoucherLetter): Partial<ReceiverStepState> {
   const receiver = { documentNumber: choice.documentNumber, documentType: choice.documentType, savedClient: choice };
@@ -81,7 +81,7 @@ function receiverFromSavedClient(choice: SavedClientChoice, letter: VoucherLette
 
   return {
     ...receiver,
-    ivaCondition: choice.documentType === 'consumidor-final' ? (saved ?? 'consumidor-final') : saved,
+    ivaCondition: choice.documentType === 'consumidor-final' ? 'consumidor-final' : saved,
   };
 }
 
