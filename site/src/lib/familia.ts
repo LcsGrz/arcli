@@ -5,8 +5,8 @@
 
 const FAMILY_LABEL = /^(.+) · ([A-Z])$/;
 
-/** El color de cada letra, para el `--chip` de `Chip.astro`. */
-const LETTER_COLORS: Record<string, string> = {
+/** El color de cada letra, para el `--chip` de `Chip.astro` (en las docs y en las letras de la portada). */
+export const LETTER_COLORS: Record<string, string> = {
   A: 'var(--arcli-celeste)',
   B: 'var(--arcli-lavanda)',
   C: 'var(--arcli-verde)',

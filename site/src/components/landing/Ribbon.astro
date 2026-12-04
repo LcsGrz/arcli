@@ -1,0 +1,16 @@
+---
+/**
+ * La cinta al pie del hero: todos los atajos con su comprobante, pasando en loop (se frena con el mouse). Sale de
+ * `generated/comprobantes.json`. Va dos veces para que el loop no tenga corte y queda fuera de los lectores de pantalla,
+ * porque repite lo que dicen "¿Qué facturás?" y "Del monto al CAE".
+ */
+import COMPROBANTES from '../../generated/comprobantes.json';
+
+const items = [...COMPROBANTES, ...COMPROBANTES];
+---
+
+<div class="ribbon" aria-hidden="true">
+  <div class="ribbon-track">
+    {items.map((voucher) => <span><code>{voucher.atajo}</code>{voucher.titulo}</span>)}
+  </div>
+</div>
