@@ -40,7 +40,6 @@ import {
   noteInvoiceFromArca,
   type NoteKind,
   noteReadAssociated,
-  noteReceiverChanged,
   noteReceiverKey,
   type NoteRuleEnv,
   noteRuleScope,
@@ -634,8 +633,6 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
   // La moneda de los opcionales solo se usa en las de periodo; las de una factura van en la de la factura o en pesos.
   const retry = noteAmountRetry(session);
   const verified: VerifiedInvoices = new WeakMap();
-  // Los asociados con los que ya se rehizo la nota: no se rehace dos veces (ver `previewNote`).
-  const redone = new WeakSet<IssuedVoucher>();
 
   await runWizard(
     noteSteps(session, pointOfSale, kind, retry, verified),
@@ -647,7 +644,7 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
         (state, context) =>
           state.exported
             ? undefined
-            : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, { redone, verified }),
+            : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, verified),
         { fixed: 'asociado' },
       ).confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
@@ -672,23 +669,14 @@ function verifiedNoteState(state: NoteState, verified: VerifiedInvoices): NoteSt
 }
 
 /**
- * Lo que se vuelve a preguntar al rehacer la nota con el asociado de ARCA: la condicion frente al IVA, si ARCA tiene
- * otro receptor (la respondida era de otro). El resto se recompone sin preguntar (los `reapply` de "factura" y "alcance").
- */
-function editsAfterReplace(stored: IssuedVoucher, arca: IssuedVoucher): string[] {
-  return noteReceiverChanged(stored, arca) && copyInvoiceReceiver(arca)?.documentType !== 'consumidor-final'
-    ? [ivaConditionEdit().id]
-    : [];
-}
-
-/**
- * Rehacer la nota con el asociado de ARCA (`{ edit }`, ver `previewNote`). Si ARCA trae un receptor con un documento que
+ * Rehacer la nota con el asociado de ARCA (`{ edit }`, ver `previewNote`). No marca nada: lo copiado del asociado se
+ * recompone sin preguntar (los `reapply` de "factura" y "alcance"), y si ARCA tiene otro receptor, el `dependsOn` de la
+ * condicion frente al IVA la vuelve a preguntar. Si ARCA trae un receptor con un documento que
  * ARCLI no maneja, no se puede: lo avisa, como al elegir una factura asi, y vuelve a la ultima pregunta. Con `reopen`
  * (Esc en la primera pregunta de la nota rehecha), el asistente volvio a lo guardado: lo avisa y vuelve a la ultima
  * pregunta; al seguir, se rehace de nuevo. Nunca se emite lo guardado, y cada vuelta la decide quien emite.
  */
 function redoWithArca(
-  stored: IssuedVoucher,
   arca: IssuedVoucher,
   invoiceKind: VoucherKindDefinition,
   pointOfSale: number,
@@ -711,7 +699,7 @@ function redoWithArca(
     return BACK;
   }
 
-  return { edit: editsAfterReplace(stored, arca) };
+  return { edit: [] };
 }
 
 /**
@@ -727,7 +715,7 @@ async function previewNote(
   pointOfSale: number,
   state: NoteState,
   context: EmissionContext<BillingPreviewItem>,
-  { redone, verified }: { readonly redone: WeakSet<IssuedVoucher>; readonly verified: VerifiedInvoices },
+  verified: VerifiedInvoices,
 ): ReturnType<typeof previewAndEmit> {
   const env = noteInputEnv(session, pointOfSale);
   const read = noteReadAssociated(state, env);
@@ -736,9 +724,10 @@ async function previewNote(
   const invoiceKind = state.invoiceKind;
   const known = storedInvoice && verified.get(storedInvoice);
 
-  // Ya se encontro distinto en ARCA, pero llega lo guardado: lo guardado nunca se emite.
-  if (storedInvoice && known && known !== storedInvoice && redone.has(storedInvoice) && invoiceKind) {
-    return redoWithArca(storedInvoice, known, invoiceKind, state.invoicePointOfSale ?? pointOfSale, context);
+  // Ya se encontro distinto en ARCA, pero llega lo guardado: lo guardado nunca se emite. No hay vuelta sin fin: al
+  // rehacer, el `reapply` de "factura" pone el de ARCA, que no es clave de `verified`; y si coincidio, `known` es el mismo.
+  if (storedInvoice && known && known !== storedInvoice && invoiceKind) {
+    return redoWithArca(known, invoiceKind, state.invoicePointOfSale ?? pointOfSale, context);
   }
 
   // Con `reopen` se reusa la vista previa de antes (TUI-29): no se vuelve a consultar ARCA.
@@ -771,9 +760,8 @@ async function previewNote(
 
   if (result.verification?.kind === 'replaced' && result.read && 'voucher' in result.read) {
     verified.set(storedInvoice, result.read.voucher);
-    redone.add(storedInvoice);
 
-    return redoWithArca(storedInvoice, result.read.voucher, invoiceKind, stored.pointOfSale);
+    return redoWithArca(result.read.voucher, invoiceKind, stored.pointOfSale);
   }
 
   const next = noteWithVerifiedAssociated(state, result);

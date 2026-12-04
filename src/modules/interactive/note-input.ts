@@ -206,11 +206,6 @@ export function noteInvoiceFromArca(
   return { ...previous, ...(copyNoteInvoice(arca, letter) ?? { invoice: arca }), invoiceSavedAt: undefined };
 }
 
-/** Si ARCA tiene otro receptor que lo guardado: la condición frente al IVA que se respondió era de otro. */
-export function noteReceiverChanged(stored: IssuedVoucher, arca: IssuedVoucher): boolean {
-  return stored.documentTypeCode !== arca.documentTypeCode || stored.documentNumber !== arca.documentNumber;
-}
-
 /**
  * La nota sin la marca de guardado si la verificación en ARCA coincidió: no se vuelve a verificar al editar. Si ARCA no
  * respondió o no lo tiene, igual: la próxima vista previa lo intenta de nuevo. Lo de ARCA distinto no pasa por acá:
