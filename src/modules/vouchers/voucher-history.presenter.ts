@@ -2,7 +2,7 @@ import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/d
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { attentionPanel, listingPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
+import { attentionPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import {
   CONSUMER_DOCUMENT_TYPE_CODE,
@@ -29,6 +29,7 @@ import { formatLatestVouchersTitle, formatNoVouchersEmitted } from '../billing/v
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { IssuedVoucher, ListedVoucher, UnreadableVoucher } from './voucher-history';
+import { formatVoucherListingPanel, type VoucherListRow, type VoucherPickerColumns } from './voucher-list.presenter';
 import type { VoucherOrigin } from './voucher-lookup';
 import { formatVoucherNumber } from './voucher-number';
 
@@ -72,15 +73,6 @@ export function savedLegend(origin: VoucherOrigin): string[] {
     ? [
         `Guardado en esta computadora el ${formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date(origin.savedAt)))}`,
       ]
-    : [];
-}
-
-/** La leyenda de `ultimos`: cuántos salieron de cada lado. Si todo vino de ARCA, como antes de LIBRO-1: sin leyenda. */
-export function originsLegend(origins: readonly VoucherOrigin[]): string[] {
-  const fromHere = origins.filter((origin) => origin.kind === 'local').length;
-
-  return fromHere > 0
-    ? [`De esta computadora: ${fromHere} ${uiSymbol('separator')} de ARCA: ${origins.length - fromHere}`]
     : [];
 }
 
@@ -132,33 +124,6 @@ export function formatSkippedVouchers(pointOfSale: number, vouchers: ReadonlyArr
   );
 }
 
-const DATE_WIDTH = 10;
-const RECEIVER_WIDTH = 20;
-const TOTAL_WIDTH = 16;
-const COLUMN_GAP = '  ';
-
-/** Las columnas de una fila de `ultimos`, A, B, C y E. */
-export function formatListColumns(columns: VoucherPickerColumns): string {
-  return [
-    columns.number,
-    columns.date,
-    columns.receiver.padEnd(RECEIVER_WIDTH),
-    columns.total.padStart(TOTAL_WIDTH),
-    columns.cae,
-  ]
-    .join(COLUMN_GAP)
-    .trimEnd();
-}
-
-/** El que no se pudo leer, en su lugar: el texto ocupa las columnas de la fecha, el receptor y el total. */
-export function formatUnreadableRow(pointOfSale: number, voucher: UnreadableVoucher): string {
-  return [
-    formatVoucherNumber(pointOfSale, voucher.number),
-    'No se pudieron leer sus datos'.padEnd(DATE_WIDTH + RECEIVER_WIDTH + TOTAL_WIDTH + 2 * COLUMN_GAP.length),
-    `CAE ${voucher.cae}`,
-  ].join(COLUMN_GAP);
-}
-
 /** El que no se pudo leer en `comprobantes`: solo lo que se sabe de el. */
 export function serializeUnreadable(voucher: UnreadableVoucher): Record<string, unknown> {
   return {
@@ -168,13 +133,11 @@ export function serializeUnreadable(voucher: UnreadableVoucher): Record<string, 
   };
 }
 
-/** Una fila del listado: numero, fecha, receptor, total y CAE, en columnas alineadas. */
-function formatVoucherListRow(pointOfSale: number, voucher: ListedVoucher<IssuedVoucher>): string {
-  if (voucher.unreadable) {
-    return formatUnreadableRow(pointOfSale, voucher);
-  }
-
-  return formatListColumns(voucherColumns(pointOfSale, voucher));
+/** Las columnas de una fila de `ultimos`, o el número y el CAE si no se pudo leer. */
+function voucherListRow(pointOfSale: number, voucher: ListedVoucher<IssuedVoucher>): VoucherListRow {
+  return voucher.unreadable
+    ? { cae: voucher.cae, number: formatVoucherNumber(pointOfSale, voucher.number), unreadable: true }
+    : voucherColumns(pointOfSale, voucher);
 }
 
 /**
@@ -188,15 +151,6 @@ function widenSeparators(separator: string, count: number, extra: number): strin
 
     return `${' '.repeat(left)}${separator}${' '.repeat(spaces - left)}`;
   });
-}
-
-/** Las columnas de una fila del selector del modo interactivo. */
-export interface VoucherPickerColumns {
-  readonly cae: string;
-  readonly date: string;
-  readonly number: string;
-  readonly receiver: string;
-  readonly total: string;
 }
 
 /**
@@ -265,10 +219,13 @@ export function formatVoucherListAsText(
     return noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'muted');
   }
 
-  const listing = listingPanel(
-    formatVoucherListTitle(report),
-    vouchers.map((voucher) => formatVoucherListRow(pointOfSale, voucher)),
-    { legend },
+  const listing = formatVoucherListingPanel(
+    {
+      ...report,
+      rows: vouchers.map((voucher) => voucherListRow(pointOfSale, voucher)),
+      title: formatVoucherListTitle(report),
+    },
+    legend,
   );
 
   return [listing, formatUnreadableVouchers(pointOfSale, vouchers)].filter(Boolean).join('\n\n');

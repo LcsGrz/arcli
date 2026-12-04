@@ -163,6 +163,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Consultas:** en `parametros` y `monotributo`, lo que explica cada tabla va debajo de ella, centrado, sin la línea de adentro (#317).
 - **Asistente:** en "Ver todas las columnas" del monotributo, si un bloque no entra, ←/→ corren sus columnas de a una (#317).
 - **Certificados:** "¿Lo reemplazamos por el nuevo?" de `certificado importar` y del asistente arranca en "No, dejar el actual" (#362).
+- **Consultas:** `ultimos` es una tabla con número, fecha, receptor y total; el CAE, con `consultar`, y dice cuántos trajo de ARCA.
 
 <details><summary>Detalle</summary>
 
@@ -231,6 +232,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **El asistente mira primero lo guardado.** Como `consultar` y `ultimos`, en producción Mis comprobantes, Repetir y el comprobante asociado de las notas A, B, C, FCE y sobre recibos salen de lo guardado en esta computadora: a ARCA se le pide el último número y lo que falta, y lo traído se guarda. En Mis comprobantes, debajo de la lista dice cuántos salieron de cada lado ("De esta computadora: 12 · de ARCA: 3") y el detalle de uno guardado lleva el pie "Guardado en esta computadora el 18/11/2026". La vista previa de una nota verifica en ARCA el asociado guardado: si no coincide en algo que la nota usa (CAE, fecha, receptor, condición frente al IVA, moneda y cotización, importes o concepto), lo avisa, lo guarda y rehace la nota con lo de ARCA: el receptor, el concepto, la alícuota deducida de sus importes y, si anulás el total, ese total salen de ARCA; un monto parcial que escribiste queda y la vista previa lo controla contra el total de ARCA; si el receptor es otro, vuelve a preguntar su condición frente al IVA. Si ARCA no responde, sigue con lo guardado y lo avisa, y la emisión igual va a ARCA. La nota `E` sigue pidiendo el asociado a ARCA, y ahora lo guarda. En testing todo va a ARCA, como antes, y lo traído se guarda igual. El spinner dice "Buscando comprobantes..." en lugar de "Buscando en ARCA..."; si otro ARCLI tiene la base tomada, que espera. Si la base no se puede leer, sale de ARCA con el aviso "Datos locales". Los comandos con flags no cambian.
 
 **Reemplazar el certificado.** Al importar un certificado de un entorno que ya tenía otro, `arcli certificado importar` en una terminal y el asistente preguntaban "¿Lo reemplazamos por el nuevo?" con el cursor en "Sí, reemplazar". Ahora arranca en "No, dejar el actual", como restaurar una copia o eliminar un cliente: un Enter de más no reemplaza nada. Sin terminal o con `--json` sigue haciendo falta `--reemplazar`, que no pregunta.
+
+**`ultimos` en tabla.** Cada comprobante va en una línea con su número, fecha, receptor y total, con encabezado y el total a la derecha; en una terminal angosta, en dos líneas. El CAE salió de la tabla: debajo dice el `arcli consultar` que lo muestra. La leyenda de orígenes ("De esta computadora: N · de ARCA: M") pasa a decir cuántos se trajeron de ARCA y se guardaron en esta consulta ("3 traídos de ARCA y guardados en esta computadora"), y no sale si todo salió de lo guardado; igual en Mis comprobantes del asistente. En testing, donde todo va a ARCA, cuenta lo que se guardó. El `--json` no cambia.
+
 </details>
 
 ### ⏳ Deprecado

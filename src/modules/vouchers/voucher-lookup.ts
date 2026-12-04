@@ -70,10 +70,14 @@ export type LookedUpVoucherDetail = VoucherDetail & {
   readonly origin: VoucherOrigin;
 };
 
-/** `origins[i]` es de dónde salió `vouchers[i]`; los ilegibles son de ARCA. */
+/**
+ * `origins[i]` es de dónde salió `vouchers[i]`; los ilegibles son de ARCA. `savedFromArca`, cuántos de los traídos de
+ * ARCA quedaron guardados en esta computadora (los ilegibles, los CAEA y los que no se pudieron guardar no cuentan).
+ */
 export type LookedUpVoucherList = VoucherList & {
   readonly local: LocalLookupReport;
   readonly origins: readonly VoucherOrigin[];
+  readonly savedFromArca: number;
 };
 
 /**
@@ -288,6 +292,7 @@ interface ServiceAccess<T extends { readonly number: number; readonly unreadable
 interface AssembledList<T> {
   readonly local: LocalLookupReport;
   readonly origins: readonly VoucherOrigin[];
+  readonly savedFromArca: number;
   readonly vouchers: Array<ListedVoucher<T>>;
 }
 
@@ -339,16 +344,24 @@ async function assembleList<T extends { readonly number: number; readonly unread
     return voucher ? [{ origin: { kind: 'arca' }, voucher }] : [];
   });
 
+  let savedFromArca = 0;
+
   if (records && canWrite(local)) {
-    local = await saveFetched(records, access, { arcaType, last, pointOfSale }, fetched, local);
+    ({ local, savedFromArca } = await saveFetched(records, access, { arcaType, last, pointOfSale }, fetched, local));
   }
 
-  return { local, origins: rows.map((row) => row.origin), vouchers: rows.map((row) => row.voucher) };
+  return {
+    local,
+    origins: rows.map((row) => row.origin),
+    savedFromArca,
+    vouchers: rows.map((row) => row.voucher),
+  };
 }
 
 /**
  * El último número (si se pidió) y después lo traído de ARCA (este, en una sola transacción). Si el primero falla por
- * algo que dura, no sigue.
+ * algo que dura, no sigue. `savedFromArca`: cuántos quedaron guardados; uno cuyo CAE ya estaba con otro número no se
+ * pisa, así que no cuenta.
  */
 async function saveFetched<T extends { readonly number: number; readonly unreadable?: undefined }>(
   records: VoucherRecordStore,
@@ -360,7 +373,7 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
   }: { readonly arcaType: number; readonly last: number | undefined; readonly pointOfSale: number },
   fetched: ReadonlyArray<ListedVoucher<T>>,
   report: LocalLookupReport,
-): Promise<LocalLookupReport> {
+): Promise<{ readonly local: LocalLookupReport; readonly savedFromArca: number }> {
   let local = report;
 
   if (last !== undefined) {
@@ -370,7 +383,7 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
       local = { ...local, saveFailed: lastSaved.reason };
 
       if (isLasting(lastSaved.reason)) {
-        return local;
+        return { local, savedFromArca: 0 };
       }
     } else {
       local = withSideEffects(local, [lastSaved.value]);
@@ -384,12 +397,17 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
   });
 
   if (toSave.length === 0) {
-    return local;
+    return { local, savedFromArca: 0 };
   }
 
   const savedAll = await attempt(() => records.saveAll(toSave));
 
-  return savedAll.ok ? withOutcomes(local, toSave, savedAll.value) : { ...local, saveFailed: savedAll.reason };
+  return savedAll.ok
+    ? {
+        local: withOutcomes(local, toSave, savedAll.value),
+        savedFromArca: savedAll.value.filter((outcome) => outcome.kind !== 'cae-on-other-number').length,
+      }
+    : { local: { ...local, saveFailed: savedAll.reason }, savedFromArca: 0 };
 }
 
 /**

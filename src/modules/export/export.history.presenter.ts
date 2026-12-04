@@ -1,7 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { listingPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
+import { noticePanel, ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { formatCurrencyLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
@@ -10,12 +10,10 @@ import { formatEnvironmentLabel } from '../config/config.schemas';
 import type { ListedVoucher } from '../vouchers/voucher-history';
 import {
   alignVoucherPickerRows,
-  formatListColumns,
-  formatUnreadableRow,
   formatUnreadableVouchers,
   serializeUnreadable,
-  type VoucherPickerColumns,
 } from '../vouchers/voucher-history.presenter';
+import { formatVoucherListingPanel, type VoucherPickerColumns } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { type ExportVoucherKind, getExportVoucherKindByArcaType } from './export.kinds';
@@ -80,12 +78,17 @@ export function formatExportVoucherListAsText(
 
   const separator = uiSymbol('separator');
 
-  const listing = listingPanel(
-    `${formatLatestVouchersTitle(voucherKind)} ${separator} PV ${pointOfSale} ${separator} ${formatEnvironmentLabel(report.environment)}`,
-    vouchers.map((voucher) =>
-      voucher.unreadable ? formatUnreadableRow(pointOfSale, voucher) : formatListColumns(voucherColumns(voucher)),
-    ),
-    { legend },
+  const listing = formatVoucherListingPanel(
+    {
+      ...report,
+      rows: vouchers.map((voucher) =>
+        voucher.unreadable
+          ? { cae: voucher.cae, number: formatVoucherNumber(pointOfSale, voucher.number), unreadable: true }
+          : voucherColumns(voucher),
+      ),
+      title: `${formatLatestVouchersTitle(voucherKind)} ${separator} PV ${pointOfSale} ${separator} ${formatEnvironmentLabel(report.environment)}`,
+    },
+    legend,
   );
 
   return [listing, formatUnreadableVouchers(pointOfSale, vouchers)].filter(Boolean).join('\n\n');

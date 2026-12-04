@@ -4,10 +4,14 @@ exit: 0
 
 ═ ÚLTIMAS FACTURAS DE EXPORTACIÓN E · PV 4 · TESTING ═══════════════════════════════════════
                                                                                             
-   00004-00000001  30/10/2026  ACME LLC                     1.500 USD  CAE 76463926585300   
-   00004-00000001  30/10/2026  ACME LLC                     1.500 USD  CAE 76463926585300   
+   Número          Fecha       Receptor      Total                                          
+   00004-00000001  30/10/2026  ACME LLC  1.500 USD                                          
+   00004-00000001  30/10/2026  ACME LLC  1.500 USD                                          
                                                                                             
 ════════════════════════════════════════════════════════════════════════════════════════════
+
+                     2 traídos de ARCA y guardados en esta computadora
+            El detalle de uno, con su CAE: `arcli consultar fe <número> --pv 4`.
 
 
 --- stderr ---

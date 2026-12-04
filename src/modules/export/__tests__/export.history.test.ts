@@ -73,11 +73,14 @@ describe('los últimos de la E', () => {
 describe('salida de ultimos y consultar con la E', () => {
   const report = { environment: 'testing' as const, pointOfSale: 4, voucherKind: EXPORT_CREDIT_NOTE_KIND };
 
-  it('el listado muestra número, fecha, cliente, total y CAE', () => {
+  it('el listado muestra número, fecha, cliente y total; el CAE, con `consultar` en la leyenda', () => {
     const text = stripAnsi(formatExportVoucherListAsText({ ...report, vouchers: [NOTE] }));
 
     expect(text).toContain('PV 4');
-    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC\s+500 USD {2}CAE 76453017205075/);
+    expect(text).toMatch(/Número {10}Fecha {7}Receptor {4}Total\s*$/m);
+    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC {2}500 USD\s*$/m);
+    expect(text).not.toContain('76453017205075');
+    expect(text).toContain('El detalle de uno, con su CAE: `arcli consultar nce <número> --pv 4`.');
   });
 
   it('sin comprobantes lo dice', () => {
@@ -171,11 +174,11 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
     });
   });
 
-  it('el listado deja el CAE vacio si no lo tiene', () => {
+  it('el listado de uno sin CAE es igual: el CAE no va en la tabla', () => {
     const text = stripAnsi(formatExportVoucherListAsText({ ...report, vouchers: [BARE] }));
 
-    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC\s+\$ 500\s*$/m);
-    expect(text).not.toContain('CAE');
+    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC {2}\$ 500\s*$/m);
+    expect(text).not.toMatch(/CAE \d/);
     expect(text).toContain('PRODUCCIÓN');
   });
 

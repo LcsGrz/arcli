@@ -132,8 +132,25 @@ afterEach(() => {
   localData.store = undefined;
 });
 
+/** Como ARCA en producción, con el tipo de emisión: así lo traído se guarda y cuenta en la leyenda. */
+function withEmissionType(session: InteractiveSession): InteractiveSession {
+  const gateway = session.historyGateway;
+
+  return {
+    ...session,
+    historyGateway: {
+      ...gateway,
+      getVoucher: async (...args: Parameters<typeof gateway.getVoucher>) => {
+        const voucher = await gateway.getVoucher(...args);
+
+        return voucher ? { ...voucher, emissionType: 'CAE' } : voucher;
+      },
+    },
+  };
+}
+
 describe('golden de pantallas: Mis comprobantes en producción (LIBRO-1 PR 3b)', () => {
-  it('la lista con la leyenda de orígenes; el detalle de la guardada con el pie, el de la de ARCA sin él', async () =>
+  it('la lista con lo traído de ARCA y guardado en la leyenda; el detalle de la guardada con el pie', async () =>
     golden(
       'mis-comprobantes/produccion',
       [
@@ -142,7 +159,7 @@ describe('golden de pantallas: Mis comprobantes en producción (LIBRO-1 PR 3b)',
         [/Qué factura C querés ver/, '00003-00000015'],
         [/Qué factura C querés ver/, BACK],
       ],
-      await productionSession(11, 14),
+      withEmissionType(await productionSession(11, 14)),
       runHistoryFlow,
     ));
 });

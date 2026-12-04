@@ -133,7 +133,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     ]);
   });
 
-  it('bajo la lista, la leyenda de orígenes de `ultimos`', async () => {
+  it('bajo la lista, la leyenda de `ultimos` con cuántos trajo de ARCA y guardó', async () => {
     localData.store = () => memoryVoucherRecordStore(SAVED);
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
@@ -142,7 +142,19 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 
     await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
 
-    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(2, 4)));
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(4)));
+  });
+
+  it('si todo salió de lo guardado, sin leyenda', async () => {
+    localData.store = () => memoryVoucherRecordStore(INVOICES.map((invoice) => storedInvoice(invoice)));
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
+
+    expect(listTexts(1).join('\n')).not.toMatch(ANY_LEGEND);
   });
 
   it('con "Cargar más", la leyenda suma las dos tandas y la segunda tampoco pide lo guardado', async () => {
@@ -157,8 +169,8 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 
     await runHistoryFlow(createLocalFirstSession('produccion', gateway, { config: { filasPorLista: 3 } }));
 
-    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(1, 2)));
-    expect(listTexts(2)).toContainEqual(expect.stringContaining(legendFor(2, 4)));
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(2)));
+    expect(listTexts(2)).toContainEqual(expect.stringContaining(legendFor(4)));
     expect(askedToArca(gateway)).toEqual([6, 4, 2, 1]);
     // "Cargar más" no vuelve a pedir el último número.
     expect(gateway.getLastNumber).toHaveBeenCalledOnce();
@@ -262,7 +274,7 @@ describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
     expect(exportGateway.getLastVoucherNumber).toHaveBeenCalledWith(19, 4);
     expect(exportGateway.getVoucher.mock.calls).toEqual([[{ arcaType: 19, number: 2, pointOfSale: 4 }]]);
     expect(store.saved.map((record) => record.numero)).toEqual([2]);
-    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(1, 1)));
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(1)));
   });
 
   it('el detalle de la guardada es el de siempre, con el pie', async () => {
@@ -302,7 +314,7 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
     expect(store.saved.map((record) => record.numero)).toEqual([6, 5, 4, 3, 2, 1]);
   });
 
-  it('sin leyenda ni pie, como hoy', async () => {
+  it('la leyenda cuenta lo traído y guardado, todo; el detalle, sin pie', async () => {
     localData.store = () => memoryVoucherRecordStore(SAVED);
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
@@ -312,9 +324,20 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
 
     await runHistoryFlow(createLocalFirstSession('testing', arcaHistory(INVOICES)));
 
-    expect(listTexts(1).join('\n')).not.toMatch(ANY_LEGEND);
-    expect(terminal.text()).not.toMatch(ANY_LEGEND);
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(6)));
     expect(terminal.text()).not.toContain('Guardado en esta computadora');
+  });
+
+  it('sin base para guardar, sin leyenda', async () => {
+    localData.store = () => memoryVoucherRecordStore(SAVED, { saveAll: new LocalDataError('damaged', 'falsa') });
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('testing', arcaHistory(INVOICES)));
+
+    expect(listTexts(1).join('\n')).not.toMatch(ANY_LEGEND);
   });
 
   it('la E también: todo a ARCA y lo traído se guarda', async () => {

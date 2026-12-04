@@ -7,11 +7,11 @@ import {
 import {
   formatVoucherDetailAsText,
   formatVoucherListAsText,
-  originsLegend,
   savedLegend,
   serializeVoucherDetail,
   serializeVoucherList,
 } from '../modules/vouchers/voucher-history.presenter';
+import { originsLegend } from '../modules/vouchers/voucher-list.presenter';
 import type { LookedUpVoucherDetail, LookedUpVoucherList, VoucherOrigin } from '../modules/vouchers/voucher-lookup';
 
 /*
@@ -48,9 +48,9 @@ export function formatLookedUpDetailAsText(lookup: LookedUpVoucherDetail): strin
     : formatVoucherDetailAsText(lookup, options);
 }
 
-/** El listado y, si algo salió de la base, cuántos de cada lado debajo. */
+/** El listado y, si se trajo algo de ARCA y quedó guardado, cuántos debajo. */
 export function formatLookedUpListAsText(lookup: LookedUpVoucherList): string {
-  const options = { legend: originsLegend(lookup.origins) };
+  const options = { legend: originsLegend(lookup.savedFromArca) };
 
   return lookup.service === 'wsfex'
     ? formatExportVoucherListAsText(lookup, options)

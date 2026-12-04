@@ -638,13 +638,22 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
     expect(mixed.map(withoutOrigin)).toEqual(arca.map(withoutOrigin));
   });
 
-  it('en texto, el pie: "De esta computadora: N · de ARCA: M"', async () => {
+  it('en texto, el pie: "N traídos de ARCA y guardados en esta computadora"', async () => {
     await storeFromArca(service, [41, 39]);
 
     const result = await run(LIST);
 
     expect(result.code).toBe(0);
-    expect(flat(result.stdout)).toMatch(/De esta computadora: 2 \S de ARCA: 2/);
+    expect(flat(result.stdout)).toContain('2 traídos de ARCA y guardados en esta computadora');
+  });
+
+  it('la segunda vez todo sale de lo guardado: sin leyenda de orígenes', async () => {
+    await run(LIST);
+
+    const result = await run(LIST);
+
+    expect(result.code).toBe(0);
+    expect(flat(result.stdout)).not.toMatch(/de ARCA|De esta computadora/);
   });
 
   it('una fila ilegible lleva origen "arca"', async () => {
