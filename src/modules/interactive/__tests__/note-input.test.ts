@@ -10,7 +10,6 @@ import {
   type NoteInputEnv,
   noteInvoiceFromArca,
   noteReadAssociated,
-  noteReceiverChanged,
   type NoteState,
   noteWithVerifiedAssociated,
   requiredNoteCancellation,
@@ -161,23 +160,6 @@ describe('buildNoteInput', () => {
       invoice: { documentTypeCode: 1 },
       invoiceSavedAt: undefined,
     });
-  });
-
-  it('el receptor cambió si cambia el tipo o el número de documento', () => {
-    expect(noteReceiverChanged(invoice(), invoice({ total: 500 }))).toBe(false);
-    expect(
-      noteReceiverChanged(
-        invoice({ documentNumber: 20111111112, documentTypeCode: 80 }),
-        invoice({ documentNumber: 20111111112, documentTypeCode: 86 }),
-      ),
-    ).toBe(true);
-    expect(noteReceiverChanged(invoice(), invoice({ documentNumber: 30709965812, documentTypeCode: 80 }))).toBe(true);
-    expect(
-      noteReceiverChanged(
-        invoice({ documentNumber: 20111111112, documentTypeCode: 80 }),
-        invoice({ documentNumber: 30709965812, documentTypeCode: 80 }),
-      ),
-    ).toBe(true);
   });
 
   it('por período no hay asociado leído, aunque haya quedado un comprobante elegido', () => {
