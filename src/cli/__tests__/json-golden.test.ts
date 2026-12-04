@@ -684,7 +684,8 @@ const NCC = [
 ];
 const FE = [
   'fe',
-  ...['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212', '-m', '1500'],
+  // Con los flags nuevos: `--cliente` con un nombre y `--domicilio-cliente` están deprecados (CLIENTES-1 PR 3).
+  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212', '-m', '1500'],
   ...['--item', '001|Servicios de consultoría|1|1500|unidad'],
 ];
 const FE_GOODS = [

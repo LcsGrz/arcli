@@ -1,5 +1,6 @@
 import type { EmitDecisionSource } from '../billing/billing.emit-decision';
 import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
+import type { SavedClientLink } from '../clients/saved-client';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
@@ -358,6 +359,8 @@ export interface ExportVoucherInput {
   readonly pointOfSale?: number;
   readonly requestId?: number;
   readonly sameCurrency?: boolean;
+  /** El cliente guardado de `--cliente` (CLIENTES-1 PR 3): ya completó el receptor; queda para el JSON y lo guardado. */
+  readonly savedClient?: SavedClientLink;
   readonly voucherDate?: string;
   /** Factura, nota de debito o nota de credito E. Sin esto, factura. */
   readonly voucherKind?: ExportVoucherKind;
@@ -393,6 +396,10 @@ export interface ExportExecutionResult {
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
   readonly response: ExportResponseSummary;
+  /** El cliente guardado al que se facturó (`--cliente`): `clienteGuardado` en el `--json`, como en A, B y C. */
+  readonly savedClient?: SavedClientLink;
+  /** El último uso no se pudo anotar después del CAE: como `BillingExecutionResult.savedClientUseFailed`. */
+  readonly savedClientUseFailed?: unknown;
   readonly voucherKind: ExportVoucherKind;
   readonly warnings?: readonly string[];
 }

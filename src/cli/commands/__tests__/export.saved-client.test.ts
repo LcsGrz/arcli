@@ -149,7 +149,7 @@ describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
 
 // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo.
 describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', () => {
-  it.fails('--cliente con un nombre que no es un guardado: emite como hoy y avisa con --receptor-nombre', async () => {
+  it('--cliente con un nombre que no es un guardado: emite como hoy y avisa con --receptor-nombre', async () => {
     const result = await run(
       ...['fe', ...AMOUNT, '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
       ...EMIT,
@@ -163,7 +163,7 @@ describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', (
     expect(existsSync(fixture.clientsFile())).toBe(false);
   });
 
-  it.fails('--domicilio-cliente sigue andando, con aviso que nombra --receptor-domicilio', async () => {
+  it('--domicilio-cliente sigue andando, con aviso que nombra --receptor-domicilio', async () => {
     const result = await run(
       ...['fe', ...AMOUNT, '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
       ...EMIT,
@@ -174,7 +174,7 @@ describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', (
     expect(warningsOf(result)).toContain('--receptor-domicilio');
   });
 
-  it.fails('--receptor-nombre y --receptor-domicilio: emite sin avisos de deprecado', async () => {
+  it('--receptor-nombre y --receptor-domicilio: emite sin avisos de deprecado', async () => {
     const result = await run(
       ...['fe', ...AMOUNT, '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'],
       ...['--pais-destino', '212', ...EMIT],
@@ -185,7 +185,7 @@ describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', (
     expect(warningsOf(result)).not.toMatch(DEPRECATED);
   });
 
-  it.fails('--cliente que no es un guardado con --receptor-nombre: dos nombres, error antes de ARCA', async () => {
+  it('--cliente que no es un guardado con --receptor-nombre: dos nombres, error antes de ARCA', async () => {
     const result = await run(
       ...['fe', ...AMOUNT, '--cliente', 'ACME LLC', '--receptor-nombre', 'Otra LLC', '--pais-destino', '212'],
       ...EMIT,
@@ -224,20 +224,17 @@ describe('--cargar de la E: cliente, receptorNombre y receptorDomicilio (CLIENTE
     expect(result.clienteGuardado).toEqual({ alias: 'acme-us', id: saved!.id });
   });
 
-  it.fails(
-    'las claves viejas cliente (como nombre) y domicilioCliente: emite con aviso que nombra las nuevas',
-    async () => {
-      const result = await load({ ...ITEM, cliente: 'ACME LLC', domicilioCliente: '123 Main St', paisDestino: 212 });
+  it('las claves viejas cliente (como nombre) y domicilioCliente: emite con aviso que nombra las nuevas', async () => {
+    const result = await load({ ...ITEM, cliente: 'ACME LLC', domicilioCliente: '123 Main St', paisDestino: 212 });
 
-      json(result);
-      expect(wsfexSent()).toEqual([expect.objectContaining({ Cliente: 'ACME LLC', Domicilio_cliente: '123 Main St' })]);
-      expect(warningsOf(result)).toMatch(DEPRECATED);
-      expect(warningsOf(result)).toContain('receptorNombre');
-      expect(warningsOf(result)).toContain('receptorDomicilio');
-    },
-  );
+    json(result);
+    expect(wsfexSent()).toEqual([expect.objectContaining({ Cliente: 'ACME LLC', Domicilio_cliente: '123 Main St' })]);
+    expect(warningsOf(result)).toMatch(DEPRECATED);
+    expect(warningsOf(result)).toContain('receptorNombre');
+    expect(warningsOf(result)).toContain('receptorDomicilio');
+  });
 
-  it.fails('las claves nuevas receptorNombre y receptorDomicilio: emite sin aviso de deprecado', async () => {
+  it('las claves nuevas receptorNombre y receptorDomicilio: emite sin aviso de deprecado', async () => {
     const result = await load({
       ...ITEM,
       paisDestino: 212,
@@ -250,7 +247,7 @@ describe('--cargar de la E: cliente, receptorNombre y receptorDomicilio (CLIENTE
     expect(warningsOf(result)).not.toMatch(DEPRECATED);
   });
 
-  it.fails('cliente que no es un guardado con receptorNombre: dos nombres, error antes de ARCA', async () => {
+  it('cliente que no es un guardado con receptorNombre: dos nombres, error antes de ARCA', async () => {
     const result = await load({ ...ITEM, cliente: 'ACME LLC', paisDestino: 212, receptorNombre: 'Otra LLC' });
 
     expect(failure(result)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });

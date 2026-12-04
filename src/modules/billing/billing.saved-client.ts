@@ -31,10 +31,7 @@ interface SavedClientRef {
 }
 
 /** `--cliente` gana a la clave `cliente` de cada comprobante, como todo flag frente al archivo (decidido el 4/12). */
-export function savedClientRefOf({
-  file,
-  flags,
-}: Pick<BillingInputLayers, 'file' | 'flags'>): SavedClientRef | undefined {
+function savedClientRefOf({ file, flags }: Pick<BillingInputLayers, 'file' | 'flags'>): SavedClientRef | undefined {
   if (flags.cliente?.trim()) {
     return { from: 'flag', ref: flags.cliente.trim() };
   }
@@ -45,6 +42,8 @@ export function savedClientRefOf({
 /**
  * Las referencias a buscar antes de armar la entrada (`lookupSavedClients`): la de `--cliente` o la de cada comprobante
  * de `--cargar` (sin validar todavía: una clave que no es texto la informa después `parseBillingJsonInput`).
+ *
+ * @internal Todavía sin uso en producción: lo conecta la CLI de `--cliente` (CLIENTES-1 PR 3).
  */
 export function billingSavedClientRefs(flags: { readonly cliente?: string }, source: unknown): string[] {
   if (flags.cliente?.trim()) {
@@ -64,6 +63,8 @@ export function billingSavedClientRefs(flags: { readonly cliente?: string }, sou
  * Antes de armar la entrada de A, B y C (`resolveBillingInputPlan` con `savedClients`): busca los clientes de
  * `--cliente` o de la clave `cliente` de cada comprobante, una vez cada uno. Sin ninguno, `undefined` y no lee la base.
  * `padron`: `canCompleteSavedClientFromPadron` (producción y `consultarPadron`).
+ *
+ * @internal Todavía sin uso en producción: lo conecta la CLI de `--cliente` (CLIENTES-1 PR 3).
  */
 export async function lookupBillingSavedClients(options: {
   readonly find: (ref: string) => Promise<StoredClient>;
@@ -93,7 +94,7 @@ function refText({ from }: SavedClientRef): string {
  * Un cliente guardado y otro documento son dos receptores (decidido el 4/12): con un flag de documento o con el
  * documento de `--cargar`. Corta antes de mirar la base.
  */
-export function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, ref: SavedClientRef): void {
+function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, ref: SavedClientRef): void {
   const { file, flags } = layers;
 
   if (flags.tipoDocumento !== undefined || flags.numeroDocumento !== undefined) {
@@ -124,7 +125,7 @@ function capitalize(text: string): string {
  * exterior (va en la E) y, en una A o una FCE, con CUIT. El resto (consumidor final en la B, la condición para la
  * letra) lo controla la validación del receptor de siempre.
  */
-export function assertSavedClientFits(
+function assertSavedClientFits(
   client: StoredClient,
   ref: string,
   voucherKind: VoucherKindDefinition,

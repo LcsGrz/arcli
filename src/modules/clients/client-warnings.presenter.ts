@@ -33,6 +33,8 @@ export function describeClientVouchersFailure(error: unknown): string {
 /**
  * Después del CAE no se pudo anotar el último uso de los clientes guardados (CLIENTES-1 PR 3): lo emitido no cambia.
  * Para el panel de stderr, nunca para el `--json` (la emisión sale igual). Sin fallas, ninguno.
+ *
+ * @internal Todavía sin uso en producción: lo conecta la CLI de `--cliente` (CLIENTES-1 PR 3).
  */
 export function describeSavedClientUses(
   results: ReadonlyArray<{ readonly savedClient?: SavedClientLink; readonly savedClientUseFailed?: unknown }>,
@@ -50,4 +52,14 @@ export function describeSavedClientUses(
       },
     ];
   });
+}
+
+/**
+ * En la E, `--cliente x` con la base de clientes ilegible (CLIENTES-1 PR 3, P4 a): no se sabe si `x` es un cliente
+ * guardado, así que se toma como el nombre del receptor, como antes. Con qué hacer, si el error lo trae.
+ */
+export function describeUnreadableClientsForName(ref: string, error: unknown): string {
+  const { reason, suggestion } = causeOf(error);
+
+  return `No se pudo leer la base de clientes (${reason}): "${ref}" se toma como el nombre del receptor.${suggestion}`;
 }

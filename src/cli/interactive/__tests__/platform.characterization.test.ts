@@ -180,7 +180,9 @@ describe.each([
       NOT_EMITTED,
     ]);
 
-    expect(commands).toEqual([expect.stringContaining(`--cliente ${apostrophe} --domicilio-cliente ${typographic} `)]);
+    expect(commands).toEqual([
+      expect.stringContaining(`--receptor-nombre ${apostrophe} --receptor-domicilio ${typographic} `),
+    ]);
   });
 });
 

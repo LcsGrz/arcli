@@ -172,11 +172,11 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
+arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
+▎ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
 
 ? [lista] ¿Emitimos la factura de exportación E en testing?
   arranca en: Sí, emitir ahora

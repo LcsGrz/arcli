@@ -30,7 +30,7 @@ describe('buildExportEquivalentCommand', () => {
     );
 
     expect(command).toBe(
-      "arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --cuit-pais 55000002126 --tipo-expo 1 --actividad 620100 --item 'Bienes varios|2|500|1' --item 'A1|Flete|1|500|7' --moneda DOL --cm 1174,605 --incoterm FOB --incoterms-desc 'Free on board' --idioma 2 --observaciones 'Pedido 42' --obs-comerciales 'Pago a 30 días' --testing --emitir",
+      "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --cuit-pais 55000002126 --tipo-expo 1 --actividad 620100 --item 'Bienes varios|2|500|1' --item 'A1|Flete|1|500|7' --moneda DOL --cm 1174,605 --incoterm FOB --incoterms-desc 'Free on board' --idioma 2 --observaciones 'Pedido 42' --obs-comerciales 'Pago a 30 días' --testing --emitir",
     );
   });
 
@@ -58,9 +58,7 @@ describe('buildExportEquivalentCommand', () => {
     expect(buildExportEquivalentCommand(base, { environment: 'testing', platform: 'linux' })).not.toContain('--pv');
   });
 
-  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo. Cuando pase, el primer test de este archivo cambia
-  // `--cliente`/`--domicilio-cliente` por los flags nuevos.
-  it.fails('nombre y domicilio con --receptor-nombre y --receptor-domicilio, no con los flags deprecados', () => {
+  it('nombre y domicilio con --receptor-nombre y --receptor-domicilio, no con los flags deprecados', () => {
     const command = buildExportEquivalentCommand(
       { amount: 100, clientAddress: '123 Main St', clientName: 'ACME LLC', emit: false },
       { environment: 'testing', platform: 'linux' },

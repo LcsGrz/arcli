@@ -119,11 +119,11 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --moneda DOL --misma-moneda --idioma 2 --fecha-pago 30/11/2026 --testing --emitir
+arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --moneda DOL --misma-moneda --idioma 2 --fecha-pago 30/11/2026 --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --moneda DOL --misma-moneda --idioma 2 --fecha-pago 30/11/2026 --testing --emitir
+▎ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --moneda DOL --misma-moneda --idioma 2 --fecha-pago 30/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la factura de exportación E en testing?
   arranca en: Sí, emitir ahora

@@ -16,7 +16,7 @@ type FileKey = keyof ExportJsonInput;
 /** El flag dice otra cosa que el archivo; lo que el archivo no trae no contradice nada. */
 function changes(
   { file, flags }: Levels,
-  key: 'cliente' | 'incoterm' | 'paisDestino',
+  key: 'cliente' | 'incoterm' | 'paisDestino' | 'receptorNombre',
   isSame: (flag: string, file: string) => boolean,
 ): boolean {
   const [flag, value] = [flags[key], file[key]];
@@ -44,7 +44,10 @@ const DISCARDS: ReadonlyArray<readonly [when: (levels: Levels) => boolean, keys:
   [({ flags }) => flags.mismaMoneda === true, ['cotizacionMoneda']],
   [({ flags }) => flags.cotizacionMoneda !== undefined, ['mismaMoneda']],
   [(levels) => changes(levels, 'paisDestino', isSameExportCountry), ['cuitPais']],
-  [(levels) => changes(levels, 'cliente', isSameExportClient), ['domicilioCliente', 'idImpositivo']],
+  [
+    (levels) => changes(levels, 'cliente', isSameExportClient) || changes(levels, 'receptorNombre', isSameExportClient),
+    ['domicilioCliente', 'idImpositivo', 'receptorDomicilio'],
+  ],
   [(levels) => changes(levels, 'incoterm', isSameExportIncoterm), ['descripcionIncoterm']],
   // `--item` reemplaza los items del archivo: su total era el de esos items. Sin el, el total es la suma de los del flag
   // (EXPO-14); un `-m` por flag se sigue comparando con ella.

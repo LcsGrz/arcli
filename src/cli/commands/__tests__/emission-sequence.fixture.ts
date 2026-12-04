@@ -42,7 +42,8 @@ const NOW = new Date('2026-11-18T15:00:00.000Z');
 
 export const FC = ['-m', '1000', '--cs', '--cfinal'];
 export const FE = [
-  ...['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
+  // Con los flags nuevos: `--cliente` con un nombre está deprecado y avisa (CLIENTES-1 PR 3).
+  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
   ...['-m', '1500', '--moneda', 'PES'],
 ];
 /** Una nota E sobre la factura E 1. */

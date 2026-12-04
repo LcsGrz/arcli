@@ -56,8 +56,9 @@ export function buildExportEquivalentCommand(
     if (value?.trim()) parts.push(flag, value.trim());
   };
 
-  text('--cliente', input.clientName);
-  text('--domicilio-cliente', input.clientAddress);
+  // `--cliente` con un nombre está deprecado y, si coincide con un alias, factura a ese cliente guardado (CLIENTES-1 PR 3).
+  text('--receptor-nombre', input.clientName);
+  text('--receptor-domicilio', input.clientAddress);
   text('--pais-destino', input.destinationCountry);
   text('--id-impositivo', input.clientTaxId);
   if (input.clientCountryCuit !== undefined) parts.push('--cuit-pais', String(input.clientCountryCuit));

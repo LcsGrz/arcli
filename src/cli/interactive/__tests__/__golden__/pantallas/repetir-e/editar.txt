@@ -101,11 +101,11 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --misma-moneda --testing --emitir
+arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --misma-moneda --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --misma-moneda --testing --emitir
+▎ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --misma-moneda --testing --emitir
 
 ? [lista] ¿Emitimos la factura de exportación E en testing?
   arranca en: Sí, emitir ahora
@@ -164,11 +164,11 @@ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, F
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --testing --emitir
+arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --testing --emitir
+▎ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --moneda DOL --testing --emitir
 
 ? [lista] ¿Emitimos la factura de exportación E en testing?
   arranca en: Sí, emitir ahora

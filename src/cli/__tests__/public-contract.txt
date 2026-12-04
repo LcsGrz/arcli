@@ -910,6 +910,8 @@ flag arcli fe --previsualizar
 flag arcli fe --produccion
 flag arcli fe --punto-venta
 flag arcli fe --pv
+flag arcli fe --receptor-domicilio
+flag arcli fe --receptor-nombre
 flag arcli fe --sin-pdf
 flag arcli fe --testing
 flag arcli fe --tipo-expo
@@ -1190,6 +1192,8 @@ flag arcli nce --previsualizar
 flag arcli nce --produccion
 flag arcli nce --punto-venta
 flag arcli nce --pv
+flag arcli nce --receptor-domicilio
+flag arcli nce --receptor-nombre
 flag arcli nce --sin-pdf
 flag arcli nce --testing
 flag arcli nce --tipo-expo
@@ -1690,6 +1694,8 @@ flag arcli nde --previsualizar
 flag arcli nde --produccion
 flag arcli nde --punto-venta
 flag arcli nde --pv
+flag arcli nde --receptor-domicilio
+flag arcli nde --receptor-nombre
 flag arcli nde --sin-pdf
 flag arcli nde --testing
 flag arcli nde --tipo-expo

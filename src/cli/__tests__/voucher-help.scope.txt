@@ -62,11 +62,11 @@ nota-credito, nota-debito
   reglas: 1 2 3 4 5 6 7 8 9
 
 fe
-  visibles: --testing --produccion --json --bruto --monto --cliente --domicilio-cliente --pais-destino --id-impositivo --cuit-pais --tipo-expo --actividad --incoterm --incoterms-desc --idioma --forma-pago --permiso --permiso-existente --item --numero --id-solicitud --punto-venta --fecha --fecha-pago --moneda --cotizacion-moneda --misma-moneda --observaciones --obs-comerciales --descripcion --cargar --exportar-pdf --sin-pdf --previsualizar --emitir
+  visibles: --testing --produccion --json --bruto --monto --cliente --receptor-nombre --receptor-domicilio --domicilio-cliente --pais-destino --id-impositivo --cuit-pais --tipo-expo --actividad --incoterm --incoterms-desc --idioma --forma-pago --permiso --permiso-existente --item --numero --id-solicitud --punto-venta --fecha --fecha-pago --moneda --cotizacion-moneda --misma-moneda --observaciones --obs-comerciales --descripcion --cargar --exportar-pdf --sin-pdf --previsualizar --emitir
   ocultas: --pv --mda --cm --pdf
   reglas: ninguna
 
 nde, nce
-  visibles: --testing --produccion --json --bruto --monto --cliente --domicilio-cliente --pais-destino --id-impositivo --cuit-pais --tipo-expo --actividad --incoterm --incoterms-desc --idioma --forma-pago --permiso --ar --apv --ac --at --item --numero --id-solicitud --punto-venta --fecha --moneda --cotizacion-moneda --observaciones --obs-comerciales --descripcion --cargar --exportar-pdf --sin-pdf --previsualizar --emitir
+  visibles: --testing --produccion --json --bruto --monto --cliente --receptor-nombre --receptor-domicilio --domicilio-cliente --pais-destino --id-impositivo --cuit-pais --tipo-expo --actividad --incoterm --incoterms-desc --idioma --forma-pago --permiso --ar --apv --ac --at --item --numero --id-solicitud --punto-venta --fecha --moneda --cotizacion-moneda --observaciones --obs-comerciales --descripcion --cargar --exportar-pdf --sin-pdf --previsualizar --emitir
   ocultas: --asociado-punto-venta --acuit --pv --mda --cm --pdf
   reglas: ninguna

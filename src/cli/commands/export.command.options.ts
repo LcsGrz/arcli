@@ -41,7 +41,13 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
     parser: amountOption('--monto'),
   },
   { description: 'nombre o razón social del cliente del exterior', flags: '--cliente <texto>' },
-  { description: 'domicilio del cliente en el exterior', flags: '--domicilio-cliente <texto>' },
+  // CLIENTES-1 PR 3: el nombre y el domicilio con los flags de A, B y C; `--domicilio-cliente` queda deprecado.
+  { description: 'nombre o razón social del receptor del exterior', flags: '--receptor-nombre <texto>' },
+  { description: 'domicilio del receptor en el exterior', flags: '--receptor-domicilio <texto>' },
+  {
+    description: 'domicilio del cliente en el exterior (deprecado: --receptor-domicilio)',
+    flags: '--domicilio-cliente <texto>',
+  },
   {
     description: 'país de destino por código o nombre, por ejemplo 203 o Brasil',
     flags: '--pais-destino <codigo|nombre>',

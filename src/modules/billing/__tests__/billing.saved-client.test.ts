@@ -11,7 +11,7 @@ import {
 } from '../../clients/__tests__/client-store.fixtures';
 import { findClient } from '../../clients/client-actions';
 import type { ClientData } from '../../clients/client-store';
-import type { SavedClients } from '../../clients/saved-client';
+import { canCompleteSavedClientFromPadron, type SavedClients } from '../../clients/saved-client';
 import type { BillingDefaults } from '../billing.defaults';
 import type { BillingFlags } from '../billing.input';
 import { resolveBillingInputPlan } from '../billing.input-plan';
@@ -159,6 +159,12 @@ describe('precedencia: flag > --cargar > cliente > config', () => {
 });
 
 describe('el padrón con un cliente guardado (solo producción, `padron`)', () => {
+  it('padron: solo en producción y con consultarPadron', () => {
+    expect(canCompleteSavedClientFromPadron('produccion', true)).toBe(true);
+    expect(canCompleteSavedClientFromPadron('produccion', false)).toBe(false);
+    expect(canCompleteSavedClientFromPadron('testing', true)).toBe(false);
+  });
+
   it('con la condición que sirve para la letra: no se consulta', async () => {
     expect(
       (await one({ flags: { cliente: 'loro' }, padron: true, shortcut: 'fa' })).ivaConditionSource,

@@ -62,6 +62,10 @@ const exportJsonInputSchema = z
     permisos: z.array(z.string()).optional(),
     puntoVenta: z.number().optional(),
     previsualizar: z.boolean().optional(),
+    /** El domicilio del receptor, como en A, B y C (CLIENTES-1 PR 3); `domicilioCliente` queda deprecada. */
+    receptorDomicilio: z.string().optional(),
+    /** El nombre del receptor, como en A, B y C; `cliente` con un nombre queda deprecado. */
+    receptorNombre: z.string().optional(),
     tipoExpo: z
       .union([z.literal(1), z.literal(2), z.literal(4)], {
         error: expecting('1, 2 o 4', (input) => (EXPORT_TYPE_CODES.includes(input) ? '. Escribilo sin comillas' : '')),

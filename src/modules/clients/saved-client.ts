@@ -80,6 +80,8 @@ export async function lookupSavedClients(
  * Si se puede completar desde el padrón lo que el cliente no tiene (la condición, o una que no sirve para la letra):
  * solo en producción y con `consultarPadron`. En testing nunca: la base de clientes es una para los dos entornos y el
  * padrón de testing es de prueba.
+ *
+ * @internal Todavía sin uso en producción: lo usa la CLI al facturar con `--cliente` (CLIENTES-1 PR 3).
  */
 export function canCompleteSavedClientFromPadron(environment: ArcliEnvironment, lookupEnabled: boolean): boolean {
   return environment === 'produccion' && lookupEnabled;
