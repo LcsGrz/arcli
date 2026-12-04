@@ -293,7 +293,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Factura E:** un error de ARCA al pedir el ID de solicitud dice que no se emitió nada (#290).
 - **Errores:** `--testing` con `--produccion` da `INPUT_VALIDATION_ERROR` en todos los comandos (#290).
 - **Errores:** un valor que empieza con `-V`, como `--descripcion -Varios`, ya no muestra la versión: llega al flag o es una opción desconocida (#313).
-- **Salida:** un nombre de archivo ya no se parte a mitad, el color no pinta el borde y los avisos centrados no dejan palabras sueltas.
+- **Salida:** un nombre de archivo ya no se parte a mitad, el color no pinta el borde y los avisos centrados no dejan palabras sueltas (#362).
 
 <details><summary>Detalle</summary>
 
