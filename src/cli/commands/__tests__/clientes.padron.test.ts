@@ -305,3 +305,60 @@ describe('clientes editar --padron (CLIENTES-1 PR 2)', () => {
     );
   });
 });
+
+/**
+ * `--pais-destino` por nombre (decidido el 3/12): con un nombre, la tabla de países de ARCA (WSFEX, como `arcli fe`);
+ * con un código, sin consultar. El SDK falso contesta Estados Unidos (212).
+ */
+describe('clientes agregar y editar con --pais-destino por nombre (CLIENTES-1 PR 2)', () => {
+  interface Exterior {
+    readonly exterior: { readonly pais: number } | null;
+  }
+
+  it('con el nombre, consulta la tabla de ARCA y guarda el código', async () => {
+    configure();
+
+    const saved = json<Exterior>(
+      await run('clientes', 'agregar', '--nombre', 'Acme Inc.', '--pais-destino', 'estados unidos', '--json'),
+    );
+
+    expect(sdk.wsfex.getParamDstPais).toHaveBeenCalledTimes(1);
+    expect(saved.exterior).toMatchObject({ pais: 212 });
+  });
+
+  it('con el código, no consulta', async () => {
+    configure();
+
+    const saved = json<Exterior>(
+      await run('clientes', 'agregar', '--nombre', 'Acme Inc.', '--pais-destino', '212', '--json'),
+    );
+
+    expect(sdk.wsfex.getParamDstPais).not.toHaveBeenCalled();
+    expect(saved.exterior).toMatchObject({ pais: 212 });
+  });
+
+  it('un nombre que no está en la tabla: INPUT_VALIDATION_ERROR con el campo, y no guarda', async () => {
+    configure();
+
+    const result = await run('clientes', 'agregar', '--nombre', 'Acme Inc.', '--pais-destino', 'Atlántida', '--json');
+
+    expect(result.code).toBe(1);
+    expect(serializeError(result.error)).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      detalles: { campo: 'paisDestino' },
+    });
+    expect(await storeOfTest().list()).toEqual([]);
+  });
+
+  it('editar también acepta el nombre', async () => {
+    configure();
+    await clients.seedClientList(profile.configDirectory, PROFILE_CUIT, [{ alias: 'acme-us', nombre: 'Acme Inc.' }]);
+
+    const edited = json<Exterior>(
+      await run('clientes', 'editar', 'acme-us', '--pais-destino', 'Estados Unidos', '--json'),
+    );
+
+    expect(sdk.wsfex.getParamDstPais).toHaveBeenCalledTimes(1);
+    expect(edited.exterior).toMatchObject({ pais: 212 });
+  });
+});

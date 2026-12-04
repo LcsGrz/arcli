@@ -18,6 +18,7 @@ const AREAS = new Set([
   'Consultas',
   'PDF',
   'Config',
+  'Datos locales',
   'Certificados',
   'Salida',
   'Errores',

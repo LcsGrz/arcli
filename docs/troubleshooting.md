@@ -584,7 +584,7 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 - **Severidad:** a veces
 - **Síntoma:** avisos de base tomada o dañada sin otro ARCLI abierto, o copias `comprobantes (1).db` que aparecen solas.
 - **Causa:** el sincronizador copia la base mientras ARCLI la escribe, o la escriben dos computadoras a la vez. SQLite no se lleva bien con eso.
-- **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` en vez de la base.
+- **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` (y los de clientes, en `datos/<CUIT>/copias/`) en vez de la base. Tené en cuenta que los clientes son datos personales de terceros.
 - **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
 
 ### Windows: la ruta de la carpeta de datos es demasiado larga

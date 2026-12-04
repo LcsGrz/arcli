@@ -1021,20 +1021,20 @@ Flags de `agregar` y `editar`:
 | `--telefono <texto>`                                                                                                        | El teléfono                                                                                             |
 | `--contacto <texto>`                                                                                                        | La persona de contacto                                                                                  |
 | `--notas <texto>`                                                                                                           | Notas propias                                                                                           |
-| `--pais-destino <codigo>`                                                                                                   | Un cliente del exterior: el código de ARCA del país (`212`, Estados Unidos)                             |
+| `--pais-destino <pais>`                                                                                                     | Un cliente del exterior: el código de ARCA del país (`212`) o su nombre (con nombre consulta ARCA)      |
 | `--cuit-pais <numero>`                                                                                                      | Un cliente del exterior: el CUIT del país                                                               |
 | `--id-impositivo <texto>`                                                                                                   | Un cliente del exterior: su ID impositivo                                                               |
-| `--sin-padron`                                                                                                              | No completar desde el padrón                                                                            |
+| `--sin-padron`                                                                                                              | Solo `agregar`: no completar desde el padrón                                                            |
 | `--padron`                                                                                                                  | Solo `editar`: vuelve a traer del padrón razón social, condición de IVA y domicilio, y pisa lo guardado |
 | `--sin-alias`, `--sin-nombre-fantasia`, `--sin-domicilio`, `--sin-email`, `--sin-telefono`, `--sin-contacto`, `--sin-notas` | Solo `editar`: vacían ese dato                                                                          |
 | `--testing` o `--produccion`                                                                                                | El entorno del padrón (y en `ver`, el de los comprobantes)                                              |
 
 ```bash
-arcli clientes agregar --cuit 30-71234567-1 --nombre "ACME S.A." --alias acme --ir-ri
+arcli clientes agregar --cuit 30-54668997-9 --nombre "ACME S.A." --alias acme --ir-ri
 arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212
 arcli clientes acme
 arcli clientes ver acme --json
-arcli clientes editar acme --email compras@acme.com.ar --email pagos@acme.com.ar
+arcli clientes editar acme --email compras@example.com --email pagos@example.com
 arcli clientes editar acme --sin-notas
 arcli clientes eliminar acme --confirmar --json
 ```
@@ -1043,8 +1043,10 @@ arcli clientes eliminar acme --confirmar --json
 - **`editar --padron`** consulta aunque `consultarPadron` esté apagado. Si el padrón falla, corta con su error y no cambia nada. En testing no consulta y lo avisa.
 - **Eliminar** en una terminal muestra la ficha, que lo emitido no cambia y que las copias de esta computadora lo guardan hasta 7 días, y pregunta. Sin terminal o con `--json`, hace falta `--confirmar`; si no (o si se contesta que no), `CLIENT_DELETE_CONFIRMATION` y no toca nada.
 - **Errores:** un dato inválido (documento, email, alias solo de números, `--cuit` y `--dni` juntos) es `INPUT_VALIDATION_ERROR` con `detalles.campo`; un documento o alias que ya tiene otro, `CLIENT_ALREADY_EXISTS`; si otro ARCLI cambió el cliente mientras se editaba, `CLIENT_CHANGED`; una base dañada, tomada o de solo lectura, `LOCAL_DATA_ERROR` con la sugerencia `arcli datos restaurar ultima --clientes` si se arregla volviendo a una copia.
-- Listar o ver sin la base no la crea. Si otro ARCLI la tiene tomada, la espera hasta unos 30 s con un aviso en la terminal (sin aviso con `--json`).
-- Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
+- **`--pais-destino`** con el código no se conecta a nada; con el nombre consulta la tabla de países de ARCA (WSFEX, como `arcli fe`) y necesita el certificado. Un nombre que no está, `INPUT_VALIDATION_ERROR` con `detalles.campo: "paisDestino"`.
+- **`ver`** con la base de comprobantes dañada o tomada no corta: la ficha sale sin comprobantes y con un aviso (en `--json`, en `avisos`).
+- Listar o ver sin la base no la crea. Si otro ARCLI la tiene tomada, la espera hasta unos 35 s con un aviso en la terminal (sin aviso con `--json`).
+- Todos aceptan `--json`; `ver`, `agregar`, `editar` y `eliminar` traen siempre `avisos`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
 - Todavía no está en el modo interactivo ni se factura con `--cliente`: llegan en las próximas versiones.
 
 ## Datos locales
@@ -1072,7 +1074,7 @@ arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 - Antes de restaurar, en una terminal muestra la fecha de la copia, que la actual queda apartada, cuántos comprobantes se guardaron después de la copia (quedan solo en la apartada; se vuelven a traer con `arcli consultar`) y que hay que cerrar los otros ARCLI, y pregunta. Sin terminal o con `--json`, hace falta `--reemplazar`; si no, `LOCAL_DATA_RESTORE_CONFIRMATION` y no toca nada.
 - Una copia que no está da `LOCAL_DATA_ERROR` con `detalles.motivo: "no-existe"`; una dañada, de otra base o de un ARCLI más nuevo, `LOCAL_DATA_ERROR` con su motivo, sin tocar la base.
 - Los tres aceptan `--json`, con las rutas enmascaradas como en `arcli config --json`. El formato está en [Entrada y salida](input-output.md#datos-locales-datos).
-- Si otro ARCLI tiene una base tomada, `datos` y `datos restaurar` la esperan hasta unos 30 s, con un aviso en la terminal (sin aviso con `--json`); si sigue tomada, la base sale con `problema` o el error es `LOCAL_DATA_ERROR` con motivo `base-tomada`.
+- Si otro ARCLI tiene una base tomada, `datos` y `datos restaurar` la esperan hasta unos 35 s, con un aviso en la terminal (sin aviso con `--json`); si sigue tomada, la base sale con `problema` o el error es `LOCAL_DATA_ERROR` con motivo `base-tomada`.
 - En el modo interactivo está en Configuración → Datos locales.
 
 ## Configuración

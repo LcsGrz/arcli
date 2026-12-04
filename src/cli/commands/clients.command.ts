@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import type { Ora } from 'ora';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { addClient, editClient, findClient, removeClient, showClient } from '../../modules/clients/client-actions';
@@ -6,6 +7,7 @@ import { clientDeleteConfirmationError } from '../../modules/clients/client-erro
 import {
   CLEARABLE_CLIENT_FIELDS,
   type ClearableClientField,
+  type ClientCountries,
   type ClientEditInput,
   type ClientInput,
 } from '../../modules/clients/client-input';
@@ -38,12 +40,13 @@ import {
   createClientsRemoveHelp,
 } from '../clients-help';
 import { withConfigService } from '../config-service';
+import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
 import { type LocalClients, openLocalClients } from '../local-clients';
-import { openLocalVoucherRecords } from '../local-records';
-import { queryWithSpinner } from '../spinner';
+import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords } from '../local-records';
+import { queryWithSpinner, startSpinner } from '../spinner';
 
 import { registerIvaReceptorOptions } from './billing.command.options';
 import { resolveIvaReceptorFlags } from './billing.command.shortcuts';
@@ -132,17 +135,35 @@ function registerClientDataOptions(command: Command, verb: 'agregar' | 'editar')
     .option('--telefono <texto>', 'teléfono')
     .option('--contacto <texto>', 'persona de contacto')
     .option('--notas <texto>', 'notas propias')
-    .option('--pais-destino <codigo>', 'cliente del exterior: el código de ARCA del país (212 es Estados Unidos)')
+    .option(
+      '--pais-destino <pais>',
+      'cliente del exterior: el código de ARCA del país (212) o su nombre (con nombre, consulta la tabla de ARCA)',
+    )
     .option('--cuit-pais <numero>', 'cliente del exterior: el CUIT del país')
-    .option('--id-impositivo <texto>', 'cliente del exterior: su ID impositivo')
-    .option('--sin-padron', 'no completar desde el padrón de ARCA');
+    .option('--id-impositivo <texto>', 'cliente del exterior: su ID impositivo');
+}
+
+/**
+ * La condición de IVA de `--iva-receptor`, `--ir` o un `--ir-*`, como al facturar. Dos juntos es el error de siempre,
+ * con `detalles.campo` como los demás datos del cliente (al facturar, `detalles` sigue en `null`).
+ */
+function readIvaCondition(options: OptionValues): string | undefined {
+  try {
+    return resolveIvaReceptorFlags(options);
+  } catch (error) {
+    if (error instanceof InputValidationError) {
+      throw new InputValidationError(error.message, { campo: 'condicionIva' }, error.suggestion);
+    }
+
+    throw error;
+  }
 }
 
 /** Lo escrito en los flags, como lo recibe el núcleo: solo lo que se pasó. */
 function readClientInput(options: OptionValues): ClientInput {
   const input: ClientInput = {
     alias: pickString(options.alias),
-    condicionIva: resolveIvaReceptorFlags(options),
+    condicionIva: readIvaCondition(options),
     contacto: pickString(options.contacto),
     cuil: pickString(options.cuil),
     cuit: pickString(options.cuit),
@@ -188,13 +209,36 @@ function padronOptions(command: Command, context: ClientsContext, enabled: boole
   };
 }
 
-/** `ver`: la base de comprobantes del entorno, para los últimos; sin base, ninguno (no la crea). */
+/**
+ * La tabla de países de ARCA (WSFEX), para `--pais-destino` con un nombre: el núcleo la pide solo entonces (con un
+ * código, sin red). Es la de `arcli fe`, con el mismo gateway y su caché, y necesita el certificado.
+ */
+function countriesOf(command: Command, context: ClientsContext): ClientCountries {
+  return () => {
+    const runtime = loadArcaRuntime(getGlobalOptions(command));
+
+    return queryWithSpinner(context.json ? null : 'Consultando los países en ARCA...', () =>
+      createExportVoucherGateway(runtime).getDestinationCountries(),
+    );
+  };
+}
+
+/**
+ * `ver`: la base de comprobantes del entorno, para los últimos; sin base, ninguno (no la crea). Si está tomada, el
+ * spinner de la espera (sin `--json`). Si no se puede leer, el núcleo sigue sin ellos y con un aviso.
+ */
 function voucherRecordsOf(context: ClientsContext): Pick<VoucherRecordStore, 'findByReceiver'> {
-  const store = openLocalVoucherRecords({
-    config: context.config,
-    cuit: Number(context.config.cuit),
-    environment: context.environment,
-  });
+  let spinner: Ora | null = null;
+  const store = openLocalVoucherRecords(
+    { config: context.config, cuit: Number(context.config.cuit), environment: context.environment },
+    {
+      onWaiting: () => {
+        if (!spinner && !context.json) {
+          spinner = startSpinner(LOCAL_RECORDS_BUSY_TEXT);
+        }
+      },
+    },
+  );
 
   return {
     async findByReceiver(numeroDocumento, limit) {
@@ -202,14 +246,23 @@ function voucherRecordsOf(context: ClientsContext): Pick<VoucherRecordStore, 'fi
         return await store.findByReceiver(numeroDocumento, limit);
       } catch (error) {
         throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: context.environment });
+      } finally {
+        spinner?.stop();
+        spinner = null;
       }
     },
   };
 }
 
+/** Los avisos de una corrida: los del caso de uso y las copias diarias que no se hicieron. */
+const warningsOf = (context: ClientsContext, warnings: readonly string[] = []) => [
+  ...warnings,
+  ...context.clients.backupWarnings(),
+];
+
 /** Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha con los avisos en stderr. */
 function writeResult(context: ClientsContext, result: { client: StoredClient; warnings: readonly string[] }): void {
-  const warnings = [...result.warnings, ...context.clients.backupWarnings()];
+  const warnings = warningsOf(context, result.warnings);
 
   if (context.json) {
     writeTerminalJson(serializeClientResult({ ...result, warnings }));
@@ -236,41 +289,39 @@ async function listClients(text: string | undefined, command: Command): Promise<
 
 async function viewClient(ref: string, command: Command): Promise<void> {
   const context = createContext(command);
-  const { client, vouchers } = await showClient(
+  const { client, vouchers, warnings } = await showClient(
     { clients: context.clients.store, vouchers: voucherRecordsOf(context) },
     ref,
   );
 
   if (context.json) {
-    writeTerminalJson(serializeClientDetail(client, vouchers));
+    // `avisos` siempre, como en agregar y editar: la base de comprobantes que no se pudo leer.
+    writeTerminalJson({ ...serializeClientDetail(client, vouchers), avisos: [...warnings] });
 
     return;
   }
 
   writeTerminalOutput(formatClientAsText(client, { environment: context.environment, vouchers }));
+  writeWarnings(warnings);
 }
 
 async function addClientCommand(options: OptionValues, command: Command): Promise<void> {
   const context = createContext(command);
   const input = readClientInput(options);
   const enabled = isPadronLookupEnabled(context.config) && options.sinPadron !== true;
-  const result = await addClient(context.clients.store, input, { padron: padronOptions(command, context, enabled) });
+  const result = await addClient(context.clients.store, input, {
+    countries: countriesOf(command, context),
+    padron: padronOptions(command, context, enabled),
+  });
 
   writeResult(context, result);
 }
 
 async function editClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {
-  if (options.padron === true && options.sinPadron === true) {
-    throw new InputValidationError(
-      '`--padron` y `--sin-padron` juntos no: o se completa desde el padrón o no.',
-      { campo: 'padron' },
-      'Dejá uno.',
-    );
-  }
-
   const context = createContext(command);
   const input = readClientEditInput(options);
   const result = await editClient(context.clients.store, ref, input, {
+    countries: countriesOf(command, context),
     padron: padronOptions(command, context, true),
     refreshFromPadron: options.padron === true,
   });
@@ -318,15 +369,17 @@ async function removeClientCommand(ref: string, options: OptionValues, command: 
   await confirmRemoval(client, context, options.confirmar === true);
 
   const removed = await removeClient(context.clients.store, client);
+  const warnings = warningsOf(context);
 
   if (context.json) {
-    writeTerminalJson(serializeRemovedClient(removed));
+    // `avisos` siempre, como en agregar y editar: la copia diaria que no se hizo.
+    writeTerminalJson({ ...serializeRemovedClient(removed), avisos: warnings });
 
     return;
   }
 
   writeTerminalOutput(formatClientRemovedText(removed));
-  writeWarnings(context.clients.backupWarnings());
+  writeWarnings(warnings);
 }
 
 const CLIENT_ARGUMENT = 'el cliente: su alias, su documento (con o sin guiones) o su id';
@@ -368,6 +421,8 @@ export function registerClientsCommand(program: Command): void {
     .action((options: OptionValues, command: Command) => addClientCommand(options, command));
 
   configureSpanishHelp(addCommand);
+
+  addCommand.option('--sin-padron', 'no completar desde el padrón de ARCA');
 
   const editCommand = registerClientDataOptions(
     clientsCommand

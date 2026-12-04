@@ -20,9 +20,9 @@ export function createClientsHelp(): string {
       compactList([
         'arcli clientes',
         'arcli clientes acme',
-        'arcli clientes agregar --cuit 30-71234567-1 --nombre "ACME S.A." --alias acme',
+        'arcli clientes agregar --cuit 30-54668997-9 --nombre "ACME S.A." --alias acme',
         'arcli clientes ver acme',
-        'arcli clientes editar acme --email compras@acme.com.ar',
+        'arcli clientes editar acme --email compras@example.com',
         'arcli clientes eliminar acme',
       ]),
     ),
@@ -47,6 +47,7 @@ export function createClientsAddHelp(): string {
       compactList([
         'La razón social (--nombre) o el documento (--cuit, --cuil o --dni). Lo demás es opcional.',
         'Uno del exterior va sin documento, con --pais-destino y, si los tenés, --cuit-pais y --id-impositivo.',
+        '--pais-destino acepta el código de ARCA (212) o el nombre; con el nombre consulta la tabla de países en ARCA, con el certificado.',
       ]),
     ),
     '',
@@ -61,9 +62,9 @@ export function createClientsAddHelp(): string {
     section(
       'Ejemplos',
       compactList([
-        'arcli clientes agregar --cuit 30-71234567-1 --alias acme',
+        'arcli clientes agregar --cuit 30-54668997-9 --alias acme',
         'arcli clientes agregar --dni 30123456 --nombre "Juan Pérez" --ir-cf --email juan@example.com',
-        'arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212 --id-impositivo 98-7654321',
+        'arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino "Estados Unidos" --id-impositivo 98-7654321',
       ]),
     ),
     '',
@@ -85,9 +86,9 @@ export function createClientsEditHelp(): string {
       'Ejemplos',
       compactList([
         'arcli clientes editar acme --telefono "11 4444-5555"',
-        'arcli clientes editar 30-71234567-1 --email compras@acme.com.ar --email pagos@acme.com.ar',
+        'arcli clientes editar 30-54668997-9 --email compras@example.com --email pagos@example.com',
         'arcli clientes editar acme --sin-notas',
-        'arcli clientes editar acme --padron',
+        'arcli clientes editar acme --padron --produccion',
       ]),
     ),
     '',

@@ -1164,9 +1164,9 @@ Los comandos de la [agenda de clientes](clientes.md). Un cliente (`Cliente`) tie
   "condicionIva": "responsable-inscripto",
   "contacto": "María (compras)",
   "creadoEl": "2026-11-20T15:00:00.000Z",
-  "documento": { "numero": "30712345671", "tipo": "cuit" },
+  "documento": { "numero": "30546689979", "tipo": "cuit" },
   "domicilio": "Av. Siempreviva 742, CABA",
-  "emails": ["compras@acme.com.ar", "pagos@acme.com.ar"],
+  "emails": ["compras@example.com", "pagos@example.com"],
   "exterior": null,
   "id": "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
   "nombre": "ACME S.A.",
@@ -1185,7 +1185,8 @@ Los comandos de la [agenda de clientes](clientes.md). Un cliente (`Cliente`) tie
       "tipoArca": 1,
       "total": 121000
     }
-  ]
+  ],
+  "avisos": []
 }
 ```
 
@@ -1213,13 +1214,15 @@ Cada uno de `ultimosComprobantes` trae `cae`, `comprobante` (`Factura A`), `fech
 
 Lo que devuelve cada comando:
 
-| Comando             | JSON                                                                                                                                                      |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `clientes [texto]`  | `{ "clientes": [Cliente] }`, en el orden de la lista; sin clientes (o sin coincidencias), `[]`                                                            |
-| `clientes ver`      | `Cliente` con `ultimosComprobantes`                                                                                                                       |
-| `clientes agregar`  | `Cliente` con `avisos`: `string[]`, siempre (vacío si no hay nada que avisar): el padrón que falló o que no se consultó, o la copia diaria que no se hizo |
-| `clientes editar`   | Igual que `agregar`                                                                                                                                       |
-| `clientes eliminar` | `{ "eliminado": { "id": "…", "alias": "acme", "nombre": "ACME S.A." } }`, con `alias` y `nombre` en `null` si no tenía                                    |
+| Comando             | JSON                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clientes [texto]`  | `{ "clientes": [Cliente] }`, en el orden de la lista; sin clientes (o sin coincidencias), `[]`                                                                                 |
+| `clientes ver`      | `Cliente` con `ultimosComprobantes` y `avisos`: si la base de comprobantes no se pudo leer, `ultimosComprobantes` es `[]` y el aviso lo dice                                   |
+| `clientes agregar`  | `Cliente` con `avisos`: el padrón que falló o que no se consultó, o la copia diaria que no se hizo                                                                             |
+| `clientes editar`   | Igual que `agregar`                                                                                                                                                            |
+| `clientes eliminar` | `{ "eliminado": { "id": "…", "alias": "acme", "nombre": "ACME S.A." }, "avisos": [] }`, con `alias` y `nombre` en `null` si no tenía; `avisos`, la copia diaria que no se hizo |
+
+`avisos` es un `string[]` y está siempre en `ver`, `agregar`, `editar` y `eliminar`, vacío si no hay nada que avisar. En texto, los avisos salen en stderr.
 
 Los errores son `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS` (con `detalles.campo`), `CLIENT_CHANGED`, `CLIENT_DELETE_CONFIRMATION`, `LOCAL_DATA_ERROR` (con `detalles.motivo`) e `INPUT_VALIDATION_ERROR` con `detalles.campo`, de la [tabla de códigos](#códigos-de-error); sin CUIT en la config, `CONFIGURATION_ERROR`.
 
