@@ -35,7 +35,9 @@ export function savedClientRows(clients: readonly StoredClient[]): Array<FilterL
     const alias = aliasWidth === 0 ? '' : `${padEndVisible(client.alias ?? '', aliasWidth)}  `;
 
     return {
-      keywords: [client.nombreFantasia, client.numeroDocumento, ...(client.emails ?? [])]
+      // El alias va también acá, no solo en la fila: así escribirlo entero cuenta como esa fila (`isExactRow`) y Enter
+      // elige al guardado en vez de "Usar lo escrito".
+      keywords: [client.alias, client.nombreFantasia, client.numeroDocumento, ...(client.emails ?? [])]
         .filter((word) => word !== undefined)
         .join(' '),
       label: `${alias}${name}${identity === undefined ? '' : ` ${uiSymbol('separator')} ${identity}`}`,

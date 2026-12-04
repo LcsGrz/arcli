@@ -17,8 +17,8 @@
 
 ? [lista con filtro] ¿A qué cliente?
   arranca en: (ninguna)
-  · acme  ACME S.A. · CUIT 30-71222222-7 (busca tambien: Acme 30712222227 compras@acme.example)
-  · coop  Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: 30709965812)
+  · acme  ACME S.A. · CUIT 30-71222222-7 (busca tambien: acme Acme 30712222227 compras@acme.example)
+  · coop  Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: coop 30709965812)
   = coop  Cooperativa Exenta Ltda · CUIT 30-70996581-2
 
 == pantalla ==
@@ -31,8 +31,8 @@
 
 ? [lista con filtro] ¿A qué cliente?
   arranca en: coop  Cooperativa Exenta Ltda · CUIT 30-70996581-2
-  · acme  ACME S.A. · CUIT 30-71222222-7 (busca tambien: Acme 30712222227 compras@acme.example)
-  > coop  Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: 30709965812)
+  · acme  ACME S.A. · CUIT 30-71222222-7 (busca tambien: acme Acme 30712222227 compras@acme.example)
+  > coop  Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: coop 30709965812)
   = acme  ACME S.A. · CUIT 30-71222222-7
 
 ? [lista] ¿Qué estás facturando?

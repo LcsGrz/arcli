@@ -74,4 +74,10 @@ describe('el nombre del cliente de la E con clientes guardados (revisión de #36
 
     expect(chosen).toMatchObject({ clientName: 'ACME LLC', savedClient: { ref: 'acme-us' } });
   });
+
+  it('el alias del guardado lo elige, no es un nombre nuevo', async () => {
+    const chosen = await answer([...'acme-us', ENTER]);
+
+    expect(chosen).toMatchObject({ clientName: 'ACME LLC', savedClient: { ref: 'acme-us' } });
+  });
 });
