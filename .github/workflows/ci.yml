@@ -77,6 +77,8 @@ jobs:
   # Los datos locales en SQLite (ARQ-12): node:sqlite cambia entre versiones de Node (el aviso de 22, `defensive`,
   # `undefined` en 26) y el bloqueo de archivos entre sistemas, asi que van en los 3 SO x 4 Node. 22.22.1 es el minimo
   # de "engines"; check-latest para no quedarse con un Node del cache del runner.
+  # macOS solo en el PR a main (la release) y en los push: en los PR a dev GitHub suele dejar esos 4 jobs sin maquina y
+  # los cancela, y frenaban cada merge. En los PR a dev, macOS ya corre la suite completa en `test` (decidido el 4/12).
   datos-locales:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -84,7 +86,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref != 'main'
+          && '["ubuntu-latest","windows-latest"]'
+          || '["ubuntu-latest","macos-latest","windows-latest"]') }}
         node-version: ['22.22.1', '22', '24', '26']
 
     steps:
