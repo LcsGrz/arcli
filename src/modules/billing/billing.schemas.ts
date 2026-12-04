@@ -224,6 +224,11 @@ export const billingCommandSchema = z.object({
    */
   ivaConditionSource: z.enum(['default', 'missing', 'padron']).optional(),
   /**
+   * La condición del cliente guardado no sirve para la letra y se espera al padrón (`missing`): si el padrón no trae una,
+   * este es el error, nunca la de la config (CLIENTES-1 PR 3, decidido el 4/12).
+   */
+  ivaConditionUnfit: z.object({ error: z.string(), suggestion: z.string() }).optional(),
+  /**
    * De donde salio `exchangeRate` si no la indico el usuario: `config` (la clave `cotizacion`, deprecada) o `arca`
    * (la oficial, que se consulta sin --cm). Solo arma los avisos.
    */

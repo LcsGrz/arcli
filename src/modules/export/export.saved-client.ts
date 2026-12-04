@@ -7,6 +7,7 @@ import { LocalDataError } from '../local-data/local-data-error';
 import type { ExportJsonInput } from './export.json-input';
 import { type ExportVoucherKind, isExportNote } from './export.kinds';
 import { isSameExportCountry } from './export.same';
+import type { ExportSavedClientCountry } from './export.types';
 
 /**
  * El cliente guardado en la E y la transición de `--cliente` (CLIENTES-1 PR 3, "La transición en la E", decidido el
@@ -73,6 +74,7 @@ export interface ExportReceiverFields {
   readonly clientTaxId?: string;
   readonly destinationCountry?: string;
   readonly savedClient?: SavedClientLink;
+  readonly savedClientCountry?: ExportSavedClientCountry;
   readonly warnings: readonly string[];
 }
 
@@ -154,26 +156,26 @@ function writtenReceiver(
 }
 
 /** Lo del receptor que el comprobante de `--cargar` puede traer por su cuenta. */
-const OWN_RECEIVER_KEYS = ['receptorNombre', 'receptorDomicilio', 'domicilioCliente', 'idImpositivo'] as const;
-
 /**
- * Un cliente guardado y un receptor propio en `--cargar` son dos receptores, como en A, B y C (decidido el 4/12). Por
- * flag sí se puede pisar un dato del guardado: lo escrito gana.
+ * Un cliente guardado y un nombre propio en `--cargar` (`receptorNombre`, o `cliente` como nombre con `--cliente` en la
+ * línea) son dos receptores, como el documento en A, B y C. El domicilio y el ID impositivo del archivo, en cambio,
+ * pisan los del guardado (flags > `--cargar` > cliente > config).
  */
-function assertOneExportReceiver(file: ExportJsonInput, from: Level): void {
-  const own = OWN_RECEIVER_KEYS.filter((key) => file[key] !== undefined);
+function assertOneExportReceiver(file: ExportJsonInput, saved: { readonly from: Level; readonly ref: string }): void {
+  const fileRef = file.cliente?.trim().toLowerCase();
+  const otherName = saved.from === 'flag' && fileRef && fileRef !== saved.ref.toLowerCase();
+  const key = file.receptorNombre !== undefined ? 'receptorNombre' : otherName ? 'cliente' : undefined;
 
-  if (own.length === 0) {
+  if (key === undefined) {
     return;
   }
 
-  const ref = NAME_KEYS[from].client;
-  const keys = own.map((key) => `"${key}"`).join(', ');
+  const ref = NAME_KEYS[saved.from].client;
 
   throw new InputValidationError(
-    `El comprobante de \`--cargar\` trae su receptor (${keys}) y ${ref} es un cliente guardado: son dos receptores.`,
+    `El comprobante de \`--cargar\` trae su receptor ("${key}") y ${ref} es un cliente guardado: son dos receptores.`,
     { campo: 'cliente' },
-    `Dejá uno: el receptor del archivo o ${ref}. Para cambiar un dato del cliente guardado, usá el flag.`,
+    `Dejá uno: el nombre del archivo o ${ref}. Para cambiar el nombre del cliente guardado, usá \`--receptor-nombre\`.`,
   );
 }
 
@@ -230,7 +232,7 @@ export function resolveExportReceiver(
     );
   }
 
-  assertOneExportReceiver(context.rawFile ?? {}, saved.from);
+  assertOneExportReceiver(context.rawFile ?? {}, saved);
 
   if (client.numeroDocumento !== undefined) {
     throw new InputValidationError(
@@ -241,18 +243,30 @@ export function resolveExportReceiver(
   }
 
   const savedCountry = client.pais === undefined ? undefined : String(client.pais);
-  // Como al mezclar flags y archivo: otro país descarta el CUIT del país y el ID impositivo del guardado.
+  // Otro país descarta el CUIT del país y el ID impositivo del guardado. Dos códigos se comparan acá; un nombre, recién
+  // con la tabla de países (`savedClientCountry`, que mira `ExportService`).
+  const byCode = written.destinationCountry !== undefined && /^\s*\d+\s*$/.test(written.destinationCountry);
   const otherCountry =
+    byCode && savedCountry !== undefined && !isSameExportCountry(written.destinationCountry as string, savedCountry);
+  const countryCuit = written.countryCuit ?? (otherCountry ? undefined : countryCuitOf(client.cuitPais));
+  const taxId = written.taxId ?? (otherCountry ? undefined : client.idImpositivo);
+  const fromSaved = {
+    countryCuit: written.countryCuit === undefined && countryCuit !== undefined,
+    taxId: written.taxId === undefined && taxId !== undefined,
+  };
+  const toCompare =
     written.destinationCountry !== undefined &&
-    savedCountry !== undefined &&
-    !isSameExportCountry(written.destinationCountry, savedCountry);
+    !byCode &&
+    client.pais !== undefined &&
+    (fromSaved.countryCuit || fromSaved.taxId);
 
   return {
     clientAddress: receiver.address ?? client.domicilio,
-    clientCountryCuit: written.countryCuit ?? (otherCountry ? undefined : countryCuitOf(client.cuitPais)),
+    clientCountryCuit: countryCuit,
     clientName: receiver.name ?? client.nombre ?? client.nombreFantasia,
-    clientTaxId: written.taxId ?? (otherCountry ? undefined : client.idImpositivo),
+    clientTaxId: taxId,
     destinationCountry: written.destinationCountry ?? savedCountry,
+    savedClientCountry: toCompare ? { code: client.pais as number, ...fromSaved } : undefined,
     savedClient: savedClientLink(client),
     warnings: receiver.warnings,
   };

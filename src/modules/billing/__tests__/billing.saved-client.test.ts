@@ -12,10 +12,12 @@ import {
 import { findClient } from '../../clients/client-actions';
 import type { ClientData } from '../../clients/client-store';
 import { canCompleteSavedClientFromPadron, type SavedClients } from '../../clients/saved-client';
+import type { PadronGateway, Taxpayer } from '../../padron/padron';
 import type { BillingDefaults } from '../billing.defaults';
 import type { BillingFlags } from '../billing.input';
 import { resolveBillingInputPlan } from '../billing.input-plan';
 import type { BillingJsonInput } from '../billing.json-input';
+import { resolveIvaConditionFromPadron } from '../billing.padron';
 import { billingSavedClientRefs, lookupBillingSavedClients } from '../billing.saved-client';
 import type { VoucherShortcut } from '../billing.types';
 
@@ -212,9 +214,44 @@ describe('el padrón con un cliente guardado (solo producción, `padron`)', () =
     );
 
     expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'cliente' } });
-    expect(error.error).toBe('ACME S.A. es responsable inscripto: no va en una factura B.');
+    // Revisión 2: el cliente con su referencia, como los otros errores del cliente guardado.
+    expect(error.error).toBe('El cliente "loro" (ACME S.A.) es responsable inscripto: no va en una factura B.');
     expect(error.sugerencia).toContain('`arcli fa --cliente loro`');
     expect(error.sugerencia).toContain('`--ir-');
+  });
+
+  // Revisión 2 (Lucas: "nunca se reemplaza por la de la config"): con padrón, si no la trae, el mismo error.
+  describe('una condición guardada que no sirve, con padrón y config', () => {
+    const unfit = () =>
+      one({
+        clients: [companyClient({ nombre: 'ACME S.A.' })],
+        defaults: { defaultIvaCondition: 'consumidor-final' },
+        flags: { cliente: 'loro' },
+        padron: true,
+        shortcut: 'fb',
+      });
+    const taxpayer = (ivaCondition: Taxpayer['ivaCondition']): Taxpayer =>
+      ({ address: null, cuit: Number(CLIENT_CUIT), ivaCondition, name: null }) as unknown as Taxpayer;
+
+    it.each([
+      ['el padrón falla', { getTaxpayer: async () => Promise.reject(new Error('sin red')) }],
+      ['el padrón no lo tiene', { getTaxpayer: async () => null }],
+      ['el padrón no informa la condición', { getTaxpayer: async () => taxpayer(null) }],
+    ])('%s: el error de la regla, no la de la config', async (_name, gateway) => {
+      const input = await unfit();
+      const error = await failureOf(() => resolveIvaConditionFromPadron(input, gateway as PadronGateway));
+
+      expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'cliente' } });
+      expect(error.error).toBe('El cliente "loro" (ACME S.A.) es responsable inscripto: no va en una factura B.');
+    });
+
+    it('el padrón contesta una que sirve: gana el padrón', async () => {
+      const resolved = await resolveIvaConditionFromPadron(await unfit(), {
+        getTaxpayer: async () => taxpayer('sujeto-exento'),
+      });
+
+      expect(resolved.input).toMatchObject({ ivaCondition: 'sujeto-exento', ivaConditionSource: 'padron' });
+    });
   });
 
   it('una condición guardada que no sirve, con la condición escrita: va la escrita', async () => {

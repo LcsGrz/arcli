@@ -105,6 +105,18 @@ describe('revisión: otro país y dos receptores', () => {
     expect(plan.input.clientTaxId).toBeUndefined();
   });
 
+  // Revisión 2: un nombre no se puede comparar con el código hasta tener la tabla; se decide al resolver.
+  it('el país por nombre conserva el CUIT del país y el ID impositivo, y deja el país del guardado para comparar', async () => {
+    const plan = await resolve({ flags: { cliente: 'acme-us', paisDestino: 'Estados Unidos' } });
+
+    expect(plan.input).toMatchObject({
+      clientCountryCuit: 55000002126,
+      clientTaxId: 'US-000-TEST',
+      destinationCountry: 'Estados Unidos',
+      savedClientCountry: { code: 212, countryCuit: true, taxId: true },
+    });
+  });
+
   it('el mismo país que el guardado no descarta nada', async () => {
     expect((await resolve({ flags: { cliente: 'acme-us', paisDestino: '212' } })).input).toMatchObject({
       clientCountryCuit: 55000002126,
@@ -112,18 +124,38 @@ describe('revisión: otro país y dos receptores', () => {
     });
   });
 
+  // Revisión 2: solo un nombre propio en el archivo es otro receptor; el resto pisa el dato, como en A, B y C.
   it.each([
-    ['receptorNombre', { receptorNombre: 'Otra LLC' }],
-    ['receptorDomicilio', { receptorDomicilio: 'Otra 1' }],
-    ['domicilioCliente', { domicilioCliente: 'Otra 1' }],
-    ['idImpositivo', { idImpositivo: 'X-1' }],
-  ])('un guardado con %s propio en --cargar: dos receptores', async (key, file) => {
-    for (const options of [{ file: { ...file, cliente: 'acme-us' } }, { file, flags: { cliente: 'acme-us' } }]) {
-      const error = await failureOf(() => resolve(options));
+    [
+      'receptorNombre en el archivo con el guardado del archivo',
+      { file: { cliente: 'acme-us', receptorNombre: 'Otra LLC' } },
+      'receptorNombre',
+    ],
+    [
+      'receptorNombre en el archivo con --cliente',
+      { file: { receptorNombre: 'Otra LLC' }, flags: { cliente: 'acme-us' } },
+      'receptorNombre',
+    ],
+    [
+      'cliente como nombre en el archivo con --cliente',
+      { file: { cliente: 'Otra LLC' }, flags: { cliente: 'acme-us' } },
+      'cliente',
+    ],
+  ])('un guardado y un nombre propio en --cargar (%s): dos receptores', async (_name, options, key) => {
+    const error = await failureOf(() => resolve(options));
 
-      expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'cliente' } });
-      expect(error.error).toContain(`"${key}"`);
-      expect(error.error).toContain('dos receptores');
+    expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'cliente' } });
+    expect(error.error).toContain(`"${key}"`);
+    expect(error.error).toContain('dos receptores');
+  });
+
+  it.each([
+    ['receptorDomicilio', { receptorDomicilio: 'Otra 1' }, { clientAddress: 'Otra 1' }],
+    ['domicilioCliente', { domicilioCliente: 'Otra 1' }, { clientAddress: 'Otra 1' }],
+    ['idImpositivo', { idImpositivo: 'X-1' }, { clientTaxId: 'X-1' }],
+  ])('un guardado con %s en --cargar: el archivo pisa el dato del guardado', async (_key, file, expected) => {
+    for (const options of [{ file: { ...file, cliente: 'acme-us' } }, { file, flags: { cliente: 'acme-us' } }]) {
+      expect((await resolve(options)).input).toMatchObject({ ...expected, clientName: 'Acme Inc.' });
     }
   });
 

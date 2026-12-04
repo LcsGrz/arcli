@@ -190,10 +190,15 @@ const clientRef = (client: StoredClient) => client.alias ?? client.numeroDocumen
  * La condición guardada no sirve para la letra y no se consulta el padrón: la regla de la letra, con el comprobante de
  * la familia que sí le sirve (`fb` → `fa`) o la condición escrita.
  */
-function savedConditionDoesNotFit(client: StoredClient, shortcut: VoucherShortcut): InputValidationError {
+function savedConditionDoesNotFit(
+  client: StoredClient,
+  shortcut: VoucherShortcut,
+): { readonly error: string; readonly suggestion: string } {
   const voucherKind = getVoucherKindByShortcut(shortcut);
   const condition = ivaConditionLabel(client.condicionIva) ?? '';
-  const name = client.nombre ?? client.nombreFantasia ?? `El cliente "${clientRef(client)}"`;
+  const displayName = client.nombre ?? client.nombreFantasia;
+  // Como los otros errores del cliente guardado: con su referencia y, si tiene, su nombre.
+  const name = `El cliente "${clientRef(client)}"${displayName ? ` (${displayName})` : ''}`;
   const saved = ivaConditionFromCode(client.condicionIva);
   const other = (['a', 'b', 'c'] as const)
     .filter((letter) => letter !== voucherKind?.letter && saved !== undefined && isIvaConditionAllowed(letter, saved))
@@ -201,16 +206,21 @@ function savedConditionDoesNotFit(client: StoredClient, shortcut: VoucherShortcu
     .find((kind) => kind !== null && kind !== undefined);
   const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientRef(client)}\`, o pasá` : 'Pasá';
 
-  return new InputValidationError(
-    `${name} es ${condition.charAt(0).toLowerCase()}${condition.slice(1)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
-    { campo: 'cliente' },
-    `${alternative} la condición con \`--ir-*\` (o \`--iva-receptor\`).`,
-  );
+  return {
+    error: `${name} es ${condition.charAt(0).toLowerCase()}${condition.slice(1)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
+    suggestion: `${alternative} la condición con \`--ir-*\` (o \`--iva-receptor\`).`,
+  };
 }
 
 type ReceiverFields = Pick<
   BillingCommandInput,
-  'documentNumber' | 'documentType' | 'ivaCondition' | 'ivaConditionSource' | 'receiverAddress' | 'receiverName'
+  | 'documentNumber'
+  | 'documentType'
+  | 'ivaCondition'
+  | 'ivaConditionSource'
+  | 'ivaConditionUnfit'
+  | 'receiverAddress'
+  | 'receiverName'
 >;
 
 /**
@@ -250,6 +260,16 @@ export function savedClientReceiverFields(
   const fallback = defaults.defaultIvaCondition;
 
   if (padron && documentType === 'cuit') {
+    // Una guardada que no sirve espera al padrón sin la de la config: si el padrón no trae una, es el error de la regla.
+    if (saved !== undefined) {
+      return {
+        ...base,
+        ivaCondition: 'consumidor-final',
+        ivaConditionSource: 'missing',
+        ivaConditionUnfit: savedConditionDoesNotFit(client, layers.shortcut),
+      };
+    }
+
     return {
       ...base,
       ivaCondition: fallback ?? 'consumidor-final',
@@ -259,7 +279,9 @@ export function savedClientReceiverFields(
 
   // Decidido el 4/12: una condición guardada que no sirve para la letra no se reemplaza por la de la config.
   if (saved !== undefined) {
-    throw savedConditionDoesNotFit(client, layers.shortcut);
+    const { error, suggestion } = savedConditionDoesNotFit(client, layers.shortcut);
+
+    throw new InputValidationError(error, { campo: 'cliente' }, suggestion);
   }
 
   const ivaCondition = fallback;

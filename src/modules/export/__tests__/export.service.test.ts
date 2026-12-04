@@ -141,6 +141,27 @@ describe('ExportService.resolve', () => {
     expect(resolved.warnings).toContainEqual(expect.stringContaining('(02/06/2026) es futura'));
   });
 
+  // CLIENTES-1 PR 3, revisión 2: el país del cliente guardado se compara ya resuelto con la tabla.
+  it.each([
+    ['el mismo país por nombre: conserva lo del guardado', 'chile', 55000000052, '123456789'],
+    // Sin ID impositivo, WSFEX lo recibe vacío.
+    ['otro país por nombre: descarta el CUIT del país y el ID impositivo del guardado', 'brasil', 55000000050, ''],
+  ])('cliente guardado, %s', async (_name, country, cuit, taxId) => {
+    const resolved = await service.resolve(
+      {
+        ...INPUT,
+        clientCountryCuit: 55000000052,
+        destinationCountry: country,
+        savedClientCountry: { code: 212, countryCuit: true, taxId: true },
+      },
+      createGateway(),
+      RUNTIME,
+    );
+
+    expect(resolved.payload.Cuit_pais_cliente).toBe(cuit);
+    expect(resolved.payload.Id_impositivo).toBe(taxId);
+  });
+
   it('arma el payload con la numeracion, la cotizacion y las tablas de ARCA', async () => {
     const gateway = createGateway();
     const resolved = await service.resolve({ ...INPUT, exportType: 1 }, gateway, RUNTIME);

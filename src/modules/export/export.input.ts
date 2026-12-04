@@ -198,6 +198,7 @@ export function resolveExportInput({
       requestId: written(layers, 'idSolicitud'),
       sameCurrency: written(layers, 'mismaMoneda'),
       savedClient: receiver.savedClient,
+      savedClientCountry: receiver.savedClientCountry,
       voucherDate: day(written(layers, 'fechaComprobante')),
       voucherKind,
       voucherNumber: written(layers, 'numero'),

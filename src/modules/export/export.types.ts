@@ -328,6 +328,32 @@ export interface ExportAssociatedVoucherInput {
 }
 
 /** Lo que llega de los flags o del JSON de `--cargar`; sin defaults de config todavia. */
+/** El país del cliente guardado y qué datos de ese país salieron de él (no se escribieron). */
+export interface ExportSavedClientCountry {
+  readonly code: number;
+  readonly countryCuit: boolean;
+  readonly taxId: boolean;
+}
+
+/**
+ * Sin el CUIT del país ni el ID impositivo que el cliente guardado trajo para otro país que el destino resuelto (CLIENTES-1
+ * PR 3): un nombre de país se compara con el código del guardado recién con la tabla de ARCA.
+ */
+export function withoutOtherCountryData(input: ExportVoucherInput, destinationCode: number): ExportVoucherInput {
+  const saved = input.savedClientCountry;
+
+  if (saved === undefined || saved.code === destinationCode) {
+    return input;
+  }
+
+  return {
+    ...input,
+    clientCountryCuit: saved.countryCuit ? undefined : input.clientCountryCuit,
+    clientTaxId: saved.taxId ? undefined : input.clientTaxId,
+    savedClientCountry: undefined,
+  };
+}
+
 export interface ExportVoucherInput {
   /** Codigo de la tabla de actividades de WSFEX; sin flag sale de `exportacion.actividad`. */
   readonly activity?: number;
@@ -361,6 +387,11 @@ export interface ExportVoucherInput {
   readonly sameCurrency?: boolean;
   /** El cliente guardado de `--cliente` (CLIENTES-1 PR 3): ya completó el receptor; queda para el JSON y lo guardado. */
   readonly savedClient?: SavedClientLink;
+  /**
+   * El país del cliente guardado, si el destino se escribió por nombre y el CUIT del país o el ID impositivo salieron del
+   * guardado: valen solo si el destino, ya resuelto con la tabla, es ese país (`ExportService`).
+   */
+  readonly savedClientCountry?: ExportSavedClientCountry;
   readonly voucherDate?: string;
   /** Factura, nota de debito o nota de credito E. Sin esto, factura. */
   readonly voucherKind?: ExportVoucherKind;
