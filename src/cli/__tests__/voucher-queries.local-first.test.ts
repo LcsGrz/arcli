@@ -649,11 +649,29 @@ describe.each(SERVICES)('ultimos %s en producción', (service) => {
 
   it('la segunda vez todo sale de lo guardado: sin leyenda de orígenes', async () => {
     await run(LIST);
+    log.length = 0;
 
     const result = await run(LIST);
 
     expect(result.code).toBe(0);
+    expect(log, 'a ARCA, solo el último número').toEqual([`${prefix} último`]);
     expect(flat(result.stdout)).not.toMatch(/de ARCA|De esta computadora/);
+  });
+
+  it('en testing, la leyenda cuenta lo que trajo y guardó; si vuelve a traer lo mismo, sin leyenda', async () => {
+    answer({ emissionType: 'CAE' });
+
+    const first = await run([...LIST, '--testing']);
+
+    log.length = 0;
+
+    const second = await run([...LIST, '--testing']);
+
+    expect(first.code).toBe(0);
+    expect(flat(first.stdout)).toContain('4 traídos de ARCA y guardados en esta computadora');
+    expect(log.slice(1), 'en testing, todo a ARCA otra vez').toHaveLength(4);
+    expect(second.code).toBe(0);
+    expect(flat(second.stdout)).not.toMatch(/de ARCA y guardados?/);
   });
 
   it('una fila ilegible lleva origen "arca"', async () => {

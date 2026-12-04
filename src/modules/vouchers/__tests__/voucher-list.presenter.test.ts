@@ -84,10 +84,86 @@ describe('formatVoucherListingPanel', () => {
     const shown = inside(lines);
 
     expect(lines.every((line) => line.length <= 40)).toBe(true);
-    expect(shown).not.toContain('Número          Fecha       Receptor                  Total');
+    // Sin encabezado y sin ninguna fila de tabla: cada número va solo o con su fecha.
+    expect(shown.some((line) => line.startsWith('Número'))).toBe(false);
+    expect(shown.filter((line) => /^\d{5}-\d{8}/.test(line))).toEqual([
+      '00003-00001240 - 03/12/2026',
+      '00003-00001239 - 03/12/2026',
+      '00003-00001238',
+      '00003-00001237 - 03/12/2026',
+    ]);
     expect(shown).toContain('00003-00001240 - 03/12/2026');
     expect(shown).toContain('CUIT 30-71111111-1 - $ 242.000');
     expect(shown).toContain('No se pudieron leer sus datos');
     expect(shown).toContain('CAE 76483920098812');
   });
+
+  it('a 68 columnas, una ilegible que no entra se parte debajo de su número sin cambiar la tabla', () => {
+    terminal.set({ columns: 68 });
+
+    const lines = panel();
+    const shown = inside(lines);
+    const unreadable = shown.indexOf('00003-00001238  No se pudieron leer sus datos');
+
+    expect(lines.every((line) => line.length <= 68)).toBe(true);
+    expect(shown).toContain('Número          Fecha       Receptor                  Total');
+    expect(shown).toContain('00003-00001240  03/12/2026  CUIT 30-71111111-1    $ 242.000');
+    expect(unreadable).toBeGreaterThan(0);
+    expect(shown[unreadable + 1]).toBe('CAE 76483920098812');
+
+    // La segunda línea arranca donde arranca el texto, en la columna de la fecha.
+    const row = lines.findIndex((line) => line.includes('00003-00001238'));
+
+    expect(lines[row + 1]?.indexOf('CAE')).toBe(lines[row]?.indexOf('No se pudieron'));
+    expect(lines[row]?.indexOf('No se pudieron')).toBe(lines[row - 1]?.indexOf('03/12/2026'));
+  });
+
+  it('todos ilegibles: sin encabezado, cada uno con su texto al lado del número', () => {
+    terminal.set({ columns: 92 });
+
+    const shown = inside(
+      stripAnsi(
+        formatVoucherListingPanel({
+          pointOfSale: 3,
+          rows: [{ cae: '76483920098812', number: '00003-00001238', unreadable: true }],
+          title: 'Últimas',
+          voucherKind: { shortcut: 'fc' },
+        }),
+      ).split('\n'),
+    );
+
+    expect(shown.some((line) => line.startsWith('Número'))).toBe(false);
+    expect(shown).toContain('00003-00001238  No se pudieron leer sus datos · CAE 76483920098812');
+    expect(shown.join('\n')).not.toContain('arcli consultar');
+  });
+
+  it.each([72, 92])(
+    'una E con un cliente de 60 letras, a %i columnas, recorta el nombre y no rompe la tabla',
+    (columns) => {
+      terminal.set({ columns });
+
+      const name = 'Compañía Internacional de Servicios Informáticos y Afines LLC'.slice(0, 60);
+      const lines = stripAnsi(
+        formatVoucherListingPanel({
+          pointOfSale: 4,
+          rows: [
+            { cae: '1', date: '30/10/2026', number: '00004-00000002', receiver: name, total: '1.500 USD' },
+            { cae: '2', date: '30/10/2026', number: '00004-00000001', receiver: 'ACME LLC', total: '250.000,50 USD' },
+          ],
+          title: 'Últimas',
+          voucherKind: { shortcut: 'fe' },
+        }),
+      ).split('\n');
+      const shown = inside(lines);
+      const first = shown.find((line) => line.startsWith('00004-00000002')) ?? '';
+      const second = shown.find((line) => line.startsWith('00004-00000001')) ?? '';
+
+      expect(name).toHaveLength(60);
+      expect(lines.every((line) => line.length <= columns)).toBe(true);
+      expect(shown.some((line) => line.startsWith('Número'))).toBe(true);
+      expect(first).toMatch(/^00004-00000002 {2}30\/10\/2026 {2}Compañía .*… +1\.500 USD$/);
+      // El total, a la derecha en las dos.
+      expect(first.length).toBe(second.length);
+    },
+  );
 });

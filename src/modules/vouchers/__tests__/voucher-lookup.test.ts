@@ -13,7 +13,7 @@ import {
   saveArcaExportVoucher,
 } from '../voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../voucher-query';
-import type { StoredVoucherRecord } from '../voucher-record-store';
+import type { SaveOutcome, StoredVoucherRecord } from '../voucher-record-store';
 
 /**
  * LIBRO-1 PR 3a sin el CLI: qué se lee de la base, qué se le pide a ARCA y qué se guarda. Lo que ve quien usa el CLI,
@@ -313,6 +313,46 @@ describe('lookupVoucherList', () => {
     const result = await lookupVoucherList(wsfe().source, request, { arcaOnly: false, records });
 
     expect(result.savedFromArca).toBe(3);
+  });
+
+  it('lo que ya estaba guardado (aunque se complete o esté reemplazado) no cuenta; lo que reemplaza a otro CAE, sí', async () => {
+    const records = store();
+
+    records.saveAll = async (list) =>
+      list.map((record): SaveOutcome => {
+        switch (record.numero) {
+          case 4:
+            return { kind: 'already-saved' };
+          case 3:
+            return { differences: [], kind: 'already-saved', replacedBy: cae(9) };
+          case 2:
+            return { kind: 'replaced', previousCae: cae(8) };
+          default:
+            return { kind: 'saved' };
+        }
+      });
+
+    const result = await lookupVoucherList(wsfe().source, request, { arcaOnly: true, records });
+
+    expect(result.savedFromArca).toBe(2);
+  });
+
+  it('con arcaOnly y todo ya guardado, no cuenta ninguno', async () => {
+    const records = store();
+
+    records.saveAll = async (list) => list.map((): SaveOutcome => ({ kind: 'already-saved' }));
+
+    const result = await lookupVoucherList(wsfe().source, request, { arcaOnly: true, records });
+
+    expect(result.savedFromArca).toBe(0);
+  });
+
+  it('un mismo CAE que llega dos veces cuenta una', async () => {
+    const { source } = wsfe(() => issued(1));
+    const result = await lookupVoucherList(source, request, { arcaOnly: false, records: store() });
+
+    expect(result.vouchers).toHaveLength(4);
+    expect(result.savedFromArca).toBe(1);
   });
 
   it('lo que pasó además al escribir vuelve en local', async () => {

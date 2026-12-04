@@ -120,8 +120,8 @@ interface PickVoucherOptions<T> {
   /** El elegido la vez anterior, al volver a la pregunta: arranca marcado (o escrito, si se ingreso a mano). */
   readonly previous?: { readonly number: number; readonly pointOfSale: number };
   /**
-   * Debajo de la lista, cuantos se trajeron de ARCA y quedaron guardados (la leyenda de `ultimos`), sumando lo
-   * cargado. Solo en Mis comprobantes: en Repetir y Notas importa elegir, no el origen.
+   * Debajo de la lista, cuantos se trajeron de ARCA y quedaron guardados (la leyenda de `ultimos`), sumando cada
+   * tanda que llego. Solo en Mis comprobantes: en Repetir y Notas importa elegir, no el origen.
    */
   readonly showOrigins?: boolean;
   readonly voucherKind: PickerVoucherKind;
@@ -452,9 +452,9 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   // Por tanda, los que salteo porque existen y no se pudieron leer, y lo que paso con la base: se avisan si se muestra.
   const skippedIn = new WeakMap<T[], readonly UnreadableVoucher[]>();
   const localIn = new WeakMap<T[], LocalLookupReport>();
-  // Por tanda, cuantos trajo de ARCA y guardo; en pantalla, la suma de las tandas que se muestran (para la leyenda).
-  const savedIn = new WeakMap<T[], number>();
-  let savedOnScreen = 0;
+  // Cuantos trajo de ARCA y guardo, sumando cada tanda que llega (para la leyenda). Tambien una de "cargar mas" que se
+  // descarto porque se eligio otra cosa: igual quedo guardada, y al volver a pedirla sale de la base y no sumaria.
+  let savedFromArca = 0;
   let skippedAny = false;
   let lastNumber = 0;
   // Desde el ultimo numero (la primera tanda, tambien al reintentarla) registra el ultimo; las demas son paginas.
@@ -481,14 +481,11 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       listed.filter((voucher): voucher is UnreadableVoucher => voucher.unreadable === true),
     );
     localIn.set(batch, list.local);
-    savedIn.set(batch, list.savedFromArca);
+    savedFromArca += list.savedFromArca;
 
     return batch;
   };
-  // Cada tanda que se muestra pasa por aca una vez: tambien suma lo que guardo a la leyenda.
   const warnBatch = (batch: T[]) => {
-    savedOnScreen += savedIn.get(batch) ?? 0;
-
     const notice = formatSkippedVouchers(pointOfSale, skippedIn.get(batch) ?? []);
 
     if (notice) {
@@ -498,7 +495,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
     warnLocalLookup(localIn.get(batch) ?? {}, { environment, pointOfSale, shortcut: voucherKind.shortcut });
   };
-  const originsOnScreen = (): string[] => (showOrigins ? originsLegend(savedOnScreen) : []);
+  const originsOnScreen = (): string[] => (showOrigins ? originsLegend(savedFromArca) : []);
 
   lastNumber = await waitForArca(SEARCHING_TEXT, () => source.getLastNumber(pointOfSale), { query: true });
 

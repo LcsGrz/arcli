@@ -72,7 +72,8 @@ export type LookedUpVoucherDetail = VoucherDetail & {
 
 /**
  * `origins[i]` es de dónde salió `vouchers[i]`; los ilegibles son de ARCA. `savedFromArca`, cuántos de los traídos de
- * ARCA quedaron guardados en esta computadora (los ilegibles, los CAEA y los que no se pudieron guardar no cuentan).
+ * ARCA se guardaron nuevos o reemplazaron a otro en esta computadora (`countNewlySaved`): lo que ya estaba guardado,
+ * los ilegibles, los CAEA y los que no se pudieron guardar no cuentan.
  */
 export type LookedUpVoucherList = VoucherList & {
   readonly local: LocalLookupReport;
@@ -359,9 +360,28 @@ async function assembleList<T extends { readonly number: number; readonly unread
 }
 
 /**
+ * Cuántos CAE distintos de `saved` entraron a la base (`outcomes`, en el mismo orden): nuevos (`saved`) o en lugar de
+ * otro CAE de su número (`replaced`). Uno que ya estaba (`already-saved`, aunque se complete o esté reemplazado) o cuyo
+ * CAE está con otro número no cuenta, y un CAE que llega dos veces cuenta una: con `--arca` o en testing, una consulta
+ * que no trae nada nuevo no dice que guardó.
+ */
+function countNewlySaved(saved: readonly VoucherRecord[], outcomes: readonly SaveOutcome[]): number {
+  const caes = new Set<string>();
+
+  outcomes.forEach((outcome, index) => {
+    const record = saved[index];
+
+    if (record && (outcome.kind === 'saved' || outcome.kind === 'replaced')) {
+      caes.add(record.cae);
+    }
+  });
+
+  return caes.size;
+}
+
+/**
  * El último número (si se pidió) y después lo traído de ARCA (este, en una sola transacción). Si el primero falla por
- * algo que dura, no sigue. `savedFromArca`: cuántos quedaron guardados; uno cuyo CAE ya estaba con otro número no se
- * pisa, así que no cuenta.
+ * algo que dura, no sigue. `savedFromArca`: `countNewlySaved` de lo guardado.
  */
 async function saveFetched<T extends { readonly number: number; readonly unreadable?: undefined }>(
   records: VoucherRecordStore,
@@ -405,7 +425,7 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
   return savedAll.ok
     ? {
         local: withOutcomes(local, toSave, savedAll.value),
-        savedFromArca: savedAll.value.filter((outcome) => outcome.kind !== 'cae-on-other-number').length,
+        savedFromArca: countNewlySaved(toSave, savedAll.value),
       }
     : { local: { ...local, saveFailed: savedAll.reason }, savedFromArca: 0 };
 }

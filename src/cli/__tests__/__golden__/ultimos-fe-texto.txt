@@ -10,7 +10,7 @@ exit: 0
                                                                                             
 ════════════════════════════════════════════════════════════════════════════════════════════
 
-                     2 traídos de ARCA y guardados en esta computadora
+                      1 traído de ARCA y guardado en esta computadora
             El detalle de uno, con su CAE: `arcli consultar fe <número> --pv 4`.
 
 

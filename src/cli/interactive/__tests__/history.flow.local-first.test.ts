@@ -22,7 +22,7 @@ import {
   textsOf,
   useTerminalCapture,
 } from './local-first.fixture';
-import { createScript } from './script';
+import { createScript, onlyChoices } from './script';
 
 /*
  * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Pantallas; criterios 1, 2 y 6 del brief): Consultas > Mis
@@ -174,6 +174,34 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     expect(askedToArca(gateway)).toEqual([6, 4, 2, 1]);
     // "Cargar más" no vuelve a pedir el último número.
     expect(gateway.getLastNumber).toHaveBeenCalledOnce();
+  });
+
+  it('una tanda de "Cargar más" descartada (se eligió otro antes) igual suma a la leyenda lo que guardó', async () => {
+    const store = memoryVoucherRecordStore(SAVED);
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+    // Mientras carga, se elige la 6: la tanda llega y se guarda, pero no se muestra.
+    script.chooseStepWhileLoading.mockImplementationOnce(async (_message, choices, _default, _size, loading) => {
+      await loading;
+
+      const sixth = onlyChoices(choices).find((choice) => String(choice.name).includes('00003-00000006'));
+
+      // El mock del guion solo conoce `loaded`; el prompt real también contesta `answer`.
+      return { answer: sixth?.value } as never;
+    });
+
+    await runHistoryFlow(
+      createLocalFirstSession('produccion', arcaHistory(INVOICES), { config: { filasPorLista: 3 } }),
+    );
+
+    expect(store.saved.map((record) => record.numero)).toEqual([6, 4, 2, 1]);
+    expect(listTexts(1)).toContainEqual(expect.stringContaining(legendFor(2)));
+    expect(listTexts(2)).toContainEqual(expect.stringContaining(legendFor(4)));
   });
 
   it('el detalle de uno guardado lleva el pie "Guardado en esta computadora el …"', async () => {

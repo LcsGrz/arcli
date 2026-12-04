@@ -1,5 +1,13 @@
 import { formatTableRows, listingPanel } from '../../ui/components';
-import { bold, padEndVisible, panelContentWidth, uiSymbol, visibleWidth } from '../../ui/primitives';
+import {
+  bold,
+  padEndVisible,
+  panelContentWidth,
+  truncateVisible,
+  uiSymbol,
+  visibleWidth,
+  wrapPlainText,
+} from '../../ui/primitives';
 
 /*
  * La pantalla de `ultimos` (A, B, C y E), elegida en la galería el 4/12: una tabla con Número, Fecha, Receptor y Total,
@@ -33,7 +41,88 @@ export function originsLegend(savedFromArca: number): string[] {
 export type VoucherListRow =
   VoucherPickerColumns | { readonly cae: string; readonly number: string; readonly unreadable: true };
 
-const LIST_TITLES = ['Número', 'Fecha', 'Receptor', 'Total'];
+/** Un comprobante de la tabla: número, fecha, qué es o a quién (`detail`) y total. */
+export interface VoucherTableRow {
+  readonly date: string;
+  readonly detail: string;
+  readonly number: string;
+  readonly total: string;
+}
+
+/** Uno del que solo se sabe el número: lo que se dice de él va en vez de las otras columnas. */
+export interface VoucherTableNote {
+  readonly notes: readonly string[];
+  readonly number: string;
+}
+
+const NUMBER_TITLE = 'Número';
+/** Lo mínimo que se deja a la columna de `detail` antes de pasar a dos líneas por comprobante. */
+const MIN_DETAIL_WIDTH = 12;
+const GAP = '  ';
+
+function isNote(row: VoucherTableNote | VoucherTableRow): row is VoucherTableNote {
+  return 'notes' in row;
+}
+
+/**
+ * Las líneas de una tabla de comprobantes, la de `ultimos` y la de `clientes ver`: Número, Fecha, `detailTitle` y Total
+ * (a la derecha), sin estirar. Si no entra a lo ancho, primero se recorta `detail` con `…` (un nombre largo no rompe la
+ * tabla); si ni así entra, cada comprobante va en dos líneas, el número y la fecha, y debajo `detail` y el total
+ * (docs/design-system.md, "Tablas que no entran a lo ancho"). Un `VoucherTableNote` ocupa las columnas que siguen al
+ * número y, si no entra, se parte debajo de sí mismo sin cambiar el resto; sin ninguno legible, no hay encabezado.
+ */
+export function formatVoucherTableLines(
+  rows: ReadonlyArray<VoucherTableNote | VoucherTableRow>,
+  detailTitle: string,
+): string[] {
+  const width = panelContentWidth('wide');
+  const readable = rows.filter((row): row is VoucherTableRow => !isNote(row));
+  const numberWidth = Math.max(visibleWidth(NUMBER_TITLE), ...rows.map((row) => visibleWidth(row.number)));
+  const fixed =
+    readable.length === 0
+      ? numberWidth + GAP.length
+      : numberWidth +
+        Math.max(visibleWidth('Fecha'), ...readable.map((row) => visibleWidth(row.date))) +
+        Math.max(visibleWidth('Total'), ...readable.map((row) => visibleWidth(row.total))) +
+        3 * GAP.length;
+  const detailRoom = width - fixed;
+  const minDetail = Math.max(visibleWidth(detailTitle), MIN_DETAIL_WIDTH);
+  const separator = ` ${uiSymbol('separator')} `;
+
+  if (detailRoom < minDetail) {
+    return rows.flatMap((row, index) => [
+      ...(index > 0 ? [''] : []),
+      ...(isNote(row)
+        ? [row.number, ...row.notes.map((note) => `  ${note}`)]
+        : [`${row.number}${separator}${row.date}`, `  ${row.detail}${separator}${row.total}`]),
+    ]);
+  }
+
+  const ellipsis = uiSymbol('ellipsis');
+  const { header, rows: lines } = formatTableRows(
+    [NUMBER_TITLE, 'Fecha', detailTitle, 'Total'],
+    readable.map((row) => [row.number, row.date, truncateVisible(row.detail, detailRoom, ellipsis), row.total]),
+    { align: ['start', 'start', 'start', 'end'] },
+  );
+  const noteRoom = width - numberWidth - GAP.length;
+  const indent = ' '.repeat(numberWidth + GAP.length);
+  const noteLines = (row: VoucherTableNote) => {
+    const joined = row.notes.join(separator);
+    const parts =
+      visibleWidth(joined) <= noteRoom ? [joined] : row.notes.flatMap((note) => wrapPlainText(note, noteRoom));
+
+    return parts.map((part, index) =>
+      index === 0 ? `${padEndVisible(row.number, numberWidth)}${GAP}${part}` : `${indent}${part}`,
+    );
+  };
+  let next = 0;
+
+  return [
+    ...(readable.length > 0 ? [bold(header)] : []),
+    ...rows.flatMap((row) => (isNote(row) ? noteLines(row) : [lines[next++] ?? ''])),
+  ];
+}
+
 const UNREADABLE_TEXT = 'No se pudieron leer sus datos';
 
 function isUnreadableRow(row: VoucherListRow): row is Extract<VoucherListRow, { readonly unreadable: true }> {
@@ -41,40 +130,18 @@ function isUnreadableRow(row: VoucherListRow): row is Extract<VoucherListRow, { 
 }
 
 /**
- * Las filas de `ultimos`, A, B, C y E: una tabla con Número, Fecha, Receptor y Total (a la derecha), sin estirar; el
- * CAE, afuera (`consultar`). El que no se pudo leer ocupa con su texto y su CAE (lo único que se sabe, además del
- * número) las columnas que siguen al número. Si la tabla no entra a lo ancho, cada comprobante va en dos líneas: el
- * número y la fecha, y debajo el receptor y el total (docs/design-system.md, "Tablas que no entran a lo ancho").
+ * Las filas de `ultimos`, A, B, C y E, en la tabla de comprobantes con el receptor; el CAE, afuera (`consultar`). El que
+ * no se pudo leer va en su lugar con su texto y su CAE, lo único que se sabe de él además del número.
  */
 function formatVoucherListLines(rows: readonly VoucherListRow[]): string[] {
-  const readable = rows.filter((row): row is VoucherPickerColumns => !isUnreadableRow(row));
-  const { header, rows: lines } = formatTableRows(
-    LIST_TITLES,
-    readable.map((row) => [row.number, row.date, row.receiver, row.total]),
-    { align: ['start', 'start', 'start', 'end'] },
-  );
-  const separator = ` ${uiSymbol('separator')} `;
-  const numberWidth = Math.max(visibleWidth(LIST_TITLES[0] ?? ''), ...rows.map((row) => visibleWidth(row.number)));
-  let next = 0;
-  const table = [
-    bold(header),
-    ...rows.map((row) =>
+  return formatVoucherTableLines(
+    rows.map((row) =>
       isUnreadableRow(row)
-        ? `${padEndVisible(row.number, numberWidth)}  ${UNREADABLE_TEXT}${separator}CAE ${row.cae}`
-        : (lines[next++] ?? ''),
+        ? { notes: [UNREADABLE_TEXT, `CAE ${row.cae}`], number: row.number }
+        : { date: row.date, detail: row.receiver, number: row.number, total: row.total },
     ),
-  ];
-
-  if (table.every((line) => visibleWidth(line) <= panelContentWidth('wide'))) {
-    return table;
-  }
-
-  return rows.flatMap((row, index) => [
-    ...(index > 0 ? [''] : []),
-    ...(isUnreadableRow(row)
-      ? [row.number, `  ${UNREADABLE_TEXT}`, `  CAE ${row.cae}`]
-      : [`${row.number}${separator}${row.date}`, `  ${row.receiver}${separator}${row.total}`]),
-  ]);
+    'Receptor',
+  );
 }
 
 /** Lo que muestra `ultimos` de una lista, A, B, C o E. */
