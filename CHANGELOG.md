@@ -78,7 +78,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Facturas:** cada comprobante emitido con CAE se guarda en esta computadora; si no se puede, la emisión sale igual, con un aviso (#348).
 - **Config:** la clave `copias` prende o apaga la copia diaria de los comprobantes guardados; por defecto, sí (#348).
-- **Config:** `arcli datos` y Configuración → Datos locales muestran lo guardado en esta computadora y sus copias, y vuelven a una sin borrar nada.
+- **Config:** `arcli datos` y Configuración → Datos locales muestran lo guardado en esta computadora y sus copias, y vuelven a una sin borrar nada (#356).
 - **Consultas:** `consultar` y `ultimos` contestan primero con lo guardado en esta computadora, guardan lo traído de ARCA y suman `origen` y `--arca` (#353).
 - **Consultas:** `arcli constatar` verifica en ARCA un comprobante recibido, con sus datos o su QR, y sale con `2` si no coincide (#323).
 - **Asistente:** "No, editar datos" en "¿Emitimos…?" cambia solo lo marcado y vuelve a la vista previa, en facturas, recibos, notas, Repetir y la `E` (#330, #331).
