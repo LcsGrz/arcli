@@ -55,9 +55,10 @@ jobs:
       - name: Typecheck
         run: yarn typecheck
 
-      # En Windows el runner a veces se frena unos 5 s y varios tests cortan juntos por el límite (ARQ-23): ahí, 15 s.
+      # En Windows el runner a veces se frena hasta unos 20 s y varios tests o beforeEach cortan juntos por el límite
+      # (ARQ-23; el 4/12 un test de 0,8 s tardó 15,5 s y beforeEach de 1 s pasaron los 10 s): ahí, 30 s para los dos.
       - name: Test with coverage
-        run: yarn test:coverage ${{ runner.os == 'Windows' && '--testTimeout=15000' || '' }}
+        run: yarn test:coverage ${{ runner.os == 'Windows' && '--testTimeout=30000 --hookTimeout=30000' || '' }}
 
       - name: Build
         run: yarn build
@@ -115,9 +116,9 @@ jobs:
       - name: Build
         run: yarn build
 
-      # En Windows el runner a veces se frena unos 5 s y varios tests cortan juntos por el límite (ARQ-23): ahí, 15 s.
+      # En Windows el runner a veces se frena hasta unos 20 s (ARQ-23): ahí, 30 s, igual que en `test`.
       - name: Tests de los datos locales
-        run: yarn vitest run src/services/data src/modules/local-data ${{ runner.os == 'Windows' && '--testTimeout=15000' || '' }}
+        run: yarn vitest run src/services/data src/modules/local-data ${{ runner.os == 'Windows' && '--testTimeout=30000 --hookTimeout=30000' || '' }}
 
       # Procesos reales sobre dist/: concurrencia, SIGKILL, migraciones y el aviso de Node 22.
       - name: Datos locales con procesos reales
