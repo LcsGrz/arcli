@@ -76,8 +76,8 @@ export interface SavedClientsAccess {
   readonly find: (ref: string) => Promise<StoredClient>;
   /** Los avisos de la base que no cortan (las copias que no se pudieron hacer al anotar el último uso). */
   readonly notices: () => LocalSaveNotice[];
-  /** La base para anotar el último uso después del CAE; sin ninguna búsqueda, nada. */
-  readonly touchStore: () => Pick<ClientStore, 'touch'> | undefined;
+  /** La base para anotar el último uso después del CAE (y, en la E, el nombre del país); sin ninguna búsqueda, nada. */
+  readonly touchStore: () => ClientStore | undefined;
 }
 
 export function savedClientsAccess(

@@ -3,7 +3,7 @@ import { type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from '
 import { shouldEmit } from '../billing/billing.emit-decision';
 import type { EmissionInterruption } from '../billing/emission-interruption';
 import type { ClientStore } from '../clients/client-store';
-import { markSavedClientUse } from '../clients/saved-client-use';
+import { markSavedClientUse, rememberSavedClientCountry } from '../clients/saved-client-use';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -51,9 +51,10 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   readonly clock: Clock;
   /**
    * La base de clientes, para anotar el último uso del cliente guardado después del CAE, como en `emitBilling`
-   * (CLIENTES-1 PR 3). Sin base, no se anota.
+   * (CLIENTES-1 PR 3), y el nombre de su país que trajo la tabla de ARCA (sin `findById` y `update`, solo el último
+   * uso). Sin base, no se anota nada.
    */
-  readonly clients?: Pick<ClientStore, 'touch'>;
+  readonly clients?: Pick<ClientStore, 'touch'> & Partial<Pick<ClientStore, 'findById' | 'update'>>;
   readonly gateway: ExportEmissionGateway;
   /**
    * La entrada con la respuesta a "¿Emitimos?", si hubo pregunta: tiene que pedir emitir. `savedClient`, el cliente
@@ -81,6 +82,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   });
   const reports = new Map<ExportExecutionResult, LocalSaveReport>();
   const useFailures = new Map<ExportExecutionResult, unknown>();
+  const countryFailures = new Map<ExportExecutionResult, unknown>();
 
   const outcome = await emitBatch({
     emit: async (_item, _position, beforeSending) => {
@@ -108,6 +110,15 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       if (useFailure !== undefined) {
         useFailures.set(result, useFailure);
       }
+
+      const countryFailure = await rememberSavedClientCountry(options.clients, input.savedClient, result.response.cae, {
+        code: result.payload.Dst_cmp,
+        name: result.display.countryName,
+      });
+
+      if (countryFailure !== undefined) {
+        countryFailures.set(result, countryFailure);
+      }
     },
     scope: { isBatch: false, total: 1 },
   });
@@ -115,9 +126,19 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   return {
     ...outcome,
     results: withLocalRecords(outcome.results, reports).map((result, position) => {
-      const failure = useFailures.get(outcome.results[position]!);
+      const answered = outcome.results[position]!;
+      const useFailure = useFailures.get(answered);
+      const countryFailure = countryFailures.get(answered);
 
-      return failure === undefined ? result : { ...result, savedClientUseFailed: failure };
+      if (useFailure === undefined && countryFailure === undefined) {
+        return result;
+      }
+
+      return {
+        ...result,
+        ...(useFailure === undefined ? {} : { savedClientUseFailed: useFailure }),
+        ...(countryFailure === undefined ? {} : { savedClientCountryFailed: countryFailure }),
+      };
     }),
   };
 }

@@ -429,6 +429,8 @@ export interface ExportExecutionResult {
   readonly response: ExportResponseSummary;
   /** El cliente guardado al que se facturó (`--cliente`): `clienteGuardado` en el `--json`, como en A, B y C. */
   readonly savedClient?: SavedClientLink;
+  /** El nombre del país no se pudo guardar en el cliente después del CAE (`rememberSavedClientCountry`). */
+  readonly savedClientCountryFailed?: unknown;
   /** El último uso no se pudo anotar después del CAE: como `BillingExecutionResult.savedClientUseFailed`. */
   readonly savedClientUseFailed?: unknown;
   readonly voucherKind: ExportVoucherKind;

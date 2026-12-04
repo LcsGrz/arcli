@@ -39,19 +39,32 @@ export function describeClientVouchersFailure(error: unknown): string {
  * Para el panel de stderr, nunca para el `--json` (la emisión sale igual). Sin fallas, ninguno.
  */
 export function describeSavedClientUses(
-  results: ReadonlyArray<{ readonly savedClient?: SavedClientLink; readonly savedClientUseFailed?: unknown }>,
+  results: ReadonlyArray<{
+    readonly savedClient?: SavedClientLink;
+    /** En la E, el nombre del país que no se pudo guardar en el cliente (`rememberSavedClientCountry`). */
+    readonly savedClientCountryFailed?: unknown;
+    readonly savedClientUseFailed?: unknown;
+  }>,
 ): LocalSaveNotice[] {
-  return results.flatMap(({ savedClient, savedClientUseFailed }) => {
-    if (savedClient === undefined || savedClientUseFailed === undefined) {
+  return results.flatMap(({ savedClient, savedClientCountryFailed, savedClientUseFailed }) => {
+    if (savedClient === undefined) {
       return [];
     }
 
-    const { reason, suggestion } = causeOf(savedClientUseFailed);
+    const name = savedClient.alias ?? savedClient.id;
+    const notice = (failure: unknown, what: string): LocalSaveNotice[] => {
+      if (failure === undefined) {
+        return [];
+      }
+
+      const { reason, suggestion } = causeOf(failure);
+
+      return [{ text: `No se pudo ${what} ${name} (${reason}): lo emitido no cambia.${suggestion}` }];
+    };
 
     return [
-      {
-        text: `No se pudo anotar el último uso del cliente ${savedClient.alias ?? savedClient.id} (${reason}): lo emitido no cambia.${suggestion}`,
-      },
+      ...notice(savedClientUseFailed, 'anotar el último uso del cliente'),
+      ...notice(savedClientCountryFailed, 'guardar el nombre del país en el cliente'),
     ];
   });
 }

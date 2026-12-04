@@ -144,6 +144,19 @@ describe('fe --cliente con un cliente guardado (CLIENTES-1 PR 3)', () => {
 
     expect((await fixture.store().findById(saved!.id))?.lastUsedAt).toEqual(expect.any(String));
   });
+
+  it('guarda en el cliente el nombre del país que trajo la tabla de ARCA (cargado por código)', async () => {
+    await seed(FOREIGN);
+
+    expect(json(await run('clientes', 'ver', 'acme-us', '--json')).exterior).toMatchObject({ paisNombre: null });
+
+    json(await run('fe', ...AMOUNT, '--cliente', 'acme-us', ...EMIT));
+
+    expect(json(await run('clientes', 'ver', 'acme-us', '--json')).exterior).toMatchObject({
+      pais: 212,
+      paisNombre: 'ESTADOS UNIDOS',
+    });
+  });
 });
 
 describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', () => {
