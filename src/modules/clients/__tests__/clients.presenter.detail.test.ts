@@ -71,7 +71,10 @@ describe('lo que suman los comandos al Cliente', () => {
       ultimosComprobantes: [{ numero: 7 }],
     });
     expect(serializeClientResult({ client, warnings: [] })).toMatchObject({ avisos: [], id: 'cliente-1' });
+    expect(serializeClientDetail(client, [], ['aviso'])).toMatchObject({ avisos: ['aviso'], ultimosComprobantes: [] });
+    expect(serializeRemovedClient(client, ['aviso'])).toMatchObject({ avisos: ['aviso'] });
     expect(serializeRemovedClient(client)).toEqual({
+      avisos: [],
       eliminado: { alias: 'loro', id: 'cliente-1', nombre: 'Distribuidora Ñandú SRL' },
     });
     expect(serializeRemovedClient({ ...client, alias: undefined })).toMatchObject({ eliminado: { alias: null } });

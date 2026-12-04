@@ -295,8 +295,7 @@ async function viewClient(ref: string, command: Command): Promise<void> {
   );
 
   if (context.json) {
-    // `avisos` siempre, como en agregar y editar: la base de comprobantes que no se pudo leer.
-    writeTerminalJson({ ...serializeClientDetail(client, vouchers), avisos: [...warnings] });
+    writeTerminalJson(serializeClientDetail(client, vouchers, warnings));
 
     return;
   }
@@ -372,8 +371,7 @@ async function removeClientCommand(ref: string, options: OptionValues, command: 
   const warnings = warningsOf(context);
 
   if (context.json) {
-    // `avisos` siempre, como en agregar y editar: la copia diaria que no se hizo.
-    writeTerminalJson({ ...serializeRemovedClient(removed), avisos: warnings });
+    writeTerminalJson(serializeRemovedClient(removed, warnings));
 
     return;
   }

@@ -118,6 +118,11 @@ function parseDocument(input: ClientInput): Pick<ClientData, 'numeroDocumento' |
   }
 
   const raw = (input[field] ?? '').trim();
+
+  if (raw === '') {
+    throw invalid(field, `\`--${field}\` vacío no es un documento válido.`);
+  }
+
   // Como `--dni`, `--cuit` y `--cuil` al facturar (`parseDocumentNumber`): con guiones, puntos o espacios, y sin los
   // ceros de adelante, que ARCA no guarda (`DocNro` es un número). Así `findByReceiver` encuentra lo emitido.
   const parsed = parseDocumentNumber(raw);
@@ -207,42 +212,64 @@ function parseCountryCuit(raw: string | undefined): string | undefined {
   return digits;
 }
 
+const ARGENTINA_IS_NOT_FOREIGN = 'Argentina no es un país del exterior: un cliente de acá va con su CUIT, CUIL o DNI.';
+
 /**
- * El país del exterior: el código de ARCA (`212`) se toma sin la tabla, que necesita red y certificado; el nombre se
- * busca en la tabla con la regla de la E (`resolveExportDestinationCountry`), si quien llama la tiene. Argentina no.
+ * El país del exterior escrito como código de ARCA (`212`): se toma sin la tabla, que necesita red y certificado. Uno
+ * escrito por nombre no se resuelve acá (`resolveClientCountry`, después de lo que se valida sin red): `undefined`.
+ * Argentina no.
  */
-async function parseCountry(raw: string | undefined, countries?: ClientCountries): Promise<number | undefined> {
-  if (raw === undefined) {
+function parseCountryCode(raw: string | undefined): number | undefined {
+  const trimmed = raw?.trim();
+
+  if (trimmed === undefined || !/^\d+$/.test(trimmed)) {
     return undefined;
   }
 
-  const trimmed = raw.trim();
+  const code = Number(trimmed);
 
-  if (/^\d+$/.test(trimmed)) {
-    const code = Number(trimmed);
-
-    if (code === ARGENTINA_COUNTRY_CODE || code === 0) {
-      throw invalid(
-        'paisDestino',
-        code === 0
-          ? '`--pais-destino` 0 no es un país.'
-          : 'Argentina no es un país del exterior: un cliente de acá va con su CUIT, CUIL o DNI.',
-      );
-    }
-
-    return code;
+  if (code === 0) {
+    throw invalid('paisDestino', '`--pais-destino` 0 no es un país.');
   }
 
+  if (code === ARGENTINA_COUNTRY_CODE) {
+    throw invalid('paisDestino', ARGENTINA_IS_NOT_FOREIGN);
+  }
+
+  return code;
+}
+
+/** El nombre del país, si `paisDestino` no es un código: lo que queda para resolver con la tabla de ARCA. */
+function countryNameOf(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+
+  return trimmed === undefined || /^\d+$/.test(trimmed) ? undefined : trimmed;
+}
+
+/**
+ * El código de un país escrito por nombre, con la tabla de ARCA y la regla de la E (`resolveExportDestinationCountry`),
+ * como `fe`. Sin la tabla, un error que pide el código. Argentina, el mismo error que con el código 200.
+ */
+export async function resolveClientCountry(name: string, countries?: ClientCountries): Promise<number> {
   if (!countries) {
     throw invalid(
       'paisDestino',
-      `\`--pais-destino\` "${trimmed}" tiene que ser el código de ARCA del país.`,
+      `\`--pais-destino\` "${name}" tiene que ser el código de ARCA del país.`,
       'Por ejemplo, 212 para Estados Unidos. Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
     );
   }
 
+  const table = await countries();
+  const argentina = table.find(
+    (country) => country.code === ARGENTINA_COUNTRY_CODE && country.name.trim().toLowerCase() === name.toLowerCase(),
+  );
+
+  if (argentina) {
+    throw invalid('paisDestino', ARGENTINA_IS_NOT_FOREIGN);
+  }
+
   try {
-    return resolveExportDestinationCountry(trimmed, await countries()).code;
+    return resolveExportDestinationCountry(name, table).code;
   } catch (error) {
     if (error instanceof InputValidationError) {
       throw new InputValidationError(error.message, { campo: 'paisDestino' }, error.suggestion);
@@ -252,8 +279,8 @@ async function parseCountry(raw: string | undefined, countries?: ClientCountries
   }
 }
 
-/** Los datos que se pasaron, validados y como se guardan; lo que no se pasó no está. */
-async function parseClientFields(input: ClientInput, countries?: ClientCountries): Promise<ClientData> {
+/** Los datos que se pasaron, validados sin red y como se guardan; lo que no se pasó no está. */
+function parseClientFields(input: ClientInput): ClientData {
   const data: ClientData = {
     ...parseDocument(input),
     alias: parseAlias(input.alias),
@@ -266,7 +293,7 @@ async function parseClientFields(input: ClientInput, countries?: ClientCountries
     nombre: requiredText('nombre', input.nombre),
     nombreFantasia: requiredText('nombreFantasia', input.nombreFantasia),
     notas: requiredText('notas', input.notas),
-    pais: await parseCountry(input.paisDestino, countries),
+    pais: parseCountryCode(input.paisDestino),
     telefono: requiredText('telefono', input.telefono),
   };
 
@@ -274,13 +301,23 @@ async function parseClientFields(input: ClientInput, countries?: ClientCountries
 }
 
 /**
- * Un cliente nuevo desde lo que se escribió. Uno del exterior con CUIT del país o ID impositivo necesita el país. Lo
- * mínimo para guardar (`assertClientCanBeSaved`) se mira después del padrón, que puede traer la razón social.
+ * Lo que se valida sin red, y lo que queda para después: `countryName`, un país escrito por nombre, que se resuelve con
+ * `resolveClientCountry` cuando ya pasó todo lo local (duplicados, que el cliente exista).
  */
-export async function clientDataFromInput(input: ClientInput, countries?: ClientCountries): Promise<ClientData> {
-  const data = await parseClientFields(input, countries);
+export interface ParsedClient<T> {
+  readonly countryName?: string;
+  readonly data: T;
+}
 
-  if ((data.cuitPais !== undefined || data.idImpositivo !== undefined) && data.pais === undefined) {
+/**
+ * Un cliente nuevo desde lo que se escribió, sin red. Uno del exterior con CUIT del país o ID impositivo necesita el
+ * país. Lo mínimo para guardar (`assertClientCanBeSaved`) se mira después del padrón, que puede traer la razón social.
+ */
+export function parseClientInput(input: ClientInput): ParsedClient<ClientData> {
+  const data = parseClientFields(input);
+  const countryName = countryNameOf(input.paisDestino);
+
+  if ((data.cuitPais !== undefined || data.idImpositivo !== undefined) && input.paisDestino === undefined) {
     throw invalid(
       'paisDestino',
       'Un cliente del exterior con CUIT del país o ID impositivo necesita el país.',
@@ -288,7 +325,19 @@ export async function clientDataFromInput(input: ClientInput, countries?: Client
     );
   }
 
-  return data;
+  return countryName === undefined ? { data } : { countryName, data };
+}
+
+/**
+ * `parseClientInput` con el país por nombre ya resuelto. En una llamada, para los tests: los casos de uso
+ * resuelven el país después de lo local (`withCountry`).
+ *
+ * @internal
+ */
+export async function clientDataFromInput(input: ClientInput, countries?: ClientCountries): Promise<ClientData> {
+  const { countryName, data } = parseClientInput(input);
+
+  return countryName === undefined ? data : { ...data, pais: await resolveClientCountry(countryName, countries) };
 }
 
 /**
@@ -306,22 +355,37 @@ export function assertClientCanBeSaved(data: ClientData): void {
 }
 
 /**
- * Los cambios de `editar`: solo lo que se pasó, y lo de `clear` en `null` (se vacía). `emails` reemplaza la lista. Un
- * dato que se pasa y se vacía a la vez es un error. Sin nada que cambiar, `{}`.
+ * Los cambios de `editar`, sin red: solo lo que se pasó, y lo de `clear` en `null` (se vacía). `emails` reemplaza la
+ * lista. Un dato que se pasa y se vacía a la vez es un error. Sin nada que cambiar, `{}` (y sin `countryName`).
  */
-export async function clientChangesFromInput(
-  input: ClientEditInput,
-  countries?: ClientCountries,
-): Promise<ClientChanges> {
+export function parseClientEditInput(input: ClientEditInput): ParsedClient<ClientChanges> {
   const { clear = [], ...given } = input;
-  const data = await parseClientFields(given, countries);
+  const data = parseClientFields(given);
+  const countryName = countryNameOf(given.paisDestino);
   const both = clear.find((field) => data[field] !== undefined);
 
   if (both !== undefined) {
     throw invalid(both, `\`${clearFlagOf(both)}\` y \`${setFlagOf(both)}\` juntos no: o se cambia o se vacía.`);
   }
 
-  return { ...data, ...Object.fromEntries(clear.map((field) => [field, null])) };
+  const changes = { ...data, ...Object.fromEntries(clear.map((field) => [field, null])) };
+
+  return countryName === undefined ? { data: changes } : { countryName, data: changes };
+}
+
+/**
+ * `parseClientEditInput` con el país por nombre ya resuelto. En una llamada, para los tests: los casos de uso
+ * resuelven el país después de lo local (`withCountry`).
+ *
+ * @internal
+ */
+export async function clientChangesFromInput(
+  input: ClientEditInput,
+  countries?: ClientCountries,
+): Promise<ClientChanges> {
+  const { countryName, data } = parseClientEditInput(input);
+
+  return countryName === undefined ? data : { ...data, pais: await resolveClientCountry(countryName, countries) };
 }
 
 /** El flag que vacía ese dato, para los mensajes: `emails` es `--sin-email`. */

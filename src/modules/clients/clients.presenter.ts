@@ -141,9 +141,17 @@ export function serializeClientVoucher(record: StoredVoucherRecord): SerializedC
   };
 }
 
-/** `clientes ver --json`: el `Cliente` y `ultimosComprobantes`. */
-export function serializeClientDetail(client: StoredClient, vouchers: readonly StoredVoucherRecord[]) {
-  return { ...serializeClient(client), ultimosComprobantes: vouchers.map(serializeClientVoucher) };
+/** `clientes ver --json`: el `Cliente`, `ultimosComprobantes` y `avisos` siempre (la base de comprobantes que falló). */
+export function serializeClientDetail(
+  client: StoredClient,
+  vouchers: readonly StoredVoucherRecord[],
+  warnings: readonly string[] = [],
+) {
+  return {
+    ...serializeClient(client),
+    avisos: [...warnings],
+    ultimosComprobantes: vouchers.map(serializeClientVoucher),
+  };
 }
 
 /** `agregar` y `editar --json`: el `Cliente` y `avisos`, siempre (vacío si no hay nada que avisar). */
@@ -151,9 +159,12 @@ export function serializeClientResult(result: { readonly client: StoredClient; r
   return { ...serializeClient(result.client), avisos: [...result.warnings] };
 }
 
-/** `eliminar --json`: quién era. */
-export function serializeRemovedClient(client: StoredClient) {
-  return { eliminado: { alias: orNull(client.alias), id: client.id, nombre: orNull(client.nombre) } };
+/** `eliminar --json`: quién era, y `avisos` siempre (vacío si no hay nada que avisar). */
+export function serializeRemovedClient(client: StoredClient, warnings: readonly string[] = []) {
+  return {
+    avisos: [...warnings],
+    eliminado: { alias: orNull(client.alias), id: client.id, nombre: orNull(client.nombre) },
+  };
 }
 
 /** Un instante ISO como el día en Argentina: `28/11/2026`. */
