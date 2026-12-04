@@ -178,6 +178,14 @@ describe('arcli certificado', () => {
       expect(importCertificate.mock.calls[1]?.[0]).toMatchObject({ replace: true });
       expect(printed).toContain('Ya hay un certificado de testing configurado');
       expect(printed).toContain('(reemplaza al anterior)');
+      // Revisión de #362 (decidido por Lucas): arranca en "No", como restaurar y eliminar.
+      expect(confirm).toHaveBeenCalledWith(
+        '¿Lo reemplazamos por el nuevo?',
+        'Sí, reemplazar',
+        'No, dejar el actual',
+        undefined,
+        expect.objectContaining({ defaultAnswer: false }),
+      );
     });
 
     it('"No, dejar el actual" o Ctrl+C dejan el certificado y salen con el pedido de reemplazo', async () => {

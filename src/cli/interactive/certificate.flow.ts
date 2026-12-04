@@ -79,7 +79,11 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
 
       writeTerminalOutput(noticePanel(error.message, 'warning'));
 
-      if (!(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual'))) {
+      if (
+        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
+          defaultAnswer: false,
+        }))
+      ) {
         return BACK;
       }
 
