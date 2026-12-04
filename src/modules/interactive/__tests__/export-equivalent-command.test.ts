@@ -57,4 +57,18 @@ describe('buildExportEquivalentCommand', () => {
     ).toBe('arcli fe -m 100 --pv 7 --testing --emitir');
     expect(buildExportEquivalentCommand(base, { environment: 'testing', platform: 'linux' })).not.toContain('--pv');
   });
+
+  // Tests primero (CLIENTES-1 PR 3): pasa a it() al implementarlo. Cuando pase, el primer test de este archivo cambia
+  // `--cliente`/`--domicilio-cliente` por los flags nuevos.
+  it.fails('nombre y domicilio con --receptor-nombre y --receptor-domicilio, no con los flags deprecados', () => {
+    const command = buildExportEquivalentCommand(
+      { amount: 100, clientAddress: '123 Main St', clientName: 'ACME LLC', emit: false },
+      { environment: 'testing', platform: 'linux' },
+    );
+
+    // `--cliente` con un nombre está deprecado y, si coincide con un alias, factura a ese cliente guardado.
+    expect(command).toBe(
+      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --testing --emitir",
+    );
+  });
 });
