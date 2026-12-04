@@ -82,7 +82,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Config:** la clave `copias` prende o apaga la copia diaria de los comprobantes guardados; por defecto, sí (#348).
 - **Datos locales:** `arcli datos` y Configuración → Datos locales muestran lo guardado en esta computadora y sus copias, y vuelven a una sin borrar nada (#356).
 - **Datos locales:** `arcli clientes` guarda una agenda de clientes en esta computadora: agregar, buscar, ver con sus últimos comprobantes, editar y eliminar (#360).
-- **Datos locales:** `--cliente <alias|documento>` factura a un cliente guardado en A, B, C, FCE, recibos, notas sin asociado y la `E`, también en `--cargar`.
+- **Datos locales:** `--cliente <alias|documento>` factura a un cliente guardado en A, B, C, FCE, recibos, notas sin asociado y la `E`, también en `--cargar` (#363).
 - **Consultas:** `consultar` y `ultimos` contestan primero con lo guardado en esta computadora, guardan lo traído de ARCA y suman `origen` y `--arca` (#353).
 - **Consultas:** `arcli constatar` verifica en ARCA un comprobante recibido, con sus datos o su QR, y sale con `2` si no coincide (#323).
 - **Asistente:** "No, editar datos" en "¿Emitimos…?" cambia solo lo marcado y vuelve a la vista previa, en facturas, recibos, notas, Repetir y la `E` (#330, #331).
@@ -237,7 +237,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Config:** `cbu` y `aliasCbu` en `config establecer` y `config eliminar`, hasta la 3.0.0: usá `cuenta` (#284).
 - **Errores:** `code` y `msg` de `detalles.errores`, hasta la 3.0.0: usá `codigo` y `mensaje` (#290).
-- **Factura E:** `--cliente` con un nombre y `--domicilio-cliente`, y en `--cargar` `cliente` como nombre y `domicilioCliente`, hasta la 3.0.0: usá `--receptor-nombre` y `--receptor-domicilio`.
+- **Factura E:** `--cliente` con un nombre y `--domicilio-cliente`, y en `--cargar` `cliente` como nombre y `domicilioCliente`, hasta la 3.0.0: usá `--receptor-nombre` y `--receptor-domicilio` (#363).
 
 <details><summary>Detalle</summary>
 
