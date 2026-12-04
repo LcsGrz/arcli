@@ -1,12 +1,15 @@
 import type { AppError } from '../../lib/errors/app-error';
 import { clientNotFoundError } from '../clients/client-errors';
 import type { StoredClient } from '../clients/client-store';
+import { describeUnreadableClients } from '../clients/client-warnings.presenter';
 import {
   formatClientAsText,
   formatClientListAsText,
   formatClientRemovalAsText,
   formatClientRemovedText,
 } from '../clients/clients.presenter';
+import { toLocalDataAppError } from '../local-data/local-data-app-errors';
+import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 /*
@@ -119,6 +122,19 @@ export function buildClientSamples(): string[] {
 /** El aviso del padrón al agregar sin certificado (`clientes agregar` lo muestra en un panel de atención). */
 export const SAMPLE_PADRON_WARNING =
   'No se pudo consultar el padrón de ARCA: falta la ruta del certificado para producción. Se guardó con lo escrito. Configurala con `arcli config establecer cert.produccion <ruta>`. Después, completalo con `arcli clientes editar 30-69999999-3 --padron`.';
+
+/**
+ * En el asistente (CLIENTES-1 PR 4), la base de clientes que no se puede leer: "Cliente guardado…" no aparece y el
+ * receptor se carga a mano. Va en el panel de datos locales.
+ */
+export function sampleUnreadableClients(): string {
+  return describeUnreadableClients(
+    toLocalDataAppError(new LocalDataError('damaged', 'database disk image is malformed'), 'read', {
+      base: 'clientes',
+    }),
+    'el receptor se carga a mano',
+  );
+}
 
 /** `CLIENT_NOT_FOUND` con un parecido sin alias. */
 export function sampleClientNotFound(): AppError {

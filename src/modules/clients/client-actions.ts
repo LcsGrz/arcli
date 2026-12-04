@@ -167,13 +167,15 @@ async function assertNotSaved(store: ClientStore, data: ClientData): Promise<voi
 /**
  * `clientes editar`: cambia solo lo que se pasó (`clear` vacía; `emails` reemplaza la lista) y, con `padron`, pisa
  * razón social, condición y domicilio con lo del padrón (lo escrito en esta misma corrida gana). Si el padrón falla,
- * corta sin cambiar nada. Si otro ARCLI lo cambió en el medio, `CLIENT_CHANGED`.
+ * corta sin cambiar nada. Si otro ARCLI lo cambió en el medio, `CLIENT_CHANGED`. `expectedUpdatedAt` es cuándo se
+ * cambió el cliente que vio quien edita, si lo vio antes (el asistente, mientras elige qué cambiar): si otro ARCLI lo
+ * cambió desde entonces, también `CLIENT_CHANGED`. Sin él, cuenta desde que se lee acá.
  */
 export async function editClient(
   store: ClientStore,
   ref: string,
   input: ClientEditInput,
-  options: ClientWriteOptions & { readonly refreshFromPadron?: boolean },
+  options: ClientWriteOptions & { readonly expectedUpdatedAt?: string; readonly refreshFromPadron?: boolean },
 ): Promise<ClientResult> {
   const parsed = parseClientEditInput(input);
 
@@ -216,7 +218,9 @@ export async function editClient(
     return { client, warnings: fromPadron.warnings };
   }
 
-  const updated = await store.update(client.id, all, { expectedUpdatedAt: client.updatedAt });
+  const updated = await store.update(client.id, all, {
+    expectedUpdatedAt: options.expectedUpdatedAt ?? client.updatedAt,
+  });
 
   return { client: updated, warnings: fromPadron.warnings };
 }

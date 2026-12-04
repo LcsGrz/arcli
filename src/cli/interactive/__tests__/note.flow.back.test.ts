@@ -299,6 +299,8 @@ describe('runNoteFlow', () => {
         editable: [expect.objectContaining({ id: 'monto' }), expect.objectContaining({ id: 'opcionales' })],
         fixed: 'asociado',
       }),
+      // Sin cliente guardado: la nota va sobre una factura (CLIENTES-1 PR 4).
+      undefined,
     );
   });
 

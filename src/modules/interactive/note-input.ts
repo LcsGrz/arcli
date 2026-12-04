@@ -16,6 +16,7 @@ import { explicitIvaRate } from './iva-rate';
 import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize, ruleValidator } from './rule-validator';
+import type { SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -65,6 +66,8 @@ export interface NoteState {
   readonly invoicePointOfSale?: number;
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
   readonly receiver?: ReceiverFromPadron;
+  /** El cliente guardado de una nota por período (CLIENTES-1 PR 4): vale mientras sea el receptor. */
+  readonly savedClient?: SavedClientChoice;
   readonly ivaRate?: BillingCommandInput['ivaRate'];
   /** Credito o debito: viene del menu principal. */
   readonly kind?: NoteKind;
@@ -254,7 +257,8 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
     documentType: receiver.documentType,
     exemptAmount: state.annulsTotal ? copy?.exemptAmount : advanced.exemptAmount,
     ivaCondition: receiver.ivaCondition,
-    ...receiverInputFields(state),
+    // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
+    ...receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver),
     ivaRate: explicitIvaRate(state.ivaRate, env.config),
     shortcut: noteKind.shortcut,
     paymentDueDate: advanced.paymentDueDate,

@@ -100,7 +100,8 @@ async function lookupReceiver(
 /**
  * Pregunta la condicion IVA del receptor. Con un CUIT, propone la del padron (marcada) y muestra el nombre;
  * si no, la de la config. Al volver a la pregunta arranca marcada la elegida antes (`previous`). Con `cache`, el padron
- * se consulta una vez por CUIT en el flujo.
+ * se consulta una vez por CUIT en el flujo. Con un cliente guardado (`savedClient`), no se consulta: la pregunta lo
+ * nombra y arranca en su condición (`previous`).
  */
 export async function askReceiverIvaCondition(
   session: InteractiveSession,
@@ -109,8 +110,11 @@ export async function askReceiverIvaCondition(
   configDefault?: BillingIvaCondition,
   previous?: BillingIvaCondition,
   cache?: PadronCache,
+  savedClient?: { readonly name?: string },
 ): Promise<Back | { ivaCondition: BillingIvaCondition; receiver?: ReceiverFromPadron }> {
-  const receiver = await lookupReceiver(session, state, cache);
+  const receiver = savedClient
+    ? { cuit: state.documentNumber ?? 0, name: savedClient.name }
+    : await lookupReceiver(session, state, cache);
   const fromPadron =
     receiver?.ivaCondition && isIvaConditionAllowed(letter, receiver.ivaCondition) ? receiver.ivaCondition : undefined;
   const choices = ivaConditionChoices(letter).map((choice) =>

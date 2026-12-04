@@ -6,6 +6,8 @@ import type { BillingCommandInput } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
 
+import type { SavedClientChoice } from './saved-client-choice';
+
 const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
   productos: '--cp',
   'productos-servicios': '--csp',
@@ -24,6 +26,20 @@ function identityFlags(input: BillingCommandInput): string[] {
   const ivaFlags = input.ivaCondition === 'consumidor-final' ? ['--ir-cf'] : ['--ir', input.ivaCondition];
 
   return [`--${input.documentType}`, String(input.documentNumber), ...ivaFlags];
+}
+
+/**
+ * Con un cliente guardado (CLIENTES-1 PR 4, P1 a): `--cliente acme` en lugar del documento, y la condición solo si se
+ * cambió a mano (los flags ganan al cliente). El nombre y el domicilio, en `buildEquivalentCommand`.
+ */
+function savedClientFlags(input: BillingCommandInput, client: SavedClientChoice): string[] {
+  if (input.ivaCondition === client.ivaCondition) {
+    return ['--cliente', client.ref];
+  }
+
+  return input.ivaCondition === 'consumidor-final'
+    ? ['--cliente', client.ref, '--ir-cf']
+    : ['--cliente', client.ref, '--ir', input.ivaCondition];
 }
 
 /**
@@ -74,20 +90,30 @@ export function buildEquivalentCommand(
     readonly issuerCuit?: number;
     /** Para qué shell van las comillas (POSIX o PowerShell en `win32`). */
     readonly platform: NodeJS.Platform;
+    /**
+     * El cliente guardado que eligió quien emite: si la entrada todavía es de él (`input.savedClient`), el comando
+     * lleva `--cliente` y solo lo que se cambió a mano.
+     */
+    readonly savedClient?: SavedClientChoice;
   },
 ): string {
+  const client =
+    options.savedClient && input.savedClient?.id === options.savedClient.link.id ? options.savedClient : undefined;
   const parts = [
     'arcli',
     input.shortcut,
     '-m',
     formatArgentineAmountInput(input.totalAmount),
     CONCEPT_FLAGS[input.concept],
-    ...identityFlags(input),
+    ...(client ? savedClientFlags(input, client) : identityFlags(input)),
   ];
 
-  // Con `--ir` el CLI no consulta el padron: nombre y domicilio van explicitos para que el PDF salga igual.
-  if (input.receiverName) parts.push('--receptor-nombre', input.receiverName);
-  if (input.receiverAddress) parts.push('--receptor-domicilio', input.receiverAddress);
+  // Con `--ir` el CLI no consulta el padron: nombre y domicilio van explicitos para que el PDF salga igual. Con un
+  // cliente guardado, solo si no son los suyos.
+  if (input.receiverName && input.receiverName !== client?.name) parts.push('--receptor-nombre', input.receiverName);
+  if (input.receiverAddress && input.receiverAddress !== client?.address) {
+    parts.push('--receptor-domicilio', input.receiverAddress);
+  }
   if (input.pointOfSale) parts.push('--pv', String(input.pointOfSale));
   if (input.billingDate) parts.push('-f', input.billingDate);
   if (isForeignCurrency(input)) {

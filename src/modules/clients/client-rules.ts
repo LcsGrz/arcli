@@ -43,6 +43,21 @@ export function normalizeClientAlias(raw: string): ClientAliasResult {
 }
 
 /**
+ * El alias que el asistente propone al agregar un cliente (CLIENTES-1 PR 4): la razón social en minúsculas, sin tildes,
+ * sin puntos y con guiones entre palabras (`ACME S.A.` → `acme-sa`). Sin nombre, o si lo propuesto no sirve como alias
+ * (solo números), nada.
+ */
+export function proposeClientAlias(name: string | undefined): string | undefined {
+  const words = normalizeSearchText(name ?? '')
+    .replace(/[.'´`]/g, '')
+    .split(/[^\da-z]+/)
+    .filter(Boolean);
+  const proposed = normalizeClientAlias(words.join('-'));
+
+  return proposed.ok ? proposed.value : undefined;
+}
+
+/**
  * Un email como se guarda: sin espacios a los costados. `undefined` si no tiene forma de email (algo, una `@` y un
  * dominio con punto, sin espacios): regla propia, para frenar un error de tipeo; no se comprueba que exista.
  */

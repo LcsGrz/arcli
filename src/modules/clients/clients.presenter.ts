@@ -414,9 +414,8 @@ export function formatClientAsText(client: StoredClient, { latest, saved = false
 }
 
 /**
- * Lo que se dice antes de eliminar: lo emitido no cambia y las copias diarias lo guardan unos días.
- *
- * @internal Exportado para los tests.
+ * Lo que se dice antes de eliminar: lo emitido no cambia y las copias diarias lo guardan unos días. También lo dice
+ * el asistente (CLIENTES-1 PR 4), debajo de la ficha que ya mostró.
  */
 export const CLIENT_REMOVAL_NOTE = 'Lo emitido no cambia. Las copias de esta computadora lo guardan hasta 7 días.';
 

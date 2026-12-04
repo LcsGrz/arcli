@@ -48,6 +48,7 @@ import {
   noteWithVerifiedAssociated,
   requiredNoteCancellation,
 } from '../../modules/interactive/note-input';
+import { activeSavedClient } from '../../modules/interactive/saved-client-choice';
 import { consumerContext } from '../../modules/interactive/steps/consumer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { validateAmount, validateDate } from '../../modules/interactive/validators';
@@ -77,6 +78,7 @@ import { pickNoteInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import { chooseStep } from './prompts';
+import { assistantClients } from './saved-clients';
 import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
@@ -263,6 +265,8 @@ export function noteSteps(
   verified: VerifiedInvoices = new WeakMap(),
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
+  // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado…" en las notas por período.
+  const clients = assistantClients(config);
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const advancedOf = (state: NoteState): AdvancedOptions => state.advanced ?? initialAdvancedOptions(config);
@@ -490,6 +494,12 @@ export function noteSteps(
       letter: (state) => state.invoiceKind?.letter ?? 'c',
       message: () => '¿A quién va la nota?',
       rules,
+      savedClients: {
+        clients,
+        // Solo por período: sobre una factura, también de otro sistema, `--cliente` no va con el asociado.
+        offered: isPeriodNote,
+        voucherKind: (state) => state.invoiceKind && noteKindChoices(state.kind ?? 'credito', state.invoiceKind),
+      },
       skip: (state) => !asksOwnNoteData(state),
     }).map((step) => editable(step, receiverEdit())),
     {
@@ -732,7 +742,7 @@ async function previewNote(
 
   // Con `reopen` se reusa la vista previa de antes (TUI-29): no se vuelve a consultar ARCA.
   if (!stored || !storedInvoice || !invoiceKind || (context.reopen && context.previewed)) {
-    return previewAndEmit(session, buildNoteInput(state, env), read, context);
+    return previewAndEmit(session, buildNoteInput(state, env), read, context, activeSavedClient(state));
   }
 
   const result = await waitForArca(
@@ -770,7 +780,7 @@ async function previewNote(
     verified.set(storedInvoice, storedInvoice);
   }
 
-  return previewAndEmit(session, buildNoteInput(next, env), result.read, context);
+  return previewAndEmit(session, buildNoteInput(next, env), result.read, context, activeSavedClient(next));
 }
 
 /** `de la factura C`, `del recibo C`: para "Fecha de…". */

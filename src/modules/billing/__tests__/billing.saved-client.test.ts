@@ -406,6 +406,23 @@ describe('--cargar con la clave cliente y el lote', () => {
   });
 });
 
+// Revisión de #367 (3): la misma regla de nombre que el asistente y la E, razón social o, sin ella, la fantasía.
+describe('el nombre del receptor de un cliente guardado', () => {
+  it('sin razón social, el nombre de fantasía', async () => {
+    const kiosco: ClientData = {
+      alias: 'kiosco',
+      condicionIva: 5,
+      nombreFantasia: 'Kiosco Fantasía',
+      numeroDocumento: '27123456',
+      tipoDocumento: 96,
+    };
+
+    expect(await one({ clients: [kiosco], flags: { cliente: 'kiosco' } })).toMatchObject({
+      receiverName: 'Kiosco Fantasía',
+    });
+  });
+});
+
 describe('clientsOf (arnés)', () => {
   it('arma los clientes por referencia', async () => {
     expect((await clientsOf([companyClient()], ['loro'])).byRef.get('loro')).toMatchObject({ alias: 'loro' });
