@@ -1,4 +1,5 @@
 import { DEPRECATED_BILLING_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { serializeSavedClientLink } from '../clients/saved-client';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
@@ -38,6 +39,8 @@ function formatVoucherSummary(result: BillingExecutionResult): Record<string, un
     avisos: result.warnings ?? [],
     cae: result.response.cae,
     caeVencimiento: result.response.caeVencimiento,
+    // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).
+    ...(result.savedClient ? { clienteGuardado: serializeSavedClientLink(result.savedClient) } : {}),
     comprobante: result.voucherKind.displayName,
     ...(errors.length + events.length > 0 ? { deprecado: [DEPRECATED_BILLING_RESPONSE_KEYS] } : {}),
     entorno: result.environment,

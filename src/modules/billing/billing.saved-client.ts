@@ -1,0 +1,242 @@
+import { InputValidationError } from '../../lib/errors/app-error';
+import type { StoredClient } from '../clients/client-store';
+import {
+  clientDocumentType,
+  isForeignClient,
+  lookupSavedClients,
+  type SavedClientLink,
+  savedClientLink,
+  savedClientOf,
+  type SavedClients,
+} from '../clients/saved-client';
+
+import { ivaConditionFromCode } from './arca-codes';
+import type { BillingInputLayers } from './billing.input-groups';
+import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
+import type { BillingCommandInput } from './billing.schemas';
+import type { VoucherKindDefinition } from './billing.types';
+import { getVoucherKindByShortcut, isFceInvoice, isNote } from './voucher-kind-map';
+import { formatVoucherSubject } from './voucher-names';
+
+/**
+ * El cliente guardado en la entrada de A, B y C (CLIENTES-1 PR 3, diseño "El flag `--cliente`"): completa documento,
+ * condición de IVA, nombre y domicilio del receptor por debajo de lo escrito (flags > `--cargar` > cliente > config).
+ * Reglas propias de ARCLI: las de ARCA sobre el receptor (letra, consumidor final) siguen en la validación de siempre.
+ */
+
+/** De dónde salió la referencia: `--cliente` (vale para todo el lote) o la clave `cliente` del comprobante. */
+interface SavedClientRef {
+  readonly from: 'file' | 'flag';
+  readonly ref: string;
+}
+
+/** `--cliente` gana a la clave `cliente` de cada comprobante, como todo flag frente al archivo (decidido el 4/12). */
+export function savedClientRefOf({
+  file,
+  flags,
+}: Pick<BillingInputLayers, 'file' | 'flags'>): SavedClientRef | undefined {
+  if (flags.cliente?.trim()) {
+    return { from: 'flag', ref: flags.cliente.trim() };
+  }
+
+  return file.cliente?.trim() ? { from: 'file', ref: file.cliente.trim() } : undefined;
+}
+
+/**
+ * Las referencias a buscar antes de armar la entrada (`lookupSavedClients`): la de `--cliente` o la de cada comprobante
+ * de `--cargar` (sin validar todavía: una clave que no es texto la informa después `parseBillingJsonInput`).
+ */
+export function billingSavedClientRefs(flags: { readonly cliente?: string }, source: unknown): string[] {
+  if (flags.cliente?.trim()) {
+    return [flags.cliente.trim()];
+  }
+
+  const items: readonly unknown[] = Array.isArray(source) ? source : source === undefined ? [] : [source];
+
+  return items.flatMap((item) => {
+    const ref = (item as { readonly cliente?: unknown } | null)?.cliente;
+
+    return typeof ref === 'string' && ref.trim() ? [ref.trim()] : [];
+  });
+}
+
+/**
+ * Antes de armar la entrada de A, B y C (`resolveBillingInputPlan` con `savedClients`): busca los clientes de
+ * `--cliente` o de la clave `cliente` de cada comprobante, una vez cada uno. Sin ninguno, `undefined` y no lee la base.
+ * `padron`: `canCompleteSavedClientFromPadron` (producción y `consultarPadron`).
+ */
+export async function lookupBillingSavedClients(options: {
+  readonly find: (ref: string) => Promise<StoredClient>;
+  readonly flags: { readonly cliente?: string };
+  readonly padron: boolean;
+  readonly source: unknown;
+}): Promise<SavedClients | undefined> {
+  const refs = billingSavedClientRefs(options.flags, options.source);
+
+  return refs.length === 0
+    ? undefined
+    : { byRef: await lookupSavedClients(refs, options.find), padron: options.padron };
+}
+
+const DOCUMENT_FLAGS: Readonly<Record<string, string>> = {
+  'consumidor-final': '`--consumidor-final`',
+  cuil: '`--cuil`',
+  cuit: '`--cuit`',
+  dni: '`--dni`',
+};
+
+function refText({ from }: SavedClientRef): string {
+  return from === 'flag' ? '`--cliente`' : 'la clave `cliente` de `--cargar`';
+}
+
+/**
+ * Un cliente guardado y otro documento son dos receptores (decidido el 4/12): con un flag de documento o con el
+ * documento de `--cargar`. Corta antes de mirar la base.
+ */
+export function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, ref: SavedClientRef): void {
+  const { file, flags } = layers;
+
+  if (flags.tipoDocumento !== undefined || flags.numeroDocumento !== undefined) {
+    const flag = DOCUMENT_FLAGS[flags.tipoDocumento?.trim().toLowerCase() ?? ''] ?? 'el documento de los flags';
+
+    throw new InputValidationError(
+      `${capitalize(refText(ref))} y ${flag} son dos receptores: el cliente guardado ya trae su documento.`,
+      { campo: 'cliente' },
+      `Dejá uno: ${refText(ref)} o ${flag}.`,
+    );
+  }
+
+  if (file.tipoDocumento !== undefined || file.numeroDocumento !== undefined) {
+    throw new InputValidationError(
+      `El comprobante de \`--cargar\` trae su documento (\`tipoDocumento\`, \`numeroDocumento\`) y ${refText(ref)}: son dos receptores.`,
+      { campo: 'cliente' },
+      `Dejá uno: el documento del archivo o ${refText(ref)}.`,
+    );
+  }
+}
+
+function capitalize(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+/**
+ * Que el cliente sirva para este comprobante: no una nota sobre un asociado (el receptor sale del asociado), no uno del
+ * exterior (va en la E) y, en una A o una FCE, con CUIT. El resto (consumidor final en la B, la condición para la
+ * letra) lo controla la validación del receptor de siempre.
+ */
+export function assertSavedClientFits(
+  client: StoredClient,
+  ref: string,
+  voucherKind: VoucherKindDefinition,
+  hasAssociatedVoucher: boolean,
+): void {
+  if (isNote(voucherKind) && hasAssociatedVoucher) {
+    throw new InputValidationError(
+      `${formatVoucherSubject(voucherKind)} sobre un comprobante asociado va al receptor del asociado: no lleva \`--cliente\`.`,
+      { campo: 'cliente' },
+      'Sacá `--cliente`, o emitila por período (`--periodo-desde` y `--periodo-hasta`).',
+    );
+  }
+
+  if (isForeignClient(client)) {
+    throw new InputValidationError(
+      `El cliente "${ref}" es del exterior: se le factura con una factura E.`,
+      { campo: 'cliente' },
+      `Usá \`arcli fe --cliente ${ref}\`.`,
+    );
+  }
+
+  if ((voucherKind.letter === 'a' || isFceInvoice(voucherKind)) && clientDocumentType(client) !== 'cuit') {
+    throw new InputValidationError(
+      `El cliente "${ref}" no tiene CUIT, y ${formatVoucherSubject(voucherKind).toLowerCase()} solo se emite a un CUIT.`,
+      { campo: 'cliente' },
+      `Agregale el CUIT con \`arcli clientes editar ${ref} --cuit <numero>\`, o usá una factura B o C.`,
+    );
+  }
+}
+
+/** Los datos del receptor que completa el cliente: los de `resolveReceiver`, más el vínculo. */
+export interface SavedClientReceiver {
+  readonly client: StoredClient;
+  readonly link: SavedClientLink;
+}
+
+/** El cliente de esta entrada, ya buscado; sin `--cliente` ni clave `cliente`, nada. */
+export function resolveSavedClient(
+  layers: Pick<BillingInputLayers, 'file' | 'flags' | 'shortcut'> & { readonly savedClients?: SavedClients },
+  hasAssociatedVoucher: boolean,
+): SavedClientReceiver | undefined {
+  const ref = savedClientRefOf(layers);
+
+  if (!ref) {
+    return undefined;
+  }
+
+  assertOneReceiver(layers, ref);
+
+  const client = savedClientOf(layers.savedClients, ref.ref);
+  const voucherKind = getVoucherKindByShortcut(layers.shortcut);
+
+  if (voucherKind) {
+    assertSavedClientFits(client, ref.ref, voucherKind, hasAssociatedVoucher);
+  }
+
+  return { client, link: savedClientLink(client) };
+}
+
+type ReceiverFields = Pick<
+  BillingCommandInput,
+  'documentNumber' | 'documentType' | 'ivaCondition' | 'ivaConditionSource' | 'receiverAddress' | 'receiverName'
+>;
+
+/**
+ * El receptor con el cliente guardado debajo de lo escrito y encima de la config. La condición guardada manda, sin
+ * padrón, si sirve para la letra; si falta o no sirve, el padrón la completa (solo `padron`, con CUIT) y, mientras, la
+ * de la config; sin padrón, la de la config o, sin config, la guardada (la validación dice por qué no sirve).
+ */
+export function savedClientReceiverFields(
+  layers: Pick<BillingInputLayers, 'defaults' | 'file' | 'flags' | 'shortcut'>,
+  client: StoredClient,
+  padron: boolean,
+): ReceiverFields {
+  const { defaults, file, flags } = layers;
+  const documentType: BillingCommandInput['documentType'] = clientDocumentType(client) ?? 'consumidor-final';
+  const documentNumber = client.numeroDocumento === undefined ? undefined : Number(client.numeroDocumento);
+  const written = flags.ivaReceptor ?? file.ivaReceptor;
+  const base = {
+    documentNumber,
+    documentType,
+    receiverAddress: flags.receptorDomicilio ?? file.receptorDomicilio ?? client.domicilio,
+    receiverName: flags.receptorNombre ?? file.receptorNombre ?? client.nombre,
+  };
+
+  if (written) {
+    return { ...base, ivaCondition: written as BillingCommandInput['ivaCondition'], ivaConditionSource: undefined };
+  }
+
+  const saved = ivaConditionFromCode(client.condicionIva);
+  const letter = getVoucherKindByShortcut(layers.shortcut)?.letter;
+  const fits = saved !== undefined && (letter === undefined || isIvaConditionAllowed(letter, saved));
+
+  if (fits) {
+    return { ...base, ivaCondition: saved, ivaConditionSource: undefined };
+  }
+
+  const fallback = defaults.defaultIvaCondition;
+
+  if (padron && documentType === 'cuit') {
+    return {
+      ...base,
+      ivaCondition: fallback ?? 'consumidor-final',
+      ivaConditionSource: fallback ? 'default' : 'missing',
+    };
+  }
+
+  const ivaCondition = fallback ?? saved;
+
+  if (!ivaCondition) {
+    throw new InputValidationError(missingIvaReceiverMessage('El cliente guardado no tiene condición de IVA'));
+  }
+
+  return { ...base, ivaCondition, ivaConditionSource: undefined };
+}

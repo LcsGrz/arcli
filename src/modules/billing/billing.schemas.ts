@@ -251,6 +251,11 @@ export const billingCommandSchema = z.object({
   receiverName: z.string().trim().min(1).max(200).optional(),
   /** Solo para el PDF: WSFE no recibe la condicion de venta. */
   saleCondition: saleConditionSchema.nullable().optional(),
+  /**
+   * El cliente guardado de `--cliente` o la clave `cliente` (CLIENTES-1 PR 3): ya completó el receptor; queda para el
+   * `clienteGuardado` del `--json`, el `cliente_id` de lo guardado y el último uso.
+   */
+  savedClient: z.object({ alias: z.string().optional(), id: z.string().min(1) }).optional(),
   sameCurrency: z.boolean().default(false),
   serviceEndDate: z.string().trim().optional(),
   serviceStartDate: z.string().trim().optional(),

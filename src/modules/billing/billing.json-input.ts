@@ -37,6 +37,8 @@ export const billingJsonInputSchema = z
     alicuotas: z.array(ivaRateAmountJsonSchema).optional(),
     anulacion: z.boolean().optional(),
     cbu: z.string().optional(),
+    /** Un cliente guardado (alias, documento o id): completa el receptor (CLIENTES-1 PR 3). */
+    cliente: z.string().optional(),
     codigoMoneda: z.string().optional(),
     comprobanteAsociado: associatedVoucherJsonSchema.optional(),
     concepto: z.string().optional(),
@@ -80,6 +82,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   alicuotas: 'ivaRateAmounts',
   anulacion: 'cancellation',
   cbu: 'cbu',
+  cliente: 'savedClient',
   codigoMoneda: 'currencyCode',
   comprobanteAsociado: 'associatedVoucher',
   concepto: 'concept',
