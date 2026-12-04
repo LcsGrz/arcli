@@ -1,7 +1,8 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { clientNotFoundError } from './client-errors';
+import { clientAlreadyExistsError, clientNotFoundError } from './client-errors';
 import {
   assertClientCanBeSaved,
   clientChangesFromInput,
@@ -12,7 +13,8 @@ import {
 } from './client-input';
 import { type ClientPadronOptions, completeClientFromPadron, padronChangesFor, padronCuitOf } from './client-padron';
 import { clientDisplayName, formatClientDocument } from './client-rules';
-import type { ClientStore, StoredClient } from './client-store';
+import type { ClientData, ClientStore, StoredClient } from './client-store';
+import { describeClientVouchersFailure } from './client-warnings.presenter';
 
 /**
  * Los casos de uso de `arcli clientes` (CLIENTES-1 PR 2): lo que los comandos (y mañana el asistente) llaman sin
@@ -66,23 +68,39 @@ export interface ClientDetail {
   readonly client: StoredClient;
   /** Del entorno de `vouchers`, del más nuevo al más viejo; sin documento (del exterior), vacío. */
   readonly vouchers: readonly StoredVoucherRecord[];
+  /** La base de comprobantes que no se pudo leer: la ficha sale igual, con `vouchers` vacío. */
+  readonly warnings: readonly string[];
 }
 
 /**
  * `clientes ver`: el cliente y sus últimos `CLIENT_LATEST_VOUCHERS` comprobantes guardados, buscando por su documento
  * en la base del entorno (`findByReceiver`). Lo emitido por fuera de ARCLI no está. Sin base de comprobantes, ninguno.
+ * Si la base de comprobantes no se puede leer (`LocalDataError` o el `AppError` que arme quien llama), no corta: la
+ * ficha sale sin comprobantes y con un aviso. La de clientes sí corta: es la ficha.
  */
 export async function showClient(
   ports: { readonly clients: ClientStore; readonly vouchers: Pick<VoucherRecordStore, 'findByReceiver'> },
   ref: string,
 ): Promise<ClientDetail> {
   const client = await findClient(ports.clients, ref);
-  const vouchers =
-    client.numeroDocumento === undefined
-      ? []
-      : await ports.vouchers.findByReceiver(client.numeroDocumento, CLIENT_LATEST_VOUCHERS);
 
-  return { client, vouchers };
+  if (client.numeroDocumento === undefined) {
+    return { client, vouchers: [], warnings: [] };
+  }
+
+  try {
+    return {
+      client,
+      vouchers: await ports.vouchers.findByReceiver(client.numeroDocumento, CLIENT_LATEST_VOUCHERS),
+      warnings: [],
+    };
+  } catch (error) {
+    if (!(error instanceof LocalDataError || error instanceof AppError)) {
+      throw error;
+    }
+
+    return { client, vouchers: [], warnings: [describeClientVouchersFailure(error)] };
+  }
 }
 
 /** Lo que necesitan `agregar` y `editar` además de la base. */
@@ -102,11 +120,24 @@ export async function addClient(
   options: ClientWriteOptions,
 ): Promise<ClientResult> {
   const written = await clientDataFromInput(input, options.countries);
+  // Uno repetido corta antes del padrón: sin red ni certificado. `create` lo vuelve a mirar en su transacción.
+  await assertNotSaved(store, written);
   const { data, warnings } = await completeClientFromPadron(written, options.padron);
 
   assertClientCanBeSaved(data);
 
   return { client: await store.create(data), warnings };
+}
+
+/** `CLIENT_ALREADY_EXISTS` si otro vigente ya tiene ese documento o ese alias (los dos ya normalizados). */
+async function assertNotSaved(store: ClientStore, data: ClientData): Promise<void> {
+  if (data.numeroDocumento !== undefined && (await store.findByDocument(data.numeroDocumento))) {
+    throw clientAlreadyExistsError('documento');
+  }
+
+  if (data.alias !== undefined && (await store.findByAlias(data.alias))) {
+    throw clientAlreadyExistsError('alias');
+  }
 }
 
 /**
@@ -125,7 +156,7 @@ export async function editClient(
   if (Object.keys(changes).length === 0 && !options.refreshFromPadron) {
     throw new InputValidationError(
       'No hay nada para cambiar.',
-      undefined,
+      { campo: 'cambios' },
       'Pasá el dato nuevo (`--telefono`, `--email`…), uno para vaciar (`--sin-telefono`…) o `--padron`.',
     );
   }

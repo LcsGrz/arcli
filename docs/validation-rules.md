@@ -412,6 +412,20 @@ Cada recibo usa las mismas validaciones y el mismo armado que la factura de su l
 
 Cada uno puede ser el asociado de una nota de crédito o débito de su letra (`--ac ra`, `--ac rb`, `--ac rc`, o `--at 4`, `9` o `15`). ARCA es quien acepta o rechaza el tipo según el punto de venta y la condición del emisor: el A y el B los emite un responsable inscripto, y el C un monotributista o exento.
 
+### Clientes (`arcli clientes`)
+
+Los datos de `clientes agregar` y `editar` (`src/modules/clients/client-input.ts`). Todas son propias: un cliente guardado no va a ARCA hasta que se le factura, y ahí valen las reglas del receptor de arriba. Cada error es `INPUT_VALIDATION_ERROR` con el dato en `detalles.campo`.
+
+- **Lo mínimo para guardar:** la razón social o el documento (propia, decidido el 3/12). Se mira después del padrón, que puede traer la razón social de un CUIT.
+- **Un solo documento:** `--cuit`, `--cuil` o `--dni`, no dos (propia). Uno del exterior puede no tener.
+- **Documento como al facturar:** con guiones, puntos o espacios, y sin los ceros de adelante, que ARCA tampoco guarda (`DocNro` es un número): `--dni 01.234.567` se guarda como `1234567`, así `clientes ver` encuentra lo que se le facturó. El CUIT y el CUIL, con su dígito verificador; el DNI, de 6 a 8 dígitos (propias, las mismas de `--cuit` y `--dni` al facturar).
+- **Alias:** se guarda en minúsculas y sin tildes; no puede ser solo números (se confundiría con un documento) ni tener forma de id (propia).
+- **Email:** algo, una `@` y un dominio con punto, sin espacios (propia: frena un error de tipeo, no comprueba que exista). Uno repetido con otras mayúsculas va una sola vez.
+- **Condición de IVA:** los valores de `--iva-receptor`. Al guardar no se cruza con la letra: eso se controla al facturar.
+- **Exterior:** `--cuit-pais` de 11 dígitos, con o sin guiones (propia: sin red ARCLI no tiene la tabla `DST_CUIT`). `--pais-destino` por código de ARCA o por nombre (el nombre se busca en la tabla de ARCA, como en `fe`); Argentina (200) no es un país del exterior. Con `--cuit-pais` o `--id-impositivo` hace falta el país (propias).
+- **Textos** (razón social, nombre de fantasía, domicilio, teléfono, contacto, notas, ID impositivo): no pueden quedar vacíos; para vaciar uno al editar, su `--sin-*`.
+- **Únicos:** otro cliente vigente con el mismo documento (solo el número: un CUIT y un CUIL iguales son la misma persona) o el mismo alias da `CLIENT_ALREADY_EXISTS`, antes de consultar el padrón.
+
 ### Constatación (`constatar`)
 
 `arcli constatar` pide antes de ir a ARCA todo lo que WSCDC exige y se puede saber sin consultarlo, también en los tipos que ARCLI no emite pero acepta por código (las A con leyenda, la T y los que nombra el manual). Las reglas salen del [manual de WSCDC v0.4](https://www.afip.gob.ar/ws/WSCDCV1/WSCDC-manual-desarrollador-v4.pdf) (del 1/12/2025): la tabla de `CmpReq` (§2.2.2) y las validaciones (§2.2.4). En el código llevan el comentario `WSCDC v0.4`. Con `--qr` valen las mismas: si al QR le falta algo que su tipo necesita, corta antes y sugiere constatar con los datos.

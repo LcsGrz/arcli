@@ -25,7 +25,14 @@ export type ClientUniqueField = 'alias' | 'documento';
 export function clientAlreadyExistsError(campo: ClientUniqueField): AppError {
   return new AppError(
     campo === 'alias' ? 'Ya hay un cliente guardado con ese alias.' : 'Ya hay un cliente guardado con ese documento.',
-    { code: 'CLIENT_ALREADY_EXISTS', details: { campo } },
+    {
+      code: 'CLIENT_ALREADY_EXISTS',
+      details: { campo },
+      suggestion:
+        campo === 'alias'
+          ? 'Usá otro alias, o editá el cliente que ya está con `arcli clientes editar`.'
+          : 'Editá el cliente que ya está con `arcli clientes editar`.',
+    },
   );
 }
 
@@ -33,6 +40,7 @@ export function clientAlreadyExistsError(campo: ClientUniqueField): AppError {
 export function clientChangedError(): AppError {
   return new AppError('Otro ARCLI cambió este cliente mientras lo editabas: volvé a abrirlo.', {
     code: 'CLIENT_CHANGED',
+    suggestion: 'Repetí el cambio sobre lo que guardó el otro.',
   });
 }
 
