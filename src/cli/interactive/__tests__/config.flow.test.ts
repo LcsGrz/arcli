@@ -127,10 +127,20 @@ vi.mock('../../arca-runtime', async (importOriginal) => ({
   loadArcaRuntime: () => exportRuntime(),
 }));
 
+/**
+ * TUI-38: los puntos de venta de "Punto de venta", de WSFE (el SDK falso, que lee `ArcaParametersGateway`) y de WSFEX
+ * (`getSalesPoints` del gateway de la E), con el mismo perfil que las actividades.
+ */
+const wsfeSalesPoints = vi.hoisted(() => vi.fn(async (): Promise<unknown> => ({ resultGet: { ptoVenta: [] } })));
+const exportSalesPoints = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+
 vi.mock('../../../services/arca/arca-client.factory', () => ({
   ArcaClientFactory: class {
+    public create() {
+      return { electronicBillingService: { getSalesPoints: wsfeSalesPoints } };
+    }
     public createExportGateway() {
-      return { getActivities: exportActivities };
+      return { getActivities: exportActivities, getSalesPoints: exportSalesPoints };
     }
   },
 }));
@@ -1139,5 +1149,132 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       expect(printed()).toContain('Dato borrado.');
       expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+/**
+ * TUI-38, lugar 2 (criterio 6): "Punto de venta" de "Modificar configuración" se elige de una lista con los puntos
+ * habilitados de WSFE y de WSFEX juntos, cada fila marcada "A, B y C" o "Exportación (E)" (uno que está en las dos, una
+ * fila con las dos marcas), y se guarda en `puntoVenta`. Sin certificado o si ARCA falla, se escribe como hoy. Se supone
+ * que la lista es `chooseOrTypeStep` y que cada fila empieza con el número.
+ */
+describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () => {
+  const FIELD_LIST = '¿Qué querés modificar?';
+  const POINT_OF_SALE = /^Punto de venta/;
+
+  function printed(): string {
+    return stripAnsi(
+      vi
+        .mocked(process.stdout.write)
+        .mock.calls.map(([chunk]) => String(chunk))
+        .join(''),
+    ).replace(/[│┃╎╏\s]+/g, ' ');
+  }
+
+  /** Abre "Punto de venta" en "Modificar configuración", responde con el guion y vuelve; otra lista se cierra con Esc. */
+  async function changePointOfSale(steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>): Promise<void> {
+    let opened = false;
+
+    script = createScript(steps);
+    askTextMock.mockImplementation((...args) => script.askTextStep(...args));
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    chooseStepMock.mockImplementation(async (message, choices) => {
+      if (message !== FIELD_LIST || opened) {
+        return BACK;
+      }
+
+      opened = true;
+
+      return onlyChoices(choices).find((choice) => (choice.value as { key?: string }).key === 'puntoVenta')
+        ?.value as never;
+    });
+
+    await runConfigMenu();
+
+    expect(script.remaining()).toBe(0);
+  }
+
+  function listedRows(): string[] {
+    const call = script.chooseOrTypeStep.mock.calls.find(([message]) => POINT_OF_SALE.test(message));
+
+    return (call?.[1] ?? []).map((row) => stripAnsi(row.label).replace(/\s+/g, ' ').trim());
+  }
+
+  const rowOf = (rows: readonly string[], number: number) => rows.filter((row) => row.startsWith(`${number} `));
+
+  beforeEach(() => {
+    store['cert.testing'] = '/certs/testing.crt';
+    store['key.testing'] = '/certs/testing.key';
+    exportRuntime.mockImplementation(() => ({ config: {}, environment: 'testing' }));
+    wsfeSalesPoints.mockImplementation(async () => ({
+      resultGet: {
+        ptoVenta: [
+          { bloqueado: 'N', emisionTipo: 'CAE - RECE', fechaBaja: 'NULL', nro: 3 },
+          { bloqueado: 'S', emisionTipo: 'CAE - RECE', fechaBaja: 'NULL', nro: 5 },
+          { bloqueado: 'N', emisionTipo: 'CAE - RECE', fechaBaja: 'NULL', nro: 7 },
+        ],
+      },
+    }));
+    exportSalesPoints.mockImplementation(async () => [
+      { blocked: false, emissionType: 'Exportación', number: 4 },
+      { blocked: false, emissionType: 'Exportación', number: 7 },
+      { blocked: true, emissionType: 'Exportación', number: 8 },
+    ]);
+  });
+
+  afterEach(() => {
+    chooseStepMock.mockReset();
+    askTextMock.mockReset();
+    vi.mocked(chooseOne).mockReset();
+    wsfeSalesPoints.mockReset();
+    exportSalesPoints.mockReset();
+    wsfeSalesPoints.mockImplementation(async () => ({ resultGet: { ptoVenta: [] } }));
+    exportSalesPoints.mockImplementation(async () => []);
+  });
+
+  // Tests primero (TUI-38): pasa a it() al implementarlo.
+  it.fails(
+    'criterio 6: lista con los habilitados de WSFE y WSFEX, cada uno marcado, y elegir guarda puntoVenta',
+    async () => {
+      await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+      const rows = listedRows();
+
+      expect(rows.map((row) => Number(/^(\d+)/.exec(row)?.[1])).sort()).toEqual([3, 4, 7]);
+      expect(rowOf(rows, 3)).toEqual([expect.stringContaining('A, B y C')]);
+      expect(rowOf(rows, 3)[0]).not.toContain('Exportación (E)');
+      expect(rowOf(rows, 4)).toEqual([expect.stringContaining('Exportación (E)')]);
+      expect(rowOf(rows, 4)[0]).not.toContain('A, B y C');
+      // El que está en las dos es una sola fila con las dos marcas.
+      expect(rowOf(rows, 7)).toEqual([
+        expect.stringMatching(/A, B y C.*Exportación \(E\)|Exportación \(E\).*A, B y C/),
+      ]);
+      expect(String(store.puntoVenta)).toBe('4');
+    },
+  );
+
+  // Tests primero (TUI-38): pasa a it() al implementarlo.
+  it.fails('criterio 6: si ARCA falla, avisa y se escribe el número, sin cortar el menú', async () => {
+    wsfeSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
+    exportSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
+
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+    expect(wsfeSalesPoints).toHaveBeenCalled();
+    expect(listedRows()).toEqual([]);
+    expect(printed()).toContain('No se pudo traer la lista de ARCA: escribí el número.');
+    expect(String(store.puntoVenta)).toBe('4');
+    expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
+  });
+
+  it('criterio 6: sin certificado se escribe como hoy y se guarda', async () => {
+    exportRuntime.mockImplementation(() => {
+      throw new ConfigurationError('Falta el certificado de testing.');
+    });
+
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+    expect(listedRows()).toEqual([]);
+    expect(String(store.puntoVenta)).toBe('4');
   });
 });

@@ -2,6 +2,7 @@ import type { Arca } from '@arcasdk/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { missingLastNumberSuggestion } from '../../../lib/errors/query-error';
+import type { SalesPoint } from '../../../modules/parameters/parameters';
 import { ArcaExportGateway } from '../arca-export.gateway';
 
 const QUERY_SUGGESTION = missingLastNumberSuggestion('consultar', 'el último número');
@@ -715,5 +716,86 @@ describe('ArcaExportGateway.checkPermit', () => {
       code: 'ARCA_EXPORT_ERROR',
       message: expect.stringContaining('el permiso de embarque X'),
     });
+  });
+});
+
+/**
+ * TUI-38, criterio 11: los puntos de venta de la E (`FEXGetPARAM_PtoVenta`), con el mismo `SalesPoint` que WSFE. WSFEX
+ * no informa el tipo de emisión: el adaptador decide cuál poner, así que acá solo se pide que sea un texto.
+ */
+describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
+  type WithSalesPoints = ArcaExportGateway & { getSalesPoints?: () => Promise<SalesPoint[]> };
+
+  /** El método nuevo, o un error de aserción si todavía no existe. */
+  function salesPointsOf(service: Record<string, unknown>): Promise<SalesPoint[]> {
+    const gateway: WithSalesPoints = createGateway(service);
+
+    expect(typeof gateway.getSalesPoints).toBe('function');
+
+    return (gateway.getSalesPoints as () => Promise<SalesPoint[]>).call(gateway);
+  }
+
+  const answering = (result: Record<string, unknown>) =>
+    vi.fn(async () => ({ FEXGetPARAM_PtoVentaResult: { ...EMPTY_RESULT, ...result } }));
+
+  // Tests primero (TUI-38): pasa a it() al implementarlo.
+  it.fails('mapea habilitado, bloqueado y de baja; "NULL" no es fecha de baja', async () => {
+    const getParamPtoVenta = answering({
+      FEXResultGet: {
+        ClsFEXResponse_PtoVenta: [
+          { Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: 4 },
+          { Pve_Bloqueado: 'S', Pve_FchBaja: 'NULL', Pve_Nro: 8 },
+          { Pve_Bloqueado: 'N', Pve_FchBaja: '20250301', Pve_Nro: 9 },
+        ],
+      },
+    });
+
+    const points = await salesPointsOf({ getParamPtoVenta });
+
+    expect(getParamPtoVenta).toHaveBeenCalledWith({});
+    expect(points).toEqual([
+      { blocked: false, closedOn: undefined, emissionType: expect.any(String), number: 4 },
+      { blocked: true, closedOn: undefined, emissionType: expect.any(String), number: 8 },
+      { blocked: false, closedOn: '20250301', emissionType: expect.any(String), number: 9 },
+    ]);
+  });
+
+  // Tests primero (TUI-38): pasa a it() al implementarlo.
+  it.fails('un solo punto de venta viene sin array (SOAP) y es una fila', async () => {
+    const getParamPtoVenta = answering({
+      FEXResultGet: { ClsFEXResponse_PtoVenta: { Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: '4' } },
+    });
+
+    await expect(salesPointsOf({ getParamPtoVenta })).resolves.toMatchObject([{ blocked: false, number: 4 }]);
+  });
+
+  // Tests primero (TUI-38): pasa a it() al implementarlo.
+  it.fails.each([
+    ['sin FEXResultGet', {}],
+    ['FEXResultGet vacío', { FEXResultGet: null }],
+    ['sin filas', { FEXResultGet: { ClsFEXResponse_PtoVenta: [] } }],
+  ])('%s es una lista vacía, no un error', async (_name, result) => {
+    await expect(salesPointsOf({ getParamPtoVenta: answering(result) })).resolves.toEqual([]);
+  });
+
+  // Tests primero (TUI-38): pasa a it() al implementarlo.
+  it.fails('un FEXErr se informa como error de ARCA', async () => {
+    const getParamPtoVenta = vi.fn(async () => ({
+      FEXGetPARAM_PtoVentaResult: { FEXErr: { ErrCode: 1000, ErrMsg: 'Error interno' } },
+    }));
+
+    await expect(salesPointsOf({ getParamPtoVenta })).rejects.toMatchObject({
+      code: expect.stringMatching(/^ARCA_(EXPORT|PARAMETERS)_ERROR$/),
+      message: expect.stringContaining('Error interno'),
+    });
+  });
+
+  // Tests primero (TUI-38): pasa a it() al implementarlo.
+  it.fails('sin autorización a wsfex lo explica, como las otras tablas', async () => {
+    const getParamPtoVenta = vi.fn(async () => {
+      throw new Error('ns1:coe.notAuthorized: Computador no autorizado a acceder al servicio');
+    });
+
+    await expect(salesPointsOf({ getParamPtoVenta })).rejects.toMatchObject({ code: 'WSFEX_SERVICE_NOT_AUTHORIZED' });
   });
 });

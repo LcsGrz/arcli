@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 
 import type { BillingGateway } from '../modules/billing/billing.types.internal';
 import type { ExportGateway } from '../modules/export/export.gateway';
+import type { SalesPoint } from '../modules/parameters/parameters';
 
 const refuseToEmit = async (): Promise<never> => {
   throw new Error('Este test no emite: pasá la llamada que emite con `billingAnswer` o `exportAnswer`.');
@@ -17,8 +18,14 @@ export function fakeBillingGateway(overrides: Partial<BillingGateway> = {}): Bil
   };
 }
 
+/**
+ * Tests primero (TUI-38): el gateway de la E con los puntos de venta de WSFEX (`FEXGetPARAM_PtoVenta`), con el mismo
+ * `SalesPoint` que WSFE. Opcional hasta que `ExportGateway` lo tenga; entonces este tipo sobra.
+ */
+export type ExportGatewayWithSalesPoints = ExportGateway & { readonly getSalesPoints?: () => Promise<SalesPoint[]> };
+
 /** Lo mismo, para la E, con tablas chicas de WSFEX. El test que emite pasa su `authorize`. */
-export function fakeExportGateway(overrides: Partial<ExportGateway> = {}): ExportGateway {
+export function fakeExportGateway(overrides: Partial<ExportGatewayWithSalesPoints> = {}): ExportGatewayWithSalesPoints {
   return {
     authorize: vi.fn(refuseToEmit),
     checkPermit: vi.fn(async () => 'OK'),
