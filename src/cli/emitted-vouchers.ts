@@ -102,13 +102,17 @@ export function describeEmittedVouchers(vouchers: readonly EmittedVoucher[]): st
   return groupVouchers(vouchers).map(formatEmittedGroup);
 }
 
-function groupVouchers(vouchers: readonly EmittedVoucher[]): EmittedVoucher[][] {
-  const groups = new Map<string, EmittedVoucher[]>();
+/** Un grupo nace con su primer comprobante: nunca esta vacio. */
+type VoucherGroup = readonly [EmittedVoucher, ...EmittedVoucher[]];
+
+function groupVouchers(vouchers: readonly EmittedVoucher[]): VoucherGroup[] {
+  const groups = new Map<string, VoucherGroup>();
 
   for (const voucher of vouchers) {
     const key = `${voucher.environment} ${voucher.shortcut} ${voucher.pointOfSale}`;
+    const group = groups.get(key);
 
-    groups.set(key, [...(groups.get(key) ?? []), voucher]);
+    groups.set(key, group ? [...group, voucher] : [voucher]);
   }
 
   return [...groups.values()];
@@ -136,12 +140,12 @@ function formatNumberRuns(numbers: readonly number[]): string {
 }
 
 /** `fc del punto de venta 3, 42 y 43`. */
-function formatGroupNumbers(group: readonly EmittedVoucher[]): string {
+function formatGroupNumbers(group: VoucherGroup): string {
   return `${group[0].shortcut} del punto de venta ${group[0].pointOfSale}, ${formatNumberRuns(group.map(({ number }) => number))}`;
 }
 
 /** Que se emitio en un punto de venta y con que verlo: con mas de los que lista `ultimos`, de a uno. */
-function formatEmittedGroup(group: readonly EmittedVoucher[]): string {
+function formatEmittedGroup(group: VoucherGroup): string {
   const { environment, pointOfSale, shortcut } = group[0];
   const numbers = group.map(({ number }) => number);
   // Uno mas: el que corto el lote puede haberse emitido despues y correr la lista.

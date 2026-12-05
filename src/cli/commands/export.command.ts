@@ -188,6 +188,12 @@ export async function executeExportCommand(
         }
 
         const [emitted] = outcome.results;
+
+        // Se emite un solo comprobante y, sin error, su resultado siempre esta.
+        if (!emitted) {
+          throw new Error('La emisión de la factura E terminó sin resultado.');
+        }
+
         const save = localSaveOfExport(emitted);
         // En JSON, lo que pasó al guardar va también en `avisos`.
         const result = runtime.outputJson ? withLocalSaveWarnings(emitted, save) : emitted;

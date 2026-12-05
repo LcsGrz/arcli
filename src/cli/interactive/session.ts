@@ -230,6 +230,11 @@ export async function previewAndEmit(
           { pending: true },
         );
 
+        // Con una sola entrada, la vista previa devuelve un solo item.
+        if (!item) {
+          throw new Error('La vista previa del asistente terminó sin resultado.');
+        }
+
         return item;
       },
       runtime,

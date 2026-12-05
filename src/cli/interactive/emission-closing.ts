@@ -294,6 +294,11 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
       const [result] = outcome.results;
 
+      // Se emite un solo comprobante y, sin error, su resultado siempre esta.
+      if (!result) {
+        throw new Error('La emisión del asistente terminó sin resultado.');
+      }
+
       // Error de quien llama: una vista previa nunca se muestra como emitida ni lleva PDF.
       if (result.dryRun) {
         throw new Error('El cierre del asistente recibió una entrada que no pide emitir.');

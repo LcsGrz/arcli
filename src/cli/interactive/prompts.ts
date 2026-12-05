@@ -40,7 +40,7 @@ const HELP_TRANSLATIONS: Record<string, HelpKey> = {
 
 function keysHelpTip(extra: readonly HelpKey[]): (keys: HelpKey[]) => string {
   return (keys) =>
-    [...keys.map(([key, action]) => HELP_TRANSLATIONS[`${key} ${action}`] ?? [key, action]), ...extra]
+    [...keys.map(([key, action]): HelpKey => HELP_TRANSLATIONS[`${key} ${action}`] ?? [key, action]), ...extra]
       .map(([key, action]) => `${bold(key)} ${colorize(action, 'muted')}`)
       .join(colorize(` ${uiSymbol('bullet')} `, 'muted'));
 }
@@ -530,11 +530,13 @@ function describeRowEdits(edits: RowEdits): string {
     edits.add ? 'uno nuevo' : undefined,
   ].filter((part): part is string => part !== undefined);
 
-  if (parts.length === 0) {
+  const [first, ...rest] = parts;
+
+  if (first === undefined) {
     return 'sin cambios';
   }
 
-  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
+  return rest.length === 0 ? first : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
 }
 
 /**

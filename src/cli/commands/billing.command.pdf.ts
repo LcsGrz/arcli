@@ -264,16 +264,26 @@ export async function attachPdfs(
     }),
     deps,
   );
-  const targets = decisions.flatMap((decision, index) => (decision === 'generar' ? [index] : []));
+  // Hay una decision por resultado: se recorren los resultados para no buscarlos por indice.
+  const targets = results.flatMap((result, index) => (decisions[index] === 'generar' ? [{ index, result }] : []));
   const outcomes = await generatePdfs({
     config,
     loadExporter: () => loadPdfExporter(config, interactive, deps),
     signal: deps.interruption?.signal,
-    vouchers: targets.map((index) => billingPdfVoucher(results[index], inputs[index], config)),
+    vouchers: targets.map(({ index, result }) => {
+      const input = inputs[index];
+
+      // `inputs` esta alineado con `results`: si falta uno, es un error de quien llama.
+      if (!input) {
+        throw new Error(`Falta la entrada del comprobante ${index + 1} para su PDF.`);
+      }
+
+      return billingPdfVoucher(result, input, config);
+    }),
   });
 
   return results.map((result, index) => {
-    const pdf = outcomes[targets.indexOf(index)];
+    const pdf = outcomes[targets.findIndex((target) => target.index === index)];
 
     if (pdf) {
       return { ...result, pdf };
