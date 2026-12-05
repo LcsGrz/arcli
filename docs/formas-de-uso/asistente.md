@@ -16,14 +16,17 @@ arcli
 
 ## Qué podés hacer
 
-| Opción del menú           | Para qué                                                                 |
-| ------------------------- | ------------------------------------------------------------------------ |
-| Emitir factura            | A, B, C, FCE o E: [¿qué comprobante me toca?](../comprobantes/README.md) |
-| Emitir recibo             | [Recibo A, B o C](../comprobantes/README.md)                             |
-| Notas de crédito y débito | Elegís la factura de una lista                                           |
-| Repetir un comprobante    | Mismo receptor y monto, con fecha de hoy                                 |
-| Consultar comprobantes    | Los últimos emitidos y su detalle                                        |
-| Configuración             | Guiada, certificados, PDF y acceso directo                               |
+| Opción del menú           | Para qué                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| Emitir factura            | A, B, C, FCE o E: [¿qué comprobante me toca?](../comprobantes/README.md)        |
+| Emitir recibo             | [Recibo A, B o C](../comprobantes/README.md)                                    |
+| Notas de crédito y débito | Elegís la factura de una lista                                                  |
+| Repetir un comprobante    | Mismo receptor y monto, con fecha de hoy                                        |
+| Consultas                 | Tus comprobantes, el padrón de un CUIT y constatar un comprobante que recibiste |
+| Clientes                  | Tu agenda de [clientes](../clientes.md): buscar, agregar, editar y eliminar     |
+| Configuración             | Guiada, certificados, PDF, datos locales y acceso directo                       |
+
+Al facturar, **Cliente guardado…** carga los datos de uno de tu agenda sin volver a escribirlos, y después de emitir a alguien nuevo el asistente te ofrece guardarlo.
 
 ## Cómo te movés
 
@@ -37,7 +40,7 @@ arcli
 
 ## Antes de emitir
 
-Siempre ves la vista previa y el **comando equivalente** (salvo con `asistente.comandoEquivalente` en no): copialo y la próxima vez lo hacés en una línea. Nada se emite hasta que confirmás, y en producción la pregunta lo dice.
+Siempre ves la vista previa y el **comando equivalente** (salvo con `asistente.comandoEquivalente` en no): copialo y la próxima vez lo hacés en una línea. Nada se emite hasta que confirmás, y en producción la pregunta lo dice. Si algo no está bien, **No, editar datos** te deja cambiar solo lo que marcás y vuelve a la vista previa.
 
 <details>
 <summary>Ver cómo es consultar comprobantes</summary>

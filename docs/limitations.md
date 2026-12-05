@@ -35,6 +35,14 @@ ARCLI emite la factura `E` y sus notas de crédito y débito (`nce`, `nde`). No 
 - La cotización es la de aduana que publica WSFEX (`FEXGetPARAM_MON_CON_COTIZACION`), no la de `wsfe`, y no se toma de la clave `cotizacion` de la config.
 - En homologación, ARCA rechazó una nota de crédito de servicios asociada a una nota de débito (error 2055) aunque la nota de débito tenía su factura asociada. ARCLI no la bloquea: si ARCA la rechaza, no se emite nada.
 
+### Lo guardado en esta computadora
+
+ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.md#datos-locales)), pero no es un registro completo de tu facturación:
+
+- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo consultás con `arcli consultar` o `arcli ultimos`.
+- Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
+- Las copias quedan en la misma computadora: si se pierde el disco, se pierden con él.
+
 ### Recibos con la plantilla de factura
 
 El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, no el formato de recibo del portal de ARCA (sin "Recibí(mos) la suma de").

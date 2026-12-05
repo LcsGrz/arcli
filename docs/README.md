@@ -10,7 +10,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 2. [Certificado de testing](certificado-testing.md): para probar sin validez fiscal ([guía completa](certificado-testing-completa.md)).
 3. [Certificado de producción](certificado-produccion.md): para facturar de verdad, con el punto de venta para web service ([guía completa](certificado-produccion-completa.md)).
 4. [Cambiar de entorno](entornos.md): testing y producción, y el checklist antes de la primera factura real.
-5. [Cómo funciona](mental-model.md): del dato al CAE, y qué pasa si un dato está en dos lugares.
+5. [Cómo funciona](mental-model.md): del dato al CAE, qué queda guardado en tu computadora y qué pasa si un dato está en dos lugares.
 
 ## Formas de uso
 
@@ -28,7 +28,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 
 ## Más
 
-- [Consultas sin emitir](consultas.md): últimos comprobantes, estado de ARCA, tablas, padrón.
+- [Consultas sin emitir](consultas.md): últimos comprobantes, estado de ARCA, tablas, padrón y constatar un comprobante que recibiste.
 - [Clientes](clientes.md): la agenda de clientes de esta computadora, con `arcli clientes`.
 - [PDF de comprobantes](pdf-en-corto.md): cómo se activa y dónde queda ([guía completa](pdf.md): leyendas, datos opcionales y la E).
 - [Lotes, JSON y automatización](lotes-y-json.md)
