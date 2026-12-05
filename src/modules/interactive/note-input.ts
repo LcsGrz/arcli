@@ -78,6 +78,8 @@ export interface NoteState {
   readonly otherSystemInvoice?: OtherSystemInvoice;
   readonly periodFrom?: string;
   readonly periodTo?: string;
+  /** El punto de venta de la nota, elegido en el flujo porque la config no tiene uno (TUI-38). */
+  readonly pointOfSale?: number;
   /** Sobre una factura de la lista o sobre un periodo (solo notas comunes). */
   readonly target?: 'factura' | 'periodo';
   readonly totalAmount?: number;
@@ -273,21 +275,27 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
  * Las reglas desde una pregunta de la nota (`ruleValidator`): la nota que se arma con lo respondido hasta ahi. `env` se
  * lee en cada validacion (hoy).
  */
-export function noteRuleScope(state: NoteState, env: () => NoteRuleEnv): BillingRuleScope {
+export function noteRuleScope(state: NoteState, env: NoteRuleEnvOf): BillingRuleScope {
   const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
 
   return {
     context: () => {
-      const { issuerCuit, today } = env();
+      const { issuerCuit, today } = env(state);
 
       return { emitterCuit: issuerCuit, today, voucherKind: noteKindChoices(state.kind ?? 'credito', invoiceKind) };
     },
-    draft: (patch) => ({ ...noteInputFields(state, env()), ...patch }),
+    draft: (patch) => ({ ...noteInputFields(state, env(state)), ...patch }),
   };
 }
 
 /** Lo que las reglas de la nota toman del emisor y de la sesion, con hoy (yyyymmdd). */
 export type NoteRuleEnv = NoteInputEnv & { readonly today: string };
+
+/**
+ * `NoteRuleEnv` leido en cada validacion (hoy), con la nota de ese momento: el punto de venta puede ser el elegido en el
+ * flujo, despues del comprobante (TUI-38).
+ */
+export type NoteRuleEnvOf = (state: NoteState) => NoteRuleEnv;
 
 /**
  * El validador de una pregunta de la nota antes de los opcionales (el periodo, la fecha de un asociado de otro
@@ -297,7 +305,7 @@ export type NoteRuleEnv = NoteInputEnv & { readonly today: string };
  * y se compara exacto con ella, asi no se acepta otra vez la misma respuesta (TUI-15).
  */
 export function noteRuleValidator(
-  env: () => NoteRuleEnv,
+  env: NoteRuleEnvOf,
   field: string,
   validate: (value: string) => string | true,
   answer: (value: string) => Partial<NoteState>,
@@ -308,7 +316,7 @@ export function noteRuleValidator(
         ...noteRuleScope(current, env).context(),
         undecidedBillingDate: !retry && !current.advanced?.billingDate,
       }),
-      draft: (current, value) => noteInputFields({ ...current, ...answer(value) }, env()),
+      draft: (current, value) => noteInputFields({ ...current, ...answer(value) }, env(current)),
       field,
       rules: BILLING_RULES,
       validate,
@@ -316,15 +324,15 @@ export function noteRuleValidator(
 }
 
 /** `finalize` de la nota: las reglas sobre la nota final; si una falla, vuelve a la pregunta que escribe el campo. */
-export function noteFinalize(env: () => NoteRuleEnv): WizardFinalize<NoteState> {
+export function noteFinalize(env: NoteRuleEnvOf): WizardFinalize<NoteState> {
   const rules = rulesFinalize<NoteState, BillingCommandInput, BillingRuleContext>({
     context: (state) => noteRuleScope(state, env).context(),
-    draft: (state) => (state.exported || !state.invoiceKind ? undefined : noteInputFields(state, env())),
+    draft: (state) => (state.exported || !state.invoiceKind ? undefined : noteInputFields(state, env(state))),
     rules: BILLING_RULES,
   });
 
   return (state) =>
-    (state.exported ? undefined : amountCurrencyFinalize(state.amountCurrency, noteFinalCurrency(state, env()))) ??
+    (state.exported ? undefined : amountCurrencyFinalize(state.amountCurrency, noteFinalCurrency(state, env(state)))) ??
     rules(state);
 }
 

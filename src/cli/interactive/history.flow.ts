@@ -9,8 +9,9 @@ import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { writeTerminalOutput } from '../../ui';
 
 import { pickExportVoucher, pickInvoice } from './invoice-picker';
+import { requirePointOfSale } from './point-of-sale';
 import { chooseStep } from './prompts';
-import { type InteractiveSession, requirePointOfSale } from './session';
+import type { InteractiveSession } from './session';
 
 /** A, B y C van por wsfe; la E (`fe`, `nde`, `nce`), por wsfex, igual que `arcli ultimos` y `arcli consultar`. */
 type HistoryVoucherKind =
@@ -53,29 +54,44 @@ async function browseExportVouchers(
 /**
  * Consultar comprobantes de cualquier tipo, tambien la E: la lista de los ultimos, cargar mas o buscar por numero.
  * Al elegir uno muestra el detalle y vuelve a la lista. Como `ultimos` y `consultar`: lo guardado en esta computadora
- * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle.
+ * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle. Sin punto de
+ * venta en la config, despues del tipo se elige de la lista de WSFE o de WSFEX (TUI-38), con todos (tambien los
+ * bloqueados y los de baja: sirve para buscar comprobantes viejos); Esc ahi vuelve al tipo.
  */
 export async function runHistoryFlow(baseSession: InteractiveSession): Promise<void> {
-  const ready = await requirePointOfSale(baseSession);
+  let selected: HistoryVoucherKind | undefined;
 
-  if (!ready) {
-    return;
+  for (;;) {
+    const answer = await chooseStep(
+      '¿Qué comprobantes querés consultar?',
+      HISTORY_VOUCHER_KINDS.map((option) => ({
+        name: option.kind.displayName,
+        value: option,
+      })),
+      selected,
+    );
+
+    if (answer === BACK) {
+      return;
+    }
+
+    selected = answer;
+
+    const ready = await requirePointOfSale(baseSession, selected.service, undefined, 'all');
+
+    if (ready) {
+      await browseVouchers(ready.session, selected, ready.pointOfSale);
+
+      return;
+    }
   }
+}
 
-  const { pointOfSale, session } = ready;
-
-  const selected = await chooseStep(
-    '¿Qué comprobantes querés consultar?',
-    HISTORY_VOUCHER_KINDS.map((option) => ({
-      name: option.kind.displayName,
-      value: option,
-    })),
-  );
-
-  if (selected === BACK) {
-    return;
-  }
-
+async function browseVouchers(
+  session: InteractiveSession,
+  selected: HistoryVoucherKind,
+  pointOfSale: number,
+): Promise<void> {
   if (selected.service === 'wsfex') {
     await browseExportVouchers(session, selected.kind, pointOfSale);
 

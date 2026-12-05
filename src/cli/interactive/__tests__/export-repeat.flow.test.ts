@@ -8,7 +8,7 @@ import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { attachExportPdf } from '../../commands/export.command.pdf';
@@ -80,6 +80,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 0,
   getLastVoucherNumber: vi.fn(async () => 1),
   getQuotations: async () => [{ code: 'DOL', date: '20261114', rate: 1450.25 }],
+  getSalesPoints: async () => [],
   getUnits: async () => [
     { id: 1, name: 'kilogramos' },
     { id: 7, name: 'unidades' },
@@ -150,6 +151,7 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

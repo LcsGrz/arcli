@@ -4,6 +4,7 @@ import { BillingService } from '../../../modules/billing/billing.service';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportFlow } from '../export.flow';
 import { invoiceSteps, runInvoiceFlow } from '../invoice.flow';
@@ -57,6 +58,7 @@ function createSession(config: Record<string, unknown> = {}, pointOfSale = 3): I
       outputRaw: false,
       pointOfSale,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }
@@ -287,8 +289,12 @@ describe('factura: volver con lo respondido', () => {
 });
 
 describe('runInvoiceFlow', () => {
-  it('sin punto de venta lo pide; volver ahi sale sin preguntar el comprobante', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38); volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/comprobante/, 'Factura C'],
+      [/Punto de venta/, BACK],
+      [/comprobante/, BACK],
+    ]);
 
     expect(await runInvoiceFlow(createSession({}, 0))).toBe(BACK);
     expect(previewAndEmit).not.toHaveBeenCalled();

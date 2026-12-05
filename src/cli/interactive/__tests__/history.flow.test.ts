@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ExportIssuedVoucher, ExportVoucherQuery } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -87,6 +88,7 @@ function createSession(): InteractiveSession {
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

@@ -7,15 +7,16 @@ import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { ArcaFceObligationGateway } from '../../../services/arca/arca-fce-obligation.gateway';
 import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
 import { withOutputGuard } from '../output-guard';
 import { offerPdf } from '../pdf.flow';
+import { requirePointOfSale } from '../point-of-sale';
 import { askTextStep, chooseOne, confirm } from '../prompts';
-import { type InteractiveSession, previewAndEmit, requirePointOfSale } from '../session';
+import { type InteractiveSession, previewAndEmit } from '../session';
 
 // El comando equivalente sale con las comillas de la shell del SO: POSIX fijo para que el CI en Windows espere lo mismo.
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
@@ -58,6 +59,7 @@ function createSession(
     createVoucher,
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }
@@ -310,7 +312,7 @@ describe('previewAndEmit', () => {
   it('un punto de venta escrito en el asistente va en la emisión y en el comando equivalente', async () => {
     askTextStepMock.mockResolvedValueOnce('7');
 
-    const ready = await requirePointOfSale(createSession('testing', null));
+    const ready = await requirePointOfSale(createSession('testing', null), 'wsfe');
     const write = vi.mocked(process.stdout.write);
 
     expect(ready?.pointOfSale).toBe(7);
@@ -357,7 +359,7 @@ describe('requirePointOfSale', () => {
   it('con punto de venta en la config no pregunta', async () => {
     const session = createSession('testing', 3);
 
-    await expect(requirePointOfSale(session)).resolves.toEqual({ pointOfSale: 3, session });
+    await expect(requirePointOfSale(session, 'wsfe')).resolves.toEqual({ pointOfSale: 3, session });
     expect(askTextStepMock).not.toHaveBeenCalled();
   });
 
@@ -365,7 +367,7 @@ describe('requirePointOfSale', () => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     askTextStepMock.mockResolvedValueOnce(BACK);
 
-    await expect(requirePointOfSale(createSession('testing', null))).resolves.toBeUndefined();
+    await expect(requirePointOfSale(createSession('testing', null), 'wsfe')).resolves.toBeUndefined();
     expect(askTextStepMock).toHaveBeenCalledWith('Punto de venta:', expect.anything());
   });
 });

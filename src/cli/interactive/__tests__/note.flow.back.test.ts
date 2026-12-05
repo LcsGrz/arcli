@@ -5,6 +5,7 @@ import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportNoteFlow } from '../export-note.flow';
@@ -51,6 +52,7 @@ function createSession(vouchers: IssuedVoucher[] = [], pointOfSale = 3): Interac
       outputRaw: false,
       pointOfSale,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }
@@ -268,8 +270,13 @@ describe('runNoteFlow', () => {
     expect(script.remaining()).toBe(0);
   });
 
-  it('sin punto de venta lo pide, y volver ahi sale sin hacer nada', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38), y volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/Punto de venta/, BACK],
+      [/Sobre qué comprobante/, BACK],
+    ]);
 
     await runNoteFlow(createSession([invoice()], 0), 'credito');
 
@@ -278,9 +285,9 @@ describe('runNoteFlow', () => {
 
   it('arma la nota con el punto de venta escrito y la manda a la vista previa', async () => {
     script = createScript([
-      [/Punto de venta/, '3'],
       [/Sobre qué comprobante/, 'Facturas'],
       [/Qué factura\?/, 'Factura B'],
+      [/Punto de venta/, '3'],
       [/A qué la asociamos/, 'A una factura'],
       [/Sobre qué factura B/, '00003-00000014'],
       [/Total o parcial/, 'Anular el total'],

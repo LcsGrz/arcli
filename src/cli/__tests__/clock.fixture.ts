@@ -52,6 +52,8 @@ export const sdk = {
     getParamIncoterms: vi.fn(),
     getParamMon: vi.fn(),
     getParamMonConCotizacion: vi.fn(),
+    /** `FEXGetPARAM_PtoVenta`: los puntos de venta de la E (TUI-38). */
+    getParamPtoVenta: vi.fn(),
     getParamUMed: vi.fn(),
   },
 };
@@ -280,6 +282,7 @@ function resetSdk(): void {
       ClsFEXResponse_Mon_CON_Cotizacion: [{ Fecha_ctz: '09/11/2026', Mon_Id: 'DOL', Mon_ctz: 1450.25 }],
     }),
   );
+  sdk.wsfex.getParamPtoVenta.mockResolvedValue(fex('FEXGetPARAM_PtoVenta', { ClsFEXResponse_PtoVenta: [] }));
   sdk.wsfex.getParamUMed.mockResolvedValue(
     fex('FEXGetPARAM_UMed', { ClsFEXResponse_UMed: [{ Umed_Ds: 'unidades', Umed_Id: 7 }] }),
   );

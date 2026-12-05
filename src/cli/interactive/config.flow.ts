@@ -148,7 +148,7 @@ async function askField(
   } = {},
 ): Promise<'borrado' | 'guardado' | 'sin-cambios' | typeof BACK> {
   const current = field.read(config);
-  const list = await (options.lists ?? configFieldLists()).of(field);
+  const list = await (options.lists ?? configFieldLists()).of(field, current);
   const texts = clearTexts(field, config);
   let value: string | typeof CLEAR;
 
@@ -399,6 +399,8 @@ function fieldSteps(
   keys: readonly ConfigPublicKey[],
   required: readonly ConfigPublicKey[],
   environment: ArcliEnvironment = 'testing',
+  // Las listas que consultan ARCA (los puntos de venta), con el entorno de `arcli interactivo --produccion` o `--testing`.
+  flags: EnvironmentFlags = {},
 ): Array<WizardStep<GuidedState>> {
   return keys.map((key) => ({
     name: key,
@@ -407,7 +409,11 @@ function fieldSteps(
         return askCertificate(environment, required.includes(key));
       }
 
-      const result = await askField(getConfigField(key), readConfig(), { required: required.includes(key) });
+      // Una lista por pregunta: el certificado de un paso anterior puede haber cambiado con que se consulta ARCA.
+      const result = await askField(getConfigField(key), readConfig(), {
+        lists: configFieldLists(flags),
+        required: required.includes(key),
+      });
 
       return result === BACK ? BACK : {};
     },
@@ -431,7 +437,7 @@ export async function runGuidedSetup(flags: EnvironmentFlags = {}): Promise<void
   );
 
   const completed = await runWizard(
-    fieldSteps(guidedKeys(environment), requiredGuidedKeys(environment), environment),
+    fieldSteps(guidedKeys(environment), requiredGuidedKeys(environment), environment, flags),
     {},
   );
 

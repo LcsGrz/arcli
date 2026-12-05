@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACK } from '../../../modules/interactive/wizard';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../../../modules/monotributo/monotributo.bundled';
 import type { MonotributoReport } from '../../../modules/monotributo/monotributo.presenter';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import {
   legendLines,
   listingPanels,
@@ -59,6 +60,7 @@ function createSession(): InteractiveSession {
       config: { cert: {}, cuit: '20333333334', entornoPorDefecto: 'testing', key: {}, output: {} },
       environment: 'testing',
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

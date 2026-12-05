@@ -10,7 +10,7 @@ import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { voucherQueryError } from '../../../services/arca/voucher-query-error';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { serializeCliError } from '../../error-output';
@@ -73,6 +73,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 1,
   getLastVoucherNumber: vi.fn(async () => 0),
   getQuotations: async () => [],
+  getSalesPoints: async () => [],
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: vi.fn(async (query) => (query.number === INVOICE.number ? INVOICE : null)),
 };
@@ -122,6 +123,7 @@ function createSession(): InteractiveSession {
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }
@@ -789,11 +791,21 @@ describe('notas E: sin punto de venta y sin asociado elegido', () => {
 
     const session = createSession();
 
-    await runExportNoteFlow(
-      { ...session, runtime: { ...session.runtime, pointOfSale: undefined } as CliArcaRuntime },
+    // Sin el de la config: con uno ahí, la E lo usa sin preguntar.
+    const result = await runExportNoteFlow(
+      {
+        ...session,
+        runtime: {
+          ...session.runtime,
+          config: { ...session.runtime.config, puntoVentaPorDefecto: undefined },
+          pointOfSale: undefined,
+        } as CliArcaRuntime,
+      },
       'credito',
     );
 
+    // Vuelve al selector de comprobantes (TUI-38): antes terminaba la nota como si se hubiera emitido.
+    expect(result).toBe(BACK);
     expect(gateway.getVoucher).not.toHaveBeenCalled();
   });
 

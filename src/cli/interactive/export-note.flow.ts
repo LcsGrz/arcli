@@ -42,8 +42,15 @@ import { exportItemsEdit, noteExchangeRateEdit, permitsEdit } from './export-edi
 import { type ExportOptionalsGroup, exportOptionalsGroup, exportOptionalsStep } from './export-options';
 import { withFinalizeNotice } from './finalize-notice';
 import { orShowQueryError } from './invoice-picker';
+import {
+  askPointOfSale,
+  type ChosenExportPointOfSale,
+  type PointOfSaleList,
+  pointOfSaleList,
+  withExportPointOfSale,
+} from './point-of-sale';
 import { askTextStep, chooseStep } from './prompts';
-import { emissionStep, type InteractiveSession, requirePointOfSale } from './session';
+import { emissionStep, type InteractiveSession } from './session';
 import { exportExchangeRateStep } from './steps/export';
 import { exportItemsStep } from './steps/export-items';
 
@@ -112,7 +119,9 @@ const noteRuleEnv = (kind: 'credito' | 'debito') => () => ({ kind, today: format
  * Pasos de la nota E sobre `associatedKind` (la factura E u otra nota E, elegido en el selector de comprobantes): el
  * comprobante que ajusta (se busca en ARCA y de ahi salen cliente y destino), la moneda si la suya no es pesos (esa
  * o pesos), los items (arrancan con los del asociado, salvo en pesos), en bienes los permisos de embarque, y los opcionales. Cada uno se puede deshacer con "Volver".
- * Con `runtime`, el asociado que trae ARCA se guarda en esta computadora (LIBRO-1 PR 3b), tambien en testing.
+ * Con `runtime`, el asociado que trae ARCA se guarda en esta computadora (LIBRO-1 PR 3b), tambien en testing. Con
+ * `salesPoints`, el punto de venta del asociado se elige de la lista de WSFEX, con todos los puntos (TUI-38); sin ella,
+ * se escribe.
  *
  * @internal Exportado para los tests.
  */
@@ -121,6 +130,7 @@ export function exportNoteSteps(
   gateway: Pick<ExportGateway, 'getLanguages' | 'getUnits' | 'getVoucher'>,
   pointOfSale: number,
   runtime?: Parameters<typeof openLocalVoucherRecords>[0],
+  salesPoints?: PointOfSaleList,
 ): Array<WizardStep<ExportNoteState>> {
   const voucherKind = kind === 'credito' ? EXPORT_CREDIT_NOTE_KIND : EXPORT_DEBIT_NOTE_KIND;
   const ruleEnv = noteRuleEnv(kind);
@@ -132,10 +142,26 @@ export function exportNoteSteps(
     {
       name: 'punto-venta-factura',
       run: async (state, { previous }) => {
-        const answer = await askTextStep(`Punto de venta de ${associatedName(state.associatedKind)}:`, {
+        const message = `Punto de venta de ${associatedName(state.associatedKind)}:`;
+        const validate = validatePositiveInteger('El punto de venta');
+
+        if (salesPoints) {
+          // Todos, tambien los de baja: la factura pudo salir de uno que hoy no esta habilitado.
+          const chosen = await askPointOfSale(salesPoints, {
+            defaultValue: pointOfSale,
+            include: 'all',
+            message,
+            previous: previous?.invoicePointOfSale,
+            validate,
+          });
+
+          return chosen === BACK ? BACK : { invoicePointOfSale: chosen };
+        }
+
+        const answer = await askTextStep(message, {
           defaultValue: String(pointOfSale),
           previousAnswer: previous?.invoicePointOfSale === undefined ? undefined : String(previous.invoicePointOfSale),
-          validate: validatePositiveInteger('El punto de venta'),
+          validate,
         });
 
         return answer === BACK ? BACK : { invoicePointOfSale: parseStrictInteger(answer) };
@@ -359,40 +385,51 @@ function noteOptionals(
 
 /**
  * Nota de credito o debito E paso a paso sobre `associatedKind`. Usa ExportService igual que `arcli nce` y `arcli nde`.
- * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes.
+ * Sin punto de venta en la config, antes lo pide de la lista de WSFEX, arrancando en `chosen` (TUI-38): volver desde la
+ * primera pregunta vuelve a esa lista. Devuelve BACK si se vuelve desde ahi (o desde la primera pregunta, con el de la
+ * config), para volver al selector de comprobantes.
  */
-export async function runExportNoteFlow(
+export function runExportNoteFlow(
   baseSession: InteractiveSession,
   kind: 'credito' | 'debito',
   associatedKind: ExportVoucherKind = EXPORT_VOUCHER_KIND,
+  chosen?: ChosenExportPointOfSale,
 ): Promise<typeof BACK | void> {
-  const ready = await requirePointOfSale(baseSession);
+  return withExportPointOfSale(
+    baseSession,
+    ({ pointOfSale, session }) => runExportNoteWizard(session, pointOfSale, kind, associatedKind),
+    chosen,
+  );
+}
 
-  if (!ready) {
-    return;
-  }
-
-  const { pointOfSale, session } = ready;
-
+async function runExportNoteWizard(
+  session: InteractiveSession,
+  pointOfSale: number,
+  kind: 'credito' | 'debito',
+  associatedKind: ExportVoucherKind,
+): Promise<typeof BACK | void> {
   const gateway = createExportVoucherGateway(session.runtime);
+  // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15).
+  // "No, editar datos" no cambia el asociado: la linea de ayuda lo dice (TUI-29).
+  const emission = emissionStep<ExportNoteState, ExportPreview>(
+    (answered, context) =>
+      emitExportVoucher(session, gateway, buildExportNoteInput(answered, { kind }), context, {
+        associated: answered.invoice,
+      }),
+    { fixed: 'asociado' },
+  );
   const state = await runWizard(
-    exportNoteSteps(kind, gateway, pointOfSale, session.runtime),
+    exportNoteSteps(kind, gateway, pointOfSale, session.runtime, pointOfSaleList(session, 'wsfex')),
     { associatedKind },
     undefined,
     {
-      // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15).
-      // "No, editar datos" no cambia el asociado: la linea de ayuda lo dice (TUI-29).
-      confirm: emissionStep<ExportNoteState, ExportPreview>(
-        (answered, context) =>
-          emitExportVoucher(session, gateway, buildExportNoteInput(answered, { kind }), context, {
-            associated: answered.invoice,
-          }),
-        { fixed: 'asociado' },
-      ).confirm,
+      confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
       finalize: exportNoteFinalize(noteRuleEnv(kind)),
     },
   );
 
+  // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
+  // por ese sin preguntar (TUI-38).
   return state ? undefined : BACK;
 }

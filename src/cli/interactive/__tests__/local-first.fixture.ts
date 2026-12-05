@@ -20,6 +20,7 @@ import type { StoredVoucherRecord, VoucherRecordStore } from '../../../modules/v
 import type * as DataModule from '../../../services/data';
 import type { SqliteVoucherRecordStoreOptions } from '../../../services/data';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { memoryVoucherRecordStore, storedRecord } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -211,6 +212,7 @@ export function createLocalFirstSession(
       outputRaw: false,
       pointOfSale,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }

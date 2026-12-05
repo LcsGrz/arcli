@@ -3,6 +3,7 @@ import { Separator } from '@inquirer/core';
 import { DOCS_SITE_URL } from '../../lib/links';
 import { listMissingSetupKeys, resolveActiveEnvironment } from '../../modules/interactive/config-fields';
 import { CONFIG_MENU_NEW_OPTIONS } from '../../modules/interactive/new-options';
+import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { UpdateCheckResult } from '../../modules/update-check/update-check.service';
 import { colorize, noticePanel, renderLogo, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import { withConfigService } from '../config-service';
@@ -21,6 +22,7 @@ import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
 import { markIfNew } from './new-mark';
 import { runNoteFlow } from './note.flow';
+import { createAssistantSalesPoints } from './point-of-sale';
 import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
@@ -66,9 +68,12 @@ function listMissingSetup(options: GlobalCliOptions): string[] {
   });
 }
 
-async function resolveSession(options: GlobalCliOptions): Promise<InteractiveSession | undefined> {
+async function resolveSession(
+  options: GlobalCliOptions,
+  salesPoints: SalesPointsCache,
+): Promise<InteractiveSession | undefined> {
   try {
-    return createInteractiveSession(options);
+    return createInteractiveSession(options, salesPoints);
   } catch (error) {
     await showAssistantError(error);
     writeTerminalOutput(noticePanel('Revisala desde "Configuración" en el menú.', 'warning'));
@@ -81,8 +86,9 @@ async function resolveSession(options: GlobalCliOptions): Promise<InteractiveSes
 async function runOption(
   option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'salir'>,
   options: GlobalCliOptions,
+  salesPoints: SalesPointsCache,
 ): Promise<boolean> {
-  const session = await resolveSession(options);
+  const session = await resolveSession(options, salesPoints);
 
   if (!session) {
     return false;
@@ -247,12 +253,16 @@ async function runAssistant(
   let header = openHeader();
   // El menu va justo debajo de la barra solo la primera vez; despues, debajo de lo que mostro cada flujo.
   let menuUnderHeader = true;
+  // Los puntos de venta de ARCA, una consulta por servicio hasta salir (TUI-38). Se arma de nuevo despues de
+  // Configuracion, como la barra: con otro entorno o certificado, la lista de antes ya no vale.
+  let salesPoints = createAssistantSalesPoints(options);
 
   // Con lo que se haga ahi puede cambiar el entorno: la consulta de antes ya no vale y la barra se arma de nuevo, para
   // no seguir diciendo TESTING cuando la proxima factura ya sale en produccion.
   const runAndReopenHeader = async (run: () => Promise<void>): Promise<void> => {
     header.cancel();
     await run();
+    salesPoints = createAssistantSalesPoints(options);
     header = openHeader('\n');
     menuUnderHeader = true;
     await nextTurn();
@@ -337,9 +347,9 @@ async function runAssistant(
         await runAndReopenHeader(() => runConfigMenu(options));
       } else if (option === 'clientes') {
         // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
-        await runClientsMenu(options);
+        await runClientsMenu(options, salesPoints);
       } else {
-        const ran = await runOption(option, options);
+        const ran = await runOption(option, options, salesPoints);
 
         // Esa pantalla ya mostro como esta ARCA.
         if (ran && option === 'estado') {

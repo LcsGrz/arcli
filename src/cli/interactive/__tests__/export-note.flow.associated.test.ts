@@ -5,7 +5,7 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { exportNoteSteps, runExportNoteFlow } from '../export-note.flow';
@@ -72,6 +72,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 1,
   getLastVoucherNumber: vi.fn(async () => 0),
   getQuotations: async () => [],
+  getSalesPoints: async () => [],
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: vi.fn(async (query) => (query.number === INVOICE.number ? INVOICE : null)),
 };
@@ -121,6 +122,7 @@ function createSession(): InteractiveSession {
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

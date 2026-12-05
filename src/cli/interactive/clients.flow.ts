@@ -7,6 +7,7 @@ import {
   formatClientRemovedText,
 } from '../../modules/clients/clients.presenter';
 import { isForeignClient } from '../../modules/clients/saved-client';
+import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
@@ -31,6 +32,7 @@ import {
 } from './clients-shared';
 import { runExportFlow } from './export.flow';
 import { runInvoiceFlow } from './invoice.flow';
+import { createAssistantSalesPoints } from './point-of-sale';
 import { BACK_CHOICE, chooseFromFilterList, chooseOne, chooseStep, confirm, isPromptCancellation } from './prompts';
 import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
 import { createInteractiveSession, type InteractiveSession } from './session';
@@ -306,7 +308,10 @@ type ClientsOption = 'agregar' | 'buscar';
  * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir) y agregar, como `arcli clientes`. Un error se
  * muestra y vuelve a este menú; Ctrl+C vuelve al principal.
  */
-export async function runClientsMenu(options: GlobalCliOptions): Promise<void> {
+export async function runClientsMenu(
+  options: GlobalCliOptions,
+  salesPoints: SalesPointsCache = createAssistantSalesPoints(options),
+): Promise<void> {
   // Sin certificado: la agenda es local. La sesión de ARCA se arma al emitir o consultar el padrón, y si falta algo,
   // el error se muestra y sigue en este menú.
   const runtime = loadLocalRuntime(options);
@@ -314,7 +319,7 @@ export async function runClientsMenu(options: GlobalCliOptions): Promise<void> {
   const context: ClientsContext = {
     clients: lazyLocalClients(runtime.config),
     runtime,
-    session: () => (session ??= createInteractiveSession(options)),
+    session: () => (session ??= createInteractiveSession(options, salesPoints)),
   };
   let last: ClientsOption | undefined;
 

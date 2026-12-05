@@ -178,7 +178,7 @@ export function serializeQuotation(quotation: Quotation, environment: Environmen
 function describePointOfSale(check: PointOfSaleCheck, number: number | undefined): string {
   switch (check.kind) {
     case 'habilitado':
-      return `${number} habilitado (${check.point.emissionType})`;
+      return `${number} habilitado${check.point.emissionType ? ` (${check.point.emissionType})` : ''}`;
     case 'bloqueado':
       return `${number} bloqueado en ARCA`;
     case 'de-baja':

@@ -82,6 +82,7 @@ import {
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { completeIssuer } from './pdf.flow';
+import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
@@ -574,12 +575,18 @@ export async function emitExportVoucher(
 /**
  * Factura E paso a paso. Usa ExportService igual que `arcli fe`, asi que valida y emite exactamente lo mismo.
  * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes. Con `savedClient` (del
- * menu Clientes) arranca con ese cliente del exterior cargado.
+ * menu Clientes) arranca con ese cliente del exterior cargado. Sin punto de venta en la config, antes lo pide de la
+ * lista de WSFEX, arrancando en `chosen` (TUI-38): volver desde la primera pregunta vuelve a esa lista.
  */
-export async function runExportFlow(
-  session: InteractiveSession,
+export function runExportFlow(
+  baseSession: InteractiveSession,
   savedClient?: StoredClient,
+  chosen?: ChosenExportPointOfSale,
 ): Promise<typeof BACK | void> {
+  return withExportPointOfSale(baseSession, ({ session }) => runExportWizard(session, savedClient), chosen);
+}
+
+async function runExportWizard(session: InteractiveSession, savedClient?: StoredClient): Promise<typeof BACK | void> {
   const { config } = session.runtime;
   const gateway = createExportVoucherGateway(session.runtime);
   const tables = await loadExportTables(gateway);
@@ -631,6 +638,8 @@ export async function runExportFlow(
     return BACK;
   }
 
+  // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
+  // por ese sin preguntar (TUI-38).
   // Guardar una actividad que no llego a ARCA (dejada sin emitir) no tiene sentido: no se sabe si la acepta.
   await offerConfig(activityToSave(state.activity, configuredActivity, emission.authorized()));
 }

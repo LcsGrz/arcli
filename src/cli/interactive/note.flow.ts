@@ -77,9 +77,16 @@ import { withFinalizeNotice } from './finalize-notice';
 import { pickNoteInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
+import {
+  type ChosenExportPointOfSale,
+  configuredPointOfSale,
+  offerSavingPointOfSale,
+  pointOfSaleStep,
+  withChosenPointOfSale,
+} from './point-of-sale';
 import { chooseStep } from './prompts';
 import { assistantClients } from './saved-clients';
-import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
+import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
@@ -97,7 +104,9 @@ const isOverCreditNote = (state: NoteState): boolean => noteSide(state.invoiceKi
 async function askAssociatedKind(
   session: InteractiveSession,
   state: NoteState,
-  previous?: AssociatedKind,
+  previous: AssociatedKind | undefined,
+  // El punto de venta elegido para la nota E: al volver a elegirla, su lista arranca en ese (TUI-38).
+  exportPointOfSale: ChosenExportPointOfSale,
 ): Promise<Back | Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>> {
   const kind = state.kind ?? 'credito';
   const groups = associatedKindGroups(kind);
@@ -146,7 +155,7 @@ async function askAssociatedKind(
         return { invoiceKind: value, target: 'factura' };
       }
 
-      if ((await runExportNoteFlow(session, kind, value)) !== BACK) {
+      if ((await runExportNoteFlow(session, kind, value, exportPointOfSale)) !== BACK) {
         return { exported: true };
       }
 
@@ -257,7 +266,8 @@ function validateNoteAmount(state: NoteState): (value: string) => string | true 
  */
 export function noteSteps(
   session: InteractiveSession,
-  pointOfSale: number,
+  // El de la config; sin el, se elige despues del comprobante (TUI-38).
+  pointOfSale: number | undefined,
   // De credito o de debito, como `kind` del estado inicial: la etiqueta del monto en "¿Qué datos cambiamos?" sale de aca.
   kind: NoteKind,
   retry: AmountCurrencyRetry<NoteState> = noteAmountRetry(session),
@@ -267,10 +277,12 @@ export function noteSteps(
   const { config } = session.runtime;
   // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado…" en las notas por período.
   const clients = assistantClients(config);
+  const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const advancedOf = (state: NoteState): AdvancedOptions => state.advanced ?? initialAdvancedOptions(config);
-  const ruleEnv = () => noteRuleEnv(session, pointOfSale);
+  const pointOfSaleOf = (state: NoteState) => notePointOfSale(state, pointOfSale);
+  const ruleEnv = (state: NoteState) => noteRuleEnv(session, pointOfSaleOf(state));
   const rules = (state: NoteState) => noteRuleScope(state, ruleEnv);
   const noteRule = (
     field: string,
@@ -321,8 +333,10 @@ export function noteSteps(
   const steps: Array<WizardStep<NoteState>> = [
     {
       name: 'tipo-factura',
-      run: (state, { previous }) => askAssociatedKind(session, state, previous?.invoiceKind),
+      run: (state, { previous }) => askAssociatedKind(session, state, previous?.invoiceKind, exportPointOfSale),
     },
+    // Sin punto de venta en la config, despues del comprobante: la nota E lo pide de su lista, adentro de su asistente.
+    pointOfSaleStep<NoteState>(session, pointOfSale),
     {
       // "A una factura" o "A un recibo", segun el asociado.
       dependsOn: ['tipo-factura'],
@@ -352,14 +366,14 @@ export function noteSteps(
       skip: (state) => Boolean(state.invoiceKind?.isElectronicCredit) || isOverNote(state),
     },
     {
-      dependsOn: ['tipo-factura'],
+      dependsOn: ['tipo-factura', 'punto-venta'],
       name: 'factura',
       run: async (state, { previous }) => {
         const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
         const previousNumber = previous?.invoice?.number ?? previous?.otherSystemInvoice?.number;
-        const picked = await pickNoteInvoice(session, {
+        const picked = await pickNoteInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           message: `¿Sobre qué ${formatVoucherLabel(invoiceKind)}?`,
-          pointOfSale,
+          pointOfSale: pointOfSaleOf(state),
           previous:
             previousNumber === undefined || previous?.invoicePointOfSale === undefined
               ? undefined
@@ -613,6 +627,11 @@ export function noteSteps(
   );
 }
 
+/** El punto de venta de la nota: el elegido en el flujo o el de la config. */
+function notePointOfSale(state: NoteState, configured: number | undefined): number {
+  return requireStepValue(state.pointOfSale ?? configured, 'pointOfSale');
+}
+
 /** La moneda nueva del monto si los opcionales la cambiaron (en una nota por periodo). */
 function noteAmountRetry(session: InteractiveSession): AmountCurrencyRetry<NoteState> {
   return amountCurrencyRetry<NoteState>((state) => noteFinalCurrency(state, session.runtime));
@@ -632,35 +651,40 @@ export function noteInputEnv(session: InteractiveSession, pointOfSale: number): 
   return { config: session.runtime.config, issuerCuit: session.runtime.cuit, pointOfSale };
 }
 
-export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKind): Promise<void> {
-  const ready = await requirePointOfSale(baseSession);
-
-  if (!ready) {
-    return;
-  }
-
-  const { pointOfSale, session } = ready;
+export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): Promise<void> {
+  const configured = configuredPointOfSale(session);
   // La moneda de los opcionales solo se usa en las de periodo; las de una factura van en la de la factura o en pesos.
   const retry = noteAmountRetry(session);
   const verified: VerifiedInvoices = new WeakMap();
+  // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). La nota E ya paso por su propia vista previa.
+  const emission = emissionStep<NoteState, BillingPreviewItem>(
+    (state, context) =>
+      state.exported
+        ? undefined
+        : previewNote(
+            withChosenPointOfSale(session, state.pointOfSale),
+            notePointOfSale(state, configured),
+            verifiedNoteState(state, verified),
+            context,
+            verified,
+          ),
+    { fixed: 'asociado' },
+  );
 
-  await runWizard(
-    noteSteps(session, pointOfSale, kind, retry, verified),
+  const state = await runWizard(
+    noteSteps(session, configured, kind, retry, verified),
     { advanced: initialAdvancedOptions(session.runtime.config), kind },
     undefined,
     {
-      // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). La nota E ya paso por su propia vista previa.
-      confirm: emissionStep<NoteState, BillingPreviewItem>(
-        (state, context) =>
-          state.exported
-            ? undefined
-            : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, verified),
-        { fixed: 'asociado' },
-      ).confirm,
+      confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
-      finalize: retry.finalize(noteFinalize(() => noteRuleEnv(session, pointOfSale))),
+      finalize: retry.finalize(noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured)))),
     },
   );
+
+  if (state && !state.exported) {
+    await offerSavingPointOfSale(withChosenPointOfSale(session, state.pointOfSale), emission.authorized());
+  }
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { LastNumberPurpose } from '../../lib/errors/query-error';
 import type { AuthorizationAnswer } from '../billing/authorization-answer';
+import type { SalesPoint } from '../parameters/parameters';
 
 import type {
   ExportActivity,
@@ -43,6 +44,11 @@ export interface ExportGateway {
    * cotizacion y, en `date`, el dia al que corresponde: si la del dia pedido todavia no salio, es la anterior.
    */
   getQuotations(arcaDate: string): Promise<readonly ExportQuotation[]>;
+  /**
+   * Los puntos de venta de exportacion del CUIT (`FEXGetPARAM_PtoVenta`), con el mismo `SalesPoint` que WSFE; `[]` si no
+   * tiene ninguno. WSFEX no informa el tipo de emision: el adaptador pone uno fijo.
+   */
+  getSalesPoints(): Promise<SalesPoint[]>;
   getUnits(): Promise<readonly ExportUnit[]>;
 }
 
