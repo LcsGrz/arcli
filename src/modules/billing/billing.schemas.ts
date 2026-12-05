@@ -266,6 +266,11 @@ export const billingCommandSchema = z.object({
    * CLIENTES-1 PR 5): ya validado (alias normalizado, no con `--cliente`, no consumidor final sin documento).
    */
   saveClient: z.object({ alias: z.string().optional() }).optional(),
+  /**
+   * En un lote con `--guardar-cliente` sin alias, por qué este comprobante no guarda su receptor (decidido el 5/12): se
+   * saltea, sin cortar el lote, y se avisa.
+   */
+  saveClientSkipped: z.enum(['asociado', 'cliente', 'consumidor-final']).optional(),
   sameCurrency: z.boolean().default(false),
   serviceEndDate: z.string().trim().optional(),
   serviceStartDate: z.string().trim().optional(),

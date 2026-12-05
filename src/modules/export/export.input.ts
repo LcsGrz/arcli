@@ -13,7 +13,7 @@ import {
   getExportVoucherKindByShortcut,
   isExportNote,
 } from './export.kinds';
-import { resolveExportSaveClient } from './export.save-client';
+import { exportReceiverIdentity, resolveExportSaveClient } from './export.save-client';
 import { type ExportSavedClient, resolveExportReceiver } from './export.saved-client';
 import type { ExportAssociatedVoucherInput, ExportModeSource, ExportVoucherInput } from './export.types';
 
@@ -162,15 +162,6 @@ export function resolveExportInput({
   }
 
   const associatedVoucher = resolveExportAssociatedVoucher(layers, voucherKind, now, emitterCuit);
-  // Guardar el receptor como cliente (CLIENTES-1 PR 5): lo que no aplica corta antes de mirar el receptor.
-  const saveClient = resolveExportSaveClient(
-    { file, flags },
-    {
-      existing: clientsForSaving,
-      hasAssociatedVoucher: associatedVoucher?.number !== undefined,
-      savedClient: savedClient?.kind === 'saved',
-    },
-  );
   const receiver = resolveExportReceiver(
     layers,
     savedClient,
@@ -181,6 +172,15 @@ export function resolveExportInput({
     },
     voucherKind,
     { hasAssociated: associatedVoucher?.number !== undefined, rawFile: file },
+  );
+  // Guardar el receptor como cliente (CLIENTES-1 PR 5): con el receptor ya resuelto, para reconocerlo si ya está.
+  const saveClient = resolveExportSaveClient(
+    { file, flags },
+    {
+      existing: clientsForSaving,
+      hasAssociatedVoucher: associatedVoucher?.number !== undefined,
+      receiver: exportReceiverIdentity(receiver),
+    },
   );
 
   return {

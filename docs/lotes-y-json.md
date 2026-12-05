@@ -139,17 +139,20 @@ Cuando facturás por primera vez a varios receptores y querés tenerlos en [`arc
 arcli fc --cargar ./nuevos.json --emitir --json
 ```
 
-Con `--guardar-cliente` en la línea de comandos (al final), vale para todo el lote y gana a la clave `guardarCliente`: sin alias guarda cada receptor distinto que no esté guardado; con alias, el lote tiene que ser de un solo receptor.
+Con `--guardar-cliente` en la línea de comandos (al final), vale para todo el lote y gana a la clave `guardarCliente`, salvo `"guardarCliente": false`, que excluye ese comprobante. Sin alias guarda cada receptor distinto que no esté guardado, y los comprobantes que no se pueden guardar (un consumidor final sin documento, una nota sobre un comprobante asociado o uno con la clave `cliente`) se emiten igual: se saltean con un aviso en sus `avisos` y en stderr (`fc 43: no se guardó el receptor como cliente: es un consumidor final sin documento.`). Con alias, el lote tiene que ser de un solo receptor.
 
 ### Resultado esperado
 
 - solo con CAE, cada receptor guardado con lo que usó su comprobante: documento, condición de IVA, nombre y domicilio
-- en JSON, cada resultado con `clienteGuardado: { id, alias, nuevo }`: `nuevo: false` si el documento ya estaba guardado (no se cambia y se avisa)
+- en JSON, cada resultado con `clienteGuardado: { id, alias, nuevo }`: `nuevo: false` si el documento ya estaba guardado (no se cambian sus datos, se anota su último uso y se avisa; un receptor que se repite en el lote se guarda una vez)
 
 ### Errores comunes
 
-- un alias inválido o de otro cliente, o el mismo alias para dos receptores: `BATCH_VALIDATION_ERROR` con `INPUT_VALIDATION_ERROR` en su índice, y no se emite ninguno
-- `guardarCliente` junto con `cliente`, o un consumidor final sin documento: `INPUT_VALIDATION_ERROR` en su índice
+Todos salen antes de emitir, con `BATCH_VALIDATION_ERROR` y el código de cada comprobante en su índice (`detalles.comprobantes[].codigo`), y no se emite ninguno:
+
+- un alias inválido o de otro cliente, el mismo alias para dos receptores o un receptor con dos alias (un CUIT y un CUIL con el mismo número son el mismo receptor): `INPUT_VALIDATION_ERROR`
+- con la clave `guardarCliente` en el comprobante, o con alias en `--guardar-cliente`: un comprobante con la clave `cliente`, una nota sobre un asociado o un consumidor final sin documento, `INPUT_VALIDATION_ERROR`
+- `--cliente` y `--guardar-cliente` juntos en la línea de comandos no llegan al lote: `INPUT_VALIDATION_ERROR`, aunque el cliente no exista
 
 ## Caso de automatización
 

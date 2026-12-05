@@ -4,6 +4,7 @@ import { documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
 import { formatNumericLabel } from '../billing/billing.labels';
 
 import type { ClientData, StoredClient } from './client-store';
+import { isForeignClient } from './saved-client';
 
 /**
  * Las reglas puras de los clientes guardados (CLIENTES-1, diseño P1): `<cliente>` es un id, un documento o un alias, y
@@ -142,4 +143,48 @@ export function clientDisplayName(
   client: Pick<ClientData, 'alias' | 'nombre' | 'nombreFantasia' | 'numeroDocumento' | 'tipoDocumento'>,
 ): string {
   return client.nombre ?? client.nombreFantasia ?? client.alias ?? formatClientDocument(client) ?? 'Cliente sin nombre';
+}
+
+/** Lo que identifica a un receptor del exterior. `pais` sin definir: no se sabe todavía (escrito por nombre). */
+export type ForeignReceiver = Pick<ClientData, 'cuitPais' | 'idImpositivo' | 'nombre' | 'pais'>;
+
+/** Un ID impositivo como se compara: sin espacios ni guiones y en mayúsculas. */
+const taxIdKey = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
+
+/** Un nombre como se compara: sin tildes ni mayúsculas y sin espacios de más. */
+const nameKey = (value: string) => normalizeSearchText(value).trim().replace(/\s+/g, ' ');
+
+/**
+ * El cliente del exterior ya guardado que es este receptor (CLIENTES-1 PR 5, decidido el 5/12): uno local se reconoce
+ * por su documento; uno del exterior (`isForeignClient`), por el mismo país y el mismo ID impositivo y, si el receptor
+ * no tiene ID impositivo, por el mismo país y el mismo nombre (más el CUIT del país, si lo tiene). Regla propia de
+ * ARCLI. Sin país conocido, no se mira el país.
+ */
+export function findSameForeignClient<C extends ClientData>(
+  clients: readonly C[],
+  receiver: ForeignReceiver,
+): C | undefined {
+  const sameCountry = clients.filter(
+    (client) => isForeignClient(client) && (receiver.pais === undefined || client.pais === receiver.pais),
+  );
+  const taxId = receiver.idImpositivo?.trim();
+
+  if (taxId) {
+    return sameCountry.find(
+      (client) => client.idImpositivo !== undefined && taxIdKey(client.idImpositivo) === taxIdKey(taxId),
+    );
+  }
+
+  const name = receiver.nombre === undefined ? '' : nameKey(receiver.nombre);
+
+  if (name === '') {
+    return undefined;
+  }
+
+  return sameCountry.find(
+    (client) =>
+      client.nombre !== undefined &&
+      nameKey(client.nombre) === name &&
+      (receiver.cuitPais === undefined || client.cuitPais === receiver.cuitPais),
+  );
 }

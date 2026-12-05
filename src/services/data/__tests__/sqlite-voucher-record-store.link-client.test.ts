@@ -33,7 +33,18 @@ describe('linkClient (CLIENTES-1 PR 5)', () => {
 
     expect(await store.linkClient(RECORD.cae, CLIENT_ID)).toEqual({ linked: true });
     expect(await store.findByCae(RECORD.cae)).toMatchObject({ clienteId: CLIENT_ID });
-    expect(eventsOf(dataDirectory, RECORD.cae)).toEqual([{ datos: '{"campos":["cliente_id"]}', tipo: 'completado' }]);
+    expect(eventsOf(dataDirectory, RECORD.cae)).toEqual([
+      { datos: '{"campos":["cliente_id"],"fuente":"emitido"}', tipo: 'completado' },
+    ]);
+  });
+
+  it('un id vacío o un CAE que no es de dígitos: el error de entrada del adaptador, antes de abrir la base', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const store = openStore(dataDirectory);
+
+    await expect(store.linkClient(RECORD.cae, '  ')).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
+    await expect(store.linkClient('abc', CLIENT_ID)).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
+    expect(existsSync(vouchersFile(dataDirectory))).toBe(false);
   });
 
   it('uno ya vinculado no se pisa', async () => {

@@ -2,7 +2,11 @@ import type { Command } from 'commander';
 
 import type { Clock } from '../../lib/time/clock';
 import type { StoredClient } from '../../modules/clients/client-store';
-import { isSaveClientRequested } from '../../modules/clients/client-to-save';
+import {
+  assertNotWithSavedClient,
+  isSaveClientRequested,
+  resolveSaveClientRequest,
+} from '../../modules/clients/client-to-save';
 import { type ExportInputOptions, type ExportInputPlan, resolveExportInput } from '../../modules/export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../../modules/export/export.json-input';
 import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
@@ -68,6 +72,18 @@ export async function loadExportCommandPlan(
   clock: Clock = systemClock,
 ): Promise<ExportInputPlan> {
   const read = readExportCommand(command, options.voucherKind);
+  const request = resolveSaveClientRequest({ file: read.file?.guardarCliente, flag: read.flags.guardarCliente });
+
+  // Con `--cliente` (o la clave `cliente`), guardar el receptor es un error de entrada, sea o no un cliente guardado:
+  // antes de buscarlo (H3).
+  if (request) {
+    assertNotWithSavedClient({
+      cliente: read.flags.cliente ?? read.file?.cliente,
+      from: request.from,
+      guardarCliente: true,
+    });
+  }
+
   const requested = isSaveClientRequested(read.flags.guardarCliente, read.file);
   // Antes que `--cliente`: con la base ilegible, `--cliente` sería un nombre; al guardar, es el error (P2).
   const clientsForSaving = list && requested ? await list() : undefined;

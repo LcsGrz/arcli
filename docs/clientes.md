@@ -74,7 +74,7 @@ Para no cargarlo dos veces, el receptor de lo que emitís se puede guardar en la
 arcli fc --cuit 30711111111 --ir-ri -m 15000 --cs --emitir --guardar-cliente=acme
 ```
 
-Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (en la `E`, nombre, domicilio, país, CUIT del país e ID impositivo). Si el documento ya es de un cliente, no lo cambia, lo avisa y vincula lo emitido; con `--json`, `clienteGuardado` trae `nuevo: false`. Los detalles del flag y del lote están en [Guardar el cliente](cli-reference.md#guardar-el-cliente), y los de la pregunta del asistente en [Modo interactivo](modo-interactivo.md#guardar-el-receptor-como-cliente). Para que el asistente no lo pregunte más: **No volver a preguntar**, o `arcli config establecer asistente.ofrecerGuardarCliente no`.
+Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (en la `E`, nombre, domicilio, país, CUIT del país e ID impositivo). Si ya es un cliente (por su documento o, en la `E`, por el mismo país y el mismo ID impositivo, o sin ID impositivo, el mismo nombre), no cambia sus datos, lo avisa, vincula lo emitido y anota su último uso; con `--json`, `clienteGuardado` trae `nuevo: false`. Los detalles del flag y del lote están en [Guardar el cliente](cli-reference.md#guardar-el-cliente), y los de la pregunta del asistente en [Modo interactivo](modo-interactivo.md#guardar-el-receptor-como-cliente). Para que el asistente no lo pregunte más: **No volver a preguntar**, o `arcli config establecer asistente.ofrecerGuardarCliente no`.
 
 ## Editar
 

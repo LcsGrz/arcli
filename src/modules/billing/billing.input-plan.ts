@@ -43,7 +43,7 @@ function resolveBatch(items: readonly unknown[], context: BillingInputContext): 
 
   items.forEach((item, position) => {
     try {
-      resolved.push(resolveBillingInput({ ...context, file: parseBillingJsonInput(item) }));
+      resolved.push(resolveBillingInput({ ...context, batch: true, file: parseBillingJsonInput(item) }));
       inputIndexes.push(position + 1);
     } catch (error) {
       invalidItems.push(toBatchItemError(position + 1, error));

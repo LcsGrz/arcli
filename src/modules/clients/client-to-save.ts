@@ -1,7 +1,9 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
-import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
+import { LocalDataError } from '../local-data/local-data-error';
+import { isLasting, type LocalSaveReport } from '../vouchers/voucher-record-saving';
+import type { SaveSideEffects, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { clientDisplayName, normalizeClientAlias } from './client-rules';
+import { clientDisplayName, findSameForeignClient, normalizeClientAlias } from './client-rules';
 import type { ClientData, ClientStore, StoredClient } from './client-store';
 import { type SavedClientLink, savedClientLink } from './saved-client';
 
@@ -34,19 +36,20 @@ export const SAVE_CLIENT_NAMES: Readonly<Record<SaveClientSource, string>> = {
 type RawSaveClient = boolean | string | undefined;
 
 /**
- * El pedido de un comprobante: el flag gana a la clave del archivo, como todo flag (diseño P4). El alias, con las
- * reglas de `clientes agregar` (`normalizeClientAlias`): uno inválido es `INPUT_VALIDATION_ERROR`.
+ * El pedido de un comprobante: el flag gana a la clave del archivo, como todo flag (diseño P4), salvo `false` en el
+ * comprobante, que lo excluye aunque esté el flag (decidido el 5/12). El alias, con las reglas de `clientes agregar`
+ * (`normalizeClientAlias`): uno inválido es `INPUT_VALIDATION_ERROR`.
  */
 export function resolveSaveClientRequest(written: {
   readonly file?: RawSaveClient;
   readonly flag?: RawSaveClient;
 }): SourcedSaveClientRequest | undefined {
+  if (written.file === false) {
+    return undefined;
+  }
+
   const from: SaveClientSource | undefined =
-    written.flag !== undefined && written.flag !== false
-      ? 'flag'
-      : written.file !== undefined && written.file !== false
-        ? 'file'
-        : undefined;
+    written.flag !== undefined && written.flag !== false ? 'flag' : written.file !== undefined ? 'file' : undefined;
 
   if (from === undefined) {
     return undefined;
@@ -91,6 +94,31 @@ export function isSaveClientRequested(flag: RawSaveClient, source: unknown): boo
   });
 }
 
+/** Guardar el receptor junto con un cliente guardado: ya es uno. */
+function withSavedClientError(from: SaveClientSource): InputValidationError {
+  return new InputValidationError(
+    `${capitalize(SAVE_CLIENT_NAMES[from])} y \`--cliente\` juntos no: el cliente de \`--cliente\` ya está guardado.`,
+    { campo: 'guardarCliente' },
+    'Dejá `--cliente` para facturarle al guardado, o sacalo y escribí el receptor para guardarlo.',
+  );
+}
+
+/**
+ * Antes de buscar el cliente (H3): `--cliente` (o la clave `cliente`) y el pedido de guardar el receptor son un error
+ * de entrada, esté o no ese cliente guardado. Sin los dos, nada.
+ */
+export function assertNotWithSavedClient(written: {
+  readonly cliente?: string;
+  readonly guardarCliente?: RawSaveClient;
+  readonly from: SaveClientSource;
+}): void {
+  const saving = written.guardarCliente !== undefined && written.guardarCliente !== false;
+
+  if (saving && written.cliente?.trim()) {
+    throw withSavedClientError(written.from);
+  }
+}
+
 /**
  * Lo que no se puede guardar, antes de ARCA: con un cliente guardado (`--cliente`, ya es uno) o en una nota sobre un
  * asociado (el receptor sale del asociado, como `--cliente`).
@@ -99,19 +127,13 @@ export function assertSaveClientApplies(
   request: SourcedSaveClientRequest,
   context: { readonly hasAssociatedVoucher: boolean; readonly savedClient: boolean },
 ): void {
-  const name = SAVE_CLIENT_NAMES[request.from];
-
   if (context.savedClient) {
-    throw new InputValidationError(
-      `${capitalize(name)} y \`--cliente\` juntos no: el cliente de \`--cliente\` ya está guardado.`,
-      { campo: 'guardarCliente' },
-      'Dejá `--cliente` para facturarle al guardado, o sacalo y escribí el receptor para guardarlo.',
-    );
+    throw withSavedClientError(request.from);
   }
 
   if (context.hasAssociatedVoucher) {
     throw new InputValidationError(
-      `Una nota sobre un comprobante asociado va al receptor del asociado: no lleva ${name}.`,
+      `Una nota sobre un comprobante asociado va al receptor del asociado: no lleva ${SAVE_CLIENT_NAMES[request.from]}.`,
       { campo: 'guardarCliente' },
       'Sacá el pedido de guardar el cliente, o emitila por período.',
     );
@@ -128,19 +150,21 @@ export function consumerWithoutDocumentError(request: SourcedSaveClientRequest):
 }
 
 /**
- * Antes de ARCA: el alias pedido no puede ser de otro cliente. Si el documento ya está guardado no hace falta mirarlo:
- * no se crea nada (P1). Sin la lista (quien llama no la buscó), se mira al guardar.
+ * Por qué un comprobante de un lote con `--guardar-cliente` (sin alias) no guarda su receptor (decidido el 5/12): se
+ * saltea y se avisa, sin cortar el lote. Va en la entrada y en el resultado.
+ */
+export type SaveClientSkipReason = 'asociado' | 'cliente' | 'consumidor-final';
+
+/**
+ * Antes de ARCA: el alias pedido no puede ser de otro cliente. Si el receptor ya está guardado (`same`) no hace falta
+ * mirarlo: no se crea nada (P1). Sin la lista (quien llama no la buscó), se mira al guardar.
  */
 export function assertSaveClientAliasFree(
   request: SourcedSaveClientRequest,
   existing: readonly StoredClient[] | undefined,
-  numeroDocumento: string | undefined,
+  same: StoredClient | undefined,
 ): void {
-  if (request.alias === undefined || existing === undefined) {
-    return;
-  }
-
-  if (numeroDocumento !== undefined && existing.some((client) => client.numeroDocumento === numeroDocumento)) {
+  if (request.alias === undefined || existing === undefined || same !== undefined) {
     return;
   }
 
@@ -156,31 +180,70 @@ export function assertSaveClientAliasFree(
 }
 
 /**
- * Qué pasó al guardar el receptor después del CAE. Nunca un error que corte: `failed` se avisa.
+ * Qué pasó al guardar el receptor después del CAE. Nunca un error que corte:
  *
- * @internal Exportado para los tests y para el asistente (`EmittedClientSave.result`).
+ * - `created`, `already-saved`: el cliente nuevo, o el que ya era este receptor (P1: no se cambian sus datos);
+ * - `failed`: no se pudo (también si se dejó de esperar a la base, con Ctrl+C);
+ * - `skipped`: no se intentó, porque en esta corrida la base ya falló de una forma que no se arregla sola (H6);
+ * - `voucher-not-saved`: el comprobante no quedó guardado en esta computadora (falló, CAEA, sin base): sin dónde
+ *   vincularlo, no se crea el cliente.
+ *
+ * @internal Exportado para los tests: se lee por `EmittedClientSave.result`.
  */
 export type ClientSaveResult =
   | { readonly client: StoredClient; readonly kind: 'already-saved' }
   | { readonly client: StoredClient; readonly kind: 'created' }
-  | { readonly error: unknown; readonly kind: 'failed' };
+  | { readonly error: unknown; readonly kind: 'failed' }
+  | { readonly kind: 'skipped' }
+  | { readonly kind: 'voucher-not-saved' };
+
+/** Lo que contestó `linkClient`: si quedó vinculado y lo que pasó además en la base (la copia, la base repuesta). */
+type ClientLinkReport = SaveSideEffects & { readonly linked: boolean };
+
+/** Lo que pasó al guardar el receptor de un comprobante, con su vínculo y su último uso. */
+export interface EmittedClientSave {
+  /** Lo que contestó la base de comprobantes al vincular, si se pudo preguntar. */
+  readonly link?: ClientLinkReport;
+  /** No se pudo vincular el comprobante (`linkClient` falló): el cliente quedó guardado igual. */
+  readonly linkFailed?: unknown;
+  /** En un lote, el receptor se guardó con un comprobante anterior de la misma corrida: no se avisa P1. */
+  readonly repeated?: boolean;
+  readonly result: ClientSaveResult;
+  /** No se pudo anotar el último uso: el cliente quedó guardado igual. */
+  readonly useFailed?: unknown;
+}
+
+/** Lo que usa el guardado: la base de clientes y, para vincular, la de comprobantes. */
+export interface ClientSavePorts {
+  readonly clients?: Partial<Pick<ClientStore, 'create' | 'findByDocument' | 'list' | 'touch'>>;
+  readonly vouchers?: Pick<VoucherRecordStore, 'linkClient'>;
+}
 
 /**
- * Guarda el receptor como cliente: si su documento ya está guardado, no lo toca y devuelve ese (P1); si no, lo crea.
- * Nunca tira: un error (la base tomada, un alias que otro ARCLI tomó en el medio) vuelve como `failed`.
+ * Guarda el receptor como cliente: si ya está guardado (por documento o, del exterior, `findSameForeignClient`), no lo
+ * toca y devuelve ese (P1); si no, lo crea. Nunca tira: un error (la base tomada, un alias que otro ARCLI tomó en el
+ * medio) vuelve como `failed`.
  *
- * @internal Exportado para los tests: se usa por `createClientSaver` y `saveEmittedClient`.
+ * @internal Exportado para los tests: lo usa `createClientSaver`.
  */
 export async function saveReceiverAsClient(
-  store: Partial<Pick<ClientStore, 'create' | 'findByDocument'>> | undefined,
+  store: ClientSavePorts['clients'],
   data: ClientData,
 ): Promise<ClientSaveResult> {
   if (!store?.create || !store.findByDocument) {
     return { error: new Error('No hay base de clientes para guardar el cliente.'), kind: 'failed' };
   }
 
+  const findSaved = async (): Promise<StoredClient | undefined> => {
+    if (data.numeroDocumento !== undefined) {
+      return store.findByDocument?.(data.numeroDocumento);
+    }
+
+    return store.list && data.pais !== undefined ? findSameForeignClient(await store.list(), data) : undefined;
+  };
+
   try {
-    const saved = data.numeroDocumento === undefined ? undefined : await store.findByDocument(data.numeroDocumento);
+    const saved = await findSaved();
 
     if (saved) {
       return { client: saved, kind: 'already-saved' };
@@ -189,8 +252,8 @@ export async function saveReceiverAsClient(
     return { client: await store.create(data), kind: 'created' };
   } catch (error) {
     // Otro ARCLI lo guardó entre la búsqueda y el guardado: es el mismo caso que ya estaba.
-    if (isDocumentTaken(error) && data.numeroDocumento !== undefined) {
-      const saved = await store.findByDocument(data.numeroDocumento).catch(() => undefined);
+    if (isDocumentTaken(error)) {
+      const saved = await findSaved().catch(() => undefined);
 
       if (saved) {
         return { client: saved, kind: 'already-saved' };
@@ -209,86 +272,145 @@ function isDocumentTaken(error: unknown): boolean {
   );
 }
 
-/** El vínculo de lo emitido con el cliente guardado: el `clienteGuardado` del `--json`, con `nuevo` (diseño P3). */
-function savedClientLinkOf(result: ClientSaveResult): SavedClientLink | undefined {
-  return result.kind === 'failed' ? undefined : { ...savedClientLink(result.client), nuevo: result.kind === 'created' };
-}
-
-/**
- * El cliente cuyo último uso se anota después del CAE: el de `--cliente` o el recién guardado. Uno cuyo documento ya
- * estaba guardado (`nuevo: false`, P1) queda vinculado pero no se toca.
- */
-export function clientToTouch(link: SavedClientLink | undefined): SavedClientLink | undefined {
-  return link?.nuevo === false ? undefined : link;
-}
-
-/** Lo que se avisa después de guardar (en stderr, nunca en el `--json`): el que ya estaba o el que no se pudo. */
-export type ClientSaveNotice =
-  /** `name`: su alias o, sin él, cómo se lo nombra; `ref`: con qué se lo escribe en `clientes editar`. */
-  | { readonly kind: 'already-saved'; readonly name: string; readonly ref: string }
-  | { readonly error: unknown; readonly kind: 'failed' };
-
-/**
- * Guarda los receptores de una emisión (uno o un lote), de a uno. Un receptor repetido en el lote se guarda una vez:
- * los siguientes quedan vinculados al mismo, con `nuevo: false` y sin aviso (no estaba guardado antes de esta corrida).
- */
-export function createClientSaver(store: Partial<Pick<ClientStore, 'create' | 'findByDocument'>> | undefined): (
-  data: ClientData,
-) => Promise<{
-  readonly link?: SavedClientLink;
-  readonly notice?: ClientSaveNotice;
-}> {
-  const createdNow = new Set<string>();
-
-  return async (data) => {
-    const result = await saveReceiverAsClient(store, data);
-
-    if (result.kind === 'failed') {
-      return { notice: { error: result.error, kind: 'failed' } };
+/** La razón de la base en un error (el `LocalDataError`, o el que lleva como causa el `LOCAL_DATA_ERROR` del CLI). */
+function localDataReasonOf(error: unknown): LocalDataError['reason'] | undefined {
+  for (let current = error, depth = 0; current instanceof Error && depth < 5; depth += 1) {
+    if (current instanceof LocalDataError) {
+      return current.reason;
     }
 
-    const link = savedClientLinkOf(result);
+    current = current.cause;
+  }
+
+  return undefined;
+}
+
+/**
+ * Si el comprobante quedó guardado en esta computadora con ese CAE, para vincularlo: guardado, completado o
+ * reemplazando a otro. Si falló, se salteó, es CAEA o no hay base (`undefined`), no.
+ */
+export function isVoucherLinkable(report: LocalSaveReport | undefined): boolean {
+  if (!report) {
+    return false;
+  }
+
+  return (
+    report.kind === 'saved' || report.kind === 'replaced' || (report.kind === 'already-saved' && !report.replacedBy)
+  );
+}
+
+/** El vínculo de lo emitido con el cliente guardado: el `clienteGuardado` del `--json`, con `nuevo` (diseño P3). */
+export function savedClientLinkOf(save: EmittedClientSave | undefined): SavedClientLink | undefined {
+  const result = save?.result;
+
+  return result?.kind === 'created' || result?.kind === 'already-saved'
+    ? { ...savedClientLink(result.client), nuevo: result.kind === 'created' }
+    : undefined;
+}
+
+const INTERRUPTED: EmittedClientSave = {
+  result: { error: new Error('Se dejó de esperar a la base de clientes.'), kind: 'failed' },
+};
+
+/**
+ * Guarda los receptores de una emisión (uno o un lote) después de guardar cada comprobante, de a uno: crea o encuentra
+ * el cliente (`saveReceiverAsClient`), vincula el comprobante por su CAE (`linkClient`) y anota el último uso (también
+ * en P1, como `--cliente`). `build` arma los datos adentro: si tira, es `failed`. Un receptor repetido en el lote se
+ * crea una vez. Después de una falla de la base que no se arregla sola (`isLasting`), el resto queda `skipped`, como
+ * `createLocalRecorder`. Con `abandoned` (la segunda Ctrl+C) se deja de esperar: el comprobante ya está guardado.
+ */
+export function createClientSaver(
+  ports: ClientSavePorts,
+  options: { readonly abandoned?: Promise<unknown> } = {},
+): (build: () => ClientData, cae: string) => Promise<EmittedClientSave> {
+  const createdNow = new Set<string>();
+  let lasting = false;
+  let interrupted = false;
+  const abandoned = options.abandoned?.then(() => {
+    interrupted = true;
+
+    return INTERRUPTED;
+  });
+
+  const run = async (build: () => ClientData, cae: string): Promise<EmittedClientSave> => {
+    let data: ClientData;
+
+    try {
+      data = build();
+    } catch (error) {
+      return { result: { error, kind: 'failed' } };
+    }
+
+    const result = await saveReceiverAsClient(ports.clients, data);
+
+    if (result.kind !== 'created' && result.kind !== 'already-saved') {
+      const reason = result.kind === 'failed' ? localDataReasonOf(result.error) : undefined;
+
+      lasting ||= reason !== undefined && isLasting(reason);
+
+      return { result };
+    }
+
+    const { id } = result.client;
+    const repeated = result.kind === 'already-saved' && createdNow.has(id);
 
     if (result.kind === 'created') {
-      createdNow.add(result.client.id);
-
-      return { link };
+      createdNow.add(id);
     }
 
-    return createdNow.has(result.client.id) ? { link } : { link, notice: alreadySavedNotice(result.client) };
+    const link = await settle(async () => ports.vouchers?.linkClient(cae, id));
+    const touched = await settle(async () => ports.clients?.touch?.(id));
+
+    return {
+      result,
+      ...(link.value === undefined ? {} : { link: link.value }),
+      ...(link.error === undefined ? {} : { linkFailed: link.error }),
+      ...(repeated ? { repeated } : {}),
+      ...(touched.error === undefined ? {} : { useFailed: touched.error }),
+    };
+  };
+
+  return async (build, cae) => {
+    if (lasting) {
+      return { result: { kind: 'skipped' } };
+    }
+
+    if (interrupted) {
+      return INTERRUPTED;
+    }
+
+    const work = run(build, cae);
+
+    return abandoned ? Promise.race([work, abandoned]) : work;
   };
 }
 
-/** El aviso de un documento que ya estaba guardado (P1). */
-export function alreadySavedNotice(client: StoredClient): ClientSaveNotice {
-  return {
-    kind: 'already-saved',
-    name: client.alias ?? clientDisplayName(client),
-    ref: client.alias ?? client.numeroDocumento ?? client.id,
-  };
+/** Lo que devolvió `run` o su error. */
+async function settle<T>(run: () => Promise<T>): Promise<{ readonly error?: unknown; readonly value?: T }> {
+  try {
+    return { value: await run() };
+  } catch (error) {
+    return { error: error ?? new Error('No se pudo completar.') };
+  }
 }
 
 /**
- * Lo que hace falta saber de la base antes de ofrecer guardar el receptor en el asistente: si su documento ya está
- * guardado o si la base no se puede leer (entonces no se ofrece). Nunca tira. Sin documento (la E), solo si se puede
- * leer.
+ * Lo que hace falta saber de la base antes de ofrecer guardar el receptor en el asistente: si ya está guardado (por
+ * documento o, del exterior, `findSameForeignClient`) o si la base no se puede leer (entonces no se ofrece).
  */
 export type ClientOfferLookup =
   { readonly kind: 'read'; readonly saved?: StoredClient } | { readonly kind: 'unreadable' };
 
-/** Ver `ClientOfferLookup`: lo usa el asistente (`save-client.flow.ts`) antes de preguntar. */
+/** Ver `ClientOfferLookup`: lo usa el asistente (`save-client.flow.ts`) antes de preguntar. Nunca tira. */
 export async function lookupClientToOffer(
   store: Pick<ClientStore, 'findByDocument' | 'list'>,
-  data: Pick<ClientData, 'numeroDocumento'>,
+  data: Pick<ClientData, 'cuitPais' | 'idImpositivo' | 'nombre' | 'numeroDocumento' | 'pais'>,
 ): Promise<ClientOfferLookup> {
   try {
-    if (data.numeroDocumento === undefined) {
-      await store.list();
-
-      return { kind: 'read' };
-    }
-
-    const saved = await store.findByDocument(data.numeroDocumento);
+    const saved =
+      data.numeroDocumento === undefined
+        ? findSameForeignClient(await store.list(), data)
+        : await store.findByDocument(data.numeroDocumento);
 
     return saved ? { kind: 'read', saved } : { kind: 'read' };
   } catch {
@@ -296,54 +418,17 @@ export async function lookupClientToOffer(
   }
 }
 
-/** Lo que pasó al guardar desde el asistente: el guardado y, si lo hubo, el vínculo o el último uso que fallaron. */
-export interface EmittedClientSave {
-  /** No se pudo vincular el comprobante ya guardado (`linkClient`): el cliente quedó guardado igual. */
-  readonly linkFailed?: unknown;
-  readonly result: ClientSaveResult;
-  /** No se pudo anotar el último uso: el cliente quedó guardado igual. */
-  readonly useFailed?: unknown;
-}
-
 /**
- * "Sí, guardarlo" del asistente (CLIENTES-1 PR 5, criterio 12): guarda el receptor de lo emitido (`data`, con el alias
- * y el nombre que se eligieron) y vincula a posteriori el comprobante, que ya se guardó antes del PDF (`cliente_id`
- * por su CAE), con el último uso. Si el documento ya estaba (otro ARCLI lo guardó en el medio), vincula sin tocarlo.
- * Nunca tira: lo que falla vuelve para avisarlo, y nunca cambia lo emitido. Sin base de comprobantes, no vincula.
+ * "Sí, guardarlo" del asistente (CLIENTES-1 PR 5, criterio 12): lo mismo que `--guardar-cliente` (`createClientSaver`)
+ * con lo emitido, que ya se guardó antes del PDF: guarda el receptor (`data`, con el alias y el nombre que se eligieron),
+ * lo vincula por el CAE y anota el último uso. Nunca tira.
  */
 export async function saveEmittedClient(
-  ports: {
-    readonly clients: Partial<Pick<ClientStore, 'create' | 'findByDocument'>> & Pick<ClientStore, 'touch'>;
-    readonly vouchers?: Pick<VoucherRecordStore, 'linkClient'>;
-  },
+  ports: ClientSavePorts,
   data: ClientData,
   cae: string,
 ): Promise<EmittedClientSave> {
-  const result = await saveReceiverAsClient(ports.clients, data);
-
-  if (result.kind === 'failed') {
-    return { result };
-  }
-
-  const linkFailed = await attempt(() => ports.vouchers?.linkClient(cae, result.client.id));
-  const useFailed = result.kind === 'created' ? await attempt(() => ports.clients.touch(result.client.id)) : undefined;
-
-  return {
-    result,
-    ...(linkFailed === undefined ? {} : { linkFailed }),
-    ...(useFailed === undefined ? {} : { useFailed }),
-  };
-}
-
-/** El error de `run`, o nada si salió bien. */
-async function attempt(run: () => Promise<unknown> | undefined): Promise<unknown> {
-  try {
-    await run();
-
-    return undefined;
-  } catch (error) {
-    return error ?? new Error('No se pudo completar.');
-  }
+  return createClientSaver(ports)(() => data, cae);
 }
 
 function capitalize(text: string): string {

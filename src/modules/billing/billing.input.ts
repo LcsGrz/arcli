@@ -58,6 +58,11 @@ export interface BillingInputOptions {
    * rechazar antes de ARCA un alias que es de otro. Sin ellos, eso se mira al guardar.
    */
   readonly clientsForSaving?: readonly StoredClient[];
+  /**
+   * Es un comprobante de un lote: con `--guardar-cliente` sin alias, lo que no se puede guardar se saltea en lugar de
+   * cortar el lote (CLIENTES-1 PR 5, decidido el 5/12).
+   */
+  readonly batch?: boolean;
   readonly shortcut: VoucherShortcut;
 }
 
@@ -71,6 +76,7 @@ export interface ResolvedBillingInput {
  * decide qué error sale cuando hay más de uno: no lo cambies sin mirar `billing.input-conflicts.test.ts`.
  */
 export function resolveBillingInput({
+  batch = false,
   clientsForSaving,
   file = {},
   flags = {},
@@ -100,7 +106,7 @@ export function resolveBillingInput({
   const concept = resolveConcept(layers);
   const hasAssociatedVoucher = written(layers, 'comprobanteAsociado') !== undefined;
   // Guardar el receptor como cliente (CLIENTES-1 PR 5): lo que no aplica corta antes de mirar el receptor.
-  const saveClientRequest = resolveBillingSaveClientRequest(layers, hasAssociatedVoucher);
+  const saveClientRequest = resolveBillingSaveClientRequest(layers, hasAssociatedVoucher, batch);
   // Con un cliente guardado, completa el receptor por debajo de lo escrito (CLIENTES-1 PR 3).
   const saved = resolveSavedClient({ ...layers, savedClients }, hasAssociatedVoucher);
   const receiver = saved
@@ -147,7 +153,7 @@ export function resolveBillingInput({
     pointOfSale: written(layers, 'puntoVenta'),
     // En los flags, `null` es que no va: no pasa al archivo.
     saleCondition: flags.condicionVenta === undefined ? file.condicionVenta : flags.condicionVenta,
-    saveClient,
+    ...saveClient,
     savedClient: saved?.link,
     serviceEndDate,
     serviceStartDate,

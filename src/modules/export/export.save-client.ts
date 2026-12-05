@@ -1,4 +1,5 @@
 import { extrasWithCountry } from '../clients/client-country';
+import { findSameForeignClient, type ForeignReceiver } from '../clients/client-rules';
 import type { ClientData, StoredClient } from '../clients/client-store';
 import {
   assertSaveClientAliasFree,
@@ -16,16 +17,19 @@ import type { ExportExecutionResult } from './export.types';
  */
 
 /**
- * El pedido (`--guardar-cliente` gana a la clave `guardarCliente`), validado antes de ARCA: no con un cliente guardado
- * (`--cliente` que lo es; uno que es un nombre, deprecado, es el receptor escrito), no en una nota sobre un asociado y
- * no con el alias de otro cliente (`existing`, si se buscaron). Sin pedido, nada.
+ * El pedido (`--guardar-cliente` gana a la clave `guardarCliente`, salvo `guardarCliente: false`), validado antes de
+ * ARCA: no con `--cliente` (o la clave `cliente`: un guardado ya lo es, y con un nombre, deprecado, se usa
+ * `--receptor-nombre`), no en una nota sobre un asociado y no con el alias de otro cliente (`existing`, si se buscaron).
+ * El mismo receptor ya guardado (`findSameForeignClient`: mismo país e ID impositivo, o nombre) no es "otro": es P1.
+ * Sin pedido, nada.
  */
 export function resolveExportSaveClient(
   layers: { readonly file: ExportJsonInput; readonly flags: ExportJsonInput },
   context: {
     readonly existing?: readonly StoredClient[];
     readonly hasAssociatedVoucher: boolean;
-    readonly savedClient: boolean;
+    /** El receptor como quedó, para reconocerlo entre los guardados. */
+    readonly receiver: ForeignReceiver;
   },
 ): SaveClientRequest | undefined {
   const request = resolveSaveClientRequest({ file: layers.file.guardarCliente, flag: layers.flags.guardarCliente });
@@ -34,11 +38,36 @@ export function resolveExportSaveClient(
     return undefined;
   }
 
-  assertSaveClientApplies(request, context);
-  // La E no tiene documento argentino: el alias se mira contra todos.
-  assertSaveClientAliasFree(request, context.existing, undefined);
+  const savedClient = Boolean(layers.flags.cliente?.trim() || layers.file.cliente?.trim());
+
+  assertSaveClientApplies(request, { hasAssociatedVoucher: context.hasAssociatedVoucher, savedClient });
+  assertSaveClientAliasFree(
+    request,
+    context.existing,
+    context.existing && findSameForeignClient(context.existing, context.receiver),
+  );
 
   return request.alias === undefined ? {} : { alias: request.alias };
+}
+
+/**
+ * Cómo se reconoce el receptor de la E entre los guardados antes de resolver el país: un código escrito es el país; uno
+ * por nombre todavía no se sabe (no se mira el país).
+ */
+export function exportReceiverIdentity(receiver: {
+  readonly clientCountryCuit?: number;
+  readonly clientName?: string;
+  readonly clientTaxId?: string;
+  readonly destinationCountry?: string;
+}): ForeignReceiver {
+  const country = receiver.destinationCountry?.trim();
+
+  return {
+    ...(receiver.clientCountryCuit === undefined ? {} : { cuitPais: String(receiver.clientCountryCuit) }),
+    ...(receiver.clientTaxId === undefined ? {} : { idImpositivo: receiver.clientTaxId }),
+    ...(receiver.clientName === undefined ? {} : { nombre: receiver.clientName }),
+    ...(country && /^\d+$/.test(country) ? { pais: Number(country) } : {}),
+  };
 }
 
 /**

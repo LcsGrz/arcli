@@ -1,4 +1,4 @@
-import type { ClientSaveNotice } from '../clients/client-to-save';
+import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PdfOutcome } from '../pdf/pdf.types';
@@ -72,10 +72,12 @@ export interface BillingExecutionResult {
    */
   readonly savedClientUseFailed?: unknown;
   /**
-   * Al guardar el receptor como cliente (`--guardar-cliente`, CLIENTES-1 PR 5): su documento ya estaba guardado, o no se
-   * pudo guardar. No cambia la emisión ni el `--json`; quien llama lo avisa en stderr (`describeSavedClientUses`).
+   * Al guardar el receptor como cliente (`--guardar-cliente`, CLIENTES-1 PR 5): lo que pasó, con el vínculo y el último
+   * uso. No cambia la emisión; quien llama lo avisa en stderr (`describeSavedClientUses`).
    */
-  readonly savedClientNotice?: ClientSaveNotice;
+  readonly savedClientSave?: EmittedClientSave;
+  /** En un lote con `--guardar-cliente` sin alias, por qué este comprobante no guardó su receptor (también en `avisos`). */
+  readonly savedClientSkipped?: SaveClientSkipReason;
   /** El numero con que se envio a ARCA; no esta en `payload` porque se pide al emitir. Solo si se emitio. */
   readonly voucherNumber?: number;
   readonly voucherKind: VoucherKindDefinition;

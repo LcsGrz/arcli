@@ -1,5 +1,5 @@
 import { truncateSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CLIENT_CUIT,
@@ -7,6 +7,7 @@ import {
   OTHER_CLIENT_CUIT,
 } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { ClientStore } from '../../../modules/clients/client-store';
+import { approveWsfe, type WsfeRequest } from '../../__tests__/clock.fixture';
 
 import {
   expectNothingSentToArca,
@@ -180,7 +181,8 @@ describe('--guardar-cliente guarda el receptor después del CAE (CLIENTES-1 PR 5
       clienteGuardado: { alias: 'loro', id: saved!.id, nuevo: false },
     });
     expect(warningsOf(result)).toMatch(/Ya es tu cliente (loro|Distribuidora Ñandú SRL): no se guardó de nuevo/);
-    expect(await savedClients()).toEqual([saved]);
+    // No cambian sus datos; sí el último uso, como con `--cliente` (decisión D de la revisión).
+    expect(await savedClients()).toEqual([{ ...saved, lastUsedAt: expect.any(String) }]);
     expect(savedVoucherRows(fixture.vouchersFile())).toEqual([expect.objectContaining({ cliente_id: saved!.id })]);
   });
 
@@ -212,6 +214,12 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     const result = await run('fc', ...SERVICES, '--cliente', 'loro', '--guardar-cliente', 'otro', ...EMIT);
 
     expectRejectedBeforeArca(result, /--guardar-cliente[\s\S]*--cliente|--cliente[\s\S]*--guardar-cliente/);
+  });
+
+  it('H3: con un --cliente que no está, el conflicto y no CLIENT_NOT_FOUND', async () => {
+    const result = await run('fc', ...SERVICES, '--cliente', 'noexiste', ...EMIT, '--guardar-cliente');
+
+    expectRejectedBeforeArca(result, /--guardar-cliente[\s\S]*--cliente/);
   });
 
   it.each([
@@ -323,6 +331,14 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
       sdk.wsfe.getLastVoucher.mockResolvedValueOnce({ cbteNro: 41 + index }),
     );
 
+  // Como ARCA: un CAE por comprobante. El cliente se vincula por el CAE de lo guardado (decisión C de la revisión).
+  beforeEach(() => {
+    sdk.wsfe.createVoucher.mockImplementation(async (request: WsfeRequest) => ({
+      ...(await approveWsfe(request)),
+      cae: String(76_463_926_585_300 + request.CbteDesde),
+    }));
+  });
+
   it('criterio 9: --guardar-cliente sin alias guarda cada receptor distinto que no estaba, una vez', async () => {
     const [saved] = await seed(COMPANY);
     const file = fixture.writeInput('lote.json', [
@@ -343,7 +359,8 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
       [CLIENT_CUIT, COMPANY.nombre],
       ['30712222227', 'Tercera SA'],
     ]);
-    expect(clients.find(({ id }) => id === saved!.id)).toEqual(saved);
+    // El que ya estaba no cambia sus datos; sí su último uso (decisión D de la revisión).
+    expect(clients.find(({ id }) => id === saved!.id)).toEqual({ ...saved, lastUsedAt: expect.any(String) });
     expect(results.map((result) => (result.clienteGuardado as { id?: string } | undefined)?.id)).toEqual([
       clients[0]!.id,
       saved!.id,
@@ -423,6 +440,80 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
       codigo: 'BATCH_VALIDATION_ERROR',
       detalles: { comprobantes: [expect.objectContaining({ codigo: 'INPUT_VALIDATION_ERROR', indice: 2 })] },
     });
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
+
+  it('H4: el mismo receptor con dos alias: BATCH_VALIDATION_ERROR antes de emitir', async () => {
+    const file = fixture.writeInput('lote.json', [
+      { ...ITEM, guardarCliente: 'uno', numeroDocumento: Number(CLIENT_CUIT) },
+      { ...ITEM, guardarCliente: 'dos', numeroDocumento: Number(CLIENT_CUIT), tipoDocumento: 'cuil' },
+    ]);
+    const result = await run('fc', '--cargar', file, ...EMIT);
+
+    expect(failure(result)).toMatchObject({
+      codigo: 'BATCH_VALIDATION_ERROR',
+      detalles: { comprobantes: [expect.objectContaining({ codigo: 'INPUT_VALIDATION_ERROR', indice: 2 })] },
+    });
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
+
+  it('B: --guardar-cliente sin alias saltea con un aviso lo que no se puede guardar, sin cortar el lote', async () => {
+    await seed(COMPANY);
+
+    const file = fixture.writeInput('lote.json', [
+      { ...ITEM, numeroDocumento: Number(OTHER_CLIENT_CUIT), receptorNombre: 'Otra SA' },
+      { concepto: 'servicios', ivaReceptor: 'consumidor-final', montoTotal: 500, tipoDocumento: 'consumidor-final' },
+      { cliente: 'loro', concepto: 'servicios', montoTotal: 700 },
+      { ...ITEM, guardarCliente: false, numeroDocumento: 30712222227 },
+    ]);
+
+    lastNumbers(4);
+
+    const result = await run('fc', '--cargar', file, ...EMIT, '--guardar-cliente');
+    const results = json<Json[]>(result);
+
+    expect(wsfeSent()).toHaveLength(4);
+    expect((await savedClients()).map(({ numeroDocumento }) => numeroDocumento)).toEqual([
+      OTHER_CLIENT_CUIT,
+      CLIENT_CUIT,
+    ]);
+    expect(results.map(({ avisos }) => (avisos as string[]).filter((text) => /como cliente/.test(text)))).toEqual([
+      [],
+      ['No se guardó el receptor como cliente: es un consumidor final sin documento.'],
+      ['No se guardó el receptor como cliente: ya es un cliente guardado (la clave `cliente`).'],
+      [],
+    ]);
+    // El panel de stderr parte las líneas: se lee como un solo texto.
+    const stderr = result.stderr.replace(/[│╏]/g, ' ').replace(/\s+/g, ' ');
+
+    expect(stderr).toContain('fc 43: no se guardó el receptor como cliente: es un consumidor final sin documento.');
+    expect(stderr).toContain('fc 44: no se guardó el receptor como cliente: ya es un cliente guardado');
+  });
+
+  it('B: con alias en el flag o con la clave en el comprobante, lo que no se puede guardar sigue siendo error', async () => {
+    const consumer = { concepto: 'servicios', ivaReceptor: 'consumidor-final', montoTotal: 500 };
+    const withAlias = await run(
+      'fc',
+      '--cargar',
+      fixture.writeInput('a.json', [consumer]),
+      ...EMIT,
+      '--guardar-cliente=acme',
+    );
+    const withKey = await run(
+      'fc',
+      '--cargar',
+      fixture.writeInput('b.json', [{ ...consumer, guardarCliente: true }]),
+      ...EMIT,
+      '--guardar-cliente',
+    );
+
+    for (const result of [withAlias, withKey]) {
+      expect(failure(result)).toMatchObject({
+        codigo: 'BATCH_VALIDATION_ERROR',
+        detalles: { comprobantes: [expect.objectContaining({ codigo: 'INPUT_VALIDATION_ERROR', indice: 1 })] },
+      });
+    }
+
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 });

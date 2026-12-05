@@ -18,7 +18,7 @@ import { inImmediateTransaction, latestVersion, type MigrationContext, type Sqli
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
 import { completeRecord, decodeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
-import { validateLastNumber, validateRecord } from './voucher-record-validation';
+import { validateClientLink, validateLastNumber, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
@@ -332,11 +332,7 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     },
 
     async linkClient(cae, clienteId) {
-      const client = clienteId.trim().toLowerCase();
-
-      if (client === '') {
-        throw new TypeError('linkClient necesita el id del cliente.');
-      }
+      const client = validateClientLink(cae, clienteId);
 
       // Sin base, o sin ese CAE, no hay nada que vincular: no se crea la base para eso.
       const stored = await read((connection) =>
@@ -363,7 +359,8 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
         const linked = Number(changed.changes) > 0;
 
         if (linked) {
-          addEvent(connection, saveContext, cae, 'completado', { campos: ['cliente_id'] });
+          // Como `completeSaved`: qué se completó y de dónde vino. El vínculo lo pone ARCLI después de emitir.
+          addEvent(connection, saveContext, cae, 'completado', { campos: ['cliente_id'], fuente: 'emitido' });
         }
 
         return linked;

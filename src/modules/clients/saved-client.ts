@@ -2,7 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 import { documentTypeFromCode } from '../billing/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
-import type { StoredClient } from './client-store';
+import type { ClientData, StoredClient } from './client-store';
 
 /**
  * Facturar a un cliente guardado (CLIENTES-1 PR 3): `--cliente <alias|documento|id>` o la clave `cliente` de
@@ -49,7 +49,7 @@ export function clientDocumentType(client: StoredClient): 'cuil' | 'cuit' | 'dni
 }
 
 /** Un cliente del exterior: tiene país y no tiene documento argentino. */
-export function isForeignClient(client: StoredClient): boolean {
+export function isForeignClient(client: Pick<ClientData, 'numeroDocumento' | 'pais'>): boolean {
   return client.pais !== undefined && client.numeroDocumento === undefined;
 }
 

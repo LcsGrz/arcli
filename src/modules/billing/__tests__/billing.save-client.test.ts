@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { clientDataFromExportResult } from '../../export/export.save-client';
 import type { ExportExecutionResult } from '../../export/export.types';
-import { batchSaveClientErrors, clientDataFromBillingInput } from '../billing.save-client';
+import {
+  batchSaveClientErrors,
+  checkBillingSaveClient,
+  clientDataFromBillingInput,
+  resolveBillingSaveClientRequest,
+} from '../billing.save-client';
 import { type BillingCommandInput, billingCommandSchema } from '../billing.schemas';
 
 /**
@@ -70,6 +75,37 @@ describe('clientDataFromBillingInput (criterio 10)', () => {
   });
 });
 
+describe('B: en un lote con --guardar-cliente sin alias, lo que no se puede guardar se saltea', () => {
+  const flag = { guardarCliente: true } as const;
+
+  it('una nota con asociado, un comprobante con la clave cliente y un consumidor final sin documento', () => {
+    expect(resolveBillingSaveClientRequest({ file: {}, flags: flag }, true, true)).toEqual({ skipped: 'asociado' });
+    expect(resolveBillingSaveClientRequest({ file: { cliente: 'loro' }, flags: flag }, false, true)).toEqual({
+      skipped: 'cliente',
+    });
+
+    const start = resolveBillingSaveClientRequest({ file: {}, flags: flag }, false, true);
+
+    expect(checkBillingSaveClient(start, { documentType: 'consumidor-final' }, undefined)).toEqual({
+      saveClientSkipped: 'consumidor-final',
+    });
+  });
+
+  it('fuera de un lote, con alias o con la clave en el comprobante, es error', () => {
+    expect(() => resolveBillingSaveClientRequest({ file: {}, flags: flag }, true, false)).toThrow(/asociado/);
+    expect(() => resolveBillingSaveClientRequest({ file: {}, flags: { guardarCliente: 'acme' } }, true, true)).toThrow(
+      /asociado/,
+    );
+    expect(() => resolveBillingSaveClientRequest({ file: { guardarCliente: true }, flags: flag }, true, true)).toThrow(
+      /asociado/,
+    );
+  });
+
+  it('guardarCliente false en el comprobante lo excluye aunque esté el flag', () => {
+    expect(resolveBillingSaveClientRequest({ file: { guardarCliente: false }, flags: flag }, false, true)).toEqual({});
+  });
+});
+
 describe('batchSaveClientErrors (P4, criterio 9)', () => {
   const to = (documentNumber: number, alias?: string) =>
     input({ documentNumber, saveClient: alias === undefined ? {} : { alias } });
@@ -99,6 +135,22 @@ describe('batchSaveClientErrors (P4, criterio 9)', () => {
       }),
     ]);
     expect(batchSaveClientErrors([to(30711111111), to(27222222228)], [1, 2], false)).toEqual([]);
+  });
+
+  it('H4: el receptor es el número: un CUIT y un CUIL iguales son el mismo, y no lleva dos alias', () => {
+    const cuil = input({ documentNumber: 30711111111, documentType: 'cuil', saveClient: { alias: 'uno' } });
+
+    expect(batchSaveClientErrors([to(30711111111, 'uno'), cuil], [1, 2], false)).toEqual([]);
+    expect(
+      batchSaveClientErrors([to(30711111111, 'uno'), to(30711111111), to(30711111111, 'dos')], [1, 2, 3], false),
+    ).toEqual([
+      expect.objectContaining({
+        code: 'INPUT_VALIDATION_ERROR',
+        index: 3,
+        message:
+          'El receptor 30711111111 ya va con el alias "uno" en este lote: no puede guardarse también como "dos".',
+      }),
+    ]);
   });
 });
 

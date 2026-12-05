@@ -1,6 +1,13 @@
 import type { Clock } from '../../lib/time/clock';
 import type { ClientStore } from '../clients/client-store';
-import { clientToTouch, createClientSaver } from '../clients/client-to-save';
+import {
+  createClientSaver,
+  type EmittedClientSave,
+  isVoucherLinkable,
+  type SaveClientSkipReason,
+  savedClientLinkOf,
+} from '../clients/client-to-save';
+import { describeSaveClientSkip } from '../clients/client-warnings.presenter';
 import { markSavedClientUse } from '../clients/saved-client-use';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
@@ -50,11 +57,11 @@ export interface EmitBillingOptions extends EmissionInterruption {
   /**
    * La base de clientes, para anotar el último uso del cliente guardado (`--cliente`, CLIENTES-1 PR 3) después del CAE,
    * aunque falle el guardado del comprobante; no si ARCA lo rechaza. Si falla, `savedClientUseFailed` en el resultado:
-   * nunca cambia la emisión. Sin base, no se anota. Con `create` y `findByDocument`, también guarda el receptor como
-   * cliente (`--guardar-cliente`, CLIENTES-1 PR 5) después del CAE y antes de guardar el comprobante, así queda
-   * vinculado; si falla, `savedClientNotice` en el resultado y el comprobante se guarda sin vínculo.
+   * nunca cambia la emisión. Sin base, no se anota. Con `create`, `findByDocument` y `list`, también guarda el
+   * receptor como cliente (`--guardar-cliente`, CLIENTES-1 PR 5): después de guardar el comprobante, y lo vincula con
+   * `linkClient` (el mismo camino que el asistente). Lo que pase queda en `savedClientSave`: nunca cambia la emisión.
    */
-  readonly clients?: Pick<ClientStore, 'touch'> & Partial<Pick<ClientStore, 'create' | 'findByDocument'>>;
+  readonly clients?: Pick<ClientStore, 'touch'> & Partial<Pick<ClientStore, 'create' | 'findByDocument' | 'list'>>;
   readonly gateway: BillingEmissionGateway;
   readonly items: readonly BillingEmissionItem[];
   /** El mismo para todos los comprobantes de un `--cargar` con varios (lo arma quien llama). Uno suelto, sin lote. */
@@ -85,8 +92,13 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   });
   const reports = new Map<BillingExecutionResult, LocalSaveReport>();
   const useFailures = new Map<BillingExecutionResult, unknown>();
-  const saveClient = createClientSaver(options.clients);
-  const clientSaves = new Map<BillingExecutionResult, Awaited<ReturnType<typeof saveClient>>>();
+  // Como el guardado del comprobante: afuera de la carrera de `emitBatch` y con Ctrl+C se deja de esperar.
+  const saveClient = createClientSaver(
+    { clients: options.clients, vouchers: options.records },
+    { abandoned: options.abandoned },
+  );
+  const clientSaves = new Map<BillingExecutionResult, EmittedClientSave>();
+  const skips = new Map<BillingExecutionResult, SaveClientSkipReason>();
 
   const outcome = await emitBatch({
     emit: async (item, _position, beforeSending) => {
@@ -109,21 +121,11 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
       await notifyEmitted(onEmitted, result, position);
 
       const { input } = item;
-      // `--guardar-cliente` (CLIENTES-1 PR 5): solo con CAE, y antes de guardar el comprobante para que quede vinculado.
-      const clientSave =
-        input.saveClient && result.response.cae
-          ? await saveClient(clientDataFromBillingInput(input, options.clock.now()))
-          : undefined;
-
-      if (clientSave) {
-        clientSaves.set(result, clientSave);
-      }
-
-      const link = input.savedClient ?? clientSave?.link;
+      const { cae } = result.response;
       const report = await recorder.save(() =>
         recordFromBillingEmission(result, {
           descripcion: input.pdfDescription,
-          clienteId: link?.id,
+          clienteId: input.savedClient?.id,
           loteId,
           receptorDomicilio: input.receiverAddress,
           receptorNombre: input.receiverName,
@@ -134,7 +136,21 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
         reports.set(result, report);
       }
 
-      const useFailure = await markSavedClientUse(options.clients, clientToTouch(link), result.response.cae);
+      // `--guardar-cliente` (CLIENTES-1 PR 5): con CAE y con el comprobante ya guardado, que se vincula por su CAE.
+      if (input.saveClient && cae) {
+        clientSaves.set(
+          result,
+          isVoucherLinkable(report)
+            ? await saveClient(() => clientDataFromBillingInput(input, options.clock.now()), cae)
+            : { result: { kind: 'voucher-not-saved' } },
+        );
+      }
+
+      if (input.saveClientSkipped && cae) {
+        skips.set(result, input.saveClientSkipped);
+      }
+
+      const useFailure = await markSavedClientUse(options.clients, input.savedClient, cae);
 
       if (useFailure !== undefined) {
         useFailures.set(result, useFailure);
@@ -149,15 +165,21 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
       const answered = outcome.results[position]!;
       const failure = useFailures.get(answered);
       const clientSave = clientSaves.get(answered);
+      const link = savedClientLinkOf(clientSave);
+      // Un comprobante del lote que se salteó: lo dice en sus `avisos` (también en stderr), solo si tiene CAE.
+      const skipped = skips.get(answered);
 
-      if (failure === undefined && clientSave === undefined) {
+      if (failure === undefined && clientSave === undefined && skipped === undefined) {
         return result;
       }
 
       return {
         ...result,
-        ...(clientSave?.link ? { savedClient: clientSave.link } : {}),
-        ...(clientSave?.notice ? { savedClientNotice: clientSave.notice } : {}),
+        ...(link ? { savedClient: link } : {}),
+        ...(clientSave ? { savedClientSave: clientSave } : {}),
+        ...(skipped === undefined
+          ? {}
+          : { savedClientSkipped: skipped, warnings: [...(result.warnings ?? []), describeSaveClientSkip(skipped)] }),
         ...(failure === undefined ? {} : { savedClientUseFailed: failure }),
       };
     }),

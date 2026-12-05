@@ -9,6 +9,7 @@ import {
   savedVoucherRows,
   sdk,
   useSavedClientFixture,
+  warningsOf,
   wsfexSent,
 } from './saved-client.fixture';
 
@@ -92,5 +93,46 @@ describe('fe --guardar-cliente (CLIENTES-1 PR 5)', () => {
     expect(failure(result)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
     expect(failureText(result)).toContain('--guardar-cliente');
     expect(sdk.wsfex.authorize).not.toHaveBeenCalled();
+  });
+
+  it('H3: con un --cliente que no está (sería un nombre, deprecado), el conflicto antes de buscarlo', async () => {
+    const result = await run('fe', ...AMOUNT, '--cliente', 'noexiste', ...EMIT, '--guardar-cliente');
+
+    expect(failure(result)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(failureText(result)).toContain('--guardar-cliente');
+    expect(sdk.wsfex.authorize).not.toHaveBeenCalled();
+  });
+});
+
+describe('reconocer un cliente del exterior ya guardado (decisión A de la revisión, 5/12)', () => {
+  it('dos fe --guardar-cliente al mismo receptor dejan un solo cliente: el segundo es P1', async () => {
+    const first = json(await run('fe', ...AMOUNT, ...RECEIVER, ...EMIT, '--guardar-cliente'));
+    const second = await run('fe', ...AMOUNT, ...RECEIVER, ...EMIT, '--guardar-cliente');
+    const clients = await fixture.store().list();
+
+    expect(clients).toHaveLength(1);
+    expect(first.clienteGuardado).toMatchObject({ id: clients[0]?.id, nuevo: true });
+    expect(json(second).clienteGuardado).toMatchObject({ id: clients[0]?.id, nuevo: false });
+    expect(warningsOf(second)).toMatch(/Ya es tu cliente X Ltd: no se guardó de nuevo/);
+  });
+
+  it('--guardar-cliente xltd dos veces funciona: el alias es del mismo cliente', async () => {
+    json(await run('fe', ...AMOUNT, ...RECEIVER, '--guardar-cliente', 'xltd', ...EMIT));
+
+    const again = json(await run('fe', ...AMOUNT, ...RECEIVER, '--guardar-cliente', 'xltd', ...EMIT));
+
+    expect(again.clienteGuardado).toMatchObject({ alias: 'xltd', nuevo: false });
+    expect(await fixture.store().list()).toHaveLength(1);
+  });
+
+  it('otro ID impositivo en el mismo país es otro cliente', async () => {
+    json(await run('fe', ...AMOUNT, ...RECEIVER, ...EMIT, '--guardar-cliente'));
+
+    const other = [...RECEIVER.slice(0, -1), 'GB-999-OTRO'];
+
+    expect(json(await run('fe', ...AMOUNT, ...other, ...EMIT, '--guardar-cliente')).clienteGuardado).toMatchObject({
+      nuevo: true,
+    });
+    expect(await fixture.store().list()).toHaveLength(2);
   });
 });

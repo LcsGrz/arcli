@@ -218,4 +218,13 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
     expect(await savedClient('acme-us')).toMatchObject({ nombre: 'ACME LLC' });
     expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toHaveLength(1);
   });
+
+  it('decisión A: un receptor del exterior que ya está guardado (mismo país e ID impositivo) no se ofrece', async () => {
+    await seedClients({ idImpositivo: '98 7654321', nombre: 'Otra Empresa', pais: 212 });
+    script = createScript([...TYPED_CLIENT, ...SERVICES_UNTIL_EMIT, [/Guardamos la actividad 620100/, 'No']]);
+
+    await runExportFlow(createSession());
+
+    expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toEqual([]);
+  });
 });

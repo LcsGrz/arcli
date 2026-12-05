@@ -6,6 +6,7 @@ import {
   consumerWithoutDocumentError,
   resolveSaveClientRequest,
   SAVE_CLIENT_NAMES,
+  type SaveClientSkipReason,
   type SourcedSaveClientRequest,
 } from '../clients/client-to-save';
 
@@ -21,63 +22,109 @@ import type { BillingCommandInput } from './billing.schemas';
  */
 
 /**
- * El pedido del comprobante (`--guardar-cliente` gana a la clave `guardarCliente`), con lo que se mira antes del
- * receptor: no con `--cliente` ni en una nota sobre un asociado. Sin pedido, nada.
+ * El pedido de un comprobante, con lo que se mira antes del receptor. `request`, lo que pidió (el flag gana a la clave,
+ * salvo `guardarCliente: false`); `lenient`, si lo que no se puede guardar se saltea en lugar de ser un error;
+ * `skipped`, por qué ya se salteó.
+ */
+export interface BillingSaveClientStart {
+  readonly lenient?: boolean;
+  readonly request?: SourcedSaveClientRequest;
+  readonly skipped?: SaveClientSkipReason;
+}
+
+/**
+ * El pedido del comprobante y lo que no aplica, antes del receptor: no con `--cliente` ni en una nota sobre un
+ * asociado. En un lote con `--guardar-cliente` sin alias, y sin la clave `guardarCliente` en el comprobante (decidido el
+ * 5/12), un comprobante con la clave `cliente` o una nota con asociado se saltea en lugar de cortar el lote. Con
+ * `--cliente` en la línea es siempre un error. Sin pedido, nada.
  */
 export function resolveBillingSaveClientRequest(
   layers: Pick<BillingInputLayers, 'file' | 'flags'>,
   hasAssociatedVoucher: boolean,
-): SourcedSaveClientRequest | undefined {
+  batch = false,
+): BillingSaveClientStart {
   const request = resolveSaveClientRequest({ file: layers.file.guardarCliente, flag: layers.flags.guardarCliente });
 
-  if (request) {
-    const savedClient = Boolean(layers.flags.cliente?.trim() || layers.file.cliente?.trim());
-
-    assertSaveClientApplies(request, { hasAssociatedVoucher, savedClient });
+  if (!request) {
+    return {};
   }
 
-  return request;
+  const lenient =
+    batch && request.from === 'flag' && request.alias === undefined && layers.file.guardarCliente === undefined;
+
+  if (lenient && !layers.flags.cliente?.trim()) {
+    if (layers.file.cliente?.trim()) {
+      return { skipped: 'cliente' };
+    }
+
+    if (hasAssociatedVoucher) {
+      return { skipped: 'asociado' };
+    }
+  }
+
+  const savedClient = Boolean(layers.flags.cliente?.trim() || layers.file.cliente?.trim());
+
+  assertSaveClientApplies(request, { hasAssociatedVoucher, savedClient });
+
+  return lenient ? { lenient, request } : { request };
 }
 
 /**
- * Con el receptor ya resuelto: un consumidor final sin documento no se guarda, y el alias no puede ser de otro cliente
- * (`existing`, los guardados que se buscaron antes; sin ellos se mira al guardar). Devuelve lo que va en la entrada.
+ * Con el receptor ya resuelto: un consumidor final sin documento no se guarda (en el lote de `--guardar-cliente` sin
+ * alias, se saltea), y el alias no puede ser de otro cliente (`existing`, los guardados que se buscaron antes; sin
+ * ellos se mira al guardar). Devuelve lo que va en la entrada.
  */
 export function checkBillingSaveClient(
-  request: SourcedSaveClientRequest | undefined,
+  start: BillingSaveClientStart,
   /** Antes de validar con el esquema: sin tipo es consumidor final, el por defecto. */
   receiver: { readonly documentNumber?: number; readonly documentType?: string },
   existing: readonly StoredClient[] | undefined,
-): BillingCommandInput['saveClient'] {
+): Pick<BillingCommandInput, 'saveClient' | 'saveClientSkipped'> {
+  const { request } = start;
+
+  if (start.skipped) {
+    return { saveClientSkipped: start.skipped };
+  }
+
   if (!request) {
-    return undefined;
+    return {};
   }
 
   const documentType = receiver.documentType ?? 'consumidor-final';
 
   if (documentType === 'consumidor-final' || receiver.documentNumber === undefined) {
+    if (start.lenient) {
+      return { saveClientSkipped: 'consumidor-final' };
+    }
+
     throw consumerWithoutDocumentError(request);
   }
 
-  assertSaveClientAliasFree(request, existing, String(receiver.documentNumber));
+  const document = String(receiver.documentNumber);
 
-  return request.alias === undefined ? {} : { alias: request.alias };
+  assertSaveClientAliasFree(
+    request,
+    existing,
+    existing?.find((client) => client.numeroDocumento === document),
+  );
+
+  return { saveClient: request.alias === undefined ? {} : { alias: request.alias } };
 }
 
-/** El receptor de un comprobante, para comparar dentro de un lote. */
-const receiverKey = (input: BillingCommandInput) => `${input.documentType}:${input.documentNumber ?? ''}`;
-
 /**
- * En un lote (diseño P4): un alias es de un solo receptor. Con `--guardar-cliente <alias>` y más de un receptor
- * distinto, o la misma clave `guardarCliente` con alias en comprobantes de receptores distintos, cada uno que no es el
- * primero con ese alias queda con su error, antes de emitir. `fromFlag`: el alias vino de `--guardar-cliente`.
+ * En un lote (diseño P4): un alias es de un solo receptor, y un receptor tiene un solo alias. El receptor es su número de
+ * documento (un CUIT y un CUIL con el mismo número son el mismo, como en la base de clientes). Con `--guardar-cliente
+ * <alias>` y más de un receptor, la misma clave `guardarCliente` con alias en receptores distintos, o un receptor con dos
+ * alias, cada comprobante que choca con uno anterior queda con su error, antes de emitir. `fromFlag`: el alias vino de
+ * `--guardar-cliente`.
  */
 export function batchSaveClientErrors(
   inputs: readonly BillingCommandInput[],
   inputIndexes: readonly number[],
   fromFlag: boolean,
 ): BatchItemError[] {
-  const firstByAlias = new Map<string, string>();
+  const receiverByAlias = new Map<string, string>();
+  const aliasByReceiver = new Map<string, string>();
   const errors: BatchItemError[] = [];
 
   inputs.forEach((input, position) => {
@@ -87,18 +134,25 @@ export function batchSaveClientErrors(
       return;
     }
 
-    const key = receiverKey(input);
-    const first = firstByAlias.get(alias);
+    const receiver = String(input.documentNumber ?? '');
+    const otherReceiver = receiverByAlias.get(alias);
+    const otherAlias = aliasByReceiver.get(receiver);
+    const index = inputIndexes[position] ?? position + 1;
 
-    if (first === undefined) {
-      firstByAlias.set(alias, key);
+    if (otherReceiver !== undefined && otherReceiver !== receiver) {
+      errors.push(toBatchItemError(index, aliasForOneReceiverError(alias, fromFlag)));
 
       return;
     }
 
-    if (first !== key) {
-      errors.push(toBatchItemError(inputIndexes[position] ?? position + 1, aliasForOneReceiverError(alias, fromFlag)));
+    if (otherAlias !== undefined && otherAlias !== alias) {
+      errors.push(toBatchItemError(index, twoAliasesError(receiver, otherAlias, alias)));
+
+      return;
     }
+
+    receiverByAlias.set(alias, receiver);
+    aliasByReceiver.set(receiver, alias);
   });
 
   return errors;
@@ -115,6 +169,14 @@ function aliasForOneReceiverError(alias: string, fromFlag: boolean): InputValida
     fromFlag
       ? 'Usá `--guardar-cliente` sin alias (guarda cada receptor nuevo), o la clave `guardarCliente` en cada comprobante.'
       : 'Usá un alias distinto para cada receptor.',
+  );
+}
+
+function twoAliasesError(document: string, first: string, second: string): InputValidationError {
+  return new InputValidationError(
+    `El receptor ${document} ya va con el alias "${first}" en este lote: no puede guardarse también como "${second}".`,
+    { campo: 'guardarCliente' },
+    'Usá el mismo alias en todos sus comprobantes, o `true` sin alias.',
   );
 }
 
