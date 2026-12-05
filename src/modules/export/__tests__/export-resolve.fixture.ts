@@ -1,4 +1,5 @@
 import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { first } from '../../../testing/indices';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
 import { ExportService } from '../export.service';
@@ -224,7 +225,7 @@ export async function answer(held: HeldGateway, ...methods: readonly ReadMethod[
 /** Contesta todo lo que quede en vuelo, y lo que arranque por eso. */
 export async function answerAll(held: HeldGateway): Promise<void> {
   while (held.pending.length > 0) {
-    held.pending[0].answer();
+    first(held.pending).answer();
     await settle();
   }
 }

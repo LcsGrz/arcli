@@ -92,7 +92,11 @@ function answer({ missing = [], unreadable = [] }: ArcaAnswers = {}): void {
   const consult = sdk.generic.call.getMockImplementation();
 
   sdk.generic.call.mockImplementation(
-    async (service: string, method: string, params: { FeCompConsReq: Record<string, number> }) => {
+    async (
+      service: string,
+      method: string,
+      params: { FeCompConsReq: { CbteNro: number; CbteTipo: number; PtoVta: number } },
+    ) => {
       const { CbteNro, CbteTipo, PtoVta } = params.FeCompConsReq;
 
       log.push(`${service} ${method} ${CbteTipo} ${PtoVta}-${CbteNro}`);
@@ -115,26 +119,28 @@ function answer({ missing = [], unreadable = [] }: ArcaAnswers = {}): void {
 
     return { cbteNro: 41 };
   });
-  sdk.wsfex.getCmp.mockImplementation(async ({ Cmp }: { Cmp: Record<string, number> }) => {
-    const { Cbte_nro: number, Cbte_tipo: type, Punto_vta: pointOfSale } = Cmp;
+  sdk.wsfex.getCmp.mockImplementation(
+    async ({ Cmp }: { Cmp: { Cbte_nro: number; Cbte_tipo: number; Punto_vta: number } }) => {
+      const { Cbte_nro: number, Cbte_tipo: type, Punto_vta: pointOfSale } = Cmp;
 
-    log.push(`wsfex FEXGetCMP ${type} ${pointOfSale}-${number}`);
+      log.push(`wsfex FEXGetCMP ${type} ${pointOfSale}-${number}`);
 
-    if (missing.includes(number)) {
-      return { FEXGetCMPResult: { FEXErr: { ErrCode: 1020, ErrMsg: 'No existe' } } };
-    }
+      if (missing.includes(number)) {
+        return { FEXGetCMPResult: { FEXErr: { ErrCode: 1020, ErrMsg: 'No existe' } } };
+      }
 
-    return {
-      FEXGetCMPResult: {
-        ...NO_FEX_ERROR,
-        FEXResultGet: {
-          ...EXPORT_ROW,
-          ...Cmp,
-          ...(unreadable.includes(number) ? { Moneda_Id: '' } : {}),
+      return {
+        FEXGetCMPResult: {
+          ...NO_FEX_ERROR,
+          FEXResultGet: {
+            ...EXPORT_ROW,
+            ...Cmp,
+            ...(unreadable.includes(number) ? { Moneda_Id: '' } : {}),
+          },
         },
-      },
-    };
-  });
+      };
+    },
+  );
   sdk.wsfex.getLastCmp.mockImplementation(async (input: unknown) => {
     const { Cbte_Tipo: type, Pto_venta: pointOfSale } = (input as { Auth: Record<string, number> }).Auth;
 

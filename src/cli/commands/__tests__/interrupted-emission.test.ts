@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/export/export.kinds';
+import { at } from '../../../testing/indices';
 import { guardEmission, REPEATED_SIGNAL_MS } from '../../interruption';
 
 import {
@@ -86,7 +87,7 @@ async function interrupt(
     for (let sent = 0; sent < times; sent += 1) {
       clock.mockReturnValue(now + sent * gap);
 
-      const next = typeof signal === 'string' ? signal : signal[sent];
+      const next = typeof signal === 'string' ? signal : at(signal, sent);
 
       process.emit(next, next);
       await pause(5);

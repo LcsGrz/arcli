@@ -4,6 +4,7 @@ import type { ExportIssuedVoucher, ExportVoucherQuery } from '../../../modules/e
 import { BACK } from '../../../modules/interactive/wizard';
 import { LocalDataError, type LocalDataErrorReason } from '../../../modules/local-data/local-data-error';
 import type { SaveOutcome, VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import { at } from '../../../testing/indices';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { LOCAL_RECORDS_BUSY_TEXT } from '../../local-records';
 import { runHistoryFlow } from '../history.flow';
@@ -88,7 +89,7 @@ const terminal = useTerminalCapture();
 
 /** Las facturas C 1 a 6 del punto de venta 3 en ARCA; la 5 y la 3 también guardadas. */
 const INVOICES = [1, 2, 3, 4, 5, 6].map((number) => issuedInvoice(number));
-const SAVED = [storedInvoice(INVOICES[4]), storedInvoice(INVOICES[2])];
+const SAVED = [storedInvoice(at(INVOICES, 4)), storedInvoice(at(INVOICES, 2))];
 
 /** Los números que se le pidieron a ARCA, en orden. */
 const askedToArca = (gateway: ReturnType<typeof arcaHistory>) =>
@@ -215,7 +216,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
 
     expect(terminal.text()).toContain('00003-00000005');
-    expect(terminal.text()).toContain(INVOICES[4].cae);
+    expect(terminal.text()).toContain(at(INVOICES, 4).cae);
     expect(terminal.text()).toContain(SAVED_LEGEND);
   });
 
@@ -229,7 +230,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 
     await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
 
-    expect(terminal.text()).toContain(INVOICES[5].cae);
+    expect(terminal.text()).toContain(at(INVOICES, 5).cae);
     expect(terminal.text()).not.toContain('Guardado en esta computadora');
   });
 
@@ -249,7 +250,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 
     // La lista pidió solo la 6; la 3, ingresada a mano, salió de la base.
     expect(askedToArca(gateway)).toEqual([6]);
-    expect(terminal.text()).toContain(INVOICES[2].cae);
+    expect(terminal.text()).toContain(at(INVOICES, 2).cae);
     expect(terminal.text()).toContain(SAVED_LEGEND);
   });
 
@@ -402,7 +403,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
       await runHistoryFlow(createLocalFirstSession('produccion', gateway));
 
       expect(askedToArca(gateway)).toEqual([6, 5, 4, 3, 2, 1]);
-      expect(terminal.text()).toContain(INVOICES[4].cae);
+      expect(terminal.text()).toContain(at(INVOICES, 4).cae);
       // El título del panel va en mayúsculas.
       expect(terminal.text()).toMatch(/Datos locales/i);
       expect(terminal.text()).not.toContain('Guardado en esta computadora');
@@ -485,7 +486,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
 
       await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES)));
 
-      expect(terminal.text()).toContain(INVOICES[2].cae);
+      expect(terminal.text()).toContain(at(INVOICES, 2).cae);
       expect(spinnerTexts()).toEqual(['Buscando comprobantes...']);
     });
   });
@@ -529,7 +530,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
     await runHistoryFlow(createLocalFirstSession('produccion', gateway, { config: { filasPorLista: 1 } }));
 
     expect(askedToArca(gateway)).toEqual([6, 3]);
-    expect(terminal.text()).toContain(INVOICES[2].cae);
+    expect(terminal.text()).toContain(at(INVOICES, 2).cae);
     expect(terminal.text()).toMatch(/Datos locales .*la base está dañada/i);
   });
 
@@ -564,7 +565,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
     );
 
     expect(terminal.text()).toContain(
-      `El CAE ${INVOICES[5].cae} de fc 6 del punto de venta 3 ya estaba guardado con el número 9 del punto de venta 3`,
+      `El CAE ${at(INVOICES, 5).cae} de fc 6 del punto de venta 3 ya estaba guardado con el número 9 del punto de venta 3`,
     );
   });
 
@@ -583,7 +584,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
     );
 
     expect(terminal.text()).toContain(
-      `ese número ya estaba guardado con otro CAE (76000000009999). Vale el que dio ARCA (${INVOICES[2].cae})`,
+      `ese número ya estaba guardado con otro CAE (76000000009999). Vale el que dio ARCA (${at(INVOICES, 2).cae})`,
     );
   });
 

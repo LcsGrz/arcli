@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ExportIssuedVoucher, ExportVoucherQuery } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
+import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runHistoryFlow } from '../history.flow';
@@ -115,7 +116,7 @@ describe('consultar comprobantes de exportación E', () => {
 
     await runHistoryFlow(createSession());
 
-    const names = onlyChoices(script.chooseStep.mock.calls[0][1]).map((choice) => choice.name);
+    const names = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => choice.name);
 
     expect(names).toHaveLength(24);
     expect(names.slice(-3)).toEqual([
@@ -141,7 +142,7 @@ describe('consultar comprobantes de exportación E', () => {
     expect(exportGateway.getLastVoucherNumber).toHaveBeenCalledTimes(1);
     expect(session.historyGateway.getLastNumber).not.toHaveBeenCalled();
 
-    const rows = onlyChoices(script.chooseStep.mock.calls[1][1]).map((choice) => choice.name);
+    const rows = onlyChoices(at(script.chooseStep.mock.calls, 1)[1]).map((choice) => choice.name);
 
     expect(rows[0]).toContain('ACME LLC');
     expect(rows[0]).toContain('CAE 76443017205075');

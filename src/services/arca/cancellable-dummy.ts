@@ -45,8 +45,20 @@ export async function fetchDummyStatus(options: {
   // Armar el cliente lleva un rato: si en el medio se cancelo, no se consulta.
   signal.throwIfAborted();
 
-  const [answer] = await client[`${operation}Async`]({}, { signal });
+  // Con los WSDL del SDK la operacion siempre esta y ARCA siempre manda el resultado. Si faltara, el error explicito
+  // reemplaza al TypeError de antes; quien llama trata cualquier error igual: el servicio no responde.
+  const dummy = client[`${operation}Async`];
+
+  if (!dummy) {
+    throw new Error(`El WSDL no tiene la operacion ${operation}.`);
+  }
+
+  const [answer] = await dummy({}, { signal });
   const status = answer[`${operation}Result`];
+
+  if (!status) {
+    throw new Error(`ARCA no devolvio ${operation}Result.`);
+  }
 
   return { app: status.AppServer, auth: status.AuthServer, db: status.DbServer };
 }

@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createDesktopShortcut } from '../../modules/desktop-shortcut/installer';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
+import { at } from '../../testing/indices';
 import { type OutputFailures, outputState } from '../closed-output';
 import { resetEmittedInThisRun } from '../emitted-vouchers';
 import { reportCliError, reportOutputFailure, shouldPrintErrorAsJson } from '../error-output';
@@ -2533,7 +2534,7 @@ describe('factura E y sus notas', () => {
   it('fe aprobada en texto: la respuesta cruda solo con --bruto, y nunca el ticket ni los certificados (ARQ8-13)', async () => {
     // Sin terminal el ancho es fijo, pero una linea larga se parte: se compara sin el marco ni los espacios.
     const flat = (text: string) => text.replace(/[│┃║╏╎┊▎\s]+/g, '');
-    const body = (pem: string) => pem.split('\n')[1].trim();
+    const body = (pem: string) => at(pem.split('\n'), 1).trim();
 
     prepareConfig({});
 

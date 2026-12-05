@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
+import { at } from '../../../testing/indices';
 import { writeBillingCommandResults, writePdfOutcomes } from '../billing.command.output';
 import { attachPdfs } from '../billing.command.pdf';
 import { REJECTED_EXIT_CODE, setExitCodeForResults, writeResultsWithPdfs } from '../billing.command.shared';
@@ -75,7 +76,7 @@ describe('writeResultsWithPdfs', () => {
     expect(writeBillingCommandResults).toHaveBeenCalledWith(emitted, options(false).output);
     expect(writePdfOutcomes).toHaveBeenCalledWith(emitted, withPdf);
     expect(vi.mocked(writeBillingCommandResults).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(attachPdfs).mock.invocationCallOrder[0],
+      at(vi.mocked(attachPdfs).mock.invocationCallOrder, 0),
     );
   });
 });

@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
 import { toPdfFailure } from '../../../modules/pdf/pdf-failure';
+import { at } from '../../../testing/indices';
 import { findDownloadedBrowser } from '../pdf-browser';
 import { exportBillingPdf, TESTING_FOOTER } from '../pdf-exporter';
 import { createPdfFileExporter } from '../pdf-file-exporter';
@@ -92,7 +93,7 @@ describe('PdfPlugin', () => {
     const status = await plugin.install();
 
     expect(runProcess).toHaveBeenCalledTimes(1);
-    expect(runProcess.mock.calls[0][1]).toEqual(
+    expect(at(runProcess.mock.calls, 0)[1]).toEqual(
       expect.arrayContaining(['--ignore-scripts', `@arcasdk/pdf@${PDF_PLUGIN_VERSION}`]),
     );
     expect(JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))).toMatchObject({ private: true });
@@ -115,7 +116,7 @@ describe('PdfPlugin', () => {
     const status = await plugin.install();
 
     expect(runProcess).toHaveBeenCalledTimes(2);
-    expect(runProcess.mock.calls[1][1]).toEqual(
+    expect(at(runProcess.mock.calls, 1)[1]).toEqual(
       expect.arrayContaining(['browsers', 'install', 'chrome-headless-shell']),
     );
     expect(status).toMatchObject({ browserSource: 'descargado', installed: true });

@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
+import { at } from '../../../testing/indices';
 import type { ExportGateway } from '../export.gateway';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../export.kinds';
 import type { ExportVoucherInput } from '../export.types';
@@ -277,7 +278,7 @@ describe.each(SCENARIOS)('con qué corta, $name', (scenario) => {
         fc.array(fc.nat(20), { maxLength: 15, minLength: 15 }),
         async (failures, order) => {
           let turn = 0;
-          const pick: Pick = (pending) => order[turn++ % order.length] % Math.max(pending.length, 1);
+          const pick: Pick = (pending) => at(order, turn++ % order.length) % Math.max(pending.length, 1);
 
           expect(await check(scenario, failures, pick)).toBeUndefined();
         },

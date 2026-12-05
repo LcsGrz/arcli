@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { first } from '../../../testing/indices';
 import { uiSymbol } from '../../../ui/primitives';
 import { extractChangelog } from '../changelog';
 
@@ -66,7 +67,7 @@ describe('extractChangelog', () => {
   it('sigue leyendo "Arreglado" y "Deprecado" del formato viejo', () => {
     const old = '## [1.1.0] - 2026-08-24\n\n### Arreglado\n\n- **A:** uno.\n\n### Deprecado\n\n- **B:** dos.\n';
 
-    expect(extractChangelog(old, '1.0.0', '1.1.0')[0].changes.map((change) => change.kind)).toEqual([
+    expect(first(extractChangelog(old, '1.0.0', '1.1.0')).changes.map((change) => change.kind)).toEqual([
       'corregido',
       'deprecado',
     ]);
@@ -188,7 +189,7 @@ describe('extractChangelog con el formato de 2.6.0', () => {
     const markdown =
       '## [2.5.2] - 2026-11-18\n\n```sh\narcli fe --ayuda\n```\n\nCotización.\n\n### 🐛 Corregido\n\n- **Factura E:** x.\n';
 
-    expect(extractChangelog(markdown, '2.5.1', '2.5.2')[0].summary).toBe('Cotización.');
+    expect(first(extractChangelog(markdown, '2.5.1', '2.5.2')).summary).toBe('Cotización.');
   });
 
   it.each([
@@ -227,7 +228,7 @@ describe('extractChangelog con el formato de 2.6.0', () => {
     const markdown =
       '## [3.0.0] - 2026-12-01 · Algo\n\n#### Destacado\n\nTexto del destacado.\n\n### ✨ Agregado\n\n- **Docs:** x.\n';
 
-    expect(extractChangelog(markdown, '2.6.0', '3.0.0')[0].summary).toBeUndefined();
+    expect(first(extractChangelog(markdown, '2.6.0', '3.0.0')).summary).toBeUndefined();
   });
 });
 
@@ -235,26 +236,26 @@ describe('extractChangelog con el formato de 2.6.0', () => {
 describe('extractChangelog: textos largos y secciones desconocidas', () => {
   const ellipsis = uiSymbol('ellipsis');
   const changesOf = (bullets: string) =>
-    extractChangelog(`## [3.0.0] - 2026-12-01\n\n### ✨ Agregado\n\n${bullets}\n`, '2.6.0', '3.0.0')[0].changes;
+    first(extractChangelog(`## [3.0.0] - 2026-12-01\n\n### ✨ Agregado\n\n${bullets}\n`, '2.6.0', '3.0.0')).changes;
 
   it('recorta un título largo a lo que entra en un renglón, sin el espacio del corte', () => {
     // El corte cae justo después del espacio: el texto queda en las 68 letras y los puntos suspensivos.
     const title = `${'a'.repeat(68)} b ${'c'.repeat(10)}`;
 
-    expect(changesOf(`- **${title}:** detalle.`)[0].text).toBe(`${'a'.repeat(68)}${ellipsis}`);
+    expect(first(changesOf(`- **${title}:** detalle.`)).text).toBe(`${'a'.repeat(68)}${ellipsis}`);
   });
 
   it('un título de exactamente 70 caracteres entra entero', () => {
     const title = `${'a'.repeat(33)} b ${'c'.repeat(34)}`;
 
     expect(title).toHaveLength(70);
-    expect(changesOf(`- **${title}:** detalle.`)[0].text).toBe(title);
+    expect(first(changesOf(`- **${title}:** detalle.`)).text).toBe(title);
   });
 
   it('una sección con el icono y su selector de variante (🛠️) se lee igual', () => {
     const markdown = '## [3.0.0] - 2026-12-01\n\n### 🛠️ Cambiado\n\n- **Docs:** x.\n';
 
-    expect(extractChangelog(markdown, '2.6.0', '3.0.0')[0].changes[0].kind).toBe('cambiado');
+    expect(first(first(extractChangelog(markdown, '2.6.0', '3.0.0')).changes).kind).toBe('cambiado');
   });
 
   it('solo una negrita al comienzo, con los dos puntos adentro, es el título o la categoría', () => {
@@ -295,7 +296,7 @@ describe('extractChangelog: textos largos y secciones desconocidas', () => {
   it('un cambio antes de las secciones o en una que no es de Keep a Changelog es `otro`', () => {
     const markdown = '## [3.0.0] - 2026-12-01\n\n- Suelto.\n\n### 🧪 Experimental\n\n- Probando.\n';
 
-    expect(extractChangelog(markdown, '2.6.0', '3.0.0')[0].changes.map((change) => change.kind)).toEqual([
+    expect(first(extractChangelog(markdown, '2.6.0', '3.0.0')).changes.map((change) => change.kind)).toEqual([
       'otro',
       'otro',
     ]);

@@ -7,6 +7,7 @@ import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
+import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { formatCliError, serializeCliError } from '../../error-output';
@@ -266,13 +267,13 @@ describe('pickInvoice', () => {
     expect(await pickInvoice(session, options)).toMatchObject({ invoice: { number: 2 } });
     expect(shownErrors()).toContain('600 ValidacionDeToken');
     expect(stripAnsi(output)).not.toContain('en el punto de venta 3');
-    expect(onlyChoices(script.chooseStep.mock.calls[0]?.[1]).map((choice) => choice.value)).toEqual([
+    expect(onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => choice.value)).toEqual([
       'cargar-mas',
       'a-mano',
     ]);
     // Reintenta la misma tanda: quedan el 3 y el 2, y "cargar más" sigue con el 1.
     expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 3 });
-    expect(onlyChoices(script.chooseStep.mock.calls[1]?.[1]).map((choice) => choice.value)).toContain('cargar-mas');
+    expect(onlyChoices(at(script.chooseStep.mock.calls, 1)[1]).map((choice) => choice.value)).toContain('cargar-mas');
   });
 
   it('si al reintentar la primera tanda vuelve a fallar, se queda; y se puede volver o buscar a mano', async () => {
@@ -572,7 +573,7 @@ describe('pickExportVoucher', () => {
       await pickExportVoucher(createSession([]), exportGateway(2, { broken: unreadable(2) }), exportOptions),
     ).toMatchObject({ invoice: { number: 3 } });
     expect(
-      onlyChoices(script.chooseStep.mock.calls[0]?.[1]).filter(({ value }) => typeof value === 'object'),
+      onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).filter(({ value }) => typeof value === 'object'),
     ).toHaveLength(1);
     expect(shown()).toContain('No se muestra 1 comprobante, porque ARCLI no pudo leer sus datos: 00003-00000002.');
     expect(shownErrors()).toContain('00003-00000002 existe, con el CAE');

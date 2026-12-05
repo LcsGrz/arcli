@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { InputValidationError } from '../../../lib/errors/app-error';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { first } from '../../../testing/indices';
 import { BatchEmissionError, BatchValidationError } from '../billing.batch';
 import type { BatchPlan, OnEmitted } from '../billing.batch-run';
 import { type BillingEmissionItem, emitBilling, planBillingEmission } from '../billing.emission';
@@ -83,6 +84,9 @@ function previewGateways(calls: string[] = []): BillingPreviewGateways {
 
 const preview = (plan: PreviewBillingOptions['plan'], overrides: Partial<PreviewBillingOptions> = {}) =>
   previewBilling({ clock, gateways: previewGateways(), plan, runtime, ...overrides });
+
+/** La vista previa de un plan de un solo comprobante: su resultado. */
+const previewOne = async (...args: Parameters<typeof preview>) => first(await preview(...args));
 
 const approved = () =>
   billingAnswer({
@@ -168,7 +172,7 @@ describe('previewBilling', () => {
       shortcut: 'fa',
       totalAmount: 5_000_000,
     });
-    const [result] = await preview(planOf([entry]), {
+    const result = await previewOne(planOf([entry]), {
       extraWarnings: ['el certificado vence'],
       gateways: previewGateways(calls),
     });
@@ -190,7 +194,7 @@ describe('previewBilling', () => {
 
   it('una nota FCE de anulación consulta el asociado, completa su fecha y avisa el estado', async () => {
     const calls: string[] = [];
-    const [item] = await preview(
+    const item = await previewOne(
       planOf([
         input({
           associatedVoucher: { numero: 12, puntoVenta: 3, shortcut: 'fcea' },
@@ -292,7 +296,7 @@ describe('previewBilling: fecha futura (10016, ARQ-22)', () => {
       { ...receiver, cbu: '2850590940090418135201', shortcut: 'fcec', transferMode: 'sca' },
     ],
   ])('%s: avisa en la vista previa y al emitir', async (next, overrides) => {
-    const [item] = await preview(planOf([input({ ...overrides, billingDate: '19/11/2026' })]), noFce);
+    const item = await previewOne(planOf([input({ ...overrides, billingDate: '19/11/2026' })]), noFce);
 
     expect(item.warnings).toContain(future(next));
     expect(item.preview.warnings).toEqual(item.warnings);
@@ -311,14 +315,14 @@ describe('planBillingEmission', () => {
     { dryRun: true, emit: true },
     { dryRun: true, emit: false },
   ])('dryRun $dryRun y emit $emit: queda la vista previa, sin la entrada con que emitirla', async (mode) => {
-    const [item] = await preview(planOf([input()]));
+    const item = await previewOne(planOf([input()]));
     const items = planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, ...mode } }]);
 
     expect(items).toEqual([{ index: 1, kind: 'preview', result: item.preview }]);
   });
 
   it('lo que se emite lleva sus avisos, y la vista previa solo si se confirmó', async () => {
-    const [item] = await preview(planOf([toEmit()], { inputIndexes: [4] }), { extraWarnings: ['aviso'] });
+    const item = await previewOne(planOf([toEmit()], { inputIndexes: [4] }), { extraWarnings: ['aviso'] });
     const base = { index: 4, input: item.input, kind: 'emission', warnings: ['aviso'] };
 
     expect(planBillingEmission([item])).toEqual([{ ...base, preview: undefined }]);
@@ -344,7 +348,7 @@ describe('emitBilling', () => {
   });
 
   it('lo confirmado sale con el payload de la vista previa; sin confirmar, se arma con el día de la emisión', async () => {
-    const [item] = await preview(planOf([toEmit()]));
+    const item = await previewOne(planOf([toEmit()]));
     const sent: string[] = [];
 
     for (const confirmed of [true, false]) {

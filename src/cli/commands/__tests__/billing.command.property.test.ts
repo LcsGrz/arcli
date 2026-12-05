@@ -13,6 +13,7 @@ import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import { readJsonFile } from '../../../services/files/read-json-file';
 import { systemClock } from '../../../services/time/system-clock';
+import { at } from '../../../testing/indices';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
 
@@ -239,7 +240,7 @@ function runToPayload(args: readonly string[], shortcut: VoucherShortcut, now: D
       return {};
     }
 
-    const [input] = plan.inputs;
+    const input = at(plan.inputs, 0);
     const payload = new BillingService({ clock: systemClock }).buildVoucherPayload(input, RUNTIME);
 
     return { payload, totalAmount: input.totalAmount };

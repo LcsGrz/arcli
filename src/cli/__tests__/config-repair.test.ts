@@ -200,10 +200,12 @@ describe('varias claves rotas en la config guardada (ERR-22)', () => {
       output: {},
     };
 
-    for (const [key, value] of [
+    const invalid: ReadonlyArray<readonly [string, string]> = [
       ['cuit', '1'],
       ['cotizacion', '0'],
-    ]) {
+    ];
+
+    for (const [key, value] of invalid) {
       save(config);
       expect((await runError('config', 'establecer', key, value)).codigo).toBe('INPUT_VALIDATION_ERROR');
       expect(stored()).toEqual(config);

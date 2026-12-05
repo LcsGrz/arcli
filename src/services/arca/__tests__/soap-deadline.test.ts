@@ -8,6 +8,7 @@ import { isConnectionError } from '../../../lib/errors/connection-error';
 import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import { isTolerableTableError } from '../../../modules/export/export.tables';
 import { useArcaDeadlines } from '../../../testing/arca-deadlines';
+import { entry } from '../../../testing/indices';
 import { ArcaBillingGateway } from '../arca-billing.gateway';
 import { ArcaClientFactory } from '../arca-client.factory';
 import { ArcaFceObligationGateway } from '../arca-fce-obligation.gateway';
@@ -722,7 +723,7 @@ async function callWithSignal(operation: keyof typeof WSDLS, signal: AbortSignal
     forceSoap12Headers: operation !== 'loginCms',
   })) as unknown as Record<string, SoapMethod>;
 
-  return soap[`${operation}Async`]({}, { signal });
+  return entry(soap, `${operation}Async`)({}, { signal });
 }
 
 describe.each(Object.keys(WSDLS) as Array<keyof typeof WSDLS>)('%s con `options.signal`', (operation) => {
