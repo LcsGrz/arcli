@@ -972,6 +972,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     }
 
     interface LastVoucher {
+      readonly destino?: { readonly codigo?: number };
       readonly fecha: string;
       readonly numero: number;
     }
@@ -1036,6 +1037,9 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     }
 
     const note = (shortcut: 'nce' | 'nde'): string[] => noteOn(shortcut);
+
+    /** Un país de destino distinto del de la última factura E de servicios (2050): 203, o 212 si esa ya es 203. */
+    const otherDestination = (): number => (lastServicesInvoice().destino?.codigo === 203 ? 212 : 203);
 
     function associated(request: Request): Record<string, unknown> {
       return (request.Cmps_asoc as { Cmp_asoc: Array<Record<string, unknown>> }).Cmp_asoc[0] as Record<string, unknown>;
@@ -1161,9 +1165,9 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: () => note('nce'),
-        blockedBy: () => [...note('nce'), '--pais-destino', '203'],
+        blockedBy: () => [...note('nce'), '--pais-destino', String(otherDestination())],
         codes: [2050],
-        mutate: (request) => (request.Dst_cmp = 203),
+        mutate: (request) => (request.Dst_cmp = otherDestination()),
         rule: 'nota de servicios con otro destino',
       },
       {
