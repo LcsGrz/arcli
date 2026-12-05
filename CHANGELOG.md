@@ -84,7 +84,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** `arcli clientes` guarda una agenda de clientes en esta computadora: agregar, buscar, ver con sus últimos comprobantes, editar y eliminar (#360).
 - **Datos locales:** `--cliente <alias|documento>` factura a un cliente guardado en A, B, C, FCE, recibos, notas sin asociado y la `E`, también en `--cargar` (#363).
 - **Asistente:** el menú Clientes busca, agrega, edita y elimina clientes, y "Cliente guardado…" los carga al facturar, con `--cliente` en el comando equivalente (#367).
-- **Asistente:** el punto de venta se elige de la lista de ARCA: sin uno en la config, en Configuración y al buscar una factura.
+- **Asistente:** el punto de venta se elige de la lista de ARCA: sin uno en la config, en Configuración y al buscar una factura (#369).
 - **Consultas:** `consultar` y `ultimos` contestan primero con lo guardado en esta computadora, guardan lo traído de ARCA y suman `origen` y `--arca` (#353).
 - **Consultas:** `arcli constatar` verifica en ARCA un comprobante recibido, con sus datos o su QR, y sale con `2` si no coincide (#323).
 - **Asistente:** "No, editar datos" en "¿Emitimos…?" cambia solo lo marcado y vuelve a la vista previa, en facturas, recibos, notas, Repetir y la `E` (#330, #331).
