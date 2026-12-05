@@ -21,6 +21,7 @@ import {
   type ExportVoucherPayload,
   type ExportVoucherQuery,
 } from '../../modules/export/export.types';
+import type { SalesPoint } from '../../modules/parameters/parameters';
 
 import type { Arca, IFEXAuthorizeInput, IFEXGetLast_CMPInput } from './arca-sdk.types';
 import { readExportAnswer } from './authorization-answer';
@@ -380,6 +381,32 @@ export class ArcaExportGateway implements ExportGateway {
       const id = Number(row.Idi_Id);
 
       return Number.isInteger(id) ? [{ id, name: readText(row.Idi_Ds) }] : [];
+    });
+  }
+
+  /**
+   * `FEXGetPARAM_PtoVenta`: numero, `Pve_Bloqueado` (`S`/`N`) y `Pve_FchBaja` (`yyyymmdd`, o `NULL` si sigue activo).
+   * El SDK tipa `ClsFEXResponse_PtoVenta` como array, pero SOAP manda uno solo sin array. A diferencia de
+   * `FEParamGetPtosVenta`, no trae el tipo de emision: va sin `emissionType`.
+   */
+  public async getSalesPoints(): Promise<SalesPoint[]> {
+    const data = (await this.read((service) => service.getParamPtoVenta({}))).FEXGetPARAM_PtoVentaResult;
+
+    assertNoError(data, 'los puntos de venta');
+
+    return asArray(data?.FEXResultGet?.ClsFEXResponse_PtoVenta).flatMap((row) => {
+      const number = readNumber(row?.Pve_Nro);
+      const closedOn = readText(row?.Pve_FchBaja);
+
+      return number !== undefined && Number.isInteger(number) && number > 0
+        ? [
+            {
+              blocked: readText(row.Pve_Bloqueado).toUpperCase() === 'S',
+              closedOn: /^\d{8}$/.test(closedOn) ? closedOn : undefined,
+              number,
+            },
+          ]
+        : [];
     });
   }
 

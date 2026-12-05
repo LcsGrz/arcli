@@ -5,7 +5,7 @@ import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../../modules/export/export.types';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportFlow } from '../export.flow';
@@ -80,6 +80,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 0,
   getLastVoucherNumber: async () => 1,
   getQuotations: async () => [{ code: 'DOL', date: '20261114', rate: 1450.25 }],
+  getSalesPoints: async () => [],
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: async (query) => (query.number === 1 && query.pointOfSale === 4 ? SERVICES : null),
 };
@@ -155,6 +156,7 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

@@ -32,6 +32,8 @@ export interface InvoiceState {
   /** Se eligio la factura E: su asistente ya corrio y el resto de los pasos no aplica. */
   readonly exported?: boolean;
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
+  /** El punto de venta, elegido en el flujo porque la config no tiene uno (TUI-38). */
+  readonly pointOfSale?: number;
   /** "Emitir recibo": el selector muestra los recibos A, B y C en lugar de las facturas. */
   readonly receipt?: boolean;
   readonly receiver?: ReceiverFromPadron;

@@ -58,6 +58,23 @@ export function activityToSave(
 }
 
 /**
+ * El punto de venta elegido en el flujo porque la config no tenia (TUI-38), para ofrecer guardarlo en `puntoVenta`.
+ * Como la actividad: solo si ARCA autorizo el comprobante. Con uno en la config, el flujo no lo pregunta y no hay oferta.
+ */
+export function pointOfSaleToSave(
+  pointOfSale: number | undefined,
+  configured: number | undefined,
+  authorized: boolean,
+): ConfigOffer | undefined {
+  return authorized && pointOfSale !== undefined && configured === undefined
+    ? {
+        message: `¿Guardamos el punto de venta ${pointOfSale} en la configuración?`,
+        values: [['puntoVenta', String(pointOfSale)]],
+      }
+    : undefined;
+}
+
+/**
  * Si ARCA autorizo el comprobante: aprobado u observado, con CAE. Un rechazo no es una emision, asi que no se ofrece
  * guardar lo que se escribio a mano (REV-74, #11 y #16).
  */

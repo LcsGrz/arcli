@@ -307,6 +307,8 @@ export async function runExportRepeatFlow(
     return BACK;
   }
 
+  // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
+  // por ese sin preguntar (TUI-38).
   // Como en "Emitir factura": la actividad escrita a mano se ofrece guardar si ARCA la autorizo (REV-74, #11).
   await offerConfig(repeatActivityToSave(state, configured, emission.authorized()));
 }

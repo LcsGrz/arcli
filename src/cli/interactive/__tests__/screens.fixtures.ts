@@ -6,6 +6,7 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import type { InteractiveSession } from '../session';
 
@@ -112,6 +113,8 @@ export function createBillingSession(config: Record<string, unknown> = {}): Inte
       outputRaw: false,
       pointOfSale: POINT_OF_SALE,
     } as unknown as CliArcaRuntime,
+    // Sin la lista de ARCA: los puntos de venta se escriben (la lista tiene su golden, TUI-38).
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }

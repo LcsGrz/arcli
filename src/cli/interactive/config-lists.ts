@@ -8,6 +8,7 @@ import {
   configListPrevious,
   isSameConfigChoice,
 } from '../../modules/interactive/config-lists';
+import { configSalesPointOptions, type SalesPointsCache } from '../../modules/interactive/sales-points';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { formatTableRows, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
@@ -16,6 +17,7 @@ import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
 import type { FilterListRow } from './filter-list';
+import { createAssistantSalesPoints, salesPointRows, writeSalesPointsFailed } from './point-of-sale';
 import { ACTIVITY_HELP, activityRows } from './steps/export';
 
 /**
@@ -97,9 +99,48 @@ async function loadActivities(flags: ConfigListFlags): Promise<readonly ExportAc
   }
 }
 
+/**
+ * Los puntos de venta habilitados de WSFE y de WSFEX, en una sola lista (TUI-38): hay una sola clave `puntoVenta` para
+ * los dos. Si falla solo WSFEX, la lista de A, B y C sin aviso (muchos no tienen WSFEX). Si falla WSFE y WSFEX trae
+ * puntos, la linea dice que falta la de A, B y C y van los de exportacion. Si no hay nada que listar porque fallo
+ * (sin certificado, sin red), la linea de siempre y se escribe; sin puntos, se escribe sin aviso.
+ */
+async function loadSalesPointRows(
+  salesPoints: SalesPointsCache,
+  current: string | undefined,
+): Promise<ReadonlyArray<FilterListRow<string>> | undefined> {
+  const [wsfe, wsfex] = await waitForArca(
+    'Consultando los puntos de venta en ARCA...',
+    () => Promise.all([salesPoints.get('wsfe'), salesPoints.get('wsfex')]),
+    { pending: true },
+  );
+  const configured = current === undefined ? undefined : Number(current);
+  const options = configSalesPointOptions(
+    { wsfe: wsfe.ok ? wsfe.points : [], wsfex: wsfex.ok ? wsfex.points : [] },
+    Number.isInteger(configured) ? configured : undefined,
+  );
+
+  if (!wsfe.ok || !wsfex.ok) {
+    if (options.length === 0) {
+      writeSalesPointsFailed();
+
+      return undefined;
+    }
+
+    if (!wsfe.ok) {
+      writeSalesPointsFailed(true);
+    }
+  }
+
+  return salesPointRows(options).map((row) => ({ ...row, value: String(row.value) }));
+}
+
 export interface ConfigFieldLists {
-  /** La lista de un dato, o `undefined` si se escribe (tambien la actividad sin tabla). */
-  readonly of: (field: ConfigField) => Promise<ConfigFieldList | undefined>;
+  /**
+   * La lista de un dato, o `undefined` si se escribe (tambien la actividad sin tabla). `current` es lo guardado: en
+   * los puntos de venta, el de la config va primero.
+   */
+  readonly of: (field: ConfigField, current?: string) => Promise<ConfigFieldList | undefined>;
   /** Descarta la tabla ya consultada: cambio el entorno o un certificado (`changesArcaAccess`). */
   readonly reset: () => void;
 }
@@ -110,10 +151,20 @@ export interface ConfigFieldLists {
  */
 export function configFieldLists(flags: ConfigListFlags = {}): ConfigFieldLists {
   let activities: readonly ExportActivity[] | undefined;
+  // Como las actividades: una consulta por servicio, hasta que cambie con que se consulta ARCA. Un error no queda.
+  let salesPoints: SalesPointsCache | undefined;
 
   return {
-    of: async (field) => {
+    of: async (field, current) => {
       const kind = configListKind(field);
+
+      if (kind === 'point-of-sale') {
+        salesPoints ??= createAssistantSalesPoints(flags);
+
+        const rows = await loadSalesPointRows(salesPoints, current);
+
+        return rows?.length ? fieldList(kind, rows) : undefined;
+      }
 
       if (kind === 'choices') {
         return fieldList(
@@ -155,6 +206,7 @@ export function configFieldLists(flags: ConfigListFlags = {}): ConfigFieldLists 
     },
     reset: () => {
       activities = undefined;
+      salesPoints = undefined;
     },
   };
 }

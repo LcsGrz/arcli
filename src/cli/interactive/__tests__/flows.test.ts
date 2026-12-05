@@ -12,6 +12,7 @@ import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouc
 import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS, WSFE_POINT_3 } from '../../../testing/arca-gateways';
 import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -47,6 +48,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseManyStep: (...args: Parameters<typeof script.chooseManyStep>) => script.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
@@ -78,6 +80,7 @@ function createSession(vouchers: IssuedVoucher[] = [], arca: unknown = {}): Inte
       outputRaw: false,
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }
@@ -133,24 +136,33 @@ describe('flujos del modo interactivo', () => {
   });
 
   describe('factura', () => {
-    it('sin punto de venta en la config lo pide antes que el comprobante; Esc vuelve al menú', async () => {
-      script = createScript([[/Punto de venta/, BACK]]);
-
-      await runInvoiceFlow(withConfig(createSession(), {}));
-
-      expect(script.asked).toEqual([expect.stringMatching(/Punto de venta/)]);
-    });
-
-    it('el punto de venta escrito al empezar llega a la E', async () => {
+    it('sin punto de venta en la config lo pide después del comprobante (TUI-38); Esc vuelve al comprobante', async () => {
       script = createScript([
-        [/Punto de venta/, '7'],
-        [/comprobante/, 'Factura de exportación E'],
+        [/comprobante/, 'Factura C'],
+        [/Punto de venta/, BACK],
+        [/comprobante/, BACK],
       ]);
 
       await runInvoiceFlow(withConfig(createSession(), {}));
 
+      expect(script.asked).toEqual([
+        expect.stringMatching(/comprobante/),
+        expect.stringMatching(/Punto de venta/),
+        expect.stringMatching(/comprobante/),
+      ]);
+    });
+
+    it('con la E no pide el punto de venta de A, B y C: lo pide su asistente, de la lista de WSFEX (TUI-38)', async () => {
+      script = createScript([[/comprobante/, 'Factura de exportación E']]);
+
+      await runInvoiceFlow(withConfig(createSession(), {}));
+
+      expect(script.asked).toEqual([expect.stringMatching(/comprobante/)]);
       expect(runExportFlow).toHaveBeenLastCalledWith(
-        expect.objectContaining({ runtime: expect.objectContaining({ pointOfSale: 7 }), typedPointOfSale: 7 }),
+        expect.not.objectContaining({ typedPointOfSale: expect.anything() }),
+        undefined,
+        // El punto de venta elegido para la E, para volver a ella.
+        {},
       );
     });
 
@@ -1586,10 +1598,13 @@ describe('flujos del modo interactivo', () => {
           },
         };
 
-        return withConfig(createSession([invoice({ ivaAmount: 0 })], arca), {
-          consultarPadron: false,
-          puntoVentaPorDefecto: 3,
-        });
+        return withConfig(
+          { ...createSession([invoice({ ivaAmount: 0 })], arca), salesPoints: WSFE_POINT_3 },
+          {
+            consultarPadron: false,
+            puntoVentaPorDefecto: 3,
+          },
+        );
       };
 
       const capturePrinted = (): (() => string) => {
@@ -2054,6 +2069,8 @@ describe('flujos del modo interactivo', () => {
           session,
           'credito',
           expect.objectContaining({ arcaType: 20, shortcut: 'nde' }),
+          // El punto de venta elegido para la nota E, para volver a ella (TUI-38).
+          {},
         );
       });
 

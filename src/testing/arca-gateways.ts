@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 
 import type { BillingGateway } from '../modules/billing/billing.types.internal';
 import type { ExportGateway } from '../modules/export/export.gateway';
+import type { SalesPointsCache } from '../modules/interactive/sales-points';
+import type { SalesPoint } from '../modules/parameters/parameters';
 
 const refuseToEmit = async (): Promise<never> => {
   throw new Error('Este test no emite: pasá la llamada que emite con `billingAnswer` o `exportAnswer`.');
@@ -33,8 +35,28 @@ export function fakeExportGateway(overrides: Partial<ExportGateway> = {}): Expor
     getLastRequestId: vi.fn(async () => 7),
     getLastVoucherNumber: vi.fn(async () => 0),
     getQuotations: vi.fn(async () => []),
+    getSalesPoints: vi.fn(async (): Promise<SalesPoint[]> => []),
     getUnits: vi.fn(async () => [{ id: 7, name: 'unidades' }]),
     getVoucher: vi.fn(async () => null),
     ...overrides,
   };
 }
+
+/**
+ * Los puntos de venta del asistente (TUI-38) sin ninguno: el punto de venta se escribe, como antes de la lista. Para los
+ * tests de un flujo que no miran la lista, y los que cuentan las llamadas a `getSalesPoints` de otra cosa (la
+ * clasificacion del asociado de una nota).
+ */
+export const NO_SALES_POINTS: SalesPointsCache = { get: async () => ({ ok: true, points: [] }) };
+
+/**
+ * Los puntos de venta del asistente con uno solo de web service, el 3 de WSFE (`FEParamGetPtosVenta`), como el `arca`
+ * falso de los tests de una factura de otro sistema: la lista de la pregunta y la clasificacion del asociado salen de
+ * aca (TUI-38).
+ */
+export const WSFE_POINT_3: SalesPointsCache = {
+  get: async (service) => ({
+    ok: true,
+    points: service === 'wsfe' ? [{ blocked: false, emissionType: 'CAE', number: 3 }] : [],
+  }),
+};

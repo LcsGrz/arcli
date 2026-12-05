@@ -7,6 +7,7 @@ import { BillingService } from '../../../modules/billing/billing.service';
 import { ExportService } from '../../../modules/export/export.service';
 import { BACK } from '../../../modules/interactive/wizard';
 import { systemClock } from '../../../services/time/system-clock';
+import { WSFE_POINT_3 } from '../../../testing/arca-gateways';
 import { runExportFlow } from '../export.flow';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
@@ -390,6 +391,7 @@ describe('auditoría del asistente del 19/11', () => {
       // El unico punto de venta de web service es el 3: el 50 es de otro sistema.
       (session) =>
         Object.assign(session, {
+          salesPoints: WSFE_POINT_3,
           arca: {
             electronicBillingService: {
               getSalesPoints: async () => ({
@@ -1173,6 +1175,7 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       {},
       (session) =>
         Object.assign(session, {
+          salesPoints: WSFE_POINT_3,
           arca: {
             electronicBillingService: {
               getSalesPoints: async () => ({
@@ -1198,6 +1201,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
   const creditNote = (session: InteractiveSession) => runNoteFlow(session, 'credito');
   const otherSystem = (session: InteractiveSession) =>
     Object.assign(session, {
+      salesPoints: WSFE_POINT_3,
       arca: {
         electronicBillingService: {
           getSalesPoints: async () => ({

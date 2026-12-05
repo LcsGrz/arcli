@@ -6,8 +6,8 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
+import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { SavedClientChoice } from '../../modules/interactive/saved-client-choice';
-import { validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back, type WizardConfirmContext, type WizardConfirmResult } from '../../modules/interactive/wizard';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import type { VoucherHistoryGateway } from '../../modules/vouchers/voucher-history';
@@ -15,7 +15,6 @@ import { ArcaBillingGateway } from '../../services/arca/arca-billing.gateway';
 import { type ArcaClient, ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
@@ -33,7 +32,7 @@ import {
   WITHOUT_EDIT,
 } from './emission-closing';
 import { offerPdf } from './pdf.flow';
-import { askTextStep } from './prompts';
+import { createAssistantSalesPoints } from './point-of-sale';
 import { writeSavedClientUseNotices } from './saved-clients';
 
 export interface InteractiveSession {
@@ -41,6 +40,11 @@ export interface InteractiveSession {
   readonly billingGateway: BillingGateway;
   readonly historyGateway: VoucherHistoryGateway;
   readonly runtime: CliArcaRuntime;
+  /**
+   * Los puntos de venta de ARCA, consultados una vez en lo que dura el asistente (TUI-38): cada opcion del menu arma
+   * una sesion nueva, asi que la cache vive afuera (`createAssistantSalesPoints`).
+   */
+  readonly salesPoints: SalesPointsCache;
   readonly service: BillingService;
   /**
    * El punto de venta se escribio en el asistente porque la config no tiene uno: la entrada y el comando equivalente
@@ -49,8 +53,14 @@ export interface InteractiveSession {
   readonly typedPointOfSale?: number;
 }
 
-/** Resuelve config y credenciales; si falta algo, el error explica que configurar. */
-export function createInteractiveSession(options: GlobalCliOptions): InteractiveSession {
+/**
+ * Resuelve config y credenciales; si falta algo, el error explica que configurar. `salesPoints` es la cache del
+ * asistente; sin ella (la barra de estado, un flujo suelto), una propia, que no consulta hasta que se le pida.
+ */
+export function createInteractiveSession(
+  options: GlobalCliOptions,
+  salesPoints: SalesPointsCache = createAssistantSalesPoints(options),
+): InteractiveSession {
   const runtime = loadArcaRuntime(options);
   const arca = new ArcaClientFactory().create(runtime);
 
@@ -59,45 +69,8 @@ export function createInteractiveSession(options: GlobalCliOptions): Interactive
     billingGateway: new ArcaBillingGateway(arca),
     historyGateway: new ArcaVoucherHistoryGateway(arca),
     runtime,
+    salesPoints,
     service: new BillingService({ clock: systemClock }),
-  };
-}
-
-export interface SessionWithPointOfSale {
-  readonly pointOfSale: number;
-  /** La misma sesion, con el punto de venta elegido en `runtime`: emitir y consultar usan ese. */
-  readonly session: InteractiveSession;
-}
-
-/**
- * El punto de venta del flujo, antes del primer paso. El de la config, sin preguntar; si no hay, lo pide (Esc vuelve
- * al menu) y sugiere guardarlo para no escribirlo cada vez.
- */
-export async function requirePointOfSale(session: InteractiveSession): Promise<SessionWithPointOfSale | undefined> {
-  const configured = session.runtime.pointOfSale;
-
-  if (configured) {
-    return { pointOfSale: configured, session };
-  }
-
-  writeTerminalOutput(
-    noticePanel(
-      `No hay un punto de venta en la configuración. Para no escribirlo cada vez, cargalo en Configuración ${uiSymbol('arrow')} Modificar configuración ${uiSymbol('arrow')} Punto de venta.`,
-      'muted',
-    ),
-  );
-
-  const answer = await askTextStep('Punto de venta:', { validate: validatePointOfSale });
-
-  if (answer === BACK) {
-    return undefined;
-  }
-
-  const pointOfSale = Number(answer);
-
-  return {
-    pointOfSale,
-    session: { ...session, runtime: { ...session.runtime, pointOfSale }, typedPointOfSale: pointOfSale },
   };
 }
 

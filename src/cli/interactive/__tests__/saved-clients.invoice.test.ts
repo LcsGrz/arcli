@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
+import { WSFE_POINT_3 } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
@@ -651,6 +652,7 @@ describe('clientes guardados, revisión de #367', () => {
     await seedClients(ACME, JUAN);
 
     const session = Object.assign(approvingSession(), {
+      salesPoints: WSFE_POINT_3,
       arca: {
         electronicBillingService: {
           getSalesPoints: async () => ({

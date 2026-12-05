@@ -5,7 +5,7 @@ import { VOUCHER_KIND_MAP } from '../../../billing/voucher-kind-map';
 import type { ExportIssuedVoucher } from '../../../export/export.types';
 import { noteReceiverKey } from '../../note-input';
 import { AMOUNT_CURRENCY_FIELD, amountCurrencyCode, amountCurrencyFinalize, amountQuestion } from '../amount';
-import { activityToSave, cbuToSave, isAuthorized, repeatActivityToSave } from '../config-offer';
+import { activityToSave, cbuToSave, isAuthorized, pointOfSaleToSave, repeatActivityToSave } from '../config-offer';
 import {
   consumerContext,
   needsOfficialRate,
@@ -197,6 +197,17 @@ describe('lo que se ofrece guardar en la config (REV-74, #16)', () => {
     expect(activityToSave(620100, undefined, false)).toBeUndefined();
     expect(activityToSave(620100, 620100, true)).toBeUndefined();
     expect(activityToSave(undefined, undefined, true)).toBeUndefined();
+  });
+
+  it('el punto de venta elegido en el flujo (TUI-38), solo si se emitio y la config no tenia uno', () => {
+    expect(pointOfSaleToSave(3, undefined, true)).toEqual({
+      message: '¿Guardamos el punto de venta 3 en la configuración?',
+      values: [['puntoVenta', '3']],
+    });
+    expect(pointOfSaleToSave(3, undefined, false)).toBeUndefined();
+    expect(pointOfSaleToSave(3, 3, true)).toBeUndefined();
+    expect(pointOfSaleToSave(3, 5, true)).toBeUndefined();
+    expect(pointOfSaleToSave(undefined, undefined, true)).toBeUndefined();
   });
 });
 

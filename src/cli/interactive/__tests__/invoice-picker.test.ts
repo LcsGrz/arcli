@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
+import { createSalesPointsCache } from '../../../modules/interactive/sales-points';
 import { BACK } from '../../../modules/interactive/wizard';
+import type { SalesPoint } from '../../../modules/parameters/parameters';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
@@ -27,6 +29,7 @@ const whileLoading = vi.hoisted(() => ({
 
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: async (
     message: string,
@@ -59,13 +62,11 @@ vi.mock('../../../services/data', async (original) =>
   (await import('./local-first.fixture')).withLocalData(await original()),
 );
 
-const getSalesPoints = vi.fn(async () => [{ blocked: false, number: 3 }]);
-
-vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
-  ArcaParametersGateway: class {
-    public getSalesPoints = getSalesPoints;
-  },
-}));
+/**
+ * Los puntos de venta de WSFE de la sesion (TUI-38): los de la lista de "Ingresar el número a mano" y los que clasifican
+ * el asociado, con la misma cache, asi una lista que llego no se vuelve a consultar.
+ */
+const getSalesPoints = vi.fn(async (): Promise<SalesPoint[]> => [{ blocked: false, number: 3 }]);
 
 const invoice = (number: number): IssuedVoucher => ({
   cae: '86400940834693',
@@ -93,6 +94,7 @@ function createSession(vouchers: IssuedVoucher[], rows = 2): InteractiveSession 
       environment: 'testing',
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: createSalesPointsCache({ wsfe: () => getSalesPoints(), wsfex: async () => [] }),
     service: {} as never,
   };
 }
@@ -159,6 +161,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  getSalesPoints.mockReset();
+  getSalesPoints.mockImplementation(async () => [{ blocked: false, number: 3 }]);
   whileLoading.answer = undefined;
   whileLoading.typing = undefined;
   expect(script.remaining()).toBe(0);
@@ -189,8 +193,8 @@ describe('pickInvoice', () => {
       pointOfSale: 3,
     });
     expect(script.chooseStep.mock.calls[1]?.[2]).toBe('a-mano');
-    // REV-60: el punto de venta arranca escrito con lo respondido.
-    expect(script.askTextStep.mock.calls[3]?.[1]).toMatchObject({ previousAnswer: '3' });
+    // REV-60: el punto de venta arranca con lo respondido (TUI-38: marcado en la lista de ARCA).
+    expect(script.chooseOrTypeStep.mock.calls[2]?.[2]).toMatchObject({ previous: 3 });
   });
 
   it('con el elegido antes (al volver a la pregunta) arranca marcado; si no esta en la lista, "a mano" y escrito', async () => {
@@ -208,7 +212,9 @@ describe('pickInvoice', () => {
       previous: { number: 12, pointOfSale: 7 },
     });
     expect(script.chooseStep.mock.calls[0]?.[2]).toBe('a-mano');
-    expect(script.askTextStep.mock.calls.map((call) => call[1]?.previousAnswer)).toEqual(['7', '12']);
+    // TUI-38: el punto de venta, de la lista de ARCA, arranca en el de antes (7, que no está en la lista: escrito).
+    expect(script.chooseOrTypeStep.mock.calls[0]?.[2]).toMatchObject({ previous: 7 });
+    expect(script.askTextStep.mock.calls.map((call) => call[1]?.previousAnswer)).toEqual(['12']);
   });
 
   it('uno que no existe avisa y vuelve a la lista', async () => {
@@ -758,7 +764,8 @@ describe('pickNoteInvoice', () => {
     it('si no se puede clasificar el PV, muestra el error original y vuelve a la lista', async () => {
       const session = createSession([invoice(1)]);
 
-      getSalesPoints.mockRejectedValueOnce(new Error('timeout'));
+      // Una para la lista del punto de venta y otra para clasificarlo: un error no queda en la cache.
+      getSalesPoints.mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('timeout'));
       vi.mocked(session.historyGateway.getLastNumber).mockResolvedValueOnce(1).mockRejectedValueOnce(new Error('x'));
       failQueryOf(session, 15, { code });
       script = createScript([...searchByHand('50'), [/Cuál/, BACK]]);
@@ -769,8 +776,22 @@ describe('pickNoteInvoice', () => {
     });
   });
 
+  it('la lista del punto de venta y la clasificación del asociado consultan ARCA una sola vez (TUI-38)', async () => {
+    const session = createSession([invoice(1)]);
+
+    failQueryOf(session, 15, { code: 600 });
+    script = createScript(searchByHand('50'));
+
+    expect(await pickNoteInvoice(session, options)).toMatchObject({ origin: 'other', pointOfSale: 50 });
+    expect(script.chooseOrTypeStep).toHaveBeenCalledTimes(1);
+    expect(getSalesPoints).toHaveBeenCalledTimes(1);
+  });
+
   it('si no se puede saber de qué sistema es el PV, la acepta igual y lo dice', async () => {
-    getSalesPoints.mockRejectedValueOnce(new Error('ARCA no responde'));
+    // Una para la lista del punto de venta y otra para clasificarlo: un error no queda en la cache.
+    getSalesPoints
+      .mockRejectedValueOnce(new Error('ARCA no responde'))
+      .mockRejectedValueOnce(new Error('ARCA no responde'));
 
     const session = createSession([]);
 
@@ -842,7 +863,6 @@ describe('una nota sobre una A, B o C que existe y no se puede leer (ARQ-22)', (
     );
     expect(errors).toBe('');
     expect(shown).not.toContain('Comprobantes en línea');
-    getSalesPoints.mockReset();
   });
 });
 

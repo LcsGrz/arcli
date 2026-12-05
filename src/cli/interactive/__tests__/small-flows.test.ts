@@ -6,6 +6,7 @@ import { getConfigField, resolveActiveEnvironment } from '../../../modules/inter
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../../modules/interactive/note-currency';
 import { BACK } from '../../../modules/interactive/wizard';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../../../modules/monotributo/monotributo.bundled';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { loadMonotributoReport } from '../../monotributo-report';
@@ -66,6 +67,7 @@ function createSession(pointOfSale = 3): InteractiveSession {
       environment: 'testing',
       pointOfSale,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }
@@ -172,8 +174,12 @@ describe('Categorías del monotributo sin categoría propia', () => {
 });
 
 describe('Mis comprobantes sin punto de venta', () => {
-  it('lo pide, y volver ahí sale sin listar nada', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('lo pide después del tipo (TUI-38), y volver ahí vuelve al tipo sin listar nada', async () => {
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Punto de venta/, BACK],
+      [/Qué comprobantes querés consultar/, BACK],
+    ]);
 
     const session = createSession(0);
 

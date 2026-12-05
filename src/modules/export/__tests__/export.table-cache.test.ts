@@ -11,6 +11,7 @@ const TABLES = [
   'getDestinationCountryCuits',
   'getIncoterms',
   'getLanguages',
+  'getSalesPoints',
   'getUnits',
 ] as const satisfies ReadonlyArray<keyof ExportGateway>;
 
