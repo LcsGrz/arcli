@@ -107,13 +107,24 @@ vi.mock('../../../modules/config/config.service', () => ({
   },
 }));
 
+/**
+ * Sin "¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5): estos tests miran la E, y esa pregunta tiene
+ * los suyos (save-client.export.test.ts).
+ */
+const WITHOUT_SAVE_CLIENT = { asistente: { ofrecerGuardarCliente: false } };
+
 function createSession(config: Record<string, unknown> = {}): InteractiveSession {
   return {
     arca: {} as never,
     billingGateway: fakeBillingGateway(),
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4, ...config }),
+      config: arcliConfigSchema.parse({
+        cuit: '20111111112',
+        puntoVentaPorDefecto: 4,
+        ...WITHOUT_SAVE_CLIENT,
+        ...config,
+      }),
       cuit: 20111111112,
       environment: 'testing',
     } as unknown as CliArcaRuntime,

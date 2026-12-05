@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BACK } from '../../../modules/interactive/wizard';
 import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
 import { stripAnsi } from '../../../ui';
-import { CLOCK_CONFIG, sdk } from '../../__tests__/clock.fixture';
+import { CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { describeEmittedInThisRun } from '../../emitted-vouchers';
 import { serializeCliError } from '../../error-output';
 
@@ -368,7 +368,7 @@ describe('"Sí, emitir y generar el PDF"', () => {
   const withIssuer = (issuer: object = { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' }) =>
     profile.writeConfig(
       profile.configWith(profile.healthy, {
-        ...CLOCK_CONFIG,
+        ...CLOCK_ASSISTANT_CONFIG,
         emisor: issuer,
         pdfCarpeta: profile.temporaryDirectory('arcli-pdf-'),
       }),

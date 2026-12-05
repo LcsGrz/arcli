@@ -1,7 +1,7 @@
 import type { AppError } from '../../lib/errors/app-error';
 import { clientNotFoundError } from '../clients/client-errors';
 import type { StoredClient } from '../clients/client-store';
-import { describeUnreadableClients } from '../clients/client-warnings.presenter';
+import { describeEmittedClientSave, describeUnreadableClients } from '../clients/client-warnings.presenter';
 import {
   formatClientAsText,
   formatClientListAsText,
@@ -139,4 +139,22 @@ export function sampleUnreadableClients(): string {
 /** `CLIENT_NOT_FOUND` con un parecido sin alias. */
 export function sampleClientNotFound(): AppError {
   return clientNotFoundError('perez', [{ handle: '12.345.678', name: 'Juan Pérez' }]);
+}
+
+/**
+ * "¿Guardamos a … como cliente?" después de emitir en el asistente (CLIENTES-1 PR 5): la línea de lo guardado y el
+ * aviso de un guardado que falló (la base tomada por otro ARCLI), como los muestra `save-client.flow.ts`.
+ */
+export function sampleEmittedClientSaves(): { readonly failed: readonly string[]; readonly saved: string } {
+  const saved = describeEmittedClientSave({
+    result: { client: { ...NEW_COMPANY, alias: 'la-espiga' }, kind: 'created' },
+  }).saved;
+  const failed = describeEmittedClientSave({
+    result: {
+      error: toLocalDataAppError(new LocalDataError('locked', 'database is locked'), 'read', { base: 'clientes' }),
+      kind: 'failed',
+    },
+  }).warnings;
+
+  return { failed, saved: saved ?? '' };
 }

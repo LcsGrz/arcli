@@ -2,7 +2,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import { fetchMonotributoPage } from '../../../modules/monotributo/monotributo.source';
 import { fetchWsfeServerStatus } from '../../../services/arca/wsfe-status';
-import { CLIENT_CUIT, CLOCK_CONFIG, sdk } from '../../__tests__/clock.fixture';
+import { CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { REPEATED_SIGNAL_MS } from '../../interruption';
 
 import {
@@ -258,7 +258,7 @@ const WAITS: readonly Wait[] = [
 ];
 
 function prepare(wait: Pick<Wait, 'config'>): void {
-  profile.writeConfig(profile.configWith(profile.healthy, { ...CLOCK_CONFIG, ...wait.config }));
+  profile.writeConfig(profile.configWith(profile.healthy, { ...CLOCK_ASSISTANT_CONFIG, ...wait.config }));
 }
 
 describe.each(WAITS)('$name', (wait) => {

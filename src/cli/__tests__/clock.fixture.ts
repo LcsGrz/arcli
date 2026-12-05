@@ -25,6 +25,12 @@ export const CLOCK_CONFIG = {
   puntoVentaPorDefecto: 3,
 };
 
+/**
+ * `CLOCK_CONFIG` para los tests del asistente que no miran "¿Guardamos a … como cliente?" después de emitir
+ * (CLIENTES-1 PR 5): esa pregunta tiene los suyos (`save-client.*.test.ts`), y acá cambiaría el guion de cada emisión.
+ */
+export const CLOCK_ASSISTANT_CONFIG = { ...CLOCK_CONFIG, asistente: { ofrecerGuardarCliente: false } };
+
 export const sdk = {
   generic: { call: vi.fn() },
   padron: { getTaxpayerDetails: vi.fn() },

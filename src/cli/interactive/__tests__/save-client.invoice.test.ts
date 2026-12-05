@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { ClientStore } from '../../../modules/clients/client-store';
 import { resolveConfigLocation } from '../../../modules/config/config.service';
+import { BACK } from '../../../modules/interactive/wizard';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { stripAnsi } from '../../../ui';
 import { dataDirectory } from '../../data-directory';
@@ -31,13 +32,13 @@ import { NOW } from './screens.fixtures';
 import type { ScriptedAnswer } from './script';
 
 /*
- * CLIENTES-1 PR 5, tests primero (docs/backlog/diseno-clientes-1-5.md §1, criterios 11 a 16 del plan): después de
+ * CLIENTES-1 PR 5 (docs/backlog/diseno-clientes-1-5.md §1, criterios 11 a 16 del plan): después de
  * emitir con CAE y del PDF, con el receptor escrito a mano y no guardado, el asistente pregunta "¿Guardamos a <nombre>
  * como cliente para la próxima?" (Sí, guardarlo / No / No volver a preguntar), antes de ofrecer el CBU. El flujo real
  * con un guion estricto, la base de clientes de verdad en la carpeta de datos del test y la config de verdad (la del
  * setup aislado), para ver lo que deja "No volver a preguntar".
  *
- * Lo que el diseño no fija y estos tests suponen (ver el informe de la tarea):
+ * Lo que el diseño no fija y estos tests suponen:
  * - La pregunta es de una sola elección (`chooseOne`, `chooseStep` o `confirm` con tres opciones: el guion las atiende
  *   igual) y el alias se pregunta con un texto que nombra "alias", arrancando con el propuesto (como Agregar del PR 4).
  * - El nombre del receptor sale del padrón ya consultado (`padronSession` con un nombre ficticio): el PDF no se genera
@@ -252,7 +253,7 @@ afterEach(() => {
   vi.mocked(offerPdf).mockClear();
 });
 
-describe('guarda: la factura a mano emite y sigue como hoy (vale hoy)', () => {
+describe('guarda: la factura a mano emite y sigue como antes', () => {
   it('la FCE A a ACME con el padrón emite, y después ofrece guardar el CBU', async () => {
     const session = padronSession();
 
@@ -268,6 +269,7 @@ describe('guarda: la factura a mano emite y sigue como hoy (vale hoy)', () => {
         [/Alias del CBU/, ''],
         [/Agregamos/, []],
         EMIT,
+        [SAVE_ACME, 'No'],
         [/Guardamos el CBU/, 'No'],
       ],
       invoice(session),
@@ -278,66 +280,81 @@ describe('guarda: la factura a mano emite y sigue como hoy (vale hoy)', () => {
 });
 
 describe('"¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5)', () => {
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 11: con CAE, después del PDF y antes del CBU, con Sí, guardarlo / No / No volver a preguntar',
-    async () => {
-      const session = padronSession();
+  it('criterio 11: con CAE, después del PDF y antes del CBU, con Sí, guardarlo / No / No volver a preguntar', async () => {
+    const session = padronSession();
 
-      await walk(
-        [
-          [/comprobante/, 'Factura de crédito electrónica A'],
-          [/A quién/, 'Con CUIT'],
-          [/CUIT del receptor/, ACME_CUIT],
-          [/Condición frente al IVA/, 'Responsable inscripto'],
-          [/Qué estás facturando/, 'Servicios'],
-          [/Monto total/, '5000000'],
-          [/^CBU/, '0110599520000012345678'],
-          [/Alias del CBU/, ''],
-          [/Agregamos/, []],
-          EMIT,
-          [SAVE_ACME, 'No'],
-          [/Guardamos el CBU/, 'No'],
-        ],
-        invoice(session),
-      );
+    await walk(
+      [
+        [/comprobante/, 'Factura de crédito electrónica A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, ACME_CUIT],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '5000000'],
+        [/^CBU/, '0110599520000012345678'],
+        [/Alias del CBU/, ''],
+        [/Agregamos/, []],
+        EMIT,
+        [SAVE_ACME, 'No'],
+        [/Guardamos el CBU/, 'No'],
+      ],
+      invoice(session),
+    );
 
-      const question = screens.script.chooseStep.mock.calls.findIndex(([message]) => SAVE_QUESTION.test(message));
+    const question = screens.script.chooseStep.mock.calls.findIndex(([message]) => SAVE_QUESTION.test(message));
 
-      expect(saveOptions()).toEqual(['Sí, guardarlo', 'No', 'No volver a preguntar']);
-      expect(vi.mocked(offerPdf).mock.invocationCallOrder[0]).toBeLessThan(
-        screens.script.chooseStep.mock.invocationCallOrder[question]!,
-      );
-      expect(await savedClientByDocument('30712222227')).toBeUndefined();
-    },
-  );
+    expect(saveOptions()).toEqual(['Sí, guardarlo', 'No', 'No volver a preguntar']);
+    expect(vi.mocked(offerPdf).mock.invocationCallOrder[0]).toBeLessThan(
+      screens.script.chooseStep.mock.invocationCallOrder[question]!,
+    );
+    expect(await savedClientByDocument('30712222227')).toBeUndefined();
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 12: "Sí": alias propuesto desde el nombre, "Guardado: …", y lo emitido vinculado y con último uso',
-    async () => {
-      await walk(
-        [...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'Sí, guardarlo'], [ALIAS, 'acme-sa']],
-        invoice(padronSession()),
-      );
+  it('criterio 12: "Sí": alias propuesto desde el nombre, "Guardado: …", y lo emitido vinculado y con último uso', async () => {
+    await walk(
+      [...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'Sí, guardarlo'], [ALIAS, 'acme-sa']],
+      invoice(padronSession()),
+    );
 
-      const client = await savedClient('acme-sa');
+    const client = await savedClient('acme-sa');
 
-      expect(aliasStartedWith()).toEqual(['acme-sa']);
-      expect(client).toMatchObject({
-        condicionIva: 1,
-        nombre: 'ACME S.A.',
-        numeroDocumento: '30712222227',
-        tipoDocumento: 80,
-      });
-      expect(written()).toContain('Guardado: ACME S.A. (acme-sa)');
-      expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
-      expect(client?.lastUsedAt).toBeDefined();
-    },
-  );
+    expect(aliasStartedWith()).toEqual(['acme-sa']);
+    expect(client).toMatchObject({
+      condicionIva: 1,
+      nombre: 'ACME S.A.',
+      numeroDocumento: '30712222227',
+      tipoDocumento: 80,
+    });
+    expect(written()).toContain('Guardado: ACME S.A. (acme-sa)');
+    expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
+    expect(client?.lastUsedAt).toBeDefined();
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 12: el alias vacío lo guarda sin alias', async () => {
+  it('el nombre y el domicilio escritos en el PDF pisan los del padrón', async () => {
+    vi.mocked(offerPdf).mockResolvedValueOnce({ address: 'Calle Falsa 123', name: 'ACME Argentina S.A.' });
+
+    await walk(
+      [
+        ...TYPED_ACME_INVOICE,
+        EMIT,
+        [/^¿Guardamos a ACME Argentina S\.A\. como cliente para la próxima\?/, 'Sí, guardarlo'],
+        [ALIAS, 'acme'],
+      ],
+      invoice(padronSession()),
+    );
+
+    expect(aliasStartedWith()).toEqual(['acme-argentina-sa']);
+    expect(await savedClient('acme')).toMatchObject({ domicilio: 'Calle Falsa 123', nombre: 'ACME Argentina S.A.' });
+  });
+
+  it('Esc en el alias cuenta como No: no guarda nada', async () => {
+    await walk([...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'Sí, guardarlo'], [ALIAS, BACK]], invoice(padronSession()));
+
+    expect(await savedClientByDocument('30712222227')).toBeUndefined();
+    expect(written()).not.toContain('Guardado:');
+  });
+
+  it('criterio 12: el alias vacío lo guarda sin alias', async () => {
     await walk([...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'Sí, guardarlo'], [ALIAS, '']], invoice(padronSession()));
 
     const client = await savedClientByDocument('30712222227');
@@ -347,8 +364,7 @@ describe('"¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5)
     expect(written()).toMatch(/Guardado: ACME S\.A\.(?! \()/);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 12: un alias que ya es de otro se vuelve a pedir', async () => {
+  it('criterio 12: un alias que ya es de otro se vuelve a pedir', async () => {
     await seedClients(COOP);
     await walk(
       [...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'Sí, guardarlo'], [ALIAS, 'coop'], [ALIAS, 'acme']],
@@ -359,8 +375,7 @@ describe('"¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5)
     expect(await savedClient('acme')).toMatchObject({ numeroDocumento: '30712222227' });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 12: sin nombre (DNI sin PDF), antes pide "Nombre del cliente (Enter para omitir)"', async () => {
+  it('criterio 12: sin nombre (DNI sin PDF), antes pide "Nombre del cliente (Enter para omitir)"', async () => {
     await walk(
       [
         [/comprobante/, 'Factura C'],
@@ -387,38 +402,29 @@ describe('"¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5)
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 14: "No volver a preguntar" apaga asistente.ofrecerGuardarCliente y dice cómo prenderla',
-    async () => {
-      await walk([...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'No volver a preguntar']], invoice(padronSession()));
+  it('criterio 14: "No volver a preguntar" apaga asistente.ofrecerGuardarCliente y dice cómo prenderla', async () => {
+    await walk([...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'No volver a preguntar']], invoice(padronSession()));
 
-      expect(storedConfig()).toMatchObject({ asistente: { ofrecerGuardarCliente: false } });
-      expect(written()).toMatch(/Modificar configuración[\s\S]*Asistente/);
-      expect(await savedClientByDocument('30712222227')).toBeUndefined();
-    },
-  );
+    expect(storedConfig()).toMatchObject({ asistente: { ofrecerGuardarCliente: false } });
+    expect(written()).toMatch(/Modificar configuración[\s\S]*Asistente/);
+    expect(await savedClientByDocument('30712222227')).toBeUndefined();
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 14: Ctrl+C en la pregunta cuenta como No: no guarda, no cambia la config y el flujo termina bien',
-    async () => {
-      cancel.at = SAVE_QUESTION;
+  it('criterio 14: Ctrl+C en la pregunta cuenta como No: no guarda, no cambia la config y el flujo termina bien', async () => {
+    cancel.at = SAVE_QUESTION;
 
-      const session = padronSession();
+    const session = padronSession();
 
-      await walk([...TYPED_ACME_INVOICE, EMIT], invoice(session));
+    await walk([...TYPED_ACME_INVOICE, EMIT], invoice(session));
 
-      expect(cancel.asked).toHaveLength(1);
-      expect(emitted(session)).toHaveLength(1);
-      expect(await savedClientByDocument('30712222227')).toBeUndefined();
-      expect(storedConfig()).not.toHaveProperty('asistente');
-      expect(written()).not.toMatch(/No se emitió/);
-    },
-  );
+    expect(cancel.asked).toHaveLength(1);
+    expect(emitted(session)).toHaveLength(1);
+    expect(await savedClientByDocument('30712222227')).toBeUndefined();
+    expect(storedConfig()).not.toHaveProperty('asistente');
+    expect(written()).not.toMatch(/No se emitió/);
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 16: si falla el guardado, avisa y el flujo sigue (ofrece el CBU después)', async () => {
+  it('criterio 16: si falla el guardado, avisa y el flujo sigue (ofrece el CBU después)', async () => {
     faults.create = true;
 
     const session = padronSession();
@@ -448,8 +454,7 @@ describe('"¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5)
     expect((await emittedRecord(CAE))?.clienteId).toBeUndefined();
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 15: una nota por período con el receptor a mano también pregunta', async () => {
+  it('criterio 15: una nota por período con el receptor a mano también pregunta', async () => {
     await walk(
       [
         [/Sobre qué comprobante/, 'Facturas'],
@@ -475,8 +480,8 @@ describe('"¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5)
 });
 
 /*
- * Criterio 13: cuándo no se pregunta. Pasan hoy (todavía no se pregunta nunca): fijan que la implementación no
- * pregunte de más. Cada uno emite (o llega al final), para que no pasen por cortarse antes.
+ * Criterio 13: cuándo no se pregunta. Fijan que la implementación no pregunte de más. Cada uno emite (o llega al
+ * final), para que no pasen por cortarse antes.
  */
 describe('cuándo no se pregunta (CLIENTES-1 PR 5, criterio 13)', () => {
   it('criterio 13: sin CAE (dejado sin emitir)', async () => {

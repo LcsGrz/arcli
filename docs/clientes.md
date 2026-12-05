@@ -66,6 +66,16 @@ arcli fe --cliente globex --receptor-domicilio "1 Main St, Springfield" -m 1500 
 
 Con un cliente guardado, el comando equivalente del asistente usa `--cliente` y solo los flags de lo que cambiaste a mano (ver [En el asistente](#en-el-asistente)).
 
+## Guardar el receptor al facturar
+
+Para no cargarlo dos veces, el receptor de lo que emitís se puede guardar en la agenda, solo si ARCA lo autorizó (con CAE): con `--guardar-cliente [alias]` al final del comando, la clave `guardarCliente` de `--cargar` o, en el asistente, respondiendo **Sí, guardarlo** a "¿Guardamos a ACME S.A. como cliente para la próxima?".
+
+```bash
+arcli fc --cuit 30711111111 --ir-ri -m 15000 --cs --emitir --guardar-cliente=acme
+```
+
+Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (en la `E`, nombre, domicilio, país, CUIT del país e ID impositivo). Si el documento ya es de un cliente, no lo cambia, lo avisa y vincula lo emitido; con `--json`, `clienteGuardado` trae `nuevo: false`. Los detalles del flag y del lote están en [Guardar el cliente](cli-reference.md#guardar-el-cliente), y los de la pregunta del asistente en [Modo interactivo](modo-interactivo.md#guardar-el-receptor-como-cliente). Para que el asistente no lo pregunte más: **No volver a preguntar**, o `arcli config establecer asistente.ofrecerGuardarCliente no`.
+
 ## Editar
 
 `arcli clientes editar <cliente>` cambia solo lo que pases, con los mismos flags de agregar (salvo `--sin-padron`: editar solo consulta el padrón con `--padron`):
@@ -101,6 +111,8 @@ Se vacían sus datos y deja de aparecer en la lista. Lo emitido no cambia.
 Al facturar (A, B, C, FCE, recibos y notas por período), **Cliente guardado…** aparece arriba de "¿A quién le facturás?" si hay alguno que sirva para la letra (en la A y la FCE, los que tienen CUIT; los del exterior, nunca). Elegir uno carga su documento, su condición de IVA, su nombre y su domicilio, y no pregunta el número ni la condición; todo se cambia desde "No, editar datos". Si su condición no va en esa letra, lo dice con la misma regla que `--cliente` y volvés a la lista. Si escribís a mano un documento que ya está guardado, pregunta "Es tu cliente ACME S.A. ¿Usamos sus datos?". En la E, la pregunta del cliente lista los del exterior: elegir uno carga domicilio, país, CUIT del país e ID impositivo.
 
 El comando equivalente usa `--cliente` y solo lo que cambiaste a mano: `arcli fa -m 1210 --cs --cliente acme --ir responsable-monotributo …`. Pegado en otra computadora hace falta la misma agenda. Lo emitido queda vinculado y anota el último uso, como con el flag. Si cambiás el receptor por otro CUIT, ya no es ese cliente: el comando vuelve a los datos escritos; lo mismo con uno sin documento al que le cargás el DNI del consumidor final (`--cliente` y `--dni` son dos receptores). En la E, otro domicilio, país, CUIT del país o ID impositivo sigue siendo el cliente, con esos flags sumados (otro país descarta su CUIT del país y su ID, que se vuelven a preguntar); vaciar un dato guardado, en cambio, lo desvincula, porque `--cliente` no lo puede vaciar. Si su país guardado no está en la tabla de ARCA, lo avisa y lo preguntás. En Consultas, "Datos de un CUIT" ofrece **Guardarlo como cliente** con lo que trajo el padrón o, si ya está, **Ver el cliente**.
+
+Después de emitir a un receptor escrito a mano, el asistente ofrece guardarlo (ver [Guardar el receptor al facturar](#guardar-el-receptor-al-facturar)).
 
 Si la agenda no se puede leer, el asistente lo avisa una vez, con cómo volver a una copia, y seguís cargando el receptor a mano. El menú Clientes no pide el certificado: lo pide recién al emitir o al consultar el padrón.
 

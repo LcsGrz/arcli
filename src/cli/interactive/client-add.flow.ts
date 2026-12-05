@@ -94,8 +94,14 @@ export interface ClientPreset {
   readonly lookup?: { readonly error?: unknown; readonly taxpayer?: null | Taxpayer };
 }
 
-/** El alias, propuesto desde el nombre (arranca escrito): vacío lo omite. Uno que ya tiene otro, se vuelve a pedir. */
-async function askAlias(store: ClientStore, name: string | undefined): Promise<Back | string | undefined> {
+/**
+ * El alias, propuesto desde el nombre (arranca escrito): vacío lo omite. Uno que ya tiene otro, se vuelve a pedir. Lo
+ * usan Agregar y "¿Guardamos a … como cliente?" después de emitir (`save-client.flow.ts`).
+ */
+export async function askAlias(
+  store: Pick<ClientStore, 'findByAlias'>,
+  name: string | undefined,
+): Promise<Back | string | undefined> {
   let proposed = proposeClientAlias(name);
 
   if (proposed !== undefined && (await store.findByAlias(proposed))) {

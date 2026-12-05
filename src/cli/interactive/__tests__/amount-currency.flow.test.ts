@@ -239,6 +239,8 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
     [/^Documento del consumidor final/, 'DNI'],
     [/^DNI del consumidor final/, '30.123.456'],
     EMIT,
+    // Con documento, se ofrece guardarlo como cliente (CLIENTES-1 PR 5).
+    [/como cliente para la próxima\?/, 'No'],
   ];
 
   it('B a consumidor final, 10.000 USD a 1.420: el monto una vez en pesos y una en USD, los opcionales y el documento una vez', async () => {

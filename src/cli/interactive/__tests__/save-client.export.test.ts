@@ -21,7 +21,7 @@ import {
 import { createScript, type ScriptedAnswer, singleExportItem } from './script';
 
 /*
- * CLIENTES-1 PR 5, tests primero, criterio 15 en la E (docs/backlog/diseno-clientes-1-5.md §1): después de emitir la E
+ * CLIENTES-1 PR 5, criterio 15 en la E (docs/backlog/diseno-clientes-1-5.md §1): después de emitir la E
  * con CAE, con el cliente del exterior escrito ("Usar lo escrito"), el asistente pregunta si lo guarda, antes de
  * ofrecer guardar la actividad; se guardan nombre, domicilio, país, CUIT del país e ID impositivo. Con uno elegido de
  * la lista no pregunta (ya lo fija, con guion estricto, saved-clients.export.test.ts). Sigue el arnés de ese archivo:
@@ -176,46 +176,46 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
     expect(script.remaining()).toBe(0);
   });
 
-  // Guarda (vale hoy): el guion de abajo, sin la pregunta nueva, emite.
-  it('guarda: la E con el cliente escrito emite y ofrece guardar la actividad', async () => {
-    script = createScript([...TYPED_CLIENT, ...SERVICES_UNTIL_EMIT, [/Guardamos la actividad 620100/, 'No']]);
+  it('guarda: la E con el cliente escrito emite, y con "No" ofrece guardar la actividad', async () => {
+    script = createScript([
+      ...TYPED_CLIENT,
+      ...SERVICES_UNTIL_EMIT,
+      [SAVE_QUESTION, 'No'],
+      [/Guardamos la actividad 620100/, 'No'],
+    ]);
 
     await runExportFlow(createSession());
 
     expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Cliente: 'Otra Empresa LLC' }));
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 15: pregunta antes de la actividad y guarda nombre, domicilio, país, CUIT del país e ID impositivo',
-    async () => {
-      await seedClients(ACME_US);
-      script = createScript([
-        ...TYPED_CLIENT,
-        ...SERVICES_UNTIL_EMIT,
-        [/^¿Guardamos a Otra Empresa LLC como cliente para la próxima\?/, 'Sí, guardarlo'],
-        [/alias/i, 'otra-empresa-llc'],
-        [/Guardamos la actividad 620100/, 'No'],
-      ]);
+  it('criterio 15: pregunta antes de la actividad y guarda nombre, domicilio, país, CUIT del país e ID impositivo', async () => {
+    await seedClients(ACME_US);
+    script = createScript([
+      ...TYPED_CLIENT,
+      ...SERVICES_UNTIL_EMIT,
+      [/^¿Guardamos a Otra Empresa LLC como cliente para la próxima\?/, 'Sí, guardarlo'],
+      [/alias/i, 'otra-empresa-llc'],
+      [/Guardamos la actividad 620100/, 'No'],
+    ]);
 
-      await runExportFlow(createSession());
+    await runExportFlow(createSession());
 
-      const client = await savedClient('otra-empresa-llc');
-      const sent = vi.mocked(gateway.authorize).mock.calls[0]?.[0] as unknown as Record<string, unknown>;
+    const client = await savedClient('otra-empresa-llc');
+    const sent = vi.mocked(gateway.authorize).mock.calls[0]?.[0] as unknown as Record<string, unknown>;
 
-      expect(client).toMatchObject({
-        domicilio: '1 Main Road',
-        idImpositivo: '98-7654321',
-        nombre: 'Otra Empresa LLC',
-        pais: 212,
-      });
-      expect(client?.numeroDocumento).toBeUndefined();
-      expect(client?.cuitPais).toBe(sent.Cuit_pais_cliente === undefined ? undefined : String(sent.Cuit_pais_cliente));
-      expect(printed()).toContain('Guardado: Otra Empresa LLC (otra-empresa-llc)');
-      expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
-      // El de la lista no cambió: se guardó el escrito, no el elegido.
-      expect(await savedClient('acme-us')).toMatchObject({ nombre: 'ACME LLC' });
-      expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toHaveLength(1);
-    },
-  );
+    expect(client).toMatchObject({
+      domicilio: '1 Main Road',
+      idImpositivo: '98-7654321',
+      nombre: 'Otra Empresa LLC',
+      pais: 212,
+    });
+    expect(client?.numeroDocumento).toBeUndefined();
+    expect(client?.cuitPais).toBe(sent.Cuit_pais_cliente === undefined ? undefined : String(sent.Cuit_pais_cliente));
+    expect(printed()).toContain('Guardado: Otra Empresa LLC (otra-empresa-llc)');
+    expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
+    // El de la lista no cambió: se guardó el escrito, no el elegido.
+    expect(await savedClient('acme-us')).toMatchObject({ nombre: 'ACME LLC' });
+    expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toHaveLength(1);
+  });
 });

@@ -272,13 +272,11 @@ export function alreadySavedNotice(client: StoredClient): ClientSaveNotice {
  * Lo que hace falta saber de la base antes de ofrecer guardar el receptor en el asistente: si su documento ya está
  * guardado o si la base no se puede leer (entonces no se ofrece). Nunca tira. Sin documento (la E), solo si se puede
  * leer.
- *
- * @internal Hasta que el asistente lo llame (CLIENTES-1 PR 5, parte de `interfaz`): entonces se saca la marca.
  */
 export type ClientOfferLookup =
   { readonly kind: 'read'; readonly saved?: StoredClient } | { readonly kind: 'unreadable' };
 
-/** @internal Hasta que el asistente lo llame (CLIENTES-1 PR 5, parte de `interfaz`): entonces se saca la marca. */
+/** Ver `ClientOfferLookup`: lo usa el asistente (`save-client.flow.ts`) antes de preguntar. */
 export async function lookupClientToOffer(
   store: Pick<ClientStore, 'findByDocument' | 'list'>,
   data: Pick<ClientData, 'numeroDocumento'>,
@@ -312,8 +310,6 @@ export interface EmittedClientSave {
  * y el nombre que se eligieron) y vincula a posteriori el comprobante, que ya se guardó antes del PDF (`cliente_id`
  * por su CAE), con el último uso. Si el documento ya estaba (otro ARCLI lo guardó en el medio), vincula sin tocarlo.
  * Nunca tira: lo que falla vuelve para avisarlo, y nunca cambia lo emitido. Sin base de comprobantes, no vincula.
- *
- * @internal Hasta que el asistente lo llame (CLIENTES-1 PR 5, parte de `interfaz`): entonces se saca la marca.
  */
 export async function saveEmittedClient(
   ports: {

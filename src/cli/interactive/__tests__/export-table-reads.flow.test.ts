@@ -205,8 +205,15 @@ const REPEAT: Steps = [
 
 async function run(steps: Steps, flow: (session: InteractiveSession) => Promise<unknown>): Promise<void> {
   script = createScript(steps);
-  // Nombres ficticios: solo dicen que WSFEX usa el certificado de facturación. No se lee ningún archivo.
-  await flow(createBillingSession({ cert: { testing: 'cert.pem' }, key: { testing: 'key.pem' } }));
+  // Nombres ficticios: solo dicen que WSFEX usa el certificado de facturación. No se lee ningún archivo. Sin la pregunta
+  // de guardar el cliente después de emitir (CLIENTES-1 PR 5): estos tests cuentan las lecturas de las tablas.
+  await flow(
+    createBillingSession({
+      asistente: { ofrecerGuardarCliente: false },
+      cert: { testing: 'cert.pem' },
+      key: { testing: 'key.pem' },
+    }),
+  );
   expect(script.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
 }
 

@@ -98,8 +98,6 @@ export function describeClientSave(notice: ClientSaveNotice): LocalSaveNotice {
  * "Sí, guardarlo" en el asistente (CLIENTES-1 PR 5, criterios 12 y 16): la línea de lo guardado ("Guardado: ACME S.A.
  * (acme-sa)") o, si su documento ya estaba, el aviso de P1; y los avisos de lo que falló (el guardado, el vínculo con
  * el comprobante o el último uso). Lo emitido no cambia.
- *
- * @internal Hasta que el asistente lo llame (CLIENTES-1 PR 5, parte de `interfaz`): entonces se saca la marca.
  */
 export function describeEmittedClientSave(save: EmittedClientSave): {
   readonly saved?: string;

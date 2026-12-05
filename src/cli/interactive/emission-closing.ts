@@ -2,6 +2,7 @@ import { AppError, InputIssuesError, InputValidationError } from '../../lib/erro
 import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
 import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import type { ClientData } from '../../modules/clients/client-store';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
 import { isAuthorized } from '../../modules/interactive/steps/config-offer';
 import { BACK, type Back, type WizardConfirmContext, type WizardEditable } from '../../modules/interactive/wizard';
@@ -189,6 +190,20 @@ export interface EmissionContext<P> extends WizardConfirmContext {
   readonly previewed?: P;
   /** Guarda la vista previa recien hecha, para reusarla si se vuelve con `reopen`. */
   readonly keepPreview?: (previewed: P) => void;
+  /** Con CAE, despues del PDF: lo emitido y su receptor, para ofrecer guardarlo como cliente (CLIENTES-1 PR 5). */
+  readonly onEmitted?: (emitted: EmittedVoucher) => void;
+}
+
+/** El nombre y el domicilio del receptor escritos para el PDF: pisan los de la entrada al guardarlo como cliente. */
+export interface WrittenReceiver {
+  readonly address?: string;
+  readonly name?: string;
+}
+
+/** Lo emitido con CAE y los datos de su receptor, para ofrecer guardarlo como cliente (CLIENTES-1 PR 5). */
+export interface EmittedVoucher {
+  readonly cae: string;
+  readonly receiver: ClientData;
 }
 
 /**
@@ -217,13 +232,23 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
    */
-  readonly generatePdf: (result: R, previewed: P, pdf: boolean, delivery: DeliveryInterruption) => Promise<void>;
+  readonly generatePdf: (
+    result: R,
+    previewed: P,
+    pdf: boolean,
+    delivery: DeliveryInterruption,
+  ) => Promise<WrittenReceiver | undefined | void>;
   /** El PDF de la entrada, si ya viene decidido. */
   readonly pdf?: boolean;
   /** Con su spinner. Sin avisos de certificado: en el asistente van en el menu. */
   readonly preview: () => Promise<P>;
   /** Ver `rejectedAsBack`. */
   readonly queryErrors?: boolean;
+  /**
+   * Los datos del receptor de lo emitido (`clientDataFromBillingInput`, `clientDataFromExportResult`), con lo escrito
+   * para el PDF. Sin esto, no se avisa a `onEmitted`.
+   */
+  readonly receiver?: (result: R, previewed: P, written: WrittenReceiver) => ClientData;
   readonly runtime: Pick<CliArcaRuntime, 'config' | 'environment'>;
 }
 
@@ -306,8 +331,13 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
       writeTerminalOutput(closing.format(result, { previewShown: true }));
       writeLocalSaveNotices([closing.localSave(result)]);
-      await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
+      const written = await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
+
       authorized = isAuthorized(result.response);
+
+      if (authorized && result.response.cae && closing.receiver && context.onEmitted) {
+        context.onEmitted({ cae: result.response.cae, receiver: closing.receiver(result, previewed, written ?? {}) });
+      }
     },
   );
 

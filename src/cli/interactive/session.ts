@@ -1,6 +1,7 @@
 import type { ReadAssociated } from '../../modules/billing/billing.associated-lookup';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
+import { clientDataFromBillingInput } from '../../modules/billing/billing.save-client';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
@@ -24,7 +25,13 @@ import { openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
-import { closeWithEmission, type EmissionContext, type FixedData, WITHOUT_EDIT } from './emission-closing';
+import {
+  closeWithEmission,
+  type EmissionContext,
+  type EmittedVoucher,
+  type FixedData,
+  WITHOUT_EDIT,
+} from './emission-closing';
 import { offerPdf } from './pdf.flow';
 import { askTextStep } from './prompts';
 import { writeSavedClientUseNotices } from './saved-clients';
@@ -98,6 +105,8 @@ export async function requirePointOfSale(session: InteractiveSession): Promise<S
 export interface EmissionStep<S> {
   /** Si ARCA autorizo lo emitido: aprobado u observado con CAE (`isAuthorized`). Antes de emitir o sin emitir, false. */
   readonly authorized: () => boolean;
+  /** Lo emitido con CAE y su receptor, despues del PDF (CLIENTES-1 PR 5). Sin CAE, nada. */
+  readonly emitted: () => EmittedVoucher | undefined;
   /** El `confirm` de `runWizard`. Con `{ edit }` ("No, editar datos"), `runWizard` pregunta esos datos (TUI-29). */
   readonly confirm: (state: S, context: WizardConfirmContext) => Promise<WizardConfirmResult>;
 }
@@ -120,10 +129,12 @@ export function emissionStep<S, P>(
   options: { readonly fixed?: FixedData } = {},
 ): EmissionStep<S> {
   let authorized = false;
+  let emitted: EmittedVoucher | undefined;
   let kept: { readonly previewed: P; readonly state: S } | undefined;
 
   return {
     authorized: () => authorized,
+    emitted: () => emitted,
     confirm: async (state, context) => {
       // Se reusa tantas veces como se vuelva con `reopen` al mismo estado; con otro estado, se descarta.
       const previewed = context.reopen && kept?.state === state ? kept.previewed : undefined;
@@ -137,6 +148,9 @@ export function emissionStep<S, P>(
         ...(options.fixed ? { fixed: options.fixed } : {}),
         keepPreview: (preview) => {
           kept = { previewed: preview, state };
+        },
+        onEmitted: (voucher) => {
+          emitted = voucher;
         },
         ...(previewed === undefined ? {} : { previewed }),
       });
@@ -212,6 +226,7 @@ export async function previewAndEmit(
       localSave: localSaveOfBilling,
       generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: entry.pdf,
+      receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
       preview: async () => {
         const [item] = await waitForArca(
           'Consultando ARCA...',

@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
-import { answerAssociated, CLIENT_CUIT, CLOCK_CONFIG, sdk } from '../../__tests__/clock.fixture';
+import { answerAssociated, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { REPEATED_SIGNAL_MS, ResentSignalError } from '../../interruption';
 
 import {
@@ -535,7 +535,7 @@ describe('el PDF', () => {
 
     profile.writeConfig(
       profile.configWith(profile.healthy, {
-        ...CLOCK_CONFIG,
+        ...CLOCK_ASSISTANT_CONFIG,
         emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
         pdfCarpeta: folder,
       }),

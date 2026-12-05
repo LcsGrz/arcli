@@ -20,6 +20,7 @@ import { withConfigService } from '../config-service';
 import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
 
+import type { WrittenReceiver } from './emission-closing';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
 import { SKIP_HINT } from './text-hints';
 
@@ -167,33 +168,39 @@ async function askPdfAnswers(
 /**
  * Despues de emitir: genera el PDF si `input.pdf` es `true` ("Sí, emitir y generar el PDF") y pide los datos que solo
  * van en el PDF. El asistente siempre lo decide en la confirmacion; sin `input.pdf`, decide la config. Las preguntas van
- * en `delivery.whileAsking` y Ctrl+C mientras se genera deja de generarlo, como en los comandos.
+ * en `delivery.whileAsking` y Ctrl+C mientras se genera deja de generarlo, como en los comandos. Devuelve el nombre y
+ * el domicilio del receptor escritos para el PDF, si se preguntaron: el asistente los usa al ofrecer guardarlo como
+ * cliente (CLIENTES-1 PR 5).
  */
 export async function offerPdf(
   config: ArcliConfig,
   input: BillingCommandInput,
   result: BillingExecutionResult,
   delivery: DeliveryInterruption,
-): Promise<void> {
+): Promise<WrittenReceiver | undefined> {
   const [decision] = decidePdfs({ interactive: true, mode: config.pdf, vouchers: [{ flag: input.pdf, result }] });
 
   if (decision === 'omitir') {
-    return;
+    return undefined;
   }
+
+  let written: WrittenReceiver | undefined;
 
   // Ya se emitio: un Ctrl+C aca no puede terminar en "No se emitio nada".
   try {
     const answers = await delivery.whileAsking(() => askPdfAnswers(config, input, decision === 'preguntar'));
 
     if (answers === false) {
-      return;
+      return undefined;
     }
 
     if (answers === BACK) {
       writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
 
-      return;
+      return undefined;
     }
+
+    written = answers && { address: answers.input.receiverAddress, name: answers.input.receiverName };
 
     // Sin respuestas ya se corto: el PDF sale como cortado antes de generarse.
     const pdf = answers ?? { config, input: { ...input, pdf: true } };
@@ -216,4 +223,6 @@ export async function offerPdf(
 
     writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
   }
+
+  return written;
 }

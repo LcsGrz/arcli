@@ -48,6 +48,7 @@ import { withFinalizeNotice } from './finalize-notice';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import { type Choice, chooseStep } from './prompts';
+import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
 import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
@@ -341,6 +342,7 @@ export async function runInvoiceFlow(
     return undefined;
   }
 
+  await offerSavingClient(session.runtime, emission.emitted(), activeSavedClient(state) !== undefined);
   await offerSavingCbu(session.runtime.config, state, emission.authorized());
 
   return undefined;

@@ -10,7 +10,7 @@ import {
   answerAssociated,
   BEFORE_MIDNIGHT,
   CLIENT_CUIT,
-  CLOCK_CONFIG,
+  CLOCK_ASSISTANT_CONFIG,
   rejectWsfe,
   sdk,
   setClock,
@@ -143,7 +143,7 @@ async function run(flow: () => Promise<unknown>, steps: Steps, midnightAt?: RegE
 
 beforeEach(() => {
   jump = undefined;
-  profile.writeConfig(profile.configWith(profile.healthy, CLOCK_CONFIG));
+  profile.writeConfig(profile.configWith(profile.healthy, CLOCK_ASSISTANT_CONFIG));
   setClock(BEFORE_MIDNIGHT);
 });
 
@@ -559,7 +559,7 @@ describe('la medianoche pasa en "¿Emitimos?": se emite lo que mostró la vista 
     vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
     profile.writeConfig(
       profile.configWith(profile.healthy, {
-        ...CLOCK_CONFIG,
+        ...CLOCK_ASSISTANT_CONFIG,
         emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
         pdfCarpeta: profile.temporaryDirectory('arcli-pdf-'),
       }),
@@ -804,7 +804,7 @@ describe('certificado que vence durante la sesión', () => {
   beforeEach(() => setClock(secondsFromExpiry(-60)));
 
   it('la sesión ya abierta emite igual; una nueva da CERTIFICATE_EXPIRED', async () => {
-    profile.writeConfig(profile.configWith(profile.expiring, CLOCK_CONFIG));
+    profile.writeConfig(profile.configWith(profile.expiring, CLOCK_ASSISTANT_CONFIG));
 
     const session = createInteractiveSession({});
 
@@ -818,7 +818,7 @@ describe('certificado que vence durante la sesión', () => {
   it('con certificado de exportación propio, la E lo vuelve a mirar en la sesión ya abierta', async () => {
     profile.writeConfig(
       profile.configWith(profile.healthy, {
-        ...CLOCK_CONFIG,
+        ...CLOCK_ASSISTANT_CONFIG,
         exportacion: {
           actividad: 620100,
           cert: { testing: profile.expiring.certPath },
@@ -838,7 +838,7 @@ describe('certificado que vence durante la sesión', () => {
   });
 
   it('"Certificados de ARCA" recalcula el estado cada vez que se muestra', async () => {
-    profile.writeConfig(profile.configWith(profile.expiring, CLOCK_CONFIG));
+    profile.writeConfig(profile.configWith(profile.expiring, CLOCK_ASSISTANT_CONFIG));
 
     const menu = async () => {
       const shown = profile.stdout.length;

@@ -78,6 +78,7 @@ import { pickNoteInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import { chooseStep } from './prompts';
+import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
 import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
@@ -644,23 +645,29 @@ export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKin
   const retry = noteAmountRetry(session);
   const verified: VerifiedInvoices = new WeakMap();
 
-  await runWizard(
+  // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). La nota E ya paso por su propia vista previa.
+  const emission = emissionStep<NoteState, BillingPreviewItem>(
+    (state, context) =>
+      state.exported
+        ? undefined
+        : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, verified),
+    { fixed: 'asociado' },
+  );
+  const state = await runWizard(
     noteSteps(session, pointOfSale, kind, retry, verified),
     { advanced: initialAdvancedOptions(session.runtime.config), kind },
     undefined,
     {
-      // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). La nota E ya paso por su propia vista previa.
-      confirm: emissionStep<NoteState, BillingPreviewItem>(
-        (state, context) =>
-          state.exported
-            ? undefined
-            : previewNote(session, pointOfSale, verifiedNoteState(state, verified), context, verified),
-        { fixed: 'asociado' },
-      ).confirm,
+      confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
       finalize: retry.finalize(noteFinalize(() => noteRuleEnv(session, pointOfSale))),
     },
   );
+
+  // Solo en las de período: en una sobre una factura el receptor sale del asociado (CLIENTES-1 PR 5).
+  if (state && isPeriodNote(state)) {
+    await offerSavingClient(session.runtime, emission.emitted(), activeSavedClient(state) !== undefined);
+  }
 }
 
 /**
