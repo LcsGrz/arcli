@@ -5,8 +5,8 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
+import type { SalesPointsCache, SalesPointService } from '../../modules/interactive/sales-points';
 import type { SavedClientChoice } from '../../modules/interactive/saved-client-choice';
-import { validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back, type WizardConfirmContext, type WizardConfirmResult } from '../../modules/interactive/wizard';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import type { VoucherHistoryGateway } from '../../modules/vouchers/voucher-history';
@@ -14,7 +14,6 @@ import { ArcaBillingGateway } from '../../services/arca/arca-billing.gateway';
 import { type ArcaClient, ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
@@ -26,7 +25,7 @@ import type { GlobalCliOptions } from '../types';
 import { waitForArca } from './arca-wait';
 import { closeWithEmission, type EmissionContext, type FixedData, WITHOUT_EDIT } from './emission-closing';
 import { offerPdf } from './pdf.flow';
-import { askTextStep } from './prompts';
+import { askFlowPointOfSale } from './point-of-sale';
 import { writeSavedClientUseNotices } from './saved-clients';
 
 export interface InteractiveSession {
@@ -34,6 +33,11 @@ export interface InteractiveSession {
   readonly billingGateway: BillingGateway;
   readonly historyGateway: VoucherHistoryGateway;
   readonly runtime: CliArcaRuntime;
+  /**
+   * Los puntos de venta de ARCA, consultados una vez en lo que dura el asistente (TUI-38): cada opcion del menu arma
+   * una sesion nueva, asi que la cache vive afuera. Sin ella (un flujo armado aparte), se consulta en cada pregunta.
+   */
+  readonly salesPoints?: SalesPointsCache;
   readonly service: BillingService;
   /**
    * El punto de venta se escribio en el asistente porque la config no tiene uno: la entrada y el comando equivalente
@@ -43,7 +47,10 @@ export interface InteractiveSession {
 }
 
 /** Resuelve config y credenciales; si falta algo, el error explica que configurar. */
-export function createInteractiveSession(options: GlobalCliOptions): InteractiveSession {
+export function createInteractiveSession(
+  options: GlobalCliOptions,
+  salesPoints?: SalesPointsCache,
+): InteractiveSession {
   const runtime = loadArcaRuntime(options);
   const arca = new ArcaClientFactory().create(runtime);
 
@@ -52,6 +59,7 @@ export function createInteractiveSession(options: GlobalCliOptions): Interactive
     billingGateway: new ArcaBillingGateway(arca),
     historyGateway: new ArcaVoucherHistoryGateway(arca),
     runtime,
+    ...(salesPoints ? { salesPoints } : {}),
     service: new BillingService({ clock: systemClock }),
   };
 }
@@ -62,36 +70,43 @@ export interface SessionWithPointOfSale {
   readonly session: InteractiveSession;
 }
 
+/** El punto de venta de la sesion: el de la config o, ya elegido en el flujo, ese. Sin uno (o 0), `undefined`. */
+export function configuredPointOfSale(session: InteractiveSession): number | undefined {
+  return session.runtime.pointOfSale || session.runtime.config.puntoVentaPorDefecto || undefined;
+}
+
 /**
- * El punto de venta del flujo, antes del primer paso. El de la config, sin preguntar; si no hay, lo pide (Esc vuelve
- * al menu) y sugiere guardarlo para no escribirlo cada vez.
+ * La sesion con el punto de venta elegido en el flujo porque la config no tiene uno: emitir y consultar usan ese, y la
+ * entrada y el comando equivalente lo llevan explicito (`typedPointOfSale`). Sin elegido, la misma sesion.
  */
-export async function requirePointOfSale(session: InteractiveSession): Promise<SessionWithPointOfSale | undefined> {
-  const configured = session.runtime.pointOfSale;
+export function withChosenPointOfSale(
+  session: InteractiveSession,
+  pointOfSale: number | undefined,
+): InteractiveSession {
+  return pointOfSale === undefined
+    ? session
+    : { ...session, runtime: { ...session.runtime, pointOfSale }, typedPointOfSale: pointOfSale };
+}
+
+/**
+ * El punto de venta del flujo: el de la config, sin preguntar; si no hay, lo pide de la lista de ARCA del servicio
+ * (`wsfe` para A, B, C, FCE y recibos; `wsfex` para la E), con solo los habilitados (TUI-38). Va despues de elegir el
+ * comprobante. Esc devuelve `undefined`. Despues de emitir, `offerSavingPointOfSale` ofrece guardarlo.
+ */
+export async function requirePointOfSale(
+  session: InteractiveSession,
+  service: SalesPointService,
+  previous?: number,
+): Promise<SessionWithPointOfSale | undefined> {
+  const configured = configuredPointOfSale(session);
 
   if (configured) {
     return { pointOfSale: configured, session };
   }
 
-  writeTerminalOutput(
-    noticePanel(
-      `No hay un punto de venta en la configuración. Para no escribirlo cada vez, cargalo en Configuración ${uiSymbol('arrow')} Modificar configuración ${uiSymbol('arrow')} Punto de venta.`,
-      'muted',
-    ),
-  );
+  const pointOfSale = await askFlowPointOfSale(session, service, previous);
 
-  const answer = await askTextStep('Punto de venta:', { validate: validatePointOfSale });
-
-  if (answer === BACK) {
-    return undefined;
-  }
-
-  const pointOfSale = Number(answer);
-
-  return {
-    pointOfSale,
-    session: { ...session, runtime: { ...session.runtime, pointOfSale }, typedPointOfSale: pointOfSale },
-  };
+  return pointOfSale === BACK ? undefined : { pointOfSale, session: withChosenPointOfSale(session, pointOfSale) };
 }
 
 /** La vista previa y la emision como `confirm` de `runWizard`, y si ARCA lo autorizo. */

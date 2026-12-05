@@ -7,6 +7,7 @@ import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -93,6 +94,7 @@ function createSession(vouchers: IssuedVoucher[], rows = 2): InteractiveSession 
       environment: 'testing',
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

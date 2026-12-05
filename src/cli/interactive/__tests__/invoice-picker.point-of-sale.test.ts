@@ -99,8 +99,7 @@ afterEach(() => {
 });
 
 describe('nota sobre una factura a mano: el punto de venta (TUI-38)', () => {
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 7: lista de WSFE con todos, con su estado, y el de la config primero', async () => {
+  it('criterio 7: lista de WSFE con todos, con su estado, y el de la config primero', async () => {
     script = createScript([
       [/Cuál/, 'Ingresar el número a mano'],
       [POINT_OF_SALE, '6'],
@@ -124,8 +123,7 @@ describe('nota sobre una factura a mano: el punto de venta (TUI-38)', () => {
     expect(rows.find((label) => label.startsWith('6'))).toContain('de baja');
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 7: volver desde el número vuelve a la lista con el elegido', async () => {
+  it('criterio 7: volver desde el número vuelve a la lista con el elegido', async () => {
     script = createScript([
       [/Cuál/, 'Ingresar el número a mano'],
       [POINT_OF_SALE, '6'],

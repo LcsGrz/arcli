@@ -47,9 +47,16 @@ import { runExportFlow } from './export.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
+import { offerSavingPointOfSale, pointOfSaleStep } from './point-of-sale';
 import { type Choice, chooseStep } from './prompts';
 import { assistantClients } from './saved-clients';
-import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
+import {
+  configuredPointOfSale,
+  emissionStep,
+  type InteractiveSession,
+  previewAndEmit,
+  withChosenPointOfSale,
+} from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
@@ -246,6 +253,8 @@ export function invoiceSteps(
 
   return withFinalizeNotice([
     pickVoucherKind,
+    // Sin punto de venta en la config, despues del comprobante: la E lo pide de su lista, adentro de su asistente.
+    pointOfSaleStep<InvoiceState>(session, configuredPointOfSale(session)),
     ...billingSteps.map((step) => ({
       ...step,
       skip: (state: InvoiceState) => Boolean(state.exported) || Boolean(step.skip?.(state)),
@@ -292,26 +301,18 @@ function invoiceStateForSavedClient(client: StoredClient): Partial<InvoiceState>
  * antes de la vista previa.
  */
 export async function runInvoiceFlow(
-  baseSession: InteractiveSession,
+  session: InteractiveSession,
   receipt = false,
   receiver?: ReceiverFromPadron,
   savedClient?: StoredClient,
 ): Promise<Back | undefined> {
-  // Antes del primer paso, tambien para la E: sin punto de venta no tiene sentido completar todo.
-  const ready = await requirePointOfSale(baseSession);
-
-  if (!ready) {
-    return BACK;
-  }
-
-  const { session } = ready;
   const retry = invoiceAmountRetry();
   const emission = emissionStep<InvoiceState, BillingPreviewItem>((state, context) =>
     // La E ya paso por su propia vista previa, adentro del primer paso.
     state.exported
       ? undefined
       : previewAndEmit(
-          session,
+          withChosenPointOfSale(session, state.pointOfSale),
           buildInvoiceInput(state, session.runtime),
           undefined,
           context,
@@ -341,6 +342,7 @@ export async function runInvoiceFlow(
     return undefined;
   }
 
+  await offerSavingPointOfSale(withChosenPointOfSale(session, state.pointOfSale), emission.authorized());
   await offerSavingCbu(session.runtime.config, state, emission.authorized());
 
   return undefined;

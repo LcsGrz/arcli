@@ -1194,11 +1194,15 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
     expect(script.remaining()).toBe(0);
   }
 
-  function listedRows(): string[] {
+  /** Las filas de la lista: las de los puntos de venta, y abajo la de dejarlo sin configurar (`otherRows`). */
+  function shownRows(): string[] {
     const call = script.chooseOrTypeStep.mock.calls.find(([message]) => POINT_OF_SALE.test(message));
 
     return (call?.[1] ?? []).map((row) => stripAnsi(row.label).replace(/\s+/g, ' ').trim());
   }
+
+  const listedRows = () => shownRows().filter((row) => /^\d/.test(row));
+  const otherRows = () => shownRows().filter((row) => !/^\d/.test(row));
 
   const rowOf = (rows: readonly string[], number: number) => rows.filter((row) => row.startsWith(`${number} `));
 
@@ -1232,29 +1236,24 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
     exportSalesPoints.mockImplementation(async () => []);
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 6: lista con los habilitados de WSFE y WSFEX, cada uno marcado, y elegir guarda puntoVenta',
-    async () => {
-      await changePointOfSale([[POINT_OF_SALE, '4']]);
+  it('criterio 6: lista con los habilitados de WSFE y WSFEX, cada uno marcado, y elegir guarda puntoVenta', async () => {
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
 
-      const rows = listedRows();
+    const rows = listedRows();
 
-      expect(rows.map((row) => Number(/^(\d+)/.exec(row)?.[1])).sort()).toEqual([3, 4, 7]);
-      expect(rowOf(rows, 3)).toEqual([expect.stringContaining('A, B y C')]);
-      expect(rowOf(rows, 3)[0]).not.toContain('Exportación (E)');
-      expect(rowOf(rows, 4)).toEqual([expect.stringContaining('Exportación (E)')]);
-      expect(rowOf(rows, 4)[0]).not.toContain('A, B y C');
-      // El que está en las dos es una sola fila con las dos marcas.
-      expect(rowOf(rows, 7)).toEqual([
-        expect.stringMatching(/A, B y C.*Exportación \(E\)|Exportación \(E\).*A, B y C/),
-      ]);
-      expect(String(store.puntoVenta)).toBe('4');
-    },
-  );
+    expect(rows.map((row) => Number(/^(\d+)/.exec(row)?.[1])).sort()).toEqual([3, 4, 7]);
+    expect(rowOf(rows, 3)).toEqual([expect.stringContaining('A, B y C')]);
+    expect(rowOf(rows, 3)[0]).not.toContain('Exportación (E)');
+    expect(rowOf(rows, 4)).toEqual([expect.stringContaining('Exportación (E)')]);
+    expect(rowOf(rows, 4)[0]).not.toContain('A, B y C');
+    // El que está en las dos es una sola fila con las dos marcas.
+    expect(rowOf(rows, 7)).toEqual([expect.stringMatching(/A, B y C.*Exportación \(E\)|Exportación \(E\).*A, B y C/)]);
+    // Como en las otras listas de la config: sin uno guardado, la última fila lo deja sin configurar.
+    expect(otherRows()).toEqual(['Dejar sin configurar']);
+    expect(String(store.puntoVenta)).toBe('4');
+  });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 6: si ARCA falla, avisa y se escribe el número, sin cortar el menú', async () => {
+  it('criterio 6: si ARCA falla, avisa y se escribe el número, sin cortar el menú', async () => {
     wsfeSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
     exportSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
 

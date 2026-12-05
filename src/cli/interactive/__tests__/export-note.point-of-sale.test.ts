@@ -76,8 +76,7 @@ afterEach(() => {
 });
 
 describe('nota E: el punto de venta de la factura (TUI-38)', () => {
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 8: lista de WSFEX con todos, con su estado, y el de la config primero', async () => {
+  it('criterio 8: lista de WSFEX con todos, con su estado, y el de la config primero', async () => {
     script = createScript([
       [POINT_OF_SALE, '9'],
       [/^Número de la factura E/, BACK],
@@ -99,8 +98,7 @@ describe('nota E: el punto de venta de la factura (TUI-38)', () => {
     expect(labels(rows).find((label) => label.startsWith('9'))).toContain('de baja');
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 8: volver desde el número vuelve a la lista con el elegido', async () => {
+  it('criterio 8: volver desde el número vuelve a la lista con el elegido', async () => {
     script = createScript([
       [POINT_OF_SALE, '9'],
       [/^Número de la factura E/, BACK],

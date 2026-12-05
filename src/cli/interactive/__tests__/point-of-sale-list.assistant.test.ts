@@ -80,10 +80,10 @@ const once = (steps: Steps): Answers => steps.map(([question, answer]) => [quest
 async function assistant(answers: Answers, options: { readonly onAsk?: (message: string) => void } = {}) {
   const script = startAnswers(
     [
-      // Antes que "Punto de venta": la oferta de guardarlo también lo nombra.
+      // Después de las del test: la primera que coincide responde, y un test puede contestar la oferta con "Sí".
+      ...answers,
       [SAVE_OFFER, ['No']],
       [/^Falta completar la configuración/, ['Después']],
-      ...answers,
     ],
     { onAsk: options.onAsk, stdout: () => profile.stdout },
   );
@@ -126,27 +126,22 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     sdk.wsfex.getParamPtoVenta.mockResolvedValue(WSFEX_POINTS);
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 1: la factura C muestra la lista de WSFE con solo los habilitados, y elegir 3 emite en el 3',
-    async () => {
-      const run = await assistant([[POINT_OF_SALE, ['3']], ...EMIT_FC]);
+  it('criterio 1: la factura C muestra la lista de WSFE con solo los habilitados, y elegir 3 emite en el 3', async () => {
+    const run = await assistant([[POINT_OF_SALE, ['3']], ...EMIT_FC]);
 
-      expect(run.failures).toEqual([]);
-      expect(run.error).toBeUndefined();
+    expect(run.failures).toEqual([]);
+    expect(run.error).toBeUndefined();
 
-      const list = onlyPointOfSaleList();
+    const list = onlyPointOfSaleList();
 
-      // Ni el bloqueado (5) ni el de baja (6): con esos ARCA rechaza.
-      expect(listedNumbers(list).sort()).toEqual([2, 3]);
-      expect(sdk.wsfex.getParamPtoVenta).not.toHaveBeenCalled();
-      expect(sdk.wsfe.createVoucher).toHaveBeenCalledTimes(1);
-      expect(sdk.wsfe.createVoucher.mock.calls[0]?.[0]).toMatchObject({ PtoVta: 3 });
-    },
-  );
+    // Ni el bloqueado (5) ni el de baja (6): con esos ARCA rechaza.
+    expect(listedNumbers(list).sort()).toEqual([2, 3]);
+    expect(sdk.wsfex.getParamPtoVenta).not.toHaveBeenCalled();
+    expect(sdk.wsfe.createVoucher).toHaveBeenCalledTimes(1);
+    expect(sdk.wsfe.createVoucher.mock.calls[0]?.[0]).toMatchObject({ PtoVta: 3 });
+  });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 1: "Usar lo escrito" acepta otro número, validado como hoy, y emite en ese', async () => {
+  it('criterio 1: "Usar lo escrito" acepta otro número, validado como hoy, y emite en ese', async () => {
     const run = await assistant([
       [POINT_OF_SALE, [rejecting('7', ['0', /El punto de venta tiene que ser un número entero positivo/])]],
       ...EMIT_FC,
@@ -157,8 +152,7 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfe.createVoucher.mock.calls[0]?.[0]).toMatchObject({ PtoVta: 7 });
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 2: la factura E muestra la lista de WSFEX (solo habilitados) y emite en el elegido', async () => {
+  it('criterio 2: la factura E muestra la lista de WSFEX (solo habilitados) y emite en el elegido', async () => {
     const run = await assistant([
       [POINT_OF_SALE, ['4']],
       [/^¿Qué querés hacer\?/, ['Emitir factura', 'Salir']],
@@ -175,8 +169,7 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfex.authorize.mock.calls[0]?.[0]).toMatchObject({ Cmp: { Punto_vta: 4 } });
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 2: la nota de crédito E también pide el punto de venta de la lista de WSFEX', async () => {
+  it('criterio 2: la nota de crédito E también pide el punto de venta de la lista de WSFEX', async () => {
     const run = await assistant([
       [POINT_OF_SALE, ['4']],
       [/^¿Qué querés hacer\?/, ['Emitir nota de crédito', 'Salir']],
@@ -191,8 +184,7 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfex.getParamPtoVenta).toHaveBeenCalled();
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 3: con la lista vacía (602) se consulta y se pide como texto, sin aviso', async () => {
+  it('criterio 3: con la lista vacía (602) se consulta y se pide como texto, sin aviso', async () => {
     sdk.wsfe.getSalesPoints.mockResolvedValue(WSFE_NO_RESULTS);
 
     const run = await assistant([[POINT_OF_SALE, ['3']], ...EMIT_FC]);
@@ -205,8 +197,7 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfe.createVoucher.mock.calls[0]?.[0]).toMatchObject({ PtoVta: 3 });
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 3: si ARCA falla, avisa antes de preguntar, se escribe el número y el flujo sigue', async () => {
+  it('criterio 3: si ARCA falla, avisa antes de preguntar, se escribe el número y el flujo sigue', async () => {
     sdk.wsfe.getSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
 
     const run = await assistant([[POINT_OF_SALE, ['3']], ...EMIT_FC]);
@@ -219,8 +210,7 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfe.createVoucher.mock.calls[0]?.[0]).toMatchObject({ PtoVta: 3 });
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 4: dos flujos en la misma sesión del asistente consultan la lista una sola vez', async () => {
+  it('criterio 4: dos flujos en la misma sesión del asistente consultan la lista una sola vez', async () => {
     const run = await assistant([
       [POINT_OF_SALE, [BACK, BACK]],
       [/^¿Qué querés hacer\?/, ['Emitir factura', 'Emitir recibo', 'Salir']],
@@ -237,26 +227,21 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfe.getSalesPoints).toHaveBeenCalledTimes(1);
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 4: un error no queda guardado: el flujo siguiente vuelve a consultar y muestra la lista',
-    async () => {
-      sdk.wsfe.getSalesPoints.mockRejectedValueOnce(new Error('ECONNRESET'));
+  it('criterio 4: un error no queda guardado: el flujo siguiente vuelve a consultar y muestra la lista', async () => {
+    sdk.wsfe.getSalesPoints.mockRejectedValueOnce(new Error('ECONNRESET'));
 
-      const run = await assistant([
-        [POINT_OF_SALE, [BACK, BACK]],
-        [/^¿Qué querés hacer\?/, ['Emitir factura', 'Emitir factura', 'Salir']],
-        [/comprobante/, ['Factura C', BACK, 'Factura C', BACK]],
-      ]);
+    const run = await assistant([
+      [POINT_OF_SALE, [BACK, BACK]],
+      [/^¿Qué querés hacer\?/, ['Emitir factura', 'Emitir factura', 'Salir']],
+      [/comprobante/, ['Factura C', BACK, 'Factura C', BACK]],
+    ]);
 
-      expect(run.failures).toEqual([]);
-      expect(sdk.wsfe.getSalesPoints).toHaveBeenCalledTimes(2);
-      expect(pointOfSaleQuestions(POINT_OF_SALE).map((asked) => listedNumbers(asked))).toEqual([[], [2, 3]]);
-    },
-  );
+    expect(run.failures).toEqual([]);
+    expect(sdk.wsfe.getSalesPoints).toHaveBeenCalledTimes(2);
+    expect(pointOfSaleQuestions(POINT_OF_SALE).map((asked) => listedNumbers(asked))).toEqual([[], [2, 3]]);
+  });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 9: elegido en el flujo y emitido con CAE, ofrece guardarlo; "Sí" lo guarda', async () => {
+  it('criterio 9: elegido en el flujo y emitido con CAE, ofrece guardarlo; "Sí" lo guarda', async () => {
     const run = await assistant([
       [/^¿Guardamos el punto de venta 3 en la configuración\?$/, ['Sí']],
       [POINT_OF_SALE, ['3']],
@@ -268,8 +253,7 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(savedConfig().puntoVentaPorDefecto).toBe(3);
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 9: la oferta reemplaza el aviso de hoy, y "No" no guarda nada', async () => {
+  it('criterio 9: la oferta reemplaza el aviso de hoy, y "No" no guarda nada', async () => {
     const run = await assistant([
       [/^¿Guardamos el punto de venta 3 en la configuración\?$/, ['No']],
       [POINT_OF_SALE, ['3']],
@@ -282,8 +266,7 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(savedConfig().puntoVentaPorDefecto).toBeUndefined();
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('criterio 9: Ctrl+C en la oferta es "No": no guarda y no dice que no se emitió', async () => {
+  it('criterio 9: Ctrl+C en la oferta es "No": no guarda y no dice que no se emitió', async () => {
     const run = await assistant([[POINT_OF_SALE, ['3']], ...EMIT_FC], {
       onAsk: (message) => {
         if (SAVE_OFFER.test(message)) {

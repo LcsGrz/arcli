@@ -310,7 +310,7 @@ describe('previewAndEmit', () => {
   it('un punto de venta escrito en el asistente va en la emisión y en el comando equivalente', async () => {
     askTextStepMock.mockResolvedValueOnce('7');
 
-    const ready = await requirePointOfSale(createSession('testing', null));
+    const ready = await requirePointOfSale(createSession('testing', null), 'wsfe');
     const write = vi.mocked(process.stdout.write);
 
     expect(ready?.pointOfSale).toBe(7);
@@ -357,7 +357,7 @@ describe('requirePointOfSale', () => {
   it('con punto de venta en la config no pregunta', async () => {
     const session = createSession('testing', 3);
 
-    await expect(requirePointOfSale(session)).resolves.toEqual({ pointOfSale: 3, session });
+    await expect(requirePointOfSale(session, 'wsfe')).resolves.toEqual({ pointOfSale: 3, session });
     expect(askTextStepMock).not.toHaveBeenCalled();
   });
 
@@ -365,7 +365,7 @@ describe('requirePointOfSale', () => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     askTextStepMock.mockResolvedValueOnce(BACK);
 
-    await expect(requirePointOfSale(createSession('testing', null))).resolves.toBeUndefined();
+    await expect(requirePointOfSale(createSession('testing', null), 'wsfe')).resolves.toBeUndefined();
     expect(askTextStepMock).toHaveBeenCalledWith('Punto de venta:', expect.anything());
   });
 });

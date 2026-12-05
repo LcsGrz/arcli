@@ -82,10 +82,11 @@ import {
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { completeIssuer } from './pdf.flow';
+import { offerSavingPointOfSale } from './point-of-sale';
 import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
-import { emissionStep, type InteractiveSession } from './session';
+import { emissionStep, type InteractiveSession, requirePointOfSale } from './session';
 import {
   activitiesLoader,
   activityStep,
@@ -574,12 +575,20 @@ export async function emitExportVoucher(
 /**
  * Factura E paso a paso. Usa ExportService igual que `arcli fe`, asi que valida y emite exactamente lo mismo.
  * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes. Con `savedClient` (del
- * menu Clientes) arranca con ese cliente del exterior cargado.
+ * menu Clientes) arranca con ese cliente del exterior cargado. Sin punto de venta en la config, antes lo pide de la
+ * lista de WSFEX (TUI-38).
  */
 export async function runExportFlow(
-  session: InteractiveSession,
+  baseSession: InteractiveSession,
   savedClient?: StoredClient,
 ): Promise<typeof BACK | void> {
+  const ready = await requirePointOfSale(baseSession, 'wsfex');
+
+  if (!ready) {
+    return BACK;
+  }
+
+  const { session } = ready;
   const { config } = session.runtime;
   const gateway = createExportVoucherGateway(session.runtime);
   const tables = await loadExportTables(gateway);
@@ -632,5 +641,6 @@ export async function runExportFlow(
   }
 
   // Guardar una actividad que no llego a ARCA (dejada sin emitir) no tiene sentido: no se sabe si la acepta.
+  await offerSavingPointOfSale(session, emission.authorized());
   await offerConfig(activityToSave(state.activity, configuredActivity, emission.authorized()));
 }

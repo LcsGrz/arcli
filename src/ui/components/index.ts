@@ -5,6 +5,7 @@ export * from './pointerRow';
 export * from './productionBanner';
 export * from './rolePanels';
 export * from './rowActionsList';
+export * from './salesPointRows';
 export * from './scrollWindow';
 export * from './sectionHeading';
 export * from './statusBar';

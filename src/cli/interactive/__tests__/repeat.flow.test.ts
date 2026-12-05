@@ -462,8 +462,12 @@ describe('runRepeatFlow', () => {
     expect(script.remaining()).toBe(0);
   });
 
-  it('sin punto de venta lo pide, y volver ahi sale sin repetir nada', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38), y volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Punto de venta/, BACK],
+      [/comprobante querés repetir/, BACK],
+    ]);
 
     await runRepeatFlow(createSession([invoice()], 0));
 
@@ -472,8 +476,8 @@ describe('runRepeatFlow', () => {
 
   it('con el punto de venta escrito busca en ese y muestra la vista previa', async () => {
     script = createScript([
-      [/Punto de venta/, '3'],
       [/comprobante querés repetir/, 'Factura C'],
+      [/Punto de venta/, '3'],
       [/Cuál repetimos/, '00003-00000014'],
       [/Mismo monto/, 'Sí'],
       [/Período del servicio/, 'Un solo día'],

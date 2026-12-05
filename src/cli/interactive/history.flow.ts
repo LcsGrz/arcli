@@ -53,29 +53,43 @@ async function browseExportVouchers(
 /**
  * Consultar comprobantes de cualquier tipo, tambien la E: la lista de los ultimos, cargar mas o buscar por numero.
  * Al elegir uno muestra el detalle y vuelve a la lista. Como `ultimos` y `consultar`: lo guardado en esta computadora
- * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle.
+ * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle. Sin punto de
+ * venta en la config, despues del tipo se elige de la lista de WSFE o de WSFEX (TUI-38); Esc ahi vuelve al tipo.
  */
 export async function runHistoryFlow(baseSession: InteractiveSession): Promise<void> {
-  const ready = await requirePointOfSale(baseSession);
+  let selected: HistoryVoucherKind | undefined;
 
-  if (!ready) {
-    return;
+  for (;;) {
+    const answer = await chooseStep(
+      '¿Qué comprobantes querés consultar?',
+      HISTORY_VOUCHER_KINDS.map((option) => ({
+        name: option.kind.displayName,
+        value: option,
+      })),
+      selected,
+    );
+
+    if (answer === BACK) {
+      return;
+    }
+
+    selected = answer;
+
+    const ready = await requirePointOfSale(baseSession, selected.service);
+
+    if (ready) {
+      await browseVouchers(ready.session, selected, ready.pointOfSale);
+
+      return;
+    }
   }
+}
 
-  const { pointOfSale, session } = ready;
-
-  const selected = await chooseStep(
-    '¿Qué comprobantes querés consultar?',
-    HISTORY_VOUCHER_KINDS.map((option) => ({
-      name: option.kind.displayName,
-      value: option,
-    })),
-  );
-
-  if (selected === BACK) {
-    return;
-  }
-
+async function browseVouchers(
+  session: InteractiveSession,
+  selected: HistoryVoucherKind,
+  pointOfSale: number,
+): Promise<void> {
   if (selected.service === 'wsfex') {
     await browseExportVouchers(session, selected.kind, pointOfSale);
 

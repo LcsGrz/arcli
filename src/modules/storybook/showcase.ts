@@ -7,7 +7,9 @@ import {
   certificateBanner,
   dataPanel,
   errorListPanel,
+  formatSalesPointRows,
   noticePanel,
+  pointerRow,
   productionBanner,
   renderRowActionsList,
   sectionHeading,
@@ -51,6 +53,12 @@ import {
 import type { ArcliConfig } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
+import {
+  configSalesPointOptions,
+  CONFIGURED_SALES_POINT_NOTE,
+  type SalesPointOption,
+  salesPointOptions,
+} from '../interactive/sales-points';
 import {
   describeAssociatedVerification,
   describeLocalSaves,
@@ -829,7 +837,10 @@ function buildComponentsScene(): string {
   ].join('\n');
 
   return [
-    sceneTitle('Componentes', 'Banners, avisos, un panel de cada rol y la lista con acciones por fila'),
+    sceneTitle(
+      'Componentes',
+      'Banners, avisos, un panel de cada rol, la lista con acciones por fila y la de puntos de venta',
+    ),
     notice,
     certificateNotice,
     expiredCertificateNotice,
@@ -855,6 +866,51 @@ function buildComponentsScene(): string {
       renderObject({ cae: '86120020280000', payload: { CbteTipo: 11, ImpTotal: 1, PtoVta: 3 }, resultado: 'A' }),
     ),
     dataPanel('Demo lista con acciones por fila', rowActionsDemo),
+    dataPanel('Demo punto de venta de la lista de ARCA', salesPointListsDemo()),
+  ].join('\n\n');
+}
+
+/** Los puntos de venta de ejemplo de la lista del asistente (TUI-38): WSFE con uno bloqueado y uno de baja, y WSFEX. */
+const SAMPLE_WSFE_POINTS = [
+  { blocked: false, emissionType: 'CAE - RECE', number: 2 },
+  { blocked: false, emissionType: 'CAE - RECE', number: 3 },
+  { blocked: true, emissionType: 'CAE - RECE', number: 5 },
+  { blocked: false, closedOn: '20250301', emissionType: 'CAE - RECE', number: 6 },
+];
+const SAMPLE_WSFEX_POINTS = [
+  { blocked: false, emissionType: 'CAE - WSFEX', number: 3 },
+  { blocked: false, emissionType: 'CAE - WSFEX', number: 4 },
+];
+
+/** Una lista de puntos de venta como la dibuja el asistente: la pregunta, las filas con el cursor en la primera y "Volver". */
+function salesPointListDemo(message: string, options: readonly SalesPointOption[]): string {
+  const labels = formatSalesPointRows(
+    options.map((option) => ({
+      details: [...(option.status ? [option.status] : []), ...option.services],
+      emissionType: option.emissionType,
+      note: option.configured ? CONFIGURED_SALES_POINT_NOTE : undefined,
+      number: option.number,
+    })),
+    84,
+  );
+
+  return [
+    `${colorize('?', 'highlight')} ${message}`,
+    ...labels.map((label, index) => pointerRow(label, index === 0, (text) => colorize(text, 'highlight'))),
+    pointerRow(`${uiSymbol('back')} Volver`, false),
+  ].join('\n');
+}
+
+/** Punto de venta de la lista de ARCA en el asistente (TUI-38): al emitir, al buscar una factura y en la config. */
+function salesPointListsDemo(): string {
+  return [
+    salesPointListDemo('Punto de venta:', salesPointOptions(SAMPLE_WSFE_POINTS, { include: 'enabled' })),
+    salesPointListDemo('Punto de venta:', salesPointOptions(SAMPLE_WSFE_POINTS, { configured: 3, include: 'all' })),
+    salesPointListDemo(
+      'Punto de venta:',
+      configSalesPointOptions({ wsfe: SAMPLE_WSFE_POINTS, wsfex: SAMPLE_WSFEX_POINTS }, 3),
+    ),
+    colorize('No se pudo traer la lista de ARCA: escribí el número.', 'muted'),
   ].join('\n\n');
 }
 

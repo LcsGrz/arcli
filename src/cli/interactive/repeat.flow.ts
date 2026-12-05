@@ -44,8 +44,16 @@ import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount } from './in
 import { pickInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
+import { offerSavingPointOfSale, pointOfSaleStep } from './point-of-sale';
 import { askTextStep, chooseStep } from './prompts';
-import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
+import {
+  configuredPointOfSale,
+  emissionStep,
+  type InteractiveSession,
+  previewAndEmit,
+  requirePointOfSale,
+  withChosenPointOfSale,
+} from './session';
 import { type AmountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
@@ -89,7 +97,8 @@ function describePeriod(period: ServicePeriod): string {
  */
 export function repeatSteps(
   session: InteractiveSession,
-  pointOfSale: number,
+  // El de la config; sin el, se elige despues del comprobante (TUI-38).
+  pointOfSale: number | undefined,
   today: Date = new Date(),
   retry: AmountCurrencyRetry<RepeatState> = invoiceAmountRetry(),
 ): Array<WizardStep<RepeatState>> {
@@ -151,7 +160,10 @@ export function repeatSteps(
           return { voucherKind: voucherKind as VoucherKindDefinition };
         }
 
-        if ((await runExportRepeatFlow(session, pointOfSale)) !== BACK) {
+        // La E, del punto de venta de la config o de la lista de WSFEX (TUI-38).
+        const ready = pointOfSale === undefined ? await requirePointOfSale(session, 'wsfex') : { pointOfSale, session };
+
+        if (ready && (await runExportRepeatFlow(ready.session, ready.pointOfSale)) !== BACK) {
           return { exported: true };
         }
 
@@ -183,15 +195,15 @@ export function repeatSteps(
   const consumer = consumerEdit<RepeatState>((state) => state.advanced);
   const billingSteps: Array<WizardStep<RepeatState>> = [
     {
-      dependsOn: ['tipo'],
+      dependsOn: ['tipo', 'punto-venta'],
       name: 'factura',
       // Sin `reapply`: escribe `advanced` entero, pero no se edita y va antes de todo lo editable, asi que al pasar sin
       // preguntar ningun paso anterior cambio ese objeto (su respuesta guardada es la de este mismo estado).
       run: async (state, { previous }) => {
         const voucherKind = requireStepValue(state.voucherKind, 'voucherKind');
-        const picked = await pickInvoice(session, {
+        const picked = await pickInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           message: '¿Cuál repetimos?',
-          pointOfSale,
+          pointOfSale: requireStepValue(state.pointOfSale ?? pointOfSale, 'pointOfSale'),
           previous:
             previous?.original && previous.originalPointOfSale !== undefined
               ? { number: previous.original.number, pointOfSale: previous.originalPointOfSale }
@@ -391,6 +403,8 @@ export function repeatSteps(
 
   return withFinalizeNotice([
     pickVoucherKind,
+    // Sin punto de venta en la config, despues del comprobante: la E lo pide de su lista antes de su asistente.
+    pointOfSaleStep<RepeatState>(session, pointOfSale),
     ...billingSteps.map((step) => ({
       ...step,
       skip: (state: RepeatState) => Boolean(state.exported) || Boolean(step.skip?.(state)),
@@ -398,25 +412,23 @@ export function repeatSteps(
   ]);
 }
 
-export async function runRepeatFlow(baseSession: InteractiveSession): Promise<void> {
-  const ready = await requirePointOfSale(baseSession);
-
-  if (!ready) {
-    return;
-  }
-
-  const { pointOfSale, session } = ready;
+export async function runRepeatFlow(session: InteractiveSession): Promise<void> {
   const retry = invoiceAmountRetry<RepeatState>();
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). Repetir E ya paso por su propia vista previa.
   const emission = emissionStep<RepeatState, BillingPreviewItem>(
     (state, context) =>
       state.exported
         ? undefined
-        : previewAndEmit(session, buildInvoiceInput(state, session.runtime), undefined, context),
+        : previewAndEmit(
+            withChosenPointOfSale(session, state.pointOfSale),
+            buildInvoiceInput(state, session.runtime),
+            undefined,
+            context,
+          ),
     { fixed: 'repetido' },
   );
   const state = await runWizard(
-    repeatSteps(session, pointOfSale, new Date(), retry),
+    repeatSteps(session, configuredPointOfSale(session), new Date(), retry),
     { advanced: { currencyCode: DEFAULT_CURRENCY_CODE, sameCurrency: false } },
     undefined,
     {
@@ -429,5 +441,6 @@ export async function runRepeatFlow(baseSession: InteractiveSession): Promise<vo
     return;
   }
 
+  await offerSavingPointOfSale(withChosenPointOfSale(session, state.pointOfSale), emission.authorized());
   await offerSavingCbu(session.runtime.config, state, emission.authorized());
 }

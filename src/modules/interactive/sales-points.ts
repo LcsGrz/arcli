@@ -9,7 +9,11 @@ import { type SalesPoint, salesPointToEntry } from '../parameters/parameters';
 /** De que servicio de ARCA sale una lista. */
 export type SalesPointService = 'wsfe' | 'wsfex';
 
-/** Como se lee cada servicio en la lista de la configuracion, donde van juntos. */
+/**
+ * Como se lee cada servicio en la lista de la configuracion, donde van juntos.
+ *
+ * @internal Exportado para los tests.
+ */
 export const SALES_POINT_SERVICE_LABELS: Readonly<Record<SalesPointService, string>> = {
   wsfe: 'A, B y C',
   wsfex: 'Exportación (E)',
@@ -50,7 +54,11 @@ export function createSalesPointsCache(
   };
 }
 
-/** Si se puede emitir con el: ni bloqueado ni dado de baja. */
+/**
+ * Si se puede emitir con el: ni bloqueado ni dado de baja.
+ *
+ * @internal Exportado para los tests.
+ */
 export function isEnabledSalesPoint(point: SalesPoint): boolean {
   return !point.blocked && !point.closedOn;
 }

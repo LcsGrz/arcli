@@ -287,8 +287,12 @@ describe('factura: volver con lo respondido', () => {
 });
 
 describe('runInvoiceFlow', () => {
-  it('sin punto de venta lo pide; volver ahi sale sin preguntar el comprobante', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38); volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/comprobante/, 'Factura C'],
+      [/Punto de venta/, BACK],
+      [/comprobante/, BACK],
+    ]);
 
     expect(await runInvoiceFlow(createSession({}, 0))).toBe(BACK);
     expect(previewAndEmit).not.toHaveBeenCalled();

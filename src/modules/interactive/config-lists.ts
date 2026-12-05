@@ -9,8 +9,9 @@ import type { ConfigField } from './config-fields';
  * - `choices`: texto libre con sugerencias (la condicion de venta); lo escrito gana a la sugerencia que lo contiene.
  * - `currency`: las monedas de ARCA, sin consultarla.
  * - `activity`: la tabla de actividades de WSFEX, que hay que consultar.
+ * - `point-of-sale`: los puntos de venta de WSFE y WSFEX, que hay que consultar (TUI-38).
  */
-export type ConfigListKind = 'activity' | 'choices' | 'currency';
+export type ConfigListKind = 'activity' | 'choices' | 'currency' | 'point-of-sale';
 
 /** La lista de un dato, o ninguna (se escribe). */
 export function configListKind(field: Pick<ConfigField, 'choices' | 'freeText' | 'key'>): ConfigListKind | undefined {
@@ -22,12 +23,19 @@ export function configListKind(field: Pick<ConfigField, 'choices' | 'freeText' |
     return 'currency';
   }
 
+  if (field.key === 'puntoVenta') {
+    return 'point-of-sale';
+  }
+
   return field.key === 'exportacion.actividad' ? 'activity' : undefined;
 }
 
-/** En el texto libre con sugerencias, lo escrito se usa tal cual; en una tabla o un codigo, elige la fila que coincide. */
+/**
+ * En el texto libre con sugerencias, lo escrito se usa tal cual; en una tabla o un codigo, elige la fila que coincide.
+ * Un punto de venta escrito que no es exactamente una fila (el 1, con el 10 en la lista) es ese numero.
+ */
 export function configListPrefersTyped(kind: ConfigListKind): boolean {
-  return kind === 'choices';
+  return kind === 'choices' || kind === 'point-of-sale';
 }
 
 /** La fila de lo guardado: una moneda guardada con su ISO (`USD`) es la fila de su codigo de ARCA (`DOL`). */

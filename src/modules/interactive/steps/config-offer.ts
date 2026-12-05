@@ -60,8 +60,6 @@ export function activityToSave(
 /**
  * El punto de venta elegido en el flujo porque la config no tenia (TUI-38), para ofrecer guardarlo en `puntoVenta`.
  * Como la actividad: solo si ARCA autorizo el comprobante. Con uno en la config, el flujo no lo pregunta y no hay oferta.
- *
- * @internal Hasta que lo use el flujo del asistente (TUI-38, parte de `interfaz`): entonces se saca la marca.
  */
 export function pointOfSaleToSave(
   pointOfSale: number | undefined,

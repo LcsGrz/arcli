@@ -268,8 +268,13 @@ describe('runNoteFlow', () => {
     expect(script.remaining()).toBe(0);
   });
 
-  it('sin punto de venta lo pide, y volver ahi sale sin hacer nada', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38), y volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/Punto de venta/, BACK],
+      [/Sobre qué comprobante/, BACK],
+    ]);
 
     await runNoteFlow(createSession([invoice()], 0), 'credito');
 
@@ -278,9 +283,9 @@ describe('runNoteFlow', () => {
 
   it('arma la nota con el punto de venta escrito y la manda a la vista previa', async () => {
     script = createScript([
-      [/Punto de venta/, '3'],
       [/Sobre qué comprobante/, 'Facturas'],
       [/Qué factura\?/, 'Factura B'],
+      [/Punto de venta/, '3'],
       [/A qué la asociamos/, 'A una factura'],
       [/Sobre qué factura B/, '00003-00000014'],
       [/Total o parcial/, 'Anular el total'],

@@ -790,11 +790,21 @@ describe('notas E: sin punto de venta y sin asociado elegido', () => {
 
     const session = createSession();
 
-    await runExportNoteFlow(
-      { ...session, runtime: { ...session.runtime, pointOfSale: undefined } as CliArcaRuntime },
+    // Sin el de la config: con uno ahí, la E lo usa sin preguntar.
+    const result = await runExportNoteFlow(
+      {
+        ...session,
+        runtime: {
+          ...session.runtime,
+          config: { ...session.runtime.config, puntoVentaPorDefecto: undefined },
+          pointOfSale: undefined,
+        } as CliArcaRuntime,
+      },
       'credito',
     );
 
+    // Vuelve al selector de comprobantes (TUI-38): antes terminaba la nota como si se hubiera emitido.
+    expect(result).toBe(BACK);
     expect(gateway.getVoucher).not.toHaveBeenCalled();
   });
 

@@ -84,6 +84,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** `arcli clientes` guarda una agenda de clientes en esta computadora: agregar, buscar, ver con sus últimos comprobantes, editar y eliminar (#360).
 - **Datos locales:** `--cliente <alias|documento>` factura a un cliente guardado en A, B, C, FCE, recibos, notas sin asociado y la `E`, también en `--cargar` (#363).
 - **Asistente:** el menú Clientes busca, agrega, edita y elimina clientes, y "Cliente guardado…" los carga al facturar, con `--cliente` en el comando equivalente (#367).
+- **Asistente:** el punto de venta se elige de la lista de ARCA: sin uno en la config, en Configuración y al buscar una factura.
 - **Consultas:** `consultar` y `ultimos` contestan primero con lo guardado en esta computadora, guardan lo traído de ARCA y suman `origen` y `--arca` (#353).
 - **Consultas:** `arcli constatar` verifica en ARCA un comprobante recibido, con sus datos o su QR, y sale con `2` si no coincide (#323).
 - **Asistente:** "No, editar datos" en "¿Emitimos…?" cambia solo lo marcado y vuelve a la vista previa, en facturas, recibos, notas, Repetir y la `E` (#330, #331).
@@ -124,6 +125,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Número de una emisión sin confirmar.** Con `--json`, `EMISSION_UNCERTAIN` traía `detalles.numero` solo en la `E`. Ahora también en A, B, C, FCE, recibos y sus notas: es el número que se le pidió a ARCA. En un lote, `BATCH_EMISSION_ERROR` lo trae junto con `detalles.sinConfirmar`, y sin este no va. El comando para verificar, los textos y el panel no cambian.
 
 **Sin el comando equivalente.** El asistente mostraba siempre "Esto equivale a:" antes de "¿Emitimos…?". Con `arcli config establecer asistente.comandoEquivalente no`, o en Configuración → Modificar configuración → Mostrar el comando equivalente → No, muestra la vista previa y pregunta si emitir, sin el comando, en todos los comprobantes. Por defecto es sí. `arcli config --json` trae siempre `asistente` con `comandoEquivalente` resuelto: `true` si no lo configuraste. Los comandos con flags no cambian.
+
+**El punto de venta de la lista de ARCA.** Sin punto de venta en la config, el asistente lo pedía escrito antes del primer paso, con un aviso para cargarlo en Configuración. Ahora lo pregunta después de elegir el comprobante, con la lista de ARCA: los habilitados de A, B y C, o los de exportación en la `E` y sus notas, cada uno con su tipo de emisión (`3   CAE - RECE`); otro número se escribe y va con **Usar lo escrito**. Después de emitir con CAE pregunta "¿Guardamos el punto de venta 3 en la configuración?". En Configuración → Modificar configuración → Punto de venta, la lista junta los dos servicios y dice para qué sirve cada uno (`A, B y C`, `Exportación (E)`), y al buscar una factura a mano (notas, Repetir, Mis comprobantes y la nota `E`) lista todos, también los bloqueados y los de baja, con su estado y el de la config arriba. La lista se consulta una vez mientras dura el asistente; si ARCA no tiene puntos, se escribe como antes, y si no se pudo traer (sin certificado, sin red), una línea lo dice y se escribe. Con el punto de venta en la config no se pregunta ni se consulta nada. Los comandos, `--pv` en el comando equivalente y la clave `puntoVenta` no cambian.
 
 </details>
 

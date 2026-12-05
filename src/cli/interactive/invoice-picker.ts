@@ -47,6 +47,7 @@ import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices
 
 import { type ArcaWaitOptions, waitForArca } from './arca-wait';
 import { PinnedSeparator } from './list-select';
+import { askPointOfSale, type PointOfSaleList, pointOfSaleList } from './point-of-sale';
 import {
   askTextStep,
   type Choice,
@@ -153,17 +154,24 @@ function listRule(): Separator {
   return new Separator(colorize(uiSymbol('rule').repeat(statusBarWidth() - 1), 'muted'));
 }
 
-/** Punto de venta y numero, a mano: volver desde el numero vuelve al punto de venta, con lo escrito. */
+/**
+ * Punto de venta y numero, a mano. El punto de venta, de la lista de ARCA del servicio con todos los puntos (la factura
+ * pudo salir de uno que hoy esta de baja), o escrito (TUI-38). Volver desde el numero vuelve al punto de venta, con el
+ * elegido.
+ */
 async function askPointOfSaleAndNumber(
+  salesPoints: PointOfSaleList,
   defaultPointOfSale: number,
   previous?: { readonly number: number; readonly pointOfSale: number },
 ): Promise<{ readonly number: number; readonly pointOfSale: number } | undefined> {
-  let typedPointOfSale = previous ? String(previous.pointOfSale) : undefined;
+  let chosen = previous?.pointOfSale;
 
   for (;;) {
-    const pointOfSale = await askTextStep('Punto de venta:', {
-      defaultValue: String(defaultPointOfSale),
-      previousAnswer: typedPointOfSale,
+    const pointOfSale = await askPointOfSale(salesPoints, {
+      defaultValue: defaultPointOfSale,
+      include: 'all',
+      message: 'Punto de venta:',
+      previous: chosen,
       validate: validatePositiveInteger('El punto de venta'),
     });
 
@@ -171,7 +179,7 @@ async function askPointOfSaleAndNumber(
       return undefined;
     }
 
-    typedPointOfSale = pointOfSale;
+    chosen = pointOfSale;
 
     const number = await askTextStep('Número:', {
       previousAnswer: previous ? String(previous.number) : undefined,
@@ -179,7 +187,7 @@ async function askPointOfSaleAndNumber(
     });
 
     if (number !== BACK) {
-      return { number: Number(number.trim()), pointOfSale: Number(pointOfSale.trim()) };
+      return { number: Number(number.trim()), pointOfSale };
     }
   }
 }
@@ -227,12 +235,12 @@ function warnLocalLookup(
  */
 async function askVoucherByNumber<T extends { readonly number: number; readonly unreadable?: undefined }, M>(
   source: VoucherSource<T, M>,
-  lookup: PickerLookup,
+  lookup: PickerLookup & { readonly salesPoints: PointOfSaleList },
   voucherKind: PickerVoucherKind,
   defaultPointOfSale: number,
   previous?: { readonly number: number; readonly pointOfSale: number },
 ): Promise<Back | PickedVoucher<T> | { readonly accepted: M }> {
-  const typed = await askPointOfSaleAndNumber(defaultPointOfSale, previous);
+  const typed = await askPointOfSaleAndNumber(lookup.salesPoints, defaultPointOfSale, previous);
 
   if (!typed) {
     return BACK;
@@ -654,7 +662,13 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       let picked: PickedVoucher<T>;
 
       if (answer === BY_NUMBER) {
-        const byNumber = await askVoucherByNumber(source, lookup, voucherKind, pointOfSale, previous);
+        const byNumber = await askVoucherByNumber(
+          source,
+          { ...lookup, salesPoints: pointOfSaleList(session, source.lookup.service) },
+          voucherKind,
+          pointOfSale,
+          previous,
+        );
 
         if (byNumber === BACK) {
           defaultChoice = BY_NUMBER;

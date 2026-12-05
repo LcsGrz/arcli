@@ -31,6 +31,7 @@ import { askCountryCuit, type ExportOptionalsGroup, exportOptionalsGroup, export
 import { withFinalizeNotice } from './finalize-notice';
 import { pickExportVoucher } from './invoice-picker';
 import { exportExchangeRateLoader } from './official-exchange-rate';
+import { offerSavingPointOfSale } from './point-of-sale';
 import { offerConfig } from './save-to-config';
 import { emissionStep, type InteractiveSession } from './session';
 import {
@@ -308,5 +309,6 @@ export async function runExportRepeatFlow(
   }
 
   // Como en "Emitir factura": la actividad escrita a mano se ofrece guardar si ARCA la autorizo (REV-74, #11).
+  await offerSavingPointOfSale(session, emission.authorized());
   await offerConfig(repeatActivityToSave(state, configured, emission.authorized()));
 }

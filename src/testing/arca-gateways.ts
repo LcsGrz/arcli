@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 
 import type { BillingGateway } from '../modules/billing/billing.types.internal';
 import type { ExportGateway } from '../modules/export/export.gateway';
+import type { SalesPointsCache } from '../modules/interactive/sales-points';
 import type { SalesPoint } from '../modules/parameters/parameters';
 
 const refuseToEmit = async (): Promise<never> => {
@@ -40,3 +41,10 @@ export function fakeExportGateway(overrides: Partial<ExportGateway> = {}): Expor
     ...overrides,
   };
 }
+
+/**
+ * Los puntos de venta del asistente (TUI-38) sin ninguno: el punto de venta se escribe, como antes de la lista. Para los
+ * tests de un flujo que no miran la lista, y los que cuentan las llamadas a `getSalesPoints` de otra cosa (la
+ * clasificacion del asociado de una nota).
+ */
+export const NO_SALES_POINTS: SalesPointsCache = { get: async () => ({ ok: true, points: [] }) };
