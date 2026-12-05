@@ -4,6 +4,6 @@
     "noEmit": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src/lib/**/*", "src/modules/**/*"],
+  "include": ["src/lib/**/*", "src/modules/**/*", "src/services/**/*"],
   "exclude": ["node_modules", "src/**/__tests__/**/*", "src/**/*.test.ts"]
 }

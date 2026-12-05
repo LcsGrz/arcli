@@ -249,8 +249,14 @@ export function describeLocalSaves(subjects: readonly LocalSaveSubject[]): Local
     groups.set(key, { reason, subjects: [...(groups.get(key)?.subjects ?? []), subject] });
   }
 
-  const lines = [...groups.values()].map(({ reason, subjects: group }) => {
+  // Cada grupo nace con un comprobante: el `flatMap` vacío solo existe para el tipo.
+  const lines = [...groups.values()].flatMap(({ reason, subjects: group }) => {
     const [first] = group;
+
+    if (!first) {
+      return [];
+    }
+
     const numbers = listNumbers(group.map(({ number }) => number));
 
     return `${first.shortcut} ${numbers} del punto de venta ${first.pointOfSale}: ${failureText(reason, group)}. ${whenSaved(reason, true, consultCommand(first, '<número>'))}`;

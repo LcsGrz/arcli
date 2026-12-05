@@ -66,7 +66,14 @@ interface FexResult {
 function parseWsfexQuotationDate(value: string): string | undefined {
   const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
 
-  return match ? `${match[3]}${match[2].padStart(2, '0')}${match[1].padStart(2, '0')}` : undefined;
+  if (!match) {
+    return undefined;
+  }
+
+  // Los tres grupos son obligatorios en la regex: los defaults '' nunca se usan, solo le dicen al tipo que hay string.
+  const [, day = '', month = '', year = ''] = match;
+
+  return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
 }
 
 /** Los arrays de `FEXGetCMP` vienen envueltos (`Actividades.Actividad`, `Cmps_asoc.Cmp_asoc`). */
