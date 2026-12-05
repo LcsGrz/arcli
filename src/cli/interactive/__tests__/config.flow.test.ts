@@ -1273,7 +1273,9 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
 
     expect(listedRows().map((row) => Number(/^(\d+)/.exec(row)?.[1]))).toEqual([4, 7]);
     expect(listedRows().every((row) => !row.includes('A, B y C'))).toBe(true);
-    expect(printed()).toContain('No se pudo traer la lista de A, B y C de ARCA');
+    expect(printed()).toContain(
+      'No se pudo traer de ARCA la lista de A, B y C: van los de exportación, o escribí el número.',
+    );
     expect(String(store.puntoVenta)).toBe('4');
   });
 

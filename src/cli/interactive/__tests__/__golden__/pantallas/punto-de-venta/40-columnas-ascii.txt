@@ -17,12 +17,18 @@
 ? [lista o texto] Punto de venta de la factura E:
   arranca en: 4    (el de tu configuración)
   > 4    (el de tu configuración) (busca tambien: 4)
-  · 12 (busca tambien: 12)
-  · 8    bloqueado (busca tambien: 8)
-  = 8    bloqueado
+  · 12   Exportación (E) (busca tambien: 12)
+  · 8    Exportación (E) - bloqueado (busca tambien: 8)
+  = 8    Exportación (E) - bloqueado
 
 == pantalla ==
-No se pudo traer la lista de ARCA: escribí el número.
+No se pudo traer la lista de ARCA:
+escribí el número.
 
 ? [texto] Punto de venta:
   = "3"
+
+== pantalla ==
+No se pudo traer de ARCA la lista
+de A, B y C: van los de
+exportación, o escribí el número.

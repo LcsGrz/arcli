@@ -1,6 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { uiSymbol } from '../primitives/symbols';
-import { colorize, padEndVisible, truncateVisible, visibleWidth } from '../primitives/text';
+import { colorize, padEndVisible, truncateVisible, visibleWidth, wrapBalancedText } from '../primitives/text';
 
 /**
  * Un punto de venta de la lista del asistente (TUI-38), con los datos sin texto: la misma forma que la fila de
@@ -31,15 +31,17 @@ const CONFIGURED_NOTE = '(el de tu configuración)';
 const FAILED = 'No se pudo traer la lista de ARCA: escribí el número.';
 
 /** En Configuracion, si fallo solo la de A, B y C: la de la E se muestra igual. */
-const WSFE_FAILED =
-  'No se pudo traer la lista de A, B y C de ARCA: abajo van los de exportación; para otro, escribí el número.';
+const WSFE_FAILED = 'No se pudo traer de ARCA la lista de A, B y C: van los de exportación, o escribí el número.';
 
 /**
  * La linea gris que avisa que la lista de puntos de venta no se pudo traer. `onlyWsfe`: en Configuracion, fallo la de
- * A, B y C y la de la E se muestra igual.
+ * A, B y C y la de la E se muestra igual. Con `columns` (el ancho de la terminal), partida en lineas parejas.
  */
-export function formatSalesPointsFailed(onlyWsfe = false): string {
-  return colorize(onlyWsfe ? WSFE_FAILED : FAILED, 'muted');
+export function formatSalesPointsFailed(onlyWsfe = false, columns?: number): string {
+  const text = onlyWsfe ? WSFE_FAILED : FAILED;
+  const lines = columns === undefined ? [text] : wrapBalancedText(text, columns);
+
+  return lines.map((line) => colorize(line, 'muted')).join('\n');
 }
 
 /** Lo que ocupa el cursor de la lista (`❯ `, `pointerRow`) antes de cada fila. */
@@ -51,7 +53,8 @@ function statusText(status: NonNullable<SalesPointRowView['status']>): string {
 
 /**
  * Las filas de la lista de puntos de venta: `3   CAE - RECE · bloqueado`, con el numero alineado en su columna, el
- * estado si no esta habilitado, para que sirve (en la de la config) y la nota del de la config al final. Con `columns`
+ * estado si no esta habilitado, para que sirve (en la de la config, y en la de la E, que no trae tipo de emision) y la
+ * nota del de la config al final. Con `columns`
  * (el ancho de la terminal), una fila que no entra pierde primero el tipo de emision, que es lo que menos dice, y si
  * igual no entra, se recorta.
  */
@@ -61,6 +64,9 @@ export function formatSalesPointRows(rows: readonly SalesPointRowView[], columns
   const room = columns === undefined ? Number.POSITIVE_INFINITY : columns - CURSOR_WIDTH;
 
   return rows.map((row) => {
+    // WSFEX no trae el tipo de emision: en la lista de la E (sin las marcas de la config), la fila dice para que sirve.
+    // Como el tipo, es lo primero que se saca si la fila no entra.
+    const description = row.emissionType ?? (row.services.length === 0 ? SERVICE_LABELS.wsfex : undefined);
     const details = [
       ...(row.status ? [statusText(row.status)] : []),
       ...row.services.map((service) => SERVICE_LABELS[service]),
@@ -68,7 +74,7 @@ export function formatSalesPointRows(rows: readonly SalesPointRowView[], columns
     const note = row.configured ? colorize(CONFIGURED_NOTE, 'muted') : '';
     const labelWith = (parts: readonly string[]) =>
       `${padEndVisible(String(row.number), numberWidth)}   ${[parts.join(separator), note].filter(Boolean).join('  ')}`.trimEnd();
-    const full = labelWith([...(row.emissionType ? [row.emissionType] : []), ...details]);
+    const full = labelWith([...(description ? [description] : []), ...details]);
     const label = visibleWidth(full) <= room ? full : labelWith(details);
 
     return visibleWidth(label) <= room ? label : truncateVisible(label, room, uiSymbol('ellipsis'));

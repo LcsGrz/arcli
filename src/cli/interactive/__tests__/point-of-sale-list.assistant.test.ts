@@ -188,6 +188,39 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfex.getParamPtoVenta).toHaveBeenCalledTimes(1);
   });
 
+  /** Las preguntas del punto de venta de la E: la segunda, después de Esc en la primera pregunta, arranca en el 4. */
+  const expectBackToTheList = (run: Awaited<ReturnType<typeof assistant>>) => {
+    const questions = pointOfSaleQuestions(POINT_OF_SALE);
+
+    expect(run.failures).toEqual([]);
+    expect(questions.map((asked) => listedNumbers(asked))).toEqual([[4], [4]]);
+    expect(questions[0]?.options?.previous).toBeUndefined();
+    expect(questions[1]?.options?.previous).toBe(4);
+    expect(sdk.wsfex.getParamPtoVenta).toHaveBeenCalledTimes(1);
+  };
+
+  it('Esc en la primera pregunta de la factura E vuelve a la lista, con el 4 marcado (revisión de #369)', async () => {
+    expectBackToTheList(
+      await assistant([
+        [POINT_OF_SALE, ['4', BACK]],
+        [/^¿Qué querés hacer\?/, ['Emitir factura', 'Salir']],
+        [/comprobante/, ['Factura de exportación E', BACK]],
+        [/cliente del exterior/, [BACK]],
+      ]),
+    );
+  });
+
+  it('Esc en la primera pregunta de Repetir E vuelve a la lista, con el 4 marcado (revisión de #369)', async () => {
+    expectBackToTheList(
+      await assistant([
+        [POINT_OF_SALE, ['4', BACK]],
+        [/^¿Qué querés hacer\?/, ['Repetir un comprobante anterior', 'Salir']],
+        [/comprobante querés repetir/, ['Factura de exportación E', BACK]],
+        [/Cuál repetimos/, [BACK]],
+      ]),
+    );
+  });
+
   it('criterio 3: con la lista vacía (602) se consulta y se pide como texto, sin aviso', async () => {
     sdk.wsfe.getSalesPoints.mockResolvedValue(WSFE_NO_RESULTS);
 

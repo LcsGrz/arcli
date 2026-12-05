@@ -7,8 +7,8 @@ import {
 } from '../../../modules/interactive/sales-points';
 import { validatePointOfSale, validatePositiveInteger } from '../../../modules/interactive/validators';
 import type { SalesPoint } from '../../../modules/parameters/parameters';
-import { visibleWidth } from '../../../ui';
-import { askPointOfSale, type PointOfSaleList, salesPointRows } from '../point-of-sale';
+import { formatSalesPointsFailed, visibleWidth } from '../../../ui';
+import { askPointOfSale, type PointOfSaleList, salesPointRows, writeSalesPointsFailed } from '../point-of-sale';
 
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
 import type { ScriptedAnswer } from './script';
@@ -93,6 +93,8 @@ async function allLists(): Promise<void> {
     message: 'Punto de venta:',
     validate: validatePointOfSale,
   });
+  // En Configuración, si falla solo la lista de A, B y C: la línea antes de la de exportación.
+  writeSalesPointsFailed(true);
 }
 
 /** La fila más ancha de cada lista, con el cursor (`❯ `) delante. */
@@ -150,6 +152,11 @@ describe('golden de pantallas: el punto de venta de la lista de ARCA (TUI-38)', 
     await golden('punto-de-venta/40-columnas-ascii', ALL_LISTS, allLists);
 
     expect(widestRow(40)).toBeLessThanOrEqual(40);
+
+    const failed = formatSalesPointsFailed(true, 40).split('\n');
+
+    expect(failed.length).toBeGreaterThan(1);
+    expect(failed.every((line) => visibleWidth(line) <= 40)).toBe(true);
 
     const labels = salesPointRows(configSalesPointOptions({ wsfe: WSFE, wsfex: WSFEX }, 3), 40).map((row) => row.label);
 

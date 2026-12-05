@@ -120,7 +120,7 @@ export function salesPointRows(
  * A, B y C y la de la E se muestra igual.
  */
 export function writeSalesPointsFailed(onlyWsfe = false): void {
-  writeTerminalOutput(formatSalesPointsFailed(onlyWsfe));
+  writeTerminalOutput(formatSalesPointsFailed(onlyWsfe, process.stdout.columns || undefined));
 }
 
 export interface PointOfSaleQuestion {
