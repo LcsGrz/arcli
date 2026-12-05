@@ -31,11 +31,15 @@ Cada comprobante tiene su atajo (`fc`, `fa`, `ncc`…) y su página con todos lo
 
 ```bash
 arcli fc -m 15000 --cs --cfinal
+arcli fc -m 15000 --cs --cliente juan
 arcli ultimos fc
 arcli consultar fc 142
 arcli padron 20201797064
+arcli constatar --qr "https://www.arca.gob.ar/fe/qr/?p=…"
 arcli estado
 ```
+
+Con `--cliente` le facturás a alguien de tu agenda sin escribir sus datos: se guarda con [`arcli clientes`](../clientes.md) o con `--guardar-cliente` al emitir. `arcli constatar` revisa en ARCA un comprobante que te dieron, con la dirección de su QR o con sus datos ([cómo](../consultas.md#un-comprobante-que-recibiste)).
 
 ## Ayuda en la terminal
 
