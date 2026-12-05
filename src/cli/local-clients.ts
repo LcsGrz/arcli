@@ -74,9 +74,17 @@ function guardStore(store: ClientStore, stopWaiting: () => void): ClientStore {
 export interface SavedClientsAccess {
   /** `findClient` sobre la base: `CLIENT_NOT_FOUND` con los parecidos, o `LOCAL_DATA_ERROR` si no se puede leer. */
   readonly find: (ref: string) => Promise<StoredClient>;
+  /**
+   * Los guardados, para `--guardar-cliente` (CLIENTES-1 PR 5): antes de ARCA, un alias de otro o la base que no se
+   * puede leer (`LOCAL_DATA_ERROR`). Abre la base, así después del CAE `touchStore` la tiene para guardar.
+   */
+  readonly list: () => Promise<readonly StoredClient[]>;
   /** Los avisos de la base que no cortan (las copias que no se pudieron hacer al anotar el último uso). */
   readonly notices: () => LocalSaveNotice[];
-  /** La base para anotar el último uso después del CAE (y, en la E, el nombre del país); sin ninguna búsqueda, nada. */
+  /**
+   * La base para anotar el último uso después del CAE (y, en la E, el nombre del país) y para guardar el receptor
+   * (`--guardar-cliente`); sin ninguna búsqueda, nada.
+   */
   readonly touchStore: () => ClientStore | undefined;
 }
 
@@ -89,6 +97,7 @@ export function savedClientsAccess(
 
   return {
     find: (ref) => findClient(open().store, ref),
+    list: () => open().store.list(),
     notices: () => (opened?.backupWarnings() ?? []).map((text) => ({ text })),
     touchStore: () => opened?.store,
   };
@@ -103,7 +112,8 @@ export async function writeSavedClientNotices(
   access: SavedClientsAccess,
   json: boolean,
 ): Promise<void> {
-  const notices = [...describeSavedClientUses(results), ...access.notices()];
+  // Sin `--json`, el comprobante salteado de un lote ya lo dice en sus avisos: no se repite en el panel.
+  const notices = [...describeSavedClientUses(results, { skipped: json }), ...access.notices()];
 
   if (json) {
     await writeLocalDataNoticesAfterJson(notices);

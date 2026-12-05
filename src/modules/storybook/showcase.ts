@@ -55,6 +55,7 @@ import type { ArcliConfig } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
 import { configSalesPointOptions, type SalesPointOption, salesPointOptions } from '../interactive/sales-points';
+import { clientOfferOffNotice } from '../interactive/steps/client-offer';
 import {
   describeAssociatedVerification,
   describeLocalSaves,
@@ -88,6 +89,7 @@ import {
   buildClientSamples,
   SAMPLE_PADRON_WARNING,
   sampleClientNotFound,
+  sampleEmittedClientSaves,
   sampleUnreadableClients,
 } from './client-samples';
 import { buildLocalDataSamples } from './local-data-samples';
@@ -429,6 +431,13 @@ function buildClientsScene(): string {
     attentionPanel('Padrón', SAMPLE_PADRON_WARNING),
     attentionPanel('Datos locales', sampleUnreadableClients()),
     formatAppError(sampleClientNotFound()),
+    sectionHeading('Después de emitir: guardar el receptor como cliente'),
+    noticePanel(sampleEmittedClientSaves().saved, 'success'),
+    attentionNoticesPanel(
+      'Datos locales',
+      sampleEmittedClientSaves().failed.map((text) => ({ text })),
+    ),
+    noticePanel(clientOfferOffNotice(uiSymbol('arrow')), 'muted'),
   ].join('\n\n');
 }
 

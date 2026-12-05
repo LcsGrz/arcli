@@ -85,6 +85,7 @@ import {
   withChosenPointOfSale,
 } from './point-of-sale';
 import { chooseStep } from './prompts';
+import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
@@ -683,6 +684,11 @@ export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): 
   );
 
   if (state && !state.exported) {
+    // Solo en las de período: en una sobre una factura el receptor sale del asociado (CLIENTES-1 PR 5).
+    if (isPeriodNote(state)) {
+      await offerSavingClient(session.runtime, emission.emitted(), activeSavedClient(state) !== undefined);
+    }
+
     await offerSavingPointOfSale(withChosenPointOfSale(session, state.pointOfSale), emission.authorized());
   }
 }

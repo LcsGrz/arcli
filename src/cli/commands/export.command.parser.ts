@@ -2,6 +2,11 @@ import type { Command } from 'commander';
 
 import type { Clock } from '../../lib/time/clock';
 import type { StoredClient } from '../../modules/clients/client-store';
+import {
+  assertNotWithSavedClient,
+  isSaveClientRequested,
+  resolveSaveClientRequest,
+} from '../../modules/clients/client-to-save';
 import { type ExportInputOptions, type ExportInputPlan, resolveExportInput } from '../../modules/export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../../modules/export/export.json-input';
 import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
@@ -26,8 +31,10 @@ function planOf(
   { defaultEmit, emitterCuit, voucherKind = EXPORT_VOUCHER_KIND }: ExportPlanOptions,
   clock: Clock,
   savedClient: ExportSavedClient | undefined,
+  clientsForSaving?: readonly StoredClient[],
 ): ExportInputPlan {
   return resolveExportInput({
+    clientsForSaving,
     defaultEmit,
     emitterCuit,
     file: read.file,
@@ -54,16 +61,33 @@ export function parseExportCommandPlan(
 
 /**
  * Como `parseExportCommandPlan`, buscando antes si `--cliente` (o la clave `cliente`) es un cliente guardado
- * (CLIENTES-1 PR 3). Sin `cliente`, no llama a `find`.
+ * (CLIENTES-1 PR 3). Sin `cliente`, no llama a `find`. Con `--guardar-cliente` (o la clave `guardarCliente`,
+ * CLIENTES-1 PR 5) y `list`, lee los guardados: el alias de otro y la base que no se puede leer cortan antes de ARCA.
  */
 export async function loadExportCommandPlan(
   command: Command,
   options: ExportPlanOptions,
   find: (ref: string) => Promise<StoredClient>,
+  list?: () => Promise<readonly StoredClient[]>,
   clock: Clock = systemClock,
 ): Promise<ExportInputPlan> {
   const read = readExportCommand(command, options.voucherKind);
+  const request = resolveSaveClientRequest({ file: read.file?.guardarCliente, flag: read.flags.guardarCliente });
+
+  // Con `--cliente` (o la clave `cliente`), guardar el receptor es un error de entrada, sea o no un cliente guardado:
+  // antes de buscarlo (H3).
+  if (request) {
+    assertNotWithSavedClient({
+      cliente: read.flags.cliente ?? read.file?.cliente,
+      from: request.from,
+      guardarCliente: true,
+    });
+  }
+
+  const requested = isSaveClientRequested(read.flags.guardarCliente, read.file);
+  // Antes que `--cliente`: con la base ilegible, `--cliente` sería un nombre; al guardar, es el error (P2).
+  const clientsForSaving = list && requested ? await list() : undefined;
   const savedClient = await lookupExportSavedClient({ file: read.file, find, flags: read.flags });
 
-  return planOf(read, options, clock, savedClient);
+  return planOf(read, options, clock, savedClient, clientsForSaving);
 }

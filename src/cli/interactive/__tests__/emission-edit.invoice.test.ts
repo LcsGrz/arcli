@@ -350,6 +350,8 @@ describe('"No, editar datos" con el consumidor final (TUI-29 PR 2b)', () => {
         [/Documento del consumidor final/, 'CUIL'],
         [/CUIL del consumidor final/, '20-30123456-3'],
         EMIT,
+        // Con documento, se ofrece guardarlo como cliente (CLIENTES-1 PR 5).
+        [/^¿Guardamos a CUIL 20-30123456-3 como cliente para la próxima\?/, 'No'],
       ],
       session,
     );

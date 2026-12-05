@@ -4,7 +4,8 @@ exit: 0
 
 {
   "asistente": {
-    "comandoEquivalente": true
+    "comandoEquivalente": true,
+    "ofrecerGuardarCliente": true
   },
   "comprobantesPorLista": 20,
   "cert": {

@@ -73,6 +73,10 @@ export function registerBillingOptions(command: Command): void {
       '--cliente <alias|documento>',
       'facturar a un cliente guardado (arcli clientes) por alias, documento o id: completa documento, condición de IVA, nombre y domicilio del receptor',
     )
+    .option(
+      '--guardar-cliente [alias]',
+      'después de emitir con CAE, guardar el receptor como cliente (arcli clientes), con alias opcional; va al final o como --guardar-cliente=acme',
+    )
     .option('--cuit <numero>', 'usar CUIT del receptor', documentNumberOption('--cuit'))
     .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil'))
     .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni'))
@@ -185,6 +189,7 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>>
   '--anulacion': (scope) => scope.isElectronicCredit && scope.isNote,
   // Las notas FCE siempre van sobre un asociado, que trae el receptor.
   '--cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),
+  '--guardar-cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),
 };
 
 /**
@@ -201,7 +206,7 @@ export function hideInapplicableBillingOptions(command: Command, scope: VoucherS
     }
 
     // En una nota sobre un asociado el receptor sale de la factura: el cliente guardado va solo por período.
-    if (flag === '--cliente' && scope.isNote) {
+    if ((flag === '--cliente' || flag === '--guardar-cliente') && scope.isNote) {
       option.description = `${option.description}; en notas, solo por período`;
     }
   }

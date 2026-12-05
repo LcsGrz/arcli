@@ -52,6 +52,7 @@ Salida y listados
 
 Asistente
   Mostrar el comando equivalente: sí (por defecto) [asistente.comandoEquivalente]
+  Ofrecer guardar clientes nuevos: sí (por defecto) [asistente.ofrecerGuardarCliente]
 
 Datos locales
   Copia diaria: sí (por defecto) [copias]
@@ -224,6 +225,12 @@ Preguntas
       "no" No
       Symbol(mantener) Dejar el de por defecto (sí)
       propone nada
+  asistente.ofrecerGuardarCliente
+    elige: Ofrecer guardar clientes nuevos:
+      "si" Sí
+      "no" No
+      Symbol(mantener) Dejar el de por defecto (sí)
+      propone nada
   copias
     elige: Copia diaria:
       "si" Sí
@@ -285,6 +292,7 @@ Salida y listados
 
 Asistente
   Mostrar el comando equivalente: no [asistente.comandoEquivalente]
+  Ofrecer guardar clientes nuevos: no [asistente.ofrecerGuardarCliente]
 
 Datos locales
   Copia diaria: no [copias]
@@ -453,6 +461,12 @@ Preguntas
       propone "20"
   asistente.comandoEquivalente
     elige: Mostrar el comando equivalente:
+      "si" Sí
+      "no" No
+      Symbol(borrar) Volver al de por defecto (sí)
+      propone "no"
+  asistente.ofrecerGuardarCliente
+    elige: Ofrecer guardar clientes nuevos:
       "si" Sí
       "no" No
       Symbol(borrar) Volver al de por defecto (sí)

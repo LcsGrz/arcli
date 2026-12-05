@@ -18,7 +18,7 @@ import { inImmediateTransaction, latestVersion, type MigrationContext, type Sqli
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
 import { completeRecord, decodeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
-import { validateLastNumber, validateRecord } from './voucher-record-validation';
+import { validateClientLink, validateLastNumber, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
@@ -329,6 +329,44 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       );
 
       return found ?? [];
+    },
+
+    async linkClient(cae, clienteId) {
+      const client = validateClientLink(cae, clienteId);
+
+      // Sin base, o sin ese CAE, no hay nada que vincular: no se crea la base para eso.
+      const stored = await read((connection) =>
+        connection.get('SELECT cae FROM comprobantes WHERE cae = :cae', { cae }),
+      );
+
+      if (stored === undefined) {
+        return { linked: false };
+      }
+
+      const { effects, result } = await write((connection, saveContext) => {
+        const changed = connection.run(
+          `UPDATE comprobantes SET cliente_id = :cliente_id, actualizado_el = :ahora,
+            version_arcli_actualizado = :version, esquema_actualizado = :esquema
+          WHERE cae = :cae AND cliente_id IS NULL`,
+          {
+            ahora: saveContext.now,
+            cae,
+            cliente_id: client,
+            esquema: saveContext.schema,
+            version: saveContext.version,
+          },
+        );
+        const linked = Number(changed.changes) > 0;
+
+        if (linked) {
+          // Como `completeSaved`: qué se completó y de dónde vino. El vínculo lo pone ARCLI después de emitir.
+          addEvent(connection, saveContext, cae, 'completado', { campos: ['cliente_id'], fuente: 'emitido' });
+        }
+
+        return linked;
+      });
+
+      return { ...effects, linked: result };
     },
 
     async recordLastNumber(tipo, puntoVenta, numero) {

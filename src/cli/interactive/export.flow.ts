@@ -7,6 +7,7 @@ import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
+import { clientDataFromExportResult } from '../../modules/export/export.save-client';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
@@ -84,6 +85,7 @@ import { exportExchangeRateLoader } from './official-exchange-rate';
 import { completeIssuer } from './pdf.flow';
 import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
+import { offerSavingClient } from './save-client.flow';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
 import { emissionStep, type InteractiveSession } from './session';
@@ -566,6 +568,7 @@ export async function emitExportVoucher(
           previewExport({ associated, clock: systemClock, gateway, input, runtime }),
         ),
       queryErrors: true,
+      receiver: (result) => clientDataFromExportResult(result),
       runtime,
     },
     context,
@@ -638,6 +641,8 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
     return BACK;
   }
 
+  // El cliente escrito, no el elegido de la lista: ese ya está guardado (CLIENTES-1 PR 5).
+  await offerSavingClient(session.runtime, emission.emitted(), activeSavedExportClient(state) !== undefined);
   // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
   // por ese sin preguntar (TUI-38).
   // Guardar una actividad que no llego a ARCA (dejada sin emitir) no tiene sentido: no se sabe si la acepta.

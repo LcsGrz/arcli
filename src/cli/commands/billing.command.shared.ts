@@ -172,10 +172,11 @@ export async function executeBillingCommand(
 
   try {
     const runtime = dependencies.resolveRuntime(globalOptions);
-    // La base de clientes se abre solo con `--cliente` o la clave `cliente` (CLIENTES-1 PR 3).
+    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
     const plan = await loadBillingCommandPlan(command, shortcut, billingDefaultsFromConfig(runtime.config), {
       find: savedClients.find,
+      list: savedClients.list,
       padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
     });
     const gateways = dependencies.createGateways(runtime);

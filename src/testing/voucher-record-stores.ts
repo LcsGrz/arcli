@@ -12,6 +12,8 @@ import type {
  */
 
 export interface FakeVoucherRecordStore extends VoucherRecordStore {
+  /** Los vínculos de `linkClient` (`--guardar-cliente`, CLIENTES-1 PR 5), por CAE. */
+  readonly links: Map<string, string>;
   /** Lo que recibió `save`, en orden, aunque haya fallado. */
   readonly saved: VoucherRecord[];
 }
@@ -25,12 +27,26 @@ export function fakeVoucherRecordStore(
   answer: (record: VoucherRecord, position: number) => Promise<SaveOutcome> | SaveOutcome = () => ({ kind: 'saved' }),
 ): FakeVoucherRecordStore {
   const saved: VoucherRecord[] = [];
+  const links = new Map<string, string>();
 
   return {
     findByCae: notWhileEmitting,
     findByNumber: notWhileEmitting,
     findByNumbers: notWhileEmitting,
     findByReceiver: notWhileEmitting,
+    // Como el adaptador: solo un CAE que se mandó a guardar y que todavía no tiene cliente.
+    async linkClient(cae, clienteId) {
+      const stored = saved.find((record) => record.cae === cae);
+
+      if (!stored || stored.clienteId !== undefined || links.has(cae)) {
+        return { linked: false };
+      }
+
+      links.set(cae, clienteId);
+
+      return { linked: true };
+    },
+    links,
     recordLastNumber: notWhileEmitting,
     async save(record) {
       saved.push(record);
@@ -46,6 +62,8 @@ export function fakeVoucherRecordStore(
 export interface MemoryVoucherRecordStore extends VoucherRecordStore {
   /** Los métodos llamados, en orden, también los que fallaron. */
   readonly calls: string[];
+  /** Los vínculos de `linkClient` que quedaron, por CAE. */
+  readonly links: Map<string, string>;
   /** Lo que recibieron `save` y `saveAll`, en orden, si no fallaron. */
   readonly saved: VoucherRecord[];
 }
@@ -60,6 +78,7 @@ export function memoryVoucherRecordStore(
 ): MemoryVoucherRecordStore {
   const calls: string[] = [];
   const saved: VoucherRecord[] = [];
+  const links = new Map<string, string>();
   const run = async <T>(method: keyof VoucherRecordStore, value: () => T): Promise<T> => {
     calls.push(method);
 
@@ -97,6 +116,20 @@ export function memoryVoucherRecordStore(
           .toSorted((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero)
           .slice(0, limit),
       ),
+    // Como el adaptador: solo si ese CAE está y todavía no tiene cliente. Lo vinculado se anota en `links`.
+    linkClient: (cae, clienteId) =>
+      run('linkClient', () => {
+        const stored = [...records, ...saved].find((record) => record.cae === cae);
+
+        if (!stored || stored.clienteId !== undefined || links.has(cae)) {
+          return { linked: false };
+        }
+
+        links.set(cae, clienteId);
+
+        return { linked: true };
+      }),
+    links,
     recordLastNumber: () => run('recordLastNumber', () => ({})),
     save: (record) =>
       run('save', () => {

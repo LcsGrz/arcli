@@ -27,6 +27,7 @@ import {
   formatEnvironmentLabel,
   isEquivalentCommandShown,
   isPadronLookupEnabled,
+  isSaveClientOffered,
   resolveConfiguredRowsPerList,
 } from './config.schemas';
 import { CONFIG_LABELS, CONFIG_SECTIONS } from './config.sections';
@@ -38,9 +39,10 @@ import type { PendingConfigProblems } from './config-problems';
 interface PublicConfigSnapshot {
   readonly alicuota?: ArcliConfig['alicuotaPorDefecto'];
   readonly aliasCbu?: string;
-  /** Siempre con el valor resuelto: sin nada guardado, `comandoEquivalente` es true. */
+  /** Siempre con el valor resuelto: sin nada guardado, `comandoEquivalente` y `ofrecerGuardarCliente` son true. */
   readonly asistente: {
     readonly comandoEquivalente: boolean;
+    readonly ofrecerGuardarCliente: boolean;
   };
   /** Deprecada hasta la 3.0.0: el mismo valor que `filasPorLista`, para quien ya la leia. */
   readonly comprobantesPorLista?: number;
@@ -106,7 +108,10 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
   return {
     alicuota: config.alicuotaPorDefecto,
     aliasCbu: config.aliasCbu,
-    asistente: { comandoEquivalente: isEquivalentCommandShown(config) },
+    asistente: {
+      comandoEquivalente: isEquivalentCommandShown(config),
+      ofrecerGuardarCliente: isSaveClientOffered(config),
+    },
     comprobantesPorLista: rowsPerList,
     cbu: config.cbu,
     cert: {
@@ -239,6 +244,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   alicuota: (c) => c.alicuota && formatIvaRate(c.alicuota),
   // El snapshot trae el valor resuelto: si está guardado lo dice la config.
   'asistente.comandoEquivalente': (_c, raw) => optionalYesNo(raw.asistente?.comandoEquivalente),
+  'asistente.ofrecerGuardarCliente': (_c, raw) => optionalYesNo(raw.asistente?.ofrecerGuardarCliente),
   bruto: (c) => yesNo(c.bruto),
   'cert.produccion': (c) => c.cert.produccion,
   'cert.testing': (c) => c.cert.testing,
@@ -295,6 +301,7 @@ const unmarked = (text: string): ConfigDefault => ({ marked: false, text: () => 
 const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   alicuota: marked(() => formatIvaRate(DEFAULT_IVA_RATE)),
   'asistente.comandoEquivalente': marked(() => yesNo(isEquivalentCommandShown({}))),
+  'asistente.ofrecerGuardarCliente': marked(() => yesNo(isSaveClientOffered({}))),
   consultarPadron: marked(() => yesNo(isPadronLookupEnabled({}))),
   copias: marked(() => yesNo(areBackupsEnabled({}))),
   cotizacion: marked(() => 'la oficial de ARCA'),

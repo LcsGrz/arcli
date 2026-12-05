@@ -356,6 +356,17 @@ asistente.comandoEquivalente
     - 	}
     + 	},
     + 	"asistente": {}
+asistente.ofrecerGuardarCliente
+  establecer
+    línea 12
+    + 	},
+    + 	"asistente": {
+    + 		"ofrecerGuardarCliente": false
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"asistente": {}
 copias
   establecer
     línea 12

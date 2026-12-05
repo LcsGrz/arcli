@@ -1,7 +1,9 @@
+import { normalizeSearchText } from '../../lib/text/search';
 import type { ExportCountry } from '../export/export.types';
 
 import { type ClientCountries, resolveClientCountry } from './client-input';
 import type { ClientData } from './client-store';
+import { isForeignClient } from './saved-client';
 
 /**
  * El nombre del país de un cliente del exterior (tanda de UI de la 2.7, decidido el 4/12). La columna `pais` guarda
@@ -67,4 +69,76 @@ export function clientCountryName(client: Pick<ClientData, 'extras' | 'pais'>): 
   const { codigo, nombre } = stored as { readonly codigo?: unknown; readonly nombre?: unknown };
 
   return codigo === client.pais && typeof nombre === 'string' && nombre.trim() !== '' ? nombre.trim() : undefined;
+}
+
+/**
+ * Lo que identifica a un receptor del exterior. El país va por código (`pais`) o, antes de resolverlo con la tabla de
+ * ARCA, por el nombre escrito (`paisNombre`): sin ninguno de los dos, no se sabe qué país es.
+ */
+export type ForeignReceiver = Pick<ClientData, 'cuitPais' | 'domicilio' | 'idImpositivo' | 'nombre' | 'pais'> & {
+  readonly paisNombre?: string;
+};
+
+/** Un ID impositivo como se compara: sin espacios ni guiones y en mayúsculas. */
+const taxIdKey = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
+
+/** Un texto como se compara: sin tildes ni mayúsculas y sin espacios de más. */
+const textKey = (value: string) => normalizeSearchText(value).trim().replace(/\s+/g, ' ');
+
+/**
+ * Si el cliente es del país del receptor: por código o, con el país escrito por nombre, por el nombre que ARCA dio a su
+ * país (`clientCountryName`, en `extras`). Sin país del receptor, o un cliente sin nombre de país guardado frente a uno
+ * escrito por nombre, no se sabe: no es el mismo país.
+ */
+function sameCountry(client: ClientData, receiver: ForeignReceiver): boolean {
+  if (receiver.pais !== undefined) {
+    return client.pais === receiver.pais;
+  }
+
+  const written = receiver.paisNombre?.trim();
+  const saved = clientCountryName(client);
+
+  return written !== undefined && written !== '' && saved !== undefined && textKey(saved) === textKey(written);
+}
+
+/**
+ * El cliente del exterior ya guardado que es este receptor (CLIENTES-1 PR 5, decidido el 5/12; uno local se reconoce
+ * por su documento). Uno del exterior (`isForeignClient`) del mismo país (`sameCountry`) es el mismo:
+ *
+ * - con el mismo ID impositivo, sin espacios ni guiones y en mayúsculas;
+ * - si el receptor no tiene ID impositivo, uno que tampoco tiene, con el mismo nombre (sin tildes ni mayúsculas), el
+ *   mismo CUIT del país si el receptor lo tiene, y el mismo domicilio si los dos tienen (uno con otro ID impositivo o en
+ *   otro domicilio puede ser otra empresa con el mismo nombre).
+ *
+ * Regla propia de ARCLI.
+ */
+export function findSameForeignClient<C extends ClientData>(
+  clients: readonly C[],
+  receiver: ForeignReceiver,
+): C | undefined {
+  const candidates = clients.filter((client) => isForeignClient(client) && sameCountry(client, receiver));
+  const taxId = receiver.idImpositivo?.trim();
+
+  if (taxId) {
+    return candidates.find(
+      (client) => client.idImpositivo !== undefined && taxIdKey(client.idImpositivo) === taxIdKey(taxId),
+    );
+  }
+
+  const name = receiver.nombre === undefined ? '' : textKey(receiver.nombre);
+
+  if (name === '') {
+    return undefined;
+  }
+
+  return candidates.find(
+    (client) =>
+      !client.idImpositivo?.trim() &&
+      client.nombre !== undefined &&
+      textKey(client.nombre) === name &&
+      (receiver.cuitPais === undefined || client.cuitPais === receiver.cuitPais) &&
+      (receiver.domicilio === undefined ||
+        client.domicilio === undefined ||
+        textKey(client.domicilio) === textKey(receiver.domicilio)),
+  );
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BACK } from '../../../modules/interactive/wizard';
 import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
 import { stripAnsi } from '../../../ui';
-import { CLOCK_CONFIG, sdk } from '../../__tests__/clock.fixture';
+import { CLOCK_ASSISTANT_CONFIG, CLOCK_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { describeEmittedInThisRun } from '../../emitted-vouchers';
 import { serializeCliError } from '../../error-output';
 
@@ -368,7 +368,7 @@ describe('"Sí, emitir y generar el PDF"', () => {
   const withIssuer = (issuer: object = { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' }) =>
     profile.writeConfig(
       profile.configWith(profile.healthy, {
-        ...CLOCK_CONFIG,
+        ...CLOCK_ASSISTANT_CONFIG,
         emisor: issuer,
         pdfCarpeta: profile.temporaryDirectory('arcli-pdf-'),
       }),
@@ -426,6 +426,83 @@ describe('"Sí, emitir y generar el PDF"', () => {
     expect(text(assistant.after)).toContain('El comprobante ya quedó emitido; no se generó el PDF.');
     expect(text(assistant.after)).not.toContain('No se emitió nada');
     expect(render).not.toHaveBeenCalled();
+  });
+
+  describe('con "¿Guardamos a … como cliente?" prendida (CLIENTES-1 PR 5)', () => {
+    const withOffer = () =>
+      profile.writeConfig(
+        profile.configWith(profile.healthy, {
+          ...CLOCK_CONFIG,
+          emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+          pdfCarpeta: profile.temporaryDirectory('arcli-pdf-'),
+        }),
+      );
+    const TYPED_IN_PDF: Steps = [
+      [/Descripción/, ''],
+      [/Nombre o razón social/, 'Cliente Escrito SA'],
+      [/Domicilio del receptor/, 'Calle 9'],
+    ];
+    const SAVE = /^¿Guardamos a Cliente Escrito SA como cliente para la próxima\?/;
+
+    it('Factura A: pregunta con el nombre escrito en el PDF y "Sí, guardarlo" lo guarda', async () => {
+      fakePdf();
+      withOffer();
+
+      const steps: Steps = [
+        ...FA_STEPS,
+        EMIT_WITH_PDF,
+        ...TYPED_IN_PDF,
+        [/Condición de venta/, 'Omitir'],
+        [SAVE, 'Sí, guardarlo'],
+        [/^Alias/, ''],
+      ];
+      const assistant = await runAssistant(invoiceFlow, { steps });
+
+      expectFinished(assistant, steps);
+      expect(text(assistant.after)).toContain('Guardado: Cliente Escrito SA');
+    });
+
+    it('Factura A: Esc en la pregunta cuenta como No', async () => {
+      fakePdf();
+      withOffer();
+
+      const steps: Steps = [
+        ...FA_STEPS,
+        EMIT_WITH_PDF,
+        ...TYPED_IN_PDF,
+        [/Condición de venta/, 'Omitir'],
+        [SAVE, BACK],
+      ];
+      const assistant = await runAssistant(invoiceFlow, { steps });
+
+      expectFinished(assistant, steps);
+      expect(text(assistant.after)).not.toContain('Guardado:');
+      expect(text(assistant.after)).not.toContain('No te preguntamos más');
+    });
+
+    it('Factura A: Ctrl+C en la condición de venta deja el PDF sin generar y pregunta igual, con lo escrito', async () => {
+      const render = fakePdf();
+
+      withOffer();
+
+      let confirmed = false;
+      const assistant = await runAssistant(invoiceFlow, {
+        onAsk: (message) => {
+          if (confirmed && /Condición de venta/.test(message)) {
+            throw ctrlC();
+          }
+
+          confirmed ||= /Emitimos/.test(message);
+        },
+        steps: [...FA_STEPS, EMIT_WITH_PDF, ...TYPED_IN_PDF, [SAVE, 'No']],
+      });
+
+      expect(assistant.error).toBeUndefined();
+      expect(render).not.toHaveBeenCalled();
+      expect(text(assistant.after)).toContain('El comprobante ya quedó emitido; no se generó el PDF.');
+      // Como el CBU: lo emitido tiene CAE, así que la pregunta de después va igual.
+      expect(assistant.asked.filter((message) => SAVE.test(message))).toHaveLength(1);
+    });
   });
 
   const FAILING_PDF = [

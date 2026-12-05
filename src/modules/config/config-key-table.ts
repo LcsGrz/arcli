@@ -52,6 +52,7 @@ const CONFIG_KEY_TABLE = {
   verificarFce: { stored: 'verificarFce' },
   consultarPadron: { stored: 'consultarPadron' },
   'asistente.comandoEquivalente': { stored: 'asistente.comandoEquivalente' },
+  'asistente.ofrecerGuardarCliente': { stored: 'asistente.ofrecerGuardarCliente' },
   copias: { stored: 'copias' },
 } as const satisfies Record<string, ConfigKeyRow>;
 
@@ -87,6 +88,7 @@ export const configPublicKeySchema = z.enum(Object.keys(CONFIG_KEY_TABLE) as Con
 /** Las claves de sí o no: aceptan true/false, si/no o 1/0 (`parseBoolean`). La ayuda y el autocompletado salen de acá. */
 export const BOOLEAN_CONFIG_KEYS: readonly ConfigPublicKey[] = [
   'asistente.comandoEquivalente',
+  'asistente.ofrecerGuardarCliente',
   'bruto',
   'consultarPadron',
   'copias',

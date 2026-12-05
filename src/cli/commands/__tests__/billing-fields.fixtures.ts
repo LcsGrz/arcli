@@ -208,6 +208,20 @@ export const BILLING_FIELDS: ReadonlyArray<FieldCase<VoucherShortcut>> = [
     name: 'domicilio del receptor',
   },
   {
+    // CLIENTES-1 PR 5: un consumidor final sin documento no se guarda, así que va con un DNI.
+    base: ['--monto', '1000', '--cs', '--ir-cf', '--dni', '30123456'],
+    baseExpected: { documentNumber: 30123456, documentType: 'dni' },
+    file: [
+      [{ guardarCliente: 'archivo' }, { saveClient: { alias: 'archivo' } }],
+      [{ guardarCliente: true }, { saveClient: {} }],
+    ],
+    flags: [
+      [['--guardar-cliente=flag'], { saveClient: { alias: 'flag' } }],
+      [['--guardar-cliente'], { saveClient: {} }],
+    ],
+    name: 'guardar el receptor como cliente',
+  },
+  {
     // `null` dice "sin condición": no es lo mismo que no traer la clave, y no avisa (no va en `fromFile`).
     file: [
       [{ condicionVenta: 'cheque' }, { fromFile: ['saleCondition'], saleCondition: 'cheque' }],

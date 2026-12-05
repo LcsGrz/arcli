@@ -46,6 +46,12 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
       'facturar a un cliente guardado del exterior (arcli clientes) por alias o id: completa nombre, domicilio, país, CUIT del país e ID impositivo (con un nombre, deprecado: --receptor-nombre)',
     flags: '--cliente <alias|documento>',
   },
+  // CLIENTES-1 PR 5: como en A, B y C; en una nota sobre un asociado no va (el receptor sale del asociado).
+  {
+    description:
+      'después de emitir con CAE, guardar el receptor como cliente (arcli clientes), con alias opcional; va al final o como --guardar-cliente=acme',
+    flags: '--guardar-cliente [alias]',
+  },
   // CLIENTES-1 PR 3: el nombre y el domicilio con los flags de A, B y C; `--domicilio-cliente` queda deprecado.
   { description: 'nombre o razón social del receptor del exterior', flags: '--receptor-nombre <texto>' },
   { description: 'domicilio del receptor en el exterior', flags: '--receptor-domicilio <texto>' },

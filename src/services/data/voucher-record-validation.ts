@@ -146,3 +146,13 @@ export function validateRecord(record: VoucherRecord): void {
 export function validateLastNumber(tipo: number, puntoVenta: number, numero: number): void {
   parseAtBoundary(lastNumberSchema, { numero, puntoVenta, tipo }, 'El último número a guardar');
 }
+
+const clientLinkSchema = z.object({
+  cae: digits,
+  clienteId: z.string().trim().min(1, 'vacío'),
+});
+
+/** `linkClient` (CLIENTES-1 PR 5): un CAE de dígitos y el id del cliente no vacío. Devuelve el id como se guarda. */
+export function validateClientLink(cae: string, clienteId: string): string {
+  return parseAtBoundary(clientLinkSchema, { cae, clienteId }, 'El vínculo con el cliente').clienteId.toLowerCase();
+}

@@ -224,7 +224,10 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
       [/Domicilio/, '1 Main Road'],
       [/País de destino/, '212'],
       [/ID impositivo/, '98-7654321'],
-      ...SERVICES_IN_DOLLARS,
+      ...SERVICES_IN_DOLLARS.slice(0, -1),
+      // El escrito no es un cliente guardado: se ofrece guardarlo (CLIENTES-1 PR 5).
+      [/^¿Guardamos a Otra Empresa LLC como cliente para la próxima\?/, 'No'],
+      ...SERVICES_IN_DOLLARS.slice(-1),
     ]);
 
     await runExportFlow(createSession());
@@ -325,7 +328,10 @@ describe('la E con un cliente del exterior, revisión de #367', () => {
       EDIT_EXPORT,
       [WHAT_TO_EDIT, ['ID impositivo']],
       [/^ID impositivo/, ''],
-      ...EMIT_AND_SAVE,
+      EMIT_AND_SAVE[0]!,
+      // Desvinculado, la E no tiene documento con qué reconocerlo: se ofrece guardarlo (CLIENTES-1 PR 5).
+      [/^¿Guardamos a ACME LLC como cliente para la próxima\?/, 'No'],
+      EMIT_AND_SAVE[1]!,
     ]);
 
     await runExportFlow(createSession());

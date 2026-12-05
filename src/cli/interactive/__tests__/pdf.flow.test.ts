@@ -269,6 +269,39 @@ describe('offerPdf', () => {
     askTextMock.mockReset();
   });
 
+  it('devuelve el nombre y el domicilio escritos, para ofrecer guardar el cliente (CLIENTES-1 PR 5)', async () => {
+    confirmMock.mockResolvedValueOnce(true);
+    script = createScript([[/^Condición de venta/, 'Contado']]);
+    askTextMock.mockResolvedValueOnce('').mockResolvedValueOnce('Cliente SA').mockResolvedValueOnce('Calle 9');
+
+    await expect(offerPdf(CONFIG, input, result, DELIVERY)).resolves.toEqual({
+      address: 'Calle 9',
+      name: 'Cliente SA',
+    });
+    expect(attachPdfsMock).toHaveBeenCalled();
+  });
+
+  it('Esc en la condición de venta no genera el PDF pero devuelve el nombre y el domicilio ya escritos', async () => {
+    confirmMock.mockResolvedValueOnce(true);
+    script = createScript([[/^Condición de venta/, BACK]]);
+    askTextMock.mockResolvedValueOnce('').mockResolvedValueOnce('Cliente SA').mockResolvedValueOnce('Calle 9');
+
+    await expect(offerPdf(CONFIG, input, result, DELIVERY)).resolves.toEqual({
+      address: 'Calle 9',
+      name: 'Cliente SA',
+    });
+    expect(attachPdfsMock).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+C antes del nombre no devuelve nada escrito', async () => {
+    const cancellation = Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' });
+
+    confirmMock.mockResolvedValueOnce(true);
+    askTextMock.mockResolvedValueOnce('').mockRejectedValueOnce(cancellation);
+
+    await expect(offerPdf(CONFIG, input, result, DELIVERY)).resolves.toBeUndefined();
+  });
+
   it('asks the missing issuer data once and saves it when the user agrees', async () => {
     // Con `pdf siempre` no se pregunta si generarlo: la unica confirmacion es la de guardar.
     confirmMock.mockResolvedValueOnce(true);

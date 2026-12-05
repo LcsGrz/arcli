@@ -204,6 +204,7 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   alicuota: 'general, reducida, incrementada, cero o el número: 0, 2.5, 5, 10.5, 21, 27; por defecto 21',
   consultarPadron: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
   'asistente.comandoEquivalente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
+  'asistente.ofrecerGuardarCliente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
   copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };
 

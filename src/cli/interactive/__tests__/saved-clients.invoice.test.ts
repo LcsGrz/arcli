@@ -439,6 +439,8 @@ describe('lo emitido a un cliente elegido de la lista (CLIENTES-1 PR 4)', () => 
         [/CUIT del receptor/, '20-20179706-4'],
         [/Condición frente al IVA/, 'Responsable inscripto'],
         EMIT,
+        // Ya no es el cliente: se ofrece guardar el escrito (CLIENTES-1 PR 5).
+        [/^¿Guardamos a CUIT 20-20179706-4 como cliente para la próxima\?/, 'No'],
       ],
       invoice(session),
     );

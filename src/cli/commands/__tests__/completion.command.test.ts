@@ -157,8 +157,11 @@ describe('arcli __completar sin candidatos', () => {
   it('asistente.comandoEquivalente ofrece si y no', async () => {
     expect(await complete('config', 'establecer', 'asistente.comandoEquivalente', '')).toEqual(['si', 'no']);
   });
-  it.each([['establecer'], ['eliminar']])('config %s completa asistente.comandoEquivalente', async (action) => {
-    expect(await complete('config', action, 'asis')).toEqual(['asistente.comandoEquivalente']);
+  it.each([['establecer'], ['eliminar']])('config %s completa las claves del asistente', async (action) => {
+    expect(await complete('config', action, 'asis')).toEqual([
+      'asistente.comandoEquivalente',
+      'asistente.ofrecerGuardarCliente',
+    ]);
   });
 
   // La lista de claves de sí o no sale del parser: una nueva que guarda un booleano no puede quedar sin si y no.

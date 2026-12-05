@@ -20,6 +20,7 @@ import { withConfigService } from '../config-service';
 import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
 
+import type { WrittenReceiver } from './emission-closing';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
 import { SKIP_HINT } from './text-hints';
 
@@ -122,12 +123,14 @@ interface PdfAnswers {
 
 /**
  * Las preguntas del PDF: `false` si no se genera ("No"), BACK si se volvio desde la condicion de venta (Esc: no hay
- * pregunta anterior).
+ * pregunta anterior). El nombre y el domicilio del receptor van a `onWritten` apenas se escriben: valen para guardar
+ * el cliente aunque despues no se genere el PDF (Esc o Ctrl+C en la condicion de venta).
  */
 async function askPdfAnswers(
   config: ArcliConfig,
   input: BillingCommandInput,
   asks: boolean,
+  onWritten: (written: WrittenReceiver) => void,
 ): Promise<Back | false | PdfAnswers> {
   if (asks && !(await confirm('¿Generamos el PDF del comprobante?', 'Sí, generar el PDF', 'No'))) {
     return false;
@@ -143,6 +146,9 @@ async function askPdfAnswers(
     defaultValue: input.receiverAddress,
     hint: input.receiverAddress ? undefined : SKIP_HINT,
   });
+
+  onWritten({ address: receiverAddress || undefined, name: receiverName || undefined });
+
   const currentSaleCondition =
     input.saleCondition === null ? undefined : (input.saleCondition ?? config.condicionVenta);
   const saleCondition = await askSaleCondition(currentSaleCondition);
@@ -167,32 +173,40 @@ async function askPdfAnswers(
 /**
  * Despues de emitir: genera el PDF si `input.pdf` es `true` ("Sí, emitir y generar el PDF") y pide los datos que solo
  * van en el PDF. El asistente siempre lo decide en la confirmacion; sin `input.pdf`, decide la config. Las preguntas van
- * en `delivery.whileAsking` y Ctrl+C mientras se genera deja de generarlo, como en los comandos.
+ * en `delivery.whileAsking` y Ctrl+C mientras se genera deja de generarlo, como en los comandos. Devuelve el nombre y
+ * el domicilio del receptor escritos para el PDF, si se llegaron a escribir, aunque despues no se genere: el asistente
+ * los usa al ofrecer guardarlo como cliente (CLIENTES-1 PR 5).
  */
 export async function offerPdf(
   config: ArcliConfig,
   input: BillingCommandInput,
   result: BillingExecutionResult,
   delivery: DeliveryInterruption,
-): Promise<void> {
+): Promise<WrittenReceiver | undefined> {
   const [decision] = decidePdfs({ interactive: true, mode: config.pdf, vouchers: [{ flag: input.pdf, result }] });
 
   if (decision === 'omitir') {
-    return;
+    return undefined;
   }
+
+  let written: WrittenReceiver | undefined;
 
   // Ya se emitio: un Ctrl+C aca no puede terminar en "No se emitio nada".
   try {
-    const answers = await delivery.whileAsking(() => askPdfAnswers(config, input, decision === 'preguntar'));
+    const answers = await delivery.whileAsking(() =>
+      askPdfAnswers(config, input, decision === 'preguntar', (typed) => {
+        written = typed;
+      }),
+    );
 
     if (answers === false) {
-      return;
+      return undefined;
     }
 
     if (answers === BACK) {
       writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
 
-      return;
+      return written;
     }
 
     // Sin respuestas ya se corto: el PDF sale como cortado antes de generarse.
@@ -216,4 +230,6 @@ export async function offerPdf(
 
     writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
   }
+
+  return written;
 }

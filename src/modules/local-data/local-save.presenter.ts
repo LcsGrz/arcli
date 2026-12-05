@@ -133,7 +133,8 @@ const consultCommand = (subject: LocalSaveSubject, number: number | string): str
 const voucherLabel = (subject: LocalSaveSubject): string =>
   `${subject.shortcut} ${subject.number} del punto de venta ${subject.pointOfSale}`;
 
-function recoveryText(recovered: LocalDataRecovery): string {
+/** La base de comprobantes dañada o que faltaba, repuesta al escribir (también al vincular un cliente, CLIENTES-1). */
+export function recoveryText(recovered: LocalDataRecovery): string {
   const setAside = recovered.setAside && `\`${basename(recovered.setAside)}\``;
   const restored = recovered.restoredFrom
     ? `se repuso desde la copia \`${basename(recovered.restoredFrom)}\``

@@ -885,6 +885,33 @@ asistente.comandoEquivalente
   "  "
     INPUT_VALIDATION_ERROR, sugerencia 1: `asistente.comandoEquivalente` no acepta "  ". Usá true/false, si/no o 1/0.
     asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
+asistente.ofrecerGuardarCliente
+  "true"
+    guarda asistente.ofrecerGuardarCliente = true
+  "FALSE"
+    guarda lo mismo
+  "si"
+    guarda asistente.ofrecerGuardarCliente = true
+  " Sí "
+    guarda asistente.ofrecerGuardarCliente = true
+  "no"
+    guarda lo mismo
+  "1"
+    guarda asistente.ofrecerGuardarCliente = true
+  "0"
+    guarda lo mismo
+  "2"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `asistente.ofrecerGuardarCliente` no acepta "2". Usá true/false, si/no o 1/0.
+    asistente: El valor "2" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `asistente.ofrecerGuardarCliente` no acepta "x". Usá true/false, si/no o 1/0.
+    asistente: El valor "x" no es un booleano válido. Usá true/false, si/no o 1/0.
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `asistente.ofrecerGuardarCliente` no acepta "". Usá true/false, si/no o 1/0.
+    asistente: El valor "" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `asistente.ofrecerGuardarCliente` no acepta "  ". Usá true/false, si/no o 1/0.
+    asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
 copias
   "true"
     guarda copias = true

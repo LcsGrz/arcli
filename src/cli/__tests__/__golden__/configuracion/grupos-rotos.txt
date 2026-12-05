@@ -106,6 +106,10 @@ asistente.comandoEquivalente
   error: La configuración guardada tiene un dato inválido. `asistente.comandoEquivalente`: tiene que ser true o false.
   detalles: [{"mensaje":"`asistente.comandoEquivalente` tiene que ser true o false.","ruta":["asistente","comandoEquivalente"]}]
   sugerencia: Corregilo con `arcli config establecer asistente.comandoEquivalente <valor>` o borralo con `arcli config eliminar asistente.comandoEquivalente`.
+asistente.ofrecerGuardarCliente
+  error: La configuración guardada tiene un dato inválido. `asistente.ofrecerGuardarCliente`: tiene que ser true o false.
+  detalles: [{"mensaje":"`asistente.ofrecerGuardarCliente` tiene que ser true o false.","ruta":["asistente","ofrecerGuardarCliente"]}]
+  sugerencia: Corregilo con `arcli config establecer asistente.ofrecerGuardarCliente <valor>` o borralo con `arcli config eliminar asistente.ofrecerGuardarCliente`.
 cuit
   error: La configuración guardada tiene un dato inválido. `cuit`: tiene que ser un texto.
   detalles: [{"mensaje":"`cuit` tiene que ser un texto.","ruta":["cuit"]}]

@@ -158,6 +158,8 @@ describe('sin punto de venta en la config (TUI-38)', () => {
       [/^¿Qué querés hacer\?/, ['Emitir factura', 'Salir']],
       ...once(FE_STEPS),
       [/Emitimos/, ['Sí, emitir ahora']],
+      // El cliente del exterior escrito: se ofrece guardarlo (CLIENTES-1 PR 5).
+      [/como cliente para la próxima\?/, ['No']],
     ]);
 
     expect(run.failures).toEqual([]);
@@ -325,6 +327,8 @@ describe('sin punto de venta en la config (TUI-38)', () => {
       [/^¿Qué querés hacer\?/, ['Emitir factura', 'Salir']],
       ...once(FE_STEPS),
       [/Emitimos/, ['Sí, emitir ahora']],
+      // El cliente del exterior escrito: se ofrece guardarlo (CLIENTES-1 PR 5).
+      [/como cliente para la próxima\?/, ['No']],
     ]);
 
     expect(run.failures).toEqual([]);

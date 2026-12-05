@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ArcaFceRegistryGateway } from '../../../services/arca/arca-fce-registry.gateway';
 import { stripAnsi } from '../../../ui';
-import { answerAssociated, CLIENT_CUIT, CLOCK_CONFIG, rejectWsfe, sdk } from '../../__tests__/clock.fixture';
+import { answerAssociated, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, rejectWsfe, sdk } from '../../__tests__/clock.fixture';
 
 import {
   EMIT,
@@ -477,7 +477,9 @@ describe('lo que contesta ARCA', () => {
 
 describe('`bruto` de la config solo cambia los comandos (docs/modo-interactivo.md)', () => {
   beforeEach(() => {
-    profile.writeConfig(profile.configWith(profile.healthy, { ...CLOCK_CONFIG, output: { brutoPorDefecto: true } }));
+    profile.writeConfig(
+      profile.configWith(profile.healthy, { ...CLOCK_ASSISTANT_CONFIG, output: { brutoPorDefecto: true } }),
+    );
   });
 
   it.each<[string, Case]>([

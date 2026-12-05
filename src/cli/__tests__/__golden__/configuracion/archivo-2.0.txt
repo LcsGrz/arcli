@@ -373,6 +373,15 @@ asistente.comandoEquivalente
   eliminar
     línea 14
     + 	"asistente": {},
+asistente.ofrecerGuardarCliente
+  establecer
+    línea 14
+    + 	"asistente": {
+    + 		"ofrecerGuardarCliente": false
+    + 	},
+  eliminar
+    línea 14
+    + 	"asistente": {},
 copias
   establecer
     línea 19

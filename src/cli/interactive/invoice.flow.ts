@@ -55,6 +55,7 @@ import {
   withChosenPointOfSale,
 } from './point-of-sale';
 import { type Choice, chooseStep } from './prompts';
+import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
@@ -344,6 +345,7 @@ export async function runInvoiceFlow(
     return undefined;
   }
 
+  await offerSavingClient(session.runtime, emission.emitted(), activeSavedClient(state) !== undefined);
   await offerSavingPointOfSale(withChosenPointOfSale(session, state.pointOfSale), emission.authorized());
   await offerSavingCbu(session.runtime.config, state, emission.authorized());
 

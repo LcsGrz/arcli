@@ -1,5 +1,6 @@
 import type { EmitDecisionSource } from '../billing/billing.emit-decision';
 import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
+import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
@@ -385,6 +386,11 @@ export interface ExportVoucherInput {
   readonly pointOfSale?: number;
   readonly requestId?: number;
   readonly sameCurrency?: boolean;
+  /**
+   * Guardar el receptor como cliente después del CAE (`--guardar-cliente [alias]` o la clave `guardarCliente`,
+   * CLIENTES-1 PR 5): ya validado (alias normalizado, no con un cliente guardado, no en una nota con asociado).
+   */
+  readonly saveClient?: SaveClientRequest;
   /** El cliente guardado de `--cliente` (CLIENTES-1 PR 3): ya completó el receptor; queda para el JSON y lo guardado. */
   readonly savedClient?: SavedClientLink;
   /**
@@ -431,6 +437,8 @@ export interface ExportExecutionResult {
   readonly savedClient?: SavedClientLink;
   /** El nombre del país no se pudo guardar en el cliente después del CAE (`rememberSavedClientCountry`). */
   readonly savedClientCountryFailed?: unknown;
+  /** Al guardar el receptor (`--guardar-cliente`): como `BillingExecutionResult.savedClientSave`. */
+  readonly savedClientSave?: EmittedClientSave;
   /** El último uso no se pudo anotar después del CAE: como `BillingExecutionResult.savedClientUseFailed`. */
   readonly savedClientUseFailed?: unknown;
   readonly voucherKind: ExportVoucherKind;

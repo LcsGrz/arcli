@@ -1,7 +1,10 @@
 import { AppError } from '../../lib/errors/app-error';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
-import type { LocalSaveNotice } from '../local-data/local-save.presenter';
+import { describeBackupFailure, type LocalSaveNotice, recoveryText } from '../local-data/local-save.presenter';
 
+import { clientDisplayName } from './client-rules';
+import type { StoredClient } from './client-store';
+import type { EmittedClientSave, SaveClientSkipReason } from './client-to-save';
 import type { SavedClientLink } from './saved-client';
 
 /**
@@ -34,39 +37,180 @@ export function describeClientVouchersFailure(error: unknown): string {
   return `${reason} La ficha sale sin sus últimos comprobantes.${suggestion}`;
 }
 
+/** Lo de un resultado de la emisión que miran los avisos de los clientes guardados. */
+interface SavedClientOutcome {
+  readonly savedClient?: SavedClientLink;
+  /** En la E, el nombre del país que no se pudo guardar en el cliente (`rememberSavedClientCountry`). */
+  readonly savedClientCountryFailed?: unknown;
+  /** Al guardar el receptor (`--guardar-cliente`, CLIENTES-1 PR 5): lo que pasó, con el vínculo y el último uso. */
+  readonly savedClientSave?: EmittedClientSave;
+  /** En un lote con `--guardar-cliente`, por qué este comprobante no guardó su receptor. */
+  readonly savedClientSkipped?: SaveClientSkipReason;
+  readonly savedClientUseFailed?: unknown;
+  readonly voucherKind?: { readonly shortcut: string };
+  readonly voucherNumber?: number;
+}
+
 /**
- * Después del CAE no se pudo anotar el último uso de los clientes guardados (CLIENTES-1 PR 3): lo emitido no cambia.
- * Para el panel de stderr, nunca para el `--json` (la emisión sale igual). Sin fallas, ninguno.
+ * Después del CAE, lo de los clientes guardados que no corta (CLIENTES-1 PR 3 y 5), para el panel de stderr: el último
+ * uso que no se pudo anotar, el receptor que no se guardó o ya estaba, el vínculo que no quedó, y los comprobantes de un
+ * lote que se saltearon. Lo emitido no cambia. Sin nada que avisar, ninguno.
  */
 export function describeSavedClientUses(
-  results: ReadonlyArray<{
-    readonly savedClient?: SavedClientLink;
-    /** En la E, el nombre del país que no se pudo guardar en el cliente (`rememberSavedClientCountry`). */
-    readonly savedClientCountryFailed?: unknown;
-    readonly savedClientUseFailed?: unknown;
-  }>,
+  results: readonly SavedClientOutcome[],
+  options: {
+    /**
+     * Los comprobantes salteados del lote (B): ya van en sus `avisos`. Con `--json` también en stderr; en la salida
+     * humana los `avisos` se ven en el comprobante, así que no se repiten (`false`). Por defecto, sí.
+     */
+    readonly skipped?: boolean;
+  } = {},
 ): LocalSaveNotice[] {
-  return results.flatMap(({ savedClient, savedClientCountryFailed, savedClientUseFailed }) => {
-    if (savedClient === undefined) {
-      return [];
-    }
-
-    const name = savedClient.alias ?? savedClient.id;
-    const notice = (failure: unknown, what: string): LocalSaveNotice[] => {
-      if (failure === undefined) {
+  const notices = results.flatMap((outcome): LocalSaveNotice[] => {
+    const { savedClient, savedClientCountryFailed, savedClientSave, savedClientSkipped, savedClientUseFailed } =
+      outcome;
+    const prefix = voucherPrefix(outcome);
+    const skipped =
+      savedClientSkipped === undefined || options.skipped === false
+        ? []
+        : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
+    const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave);
+    const name = savedClient?.alias ?? savedClient?.id;
+    const notice = (failure: unknown, what: string): string[] => {
+      if (failure === undefined || name === undefined) {
         return [];
       }
 
       const { reason, suggestion } = causeOf(failure);
 
-      return [{ text: `No se pudo ${what} ${name} (${reason}): lo emitido no cambia.${suggestion}` }];
+      return [`No se pudo ${what} ${name} (${reason}): lo emitido no cambia.${suggestion}`];
     };
 
     return [
+      ...skipped,
+      ...saving,
       ...notice(savedClientUseFailed, 'anotar el último uso del cliente'),
       ...notice(savedClientCountryFailed, 'guardar el nombre del país en el cliente'),
-    ];
+    ].map((text) => ({ text }));
   });
+  const notTried = results.filter(({ savedClientSave }) => savedClientSave?.result.kind === 'skipped').length;
+
+  return notTried === 0
+    ? notices
+    : [
+        ...notices,
+        {
+          text: `Tampoco se intentó guardar el receptor de ${notTried === 1 ? '1 comprobante más' : `${notTried} comprobantes más`}: la base de clientes sigue sin poder usarse. Lo emitido no cambia.`,
+        },
+      ];
+}
+
+/** `fc 43: ` en un aviso de un comprobante del lote; sin número, nada. */
+function voucherPrefix({ voucherKind, voucherNumber }: SavedClientOutcome): string {
+  return voucherKind && voucherNumber !== undefined ? `${voucherKind.shortcut} ${voucherNumber}: ` : '';
+}
+
+function lowerFirst(text: string): string {
+  return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+}
+
+/**
+ * Por qué un comprobante de un lote con `--guardar-cliente` no guardó su receptor (decidido el 5/12): va en sus
+ * `avisos` y en stderr.
+ */
+export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
+  switch (reason) {
+    case 'asociado':
+      return 'No se guardó el receptor como cliente: es una nota sobre un comprobante asociado, y el receptor sale de ese comprobante.';
+    case 'cliente':
+      return 'No se guardó el receptor como cliente: ya es un cliente guardado (la clave `cliente`).';
+    case 'consumidor-final':
+      return 'No se guardó el receptor como cliente: es un consumidor final sin documento.';
+  }
+}
+
+/** P1: el receptor ya era un cliente guardado; no se cambian sus datos. */
+function alreadySavedText(client: StoredClient): string {
+  const name = client.alias ?? clientDisplayName(client);
+  const ref = client.alias ?? client.numeroDocumento ?? client.id;
+
+  return `Ya es tu cliente ${name}: no se guardó de nuevo. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
+}
+
+/**
+ * Lo que se avisa al guardar el receptor después del CAE (CLIENTES-1 PR 5), con flags o en el asistente: P1 (ya era un
+ * cliente; en un lote, no si se guardó con un comprobante anterior), el guardado que falló, el comprobante que no quedó
+ * guardado, y del vínculo: si falló, si no quedó (`linked: false`) o lo que pasó además en la base (la copia diaria, la
+ * base repuesta). El último uso que no se pudo anotar, también. Lo emitido no cambia. `created` sin problemas y
+ * `skipped` (lo cuenta `describeSavedClientUses`), ninguno.
+ *
+ * @internal Exportado para los tests: lo usan `describeSavedClientUses` y `describeEmittedClientSave`.
+ */
+export function describeClientSaveReport(save: EmittedClientSave): string[] {
+  const { result } = save;
+
+  switch (result.kind) {
+    case 'failed': {
+      const { reason, suggestion } = causeOf(result.error);
+
+      return [`No se pudo guardar el cliente (${reason}): lo emitido no cambia.${suggestion}`];
+    }
+    case 'skipped':
+      return [];
+    case 'voucher-not-saved':
+      return [
+        'No se guardó el receptor como cliente: el comprobante no quedó guardado en esta computadora y no hay con qué vincularlo. Lo emitido no cambia.',
+      ];
+    case 'already-saved':
+    case 'created':
+      break;
+  }
+
+  const name = clientDisplayName(result.client);
+  const after = (failure: unknown, what: string): string[] => {
+    if (failure === undefined) {
+      return [];
+    }
+
+    const { reason, suggestion } = causeOf(failure);
+
+    return [`No se pudo ${what} (${reason}): el cliente quedó guardado.${suggestion}`];
+  };
+  const link = save.link;
+
+  return [
+    ...(result.kind === 'already-saved' && !save.repeated ? [alreadySavedText(result.client)] : []),
+    ...after(save.linkFailed, 'vincular el comprobante con el cliente'),
+    ...(link && !link.linked
+      ? [
+          `No se vinculó el comprobante con ${name}: no está guardado en esta computadora o ya es de otro cliente. El cliente quedó guardado.`,
+        ]
+      : []),
+    ...(link?.recovered ? [recoveryText(link.recovered)] : []),
+    ...(link?.backupFailed ? [describeBackupFailure(link.backupFailed.reason)] : []),
+    ...after(save.useFailed, 'anotar el último uso del cliente'),
+  ];
+}
+
+/**
+ * "Sí, guardarlo" en el asistente (CLIENTES-1 PR 5, criterios 12 y 16): la línea de lo guardado ("Guardado: ACME S.A.
+ * (acme-sa)") y los avisos de `describeClientSaveReport`. Lo emitido no cambia.
+ */
+export function describeEmittedClientSave(save: EmittedClientSave): {
+  readonly saved?: string;
+  readonly warnings: readonly string[];
+} {
+  const { result } = save;
+  const warnings = describeClientSaveReport(save);
+
+  if (result.kind !== 'created') {
+    return { warnings };
+  }
+
+  const name = clientDisplayName(result.client);
+  const alias = result.client.alias;
+
+  return { saved: `Guardado: ${name}${alias && alias !== name ? ` (${alias})` : ''}`, warnings };
 }
 
 /**

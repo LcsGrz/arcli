@@ -36,10 +36,14 @@ export const arcliDefaultIvaRateSchema = billingIvaRateSchema;
 
 export const arcliConfigSchema = z.object({
   alicuotaPorDefecto: arcliDefaultIvaRateSchema.optional(),
-  /** Lo que solo cambia el modo interactivo. `comandoEquivalente`: mostrar "Esto equivale a:"; sin definir, si. */
+  /**
+   * Lo que solo cambia el modo interactivo. `comandoEquivalente`: mostrar "Esto equivale a:"; `ofrecerGuardarCliente`:
+   * preguntar si se guarda el receptor como cliente después de emitir (CLIENTES-1 PR 5). Sin definir, si.
+   */
   asistente: z
     .object({
       comandoEquivalente: z.boolean().optional(),
+      ofrecerGuardarCliente: z.boolean().optional(),
     })
     .optional(),
   cert: certificatePathsSchema.default({}),
@@ -127,6 +131,14 @@ export function areBackupsEnabled(config: Pick<ArcliConfig, 'copias'>): boolean 
 /** El asistente muestra el comando equivalente antes de "¿Emitimos?" salvo que se haya apagado (TUI-47). */
 export function isEquivalentCommandShown(config: Pick<ArcliConfig, 'asistente'>): boolean {
   return config.asistente?.comandoEquivalente ?? true;
+}
+
+/**
+ * El asistente pregunta "¿Guardamos a … como cliente?" después de emitir a un receptor escrito a mano, salvo que se
+ * haya apagado (CLIENTES-1 PR 5).
+ */
+export function isSaveClientOffered(config: Pick<ArcliConfig, 'asistente'>): boolean {
+  return config.asistente?.ofrecerGuardarCliente ?? true;
 }
 
 /** Lo mismo en facturacion, la E y las consultas. */

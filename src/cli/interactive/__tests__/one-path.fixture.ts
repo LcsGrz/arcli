@@ -4,7 +4,7 @@ import type { ArcaProfileFixture } from '../../__tests__/arca-profile.fixture';
 import {
   BEFORE_MIDNIGHT,
   CLIENT_CUIT,
-  CLOCK_CONFIG,
+  CLOCK_ASSISTANT_CONFIG,
   sdk,
   setClock,
   useClockFixture,
@@ -135,7 +135,7 @@ export function useOnePathFixture(): ArcaProfileFixture {
   const originalTty = [process.stdin.isTTY, process.stdout.isTTY] as const;
 
   beforeEach(() => {
-    profile.writeConfig(profile.configWith(profile.healthy, CLOCK_CONFIG));
+    profile.writeConfig(profile.configWith(profile.healthy, CLOCK_ASSISTANT_CONFIG));
     setClock(BEFORE_MIDNIGHT);
     process.stdin.isTTY = true;
     process.stdout.isTTY = true;

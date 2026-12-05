@@ -1,0 +1,17 @@
+? [lista] ¿Guardamos a DNI 30.123.456 como cliente para la próxima?
+  arranca en: (ninguna)
+  · Sí, guardarlo
+  · No
+  · No volver a preguntar
+  = No volver a preguntar
+
+== pantalla ==
++--------------------------------------+
+|                                      |
+|  No te preguntamos más si guardamos  |
+|      el cliente. Para volver a       |
+|     activarlo: Configuración ->      |
+|  Modificar configuración -> Ofrecer  |
+|       guardar clientes nuevos.       |
+|                                      |
++--------------------------------------+

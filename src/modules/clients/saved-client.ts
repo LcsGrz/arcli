@@ -2,7 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 import { documentTypeFromCode } from '../billing/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
-import type { StoredClient } from './client-store';
+import type { ClientData, StoredClient } from './client-store';
 
 /**
  * Facturar a un cliente guardado (CLIENTES-1 PR 3): `--cliente <alias|documento|id>` o la clave `cliente` de
@@ -14,18 +14,31 @@ import type { StoredClient } from './client-store';
 export interface SavedClientLink {
   readonly alias?: string;
   readonly id: string;
+  /**
+   * Solo al guardar el receptor (`--guardar-cliente`, CLIENTES-1 PR 5, diseño P3): `true` si se creó con esta emisión,
+   * `false` si su documento ya estaba guardado. Con `--cliente` no está.
+   */
+  readonly nuevo?: boolean;
 }
 
 export function savedClientLink(client: StoredClient): SavedClientLink {
   return client.alias === undefined ? { id: client.id } : { alias: client.alias, id: client.id };
 }
 
-/** `clienteGuardado` del `--json`: las dos claves siempre (sin alias, `null`), como el `Cliente` de `arcli clientes`. */
+/**
+ * `clienteGuardado` del `--json`: `alias` e `id` siempre (sin alias, `null`), como el `Cliente` de `arcli clientes`, y
+ * `nuevo` solo al guardar el receptor (`--guardar-cliente`).
+ */
 export function serializeSavedClientLink(link: SavedClientLink): {
   readonly alias: string | null;
   readonly id: string;
+  readonly nuevo?: boolean;
 } {
-  return { alias: link.alias ?? null, id: link.id };
+  return {
+    alias: link.alias ?? null,
+    id: link.id,
+    ...(link.nuevo === undefined ? {} : { nuevo: link.nuevo }),
+  };
 }
 
 /** El documento argentino del cliente como lo escriben los flags (`cuit`, `cuil`, `dni`); sin documento, nada. */
@@ -36,7 +49,7 @@ export function clientDocumentType(client: StoredClient): 'cuil' | 'cuit' | 'dni
 }
 
 /** Un cliente del exterior: tiene país y no tiene documento argentino. */
-export function isForeignClient(client: StoredClient): boolean {
+export function isForeignClient(client: Pick<ClientData, 'numeroDocumento' | 'pais'>): boolean {
   return client.pais !== undefined && client.numeroDocumento === undefined;
 }
 
