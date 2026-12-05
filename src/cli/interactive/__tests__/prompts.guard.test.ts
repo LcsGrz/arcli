@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { at } from '../../../testing/indices';
 import { outputState } from '../../closed-output';
 import { blockPager } from '../block-pager';
 import { filterList } from '../filter-list';
@@ -130,13 +131,13 @@ describe('toda pregunta del asistente pasa por el control de la salida (ERR-18)'
       .filter((name) => name.endsWith('.ts') && !name.includes('__tests__'))
       .map((name) => ({ name: name.replaceAll('\\', '/'), source: readFileSync(join(root, name), 'utf8') }));
     const own = files.flatMap(({ source }) =>
-      [...source.matchAll(/export const (\w+) = createPrompt\b/g)].map(([, name]) => name),
+      [...source.matchAll(/export const (\w+) = createPrompt\b/g)].map((match) => at(match, 1)),
     );
     const components = files.filter(({ source }) => /\bcreatePrompt\b/.test(source)).map(({ name }) => name);
     const asking = files
       .filter(({ source }) =>
         [...source.matchAll(/import\s+(?!type\b)([^;]*?)\s+from\s+'([^']+)'/g)].some(
-          ([, names, from]) =>
+          ([, names = '', from = '']) =>
             /^@inquirer\/(?!core$)/.test(from) ||
             /\bnode:readline\/promises\b/.test(from) ||
             own.some((prompt) => new RegExp(`(?<!type )\\b${prompt}\\b`).test(names)),

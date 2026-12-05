@@ -13,6 +13,7 @@ import {
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
 import { PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
+import { at } from '../../../testing/indices';
 
 /**
  * ARQ-11: el `arcli` compilado, interrumpido con señales de verdad mientras ARCA (falso, sin red) no contesta. La
@@ -621,7 +622,7 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
     const items = JSON.parse(result.stdout) as Array<{ pdf: { ruta?: string } }>;
 
     expect(items).toMatchObject([{ pdf: { ruta: expect.any(String) } }, { pdf: CUT }, { pdf: CUT }]);
-    expect(existsSync(items[0].pdf.ruta ?? '')).toBe(true);
+    expect(existsSync(at(items, 0).pdf.ruta ?? '')).toBe(true);
     expect(result).toMatchObject({ code: 0, killed: false, signal: null, stderr: '' });
     await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });

@@ -12,6 +12,7 @@ import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouc
 import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import { systemClock } from '../../../services/time/system-clock';
+import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportFlow } from '../export.flow';
@@ -166,7 +167,10 @@ describe('flujos del modo interactivo', () => {
       const state = await runWizard(invoiceSteps(session), {
         advanced: initialAdvancedOptions(session.runtime.config),
       });
-      const offered = script.chooseManyStep.mock.calls[0][1] as ReadonlyArray<{ description?: string; value: unknown }>;
+      const offered = at(script.chooseManyStep.mock.calls, 0)[1] as ReadonlyArray<{
+        description?: string;
+        value: unknown;
+      }>;
 
       expect(offered.find((choice) => choice.value === 'divisas')?.description).toBe(
         'dólares, cotización oficial de ARCA',
@@ -219,7 +223,7 @@ describe('flujos del modo interactivo', () => {
           advanced: initialAdvancedOptions(session.runtime.config),
           ...invoiceStateForReceiver(receiver),
         });
-        const kinds = onlyChoices(script.chooseStep.mock.calls[0][1]).map((choice) => choice.name);
+        const kinds = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => choice.name);
 
         expect(kinds.some((name) => name.includes('exportación'))).toBe(false);
         expect(buildInvoiceInput(state as NonNullable<typeof state>, session.runtime)).toMatchObject({
@@ -313,7 +317,7 @@ describe('flujos del modo interactivo', () => {
         advanced: { currencyCode: 'ARS', sameCurrency: false },
         receipt: true,
       });
-      const kinds = onlyChoices(script.chooseStep.mock.calls[0][1]).map((choice) =>
+      const kinds = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) =>
         stripAnsi(choice.name).replace(' (nuevo)', ''),
       );
 
@@ -582,7 +586,7 @@ describe('flujos del modo interactivo', () => {
       expect(input.ivaRate).toBe('10.5');
       expect(input.serviceStartDate).toBeUndefined();
       // Al volver a la seleccion se ve la alicuota respondida; el periodo quedo a medias y no.
-      expect(script.chooseManyStep.mock.calls[1][1]).toEqual(
+      expect(at(script.chooseManyStep.mock.calls, 1)[1]).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ description: '10,5%', value: 'alicuota' }),
           expect.objectContaining({ description: 'hoy', value: 'servicio' }),
@@ -813,7 +817,7 @@ describe('flujos del modo interactivo', () => {
         shortcut: 'fa',
         totalAmount: 121,
       });
-      expect(script.chooseManyStep.mock.calls[0][1]).toContainEqual(
+      expect(at(script.chooseManyStep.mock.calls, 0)[1]).toContainEqual(
         expect.objectContaining({ description: '01/09/2026 al 30/09/2026', value: 'servicio' }),
       );
     });
@@ -911,7 +915,7 @@ describe('flujos del modo interactivo', () => {
       });
 
       expect(state?.totalAmount).toBe(1210);
-      expect(script.chooseManyStep.mock.calls[0][2]).toEqual(['alicuota']);
+      expect(at(script.chooseManyStep.mock.calls, 0)[2]).toEqual(['alicuota']);
     });
 
     describe('al volver y elegir otra factura, la alícuota y el exento siguen a la factura', () => {
@@ -1074,10 +1078,10 @@ describe('flujos del modo interactivo', () => {
         totalAmount: 121,
       });
       // La moneda es la del original: no se ofrece cambiarla, porque el monto esta en esa moneda.
-      expect(onlyChoices(script.chooseManyStep.mock.calls[0][1]).map((choice) => choice.value)).not.toContain(
+      expect(onlyChoices(at(script.chooseManyStep.mock.calls, 0)[1]).map((choice) => choice.value)).not.toContain(
         'divisas',
       );
-      expect(script.chooseManyStep.mock.calls[0][2]).toEqual([]);
+      expect(at(script.chooseManyStep.mock.calls, 0)[2]).toEqual([]);
     });
 
     it('repite un comprobante en euros con la cotizacion oficial de ARCA', async () => {
@@ -1346,7 +1350,7 @@ describe('flujos del modo interactivo', () => {
 
       const session = createSession([invoice({ currency: 'DOL', exchangeRate: 1450 })]);
       const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
-      const offered = (script.chooseManyStep.mock.calls[0][1] as ReadonlyArray<{ value: unknown }>).map(
+      const offered = (at(script.chooseManyStep.mock.calls, 0)[1] as ReadonlyArray<{ value: unknown }>).map(
         (choice) => choice.value,
       );
 
@@ -1378,7 +1382,7 @@ describe('flujos del modo interactivo', () => {
       await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(
-        (script.chooseManyStep.mock.calls[0][1] as ReadonlyArray<{ value: unknown }>).map((choice) => choice.value),
+        (at(script.chooseManyStep.mock.calls, 0)[1] as ReadonlyArray<{ value: unknown }>).map((choice) => choice.value),
       ).toEqual(['fecha', 'servicio']);
     });
 
@@ -1484,7 +1488,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       expect(await runWizard(noteSteps(createSession([]), 3, 'debito'), { kind: 'debito' })).toBeUndefined();
-      expect(onlyChoices(script.chooseStep.mock.calls[3][1]).map((choice) => choice.name)).toEqual([
+      expect(onlyChoices(at(script.chooseStep.mock.calls, 3)[1]).map((choice) => choice.name)).toEqual([
         '# Ingresar el número a mano…',
       ]);
     });
@@ -1512,7 +1516,7 @@ describe('flujos del modo interactivo', () => {
       expect(firstList).toHaveLength(10);
       expect(firstList).toContain('+ Cargar más…');
       // Mientras carga, la misma lista con "Cargando…" en lugar del boton.
-      const loadingList = script.chooseStepWhileLoading.mock.calls[0][1] as ReadonlyArray<{
+      const loadingList = at(script.chooseStepWhileLoading.mock.calls, 0)[1] as ReadonlyArray<{
         name?: string;
         separator?: string;
       }>;
@@ -1826,7 +1830,7 @@ describe('flujos del modo interactivo', () => {
 
         await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' });
 
-        const names = onlyChoices(script.chooseStep.mock.calls[0][1]).map((choice) => stripAnsi(choice.name));
+        const names = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => stripAnsi(choice.name));
 
         expect(names).toEqual([
           'Facturas (nuevo)',
@@ -1897,8 +1901,8 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         expect(await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' })).toBeUndefined();
-        expect(script.chooseStep.mock.calls[0][2]).toBeUndefined();
-        expect(script.chooseStep.mock.calls[2][2]).toBe('nota-debito');
+        expect(at(script.chooseStep.mock.calls, 0)[2]).toBeUndefined();
+        expect(at(script.chooseStep.mock.calls, 2)[2]).toBe('nota-debito');
       });
 
       it('los recibos tienen segundo nivel, de C a A', async () => {
@@ -2063,8 +2067,8 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         expect(await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' })).toBeUndefined();
-        expect(script.chooseStep.mock.calls[2][2]).toMatchObject({ shortcut: 'fe' });
-        expect(script.chooseStep.mock.calls[3][2]).toBe('factura');
+        expect(at(script.chooseStep.mock.calls, 2)[2]).toMatchObject({ shortcut: 'fe' });
+        expect(at(script.chooseStep.mock.calls, 3)[2]).toBe('factura');
       });
     });
   });
@@ -2097,7 +2101,7 @@ describe('flujos del modo interactivo', () => {
       expect(printed()).toContain('86400940834693');
       expect(getLastNumber).toHaveBeenCalledWith(3, 8);
       // El listado va entre lineas punteadas; buscar a mano queda afuera.
-      const choices = script.chooseStep.mock.calls[1][1] as ReadonlyArray<{
+      const choices = at(script.chooseStep.mock.calls, 1)[1] as ReadonlyArray<{
         name?: string;
         separator?: string;
         short?: string;

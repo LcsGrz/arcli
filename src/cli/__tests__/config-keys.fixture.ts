@@ -232,7 +232,7 @@ export function normalize(text: string): string {
 
   return folders.reduce((result, [name, folder]) => {
     const paths = [...new Set([realpathSync(folder), realpathSync.native(folder), folder])];
-    const forms = paths.flatMap((path) => [
+    const forms = paths.flatMap((path): Array<[string, string]> => [
       [pathToFileURL(path).href, `file://${name}`],
       [path.replaceAll('\\', '\\\\'), name],
       [path, name],

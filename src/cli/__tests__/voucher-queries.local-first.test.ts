@@ -212,7 +212,7 @@ const NO_FEX_ERROR = { FEXErr: { ErrCode: 0, ErrMsg: 'OK' } };
 /** ARCA tiene todos los números hasta el 41, aprobados; anota cada pedido en `log`. */
 function answer({ emissionType = 'CAE', unreadable = [] }: ArcaAnswers = {}): void {
   sdk.generic.call.mockImplementation(
-    async (_service: string, method: string, params: { FeCompConsReq: Record<string, number> }) => {
+    async (_service: string, method: string, params: { FeCompConsReq: { CbteNro: number } }) => {
       if (method !== 'FECompConsultar') {
         throw new Error(`genericService.call(${method}) sin respuesta falsa`);
       }
@@ -235,7 +235,7 @@ function answer({ emissionType = 'CAE', unreadable = [] }: ArcaAnswers = {}): vo
 
     return { cbteNro: LAST_NUMBER };
   });
-  sdk.wsfex.getCmp.mockImplementation(async ({ Cmp }: { Cmp: Record<string, number> }) => {
+  sdk.wsfex.getCmp.mockImplementation(async ({ Cmp }: { Cmp: { Cbte_nro: number; Cbte_tipo: number } }) => {
     const { Cbte_nro: number, Cbte_tipo: type } = Cmp;
 
     log.push(`wsfex ${number}`);

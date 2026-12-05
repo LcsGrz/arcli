@@ -169,7 +169,7 @@ function changelogFormatProblems(markdown: string): string[] {
 
     const entry = ENTRY.exec(line);
 
-    if (!entry || !AREAS.has(entry[1])) {
+    if (!entry || !AREAS.has(entry[1] ?? '')) {
       problems.push(
         `${at}: la entrada no empieza con \`- **Área:**\` y un área de la lista (${[...AREAS].join(', ')})`,
       );

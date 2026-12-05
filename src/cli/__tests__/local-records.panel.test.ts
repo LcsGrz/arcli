@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { describeLocalSaves, type LocalSaveSubject } from '../../modules/local-data/local-save.presenter';
+import { at } from '../../testing/indices';
 import { attentionNoticesPanel, stripAnsi } from '../../ui';
 
 /**
@@ -47,7 +48,7 @@ describe('el panel de un lote sin guardar', () => {
     expect(item).toBeGreaterThan(-1);
 
     // La línea que sigue al ítem arranca donde arranca el texto del ítem, no debajo de la viñeta.
-    const textColumn = lines[item].indexOf(`${bullet} fc`) + bullet.length + 1;
+    const textColumn = at(lines, item).indexOf(`${bullet} fc`) + bullet.length + 1;
     const next = lines[item + 1] ?? '';
 
     expect(next.slice(1, textColumn).trim()).toBe('');

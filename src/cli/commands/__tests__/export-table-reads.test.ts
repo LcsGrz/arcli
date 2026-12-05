@@ -7,6 +7,7 @@ import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
 } from '../../../modules/export/export.kinds';
+import { at } from '../../../testing/indices';
 
 import {
   E_NOTE,
@@ -124,11 +125,11 @@ describe.each(CASES)('%s', (_name, kind, args, tables) => {
     expect(created).toHaveLength(1);
 
     for (const table of tables) {
-      await (created[0][table as keyof ExportGateway] as () => Promise<unknown>)();
+      await (at(created, 0)[table as keyof ExportGateway] as () => Promise<unknown>)();
     }
 
     expect(arcaCalls(run)).toHaveLength(consulted);
-    await created[0].getLastRequestId();
+    await at(created, 0).getLastRequestId();
     expect(arcaCalls(run)).toHaveLength(consulted + 1);
   });
 

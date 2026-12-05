@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
+import { first } from '../../testing/indices';
 import { stripAnsi } from '../../ui';
 import { EMIT_NOW_LABEL } from '../interactive/emission-prompt';
 import { listSelect } from '../interactive/list-select';
@@ -164,7 +165,7 @@ describe('un comprobante confirmado pasada la medianoche', () => {
       });
 
       const args = argsForKind(kind, CLIENT_CUIT);
-      const [previewed] = await previewedRequests(args);
+      const previewed = first(await previewedRequests(args));
 
       expect(previewed).toMatchObject({ CbteFch: '20261110', CbteTipo: kind.arcaType });
       await confirmAfterMidnight(args);
@@ -189,7 +190,7 @@ describe('un comprobante confirmado pasada la medianoche', () => {
   ])('%s: el SDK recibe la solicitud de la vista previa más el número', async (_name, args, prepare) => {
     prepare?.();
 
-    const [previewed] = await previewedRequests(args);
+    const previewed = first(await previewedRequests(args));
 
     await confirmAfterMidnight(args);
 

@@ -15,6 +15,7 @@ import {
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { at } from '../../../testing/indices';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { registerGlobalOptions } from '../../global-options';
 import { chooseOne } from '../../interactive/prompts';
@@ -353,7 +354,8 @@ describe('executeExportCommand: la decision de emitir', () => {
     await run(BASE, { config: { pdf: 'nunca' }, json: false });
     await run(BASE, { config: { pdf: 'siempre' }, json: false });
 
-    const [[, choices, initial], [, , initialWithSiempre]] = vi.mocked(chooseOne).mock.calls;
+    const [, choices, initial] = at(vi.mocked(chooseOne).mock.calls, 0);
+    const [, , initialWithSiempre] = at(vi.mocked(chooseOne).mock.calls, 1);
 
     expect(choices).toEqual([
       { name: 'Sí, emitir ahora', value: 'emitir' },

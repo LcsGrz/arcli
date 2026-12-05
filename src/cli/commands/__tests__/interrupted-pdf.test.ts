@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/export/export.kinds';
+import { at } from '../../../testing/indices';
 import { REPEATED_SIGNAL_MS } from '../../interruption';
 
 import {
@@ -177,7 +178,8 @@ const runBatch = (interruption: Cut, options: RunOptions = {}) =>
 describe('un lote cortado en el 2.º PDF', () => {
   it('--json: el 1.º con su archivo, el 2.º y el 3.º con su error, exit 0', async () => {
     const result = await runBatch({ signals: ['SIGINT'], step: 'generar 43' }, { json: true });
-    const [first, second, third] = items(result);
+    const list = items(result);
+    const [first, second, third] = [at(list, 0), at(list, 1), at(list, 2)];
 
     expect(existsSync(first.pdf?.ruta ?? '')).toBe(true);
     expect([second.pdf, third.pdf]).toEqual([CUT, CUT]);
@@ -321,12 +323,12 @@ describe('otra después de la que llegó mientras se esperaba a ARCA', () => {
   };
 
   it('a 5 ms es el eco de npx: el PDF se genera', async () => {
-    expect(items(await runWith(5))[0].pdf?.ruta).toBeDefined();
+    expect(at(items(await runWith(5)), 0).pdf?.ruta).toBeDefined();
     expect(process.kill).not.toHaveBeenCalled();
   });
 
   it('a medio segundo ya es otra: no se espera', async () => {
-    expect(items(await runWith(REPEATED_SIGNAL_MS))[0].pdf).toEqual(CUT);
+    expect(at(items(await runWith(REPEATED_SIGNAL_MS)), 0).pdf).toEqual(CUT);
   });
 });
 

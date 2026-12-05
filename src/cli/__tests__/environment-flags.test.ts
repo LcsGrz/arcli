@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { resolveActiveEnvironment } from '../../modules/interactive/config-fields';
+import { at } from '../../testing/indices';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
 
@@ -64,7 +65,7 @@ function commandsWithBothFlags(): Array<[string, string[]]> {
 
       if (path !== 'interactivo' && flags.includes('--testing') && flags.includes('--produccion')) {
         const required = command.registeredArguments.filter((argument) => argument.required);
-        const letter = required.length === 1 && required[0].name() === 'letra';
+        const letter = required.length === 1 && at(required, 0).name() === 'letra';
         const letters = ['a', 'b', 'c', 'e'].filter(
           (name) => name !== 'e' || /^(factura|nota-credito|nota-debito)$/.test(path),
         );

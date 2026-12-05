@@ -11,6 +11,7 @@ import {
   exportIssuedVoucherFromRecord,
   issuedVoucherFromRecord,
 } from '../../../modules/vouchers/voucher-record.mapping';
+import { first } from '../../../testing/indices';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { exportRepeatSteps } from '../export-repeat.flow';
 import { type RepeatState, repeatSteps } from '../repeat.flow';
@@ -185,7 +186,7 @@ describe('Repetir A, B y C desde lo guardado (LIBRO-1 PR 3b)', () => {
   });
 
   it('sin leyenda de orígenes en la lista de Repetir, aunque traiga de ARCA y guarde', async () => {
-    const [example] = ABC_CASES;
+    const example = first(ABC_CASES);
     const store = memoryVoucherRecordStore();
 
     localData.store = () => store;
