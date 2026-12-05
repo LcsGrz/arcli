@@ -30,7 +30,7 @@ export function resolveKeyValueLabelWidth(
   return Math.max(naturalWidth, proportionalWidth);
 }
 
-type KeyValueRow = readonly [string, string | number | null | undefined];
+export type KeyValueRow = readonly [string, string | number | null | undefined];
 
 function hasValue(row: KeyValueRow): row is readonly [string, string | number] {
   const [, value] = row;
@@ -55,4 +55,42 @@ export function renderKeyValueRows(rows: readonly KeyValueRow[], options: Render
 
     return `${indent}${styledLabel}${gap}${String(value)}`;
   });
+}
+
+/** Un grupo de filas con su título, como "Comprobantes · testing" en `arcli datos`. */
+export interface KeyValueSection {
+  readonly rows: readonly KeyValueRow[];
+  readonly title: string;
+}
+
+/** Sangría de las filas de una sección, bajo su título. */
+const SECTION_INDENT = 2;
+
+/**
+ * Una ficha por partes, en orden y separadas por una línea en blanco: filas sueltas y secciones con su título (en
+ * `info`) y sus filas corridas debajo, así se leen aun sin color. Todos los valores en la misma columna, la del ancho
+ * de etiqueta de `preset`. Una sección sin filas con valor no va.
+ */
+export function renderKeyValueSections(
+  blocks: ReadonlyArray<KeyValueSection | readonly KeyValueRow[]>,
+  options: { readonly labelTone?: RenderKeyValueOptions['labelTone']; readonly preset: UiWidthPreset },
+): string[] {
+  const parts = blocks
+    .map((block) => ('title' in block ? block : { rows: block, title: undefined }))
+    .map(({ rows, title }) => ({ rows: rows.filter(hasValue), title }))
+    .filter(({ rows }) => rows.length > 0);
+  const labelWidth = resolveKeyValueLabelWidth(
+    options.preset,
+    parts.flatMap(({ rows }) => rows),
+  );
+
+  return parts.flatMap(({ rows, title }, index) => [
+    ...(index > 0 ? [''] : []),
+    ...(title === undefined
+      ? renderKeyValueRows(rows, { labelTone: options.labelTone, labelWidth: labelWidth + SECTION_INDENT })
+      : [
+          colorize(title, 'info'),
+          ...renderKeyValueRows(rows, { indent: SECTION_INDENT, labelTone: options.labelTone, labelWidth }),
+        ]),
+  ]);
 }

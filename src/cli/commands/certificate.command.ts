@@ -53,7 +53,11 @@ async function importWithConfirmation(
     writeTerminalOutput(error.message);
 
     try {
-      if (!(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual'))) {
+      if (
+        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
+          defaultAnswer: false,
+        }))
+      ) {
         throw error;
       }
     } catch (promptError) {

@@ -223,7 +223,12 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
 
   // Devuelve lo marcado en el orden de las opciones, como el checkbox real.
   const chooseManyStep = vi.fn(
-    async <T>(message: string, choices: ReadonlyArray<Choice<T>>, _selected?: readonly T[]) => {
+    async <T>(
+      message: string,
+      choices: ReadonlyArray<Choice<T>>,
+      _selected?: readonly T[],
+      _options?: { readonly hint?: string },
+    ) => {
       const answer = next(message);
 
       if (answer === BACK) {

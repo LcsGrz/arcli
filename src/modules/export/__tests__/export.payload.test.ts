@@ -151,8 +151,10 @@ describe('buildExportPayload', () => {
   });
 
   it('pide los datos del cliente antes de emitir', () => {
-    expect(() => buildExportPayload({ ...input, clientName: ' ' }, resolution)).toThrow(/--cliente/);
-    expect(() => buildExportPayload({ ...input, clientAddress: undefined }, resolution)).toThrow(/--domicilio-cliente/);
+    expect(() => buildExportPayload({ ...input, clientName: ' ' }, resolution)).toThrow(/--receptor-nombre/);
+    expect(() => buildExportPayload({ ...input, clientAddress: undefined }, resolution)).toThrow(
+      /--receptor-domicilio/,
+    );
     expect(() => buildExportPayload({ ...input, amount: undefined }, resolution)).toThrow(/--monto/);
   });
 

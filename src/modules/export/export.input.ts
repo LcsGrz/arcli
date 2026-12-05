@@ -12,6 +12,7 @@ import {
   getExportVoucherKindByShortcut,
   isExportNote,
 } from './export.kinds';
+import { type ExportSavedClient, resolveExportReceiver } from './export.saved-client';
 import type { ExportAssociatedVoucherInput, ExportModeSource, ExportVoucherInput } from './export.types';
 
 const ITEMS_DESCRIPTION_WARNING =
@@ -36,6 +37,11 @@ export interface ExportInputOptions {
   readonly flags?: ExportFlags;
   /** La referencia de las fechas relativas. */
   readonly now: Date;
+  /**
+   * Lo que es `--cliente` (o la clave `cliente`), ya buscado con `lookupExportSavedClient`: un cliente guardado o, hasta
+   * la 3.0, un nombre (CLIENTES-1 PR 3). Sin `cliente`, no hace falta.
+   */
+  readonly savedClient?: ExportSavedClient;
   /** Que E arma el comando. Sin esto, la factura. */
   readonly voucherKind?: ExportVoucherKind;
 }
@@ -130,6 +136,7 @@ export function resolveExportInput({
   file = {},
   flags = {},
   now,
+  savedClient,
   voucherKind = EXPORT_VOUCHER_KIND,
 }: ExportInputOptions): ExportInputPlan {
   const layers: ExportInputLayers = discardExportOverridden({ file, flags, voucherKind });
@@ -147,6 +154,17 @@ export function resolveExportInput({
   }
 
   const associatedVoucher = resolveExportAssociatedVoucher(layers, voucherKind, now, emitterCuit);
+  const receiver = resolveExportReceiver(
+    layers,
+    savedClient,
+    {
+      countryCuit: written(layers, 'cuitPais'),
+      destinationCountry: written(layers, 'paisDestino')?.toString(),
+      taxId: written(layers, 'idImpositivo'),
+    },
+    voucherKind,
+    { hasAssociated: associatedVoucher?.number !== undefined, rawFile: file },
+  );
 
   return {
     input: {
@@ -154,14 +172,14 @@ export function resolveExportInput({
       // `monto` es la clave deprecada.
       amount: written(layers, 'montoTotal') ?? written(layers, 'monto'),
       associatedVoucher,
-      clientAddress: written(layers, 'domicilioCliente'),
-      clientCountryCuit: written(layers, 'cuitPais'),
-      clientName: written(layers, 'cliente'),
-      clientTaxId: written(layers, 'idImpositivo'),
+      clientAddress: receiver.clientAddress,
+      clientCountryCuit: receiver.clientCountryCuit,
+      clientName: receiver.clientName,
+      clientTaxId: receiver.clientTaxId,
       commercialObservations: written(layers, 'observacionesComerciales'),
       currencyCode: written(layers, 'codigoMoneda'),
       description: written(layers, 'descripcion'),
-      destinationCountry: written(layers, 'paisDestino')?.toString(),
+      destinationCountry: receiver.destinationCountry,
       emit,
       exchangeRate: written(layers, 'cotizacionMoneda'),
       exportType: written(layers, 'tipoExpo'),
@@ -179,11 +197,13 @@ export function resolveExportInput({
       pointOfSale: written(layers, 'puntoVenta'),
       requestId: written(layers, 'idSolicitud'),
       sameCurrency: written(layers, 'mismaMoneda'),
+      savedClient: receiver.savedClient,
+      savedClientCountry: receiver.savedClientCountry,
       voucherDate: day(written(layers, 'fechaComprobante')),
       voucherKind,
       voucherNumber: written(layers, 'numero'),
     },
     modeSource,
-    warnings: [...exportJsonInputWarnings(file), ...itemsDescriptionWarnings(layers)],
+    warnings: [...exportJsonInputWarnings(file), ...receiver.warnings, ...itemsDescriptionWarnings(layers)],
   };
 }

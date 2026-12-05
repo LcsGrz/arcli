@@ -100,7 +100,7 @@ function liveChoice<T>(live: LiveList<T> | undefined): Array<Choice<T>> {
  * ("← Volver") fijo debajo de las opciones, que no se desplaza con ellas. Con `compactTop`, una sola linea en blanco
  * arriba en lugar de dos. Con `filter: false`, escribir no filtra (como al confirmar). Con `live`, lo de arriba de la
  * pregunta y la primera opcion pueden cambiar mientras esta abierta; al cerrarse, por lo que sea, queda escrito
- * `settleTop`.
+ * `settleTop`. Con `pageSize`, las filas que se ven sin desplazar (por defecto, 12).
  */
 export async function chooseOne<T>(
   message: string,
@@ -113,6 +113,7 @@ export async function chooseOne<T>(
     readonly escapeValue?: T;
     readonly filter?: boolean;
     readonly live?: LiveChoices<T>;
+    readonly pageSize?: number;
   } = {},
 ): Promise<T> {
   const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, live } = options;
@@ -124,7 +125,7 @@ export async function chooseOne<T>(
     filter,
     live,
     message,
-    pageSize: MIN_PAGE_SIZE,
+    pageSize: options.pageSize ?? MIN_PAGE_SIZE,
     theme:
       escapeValue === undefined
         ? { ...MENU_THEME, prefix }
@@ -201,6 +202,7 @@ export async function confirm(
   yesLabel: string,
   noLabel = 'Cancelar',
   live?: LiveChoices<boolean>,
+  options: ConfirmOptions = {},
 ): Promise<boolean> {
   return chooseOne(
     message,
@@ -208,9 +210,17 @@ export async function confirm(
       { name: yesLabel, value: true },
       { name: noLabel, value: false },
     ],
-    undefined,
-    { escapeValue: false, filter: false, live },
+    options.defaultAnswer,
+    { compactTop: options.compactTop, escapeValue: false, filter: false, live },
   );
+}
+
+/** Cómo arranca una confirmación. */
+export interface ConfirmOptions {
+  /** Una sola línea en blanco arriba: va pegada al panel que explica qué pasa (ver src/cli/confirm-below.ts). */
+  readonly compactTop?: boolean;
+  /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
+  readonly defaultAnswer?: boolean;
 }
 
 /** Ctrl+C dentro de un prompt de @inquirer. */
@@ -466,17 +476,27 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
 
 /**
  * Seleccion multiple: espacio marca, Enter confirma (sin marcar nada tambien vale). Tiene un boton "← Volver" al
- * final para el motor de pasos: Enter sobre el (o Esc) vuelve al paso anterior.
+ * final para el motor de pasos: Enter sobre el (o Esc) vuelve al paso anterior. `hint` es una linea atenuada debajo de
+ * la lista, una sola vez y no por fila.
  */
 export async function chooseManyStep<T>(
   message: string,
   choices: ReadonlyArray<Choice<T>>,
   selected: readonly T[] = [],
+  options: { readonly hint?: string } = {},
 ): Promise<Back | T[]> {
   const result = await runStepPrompt(
     (context) =>
       multiSelect<T>(
-        { backLabel: BACK_CHOICE.name, choices, message, pageSize: 12, selected, theme: STEP_THEME },
+        {
+          backLabel: BACK_CHOICE.name,
+          choices,
+          hint: options.hint,
+          message,
+          pageSize: 12,
+          selected,
+          theme: STEP_THEME,
+        },
         context,
       ),
     (answer) => ({

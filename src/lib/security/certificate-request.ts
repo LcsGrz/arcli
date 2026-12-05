@@ -14,6 +14,21 @@ export interface CertificateRequest {
   readonly privateKeyPem: string;
 }
 
+/** Lo que entra en un PrintableString (X.680, 41.4). */
+const PRINTABLE_STRING = /^[A-Za-z0-9 '()+,\-./:=?]*$/;
+
+/**
+ * Un atributo del sujeto. node-forge pone todo en PrintableString y con tildes escribe un byte Latin-1 por letra, que
+ * no es DER valido: lo que no entra (tildes, `ñ`, `&`, `@`) va en UTF8String, que forge codifica en UTF-8. Lo ASCII
+ * imprimible sigue en PrintableString, asi el pedido de siempre no cambia.
+ */
+function subjectAttribute(name: string, value: string): forge.pki.CertificateField {
+  // `@types/node-forge` tipa `valueTagClass` como `asn1.Class`, pero forge lo usa como `asn1.Type` (x509.js, `_dnToAsn1`).
+  const utf8 = forge.asn1.Type.UTF8 as unknown as forge.asn1.Class;
+
+  return PRINTABLE_STRING.test(value) ? { name, value } : { name, value, valueTagClass: utf8 };
+}
+
 /**
  * Clave RSA de 2048 bits y el pedido de certificado (CSR) que ARCA pide subir, con el sujeto que espera:
  * `C=AR, O=<razon social>, CN=<alias>, serialNumber=CUIT <cuit>`. La clave la genera `node:crypto` (nativo, rapido)
@@ -29,10 +44,10 @@ export function createCertificateRequest(input: CertificateRequestInput): Certif
 
   csr.publicKey = forge.pki.publicKeyFromPem(publicKey);
   csr.setSubject([
-    { name: 'countryName', value: 'AR' },
-    ...(input.organization ? [{ name: 'organizationName', value: input.organization }] : []),
-    { name: 'commonName', value: input.alias },
-    { name: 'serialNumber', value: `CUIT ${input.cuit}` },
+    subjectAttribute('countryName', 'AR'),
+    ...(input.organization ? [subjectAttribute('organizationName', input.organization)] : []),
+    subjectAttribute('commonName', input.alias),
+    subjectAttribute('serialNumber', `CUIT ${input.cuit}`),
   ]);
   csr.sign(forge.pki.privateKeyFromPem(privateKey) as forge.pki.rsa.PrivateKey, forge.md.sha256.create());
 

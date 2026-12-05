@@ -1,13 +1,18 @@
 import { basename } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
+import { openSqliteClientStore } from '../sqlite-client-store';
 import type { SqliteConnection } from '../sqlite-driver';
 
 import {
+  CUIT,
   expectLocalDataError,
   inspect,
+  movableClock,
   openStore,
   temporaryDataDirectory,
+  VERSION,
   voucherRecord,
   vouchersFile,
 } from './local-data.fixtures';
@@ -50,8 +55,14 @@ beforeEach(() => {
   calls.length = 0;
 });
 
-const PRAGMAS =
-  'PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; PRAGMA fullfsync = 1; PRAGMA trusted_schema = OFF; PRAGMA foreign_keys = ON';
+/** De a uno, para que con la base tomada cada uno espere de a vueltas (ARQ-30). */
+const PRAGMAS = [
+  'PRAGMA journal_mode = DELETE',
+  'PRAGMA synchronous = FULL',
+  'PRAGMA fullfsync = 1',
+  'PRAGMA trusted_schema = OFF',
+  'PRAGMA foreign_keys = ON',
+];
 
 /** Dónde está la primera llamada que empieza con `prefix`; falla si no está. */
 function position(prefix: string): number {
@@ -81,7 +92,7 @@ describe('orden al abrir una base (ARQ-12)', () => {
       position('open comprobantes.db'),
       position('PRAGMA application_id'),
       position('PRAGMA user_version'),
-      position(PRAGMAS),
+      ...PRAGMAS.map(position),
       position('PRAGMA quick_check'),
       position('SELECT clave, valor FROM metadatos'),
       position('SELECT cae,'),
@@ -121,9 +132,52 @@ describe('orden al abrir una base (ARQ-12)', () => {
 
     const temporary = position('open temporal');
 
-    expect(calls[temporary + 1]).toBe(PRAGMAS);
-    expect(calls[temporary + 2]).toBe('BEGIN IMMEDIATE');
+    expect(calls.slice(temporary + 1, temporary + 1 + PRAGMAS.length)).toEqual(PRAGMAS);
+    expect(calls[temporary + 1 + PRAGMAS.length]).toBe('BEGIN IMMEDIATE');
     expect(position('open comprobantes.db')).toBeGreaterThan(position('COMMIT'));
     expect(position('PRAGMA quick_check')).toBeGreaterThan(position('open comprobantes.db'));
+  });
+
+  // CLIENTES-1 (decidido el 1/12): datos personales de terceros, lo vaciado no queda en las páginas libres.
+  it('clientes.db suma secure_delete después de los de siempre, al crearla y al abrirla; comprobantes.db no', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const clients = openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+
+    await clients.create(companyClient());
+
+    const temporary = position('open temporal');
+
+    expect(calls.slice(temporary + 1, temporary + 2 + PRAGMAS.length)).toEqual([
+      ...PRAGMAS,
+      'PRAGMA secure_delete = ON',
+    ]);
+
+    calls.length = 0;
+    await clients.list();
+
+    const opened = position('open clientes.db');
+
+    expect(position('PRAGMA secure_delete = ON')).toBeGreaterThan(position(PRAGMAS.at(-1) ?? ''));
+    expect(position('PRAGMA secure_delete = ON')).toBeGreaterThan(opened);
+
+    calls.length = 0;
+    await openStore(dataDirectory).save(voucherRecord());
+
+    expect(calls).not.toContain('PRAGMA secure_delete = ON');
+  });
+
+  // Una conexión que queda abierta deja la base tomada (en Windows, el archivo no se puede mover ni borrar).
+  it('cada escritura de clientes.db cierra lo que abre, también cuando la operación falla', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const clients = openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+
+    await clients.create(companyClient());
+    await expect(clients.create(companyClient())).rejects.toMatchObject({ code: 'CLIENT_ALREADY_EXISTS' });
+
+    const opened = calls.filter((call) => call.startsWith('open ')).length;
+
+    expect(opened).toBeGreaterThan(0);
+    expect(calls.filter((call) => call === 'close')).toHaveLength(opened);
+    expect(calls.at(-1)).toBe('close');
   });
 });

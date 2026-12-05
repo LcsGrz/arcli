@@ -100,6 +100,16 @@ Sale sola del padrón de ARCA con el CUIT. Usala solo si querés indicarla vos.
 
 Ej.: `--ir-ri`
 
+### Cliente guardado
+
+Solo en una nota por período: sobre un comprobante asociado, el receptor sale de ese comprobante.
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--cliente <alias\|documento>` |  | Un cliente de `arcli clientes`, por alias, documento o id |
+
+Ej.: `--cliente acme`
+
 ### IVA
 
 El monto es el total con IVA: ARCLI calcula el neto y el IVA.

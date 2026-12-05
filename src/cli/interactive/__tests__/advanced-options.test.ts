@@ -377,6 +377,9 @@ describe('askAdvancedOptions: volver desde cada opcional', () => {
 
 describe('askAdvancedOptions: lo respondido se ve en la seleccion', () => {
   it('moneda con cotización acordada, exento y no gravado, período y vencimiento', async () => {
+    // Fecha fija: el vencimiento del pago (30/11/2026) no puede ser anterior a hoy.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-01T12:00:00-03:00'));
     script = createScript([
       [OPTIONALS, ['Moneda extranjera', 'Importe exento', 'Período', 'Vencimiento']],
       [/Moneda del comprobante/, 'Euro'],

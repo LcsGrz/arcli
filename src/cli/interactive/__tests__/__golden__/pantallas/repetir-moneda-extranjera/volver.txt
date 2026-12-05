@@ -122,6 +122,7 @@ arcli fc -m 600 --cs --consumidor-final --moneda USD --misma-moneda --sd 01/11/2
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

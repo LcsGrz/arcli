@@ -1,0 +1,148 @@
+import type { Ora } from 'ora';
+
+import { findClient } from '../modules/clients/client-actions';
+import type { ClientStore, StoredClient } from '../modules/clients/client-store';
+import { describeSavedClientUses } from '../modules/clients/client-warnings.presenter';
+import { resolveCuit } from '../modules/config/arca-profile';
+import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
+import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
+import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
+import { describeBackupFailure, type LocalSaveNotice } from '../modules/local-data/local-save.presenter';
+import { openSqliteClientStore } from '../services/data';
+import { systemClock } from '../services/time/system-clock';
+
+import { dataDirectory } from './data-directory';
+import { LOCAL_RECORDS_BUSY_TEXT, writeLocalDataNotices, writeLocalDataNoticesAfterJson } from './local-records';
+import { startSpinner } from './spinner';
+import { CLI_VERSION } from './version';
+
+/*
+ * CLIENTES-1: la base de clientes del CUIT de la config (`datos/<CUIT>/clientes.db`) para los comandos `arcli clientes`
+ * y, mañana, el asistente. Una sola fábrica, como `local-records.ts` y `local-data.ts`: así todas las superficies
+ * abren la base igual, con las copias de la clave `copias`, el spinner de la base tomada y los mismos errores.
+ */
+
+const CLIENTS_DATABASE: LocalDatabaseRef = { base: 'clientes' };
+
+export interface LocalClients {
+  /** Las copias diarias que no se pudieron hacer al guardar, como avisos (lo guardado vale igual). */
+  readonly backupWarnings: () => readonly string[];
+  /**
+   * El store, con los errores de la base (`LocalDataError`) como `LOCAL_DATA_ERROR` y la sugerencia de volver a una
+   * copia de clientes (`arcli datos restaurar ultima --clientes`). Cada operación detiene el spinner de la base tomada
+   * al terminar.
+   */
+  readonly store: ClientStore;
+}
+
+export interface OpenLocalClientsOptions {
+  /** Sin spinner aunque la base esté tomada: con `--json`. Sin terminal, `startSpinner` ya no muestra nada. */
+  readonly quiet?: boolean;
+}
+
+/** Cada método del store, con los errores de la base traducidos y el spinner detenido al terminar. */
+function guardStore(store: ClientStore, stopWaiting: () => void): ClientStore {
+  const guard =
+    <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      try {
+        return await run(...args);
+      } catch (error) {
+        throw toLocalDataAppError(error, 'read', CLIENTS_DATABASE);
+      } finally {
+        stopWaiting();
+      }
+    };
+
+  return {
+    create: guard((data) => store.create(data)),
+    findByAlias: guard((alias) => store.findByAlias(alias)),
+    findByDocument: guard((numeroDocumento) => store.findByDocument(numeroDocumento)),
+    findById: guard((id) => store.findById(id)),
+    list: guard((filter) => store.list(filter)),
+    remove: guard((id) => store.remove(id)),
+    resolve: guard((ref) => store.resolve(ref)),
+    touch: guard((id) => store.touch(id)),
+    update: guard((id, changes, options) => store.update(id, changes, options)),
+  };
+}
+
+/**
+ * Facturar a un cliente guardado (`--cliente`, CLIENTES-1 PR 3): la base se abre recién en la primera búsqueda, así un
+ * comando sin `--cliente` ni clave `cliente` no toca clientes.db.
+ */
+export interface SavedClientsAccess {
+  /** `findClient` sobre la base: `CLIENT_NOT_FOUND` con los parecidos, o `LOCAL_DATA_ERROR` si no se puede leer. */
+  readonly find: (ref: string) => Promise<StoredClient>;
+  /** Los avisos de la base que no cortan (las copias que no se pudieron hacer al anotar el último uso). */
+  readonly notices: () => LocalSaveNotice[];
+  /** La base para anotar el último uso después del CAE (y, en la E, el nombre del país); sin ninguna búsqueda, nada. */
+  readonly touchStore: () => ClientStore | undefined;
+}
+
+export function savedClientsAccess(
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  options: OpenLocalClientsOptions = {},
+): SavedClientsAccess {
+  let opened: LocalClients | undefined;
+  const open = () => (opened ??= openLocalClients(config, options));
+
+  return {
+    find: (ref) => findClient(open().store, ref),
+    notices: () => (opened?.backupWarnings() ?? []).map((text) => ({ text })),
+    touchStore: () => opened?.store,
+  };
+}
+
+/**
+ * Después de emitir con clientes guardados, en stderr (también con `--json`, después del JSON): el último uso que no se
+ * pudo anotar y las copias que no se pudieron hacer. Lo emitido no cambia. Sin nada que avisar, nada.
+ */
+export async function writeSavedClientNotices(
+  results: Parameters<typeof describeSavedClientUses>[0],
+  access: SavedClientsAccess,
+  json: boolean,
+): Promise<void> {
+  const notices = [...describeSavedClientUses(results), ...access.notices()];
+
+  if (json) {
+    await writeLocalDataNoticesAfterJson(notices);
+  } else {
+    writeLocalDataNotices(notices);
+  }
+}
+
+/**
+ * Los clientes del CUIT de la config. Sin CUIT, `CONFIGURATION_ERROR` antes de tocar nada. No abre la base hasta la
+ * primera operación, y leer sin base no la crea.
+ */
+export function openLocalClients(
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  options: OpenLocalClientsOptions = {},
+): LocalClients {
+  const cuit = String(resolveCuit(config));
+  const backupWarnings: string[] = [];
+  let spinner: Ora | null = null;
+
+  const store = openSqliteClientStore({
+    backups: { enabled: areBackupsEnabled(config) },
+    clock: systemClock,
+    cuit,
+    dataDirectory: dataDirectory(),
+    onBackupFailed: ({ reason }) => backupWarnings.push(describeBackupFailure(reason)),
+    onWaiting: () => {
+      if (!spinner && !options.quiet) {
+        spinner = startSpinner(LOCAL_RECORDS_BUSY_TEXT);
+      }
+    },
+    version: CLI_VERSION,
+  });
+
+  return {
+    backupWarnings: () => [...backupWarnings],
+    store: guardStore(store, () => {
+      spinner?.stop();
+      spinner = null;
+    }),
+  };
+}

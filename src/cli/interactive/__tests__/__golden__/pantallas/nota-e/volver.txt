@@ -227,6 +227,7 @@ arcli nce -m 400 --ar 7 --apv 3 --descripcion 'Descuento por volumen' --testing 
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

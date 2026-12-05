@@ -8,7 +8,7 @@ import {
   type BillingOptionalsContext,
   initialAdvancedOptions,
 } from '../billing-optionals';
-import { composeOptionals } from '../optional-group';
+import { composeOptionals } from '../optional-compose';
 import type { WizardStep } from '../wizard';
 
 /** Una pregunta por opcional que responde lo que se le pasa: alcanza para componer sin `prompts`. */

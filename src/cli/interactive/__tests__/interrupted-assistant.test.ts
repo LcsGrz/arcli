@@ -50,6 +50,16 @@ vi.mock('../../../services/arca/wsfe-status', async () => ({
 vi.mock('../../../services/arca/wsfex-status', async () => ({
   fetchWsfexServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
 }));
+// La base local en memoria (LIBRO-1): guardar en SQLite de verdad puede tardar más que el eco de npx con la suite
+// cargada, y acá se prueban las señales, no la base (eso, en local-records.assistant.test.ts).
+vi.mock('../../../services/data', async (original) => {
+  const { fakeVoucherRecordStore } = await import('../../../testing/voucher-record-stores');
+
+  return {
+    ...(await original<typeof import('../../../services/data')>()),
+    openSqliteVoucherRecordStore: () => fakeVoucherRecordStore(),
+  };
+});
 
 const profile = useAssistantInterruptionFixture();
 

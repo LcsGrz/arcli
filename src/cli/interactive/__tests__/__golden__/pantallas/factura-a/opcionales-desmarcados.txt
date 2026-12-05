@@ -202,6 +202,7 @@ arcli fa -m 1000 --csp --cuit 30709965812 --ir responsable-inscripto --testing -
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

@@ -193,7 +193,7 @@ export const FE_STEPS: Steps = [
   NO_OPTIONALS,
 ];
 export const FE_ARGS = [
-  ...['fe', '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
+  ...['fe', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
   ...['-m', '100', '--item', '|Consultoría|1|100|unidades', '--moneda', 'PES'],
 ];
 

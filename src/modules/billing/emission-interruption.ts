@@ -9,6 +9,11 @@ import type { SentVoucher } from './billing.errors';
 export interface EmissionInterruption {
   /** Si se resuelve se deja de esperar a ARCA: lo que se envio queda sin confirmar y no se envia nada mas. */
   readonly abandoned?: Promise<unknown>;
+  /**
+   * Empieza (`true`) o termina (`false`) el guardado en esta computadora de lo que ARCA ya autorizó (LIBRO-1): para que
+   * un aviso de Ctrl+C diga que ARCA ya contestó. No puede fallar: un error se ignora.
+   */
+  readonly onSaving?: (saving: boolean) => void;
   /** Justo antes de la llamada que emite. Si falla, no se envia. */
   readonly onSending?: (voucher: SentVoucher) => void;
   /** Se mira antes de cada comprobante y otra vez justo antes de enviarlo. */

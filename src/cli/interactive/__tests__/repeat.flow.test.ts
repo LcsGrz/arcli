@@ -153,7 +153,8 @@ describe('repetir un comprobante', () => {
     ]);
 
     expect(await repeat(createSession([invoice({ documentNumber: 1234, documentTypeCode: 89 })]))).toBeUndefined();
-    expect(printed()).toContain('tipo de documento que el asistente no soporta');
+    // El aviso va centrado y partido en líneas parejas: se compara sin los saltos.
+    expect(printed().replace(/\s+/g, ' ')).toContain('tipo de documento que el asistente no soporta');
   });
 
   it('volver desde "¿Mismo monto?" vuelve a la lista y otra factura reemplaza todo lo copiado', async () => {
@@ -484,6 +485,16 @@ describe('runRepeatFlow', () => {
     expect(previewAndEmit).toHaveBeenCalledWith(
       expect.objectContaining({ typedPointOfSale: 3 }),
       expect.objectContaining({ shortcut: 'fc', totalAmount: 121 }),
+      undefined,
+      // El contexto de `confirm`, para "No, editar datos" (TUI-29): ni el comprobante repetido ni su receptor.
+      expect.objectContaining({
+        editable: [
+          expect.objectContaining({ id: 'monto' }),
+          expect.objectContaining({ id: 'periodo' }),
+          expect.objectContaining({ id: 'opcionales' }),
+        ],
+        fixed: 'repetido',
+      }),
     );
   });
 

@@ -3,10 +3,14 @@ exit: 0
 --- stdout ---
 
 {
+  "asistente": {
+    "comandoEquivalente": true
+  },
   "comprobantesPorLista": 20,
   "cert": {
     "testing": ".../config/testing.crt"
   },
+  "copias": true,
   "cotizacion": 1,
   "cuit": "20111111112",
   "emisor": {

@@ -32,7 +32,8 @@ exit: 0
   "tipoExpo": 2,
   "total": 1500,
   "entorno": "testing",
-  "puntoVenta": 4
+  "puntoVenta": 4,
+  "origen": "arca"
 }
 
 

@@ -33,8 +33,14 @@ describe('precedencia en A, B, C, FCE, recibos y notas', () => {
 
   it('cada clave de `--cargar` está en la tabla', () => {
     const covered = new Set(BILLING_FIELDS.flatMap((field) => field.file.flatMap(([json]) => Object.keys(json))));
+    // `cliente` necesita la base de clientes: su precedencia está en billing.saved-client.test.ts (CLIENTES-1 PR 3).
+    const withStore = new Set(['cliente']);
 
-    expect([...covered].sort()).toEqual(Object.keys(billingJsonInputSchema.shape).sort());
+    expect([...covered].sort()).toEqual(
+      Object.keys(billingJsonInputSchema.shape)
+        .filter((key) => !withStore.has(key))
+        .sort(),
+    );
   });
 
   it.each([

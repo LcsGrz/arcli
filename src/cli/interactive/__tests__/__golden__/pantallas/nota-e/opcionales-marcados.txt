@@ -136,6 +136,7 @@ arcli nce -m 500 --ar 7 --apv 3 --fecha 17/11/2026 --observaciones 'Ajuste de pr
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

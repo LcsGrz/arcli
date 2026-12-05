@@ -28,6 +28,17 @@ export function needsPadronLookup(input: BillingCommandInput): boolean {
 
 /** `failure` es la falla de la consulta, si la hubo: sin ella, el padron contesto. */
 function fallBack(input: BillingCommandInput, reason: string, failure?: { readonly error: unknown }): PadronResolution {
+  // La condición del cliente guardado no sirve y el padrón no trajo otra: su error, nunca la de la config.
+  if (input.ivaConditionUnfit) {
+    const { error, suggestion } = input.ivaConditionUnfit;
+
+    throw new InputValidationError(
+      error,
+      { campo: 'cliente', ...(failure && causeDetails(failure.error)) },
+      suggestion,
+    );
+  }
+
   if (input.ivaConditionSource === 'missing') {
     throw new InputValidationError(missingIvaReceiverMessage(reason), failure && causeDetails(failure.error));
   }

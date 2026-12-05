@@ -90,6 +90,10 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
   },
 }));
 
+// El selector guarda lo que trae de ARCA también en testing (LIBRO-1 PR 3b): en memoria, sin abrir SQLite en cada corrida.
+vi.mock('../../../services/data', async (original) =>
+  (await import('./local-first.fixture')).withLocalData(await original()),
+);
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
@@ -455,12 +459,8 @@ describe('auditoría del asistente del 19/11', () => {
       const { billingPayload } = await run(
         periodNote(
           [/Agregamos/, []],
-          // Vuelve al periodo, con el aviso; lo que sigue arranca con lo respondido.
+          // Vuelve al periodo, con el aviso. Cambia por TUI-50: lo que sigue pasa con lo respondido, sin preguntar.
           [/Período hasta/, '18/11/2026'],
-          [/A quién va la nota/, 'Consumidor final'],
-          [/Qué concepto ajusta la nota/, 'Servicios'],
-          [/Monto de la nota de crédito/, '100'],
-          [/Agregamos/, []],
           NO_EMIT,
         ),
         creditNote,
@@ -471,6 +471,34 @@ describe('auditoría del asistente del 19/11', () => {
       );
       expect(billingPayload).toMatchObject({ CbteFch: '20261118', PeriodoAsoc: { FchHasta: '20261118' } });
     });
+  });
+
+  // TUI-50: con la fecha de la nota en los opcionales, `finalize` vuelve a esa fecha (la regla la nombra primero), no al
+  // periodo: los opcionales no pasan sin preguntar con la fecha vieja, y no hay vueltas de mas.
+  it('TUI-50: editado el período, `finalize` vuelve a la fecha de los opcionales una vez', async () => {
+    const { billingPayload } = await run(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/11/2026'],
+        [/Período hasta/, '15/11/2026'],
+        [/A quién va la nota/, 'Consumidor final'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        [/Monto de la nota de crédito/, '100'],
+        [/Agregamos/, ['Fecha del comprobante']],
+        [/Fecha del comprobante/, '15/11/2026'],
+        [/Emitimos/, 'No, editar datos'],
+        [/Qué datos cambiamos/, ['Período asociado']],
+        [/Período desde/, '01/11/2026'],
+        [/Período hasta/, '17/11/2026'],
+        [/Fecha del comprobante/, '17/11/2026'],
+        NO_EMIT,
+      ],
+      (session) => runNoteFlow(session, 'credito'),
+    );
+
+    expect(billingPayload).toMatchObject({ CbteFch: '20261117', PeriodoAsoc: { FchHasta: '20261117' } });
   });
 
   it('REV-71: "A un período" ya no sugiere el mes entero', async () => {
@@ -718,12 +746,9 @@ describe('auditoría del asistente del 19/11: una sola salida (NAV-4)', () => {
     [/Moneda del comprobante/, '(USD)'],
     [/Cómo te pagan/, 'En pesos'],
     [/Cotización de USD/, rate],
-    // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12).
+    // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12). Cambia por TUI-50: los opcionales ya
+    // no se vuelven a preguntar.
     [/Monto total en USD/, '100'],
-    [/Agregamos/, ['Moneda extranjera']],
-    [/Moneda del comprobante/, '(USD)'],
-    [/Cómo te pagan/, 'En pesos'],
-    [/Cotización de USD/, rate],
     NO_EMIT,
   ];
 
@@ -939,9 +964,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
           [/^Monto total en USD:$/, '1.000'],
           [/Agregamos/, ['Moneda extranjera']],
           [/Moneda del comprobante/, 'Pesos'],
+          // Cambia por TUI-50: los opcionales ya no se vuelven a preguntar.
           [/^Monto total:$/, '150.000'],
-          [/Agregamos/, ['Moneda extranjera']],
-          [/Moneda del comprobante/, 'Pesos'],
           NO_EMIT,
         ],
         runInvoiceFlow,
@@ -961,9 +985,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
           [/^Monto total:$/, '10'],
           [/Agregamos/, ['Moneda extranjera']],
           ...toEuros('1.500'),
+          // Cambia por TUI-50: los opcionales ya no se vuelven a preguntar.
           [/^Monto total en EUR:$/, '100'],
-          [/Agregamos/, ['Moneda extranjera']],
-          ...toEuros('1.500'),
           NO_EMIT,
         ],
         runInvoiceFlow,
@@ -983,10 +1006,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
           [/Período del servicio/, 'Este mes'],
           [/Agregamos/, ['Moneda extranjera']],
           ...toEuros('1.500'),
+          // Cambia por TUI-50: el período y los opcionales ya no se vuelven a preguntar.
           [/^Monto total en EUR:$/, '100'],
-          [/Período del servicio/, 'Este mes'],
-          [/Agregamos/, ['Moneda extranjera']],
-          ...toEuros('1.500'),
           NO_EMIT,
         ],
         runRepeatFlow,
@@ -1221,10 +1242,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
             /^El período asociado no puede terminar después de la fecha de la nota de crédito C \(18\/11\/2026\): escribí un "Período hasta" hasta el 18\/11\/2026, o volvé y elegí una fecha posterior en "Fecha del comprobante" de los opcionales\.$/,
           ]),
         ],
-        [/A quién va la nota/, 'Consumidor final'],
-        [/Qué concepto ajusta la nota/, 'Servicios'],
-        [/Monto de la nota de crédito/, '100'],
-        [/Agregamos/, []],
+        // Cambia por TUI-50: lo que sigue pasa con lo respondido, sin preguntar.
         NO_EMIT,
       ],
       creditNote,
@@ -1254,10 +1272,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
             /no puede ser posterior a la de la nota de crédito C \(18\/11\/2026\): escribí una hasta el 18\/11\/2026, o volvé y elegí una fecha posterior en "Fecha del comprobante" de los opcionales\.$/,
           ]),
         ],
-        [/A quién va la nota/, 'Consumidor final'],
-        [/concepto ajusta/, 'Servicios'],
-        [/Monto de la nota de crédito/, '100'],
-        [/Agregamos/, []],
+        // Cambia por TUI-50: lo que sigue pasa con lo respondido, sin preguntar.
         NO_EMIT,
       ],
       creditNote,

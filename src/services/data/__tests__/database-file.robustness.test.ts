@@ -2,8 +2,9 @@ import { chmodSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, stat
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ensureClientsDatabase } from '../clients-database';
+import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { SqliteMigration } from '../migrations';
+import { openSqliteClientStore } from '../sqlite-client-store';
 import { openSqliteConnection } from '../sqlite-driver';
 
 import {
@@ -73,8 +74,9 @@ describe('cada operación cierra lo que abre (ARQ-12)', () => {
 });
 
 describe('base tomada por otro (ARQ-12)', () => {
-  // La espera es por intento y son 3 intentos en total: con 100 ms, unos 300 ms y `locked`, no 15 s ni enseguida.
-  it('espera busy_timeout en cada uno de los 3 intentos y da locked', async () => {
+  // La espera es por intento y se reintenta mientras dure el presupuesto (ARQ-31): con 100 ms por intento y 300 de
+  // presupuesto, `locked` pasados los 300 ms, no enseguida ni a los 30 s.
+  it('espera busy_timeout en cada intento hasta el presupuesto y da locked', async () => {
     const { dataDirectory, file } = await savedBase();
     const holder = await openSqliteConnection(file, { timeoutMs: 100 });
 
@@ -84,13 +86,15 @@ describe('base tomada por otro (ARQ-12)', () => {
       const started = performance.now();
 
       await expectLocalDataError(
-        openStore(dataDirectory, { busyTimeoutMs: 100 }).save(voucherRecord({ cae: '76999999999999', numero: 2 })),
+        openStore(dataDirectory, { busyTimeoutMs: 100, writeRetry: { budgetMs: 300 } }).save(
+          voucherRecord({ cae: '76999999999999', numero: 2 }),
+        ),
         'locked',
       );
 
       const elapsed = performance.now() - started;
 
-      expect(elapsed).toBeGreaterThanOrEqual(280);
+      expect(elapsed).toBeGreaterThanOrEqual(300);
       expect(elapsed).toBeLessThan(3000);
     } finally {
       holder.exec('ROLLBACK');
@@ -102,43 +106,39 @@ describe('base tomada por otro (ARQ-12)', () => {
 });
 
 describe('una base dañada por dentro (ARQ-12)', () => {
-  // La cabecera está bien y una consulta suelta anda, pero quick_check ve la página rota: no se escribe encima.
-  it(
-    'una página de un índice rota: damaged al leer y al guardar, sin tocar el archivo',
-    { timeout: 30_000 },
-    async () => {
-      const { dataDirectory, file } = await savedBase();
+  // La cabecera está bien y una consulta suelta anda, pero quick_check ve la página rota: leer no escribe encima.
+  it('una página de un índice rota: damaged al leer, sin tocar el archivo', { timeout: 30_000 }, async () => {
+    const { dataDirectory, file } = await savedBase();
 
-      inspect(file, (database) => {
-        const insert = database.prepare(
-          "INSERT INTO eventos (tipo, ocurrido_el, version_arcli, datos) VALUES ('relleno', :ahora, 'x', NULL)",
-        );
+    inspect(file, (database) => {
+      const insert = database.prepare(
+        "INSERT INTO eventos (tipo, ocurrido_el, version_arcli, datos) VALUES ('relleno', :ahora, 'x', NULL)",
+      );
 
-        // En una transacción: 3000 fsync sueltos tardan segundos en un disco ocupado.
-        database.exec('BEGIN IMMEDIATE');
+      // En una transacción: 3000 fsync sueltos tardan segundos en un disco ocupado.
+      database.exec('BEGIN IMMEDIATE');
 
-        for (let index = 0; index < 3000; index += 1) {
-          insert.run({ ahora: `2026-11-26T15:${String(index % 60).padStart(2, '0')}:00.000Z` });
-        }
+      for (let index = 0; index < 3000; index += 1) {
+        insert.run({ ahora: `2026-11-26T15:${String(index % 60).padStart(2, '0')}:00.000Z` });
+      }
 
-        database.exec('COMMIT');
-      });
+      database.exec('COMMIT');
+    });
 
-      const pageSize = Number(inspect(file, (database) => scalar(database, 'PRAGMA page_size')));
-      // El tamaño del mismo archivo abierto: `statSync` de la ruta y después abrirla es una carrera para CodeQL.
-      const descriptor = openSync(file, 'r+');
-      const pages = fstatSync(descriptor).size / pageSize;
+    const pageSize = Number(inspect(file, (database) => scalar(database, 'PRAGMA page_size')));
+    // El tamaño del mismo archivo abierto: `statSync` de la ruta y después abrirla es una carrera para CodeQL.
+    const descriptor = openSync(file, 'r+');
+    const pages = fstatSync(descriptor).size / pageSize;
 
-      writeSync(descriptor, Buffer.alloc(pageSize, 0x41), 0, pageSize, pageSize * (pages - 3));
-      closeSync(descriptor);
+    writeSync(descriptor, Buffer.alloc(pageSize, 0x41), 0, pageSize, pageSize * (pages - 3));
+    closeSync(descriptor);
 
-      const before = fingerprint(file);
+    const before = fingerprint(file);
 
-      await expectLocalDataError(openStore(dataDirectory).findByCae('76123456789012'), 'damaged');
-      await expectLocalDataError(openStore(dataDirectory).save(voucherRecord({ numero: 2 })), 'damaged');
-      expect(fingerprint(file)).toEqual(before);
-    },
-  );
+    // Leer no aparta ni repone: eso lo hace save (damaged-database.test.ts, ARQ-12 PR 4b).
+    await expectLocalDataError(openStore(dataDirectory).findByCae('76123456789012'), 'damaged');
+    expect(fingerprint(file)).toEqual(before);
+  });
 });
 
 describe('versiones (ARQ-12)', () => {
@@ -226,9 +226,23 @@ describe('clientes.db (ARQ-12)', () => {
     chmodSync(join(dataDirectory, 'datos'), 0o755);
     chmodSync(cuitFolder, 0o755);
 
-    await ensureClientsDatabase({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+    await openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION }).create(
+      companyClient(),
+    );
 
     expect(permissions(join(dataDirectory, 'datos'))).toBe(0o700);
     expect(permissions(cuitFolder)).toBe(0o700);
+  });
+
+  // ARQ-12 PR 4b: clientes.db tiene su turno propio en datos/ (no el de comprobantes) y su carpeta queda sin acompañantes.
+  it('clientes.db crea su turno en datos/ y nada más al lado', async () => {
+    const dataDirectory = temporaryDataDirectory();
+
+    await openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION }).create(
+      companyClient(),
+    );
+
+    expect(readdirSync(join(dataDirectory, 'datos')).sort()).toEqual([`.turno-${CUIT}-clientes.db`, CUIT]);
+    expect(readdirSync(join(dataDirectory, 'datos', CUIT))).toEqual(['clientes.db']);
   });
 });

@@ -101,6 +101,39 @@ describe('parseMonotributoPage', () => {
 
     expect(result.ok && result.table.validFrom).toBe('20260801');
   });
+
+  // TEST-23: las entidades numéricas, decimales o hexadecimales, también; si no, la página entera se descarta.
+  it.each(['aplicaci&#243;n', 'aplicaci&#xF3;n'])('acepta las entidades numéricas: %s', (entity) => {
+    const result = parseMonotributoPage(PAGE.replace('aplicación', entity));
+
+    expect(result.ok && result.table.validFrom).toBe('20260801');
+  });
+
+  it('lee la vigencia con el día de dos cifras y el mes de una', () => {
+    const result = parseMonotributoPage(PAGE.replace('desde el 1/08/2026', 'desde el 15/8/2026'));
+
+    expect(result.ok && result.table.validFrom).toBe('20260815');
+  });
+
+  it.each([
+    ['sin el comienzo de la tabla', '<tbody', '<tabla'],
+    ['sin el cierre de la tabla', '</tbody>', '</tabla>'],
+  ])('con la vigencia y %s dice que no encontró la tabla', (_name, tag, other) => {
+    expect(parseMonotributoPage(PAGE.replaceAll(tag, other))).toEqual({
+      ok: false,
+      problems: ['no se encontró la vigencia o la tabla'],
+    });
+  });
+
+  // TEST-23: si ARCA cambia las columnas, el problema dice qué fila no se pudo leer.
+  it('descarta la página si una fila tiene otra cantidad de columnas y dice cuál', () => {
+    const row = rowOf(PAGE, 'K');
+    const withoutLastCell = `${row.slice(0, row.lastIndexOf('<td'))}</tr>`;
+    const result = parseMonotributoPage(PAGE.replace(row, withoutLastCell));
+
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.problems).toContain('una fila con 11 columnas que empieza con "K"');
+  });
 });
 
 describe('parsePageMoney y parsePageQuantity', () => {

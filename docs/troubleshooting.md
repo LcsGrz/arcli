@@ -337,6 +337,14 @@ arcli fc ayuda
 - **Solución:** crear la autorización para `wsfecred` igual que la de `wsfe`, en WSASS (testing) o en el Administrador de Relaciones (producción). Si no la necesitás, desactivá el chequeo con `arcli config eliminar verificarFce`.
 - **Documentación relacionada:** [Autorizar el servicio web](certificado-testing-completa.md#3-autorizar-el-servicio-web)
 
+### `wscdc` no autorizado
+
+- **Severidad:** frecuente, la primera vez que usás `arcli constatar`
+- **Síntoma:** `arcli constatar` falla con `WSCDC_SERVICE_NOT_AUTHORIZED` (`El certificado no está autorizado para el servicio wscdc ...`). Puede venir de WSAA (`coe.notAuthorized`) o de WSCDC, con el error `600` o `601` en `detalles.errores`.
+- **Causa:** el certificado solo tiene autorizado `wsfe`. La constatación usa otro servicio.
+- **Solución:** crear la autorización para `wscdc` igual que la de `wsfe`, en WSASS (testing) o en el Administrador de Relaciones (producción), con tu CUIT como representado: se constata con tu certificado, no con el del emisor.
+- **Documentación relacionada:** [Autorizar el servicio web](certificado-testing-completa.md#3-autorizar-el-servicio-web)
+
 ### `ws_sr_constancia_inscripcion` no autorizado
 
 - **Severidad:** frecuente, si usás `arcli padron` o facturás con `--cuit` sin `--ir`
@@ -542,6 +550,50 @@ También se reconocen por el mensaje, sin código: receptor igual al emisor (si 
 - **Causa:** en servicios ARCA exige la cotización del día hábil anterior a la fecha de emisión (error 2053), y con `--misma-moneda` también.
 - **Solución:** no hace falta hacer nada: ARCLI ya pide esa. Con `--cotizacion-moneda` en servicios (o con `--misma-moneda`), tiene que ser exactamente esa cotización: si no coincide, ARCLI frena antes con `INPUT_VALIDATION_ERROR` y la que corresponde. Sacá `--cotizacion-moneda`.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e)
+
+## Datos locales
+
+Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)). Si no se puede guardar, la emisión no cambia: el comprobante está emitido, con el mismo CAE y exit code.
+
+### El comprobante está emitido, pero no se pudo guardar en esta computadora
+
+- **Severidad:** a veces
+- **Síntoma:** después del comprobante, un aviso en stderr: "El comprobante está emitido (CAE …), pero no se pudo guardar en esta computadora: … No lo vuelvas a emitir." Con `--json`, el mismo texto en `avisos` y `guardadoLocal: { "guardado": false, "motivo": … }`.
+- **Causa:** según `motivo`: `base-tomada` (otro ARCLI la tuvo tomada más de unos 35 s), `solo-lectura`, `disco-lleno`, `danada` (dañada y sin poder reponerse), `version-nueva` (la actualizó un ARCLI más nuevo), `otra-base` (es de otro CUIT o entorno), `ruta-larga` (Windows), `no-disponible` (no se pudo abrir la carpeta, o el CUIT de la config no es válido: el aviso dice cómo corregirlo con `arcli config establecer cuit`), `interrumpido` (cortaste dos veces con Ctrl+C mientras se guardaba: ARCLI se cierra ahí, sin PDF ni el resto del lote) o `inesperado`.
+- **Solución:** no lo vuelvas a emitir: está en ARCA. Arreglá la causa (cerrá el otro ARCLI, liberá espacio, actualizá ARCLI) y consultalo con el comando del aviso (`arcli consultar …`): lo trae de ARCA y lo guarda. Lo que emitas después se guarda solo. En un lote, después de la primera falla que no se arregla sola no se vuelve a intentar: el aviso lista todos los que no se guardaron.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### `consultar` o `ultimos` avisan que no pudieron leer o guardar en esta computadora
+
+- **Severidad:** a veces
+- **Síntoma:** la consulta sale bien y un aviso en stderr (también con `--json`) dice "No se pudo leer lo guardado en esta computadora: …. Se consultó a ARCA." o "Lo que trajo ARCA no se pudo guardar en esta computadora: …".
+- **Causa:** la base de `datos/` no se pudo usar, por los mismos motivos que al emitir: otro ARCLI la tiene tomada, el disco está lleno, la carpeta es de solo lectura, la actualizó un ARCLI más nuevo o está dañada.
+- **Solución:** los datos que ves son los de ARCA: no hace falta repetir nada. Arreglá la causa y la próxima consulta vuelve a guardar.
+- **Documentación relacionada:** [Consultas](consultas.md#comprobantes-emitidos)
+
+### La base está dañada o se perdió algo: volver a una copia
+
+- **Severidad:** ocasional
+- **Síntoma:** `arcli datos` muestra una base con "No se puede leer" (con `--json`, `problema` distinto de `null`), o borraste o cambiaste algo que querés recuperar.
+- **Causa:** el disco o un corte de luz dañaron la base, o la escribió un sincronizador (ver abajo).
+- **Solución:** mirá las copias con `arcli datos copias` (o `--clientes`) y volvé a una con `arcli datos restaurar <copia>` o `arcli datos restaurar ultima`, con el entorno de esa base (`--testing` o `--produccion`; sin él se usa el de la config) o `--clientes`. Cerrá antes los otros ARCLI. La base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra. Lo que se guardó después de la copia queda solo en la apartada: los comprobantes se vuelven a traer de ARCA con `arcli consultar`. Si dice `LOCAL_DATA_ERROR` con motivo `danada`, esa copia también está dañada: probá con otra.
+- **Documentación relacionada:** [Datos locales](cli-reference.md#datos-locales)
+
+### La carpeta de datos está en Dropbox, iCloud u otra carpeta sincronizada
+
+- **Severidad:** a veces
+- **Síntoma:** avisos de base tomada o dañada sin otro ARCLI abierto, o copias `comprobantes (1).db` que aparecen solas.
+- **Causa:** el sincronizador copia la base mientras ARCLI la escribe, o la escriben dos computadoras a la vez. SQLite no se lleva bien con eso.
+- **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` (y los de clientes, en `datos/<CUIT>/copias/`) en vez de la base. Tené en cuenta que los clientes son datos personales de terceros.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### Windows: la ruta de la carpeta de datos es demasiado larga
+
+- **Severidad:** ocasional
+- **Síntoma:** el aviso dice que la ruta de la carpeta de datos es demasiado larga para Windows (`motivo: "ruta-larga"`).
+- **Causa:** la carpeta de la config está muy adentro (por ejemplo, con `ARCLI_CONFIG_DIR`) y la ruta de `datos\<CUIT>\<entorno>\comprobantes.db` pasa el largo que SQLite puede abrir.
+- **Solución:** usá una carpeta de la config con una ruta más corta (sin `ARCLI_CONFIG_DIR`, va a la de siempre).
+- **Documentación relacionada:** [Variables de entorno](configuration.md#variables-de-entorno)
 
 ## Batch
 

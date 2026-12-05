@@ -1,53 +1,64 @@
 import type { Command } from 'commander';
+import type { Ora } from 'ora';
 
 import { resolveRowsPerList } from '../../modules/config/config.schemas';
-import {
-  formatExportVoucherDetailAsText,
-  formatExportVoucherListAsText,
-  serializeExportVoucherDetail,
-  serializeExportVoucherList,
-} from '../../modules/export/export.history.presenter';
+import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../../modules/vouchers/voucher-history';
+import { formatUnreadableVouchers } from '../../modules/vouchers/voucher-history.presenter';
 import {
-  formatUnreadableVouchers,
-  formatVoucherDetailAsText,
-  formatVoucherListAsText,
-  serializeVoucherDetail,
-  serializeVoucherList,
-} from '../../modules/vouchers/voucher-history.presenter';
+  isArcaOnly,
+  type LocalLookupReport,
+  type LookedUpVoucherList,
+  lookupVoucher,
+  lookupVoucherList,
+} from '../../modules/vouchers/voucher-lookup';
 import {
-  getVoucher,
-  listVouchers,
   parseQueriedNumber,
   type QueryableVoucher,
   resolveQueryableVoucher,
   resolveQueryPointOfSale,
   validateVoucherQuantity,
-  type VoucherDetail,
-  type VoucherList,
   type VoucherSource,
 } from '../../modules/vouchers/voucher-query';
 import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
 import { writeTerminalNotice } from '../../ui';
 import { createArcaQuery, createExportQuery, withQuerySpinner, writeQueryOutput } from '../arca-query';
-import type { CliArcaRuntime } from '../arca-runtime';
+import { type CliArcaRuntime, type CliLocalRuntime, loadLocalRuntime } from '../arca-runtime';
 import { outputState, settleOutput } from '../closed-output';
-import { registerQueryOptions } from '../global-options';
+import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createVoucherQueryHelp } from '../help';
+import {
+  LOCAL_RECORDS_BUSY_TEXT,
+  openLocalVoucherRecords,
+  writeLocalDataNotices,
+  writeLocalDataNoticesAfterJson,
+} from '../local-records';
 import { integerOption } from '../option-parsers';
+import { startSpinner } from '../spinner';
+import {
+  formatLookedUpDetailAsText,
+  formatLookedUpListAsText,
+  serializeLookedUpDetail,
+  serializeLookedUpList,
+} from '../voucher-lookup-output';
 
 interface PointOfSaleOptions {
   readonly pv?: number;
   readonly puntoVenta?: number;
 }
 
-function requestedPointOfSale({ pv, puntoVenta }: PointOfSaleOptions, runtime: CliArcaRuntime): number {
+interface ArcaOption {
+  readonly arca?: boolean;
+}
+
+function requestedPointOfSale(
+  { pv, puntoVenta }: PointOfSaleOptions,
+  runtime: Pick<CliLocalRuntime, 'pointOfSale'>,
+): number {
   return resolveQueryPointOfSale(pv ?? puntoVenta, runtime.pointOfSale);
 }
 
-type QueryOutput = Parameters<typeof writeQueryOutput>[1];
-
-// Lo unico que cambia con el servicio: el perfil con su gateway y los presenters.
+// Lo unico que cambia con el servicio: el perfil con su gateway.
 
 function openVoucherQuery(
   command: Command,
@@ -64,20 +75,59 @@ function openVoucherQuery(
   return { runtime, source: { ...voucher, gateway } };
 }
 
-function listOutput(list: VoucherList): QueryOutput {
-  return list.service === 'wsfex'
-    ? { json: () => serializeExportVoucherList(list), text: () => formatExportVoucherListAsText(list) }
-    : { json: () => serializeVoucherList(list), text: () => formatVoucherListAsText(list) };
+/**
+ * La espera de la base en `consultar`. Leer lo guardado va antes de cualquier spinner: si la base está tomada, arranca
+ * uno propio (en stderr y sin `--json`, como todos). Al guardar lo traído, cambia el texto del de ARCA.
+ */
+function waitingSpinner(runtime: Pick<CliLocalRuntime, 'outputJson'>) {
+  let own: Ora | null = null;
+  let followed: Ora | null = null;
+
+  return {
+    follow(spinner: Ora | null): void {
+      followed = spinner;
+    },
+    onWaiting(): void {
+      if (followed) {
+        followed.text = LOCAL_RECORDS_BUSY_TEXT;
+      } else if (!own && !runtime.outputJson) {
+        own = startSpinner(LOCAL_RECORDS_BUSY_TEXT);
+      }
+    },
+    stop(): void {
+      own?.stop();
+      own = null;
+      followed = null;
+    },
+  };
 }
 
-function detailOutput(detail: VoucherDetail): QueryOutput {
-  return detail.service === 'wsfex'
-    ? { json: () => serializeExportVoucherDetail(detail), text: () => formatExportVoucherDetailAsText(detail) }
-    : { json: () => serializeVoucherDetail(detail), text: () => formatVoucherDetailAsText(detail) };
+/** Lo que pasó con la base, en stderr. Con `--json`, después del JSON y solo si stdout no falló. */
+async function warnLocalLookup(
+  runtime: Pick<CliLocalRuntime, 'outputJson'>,
+  lookup: { readonly local: LocalLookupReport } & Pick<
+    LookedUpVoucherList,
+    'environment' | 'pointOfSale' | 'voucherKind'
+  >,
+): Promise<void> {
+  const notices = describeLocalLookup(lookup.local, {
+    environment: lookup.environment,
+    pointOfSale: lookup.pointOfSale,
+    shortcut: lookup.voucherKind.shortcut,
+  });
+
+  if (runtime.outputJson) {
+    await writeLocalDataNoticesAfterJson(notices);
+  } else {
+    writeLocalDataNotices(notices);
+  }
 }
 
 /** Con `--json` el aviso va a stderr, como el del certificado. Si fallo stdout, ahi va el JSON que lo dice. */
-async function warnUnreadableInJson(runtime: CliArcaRuntime, { pointOfSale, vouchers }: VoucherList): Promise<void> {
+async function warnUnreadableInJson(
+  runtime: Pick<CliLocalRuntime, 'outputJson'>,
+  { pointOfSale, vouchers }: LookedUpVoucherList,
+): Promise<void> {
   if (!runtime.outputJson || !formatUnreadableVouchers(pointOfSale, vouchers)) {
     return;
   }
@@ -92,7 +142,8 @@ async function warnUnreadableInJson(runtime: CliArcaRuntime, { pointOfSale, vouc
 function addPointOfSaleOptions(command: Command): Command {
   return command
     .option('--pv <numero>', 'punto de venta; por defecto el de la config', integerOption('--pv'))
-    .option('--punto-venta <numero>', 'punto de venta; por defecto el de la config', integerOption('--punto-venta'));
+    .option('--punto-venta <numero>', 'punto de venta; por defecto el de la config', integerOption('--punto-venta'))
+    .option('--arca', 'consultar en ARCA aunque esté guardado en esta computadora');
 }
 
 export function registerVoucherQueryCommands(program: Command): void {
@@ -111,22 +162,44 @@ export function registerVoucherQueryCommands(program: Command): void {
   registerQueryOptions(recent);
   configureSpanishHelp(recent);
 
-  recent.action(async (shortcut: string, options: PointOfSaleOptions & { cantidad?: number }, self: Command) => {
-    const voucher = resolveQueryableVoucher(shortcut);
+  recent.action(
+    async (shortcut: string, options: ArcaOption & PointOfSaleOptions & { cantidad?: number }, self: Command) => {
+      const voucher = resolveQueryableVoucher(shortcut);
 
-    validateVoucherQuantity(options.cantidad);
+      validateVoucherQuantity(options.cantidad);
 
-    const { runtime, source } = openVoucherQuery(self, voucher);
-    const limit = options.cantidad ?? resolveRowsPerList(runtime.config);
-    const pointOfSale = requestedPointOfSale(options, runtime);
-    const list = await withQuerySpinner(runtime, () =>
-      listVouchers(source, { environment: runtime.environment, limit, pointOfSale }),
-    );
+      // El último número va siempre a ARCA: se abre la conexión (con el aviso del certificado) antes de todo.
+      const { runtime, source } = openVoucherQuery(self, voucher);
+      const limit = options.cantidad ?? resolveRowsPerList(runtime.config);
+      const pointOfSale = requestedPointOfSale(options, runtime);
+      let spinner: Ora | null = null;
+      // La base tomada: el spinner de la consulta dice que espera, como al emitir.
+      const records = openLocalVoucherRecords(runtime, {
+        onWaiting: () => {
+          if (spinner) {
+            spinner.text = LOCAL_RECORDS_BUSY_TEXT;
+          }
+        },
+      });
+      const list = await withQuerySpinner(runtime, (current) => {
+        spinner = current;
 
-    writeQueryOutput(runtime, listOutput(list));
+        return lookupVoucherList(
+          source,
+          { environment: runtime.environment, limit, pointOfSale },
+          { arcaOnly: isArcaOnly(options, runtime), records },
+        );
+      });
 
-    await warnUnreadableInJson(runtime, list);
-  });
+      writeQueryOutput(runtime, {
+        json: () => serializeLookedUpList(list),
+        text: () => formatLookedUpListAsText(list),
+      });
+
+      await warnUnreadableInJson(runtime, list);
+      await warnLocalLookup(runtime, list);
+    },
+  );
 
   const detail = addPointOfSaleOptions(
     program
@@ -139,15 +212,44 @@ export function registerVoucherQueryCommands(program: Command): void {
   registerQueryOptions(detail);
   configureSpanishHelp(detail);
 
-  detail.action(async (shortcut: string, rawNumber: string, options: PointOfSaleOptions, self: Command) => {
-    const voucher = resolveQueryableVoucher(shortcut);
-    const number = parseQueriedNumber(rawNumber);
-    const { runtime, source } = openVoucherQuery(self, voucher);
-    const pointOfSale = requestedPointOfSale(options, runtime);
-    const detailed = await withQuerySpinner(runtime, () =>
-      getVoucher(source, { environment: runtime.environment, number, pointOfSale }),
-    );
+  detail.action(
+    async (shortcut: string, rawNumber: string, options: ArcaOption & PointOfSaleOptions, self: Command) => {
+      const voucher = resolveQueryableVoucher(shortcut);
+      const number = parseQueriedNumber(rawNumber);
+      // Primero lo guardado, sin leer el certificado: el runtime de ARCA se arma solo si hay que ir a ARCA.
+      const local = loadLocalRuntime(getGlobalOptions(self));
+      const pointOfSale = requestedPointOfSale(options, local);
+      const waiting = waitingSpinner(local);
+      const detailed = await lookupVoucher(
+        voucher,
+        { environment: local.environment, number, pointOfSale },
+        {
+          arcaOnly: isArcaOnly(options, local),
+          queryArca: (run) => {
+            // Lo que se esperó al leer ya pasó: el aviso del certificado y el spinner de ARCA van limpios.
+            waiting.stop();
 
-    writeQueryOutput(runtime, detailOutput(detailed));
-  });
+            const { runtime, source } = openVoucherQuery(self, voucher);
+
+            return withQuerySpinner(runtime, (spinner) => {
+              waiting.follow(spinner);
+
+              return run(source);
+            });
+          },
+          records:
+            local.cuit === undefined
+              ? undefined
+              : openLocalVoucherRecords({ ...local, cuit: local.cuit }, { onWaiting: waiting.onWaiting }),
+        },
+      ).finally(() => waiting.stop());
+
+      writeQueryOutput(local, {
+        json: () => serializeLookedUpDetail(detailed),
+        text: () => formatLookedUpDetailAsText(detailed),
+      });
+
+      await warnLocalLookup(local, detailed);
+    },
+  );
 }

@@ -135,6 +135,28 @@ describe('ArcaVoucherHistoryGateway', () => {
     });
   });
 
+  // LIBRO-1 (decisión 3): solo se guarda lo emitido con CAE; un CAEA no. Lo dice `EmisionTipo` de FECompConsultar.
+  it.each([
+    ['CAE', 'CAE'],
+    ['CAEA', 'CAEA'],
+  ])('lee EmisionTipo %j como emissionType %j', async (EmisionTipo, emissionType) => {
+    const { gateway } = consulting({ CbteFch: '20261105', CodAutorizacion: '75123456789012', EmisionTipo });
+
+    expect(await gateway.getVoucher(14, 3, 11)).toMatchObject({ emissionType });
+  });
+
+  // Lo que no es CAE ni CAEA, o no viene, no se inventa: sin tipo de emisión el registro no se guarda.
+  it.each([[undefined], [''], ['OTRO']])(
+    'sin un EmisionTipo conocido (%j), no hay emissionType',
+    async (EmisionTipo) => {
+      const { gateway } = consulting({ CbteFch: '20261105', ...(EmisionTipo === undefined ? {} : { EmisionTipo }) });
+
+      expect(await gateway.getVoucher(14, 3, 11)).toEqual(
+        expect.not.objectContaining({ emissionType: expect.anything() }),
+      );
+    },
+  );
+
   it('sin documento informado es consumidor final', async () => {
     const { gateway } = consulting({ CbteFch: '20261105' });
 

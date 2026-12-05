@@ -224,6 +224,11 @@ export const billingCommandSchema = z.object({
    */
   ivaConditionSource: z.enum(['default', 'missing', 'padron']).optional(),
   /**
+   * La condición del cliente guardado no sirve para la letra y se espera al padrón (`missing`): si el padrón no trae una,
+   * este es el error, nunca la de la config (CLIENTES-1 PR 3, decidido el 4/12).
+   */
+  ivaConditionUnfit: z.object({ error: z.string(), suggestion: z.string() }).optional(),
+  /**
    * De donde salio `exchangeRate` si no la indico el usuario: `config` (la clave `cotizacion`, deprecada) o `arca`
    * (la oficial, que se consulta sin --cm). Solo arma los avisos.
    */
@@ -251,6 +256,11 @@ export const billingCommandSchema = z.object({
   receiverName: z.string().trim().min(1).max(200).optional(),
   /** Solo para el PDF: WSFE no recibe la condicion de venta. */
   saleCondition: saleConditionSchema.nullable().optional(),
+  /**
+   * El cliente guardado de `--cliente` o la clave `cliente` (CLIENTES-1 PR 3): ya completó el receptor; queda para el
+   * `clienteGuardado` del `--json`, el `cliente_id` de lo guardado y el último uso.
+   */
+  savedClient: z.object({ alias: z.string().optional(), id: z.string().min(1) }).optional(),
   sameCurrency: z.boolean().default(false),
   serviceEndDate: z.string().trim().optional(),
   serviceStartDate: z.string().trim().optional(),

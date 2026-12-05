@@ -208,12 +208,14 @@ const INTEGERS = ['3', ' 4 ', '0', '1,5', '1.000', '99999999999999999999'];
 /** Válidos, con las formas que se normalizan, e inválidos. A todas se les suma `x`, vacío y espacios. */
 const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   alicuota: ['21', '10,5', '10.5%', 'general', 'REDUCIDA', 'incrementada', 'cero', '0', '2,5', '5', '27', '22'],
+  'asistente.comandoEquivalente': BOOLEANS,
   bruto: BOOLEANS,
   'cert.produccion': CERTIFICATES,
   'cert.testing': CERTIFICATES,
   concepto: ['productos', 'Servicios', ' productos-servicios ', '1'],
   condicionVenta: ['contado', 'Contado', 'a 30 días', 'a'.repeat(100), 'a'.repeat(101)],
   consultarPadron: BOOLEANS,
+  copias: BOOLEANS,
   cotizacion: ['1', '1.350,5', '1350.5', '1,123456', '1,1234567', '0'],
   cuenta: ['0110599520000012345678', '0110599520 0000 12345678', '0110599520000012345677', '123'],
   cuit: ['20-12345678-6', '20123456786', '20123456780', '123'],
@@ -454,6 +456,7 @@ it('la sugerencia de cada grupo roto y de cada clave rota', async () => {
     'monotributo',
     'emisor',
     'output',
+    'asistente',
   ];
   const keys = Object.keys(flatten(JSON.parse(storedBytes())));
   const lines: string[] = [];

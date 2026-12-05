@@ -27,12 +27,14 @@ exit: 0
       "numero": 7,
       "resultado": "A",
       "tipoExpo": 2,
-      "total": 1500
+      "total": 1500,
+      "origen": "arca"
     },
     {
       "cae": "76463926585300",
       "error": "No se pudieron leer los datos que devolvió ARCA.",
-      "numero": 6
+      "numero": 6,
+      "origen": "arca"
     }
   ],
   "entorno": "testing",
@@ -44,7 +46,7 @@ exit: 0
 
 ┌                                                                                          ┐
                                                                                             
-    ARCLI no pudo leer los datos de 1 comprobante: 00004-00000006. Existe en ARCA: no lo    
-                                          repitas.                                          
+                       ARCLI no pudo leer los datos de 1 comprobante:                       
+                       00004-00000006. Existe en ARCA: no lo repitas.                       
                                                                                             
 └                                                                                          ┘

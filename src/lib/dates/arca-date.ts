@@ -49,6 +49,11 @@ export function addDaysToArcaDate(value: string, days: number): string {
   return new Date(arcaDateToUtcTime(value) + days * 86_400_000).toISOString().slice(0, 10).replace(/-/g, '');
 }
 
+/** Una fecha ARCA (yyyymmdd) que existe: ni `00000000`, ni `0`, ni el 31 de noviembre. */
+export function isValidArcaDate(value: string): boolean {
+  return /^\d{8}$/.test(value) && addDaysToArcaDate(value, 0) === value;
+}
+
 /** Ultimo dia del mes de una fecha ARCA (yyyymmdd). */
 export function lastDayOfArcaMonth(arcaDate: string): string {
   const day = new Date(Date.UTC(Number(arcaDate.slice(0, 4)), Number(arcaDate.slice(4, 6)), 0)).getUTCDate();
@@ -66,6 +71,18 @@ export function maxArcaDate(...values: string[]): string {
 
 export function formatArcaDateAsArgentineDate(value: string): string {
   return `${value.slice(6, 8)}/${value.slice(4, 6)}/${value.slice(0, 4)}`;
+}
+
+/** Fecha ARCA (yyyymmdd) como fecha ISO (`YYYY-MM-DD`): `20261126` → `2026-11-26`. No mira si el día existe. */
+export function arcaDateToIsoDate(value: string): string {
+  return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+}
+
+/**
+ * Fecha ISO (`YYYY-MM-DD`) como fecha ARCA (yyyymmdd): `2026-11-26` → `20261126`.
+ */
+export function isoDateToArcaDate(value: string): string {
+  return value.replaceAll('-', '');
 }
 
 /** Periodo ARCA (yyyymm) como mes y año: `201309` → `09/2013`. */

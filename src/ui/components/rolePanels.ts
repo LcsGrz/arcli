@@ -1,5 +1,6 @@
 import { renderPanel } from '../primitives/renderPanel';
-import { centerText, colorize, type UiTextColor, visibleWidth, wrapPlainText } from '../primitives/text';
+import { uiSymbol } from '../primitives/symbols';
+import { centerText, colorize, type UiTextColor, visibleWidth, wrapBalancedText } from '../primitives/text';
 import type { UiBorderType, UiWidthPreset } from '../theme/theme';
 
 // Un panel por rol (docs/design-system.md, "Paneles"): cada uno fija su borde, ancho y color, asi el mismo
@@ -71,10 +72,10 @@ export interface ListingOptions {
 /** Bordes y margen de dos espacios de cada lado: lo que el panel suma al contenido. */
 const PANEL_FRAME_WIDTH = 6;
 
-/** Las líneas de la leyenda, cada una partida al ancho del panel y centrada en él. */
+/** Las líneas de la leyenda, cada una partida al ancho del panel en líneas parejas y centrada en él. */
 function renderLegend(legend: readonly string[], width: number): string[] {
   return legend.flatMap((item) =>
-    item === '' ? [''] : wrapPlainText(item, width).map((line) => centerText(colorize(line, 'muted'), width)),
+    item === '' ? [''] : wrapBalancedText(item, width).map((line) => centerText(colorize(line, 'muted'), width)),
   );
 }
 
@@ -94,18 +95,48 @@ export function listingPanel(
     width: panelWidth,
   });
 
+  return withLegend(panel, legend);
+}
+
+/**
+ * Un panel con su leyenda debajo, afuera del borde, tras una línea en blanco: centrada en el ancho del panel, atenuada
+ * y partida a ese ancho. La de `listingPanel`, y la de cualquier otro panel que explique de dónde salen sus datos (el
+ * pie de `consultar`). Sin leyenda, el panel tal cual.
+ */
+export function withLegend(panel: string, legend: readonly string[]): string {
   if (legend.length === 0) {
     return panel;
   }
 
-  const width = visibleWidth(panel.slice(panel.lastIndexOf('\n') + 1));
+  const lastLine = panel.slice(panel.lastIndexOf('\n') + 1);
+  // Un panel centrado en la terminal (el ticket) empieza con espacios: la leyenda se centra en el panel, no en eso.
+  const indent = /^ */.exec(lastLine)?.[0] ?? '';
+  const lines = renderLegend(legend, visibleWidth(lastLine) - indent.length);
 
-  return [panel, '', ...renderLegend(legend, width)].join('\n');
+  return [panel, '', ...lines.map((line) => (line === '' ? line : `${indent}${line}`))].join('\n');
 }
 
 /** Observaciones y avisos. */
 export function attentionPanel(title: string, content: PanelContent): string {
   return messagePanelFor('attention', 'warning', title, content);
+}
+
+/** Un aviso de `attentionNoticesPanel`: un párrafo y, si trae, su lista. */
+export interface AttentionNotice {
+  readonly items?: readonly string[];
+  readonly text: string;
+}
+
+/**
+ * Varios avisos en un panel de atención: un párrafo por aviso, separados por una línea en blanco, y la lista de cada uno
+ * con viñetas (al partirse, la línea sigue alineada al texto).
+ */
+export function attentionNoticesPanel(title: string, notices: readonly AttentionNotice[]): string {
+  const content = notices
+    .map(({ items = [], text }) => [text, ...items.map((item) => `${uiSymbol('bullet')} ${item}`)].join('\n'))
+    .join('\n\n');
+
+  return attentionPanel(title, content);
 }
 
 /** Sugerencias. */

@@ -295,9 +295,16 @@ function driveAssistant(answers: ReadonlyArray<readonly [question: string, keys:
        }
        return write(chunk, ...rest);
      };
-     // Como una terminal: mientras se lee, el proceso sigue. Una pregunta que nadie contesta en 10 s sale con 71.
-     const waiting = setTimeout(() => process.exit(71), 10000).unref();
-     stdin.on('resume', () => waiting.refresh().ref()).on('pause', () => waiting.unref());`,
+     // Como una terminal: mientras se lee, el proceso sigue. Una pregunta que nadie contesta en 30 s sale con 71. Cuenta
+     // solo mientras se lee: \`unref\` no frena un timer, y en Windows el runner a veces se frena unos 20 s, así que
+     // contar desde la última pregunta hasta que el proceso termina daba 71 sin ninguna pregunta abierta.
+     let waiting;
+     stdin
+       .on('resume', () => {
+         clearTimeout(waiting);
+         waiting = setTimeout(() => process.exit(71), 30000);
+       })
+       .on('pause', () => clearTimeout(waiting));`,
   );
 }
 
@@ -336,7 +343,7 @@ function plain(text: string): string {
 
 const INVOICE = ['fc', '-m', '1000', '--cs', '--cfinal', '--emitir'];
 const EXPORT_INVOICE = [
-  ...['fe', '-m', '1500', '--cm', '1000', '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St'],
+  ...['fe', '-m', '1500', '--cm', '1000', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'],
   ...['--pais-destino', '212', '--cuit-pais', '55000002126', '--emitir'],
 ];
 

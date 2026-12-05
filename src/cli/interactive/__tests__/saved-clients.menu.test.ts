@@ -1,0 +1,554 @@
+import { Separator } from '@inquirer/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ConfigurationError } from '../../../lib/errors/app-error';
+import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/config/config.schemas';
+import { BACK } from '../../../modules/interactive/wizard';
+import type { Taxpayer } from '../../../modules/padron/padron';
+import { stripAnsi } from '../../../ui';
+import { touchClientAt } from '../../__tests__/clients-seed.fixture';
+import type { CliArcaRuntime } from '../../arca-runtime';
+import { dataDirectory } from '../../data-directory';
+import { filterRows } from '../filter-list';
+import { runInteractiveMode } from '../interactive-mode';
+import { runInvoiceFlow } from '../invoice.flow';
+import type { Choice, FilterListRow } from '../prompts';
+import { createInteractiveSession, type InteractiveSession } from '../session';
+
+import {
+  ACME,
+  changeClientElsewhere,
+  COOP,
+  damageClientsBase,
+  isScriptError,
+  ISSUER_CUIT,
+  JUAN,
+  occurrences,
+  removeLocalData,
+  savedClient,
+  savedClientByDocument,
+  seedClients,
+  UNREADABLE_CLIENTS,
+} from './saved-clients.fixture';
+import { createScript, rejecting, type ScriptedAnswer } from './script';
+
+/*
+ * CLIENTES-1 PR 4, tests primero (docs/backlog/diseno-clientes-1-4.md §1 y §5, "Decidido el 4/12"): el menú
+ * "Clientes (nuevo)" del asistente. Se recorre desde `runInteractiveMode`, como lo usa la persona, con un guion
+ * estricto y la base de clientes de verdad en la carpeta de datos del test. Nada sale a la red: el padrón es falso.
+ *
+ * Lo que el diseño no fija y estos tests suponen (ver el informe de la tarea):
+ * - El submenú pregunta algo que nombra "clientes" (`chooseStep`), con "Buscar un cliente…" y "Agregar un cliente";
+ *   "Volver" es Esc (BACK), como en Consultas.
+ * - La lista es `chooseFromFilterList`, con una pregunta que nombra "cliente"; cada fila tiene el alias, la razón social
+ *   y el documento, y la búsqueda (razón social, fantasía, alias, documento sin guiones, email, sin tildes) sale de
+ *   la fila y sus `keywords`.
+ * - Al elegir uno: la ficha y "¿Qué hacemos con ACME S.A.?"; Esc vuelve a la lista. Después de emitir, al menú
+ *   principal (como "Emitir una factura a este CUIT" en Consultas); después de eliminar, a la lista.
+ * - Agregar: "¿Qué documento tiene?" (o lo que nombre "documento") con CUIT, DNI, CUIL y "Del exterior, sin
+ *   documento"; "CUIT…"; el alias propuesto arranca escrito (o por defecto) y "" lo omite; "¿Agregás más datos?" con
+ *   "No". Termina con la ficha (pie GUARDADO) y vuelve al submenú.
+ * - Editar: "¿Qué querés modificar?" (o "cambiar"), una fila por dato con su valor y "Listo"; el dato arranca con lo
+ *   guardado. Guardar o el aviso de CLIENT_CHANGED vuelven a "¿Qué hacemos con …?".
+ * - Sin clientes, "Buscar" dice "Todavía no guardaste clientes" y pregunta algo que nombra "agregar".
+ */
+
+let script = createScript([]);
+
+const hooks = vi.hoisted(() => ({
+  /** Antes de contestar cada pregunta: para cambiar la base en el medio, como otro ARCLI. */
+  beforeAnswer: async (_message: string): Promise<void> => undefined,
+}));
+
+vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
+
+vi.mock('../prompts', async (importOriginal) => {
+  const ask =
+    <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      await hooks.beforeAnswer(String(args[0]));
+
+      return run(...args);
+    };
+
+  return {
+    ...(await importOriginal<typeof import('../prompts')>()),
+    askText: ask((message: string, options?: object) => script.askTextStep(message, options)),
+    askTextStep: ask((...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args)),
+    chooseFromFilterList: ask((...args: Parameters<typeof script.chooseFromFilterList>) =>
+      script.chooseFromFilterList(...args),
+    ),
+    chooseManyStep: ask((...args: Parameters<typeof script.chooseManyStep>) => script.chooseManyStep(...args)),
+    chooseOne: ask(<T>(message: string, choices: ReadonlyArray<Choice<T> | Separator>, defaultValue?: T) =>
+      script.chooseStep(message, choices, defaultValue),
+    ),
+    chooseOrTypeStep: ask((...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args)),
+    chooseStep: ask((...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args)),
+    // Esc en una confirmación es "no".
+    confirm: ask(
+      async (
+        message: string,
+        yesLabel: string,
+        noLabel: string,
+        _live?: unknown,
+        options: { readonly defaultAnswer?: boolean } = {},
+      ) =>
+        (await script.chooseStep(
+          message,
+          [
+            { name: yesLabel, value: true },
+            { name: noLabel, value: false },
+          ],
+          options.defaultAnswer,
+        )) === true,
+    ),
+    fitPageSize: () => 12,
+  };
+});
+
+const session = vi.hoisted(() => ({ environment: 'testing' as ArcliEnvironment }));
+const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null | Taxpayer>>());
+
+function createSession(): InteractiveSession {
+  const config = arcliConfigSchema.parse({
+    consultarPadron: true,
+    cuit: ISSUER_CUIT,
+    entornoPorDefecto: session.environment,
+    pdf: 'nunca',
+    puntoVentaPorDefecto: 3,
+  });
+
+  return {
+    arca: {} as never,
+    billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
+    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
+    runtime: {
+      certificateNotices: [],
+      config,
+      context: { cuit: Number(ISSUER_CUIT) },
+      cuit: Number(ISSUER_CUIT),
+      environment: session.environment,
+      outputJson: false,
+      outputRaw: false,
+      pointOfSale: 3,
+    } as unknown as CliArcaRuntime,
+    service: {} as never,
+  };
+}
+
+vi.mock('../session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../session')>()),
+  createInteractiveSession: vi.fn(() => createSession()),
+}));
+vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../modules/config/config.service')>()),
+  ConfigService: class {
+    public changeValues(): void {}
+    public close(): void {}
+    public ensureInitialized(): void {}
+    public getConfig(): object {
+      return createSession().runtime.config;
+    }
+  },
+}));
+vi.mock('../../../modules/interactive/config-fields', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../modules/interactive/config-fields')>()),
+  listMissingSetupKeys: vi.fn(() => []),
+}));
+vi.mock('../../../modules/parameters/health', () => ({ checkArcaHealth: vi.fn(async () => 'funcionando') }));
+vi.mock('../../../modules/update-check/update-check.service', () => ({ checkForUpdate: vi.fn(async () => null) }));
+vi.mock('../../../services/arca/wsfe-status', () => ({ fetchWsfeServerStatus: vi.fn(async () => null) }));
+vi.mock('../../../services/arca/arca-client.factory', () => ({
+  ArcaClientFactory: class {
+    public create() {
+      return {};
+    }
+  },
+}));
+vi.mock('../../../services/arca/arca-padron.gateway', () => ({
+  ArcaPadronGateway: class {
+    public getTaxpayer = getTaxpayer;
+  },
+}));
+vi.mock('../invoice.flow', () => ({ runInvoiceFlow: vi.fn(async () => undefined) }));
+// Un error del guion que el asistente muestra y sigue tiene que hacer fallar el test.
+vi.mock('../show-assistant-error', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../show-assistant-error')>();
+
+  return {
+    showAssistantError: async (error: unknown) => {
+      if (isScriptError(error)) {
+        throw error;
+      }
+
+      await original.showAssistantError(error);
+    },
+  };
+});
+
+const MAIN = /^¿Qué querés hacer\?/;
+const CLIENTS_MENU = /clientes/i;
+const CLIENT_LIST = /cliente/i;
+const ACME_ACTIONS = /^¿Qué hacemos con ACME S\.A\.\?/;
+const EDIT_LIST = /^¿Qué (querés )?(modificar|cambiar|cambiamos)/;
+const SALIR = [MAIN, 'Salir'] as const;
+
+/** El padrón de producción para el CUIT de ACME. */
+const ACME_TAXPAYER: Taxpayer = {
+  activities: [],
+  address: 'Av. Siempreviva 742, CABA',
+  cuit: 30712222227,
+  ivaCondition: 'responsable-inscripto',
+  keyStatus: 'ACTIVO',
+  monotributoCategory: null,
+  monotributoCategoryLetter: null,
+  monotributoCategorySince: null,
+  name: 'ACME S.A.',
+  notices: [],
+  personType: 'juridica',
+  taxes: [],
+};
+
+let output = '';
+
+async function walk(steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>): Promise<string> {
+  script = createScript(steps);
+  await runInteractiveMode();
+  expect(script.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+
+  return stripAnsi(output);
+}
+
+/** Las opciones de cada pregunta de lista que coincide, sin color. */
+function optionsOf(question: RegExp): string[][] {
+  return script.chooseStep.mock.calls
+    .filter(([message]) => question.test(stripAnsi(message)))
+    .map(([, choices]) =>
+      choices.flatMap((choice) => (Separator.isSeparator(choice) ? [] : [stripAnsi((choice as Choice<unknown>).name)])),
+    );
+}
+
+/** Las filas de cada lista de clientes que se abrió. */
+function clientRows(): Array<ReadonlyArray<FilterListRow<unknown>>> {
+  return script.chooseFromFilterList.mock.calls
+    .filter(([message]) => CLIENT_LIST.test(message))
+    .map(([, rows]) => rows as ReadonlyArray<FilterListRow<unknown>>);
+}
+
+const labels = (rows: ReadonlyArray<FilterListRow<unknown>> = []) => rows.map((row) => stripAnsi(row.label));
+
+/** Con qué arrancó la pregunta de texto que coincide: lo escrito o el valor por defecto. */
+function startedWith(question: RegExp): string | undefined {
+  const call = script.askTextStep.mock.calls.find(([message]) => question.test(message));
+
+  return call?.[1]?.previousAnswer ?? call?.[1]?.defaultValue;
+}
+
+beforeEach(() => {
+  removeLocalData();
+  output = '';
+  session.environment = 'testing';
+  hooks.beforeAnswer = async () => undefined;
+  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+    output += String(chunk);
+
+    return true;
+  });
+  vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    output += String(chunk);
+
+    return true;
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(runInvoiceFlow).mockClear();
+  getTaxpayer.mockReset();
+});
+
+// Revisión de #367 (4): la agenda funciona sin certificado; el certificado se pide al emitir o al consultar el padrón.
+describe('el menú Clientes sin certificado', () => {
+  it('busca y muestra la ficha aunque la sesión de ARCA no se pueda armar', async () => {
+    await seedClients(ACME);
+    vi.mocked(createInteractiveSession).mockImplementation(() => {
+      throw new ConfigurationError('Falta el certificado de testing.');
+    });
+
+    try {
+      const written = await walk([
+        [MAIN, 'Clientes'],
+        [CLIENTS_MENU, 'Buscar'],
+        [CLIENT_LIST, 'ACME S.A.'],
+        [ACME_ACTIONS, BACK],
+        [CLIENT_LIST, BACK],
+        [CLIENTS_MENU, BACK],
+        SALIR,
+      ]);
+
+      expect(written).toContain('Av. Siempreviva 742, CABA');
+      expect(written).not.toContain('Falta el certificado');
+    } finally {
+      vi.mocked(createInteractiveSession).mockImplementation(() => createSession());
+    }
+  });
+});
+
+describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () => {
+  it('va entre Consultas y Estado de ARCA, marcado como nuevo', async () => {
+    await walk([SALIR]);
+
+    const [menu = []] = optionsOf(MAIN);
+    const at = (name: string) => menu.findIndex((option) => option.startsWith(name));
+
+    expect(menu[at('Consultas') + 1]).toBe('Clientes (nuevo)');
+    expect(at('Estado de ARCA')).toBe(at('Clientes') + 1);
+  });
+
+  it('adentro: buscar y agregar; Esc vuelve al menú principal', async () => {
+    await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, BACK], SALIR]);
+
+    const [submenu = []] = optionsOf(CLIENTS_MENU);
+
+    expect(submenu).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
+    expect(submenu.indexOf('Buscar un cliente…')).toBeLessThan(submenu.indexOf('Agregar un cliente'));
+  });
+});
+
+describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
+  it('los más usados arriba, y busca como `arcli clientes <texto>`', async () => {
+    const [, juan] = await seedClients(ACME, JUAN, COOP);
+
+    await touchClientAt(dataDirectory(), ISSUER_CUIT, juan?.id ?? '', '2026-11-30T15:00:00.000Z');
+    await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, 'Buscar'], [CLIENT_LIST, BACK], [CLIENTS_MENU, BACK], SALIR]);
+
+    const [rows = []] = clientRows();
+    const found = (term: string) => labels(filterRows(rows, term));
+
+    expect(labels(rows)).toHaveLength(3);
+    expect(labels(rows)[0]).toContain('Juan Pérez');
+    expect(labels(rows).find((row) => row.includes('ACME S.A.'))).toMatch(/acme .*ACME S\.A\..*CUIT 30-71222222-7/);
+    // Por email, por documento sin guiones, por nombre de fantasía y sin tildes.
+    expect(found('compras@acme.example')).toEqual([expect.stringContaining('ACME S.A.')]);
+    expect(found('30712222227')).toEqual([expect.stringContaining('ACME S.A.')]);
+    expect(found('acme')).toEqual([expect.stringContaining('ACME S.A.')]);
+    expect(found('perez')).toEqual([expect.stringContaining('Juan Pérez')]);
+  });
+
+  it('elegir uno muestra su ficha con sus últimos comprobantes y ofrece qué hacer; Esc vuelve a la lista', async () => {
+    await seedClients(ACME, JUAN);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect(written).toContain('30-71222222-7');
+    expect(written).toContain('Av. Siempreviva 742, CABA');
+    expect(written).toMatch(/Últimos comprobantes/i);
+    expect(optionsOf(ACME_ACTIONS)[0]).toEqual(
+      expect.arrayContaining(['Emitir una factura a este cliente', 'Editar', 'Eliminar']),
+    );
+    expect(clientRows()).toHaveLength(2);
+  });
+
+  it('"Emitir una factura a este cliente" abre la factura con el receptor cargado', async () => {
+    const [acme] = await seedClients(ACME);
+
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Emitir una factura a este cliente'],
+      SALIR,
+    ]);
+
+    expect(runInvoiceFlow).toHaveBeenCalledTimes(1);
+
+    const passed = JSON.stringify(vi.mocked(runInvoiceFlow).mock.calls[0]?.slice(1));
+
+    // El receptor (documento y nombre) y el cliente, para el vínculo y el último uso.
+    expect(passed).toContain('30712222227');
+    expect(passed).toContain('ACME S.A.');
+    expect(passed.includes(acme?.id ?? '-') || passed.includes('"acme"')).toBe(true);
+  });
+
+  it('"Eliminar" confirma como el comando, arrancando en "No"; "Sí, eliminar" lo saca de la lista', async () => {
+    await seedClients(ACME, JUAN);
+
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Eliminar'],
+      [/^¿Lo eliminamos\?/, 'Sí, eliminar'],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    const call = script.chooseStep.mock.calls.find(([message]) => /^¿Lo eliminamos\?/.test(message));
+    const marked = (call?.[1] as ReadonlyArray<Choice<unknown>> | undefined)?.find(
+      (choice) => choice.value === call?.[2],
+    );
+
+    expect(marked?.name).toMatch(/^No/);
+    expect(await savedClient('acme')).toBeUndefined();
+    expect(labels(clientRows()[1]).some((row) => row.includes('ACME S.A.'))).toBe(false);
+    expect(stripAnsi(output)).toContain('Lo emitido no cambia');
+  });
+
+  it('sin clientes lo dice y ofrece agregar uno', async () => {
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [/agreg/i, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect(written).toContain('Todavía no guardaste clientes');
+  });
+});
+
+describe('Agregar un cliente (CLIENTES-1 PR 4, P3 a)', () => {
+  const addAcme = (alias: string): ReadonlyArray<readonly [RegExp, ScriptedAnswer]> => [
+    [MAIN, 'Clientes'],
+    [CLIENTS_MENU, 'Agregar'],
+    [/documento/i, 'CUIT'],
+    [/^CUIT/, '30-71222222-7'],
+    [/alias/i, alias],
+    [/^¿Agregás más datos\?/, 'No'],
+    [CLIENTS_MENU, BACK],
+    SALIR,
+  ];
+
+  it('corto: documento, el padrón en producción, el alias propuesto y "¿Agregás más datos?"; termina con la ficha', async () => {
+    session.environment = 'produccion';
+    getTaxpayer.mockResolvedValueOnce(ACME_TAXPAYER);
+
+    const written = await walk(addAcme('acme-sa'));
+
+    expect(optionsOf(/documento/i)[0]).toEqual(
+      expect.arrayContaining(['CUIT', 'DNI', 'CUIL', 'Del exterior, sin documento']),
+    );
+    expect(getTaxpayer).toHaveBeenCalledWith(30712222227);
+    // Propuesto desde la razón social que trajo el padrón.
+    expect(startedWith(/alias/i)).toBe('acme-sa');
+    expect(written).toMatch(/GUARDADO/i);
+    expect(await savedClientByDocument('30712222227')).toMatchObject({
+      alias: 'acme-sa',
+      condicionIva: 1,
+      domicilio: 'Av. Siempreviva 742, CABA',
+      nombre: 'ACME S.A.',
+      padronConsultadoEl: expect.any(String),
+      tipoDocumento: 80,
+    });
+  });
+
+  it('Enter sin alias lo guarda sin alias', async () => {
+    session.environment = 'produccion';
+    getTaxpayer.mockResolvedValueOnce(ACME_TAXPAYER);
+
+    await walk(addAcme(''));
+
+    const saved = await savedClientByDocument('30712222227');
+
+    expect(saved).toMatchObject({ nombre: 'ACME S.A.' });
+    expect(saved?.alias).toBeUndefined();
+  });
+});
+
+describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
+  const editPhone: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
+    [MAIN, 'Clientes'],
+    [CLIENTS_MENU, 'Buscar'],
+    [CLIENT_LIST, 'ACME S.A.'],
+    [ACME_ACTIONS, 'Editar'],
+    [EDIT_LIST, 'Teléfono'],
+    [/Teléfono/, '11 5555-6666'],
+    [EDIT_LIST, 'Listo'],
+    [ACME_ACTIONS, BACK],
+    [CLIENT_LIST, BACK],
+    [CLIENTS_MENU, BACK],
+    SALIR,
+  ];
+
+  // Revisión de #367 (10): la razón social, en femenino.
+  it('la razón social no se puede vaciar, con el texto en femenino', async () => {
+    await seedClients(ACME);
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Razón social'],
+      [/^Razón social/, rejecting('ACME Argentina S.A.', ['', /^La razón social no se puede dejar vacía\.$/])],
+      [EDIT_LIST, 'Listo'],
+      [/^¿Qué hacemos con ACME Argentina S\.A\.\?/, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect((await savedClient('acme'))?.nombre).toBe('ACME Argentina S.A.');
+  });
+
+  it('lista los datos con su valor, pregunta el elegido con el de antes y guarda recién con "Listo"', async () => {
+    await seedClients(ACME);
+
+    let beforeDone: string | undefined;
+
+    hooks.beforeAnswer = async (message) => {
+      if (EDIT_LIST.test(message) && script.askTextStep.mock.calls.length > 0) {
+        beforeDone = (await savedClient('acme'))?.telefono;
+      }
+    };
+
+    await walk(editPhone);
+
+    const [fields = []] = optionsOf(EDIT_LIST);
+
+    expect(fields.find((field) => field.startsWith('Teléfono'))).toContain('11 4444-5555');
+    // En testing no se consulta el padrón.
+    expect(fields.some((field) => field.includes('padrón'))).toBe(false);
+    expect(startedWith(/Teléfono/)).toBe('11 4444-5555');
+    expect(beforeDone).toBe('11 4444-5555');
+    expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
+  });
+
+  it('si otro ARCLI lo cambió en el medio, lo dice, no pisa lo suyo y vuelve a la ficha', async () => {
+    await seedClients(ACME);
+
+    hooks.beforeAnswer = async (message) => {
+      if (EDIT_LIST.test(message) && script.askTextStep.mock.calls.length > 0) {
+        await changeClientElsewhere('acme', 'Cambiado desde otra terminal');
+      }
+    };
+
+    const written = await walk(editPhone);
+
+    expect(written).toContain('Otro ARCLI cambió este cliente');
+    expect(await savedClient('acme')).toMatchObject({
+      notas: 'Cambiado desde otra terminal',
+      telefono: '11 4444-5555',
+    });
+  });
+});
+
+describe('la base de clientes que no se puede leer, en el menú (CLIENTES-1 PR 4, §5)', () => {
+  it('lo avisa una vez, con qué hacer, y vuelve al submenú sin cortar el asistente', async () => {
+    damageClientsBase();
+
+    const written = await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, 'Buscar'], [CLIENTS_MENU, BACK], SALIR]);
+
+    expect(occurrences(written, UNREADABLE_CLIENTS)).toBe(1);
+    expect(written).toContain('arcli datos restaurar ultima --clientes');
+    expect(written).toContain('¡Hasta la próxima!');
+  });
+});

@@ -38,6 +38,11 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'certificado-estado': { en: ['certificado'] },
   'certificado-generar': { en: ['certificado generar'] },
   'certificado-importar': { en: ['certificado importar'] },
+  'clientes-agregar': { en: ['clientes agregar'] },
+  'clientes-editar': { en: ['clientes editar'] },
+  'clientes-eliminar': { en: ['clientes eliminar'] },
+  'clientes-listar': { en: ['clientes'] },
+  'clientes-ver': { en: ['clientes ver'] },
   'config-borrar': { en: ['config eliminar'] },
   'config-cambiar': { en: ['config establecer'] },
   'config-guiada': {
@@ -52,6 +57,10 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'consultar-fce-obligado': { en: ['fce-obligado'] },
   'consultar-monotributo': { en: ['monotributo'] },
   'consultar-padron': { en: ['padron'] },
+  'constatar-comprobante': { en: ['constatar'] },
+  'datos-copias': { en: ['datos copias'] },
+  'datos-restaurar': { en: ['datos restaurar'] },
+  'datos-ver': { en: ['datos'] },
   'consultar-parametros': { en: ['parametros'] },
   'emitir-factura': { en: withFlag(INVOICES, '--emitir') },
   'emitir-factura-credito-electronica': { en: withFlag(FCE_INVOICES, '--emitir') },
@@ -76,6 +85,9 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   },
 };
 
+/** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
+const CLIENTS_SEARCH = ['Clientes > Buscar un cliente…'];
+
 /**
  * Cada lugar es la opcion del menu, con su submenu adelante.
  *
@@ -85,6 +97,11 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'certificado-estado': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-generar': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-importar': { en: ['Configuración > Certificados de ARCA'] },
+  'clientes-agregar': { en: ['Clientes > Agregar un cliente'] },
+  'clientes-editar': { en: CLIENTS_SEARCH },
+  'clientes-eliminar': { en: CLIENTS_SEARCH },
+  'clientes-listar': { en: CLIENTS_SEARCH },
+  'clientes-ver': { en: CLIENTS_SEARCH },
   'config-borrar': { en: ['Configuración > Modificar configuración'] },
   'config-cambiar': { en: ['Configuración > Modificar configuración'] },
   'config-guiada': { en: ['Configuración > Configuración guiada'] },
@@ -100,6 +117,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'consultar-fce-obligado': { en: ['Consultas > Si un cliente recibe FCE'] },
   'consultar-monotributo': { en: ['Consultas > Categorías del monotributo'] },
   'consultar-padron': { en: ['Consultas > Datos de un CUIT'] },
+  'constatar-comprobante': { en: ['Consultas > Constatar un comprobante recibido'] },
+  'datos-copias': { en: ['Configuración > Datos locales'] },
+  'datos-restaurar': { en: ['Configuración > Datos locales'] },
+  'datos-ver': { en: ['Configuración > Datos locales'] },
   'consultar-parametros': { en: ['Consultas > Tablas de ARCA'] },
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },

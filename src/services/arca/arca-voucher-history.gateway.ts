@@ -1,4 +1,4 @@
-import { addDaysToArcaDate } from '../../lib/dates/arca-date';
+import { isValidArcaDate } from '../../lib/dates/arca-date';
 import { readRejectedCae } from '../../modules/billing/emission-response';
 import type {
   IssuedAssociatedVoucher,
@@ -86,7 +86,7 @@ function asNotFoundResponse(error: unknown): QueryResponse {
 function readDate(value: unknown): string | undefined {
   const date = readText(value);
 
-  return /^\d{8}$/.test(date) && addDaysToArcaDate(date, 0) === date ? date : undefined;
+  return isValidArcaDate(date) ? date : undefined;
 }
 
 /** El CAE, si la respuesta es la de ese numero (`CbteDesde` a `CbteHasta`). */
@@ -108,6 +108,7 @@ function mapIssuedVoucher(row: Row | null | undefined, number: number): IssuedVo
   }
 
   const associatedPeriod = readPeriod(row.PeriodoAsoc);
+  const emissionType = readEmissionType(row.EmisionTipo);
 
   return {
     ...(associatedPeriod ? { associatedPeriod } : {}),
@@ -119,6 +120,7 @@ function mapIssuedVoucher(row: Row | null | undefined, number: number): IssuedVo
     date,
     documentNumber: readNumber(row.DocNro) ?? 0,
     documentTypeCode: readNumber(row.DocTipo) ?? 99,
+    ...(emissionType ? { emissionType } : {}),
     exchangeRate: readNumber(row.MonCotiz),
     exemptAmount: readNumber(row.ImpOpEx) ?? 0,
     ivaAliquots: readRows(row.Iva, 'AlicIva').flatMap(mapIvaAliquot),
@@ -190,6 +192,13 @@ function readPeriod(value: unknown): IssuedVoucher['associatedPeriod'] {
   const to = readOptionalText(period?.FchHasta);
 
   return from && to ? { from, to } : undefined;
+}
+
+/** `EmisionTipo` (`CAE` o `CAEA`, en el WSDL de FECompConsultar); otra cosa o nada no se inventa. */
+function readEmissionType(value: unknown): IssuedVoucher['emissionType'] {
+  const text = readText(value).toUpperCase();
+
+  return text === 'CAE' || text === 'CAEA' ? text : undefined;
 }
 
 function readSameCurrency(value: unknown): boolean | undefined {

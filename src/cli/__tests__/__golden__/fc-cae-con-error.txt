@@ -22,6 +22,9 @@ exit: 0
   ],
   "estado": "observado",
   "eventos": [],
+  "guardadoLocal": {
+    "guardado": true
+  },
   "observaciones": [],
   "observacion": null,
   "numero": 42,

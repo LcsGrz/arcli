@@ -27,6 +27,7 @@ async function run(
     { name: 'Exento', value: 'exento' },
   ],
   pageSize = 12,
+  hint?: string,
 ) {
   const input = new PassThrough();
   const output = new PassThrough();
@@ -40,6 +41,7 @@ async function run(
     {
       backLabel: '← Volver',
       choices,
+      hint,
       message: '¿Agregamos algún opcional?',
       pageSize,
       selected,
@@ -66,6 +68,30 @@ describe('multiSelect', () => {
       /↑ 4 más\n {2}◯ Opción 5\n.*\n❯ ◯ Opción 7\n {2}◯ Opción 8\n {2}↓ 2 más\s*\n\s*\n {2}← Volver/,
     );
     expect(answer).toEqual([]);
+  });
+
+  it('la linea de ayuda va una sola vez, debajo de la lista y de "Volver", con cualquier fila marcada (TUI-29)', async () => {
+    const hint = 'El tipo de comprobante no se cambia acá.';
+    const choices = [
+      { description: 'La moneda y la cotización', name: 'Moneda extranjera', value: 'moneda' },
+      { name: 'Exento', value: 'exento' },
+    ];
+    const { screen } = await run([ENTER], [], choices, 12, hint);
+    const idle = screen.slice(0, screen.lastIndexOf('¿Agregamos'));
+
+    expect(idle.split(hint)).toHaveLength(2);
+    expect(idle).toMatch(
+      /← Volver\n[\s\S]*La moneda y la cotización\n[\s\S]*El tipo de comprobante no se cambia acá\./,
+    );
+  });
+
+  it('sin linea de ayuda ni descripcion, debajo de "Volver" va solo la ayuda de las teclas', async () => {
+    const { screen } = await run([ENTER]);
+    const idle = screen.slice(0, screen.lastIndexOf('¿Agregamos'));
+    const below = idle.slice(idle.indexOf('← Volver') + '← Volver'.length);
+
+    // La ayuda de las teclas del THEME de arriba (y los codigos del cursor del final del dibujo).
+    expect(below.split('\n').filter((line) => line.trim() !== '')).toEqual([expect.stringMatching(/^↑↓ space a i ⏎/)]);
   });
 
   it('muestra "Volver" como un boton, sin circulo, y el cursor separado del icono', async () => {

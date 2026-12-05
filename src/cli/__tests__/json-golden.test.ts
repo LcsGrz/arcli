@@ -58,6 +58,8 @@ const sdk = vi.hoisted(() => ({
     getVoucherTypes: vi.fn(),
   },
   wsfecred: { consultarMontoObligadoRecepcion: vi.fn() },
+  /** `ComprobanteConstatar`: el resultado tal como lo devuelve node-soap, sin la tupla. */
+  wscdc: { constatar: vi.fn() },
   wsfexStatus: { fetch: vi.fn() },
   wsfex: {
     authorize: vi.fn(),
@@ -81,25 +83,45 @@ const WSAA = vi.hoisted(() => ({ sign: 'FIRMA-DE-WSAA', token: 'TOKEN-DE-WSAA' }
 
 vi.mock('../../services/arca/wsfex-status', () => ({ fetchWsfexServerStatus: sdk.wsfexStatus.fetch }));
 
-vi.mock('@arcasdk/core', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  Arca: class {
-    public readonly electronicBillingService = sdk.wsfe;
-    public readonly genericService = sdk.generic;
-    public readonly registerInscriptionProofService = sdk.padron;
-    public readonly wsfecredService = sdk.wsfecred;
-    public readonly wsfexService = sdk.wsfex;
-  },
-  AuthRepository: class {
-    public getAuthParams() {
-      return { Auth: { Cuit: 20111111112, Sign: WSAA.sign, Token: WSAA.token } };
-    }
+vi.mock('@arcasdk/core', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@arcasdk/core')>();
 
-    public async login() {
-      return sdk.wsaa.login();
-    }
-  },
-}));
+  return {
+    ...original,
+    Arca: class {
+      public readonly electronicBillingService = sdk.wsfe;
+      public readonly genericService = sdk.generic;
+      public readonly registerInscriptionProofService = sdk.padron;
+      public readonly wsfecredService = sdk.wsfecred;
+      public readonly wsfexService = sdk.wsfex;
+    },
+    AuthRepository: class {
+      public getAuthParams() {
+        return { Auth: { Cuit: 20111111112, Sign: WSAA.sign, Token: WSAA.token } };
+      }
+
+      public async login() {
+        return sdk.wsaa.login();
+      }
+    },
+    // WSCDC no está en el SDK: `arcli constatar` arma su cliente con `SoapClient` y el WSDL propio.
+    SoapClient: class extends original.SoapClient {
+      public override createClient<T>(...args: Parameters<InstanceType<typeof original.SoapClient>['createClient']>) {
+        const [wsdl] = args;
+
+        return (
+          wsdl === 'wscdc'
+            ? Promise.resolve({
+                ComprobanteConstatarAsync: async (params: unknown) => [
+                  { ComprobanteConstatarResult: await sdk.wscdc.constatar(params) },
+                ],
+              })
+            : super.createClient(...args)
+        ) as Promise<T>;
+      }
+    },
+  };
+});
 
 // El acceso directo cambia según el sistema (en Windows llama a PowerShell).
 vi.mock('../../modules/desktop-shortcut/installer', () => ({
@@ -274,6 +296,20 @@ const EXPORT_INVOICE = {
   },
 };
 
+/**
+ * `ComprobanteConstatar`: el eco de lo pedido y el resultado, como lo lee node-soap. Con el evento 0 sin texto que ARCA
+ * manda siempre (homologación, 27/11/2026), que no tiene que salir en `eventos`.
+ */
+function constatarAnswer(result: 'A' | 'R', observations: Obs = []) {
+  return async ({ CmpReq }: { readonly CmpReq: Record<string, unknown> }) => ({
+    CmpResp: CmpReq,
+    Events: { Evt: [{ Code: 0, Msg: '' }] },
+    FchProceso: '20261117120000',
+    ...(observations.length > 0 ? { Observaciones: { Obs: observations } } : {}),
+    Resultado: result,
+  });
+}
+
 function resetSdk(): void {
   for (const service of Object.values(sdk)) {
     for (const mock of Object.values(service)) {
@@ -304,6 +340,7 @@ function resetSdk(): void {
   sdk.wsfecred.consultarMontoObligadoRecepcion.mockResolvedValue({
     consultarMontoObligadoRecepcionReturn: { montoDesde: 3958316, obligado: 'S' },
   });
+  sdk.wscdc.constatar.mockImplementation(constatarAnswer('A'));
 
   sdk.wsfex.authorize.mockImplementation(wsfexAnswer('A'));
   sdk.wsfex.getCmp.mockResolvedValue(EXPORT_INVOICE);
@@ -463,15 +500,18 @@ const UNREADABLE = (numero: number, cae: string) => ({
   cae,
   error: 'No se pudieron leer los datos que devolvió ARCA.',
   numero,
+  origen: 'arca',
 });
 
-/** La fila en su lugar, con el CAE en la misma columna que las legibles. */
+/**
+ * La fila en su lugar, con su CAE (lo único que se sabe de ella); las legibles van sin CAE, que se ve con `consultar`.
+ */
 function expectUnreadableRow(stdout: string, number: string, cae: string): void {
   const rows = stdout.split('\n').filter((row) => /\d{5}-\d{8} {2}/.test(row));
   const row = rows.find((candidate) => candidate.includes(number)) ?? '';
 
-  expect(row).toMatch(new RegExp(`${number}  No se pudieron leer sus datos +${cae}`));
-  expect(new Set(rows.map((candidate) => candidate.indexOf('CAE ')))).toHaveProperty('size', 1);
+  expect(row).toMatch(new RegExp(`${number}  No se pudieron leer sus datos \\S ${cae}`));
+  expect(rows.filter((candidate) => candidate.includes('CAE '))).toEqual([row]);
 }
 
 function writeInput(name: string, content: unknown): string {
@@ -599,6 +639,22 @@ afterEach(() => {
 // Casos
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Una Factura A recibida de `CLIENT_CUIT`, con el CUIT de la config como receptor. */
+const CONSTATAR = [
+  'constatar',
+  'fa',
+  '3-1234',
+  '--emisor',
+  String(CLIENT_CUIT),
+  '-f',
+  '10/11/2026',
+  '-m',
+  '12.100',
+  '--cae',
+  '76463926585341',
+  '--cuit',
+  String(CUIT),
+];
 const FC = ['fc', '-m', '1000', '--cs', '--cfinal'];
 const FA = ['fa', '-m', '12100', '--cs', '--cuit', String(CLIENT_CUIT), '--ir-ri'];
 const FB = ['fb', '-m', '12100', '--cs', '--cfinal'];
@@ -630,7 +686,8 @@ const NCC = [
 ];
 const FE = [
   'fe',
-  ...['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212', '-m', '1500'],
+  // Con los flags nuevos: `--cliente` con un nombre y `--domicilio-cliente` están deprecados (CLIENTES-1 PR 3).
+  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212', '-m', '1500'],
   ...['--item', '001|Servicios de consultoría|1|1500|unidad'],
 ];
 const FE_GOODS = [
@@ -3298,6 +3355,26 @@ describe('otros comandos que van a ARCA', () => {
     });
 
     return golden('error-fce-obligacion', ['fce-obligado', String(CLIENT_CUIT), '--json']);
+  });
+
+  it('constatar: constatado', () => golden('constatar', [...CONSTATAR, '--json']));
+
+  it('constatar: no constatado, exit 2', () => {
+    sdk.wscdc.constatar.mockImplementation(
+      constatarAnswer('R', [
+        { Code: 100, Msg: 'El CAE informado no existe registrado y autorizado en las bases del organismo.' },
+      ]),
+    );
+
+    return golden('constatar-no-constatado', [...CONSTATAR, '--json']);
+  });
+
+  it('WSCDC_SERVICE_NOT_AUTHORIZED', () => {
+    sdk.wsaa.login.mockRejectedValue(
+      new Error('ns1:coe.notAuthorized: Computador no autorizado a acceder al servicio'),
+    );
+
+    return golden('error-constatar-no-autorizado', [...CONSTATAR, '--json']);
   });
 
   it('ARCA_UNAVAILABLE', () => {

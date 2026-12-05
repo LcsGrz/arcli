@@ -1,5 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import type { AssociatedPointOfSaleOrigin, ReadAssociated } from '../billing/billing.associated-lookup';
+import type { VerifiedAssociated } from '../billing/billing.associated-verify';
 import { resolveRequiredCancellation } from '../billing/billing.associated-vouchers';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema, type BillingConcept } from '../billing/billing.schemas';
@@ -10,11 +11,12 @@ import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { type AdvancedOptions, type BillingRuleScope, initialAdvancedOptions } from './billing-optionals';
 import { noteKindChoices } from './choices';
 import { resolveReceiverIdentity } from './consumer-identification';
-import { copyInvoiceAmounts } from './invoice-copy';
+import { copyInvoiceAmounts, copyInvoiceReceiver } from './invoice-copy';
 import { explicitIvaRate } from './iva-rate';
 import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize, ruleValidator } from './rule-validator';
+import type { SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -53,12 +55,19 @@ export interface NoteState {
   /** Se eligio una factura E: el asistente de la nota E ya corrio y el resto de los pasos no aplica. */
   readonly exported?: boolean;
   readonly invoice?: IssuedVoucher;
+  /**
+   * Si `invoice` salió de lo guardado en esta computadora, cuándo se guardó (ISO UTC): la vista previa lo verifica en
+   * ARCA (LIBRO-1 PR 3b, decisión 11). Sin definir si vino de ARCA.
+   */
+  readonly invoiceSavedAt?: string;
   /** El tipo del asociado: una factura, un recibo u otra nota de la misma letra. */
   readonly invoiceKind?: VoucherKindDefinition;
   /** Punto de venta de la factura asociada; ingresada a mano puede no ser el configurado. */
   readonly invoicePointOfSale?: number;
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
   readonly receiver?: ReceiverFromPadron;
+  /** El cliente guardado de una nota por período (CLIENTES-1 PR 4): vale mientras sea el receptor. */
+  readonly savedClient?: SavedClientChoice;
   readonly ivaRate?: BillingCommandInput['ivaRate'];
   /** Credito o debito: viene del menu principal. */
   readonly kind?: NoteKind;
@@ -156,9 +165,57 @@ export function noteReadAssociated(
     return { arcaType, number, origin, pointOfSale, queryReason };
   }
 
-  return invoice && !isPeriodNote(state)
-    ? { arcaType, number: invoice.number, pointOfSale: invoicePointOfSale ?? env.pointOfSale, voucher: invoice }
+  if (!invoice || isPeriodNote(state)) {
+    return undefined;
+  }
+
+  const read = {
+    arcaType,
+    number: invoice.number,
+    pointOfSale: invoicePointOfSale ?? env.pointOfSale,
+    voucher: invoice,
+  };
+
+  return state.invoiceSavedAt === undefined ? read : { ...read, stored: { savedAt: state.invoiceSavedAt } };
+}
+
+/**
+ * Lo que la nota copia del comprobante que ajusta, al elegirlo: el receptor y el concepto, el comprobante y la alícuota
+ * deducida de sus importes. La moneda vuelve a elegirse. `undefined` si su tipo de documento no lo maneja ARCLI.
+ */
+export function copyNoteInvoice(
+  invoice: IssuedVoucher,
+  letter: VoucherKindDefinition['letter'],
+):
+  | Pick<NoteState, 'concept' | 'currency' | 'documentNumber' | 'documentType' | 'invoice' | 'ivaCondition' | 'ivaRate'>
+  | undefined {
+  const receiver = copyInvoiceReceiver(invoice);
+
+  return receiver
+    ? { ...receiver, currency: undefined, invoice, ivaRate: copyInvoiceAmounts(invoice, letter).ivaRate }
     : undefined;
+}
+
+/**
+ * La respuesta del paso del asociado con lo de ARCA en lugar de lo guardado, cuando la verificación encontró que no
+ * coincidía (LIBRO-1 PR 3b, decisión 11): todo lo que ese paso copia sale de nuevo de ARCA, y ya sin la marca de
+ * guardado. Si ARCA trae un documento que ARCLI no maneja, solo cambia el comprobante (la emisión lo valida).
+ */
+export function noteInvoiceFromArca(
+  previous: Partial<NoteState>,
+  arca: IssuedVoucher,
+  letter: VoucherKindDefinition['letter'],
+): Partial<NoteState> {
+  return { ...previous, ...(copyNoteInvoice(arca, letter) ?? { invoice: arca }), invoiceSavedAt: undefined };
+}
+
+/**
+ * La nota sin la marca de guardado si la verificación en ARCA coincidió: no se vuelve a verificar al editar. Si ARCA no
+ * respondió o no lo tiene, igual: la próxima vista previa lo intenta de nuevo. Lo de ARCA distinto no pasa por acá:
+ * se rehace el paso del asociado (`noteInvoiceFromArca`).
+ */
+export function noteWithVerifiedAssociated(state: NoteState, verified: VerifiedAssociated): NoteState {
+  return verified.verification?.kind === 'matched' ? { ...state, invoiceSavedAt: undefined } : state;
 }
 
 /** Los campos de la entrada de la nota, sin validar: lo que leen las reglas mientras se pregunta. */
@@ -200,7 +257,8 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
     documentType: receiver.documentType,
     exemptAmount: state.annulsTotal ? copy?.exemptAmount : advanced.exemptAmount,
     ivaCondition: receiver.ivaCondition,
-    ...receiverInputFields(state),
+    // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
+    ...receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver),
     ivaRate: explicitIvaRate(state.ivaRate, env.config),
     shortcut: noteKind.shortcut,
     paymentDueDate: advanced.paymentDueDate,

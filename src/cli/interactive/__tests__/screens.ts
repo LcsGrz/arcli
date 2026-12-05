@@ -138,8 +138,9 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
     message: string,
     choices: ReadonlyArray<Choice<T>>,
     selected: readonly T[] = [],
+    options: { readonly hint?: string } = {},
   ): Promise<T[] | typeof BACK> {
-    const answer = (await script.chooseManyStep(message, choices, selected)) as T[] | typeof BACK;
+    const answer = (await script.chooseManyStep(message, choices, selected, options)) as T[] | typeof BACK;
     const isSelected = (value: T) => selected.some((item) => sameValue(item, value));
 
     events.push({
@@ -147,6 +148,7 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
       lines: [
         `? [seleccion multiple] ${normalizeScreen(message)}`,
         ...choices.map((item) => formatChoice(item, isSelected(item.value) ? '[x]' : '[ ]')),
+        ...(options.hint ? [`  ayuda: ${normalizeScreen(options.hint)}`] : []),
         `  = ${
           answer === BACK
             ? '← Volver'
@@ -353,11 +355,21 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
         chooseStep(message, choices, defaultValue),
       chooseStep,
       chooseStepWhileLoading,
-      confirm: (message: string, yesLabel: string, noLabel = 'Cancelar') =>
-        chooseStep(message, [
-          { name: yesLabel, value: true },
-          { name: noLabel, value: false },
-        ]),
+      confirm: (
+        message: string,
+        yesLabel: string,
+        noLabel = 'Cancelar',
+        _live?: unknown,
+        options: { readonly defaultAnswer?: boolean } = {},
+      ) =>
+        chooseStep(
+          message,
+          [
+            { name: yesLabel, value: true },
+            { name: noLabel, value: false },
+          ],
+          options.defaultAnswer,
+        ),
       editRowsStep,
     },
     remaining: script.remaining,

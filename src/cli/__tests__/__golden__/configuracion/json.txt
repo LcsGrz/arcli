@@ -2,6 +2,9 @@
 {
   "alicuota": "10.5",
   "aliasCbu": "mi.alias.cbu",
+  "asistente": {
+    "comandoEquivalente": false
+  },
   "comprobantesPorLista": 20,
   "cbu": "0110599520000012345678",
   "cert": {
@@ -10,6 +13,7 @@
   },
   "concepto": "productos-servicios",
   "condicionVenta": "a 45 días",
+  "copias": false,
   "cotizacion": 1350.5,
   "cuit": "20123456786",
   "emisor": {

@@ -112,6 +112,40 @@ export function loadArcaRuntime(options: GlobalCliOptions): CliArcaRuntime {
 }
 
 /**
+ * Lo que hace falta para leer lo guardado en esta computadora: la config, sin el certificado ni la clave. Sin un CUIT
+ * válido no hay base que leer (`cuit` no está): el error de la config sale después, al ir a ARCA.
+ */
+export interface CliLocalRuntime extends Pick<CliArcaRuntime, 'config' | 'environment' | 'outputJson' | 'pointOfSale'> {
+  readonly cuit?: number;
+}
+
+/**
+ * Entorno, CUIT y salida, sin leer los certificados ni avisar de su vencimiento (LIBRO-1 PR 3a): `consultar` contesta
+ * con lo guardado aunque el certificado no esté. Si hay que ir a ARCA, después va `resolveArcaRuntime`.
+ */
+export function loadLocalRuntime(options: GlobalCliOptions): CliLocalRuntime {
+  return withConfigService((service) => {
+    const config = service.getConfig();
+    const environment = resolveEnvironment(options, config);
+    let cuit: number | undefined;
+
+    try {
+      cuit = resolveCuit(config);
+    } catch {
+      cuit = undefined;
+    }
+
+    return {
+      config,
+      ...(cuit === undefined ? {} : { cuit }),
+      environment,
+      outputJson: options.json ?? config.output.jsonPorDefecto,
+      pointOfSale: config.puntoVentaPorDefecto,
+    };
+  });
+}
+
+/**
  * Config, credenciales y aviso del certificado: el paso comun de los comandos que van a ARCA. En los de la E
  * (`wsfex`), el aviso habla del certificado que usa (`exportCertificateView`).
  */

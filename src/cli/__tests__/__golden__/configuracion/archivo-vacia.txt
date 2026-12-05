@@ -345,6 +345,25 @@ consultarPadron
     + 	"consultarPadron": false
   eliminar
     igual
+asistente.comandoEquivalente
+  establecer
+    línea 12
+    + 	},
+    + 	"asistente": {
+    + 		"comandoEquivalente": false
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"asistente": {}
+copias
+  establecer
+    línea 12
+    - 	}
+    + 	},
+    + 	"copias": false
+  eliminar
+    igual
 aliasCbu
   establecer
     línea 12

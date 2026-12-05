@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
-import { ensureClientsDatabase } from '../clients-database';
+import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
+import { CLIENTS_MIGRATIONS } from '../clients-schema';
+import { applyMigrations } from '../migrations';
+import { openSqliteClientStore } from '../sqlite-client-store';
 
 import {
   APPLICATION_ID,
@@ -26,6 +29,7 @@ import {
 
 const VOUCHERS_DDL = readFileSync(new URL('fixtures/comprobantes-v1.sql', import.meta.url), 'utf8');
 const CLIENTS_DDL = readFileSync(new URL('fixtures/clientes-v1.sql', import.meta.url), 'utf8');
+const CLIENTS_1001_DDL = readFileSync(new URL('fixtures/clientes-1001.sql', import.meta.url), 'utf8');
 
 const normalize = (sql: unknown) => String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -227,16 +231,47 @@ describe('comprobantes.db v1 (ARQ-12, esquema del 26/11)', () => {
   });
 });
 
-describe('clientes.db v1 (ARQ-12, esquema del 26/11)', () => {
-  it('se crea en datos/<CUIT>/clientes.db con el esquema aprobado y sus metadatos', async () => {
+/** clientes.db creada por el store de clientes, con un cliente (lo que la crea es la primera escritura). */
+async function createdClientsBase(dataDirectory: string, version = VERSION): Promise<void> {
+  await openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version }).create(companyClient());
+}
+
+describe('clientes.db v1 (ARQ-12, esquema del 26/11) y su menor 1001 (CLIENTES-1)', () => {
+  // La v1 sigue siendo la aprobada: el primer paso del esquema da exactamente clientes-v1.sql.
+  it('el paso 1000 arma exactamente el esquema v1 aprobado', () => {
+    const v1Only = inMemory('', (database) => {
+      applyMigrations(
+        {
+          all: (sql) => database.prepare(sql).all(),
+          close: () => undefined,
+          exec: (sql) => database.exec(sql),
+          get: (sql) => database.prepare(sql).get(),
+          run: (sql, parameters = {}) => {
+            const { changes } = database.prepare(sql).run(parameters);
+
+            return { changes: Number(changes) };
+          },
+        },
+        CLIENTS_MIGRATIONS.filter(({ version }) => version === SCHEMA_V1),
+        0,
+        { now: NOW, version: VERSION },
+      );
+
+      return structure(database);
+    });
+
+    expect(v1Only).toEqual(inMemory(CLIENTS_DDL, structure));
+  });
+
+  it('se crea en datos/<CUIT>/clientes.db con la v1 más la menor 1001 y sus metadatos', async () => {
     const dataDirectory = temporaryDataDirectory();
 
-    await ensureClientsDatabase({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+    await createdClientsBase(dataDirectory);
 
     inspect(clientsFile(dataDirectory), (database) => {
-      expect(structure(database)).toEqual(inMemory(CLIENTS_DDL, structure));
+      expect(structure(database)).toEqual(inMemory(`${CLIENTS_DDL}\n${CLIENTS_1001_DDL}`, structure));
       expect(scalar(database, 'PRAGMA application_id')).toBe(APPLICATION_ID);
-      expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_V1);
+      expect(scalar(database, 'PRAGMA user_version')).toBe(1001);
       expect(
         Object.fromEntries(
           database
@@ -253,15 +288,14 @@ describe('clientes.db v1 (ARQ-12, esquema del 26/11)', () => {
     });
   });
 
-  it('abrirla otra vez no la cambia', async () => {
+  it('leerla otra vez, con otra versión de ARCLI, no la cambia', async () => {
     const dataDirectory = temporaryDataDirectory();
-    const options = { clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION };
 
-    await ensureClientsDatabase(options);
+    await createdClientsBase(dataDirectory);
 
     const before = fingerprint(clientsFile(dataDirectory));
 
-    await ensureClientsDatabase({ ...options, version: '10.0.0' });
+    await openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: '10.0.0' }).list();
 
     expect(fingerprint(clientsFile(dataDirectory))).toEqual(before);
   });
@@ -272,7 +306,7 @@ describe('clientes.db v1 (ARQ-12, esquema del 26/11)', () => {
     try {
       const dataDirectory = temporaryDataDirectory();
 
-      await ensureClientsDatabase({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+      await createdClientsBase(dataDirectory);
 
       expect(permissions(clientsFile(dataDirectory))).toBe(0o600);
     } finally {

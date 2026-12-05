@@ -12,6 +12,8 @@ import { BILLING_RULES } from '../../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import { findClient } from '../../../modules/clients/client-actions';
+import type { ClientData, ClientStore } from '../../../modules/clients/client-store';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { DEFAULT_EXPORT_ITEM_DESCRIPTION, sumExportItems } from '../../../modules/export/export.items';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
@@ -24,9 +26,10 @@ import type { buildExportEquivalentCommand } from '../../../modules/interactive/
 import { BACK } from '../../../modules/interactive/wizard';
 import type { PadronGateway } from '../../../modules/padron/padron';
 import { systemClock } from '../../../services/time/system-clock';
+import { memoryClientStore } from '../../../testing/client-stores';
 import type { CliArcaRuntime } from '../../arca-runtime';
-import { parseBillingCommandPlan } from '../../commands/billing.command.parser';
-import { parseExportCommandPlan } from '../../commands/export.command.parser';
+import { loadBillingCommandPlan } from '../../commands/billing.command.parser';
+import { loadExportCommandPlan } from '../../commands/export.command.parser';
 import { runExportFlow } from '../export.flow';
 import { runExportNoteFlow } from '../export-note.flow';
 import { runExportRepeatFlow } from '../export-repeat.flow';
@@ -227,6 +230,47 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
   },
 }));
 
+// El selector guarda lo que trae de ARCA también en testing (LIBRO-1 PR 3b): en memoria, sin abrir SQLite en cada corrida.
+// Los clientes guardados (CLIENTES-1 PR 4): en memoria, los de `NAV_CLIENTS` en los flujos que los usan.
+const navigatorClients = vi.hoisted(() => ({ store: undefined as unknown }));
+
+vi.mock('../../../services/data', async (original) => {
+  const data = (await import('./local-first.fixture')).withLocalData(await original());
+  const { memoryClientStore: emptyStore } = await import('../../../testing/client-stores');
+
+  return { ...data, openSqliteClientStore: () => (navigatorClients.store as ClientStore | undefined) ?? emptyStore() };
+});
+
+/**
+ * Los clientes guardados de los flujos con clientes: uno inscripto y uno exento con los CUIT que escribe el asistente
+ * (el documento ya guardado, P4 b, y la regla de la condición), uno con el DNI que escribe y dos del exterior (con y
+ * sin CUIT del país).
+ */
+const NAV_CLIENTS: readonly ClientData[] = [
+  {
+    alias: 'acme',
+    condicionIva: 1,
+    domicilio: 'Av. Siempreviva 742',
+    nombre: 'ACME S.A.',
+    numeroDocumento: '30709965812',
+    tipoDocumento: 80,
+  },
+  { alias: 'coop', condicionIva: 4, nombre: 'Cooperativa Exenta', numeroDocumento: '20201797064', tipoDocumento: 80 },
+  { alias: 'juan', condicionIva: 5, nombre: 'Juan Pérez', numeroDocumento: '30123456', tipoDocumento: 96 },
+  { alias: 'acme-us', domicilio: '123 Main St', idImpositivo: '12-3456789', nombre: 'ACME LLC', pais: 212 },
+  { alias: 'brasil', cuitPais: '50000000016', domicilio: 'Rua 1', nombre: 'Empresa do Brasil', pais: 203 },
+  // Revisión de #367: sin documento (con el DNI del consumidor final, el equivalente va expandido), solo con nombre de
+  // fantasía, y del exterior con un país que la tabla no tiene (se pregunta, sin perder el vínculo).
+  { alias: 'sin-doc', condicionIva: 5, domicilio: 'Mitre 50', nombre: 'Cliente Sin Documento' },
+  {
+    alias: 'kiosco',
+    condicionIva: 5,
+    nombreFantasia: 'Kiosco Fantasía',
+    numeroDocumento: '27123456',
+    tipoDocumento: 96,
+  },
+  { alias: 'lejana', domicilio: '1 Unknown Rd', idImpositivo: 'ZZ-1', nombre: 'Empresa Lejana', pais: 999 },
+];
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
@@ -276,7 +320,7 @@ const ANSWERS: TextAnswers = [
   [/^Alias del CBU/, fc.constantFrom('', 'emisor.prueba.cbu')],
   [/cliente del exterior/, fc.constantFrom('ACME LLC', "O'Brien & Peña")],
   [/^Domicilio/, fc.constant('123 Main St')],
-  [/^País de destino/, fc.constantFrom('ESTADOS UNIDOS', 'BRASIL', '212')],
+  [/^País de destino/, fc.constantFrom('ESTADOS UNIDOS', 'BRASIL', '212', 'CHILE', 'URUGUAY')],
   [/^(ARCA no tiene un CUIT publicado|CUIT del país)/, fc.constantFrom('', '55000002126')],
   [/^ID impositivo/, fc.constantFrom('', '12-3456789')],
   // Los ítems de la E (NAV-10): el primero puede quedar con los valores por defecto ("Según detalle", 1); del segundo en
@@ -311,6 +355,8 @@ interface Flow {
   readonly run: (session: InteractiveSession, g: fc.GeneratorValue) => Promise<unknown>;
   /** Opciones de lista que no elige: la E tiene sus propios flujos. */
   readonly excludeChoices?: RegExp;
+  /** Con los clientes guardados de `NAV_CLIENTS` (CLIENTES-1 PR 4). */
+  readonly clients?: boolean;
 }
 
 const OTHER_FLOWS = /exportación/;
@@ -336,7 +382,34 @@ const FLOWS: readonly Flow[] = [
     run: (session) => runNoteFlow(session, 'debito'),
   },
   { excludeChoices: OTHER_FLOWS, family: 'billing', name: 'Repetir', run: runRepeatFlow },
-  { family: 'export', name: 'factura E', run: runExportFlow },
+  { family: 'export', name: 'factura E', run: (session) => runExportFlow(session) },
+  // CLIENTES-1 PR 4: "Cliente guardado…", el documento ya guardado (P4 b) y la lista de la E, con `--cliente`.
+  {
+    clients: true,
+    excludeChoices: OTHER_FLOWS,
+    family: 'billing',
+    name: 'factura con clientes guardados',
+    run: (session) => runInvoiceFlow(session),
+  },
+  {
+    clients: true,
+    family: 'billing',
+    name: 'recibo con clientes guardados',
+    run: (session) => runInvoiceFlow(session, true),
+  },
+  {
+    clients: true,
+    excludeChoices: OTHER_FLOWS,
+    family: 'billing',
+    name: 'nota de crédito con clientes guardados',
+    run: (session) => runNoteFlow(session, 'credito'),
+  },
+  {
+    clients: true,
+    family: 'export',
+    name: 'factura E con clientes guardados',
+    run: (session) => runExportFlow(session),
+  },
   {
     family: 'export',
     name: 'notas E',
@@ -351,6 +424,8 @@ const FLOWS: readonly Flow[] = [
 
 interface Walk {
   readonly billingPayload?: unknown;
+  /** La tabla de países de la corrida: con un cliente guardado, el destino va por código (CLIENTES-1 PR 4). */
+  readonly countries: ReadonlyArray<{ readonly code: number; readonly name: string }>;
   readonly equivalent?: (typeof equivalents)[number];
   readonly error?: unknown;
   readonly events: readonly PromptEvent[];
@@ -362,17 +437,20 @@ interface Walk {
 async function walk(
   flow: Flow,
   g: fc.GeneratorValue,
-  { answers, backPercent }: Pick<PropertyOptions, 'answers' | 'backPercent'>,
+  { answers, backPercent, edits }: Pick<PropertyOptions, 'answers' | 'backPercent' | 'edits'>,
 ): Promise<Walk | undefined> {
   assistant = createRandomAssistant(g, {
     answers,
     backPercent,
+    edits,
     excludeChoices: flow.excludeChoices,
-    maxPrompts: 60,
+    // Cada paso de edicion vuelve a preguntar lo marcado y la vista previa.
+    maxPrompts: edits ? 90 : 60,
   });
   equivalents.length = 0;
+  navigatorClients.store = flow.clients ? memoryClientStore(NAV_CLIENTS) : undefined;
   itemsEntries.length = 0;
-  exportGateway = createExportGateway();
+  exportGateway = createExportGateway({ moreDestinations: true });
 
   const session = createBillingSession(g(fc.constantFrom, ...CONFIGS) as Record<string, unknown>);
   const billing = vi.spyOn(BillingService.prototype, 'buildVoucherPayload');
@@ -394,6 +472,7 @@ async function walk(
 
   return {
     billingPayload,
+    countries: await exportGateway.getDestinationCountries(),
     equivalent: equivalents.at(-1),
     error,
     events: assistant.events,
@@ -442,6 +521,10 @@ const padron: PadronGateway = {
   },
 };
 
+/** El cliente de `--cliente`, en la base del flujo (sin clientes, ninguno). */
+const findSavedClient = (ref: string) =>
+  findClient((navigatorClients.store as ClientStore | undefined) ?? memoryClientStore(), ref);
+
 /**
  * 2. El comando equivalente, pegado en las dos shells, da la misma entrada que armo el asistente y la misma solicitud
  * que la vista previa.
@@ -466,10 +549,12 @@ async function assertEquivalentRoundtrip(run: Walk): Promise<void> {
     if ('billing' in shown) {
       const line = billingCommand(shown.billing.input, { ...shown.billing.options, platform });
       const call = await parseWithProgram(line, platform);
-      const plan = parseBillingCommandPlan(
+      // Con `--cliente`, el cliente guardado se busca en la misma base, como el comando (CLIENTES-1 PR 4).
+      const plan = await loadBillingCommandPlan(
         call.command,
         call.shortcut as VoucherShortcut,
         billingDefaultsFromConfig(runtime.config),
+        { find: findSavedClient, padron: false },
       );
       const parsed = plan.inputs[0] as BillingCommandInput;
 
@@ -494,7 +579,7 @@ async function assertEquivalentRoundtrip(run: Walk): Promise<void> {
     } else {
       const line = exportCommand(shown.export.input, { ...shown.export.options, platform });
       const call = await parseWithProgram(line, platform);
-      const plan = parseExportCommandPlan(call.command, { voucherKind: call.exportKind });
+      const plan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient);
 
       expect(comparableInput(plan.input, issuerCuit), `${line}${context(run)}`).toEqual(
         comparableInput(shown.export.input, issuerCuit),
@@ -519,6 +604,13 @@ const asAmount: Normalize = (value) =>
   (typeof value === 'string' ? parseAmountInput(value) : (value as number | undefined)) ?? 0;
 const asRate: Normalize = (value) => (typeof value === 'string' ? parseExchangeRateInput(value) : value);
 const asText: Normalize = (value) => (typeof value === 'string' ? value.trim() || undefined : value);
+/** El nombre del cliente del exterior: escrito, o el de la fila de un cliente guardado que se eligió (CLIENTES-1 PR 4). */
+const asClientName: Normalize = (value) =>
+  asText(
+    typeof value === 'string' && value.includes(' · ')
+      ? (NAV_CLIENTS.find((client) => client.nombre !== undefined && value.includes(client.nombre))?.nombre ?? value)
+      : value,
+  );
 
 /** Cada campo de la entrada que sale de una pregunta de texto, con como se compara lo escrito con lo que llego. */
 const TYPED_FIELDS: Record<Flow['family'], ReadonlyArray<readonly [RegExp, string, Normalize]>> = {
@@ -535,7 +627,7 @@ const TYPED_FIELDS: Record<Flow['family'], ReadonlyArray<readonly [RegExp, strin
     [/^Período hasta/, 'associatedPeriod.hasta', asDate],
   ],
   export: [
-    [/cliente del exterior/, 'clientName', asText],
+    [/cliente del exterior/, 'clientName', asClientName],
     [/^Domicilio/, 'clientAddress', asText],
     [/^ID impositivo/, 'clientTaxId', asText],
     [/^Fecha del comprobante/, 'voucherDate', asDate],
@@ -587,6 +679,11 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
       continue;
     }
 
+    // Enter sin escribir en la lista de clientes del exterior deja el que estaba elegido (CLIENTES-1 PR 4).
+    if (flow.clients && field === 'clientName' && answered.answer === '') {
+      continue;
+    }
+
     expect(normalize(fieldAt(input, field)), `${field} ← "${answered.message}"${context(run)}`).toEqual(
       untouchedOfficialRate(answered) ? undefined : normalize(answered.answer),
     );
@@ -611,7 +708,34 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
     } else {
       expect(input.items, `un --item por renglón${context(run)}`).toEqual(loaded);
     }
+
+    assertCountryCuitOfDestination(path, input, run);
   }
+}
+
+/**
+ * El CUIT del país que se eligió porque ARCA no publica uno para el destino es de ese destino: si en el camino final la
+ * pregunta nombra otro país (se cambió el destino, por ejemplo editándolo, y el CUIT pasó sin volver a preguntarse,
+ * HE2 de TUI-29), la E sale con el CUIT de otro país. El opcional "CUIT del país", si va después, lo reemplaza.
+ */
+function assertCountryCuitOfDestination(path: readonly PromptEvent[], input: Record<string, unknown>, run: Walk): void {
+  const asked = path.findLastIndex(
+    (event) => /^ARCA no tiene un CUIT publicado para /.test(event.message) && event.answer !== BACK,
+  );
+  const optional = path.findLastIndex((event) => /^CUIT del país del cliente/.test(event.message));
+
+  if (asked < 0 || optional > asked || input.clientCountryCuit === undefined) {
+    return;
+  }
+
+  const country = /para (.+)\. Elegí/.exec(path[asked]?.message ?? '')?.[1];
+  const destination = String(input.destinationCountry);
+  // Con un cliente guardado el destino va por código, como lo pone `--cliente`.
+  const named = /^\d+$/.test(destination)
+    ? run.countries.find((entry) => String(entry.code) === destination)?.name
+    : destination;
+
+  expect(country, `CUIT del país ← "${path[asked]?.message}"${context(run)}`).toBe(named);
 }
 
 /** Los campos de cada opcional que arrancan vacios: si el opcional no queda marcado, no llegan a la entrada. */
@@ -627,6 +751,8 @@ const OWNED_FIELDS: Record<Flow['family'], ReadonlyArray<readonly [RegExp, reado
 };
 
 const OPTIONALS = /^¿Agregamos algún opcional/;
+/** La lista de "No, editar datos" (TUI-29). */
+const EDIT_LIST = /^¿Qué datos cambiamos/;
 
 const choiceNames = (event: Extract<PromptEvent, { kind: 'many' }>, values: readonly unknown[]) =>
   event.choices
@@ -787,6 +913,8 @@ interface PropertyOptions {
   readonly answers: TextAnswers;
   /** Probabilidad de Esc en cada pregunta, en porcentaje: la 3 y la 4 necesitan ir y volver mas. */
   readonly backPercent: number;
+  /** "No, editar datos" en "¿Emitimos?" (TUI-29), donde se ofrece: ver `createRandomAssistant`. */
+  readonly edits?: { readonly max: number; readonly percent: number };
   readonly numRuns: number;
   readonly seed: number;
 }
@@ -804,8 +932,22 @@ const NAVIGATION_ANSWERS: TextAnswers = [
   ...ANSWERS,
 ];
 
-/** Para las invariantes 1, 2 y 5: fechas e importes variados, y muchas corridas llegan a la vista previa. */
-const FORWARD: Omit<PropertyOptions, 'seed'> = { answers: ANSWERS, backPercent: 10, numRuns: 80 };
+/**
+ * Para las invariantes 1, 2 y 5: fechas e importes variados, y muchas corridas llegan a la vista previa. Con "No, editar
+ * datos" (TUI-29 PR 2b) en una de cada cuatro vistas previas, como mucho dos veces: editando, la 1 y la 2 valen igual, y
+ * la 5 mira lo editado y lo de antes que sigue en su lugar (`finalPath` sigue el paso de edicion). Lo que viene despues de
+ * una lista que cambio de respuesta (o de la seleccion de opcionales) y "Servicio desde/hasta" quedan como respuesta
+ * desconocida y no se miran: por eso esta propiedad no fija que lo que pasa sin preguntar no pise lo editado (H0); eso lo
+ * fijan los tests de `emission-edit.notes-repeat.test.ts` y `emission-edit.invoice.test.ts`. Las 3 y 4 no editan:
+ * cuentan con que Esc vuelve siempre a la pregunta anterior, y en el paso de edicion vuelve a la editada anterior o a la
+ * lista.
+ */
+const FORWARD: Omit<PropertyOptions, 'seed'> = {
+  answers: ANSWERS,
+  backPercent: 10,
+  edits: { max: 2, percent: 25 },
+  numRuns: 80,
+};
 /** Para las invariantes 3 y 4: mas Esc y mas corridas, para que haya caminos abandonados y vueltas. */
 const BACK_AND_FORTH: Omit<PropertyOptions, 'seed'> = { answers: NAVIGATION_ANSWERS, backPercent: 20, numRuns: 400 };
 
@@ -820,6 +962,7 @@ async function property(
   check: (run: Walk) => Promise<void> | void,
 ): Promise<void> {
   let previewed = 0;
+  let edited = 0;
 
   await fc.assert(
     fc.asyncProperty(fc.gen(), async (g) => {
@@ -833,12 +976,21 @@ async function property(
         previewed += 1;
       }
 
+      if (run.events.some((event) => EDIT_LIST.test(event.message))) {
+        edited += 1;
+      }
+
       await check(run);
     }),
     { endOnFailure: true, numRuns: options.numRuns, seed: options.seed },
   );
 
   expect(previewed, 'pocas corridas llegaron a la vista previa').toBeGreaterThanOrEqual(options.numRuns / 10);
+
+  // A, B y C (TUI-29 PR 2b) y la E, sus notas y Repetir E (PR 3) ofrecen "No, editar datos".
+  if (options.edits) {
+    expect(edited, 'ninguna corrida editó datos').toBeGreaterThan(0);
+  }
 }
 
 let restoreWrite: () => void;
@@ -910,7 +1062,11 @@ const SCRIPTED_ASSOCIATED = {
 const ITEMS = { items: 'los items de la E son un bucle propio, que solo termina cuando suman el monto (NAV-3)' };
 const NOT_APPLICABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'factura A, B, C y FCE': NO_ASSOCIATED,
+  'factura con clientes guardados': NO_ASSOCIATED,
   'factura E': ITEMS,
+  'factura E con clientes guardados': ITEMS,
+  'nota de crédito con clientes guardados': SCRIPTED_ASSOCIATED,
+  'recibo con clientes guardados': NO_ASSOCIATED,
   'nota de crédito': SCRIPTED_ASSOCIATED,
   'nota de débito': SCRIPTED_ASSOCIATED,
   'notas E': {

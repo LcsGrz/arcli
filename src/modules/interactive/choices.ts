@@ -9,7 +9,12 @@ import type {
   BillingIvaRate,
 } from '../billing/billing.schemas';
 import type { VoucherKindDefinition, VoucherLetter, VoucherShortcut } from '../billing/billing.types';
-import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE, toArcaCurrencyCode } from '../billing/currency-codes';
+import {
+  ARCA_CURRENCIES,
+  ARCA_LOCAL_CURRENCY_CODE,
+  toArcaCurrencyCode,
+  toIsoCurrencyCode,
+} from '../billing/currency-codes';
 import {
   getVoucherKindByFamilyAndLetter,
   isNote,
@@ -22,7 +27,13 @@ import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
 } from '../export/export.kinds';
-import { DEFAULT_EXPORT_CURRENCY_CODE } from '../export/export.types';
+import {
+  BILLS_EXPORT_TYPE,
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  type ExportType,
+  OTHER_EXPORT_TYPE,
+  SERVICES_EXPORT_TYPE,
+} from '../export/export.types';
 
 export interface InteractiveChoice<T> {
   readonly description?: string;
@@ -30,6 +41,11 @@ export interface InteractiveChoice<T> {
   readonly keywords?: string;
   readonly name: string;
   readonly value: T;
+}
+
+/** El nombre de la opcion con `value`, o `undefined` si no esta: para mostrar una respuesta como la vio quien la eligio. */
+export function choiceName<T>(choices: ReadonlyArray<InteractiveChoice<T>>, value: T | undefined): string | undefined {
+  return choices.find((choice) => choice.value === value)?.name;
 }
 
 /**
@@ -177,6 +193,15 @@ export function conceptChoices(): Array<InteractiveChoice<BillingConcept>> {
   ];
 }
 
+/** "¿Qué exportás?" de la factura E: la pregunta y la fila "Qué exportás" de "¿Qué datos cambiamos?" (TUI-29). */
+export function exportTypeChoices(): Array<InteractiveChoice<ExportType>> {
+  return [
+    { name: 'Servicios', value: SERVICES_EXPORT_TYPE },
+    { description: 'Lleva incoterm y, si los hay, permisos de embarque', name: 'Bienes', value: BILLS_EXPORT_TYPE },
+    { name: 'Otros', value: OTHER_EXPORT_TYPE },
+  ];
+}
+
 export function ivaRateChoices(): Array<InteractiveChoice<BillingIvaRate>> {
   return (['21', '10.5', '27', '5', '2.5', '0'] as const).map((rate) => ({
     name: `${rate.replace('.', ',')}%`,
@@ -203,6 +228,16 @@ export function currencyChoices(): Array<InteractiveChoice<string>> {
       ? [{ keywords, name: 'Pesos', value: ARCA_LOCAL_CURRENCY_CODE }]
       : [{ keywords, name: `${currency.name} (${code})`, value: code }];
   });
+}
+
+/**
+ * La moneda de una E como la nombra su lista ("Dólares (USD)", "Pesos"), con el codigo de ARCA o el ISO; si no esta en
+ * la tabla de monedas, el ISO.
+ */
+export function exportCurrencyName(currencyCode: string): string {
+  const arca = toArcaCurrencyCode(currencyCode);
+
+  return currencyChoices().find((choice) => toArcaCurrencyCode(choice.value) === arca)?.name ?? toIsoCurrencyCode(arca);
 }
 
 /**

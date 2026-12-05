@@ -1,4 +1,9 @@
 import type { Clock } from '../../lib/time/clock';
+import type { ClientStore } from '../clients/client-store';
+import { markSavedClientUse } from '../clients/saved-client-use';
+import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
+import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
+import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { type BatchScope, type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from './billing.batch-run';
 import { shouldEmit } from './billing.emit-decision';
@@ -40,10 +45,23 @@ export function planBillingEmission(items: readonly BillingDecidedItem[]): Billi
 
 export interface EmitBillingOptions extends EmissionInterruption {
   readonly clock: Clock;
+  /**
+   * La base de clientes, para anotar el último uso del cliente guardado (`--cliente`, CLIENTES-1 PR 3) después del CAE,
+   * aunque falle el guardado del comprobante; no si ARCA lo rechaza. Si falla, `savedClientUseFailed` en el resultado:
+   * nunca cambia la emisión. Sin base, no se anota.
+   */
+  readonly clients?: Pick<ClientStore, 'touch'>;
   readonly gateway: BillingEmissionGateway;
   readonly items: readonly BillingEmissionItem[];
+  /** El mismo para todos los comprobantes de un `--cargar` con varios (lo arma quien llama). Uno suelto, sin lote. */
+  readonly loteId?: string;
   /** Cada comprobante, apenas ARCA lo responde y antes de seguir con el proximo. Tambien un rechazo. Ver `OnEmitted`. */
   readonly onEmitted?: OnEmitted<BillingExecutionResult>;
+  /**
+   * La base de esta computadora (LIBRO-1): cada comprobante con CAE se guarda apenas ARCA contesta, antes de seguir con
+   * el próximo, y lo que pasó vuelve en `localRecord`. Un guardado que falla no cambia la emisión. Sin base, no se guarda.
+   */
+  readonly records?: VoucherRecordStore;
   readonly runtime: BillingRuntime;
   readonly scope: BatchScope;
 }
@@ -53,10 +71,18 @@ export interface EmitBillingOptions extends EmissionInterruption {
  * las vistas previas) y el error, para que quien llama entregue lo emitido antes de informarlo.
  */
 export async function emitBilling(options: EmitBillingOptions): Promise<EmissionOutcome<BillingExecutionResult>> {
-  const { gateway, items, onEmitted, runtime, scope } = options;
+  const { gateway, items, loteId, onEmitted, runtime, scope } = options;
   const service = new BillingService({ clock: options.clock });
+  // Afuera de la carrera con `abandoned` de `emitBatch` (en `onAnswered`): esperar a la base nunca deja sin confirmar
+  // algo que ya tiene CAE (diseño 2.1.1). Con Ctrl+C, el guardado se deja de esperar.
+  const recorder = createLocalRecorder(options.records, {
+    abandoned: options.abandoned,
+    onSaving: options.onSaving,
+  });
+  const reports = new Map<BillingExecutionResult, LocalSaveReport>();
+  const useFailures = new Map<BillingExecutionResult, unknown>();
 
-  return emitBatch({
+  const outcome = await emitBatch({
     emit: async (item, _position, beforeSending) => {
       if (item.kind === 'preview') {
         return item.result;
@@ -70,10 +96,42 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
     isIssued: ({ dryRun, response }) => !dryRun && Boolean(response.cae),
     items,
     onAnswered: async (item, result, position) => {
-      if (item.kind === 'emission') {
-        await notifyEmitted(onEmitted, result, position);
+      if (item.kind !== 'emission') {
+        return;
+      }
+
+      await notifyEmitted(onEmitted, result, position);
+
+      const { input } = item;
+      const report = await recorder.save(() =>
+        recordFromBillingEmission(result, {
+          descripcion: input.pdfDescription,
+          clienteId: input.savedClient?.id,
+          loteId,
+          receptorDomicilio: input.receiverAddress,
+          receptorNombre: input.receiverName,
+        }),
+      );
+
+      if (report) {
+        reports.set(result, report);
+      }
+
+      const useFailure = await markSavedClientUse(options.clients, input.savedClient, result.response.cae);
+
+      if (useFailure !== undefined) {
+        useFailures.set(result, useFailure);
       }
     },
     scope,
   });
+
+  return {
+    ...outcome,
+    results: withLocalRecords(outcome.results, reports).map((result, position) => {
+      const failure = useFailures.get(outcome.results[position]!);
+
+      return failure === undefined ? result : { ...result, savedClientUseFailed: failure };
+    }),
+  };
 }

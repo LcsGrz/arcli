@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import {
   availableChoice,
+  choiceName,
+  conceptChoices,
   currencyChoices,
   exportCurrencyChoices,
+  exportCurrencyName,
   invoiceKindChoices,
   ivaConditionChoices,
   noteKindChoices,
@@ -54,6 +57,29 @@ describe('availableChoice', () => {
 
   it('sin ninguna que este, undefined: la lista arranca en la primera opcion', () => {
     expect(availableChoice(choices, 'consumidor-final', undefined)).toBeUndefined();
+  });
+});
+
+describe('exportCurrencyName (TUI-29 PR 3)', () => {
+  it('la moneda como la nombra su lista, con el código de ARCA o el ISO', () => {
+    expect(exportCurrencyName('DOL')).toBe('Dólares estadounidenses (USD)');
+    expect(exportCurrencyName('usd')).toBe('Dólares estadounidenses (USD)');
+    expect(exportCurrencyName('PES')).toBe('Pesos');
+  });
+
+  it('una que la lista no ofrece (sin ISO, como el oro), con su código', () => {
+    expect(exportCurrencyName('002')).toBe('002');
+  });
+});
+
+describe('choiceName', () => {
+  it('el nombre de la opcion con ese valor', () => {
+    expect(choiceName(conceptChoices(), 'servicios')).toBe('Servicios');
+  });
+
+  it('sin valor o con uno que no esta entre las opciones, undefined', () => {
+    expect(choiceName(conceptChoices(), undefined)).toBeUndefined();
+    expect(choiceName(ivaConditionChoices('a'), 'consumidor-final')).toBeUndefined();
   });
 });
 

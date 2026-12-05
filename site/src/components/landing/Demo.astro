@@ -2,6 +2,7 @@
 /**
  * La demo del hero: un GIF por pestaña (asistente, comandos, consultas) y, en "Con IA", el chat con una IA, que se
  * escribe mensaje por mensaje y vuelve a empezar. Los mensajes están en un `<template>` y el script los va copiando.
+ * La ventana tiene siempre el alto del GIF: el chat scrollea adentro y baja solo con cada mensaje.
  */
 import { CHAT, CHAT_HEAD, DEMOS } from '../../data/landing';
 import { url } from '../../lib/site';
@@ -16,7 +17,7 @@ const [first] = DEMOS;
   <Tabs class="demo-tabs" label="Demostraciones" items={DEMOS} idPrefix="demo-" controls="demo-panel" tabClass="tab" />
   <figure class="window" id="demo-panel" role="tabpanel" aria-labelledby={`demo-${first.key}`}>
     <img id="demo-img" src={url(first.src)} alt={first.alt} width="1100" height="780" fetchpriority="high" />
-    <div class="chat" id="demo-chat" hidden aria-live="polite"></div>
+    <div class="chat" id="demo-chat" hidden aria-live="polite" tabindex="0"></div>
     <template id="demo-chat-messages">
       <div class="chat-head"><span>{CHAT_HEAD.title} <b>{CHAT_HEAD.who}</b></span><span class="local">{CHAT_HEAD.local}</span></div>
       {
@@ -26,7 +27,6 @@ const [first] = DEMOS;
       }
     </template>
   </figure>
-  <p class="demo-caption" id="demo-caption">{first.caption}</p>
 </div>
 
 <script>
@@ -38,7 +38,6 @@ const [first] = DEMOS;
   const chat = document.getElementById('demo-chat');
   const messages = document.getElementById('demo-chat-messages') as HTMLTemplateElement | null;
   const image = document.getElementById('demo-img') as HTMLImageElement | null;
-  const caption = document.getElementById('demo-caption');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -55,6 +54,7 @@ const [first] = DEMOS;
       const item = template.cloneNode(true) as HTMLElement;
       chat.append(item);
       syncRolls(item, false);
+      chat.scrollTo({ top: chat.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' });
       return item;
     };
     if (reduceMotion) {
@@ -86,6 +86,5 @@ const [first] = DEMOS;
         image.alt = demo.alt ?? '';
       }
     }
-    if (caption) caption.textContent = demo.caption;
   });
 </script>

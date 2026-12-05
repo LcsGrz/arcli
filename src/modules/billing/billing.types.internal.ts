@@ -1,5 +1,7 @@
+import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { VoucherKindDefinition } from './billing.types';
@@ -47,6 +49,11 @@ export interface BillingResponseSummary {
 export interface BillingExecutionResult {
   readonly dryRun: boolean;
   readonly environment: 'produccion' | 'testing';
+  /**
+   * Si se guardó en esta computadora (LIBRO-1). Solo lo emitido con CAE, y solo si quien emite pasó la base: sin CAE
+   * (vista previa, rechazo) no está.
+   */
+  readonly localRecord?: LocalSaveReport;
   readonly payload: UnnumberedVoucherRequest;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
@@ -56,6 +63,13 @@ export interface BillingExecutionResult {
     readonly name?: string;
   };
   readonly response: BillingResponseSummary;
+  /** El cliente guardado al que se facturó (`--cliente`, CLIENTES-1 PR 3): `clienteGuardado` en el `--json`. */
+  readonly savedClient?: SavedClientLink;
+  /**
+   * El último uso del cliente guardado no se pudo anotar después del CAE: no cambia la emisión ni el `--json`; quien
+   * llama lo avisa en stderr (`describeSavedClientUse`). Sin cliente o si se anotó, no está.
+   */
+  readonly savedClientUseFailed?: unknown;
   /** El numero con que se envio a ARCA; no esta en `payload` porque se pide al emitir. Solo si se emitio. */
   readonly voucherNumber?: number;
   readonly voucherKind: VoucherKindDefinition;

@@ -2,8 +2,10 @@ import { AppError, InputIssuesError, InputValidationError } from '../../lib/erro
 import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
 import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
 import { isAuthorized } from '../../modules/interactive/steps/config-offer';
-import { BACK, type Back } from '../../modules/interactive/wizard';
+import { BACK, type Back, type WizardConfirmContext, type WizardEditable } from '../../modules/interactive/wizard';
+import type { LocalSaveSubject } from '../../modules/local-data/local-save.presenter';
 import {
   type EmissionChoice,
   type EmissionConfirmationPlan,
@@ -11,14 +13,16 @@ import {
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
-import { colorize, noticePanel, renderPanel, writeTerminalOutput } from '../../ui';
+import { colorize, noticePanel, renderPanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
+import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-records';
 
 import { emitWaitingForArca } from './arca-wait';
-import { askEmission } from './emission-prompt';
+import { askEmission, EDIT_DATA, type EditData } from './emission-prompt';
 import { assertOutputVisible } from './output-guard';
+import { chooseManyStep } from './prompts';
 import { showAssistantError } from './show-assistant-error';
 
 /**
@@ -30,14 +34,92 @@ import { showAssistantError } from './show-assistant-error';
 async function confirmEmission(
   question: string,
   plan: EmissionConfirmationPlan,
-): Promise<Back | EmissionChoice | false> {
-  const answer = await askEmission(question, plan, 'volver');
+  editable: boolean,
+): Promise<Back | EditData | EmissionChoice | false> {
+  const answer = await askEmission(question, plan, 'volver', { editable });
 
   if (answer === false) {
     writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
   }
 
   return answer;
+}
+
+/**
+ * Lo que no se edita desde "¿Emitimos?", segun la familia: el tipo de comprobante (factura, recibo y FCE), el asociado
+ * (notas) o el comprobante que se repite y su receptor ("Repetir"). Lo dice la linea de ayuda de la lista (TUI-29).
+ */
+export type FixedData = 'asociado' | 'comprobante' | 'repetido';
+
+const FIXED_DATA: Readonly<Record<FixedData, string>> = {
+  asociado: 'El comprobante asociado no se cambia acá',
+  comprobante: 'El tipo de comprobante no se cambia acá',
+  repetido: 'El comprobante que repetís y su receptor no se cambian acá',
+};
+
+/** Debajo de la lista de datos: lo que no se edita desde "¿Emitimos?" y como cambiarlo. */
+const editDataHint = (fixed: FixedData): string =>
+  `${FIXED_DATA[fixed]}: para otro, elegí "No, dejar sin emitir" y empezá de nuevo.`;
+
+/**
+ * "¿Qué datos cambiamos?", cada fila con el valor actual del dato y la linea de ayuda una sola vez debajo. Lo marcado,
+ * en el orden de la lista; Esc (BACK) o Enter sin marcar nada, una lista vacia.
+ */
+async function chooseDataToEdit(
+  editable: readonly WizardEditable[],
+  marked: readonly string[],
+  fixed: FixedData,
+): Promise<readonly string[]> {
+  const answer = await chooseManyStep(
+    '¿Qué datos cambiamos?',
+    editable.map(({ id, label, value }) => ({
+      name: `${label} ${uiSymbol('dash')} ${value}`,
+      short: label,
+      value: id,
+    })),
+    marked,
+    { hint: colorize(editDataHint(fixed), 'muted') },
+  );
+
+  return answer === BACK ? [] : answer;
+}
+
+/**
+ * "¿Emitimos?" hasta que se decide algo que no es "No, editar datos": con eso se abre la lista de datos, y si no se
+ * marca nada (o Esc) se vuelve a preguntar. Con `reopen`, arranca por la lista con lo que estaba marcado, y si se
+ * vuelve de ahi a "¿Emitimos?", antes corre `onReopenReturn`: abajo quedaron las preguntas que se descartaron.
+ */
+async function decideEmission(
+  question: string,
+  plan: EmissionConfirmationPlan,
+  context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
+  onReopenReturn: () => void,
+): Promise<Back | EmissionChoice | false | { readonly edit: readonly string[] }> {
+  let marking = context.reopen?.marked;
+  let reopened = marking !== undefined;
+
+  for (;;) {
+    if (marking) {
+      const marked = await chooseDataToEdit(context.editable, marking, context.fixed ?? 'comprobante');
+
+      if (marked.length > 0) {
+        return { edit: marked };
+      }
+
+      if (reopened) {
+        reopened = false;
+        onReopenReturn();
+      }
+    }
+
+    const choice = await confirmEmission(question, plan, context.editable.length > 0);
+
+    if (choice !== EDIT_DATA) {
+      return choice;
+    }
+
+    marking = [];
+  }
 }
 
 function formatEquivalentCommand(command: string): string {
@@ -95,16 +177,42 @@ interface ClosingResult {
   readonly voucherKind: Parameters<typeof formatVoucherWithArticle>[0];
 }
 
+/**
+ * El contexto de `confirm` de `runWizard` (`WizardConfirmContext`), con la vista previa que ya se mostro para ese mismo
+ * estado. Lo arma `emissionStep`, que la guarda entre llamadas: con `reopen`, el cierre reabre la lista sin consultar
+ * ARCA de nuevo (TUI-29).
+ */
+export interface EmissionContext<P> extends WizardConfirmContext {
+  /** Lo que no se edita, para la linea de ayuda de "¿Qué datos cambiamos?". Por defecto, el tipo de comprobante. */
+  readonly fixed?: FixedData;
+  /** Con `reopen`, la vista previa de la llamada anterior, si fue para el mismo estado. */
+  readonly previewed?: P;
+  /** Guarda la vista previa recien hecha, para reusarla si se vuelve con `reopen`. */
+  readonly keepPreview?: (previewed: P) => void;
+}
+
+/**
+ * Sin datos editables ni vista previa guardada: el cierre de siempre, sin "No, editar datos". Sirve como
+ * `EmissionContext` de cualquier vista previa, porque no trae ni guarda ninguna.
+ */
+export const WITHOUT_EDIT: WizardConfirmContext = { editable: [] };
+
 /** Lo propio de cada familia en el cierre de un flujo. `P` es la vista previa, con lo que se va a emitir. */
 export interface EmissionClosing<R extends ClosingResult, P extends { readonly preview: R }> {
   /**
    * El caso de uso de `modules`, con la entrada confirmada y lo que lo corta con Ctrl+C. Anota lo emitido apenas ARCA
-   * responde.
+   * responde y lo guarda en esta computadora (LIBRO-1); `onWaiting`, para la base que tarda (diseño 2.6).
    */
-  readonly emit: (previewed: P, interruption: EmissionInterruption) => Promise<EmissionOutcome<R>>;
+  readonly emit: (
+    previewed: P,
+    interruption: EmissionInterruption,
+    onWaiting: () => void,
+  ) => Promise<EmissionOutcome<R>>;
   /** Sale de la entrada, como la escribiria quien usa el CLI. */
   readonly equivalentCommand: () => string;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
+  /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
+  readonly localSave: (result: R) => LocalSaveSubject | undefined;
   /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
@@ -125,27 +233,48 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
  * que se ofrece guardar en la config solo se ofrece entonces. Con Esc en "¿Emitimos?", o si la vista previa rechaza
  * la entrada (`rejectedAsBack`), devuelve BACK sin emitir: el flujo lo corre como `confirm` de `runWizard`, que vuelve
  * a la ultima pregunta (TUI-15).
+ *
+ * Con datos editables (`context.editable`), "¿Emitimos?" ofrece "No, editar datos": lo marcado en la lista vuelve como
+ * `{ edit }`, para que `runWizard` pregunte solo eso. Esc o Enter sin marcar nada vuelven a "¿Emitimos?" con la misma
+ * vista previa. Con `context.reopen` (Esc en la primera pregunta editada), la lista se abre de nuevo con lo marcado y
+ * la vista previa de antes (`context.previewed`), sin consultar ARCA (TUI-29).
  */
 export async function closeWithEmission<R extends ClosingResult, P extends { readonly preview: R }>(
   closing: EmissionClosing<R, P>,
-): Promise<Back | boolean> {
+  context: EmissionContext<P> = WITHOUT_EDIT,
+): Promise<Back | boolean | { readonly edit: readonly string[] }> {
   const { pdf, queryErrors = false, runtime } = closing;
-  const previewed = await rejectedAsBack(closing.preview, { queryErrors });
+  // Lo guarda `emissionStep` solo si el estado es el mismo objeto: es la vista previa de esta misma entrada.
+  const kept = context.reopen ? context.previewed : undefined;
+  const previewed = kept ?? (await rejectedAsBack(closing.preview, { queryErrors }));
 
   if (previewed === BACK) {
     return BACK;
   }
 
-  writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
-  writeTerminalOutput(formatEquivalentCommand(closing.equivalentCommand()));
+  const showPreview = (): void => {
+    writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
+
+    if (isEquivalentCommandShown(runtime.config)) {
+      writeTerminalOutput(formatEquivalentCommand(closing.equivalentCommand()));
+    }
+  };
+
+  if (!kept) {
+    context.keepPreview?.(previewed);
+    showPreview();
+  }
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
-  const choice = await confirmEmission(
+  const choice = await decideEmission(
     formatEmissionQuestion(label, runtime.environment),
     planEmissionConfirmation({ flags: [pdf], mode: runtime.config.pdf }),
+    context,
+    // Con la vista previa guardada, se vuelve a mostrar (sin consultar ARCA): lo ultimo en pantalla es lo que se emite.
+    kept ? showPreview : () => undefined,
   );
 
-  if (choice === BACK || !choice) {
+  if (choice === BACK || typeof choice === 'object' || !choice) {
     return choice;
   }
 
@@ -155,7 +284,8 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
   await emitWaitingForArca(
     `Emitiendo ${label} en ARCA...`,
-    (interruption) => closing.emit(previewed, interruption),
+    (interruption, setSpinnerText) =>
+      closing.emit(previewed, interruption, () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT)),
     async (outcome, delivery) => {
       // Lo muestra el menu, como cualquier error de un flujo.
       if ('error' in outcome) {
@@ -170,6 +300,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       }
 
       writeTerminalOutput(closing.format(result, { previewShown: true }));
+      writeLocalSaveNotices([closing.localSave(result)]);
       await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
       authorized = isAuthorized(result.response);
     },

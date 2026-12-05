@@ -5,6 +5,7 @@ import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
 import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
+import { completeExportAmount } from './export.items';
 import { EXPORT_VOUCHER_KIND } from './export.kinds';
 import { assertExportNoteMatchesAssociated } from './export.notes';
 import { resolveExportNumber } from './export.numbering';
@@ -32,6 +33,7 @@ import {
   MAX_EXPORT_REQUEST_ID,
   MAX_EXPORT_VOUCHER_NUMBER,
   type ResolvedExportVoucher,
+  withoutOtherCountryData,
 } from './export.types';
 
 export interface ExportRuntime {
@@ -99,23 +101,27 @@ export class ExportService {
    * si es el de la entrada, no se consulta de nuevo.
    */
   public async resolve(
-    rawInput: ExportVoucherInput,
+    given: ExportVoucherInput,
     gateway: ExportPreviewGateway,
     runtime: ExportRuntime,
     read?: ExportIssuedVoucher,
   ): Promise<ResolvedExportVoucher> {
     const now = this.clock.now();
-    const voucherKind = rawInput.voucherKind ?? EXPORT_VOUCHER_KIND;
+    const voucherKind = given.voucherKind ?? EXPORT_VOUCHER_KIND;
+    // Con items y sin monto, el total es su suma (EXPO-14).
+    const rawInput = completeExportAmount(given);
 
     assertExportLocalFields(rawInput, voucherKind);
 
     // La nota completa con su asociado lo que no vino por flag: cliente, destino, moneda, cotizacion, tipo.
     // Sin asociado (solo en notas de bienes y otros, 2047) la nota lleva todo por flag.
     const associated = await resolveExportAssociated(rawInput, gateway, runtime, voucherKind, read);
-    const request = resolveExportRequest({ associated, config: runtime.config, now, rawInput, voucherKind });
+    const written = resolveExportRequest({ associated, config: runtime.config, now, rawInput, voucherKind });
     // Siempre hace falta, tambien con el pais por codigo: el CUIT del pais se compara con su nombre.
     const countryList = await gateway.getDestinationCountries();
-    const destinationCountry = resolveExportDestinationCountry(request.input.destinationCountry, countryList);
+    const destinationCountry = resolveExportDestinationCountry(written.input.destinationCountry, countryList);
+    // Lo que el cliente guardado trajo de su país vale solo si el destino, ya resuelto, es ese país.
+    const request = { ...written, input: withoutOtherCountryData(written.input, destinationCountry.code) };
 
     const started = startExportTables(request, gateway);
 

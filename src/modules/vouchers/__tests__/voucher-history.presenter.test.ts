@@ -92,7 +92,9 @@ describe('voucher-history.presenter', () => {
       'ÚLTIMAS FACTURAS B · PV 3 · PRODUCCIÓN',
     );
     expect(text).toContain('00003-00000012  01/10/2026');
-    expect(text).toContain('CAE 86400940834444');
+    // El CAE no va en la tabla: la leyenda dice cómo verlo.
+    expect(text).not.toContain('86400940834444');
+    expect(text).toContain('El detalle de uno, con su CAE: `arcli consultar fb <número> --pv 3`.');
     expect(stripAnsi(formatVoucherListAsText({ ...base, vouchers: [] }))).toContain('No hay facturas B emitidas');
   });
 
@@ -129,6 +131,21 @@ describe('voucher-history.presenter', () => {
     expect(
       stripAnsi(formatVoucherDetailAsText({ ...base, voucher: { ...voucher, currency: 'DOL', exchangeRate: 1200.5 } })),
     ).toMatch(/Cotización\s+1\.200,50[\s\S]*Importe total\s+[\d.,]+ USD/);
+  });
+
+  // Galería de la 2.7: consultar desde lo guardado no decía a quién; ARCA no lo informa, lo guardado sí.
+  it('con la razón social guardada, el receptor por su nombre y el documento debajo', () => {
+    const company = { ...voucher, documentNumber: 30711111111, documentTypeCode: 80 };
+    const text = stripAnsi(
+      formatVoucherDetailAsText({ ...base, voucher: { ...company, receiverName: 'Acme Argentina SA' } }),
+    );
+
+    expect(text).toMatch(/Receptor\s+Acme Argentina SA/);
+    expect(text).toMatch(/Documento del receptor\s+CUIT 30-71111111-1/);
+    expect(stripAnsi(formatVoucherDetailAsText({ ...base, voucher: company }))).not.toContain('Documento del receptor');
+    expect(serializeVoucherDetail({ ...base, voucher: { ...company, receiverName: 'Acme' } })).not.toHaveProperty(
+      'receiverName',
+    );
   });
 
   it('IVA receptor y concepto en 0 (comprobante viejo) no van como "0" (TUI-20)', () => {

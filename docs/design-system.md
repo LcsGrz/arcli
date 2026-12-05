@@ -63,7 +63,10 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 ## Layout
 
 - **Ancho:** los paneles miden 92 columnas y se achican con la terminal, con un mínimo de 24. El comprobante mide entre 68 y 80, según su contenido, y va centrado.
-- **Filas etiqueta/valor:** con `renderKeyValueRows`, el valor en una columna alineada. La columna de etiquetas ocupa el 50% del panel en el comprobante y el 30% en el resto (`resolveKeyValueLabelWidth`), o lo que mida la etiqueta más larga. Si una fila no entra y su columna no deja lugar, todas las de esa columna ponen la etiqueta arriba y el valor debajo (`wrapPanelLines`).
+- **Filas etiqueta/valor:** con `renderKeyValueRows`, el valor en una columna alineada. La columna de etiquetas ocupa el 50% del panel en el comprobante y el 30% en el resto (`resolveKeyValueLabelWidth`), o lo que mida la etiqueta más larga. Si una fila no entra y su columna no deja lugar, todas las de esa columna ponen la etiqueta arriba y el valor debajo (`wrapPanelLines`). Una ficha con varias partes (`arcli datos`, `clientes ver`) va con `renderKeyValueSections`: el título de cada parte en `info` y sus filas corridas debajo, todas con el valor en la misma columna.
+- **Palabras que no entran:** una que no entra en la columna del valor pero sí debajo (un nombre de archivo, una ruta) baja entera: esa fila pone la etiqueta arriba y el valor debajo. Si no entra en ninguna línea, se parte después de un guion, un punto o una barra (`comprobantes-2026-11-26-` y `120000.db`), no en cualquier letra.
+- **Color al partir:** un valor con color que se parte cierra el color al final de cada línea y lo vuelve a abrir en la siguiente, así no pinta el borde ni el relleno.
+- **Texto centrado** (leyendas, `noticePanel`): se parte en líneas parejas (`wrapBalancedText`), sin una palabra suelta en la última.
 - **Ancho visible:** se mide con `visibleWidth` (columnas de la terminal, como boxen), nunca con `length`: un emoji o un carácter chino ocupan dos columnas y una `é` pegada desde macOS (NFD) ocupa una. Los cortes de una palabra larga caen entre grafemas, sin partir un emoji ni una letra de su acento.
 - **Listas:** `• texto` o `1. texto`. Al partirse, la línea sigue alineada al texto.
 - **Barra de estado:** una línea; en una terminal angosta, una por lado. Nunca esconde el entorno. El estado de ARCA va en mayúscula y en su color; mientras se consulta, `COMPROBANDO ARCA` en `muted`, y si ya no se espera, `ARCA SIN VERIFICAR`.
@@ -80,6 +83,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `done`         | `✔`     | `v`            | Pregunta respondida      |
 | `bullet`       | `•`     | `-`            | Listas                   |
 | `separator`    | `·`     | `-`            | Datos en una línea       |
+| `dash`         | `—`     | `-`            | Dato y su valor actual   |
 | `ellipsis`     | `…`     | `...`          | Texto recortado          |
 | `arrow`        | `→`     | `->`           | Ruta en un menú          |
 | `back`         | `←`     | `<`            | Volver                   |
@@ -101,18 +105,20 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 
 Cada dato tiene su helper. Antes de escribir un formato, buscá si ya existe.
 
-| Dato              | Se ve                         | Helper                              |
-| ----------------- | ----------------------------- | ----------------------------------- |
-| Pesos             | `$ 1.500`, `$ 1.500,50`       | `formatMoneyLabel`                  |
-| Moneda extranjera | `1.500,50 USD`                | `formatMoneyLabel`                  |
-| Cotización        | `1.250,50`, hasta 6 decimales | `formatExchangeRate`                |
-| Porcentaje        | `21%`, `10,5%`                | `resolveIvaRateLabel`               |
-| CUIT o CUIL       | `20-33333333-4`               | `formatCuit`                        |
-| DNI               | `12.345.678`                  | `formatNumericLabel`                |
-| Comprobante       | `00001-00001234`              | `formatVoucherNumber`               |
-| Fecha             | `20/03/2026`                  | `formatDateLabel`                   |
-| Período (mes)     | `09/2013`                     | `formatArcaPeriodAsArgentinePeriod` |
-| Entorno           | `producción`, `testing`       | `formatEnvironmentLabel`            |
+| Dato              | Se ve                          | Helper                              |
+| ----------------- | ------------------------------ | ----------------------------------- |
+| Pesos             | `$ 1.500`, `$ 1.500,50`        | `formatMoneyLabel`                  |
+| Moneda extranjera | `1.500,50 USD`                 | `formatMoneyLabel`                  |
+| Cotización        | `1.250,50`, hasta 6 decimales  | `formatExchangeRate`                |
+| Porcentaje        | `21%`, `10,5%`                 | `resolveIvaRateLabel`               |
+| CUIT o CUIL       | `20-33333333-4`                | `formatCuit`                        |
+| DNI               | `12.345.678`                   | `formatNumericLabel`                |
+| Comprobante       | `00001-00001234`               | `formatVoucherNumber`               |
+| Fecha             | `20/03/2026`                   | `formatDateLabel`                   |
+| Fecha y hora      | `01/12/2026 09:14` (Argentina) | `formatArgentineDateTime`           |
+| Período (mes)     | `09/2013`                      | `formatArcaPeriodAsArgentinePeriod` |
+| Entorno           | `producción`, `testing`        | `formatEnvironmentLabel`            |
+| Tamaño de archivo | `830 B`, `56 KB`, `1,2 MB`     | `formatBytes`                       |
 
 - **Centavos:** si hay, siempre dos (`12,50`, nunca `12,5`); si no hay, ninguno. El PDF queda aparte: su plantilla imprime siempre `$ 1.500,00`.
 - **Punto de venta y número de comprobante:** sin separador de miles.
@@ -147,6 +153,7 @@ Nunca `N/D`: no dice si falta, no aplica o falló. `renderKeyValueRows` no muest
 
 - **Resultados a stdout, errores y avisos a stderr.** Con `--json`, stdout queda solo para el JSON.
 - **Siempre por `writeTerminal*`:** sanitizan el texto de afuera (observaciones de ARCA, datos del usuario). No uses `process.stdout.write` para contenido.
+- **Preguntas que borran o reemplazan** (restaurar una copia, eliminar un cliente): arrancan en "No", así un Enter de más no toca nada. En un comando van con una sola línea en blanco debajo del panel que dice qué pasa (`confirmBelow`).
 - **Para stderr se pasa una función:** `writeTerminalError(() => formatCliError(error))`. El color depende de si stderr es una terminal, y eso se decide mientras se arma el panel.
 
 ## Antes de sumar una pantalla

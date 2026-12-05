@@ -64,6 +64,8 @@ const configValues: CompletionValues = ([key]) =>
 /** Valores de los argumentos posicionales, por nombre del argumento. */
 const ARGUMENT_VALUES: Readonly<Record<string, CompletionValues>> = {
   clave: configPublicKeySchema.options,
+  // `arcli datos restaurar <copia>`: los nombres cambian cada día; `ultima` es fijo.
+  copia: ['ultima'],
   letra: VOUCHER_LETTERS,
   moneda: ISO_CURRENCY_ALIASES,
   shell: COMPLETION_SHELLS,

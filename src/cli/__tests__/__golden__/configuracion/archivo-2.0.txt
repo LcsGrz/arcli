@@ -364,6 +364,23 @@ consultarPadron
     + 	"consultarPadron": false
   eliminar
     igual
+asistente.comandoEquivalente
+  establecer
+    línea 14
+    + 	"asistente": {
+    + 		"comandoEquivalente": false
+    + 	},
+  eliminar
+    línea 14
+    + 	"asistente": {},
+copias
+  establecer
+    línea 19
+    - 	"puntoVentaPorDefecto": 7
+    + 	"puntoVentaPorDefecto": 7,
+    + 	"copias": false
+  eliminar
+    igual
 aliasCbu
   establecer
     línea 16

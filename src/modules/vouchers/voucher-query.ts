@@ -6,14 +6,12 @@ import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-
 import { formatVoucherWithArticle } from '../billing/voucher-names';
 import { type ArcliEnvironment, formatEnvironmentLabel, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { ExportGateway } from '../export/export.gateway';
-import { listRecentExportVouchers } from '../export/export.history';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../export/export.kinds';
 import type { ExportIssuedVoucher } from '../export/export.types';
 
 import {
   type IssuedVoucher,
   type ListedVoucher,
-  listRecentVouchers,
   MAX_RECENT_VOUCHERS,
   type VoucherHistoryGateway,
 } from './voucher-history';
@@ -103,52 +101,31 @@ export function resolveQueryPointOfSale(requested: number | undefined, configure
   return pointOfSale;
 }
 
-/** Los ultimos de un tipo, del mas nuevo al mas viejo. Son lecturas. */
-export async function listVouchers(
-  source: VoucherSource,
-  { environment, limit, pointOfSale }: VoucherScope & { readonly limit: number },
-): Promise<VoucherList> {
-  if (source.service === 'wsfex') {
-    const { gateway, service, voucherKind } = source;
-    const vouchers = await listRecentExportVouchers(gateway, pointOfSale, voucherKind.arcaType, { limit });
-
-    return { environment, pointOfSale, service, voucherKind, vouchers };
-  }
-
-  const { gateway, service, voucherKind } = source;
-  const vouchers = await listRecentVouchers(gateway, pointOfSale, voucherKind.arcaType, { limit });
-
-  return { environment, pointOfSale, service, voucherKind, vouchers };
-}
-
-/** Un comprobante emitido. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`. */
-export async function getVoucher(
+/** Un comprobante emitido, o `undefined` si ARCA dice que no existe. */
+export async function findVoucher(
   source: VoucherSource,
   { environment, number, pointOfSale }: VoucherScope & { readonly number: number },
-): Promise<VoucherDetail> {
-  const notFound = () =>
-    new AppError(
-      `No existe ${formatVoucherWithArticle(source.voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)} en ARCA (${formatEnvironmentLabel(environment)}).`,
-      { code: 'VOUCHER_NOT_FOUND' },
-    );
-
+): Promise<VoucherDetail | undefined> {
   if (source.service === 'wsfex') {
     const { gateway, service, voucherKind } = source;
     const voucher = await gateway.getVoucher({ arcaType: voucherKind.arcaType, number, pointOfSale });
 
-    if (!voucher) {
-      throw notFound();
-    }
-
-    return { environment, pointOfSale, service, voucher, voucherKind };
+    return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
   }
 
   const { gateway, service, voucherKind } = source;
   const voucher = await gateway.getVoucher(number, pointOfSale, voucherKind.arcaType);
 
-  if (!voucher) {
-    throw notFound();
-  }
+  return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
+}
 
-  return { environment, pointOfSale, service, voucher, voucherKind };
+/** `VOUCHER_NOT_FOUND`: ARCA dice que no existe (`findVoucher` dio `undefined`). */
+export function voucherNotFoundError(
+  voucher: Pick<VoucherSource, 'voucherKind'>,
+  { environment, number, pointOfSale }: VoucherScope & { readonly number: number },
+): AppError {
+  return new AppError(
+    `No existe ${formatVoucherWithArticle(voucher.voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)} en ARCA (${formatEnvironmentLabel(environment)}).`,
+    { code: 'VOUCHER_NOT_FOUND' },
+  );
 }

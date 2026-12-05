@@ -9,7 +9,7 @@ import {
   useState,
 } from '@inquirer/core';
 
-import { normalizeSearchText, sameSearch, searchWords } from '../../lib/text/search';
+import { containsSearchWords, sameSearch, searchWords } from '../../lib/text/search';
 import { bold, colorize, pointerRow, scrollHint, scrollWindow, stripAnsi } from '../../ui';
 
 import { isCursorKey, useListCursor } from './list-cursor';
@@ -93,9 +93,7 @@ interface FilterListStyle {
  * opciones (`listSelect`).
  */
 export function matchesSearch(text: string, term: string): boolean {
-  const haystack = normalizeSearchText(stripAnsi(text));
-
-  return searchWords(term).every((word) => haystack.includes(word));
+  return containsSearchWords(stripAnsi(text), term);
 }
 
 /**

@@ -7,12 +7,14 @@ import { createProgram } from '../program';
 const runtime = {
   certificateNotices: [],
   config: { filasPorLista: undefined as number | undefined },
+  cuit: 20111111112,
   environment: 'testing' as const,
   outputJson: false,
   pointOfSale: 3 as number | undefined,
 };
 
-vi.mock('../arca-runtime', () => ({ resolveArcaRuntime: () => runtime }));
+// `consultar` lee la config sin el certificado (`loadLocalRuntime`); en testing va siempre a ARCA.
+vi.mock('../arca-runtime', () => ({ loadLocalRuntime: () => runtime, resolveArcaRuntime: () => runtime }));
 
 vi.mock('../../services/arca/arca-client.factory', () => ({
   ArcaClientFactory: class {

@@ -84,13 +84,13 @@ Sin flags, depende de si confirmás la emisión a mano.
 
 ### Si confirmás antes de emitir
 
-Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones, diga lo que diga la config `pdf`:
+Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones (en el asistente, cuatro: ver abajo), diga lo que diga la config `pdf`:
 
 - **Sí, emitir ahora**: emite sin PDF.
 - **Sí, emitir y generar el PDF**: emite y genera el PDF.
 - **No, dejar sin emitir**.
 
-Lo que elegís decide: después de emitir no se pregunta nada más del PDF. Con `pdf siempre` la opción marcada al empezar es **Sí, emitir y generar el PDF**; con `preguntar` o `nunca`, **Sí, emitir ahora**. Con `--exportar-pdf` o `--sin-pdf` el PDF ya está decidido y la pregunta solo ofrece **Sí, emitir ahora** y **No, dejar sin emitir**. Vale para todos los comprobantes y también en el [modo interactivo](modo-interactivo.md#pdf).
+Lo que elegís decide: después de emitir no se pregunta nada más del PDF. Con `pdf siempre` la opción marcada al empezar es **Sí, emitir y generar el PDF**; con `preguntar` o `nunca`, **Sí, emitir ahora**. Con `--exportar-pdf` o `--sin-pdf` el PDF ya está decidido y la pregunta solo ofrece **Sí, emitir ahora** y **No, dejar sin emitir**. Vale para todos los comprobantes y también en el [modo interactivo](modo-interactivo.md#pdf), donde todos los comprobantes, también la `E` y sus notas, suman una cuarta opción, **No, editar datos**, antes de **No, dejar sin emitir**.
 
 ### Si se emite sin confirmar
 
@@ -172,7 +172,7 @@ La `E` usa el diseño de exportación de `@arcasdk/pdf`, con los mismos datos qu
 - las observaciones comerciales y las observaciones, debajo del CAE;
 - el QR de ARCA, con el CUIT del país como documento del receptor. Sin CUIT del país (la `E` va solo con el ID impositivo), el documento del receptor es el ID impositivo.
 
-- El nombre y el domicilio del cliente no son datos solo del PDF: salen de `--cliente` y `--domicilio-cliente` y ARCA los guarda. `--receptor-nombre` y `--receptor-domicilio` no existen en `fe`.
+- El nombre y el domicilio del cliente no son datos solo del PDF: en la `E`, `--receptor-nombre` y `--receptor-domicilio` (o un cliente guardado con `--cliente`) van a ARCA, que los guarda.
 - `--descripcion` es la descripción del renglón único que arma ARCLI cuando no pasás `--item` (por defecto "Según detalle"). Con ítems, los renglones son los `--item`.
 - `emisor.condicionIva` sin configurar sale como "Responsable Inscripto", igual que en `A` y `B`.
 

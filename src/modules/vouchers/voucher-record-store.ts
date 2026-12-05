@@ -1,3 +1,5 @@
+import type { LocalDataErrorReason } from '../local-data/local-data-error';
+
 /**
  * El puerto de los comprobantes guardados en esta computadora (ARQ-12). El adaptador sobre SQLite está en
  * src/services/data; lo usa LIBRO-1. Un comprobante se identifica por su CAE, y tipo + punto de venta + número es
@@ -12,8 +14,87 @@ export interface VoucherNumber {
   readonly tipo: number;
 }
 
+/** Una fila de `alicuotas_iva`; `orden` es la posición en la lista. */
+interface RecordIvaAliquot {
+  /** El código de ARCA de la alícuota (`5` es 21%). */
+  readonly alicuotaId: number;
+  readonly baseCentavos: number;
+  readonly importeCentavos: number;
+}
+
+/** Una fila de `tributos`. `alicuota` en texto decimal (`"3.5"`). */
+interface RecordTax {
+  readonly alicuota?: string;
+  readonly baseCentavos?: number;
+  readonly descripcion?: string;
+  readonly importeCentavos: number;
+  readonly tributoId: number;
+}
+
+/** Una fila de `opcionales`. */
+interface RecordOptional {
+  readonly opcionalId: string;
+  readonly valor?: string;
+}
+
+/** Una fila de `asociados`: el comprobante que ajusta una nota. `fecha` en `YYYY-MM-DD`. */
+interface RecordAssociated {
+  readonly cuit?: string;
+  readonly fecha?: string;
+  readonly numero: number;
+  readonly puntoVenta: number;
+  readonly tipo: number;
+}
+
+/** Una fila de `items`: cantidad, precio, bonificación y total en texto decimal con 6 decimales (`"2.500000"`). */
+export interface RecordItem {
+  readonly alicuotaIvaId?: number;
+  readonly bonificacion?: string;
+  readonly cantidad?: string;
+  readonly codigo?: string;
+  readonly descripcion?: string;
+  /** Si el ítem fue a ARCA (los de la E) o solo lo tiene ARCLI (los de A/B/C, para el PDF). */
+  readonly enviadoAArca: boolean;
+  readonly precioUnitario?: string;
+  readonly total?: string;
+  readonly unidad?: number;
+}
+
+/** La fila de `exportacion` (solo la E). */
+interface RecordExport {
+  readonly formaPago?: string;
+  /** El `Id` de la solicitud a `FEXAuthorize`. */
+  readonly idSolicitud?: number;
+  readonly idioma?: number;
+  readonly incoterm?: string;
+  readonly incotermDescripcion?: string;
+  readonly observaciones?: string;
+  readonly observacionesComerciales?: string;
+  readonly permisoExistente?: string;
+  readonly tipoExpo?: number;
+}
+
+/** Una fila de `permisos` (solo la E). */
+interface RecordPermit {
+  readonly destino?: number;
+  readonly permiso: string;
+}
+
 /**
- * Lo mínimo para guardar un comprobante en 4a; el resto lo suma LIBRO-1 como opcional (columnas que quedan NULL).
+ * Un crudo para `documentos`, en JSON: `entrada`, `solicitud`, `respuesta`, `consulta`, `pdf-entrada` (lista abierta).
+ * Nunca el `Auth` (token y sign): el adaptador lo saca igual si viene.
+ */
+export interface RecordDocument {
+  readonly clase: string;
+  readonly contenido: unknown;
+  /** La operación de ARCA (`FECAESolicitar`, `FEXAuthorize`), si es una solicitud o una respuesta. */
+  readonly operacion?: string;
+}
+
+/**
+ * Un comprobante para guardar. Lo mínimo (CAE, número, fecha, total) es obligatorio; el detalle (LIBRO-1) es opcional y
+ * lo que no viene queda NULL: "no se sabe". Cada nombre es el de su columna del esquema v1 en camelCase. Fechas
+ * `YYYY-MM-DD`, dinero en centavos enteros y cotización en texto con 6 decimales (`"1515.500000"`).
  */
 export interface VoucherRecord extends VoucherNumber {
   readonly cae: string;
@@ -24,33 +105,163 @@ export interface VoucherRecord extends VoucherNumber {
   /** `wsfe` o `wsfex` (lista abierta). */
   readonly servicio: string;
   readonly totalCentavos: number;
+
+  /** Los códigos de actividad de la E. */
+  readonly actividades?: readonly number[];
+  readonly alicuotasIva?: readonly RecordIvaAliquot[];
+  readonly asociados?: readonly RecordAssociated[];
+  readonly caeVencimiento?: string;
+  readonly concepto?: number;
+  readonly cotizacion?: string;
+  readonly cotizacionFecha?: string;
+  /** Solo la tiene ARCLI: ARCA nunca la pisa. */
+  readonly descripcion?: string;
+  /**
+   * `true`: las listas (alícuotas, tributos, opcionales, asociados, ítems, permisos) están enteras, y una vacía es "no
+   * tiene". Sin indicar, "no se sabe": completar desde ARCA las escribe.
+   */
+  readonly detalleCompleto?: boolean;
+  /** Solo para guardar: leer no los devuelve. */
+  readonly documentos?: readonly RecordDocument[];
+  readonly exentoCentavos?: number;
+  readonly exportacion?: RecordExport;
+  /** Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). */
+  readonly extras?: Readonly<Record<string, unknown>>;
+  readonly items?: readonly RecordItem[];
+  readonly ivaCentavos?: number;
+  /** El mismo para todos los comprobantes de un `--cargar` con varios. */
+  readonly loteId?: string;
+  /**
+   * El cliente guardado al que se facturó (`--cliente`, CLIENTES-1 PR 3): su id en clientes.db. Solo lo tiene ARCLI;
+   * `findByReceiver` encuentra por él lo que no tiene documento (la E).
+   */
+  readonly clienteId?: string;
+  readonly mismaMoneda?: boolean;
+  readonly moneda?: string;
+  readonly netoCentavos?: number;
+  readonly noGravadoCentavos?: number;
+  readonly observacionesArca?: readonly string[];
+  readonly opcionales?: readonly RecordOptional[];
+  readonly periodoAsociadoDesde?: string;
+  readonly periodoAsociadoHasta?: string;
+  readonly permisos?: readonly RecordPermit[];
+  readonly receptorCondicionIva?: number;
+  readonly receptorCuitPais?: string;
+  /** En A/B/C solo lo tiene ARCLI: ARCA nunca lo pisa. */
+  readonly receptorDomicilio?: string;
+  readonly receptorIdImpositivo?: string;
+  /** En A/B/C solo lo tiene ARCLI: ARCA nunca lo pisa. */
+  readonly receptorNombre?: string;
+  /** Solo dígitos. */
+  readonly receptorNumeroDocumento?: string;
+  readonly receptorPais?: number;
+  readonly receptorTipoDocumento?: number;
+  readonly resultado?: string;
+  readonly servicioDesde?: string;
+  readonly servicioHasta?: string;
+  readonly tributos?: readonly RecordTax[];
+  readonly tributosCentavos?: number;
+  readonly vencimientoPago?: string;
 }
 
-/** Lo guardado, con cuándo se guardó (ISO UTC). */
-export interface StoredVoucherRecord extends VoucherRecord {
+/** Lo guardado, con cuándo se guardó (ISO UTC). Trae el detalle que haya, sin `documentos`. */
+export interface StoredVoucherRecord extends Omit<VoucherRecord, 'documentos'> {
   readonly savedAt: string;
+}
+
+/**
+ * Un dato que ARCA informó distinto de lo guardado: vale el de ARCA (`arca`) y el anterior (`previous`) queda en el
+ * evento `diferencia`. `field` es el nombre del campo de `VoucherRecord`.
+ */
+interface RecordDifference {
+  readonly arca: unknown;
+  readonly field: string;
+  readonly previous: unknown;
 }
 
 /**
  * Qué pasó al guardar:
  *
  * - `saved`: era nuevo.
- * - `already-saved`: ya estaba con el mismo CAE y número; no cambia nada. Si ese CAE fue reemplazado, `replacedBy`
- *   es el CAE vigente de ese número: el reemplazado no vuelve a valer.
+ * - `already-saved`: ya estaba con el mismo CAE y número. Se completa sin pisar: lo que faltaba se llena (evento
+ *   `completado`), lo que solo tiene ARCLI no se toca y, si lo que llega es de ARCA (`fuente = 'arca'`) y no coincide
+ *   con lo guardado, vale lo de ARCA y vuelve en `differences` (evento `diferencia` con lo anterior). Las listas solo se
+ *   escriben si lo guardado no tenía el detalle completo. Si ese CAE fue reemplazado, no se toca y `replacedBy` es el
+ *   CAE vigente de ese número: el reemplazado no vuelve a valer.
  * - `cae-on-other-number`: el CAE ya estaba con otro número; no se pisa (queda un evento `conflicto-numero`, uno por
  *   CAE y número aunque llegue varias veces).
  * - `replaced`: el número tenía otro CAE; el anterior queda marcado como reemplazado (evento `reemplazo`).
  */
-export type SaveOutcome =
+export type SaveOutcome = (
   | { readonly kind: 'already-saved'; readonly replacedBy?: string }
   | { readonly kind: 'cae-on-other-number'; readonly saved: VoucherNumber }
   | { readonly kind: 'replaced'; readonly previousCae: string }
-  | { readonly kind: 'saved' };
+  | { readonly kind: 'saved' }
+) &
+  SaveDifferences &
+  SaveSideEffects;
+
+/**
+ * Lo que ARCA cambió de lo guardado. Solo puede estar en `already-saved` (completar uno guardado), y solo si cambió
+ * algo; está en todas las formas para leerlo sin mirar `kind` antes.
+ */
+interface SaveDifferences {
+  readonly differences?: readonly RecordDifference[];
+}
+
+/**
+ * Lo que pasó además al guardar, para que quien llama avise (LIBRO-1). Cada clave está solo si pasó:
+ *
+ * - `recovered`: la base estaba dañada; se apartó y se repuso antes de guardar.
+ * - `backupFailed`: lo guardado quedó, pero la copia diaria no se pudo hacer (`reason`, la de `LocalDataError`).
+ */
+export interface SaveSideEffects {
+  readonly recovered?: LocalDataRecovery;
+  readonly backupFailed?: { readonly reason: LocalDataErrorReason };
+}
+
+/**
+ * Una base dañada que se apartó y se repuso, o una que faltaba y se repuso porque había copias o una apartada al lado
+ * (ARQ-12 PR 4b). Nada se borra.
+ */
+export interface LocalDataRecovery {
+  /**
+   * Donde quedó la dañada: `comprobantes.danada-<día>-<hora>.db`, en la carpeta de la base (con su `-journal`). Si la
+   * base faltaba, la apartada más nueva que había; sin ninguna, no está.
+   */
+  readonly setAside?: string;
+  /** La copia desde la que se repuso (queda donde estaba); sin copia sana, no está y la base nueva salió vacía. */
+  readonly restoredFrom?: string;
+}
 
 /** Los errores de la base son `LocalDataError` (src/modules/local-data/local-data-error.ts). */
 export interface VoucherRecordStore {
   save(record: VoucherRecord): Promise<SaveOutcome>;
+  /**
+   * Varios en una sola transacción (lo que trae ARCA para `ultimos`): un resultado por registro, en el mismo orden. Si
+   * uno es inválido o falla, no queda ninguno.
+   */
+  saveAll(records: readonly VoucherRecord[]): Promise<readonly SaveOutcome[]>;
   findByCae(cae: string): Promise<StoredVoucherRecord | undefined>;
   /** Solo entre los que no fueron reemplazados. */
   findByNumber(number: VoucherNumber): Promise<StoredVoucherRecord | undefined>;
+  /** Una sola lectura: los vigentes de esos números (los que no están no vienen, sin un orden fijo). */
+  findByNumbers(tipo: number, puntoVenta: number, numeros: readonly number[]): Promise<readonly StoredVoucherRecord[]>;
+  /**
+   * Los vigentes con ese número de documento del receptor (solo dígitos), del más nuevo al más viejo por fecha del
+   * comprobante y, en la misma fecha, por número; hasta `limit` (CLIENTES-1 PR 2: los últimos de `clientes ver`). No
+   * mira el tipo de documento: el número de un CUIT y el de un DNI no se cruzan (11 dígitos contra 6 a 8). Con
+   * `clienteId`, también los facturados a ese cliente guardado (`--cliente`, CLIENTES-1 PR 3), aunque no tengan su
+   * documento (la E); cada uno una vez. Sin documento ni cliente, `[]`.
+   */
+  findByReceiver(
+    numeroDocumento: string | undefined,
+    limit: number,
+    clienteId?: string,
+  ): Promise<readonly StoredVoucherRecord[]>;
+  /**
+   * El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. Es
+   * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.
+   */
+  recordLastNumber(tipo: number, puntoVenta: number, numero: number): Promise<SaveSideEffects>;
 }

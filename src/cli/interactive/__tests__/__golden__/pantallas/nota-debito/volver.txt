@@ -113,6 +113,7 @@ arcli ndb -m 60,50 --cs --consumidor-final --ac fb --apv 3 --ar 21 --afecha 10/1
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

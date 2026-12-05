@@ -69,7 +69,7 @@ const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
 });
 
 async function note(session: InteractiveSession, kind: 'credito' | 'debito' = 'credito') {
-  const state = await runWizard(noteSteps(session, 3), { kind });
+  const state = await runWizard(noteSteps(session, 3, kind), { kind });
 
   return state && buildNoteInput(state, noteInputEnv(session, 3));
 }
@@ -294,6 +294,13 @@ describe('runNoteFlow', () => {
       expect.objectContaining({ shortcut: 'ncb', totalAmount: 121 }),
       // El elegido, para no consultarlo de nuevo.
       expect.objectContaining({ arcaType: 6, number: 14, pointOfSale: 3, voucher: invoice() }),
+      // El contexto de `confirm`, para "No, editar datos" (TUI-29): el asociado no se edita.
+      expect.objectContaining({
+        editable: [expect.objectContaining({ id: 'monto' }), expect.objectContaining({ id: 'opcionales' })],
+        fixed: 'asociado',
+      }),
+      // Sin cliente guardado: la nota va sobre una factura (CLIENTES-1 PR 4).
+      undefined,
     );
   });
 

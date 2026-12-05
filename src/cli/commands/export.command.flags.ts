@@ -90,6 +90,8 @@ export function readExportFlags(command: Command, voucherKind: ExportVoucherKind
     permisos: pickList<string>(options.permiso),
     previsualizar: pickSwitch(options.previsualizar),
     puntoVenta: pickNumber(options.puntoVenta, options.pv),
+    receptorDomicilio: pickString(options.receptorDomicilio),
+    receptorNombre: pickString(options.receptorNombre),
     tipoExpo: pickNumber(options.tipoExpo) as ExportType | undefined,
   };
 }

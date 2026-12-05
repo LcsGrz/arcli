@@ -53,6 +53,11 @@ vi.mock('../prompts', () => ({
   fitPageSize: () => 12,
 }));
 
+// La base de esta computadora, en memoria y vacía: el selector guarda lo que trae (LIBRO-1 PR 3b), sin SQLite.
+vi.mock('../../../services/data', async (original) =>
+  (await import('./local-first.fixture')).withLocalData(await original()),
+);
+
 const getSalesPoints = vi.fn(async () => [{ blocked: false, number: 3 }]);
 
 vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
@@ -83,6 +88,7 @@ function createSession(vouchers: IssuedVoucher[], rows = 2): InteractiveSession 
     },
     runtime: {
       config: { filasPorLista: rows },
+      cuit: 20111111112,
       environment: 'testing',
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
@@ -443,7 +449,11 @@ describe('pickInvoice', () => {
     ]);
 
     expect(await pickInvoice(createSession([invoice(1), invoice(2)]), { ...options, onPick })).toBe(BACK);
-    expect(onPick).toHaveBeenCalledWith({ invoice: expect.objectContaining({ number: 2 }), pointOfSale: 3 });
+    expect(onPick).toHaveBeenCalledWith({
+      invoice: expect.objectContaining({ number: 2 }),
+      origin: { kind: 'arca' },
+      pointOfSale: 3,
+    });
     expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 2 });
   });
 });

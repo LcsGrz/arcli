@@ -46,6 +46,11 @@ export interface IssuedVoucher {
   readonly date: string;
   readonly documentNumber: number;
   readonly documentTypeCode: number;
+  /**
+   * `EmisionTipo` de FECompConsultar (WSFEv1): autorizado con `CAE` o con `CAEA`. Sin definir si ARCA no lo informa o
+   * informa otra cosa. Solo lo autorizado con CAE se guarda en esta computadora (LIBRO-1, decisión 3).
+   */
+  readonly emissionType?: 'CAE' | 'CAEA';
   readonly exchangeRate?: number;
   readonly exemptAmount?: number;
   readonly ivaAliquots?: readonly IssuedIvaAliquot[];
@@ -56,6 +61,11 @@ export interface IssuedVoucher {
   readonly optionals?: readonly IssuedOptional[];
   readonly paymentDueDate?: string;
   readonly receiverIvaConditionCode?: number;
+  /**
+   * La razón social del receptor. ARCA no la informa al consultar: solo la tiene lo guardado en esta computadora (al
+   * emitir, del padrón o de `--receptor-nombre`). No va en el `--json`.
+   */
+  readonly receiverName?: string;
   readonly result?: string;
   /** `CanMisMonExt`: `true` si se cobra en la misma moneda extranjera; `undefined` si ARCA no lo informa. */
   readonly sameCurrency?: boolean;
@@ -155,50 +165,24 @@ export function inferIvaRate(netAmount: number, ivaAmount: number): BillingIvaRa
 
 export interface ListVouchersOptions {
   readonly concurrency?: number;
-  readonly limit?: number;
 }
 
-/** Ultimos comprobantes emitidos, del mas nuevo al mas viejo. */
-export async function listRecentVouchers(
-  gateway: VoucherHistoryGateway,
-  pointOfSale: number,
-  voucherType: number,
-  options: ListVouchersOptions = {},
-): Promise<Array<ListedVoucher<IssuedVoucher>>> {
-  const lastNumber = await gateway.getLastNumber(pointOfSale, voucherType);
-
-  return listVouchersFrom(gateway, pointOfSale, voucherType, lastNumber, options);
+/** Los numeros de una lista desde `fromNumber` hacia atras (incluido), sin pasar del 1. */
+export function recentVoucherNumbers(fromNumber: number, limit = RECENT_VOUCHERS_LIMIT): number[] {
+  return Array.from({ length: Math.max(0, Math.min(limit, fromNumber)) }, (_, index) => fromNumber - index);
 }
 
 /**
- * Comprobantes desde `fromNumber` hacia atras (incluido), para paginar sin volver a pedir el ultimo numero.
- *
- * @internal Exportado para los tests.
+ * Pide esos numeros y devuelve uno por numero, en el mismo orden: `undefined` si no existe, `UnreadableVoucher` si no
+ * se entiende y, si no se sabe si uno existe, falla la lista.
  */
-export async function listVouchersFrom(
-  gateway: VoucherHistoryGateway,
-  pointOfSale: number,
-  voucherType: number,
-  fromNumber: number,
-  options: ListVouchersOptions = {},
-): Promise<Array<ListedVoucher<IssuedVoucher>>> {
-  return fetchVouchersBackwards(fromNumber, (number) => gateway.getVoucher(number, pointOfSale, voucherType), options);
-}
-
-/**
- * Pide los comprobantes desde `fromNumber` hacia atras, del mas nuevo al mas viejo, y descarta los que no existen. Los
- * que existen y no se entienden van en su lugar como `UnreadableVoucher`. Si no se sabe si uno existe, falla la lista.
- * Sirve para wsfe y para wsfex: cada uno sabe como pedir uno.
- */
-export async function fetchVouchersBackwards<T extends { readonly unreadable?: undefined }>(
-  fromNumber: number,
+export async function fetchVoucherNumbers<T extends { readonly unreadable?: undefined }>(
+  numbers: readonly number[],
   fetch: (number: number) => Promise<T | null | undefined>,
-  options: ListVouchersOptions = {},
-): Promise<Array<ListedVoucher<T>>> {
-  const limit = options.limit ?? RECENT_VOUCHERS_LIMIT;
+  options: Pick<ListVouchersOptions, 'concurrency'> = {},
+): Promise<Array<ListedVoucher<T> | undefined>> {
   const concurrency = options.concurrency ?? 4;
-  const numbers = Array.from({ length: Math.max(0, Math.min(limit, fromNumber)) }, (_, index) => fromNumber - index);
-  const vouchers: Array<ListedVoucher<T> | null | undefined> = [];
+  const vouchers: Array<ListedVoucher<T> | undefined> = [];
   const orUnreadable = (error: unknown): UnreadableVoucher => {
     if (!(error instanceof VoucherQueryError && error.existing)) {
       throw error;
@@ -211,8 +195,10 @@ export async function fetchVouchersBackwards<T extends { readonly unreadable?: u
   for (let start = 0; start < numbers.length; start += concurrency) {
     const batch = numbers.slice(start, start + concurrency);
 
-    vouchers.push(...(await Promise.all(batch.map((number) => fetch(number).catch(orUnreadable)))));
+    const fetched = await Promise.all(batch.map((number) => fetch(number).catch(orUnreadable)));
+
+    vouchers.push(...fetched.map((voucher) => voucher ?? undefined));
   }
 
-  return vouchers.filter((voucher): voucher is ListedVoucher<T> => voucher !== null && voucher !== undefined);
+  return vouchers;
 }

@@ -10,7 +10,8 @@ exit: 0
     {
       "cae": "76463926585300",
       "error": "No se pudieron leer los datos que devolvió ARCA.",
-      "numero": 41
+      "numero": 41,
+      "origen": "arca"
     },
     {
       "cae": "76000000000012",
@@ -41,7 +42,8 @@ exit: 0
       "servicioDesde": null,
       "servicioHasta": null,
       "tributos": [],
-      "vencimientoPago": null
+      "vencimientoPago": null,
+      "origen": "arca"
     }
   ],
   "entorno": "testing",
@@ -53,7 +55,7 @@ exit: 0
 
 ┌                                                                                          ┐
                                                                                             
-    ARCLI no pudo leer los datos de 1 comprobante: 00003-00000041. Existe en ARCA: no lo    
-                                          repitas.                                          
+                       ARCLI no pudo leer los datos de 1 comprobante:                       
+                       00003-00000041. Existe en ARCA: no lo repitas.                       
                                                                                             
 └                                                                                          ┘

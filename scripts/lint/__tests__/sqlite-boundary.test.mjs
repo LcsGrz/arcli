@@ -48,9 +48,11 @@ describe('node:sqlite solo en el driver (ARQ-12)', () => {
 
   it.each([
     'src/services/data/sqlite-voucher-record-store.ts',
+    'src/services/data/sqlite-client-store.ts',
     'src/services/data/sqlite-errors.ts',
     'src/services/files/conf-config-store.ts',
     'src/modules/vouchers/voucher-record-store.ts',
+    'src/modules/clients/client-store.ts',
     'src/lib/time/clock.ts',
     'src/cli/data-directory.ts',
     'src/ui/primitives/text.ts',
@@ -72,18 +74,19 @@ describe('node:sqlite solo en el driver (ARQ-12)', () => {
   });
 
   // La regla de siempre: el núcleo no conoce los adaptadores, tampoco src/services/data.
-  it.each(['src/modules/local-data/local-data-files.ts', 'src/modules/vouchers/voucher-record-store.ts'])(
-    '%s no puede importar src/services/data',
-    async (file) => {
-      const [severity, options] = (await eslint.calculateConfigForFile(file)).rules['no-restricted-imports'];
-      const services = (options.patterns ?? []).filter(
-        ({ regex }) => regex && new RegExp(regex).test('../../services/data/sqlite-driver'),
-      );
+  it.each([
+    'src/modules/local-data/local-data-files.ts',
+    'src/modules/vouchers/voucher-record-store.ts',
+    'src/modules/clients/client-store.ts',
+  ])('%s no puede importar src/services/data', async (file) => {
+    const [severity, options] = (await eslint.calculateConfigForFile(file)).rules['no-restricted-imports'];
+    const services = (options.patterns ?? []).filter(
+      ({ regex }) => regex && new RegExp(regex).test('../../services/data/sqlite-driver'),
+    );
 
-      expect(severity).toBe(ERROR);
-      expect(services).not.toEqual([]);
-    },
-  );
+    expect(severity).toBe(ERROR);
+    expect(services).not.toEqual([]);
+  });
 });
 
 describe('reglas del SQL desde el día 1 (ARQ-12, diseno-arq-12-esquema.md)', () => {

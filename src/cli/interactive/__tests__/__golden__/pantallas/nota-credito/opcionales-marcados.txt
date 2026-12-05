@@ -101,6 +101,7 @@ arcli ncc -m 50000 --cs --consumidor-final -f 17/11/2026 --sd 01/11/2026 --sh 10
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

@@ -8,8 +8,10 @@ import {
   isPeriodNote,
   noteCurrency,
   type NoteInputEnv,
+  noteInvoiceFromArca,
   noteReadAssociated,
   type NoteState,
+  noteWithVerifiedAssociated,
   requiredNoteCancellation,
 } from '../note-input';
 
@@ -82,6 +84,82 @@ describe('buildNoteInput', () => {
       voucher: state.invoice,
     });
     expect(noteReadAssociated(overInvoice(), ENV)).toMatchObject({ pointOfSale: 3 });
+  });
+
+  it('el asociado sacado de lo guardado lleva la marca, para que la vista previa lo verifique (LIBRO-1 PR 3b)', () => {
+    expect(noteReadAssociated(overInvoice({ invoiceSavedAt: '2026-11-18T15:00:00.000Z' }), ENV)).toMatchObject({
+      number: 14,
+      stored: { savedAt: '2026-11-18T15:00:00.000Z' },
+    });
+    expect(noteReadAssociated(overInvoice(), ENV)).not.toHaveProperty('stored');
+  });
+
+  it('después de verificar: sin marca si coincidió; lo de ARCA distinto se rehace aparte (LIBRO-1 PR 3b)', () => {
+    const state = overInvoice({ invoiceSavedAt: '2026-11-18T15:00:00.000Z' });
+    const reference = { arcaType: 6, number: 14, pointOfSale: 3 };
+    const arca = invoice({ date: '20261111' });
+
+    expect(
+      noteWithVerifiedAssociated(state, {
+        read: { ...reference, voucher: arca },
+        verification: { ...reference, fields: ['date'], kind: 'replaced' },
+      }),
+    ).toBe(state);
+    expect(
+      noteWithVerifiedAssociated(state, {
+        read: { ...reference, voucher: state.invoice! },
+        verification: { ...reference, kind: 'matched' },
+      }),
+    ).toEqual({ ...state, invoiceSavedAt: undefined });
+    expect(
+      noteWithVerifiedAssociated(state, {
+        read: { ...reference, voucher: state.invoice! },
+        verification: { ...reference, kind: 'unverified', reason: 'socket hang up' },
+      }),
+    ).toBe(state);
+    expect(
+      noteWithVerifiedAssociated(state, { read: undefined, verification: { ...reference, kind: 'missing' } }),
+    ).toBe(state);
+    // Sin verificación (no salió de lo guardado), igual.
+    expect(noteWithVerifiedAssociated(state, { read: { ...reference, voucher: state.invoice! } })).toBe(state);
+  });
+
+  it('con lo de ARCA distinto, todo lo copiado del asociado sale de ARCA (LIBRO-1 PR 3b, decisión 11)', () => {
+    const arca = invoice({
+      concept: 1,
+      documentNumber: 30709965812,
+      documentTypeCode: 80,
+      ivaAmount: 10.5,
+      netAmount: 100,
+      total: 110.5,
+    });
+    const previous: Partial<NoteState> = {
+      concept: 'servicios',
+      documentType: 'consumidor-final',
+      invoice: invoice(),
+      invoicePointOfSale: 3,
+      invoiceSavedAt: '2026-11-18T15:00:00.000Z',
+      ivaCondition: 'consumidor-final',
+      ivaRate: '21',
+    };
+
+    expect(noteInvoiceFromArca(previous, arca, 'b')).toEqual({
+      concept: 'productos',
+      currency: undefined,
+      documentNumber: 30709965812,
+      documentType: 'cuit',
+      invoice: arca,
+      invoicePointOfSale: 3,
+      invoiceSavedAt: undefined,
+      ivaCondition: undefined,
+      ivaRate: '10.5',
+    });
+    // Un documento que ARCLI no maneja: solo cambia el comprobante.
+    expect(noteInvoiceFromArca(previous, { ...arca, documentTypeCode: 1 }, 'b')).toMatchObject({
+      documentType: 'consumidor-final',
+      invoice: { documentTypeCode: 1 },
+      invoiceSavedAt: undefined,
+    });
   });
 
   it('por período no hay asociado leído, aunque haya quedado un comprobante elegido', () => {

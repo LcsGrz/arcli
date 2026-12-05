@@ -96,7 +96,8 @@ vi.mock('../../../modules/interactive/export-equivalent-command', async (origina
 
 const profile = useClockFixture();
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
-const NOT_EMITTED: readonly [RegExp, ScriptedAnswer] = [/Emitimos/, 'No'];
+// Con el nombre entero: "No" solo tambien es "No, editar datos" (TUI-29).
+const NOT_EMITTED: readonly [RegExp, ScriptedAnswer] = [/Emitimos/, 'No, dejar sin emitir'];
 
 /** Corre `flow` como si el equipo fuera de `platform`. */
 async function run(
@@ -179,7 +180,9 @@ describe.each([
       NOT_EMITTED,
     ]);
 
-    expect(commands).toEqual([expect.stringContaining(`--cliente ${apostrophe} --domicilio-cliente ${typographic} `)]);
+    expect(commands).toEqual([
+      expect.stringContaining(`--receptor-nombre ${apostrophe} --receptor-domicilio ${typographic} `),
+    ]);
   });
 });
 

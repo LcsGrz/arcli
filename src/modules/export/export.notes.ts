@@ -2,6 +2,7 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
+import { upperFirst } from '../../lib/text/title-case';
 import { creditNoteOverTotalError, isCreditNoteOverTotal } from '../billing/billing.associated-lookup';
 import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../billing/currency-codes';
 import { formatVoucherSubject, formatVoucherWithArticle } from '../billing/voucher-names';
@@ -47,10 +48,6 @@ function describeVoucher(voucher: {
   const name = kind ? formatVoucherWithArticle(kind) : `el comprobante tipo ${voucher.arcaType}`;
 
   return `${name} ${formatVoucherNumber(voucher.pointOfSale, voucher.number)}`;
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function missingAssociatedNumberError(kind: ExportVoucherKind): InputValidationError {
@@ -312,7 +309,7 @@ export function assertExportNoteMatchesAssociated(options: {
 
   if (associated.result && associated.result !== 'A') {
     throw new InputValidationError(
-      `${capitalize(label)} no está autorizada en ARCA: una nota E solo ajusta comprobantes aprobados.`,
+      `${upperFirst(label)} no está autorizada en ARCA: una nota E solo ajusta comprobantes aprobados.`,
     );
   }
 
@@ -346,7 +343,7 @@ export function assertExportNoteMatchesAssociated(options: {
   // 2049: la nota de servicios solo ajusta un comprobante de servicios.
   if (note.exportType !== associated.exportType) {
     throw new InputValidationError(
-      `${capitalize(label)} es de tipo de exportación ${associated.exportType}: en servicios la nota tiene que ser del mismo tipo (error 2049). Sacá \`--tipo-expo\`.`,
+      `${upperFirst(label)} es de tipo de exportación ${associated.exportType}: en servicios la nota tiene que ser del mismo tipo (error 2049). Sacá \`--tipo-expo\`.`,
     );
   }
 
@@ -369,7 +366,7 @@ export function assertExportNoteMatchesAssociated(options: {
     associated.associatedVoucher.arcaType !== EXPORT_VOUCHER_KIND.arcaType
   ) {
     throw new InputValidationError(
-      `${capitalize(label)} no ajusta una factura E: ARCA no acepta notas sobre ella (error 2055).`,
+      `${upperFirst(label)} no ajusta una factura E: ARCA no acepta notas sobre ella (error 2055).`,
     );
   }
 

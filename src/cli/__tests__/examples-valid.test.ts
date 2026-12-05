@@ -9,6 +9,8 @@ import { BillingService } from '../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingGateway } from '../../modules/billing/billing.types.internal';
 import { VOUCHER_FAMILIES, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
+import { clientNotFoundError } from '../../modules/clients/client-errors';
+import type { ClientData, StoredClient } from '../../modules/clients/client-store';
 import { ConfigService } from '../../modules/config/config.service';
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { renderExamples } from '../../modules/examples/examples';
@@ -20,8 +22,8 @@ import { openConfigFileStore } from '../../services/files/conf-config-store';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { systemClock } from '../../services/time/system-clock';
 import { stripAnsi } from '../../ui';
-import { parseBillingCommandPlan } from '../commands/billing.command.parser';
-import { parseExportCommandPlan } from '../commands/export.command.parser';
+import { loadBillingCommandPlan } from '../commands/billing.command.parser';
+import { loadExportCommandPlan } from '../commands/export.command.parser';
 import { createExportShortcutHelp, createFamilyHelp, createProgramHelp, createShortcutHelp } from '../help';
 import { createProgram } from '../program';
 
@@ -115,6 +117,54 @@ const exportGateway: ExportGateway = {
     total: 1500,
   }),
 };
+
+/**
+ * Los clientes guardados de los ejemplos con `--cliente` o la clave `cliente` (docs/clientes.md): por alias o documento.
+ * Uno que no está es `CLIENT_NOT_FOUND`, como en la base; en la E, eso lo toma como nombre (deprecado).
+ */
+const savedClient = (id: string, data: ClientData): StoredClient => ({
+  ...data,
+  createdAt: '2031-01-01T00:00:00.000Z',
+  id,
+  updatedAt: '2031-01-01T00:00:00.000Z',
+});
+const ACME = savedClient('ejemplo-acme', {
+  alias: 'acme',
+  condicionIva: 1,
+  domicilio: 'Calle 1, Ciudad',
+  nombre: 'ACME S.A.',
+  numeroDocumento: '30546689979',
+  tipoDocumento: 80,
+});
+const GLOBEX = savedClient('ejemplo-globex', {
+  alias: 'globex',
+  idImpositivo: '98-7654321',
+  nombre: 'Globex Corp.',
+  pais: 212,
+});
+const ACME_US = savedClient('ejemplo-acme-us', {
+  alias: 'acme-us',
+  cuitPais: '55000002126',
+  domicilio: '1 Main St, Springfield',
+  idImpositivo: 'US-000-TEST',
+  nombre: 'Acme Inc.',
+  pais: 212,
+});
+const SAVED_CLIENTS = new Map<string, StoredClient>([
+  ['acme', ACME],
+  ['30546689979', ACME],
+  ['globex', GLOBEX],
+  ['acme-us', ACME_US],
+]);
+
+async function findSavedClient(ref: string): Promise<StoredClient> {
+  const key = ref.trim().toLowerCase();
+  const found = SAVED_CLIENTS.get(key) ?? SAVED_CLIENTS.get(key.replace(/\D/g, ''));
+
+  if (!found) throw clientNotFoundError(ref);
+
+  return found;
+}
 
 const captured: Array<{ command: Command; exportKind?: ExportVoucherKind; shortcut?: VoucherShortcut }> = [];
 
@@ -329,8 +379,8 @@ function isBillingInput(value: unknown): value is Record<string, unknown> {
     value !== null &&
     !Array.isArray(value) &&
     !('codigo' in value) &&
-    // La factura E tambien lleva `montoTotal`, pero tiene otro schema.
-    !('cliente' in value) &&
+    // La factura E tambien lleva `montoTotal`, pero tiene otro schema (`cliente` es de las dos: el cliente guardado).
+    !['domicilioCliente', 'idImpositivo', 'items', 'paisDestino', 'tipoExpo'].some((key) => key in value) &&
     ('montoTotal' in value || 'alicuotas' in value)
   );
 }
@@ -435,7 +485,7 @@ async function validate(args: readonly string[], settings: Example['config'] = [
   if (!call) throw new Error('no llego a un comando de facturacion');
 
   if (call.exportKind) {
-    const exportPlan = parseExportCommandPlan(call.command, { voucherKind: call.exportKind });
+    const exportPlan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient);
 
     await new ExportService({ clock: { now: () => NOW } }).resolve(exportPlan.input, exportGateway, runtime);
 
@@ -444,7 +494,10 @@ async function validate(args: readonly string[], settings: Example['config'] = [
 
   if (!call.shortcut) throw new Error('falta el atajo del comprobante');
 
-  const plan = parseBillingCommandPlan(call.command, call.shortcut, billingDefaultsFromConfig(config));
+  const plan = await loadBillingCommandPlan(call.command, call.shortcut, billingDefaultsFromConfig(config), {
+    find: findSavedClient,
+    padron: false,
+  });
 
   if (plan.invalidItems.length > 0) throw new Error(plan.invalidItems.map((item) => item.message).join('; '));
 

@@ -103,6 +103,7 @@ arcli fb -m 50000 --cs --consumidor-final --testing --emitir
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

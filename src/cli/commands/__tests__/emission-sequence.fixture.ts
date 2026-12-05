@@ -42,7 +42,8 @@ const NOW = new Date('2026-11-18T15:00:00.000Z');
 
 export const FC = ['-m', '1000', '--cs', '--cfinal'];
 export const FE = [
-  ...['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'],
+  // Con los flags nuevos: `--cliente` con un nombre está deprecado y avisa (CLIENTES-1 PR 3).
+  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
   ...['-m', '1500', '--moneda', 'PES'],
 ];
 /** Una nota E sobre la factura E 1. */
@@ -76,6 +77,12 @@ export interface RunOptions {
   readonly answers?: readonly Answer[];
   readonly arca?: readonly ArcaStep[];
   readonly config?: Record<string, unknown>;
+  /** El CUIT emisor del perfil. Por defecto, 20111111112. */
+  readonly cuit?: number;
+  /** Un CAE distinto por número (`751234567890` y el número): en un lote, cada uno con el suyo. */
+  readonly distinctCaes?: boolean;
+  /** Por defecto, testing. */
+  readonly environment?: 'produccion' | 'testing';
   readonly json?: boolean;
   /** Corre (y se espera) cuando ARCA ya recibió la llamada y todavía no contestó: para interrumpir en ese momento. */
   readonly onArcaCall?: (method: string, args: readonly unknown[]) => Promise<void> | void;
@@ -143,6 +150,10 @@ const ISSUED_EXPORT: ExportIssuedVoucher = {
 };
 
 let directory = '';
+
+/** La carpeta de config del test (`ARCLI_CONFIG_DIR`): ahí va también `datos/`. */
+export const configDirectory = () => directory;
+
 let events: string[] = [];
 let sent: Array<Record<string, unknown>> = [];
 let stderr = '';
@@ -270,7 +281,15 @@ function answerStep(step: ArcaStep, unreadable: string): 'A' | 'R' {
   return step === 'R' ? 'R' : 'A';
 }
 
-function billingGateways(steps: readonly ArcaStep[], issued: Partial<IssuedVoucher> = {}): BillingCommandGateways {
+/** El CAE que da ARCA a ese número. */
+export const caeFor = (number: number, distinct = false) =>
+  distinct ? `751234567890${String(number).padStart(2, '0')}` : '75123456789012';
+
+function billingGateways(
+  steps: readonly ArcaStep[],
+  issued: Partial<IssuedVoucher> = {},
+  distinctCaes = false,
+): BillingCommandGateways {
   let position = 0;
   let next = 42;
 
@@ -288,7 +307,7 @@ function billingGateways(steps: readonly ArcaStep[], issued: Partial<IssuedVouch
           next += result === 'A' ? 1 : 0;
 
           return billingAnswer({
-            cae: result === 'A' ? '75123456789012' : '',
+            cae: result === 'A' ? caeFor(number, distinctCaes) : '',
             caeFchVto: result === 'A' ? '20261130' : '',
             response: {
               FeDetResp: { FECAEDetResponse: [{ CbteDesde: number, CbteHasta: number, Resultado: result }] },
@@ -367,9 +386,9 @@ export function emissionRuntime(options: RunOptions): CliArcaRuntime {
       verificarFce: false,
       ...options.config,
     }),
-    context: { cuit: 20111111112 },
-    cuit: 20111111112,
-    environment: 'testing',
+    context: { cuit: options.cuit ?? 20111111112 },
+    cuit: options.cuit ?? 20111111112,
+    environment: options.environment ?? 'testing',
     outputJson: options.json ?? false,
     outputRaw: options.raw ?? false,
     pointOfSale: 3,
@@ -501,7 +520,7 @@ export async function runBilling(
         shortcut,
         {},
         {
-          createGateways: () => billingGateways(options.arca ?? [], options.issued),
+          createGateways: () => billingGateways(options.arca ?? [], options.issued, options.distinctCaes),
           resolveRuntime: () => emissionRuntime(options),
         },
       ),

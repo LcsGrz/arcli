@@ -6,7 +6,7 @@ describe('assertExportTextLengths', () => {
   it('frena los textos mas largos que los de ARCA, con el codigo y el flag', () => {
     expect(() => assertExportTextLengths({ clientName: 'a'.repeat(200), emit: false })).not.toThrow();
     expect(() => assertExportTextLengths({ clientName: 'a'.repeat(201), emit: false })).toThrow(
-      /200 caracteres y tiene 201.*error 1651.*--cliente/,
+      /200 caracteres y tiene 201.*error 1651.*--receptor-nombre/,
     );
     expect(() => assertExportTextLengths({ clientAddress: 'a'.repeat(301), emit: false })).toThrow(/error 1661/);
     expect(() => assertExportTextLengths({ emit: false, observations: 'a'.repeat(1001) })).toThrow(/error 1665/);

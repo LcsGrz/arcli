@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { AppError } from '../../lib/errors/app-error';
 import { isFileSystemError } from '../../lib/files/file-error';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
+import { upperFirst } from '../../lib/text/title-case';
 import {
   formatCertificateStatusAsText,
   formatGeneratedRequestAsText,
@@ -24,9 +25,7 @@ import { showAssistantError } from './show-assistant-error';
 export type CertificateFlowResult = 'importado' | 'pendiente';
 
 function environmentName(environment: ArcliEnvironment): string {
-  const label = formatEnvironmentLabel(environment);
-
-  return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  return upperFirst(formatEnvironmentLabel(environment));
 }
 
 const LATER_NOTICE = `Cuando tengas el .crt, cargalo desde Configuración ${uiSymbol('arrow')} Certificados de ARCA, o con \`arcli certificado importar <archivo>\`. Hasta entonces seguís usando el certificado actual.`;
@@ -79,7 +78,11 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
 
       writeTerminalOutput(noticePanel(error.message, 'warning'));
 
-      if (!(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual'))) {
+      if (
+        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
+          defaultAnswer: false,
+        }))
+      ) {
         return BACK;
       }
 

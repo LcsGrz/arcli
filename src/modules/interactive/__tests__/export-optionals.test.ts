@@ -7,7 +7,7 @@ import {
   type ExportOptions,
   isCountryCuitMissing,
 } from '../export-optionals';
-import { composeOptionals } from '../optional-group';
+import { composeOptionals } from '../optional-compose';
 import type { WizardStep } from '../wizard';
 
 /** Una pregunta por opcional que responde `answer`: alcanza para componer sin `prompts`. */
@@ -31,7 +31,6 @@ const COUNTRY_CUITS = [{ countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit
 
 function context(overrides: Partial<ExportOptionalsContext> = {}): ExportOptionalsContext {
   return {
-    currencyCode: 'DOL',
     defaultLanguage: 'Español',
     exportType: 2,
     languageNames: new Map([[2, 'Inglés']]),
@@ -78,7 +77,7 @@ describe('exportOptionals', () => {
     expect(describeOf('idioma', { language: 2 })).toBe('Inglés');
     expect(describeOf('idioma', { language: 3 })).toBe('3');
     expect(describeOf('fecha', { voucherDate: '17/11/2026' })).toBe('17/11/2026');
-    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002118 })).toBe('55000002118');
+    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002118 })).toBe('55-00000211-8');
     expect(describeOf('observaciones', { observations: 'a' })).toBe('con observaciones');
     expect(describeOf('observaciones', { commercialObservations: 'b' })).toBe('con comerciales');
     expect(describeOf('observaciones', { commercialObservations: 'b', observations: 'a' })).toBe(
@@ -92,7 +91,7 @@ describe('exportOptionals', () => {
 
     expect(isCountryCuitMissing({ country: ATLANTIDA, countryCuits: COUNTRY_CUITS })).toBe(true);
     expect(describeOf('cuit-pais', {}, missing)).toBe('sin CUIT (va el ID impositivo)');
-    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002126 }, missing)).toBe('55000002126');
+    expect(describeOf('cuit-pais', { clientCountryCuit: 55000002126 }, missing)).toBe('55-00000212-6');
     expect(describeOf('cuit-pais', {}, context({ countryCuit: { country: US, countryCuits: COUNTRY_CUITS } }))).toBe(
       'el de la tabla de ARCA',
     );
@@ -107,15 +106,29 @@ describe('exportOptionals', () => {
       );
 
     expect(keys({ copiedFrom: '3:7' })).toEqual({
-      'cuit-pais': '3:7',
+      'cuit-pais': '3:7|',
       idioma: '3:7',
-      incoterm: '3:7|',
+      incoterm: '3:7||',
     });
     expect(keys({ associated: '21:3:7' })).toEqual({
-      'cuit-pais': '',
+      'cuit-pais': '|',
       idioma: '',
-      incoterm: '|21:3:7',
+      incoterm: '|21:3:7|',
     });
+  });
+
+  // TUI-29 PR 3 (D-E2 y D-E3): al editar el destino o el incoterm de la factura, el CUIT del país y la descripción
+  // escritos para el anterior se olvidan.
+  it('el CUIT del país sigue al destino y la descripción del incoterm, a su código', () => {
+    const keyOf = (key: ExportOptionKey, overrides: Partial<ExportOptionalsContext>) =>
+      catalog()
+        .find((option) => option.key === key)
+        ?.resetWhen?.(context(overrides));
+
+    expect(keyOf('cuit-pais', { countryCuit: { country: US, countryCuits: COUNTRY_CUITS } })).toBe('|212');
+    expect(keyOf('cuit-pais', { countryCuit: { country: ATLANTIDA, countryCuits: COUNTRY_CUITS } })).toBe('|999');
+    expect(keyOf('incoterm', { incoterm: { code: 'FOB' } })).toBe('||FOB');
+    expect(keyOf('incoterm', { incoterm: { code: 'EXW' } })).toBe('||EXW');
   });
 
   // REV-67: lo desmarcado vuelve a lo inicial (en "Repetir", lo copiado).

@@ -14,13 +14,14 @@ import { CLI_VERSION } from '../version';
 
 import { waitForArca } from './arca-wait';
 import { type BackgroundQuery, startBackgroundQuery } from './background-query';
+import { runClientsMenu } from './clients.flow';
 import { runConfigMenu, runGuidedSetup } from './config.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
 import { markIfNew } from './new-mark';
 import { runNoteFlow } from './note.flow';
-import { type Choice, chooseOne, confirm, isPromptCancellation, type LiveChoices } from './prompts';
+import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
 import { createInteractiveSession, type InteractiveSession } from './session';
@@ -31,6 +32,7 @@ import { runUpdateFlow } from './update.flow';
 
 type MenuOption =
   | 'actualizar'
+  | 'clientes'
   | 'config'
   | 'consultas'
   | 'estado'
@@ -41,7 +43,10 @@ type MenuOption =
   | 'repetir'
   | 'salir';
 
-/** Las opciones que pueden emitir: cancelar ahi dice que no se emitio nada. En las demas, solo "Cancelado.". */
+/**
+ * Las opciones que pueden emitir: cancelar ahi dice que no se emitio nada. En las demas, solo "Cancelado.". Desde
+ * Consultas y Clientes se emite con su propio aviso (`runEmissionFromMenu`).
+ */
 const EMITTING_OPTIONS: ReadonlySet<MenuOption> = new Set([
   'factura',
   'nota-credito',
@@ -74,7 +79,7 @@ async function resolveSession(options: GlobalCliOptions): Promise<InteractiveSes
 
 /** Devuelve si la opcion corrio: sin una sesion, no. */
 async function runOption(
-  option: Exclude<MenuOption, 'actualizar' | 'config' | 'salir'>,
+  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'salir'>,
   options: GlobalCliOptions,
 ): Promise<boolean> {
   const session = await resolveSession(options);
@@ -107,6 +112,9 @@ function nextTurn(): Promise<void> {
   });
 }
 
+/** La opción de la versión nueva y su separador, arriba del menú. */
+const UPDATE_ROWS = 2;
+
 const SETUP_QUESTION = 'Falta completar la configuración. ¿La hacemos ahora, paso a paso?';
 
 /** Las opciones del menu, sin la de actualizar. */
@@ -134,11 +142,20 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
     { description: 'Cargo adicional sobre una factura', name: 'Emitir nota de débito', value: 'nota-debito' },
     markIfNew(
       {
-        description: 'Tus comprobantes, CUITs, cotizaciones, monotributo y tablas de ARCA',
+        // En una línea de 80 columnas: así el menú entero entra en una terminal de 80x24 con la barra viva (TUI-49).
+        description: 'Tus comprobantes, constatar recibidos, CUITs, cotizaciones, monotributo y tablas',
         name: 'Consultas',
         value: 'consultas',
       },
-      ['consultas', 'monotributo'],
+      ['consultas', 'monotributo', 'constatar'],
+    ),
+    markIfNew(
+      {
+        description: 'Buscar, ver, agregar, editar o eliminar tus clientes guardados',
+        name: 'Clientes',
+        value: 'clientes',
+      },
+      'clientes',
     ),
     { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
     markIfNew(
@@ -292,6 +309,8 @@ async function runAssistant(
           escapeLabel: 'salir',
           escapeValue: 'salir',
           live: headerIsLive || updateIsLive ? liveMenu(header, updateIsLive ? updateQuery : undefined) : undefined,
+          // Entero, con la versión nueva arriba (llega o no con el menú abierto), si entra en la terminal.
+          pageSize: fitPageSize(choices.length + UPDATE_ROWS, { back: false }),
         },
       );
       menuUnderHeader = false;
@@ -316,6 +335,9 @@ async function runAssistant(
         }
       } else if (option === 'config') {
         await runAndReopenHeader(() => runConfigMenu(options));
+      } else if (option === 'clientes') {
+        // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
+        await runClientsMenu(options);
       } else {
         const ran = await runOption(option, options);
 

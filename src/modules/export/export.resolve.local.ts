@@ -25,6 +25,13 @@ import type { ExportType, ExportVoucherInput } from './export.types';
  * cliente, domicilio, destino y actividad pueden salir del asociado, asi que se validan despues de consultarlo.
  */
 export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportVoucherKind): void {
+  // Con items ya lo completo `completeExportAmount`: aca llega sin monto solo si tampoco hay items (EXPO-14).
+  if (input.amount === undefined) {
+    throw new InputValidationError(
+      'Falta el monto total. Usá `--monto` (`montoTotal`) o, con el detalle, `--item` (`items`): el total es la suma de los ítems.',
+    );
+  }
+
   if (typeof input.amount !== 'number' || !(input.amount > 0)) {
     throw new InputValidationError('Falta el monto total o no es válido. Usá `--monto`.');
   }
@@ -49,11 +56,13 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
  */
 function assertRequiredFields(input: ExportVoucherInput): void {
   if (!input.clientName?.trim()) {
-    throw new InputValidationError('Falta el nombre del cliente. Usá `--cliente`.');
+    throw new InputValidationError(
+      'Falta el nombre del cliente. Usá `--receptor-nombre`, o `--cliente` con un cliente guardado.',
+    );
   }
 
   if (!input.clientAddress?.trim()) {
-    throw new InputValidationError('Falta el domicilio del cliente. Usá `--domicilio-cliente`.');
+    throw new InputValidationError('Falta el domicilio del cliente. Usá `--receptor-domicilio`.');
   }
 
   if (!input.destinationCountry?.trim()) {

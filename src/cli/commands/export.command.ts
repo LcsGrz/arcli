@@ -7,6 +7,7 @@ import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/expor
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { serializeExportResult } from '../../modules/export/export.serialize';
 import type { ExportExecutionResult } from '../../modules/export/export.types';
+import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { planEmissionConfirmation, resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
 import { systemClock } from '../../services/time/system-clock';
@@ -17,12 +18,20 @@ import { recordExportEmission, recordFailedExportPdf } from '../emitted-vouchers
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
 import { guardEmission } from '../interruption';
+import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
+import {
+  LOCAL_RECORDS_WAITING_TEXT,
+  openLocalVoucherRecords,
+  withLocalSaveWarnings,
+  writeLocalSaveNotices,
+  writeLocalSaveNoticesAfterJson,
+} from '../local-records';
 import { startSpinner } from '../spinner';
 
 import { interruptiblePdfSteps } from './billing.command.pdf';
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
 import { confirmEmissionOrNotify } from './confirm-emission';
-import { parseExportCommandPlan } from './export.command.parser';
+import { loadExportCommandPlan } from './export.command.parser';
 import { attachExportPdf } from './export.command.pdf';
 
 function writeExportResult(
@@ -82,11 +91,13 @@ export async function executeExportCommand(
   try {
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
-    const plan = parseExportCommandPlan(command, {
-      defaultEmit: runtime.config.output.emitirPorDefecto,
-      emitterCuit: runtime.cuit,
-      voucherKind,
-    });
+    // La base de clientes se abre solo con `--cliente` o la clave `cliente` (CLIENTES-1 PR 3).
+    const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
+    const plan = await loadExportCommandPlan(
+      command,
+      { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
+      savedClients.find,
+    );
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY);
     const gateway = dependencies.createGateway(runtime);
@@ -140,17 +151,28 @@ export async function executeExportCommand(
 
     spinner = runtime.outputJson ? null : startSpinner(`Emitiendo ${formatVoucherWithArticle(voucherKind)} en ARCA...`);
 
+    // Si la base está tomada, después del primer intento el spinner dice que se espera a guardar (diseño 2.6).
+    const records = openLocalVoucherRecords(runtime, {
+      onWaiting: () => {
+        if (spinner) {
+          spinner.text = LOCAL_RECORDS_WAITING_TEXT;
+        }
+      },
+    });
+
     await guardEmission(
       { json: runtime.outputJson, onCut: () => spinner?.stop() },
       (interruption) =>
         emitExport({
           ...interruption,
+          clients: savedClients.touchStore(),
           clock: systemClock,
           gateway,
           input,
           onEmitted: (result) => {
             recordExportEmission(result);
           },
+          records,
           resolved,
           runtime,
           warnings,
@@ -159,10 +181,16 @@ export async function executeExportCommand(
         spinner?.stop();
 
         if ('error' in outcome) {
+          // Como en A, B y C: lo que no se pudo anotar del cliente guardado se avisa antes del error.
+          await writeSavedClientNotices(outcome.results, savedClients, runtime.outputJson);
+
           throw outcome.error;
         }
 
-        const [result] = outcome.results;
+        const [emitted] = outcome.results;
+        const save = localSaveOfExport(emitted);
+        // En JSON, lo que pasó al guardar va también en `avisos`.
+        const result = runtime.outputJson ? withLocalSaveWarnings(emitted, save) : emitted;
         const outputOptions = {
           environment: runtime.environment,
           outputJson: runtime.outputJson,
@@ -177,6 +205,7 @@ export async function executeExportCommand(
         // Como en A, B y C: en JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE.
         if (!runtime.outputJson) {
           writeExportResult(result, outputOptions);
+          writeLocalSaveNotices([save]);
         }
 
         const withPdf = await attachExportPdf(
@@ -189,9 +218,12 @@ export async function executeExportCommand(
 
         if (runtime.outputJson) {
           writeExportResult(withPdf, outputOptions);
+          await writeLocalSaveNoticesAfterJson([save]);
         } else if (withPdf.pdf) {
           writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
         }
+
+        await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);
       },
     );
   } catch (error) {

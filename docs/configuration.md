@@ -26,7 +26,7 @@ Si el archivo no existe, `arcli config` lo crea automáticamente.
 
 En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `plugins/` y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
-`arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, y salida y listados. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "automático" (navegador), "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
+`arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "automático" (navegador), "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
 
 ## Claves soportadas
 
@@ -55,16 +55,16 @@ Los arma `arcli certificado`: casi nunca hace falta tocarlas.
 
 Valores por defecto, para no repetir flags.
 
-| Clave             | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                                                     |
-| ----------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alicuota`        | string  | `21`              | Alícuota de IVA por defecto: alias (`general`, `reducida`, `incrementada`, `cero`) o número (solo letras A y B)                                                                                                                 |
-| `consultarPadron` | boolean | `true`            | Completar el IVA receptor desde el padrón al facturar con `--cuit` y sin `--ir`. Ver [IVA receptor desde el padrón](cli-reference.md#iva-receptor-desde-el-padrón)                                                              |
-| `concepto`        | string  | ninguno           | Concepto por defecto: `productos`, `servicios` o `productos-servicios`                                                                                                                                                          |
-| `cotizacion`      | number  | `1`               | **Deprecada, se saca en la 3.0.0.** Cotización por defecto en moneda extranjera; `1` es no tenerla. Si está, cada factura que la usa lo avisa. Sin ella, en moneda extranjera se usa la cotización oficial de ARCA salvo `--cm` |
-| `emitir`          | boolean | `false`           | Emisión por defecto                                                                                                                                                                                                             |
-| `ivaReceptor`     | string  | ninguno           | IVA receptor por defecto: uno de los valores de `--iva-receptor` (ver [referencia](cli-reference.md)), por ejemplo `consumidor-final`                                                                                           |
-| `moneda`          | string  | `PES`             | Moneda por defecto de A, B, C y FCE: código ISO o de ARCA, indistinto (`ARS`/`PES`, `USD`/`DOL`, `UYU`/`011`…). Ver [moneda y cotización](validation-rules.md#moneda-y-cotización). `arcli fe` va en `DOL` salvo `--moneda`     |
-| `condicionVenta`  | string  | ninguno           | Condición de venta del PDF de A, B y C si el comprobante no la sobrescribe, hasta 100 caracteres; `--sin-condicion-venta` o JSON `null` la omiten para ese comprobante. Ver [PDF](pdf.md#del-comprobante-flags-opcionales)      |
+| Clave             | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                                                                                                                |
+| ----------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `alicuota`        | string  | `21`              | Alícuota de IVA por defecto: alias (`general`, `reducida`, `incrementada`, `cero`) o número (solo letras A y B)                                                                                                                                                                            |
+| `consultarPadron` | boolean | `true`            | Completar el IVA receptor desde el padrón al facturar con `--cuit` y sin `--ir`. Ver [IVA receptor desde el padrón](cli-reference.md#iva-receptor-desde-el-padrón). También completa los datos al guardar un cliente con `arcli clientes agregar --cuit` ([Clientes](clientes.md#agregar)) |
+| `concepto`        | string  | ninguno           | Concepto por defecto: `productos`, `servicios` o `productos-servicios`                                                                                                                                                                                                                     |
+| `cotizacion`      | number  | `1`               | **Deprecada, se saca en la 3.0.0.** Cotización por defecto en moneda extranjera; `1` es no tenerla. Si está, cada factura que la usa lo avisa. Sin ella, en moneda extranjera se usa la cotización oficial de ARCA salvo `--cm`                                                            |
+| `emitir`          | boolean | `false`           | Emisión por defecto                                                                                                                                                                                                                                                                        |
+| `ivaReceptor`     | string  | ninguno           | IVA receptor por defecto: uno de los valores de `--iva-receptor` (ver [referencia](cli-reference.md)), por ejemplo `consumidor-final`                                                                                                                                                      |
+| `moneda`          | string  | `PES`             | Moneda por defecto de A, B, C y FCE: código ISO o de ARCA, indistinto (`ARS`/`PES`, `USD`/`DOL`, `UYU`/`011`…). Ver [moneda y cotización](validation-rules.md#moneda-y-cotización). `arcli fe` va en `DOL` salvo `--moneda`                                                                |
+| `condicionVenta`  | string  | ninguno           | Condición de venta del PDF de A, B y C si el comprobante no la sobrescribe, hasta 100 caracteres; `--sin-condicion-venta` o JSON `null` la omiten para ese comprobante. Ver [PDF](pdf.md#del-comprobante-flags-opcionales)                                                                 |
 
 ### FCE
 
@@ -143,6 +143,36 @@ Para scripts, automatización y las listas.
 
 > Para claves booleanas, ARCLI acepta `true` / `false`, `sí` / `no` o `1` / `0`.
 
+### Asistente
+
+Lo que solo cambia el [modo interactivo](modo-interactivo.md), no los comandos con flags.
+
+| Clave                          | Tipo    | Valor por defecto | Descripción                                                                                                                                                        |
+| ------------------------------ | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `asistente.comandoEquivalente` | boolean | `true`            | Mostrar el comando equivalente ("Esto equivale a:") antes de "¿Emitimos…?". Con `false`, el asistente muestra la vista previa y pregunta si emitir, sin el comando |
+
+```bash
+arcli config establecer asistente.comandoEquivalente no
+```
+
+### Datos locales
+
+Cada comprobante que se emite con CAE, con flags o en el asistente, se guarda en esta computadora: en `datos/<CUIT>/<entorno>/comprobantes.db`, dentro de la carpeta de la config (ver [Ubicación del archivo](#ubicación-del-archivo)). Testing y producción van en bases separadas. La vista previa y lo que ARCA rechaza no se guardan. Lo que `consultar`, `ultimos` y el asistente (Mis comprobantes, Repetir y Notas) traen de ARCA también se guarda, y en producción `consultar` contesta con lo guardado sin ir a ARCA (ver [Consultas](consultas.md#comprobantes-emitidos)); el asistente, igual (ver [Lo guardado en esta computadora](modo-interactivo.md#lo-guardado-en-esta-computadora)).
+
+| Clave    | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                                                                           |
+| -------- | ------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copias` | boolean | `true`            | Hacer la copia diaria de la base (la primera vez que se guarda algo cada día), en `datos/<CUIT>/<entorno>/copias/` (la de clientes, en `datos/<CUIT>/copias/`). Apagarla no borra las que ya hay; la copia de antes de actualizar ARCLI se hace igual |
+
+```bash
+arcli config establecer copias no
+```
+
+- Se guardan las últimas 7 copias diarias y las 2 de antes de actualizar ARCLI.
+- Para ver qué hay guardado, sus copias y volver a una: `arcli datos`, `arcli datos copias` y `arcli datos restaurar` (ver [Datos locales](cli-reference.md#datos-locales) en la referencia), o Configuración → Datos locales en el modo interactivo.
+- La base tiene los datos de tus receptores (nombre, CUIT, domicilio) y los importes. La carpeta y los archivos se crean solo para tu usuario (permisos `0700` y `0600` en macOS y Linux).
+- Los clientes que guardás con `arcli clientes` van en otra base, una para los dos entornos: `datos/<CUIT>/clientes.db`, con sus copias en `datos/<CUIT>/copias/`. Son datos personales de terceros: un cliente eliminado sigue en las copias hasta 7 días y, si la carpeta de la config está dentro de una carpeta sincronizada (iCloud, OneDrive, Dropbox), se suben a la nube. Ver [Clientes](clientes.md#dónde-quedan-y-privacidad).
+- Si no se puede guardar (la base la usa otro ARCLI, el disco está lleno, la carpeta es de solo lectura), la emisión sale igual, con el mismo CAE y el mismo exit code, y un aviso que dice que el comprobante está emitido y no hay que repetirlo. Ver [Datos locales](troubleshooting.md#datos-locales) en la solución de problemas.
+
 ### Certificados con `arcli certificado`
 
 `arcli certificado generar` y `arcli certificado importar` guardan la clave y el certificado en `certificados/<CUIT>/`, junto a `config.json`, y configuran `cert.<entorno>` y `key.<entorno>` apuntando ahí. Si ya tenés las rutas configuradas a mano, siguen andando igual. Ver [Comando `arcli certificado`](cli-reference.md#comando-arcli-certificado).
@@ -185,7 +215,7 @@ arcli config establecer ticketPath /ruta/que/prefieras
 arcli config eliminar ticketPath
 ```
 
-El ticket permite operar en ARCA como tu CUIT mientras dure, así que ARCLI deja la carpeta en `0700` (solo tu usuario). Si elegís otra ubicación, que no sea una carpeta compartida.
+El ticket permite operar en ARCA como tu CUIT mientras dure, así que ARCLI le saca a la carpeta los permisos de grupo y otros (`0755` pasa a `0700`, solo tu usuario). Los tuyos no los toca: una carpeta que dejaste de solo lectura sigue así. Si elegís otra ubicación, que no sea una carpeta compartida.
 
 ### PDF y datos del emisor
 

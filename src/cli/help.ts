@@ -74,11 +74,12 @@ function createRules(scope: VoucherScope): string {
   return section('Reglas', compactList(rules));
 }
 
-function section(title: string, body: string): string {
+/** Un bloque de la ayuda: el título y su cuerpo. También lo usa la de `arcli clientes`. */
+export function section(title: string, body: string): string {
   return [title, body].join('\n');
 }
 
-function compactList(values: readonly string[]): string {
+export function compactList(values: readonly string[]): string {
   return values.map((value) => `  - ${value}`).join('\n');
 }
 
@@ -202,6 +203,8 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   ...Object.fromEntries(BOOLEAN_CONFIG_KEYS.map((key) => [key, BOOLEAN_CONFIG_VALUES])),
   alicuota: 'general, reducida, incrementada, cero o el número: 0, 2.5, 5, 10.5, 21, 27; por defecto 21',
   consultarPadron: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
+  'asistente.comandoEquivalente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
+  copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };
 
 function describeConfigValues(key: ConfigPublicKey): string | undefined {
@@ -330,11 +333,13 @@ export function createStorybookHelp(): string {
         '  - arcli storybook',
         '  - arcli storybook bordes',
         '  - arcli storybook certificados',
+        '  - arcli storybook clientes',
         '  - arcli storybook colores',
         '  - arcli storybook componentes',
         '  - arcli storybook comprobantes',
         '  - arcli storybook configuracion',
         '  - arcli storybook consultas',
+        '  - arcli storybook datos',
         '  - arcli storybook errores',
         '  - arcli storybook json',
       ].join('\n'),
@@ -435,6 +440,48 @@ export function createPadronHelp(): string {
   ].join('\n');
 }
 
+export function createVoucherCheckHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Saber si un comprobante que recibiste existe en ARCA y coincide con lo que te entregaron.',
+        'Con los datos del comprobante, o con --qr y la dirección que trae su QR.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli constatar fa 3-1234 --emisor 30709965812 -f 10/11/2026 -m 12.100 --cae 76463926585341 --cuit 20111111112',
+        'arcli constatar fb 00003-00001234 --emisor 30709965812 -f 10/11 -m 1.500,50 --cae 76463926585341',
+        'arcli constatar --qr "https://www.arca.gob.ar/fe/qr/?p=…" --json',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'El tipo es el atajo (fa, fb, fc, nca, fcea…) o el código de ARCA: también se constatan los que ARCLI no emite, como la A con leyenda "Operación sujeta a retención" (51).',
+        'En clase A (también la A con leyenda) y en FCE (A, B y C) va --cuit con el CUIT del receptor. En B y C comunes, el documento del receptor solo si el importe supera $ 10.000.000.',
+        'El importe coincide aunque difiera hasta $ 1 o un 0,01 %: ARCA tiene ese margen.',
+        'Constatado: exit 0. No constatado (no existe o no coincide): exit 2, con el motivo de ARCA. Un error: exit 1.',
+        'Lo que el tipo necesita (el receptor, una fecha desde 2013) se pide antes, también con --qr: si el QR no lo trae, constatá con los datos.',
+        'Solo consulta: no emite ni modifica nada.',
+      ]),
+    ),
+    '',
+    section(
+      'Requisitos',
+      compactList([
+        'Autorizar wscdc: el certificado tiene que estar autorizado para el servicio wscdc en ARCA, igual que wsfe.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createMonotributoHelp(): string {
   return [
     '',
@@ -463,6 +510,40 @@ export function createMonotributoHelp(): string {
         'De la página de categorías de ARCA, sin certificado. ARCLI la guarda y la vuelve a leer con --actualizar.',
         'Sin conexión, o si la página cambió, usa la guardada o la tabla incluida en ARCLI.',
         'ARCA actualiza las categorías en febrero y agosto.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createLocalDataHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Ver dónde guarda ARCLI tus comprobantes y clientes en esta computadora, cuánto ocupan y su última copia.',
+        'Volver a una copia si la base se dañó o se perdió algo: la actual queda apartada, no se borra.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli datos',
+        'arcli datos copias',
+        'arcli datos copias --clientes',
+        'arcli datos restaurar ultima',
+        'arcli datos restaurar comprobantes-2026-11-26-120000.db --testing',
+        'arcli datos restaurar ultima --reemplazar --json',
+      ]),
+    ),
+    '',
+    section(
+      'Copias',
+      compactList([
+        'Una por día, la primera vez que ARCLI guarda algo, y otra antes de actualizar ARCLI. Quedan las últimas 7 diarias y 2 de antes de actualizar.',
+        'La diaria se apaga con arcli config establecer copias no; la de antes de actualizar se hace igual.',
       ]),
     ),
     '',
@@ -504,6 +585,7 @@ export function createVoucherQueryHelp(): string {
         '  - arcli ultimos nca --cantidad 25   últimas 25 notas de crédito A',
         '  - arcli consultar fb 14             detalle de la factura B número 14',
         '  - arcli consultar fb 14 --json      lo mismo, en JSON',
+        '  - arcli consultar fb 14 --arca      en ARCA, aunque esté guardado en esta computadora',
         '  - arcli ultimos fe --pv 4           últimas facturas de exportación E del punto de venta 4',
       ].join('\n'),
     ),
@@ -513,7 +595,9 @@ export function createVoucherQueryHelp(): string {
       [
         '  - El tipo es el atajo del comprobante: fa, fb, fc, nca, ndb, fcea, fe, nce, etc. La E se consulta en WSFEX.',
         '  - Sin --pv usa el punto de venta de la config.',
-        '  - Solo consulta: no emite ni modifica nada.',
+        '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
+        '  - Con --arca, o en testing, va siempre a ARCA (y guarda lo que trae).',
+        '  - No emite nada.',
       ].join('\n'),
     ),
     '',
@@ -570,7 +654,7 @@ export function createExportShortcutHelp(kind: ExportVoucherKind = EXPORT_VOUCHE
       compactList([
         `Vista previa: ${minimal}`,
         `Emitir: ${minimal} --emitir`,
-        `Con ítems, que tienen que sumar --monto: ${minimal} --item ${item}`,
+        `Con ítems, sin -m (el total es su suma): ${minimal.replace(/ -m \S+/, '')} --item ${item}`,
         `Desde un JSON: arcli ${shortcut} --cargar ${file} --json`,
         'Más ejemplos: arcli ejemplos',
       ]),

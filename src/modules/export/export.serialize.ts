@@ -1,4 +1,6 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { serializeSavedClientLink } from '../clients/saved-client';
+import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import { getExportVoucherKindByArcaType } from './export.kinds';
@@ -79,6 +81,8 @@ export function serializeExportResult(
     avisos: result.warnings ?? [],
     cae: result.response.cae,
     caeVencimiento: result.response.caeVencimiento,
+    // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).
+    ...(result.savedClient ? { clienteGuardado: serializeSavedClientLink(result.savedClient) } : {}),
     comprobante: result.voucherKind.displayName,
     ...(errors.length + events.length > 0 ? { deprecado: [DEPRECATED_EXPORT_RESPONSE_KEYS] } : {}),
     entorno: result.environment,
@@ -86,6 +90,8 @@ export function serializeExportResult(
     estado: result.response.status,
     eventos: events.map(withSpanishKeys),
     exportacion: formatExportBlock(result),
+    // LIBRO-1: si quedó guardado en esta computadora; `null` sin nada que guardar (vista previa, rechazo sin CAE).
+    guardadoLocal: serializeLocalSave(result.localRecord),
     numero: result.payload.Cbte_nro,
     observaciones: result.response.observaciones,
     observacion: result.response.observacion,

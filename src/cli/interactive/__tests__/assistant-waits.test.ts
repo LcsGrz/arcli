@@ -75,10 +75,8 @@ const FC_USD: Steps = [
   [/Agregamos/, ['Moneda']],
   [/Moneda del comprobante/, 'Dólares'],
   [/Cómo te pagan/, 'En dólares'],
+  // Cambia por TUI-50: despues del monto en USD, los opcionales pasan con lo respondido, sin volver a preguntarlos.
   [/Monto total en USD/, '1000'],
-  [/Agregamos/, ['Moneda']],
-  [/Moneda del comprobante/, 'Dólares'],
-  [/Cómo te pagan/, 'En dólares'],
 ];
 const FE_GOODS: Steps = [
   INVOICE,
@@ -101,6 +99,23 @@ const WAITS: readonly Wait[] = [
     name: 'Consultas: datos de un CUIT',
     notice: QUERY_CANCELLED,
     steps: [CONSULTAS, [QUERY, 'Datos de un CUIT'], [/CUIT a consultar/, CUIT]],
+  },
+  {
+    mock: () => sdk.wscdc.request as unknown as Mock,
+    name: 'Consultas: constatar un comprobante recibido',
+    notice: QUERY_CANCELLED,
+    steps: [
+      CONSULTAS,
+      [QUERY, 'Constatar un comprobante recibido'],
+      [/URL del QR/, 'Cargar los datos'],
+      [/CUIT del emisor/, '30709965812'],
+      [/tipo de comprobante/, 'Factura B'],
+      [/Punto de venta/, '3-1234'],
+      [/Fecha/, '10/11/2026'],
+      [/Monto/, '12100'],
+      [/CAE/, '76463926585341'],
+      [/receptor/, 'Sin receptor'],
+    ],
   },
   {
     mock: () => sdk.wsfecred.consultarMontoObligadoRecepcion,

@@ -115,6 +115,7 @@ arcli nce -m 250000 --ar 7 --apv 3 --descripcion 'Diferencia de cambio' --moneda
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

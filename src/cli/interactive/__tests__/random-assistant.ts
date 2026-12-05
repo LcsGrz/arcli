@@ -1,9 +1,11 @@
 import { Separator } from '@inquirer/core';
 import fc from 'fast-check';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { BACK } from '../../../modules/interactive/wizard';
 import { type RowActionsListRow, stripAnsi } from '../../../ui';
+import { EDIT_DATA } from '../emission-prompt';
 import type { Choice, EditRowsOptions, FilterListRow, TextStepOptions } from '../prompts';
 
 import { chooseOrTypeInitialTerm, type ChooseOrTypeStepOptions, enterOnChooseOrType } from './script';
@@ -57,6 +59,11 @@ interface RandomAssistantOptions {
   readonly answers: TextAnswers;
   /** Probabilidad de Esc en cada pregunta, en porcentaje. */
   readonly backPercent: number;
+  /**
+   * "No, editar datos" en "¿Emitimos?" (TUI-29), si la ofrece: con probabilidad `percent` y como mucho `max` veces por
+   * corrida. Sin esto, "¿Emitimos?" siempre es "No, dejar sin emitir".
+   */
+  readonly edits?: { readonly max: number; readonly percent: number };
   /** Opciones de lista que no elige nunca (por nombre). */
   readonly excludeChoices?: RegExp;
   readonly maxPrompts: number;
@@ -67,6 +74,9 @@ const FIXED_LIST_ANSWERS: ReadonlyArray<readonly [RegExp, unknown]> = [
   [/^¿Emitimos/, false],
   [/^¿Guardamos/, false],
 ];
+
+/** La lista de "No, editar datos" (TUI-29). */
+const EDIT_LIST = /^¿Qué datos cambiamos/;
 
 /** Opciones de las listas de comprobantes que abren otra pantalla fuera del flujo (cargar mas, a mano). */
 const PICKER_VALUES: ReadonlySet<unknown> = new Set(['a-mano', 'cargar-mas']);
@@ -79,6 +89,7 @@ const plain = (text: string) => stripAnsi(text).replace(' (nuevo)', '');
 export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssistantOptions) {
   const events: PromptEvent[] = [];
   let prompts = 0;
+  let edits = 0;
 
   function count(message: string): void {
     prompts += 1;
@@ -120,6 +131,16 @@ export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssis
     count(message);
 
     const choices = allChoices.filter((item): item is Choice<T> => !Separator.isSeparator(item));
+    const editable = /^¿Emitimos/.test(message) && choices.some((choice) => choice.value === EDIT_DATA);
+
+    // Solo se tira el dado si la opcion esta: sin ella, la corrida sale igual que antes de TUI-29.
+    if (editable && options.edits && edits < options.edits.max && percent() < options.edits.percent) {
+      edits += 1;
+      events.push({ answer: EDIT_DATA, choices, kind: 'list', message });
+
+      return EDIT_DATA as T;
+    }
+
     const fixed = FIXED_LIST_ANSWERS.find(([question]) => question.test(message));
 
     if (fixed) {
@@ -151,12 +172,46 @@ export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssis
   ): Promise<T[] | typeof BACK> {
     count(message);
 
+    if (EDIT_LIST.test(message)) {
+      return chooseDataToEdit(message, choices, selected);
+    }
+
     const answer = goesBack()
       ? BACK
       : choices
           .filter((choice) => !choice.disabled)
           .filter(() => percent() < 40)
           .map((choice) => choice.value);
+
+    events.push({ answer, choices, kind: 'many', message, selected });
+
+    return answer;
+  }
+
+  /**
+   * "¿Qué datos cambiamos?": casi siempre uno o mas datos; a veces Esc o Enter sin marcar nada, que vuelven a
+   * "¿Emitimos?" (TUI-29).
+   */
+  function chooseDataToEdit<T>(
+    message: string,
+    choices: ReadonlyArray<Choice<T>>,
+    selected: readonly T[],
+  ): T[] | typeof BACK {
+    const roll = percent();
+    let answer: T[] | typeof BACK;
+
+    if (roll < 10) {
+      answer = BACK;
+    } else if (roll < 20) {
+      answer = [];
+    } else {
+      const marked = choices.filter(() => percent() < 35).map((choice) => choice.value);
+
+      answer =
+        marked.length > 0 || choices.length === 0
+          ? marked
+          : [(choices[g(unbiasedIndex, choices.length)] as Choice<T>).value];
+    }
 
     events.push({ answer, choices, kind: 'many', message, selected });
 
@@ -378,27 +433,192 @@ function collapseItemsStep(events: readonly PromptEvent[]): PromptEvent[] {
   return collapsed;
 }
 
+/** La pregunta de la emision: con "No, editar datos" empieza un paso de edicion (TUI-29). */
+const EMISSION = /^¿Emitimos/;
+
+/** Dos preguntas son la misma si tienen el mismo texto (el monto, sin la moneda). */
 /**
- * Las preguntas del camino que termino valiendo: Esc en una pregunta deshace la anterior (que se vuelve a preguntar),
- * y una pregunta que se repite seguida sin Esc (un reintento, como "Número" si ARCA no lo tiene) reemplaza a la
- * anterior. Un grupo de preguntas que es un solo paso del asistente (los opcionales) se rehace entero: si su primera
- * pregunta (`group`) vuelve a aparecer, lo respondido desde la vez anterior no cuenta. Lo que queda es lo que la
- * persona respondio en el camino final. El monto es una pregunta a la que el asistente vuelve desde mas adelante (si los
+ * Preguntas de la E cuyo texto cambia con el destino: el CUIT del pais nombra el pais, y el ID impositivo dice si es
+ * obligatorio. Son la misma pregunta: al editar el destino, la nueva reemplaza a la vieja en el camino (si no se vuelve
+ * a preguntar, la vieja sigue valiendo).
+ */
+const DESTINATION_QUESTIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^ARCA no tiene un CUIT publicado para /, 'cuit-pais'],
+  [/^ID impositivo del cliente en su país/, 'id-impositivo'],
+];
+
+const questionKey = (message: string): string =>
+  DESTINATION_QUESTIONS.find(([question]) => question.test(message))?.[1] ?? amountKey(message);
+
+const sameQuestion = (a: PromptEvent, b: PromptEvent): boolean => questionKey(a.message) === questionKey(b.message);
+
+/**
+ * Un paso de edicion en curso (TUI-29): lo de antes de editar (`before`, para Esc en la primera pregunta editada, que
+ * reabre la lista) y lo preguntado en este paso (`asked`).
+ */
+interface EditPass {
+  readonly asked: Set<PromptEvent>;
+  readonly before: readonly PromptEvent[];
+}
+
+/**
+ * Si `event` es `finalize` que vuelve al monto (o a la fecha de pago) desde el final del paso de edicion: la pregunta
+ * ya se hizo en este paso, o ya se preguntaron cosas que van despues. Ahi el paso de edicion termino y el asistente
+ * sigue como siempre, preguntando todo lo que viene despues.
+ */
+function returnsFromFinalize(path: readonly PromptEvent[], pass: EditPass, event: PromptEvent): boolean {
+  const earlier = path.findLastIndex((item) => sameQuestion(item, event));
+
+  return (
+    FINALIZE_TARGET.test(event.message) &&
+    earlier >= 0 &&
+    (pass.asked.has(path[earlier] as PromptEvent) || path.some((item, at) => at > earlier && pass.asked.has(item)))
+  );
+}
+
+/**
+ * Preguntas con el mismo texto en dos pasos del mismo flujo: en "Repetir", "Otro período" y el opcional "Período del
+ * servicio". Editando, no se sabe cual de las dos se pregunto ni cual queda (el opcional va despues y gana).
+ */
+const SHARED_QUESTIONS = /^Servicio (desde|hasta)/;
+
+/** Una pregunta del camino cuya respuesta ya no se sabe si vale: `assertTypedValuesReachInput` no la mira. */
+const unknownAnswer = (event: PromptEvent): PromptEvent => ({ answer: BACK, kind: 'text', message: event.message });
+
+/**
+ * Una respuesta del paso de edicion (TUI-29). El flujo se recorre de nuevo en orden y lo no marcado pasa sin preguntar,
+ * asi que la respuesta reemplaza en su lugar a la primera de la misma pregunta despues de la ultima de este paso (o a
+ * la de este paso, si se volvio a ella con Esc), y una pregunta nueva (por ejemplo, el documento del consumidor final
+ * si el monto nuevo cruza el tope) va despues de la ultima de este paso. Si una lista cambio de respuesta, o se vuelve
+ * a la seleccion de opcionales, lo que venia despues pudo dejar de aplicar: queda como respuesta desconocida hasta que
+ * se vuelva a preguntar (lo que siga valiendo ya no se mira: nunca se mira de mas). Lo mismo al volver con Esc a una
+ * pregunta de este paso.
+ */
+function answerWhileEditing(path: PromptEvent[], pass: EditPass, event: PromptEvent, group: RegExp): void {
+  if (SHARED_QUESTIONS.test(event.message)) {
+    path.forEach((item, at) => {
+      if (sameQuestion(item, event)) {
+        path[at] = unknownAnswer(item);
+      }
+    });
+  }
+
+  const current = path.findLastIndex((item) => pass.asked.has(item));
+  const again = path.findIndex((item) => pass.asked.has(item) && sameQuestion(item, event));
+  const target = again >= 0 ? again : path.findIndex((item, at) => at > current && sameQuestion(item, event));
+  const at = target >= 0 ? target : current + 1;
+  const changed =
+    event.kind !== 'text' &&
+    (group.test(event.message) || target < 0 || !isDeepStrictEqual(path[target]?.answer, event.answer));
+  const answered = SHARED_QUESTIONS.test(event.message) ? unknownAnswer(event) : event;
+
+  if (target >= 0) {
+    path[at] = answered;
+  } else {
+    path.splice(at, 0, answered);
+  }
+
+  pass.asked.add(answered);
+
+  // Tambien si se volvio con Esc a una pregunta de este paso: lo que se respondio despues se vuelve a preguntar si sigue
+  // aplicando, y si no, ya no vale.
+  if (changed || again >= 0) {
+    path.forEach((item, index) => {
+      if (index > at) {
+        path[index] = unknownAnswer(item);
+      }
+    });
+  }
+}
+
+/**
+ * Las preguntas del camino que termino valiendo: Esc en una pregunta deshace la anterior (que se vuelve a preguntar), y
+ * una pregunta que se repite seguida sin Esc (un reintento, como "Número" si ARCA no lo tiene) reemplaza a la anterior.
+ * Un grupo de preguntas que es un solo paso del asistente (los opcionales) se rehace entero: si su primera pregunta
+ * (`group`) vuelve a aparecer, lo respondido desde la vez anterior no cuenta. Lo que queda es lo que la persona
+ * respondio en el camino final. El monto es una pregunta a la que el asistente vuelve desde mas adelante (si los
  * opcionales cambiaron la moneda, `finalize` vuelve a el, REV-74 #12), y su texto cambia con la moneda: si vuelve a
- * aparecer, lo respondido desde la vez anterior no cuenta.
+ * aparecer, la respuesta nueva reemplaza a la vieja y lo de despues sigue valiendo, porque pasa sin preguntar (TUI-50);
+ * lo que se vuelve a preguntar en ese pase va en su lugar, como al editar. "No, editar datos" (TUI-29) abre un paso de
+ * edicion: ver `answerWhileEditing`; Esc adentro no deshace nada (vuelve a la pregunta editada anterior, que se vuelve
+ * a preguntar), y si la lista se vuelve a abrir (Esc en la primera pregunta editada), lo del paso se descarta entero.
  */
 export function finalPath(events: readonly PromptEvent[], group: RegExp): PromptEvent[] {
-  const path: PromptEvent[] = [];
+  let path: PromptEvent[] = [];
+  let editing: EditPass | undefined;
+  /** Despues de que `finalize` volvio a una pregunta: lo que sigue pasa sin preguntar (TUI-50), como al editar. */
+  let retry: EditPass | undefined;
 
   for (const event of collapseItemsStep(events)) {
-    // Volvio al monto (o a la fecha de pago) desde mas adelante: lo de despues no cuenta, y Esc ahi vuelve a la pregunta
-    // anterior.
-    if (FINALIZE_TARGET.test(event.message)) {
-      const earlier = path.findLastIndex((item) => amountKey(item.message) === amountKey(event.message));
-
-      if (earlier >= 0) {
-        path.length = earlier + 1;
+    if (EDIT_LIST.test(event.message)) {
+      // Se reabrio la lista: el paso de edicion se descarto con Esc y todo quedo como antes.
+      if (editing) {
+        path = [...editing.before];
       }
+
+      editing =
+        Array.isArray(event.answer) && event.answer.length > 0 ? { asked: new Set(), before: [...path] } : undefined;
+      continue;
+    }
+
+    if (EMISSION.test(event.message)) {
+      // El paso de edicion termino: se volvio a "¿Emitimos?". Lo mismo el pase despues de `finalize`.
+      editing = undefined;
+      retry = undefined;
+
+      if (event.answer === EDIT_DATA) {
+        continue;
+      }
+    }
+
+    const fromEditing = editing !== undefined && returnsFromFinalize(path, editing, event);
+
+    if (fromEditing) {
+      editing = undefined;
+    }
+
+    if (editing) {
+      if (event.answer !== BACK) {
+        answerWhileEditing(path, editing, event, group);
+      }
+
+      continue;
+    }
+
+    // Volvio al monto (o a la fecha de pago, o al periodo) desde mas adelante por `finalize`: la respuesta nueva
+    // reemplaza a la vieja y lo de despues sigue valiendo, porque pasa sin preguntar (TUI-50). Esc ahi vuelve a la
+    // pregunta anterior, y lo de despues no cuenta hasta que se vuelva a preguntar.
+    const earlier = FINALIZE_TARGET.test(event.message)
+      ? path.findLastIndex((item) => amountKey(item.message) === amountKey(event.message))
+      : -1;
+    const retryAt = retry ? path.findLastIndex((item) => retry?.asked.has(item)) : -1;
+
+    if (earlier >= 0 && (fromEditing || !retry || earlier <= retryAt)) {
+      if (event.answer === BACK) {
+        path.length = earlier;
+        path.pop();
+        retry = undefined;
+      } else {
+        path[earlier] = event;
+        retry = { asked: new Set([event]), before: [] };
+      }
+
+      continue;
+    }
+
+    // En el pase, una pregunta que vuelve a correr (la olvido un `dependsOn` o se salteaba) va en su lugar, como al
+    // editar; con Esc se vuelve a navegar como siempre desde ahi.
+    if (retry) {
+      if (event.answer !== BACK) {
+        answerWhileEditing(path, retry, event, group);
+        continue;
+      }
+
+      const current = path.findLastIndex((item) => retry?.asked.has(item));
+      const target = path.findIndex((item, at) => at > current && sameQuestion(item, event));
+
+      path.length = target >= 0 ? target : current + 1;
+      retry = undefined;
     }
 
     if (event.answer === BACK) {

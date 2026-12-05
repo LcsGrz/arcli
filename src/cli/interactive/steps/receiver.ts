@@ -1,21 +1,53 @@
 import { BILLING_RULES } from '../../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
-import type { VoucherLetter } from '../../../modules/billing/billing.types';
+import type { VoucherKindDefinition, VoucherLetter } from '../../../modules/billing/billing.types';
+import { clientDisplayName } from '../../../modules/clients/client-rules';
+import type { StoredClient } from '../../../modules/clients/client-store';
+import { clientDocumentType } from '../../../modules/clients/saved-client';
 import type { BillingRuleScope } from '../../../modules/interactive/billing-optionals';
-import { availableChoice, receiverChoices } from '../../../modules/interactive/choices';
+import { availableChoice, type InteractiveChoice, receiverChoices } from '../../../modules/interactive/choices';
 import type { ReceiverFromPadron } from '../../../modules/interactive/receiver-document';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
+import {
+  activeSavedClient,
+  type SavedClientChoice,
+  savedClientChoice,
+  savedClientConditionProblem,
+  savedClientFitsReceiver,
+  savedIvaConditionFor,
+} from '../../../modules/interactive/saved-client-choice';
 import { normalizeDocumentNumber } from '../../../modules/interactive/validators';
-import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
-import { chooseStep } from '../prompts';
-import { askDocumentNumber, askReceiverIvaCondition } from '../receiver-padron';
+import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
+import { noticePanel, writeTerminalOutput } from '../../../ui';
+import { SAVED_CLIENTS_HELP, savedClientRows } from '../client-rows';
+import { chooseFromFilterList, chooseStep, confirm } from '../prompts';
+import { askDocumentNumber, askReceiverIvaCondition, type PadronCache } from '../receiver-padron';
+import type { AssistantClients } from '../saved-clients';
 import type { InteractiveSession } from '../session';
 
 interface ReceiverStepState {
   readonly documentNumber?: number;
   readonly documentType?: BillingCommandInput['documentType'];
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
+  /** El cliente guardado elegido (CLIENTES-1 PR 4): vale mientras sea el receptor (`activeSavedClient`). */
+  readonly savedClient?: SavedClientChoice;
 }
+
+/** Los clientes guardados en el receptor (CLIENTES-1 PR 4): "Cliente guardado…" y el documento ya guardado (P4 b). */
+interface ReceiverSavedClients<S> {
+  readonly clients: AssistantClients;
+  /** El comprobante que se emite: la regla de la condición guardada lo nombra ("no va en una Factura A"). */
+  readonly voucherKind: (state: S) => VoucherKindDefinition | undefined;
+  /**
+   * Si se ofrecen en este comprobante; por defecto, sí. Una nota sobre un comprobante asociado (también uno de otro
+   * sistema) no: `--cliente` no va con un asociado.
+   */
+  readonly offered?: (state: S) => boolean;
+}
+
+/** Los clientes guardados del paso, si se ofrecen en este comprobante. */
+const offeredClients = <S>(saved: ReceiverSavedClients<S> | undefined, state: S) =>
+  saved && (saved.offered?.(state) ?? true) ? saved : undefined;
 
 interface ReceiverStepOptions<S> {
   /** Los pasos de los que salen la letra y si es FCE: si cambian, el tipo de receptor elegido antes no se ofrece. */
@@ -29,11 +61,116 @@ interface ReceiverStepOptions<S> {
   readonly skip: (state: S) => boolean;
   /** Las reglas del flujo, para el numero: no puede ser el CUIT emisor (10069). */
   readonly rules: (state: S) => BillingRuleScope;
+  /** Con los clientes guardados, "Cliente guardado…" arriba de todo y la pregunta del documento ya guardado. */
+  readonly savedClients?: ReceiverSavedClients<S>;
+}
+
+/** El valor de "Cliente guardado…" entre los tipos de receptor. */
+const SAVED_CLIENT = 'cliente-guardado';
+
+type ReceiverAnswer = BillingCommandInput['documentType'] | typeof SAVED_CLIENT;
+
+/**
+ * Lo que el receptor toma de un cliente guardado: documento, condición (la guardada, si sirve) y el cliente. Sin
+ * documento va como consumidor final, que solo admite esa condición (`validateDocumentIdentity`): uno sin documento con
+ * otra condición guardada no llega acá (`savedClientConditionProblem` lo frena al elegirlo).
+ */
+function receiverFromSavedClient(choice: SavedClientChoice, letter: VoucherLetter): Partial<ReceiverStepState> {
+  const receiver = { documentNumber: choice.documentNumber, documentType: choice.documentType, savedClient: choice };
+  const saved = savedIvaConditionFor(receiver, letter);
+
+  return {
+    ...receiver,
+    ivaCondition: choice.documentType === 'consumidor-final' ? 'consumidor-final' : saved,
+  };
+}
+
+/**
+ * La lista de "Cliente guardado…": solo los que sirven para la letra. Uno con una condición guardada que no sirve
+ * muestra la regla del comando (decidida el 4/12) y vuelve a la lista. Esc vuelve a "¿A quién…?".
+ */
+async function chooseSavedClient(
+  clients: readonly StoredClient[],
+  voucherKind: VoucherKindDefinition | undefined,
+  previous: SavedClientChoice | undefined,
+): Promise<Back | StoredClient> {
+  const rows = savedClientRows(clients);
+  let marked = clients.find((client) => client.id === previous?.link.id);
+
+  for (;;) {
+    const client = await chooseFromFilterList('¿A qué cliente?', rows, {
+      defaultValue: marked,
+      help: SAVED_CLIENTS_HELP,
+    });
+
+    if (client === BACK) {
+      return BACK;
+    }
+
+    const problem = voucherKind && savedClientConditionProblem(client, voucherKind);
+
+    if (!problem) {
+      return client;
+    }
+
+    writeTerminalOutput(
+      noticePanel(`${problem.error} Elegí otro cliente, o volvé para cargar el receptor a mano.`, 'warning'),
+    );
+    marked = client;
+  }
+}
+
+/** Arriba de los tipos de receptor, si hay algún cliente guardado que sirva para la letra. */
+function withSavedClientChoice(
+  choices: ReadonlyArray<InteractiveChoice<BillingCommandInput['documentType']>>,
+  offered: boolean,
+): Array<InteractiveChoice<ReceiverAnswer>> {
+  return offered
+    ? [
+        { description: 'Uno de tus clientes, con sus datos', name: 'Cliente guardado…', value: SAVED_CLIENT },
+        ...choices,
+      ]
+    : [...choices];
+}
+
+/**
+ * P4 b: el documento escrito es el de un cliente guardado que sirve para el comprobante. "Sí, usar sus datos" es como
+ * elegirlo de la lista; "No, seguir a mano", como siempre. Uno que no sirve (otro tipo de documento, del exterior o
+ * con una condición que no va en la letra) no se ofrece: se sigue a mano.
+ */
+async function offerTypedSavedClient<S extends ReceiverStepState>(
+  savedClients: ReceiverSavedClients<S>,
+  state: S,
+  receiver: { readonly electronicCredit: boolean; readonly letter: VoucherLetter },
+  documentNumber: number,
+): Promise<Partial<ReceiverStepState>> {
+  const byHand = { documentNumber, savedClient: undefined };
+  const client = await savedClients.clients.findByDocument(String(documentNumber));
+  const voucherKind = savedClients.voucherKind(state);
+
+  if (
+    !client ||
+    clientDocumentType(client) !== state.documentType ||
+    !savedClientFitsReceiver(client, receiver.letter, receiver.electronicCredit) ||
+    (voucherKind && savedClientConditionProblem(client, voucherKind))
+  ) {
+    return byHand;
+  }
+
+  const name = clientDisplayName(client);
+  const use = await confirm(
+    `Es tu cliente ${name}${/[.!?]$/.test(name) ? '' : '.'} ¿Usamos sus datos?`,
+    'Sí, usar sus datos',
+    'No, seguir a mano',
+  );
+
+  return use ? receiverFromSavedClient(savedClientChoice(client, 'documento'), receiver.letter) : byHand;
 }
 
 /**
  * A quien va el comprobante (consumidor final, CUIT, DNI o CUIL, segun la letra) y, si no es consumidor final, el
- * numero. Cambiar el tipo descarta el numero anterior. Los comparten "Emitir factura" y las notas por periodo.
+ * numero. Cambiar el tipo descarta el numero anterior. Los comparten "Emitir factura" y las notas por periodo. Con
+ * `savedClients`, "Cliente guardado…" carga documento y condicion y saltea el numero.
  */
 export function receiverSteps<S extends ReceiverStepState>(
   options: ReceiverStepOptions<S>,
@@ -43,20 +180,40 @@ export function receiverSteps<S extends ReceiverStepState>(
       dependsOn: options.dependsOn,
       name: 'receptor',
       run: async (state, { previous }) => {
-        const choices = receiverChoices(options.letter(state), options.electronicCredit?.(state));
-        const documentType = await chooseStep(
-          options.message(state),
-          choices,
-          availableChoice(choices, previous?.documentType),
-        );
+        const letter = options.letter(state);
+        const electronicCredit = options.electronicCredit?.(state) ?? false;
+        const saved = offeredClients(options.savedClients, state);
+        const clients = saved
+          ? (await saved.clients.list()).filter((client) => savedClientFitsReceiver(client, letter, electronicCredit))
+          : [];
+        const choices = withSavedClientChoice(receiverChoices(letter, electronicCredit), clients.length > 0);
+        const previousSaved = previous?.savedClient?.from === 'lista' ? previous.savedClient : undefined;
+        let marked: ReceiverAnswer | undefined = previousSaved ? SAVED_CLIENT : previous?.documentType;
 
-        return documentType === BACK
-          ? BACK
-          : ({
+        for (;;) {
+          const answer = await chooseStep(options.message(state), choices, availableChoice(choices, marked));
+
+          if (answer === BACK) {
+            return BACK;
+          }
+
+          if (answer !== SAVED_CLIENT) {
+            return {
               documentNumber: undefined,
-              documentType,
-              ivaCondition: documentType === 'consumidor-final' ? 'consumidor-final' : undefined,
-            } as Partial<S>);
+              documentType: answer,
+              ivaCondition: answer === 'consumidor-final' ? 'consumidor-final' : undefined,
+              savedClient: undefined,
+            } as Partial<S>;
+          }
+
+          const client = await chooseSavedClient(clients, saved?.voucherKind(state), previousSaved);
+
+          if (client !== BACK) {
+            return receiverFromSavedClient(savedClientChoice(client, 'lista'), letter) as Partial<S>;
+          }
+
+          marked = SAVED_CLIENT;
+        }
       },
       skip: options.skip,
     },
@@ -75,9 +232,28 @@ export function receiverSteps<S extends ReceiverStepState>(
           ),
         );
 
-        return answer === BACK ? BACK : ({ documentNumber: normalizeDocumentNumber(answer) } as Partial<S>);
+        if (answer === BACK) {
+          return BACK;
+        }
+
+        const documentNumber = normalizeDocumentNumber(answer);
+
+        const saved = offeredClients(options.savedClients, state);
+
+        if (!saved) {
+          return { documentNumber, savedClient: undefined } as Partial<S>;
+        }
+
+        return (await offerTypedSavedClient(
+          saved,
+          state,
+          { electronicCredit: options.electronicCredit?.(state) ?? false, letter: options.letter(state) },
+          documentNumber,
+        )) as Partial<S>;
       },
-      skip: (state) => state.documentType === 'consumidor-final' || options.skip(state),
+      // Un cliente de la lista ya trae su documento.
+      skip: (state) =>
+        state.documentType === 'consumidor-final' || state.savedClient?.from === 'lista' || options.skip(state),
       writes: ['documentNumber'],
     },
   ];
@@ -91,6 +267,10 @@ interface ReceiverIvaState extends ReceiverStepState {
  * La condicion frente al IVA del receptor, filtrada por la letra; con un CUIT propone la del padron. ARCA no la
  * devuelve de una factura emitida, asi que tambien se pregunta al repetirla o al hacerle una nota. Con consumidor final
  * no se pregunta. La comparten "Emitir factura", "Repetir" y las notas.
+ *
+ * Con un cliente guardado cuya condicion sirve para la letra (CLIENTES-1 PR 4), sin respuesta (la primera vez, o si un
+ * `dependsOn` la olvido) no se pregunta, pero queda respondida: se cambia desde "No, editar datos" y, volviendo con
+ * Esc, se pregunta con la guardada marcada. Al cliente guardado no se le consulta el padron.
  */
 export function receiverIvaStep<S extends ReceiverIvaState>(options: {
   readonly session: InteractiveSession;
@@ -101,18 +281,37 @@ export function receiverIvaStep<S extends ReceiverIvaState>(options: {
   readonly skip?: (state: S) => boolean;
 }): WizardStep<S> {
   const { config } = options.session.runtime;
+  // Uno por flujo (los pasos se arman en cada corrida): "Volver" y "No, editar datos" no consultan de nuevo el padron.
+  const padron: PadronCache = new Map();
 
   return {
     dependsOn: options.dependsOn,
     name: 'iva-receptor',
-    run: async (state, { previous }) =>
-      (await askReceiverIvaCondition(
+    run: async (state, { previous }) => {
+      const letter = options.letter(state);
+      const saved = activeSavedClient(state);
+      const silent = previous === undefined ? savedIvaConditionFor(state, letter) : undefined;
+
+      if (silent !== undefined) {
+        return { ivaCondition: silent } as Partial<S>;
+      }
+
+      const answer = await askReceiverIvaCondition(
         options.session,
         state,
-        options.letter(state),
+        letter,
         config.ivaReceptorPorDefecto,
-        previous?.ivaCondition,
-      )) as Partial<S> | typeof BACK,
+        previous?.ivaCondition ?? saved?.ivaCondition,
+        padron,
+        saved,
+      );
+
+      if (answer === BACK) {
+        return BACK;
+      }
+
+      return (saved ? { ivaCondition: answer.ivaCondition } : answer) as Partial<S>;
+    },
     skip: (state) => state.documentType === 'consumidor-final' || Boolean(options.skip?.(state)),
   };
 }

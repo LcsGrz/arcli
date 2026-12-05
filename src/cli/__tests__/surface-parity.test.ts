@@ -31,7 +31,14 @@ vi.mock('../interactive/session', async (original) => ({
   ...(await original<typeof import('../interactive/session')>()),
   createInteractiveSession: () => ({
     arca: {},
-    runtime: { certificateNotices: [], config: {}, cuit: 20111111112, environment: 'testing', pointOfSale: 3 },
+    // Con el CUIT en la config, como la sesión real: la base de clientes es la de ese CUIT (CLIENTES-1 PR 4).
+    runtime: {
+      certificateNotices: [],
+      config: { cuit: '20111111112' },
+      cuit: 20111111112,
+      environment: 'testing',
+      pointOfSale: 3,
+    },
   }),
 }));
 // Lee las novedades de la red.
@@ -276,11 +283,156 @@ describe('asistente', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('constatar un comprobante está en Consultas, sin excepción (SDK-10, PR 2)', () => {
+    expect(screens.get('Consultas')).toContain('Constatar un comprobante recibido');
+    expect(ASSISTANT_COVERAGE['constatar-comprobante']).toEqual({
+      en: ['Consultas > Constatar un comprobante recibido'],
+    });
+  });
+
   it('cada pantalla declarada existe', () => {
     const missing = [...places(ASSISTANT_COVERAGE), ...Object.keys(APP_SCREENS)].filter(
       (place) => !existing.includes(place),
     );
 
     expect(missing).toEqual([]);
+  });
+});
+
+/**
+ * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Asistente"): las tres operaciones de los datos locales,
+ * en los comandos (`arcli datos`, `datos copias`, `datos restaurar`) y en Configuración > Datos locales, como las del
+ * plugin de PDF.
+ */
+describe('datos locales (DATOS-1)', () => {
+  const DATA_OPERATIONS = ['datos-ver', 'datos-copias', 'datos-restaurar'];
+  const coverageOf = (coverage: SurfaceCoverage, operation: string) =>
+    (coverage as Readonly<Record<string, { readonly en: readonly string[] }>>)[operation]?.en;
+
+  it('el catálogo tiene datos-ver, datos-copias y datos-restaurar', () => {
+    expect(OPERATIONS).toEqual(expect.arrayContaining(DATA_OPERATIONS));
+  });
+
+  it('cada una tiene su comando, con sus flags', () => {
+    expect(DATA_OPERATIONS.map((operation) => coverageOf(COMMAND_COVERAGE, operation))).toEqual([
+      ['datos'],
+      ['datos copias'],
+      ['datos restaurar'],
+    ]);
+    expect(commands.flags.get('datos')).toEqual(expect.arrayContaining(['--testing', '--produccion', '--json']));
+    expect(commands.flags.get('datos copias')).toEqual(
+      expect.arrayContaining(['--testing', '--produccion', '--clientes', '--json']),
+    );
+    expect(commands.flags.get('datos restaurar')).toEqual(
+      expect.arrayContaining(['--testing', '--produccion', '--clientes', '--reemplazar', '--json']),
+    );
+  });
+
+  it('las tres están en Configuración > Datos locales', () => {
+    expect(screens.get('Configuración')).toContain('Datos locales');
+    expect(DATA_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation))).toEqual([
+      ['Configuración > Datos locales'],
+      ['Configuración > Datos locales'],
+      ['Configuración > Datos locales'],
+    ]);
+  });
+});
+
+/**
+ * Tests primero de CLIENTES-1 PR 2 (docs/backlog/diseno-clientes-1-2.md, "Asistente"): las cinco operaciones de los
+ * clientes guardados, en los comandos con sus flags. En el asistente entran con el menú "Clientes (nuevo)" (PR 4,
+ * docs/backlog/diseno-clientes-1-4.md §1): hasta entonces, cada una con su excepción citando el ticket. Los nombres
+ * todavía no están en `Operation`: se leen como texto.
+ */
+describe('clientes (CLIENTES-1 PR 2)', () => {
+  const CLIENT_OPERATIONS = [
+    'clientes-listar',
+    'clientes-ver',
+    'clientes-agregar',
+    'clientes-editar',
+    'clientes-eliminar',
+  ];
+  const coverageOf = (coverage: SurfaceCoverage, operation: string) =>
+    (coverage as Readonly<Record<string, { readonly en: readonly string[]; readonly excepcion?: string }>>)[operation];
+  /** Los de `agregar`, que `editar` repite. */
+  const ENTRY_FLAGS = [
+    '--cuit',
+    '--dni',
+    '--cuil',
+    '--nombre',
+    '--nombre-fantasia',
+    '--alias',
+    '--iva-receptor',
+    '--ir',
+    '--ir-cf',
+    '--ir-ri',
+    '--domicilio',
+    '--email',
+    '--telefono',
+    '--contacto',
+    '--notas',
+    '--pais-destino',
+    '--cuit-pais',
+    '--id-impositivo',
+    '--json',
+  ];
+
+  it('el catálogo tiene las cinco operaciones de clientes', () => {
+    expect(OPERATIONS).toEqual(expect.arrayContaining(CLIENT_OPERATIONS));
+  });
+
+  it('cada una tiene su comando', () => {
+    expect(CLIENT_OPERATIONS.map((operation) => coverageOf(COMMAND_COVERAGE, operation)?.en)).toEqual([
+      ['clientes'],
+      ['clientes ver'],
+      ['clientes agregar'],
+      ['clientes editar'],
+      ['clientes eliminar'],
+    ]);
+  });
+
+  it('los comandos tienen sus flags', () => {
+    expect(commands.flags.get('clientes')).toEqual(expect.arrayContaining(['--json']));
+    expect(commands.flags.get('clientes ver')).toEqual(expect.arrayContaining(['--testing', '--produccion', '--json']));
+    expect(commands.flags.get('clientes agregar')).toEqual(expect.arrayContaining([...ENTRY_FLAGS, '--sin-padron']));
+    // `editar` solo consulta el padrón con `--padron`: `--sin-padron` no haría nada.
+    expect(commands.flags.get('clientes editar')).not.toContain('--sin-padron');
+    expect(commands.flags.get('clientes editar')).toEqual(
+      expect.arrayContaining([
+        ...ENTRY_FLAGS,
+        '--padron',
+        '--sin-alias',
+        '--sin-contacto',
+        '--sin-domicilio',
+        '--sin-email',
+        '--sin-nombre-fantasia',
+        '--sin-notas',
+        '--sin-telefono',
+      ]),
+    );
+    expect(commands.flags.get('clientes eliminar')).toEqual(expect.arrayContaining(['--confirmar', '--json']));
+  });
+
+  it('en el asistente, el menú "Clientes" entre Consultas y Estado de ARCA, con buscar y agregar', () => {
+    const main = screens.get('') ?? [];
+
+    expect(main.indexOf('Clientes')).toBe(main.indexOf('Consultas') + 1);
+    expect(main.indexOf('Estado de ARCA')).toBe(main.indexOf('Clientes') + 1);
+    expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
+  });
+
+  it('en el asistente, cada una en el menú "Clientes", sin la excepción de CLIENTES-1', () => {
+    const coverage = CLIENT_OPERATIONS.map((operation) => coverageOf(ASSISTANT_COVERAGE, operation));
+
+    expect(coverage.filter((place) => place?.excepcion !== undefined)).toEqual([]);
+    expect(coverage.every((place) => place?.en.every((screen) => screen.startsWith('Clientes > ')))).toBe(true);
+    // Ver, editar y eliminar se hacen desde la ficha del cliente que se busca.
+    expect(coverage.map((place) => place?.en)).toEqual([
+      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Agregar un cliente'],
+      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente…'],
+    ]);
   });
 });

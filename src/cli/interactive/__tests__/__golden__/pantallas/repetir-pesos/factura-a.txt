@@ -100,6 +100,7 @@ arcli fa -m 1210 --cs --cuit 30709965812 --ir responsable-inscripto --sd 01/11/2
   arranca en: Sí, emitir ahora
   > Sí, emitir ahora
   · Sí, emitir y generar el PDF
+  · No, editar datos
   · No, dejar sin emitir
   = No, dejar sin emitir
 

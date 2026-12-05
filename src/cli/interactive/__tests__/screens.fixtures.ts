@@ -117,7 +117,7 @@ export function createBillingSession(config: Record<string, unknown> = {}): Inte
 }
 
 /** Una factura E de servicios en dolares, cobrada en dolares: la que ajustan las notas E y la que se repite. */
-const EXPORT_SERVICES_INVOICE: ExportIssuedVoucher = {
+export const EXPORT_SERVICES_INVOICE: ExportIssuedVoucher = {
   activities: [620100],
   arcaType: 19,
   cae: '76443017205075',
@@ -137,8 +137,52 @@ const EXPORT_SERVICES_INVOICE: ExportIssuedVoucher = {
   total: 1500,
 };
 
+/**
+ * Una factura E de bienes en dolares, cobrada en dolares y sin actividad (la 3-8): al repetirla se pregunta la
+ * actividad (TUI-29 PR 3, HE1). No esta en los golden: se pasa a `createExportGateway`.
+ */
+export const EXPORT_GOODS_INVOICE: ExportIssuedVoucher = {
+  ...EXPORT_SERVICES_INVOICE,
+  activities: [],
+  clientAddress: 'Rua Exemplo 100, Sao Paulo',
+  clientName: 'Importadora Exemplo Ltda',
+  exportType: 1,
+  incoterm: 'FOB',
+  number: 8,
+  total: 2000,
+};
+
+/** La factura E de servicios sin actividad (la 3-9): al repetirla se pregunta la actividad. No esta en los golden. */
+export const EXPORT_SERVICES_INVOICE_WITHOUT_ACTIVITY: ExportIssuedVoucher = {
+  ...EXPORT_SERVICES_INVOICE,
+  activities: [],
+  number: 9,
+};
+
+/**
+ * Destinos que no estan en los golden (TUI-29 PR 3): CHILE, sin CUIT publicado como BRASIL, y URUGUAY, con un CUIT
+ * ficticio en la tabla como ESTADOS UNIDOS. Para cambiar el destino entre dos del mismo caso.
+ */
+const MORE_DESTINATIONS = {
+  countries: [
+    { code: 208, name: 'CHILE' },
+    { code: 225, name: 'URUGUAY' },
+  ],
+  countryCuits: [{ countryName: 'URUGUAY - Persona Jurídica', cuit: 55000003106 }],
+} as const;
+
+export interface ExportGatewayFixture {
+  /** Suma `MORE_DESTINATIONS` a las tablas de paises y de CUIT de paises. */
+  readonly moreDestinations?: boolean;
+  /** Las facturas E del punto de venta 3; por defecto, solo la 3-7 (`EXPORT_SERVICES_INVOICE`). */
+  readonly invoices?: readonly ExportIssuedVoucher[];
+}
+
 /** WSFEX simulado: tablas chicas, la cotizacion de aduana del dia y la factura E 3-7. No emite. */
-export function createExportGateway(): ExportGateway {
+export function createExportGateway(fixture: ExportGatewayFixture = {}): ExportGateway {
+  const invoices = fixture.invoices ?? [EXPORT_SERVICES_INVOICE];
+  const more = fixture.moreDestinations ? MORE_DESTINATIONS : { countries: [], countryCuits: [] };
+
   return {
     authorize: vi.fn(async (): Promise<never> => {
       throw new Error('Los golden de pantallas no emiten.');
@@ -154,9 +198,13 @@ export function createExportGateway(): ExportGateway {
       { code: 200, name: 'ARGENTINA' },
       { code: 203, name: 'BRASIL' },
       { code: 212, name: 'ESTADOS UNIDOS' },
+      ...more.countries,
     ],
     // Brasil no tiene CUIT publicado: se pregunta.
-    getDestinationCountryCuits: async () => [{ countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 }],
+    getDestinationCountryCuits: async () => [
+      { countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 },
+      ...more.countryCuits,
+    ],
     getIncoterms: async () => [
       { code: 'EXW', name: 'EXW' },
       { code: 'FOB', name: 'FOB' },
@@ -166,7 +214,9 @@ export function createExportGateway(): ExportGateway {
       { id: 2, name: 'Inglés' },
     ],
     getLastRequestId: async () => 40,
-    getLastVoucherNumber: vi.fn(async (arcaType: number) => (arcaType === 19 ? 7 : 0)),
+    getLastVoucherNumber: vi.fn(async (arcaType: number) =>
+      arcaType === 19 ? invoices.reduce((max, invoice) => Math.max(max, invoice.number), 0) : 0,
+    ),
     getQuotations: async () => [
       { code: 'DOL', date: '20261117', rate: EXPORT_QUOTATION_RATE },
       { code: '060', date: '20261117', rate: EXPORT_EURO_QUOTATION_RATE },
@@ -176,8 +226,8 @@ export function createExportGateway(): ExportGateway {
       { id: 7, name: 'unidades' },
     ],
     getVoucher: vi.fn(async (query: { arcaType: number; number: number; pointOfSale: number }) =>
-      query.arcaType === 19 && query.number === 7 && query.pointOfSale === POINT_OF_SALE
-        ? EXPORT_SERVICES_INVOICE
+      query.arcaType === 19 && query.pointOfSale === POINT_OF_SALE
+        ? (invoices.find((invoice) => invoice.number === query.number) ?? null)
         : null,
     ),
   } as unknown as ExportGateway;

@@ -44,12 +44,19 @@ interface ReceiverState {
 }
 
 /**
- * Consulta el padron si hay un CUIT y la config lo permite. Si falla, sigue sin datos: el usuario elige igual. Con
- * Ctrl+C no sigue: vuelve al menu.
+ * Lo que contesto el padron en un flujo, por CUIT: "Volver" y "No, editar datos" no vuelven a consultar un CUIT ya
+ * consultado (TUI-29). Vive lo que dura el flujo (lo crea cada flujo con sus pasos), no la sesion.
+ */
+export type PadronCache = Map<number, ReceiverFromPadron>;
+
+/**
+ * Consulta el padron si hay un CUIT y la config lo permite. Si falla, sigue sin datos: el usuario elige igual, y una
+ * consulta fallida no se guarda en `cache` (se vuelve a intentar). Con Ctrl+C no sigue: vuelve al menu.
  */
 async function lookupReceiver(
   session: InteractiveSession,
   state: ReceiverState,
+  cache?: PadronCache,
 ): Promise<ReceiverFromPadron | undefined> {
   const cuit = state.documentNumber;
 
@@ -61,17 +68,26 @@ async function lookupReceiver(
     return state.receiver;
   }
 
+  const cached = cache?.get(cuit);
+
+  if (cached) {
+    return cached;
+  }
+
   try {
     const taxpayer = await waitForArca('Consultando el padrón...', () =>
       new ArcaPadronGateway(session.arca).getTaxpayer(cuit),
     );
-
-    return {
+    const found: ReceiverFromPadron = {
       address: taxpayer?.address ?? undefined,
       cuit,
       ivaCondition: taxpayer?.ivaCondition ?? undefined,
       name: taxpayer?.name ?? undefined,
     };
+
+    cache?.set(cuit, found);
+
+    return found;
   } catch (error) {
     if (isPromptCancellation(error)) {
       throw error;
@@ -83,7 +99,9 @@ async function lookupReceiver(
 
 /**
  * Pregunta la condicion IVA del receptor. Con un CUIT, propone la del padron (marcada) y muestra el nombre;
- * si no, la de la config. Al volver a la pregunta arranca marcada la elegida antes (`previous`).
+ * si no, la de la config. Al volver a la pregunta arranca marcada la elegida antes (`previous`). Con `cache`, el padron
+ * se consulta una vez por CUIT en el flujo. Con un cliente guardado (`savedClient`), no se consulta: la pregunta lo
+ * nombra y arranca en su condición (`previous`).
  */
 export async function askReceiverIvaCondition(
   session: InteractiveSession,
@@ -91,8 +109,12 @@ export async function askReceiverIvaCondition(
   letter: VoucherLetter,
   configDefault?: BillingIvaCondition,
   previous?: BillingIvaCondition,
+  cache?: PadronCache,
+  savedClient?: { readonly name?: string },
 ): Promise<Back | { ivaCondition: BillingIvaCondition; receiver?: ReceiverFromPadron }> {
-  const receiver = await lookupReceiver(session, state);
+  const receiver = savedClient
+    ? { cuit: state.documentNumber ?? 0, name: savedClient.name }
+    : await lookupReceiver(session, state, cache);
   const fromPadron =
     receiver?.ivaCondition && isIvaConditionAllowed(letter, receiver.ivaCondition) ? receiver.ivaCondition : undefined;
   const choices = ivaConditionChoices(letter).map((choice) =>

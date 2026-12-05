@@ -3,6 +3,7 @@
 # Una línea que se va es un cambio que rompe: ver "Contrato público" en AGENTS.md.
 clave aliasCbu
 clave alicuota
+clave asistente.comandoEquivalente
 clave bruto
 clave cbu
 clave cert.produccion
@@ -11,6 +12,7 @@ clave comprobantesPorLista
 clave concepto
 clave condicionVenta
 clave consultarPadron
+clave copias
 clave cotizacion
 clave cuenta
 clave cuit
@@ -45,6 +47,11 @@ comando arcli acceso-directo
 comando arcli certificado
 comando arcli certificado generar
 comando arcli certificado importar
+comando arcli clientes
+comando arcli clientes agregar
+comando arcli clientes editar
+comando arcli clientes eliminar
+comando arcli clientes ver
 comando arcli completado
 comando arcli completado desinstalar
 comando arcli completado instalar
@@ -53,7 +60,11 @@ comando arcli config eliminar
 comando arcli config establecer
 comando arcli config revisar
 comando arcli config ruta
+comando arcli constatar
 comando arcli consultar
+comando arcli datos
+comando arcli datos copias
+comando arcli datos restaurar
 comando arcli ejemplos
 comando arcli estado
 comando arcli fa
@@ -113,6 +124,81 @@ flag arcli certificado importar --json
 flag arcli certificado importar --produccion
 flag arcli certificado importar --reemplazar
 flag arcli certificado importar --testing
+flag arcli clientes --json
+flag arcli clientes agregar --alias
+flag arcli clientes agregar --contacto
+flag arcli clientes agregar --cuil
+flag arcli clientes agregar --cuit
+flag arcli clientes agregar --cuit-pais
+flag arcli clientes agregar --dni
+flag arcli clientes agregar --domicilio
+flag arcli clientes agregar --email
+flag arcli clientes agregar --id-impositivo
+flag arcli clientes agregar --ir
+flag arcli clientes agregar --ir-ce
+flag arcli clientes agregar --ir-cf
+flag arcli clientes agregar --ir-il
+flag arcli clientes agregar --ir-ina
+flag arcli clientes agregar --ir-ms
+flag arcli clientes agregar --ir-mtip
+flag arcli clientes agregar --ir-pe
+flag arcli clientes agregar --ir-ri
+flag arcli clientes agregar --ir-rm
+flag arcli clientes agregar --ir-se
+flag arcli clientes agregar --ir-snc
+flag arcli clientes agregar --iva-receptor
+flag arcli clientes agregar --json
+flag arcli clientes agregar --nombre
+flag arcli clientes agregar --nombre-fantasia
+flag arcli clientes agregar --notas
+flag arcli clientes agregar --pais-destino
+flag arcli clientes agregar --produccion
+flag arcli clientes agregar --sin-padron
+flag arcli clientes agregar --telefono
+flag arcli clientes agregar --testing
+flag arcli clientes editar --alias
+flag arcli clientes editar --contacto
+flag arcli clientes editar --cuil
+flag arcli clientes editar --cuit
+flag arcli clientes editar --cuit-pais
+flag arcli clientes editar --dni
+flag arcli clientes editar --domicilio
+flag arcli clientes editar --email
+flag arcli clientes editar --id-impositivo
+flag arcli clientes editar --ir
+flag arcli clientes editar --ir-ce
+flag arcli clientes editar --ir-cf
+flag arcli clientes editar --ir-il
+flag arcli clientes editar --ir-ina
+flag arcli clientes editar --ir-ms
+flag arcli clientes editar --ir-mtip
+flag arcli clientes editar --ir-pe
+flag arcli clientes editar --ir-ri
+flag arcli clientes editar --ir-rm
+flag arcli clientes editar --ir-se
+flag arcli clientes editar --ir-snc
+flag arcli clientes editar --iva-receptor
+flag arcli clientes editar --json
+flag arcli clientes editar --nombre
+flag arcli clientes editar --nombre-fantasia
+flag arcli clientes editar --notas
+flag arcli clientes editar --padron
+flag arcli clientes editar --pais-destino
+flag arcli clientes editar --produccion
+flag arcli clientes editar --sin-alias
+flag arcli clientes editar --sin-contacto
+flag arcli clientes editar --sin-domicilio
+flag arcli clientes editar --sin-email
+flag arcli clientes editar --sin-nombre-fantasia
+flag arcli clientes editar --sin-notas
+flag arcli clientes editar --sin-telefono
+flag arcli clientes editar --telefono
+flag arcli clientes editar --testing
+flag arcli clientes eliminar --confirmar
+flag arcli clientes eliminar --json
+flag arcli clientes ver --json
+flag arcli clientes ver --produccion
+flag arcli clientes ver --testing
 flag arcli completado --json
 flag arcli completado desinstalar --json
 flag arcli completado instalar --json
@@ -121,11 +207,38 @@ flag arcli config eliminar --json
 flag arcli config establecer --json
 flag arcli config revisar --json
 flag arcli config ruta --json
+flag arcli constatar --cae
+flag arcli constatar --caea
+flag arcli constatar --cuil
+flag arcli constatar --cuit
+flag arcli constatar --dni
+flag arcli constatar --emisor
+flag arcli constatar --fecha
+flag arcli constatar --json
+flag arcli constatar --monto
+flag arcli constatar --produccion
+flag arcli constatar --qr
+flag arcli constatar --testing
+flag arcli constatar -f
+flag arcli constatar -m
+flag arcli consultar --arca
 flag arcli consultar --json
 flag arcli consultar --produccion
 flag arcli consultar --punto-venta
 flag arcli consultar --pv
 flag arcli consultar --testing
+flag arcli datos --json
+flag arcli datos --produccion
+flag arcli datos --testing
+flag arcli datos copias --clientes
+flag arcli datos copias --json
+flag arcli datos copias --produccion
+flag arcli datos copias --testing
+flag arcli datos restaurar --clientes
+flag arcli datos restaurar --json
+flag arcli datos restaurar --produccion
+flag arcli datos restaurar --reemplazar
+flag arcli datos restaurar --testing
 flag arcli estado --json
 flag arcli estado --produccion
 flag arcli estado --testing
@@ -143,6 +256,7 @@ flag arcli fa --bruto
 flag arcli fa --cargar
 flag arcli fa --cbu
 flag arcli fa --cfinal
+flag arcli fa --cliente
 flag arcli fa --cm
 flag arcli fa --concepto
 flag arcli fa --condicion-venta
@@ -314,6 +428,7 @@ flag arcli factura-credito-electronica --bruto
 flag arcli factura-credito-electronica --cargar
 flag arcli factura-credito-electronica --cbu
 flag arcli factura-credito-electronica --cfinal
+flag arcli factura-credito-electronica --cliente
 flag arcli factura-credito-electronica --cm
 flag arcli factura-credito-electronica --concepto
 flag arcli factura-credito-electronica --condicion-venta
@@ -390,6 +505,7 @@ flag arcli fb --bruto
 flag arcli fb --cargar
 flag arcli fb --cbu
 flag arcli fb --cfinal
+flag arcli fb --cliente
 flag arcli fb --cm
 flag arcli fb --concepto
 flag arcli fb --condicion-venta
@@ -466,6 +582,7 @@ flag arcli fc --bruto
 flag arcli fc --cargar
 flag arcli fc --cbu
 flag arcli fc --cfinal
+flag arcli fc --cliente
 flag arcli fc --cm
 flag arcli fc --concepto
 flag arcli fc --condicion-venta
@@ -547,6 +664,7 @@ flag arcli fcea --bruto
 flag arcli fcea --cargar
 flag arcli fcea --cbu
 flag arcli fcea --cfinal
+flag arcli fcea --cliente
 flag arcli fcea --cm
 flag arcli fcea --concepto
 flag arcli fcea --condicion-venta
@@ -623,6 +741,7 @@ flag arcli fceb --bruto
 flag arcli fceb --cargar
 flag arcli fceb --cbu
 flag arcli fceb --cfinal
+flag arcli fceb --cliente
 flag arcli fceb --cm
 flag arcli fceb --concepto
 flag arcli fceb --condicion-venta
@@ -699,6 +818,7 @@ flag arcli fcec --bruto
 flag arcli fcec --cargar
 flag arcli fcec --cbu
 flag arcli fcec --cfinal
+flag arcli fcec --cliente
 flag arcli fcec --cm
 flag arcli fcec --concepto
 flag arcli fcec --condicion-venta
@@ -797,6 +917,8 @@ flag arcli fe --previsualizar
 flag arcli fe --produccion
 flag arcli fe --punto-venta
 flag arcli fe --pv
+flag arcli fe --receptor-domicilio
+flag arcli fe --receptor-nombre
 flag arcli fe --sin-pdf
 flag arcli fe --testing
 flag arcli fe --tipo-expo
@@ -824,6 +946,7 @@ flag arcli nca --bruto
 flag arcli nca --cargar
 flag arcli nca --cbu
 flag arcli nca --cfinal
+flag arcli nca --cliente
 flag arcli nca --cm
 flag arcli nca --concepto
 flag arcli nca --condicion-venta
@@ -900,6 +1023,7 @@ flag arcli ncb --bruto
 flag arcli ncb --cargar
 flag arcli ncb --cbu
 flag arcli ncb --cfinal
+flag arcli ncb --cliente
 flag arcli ncb --cm
 flag arcli ncb --concepto
 flag arcli ncb --condicion-venta
@@ -976,6 +1100,7 @@ flag arcli ncc --bruto
 flag arcli ncc --cargar
 flag arcli ncc --cbu
 flag arcli ncc --cfinal
+flag arcli ncc --cliente
 flag arcli ncc --cm
 flag arcli ncc --concepto
 flag arcli ncc --condicion-venta
@@ -1077,6 +1202,8 @@ flag arcli nce --previsualizar
 flag arcli nce --produccion
 flag arcli nce --punto-venta
 flag arcli nce --pv
+flag arcli nce --receptor-domicilio
+flag arcli nce --receptor-nombre
 flag arcli nce --sin-pdf
 flag arcli nce --testing
 flag arcli nce --tipo-expo
@@ -1096,6 +1223,7 @@ flag arcli ncea --bruto
 flag arcli ncea --cargar
 flag arcli ncea --cbu
 flag arcli ncea --cfinal
+flag arcli ncea --cliente
 flag arcli ncea --cm
 flag arcli ncea --concepto
 flag arcli ncea --condicion-venta
@@ -1172,6 +1300,7 @@ flag arcli nceb --bruto
 flag arcli nceb --cargar
 flag arcli nceb --cbu
 flag arcli nceb --cfinal
+flag arcli nceb --cliente
 flag arcli nceb --cm
 flag arcli nceb --concepto
 flag arcli nceb --condicion-venta
@@ -1248,6 +1377,7 @@ flag arcli ncec --bruto
 flag arcli ncec --cargar
 flag arcli ncec --cbu
 flag arcli ncec --cfinal
+flag arcli ncec --cliente
 flag arcli ncec --cm
 flag arcli ncec --concepto
 flag arcli ncec --condicion-venta
@@ -1324,6 +1454,7 @@ flag arcli nda --bruto
 flag arcli nda --cargar
 flag arcli nda --cbu
 flag arcli nda --cfinal
+flag arcli nda --cliente
 flag arcli nda --cm
 flag arcli nda --concepto
 flag arcli nda --condicion-venta
@@ -1400,6 +1531,7 @@ flag arcli ndb --bruto
 flag arcli ndb --cargar
 flag arcli ndb --cbu
 flag arcli ndb --cfinal
+flag arcli ndb --cliente
 flag arcli ndb --cm
 flag arcli ndb --concepto
 flag arcli ndb --condicion-venta
@@ -1476,6 +1608,7 @@ flag arcli ndc --bruto
 flag arcli ndc --cargar
 flag arcli ndc --cbu
 flag arcli ndc --cfinal
+flag arcli ndc --cliente
 flag arcli ndc --cm
 flag arcli ndc --concepto
 flag arcli ndc --condicion-venta
@@ -1577,6 +1710,8 @@ flag arcli nde --previsualizar
 flag arcli nde --produccion
 flag arcli nde --punto-venta
 flag arcli nde --pv
+flag arcli nde --receptor-domicilio
+flag arcli nde --receptor-nombre
 flag arcli nde --sin-pdf
 flag arcli nde --testing
 flag arcli nde --tipo-expo
@@ -1596,6 +1731,7 @@ flag arcli ndea --bruto
 flag arcli ndea --cargar
 flag arcli ndea --cbu
 flag arcli ndea --cfinal
+flag arcli ndea --cliente
 flag arcli ndea --cm
 flag arcli ndea --concepto
 flag arcli ndea --condicion-venta
@@ -1672,6 +1808,7 @@ flag arcli ndeb --bruto
 flag arcli ndeb --cargar
 flag arcli ndeb --cbu
 flag arcli ndeb --cfinal
+flag arcli ndeb --cliente
 flag arcli ndeb --cm
 flag arcli ndeb --concepto
 flag arcli ndeb --condicion-venta
@@ -1748,6 +1885,7 @@ flag arcli ndec --bruto
 flag arcli ndec --cargar
 flag arcli ndec --cbu
 flag arcli ndec --cfinal
+flag arcli ndec --cliente
 flag arcli ndec --cm
 flag arcli ndec --concepto
 flag arcli ndec --condicion-venta
@@ -1917,6 +2055,7 @@ flag arcli nota-credito-electronica --bruto
 flag arcli nota-credito-electronica --cargar
 flag arcli nota-credito-electronica --cbu
 flag arcli nota-credito-electronica --cfinal
+flag arcli nota-credito-electronica --cliente
 flag arcli nota-credito-electronica --cm
 flag arcli nota-credito-electronica --concepto
 flag arcli nota-credito-electronica --condicion-venta
@@ -2086,6 +2225,7 @@ flag arcli nota-debito-electronica --bruto
 flag arcli nota-debito-electronica --cargar
 flag arcli nota-debito-electronica --cbu
 flag arcli nota-debito-electronica --cfinal
+flag arcli nota-debito-electronica --cliente
 flag arcli nota-debito-electronica --cm
 flag arcli nota-debito-electronica --concepto
 flag arcli nota-debito-electronica --condicion-venta
@@ -2172,6 +2312,7 @@ flag arcli ra --bruto
 flag arcli ra --cargar
 flag arcli ra --cbu
 flag arcli ra --cfinal
+flag arcli ra --cliente
 flag arcli ra --cm
 flag arcli ra --concepto
 flag arcli ra --condicion-venta
@@ -2248,6 +2389,7 @@ flag arcli rb --bruto
 flag arcli rb --cargar
 flag arcli rb --cbu
 flag arcli rb --cfinal
+flag arcli rb --cliente
 flag arcli rb --cm
 flag arcli rb --concepto
 flag arcli rb --condicion-venta
@@ -2324,6 +2466,7 @@ flag arcli rc --bruto
 flag arcli rc --cargar
 flag arcli rc --cbu
 flag arcli rc --cfinal
+flag arcli rc --cliente
 flag arcli rc --cm
 flag arcli rc --concepto
 flag arcli rc --condicion-venta
@@ -2400,6 +2543,7 @@ flag arcli recibo --bruto
 flag arcli recibo --cargar
 flag arcli recibo --cbu
 flag arcli recibo --cfinal
+flag arcli recibo --cliente
 flag arcli recibo --cm
 flag arcli recibo --concepto
 flag arcli recibo --condicion-venta
@@ -2462,6 +2606,7 @@ flag arcli recibo -c
 flag arcli recibo -d
 flag arcli recibo -f
 flag arcli recibo -m
+flag arcli ultimos --arca
 flag arcli ultimos --cantidad
 flag arcli ultimos --json
 flag arcli ultimos --produccion

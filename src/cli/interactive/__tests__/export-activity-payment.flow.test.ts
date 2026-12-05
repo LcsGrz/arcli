@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../../modules/export/export.types';
@@ -169,7 +170,7 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
 
   /** El comando de la E de `emitted` con la actividad 620100 y la forma de pago por defecto. */
   const COMMAND_WITH_ACTIVITY =
-    "arcli fe -m 100 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir";
+    "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir";
 
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -321,6 +322,56 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
     expect(printed()).toMatch(/tabla de actividades de WSFEX: 999999 va sin validar/);
   });
 
+  // EXPO-13 (decidido el 1/12): si la consulta falla, lo mismo que con la tabla vacía, con el aviso de la tabla que no
+  // respondió en la vista previa. Antes cortaba el flujo con el error.
+  it.each([
+    ['un error de WSFEX', new AppError('ARCA devolvió un error: interno', { code: 'ARCA_EXPORT_ERROR' })],
+    ['sin conexión', new Error('connect ETIMEDOUT 10.0.0.1:443')],
+  ])('si la tabla no responde (%s) se pregunta como texto y emite con aviso', async (_case, error) => {
+    vi.mocked(gateway.getActivities).mockRejectedValue(error);
+
+    const { command, sent } = await emitted([
+      [/Forma de pago/, ''],
+      [/actividad/i, '999999'],
+    ]);
+    const [, rows] = listCall(/actividad/i) ?? [];
+
+    expect(rows).toEqual([]);
+    expect(sent).toMatchObject({ Actividades: { Actividad: [{ Id: 999999 }] } });
+    expect(command).toContain('--actividad 999999');
+    // El panel de avisos parte las líneas: se compara el texto corrido.
+    const text = printed().replace(/[\s│╏]+/g, ' ');
+
+    expect(text).toMatch(/No se pudo consultar la tabla de actividades de WSFEX \(.+?\): la actividad 999999 va sin/);
+    // La pregunta y la vista previa son dos resoluciones: la falla no se recuerda y la vista previa vuelve a consultar
+    // (con un timeout, dos esperas). Queda anotado para un ticket.
+    expect(gateway.getActivities).toHaveBeenCalledTimes(2);
+  });
+
+  // Revisión de EXPO-13: el mismo criterio que el núcleo (`isTolerableTableError`). Un token que no vale corta en la
+  // pregunta, como cortaría en la vista previa.
+  it('si la tabla falla por el token, corta en la pregunta con ese error, sin emitir', async () => {
+    const token = new AppError('ARCA devolvió un error al consultar las actividades: ValidacionDeToken: No valido', {
+      code: 'ARCA_EXPORT_ERROR',
+    });
+
+    vi.mocked(gateway.getActivities).mockRejectedValue(token);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Pesos'],
+      ...singleExportItem('100'),
+      [/Forma de pago/, ''],
+    ]);
+
+    await expect(runExportFlow(createSession())).rejects.toBe(token);
+    expect(listCall(/actividad/i)).toBeUndefined();
+    expect(gateway.authorize).not.toHaveBeenCalled();
+  });
+
   // Criterio 3: lo de hoy. Con la forma de pago por defecto, ARCA la recibe y el comando no lleva `--forma-pago`.
   it('Enter en la forma de pago manda "Transferencia Internacional" y el comando va sin `--forma-pago`', async () => {
     const { command, sent } = await emitted([
@@ -352,7 +403,7 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
 
     expect(sent).toMatchObject({ Forma_pago: 'Según contrato 42' });
     expect(command).toBe(
-      "arcli fe -m 100 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --forma-pago 'Según contrato 42' --testing --emitir",
+      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --forma-pago 'Según contrato 42' --testing --emitir",
     );
   });
 

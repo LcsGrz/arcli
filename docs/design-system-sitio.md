@@ -16,6 +16,7 @@ El sitio vive en `site/` (Astro + Starlight). Cómo se genera desde `docs/` y c�
 6. **Se lee sin color.** Como en la terminal: el color refuerza (la letra del comprobante, la severidad), pero el texto dice lo mismo.
 7. **Claro y oscuro.** Las docs tienen los dos temas; la portada y los paneles de terminal son siempre oscuros. Cada cambio se mira en los dos temas, a 1440 y a 390 px.
 8. **Con teclado.** Lo que se toca con el mouse se toca con el teclado, con el foco visible (`:focus-visible`, celeste, en `marco.css` para todo el sitio) y sin foco al hacer clic. Lo que se desplaza de costado (una tabla en el celular, un bloque de la portada) también entra con Tab.
+9. **Movimiento que no hace falta.** Toda animación tiene un estado quieto que ya se entiende: lo que se lee se ve sin esperar ni scrollear, y nada depende de un script para aparecer. Las animaciones van dentro de `@media (prefers-reduced-motion: no-preference)` y, las de script, se saltean con movimiento reducido (como `landing/confetti.ts`). Lo que repite contenido de la página, como la cinta de atajos, va con `aria-hidden`. Las de la portada están juntas al final de `landing.css` (sección "Movimiento").
 
 ## Tokens
 

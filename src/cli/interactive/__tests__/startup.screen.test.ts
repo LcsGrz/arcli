@@ -536,7 +536,7 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
   it('con "Salir" marcada, Enter sale', async () => {
     start();
     await seen(PENDING);
-    await press(...Array.from({ length: 8 }, () => DOWN));
+    await press(...Array.from({ length: 9 }, () => DOWN));
     expect(marked()).toEqual(['Salir']);
     await arrive();
     await seen(UPDATE_ROW);
@@ -732,7 +732,7 @@ describe('terminal angosta, baja o ASCII (TUI-49)', () => {
 
 describe('salir con consultas pendientes (TUI-49)', () => {
   it.each<[string, readonly string[]]>([
-    ['Salir', [...Array.from({ length: 8 }, () => DOWN), ENTER]],
+    ['Salir', [...Array.from({ length: 9 }, () => DOWN), ENTER]],
     ['Esc', [ESCAPE]],
     ['Ctrl+C', [CTRL_C]],
   ])('%s: termina, cancela las consultas y después no escribe', async (_name, keys) => {

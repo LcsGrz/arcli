@@ -1,8 +1,8 @@
-import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { attentionPanel, listingPanel, noticePanel, ticketPanel } from '../../ui/components';
+import { attentionPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import {
   CONSUMER_DOCUMENT_TYPE_CODE,
@@ -29,6 +29,8 @@ import { formatLatestVouchersTitle, formatNoVouchersEmitted } from '../billing/v
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { IssuedVoucher, ListedVoucher, UnreadableVoucher } from './voucher-history';
+import { formatVoucherListingPanel, type VoucherListRow, type VoucherPickerColumns } from './voucher-list.presenter';
+import type { VoucherOrigin } from './voucher-lookup';
 import { formatVoucherNumber } from './voucher-number';
 
 export interface VoucherListReport {
@@ -60,6 +62,18 @@ export function formatReceiver(voucher: IssuedVoucher): string {
     : formatNumericLabel(voucher.documentNumber);
 
   return `${label} ${number}`;
+}
+
+/**
+ * El pie de `consultar` si salió de lo guardado (LIBRO-1 PR 3a): "Guardado en esta computadora el DD/MM/AAAA", con el
+ * día en Argentina. De ARCA, sin pie.
+ */
+export function savedLegend(origin: VoucherOrigin): string[] {
+  return origin.kind === 'local'
+    ? [
+        `Guardado en esta computadora el ${formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date(origin.savedAt)))}`,
+      ]
+    : [];
 }
 
 /** Titulo del listado de ultimos comprobantes, tambien usado por el selector del modo interactivo. */
@@ -110,33 +124,6 @@ export function formatSkippedVouchers(pointOfSale: number, vouchers: ReadonlyArr
   );
 }
 
-const DATE_WIDTH = 10;
-const RECEIVER_WIDTH = 20;
-const TOTAL_WIDTH = 16;
-const COLUMN_GAP = '  ';
-
-/** Las columnas de una fila de `ultimos`, A, B, C y E. */
-export function formatListColumns(columns: VoucherPickerColumns): string {
-  return [
-    columns.number,
-    columns.date,
-    columns.receiver.padEnd(RECEIVER_WIDTH),
-    columns.total.padStart(TOTAL_WIDTH),
-    columns.cae,
-  ]
-    .join(COLUMN_GAP)
-    .trimEnd();
-}
-
-/** El que no se pudo leer, en su lugar: el texto ocupa las columnas de la fecha, el receptor y el total. */
-export function formatUnreadableRow(pointOfSale: number, voucher: UnreadableVoucher): string {
-  return [
-    formatVoucherNumber(pointOfSale, voucher.number),
-    'No se pudieron leer sus datos'.padEnd(DATE_WIDTH + RECEIVER_WIDTH + TOTAL_WIDTH + 2 * COLUMN_GAP.length),
-    `CAE ${voucher.cae}`,
-  ].join(COLUMN_GAP);
-}
-
 /** El que no se pudo leer en `comprobantes`: solo lo que se sabe de el. */
 export function serializeUnreadable(voucher: UnreadableVoucher): Record<string, unknown> {
   return {
@@ -146,13 +133,11 @@ export function serializeUnreadable(voucher: UnreadableVoucher): Record<string, 
   };
 }
 
-/** Una fila del listado: numero, fecha, receptor, total y CAE, en columnas alineadas. */
-function formatVoucherListRow(pointOfSale: number, voucher: ListedVoucher<IssuedVoucher>): string {
-  if (voucher.unreadable) {
-    return formatUnreadableRow(pointOfSale, voucher);
-  }
-
-  return formatListColumns(voucherColumns(pointOfSale, voucher));
+/** Las columnas de una fila de `ultimos`, o el número y el CAE si no se pudo leer. */
+function voucherListRow(pointOfSale: number, voucher: ListedVoucher<IssuedVoucher>): VoucherListRow {
+  return voucher.unreadable
+    ? { cae: voucher.cae, number: formatVoucherNumber(pointOfSale, voucher.number), unreadable: true }
+    : voucherColumns(pointOfSale, voucher);
 }
 
 /**
@@ -166,15 +151,6 @@ function widenSeparators(separator: string, count: number, extra: number): strin
 
     return `${' '.repeat(left)}${separator}${' '.repeat(spaces - left)}`;
   });
-}
-
-/** Las columnas de una fila del selector del modo interactivo. */
-export interface VoucherPickerColumns {
-  readonly cae: string;
-  readonly date: string;
-  readonly number: string;
-  readonly receiver: string;
-  readonly total: string;
 }
 
 /**
@@ -232,16 +208,24 @@ export function formatVoucherPickerRows(
   );
 }
 
-export function formatVoucherListAsText(report: VoucherListReport): string {
+/** `legend`: lo que va debajo del listado (de dónde salieron los datos), como en `listingPanel`. */
+export function formatVoucherListAsText(
+  report: VoucherListReport,
+  { legend }: { readonly legend?: readonly string[] } = {},
+): string {
   const { pointOfSale, voucherKind, vouchers } = report;
 
   if (vouchers.length === 0) {
     return noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'muted');
   }
 
-  const listing = listingPanel(
-    formatVoucherListTitle(report),
-    vouchers.map((voucher) => formatVoucherListRow(pointOfSale, voucher)),
+  const listing = formatVoucherListingPanel(
+    {
+      ...report,
+      rows: vouchers.map((voucher) => voucherListRow(pointOfSale, voucher)),
+      title: formatVoucherListTitle(report),
+    },
+    legend,
   );
 
   return [listing, formatUnreadableVouchers(pointOfSale, vouchers)].filter(Boolean).join('\n\n');
@@ -413,13 +397,19 @@ function formatVoucherExtraRows(voucher: IssuedVoucher): Row[] {
   return rows;
 }
 
-export function formatVoucherDetailAsText(report: VoucherDetailReport): string {
+/** `legend`, debajo del ticket y antes de las observaciones: de dónde salió el comprobante (`savedLegend`). */
+export function formatVoucherDetailAsText(
+  report: VoucherDetailReport,
+  { legend = [] }: { readonly legend?: readonly string[] } = {},
+): string {
   const { pointOfSale, voucher, voucherKind } = report;
   const foreignCurrency = Boolean(voucher.currency && voucher.currency !== ARCA_LOCAL_CURRENCY_CODE);
   const rows: Row[] = [
     ['Número', formatVoucherNumber(pointOfSale, voucher.number)],
     ['Fecha del comprobante', formatArcaDateAsArgentineDate(voucher.date)],
-    ['Receptor', formatReceiver(voucher)],
+    // Lo guardado en esta computadora trae la razón social (ARCA no la informa): va arriba y el documento, debajo.
+    ['Receptor', voucher.receiverName ?? formatReceiver(voucher)],
+    ['Documento del receptor', voucher.receiverName ? formatReceiver(voucher) : undefined],
     ...formatReceiverIvaRows(voucher),
     // 0 no es un concepto de ARCA: sin dato, la fila no va.
     ['Concepto', voucher.concept ? formatConceptLabel(voucher.concept) : undefined],
@@ -463,11 +453,12 @@ export function formatVoucherDetailAsText(report: VoucherDetailReport): string {
     },
   );
   const observations = voucher.observations ?? [];
+  const withOrigin = withLegend(ticket, legend);
 
   return observations.length > 0
     ? [
-        ticket,
+        withOrigin,
         attentionPanel('Observaciones', observations.map((item, index) => `${index + 1}. ${item}`).join('\n')),
       ].join('\n\n')
-    : ticket;
+    : withOrigin;
 }

@@ -7,6 +7,7 @@ import { toArcaCurrencyCode, toIsoCurrencyCode } from '../../../modules/billing/
 import { exportActivityProblem } from '../../../modules/export/export.catalogs';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';
+import { isTolerableTableError } from '../../../modules/export/export.tables';
 import type {
   ExportActivity,
   ExportCountry,
@@ -26,7 +27,7 @@ import {
   type ExportExchangeRateCase,
   exportFixedExchangeRate,
 } from '../../../modules/interactive/steps/currency';
-import type { Lens } from '../../../modules/interactive/steps/lens';
+import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens';
 import {
   validateCurrencyCode,
   validateExchangeRate,
@@ -68,13 +69,26 @@ export function loadExportTables(
 
 /**
  * La tabla de actividades de WSFEX, solo cuando se pregunta la actividad: si la factura que se repite la trae o esta en
- * la config, no se consulta (y una falla de ARCA en esa tabla no corta el flujo). Una vez por comprobante, porque el
- * gateway la recuerda (`cacheExportTables`).
+ * la config, no se consulta. Una vez por comprobante, porque el gateway la recuerda (`cacheExportTables`). Si la consulta
+ * falla es como la tabla vacia (EXPO-13): la pregunta es de texto, el codigo va sin validar y la vista previa avisa
+ * (`unreadExportTableWarnings`); si no vale, ARCA lo rechaza al emitir (error 2105). Sigue con los mismos errores que la
+ * vista previa (`isTolerableTableError`): uno de token o de WSAA corta aca, como cortaria despues.
  */
 export function activitiesLoader(
   gateway: Pick<ExportGateway, 'getActivities'>,
 ): () => Promise<readonly ExportActivity[]> {
-  return () => waitForArca('Consultando las actividades de WSFEX...', () => gateway.getActivities());
+  return async () => {
+    try {
+      return await waitForArca('Consultando las actividades de WSFEX...', () => gateway.getActivities());
+    } catch (error) {
+      // Ctrl+C mientras se consultaba vuelve al menu.
+      if (isPromptCancellation(error) || !isTolerableTableError(error)) {
+        throw error;
+      }
+
+      return [];
+    }
+  };
 }
 
 /**
@@ -161,6 +175,9 @@ export function activityStep<S>(def: ActivityStepDef<S>): WizardStep<S> {
 
       return answer === BACK ? BACK : def.activity.set(answer, state);
     },
+    // Al pasar sin preguntar (TUI-29), solo la actividad sobre el estado actual: en "Repetir" E escribe `copy` entero, y
+    // la respuesta guardada pisaria lo que se edito antes ("Cómo te pagan").
+    reapply: reapplyLens(def.activity),
     skip: def.skip,
   };
 }
@@ -188,9 +205,10 @@ export function exportPaymentDateStep<S extends { readonly options?: ExportOptio
 
       return type !== undefined && !EXPORT_TYPES_WITH_PAYMENT_DATE.includes(type);
     },
-    // Si `finalize` volvio aca, no se eligio fecha del comprobante (la pregunta de la fecha ya controla contra esta): va
-    // la de hoy, y se compara con ella para no aceptar de nuevo la misma.
-    validate: (state, retry) => validateExportPaymentDate(state.options?.voucherDate, { undecided: !retry }),
+    // Si `finalize` volvio aca, la fecha del comprobante es la de los opcionales, que pasan sin preguntar con la suya
+    // (TUI-50), o la de hoy si no se eligio: se compara exacto con esa, para no aceptar una que vuelva a fallar.
+    validate: (state, retry, failed) =>
+      validateExportPaymentDate(failed?.options?.voucherDate ?? state.options?.voucherDate, { undecided: !retry }),
     writes: ['paymentDate'],
   });
 }
@@ -331,6 +349,8 @@ export function exportPaymentStep<S>(def: ExportPaymentStepDef<S>): WizardStep<S
         proposed = false;
       }
     },
+    // Al pasar sin preguntar (TUI-29), solo como te pagan sobre el estado actual: en "Repetir" E escribe `copy` entero.
+    reapply: reapplyLens(def.sameCurrency),
     skip: (state) => !isForeignCurrency({ currencyCode: def.voucher(state).currencyCode }),
   };
 }
@@ -392,17 +412,33 @@ export function exportExchangeRateStep<S>(def: ExportExchangeRateStepDef<S>): Wi
 
       return step.run(state, options);
     },
-    skipNotice: async (state) => {
+    skipNotice: async (state, { before }) => {
       const voucher = def.voucher(state);
       const fixed = exportFixedExchangeRate(voucher);
 
-      if (fixed) {
-        writeTerminalOutput(
-          noticePanel(fixedExchangeRateNotice(fixed, voucher.currencyCode, await def.suggestion(state)), 'info'),
-        );
+      if (!fixed || (before !== undefined && sameFixedExchangeRate(def.voucher(before), voucher))) {
+        return;
       }
+
+      writeTerminalOutput(
+        noticePanel(fixedExchangeRateNotice(fixed, voucher.currencyCode, await def.suggestion(state)), 'info'),
+      );
     },
   };
+}
+
+/**
+ * Al editar datos (TUI-29), si el aviso de la cotizacion fija es el mismo que antes del paso de edicion: el mismo tipo de
+ * cotizacion fija (servicios o la misma moneda) y la misma moneda. No se compara el texto: la sugerencia depende de la
+ * fecha del comprobante, que en el momento del aviso todavia no se eligio en este paso (los opcionales van despues) y
+ * en `before` si; compararla daria un aviso de mas y otra consulta a ARCA. Si algun dia la fecha va antes de la
+ * cotizacion, hay que sumar la cotizacion a la comparacion.
+ */
+function sameFixedExchangeRate(before: ExportExchangeRateCase, now: ExportExchangeRateCase): boolean {
+  return (
+    exportFixedExchangeRate(before) === exportFixedExchangeRate(now) &&
+    toIsoCurrencyCode(before.currencyCode) === toIsoCurrencyCode(now.currencyCode)
+  );
 }
 
 /**

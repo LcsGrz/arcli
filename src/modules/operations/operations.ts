@@ -21,6 +21,7 @@ export const OPERATIONS = [
   'listar-ultimos',
   'consultar-padron',
   'consultar-fce-obligado',
+  'constatar-comprobante',
   'consultar-parametros',
   'consultar-cotizacion',
   'consultar-monotributo',
@@ -37,6 +38,14 @@ export const OPERATIONS = [
   'pdf-estado',
   'pdf-instalar',
   'pdf-desinstalar',
+  'datos-ver',
+  'datos-copias',
+  'datos-restaurar',
+  'clientes-listar',
+  'clientes-ver',
+  'clientes-agregar',
+  'clientes-editar',
+  'clientes-eliminar',
 ] as const;
 
 /** @internal Lo lee el test de paridad. */

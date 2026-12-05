@@ -587,7 +587,10 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
     script = createScript([[/Cuál repetimos/, '00004-00000001']]);
 
     expect(await repeatOf({ ...INVOICE, destinationCountry: 1 })).toBeUndefined();
-    expect(printed()).toContain('El destino de la factura (1) ya no está en la tabla de países de ARCA');
+    // El aviso va centrado y partido en líneas parejas: se compara sin los saltos.
+    expect(printed().replace(/\s+/g, ' ')).toContain(
+      'El destino de la factura (1) ya no está en la tabla de países de ARCA',
+    );
   });
 
   it('volver desde el editor vuelve a la lista', async () => {
@@ -652,6 +655,8 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
         .map(([, options]) => options?.previousAnswer),
     ).toEqual(['1450,25', '1450,25', '1450,25', '1500']);
     expect(offeredOptionals()).not.toContain('Cotización');
+    // ARCA publica la de USD: no avisa que haya que escribirla.
+    expect(printed()).not.toContain('ARCA no publica la cotización');
   });
 
   it('sin tocar la de aduana, la entrada no lleva cotización, como el CLI sin `--cm`', async () => {
@@ -744,6 +749,9 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
     });
     expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain(
       'ARCA no publica la cotización de BRL y no acepta otra si te pagan en BRL. Cobrala en pesos, con la cotización que acuerden.',
+    ); // Y en pesos, antes de la cotización, que no hay una para proponer.
+    expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain(
+      'ARCA no publica la cotización de BRL: escribí la que acordaste.',
     );
   });
 
@@ -977,6 +985,66 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
     expect(script.chooseManyStep.mock.calls.at(-1)?.[2]).toEqual([]);
   });
 
+  it('al volver y elegir otra factura, los ítems, cómo te pagan y la cotización arrancan con los de la nueva', async () => {
+    const second: ExportIssuedVoucher = {
+      ...INVOICE,
+      items: [{ description: 'Repuestos', discount: 0, quantity: 3, total: 300, unit: 7, unitPrice: 100 }],
+      number: 2,
+      total: 300,
+    };
+    const stepsGateway = {
+      ...gateway,
+      getLastVoucherNumber: async () => 2,
+      getVoucher: async (query: { readonly number: number }) => [INVOICE, second][query.number - 1] ?? null,
+    };
+    let returned = false;
+    const after = {
+      name: 'despues',
+      run: async () => {
+        if (returned) {
+          return {};
+        }
+
+        returned = true;
+
+        return BACK;
+      },
+    };
+
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      ...KEEP_EXPORT_ITEMS,
+      [/Cómo te pagan/, 'En pesos'],
+      [/Cotización de USD/, '1.500'],
+      [/Permisos de embarque/, ''],
+      [/Agregamos algún opcional/, []],
+      // "despues" vuelve: se retrocede hasta la factura y se elige otra.
+      [/Agregamos algún opcional/, BACK],
+      [/Permisos de embarque/, BACK],
+      [/Cotización de USD/, BACK],
+      [/Cómo te pagan/, BACK],
+      [/^Ítems de .*: modificá o eliminá ítems/, BACK],
+      [/Cuál repetimos/, '00004-00000002'],
+      ...KEEP_EXPORT_ITEMS,
+      [/Cómo te pagan/, 'En pesos'],
+      [/Cotización de USD/, '1450,25'],
+      [/Permisos de embarque/, ''],
+      [/Agregamos algún opcional/, []],
+    ]);
+
+    const state = await runWizard([...exportRepeatSteps(createSession(), stepsGateway, TABLES, 4), after], {});
+    const payments = script.chooseStep.mock.calls.filter(([message]) => message === '¿Cómo te pagan?');
+    const rates = script.askTextStep.mock.calls.filter(([message]) => message.startsWith('Cotización de USD'));
+
+    expect(script.editRowsStep.mock.calls.at(-1)?.[1].map((row) => row.total)).toEqual(['300 USD']);
+    expect(state?.items).toEqual([{ code: undefined, description: 'Repuestos', quantity: 3, unit: 7, unitPrice: 100 }]);
+    // La nueva factura se cobró en dólares (`CanMisMonExt`): arranca ahí, no en lo elegido para la anterior.
+    expect(payments.at(-1)?.[2]).toBe('moneda');
+    // Y la cotización, con la de aduana de ARCA, no con la escrita para la anterior.
+    expect(rates.at(-1)?.[1]?.previousAnswer).toBe('1450,25');
+    expect(state?.exchangeRate).toBeUndefined();
+  });
+
   // REV-65 y TUI-22: la fecha de pago va antes de los opcionales y no depende de ellos.
   describe('la fecha de pago recordada', () => {
     // El 20/11/2026 tiene que poder ser fecha de pago: con el reloj de verdad dejaba de serlo pasado el 26/11.
@@ -1106,6 +1174,49 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
         createSession({ exportacion: { actividad: 620100 } }),
       ),
     ).toMatchObject({ activity: 620100 });
+  });
+
+  it('en bienes, la fecha del comprobante puede pasar al mes siguiente dentro de los 5 días (1500), como en la factura', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-28T12:00:00-03:00'));
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      ...KEEP_EXPORT_ITEMS,
+      [/Cómo te pagan/, 'En dólares'],
+      [/Permisos de embarque/, ''],
+      [/Agregamos algún opcional/, ['Fecha del comprobante']],
+      [/Fecha del comprobante/, '02/12/2026'],
+    ]);
+
+    try {
+      expect(await repeatOf(INVOICE)).toMatchObject({ exportType: 1, voucherDate: '02/12/2026' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('con la actividad en la config, la emisión y el comando equivalente la llevan aunque la factura no la traiga, como en la factura E', async () => {
+    vi.mocked(gateway.getVoucher).mockImplementationOnce(async () => ({
+      ...INVOICE,
+      activities: [],
+      exportType: 2,
+      incoterm: undefined,
+    }));
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      ...KEEP_EXPORT_ITEMS,
+      [/Cómo te pagan/, 'En dólares'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'Sí, emitir ahora'],
+    ]);
+
+    await runExportRepeatFlow(createSession({ exportacion: { actividad: 620100 } }), 4);
+
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ Actividades: { Actividad: [{ Id: 620100 }] } }),
+    );
+    expect(printed()).toContain('--actividad 620100');
   });
 
   it('los permisos escritos van como existentes', async () => {
