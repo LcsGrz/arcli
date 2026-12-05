@@ -28,6 +28,7 @@ import { runWizard } from '../../../modules/interactive/wizard';
 import type { PadronGateway } from '../../../modules/padron/padron';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS, WSFE_POINT_3 } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { parseBillingCommandPlan } from '../../commands/billing.command.parser';
 import { parseExportCommandPlan } from '../../commands/export.command.parser';
@@ -126,6 +127,7 @@ function createSession(vouchers: IssuedVoucher[] = [], withConfig = config): Int
     billingGateway,
     historyGateway,
     runtime: { ...runtime, config: { ...withConfig, consultarPadron: false } } as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }
@@ -461,7 +463,7 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
         [/Agregamos/, []],
       ]);
 
-      const session = { ...createSession([invoice()]), arca: arca as never };
+      const session = { ...createSession([invoice()]), arca: arca as never, salesPoints: WSFE_POINT_3 };
       const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(script.remaining()).toBe(0);

@@ -5,6 +5,7 @@ import { ConfigurationError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/config/config.schemas';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import { touchClientAt } from '../../__tests__/clients-seed.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -132,6 +133,7 @@ function createSession(): InteractiveSession {
       outputRaw: false,
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

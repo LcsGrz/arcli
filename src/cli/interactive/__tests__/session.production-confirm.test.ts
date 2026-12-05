@@ -5,7 +5,7 @@ import { billingCommandSchema } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
 import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { DO_NOT_EMIT_LABEL, EMIT_NOW_LABEL } from '../emission-prompt';
 import { listSelect } from '../list-select';
@@ -62,6 +62,7 @@ function createSession(environment: 'produccion' | 'testing') {
     billingGateway: fakeBillingGateway({ createVoucher, getNextVoucherNumber: vi.fn(async () => 1) }),
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 

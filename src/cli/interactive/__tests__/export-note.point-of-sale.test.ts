@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
+import { createSalesPointsCache } from '../../../modules/interactive/sales-points';
 import { BACK } from '../../../modules/interactive/wizard';
 import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
@@ -54,6 +55,7 @@ function createSession(): InteractiveSession {
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
+    salesPoints: createSalesPointsCache({ wsfe: async () => [], wsfex: () => getSalesPoints() }),
     service: {} as never,
   };
 }

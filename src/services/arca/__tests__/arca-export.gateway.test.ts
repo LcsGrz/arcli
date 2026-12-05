@@ -753,9 +753,9 @@ describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
 
     expect(getParamPtoVenta).toHaveBeenCalledWith({});
     expect(points).toEqual([
-      { blocked: false, closedOn: undefined, emissionType: expect.any(String), number: 4 },
-      { blocked: true, closedOn: undefined, emissionType: expect.any(String), number: 8 },
-      { blocked: false, closedOn: '20250301', emissionType: expect.any(String), number: 9 },
+      { blocked: false, closedOn: undefined, number: 4 },
+      { blocked: true, closedOn: undefined, number: 8 },
+      { blocked: false, closedOn: '20250301', number: 9 },
     ]);
   });
 
@@ -767,14 +767,14 @@ describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
     await expect(salesPointsOf({ getParamPtoVenta })).resolves.toMatchObject([{ blocked: false, number: 4 }]);
   });
 
-  it('el tipo de emisión, que WSFEX no informa, es el fijo de la E', async () => {
+  it('va sin tipo de emisión, que WSFEX no informa', async () => {
     const getParamPtoVenta = answering({
       FEXResultGet: { ClsFEXResponse_PtoVenta: [{ Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: 4 }] },
     });
+    const [point] = await salesPointsOf({ getParamPtoVenta });
 
-    await expect(salesPointsOf({ getParamPtoVenta })).resolves.toEqual([
-      expect.objectContaining({ emissionType: 'CAE - WSFEX' }),
-    ]);
+    expect(point).toEqual({ blocked: false, number: 4 });
+    expect(point).not.toHaveProperty('emissionType');
   });
 
   it('descarta filas sin número válido', async () => {

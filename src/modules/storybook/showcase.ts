@@ -8,6 +8,7 @@ import {
   dataPanel,
   errorListPanel,
   formatSalesPointRows,
+  formatSalesPointsFailed,
   noticePanel,
   pointerRow,
   productionBanner,
@@ -53,12 +54,7 @@ import {
 import type { ArcliConfig } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
-import {
-  configSalesPointOptions,
-  CONFIGURED_SALES_POINT_NOTE,
-  type SalesPointOption,
-  salesPointOptions,
-} from '../interactive/sales-points';
+import { configSalesPointOptions, type SalesPointOption, salesPointOptions } from '../interactive/sales-points';
 import {
   describeAssociatedVerification,
   describeLocalSaves,
@@ -878,21 +874,15 @@ const SAMPLE_WSFE_POINTS = [
   { blocked: false, closedOn: '20250301', emissionType: 'CAE - RECE', number: 6 },
 ];
 const SAMPLE_WSFEX_POINTS = [
-  { blocked: false, emissionType: 'CAE - WSFEX', number: 3 },
-  { blocked: false, emissionType: 'CAE - WSFEX', number: 4 },
+  // WSFEX no trae el tipo de emision.
+  { blocked: false, number: 3 },
+  { blocked: false, number: 4 },
 ];
 
 /** Una lista de puntos de venta como la dibuja el asistente: la pregunta, las filas con el cursor en la primera y "Volver". */
 function salesPointListDemo(message: string, options: readonly SalesPointOption[]): string {
-  const labels = formatSalesPointRows(
-    options.map((option) => ({
-      details: [...(option.status ? [option.status] : []), ...option.services],
-      emissionType: option.emissionType,
-      note: option.configured ? CONFIGURED_SALES_POINT_NOTE : undefined,
-      number: option.number,
-    })),
-    84,
-  );
+  // Las mismas filas que el asistente (`salesPointRows`).
+  const labels = formatSalesPointRows(options, 84);
 
   return [
     `${colorize('?', 'highlight')} ${message}`,
@@ -910,7 +900,8 @@ function salesPointListsDemo(): string {
       'Punto de venta:',
       configSalesPointOptions({ wsfe: SAMPLE_WSFE_POINTS, wsfex: SAMPLE_WSFEX_POINTS }, 3),
     ),
-    colorize('No se pudo traer la lista de ARCA: escribí el número.', 'muted'),
+    formatSalesPointsFailed(),
+    formatSalesPointsFailed(true),
   ].join('\n\n');
 }
 

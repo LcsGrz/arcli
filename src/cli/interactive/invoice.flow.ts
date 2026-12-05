@@ -47,16 +47,16 @@ import { runExportFlow } from './export.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
-import { offerSavingPointOfSale, pointOfSaleStep } from './point-of-sale';
+import {
+  type ChosenExportPointOfSale,
+  configuredPointOfSale,
+  offerSavingPointOfSale,
+  pointOfSaleStep,
+  withChosenPointOfSale,
+} from './point-of-sale';
 import { type Choice, chooseStep } from './prompts';
 import { assistantClients } from './saved-clients';
-import {
-  configuredPointOfSale,
-  emissionStep,
-  type InteractiveSession,
-  previewAndEmit,
-  withChosenPointOfSale,
-} from './session';
+import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
@@ -130,6 +130,8 @@ export function invoiceSteps(
   const rules = (state: InvoiceState) => invoiceRuleScope(state, () => billingRuleEnv(session.runtime, new Date()));
   // Uno por flujo: la lista se lee una vez y el aviso de la base ilegible sale una sola vez (CLIENTES-1 PR 4).
   const clients = assistantClients(config);
+  // El punto de venta elegido para la E: al volver a elegirla, su lista arranca en ese (TUI-38).
+  const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const optionals = billingOptionalsGroup<InvoiceState>({
@@ -179,7 +181,7 @@ export function invoiceSteps(
           return { voucherKind: voucherKind as VoucherKindDefinition };
         }
 
-        if ((await runExportFlow(session)) !== BACK) {
+        if ((await runExportFlow(session, undefined, exportPointOfSale)) !== BACK) {
           return { exported: true };
         }
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
 import type { ParameterEntry } from '../../../modules/parameters/parameters';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { legendLines, listingPanels, offCenter, plainText } from '../../../testing/terminal-layout';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -120,6 +121,7 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
       environment: 'testing',
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

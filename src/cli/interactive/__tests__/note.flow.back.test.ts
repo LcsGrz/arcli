@@ -5,6 +5,7 @@ import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportNoteFlow } from '../export-note.flow';
@@ -51,6 +52,7 @@ function createSession(vouchers: IssuedVoucher[] = [], pointOfSale = 3): Interac
       outputRaw: false,
       pointOfSale,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }

@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { configSalesPointOptions, type SalesPointsResult } from '../../../modules/interactive/sales-points';
+import {
+  configSalesPointOptions,
+  salesPointOptions,
+  type SalesPointsResult,
+} from '../../../modules/interactive/sales-points';
 import { validatePointOfSale, validatePositiveInteger } from '../../../modules/interactive/validators';
 import type { SalesPoint } from '../../../modules/parameters/parameters';
 import { visibleWidth } from '../../../ui';
@@ -35,9 +39,10 @@ const WSFE: SalesPoint[] = [
   { blocked: false, emissionType: 'CAEA - RECE', number: 12 },
 ];
 const WSFEX: SalesPoint[] = [
-  { blocked: false, emissionType: 'CAE - WSFEX', number: 4 },
-  { blocked: false, emissionType: 'CAE - WSFEX', number: 12 },
-  { blocked: true, emissionType: 'CAE - WSFEX', number: 8 },
+  // WSFEX no trae el tipo de emisión.
+  { blocked: false, number: 4 },
+  { blocked: false, number: 12 },
+  { blocked: true, number: 8 },
 ];
 
 const listOf = (result: SalesPointsResult, configured?: number): PointOfSaleList => ({
@@ -93,16 +98,7 @@ async function allLists(): Promise<void> {
 /** La fila más ancha de cada lista, con el cursor (`❯ `) delante. */
 function widestRow(columns: number | undefined): number {
   const config = salesPointRows(configSalesPointOptions({ wsfe: WSFE, wsfex: WSFEX }, 3), columns);
-  const flow = salesPointRows(
-    [...WSFE].map((point) => ({
-      configured: point.number === 3,
-      emissionType: point.emissionType,
-      number: point.number,
-      services: [],
-      status: point.blocked ? 'bloqueado' : point.closedOn ? `de baja desde ${point.closedOn}` : undefined,
-    })),
-    columns,
-  );
+  const flow = salesPointRows(salesPointOptions(WSFE, { configured: 3, include: 'all' }), columns);
 
   return Math.max(...[...config, ...flow].map((row) => visibleWidth(row.label) + 2));
 }
@@ -128,16 +124,13 @@ afterEach(() => {
 });
 
 describe('golden de pantallas: el punto de venta de la lista de ARCA (TUI-38)', () => {
-  it('al emitir, al buscar una factura, en la nota E y sin lista', () =>
-    golden('punto-de-venta/listas', ALL_LISTS, allLists));
-
   it('la de Configuración: WSFE y WSFEX juntas, cada fila con para qué sirve y la de la config arriba', () => {
     const rows = salesPointRows(configSalesPointOptions({ wsfe: WSFE, wsfex: WSFEX }, 3), undefined);
 
     expect(rows.map((row) => row.label)).toEqual([
       '3    CAE - RECE · A, B y C  (el de tu configuración)',
       '2    CAE - RECE · A, B y C',
-      '4    CAE - WSFEX · Exportación (E)',
+      '4    Exportación (E)',
       '12   CAEA - RECE · A, B y C · Exportación (E)',
     ]);
   });

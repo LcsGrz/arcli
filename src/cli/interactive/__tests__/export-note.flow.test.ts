@@ -10,7 +10,7 @@ import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { voucherQueryError } from '../../../services/arca/voucher-query-error';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { serializeCliError } from '../../error-output';
@@ -123,6 +123,7 @@ function createSession(): InteractiveSession {
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

@@ -11,6 +11,7 @@ import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { parseBillingCommandPlan } from '../../commands/billing.command.parser';
 import { invoiceSteps } from '../invoice.flow';
@@ -85,6 +86,7 @@ function createSession(config: ArcliConfig): InteractiveSession {
       outputRaw: false,
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }

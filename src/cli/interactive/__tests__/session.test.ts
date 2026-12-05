@@ -7,15 +7,16 @@ import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { ArcaFceObligationGateway } from '../../../services/arca/arca-fce-obligation.gateway';
 import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
 import { withOutputGuard } from '../output-guard';
 import { offerPdf } from '../pdf.flow';
+import { requirePointOfSale } from '../point-of-sale';
 import { askTextStep, chooseOne, confirm } from '../prompts';
-import { type InteractiveSession, previewAndEmit, requirePointOfSale } from '../session';
+import { type InteractiveSession, previewAndEmit } from '../session';
 
 // El comando equivalente sale con las comillas de la shell del SO: POSIX fijo para que el CI en Windows espere lo mismo.
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
@@ -58,6 +59,7 @@ function createSession(
     createVoucher,
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }

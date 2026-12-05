@@ -48,3 +48,15 @@ export function fakeExportGateway(overrides: Partial<ExportGateway> = {}): Expor
  * clasificacion del asociado de una nota).
  */
 export const NO_SALES_POINTS: SalesPointsCache = { get: async () => ({ ok: true, points: [] }) };
+
+/**
+ * Los puntos de venta del asistente con uno solo de web service, el 3 de WSFE (`FEParamGetPtosVenta`), como el `arca`
+ * falso de los tests de una factura de otro sistema: la lista de la pregunta y la clasificacion del asociado salen de
+ * aca (TUI-38).
+ */
+export const WSFE_POINT_3: SalesPointsCache = {
+  get: async (service) => ({
+    ok: true,
+    points: service === 'wsfe' ? [{ blocked: false, emissionType: 'CAE', number: 3 }] : [],
+  }),
+};

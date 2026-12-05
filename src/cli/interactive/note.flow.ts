@@ -77,16 +77,16 @@ import { withFinalizeNotice } from './finalize-notice';
 import { pickNoteInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
-import { offerSavingPointOfSale, pointOfSaleStep } from './point-of-sale';
+import {
+  type ChosenExportPointOfSale,
+  configuredPointOfSale,
+  offerSavingPointOfSale,
+  pointOfSaleStep,
+  withChosenPointOfSale,
+} from './point-of-sale';
 import { chooseStep } from './prompts';
 import { assistantClients } from './saved-clients';
-import {
-  configuredPointOfSale,
-  emissionStep,
-  type InteractiveSession,
-  previewAndEmit,
-  withChosenPointOfSale,
-} from './session';
+import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
@@ -104,7 +104,9 @@ const isOverCreditNote = (state: NoteState): boolean => noteSide(state.invoiceKi
 async function askAssociatedKind(
   session: InteractiveSession,
   state: NoteState,
-  previous?: AssociatedKind,
+  previous: AssociatedKind | undefined,
+  // El punto de venta elegido para la nota E: al volver a elegirla, su lista arranca en ese (TUI-38).
+  exportPointOfSale: ChosenExportPointOfSale,
 ): Promise<Back | Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>> {
   const kind = state.kind ?? 'credito';
   const groups = associatedKindGroups(kind);
@@ -153,7 +155,7 @@ async function askAssociatedKind(
         return { invoiceKind: value, target: 'factura' };
       }
 
-      if ((await runExportNoteFlow(session, kind, value)) !== BACK) {
+      if ((await runExportNoteFlow(session, kind, value, exportPointOfSale)) !== BACK) {
         return { exported: true };
       }
 
@@ -275,6 +277,7 @@ export function noteSteps(
   const { config } = session.runtime;
   // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado…" en las notas por período.
   const clients = assistantClients(config);
+  const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const advancedOf = (state: NoteState): AdvancedOptions => state.advanced ?? initialAdvancedOptions(config);
@@ -330,7 +333,7 @@ export function noteSteps(
   const steps: Array<WizardStep<NoteState>> = [
     {
       name: 'tipo-factura',
-      run: (state, { previous }) => askAssociatedKind(session, state, previous?.invoiceKind),
+      run: (state, { previous }) => askAssociatedKind(session, state, previous?.invoiceKind, exportPointOfSale),
     },
     // Sin punto de venta en la config, despues del comprobante: la nota E lo pide de su lista, adentro de su asistente.
     pointOfSaleStep<NoteState>(session, pointOfSale),

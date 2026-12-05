@@ -7,7 +7,7 @@ import { arcliConfigSchema } from '../../modules/config/config.schemas';
 import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import type { ExportExecutionResult } from '../../modules/export/export.types';
 import { systemClock } from '../../services/time/system-clock';
-import { fakeBillingGateway } from '../../testing/arca-gateways';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { executeBillingCommand, registerBillingCommandOptions } from '../commands/billing.command.shared';
 import { attachExportPdf } from '../commands/export.command.pdf';
@@ -97,6 +97,7 @@ const session = (failure?: Error) => ({
   billingGateway: billing(failure),
   historyGateway: {} as never,
   runtime: runtime(),
+  salesPoints: NO_SALES_POINTS,
   service: new BillingService({ clock: systemClock }),
 });
 const entry = (currencyCode: string) =>

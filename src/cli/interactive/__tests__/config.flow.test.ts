@@ -1266,6 +1266,26 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
     expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
   });
 
+  it('criterio 6: si falla solo la de A, B y C, lo dice y lista los de exportación (revisión de #369)', async () => {
+    wsfeSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
+
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+    expect(listedRows().map((row) => Number(/^(\d+)/.exec(row)?.[1]))).toEqual([4, 7]);
+    expect(listedRows().every((row) => !row.includes('A, B y C'))).toBe(true);
+    expect(printed()).toContain('No se pudo traer la lista de A, B y C de ARCA');
+    expect(String(store.puntoVenta)).toBe('4');
+  });
+
+  it('criterio 6: si falla solo la de exportación, lista los de A, B y C sin aviso', async () => {
+    exportSalesPoints.mockRejectedValue(new Error('WSFEX no autorizado'));
+
+    await changePointOfSale([[POINT_OF_SALE, '3']]);
+
+    expect(listedRows().map((row) => Number(/^(\d+)/.exec(row)?.[1]))).toEqual([3, 7]);
+    expect(printed()).not.toContain('No se pudo traer');
+  });
+
   it('criterio 6: sin certificado se escribe como hoy y se guarda', async () => {
     exportRuntime.mockImplementation(() => {
       throw new ConfigurationError('Falta el certificado de testing.');

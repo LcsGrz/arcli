@@ -101,8 +101,9 @@ async function loadActivities(flags: ConfigListFlags): Promise<readonly ExportAc
 
 /**
  * Los puntos de venta habilitados de WSFE y de WSFEX, en una sola lista (TUI-38): hay una sola clave `puntoVenta` para
- * los dos. Con uno solo que conteste alcanza (muchos no tienen WSFEX). Si fallan los dos (sin certificado, sin red), la
- * linea que lo dice y se escribe; sin puntos, se escribe sin aviso.
+ * los dos. Si falla solo WSFEX, la lista de A, B y C sin aviso (muchos no tienen WSFEX). Si falla WSFE y WSFEX trae
+ * puntos, la linea dice que falta la de A, B y C y van los de exportacion. Si no hay nada que listar porque fallo
+ * (sin certificado, sin red), la linea de siempre y se escribe; sin puntos, se escribe sin aviso.
  */
 async function loadSalesPointRows(
   salesPoints: SalesPointsCache,
@@ -113,18 +114,23 @@ async function loadSalesPointRows(
     () => Promise.all([salesPoints.get('wsfe'), salesPoints.get('wsfex')]),
     { pending: true },
   );
-
-  if (!wsfe.ok && !wsfex.ok) {
-    writeSalesPointsFailed();
-
-    return undefined;
-  }
-
   const configured = current === undefined ? undefined : Number(current);
   const options = configSalesPointOptions(
     { wsfe: wsfe.ok ? wsfe.points : [], wsfex: wsfex.ok ? wsfex.points : [] },
     Number.isInteger(configured) ? configured : undefined,
   );
+
+  if (!wsfe.ok || !wsfex.ok) {
+    if (options.length === 0) {
+      writeSalesPointsFailed();
+
+      return undefined;
+    }
+
+    if (!wsfe.ok) {
+      writeSalesPointsFailed(true);
+    }
+  }
 
   return salesPointRows(options).map((row) => ({ ...row, value: String(row.value) }));
 }

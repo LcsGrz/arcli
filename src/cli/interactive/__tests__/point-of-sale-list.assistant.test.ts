@@ -171,17 +171,21 @@ describe('sin punto de venta en la config (TUI-38)', () => {
 
   it('criterio 2: la nota de crédito E también pide el punto de venta de la lista de WSFEX', async () => {
     const run = await assistant([
-      [POINT_OF_SALE, ['4']],
+      // Volver desde la primera pregunta de la nota E vuelve a esta lista, con el elegido marcado (revisión de #369).
+      [POINT_OF_SALE, ['4', BACK]],
       [/^¿Qué querés hacer\?/, ['Emitir nota de crédito', 'Salir']],
       [/Sobre qué comprobante/, ['Facturas', BACK]],
       [/Qué factura\?/, ['Factura de exportación E', BACK]],
       // El de la factura que ajusta (lugar 4) no es este: se vuelve desde ahí.
       [/^Punto de venta de la factura E/, [BACK]],
     ]);
+    const questions = pointOfSaleQuestions(POINT_OF_SALE);
 
     expect(run.failures).toEqual([]);
-    expect(listedNumbers(onlyPointOfSaleList())).toEqual([4]);
-    expect(sdk.wsfex.getParamPtoVenta).toHaveBeenCalled();
+    expect(questions.map((asked) => asked.kind)).toEqual(['chooseOrTypeStep', 'chooseOrTypeStep']);
+    expect(questions.map((asked) => listedNumbers(asked))).toEqual([[4], [4]]);
+    expect(questions[1]?.options?.previous).toBe(4);
+    expect(sdk.wsfex.getParamPtoVenta).toHaveBeenCalledTimes(1);
   });
 
   it('criterio 3: con la lista vacía (602) se consulta y se pide como texto, sin aviso', async () => {
@@ -282,6 +286,47 @@ describe('sin punto de venta en la config (TUI-38)', () => {
     expect(savedConfig().puntoVentaPorDefecto).toBeUndefined();
   });
 
+  it('criterio 9: después de una E emitida con CAE no ofrece guardar el punto de venta de WSFEX (revisión de #369)', async () => {
+    const run = await assistant([
+      [POINT_OF_SALE, ['4']],
+      [/^¿Qué querés hacer\?/, ['Emitir factura', 'Salir']],
+      ...once(FE_STEPS),
+      [/Emitimos/, ['Sí, emitir ahora']],
+    ]);
+
+    expect(run.failures).toEqual([]);
+    expect(sdk.wsfex.authorize).toHaveBeenCalledTimes(1);
+    // Con CAE: la oferta faltaría por la E, no porque ARCA no lo autorizó.
+    expect(run.output).toMatch(/CAE/);
+    expect(pointOfSaleQuestions(SAVE_OFFER)).toEqual([]);
+    expect(savedConfig().puntoVentaPorDefecto).toBeUndefined();
+  });
+
+  it('Mis comprobantes lista todos, también los bloqueados y los de baja: sirve para buscar viejos (revisión de #369)', async () => {
+    const run = await assistant([
+      [/^¿Qué querés hacer\?/, ['Consultas', 'Salir']],
+      [/^¿Qué querés consultar\?/, ['Mis comprobantes', BACK]],
+      [/Qué comprobantes querés consultar/, ['Factura C', BACK]],
+      [POINT_OF_SALE, [BACK]],
+    ]);
+
+    expect(run.failures).toEqual([]);
+    expect(listedNumbers(onlyPointOfSaleList()).sort()).toEqual([2, 3, 5, 6]);
+  });
+
+  it('criterio 4: la lista se consulta de nuevo después de Configuración (puede cambiar el entorno)', async () => {
+    const run = await assistant([
+      [/^¿Qué querés hacer\?/, ['Emitir factura', 'Configuración', 'Emitir factura', 'Salir']],
+      [/comprobante/, ['Factura C', BACK, 'Factura C', BACK]],
+      [POINT_OF_SALE, [BACK, BACK]],
+      [/^Configuración/, [BACK]],
+    ]);
+
+    expect(run.failures).toEqual([]);
+    expect(pointOfSaleQuestions(POINT_OF_SALE)).toHaveLength(2);
+    expect(sdk.wsfe.getSalesPoints).toHaveBeenCalledTimes(2);
+  });
+
   it('criterio 9: sin CAE (rechazado) no ofrece guardarlo', async () => {
     sdk.wsfe.createVoucher.mockImplementation(rejectWsfe);
 
@@ -305,5 +350,70 @@ describe('con punto de venta en la config (TUI-38)', () => {
     expect(sdk.wsfe.getSalesPoints).not.toHaveBeenCalled();
     expect(sdk.wsfex.getParamPtoVenta).not.toHaveBeenCalled();
     expect(sdk.wsfe.createVoucher.mock.calls[0]?.[0]).toMatchObject({ PtoVta: 3 });
+  });
+
+  /** Ni pregunta ni consulta: lo mismo que la factura C, en el resto de los flujos que lo usan (revisión de #369). */
+  const expectNoPointOfSale = (run: Awaited<ReturnType<typeof assistant>>) => {
+    expect(run.failures).toEqual([]);
+    expect(run.error).toBeUndefined();
+    expect(pointOfSaleQuestions(POINT_OF_SALE)).toEqual([]);
+    expect(sdk.wsfe.getSalesPoints).not.toHaveBeenCalled();
+    expect(sdk.wsfex.getParamPtoVenta).not.toHaveBeenCalled();
+  };
+
+  it('criterio 5 en la E: va directo a su primera pregunta', async () => {
+    expectNoPointOfSale(
+      await assistant([
+        [/^¿Qué querés hacer\?/, ['Emitir factura', 'Salir']],
+        [/comprobante/, ['Factura de exportación E', BACK]],
+        [/cliente del exterior/, [BACK]],
+      ]),
+    );
+  });
+
+  it('criterio 5 en las notas A, B y C', async () => {
+    expectNoPointOfSale(
+      await assistant([
+        [/^¿Qué querés hacer\?/, ['Emitir nota de crédito', 'Salir']],
+        [/Sobre qué comprobante/, ['Facturas', BACK]],
+        [/Qué factura\?/, ['Factura C']],
+        [/A qué la asociamos/, [BACK]],
+      ]),
+    );
+  });
+
+  it('criterio 5 en la nota E: el de la nota no se pregunta; solo la lista de su factura (lugar 4)', async () => {
+    const run = await assistant([
+      [/^¿Qué querés hacer\?/, ['Emitir nota de crédito', 'Salir']],
+      [/Sobre qué comprobante/, ['Facturas', BACK]],
+      [/Qué factura\?/, ['Factura de exportación E', BACK]],
+      [/^Punto de venta de la factura E/, [BACK]],
+    ]);
+
+    expect(run.failures).toEqual([]);
+    expect(pointOfSaleQuestions(POINT_OF_SALE)).toEqual([]);
+    expect(sdk.wsfe.getSalesPoints).not.toHaveBeenCalled();
+    expect(sdk.wsfex.getParamPtoVenta).toHaveBeenCalledTimes(1);
+  });
+
+  it('criterio 5 en Repetir: busca en el de la config', async () => {
+    expectNoPointOfSale(
+      await assistant([
+        [/^¿Qué querés hacer\?/, ['Repetir un comprobante anterior', 'Salir']],
+        [/comprobante querés repetir/, ['Factura C', BACK]],
+        [/Cuál repetimos/, [BACK]],
+      ]),
+    );
+  });
+
+  it('criterio 5 en Mis comprobantes: lista los del de la config', async () => {
+    expectNoPointOfSale(
+      await assistant([
+        [/^¿Qué querés hacer\?/, ['Consultas', 'Salir']],
+        [/^¿Qué querés consultar\?/, ['Mis comprobantes', BACK]],
+        [/Qué comprobantes querés consultar/, ['Factura C', BACK]],
+        [/Qué factura C querés ver/, [BACK]],
+      ]),
+    );
   });
 });

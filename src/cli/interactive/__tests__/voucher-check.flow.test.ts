@@ -14,6 +14,7 @@ import {
 } from '../../../modules/voucher-check/voucher-check';
 import { formatVoucherCheckAsText } from '../../../modules/voucher-check/voucher-check.presenter';
 import { AUTHORIZE_SERVICE_SUGGESTION, notAuthorizedTitle } from '../../../services/arca/not-authorized';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import type { FilterListRow } from '../prompts';
@@ -108,6 +109,7 @@ function createSession(): InteractiveSession {
       environment: 'testing',
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }

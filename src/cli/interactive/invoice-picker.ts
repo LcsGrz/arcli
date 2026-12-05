@@ -40,14 +40,13 @@ import type {
   VoucherList,
   VoucherSource as VoucherLookupSource,
 } from '../../modules/vouchers/voucher-query';
-import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { colorize, noticePanel, renderSubtitle, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { type ArcaWaitOptions, waitForArca } from './arca-wait';
 import { PinnedSeparator } from './list-select';
-import { askPointOfSale, type PointOfSaleList, pointOfSaleList } from './point-of-sale';
+import { askPointOfSale, type PointOfSaleList, pointOfSaleList, sessionSalesPointsGateway } from './point-of-sale';
 import {
   askTextStep,
   type Choice,
@@ -366,7 +365,8 @@ export async function pickNoteInvoice(
         history: session.historyGateway,
         pointOfSale,
         queryFailed: queryReason !== undefined,
-        salesPoints: new ArcaParametersGateway(session.arca),
+        // La misma lista que la pregunta del punto de venta: una sola consulta en la sesion (TUI-38).
+        salesPoints: sessionSalesPointsGateway(session),
         voucherType: voucherKind.arcaType,
       });
 

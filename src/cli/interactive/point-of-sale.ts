@@ -1,5 +1,4 @@
 import {
-  CONFIGURED_SALES_POINT_NOTE,
   createSalesPointsCache,
   type SalesPointFilter,
   type SalesPointOption,
@@ -11,9 +10,10 @@ import {
 import { pointOfSaleToSave } from '../../modules/interactive/steps/config-offer';
 import { validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back, type WizardStep } from '../../modules/interactive/wizard';
+import type { ParametersGateway, SalesPoint } from '../../modules/parameters/parameters';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
-import { colorize, formatSalesPointRows, writeTerminalOutput } from '../../ui';
+import { formatSalesPointRows, formatSalesPointsFailed, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import type { GlobalCliOptions } from '../types';
 
@@ -26,11 +26,9 @@ import type { InteractiveSession } from './session';
 /*
  * El punto de venta desde la lista de ARCA (TUI-38): donde el asistente lo pide, se elige de los de WSFE (A, B, C, FCE y
  * recibos) o de WSFEX (la E), o se escribe otro con "Usar lo escrito". Sin lista (vacia o si ARCA falla), se escribe
- * como antes. Las reglas (que puntos, en que orden, la cache) son de `modules/interactive/sales-points`.
+ * como antes. Las reglas (que puntos, en que orden, la cache) son de `modules/interactive/sales-points`; los textos de
+ * cada fila, de `formatSalesPointRows` (src/ui), que comparte el storybook.
  */
-
-/** La linea antes de la pregunta cuando la lista no se pudo traer: sin certificado, sin red o con ARCA caido. */
-const SALES_POINTS_FAILED = 'No se pudo traer la lista de ARCA: escribí el número.';
 
 const LOADING_TEXT = 'Consultando los puntos de venta en ARCA...';
 
@@ -45,15 +43,47 @@ export function createAssistantSalesPoints(options: GlobalCliOptions): SalesPoin
   });
 }
 
-/** La cache del asistente o, en una sesion armada sin ella (los tests de un flujo), una con la sesion. */
-function salesPointsOf(session: InteractiveSession): SalesPointsCache {
-  return (
-    session.salesPoints ??
-    createSalesPointsCache({
-      wsfe: () => new ArcaParametersGateway(session.arca).getSalesPoints(),
-      wsfex: () => new ArcaClientFactory().createExportGateway(session.runtime).getSalesPoints(),
-    })
-  );
+/**
+ * Los puntos de venta de WSFE de la cache de la sesion como gateway, para clasificar el asociado de una nota
+ * (`classifyAssociatedPointOfSale`) sin volver a consultar lo que ya trajo la lista. Un error se propaga, como el del
+ * gateway.
+ */
+export function sessionSalesPointsGateway(session: InteractiveSession): Pick<ParametersGateway, 'getSalesPoints'> {
+  return {
+    getSalesPoints: async (): Promise<SalesPoint[]> => {
+      const result = await session.salesPoints.get('wsfe');
+
+      if (!result.ok) {
+        throw result.error;
+      }
+
+      return [...result.points];
+    },
+  };
+}
+
+export interface SessionWithPointOfSale {
+  readonly pointOfSale: number;
+  /** La misma sesion, con el punto de venta elegido en `runtime`: emitir y consultar usan ese. */
+  readonly session: InteractiveSession;
+}
+
+/** El punto de venta de la sesion: el de la config o, ya elegido en el flujo, ese. Sin uno (o 0), `undefined`. */
+export function configuredPointOfSale(session: InteractiveSession): number | undefined {
+  return session.runtime.pointOfSale || session.runtime.config.puntoVentaPorDefecto || undefined;
+}
+
+/**
+ * La sesion con el punto de venta elegido en el flujo porque la config no tiene uno: emitir y consultar usan ese, y la
+ * entrada y el comando equivalente lo llevan explicito (`typedPointOfSale`). Sin elegido, la misma sesion.
+ */
+export function withChosenPointOfSale(
+  session: InteractiveSession,
+  pointOfSale: number | undefined,
+): InteractiveSession {
+  return pointOfSale === undefined
+    ? session
+    : { ...session, runtime: { ...session.runtime, pointOfSale }, typedPointOfSale: pointOfSale };
 }
 
 /** De donde sale la lista de una pregunta y cual es el punto de venta de la config, que va primero con su nota. */
@@ -65,31 +95,17 @@ export interface PointOfSaleList {
 /** La lista de un servicio en la sesion. El de la config es el de la sesion, salvo uno elegido en este flujo. */
 export function pointOfSaleList(session: InteractiveSession, service: SalesPointService): PointOfSaleList {
   return {
-    configured:
-      session.typedPointOfSale === undefined
-        ? session.runtime.pointOfSale || session.runtime.config.puntoVentaPorDefecto || undefined
-        : undefined,
-    load: () => salesPointsOf(session).get(service),
+    configured: session.typedPointOfSale === undefined ? configuredPointOfSale(session) : undefined,
+    load: () => session.salesPoints.get(service),
   };
 }
 
-/**
- * Las filas de la lista (`formatSalesPointRows`): el estado solo si no esta habilitado; en la de la configuracion, para
- * que sirve; el de la config, con su nota. Escribir el numero entero es esa fila (`keywords`).
- */
+/** Las filas de la lista (`formatSalesPointRows`). Escribir el numero entero es esa fila (`keywords`). */
 export function salesPointRows(
   options: readonly SalesPointOption[],
   columns: number | undefined = process.stdout.columns || undefined,
 ): Array<FilterListRow<number>> {
-  const labels = formatSalesPointRows(
-    options.map((option) => ({
-      details: [...(option.status ? [option.status] : []), ...option.services],
-      emissionType: option.emissionType,
-      note: option.configured ? CONFIGURED_SALES_POINT_NOTE : undefined,
-      number: option.number,
-    })),
-    columns,
-  );
+  const labels = formatSalesPointRows(options, columns);
 
   return options.map((option, index) => ({
     keywords: String(option.number),
@@ -99,9 +115,12 @@ export function salesPointRows(
   }));
 }
 
-/** Avisa que la lista no se pudo traer: una linea gris antes de la pregunta, que se responde escribiendo. */
-export function writeSalesPointsFailed(): void {
-  writeTerminalOutput(colorize(SALES_POINTS_FAILED, 'muted'));
+/**
+ * Avisa que la lista no se pudo traer: una linea gris antes de la pregunta. `onlyWsfe`: en Configuracion, fallo la de
+ * A, B y C y la de la E se muestra igual.
+ */
+export function writeSalesPointsFailed(onlyWsfe = false): void {
+  writeTerminalOutput(formatSalesPointsFailed(onlyWsfe));
 }
 
 export interface PointOfSaleQuestion {
@@ -150,20 +169,66 @@ export async function askPointOfSale(list: PointOfSaleList, question: PointOfSal
 }
 
 /**
- * Sin punto de venta en la config, el del flujo, de la lista del servicio con solo los habilitados (TUI-38). Va
- * despues de elegir el comprobante: hasta ahi no se sabe si la lista es la de WSFE o la de WSFEX.
+ * El punto de venta del flujo: el de la config, sin preguntar; si no hay, lo pide de la lista de ARCA del servicio
+ * (`wsfe` para A, B, C, FCE y recibos; `wsfex` para la E). Al emitir, solo los habilitados; en Mis comprobantes, todos
+ * (`include`). Va despues de elegir el comprobante. Esc devuelve `undefined`.
  */
-export function askFlowPointOfSale(
+export async function requirePointOfSale(
   session: InteractiveSession,
   service: SalesPointService,
   previous?: number,
-): Promise<Back | number> {
-  return askPointOfSale(pointOfSaleList(session, service), {
-    include: 'enabled',
+  include: SalesPointFilter = 'enabled',
+): Promise<SessionWithPointOfSale | undefined> {
+  const configured = configuredPointOfSale(session);
+
+  if (configured) {
+    return { pointOfSale: configured, session };
+  }
+
+  const pointOfSale = await askPointOfSale(pointOfSaleList(session, service), {
+    include,
     message: 'Punto de venta:',
     previous,
     validate: validatePointOfSale,
   });
+
+  return pointOfSale === BACK ? undefined : { pointOfSale, session: withChosenPointOfSale(session, pointOfSale) };
+}
+
+/** El punto de venta elegido para la E en un flujo: al volver a elegirla, la lista arranca en ese. */
+export interface ChosenExportPointOfSale {
+  value?: number;
+}
+
+/**
+ * La E (factura, nota o "Repetir") con su punto de venta: el de la config o, si no hay, el de la lista de WSFEX
+ * (TUI-38), arrancando en el elegido antes (`chosen`). Si `run` vuelve desde su primera pregunta (BACK), vuelve a la
+ * lista de puntos de venta; Esc ahi devuelve BACK, al selector de comprobantes. Con el de la config, BACK sale directo.
+ */
+export async function withExportPointOfSale(
+  session: InteractiveSession,
+  run: (ready: SessionWithPointOfSale) => Promise<Back | void>,
+  chosen: ChosenExportPointOfSale = {},
+): Promise<Back | void> {
+  for (;;) {
+    const ready = await requirePointOfSale(session, 'wsfex', chosen.value);
+
+    if (!ready) {
+      return BACK;
+    }
+
+    const asked = ready.session.typedPointOfSale !== undefined;
+
+    if (asked) {
+      chosen.value = ready.pointOfSale;
+    }
+
+    const result = await run(ready);
+
+    if (result !== BACK || !asked) {
+      return result;
+    }
+  }
 }
 
 /**
@@ -177,17 +242,19 @@ export function pointOfSaleStep<S extends { readonly exported?: boolean; readonl
   return {
     name: 'punto-venta',
     run: async (_state, { previous }) => {
-      const pointOfSale = await askFlowPointOfSale(session, 'wsfe', previous?.pointOfSale);
+      const ready = await requirePointOfSale(session, 'wsfe', previous?.pointOfSale);
 
-      return pointOfSale === BACK ? BACK : ({ pointOfSale } as Partial<S>);
+      return ready ? ({ pointOfSale: ready.pointOfSale } as Partial<S>) : BACK;
     },
     skip: (state) => configured !== undefined || Boolean(state.exported),
   };
 }
 
 /**
- * Despues de emitir: el punto de venta elegido en el flujo porque la config no tenia, si ARCA autorizo el comprobante,
- * se ofrece guardar en `puntoVenta` (TUI-38). Con el de la config no hay nada que ofrecer.
+ * Despues de emitir A, B, C, FCE, un recibo o una nota: el punto de venta elegido en el flujo porque la config no
+ * tenia, si ARCA autorizo el comprobante, se ofrece guardar en `puntoVenta` (TUI-38). Con el de la config no hay nada
+ * que ofrecer. Despues de una E no se ofrece: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan por
+ * ese sin preguntar.
  */
 export async function offerSavingPointOfSale(session: InteractiveSession, authorized: boolean): Promise<void> {
   await offerConfig(

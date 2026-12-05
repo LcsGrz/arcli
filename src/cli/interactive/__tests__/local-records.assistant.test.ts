@@ -12,7 +12,7 @@ import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-recor
 import type { SqliteVoucherRecordStoreOptions } from '../../../services/data';
 import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
+import { fakeBillingGateway, fakeExportGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { failingVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -111,6 +111,7 @@ function createSession(): InteractiveSession {
       outputRaw: false,
       pointOfSale: 3,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }

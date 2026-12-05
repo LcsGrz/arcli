@@ -42,9 +42,15 @@ import { exportItemsEdit, noteExchangeRateEdit, permitsEdit } from './export-edi
 import { type ExportOptionalsGroup, exportOptionalsGroup, exportOptionalsStep } from './export-options';
 import { withFinalizeNotice } from './finalize-notice';
 import { orShowQueryError } from './invoice-picker';
-import { askPointOfSale, offerSavingPointOfSale, type PointOfSaleList, pointOfSaleList } from './point-of-sale';
+import {
+  askPointOfSale,
+  type ChosenExportPointOfSale,
+  type PointOfSaleList,
+  pointOfSaleList,
+  withExportPointOfSale,
+} from './point-of-sale';
 import { askTextStep, chooseStep } from './prompts';
-import { emissionStep, type InteractiveSession, requirePointOfSale } from './session';
+import { emissionStep, type InteractiveSession } from './session';
 import { exportExchangeRateStep } from './steps/export';
 import { exportItemsStep } from './steps/export-items';
 
@@ -379,22 +385,29 @@ function noteOptionals(
 
 /**
  * Nota de credito o debito E paso a paso sobre `associatedKind`. Usa ExportService igual que `arcli nce` y `arcli nde`.
- * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes.
+ * Sin punto de venta en la config, antes lo pide de la lista de WSFEX, arrancando en `chosen` (TUI-38): volver desde la
+ * primera pregunta vuelve a esa lista. Devuelve BACK si se vuelve desde ahi (o desde la primera pregunta, con el de la
+ * config), para volver al selector de comprobantes.
  */
-export async function runExportNoteFlow(
+export function runExportNoteFlow(
   baseSession: InteractiveSession,
   kind: 'credito' | 'debito',
   associatedKind: ExportVoucherKind = EXPORT_VOUCHER_KIND,
+  chosen?: ChosenExportPointOfSale,
 ): Promise<typeof BACK | void> {
-  // Sin punto de venta en la config, el de la nota, de la lista de WSFEX (TUI-38). Esc vuelve al selector.
-  const ready = await requirePointOfSale(baseSession, 'wsfex');
+  return withExportPointOfSale(
+    baseSession,
+    ({ pointOfSale, session }) => runExportNoteWizard(session, pointOfSale, kind, associatedKind),
+    chosen,
+  );
+}
 
-  if (!ready) {
-    return BACK;
-  }
-
-  const { pointOfSale, session } = ready;
-
+async function runExportNoteWizard(
+  session: InteractiveSession,
+  pointOfSale: number,
+  kind: 'credito' | 'debito',
+  associatedKind: ExportVoucherKind,
+): Promise<typeof BACK | void> {
   const gateway = createExportVoucherGateway(session.runtime);
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15).
   // "No, editar datos" no cambia el asociado: la linea de ayuda lo dice (TUI-29).
@@ -416,11 +429,7 @@ export async function runExportNoteFlow(
     },
   );
 
-  if (!state) {
-    return BACK;
-  }
-
-  await offerSavingPointOfSale(session, emission.authorized());
-
-  return undefined;
+  // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
+  // por ese sin preguntar (TUI-38).
+  return state ? undefined : BACK;
 }

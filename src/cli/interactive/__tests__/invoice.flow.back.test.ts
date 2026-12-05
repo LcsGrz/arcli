@@ -4,6 +4,7 @@ import { BillingService } from '../../../modules/billing/billing.service';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportFlow } from '../export.flow';
 import { invoiceSteps, runInvoiceFlow } from '../invoice.flow';
@@ -57,6 +58,7 @@ function createSession(config: Record<string, unknown> = {}, pointOfSale = 3): I
       outputRaw: false,
       pointOfSale,
     } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: new BillingService({ clock: systemClock }),
   };
 }

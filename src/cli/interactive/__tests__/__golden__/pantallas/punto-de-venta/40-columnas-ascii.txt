@@ -10,16 +10,16 @@
   > 3    (el de tu configuración) (busca tambien: 3)
   · 2    CAE - RECE (busca tambien: 2)
   · 5    CAE - RECE - bloqueado (busca tambien: 5)
-  · 6    de baja desde 20250301 (busca tambien: 6)
+  · 6    de baja desde 01/03/2025 (busca tambien: 6)
   · 12   CAEA - RECE (busca tambien: 12)
-  = 6    de baja desde 20250301
+  = 6    de baja desde 01/03/2025
 
 ? [lista o texto] Punto de venta de la factura E:
   arranca en: 4    (el de tu configuración)
   > 4    (el de tu configuración) (busca tambien: 4)
-  · 12   CAE - WSFEX (busca tambien: 12)
-  · 8    CAE - WSFEX - bloqueado (busca tambien: 8)
-  = 8    CAE - WSFEX - bloqueado
+  · 12 (busca tambien: 12)
+  · 8    bloqueado (busca tambien: 8)
+  = 8    bloqueado
 
 == pantalla ==
 No se pudo traer la lista de ARCA: escribí el número.

@@ -44,16 +44,16 @@ import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount } from './in
 import { pickInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
-import { offerSavingPointOfSale, pointOfSaleStep } from './point-of-sale';
-import { askTextStep, chooseStep } from './prompts';
 import {
+  type ChosenExportPointOfSale,
   configuredPointOfSale,
-  emissionStep,
-  type InteractiveSession,
-  previewAndEmit,
-  requirePointOfSale,
+  offerSavingPointOfSale,
+  pointOfSaleStep,
   withChosenPointOfSale,
-} from './session';
+  withExportPointOfSale,
+} from './point-of-sale';
+import { askTextStep, chooseStep } from './prompts';
+import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
@@ -106,6 +106,8 @@ export function repeatSteps(
   const rules = (state: RepeatState) => invoiceRuleScope(state, () => billingRuleEnv(session.runtime, new Date()));
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
+  // El punto de venta elegido para la E: al volver a elegirla, su lista arranca en ese (TUI-38).
+  const exportPointOfSale: ChosenExportPointOfSale = {};
   const copiedFrom = (state: RepeatState) =>
     `${state.voucherKind?.shortcut}:${state.originalPointOfSale}:${state.original?.number}`;
   // Con "¿Mismo monto? Sí", o con el monto en la moneda del original, la moneda no se cambia (REV-73).
@@ -160,10 +162,18 @@ export function repeatSteps(
           return { voucherKind: voucherKind as VoucherKindDefinition };
         }
 
-        // La E, del punto de venta de la config o de la lista de WSFEX (TUI-38).
-        const ready = pointOfSale === undefined ? await requirePointOfSale(session, 'wsfex') : { pointOfSale, session };
+        // La E, del punto de venta de la config o de la lista de WSFEX (TUI-38): volver desde su primera pregunta
+        // vuelve a esa lista.
+        const repeated =
+          pointOfSale === undefined
+            ? await withExportPointOfSale(
+                session,
+                (ready) => runExportRepeatFlow(ready.session, ready.pointOfSale),
+                exportPointOfSale,
+              )
+            : await runExportRepeatFlow(session, pointOfSale);
 
-        if (ready && (await runExportRepeatFlow(ready.session, ready.pointOfSale)) !== BACK) {
+        if (repeated !== BACK) {
           return { exported: true };
         }
 

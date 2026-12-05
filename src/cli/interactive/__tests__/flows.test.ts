@@ -12,7 +12,7 @@ import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouc
 import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import { systemClock } from '../../../services/time/system-clock';
-import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { NO_SALES_POINTS, WSFE_POINT_3 } from '../../../testing/arca-gateways';
 import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -48,6 +48,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseManyStep: (...args: Parameters<typeof script.chooseManyStep>) => script.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
@@ -159,6 +160,9 @@ describe('flujos del modo interactivo', () => {
       expect(script.asked).toEqual([expect.stringMatching(/comprobante/)]);
       expect(runExportFlow).toHaveBeenLastCalledWith(
         expect.not.objectContaining({ typedPointOfSale: expect.anything() }),
+        undefined,
+        // El punto de venta elegido para la E, para volver a ella.
+        {},
       );
     });
 
@@ -1594,10 +1598,13 @@ describe('flujos del modo interactivo', () => {
           },
         };
 
-        return withConfig(createSession([invoice({ ivaAmount: 0 })], arca), {
-          consultarPadron: false,
-          puntoVentaPorDefecto: 3,
-        });
+        return withConfig(
+          { ...createSession([invoice({ ivaAmount: 0 })], arca), salesPoints: WSFE_POINT_3 },
+          {
+            consultarPadron: false,
+            puntoVentaPorDefecto: 3,
+          },
+        );
       };
 
       const capturePrinted = (): (() => string) => {
@@ -2062,6 +2069,8 @@ describe('flujos del modo interactivo', () => {
           session,
           'credito',
           expect.objectContaining({ arcaType: 20, shortcut: 'nde' }),
+          // El punto de venta elegido para la nota E, para volver a ella (TUI-38).
+          {},
         );
       });
 

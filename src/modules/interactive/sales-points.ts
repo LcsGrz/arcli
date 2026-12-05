@@ -1,5 +1,5 @@
 import { onceUntilFailure } from '../../lib/concurrency/once';
-import { type SalesPoint, salesPointToEntry } from '../parameters/parameters';
+import type { SalesPoint } from '../parameters/parameters';
 
 /**
  * Los puntos de venta que el asistente ofrece en una lista (TUI-38): los de WSFE (A, B, C, FCE y recibos) y los de
@@ -8,19 +8,6 @@ import { type SalesPoint, salesPointToEntry } from '../parameters/parameters';
 
 /** De que servicio de ARCA sale una lista. */
 export type SalesPointService = 'wsfe' | 'wsfex';
-
-/**
- * Como se lee cada servicio en la lista de la configuracion, donde van juntos.
- *
- * @internal Exportado para los tests.
- */
-export const SALES_POINT_SERVICE_LABELS: Readonly<Record<SalesPointService, string>> = {
-  wsfe: 'A, B y C',
-  wsfex: 'Exportación (E)',
-};
-
-/** La nota de la fila del punto de venta que ya esta en la config. */
-export const CONFIGURED_SALES_POINT_NOTE = '(el de tu configuración)';
 
 /** La lista de un servicio, o por que no se pudo traer. Una lista vacia (602 en WSFE) no es un error. */
 export type SalesPointsResult =
@@ -63,16 +50,19 @@ export function isEnabledSalesPoint(point: SalesPoint): boolean {
   return !point.blocked && !point.closedOn;
 }
 
+/** Por que un punto de venta no esta habilitado: bloqueado, o dado de baja desde `since` (yyyymmdd). */
+type SalesPointStatus = { readonly kind: 'blocked' } | { readonly kind: 'closed'; readonly since: string };
+
 /** Una fila de la lista: los datos, sin formato; la pantalla arma el texto. */
 export interface SalesPointOption {
   readonly number: number;
-  /** El tipo de emision que informa ARCA (`CAE - RECE`); en WSFEX, el fijo del adaptador. */
-  readonly emissionType: string;
-  /** `bloqueado` o `de baja desde yyyymmdd`; sin definir si esta habilitado. */
-  readonly status?: string;
-  /** Para que sirve (`SALES_POINT_SERVICE_LABELS`), solo en la lista de la configuracion, en orden: WSFE y WSFEX. */
-  readonly services: readonly string[];
-  /** El de la config: va primero, con `CONFIGURED_SALES_POINT_NOTE`. */
+  /** El tipo de emision que informa ARCA (`CAE - RECE`); WSFEX no lo trae. */
+  readonly emissionType?: string;
+  /** Sin definir si esta habilitado. */
+  readonly status?: SalesPointStatus;
+  /** Para que sirve, solo en la lista de la configuracion, en orden: WSFE y WSFEX. */
+  readonly services: readonly SalesPointService[];
+  /** El de la config: va primero, con su nota. */
   readonly configured: boolean;
 }
 
@@ -85,8 +75,12 @@ export interface SalesPointOptionsInput {
   readonly include: SalesPointFilter;
 }
 
-function statusOf(point: SalesPoint): string | undefined {
-  return isEnabledSalesPoint(point) ? undefined : salesPointToEntry(point).detail;
+function statusOf(point: SalesPoint): SalesPointStatus | undefined {
+  if (point.blocked) {
+    return { kind: 'blocked' };
+  }
+
+  return point.closedOn ? { kind: 'closed', since: point.closedOn } : undefined;
 }
 
 /** El de la config primero; el resto queda en el orden en que vino. */
@@ -110,10 +104,10 @@ export function salesPointOptions(
     return [
       {
         configured: point.number === configured,
-        emissionType: point.emissionType,
+        ...(point.emissionType === undefined ? {} : { emissionType: point.emissionType }),
         number: point.number,
         services: [],
-        status: statusOf(point),
+        ...(statusOf(point) === undefined ? {} : { status: statusOf(point) }),
       },
     ];
   });
@@ -124,13 +118,13 @@ export function salesPointOptions(
 /**
  * La lista de "Configuracion -> Punto de venta": los habilitados de WSFE y de WSFEX juntos, porque hay una sola clave
  * `puntoVenta` para los dos. Cada fila dice para que sirve; un numero que esta en los dos es una fila con las dos
- * marcas y el tipo de emision de WSFE. Ordenada por numero, con el de la config primero.
+ * marcas y el tipo de emision de WSFE (WSFEX no lo trae). Ordenada por numero, con el de la config primero.
  */
 export function configSalesPointOptions(
   points: Readonly<Record<SalesPointService, readonly SalesPoint[]>>,
   configured?: number,
 ): SalesPointOption[] {
-  const byNumber = new Map<number, { emissionType: string; services: SalesPointService[] }>();
+  const byNumber = new Map<number, { emissionType?: string; services: SalesPointService[] }>();
 
   for (const service of ['wsfe', 'wsfex'] as const) {
     for (const point of points[service].filter(isEnabledSalesPoint)) {
@@ -140,6 +134,7 @@ export function configSalesPointOptions(
         byNumber.set(point.number, { emissionType: point.emissionType, services: [service] });
       } else if (!row.services.includes(service)) {
         row.services.push(service);
+        row.emissionType ??= point.emissionType;
       }
     }
   }
@@ -148,9 +143,9 @@ export function configSalesPointOptions(
     .toSorted(([first], [second]) => first - second)
     .map(([number, row]): SalesPointOption => ({
       configured: number === configured,
-      emissionType: row.emissionType,
+      ...(row.emissionType === undefined ? {} : { emissionType: row.emissionType }),
       number,
-      services: row.services.map((service) => SALES_POINT_SERVICE_LABELS[service]),
+      services: row.services,
     }));
 
   return configuredFirst(options);

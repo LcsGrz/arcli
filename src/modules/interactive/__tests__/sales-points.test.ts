@@ -3,10 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SalesPoint } from '../../parameters/parameters';
 import {
   configSalesPointOptions,
-  CONFIGURED_SALES_POINT_NOTE,
   createSalesPointsCache,
   isEnabledSalesPoint,
-  SALES_POINT_SERVICE_LABELS,
   type SalesPointFilter,
   salesPointOptions,
   type SalesPointsResult,
@@ -27,9 +25,10 @@ const WSFE: readonly SalesPoint[] = [
   point(7),
 ];
 const WSFEX: readonly SalesPoint[] = [
-  point(4, { emissionType: 'CAE - WSFEX' }),
-  point(7, { emissionType: 'CAE - WSFEX' }),
-  point(8, { blocked: true, emissionType: 'CAE - WSFEX' }),
+  // WSFEX no trae el tipo de emisión.
+  point(4, { emissionType: undefined }),
+  point(7, { emissionType: undefined }),
+  point(8, { blocked: true, emissionType: undefined }),
 ];
 
 describe('createSalesPointsCache', () => {
@@ -100,9 +99,9 @@ describe('isEnabledSalesPoint', () => {
 describe('salesPointOptions', () => {
   it('al emitir, solo los habilitados, en el orden de ARCA y sin estado', () => {
     expect(salesPointOptions(WSFE, { include: 'enabled' })).toEqual([
-      { configured: false, emissionType: 'CAE - RECE', number: 2, services: [], status: undefined },
-      { configured: false, emissionType: 'CAE - RECE', number: 3, services: [], status: undefined },
-      { configured: false, emissionType: 'CAE - RECE', number: 7, services: [], status: undefined },
+      { configured: false, emissionType: 'CAE - RECE', number: 2, services: [] },
+      { configured: false, emissionType: 'CAE - RECE', number: 3, services: [] },
+      { configured: false, emissionType: 'CAE - RECE', number: 7, services: [] },
     ]);
   });
 
@@ -112,8 +111,8 @@ describe('salesPointOptions', () => {
     expect(salesPointOptions(WSFE, { include }).map(({ number, status }) => [number, status])).toEqual([
       [2, undefined],
       [3, undefined],
-      [5, 'bloqueado'],
-      [6, 'de baja desde 20250301'],
+      [5, { kind: 'blocked' }],
+      [6, { kind: 'closed', since: '20250301' }],
       [7, undefined],
     ]);
   });
@@ -125,7 +124,7 @@ describe('salesPointOptions', () => {
     expect(salesPointOptions(WSFE, { configured: 6, include: 'all' })[0]).toMatchObject({
       configured: true,
       number: 6,
-      status: 'de baja desde 20250301',
+      status: { kind: 'closed', since: '20250301' },
     });
   });
 
@@ -142,17 +141,13 @@ describe('salesPointOptions', () => {
 });
 
 describe('configSalesPointOptions', () => {
-  it('los textos de las marcas y de la nota del de la config', () => {
-    expect(SALES_POINT_SERVICE_LABELS).toEqual({ wsfe: 'A, B y C', wsfex: 'Exportación (E)' });
-    expect(CONFIGURED_SALES_POINT_NOTE).toBe('(el de tu configuración)');
-  });
-
   it('junta los habilitados de WSFE y WSFEX por número, cada uno con para qué sirve', () => {
     expect(configSalesPointOptions({ wsfe: WSFE, wsfex: WSFEX })).toEqual([
-      { configured: false, emissionType: 'CAE - RECE', number: 2, services: ['A, B y C'] },
-      { configured: false, emissionType: 'CAE - RECE', number: 3, services: ['A, B y C'] },
-      { configured: false, emissionType: 'CAE - WSFEX', number: 4, services: ['Exportación (E)'] },
-      { configured: false, emissionType: 'CAE - RECE', number: 7, services: ['A, B y C', 'Exportación (E)'] },
+      { configured: false, emissionType: 'CAE - RECE', number: 2, services: ['wsfe'] },
+      { configured: false, emissionType: 'CAE - RECE', number: 3, services: ['wsfe'] },
+      // WSFEX no trae el tipo de emisión: la fila va sin él.
+      { configured: false, number: 4, services: ['wsfex'] },
+      { configured: false, emissionType: 'CAE - RECE', number: 7, services: ['wsfe', 'wsfex'] },
     ]);
   });
 
