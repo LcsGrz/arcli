@@ -41,7 +41,7 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 
 - Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo consultás con `arcli consultar` o `arcli ultimos`.
 - Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
-- Las copias quedan en la misma computadora: si se pierde el disco, se pierden con él.
+- Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
 ### Recibos con la plantilla de factura
 
