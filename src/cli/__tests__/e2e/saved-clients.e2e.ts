@@ -208,6 +208,21 @@ describe('facturar a un cliente guardado con el CLI compilado (CLIENTES-1 PR 3)'
     expect([...emitted.avisos, result.stderr].join('\n')).toContain('--receptor-nombre');
   });
 
+  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
+  it.fails('criterio 1 (PR 5): fc --guardar-cliente acme guarda el receptor, nuevo true, y lo vincula', async () => {
+    const emitted = json<{ readonly clienteGuardado: { readonly id: string } }>(
+      await run('fc', '--cuit', CLIENT_CUIT, '--ir-ri', '--guardar-cliente', 'acme', '-m', '1000', '--cs', '--emitir'),
+    );
+    const { id } = emitted.clienteGuardado;
+
+    expect(emitted).toMatchObject({ cae: '75123456789012', clienteGuardado: { alias: 'acme', id, nuevo: true } });
+    expect(bodies('FECAESolicitar').join('')).toContain(`<DocNro>${CLIENT_CUIT}</DocNro>`);
+    expect(json<{ clientes: Array<Record<string, unknown>> }>(await run('clientes')).clientes).toEqual([
+      expect.objectContaining({ alias: 'acme', id }),
+    ]);
+    expect(savedClientIds()).toEqual([{ cliente_id: id, numero: 42 }]);
+  });
+
   it('un lote con un cliente que no está: BATCH_VALIDATION_ERROR y no emite ninguno', async () => {
     await addAcme();
 
