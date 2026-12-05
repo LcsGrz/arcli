@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { nodeLocalFiles } from '../../../services/files/local-files';
+import { first } from '../../../testing/indices';
 import { buildConfigDoctorReport } from '../config-doctor';
 
 const temporaryDirectories: string[] = [];
@@ -306,7 +307,7 @@ describe('config revisar: huecos de Stryker (TEST-21)', () => {
       new Date(),
       nodeLocalFiles,
     );
-    const [check] = find(report, 'Vencimiento cert. exportación testing');
+    const check = first(find(report, 'Vencimiento cert. exportación testing'));
 
     expect(check.detail).toContain('`arcli config establecer exportacion.cert.testing <ruta>`');
     expect(check.detail).not.toContain('arcli certificado');

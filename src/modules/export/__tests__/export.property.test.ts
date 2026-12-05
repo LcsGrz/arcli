@@ -6,6 +6,7 @@ import { resolveRelativeDateInput } from '../../../lib/dates/relative-date';
 import { AppError } from '../../../lib/errors/app-error';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
 import { systemClock } from '../../../services/time/system-clock';
+import { at } from '../../../testing/indices';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
 import { buildExportItems, parseExportItemArgument, sumExportItems } from '../export.items';
@@ -100,7 +101,7 @@ describe('items de la E (propiedades)', () => {
         for (const [index, row] of result.items.entries()) {
           expect(hasAtMostDecimals(row.Pro_total_item, 2)).toBe(true);
           expect(row.Pro_total_item).toBe(
-            new Big(items[index].quantity).times(items[index].unitPrice).round(2, Big.roundHalfUp).toNumber(),
+            new Big(at(items, index).quantity).times(at(items, index).unitPrice).round(2, Big.roundHalfUp).toNumber(),
           );
         }
       }),

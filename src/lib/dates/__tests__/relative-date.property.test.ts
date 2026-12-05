@@ -113,10 +113,12 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
         const previousFrom = parseRelativeDateAsArcaDate('mes-pasado', 'from', now) as string;
         const previousTo = parseRelativeDateAsArcaDate('mes-pasado', 'to', now) as string;
 
-        for (const [from, to] of [
+        const ranges: ReadonlyArray<readonly [string, string]> = [
           [currentFrom, currentTo],
           [previousFrom, previousTo],
-        ]) {
+        ];
+
+        for (const [from, to] of ranges) {
           expect(isValidArcaDate(from) && isValidArcaDate(to)).toBe(true);
           expect(from.slice(6)).toBe('01');
           expect(to.slice(6)).toBe(lastDayOfMonth(from));

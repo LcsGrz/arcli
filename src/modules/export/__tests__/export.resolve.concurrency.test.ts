@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { at } from '../../../testing/indices';
 import type { ExportGateway } from '../export.gateway';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../export.kinds';
 import type { ExportVoucherInput } from '../export.types';
@@ -119,7 +120,7 @@ describe.each(FAMILIES)('%s', (_name, input) => {
     expect(held.pending.map(({ method }) => method)).toHaveLength(4);
 
     // La última que arrancó: se usa después que las otras.
-    await answer(held, held.pending[3].method);
+    await answer(held, at(held.pending, 3).method);
 
     expect(held.pending).toHaveLength(4);
     expect(TABLES).toEqual(expect.arrayContaining(held.pending.map(({ method }) => method)));
@@ -226,7 +227,7 @@ describe('al cortar', () => {
     expect(held.pending).toHaveLength(4);
 
     // Antes: todavía se espera la primera.
-    await answer(held, held.pending[3].method);
+    await answer(held, at(held.pending, 3).method);
     expect(outcome()).toBeUndefined();
     await answer(held, 'getDestinationCountryCuits');
     expect(outcome()).toEqual({ error: wsaaError });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { at } from '../../../testing/indices';
 import { createTaskQueue } from '../task-queue';
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -42,14 +43,14 @@ describe('createTaskQueue', () => {
 
     expect(started()).toEqual([1, 1, 0, 0]);
 
-    tasks[1].resolve('b');
+    at(tasks, 1).resolve('b');
     await settle();
     expect(started()).toEqual([1, 1, 1, 0]);
 
-    tasks[0].resolve('a');
+    at(tasks, 0).resolve('a');
     await settle();
-    tasks[3].resolve('d');
-    tasks[2].resolve('c');
+    at(tasks, 3).resolve('d');
+    at(tasks, 2).resolve('c');
     expect(await Promise.all(results)).toEqual(['a', 'b', 'c', 'd']);
     expect(started()).toEqual([1, 1, 1, 1]);
   });

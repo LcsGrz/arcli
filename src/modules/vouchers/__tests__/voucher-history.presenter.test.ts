@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { at, first } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui/primitives';
 import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import type { IssuedVoucher } from '../voucher-history';
@@ -46,11 +47,11 @@ describe('voucher-history.presenter', () => {
     expect(rows[0]).toMatch(/^00003-00000012 · 01\/10\/2026 · Consumidor final +· +\$ [\d.,]+ · CAE 86400940834444$/);
     // Sin CAE no queda un separador colgando; el receptor y el total quedan alineados con la otra fila.
     expect(rows[1]).toMatch(/^00003-00000013 · 01\/10\/2026 · CUIT 20-12345678-6 · +\$ 5$/);
-    expect(rows[0].indexOf(' · CAE')).toBe(rows[1].length);
+    expect(at(rows, 0).indexOf(' · CAE')).toBe(at(rows, 1).length);
   });
 
   it('con un ancho, agranda los separadores para que las filas lo ocupen', () => {
-    const [natural] = formatVoucherPickerRows(3, [voucher], ' · ');
+    const natural = first(formatVoucherPickerRows(3, [voucher], ' · '));
     const [wide] = formatVoucherPickerRows(3, [voucher], ' · ', natural.length + 9);
 
     expect(wide).toHaveLength(natural.length + 9);
@@ -60,7 +61,7 @@ describe('voucher-history.presenter', () => {
   });
 
   it('si no entran en el ancho, quedan como estan', () => {
-    const [natural] = formatVoucherPickerRows(3, [voucher], ' · ');
+    const natural = first(formatVoucherPickerRows(3, [voucher], ' · '));
 
     expect(formatVoucherPickerRows(3, [voucher], ' · ', 20)).toEqual([natural]);
   });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { billingAnswer } from '../../../testing/arca-answers';
+import { first } from '../../../testing/indices';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
@@ -172,7 +173,7 @@ describe('PDF sin CAE (TEST-18)', () => {
 
   it('sin la tabla de unidades, una que no es la de por defecto sale con su código (ARQ-22)', () => {
     const result = createExportResult();
-    const [item] = result.payload.Items.Item;
+    const item = first(result.payload.Items.Item);
     const unitOf = (Pro_umed: number) =>
       mapExportResultToPdfData(
         { ...result, payload: { ...result.payload, Items: { Item: [{ ...item, Pro_umed }] } } },
