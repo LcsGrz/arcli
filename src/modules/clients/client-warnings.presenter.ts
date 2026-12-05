@@ -56,13 +56,24 @@ interface SavedClientOutcome {
  * uso que no se pudo anotar, el receptor que no se guardó o ya estaba, el vínculo que no quedó, y los comprobantes de un
  * lote que se saltearon. Lo emitido no cambia. Sin nada que avisar, ninguno.
  */
-export function describeSavedClientUses(results: readonly SavedClientOutcome[]): LocalSaveNotice[] {
+export function describeSavedClientUses(
+  results: readonly SavedClientOutcome[],
+  options: {
+    /**
+     * Los comprobantes salteados del lote (B): ya van en sus `avisos`. Con `--json` también en stderr; en la salida
+     * humana los `avisos` se ven en el comprobante, así que no se repiten (`false`). Por defecto, sí.
+     */
+    readonly skipped?: boolean;
+  } = {},
+): LocalSaveNotice[] {
   const notices = results.flatMap((outcome): LocalSaveNotice[] => {
     const { savedClient, savedClientCountryFailed, savedClientSave, savedClientSkipped, savedClientUseFailed } =
       outcome;
     const prefix = voucherPrefix(outcome);
     const skipped =
-      savedClientSkipped === undefined ? [] : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
+      savedClientSkipped === undefined || options.skipped === false
+        ? []
+        : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
     const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave);
     const name = savedClient?.alias ?? savedClient?.id;
     const notice = (failure: unknown, what: string): string[] => {

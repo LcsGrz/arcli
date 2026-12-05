@@ -641,10 +641,10 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
     return BACK;
   }
 
-  // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
-  // por ese sin preguntar (TUI-38).
   // El cliente escrito, no el elegido de la lista: ese ya está guardado (CLIENTES-1 PR 5).
   await offerSavingClient(session.runtime, emission.emitted(), activeSavedExportClient(state) !== undefined);
+  // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
+  // por ese sin preguntar (TUI-38).
   // Guardar una actividad que no llego a ARCA (dejada sin emitir) no tiene sentido: no se sabe si la acepta.
   await offerConfig(activityToSave(state.activity, configuredActivity, emission.authorized()));
 }

@@ -5,8 +5,8 @@ import { memoryClientStore } from '../../../testing/client-stores';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
+import { findSameForeignClient } from '../client-country';
 import { clientAlreadyExistsError } from '../client-errors';
-import { findSameForeignClient } from '../client-rules';
 import type { ClientData, StoredClient } from '../client-store';
 import {
   assertNotWithSavedClient,
@@ -159,14 +159,40 @@ describe('findSameForeignClient (decidido el 5/12)', () => {
   });
 
   it('sin ID impositivo: mismo país y nombre (sin tildes ni mayúsculas), y el CUIT del país si lo tiene', () => {
+    const withCuit = stored({ cuitPais: '55000002126', nombre: 'Y Ltd', pais: 212 }, 'y');
+
     expect(findSameForeignClient([NO_TAX_ID], { nombre: 'nandu imports', pais: 203 })).toBe(NO_TAX_ID);
-    expect(findSameForeignClient([X_LTD], { cuitPais: '55000002126', nombre: 'x ltd', pais: 212 })).toBe(X_LTD);
-    expect(findSameForeignClient([X_LTD], { cuitPais: '50000000000', nombre: 'x ltd', pais: 212 })).toBeUndefined();
+    expect(findSameForeignClient([withCuit], { cuitPais: '55000002126', nombre: 'y ltd', pais: 212 })).toBe(withCuit);
+    expect(findSameForeignClient([withCuit], { cuitPais: '50000000000', nombre: 'y ltd', pais: 212 })).toBeUndefined();
   });
 
-  it('sin país conocido (escrito por nombre) no mira el país; uno local nunca es del exterior', () => {
-    expect(findSameForeignClient([X_LTD], { idImpositivo: 'gb-000-test' })).toBe(X_LTD);
-    expect(findSameForeignClient([LOCAL], { nombre: LOCAL.nombre })).toBeUndefined();
+  it('sin ID impositivo, uno guardado con ID impositivo no es el mismo: puede ser otra empresa con el mismo nombre', () => {
+    expect(findSameForeignClient([X_LTD], { nombre: 'X Ltd', pais: 212 })).toBeUndefined();
+  });
+
+  it('sin ID impositivo, con domicilio distinto (si los dos tienen) no es el mismo', () => {
+    const withAddress = stored({ domicilio: '1 Main St', nombre: 'ACME LLC', pais: 212 }, 'a');
+
+    expect(findSameForeignClient([withAddress], { domicilio: '1  main st', nombre: 'acme llc', pais: 212 })).toBe(
+      withAddress,
+    );
+    expect(
+      findSameForeignClient([withAddress], { domicilio: '9 Other Rd', nombre: 'ACME LLC', pais: 212 }),
+    ).toBeUndefined();
+    expect(findSameForeignClient([withAddress], { nombre: 'ACME LLC', pais: 212 })).toBe(withAddress);
+  });
+
+  it('el país escrito por nombre se compara con el que ARCA dio al guardado; sin él, no es el mismo', () => {
+    const named = stored(
+      { extras: { 'arcli.pais': { codigo: 203, nombre: 'BRASIL' } }, nombre: 'ACME', pais: 203 },
+      'b',
+    );
+
+    expect(findSameForeignClient([named], { nombre: 'Acme', paisNombre: 'Brasil' })).toBe(named);
+    expect(findSameForeignClient([named], { nombre: 'Acme', paisNombre: 'Estados Unidos' })).toBeUndefined();
+    expect(findSameForeignClient([X_LTD], { idImpositivo: 'gb-000-test', paisNombre: 'Reino Unido' })).toBeUndefined();
+    expect(findSameForeignClient([X_LTD], { idImpositivo: 'gb-000-test' })).toBeUndefined();
+    expect(findSameForeignClient([LOCAL], { nombre: LOCAL.nombre, pais: 212 })).toBeUndefined();
   });
 });
 
@@ -302,6 +328,45 @@ describe('createClientSaver (después de guardar el comprobante)', () => {
         text: 'Tampoco se intentó guardar el receptor de 2 comprobantes más: la base de clientes sigue sin poder usarse. Lo emitido no cambia.',
       },
     ]);
+  });
+
+  it('Ctrl+C: avisa que guarda (onSaving) y, si se dejó de esperar, no crea, vincula ni anota después', async () => {
+    let abandon: () => void = () => undefined;
+    let answerLookup: () => void = () => undefined;
+    const abandoned = new Promise<void>((resolve) => {
+      abandon = resolve;
+    });
+    const clients = memoryClientStore();
+    const vouchers = vouchersWith('1');
+    const saving: boolean[] = [];
+    const save = createClientSaver(
+      {
+        clients: {
+          ...clients,
+          findByDocument: (document) =>
+            new Promise((resolve) => {
+              answerLookup = () => resolve(clients.findByDocument(document));
+            }),
+        },
+        vouchers,
+      },
+      { abandoned, onSaving: (value) => saving.push(value) },
+    );
+    const pending = save(() => RECEIVER, '1');
+
+    expect(saving).toEqual([true]);
+    abandon();
+
+    expect((await pending).result).toMatchObject({ kind: 'failed' });
+    expect(saving).toEqual([true, false]);
+
+    // La base contesta después del aviso: ya no se crea ni se vincula.
+    answerLookup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(clients.created).toEqual([]);
+    expect(vouchers.calls).toEqual([]);
+    expect(await save(() => RECEIVER, '2')).toMatchObject({ result: { kind: 'failed' } });
   });
 
   it('C: con Ctrl+C se deja de esperar a la base de clientes', async () => {

@@ -4,10 +4,11 @@ import type { Clock } from '../../lib/time/clock';
 import type { BillingDefaults } from '../../modules/billing/billing.defaults';
 import type { BillingFlags } from '../../modules/billing/billing.input';
 import { type BillingInputPlan, resolveBillingInputPlan } from '../../modules/billing/billing.input-plan';
+import { assertBillingSaveClientNotWithSavedClient } from '../../modules/billing/billing.save-client';
 import { lookupBillingSavedClients } from '../../modules/billing/billing.saved-client';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { StoredClient } from '../../modules/clients/client-store';
-import { assertNotWithSavedClient, isSaveClientRequested } from '../../modules/clients/client-to-save';
+import { isSaveClientRequested } from '../../modules/clients/client-to-save';
 import type { SavedClients } from '../../modules/clients/saved-client';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
@@ -86,8 +87,8 @@ export async function loadBillingCommandPlan(
 ): Promise<BillingInputPlan> {
   const read = readBillingCommand(command);
 
-  // `--cliente` y `--guardar-cliente` juntos son un error de entrada aunque el cliente no exista: antes de buscarlo (H3).
-  assertNotWithSavedClient({ cliente: read.flags.cliente, from: 'flag', guardarCliente: read.flags.guardarCliente });
+  // Un cliente guardado y guardar el receptor son un error de entrada aunque el cliente no exista: antes de buscarlo (H3).
+  assertBillingSaveClientNotWithSavedClient(read.flags, read.source);
 
   const savedClients = await lookupBillingSavedClients({
     find: lookup.find,

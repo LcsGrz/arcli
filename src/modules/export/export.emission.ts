@@ -96,7 +96,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   const countryFailures = new Map<ExportExecutionResult, unknown>();
   const saveClient = createClientSaver(
     { clients: options.clients, vouchers: options.records },
-    { abandoned: options.abandoned },
+    { abandoned: options.abandoned, onSaving: options.onSaving },
   );
   const clientSaves = new Map<ExportExecutionResult, EmittedClientSave>();
 

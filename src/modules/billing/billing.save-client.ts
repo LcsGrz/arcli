@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import type { ClientData, StoredClient } from '../clients/client-store';
 import {
+  assertNotWithSavedClient,
   assertSaveClientAliasFree,
   assertSaveClientApplies,
   consumerWithoutDocumentError,
@@ -20,6 +21,42 @@ import type { BillingCommandInput } from './billing.schemas';
  * Guardar el receptor de A, B y C (con FCE, recibos y notas por período) como cliente (CLIENTES-1 PR 5): el pedido de
  * cada comprobante, lo que se valida antes de ARCA y los datos que se guardan. Reglas propias de ARCLI.
  */
+
+/**
+ * H3, antes de buscar el cliente guardado: `--cliente` (o la clave `cliente` de un comprobante suelto de `--cargar`) y
+ * el pedido de guardar el receptor (`--guardar-cliente` o la clave `guardarCliente`) son un error de entrada, exista o
+ * no ese cliente. En un lote, la clave `cliente` con `--guardar-cliente` sin alias se saltea (B): lo mira cada
+ * comprobante. `source`, el JSON de `--cargar` sin validar.
+ */
+export function assertBillingSaveClientNotWithSavedClient(
+  flags: Pick<BillingInputLayers['flags'], 'cliente' | 'guardarCliente'>,
+  source: unknown,
+): void {
+  assertNotWithSavedClient({ cliente: flags.cliente, from: 'flag', guardarCliente: flags.guardarCliente });
+
+  if (typeof source !== 'object' || source === null || Array.isArray(source)) {
+    return;
+  }
+
+  const item = source as { readonly cliente?: unknown; readonly guardarCliente?: unknown };
+  const written =
+    typeof item.guardarCliente === 'boolean' || typeof item.guardarCliente === 'string'
+      ? item.guardarCliente
+      : undefined;
+
+  // `guardarCliente: false` excluye el comprobante aunque esté el flag.
+  if (written === false) {
+    return;
+  }
+
+  const fromFlag = flags.guardarCliente !== undefined && flags.guardarCliente !== false;
+
+  assertNotWithSavedClient({
+    cliente: flags.cliente ?? (typeof item.cliente === 'string' ? item.cliente : undefined),
+    from: fromFlag ? 'flag' : 'file',
+    guardarCliente: fromFlag ? flags.guardarCliente : written,
+  });
+}
 
 /**
  * El pedido de un comprobante, con lo que se mira antes del receptor. `request`, lo que pidió (el flag gana a la clave,

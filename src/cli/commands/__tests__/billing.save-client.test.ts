@@ -216,6 +216,18 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     expectRejectedBeforeArca(result, /--guardar-cliente[\s\S]*--cliente|--cliente[\s\S]*--guardar-cliente/);
   });
 
+  it.each([
+    ['la clave guardarCliente', { cliente: 'noexiste', guardarCliente: true }, []],
+    ['--guardar-cliente', { cliente: 'noexiste' }, ['--guardar-cliente']],
+  ])('H3 con --cargar de un solo objeto y %s: el conflicto antes de buscar el cliente', async (_name, item, flags) => {
+    const file = fixture.writeInput('comprobante.json', { concepto: 'servicios', montoTotal: 1000, ...item });
+    const result = await run('fc', '--cargar', file, ...EMIT, ...flags);
+
+    expect(failure(result)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(failureText(result)).toMatch(/--cliente/);
+    expectNothingSentToArca();
+  });
+
   it('H3: con un --cliente que no está, el conflicto y no CLIENT_NOT_FOUND', async () => {
     const result = await run('fc', ...SERVICES, '--cliente', 'noexiste', ...EMIT, '--guardar-cliente');
 
@@ -488,6 +500,21 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
 
     expect(stderr).toContain('fc 43: no se guardó el receptor como cliente: es un consumidor final sin documento.');
     expect(stderr).toContain('fc 44: no se guardó el receptor como cliente: ya es un cliente guardado');
+  });
+
+  it('B sin --json: el aviso del salteado sale una sola vez (en el comprobante, no también en el panel)', async () => {
+    const file = fixture.writeInput('lote.json', [
+      { ...ITEM, numeroDocumento: Number(OTHER_CLIENT_CUIT), receptorNombre: 'Otra SA' },
+      { concepto: 'servicios', ivaReceptor: 'consumidor-final', montoTotal: 500, tipoDocumento: 'consumidor-final' },
+    ]);
+
+    lastNumbers(2);
+
+    const result = await run('fc', '--cargar', file, '--emitir', '--guardar-cliente');
+    const output = `${result.stdout}\n${result.stderr}`.replace(/[│╏]/g, ' ').replace(/\s+/g, ' ');
+
+    expect(result.code, String(result.error)).toBe(0);
+    expect(output.match(/es un consumidor final sin documento/g)).toHaveLength(1);
   });
 
   it('B: con alias en el flag o con la clave en el comprobante, lo que no se puede guardar sigue siendo error', async () => {

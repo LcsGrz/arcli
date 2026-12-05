@@ -1,5 +1,4 @@
-import { extrasWithCountry } from '../clients/client-country';
-import { findSameForeignClient, type ForeignReceiver } from '../clients/client-rules';
+import { extrasWithCountry, findSameForeignClient, type ForeignReceiver } from '../clients/client-country';
 import type { ClientData, StoredClient } from '../clients/client-store';
 import {
   assertSaveClientAliasFree,
@@ -52,21 +51,26 @@ export function resolveExportSaveClient(
 
 /**
  * Cómo se reconoce el receptor de la E entre los guardados antes de resolver el país: un código escrito es el país; uno
- * por nombre todavía no se sabe (no se mira el país).
+ * escrito por nombre se compara con el nombre del país que ARCA dio a cada guardado (`findSameForeignClient`), y sin
+ * eso no es el mismo cliente.
  */
 export function exportReceiverIdentity(receiver: {
+  readonly clientAddress?: string;
   readonly clientCountryCuit?: number;
   readonly clientName?: string;
   readonly clientTaxId?: string;
   readonly destinationCountry?: string;
 }): ForeignReceiver {
   const country = receiver.destinationCountry?.trim();
+  const byCode = country !== undefined && /^\d+$/.test(country);
 
   return {
+    ...(receiver.clientAddress === undefined ? {} : { domicilio: receiver.clientAddress }),
     ...(receiver.clientCountryCuit === undefined ? {} : { cuitPais: String(receiver.clientCountryCuit) }),
     ...(receiver.clientTaxId === undefined ? {} : { idImpositivo: receiver.clientTaxId }),
     ...(receiver.clientName === undefined ? {} : { nombre: receiver.clientName }),
-    ...(country && /^\d+$/.test(country) ? { pais: Number(country) } : {}),
+    ...(byCode ? { pais: Number(country) } : {}),
+    ...(!byCode && country ? { paisNombre: country } : {}),
   };
 }
 

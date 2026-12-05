@@ -95,7 +95,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   // Como el guardado del comprobante: afuera de la carrera de `emitBatch` y con Ctrl+C se deja de esperar.
   const saveClient = createClientSaver(
     { clients: options.clients, vouchers: options.records },
-    { abandoned: options.abandoned },
+    { abandoned: options.abandoned, onSaving: options.onSaving },
   );
   const clientSaves = new Map<BillingExecutionResult, EmittedClientSave>();
   const skips = new Map<BillingExecutionResult, SaveClientSkipReason>();

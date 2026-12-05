@@ -3,7 +3,8 @@ import { LocalDataError } from '../local-data/local-data-error';
 import { isLasting, type LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { SaveSideEffects, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { clientDisplayName, findSameForeignClient, normalizeClientAlias } from './client-rules';
+import { findSameForeignClient } from './client-country';
+import { clientDisplayName, normalizeClientAlias } from './client-rules';
 import type { ClientData, ClientStore, StoredClient } from './client-store';
 import { type SavedClientLink, savedClientLink } from './saved-client';
 
@@ -229,6 +230,8 @@ export interface ClientSavePorts {
 export async function saveReceiverAsClient(
   store: ClientSavePorts['clients'],
   data: ClientData,
+  /** Se mira justo antes de crearlo: si dice que se dejó de esperar, no se crea (`failed`). */
+  stopped: () => boolean = () => false,
 ): Promise<ClientSaveResult> {
   if (!store?.create || !store.findByDocument) {
     return { error: new Error('No hay base de clientes para guardar el cliente.'), kind: 'failed' };
@@ -247,6 +250,10 @@ export async function saveReceiverAsClient(
 
     if (saved) {
       return { client: saved, kind: 'already-saved' };
+    }
+
+    if (stopped()) {
+      return INTERRUPTED.result;
     }
 
     return { client: await store.create(data), kind: 'created' };
@@ -321,7 +328,14 @@ const INTERRUPTED: EmittedClientSave = {
  */
 export function createClientSaver(
   ports: ClientSavePorts,
-  options: { readonly abandoned?: Promise<unknown> } = {},
+  options: {
+    readonly abandoned?: Promise<unknown>;
+    /**
+     * Empieza (`true`) y termina (`false`) cada guardado, como el del comprobante: ARCA ya contestó, así la primera
+     * Ctrl+C lo dice. Un error suyo se ignora.
+     */
+    readonly onSaving?: (saving: boolean) => void;
+  } = {},
 ): (build: () => ClientData, cae: string) => Promise<EmittedClientSave> {
   const createdNow = new Set<string>();
   let lasting = false;
@@ -341,7 +355,7 @@ export function createClientSaver(
       return { result: { error, kind: 'failed' } };
     }
 
-    const result = await saveReceiverAsClient(ports.clients, data);
+    const result = await saveReceiverAsClient(ports.clients, data, () => interrupted);
 
     if (result.kind !== 'created' && result.kind !== 'already-saved') {
       const reason = result.kind === 'failed' ? localDataReasonOf(result.error) : undefined;
@@ -356,6 +370,12 @@ export function createClientSaver(
 
     if (result.kind === 'created') {
       createdNow.add(id);
+    }
+
+    // Con Ctrl+C ya se entregó lo emitido: no se sigue vinculando ni anotando en segundo plano. Un `create` que ya
+    // estaba en curso no se puede cortar: ese cliente puede quedar guardado, sin el vínculo.
+    if (interrupted) {
+      return INTERRUPTED;
     }
 
     const link = await settle(async () => ports.vouchers?.linkClient(cae, id));
@@ -381,8 +401,22 @@ export function createClientSaver(
 
     const work = run(build, cae);
 
-    return abandoned ? Promise.race([work, abandoned]) : work;
+    notify(options.onSaving, true);
+
+    try {
+      return await (abandoned ? Promise.race([work, abandoned]) : work);
+    } finally {
+      notify(options.onSaving, false);
+    }
   };
+}
+
+function notify(onSaving: ((saving: boolean) => void) | undefined, saving: boolean): void {
+  try {
+    onSaving?.(saving);
+  } catch {
+    // Es un aviso para quien muestra la espera: no cambia el guardado.
+  }
 }
 
 /** Lo que devolvió `run` o su error. */
@@ -404,7 +438,7 @@ export type ClientOfferLookup =
 /** Ver `ClientOfferLookup`: lo usa el asistente (`save-client.flow.ts`) antes de preguntar. Nunca tira. */
 export async function lookupClientToOffer(
   store: Pick<ClientStore, 'findByDocument' | 'list'>,
-  data: Pick<ClientData, 'cuitPais' | 'idImpositivo' | 'nombre' | 'numeroDocumento' | 'pais'>,
+  data: Pick<ClientData, 'cuitPais' | 'domicilio' | 'idImpositivo' | 'nombre' | 'numeroDocumento' | 'pais'>,
 ): Promise<ClientOfferLookup> {
   try {
     const saved =

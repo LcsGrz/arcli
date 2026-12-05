@@ -105,6 +105,25 @@ describe('fe --guardar-cliente (CLIENTES-1 PR 5)', () => {
 });
 
 describe('reconocer un cliente del exterior ya guardado (decisión A de la revisión, 5/12)', () => {
+  it('el país por nombre que no es el del guardado: su alias es de otro cliente, INPUT_VALIDATION_ERROR antes de ARCA', async () => {
+    await fixture.seed({
+      alias: 'acme',
+      domicilio: 'Av. Paulista 1000',
+      extras: { 'arcli.pais': { codigo: 203, nombre: 'BRASIL' } },
+      nombre: 'ACME',
+      pais: 203,
+    });
+
+    const result = await run(
+      ...['fe', ...AMOUNT, '--pais-destino', 'Estados Unidos', '--receptor-nombre', 'ACME'],
+      ...['--receptor-domicilio', '1 Main St', '--guardar-cliente', 'acme', ...EMIT],
+    );
+
+    expect(failure(result)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(failureText(result)).toMatch(/alias "acme"[\s\S]*otro cliente/);
+    expect(sdk.wsfex.authorize).not.toHaveBeenCalled();
+  });
+
   it('dos fe --guardar-cliente al mismo receptor dejan un solo cliente: el segundo es P1', async () => {
     const first = json(await run('fe', ...AMOUNT, ...RECEIVER, ...EMIT, '--guardar-cliente'));
     const second = await run('fe', ...AMOUNT, ...RECEIVER, ...EMIT, '--guardar-cliente');

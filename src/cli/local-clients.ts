@@ -112,7 +112,8 @@ export async function writeSavedClientNotices(
   access: SavedClientsAccess,
   json: boolean,
 ): Promise<void> {
-  const notices = [...describeSavedClientUses(results), ...access.notices()];
+  // Sin `--json`, el comprobante salteado de un lote ya lo dice en sus avisos: no se repite en el panel.
+  const notices = [...describeSavedClientUses(results, { skipped: json }), ...access.notices()];
 
   if (json) {
     await writeLocalDataNoticesAfterJson(notices);
