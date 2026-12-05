@@ -38,14 +38,12 @@ import type { ScriptedAnswer } from './script';
  * con un guion estricto, la base de clientes de verdad en la carpeta de datos del test y la config de verdad (la del
  * setup aislado), para ver lo que deja "No volver a preguntar".
  *
- * Lo que el diseño no fija y estos tests suponen:
- * - La pregunta es de una sola elección (`chooseOne`, `chooseStep` o `confirm` con tres opciones: el guion las atiende
- *   igual) y el alias se pregunta con un texto que nombra "alias", arrancando con el propuesto (como Agregar del PR 4).
- * - El nombre del receptor sale del padrón ya consultado (`padronSession` con un nombre ficticio): el PDF no se genera
- *   en estos tests (`offerPdf` falso), así que el nombre escrito en el PDF no se prueba acá.
- * - El aviso de un guardado que falla dice "no se pudo guardar"; "Guardado: …" es una línea de la salida.
- * - Los "No pregunta si…" pasan hoy (todavía no se pregunta nunca): son guardas para que la implementación no pregunte
- *   de más. Cada uno llega al final del flujo con CAE, así que no pasan por cortarse antes.
+ * Cómo está armado:
+ * - La pregunta es una sola elección (`chooseOne`) y el alias, el paso de Agregar ("Alias para encontrarlo:"), que
+ *   arranca con el propuesto.
+ * - El PDF no se genera (`offerPdf` falso): el nombre sale del padrón ya consultado (`padronSession`), salvo en el test
+ *   que hace que `offerPdf` devuelva lo escrito. El camino real del PDF está en pdf.flow.test.ts y one-path.outcomes.
+ * - Un guardado que falla avisa "no se pudo guardar"; "Guardado: …" es una línea de la salida.
  */
 
 const originalTimeZone = process.env.TZ;
@@ -406,7 +404,10 @@ describe('"¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5)
     await walk([...TYPED_ACME_INVOICE, EMIT, [SAVE_ACME, 'No volver a preguntar']], invoice(padronSession()));
 
     expect(storedConfig()).toMatchObject({ asistente: { ofrecerGuardarCliente: false } });
-    expect(written()).toMatch(/Modificar configuración[\s\S]*Asistente/);
+    // El panel puede partir la ruta en cualquier espacio: se compara con los espacios juntados.
+    expect(written().replace(/\s+/g, ' ')).toContain(
+      'Para volver a activarlo: Configuración → Modificar configuración → Ofrecer guardar clientes nuevos.',
+    );
     expect(await savedClientByDocument('30712222227')).toBeUndefined();
   });
 

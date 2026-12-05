@@ -1,4 +1,4 @@
-import { normalizeClientAlias } from '../../modules/clients/client-rules';
+import { normalizeClientAlias, proposeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientData, ClientStore } from '../../modules/clients/client-store';
 import { lookupClientToOffer, saveEmittedClient } from '../../modules/clients/client-to-save';
 import { describeEmittedClientSave } from '../../modules/clients/client-warnings.presenter';
@@ -97,7 +97,7 @@ export async function offerSavingClient(
 
 /**
  * La pregunta y, con "Sí, guardarlo", el nombre (si no hay) y el alias: los datos que se guardan, o nada. "No volver a
- * preguntar" apaga `asistente.ofrecerGuardarCliente` y dice cómo prenderla.
+ * preguntar" apaga `asistente.ofrecerGuardarCliente` y dice cómo activarla.
  */
 async function askClientToSave(
   config: Pick<ArcliConfig, 'asistente'>,
@@ -124,6 +124,7 @@ async function askClientToSave(
   }
 
   let name = offer.data.nombre;
+  let proposal = offer.proposedAlias;
 
   if (offer.needsName) {
     const typed = await askTextStep(CLIENT_NAME_QUESTION);
@@ -133,9 +134,11 @@ async function askClientToSave(
     }
 
     name = typed.trim() || undefined;
+    // Sin nombre en la oferta no hay propuesto: sale del escrito, con la misma regla.
+    proposal = proposeClientAlias(name);
   }
 
-  const typedAlias = await askAlias(store, name);
+  const typedAlias = await askAlias(store, proposal);
 
   if (typedAlias === BACK) {
     return undefined;

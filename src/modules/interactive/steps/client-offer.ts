@@ -69,10 +69,9 @@ export function clientToSave(options: ClientToSaveOptions): ClientOffer | undefi
 }
 
 /**
- * Después de "No volver a preguntar" (criterio 14): ya no se pregunta y cómo volver a prenderla. `arrow`, el símbolo de
- * la ruta de un menú (`uiSymbol('arrow')`).
+ * Después de "No volver a preguntar" (criterio 14): ya no se pregunta y cómo volver a activarlo, con la opción de
+ * Modificar configuración. `arrow`, el símbolo de la ruta de un menú (`uiSymbol('arrow')`).
  */
 export function clientOfferOffNotice(arrow: string): string {
-  // La ruta en su línea: así no se parte en el medio.
-  return `No te preguntamos más si guardamos el cliente.\nPara volver a prenderlo: Configuración ${arrow} Modificar configuración ${arrow} Asistente.`;
+  return `No te preguntamos más si guardamos el cliente. Para volver a activarlo: Configuración ${arrow} Modificar configuración ${arrow} Ofrecer guardar clientes nuevos.`;
 }

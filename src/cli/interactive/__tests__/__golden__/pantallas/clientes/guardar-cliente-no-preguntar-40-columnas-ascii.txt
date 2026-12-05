@@ -8,10 +8,10 @@
 == pantalla ==
 +--------------------------------------+
 |                                      |
-|       No te preguntamos más si       |
-|        guardamos el cliente.         |
-|       Para volver a prenderlo:       |
-|      Configuración -> Modificar      |
-|     configuración -> Asistente.      |
+|  No te preguntamos más si guardamos  |
+|      el cliente. Para volver a       |
+|     activarlo: Configuración ->      |
+|  Modificar configuración -> Ofrecer  |
+|       guardar clientes nuevos.       |
 |                                      |
 +--------------------------------------+

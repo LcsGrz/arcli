@@ -213,7 +213,9 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
       pais: 212,
     });
     expect(client?.numeroDocumento).toBeUndefined();
-    expect(client?.cuitPais).toBe(sent.Cuit_pais_cliente === undefined ? undefined : String(sent.Cuit_pais_cliente));
+    // El CUIT del país que ARCA publica para Estados Unidos va a ARCA y queda en el cliente.
+    expect(sent.Cuit_pais_cliente).toBe(55000002126);
+    expect(client?.cuitPais).toBe('55000002126');
     expect(printed()).toContain('Guardado: Otra Empresa LLC (otra-empresa-llc)');
     expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
     // El de la lista no cambió: se guardó el escrito, no el elegido.
