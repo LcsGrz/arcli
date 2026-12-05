@@ -73,6 +73,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 1,
   getLastVoucherNumber: vi.fn(async () => 0),
   getQuotations: async () => [],
+  getSalesPoints: async () => [],
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: vi.fn(async (query) => (query.number === INVOICE.number ? INVOICE : null)),
 };

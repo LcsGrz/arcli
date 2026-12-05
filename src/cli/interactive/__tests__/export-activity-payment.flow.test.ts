@@ -80,6 +80,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 0,
   getLastVoucherNumber: async () => 1,
   getQuotations: async () => [{ code: 'DOL', date: '20261114', rate: 1450.25 }],
+  getSalesPoints: async () => [],
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: async (query) => (query.number === 1 && query.pointOfSale === 4 ? SERVICES : null),
 };

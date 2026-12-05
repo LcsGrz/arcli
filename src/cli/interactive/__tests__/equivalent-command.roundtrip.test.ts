@@ -710,6 +710,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
     getLastRequestId: async () => 0,
     getLastVoucherNumber: async () => 0,
     getQuotations: async () => [{ code: 'DOL', date: '20261118', rate: 1450 }],
+    getSalesPoints: async () => [],
     getUnits: async () => [
       { id: 1, name: 'kilogramos' },
       { id: 7, name: 'unidades' },

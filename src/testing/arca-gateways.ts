@@ -18,14 +18,8 @@ export function fakeBillingGateway(overrides: Partial<BillingGateway> = {}): Bil
   };
 }
 
-/**
- * Tests primero (TUI-38): el gateway de la E con los puntos de venta de WSFEX (`FEXGetPARAM_PtoVenta`), con el mismo
- * `SalesPoint` que WSFE. Opcional hasta que `ExportGateway` lo tenga; entonces este tipo sobra.
- */
-export type ExportGatewayWithSalesPoints = ExportGateway & { readonly getSalesPoints?: () => Promise<SalesPoint[]> };
-
 /** Lo mismo, para la E, con tablas chicas de WSFEX. El test que emite pasa su `authorize`. */
-export function fakeExportGateway(overrides: Partial<ExportGatewayWithSalesPoints> = {}): ExportGatewayWithSalesPoints {
+export function fakeExportGateway(overrides: Partial<ExportGateway> = {}): ExportGateway {
   return {
     authorize: vi.fn(refuseToEmit),
     checkPermit: vi.fn(async () => 'OK'),
@@ -40,6 +34,7 @@ export function fakeExportGateway(overrides: Partial<ExportGatewayWithSalesPoint
     getLastRequestId: vi.fn(async () => 7),
     getLastVoucherNumber: vi.fn(async () => 0),
     getQuotations: vi.fn(async () => []),
+    getSalesPoints: vi.fn(async (): Promise<SalesPoint[]> => []),
     getUnits: vi.fn(async () => [{ id: 7, name: 'unidades' }]),
     getVoucher: vi.fn(async () => null),
     ...overrides,

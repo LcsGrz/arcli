@@ -68,6 +68,7 @@ function createGateway(overrides: Partial<ExportGateway> = {}): ExportGateway {
     getVoucher: vi.fn(async () => ASSOCIATED_INVOICE),
     // Como WSFEX: la cotizacion del dia pedido.
     getQuotations: vi.fn(async (arcaDate: string) => [{ code: 'DOL', date: arcaDate, rate: 900.5 }]),
+    getSalesPoints: vi.fn(async () => []),
     getUnits: vi.fn(async () => [
       { id: 1, name: 'Kilogramo' },
       { id: 7, name: 'Unidad' },

@@ -21,6 +21,7 @@ import {
   type ExportVoucherPayload,
   type ExportVoucherQuery,
 } from '../../modules/export/export.types';
+import type { SalesPoint } from '../../modules/parameters/parameters';
 
 import type { Arca, IFEXAuthorizeInput, IFEXGetLast_CMPInput } from './arca-sdk.types';
 import { readExportAnswer } from './authorization-answer';
@@ -31,6 +32,12 @@ import { readLastNumber, readNumber, readOptionalText, readText } from './soap-v
 import { unreadableVoucherError, voucherQueryError } from './voucher-query-error';
 
 const NOT_AUTHORIZED_MESSAGE = notAuthorizedTitle('wsfex', 'factura de exportación');
+
+/**
+ * El tipo de emision de los puntos de venta de WSFEX, que ARCA no informa: el `emisionTipo` de WSFE es `CAE - RECE` o
+ * `CAEA - …`, y la E siempre se autoriza con CAE por web service.
+ */
+const WSFEX_EMISSION_TYPE = 'CAE - WSFEX';
 
 type FexCmp = IFEXAuthorizeInput['Cmp'];
 /** Los campos que ARCA no siempre acepta: el SDK, como el WSDL, los tipa obligatorios. */
@@ -380,6 +387,34 @@ export class ArcaExportGateway implements ExportGateway {
       const id = Number(row.Idi_Id);
 
       return Number.isInteger(id) ? [{ id, name: readText(row.Idi_Ds) }] : [];
+    });
+  }
+
+  /**
+   * `FEXGetPARAM_PtoVenta`: numero, `Pve_Bloqueado` (`S`/`N`) y `Pve_FchBaja` (`yyyymmdd`, o `NULL` si sigue activo).
+   * El SDK tipa `ClsFEXResponse_PtoVenta` como array, pero SOAP manda uno solo sin array. A diferencia de
+   * `FEParamGetPtosVenta`, no trae el tipo de emision: todos los de WSFEX son de web service con CAE, y va
+   * `WSFEX_EMISSION_TYPE`.
+   */
+  public async getSalesPoints(): Promise<SalesPoint[]> {
+    const data = (await this.read((service) => service.getParamPtoVenta({}))).FEXGetPARAM_PtoVentaResult;
+
+    assertNoError(data, 'los puntos de venta');
+
+    return asArray(data?.FEXResultGet?.ClsFEXResponse_PtoVenta).flatMap((row) => {
+      const number = readNumber(row?.Pve_Nro);
+      const closedOn = readText(row?.Pve_FchBaja);
+
+      return number !== undefined && Number.isInteger(number) && number > 0
+        ? [
+            {
+              blocked: readText(row.Pve_Bloqueado).toUpperCase() === 'S',
+              closedOn: /^\d{8}$/.test(closedOn) ? closedOn : undefined,
+              emissionType: WSFEX_EMISSION_TYPE,
+              number,
+            },
+          ]
+        : [];
     });
   }
 

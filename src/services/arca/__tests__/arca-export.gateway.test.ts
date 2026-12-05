@@ -738,8 +738,7 @@ describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
   const answering = (result: Record<string, unknown>) =>
     vi.fn(async () => ({ FEXGetPARAM_PtoVentaResult: { ...EMPTY_RESULT, ...result } }));
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('mapea habilitado, bloqueado y de baja; "NULL" no es fecha de baja', async () => {
+  it('mapea habilitado, bloqueado y de baja; "NULL" no es fecha de baja', async () => {
     const getParamPtoVenta = answering({
       FEXResultGet: {
         ClsFEXResponse_PtoVenta: [
@@ -760,8 +759,7 @@ describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
     ]);
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('un solo punto de venta viene sin array (SOAP) y es una fila', async () => {
+  it('un solo punto de venta viene sin array (SOAP) y es una fila', async () => {
     const getParamPtoVenta = answering({
       FEXResultGet: { ClsFEXResponse_PtoVenta: { Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: '4' } },
     });
@@ -769,8 +767,32 @@ describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
     await expect(salesPointsOf({ getParamPtoVenta })).resolves.toMatchObject([{ blocked: false, number: 4 }]);
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails.each([
+  it('el tipo de emisión, que WSFEX no informa, es el fijo de la E', async () => {
+    const getParamPtoVenta = answering({
+      FEXResultGet: { ClsFEXResponse_PtoVenta: [{ Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: 4 }] },
+    });
+
+    await expect(salesPointsOf({ getParamPtoVenta })).resolves.toEqual([
+      expect.objectContaining({ emissionType: 'CAE - WSFEX' }),
+    ]);
+  });
+
+  it('descarta filas sin número válido', async () => {
+    const getParamPtoVenta = answering({
+      FEXResultGet: {
+        ClsFEXResponse_PtoVenta: [
+          { Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: 0 },
+          { Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL' },
+          { Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: 'x' },
+          { Pve_Bloqueado: 'N', Pve_FchBaja: 'NULL', Pve_Nro: 5 },
+        ],
+      },
+    });
+
+    await expect(salesPointsOf({ getParamPtoVenta })).resolves.toMatchObject([{ number: 5 }]);
+  });
+
+  it.each([
     ['sin FEXResultGet', {}],
     ['FEXResultGet vacío', { FEXResultGet: null }],
     ['sin filas', { FEXResultGet: { ClsFEXResponse_PtoVenta: [] } }],
@@ -778,8 +800,7 @@ describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
     await expect(salesPointsOf({ getParamPtoVenta: answering(result) })).resolves.toEqual([]);
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('un FEXErr se informa como error de ARCA', async () => {
+  it('un FEXErr se informa como error de ARCA', async () => {
     const getParamPtoVenta = vi.fn(async () => ({
       FEXGetPARAM_PtoVentaResult: { FEXErr: { ErrCode: 1000, ErrMsg: 'Error interno' } },
     }));
@@ -790,8 +811,7 @@ describe('ArcaExportGateway.getSalesPoints (TUI-38)', () => {
     });
   });
 
-  // Tests primero (TUI-38): pasa a it() al implementarlo.
-  it.fails('sin autorización a wsfex lo explica, como las otras tablas', async () => {
+  it('sin autorización a wsfex lo explica, como las otras tablas', async () => {
     const getParamPtoVenta = vi.fn(async () => {
       throw new Error('ns1:coe.notAuthorized: Computador no autorizado a acceder al servicio');
     });
