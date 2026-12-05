@@ -42,8 +42,7 @@ describe('guarda: la E con el receptor escrito emite y no guarda clientes (vale 
 });
 
 describe('fe --guardar-cliente (CLIENTES-1 PR 5)', () => {
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fe', ['fe']],
     ['factura e', ['factura', 'e']],
   ])(
@@ -66,8 +65,7 @@ describe('fe --guardar-cliente (CLIENTES-1 PR 5)', () => {
     },
   );
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 3: en la E, sin --emitir no guarda nada', async () => {
+  it('criterio 3: en la E, sin --emitir no guarda nada', async () => {
     const result = json(await run('fe', ...AMOUNT, ...RECEIVER, '--guardar-cliente', 'xltd', '--json'));
 
     expect(result).not.toHaveProperty('clienteGuardado');
@@ -75,8 +73,7 @@ describe('fe --guardar-cliente (CLIENTES-1 PR 5)', () => {
     expect(await fixture.store().list()).toEqual([]);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 5: una nota E sobre un asociado: INPUT_VALIDATION_ERROR antes de ARCA', async () => {
+  it('criterio 5: una nota E sobre un asociado: INPUT_VALIDATION_ERROR antes de ARCA', async () => {
     const result = await run(
       ...['nce', ...AMOUNT, '--ac', 'fe', '--apv', '3', '--ar', '7'],
       ...[...EMIT, '--guardar-cliente'],
@@ -87,8 +84,7 @@ describe('fe --guardar-cliente (CLIENTES-1 PR 5)', () => {
     expect(sdk.wsfex.authorize).not.toHaveBeenCalled();
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 5: en la E, junto con --cliente', async () => {
+  it('criterio 5: en la E, junto con --cliente', async () => {
     await fixture.seed(foreignClient());
 
     const result = await run('fe', ...AMOUNT, '--cliente', 'acme-us', '--guardar-cliente', 'otro', ...EMIT);

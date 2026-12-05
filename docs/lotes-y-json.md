@@ -100,6 +100,57 @@ Con `--cliente` en la línea de comandos, el mismo cliente vale para todo el lot
 - `cliente` junto con `tipoDocumento` o `numeroDocumento` en el mismo comprobante: son dos receptores
 - en la `E`, la clave `cliente` es un cliente guardado; el nombre va en `receptorNombre` y el domicilio en `receptorDomicilio` (`cliente` con un nombre y `domicilioCliente` siguen andando con un aviso hasta la 3.0)
 
+## Guardar los receptores de un lote como clientes
+
+### Cuándo usarlo
+
+Cuando facturás por primera vez a varios receptores y querés tenerlos en [`arcli clientes`](clientes.md) para la próxima.
+
+### Requisitos
+
+- cada receptor con su documento (un consumidor final sin documento no se guarda)
+- la clave `guardarCliente` en cada comprobante a guardar: `true` sin alias, o el alias
+
+```json
+[
+  {
+    "concepto": "servicios",
+    "guardarCliente": "acme",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 15000,
+    "numeroDocumento": 30711111111,
+    "receptorNombre": "ACME S.A.",
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "guardarCliente": true,
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 8000,
+    "numeroDocumento": 30123456,
+    "tipoDocumento": "dni"
+  }
+]
+```
+
+### Comando
+
+```bash
+arcli fc --cargar ./nuevos.json --emitir --json
+```
+
+Con `--guardar-cliente` en la línea de comandos (al final), vale para todo el lote y gana a la clave `guardarCliente`: sin alias guarda cada receptor distinto que no esté guardado; con alias, el lote tiene que ser de un solo receptor.
+
+### Resultado esperado
+
+- solo con CAE, cada receptor guardado con lo que usó su comprobante: documento, condición de IVA, nombre y domicilio
+- en JSON, cada resultado con `clienteGuardado: { id, alias, nuevo }`: `nuevo: false` si el documento ya estaba guardado (no se cambia y se avisa)
+
+### Errores comunes
+
+- un alias inválido o de otro cliente, o el mismo alias para dos receptores: `BATCH_VALIDATION_ERROR` con `INPUT_VALIDATION_ERROR` en su índice, y no se emite ninguno
+- `guardarCliente` junto con `cliente`, o un consumidor final sin documento: `INPUT_VALIDATION_ERROR` en su índice
+
 ## Caso de automatización
 
 ### Cuándo usarlo

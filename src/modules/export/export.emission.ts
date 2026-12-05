@@ -3,12 +3,14 @@ import { type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from '
 import { shouldEmit } from '../billing/billing.emit-decision';
 import type { EmissionInterruption } from '../billing/emission-interruption';
 import type { ClientStore } from '../clients/client-store';
+import { clientToTouch, createClientSaver } from '../clients/client-to-save';
 import { markSavedClientUse, rememberSavedClientCountry } from '../clients/saved-client-use';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
+import { clientDataFromExportResult } from './export.save-client';
 import { type ExportRuntime, ExportService } from './export.service';
 import type {
   ExportExecutionResult,
@@ -54,13 +56,16 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
    * (CLIENTES-1 PR 3), y el nombre de su país que trajo la tabla de ARCA (sin `findById` y `update`, solo el último
    * uso). Sin base, no se anota nada.
    */
-  readonly clients?: Pick<ClientStore, 'touch'> & Partial<Pick<ClientStore, 'findById' | 'update'>>;
+  readonly clients?: Pick<ClientStore, 'touch'> &
+    Partial<Pick<ClientStore, 'create' | 'findByDocument' | 'findById' | 'update'>>;
   readonly gateway: ExportEmissionGateway;
   /**
    * La entrada con la respuesta a "¿Emitimos?", si hubo pregunta: tiene que pedir emitir. `savedClient`, el cliente
-   * guardado (`--cliente`): va en el resultado, en lo guardado (`cliente_id`) y en el último uso.
+   * guardado (`--cliente`): va en el resultado, en lo guardado (`cliente_id`) y en el último uso. `saveClient`
+   * (`--guardar-cliente`, CLIENTES-1 PR 5): con CAE, se guarda el receptor antes de guardar el comprobante, como en
+   * `emitBilling`.
    */
-  readonly input: Pick<ExportVoucherInput, 'emit' | 'savedClient'>;
+  readonly input: Pick<ExportVoucherInput, 'emit' | 'saveClient' | 'savedClient'>;
   /** Apenas ARCA responde. Tambien un rechazo. Ver `OnEmitted`. */
   readonly onEmitted?: OnEmitted<ExportExecutionResult>;
   /** La base de esta computadora (LIBRO-1), como en `emitBilling`: lo que tiene CAE se guarda por wsfex. */
@@ -83,6 +88,8 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   const reports = new Map<ExportExecutionResult, LocalSaveReport>();
   const useFailures = new Map<ExportExecutionResult, unknown>();
   const countryFailures = new Map<ExportExecutionResult, unknown>();
+  const saveClient = createClientSaver(options.clients);
+  const clientSaves = new Map<ExportExecutionResult, Awaited<ReturnType<typeof saveClient>>>();
 
   const outcome = await emitBatch({
     emit: async (_item, _position, beforeSending) => {
@@ -99,13 +106,24 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     onAnswered: async (_item, result, position) => {
       await notifyEmitted(onEmitted, result, position);
 
-      const report = await recorder.save(() => recordFromExportEmission(result, { clienteId: input.savedClient?.id }));
+      // `--guardar-cliente` (CLIENTES-1 PR 5): solo con CAE, y antes de guardar el comprobante para que quede vinculado.
+      const clientSave =
+        input.saveClient && result.response.cae
+          ? await saveClient(clientDataFromExportResult(result, { alias: input.saveClient.alias }))
+          : undefined;
+
+      if (clientSave) {
+        clientSaves.set(result, clientSave);
+      }
+
+      const link = input.savedClient ?? clientSave?.link;
+      const report = await recorder.save(() => recordFromExportEmission(result, { clienteId: link?.id }));
 
       if (report) {
         reports.set(result, report);
       }
 
-      const useFailure = await markSavedClientUse(options.clients, input.savedClient, result.response.cae);
+      const useFailure = await markSavedClientUse(options.clients, clientToTouch(link), result.response.cae);
 
       if (useFailure !== undefined) {
         useFailures.set(result, useFailure);
@@ -129,13 +147,16 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       const answered = outcome.results[position]!;
       const useFailure = useFailures.get(answered);
       const countryFailure = countryFailures.get(answered);
+      const clientSave = clientSaves.get(answered);
 
-      if (useFailure === undefined && countryFailure === undefined) {
+      if (useFailure === undefined && countryFailure === undefined && clientSave === undefined) {
         return result;
       }
 
       return {
         ...result,
+        ...(clientSave?.link ? { savedClient: clientSave.link } : {}),
+        ...(clientSave?.notice ? { savedClientNotice: clientSave.notice } : {}),
         ...(useFailure === undefined ? {} : { savedClientUseFailed: useFailure }),
         ...(countryFailure === undefined ? {} : { savedClientCountryFailed: countryFailure }),
       };

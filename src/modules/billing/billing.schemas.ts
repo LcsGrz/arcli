@@ -261,6 +261,11 @@ export const billingCommandSchema = z.object({
    * `clienteGuardado` del `--json`, el `cliente_id` de lo guardado y el último uso.
    */
   savedClient: z.object({ alias: z.string().optional(), id: z.string().min(1) }).optional(),
+  /**
+   * Guardar el receptor como cliente después del CAE (`--guardar-cliente [alias]` o la clave `guardarCliente`,
+   * CLIENTES-1 PR 5): ya validado (alias normalizado, no con `--cliente`, no consumidor final sin documento).
+   */
+  saveClient: z.object({ alias: z.string().optional() }).optional(),
   sameCurrency: z.boolean().default(false),
   serviceEndDate: z.string().trim().optional(),
   serviceStartDate: z.string().trim().optional(),

@@ -7,6 +7,7 @@ import { type BillingInputPlan, resolveBillingInputPlan } from '../../modules/bi
 import { lookupBillingSavedClients } from '../../modules/billing/billing.saved-client';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { StoredClient } from '../../modules/clients/client-store';
+import { isSaveClientRequested } from '../../modules/clients/client-to-save';
 import type { SavedClients } from '../../modules/clients/saved-client';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
@@ -31,8 +32,10 @@ function planOf(
   defaults: BillingDefaults,
   clock: Clock,
   savedClients: SavedClients | undefined,
+  clientsForSaving?: readonly StoredClient[],
 ): BillingInputPlan {
   return resolveBillingInputPlan({
+    clientsForSaving,
     defaults,
     flags: read.flags,
     // Se lee una sola vez: "hoy" es el mismo día para todo el lote, aunque cruce la medianoche.
@@ -61,6 +64,11 @@ export function parseBillingCommandPlan(
 /** Cómo buscar los clientes guardados de un comando (`savedClientsAccess`) y si el padrón puede completarlos. */
 export interface BillingSavedClientsLookup {
   readonly find: (ref: string) => Promise<StoredClient>;
+  /**
+   * Los guardados, con `--guardar-cliente` o la clave `guardarCliente` (CLIENTES-1 PR 5): el alias de otro y la base
+   * que no se puede leer cortan antes de ARCA. Sin esto, el alias se mira al guardar.
+   */
+  readonly list?: () => Promise<readonly StoredClient[]>;
   /** `canCompleteSavedClientFromPadron`. */
   readonly padron: boolean;
 }
@@ -83,6 +91,8 @@ export async function loadBillingCommandPlan(
     padron: lookup.padron,
     source: read.source,
   });
+  const clientsForSaving =
+    lookup.list && isSaveClientRequested(read.flags.guardarCliente, read.source) ? await lookup.list() : undefined;
 
-  return planOf(read, shortcut, defaults, clock, savedClients);
+  return planOf(read, shortcut, defaults, clock, savedClients, clientsForSaving);
 }

@@ -94,13 +94,19 @@ export const OPTIONS = {
   clienteGuardado: {
     ej: '--cliente acme',
     name: 'Cliente guardado',
-    rows: [['', '--cliente <alias|documento>', 'Un cliente de `arcli clientes`, por alias, documento o id']],
-    text: 'Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado.',
+    rows: [
+      ['', '--cliente <alias|documento>', 'Un cliente de `arcli clientes`, por alias, documento o id'],
+      ['', '--guardar-cliente [alias]', 'Con CAE, guardar el receptor en `arcli clientes`'],
+    ],
+    text: 'Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).',
   },
   clienteGuardadoNota: {
     ej: '--cliente acme',
     name: 'Cliente guardado',
-    rows: [['', '--cliente <alias|documento>', 'Un cliente de `arcli clientes`, por alias, documento o id']],
+    rows: [
+      ['', '--cliente <alias|documento>', 'Un cliente de `arcli clientes`, por alias, documento o id'],
+      ['', '--guardar-cliente [alias]', 'Con CAE, guardar el receptor en `arcli clientes`'],
+    ],
     text: 'Solo en una nota por período: sobre un comprobante asociado, el receptor sale de ese comprobante.',
   },
   receptorCuit: {
@@ -249,6 +255,7 @@ export const OPTIONS = {
       ['', '--cliente <alias|documento>', 'Un cliente guardado del exterior: completa todo lo de esta sección'],
       ['', '--receptor-nombre <texto>', 'Nombre o razón social'],
       ['', '--receptor-domicilio <texto>', 'Domicilio en el exterior'],
+      ['', '--guardar-cliente [alias]', 'Con CAE, guardar el receptor en `arcli clientes`'],
     ],
     text: 'Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.',
   },

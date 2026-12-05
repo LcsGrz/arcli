@@ -2,6 +2,7 @@ import { type BatchItemError, toBatchItemError } from './billing.batch';
 import type { EmitDecisionSource } from './billing.emit-decision';
 import { type BillingInputOptions, resolveBillingInput, type ResolvedBillingInput } from './billing.input';
 import { parseBillingJsonInput, readBillingJsonItems } from './billing.json-input';
+import { batchSaveClientErrors } from './billing.save-client';
 import type { BillingCommandInput } from './billing.schemas';
 
 export interface BillingInputPlan {
@@ -49,10 +50,23 @@ function resolveBatch(items: readonly unknown[], context: BillingInputContext): 
     }
   });
 
-  return {
+  // Un alias de `--guardar-cliente` o `guardarCliente` es de un solo receptor del lote (CLIENTES-1 PR 5, P4).
+  const aliasErrors = batchSaveClientErrors(
+    resolved.map(({ input }) => input),
     inputIndexes,
-    inputs: resolved.map(({ input }) => input),
-    invalidItems,
+    typeof context.flags?.guardarCliente === 'string',
+  );
+  const failed = new Set(aliasErrors.map(({ index }) => index));
+  const kept = resolved.flatMap((entry, position) => {
+    const index = inputIndexes[position];
+
+    return index === undefined || failed.has(index) ? [] : [{ entry, index }];
+  });
+
+  return {
+    inputIndexes: kept.map(({ index }) => index),
+    inputs: kept.map(({ entry }) => entry.input),
+    invalidItems: [...invalidItems, ...aliasErrors],
     isBatch: true,
     modeSource: strongestModeSource(resolved),
     total: items.length,

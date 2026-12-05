@@ -48,6 +48,10 @@ export const billingJsonInputSchema = z
     dia: z.number().optional(),
     emitir: z.boolean().optional(),
     fechaComprobante: z.string().optional(),
+    /** Guardar el receptor como cliente después del CAE: `true` sin alias, o el alias (CLIENTES-1 PR 5). */
+    guardarCliente: z
+      .union([z.boolean(), z.string()], { error: 'tiene que ser true, false o el alias ("acme")' })
+      .optional(),
     importeExento: z.number().optional(),
     importeNoGravado: z.number().optional(),
     ivaReceptor: z.string().optional(),
@@ -92,6 +96,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   dia: 'dueDay',
   emitir: null,
   fechaComprobante: 'billingDate',
+  guardarCliente: 'saveClient',
   importeExento: 'exemptAmount',
   importeNoGravado: 'untaxedAmount',
   ivaReceptor: 'ivaCondition',

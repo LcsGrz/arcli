@@ -287,6 +287,7 @@ export function parseConfigValue(
     case 'consultarPadron':
     case 'copias':
     case 'asistente.comandoEquivalente':
+    case 'asistente.ofrecerGuardarCliente':
     case 'output.emitirPorDefecto':
     case 'output.jsonPorDefecto':
     case 'output.brutoPorDefecto':

@@ -31,6 +31,7 @@ export function fakeVoucherRecordStore(
     findByNumber: notWhileEmitting,
     findByNumbers: notWhileEmitting,
     findByReceiver: notWhileEmitting,
+    linkClient: notWhileEmitting,
     recordLastNumber: notWhileEmitting,
     async save(record) {
       saved.push(record);
@@ -97,6 +98,8 @@ export function memoryVoucherRecordStore(
           .toSorted((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero)
           .slice(0, limit),
       ),
+    linkClient: (cae) =>
+      run('linkClient', () => ({ linked: [...records, ...saved].some((record) => record.cae === cae) })),
     recordLastNumber: () => run('recordLastNumber', () => ({})),
     save: (record) =>
       run('save', () => {

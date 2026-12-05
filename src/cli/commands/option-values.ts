@@ -13,3 +13,8 @@ export function pickNumber(...values: unknown[]): number | undefined {
 export function pickSwitch(value: unknown): true | undefined {
   return value === true ? true : undefined;
 }
+
+/** Un flag con valor opcional (`--guardar-cliente [alias]`): `true` sin valor, el texto con valor, o `undefined`. */
+export function pickSwitchOrString(value: unknown): string | true | undefined {
+  return pickSwitch(value) ?? pickString(value);
+}

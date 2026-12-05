@@ -1,5 +1,6 @@
 import type { Clock } from '../../lib/time/clock';
 import type { ClientStore } from '../clients/client-store';
+import { clientToTouch, createClientSaver } from '../clients/client-to-save';
 import { markSavedClientUse } from '../clients/saved-client-use';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
@@ -8,6 +9,7 @@ import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { type BatchScope, type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from './billing.batch-run';
 import { shouldEmit } from './billing.emit-decision';
 import type { BillingPreviewItem } from './billing.preview';
+import { clientDataFromBillingInput } from './billing.save-client';
 import type { BillingCommandInput } from './billing.schemas';
 import { type BillingEmissionGateway, BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
@@ -48,9 +50,11 @@ export interface EmitBillingOptions extends EmissionInterruption {
   /**
    * La base de clientes, para anotar el último uso del cliente guardado (`--cliente`, CLIENTES-1 PR 3) después del CAE,
    * aunque falle el guardado del comprobante; no si ARCA lo rechaza. Si falla, `savedClientUseFailed` en el resultado:
-   * nunca cambia la emisión. Sin base, no se anota.
+   * nunca cambia la emisión. Sin base, no se anota. Con `create` y `findByDocument`, también guarda el receptor como
+   * cliente (`--guardar-cliente`, CLIENTES-1 PR 5) después del CAE y antes de guardar el comprobante, así queda
+   * vinculado; si falla, `savedClientNotice` en el resultado y el comprobante se guarda sin vínculo.
    */
-  readonly clients?: Pick<ClientStore, 'touch'>;
+  readonly clients?: Pick<ClientStore, 'touch'> & Partial<Pick<ClientStore, 'create' | 'findByDocument'>>;
   readonly gateway: BillingEmissionGateway;
   readonly items: readonly BillingEmissionItem[];
   /** El mismo para todos los comprobantes de un `--cargar` con varios (lo arma quien llama). Uno suelto, sin lote. */
@@ -81,6 +85,8 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   });
   const reports = new Map<BillingExecutionResult, LocalSaveReport>();
   const useFailures = new Map<BillingExecutionResult, unknown>();
+  const saveClient = createClientSaver(options.clients);
+  const clientSaves = new Map<BillingExecutionResult, Awaited<ReturnType<typeof saveClient>>>();
 
   const outcome = await emitBatch({
     emit: async (item, _position, beforeSending) => {
@@ -103,10 +109,21 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
       await notifyEmitted(onEmitted, result, position);
 
       const { input } = item;
+      // `--guardar-cliente` (CLIENTES-1 PR 5): solo con CAE, y antes de guardar el comprobante para que quede vinculado.
+      const clientSave =
+        input.saveClient && result.response.cae
+          ? await saveClient(clientDataFromBillingInput(input, options.clock.now()))
+          : undefined;
+
+      if (clientSave) {
+        clientSaves.set(result, clientSave);
+      }
+
+      const link = input.savedClient ?? clientSave?.link;
       const report = await recorder.save(() =>
         recordFromBillingEmission(result, {
           descripcion: input.pdfDescription,
-          clienteId: input.savedClient?.id,
+          clienteId: link?.id,
           loteId,
           receptorDomicilio: input.receiverAddress,
           receptorNombre: input.receiverName,
@@ -117,7 +134,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
         reports.set(result, report);
       }
 
-      const useFailure = await markSavedClientUse(options.clients, input.savedClient, result.response.cae);
+      const useFailure = await markSavedClientUse(options.clients, clientToTouch(link), result.response.cae);
 
       if (useFailure !== undefined) {
         useFailures.set(result, useFailure);
@@ -129,9 +146,20 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   return {
     ...outcome,
     results: withLocalRecords(outcome.results, reports).map((result, position) => {
-      const failure = useFailures.get(outcome.results[position]!);
+      const answered = outcome.results[position]!;
+      const failure = useFailures.get(answered);
+      const clientSave = clientSaves.get(answered);
 
-      return failure === undefined ? result : { ...result, savedClientUseFailed: failure };
+      if (failure === undefined && clientSave === undefined) {
+        return result;
+      }
+
+      return {
+        ...result,
+        ...(clientSave?.link ? { savedClient: clientSave.link } : {}),
+        ...(clientSave?.notice ? { savedClientNotice: clientSave.notice } : {}),
+        ...(failure === undefined ? {} : { savedClientUseFailed: failure }),
+      };
     }),
   };
 }

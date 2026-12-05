@@ -1,4 +1,5 @@
 import type { AppError } from '../../lib/errors/app-error';
+import type { StoredClient } from '../clients/client-store';
 import type { SavedClients } from '../clients/saved-client';
 
 import type { BillingDefaults } from './billing.defaults';
@@ -18,6 +19,7 @@ import {
 } from './billing.input-groups';
 import { discardOverridden } from './billing.input-overrides';
 import type { BillingJsonInput } from './billing.json-input';
+import { checkBillingSaveClient, resolveBillingSaveClientRequest } from './billing.save-client';
 import { resolveSavedClient, savedClientReceiverFields } from './billing.saved-client';
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
@@ -51,6 +53,11 @@ export interface BillingInputOptions {
    * referencias de `billingSavedClientRefs`): armar la entrada no lee la base. Sin referencias, no hace falta.
    */
   readonly savedClients?: SavedClients;
+  /**
+   * Con `--guardar-cliente` o la clave `guardarCliente` (CLIENTES-1 PR 5): los clientes guardados, ya leídos, para
+   * rechazar antes de ARCA un alias que es de otro. Sin ellos, eso se mira al guardar.
+   */
+  readonly clientsForSaving?: readonly StoredClient[];
   readonly shortcut: VoucherShortcut;
 }
 
@@ -64,6 +71,7 @@ export interface ResolvedBillingInput {
  * decide qué error sale cuando hay más de uno: no lo cambies sin mirar `billing.input-conflicts.test.ts`.
  */
 export function resolveBillingInput({
+  clientsForSaving,
   file = {},
   flags = {},
   savedClients,
@@ -90,11 +98,15 @@ export function resolveBillingInput({
   assertFlags('identificacion');
 
   const concept = resolveConcept(layers);
+  const hasAssociatedVoucher = written(layers, 'comprobanteAsociado') !== undefined;
+  // Guardar el receptor como cliente (CLIENTES-1 PR 5): lo que no aplica corta antes de mirar el receptor.
+  const saveClientRequest = resolveBillingSaveClientRequest(layers, hasAssociatedVoucher);
   // Con un cliente guardado, completa el receptor por debajo de lo escrito (CLIENTES-1 PR 3).
-  const saved = resolveSavedClient({ ...layers, savedClients }, written(layers, 'comprobanteAsociado') !== undefined);
+  const saved = resolveSavedClient({ ...layers, savedClients }, hasAssociatedVoucher);
   const receiver = saved
     ? savedClientReceiverFields(layers, saved.client, savedClients?.padron ?? false)
     : resolveReceiver(layers);
+  const saveClient = checkBillingSaveClient(saveClientRequest, receiver, clientsForSaving);
 
   assertFlags('moneda');
 
@@ -135,6 +147,7 @@ export function resolveBillingInput({
     pointOfSale: written(layers, 'puntoVenta'),
     // En los flags, `null` es que no va: no pasa al archivo.
     saleCondition: flags.condicionVenta === undefined ? file.condicionVenta : flags.condicionVenta,
+    saveClient,
     savedClient: saved?.link,
     serviceEndDate,
     serviceStartDate,

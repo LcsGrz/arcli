@@ -56,7 +56,7 @@ describe('`config establecer asistente.comandoEquivalente`', () => {
   ] as const)('%s se guarda como %s y `--json` lo devuelve en `asistente`', async (value, saved) => {
     const json = await runJson('config', 'establecer', KEY, value);
 
-    expect(json.asistente).toEqual({ comandoEquivalente: saved });
+    expect(json.asistente).toMatchObject({ comandoEquivalente: saved });
   });
   it('queda en el config.json como `asistente.comandoEquivalente`', async () => {
     await runJson('config', 'establecer', KEY, 'no');
@@ -83,7 +83,7 @@ describe('`config eliminar asistente.comandoEquivalente`', () => {
 
     const json = await runJson('config', 'eliminar', KEY);
 
-    expect(json.asistente).toEqual({ comandoEquivalente: true });
+    expect(json.asistente).toMatchObject({ comandoEquivalente: true });
   });
   it('sin `--json` muestra la fila con "sí (por defecto)"', async () => {
     await runJson('config', 'establecer', KEY, 'no');
@@ -94,13 +94,13 @@ describe('`config eliminar asistente.comandoEquivalente`', () => {
 
 describe('`arcli config`', () => {
   it('`--json` sin nada guardado trae `asistente.comandoEquivalente` en true', async () => {
-    expect((await runJson('config')).asistente).toEqual({ comandoEquivalente: true });
+    expect((await runJson('config')).asistente).toMatchObject({ comandoEquivalente: true });
   });
   it('`--json` trae el valor guardado', async () => {
     // Como lo deja `config establecer`, escrito a mano: lo que se lee es el archivo, no lo que guarda el comando.
     writeFileSync(configPath(), JSON.stringify({ asistente: { comandoEquivalente: false } }));
 
-    expect((await runJson('config')).asistente).toEqual({ comandoEquivalente: false });
+    expect((await runJson('config')).asistente).toMatchObject({ comandoEquivalente: false });
   });
   it('sin nada guardado, la fila dice "sí (por defecto)"', async () => {
     expect(rowValue(await configLines('config'))).toBe('sí (por defecto)');

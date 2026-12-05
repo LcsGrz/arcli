@@ -43,16 +43,14 @@ async function configLines(...args: readonly string[]): Promise<string[]> {
 }
 
 describe('`config establecer asistente.ofrecerGuardarCliente` (CLIENTES-1 PR 5)', () => {
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 17: "no" se guarda como false y `--json` lo devuelve en `asistente`', async () => {
+  it('criterio 17: "no" se guarda como false y `--json` lo devuelve en `asistente`', async () => {
     const json = await runJson('config', 'establecer', KEY, 'no');
 
     expect(json.asistente).toMatchObject({ ofrecerGuardarCliente: false });
     expect((JSON.parse(storedBytes()) as Json).asistente).toEqual({ ofrecerGuardarCliente: false });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 17: un valor que no es sí o no se rechaza con los valores válidos', async () => {
+  it('criterio 17: un valor que no es sí o no se rechaza con los valores válidos', async () => {
     const { code, stderr } = await runCli('config', 'establecer', KEY, 'quizas', '--json');
 
     expect(code).toBe(1);
@@ -62,8 +60,7 @@ describe('`config establecer asistente.ofrecerGuardarCliente` (CLIENTES-1 PR 5)'
     });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 17: `config eliminar` vuelve al por defecto (true)', async () => {
+  it('criterio 17: `config eliminar` vuelve al por defecto (true)', async () => {
     await runJson('config', 'establecer', KEY, 'no');
 
     expect((await runJson('config', 'eliminar', KEY)).asistente).toMatchObject({ ofrecerGuardarCliente: true });
@@ -71,20 +68,17 @@ describe('`config establecer asistente.ofrecerGuardarCliente` (CLIENTES-1 PR 5)'
 });
 
 describe('`arcli config` con asistente.ofrecerGuardarCliente (CLIENTES-1 PR 5)', () => {
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 17: `--json` sin nada guardado la trae en true, junto a comandoEquivalente', async () => {
+  it('criterio 17: `--json` sin nada guardado la trae en true, junto a comandoEquivalente', async () => {
     expect((await runJson('config')).asistente).toEqual({ comandoEquivalente: true, ofrecerGuardarCliente: true });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 17: `--json` trae el valor guardado', async () => {
+  it('criterio 17: `--json` trae el valor guardado', async () => {
     writeFileSync(configPath(), JSON.stringify({ asistente: { ofrecerGuardarCliente: false } }));
 
     expect((await runJson('config')).asistente).toMatchObject({ ofrecerGuardarCliente: false });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 17: la fila va en la sección "Asistente", con "sí (por defecto)"', async () => {
+  it('criterio 17: la fila va en la sección "Asistente", con "sí (por defecto)"', async () => {
     const lines = await configLines('config');
     const assistant = lines.indexOf('Asistente');
     const next = lines.findIndex((line, index) => index > assistant && line !== '' && !/\S {2,}\S/.test(line));
@@ -95,8 +89,7 @@ describe('`arcli config` con asistente.ofrecerGuardarCliente (CLIENTES-1 PR 5)',
     expect(row ?? `sin fila en ${section.join(' | ')}`).toMatch(/sí \(por defecto\)$/);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 17: `config establecer --ayuda` la lista con sus valores y el por defecto', async () => {
+  it('criterio 17: `config establecer --ayuda` la lista con sus valores y el por defecto', async () => {
     const lines = await configLines('config', 'establecer', '--ayuda');
 
     expect(
@@ -106,12 +99,8 @@ describe('`arcli config` con asistente.ofrecerGuardarCliente (CLIENTES-1 PR 5)',
 });
 
 describe('"Modificar configuración" del asistente (CLIENTES-1 PR 5)', () => {
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 17: la clave está en la sección Asistente, después de comandoEquivalente, y se puede cambiar',
-    () => {
-      expect(CONFIG_SECTIONS.find(({ id }) => id === 'asistente')?.keys).toEqual(['asistente.comandoEquivalente', KEY]);
-      expect(CONFIG_FIELDS.map(({ key }) => key)).toContain(KEY);
-    },
-  );
+  it('criterio 17: la clave está en la sección Asistente, después de comandoEquivalente, y se puede cambiar', () => {
+    expect(CONFIG_SECTIONS.find(({ id }) => id === 'asistente')?.keys).toEqual(['asistente.comandoEquivalente', KEY]);
+    expect(CONFIG_FIELDS.map(({ key }) => key)).toContain(KEY);
+  });
 });

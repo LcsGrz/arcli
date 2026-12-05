@@ -43,6 +43,7 @@ Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, paí
 | `--cliente <alias\|documento>` |  | Un cliente guardado del exterior: completa todo lo de esta sección |
 | `--receptor-nombre <texto>` |  | Nombre o razón social |
 | `--receptor-domicilio <texto>` |  | Domicilio en el exterior |
+| `--guardar-cliente [alias]` |  | Con CAE, guardar el receptor en `arcli clientes` |
 
 Ej.: `--receptor-nombre "ACME LLC"`
 

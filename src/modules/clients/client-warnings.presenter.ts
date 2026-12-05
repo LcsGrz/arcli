@@ -2,6 +2,8 @@ import { AppError } from '../../lib/errors/app-error';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
 import type { LocalSaveNotice } from '../local-data/local-save.presenter';
 
+import { clientDisplayName } from './client-rules';
+import { alreadySavedNotice, type ClientSaveNotice, type EmittedClientSave } from './client-to-save';
 import type { SavedClientLink } from './saved-client';
 
 /**
@@ -43,12 +45,16 @@ export function describeSavedClientUses(
     readonly savedClient?: SavedClientLink;
     /** En la E, el nombre del país que no se pudo guardar en el cliente (`rememberSavedClientCountry`). */
     readonly savedClientCountryFailed?: unknown;
+    /** Al guardar el receptor (`--guardar-cliente`, CLIENTES-1 PR 5): ya estaba, o no se pudo. */
+    readonly savedClientNotice?: ClientSaveNotice;
     readonly savedClientUseFailed?: unknown;
   }>,
 ): LocalSaveNotice[] {
-  return results.flatMap(({ savedClient, savedClientCountryFailed, savedClientUseFailed }) => {
+  return results.flatMap(({ savedClient, savedClientCountryFailed, savedClientNotice, savedClientUseFailed }) => {
+    const saving = savedClientNotice === undefined ? [] : [describeClientSave(savedClientNotice)];
+
     if (savedClient === undefined) {
-      return [];
+      return saving;
     }
 
     const name = savedClient.alias ?? savedClient.id;
@@ -63,10 +69,70 @@ export function describeSavedClientUses(
     };
 
     return [
+      ...saving,
       ...notice(savedClientUseFailed, 'anotar el último uso del cliente'),
       ...notice(savedClientCountryFailed, 'guardar el nombre del país en el cliente'),
     ];
   });
+}
+
+/**
+ * Lo que se avisa al guardar el receptor como cliente después del CAE (CLIENTES-1 PR 5): su documento ya estaba
+ * guardado (P1: no se cambia, para eso está `clientes editar`), o no se pudo guardar. Lo emitido no cambia.
+ *
+ * @internal Exportado para los tests: lo usan `describeSavedClientUses` y `describeEmittedClientSave`.
+ */
+export function describeClientSave(notice: ClientSaveNotice): LocalSaveNotice {
+  if (notice.kind === 'already-saved') {
+    return {
+      text: `Ya es tu cliente ${notice.name}: no se guardó de nuevo. Para cambiar sus datos: \`arcli clientes editar ${notice.ref}\`.`,
+    };
+  }
+
+  const { reason, suggestion } = causeOf(notice.error);
+
+  return { text: `No se pudo guardar el cliente (${reason}): lo emitido no cambia.${suggestion}` };
+}
+
+/**
+ * "Sí, guardarlo" en el asistente (CLIENTES-1 PR 5, criterios 12 y 16): la línea de lo guardado ("Guardado: ACME S.A.
+ * (acme-sa)") o, si su documento ya estaba, el aviso de P1; y los avisos de lo que falló (el guardado, el vínculo con
+ * el comprobante o el último uso). Lo emitido no cambia.
+ *
+ * @internal Hasta que el asistente lo llame (CLIENTES-1 PR 5, parte de `interfaz`): entonces se saca la marca.
+ */
+export function describeEmittedClientSave(save: EmittedClientSave): {
+  readonly saved?: string;
+  readonly warnings: readonly string[];
+} {
+  const { result } = save;
+
+  if (result.kind === 'failed') {
+    return { warnings: [describeClientSave({ error: result.error, kind: 'failed' }).text] };
+  }
+
+  const name = clientDisplayName(result.client);
+  const extra = (failure: unknown, what: string): string[] => {
+    if (failure === undefined) {
+      return [];
+    }
+
+    const { reason, suggestion } = causeOf(failure);
+
+    return [`No se pudo ${what} (${reason}): el cliente quedó guardado.${suggestion}`];
+  };
+  const warnings = [
+    ...extra(save.linkFailed, 'vincular el comprobante con el cliente'),
+    ...extra(save.useFailed, 'anotar el último uso del cliente'),
+  ];
+
+  if (result.kind === 'already-saved') {
+    return { warnings: [describeClientSave(alreadySavedNotice(result.client)).text, ...warnings] };
+  }
+
+  const alias = result.client.alias;
+
+  return { saved: `Guardado: ${name}${alias && alias !== name ? ` (${alias})` : ''}`, warnings };
 }
 
 /**

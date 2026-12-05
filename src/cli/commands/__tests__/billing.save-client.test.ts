@@ -114,30 +114,25 @@ describe('guarda: sin --guardar-cliente no se guarda ningún cliente (vale hoy)'
 });
 
 describe('--guardar-cliente guarda el receptor después del CAE (CLIENTES-1 PR 5)', () => {
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 1: con alias, clienteGuardado con nuevo true, el cliente guardado y el comprobante vinculado',
-    async () => {
-      const result = json(await run('fc', ...TO_COMPANY, ...NAMED, '--guardar-cliente', 'acme', ...SERVICES, ...EMIT));
+  it('criterio 1: con alias, clienteGuardado con nuevo true, el cliente guardado y el comprobante vinculado', async () => {
+    const result = json(await run('fc', ...TO_COMPANY, ...NAMED, '--guardar-cliente', 'acme', ...SERVICES, ...EMIT));
 
-      expect(result).toMatchObject({ cae: '76463926585341', clienteGuardado: { alias: 'acme', id: ID, nuevo: true } });
+    expect(result).toMatchObject({ cae: '76463926585341', clienteGuardado: { alias: 'acme', id: ID, nuevo: true } });
 
-      const { id } = result.clienteGuardado as { id: string };
+    const { id } = result.clienteGuardado as { id: string };
 
-      expect(await savedClients()).toEqual([
-        expect.objectContaining({ alias: 'acme', id, numeroDocumento: CLIENT_CUIT, tipoDocumento: 80 }),
-      ]);
-      expect(savedVoucherRows(fixture.vouchersFile())).toEqual([
-        expect.objectContaining({ cliente_id: id, numero: 42, tipo_arca: 11 }),
-      ]);
-      expect(json<{ clientes: Json[] }>(await run('clientes', '--json')).clientes).toEqual([
-        expect.objectContaining({ alias: 'acme', id }),
-      ]);
-    },
-  );
+    expect(await savedClients()).toEqual([
+      expect.objectContaining({ alias: 'acme', id, numeroDocumento: CLIENT_CUIT, tipoDocumento: 80 }),
+    ]);
+    expect(savedVoucherRows(fixture.vouchersFile())).toEqual([
+      expect.objectContaining({ cliente_id: id, numero: 42, tipo_arca: 11 }),
+    ]);
+    expect(json<{ clientes: Json[] }>(await run('clientes', '--json')).clientes).toEqual([
+      expect.objectContaining({ alias: 'acme', id }),
+    ]);
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 2: sin alias (al final), se guarda sin alias y el JSON dice alias null', async () => {
+  it('criterio 2: sin alias (al final), se guarda sin alias y el JSON dice alias null', async () => {
     const result = json(
       await run('fc', ...SERVICES, ...TO_COMPANY, ...NAMED, '--emitir', '--json', '--guardar-cliente'),
     );
@@ -146,15 +141,13 @@ describe('--guardar-cliente guarda el receptor después del CAE (CLIENTES-1 PR 5
     expect((await savedClients())[0]?.alias).toBeUndefined();
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 2: con =alias también vale (la forma de la ayuda)', async () => {
+  it('criterio 2: con =alias también vale (la forma de la ayuda)', async () => {
     const result = json(await run('fc', '--guardar-cliente=acme', ...SERVICES, ...TO_COMPANY, ...EMIT));
 
     expect(result.clienteGuardado).toEqual({ alias: 'acme', id: ID, nuevo: true });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 3: ARCA rechaza: no guarda el cliente y el JSON no trae clienteGuardado', async () => {
+  it('criterio 3: ARCA rechaza: no guarda el cliente y el JSON no trae clienteGuardado', async () => {
     arcaRejects();
 
     const result = await run('fc', ...SERVICES, ...TO_COMPANY, ...NAMED, '--guardar-cliente', 'acme', ...EMIT);
@@ -166,8 +159,7 @@ describe('--guardar-cliente guarda el receptor después del CAE (CLIENTES-1 PR 5
     expect(await savedClients()).toEqual([]);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 3: vista previa (sin --emitir): no guarda nada', async () => {
+  it('criterio 3: vista previa (sin --emitir): no guarda nada', async () => {
     const result = json(await run('fc', ...SERVICES, ...TO_COMPANY, ...NAMED, '--guardar-cliente', 'acme', '--json'));
 
     expect(result).toMatchObject({ estado: 'previsualizacion' });
@@ -176,42 +168,34 @@ describe('--guardar-cliente guarda el receptor después del CAE (CLIENTES-1 PR 5
     expect(await savedClients()).toEqual([]);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 4: el documento ya está guardado: emite, no lo cambia, avisa y vincula con nuevo false',
-    async () => {
-      const [saved] = await seed(COMPANY);
-      const result = await run(
-        ...['fc', ...SERVICES, ...TO_COMPANY, '--receptor-nombre', 'Otro Nombre SA'],
-        ...['--emitir', '--json', '--guardar-cliente'],
-      );
+  it('criterio 4: el documento ya está guardado: emite, no lo cambia, avisa y vincula con nuevo false', async () => {
+    const [saved] = await seed(COMPANY);
+    const result = await run(
+      ...['fc', ...SERVICES, ...TO_COMPANY, '--receptor-nombre', 'Otro Nombre SA'],
+      ...['--emitir', '--json', '--guardar-cliente'],
+    );
 
-      expect(json(result)).toMatchObject({
-        cae: '76463926585341',
-        clienteGuardado: { alias: 'loro', id: saved!.id, nuevo: false },
-      });
-      expect(warningsOf(result)).toMatch(/Ya es tu cliente (loro|Distribuidora Ñandú SRL): no se guardó de nuevo/);
-      expect(await savedClients()).toEqual([saved]);
-      expect(savedVoucherRows(fixture.vouchersFile())).toEqual([expect.objectContaining({ cliente_id: saved!.id })]);
-    },
-  );
+    expect(json(result)).toMatchObject({
+      cae: '76463926585341',
+      clienteGuardado: { alias: 'loro', id: saved!.id, nuevo: false },
+    });
+    expect(warningsOf(result)).toMatch(/Ya es tu cliente (loro|Distribuidora Ñandú SRL): no se guardó de nuevo/);
+    expect(await savedClients()).toEqual([saved]);
+    expect(savedVoucherRows(fixture.vouchersFile())).toEqual([expect.objectContaining({ cliente_id: saved!.id })]);
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 7: si falla el guardado después del CAE: exit 0, aviso, sin clienteGuardado y sin vínculo',
-    async () => {
-      faults.create = true;
+  it('criterio 7: si falla el guardado después del CAE: exit 0, aviso, sin clienteGuardado y sin vínculo', async () => {
+    faults.create = true;
 
-      const result = await run('fc', ...SERVICES, ...TO_COMPANY, ...NAMED, '--guardar-cliente', 'acme', ...EMIT);
+    const result = await run('fc', ...SERVICES, ...TO_COMPANY, ...NAMED, '--guardar-cliente', 'acme', ...EMIT);
 
-      expect(result.code).toBe(0);
-      expect(json(result)).toMatchObject({ cae: '76463926585341', estado: 'aprobado' });
-      expect(json(result)).not.toHaveProperty('clienteGuardado');
-      expect(result.stderr).not.toBe('');
-      expect(await savedClients()).toEqual([]);
-      expect(savedVoucherRows(fixture.vouchersFile())).toEqual([expect.objectContaining({ cliente_id: null })]);
-    },
-  );
+    expect(result.code).toBe(0);
+    expect(json(result)).toMatchObject({ cae: '76463926585341', estado: 'aprobado' });
+    expect(json(result)).not.toHaveProperty('clienteGuardado');
+    expect(result.stderr).not.toBe('');
+    expect(await savedClients()).toEqual([]);
+    expect(savedVoucherRows(fixture.vouchersFile())).toEqual([expect.objectContaining({ cliente_id: null })]);
+  });
 });
 
 describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de ARCA (CLIENTES-1 PR 5, criterio 5)', () => {
@@ -222,8 +206,7 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     expectNothingSentToArca();
   }
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 5: junto con --cliente (ya es un guardado)', async () => {
+  it('criterio 5: junto con --cliente (ya es un guardado)', async () => {
     await seed(COMPANY);
 
     const result = await run('fc', ...SERVICES, '--cliente', 'loro', '--guardar-cliente', 'otro', ...EMIT);
@@ -231,8 +214,7 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     expectRejectedBeforeArca(result, /--guardar-cliente[\s\S]*--cliente|--cliente[\s\S]*--guardar-cliente/);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['solo dígitos', '12345'],
     ['con forma de id', '0f8fad5b-d9cb-469f-a165-70867728950e'],
   ])('criterio 5: alias inválido (%s), con la regla de clientes agregar', async (_name, alias) => {
@@ -241,8 +223,7 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     expectRejectedBeforeArca(result, /alias/i);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 5: alias ya usado por otro cliente', async () => {
+  it('criterio 5: alias ya usado por otro cliente', async () => {
     await seed(COMPANY);
 
     const result = await run(
@@ -253,15 +234,13 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     expect(await savedClients()).toHaveLength(1);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 5: consumidor final sin documento (no hay a quién guardar)', async () => {
+  it('criterio 5: consumidor final sin documento (no hay a quién guardar)', async () => {
     const result = await run('fc', ...SERVICES, '--cfinal', ...EMIT, '--guardar-cliente');
 
     expectRejectedBeforeArca(result, /consumidor final|documento/i);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 5: una nota sobre un asociado (el receptor sale de la factura)', async () => {
+  it('criterio 5: una nota sobre un asociado (el receptor sale de la factura)', async () => {
     const result = await run(
       ...['nca', '-m', '1210', '--cs', '--ac', 'fa', '--apv', '3', '--ar', '12'],
       ...[...EMIT, '--guardar-cliente'],
@@ -272,8 +251,7 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 6: clientes.db dañada: LOCAL_DATA_ERROR con cómo volver a una copia, antes de ARCA', async () => {
+  it('criterio 6: clientes.db dañada: LOCAL_DATA_ERROR con cómo volver a una copia, antes de ARCA', async () => {
     await seed(COMPANY);
     truncateSync(fixture.clientsFile(), 100);
 
@@ -288,8 +266,7 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
 });
 
 describe('los datos que se guardan son los del comprobante (CLIENTES-1 PR 5, criterio 10)', () => {
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 10: con CUIT: documento, condición de IVA, nombre y domicilio escritos', async () => {
+  it('criterio 10: con CUIT: documento, condición de IVA, nombre y domicilio escritos', async () => {
     json(await run('fa', ...SERVICES, ...TO_COMPANY, ...NAMED, '--guardar-cliente', 'acme', ...EMIT));
 
     expect(await savedClients()).toEqual([
@@ -304,8 +281,7 @@ describe('los datos que se guardan son los del comprobante (CLIENTES-1 PR 5, cri
     ]);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 10: con DNI y sin nombre: documento y condición; nada inventado', async () => {
+  it('criterio 10: con DNI y sin nombre: documento y condición; nada inventado', async () => {
     json(await run('fb', ...SERVICES, '--dni', '30123456', '--ir-cf', ...EMIT, '--guardar-cliente'));
 
     const [saved] = await savedClients();
@@ -315,28 +291,23 @@ describe('los datos que se guardan son los del comprobante (CLIENTES-1 PR 5, cri
     expect(saved?.domicilio).toBeUndefined();
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 10: con CUIT en producción: lo que ya trajo el padrón, sin consulta nueva, con padronConsultadoEl',
-    async () => {
-      fixture.configure({ consultarPadron: true, entornoPorDefecto: 'produccion' });
-      json(await run('fa', ...SERVICES, '--cuit', CLIENT_CUIT, ...EMIT, '--guardar-cliente'));
+  it('criterio 10: con CUIT en producción: lo que ya trajo el padrón, sin consulta nueva, con padronConsultadoEl', async () => {
+    fixture.configure({ consultarPadron: true, entornoPorDefecto: 'produccion' });
+    json(await run('fa', ...SERVICES, '--cuit', CLIENT_CUIT, ...EMIT, '--guardar-cliente'));
 
-      expect(sdk.padron.getTaxpayerDetails).toHaveBeenCalledTimes(1);
-      expect(await savedClients()).toEqual([
-        expect.objectContaining({
-          condicionIva: 1,
-          domicilio: expect.stringContaining('AV SIEMPRE VIVA 742'),
-          nombre: 'CLIENTE DE PRUEBA SA',
-          numeroDocumento: CLIENT_CUIT,
-          padronConsultadoEl: expect.any(String),
-        }),
-      ]);
-    },
-  );
+    expect(sdk.padron.getTaxpayerDetails).toHaveBeenCalledTimes(1);
+    expect(await savedClients()).toEqual([
+      expect.objectContaining({
+        condicionIva: 1,
+        domicilio: expect.stringContaining('AV SIEMPRE VIVA 742'),
+        nombre: 'CLIENTE DE PRUEBA SA',
+        numeroDocumento: CLIENT_CUIT,
+        padronConsultadoEl: expect.any(String),
+      }),
+    ]);
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 10: lo escrito gana a lo del padrón', async () => {
+  it('criterio 10: lo escrito gana a lo del padrón', async () => {
     fixture.configure({ consultarPadron: true, entornoPorDefecto: 'produccion' });
     json(await run('fa', ...SERVICES, '--cuit', CLIENT_CUIT, ...NAMED, ...EMIT, '--guardar-cliente'));
 
@@ -352,8 +323,7 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
       sdk.wsfe.getLastVoucher.mockResolvedValueOnce({ cbteNro: 41 + index }),
     );
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 9: --guardar-cliente sin alias guarda cada receptor distinto que no estaba, una vez', async () => {
+  it('criterio 9: --guardar-cliente sin alias guarda cada receptor distinto que no estaba, una vez', async () => {
     const [saved] = await seed(COMPANY);
     const file = fixture.writeInput('lote.json', [
       { ...ITEM, numeroDocumento: Number(OTHER_CLIENT_CUIT), receptorNombre: 'Otra SA' },
@@ -383,25 +353,20 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
     expect(results[1]?.clienteGuardado).toMatchObject({ nuevo: false });
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 9: con alias y más de un receptor distinto: BATCH_VALIDATION_ERROR y no emite ninguno',
-    async () => {
-      const file = fixture.writeInput('lote.json', [
-        { ...ITEM, numeroDocumento: Number(CLIENT_CUIT) },
-        { ...ITEM, numeroDocumento: Number(OTHER_CLIENT_CUIT) },
-      ]);
-      const result = await run('fc', '--cargar', file, '--guardar-cliente', 'acme', ...EMIT);
+  it('criterio 9: con alias y más de un receptor distinto: BATCH_VALIDATION_ERROR y no emite ninguno', async () => {
+    const file = fixture.writeInput('lote.json', [
+      { ...ITEM, numeroDocumento: Number(CLIENT_CUIT) },
+      { ...ITEM, numeroDocumento: Number(OTHER_CLIENT_CUIT) },
+    ]);
+    const result = await run('fc', '--cargar', file, '--guardar-cliente', 'acme', ...EMIT);
 
-      expect(failure(result)).toMatchObject({ codigo: 'BATCH_VALIDATION_ERROR' });
-      expect(failureText(result)).toMatch(/alias|--guardar-cliente/);
-      expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
-      expect(await savedClients()).toEqual([]);
-    },
-  );
+    expect(failure(result)).toMatchObject({ codigo: 'BATCH_VALIDATION_ERROR' });
+    expect(failureText(result)).toMatch(/alias|--guardar-cliente/);
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+    expect(await savedClients()).toEqual([]);
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 9: con alias y un solo receptor (repetido): lo guarda una vez con ese alias', async () => {
+  it('criterio 9: con alias y un solo receptor (repetido): lo guarda una vez con ese alias', async () => {
     const file = fixture.writeInput('lote.json', [
       { ...ITEM, numeroDocumento: Number(CLIENT_CUIT) },
       { ...ITEM, montoTotal: 2000, numeroDocumento: Number(CLIENT_CUIT) },
@@ -413,34 +378,29 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
     expect(await savedClients()).toEqual([expect.objectContaining({ alias: 'acme', numeroDocumento: CLIENT_CUIT })]);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 9: la clave guardarCliente por comprobante: true sin alias, un texto es el alias y sin la clave no guarda',
-    async () => {
-      const file = fixture.writeInput('lote.json', [
-        { ...ITEM, guardarCliente: 'uno', numeroDocumento: Number(CLIENT_CUIT) },
-        { ...ITEM, guardarCliente: true, numeroDocumento: Number(OTHER_CLIENT_CUIT) },
-        { ...ITEM, numeroDocumento: 30712222227 },
-      ]);
+  it('criterio 9: la clave guardarCliente por comprobante: true sin alias, un texto es el alias y sin la clave no guarda', async () => {
+    const file = fixture.writeInput('lote.json', [
+      { ...ITEM, guardarCliente: 'uno', numeroDocumento: Number(CLIENT_CUIT) },
+      { ...ITEM, guardarCliente: true, numeroDocumento: Number(OTHER_CLIENT_CUIT) },
+      { ...ITEM, numeroDocumento: 30712222227 },
+    ]);
 
-      lastNumbers(3);
+    lastNumbers(3);
 
-      const results = json<Json[]>(await run('fc', '--cargar', file, ...EMIT));
+    const results = json<Json[]>(await run('fc', '--cargar', file, ...EMIT));
 
-      expect(results.map((result) => result.clienteGuardado)).toEqual([
-        { alias: 'uno', id: ID, nuevo: true },
-        { alias: null, id: ID, nuevo: true },
-        undefined,
-      ]);
-      expect((await savedClients()).map(({ numeroDocumento }) => numeroDocumento)).toEqual([
-        OTHER_CLIENT_CUIT,
-        CLIENT_CUIT,
-      ]);
-    },
-  );
+    expect(results.map((result) => result.clienteGuardado)).toEqual([
+      { alias: 'uno', id: ID, nuevo: true },
+      { alias: null, id: ID, nuevo: true },
+      undefined,
+    ]);
+    expect((await savedClients()).map(({ numeroDocumento }) => numeroDocumento)).toEqual([
+      OTHER_CLIENT_CUIT,
+      CLIENT_CUIT,
+    ]);
+  });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails('criterio 9: el flag gana a la clave guardarCliente del archivo', async () => {
+  it('criterio 9: el flag gana a la clave guardarCliente del archivo', async () => {
     const file = fixture.writeInput('comprobante.json', {
       ...ITEM,
       guardarCliente: 'del-archivo',
@@ -452,21 +412,17 @@ describe('en un lote de --cargar (CLIENTES-1 PR 5, P4, criterio 9)', () => {
     expect((await savedClients()).map(({ alias }) => alias)).toEqual(['del-flag']);
   });
 
-  // Tests primero (CLIENTES-1 PR 5): pasa a it() al implementarlo.
-  it.fails(
-    'criterio 9: la clave guardarCliente con un alias inválido: BATCH_VALIDATION_ERROR con su índice, antes de ARCA',
-    async () => {
-      const file = fixture.writeInput('lote.json', [
-        { ...ITEM, guardarCliente: true, numeroDocumento: Number(CLIENT_CUIT) },
-        { ...ITEM, guardarCliente: '12345', numeroDocumento: Number(OTHER_CLIENT_CUIT) },
-      ]);
-      const result = await run('fc', '--cargar', file, ...EMIT);
+  it('criterio 9: la clave guardarCliente con un alias inválido: BATCH_VALIDATION_ERROR con su índice, antes de ARCA', async () => {
+    const file = fixture.writeInput('lote.json', [
+      { ...ITEM, guardarCliente: true, numeroDocumento: Number(CLIENT_CUIT) },
+      { ...ITEM, guardarCliente: '12345', numeroDocumento: Number(OTHER_CLIENT_CUIT) },
+    ]);
+    const result = await run('fc', '--cargar', file, ...EMIT);
 
-      expect(failure(result)).toMatchObject({
-        codigo: 'BATCH_VALIDATION_ERROR',
-        detalles: { comprobantes: [expect.objectContaining({ codigo: 'INPUT_VALIDATION_ERROR', indice: 2 })] },
-      });
-      expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
-    },
-  );
+    expect(failure(result)).toMatchObject({
+      codigo: 'BATCH_VALIDATION_ERROR',
+      detalles: { comprobantes: [expect.objectContaining({ codigo: 'INPUT_VALIDATION_ERROR', indice: 2 })] },
+    });
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
 });

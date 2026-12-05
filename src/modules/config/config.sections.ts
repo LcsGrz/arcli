@@ -62,7 +62,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
   },
   { id: 'pdf', keys: ['pdf', 'pdfCarpeta', 'pdfNavegador', 'condicionVenta'], label: 'PDF' },
   { id: 'salida', keys: ['filasPorLista', 'emitir', 'json', 'bruto'], label: 'Salida y listados' },
-  { id: 'asistente', keys: ['asistente.comandoEquivalente'], label: 'Asistente' },
+  { id: 'asistente', keys: ['asistente.comandoEquivalente', 'asistente.ofrecerGuardarCliente'], label: 'Asistente' },
   { id: 'datos', keys: ['copias'], label: 'Datos locales' },
 ];
 
@@ -70,6 +70,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
 export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   alicuota: 'Alícuota de IVA (A y B)',
   'asistente.comandoEquivalente': 'Mostrar el comando equivalente',
+  'asistente.ofrecerGuardarCliente': 'Ofrecer guardar clientes nuevos',
   bruto: 'Salida bruta',
   'cert.produccion': 'Certificado de producción',
   'cert.testing': 'Certificado de testing',

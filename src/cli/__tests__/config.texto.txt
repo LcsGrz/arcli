@@ -59,6 +59,7 @@
 │                                                                                          │
 │  Asistente                                                                               │
 │    Mostrar el comando equivalente           sí (por defecto)                             │
+│    Ofrecer guardar clientes nuevos          sí (por defecto)                             │
 │                                                                                          │
 │  Datos locales                                                                           │
 │    Copia diaria                             sí (por defecto)                             │
@@ -127,6 +128,7 @@
 │                                                                                          │
 │  ␛[36mAsistente␛[39m                                                                               │
 │    ␛[2mMostrar el comando equivalente         ␛[22m  sí (por defecto)                             │
+│    ␛[2mOfrecer guardar clientes nuevos        ␛[22m  sí (por defecto)                             │
 │                                                                                          │
 │  ␛[36mDatos locales␛[39m                                                                           │
 │    ␛[2mCopia diaria                           ␛[22m  sí (por defecto)                             │
@@ -195,6 +197,7 @@
 │                                                                                          │
 │  Asistente                                                                               │
 │    Mostrar el comando equivalente           no                                           │
+│    Ofrecer guardar clientes nuevos          no                                           │
 │                                                                                          │
 │  Datos locales                                                                           │
 │    Copia diaria                             no                                           │
@@ -263,6 +266,7 @@
 │                                                                                          │
 │  ␛[36mAsistente␛[39m                                                                               │
 │    ␛[2mMostrar el comando equivalente         ␛[22m  no                                           │
+│    ␛[2mOfrecer guardar clientes nuevos        ␛[22m  no                                           │
 │                                                                                          │
 │  ␛[36mDatos locales␛[39m                                                                           │
 │    ␛[2mCopia diaria                           ␛[22m  no                                           │

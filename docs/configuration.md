@@ -147,12 +147,14 @@ Para scripts, automatización y las listas.
 
 Lo que solo cambia el [modo interactivo](modo-interactivo.md), no los comandos con flags.
 
-| Clave                          | Tipo    | Valor por defecto | Descripción                                                                                                                                                        |
-| ------------------------------ | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `asistente.comandoEquivalente` | boolean | `true`            | Mostrar el comando equivalente ("Esto equivale a:") antes de "¿Emitimos…?". Con `false`, el asistente muestra la vista previa y pregunta si emitir, sin el comando |
+| Clave                             | Tipo    | Valor por defecto | Descripción                                                                                                                                                                      |
+| --------------------------------- | ------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `asistente.comandoEquivalente`    | boolean | `true`            | Mostrar el comando equivalente ("Esto equivale a:") antes de "¿Emitimos…?". Con `false`, el asistente muestra la vista previa y pregunta si emitir, sin el comando               |
+| `asistente.ofrecerGuardarCliente` | boolean | `true`            | Después de emitir con CAE a un receptor escrito a mano, preguntar "¿Guardamos a … como cliente para la próxima?". Con `false`, no se pregunta ("No volver a preguntar" la apaga) |
 
 ```bash
 arcli config establecer asistente.comandoEquivalente no
+arcli config establecer asistente.ofrecerGuardarCliente no
 ```
 
 ### Datos locales

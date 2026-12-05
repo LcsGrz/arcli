@@ -43,6 +43,10 @@ const exportJsonInputSchema = z
     fechaComprobante: z.string().optional(),
     fechaPago: z.string().optional(),
     formaPago: z.string().optional(),
+    /** Guardar el receptor como cliente después del CAE: `true` sin alias, o el alias (CLIENTES-1 PR 5). */
+    guardarCliente: z
+      .union([z.boolean(), z.string()], { error: expecting('true, false o el alias ("acme")') })
+      .optional(),
     idImpositivo: z.string().optional(),
     idSolicitud: z.number().optional(),
     idioma: z.number().optional(),

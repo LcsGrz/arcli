@@ -260,6 +260,12 @@ export interface VoucherRecordStore {
     clienteId?: string,
   ): Promise<readonly StoredVoucherRecord[]>;
   /**
+   * Vincula un comprobante ya guardado con un cliente guardado después de emitir (`cliente_id`, CLIENTES-1 PR 5: el
+   * asistente guarda el receptor después del PDF). Solo si no tenía cliente: uno ya vinculado no se pisa. `linked` dice
+   * si quedó vinculado ahora; un CAE que no está, `false`. Es una escritura: devuelve lo que pasó además, como `save`.
+   */
+  linkClient(cae: string, clienteId: string): Promise<SaveSideEffects & { readonly linked: boolean }>;
+  /**
    * El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. Es
    * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.
    */

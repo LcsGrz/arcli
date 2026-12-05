@@ -331,6 +331,47 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       return found ?? [];
     },
 
+    async linkClient(cae, clienteId) {
+      const client = clienteId.trim().toLowerCase();
+
+      if (client === '') {
+        throw new TypeError('linkClient necesita el id del cliente.');
+      }
+
+      // Sin base, o sin ese CAE, no hay nada que vincular: no se crea la base para eso.
+      const stored = await read((connection) =>
+        connection.get('SELECT cae FROM comprobantes WHERE cae = :cae', { cae }),
+      );
+
+      if (stored === undefined) {
+        return { linked: false };
+      }
+
+      const { effects, result } = await write((connection, saveContext) => {
+        const changed = connection.run(
+          `UPDATE comprobantes SET cliente_id = :cliente_id, actualizado_el = :ahora,
+            version_arcli_actualizado = :version, esquema_actualizado = :esquema
+          WHERE cae = :cae AND cliente_id IS NULL`,
+          {
+            ahora: saveContext.now,
+            cae,
+            cliente_id: client,
+            esquema: saveContext.schema,
+            version: saveContext.version,
+          },
+        );
+        const linked = Number(changed.changes) > 0;
+
+        if (linked) {
+          addEvent(connection, saveContext, cae, 'completado', { campos: ['cliente_id'] });
+        }
+
+        return linked;
+      });
+
+      return { ...effects, linked: result };
+    },
+
     async recordLastNumber(tipo, puntoVenta, numero) {
       validateLastNumber(tipo, puntoVenta, numero);
 

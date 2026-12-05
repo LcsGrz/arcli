@@ -91,12 +91,13 @@ export async function executeExportCommand(
   try {
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
-    // La base de clientes se abre solo con `--cliente` o la clave `cliente` (CLIENTES-1 PR 3).
+    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
     const plan = await loadExportCommandPlan(
       command,
       { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
       savedClients.find,
+      savedClients.list,
     );
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY);

@@ -259,6 +259,12 @@ describe('precedencia en un lote', () => {
 /** Dos datos que en el mismo nivel son incompatibles: con los dos, el error es la respuesta correcta. */
 const OPPOSITE = ['cotización', 'misma moneda'];
 
+/**
+ * Lo que vale o no según el receptor y el comprobante (CLIENTES-1 PR 5: no a un consumidor final sin documento ni en una
+ * nota con asociado), así que no entra en las combinaciones al azar: su precedencia está en la tabla.
+ */
+const OUT_OF_PROPERTY = new Set(['guardar el receptor como cliente']);
+
 /** Qué forma de cada nivel se escribe de cada dato (o ninguna). */
 const selection = fc.tuple(
   ...BILLING_FIELDS.map((field) => {
@@ -290,6 +296,10 @@ describe('precedencia (propiedad)', () => {
           const expected: Array<[string, unknown]> = [];
 
           BILLING_FIELDS.forEach((field, position) => {
+            if (OUT_OF_PROPERTY.has(field.name)) {
+              return;
+            }
+
             const levels = picks[position];
             const opposite = OPPOSITE.includes(field.name);
             const flag = opposite && taken.flag ? undefined : levels?.flag;

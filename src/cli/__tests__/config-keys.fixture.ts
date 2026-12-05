@@ -42,6 +42,7 @@ const FILES: Readonly<Record<string, string>> = {
 const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, alias?: string]>> = {
   alicuota: ['10,5'],
   'asistente.comandoEquivalente': ['no'],
+  'asistente.ofrecerGuardarCliente': ['no'],
   bruto: ['si'],
   'cert.produccion': ['@cert-produccion.pem'],
   'cert.testing': ['@cert-testing.pem'],

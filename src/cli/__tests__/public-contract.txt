@@ -4,6 +4,7 @@
 clave aliasCbu
 clave alicuota
 clave asistente.comandoEquivalente
+clave asistente.ofrecerGuardarCliente
 clave bruto
 clave cbu
 clave cert.produccion
@@ -275,6 +276,7 @@ flag arcli fa --emitir
 flag arcli fa --exento
 flag arcli fa --exportar-pdf
 flag arcli fa --fecha
+flag arcli fa --guardar-cliente
 flag arcli fa --ir
 flag arcli fa --ir-ce
 flag arcli fa --ir-cf
@@ -357,6 +359,7 @@ flag arcli factura --exportar-pdf
 flag arcli factura --fecha
 flag arcli factura --fecha-pago
 flag arcli factura --forma-pago
+flag arcli factura --guardar-cliente
 flag arcli factura --id-impositivo
 flag arcli factura --id-solicitud
 flag arcli factura --idioma
@@ -447,6 +450,7 @@ flag arcli factura-credito-electronica --emitir
 flag arcli factura-credito-electronica --exento
 flag arcli factura-credito-electronica --exportar-pdf
 flag arcli factura-credito-electronica --fecha
+flag arcli factura-credito-electronica --guardar-cliente
 flag arcli factura-credito-electronica --ir
 flag arcli factura-credito-electronica --ir-ce
 flag arcli factura-credito-electronica --ir-cf
@@ -524,6 +528,7 @@ flag arcli fb --emitir
 flag arcli fb --exento
 flag arcli fb --exportar-pdf
 flag arcli fb --fecha
+flag arcli fb --guardar-cliente
 flag arcli fb --ir
 flag arcli fb --ir-ce
 flag arcli fb --ir-cf
@@ -601,6 +606,7 @@ flag arcli fc --emitir
 flag arcli fc --exento
 flag arcli fc --exportar-pdf
 flag arcli fc --fecha
+flag arcli fc --guardar-cliente
 flag arcli fc --ir
 flag arcli fc --ir-ce
 flag arcli fc --ir-cf
@@ -683,6 +689,7 @@ flag arcli fcea --emitir
 flag arcli fcea --exento
 flag arcli fcea --exportar-pdf
 flag arcli fcea --fecha
+flag arcli fcea --guardar-cliente
 flag arcli fcea --ir
 flag arcli fcea --ir-ce
 flag arcli fcea --ir-cf
@@ -760,6 +767,7 @@ flag arcli fceb --emitir
 flag arcli fceb --exento
 flag arcli fceb --exportar-pdf
 flag arcli fceb --fecha
+flag arcli fceb --guardar-cliente
 flag arcli fceb --ir
 flag arcli fceb --ir-ce
 flag arcli fceb --ir-cf
@@ -837,6 +845,7 @@ flag arcli fcec --emitir
 flag arcli fcec --exento
 flag arcli fcec --exportar-pdf
 flag arcli fcec --fecha
+flag arcli fcec --guardar-cliente
 flag arcli fcec --ir
 flag arcli fcec --ir-ce
 flag arcli fcec --ir-cf
@@ -895,6 +904,7 @@ flag arcli fe --exportar-pdf
 flag arcli fe --fecha
 flag arcli fe --fecha-pago
 flag arcli fe --forma-pago
+flag arcli fe --guardar-cliente
 flag arcli fe --id-impositivo
 flag arcli fe --id-solicitud
 flag arcli fe --idioma
@@ -965,6 +975,7 @@ flag arcli nca --emitir
 flag arcli nca --exento
 flag arcli nca --exportar-pdf
 flag arcli nca --fecha
+flag arcli nca --guardar-cliente
 flag arcli nca --ir
 flag arcli nca --ir-ce
 flag arcli nca --ir-cf
@@ -1042,6 +1053,7 @@ flag arcli ncb --emitir
 flag arcli ncb --exento
 flag arcli ncb --exportar-pdf
 flag arcli ncb --fecha
+flag arcli ncb --guardar-cliente
 flag arcli ncb --ir
 flag arcli ncb --ir-ce
 flag arcli ncb --ir-cf
@@ -1119,6 +1131,7 @@ flag arcli ncc --emitir
 flag arcli ncc --exento
 flag arcli ncc --exportar-pdf
 flag arcli ncc --fecha
+flag arcli ncc --guardar-cliente
 flag arcli ncc --ir
 flag arcli ncc --ir-ce
 flag arcli ncc --ir-cf
@@ -1182,6 +1195,7 @@ flag arcli nce --emitir
 flag arcli nce --exportar-pdf
 flag arcli nce --fecha
 flag arcli nce --forma-pago
+flag arcli nce --guardar-cliente
 flag arcli nce --id-impositivo
 flag arcli nce --id-solicitud
 flag arcli nce --idioma
@@ -1242,6 +1256,7 @@ flag arcli ncea --emitir
 flag arcli ncea --exento
 flag arcli ncea --exportar-pdf
 flag arcli ncea --fecha
+flag arcli ncea --guardar-cliente
 flag arcli ncea --ir
 flag arcli ncea --ir-ce
 flag arcli ncea --ir-cf
@@ -1319,6 +1334,7 @@ flag arcli nceb --emitir
 flag arcli nceb --exento
 flag arcli nceb --exportar-pdf
 flag arcli nceb --fecha
+flag arcli nceb --guardar-cliente
 flag arcli nceb --ir
 flag arcli nceb --ir-ce
 flag arcli nceb --ir-cf
@@ -1396,6 +1412,7 @@ flag arcli ncec --emitir
 flag arcli ncec --exento
 flag arcli ncec --exportar-pdf
 flag arcli ncec --fecha
+flag arcli ncec --guardar-cliente
 flag arcli ncec --ir
 flag arcli ncec --ir-ce
 flag arcli ncec --ir-cf
@@ -1473,6 +1490,7 @@ flag arcli nda --emitir
 flag arcli nda --exento
 flag arcli nda --exportar-pdf
 flag arcli nda --fecha
+flag arcli nda --guardar-cliente
 flag arcli nda --ir
 flag arcli nda --ir-ce
 flag arcli nda --ir-cf
@@ -1550,6 +1568,7 @@ flag arcli ndb --emitir
 flag arcli ndb --exento
 flag arcli ndb --exportar-pdf
 flag arcli ndb --fecha
+flag arcli ndb --guardar-cliente
 flag arcli ndb --ir
 flag arcli ndb --ir-ce
 flag arcli ndb --ir-cf
@@ -1627,6 +1646,7 @@ flag arcli ndc --emitir
 flag arcli ndc --exento
 flag arcli ndc --exportar-pdf
 flag arcli ndc --fecha
+flag arcli ndc --guardar-cliente
 flag arcli ndc --ir
 flag arcli ndc --ir-ce
 flag arcli ndc --ir-cf
@@ -1690,6 +1710,7 @@ flag arcli nde --emitir
 flag arcli nde --exportar-pdf
 flag arcli nde --fecha
 flag arcli nde --forma-pago
+flag arcli nde --guardar-cliente
 flag arcli nde --id-impositivo
 flag arcli nde --id-solicitud
 flag arcli nde --idioma
@@ -1750,6 +1771,7 @@ flag arcli ndea --emitir
 flag arcli ndea --exento
 flag arcli ndea --exportar-pdf
 flag arcli ndea --fecha
+flag arcli ndea --guardar-cliente
 flag arcli ndea --ir
 flag arcli ndea --ir-ce
 flag arcli ndea --ir-cf
@@ -1827,6 +1849,7 @@ flag arcli ndeb --emitir
 flag arcli ndeb --exento
 flag arcli ndeb --exportar-pdf
 flag arcli ndeb --fecha
+flag arcli ndeb --guardar-cliente
 flag arcli ndeb --ir
 flag arcli ndeb --ir-ce
 flag arcli ndeb --ir-cf
@@ -1904,6 +1927,7 @@ flag arcli ndec --emitir
 flag arcli ndec --exento
 flag arcli ndec --exportar-pdf
 flag arcli ndec --fecha
+flag arcli ndec --guardar-cliente
 flag arcli ndec --ir
 flag arcli ndec --ir-ce
 flag arcli ndec --ir-cf
@@ -1985,6 +2009,7 @@ flag arcli nota-credito --exento
 flag arcli nota-credito --exportar-pdf
 flag arcli nota-credito --fecha
 flag arcli nota-credito --forma-pago
+flag arcli nota-credito --guardar-cliente
 flag arcli nota-credito --id-impositivo
 flag arcli nota-credito --id-solicitud
 flag arcli nota-credito --idioma
@@ -2074,6 +2099,7 @@ flag arcli nota-credito-electronica --emitir
 flag arcli nota-credito-electronica --exento
 flag arcli nota-credito-electronica --exportar-pdf
 flag arcli nota-credito-electronica --fecha
+flag arcli nota-credito-electronica --guardar-cliente
 flag arcli nota-credito-electronica --ir
 flag arcli nota-credito-electronica --ir-ce
 flag arcli nota-credito-electronica --ir-cf
@@ -2155,6 +2181,7 @@ flag arcli nota-debito --exento
 flag arcli nota-debito --exportar-pdf
 flag arcli nota-debito --fecha
 flag arcli nota-debito --forma-pago
+flag arcli nota-debito --guardar-cliente
 flag arcli nota-debito --id-impositivo
 flag arcli nota-debito --id-solicitud
 flag arcli nota-debito --idioma
@@ -2244,6 +2271,7 @@ flag arcli nota-debito-electronica --emitir
 flag arcli nota-debito-electronica --exento
 flag arcli nota-debito-electronica --exportar-pdf
 flag arcli nota-debito-electronica --fecha
+flag arcli nota-debito-electronica --guardar-cliente
 flag arcli nota-debito-electronica --ir
 flag arcli nota-debito-electronica --ir-ce
 flag arcli nota-debito-electronica --ir-cf
@@ -2331,6 +2359,7 @@ flag arcli ra --emitir
 flag arcli ra --exento
 flag arcli ra --exportar-pdf
 flag arcli ra --fecha
+flag arcli ra --guardar-cliente
 flag arcli ra --ir
 flag arcli ra --ir-ce
 flag arcli ra --ir-cf
@@ -2408,6 +2437,7 @@ flag arcli rb --emitir
 flag arcli rb --exento
 flag arcli rb --exportar-pdf
 flag arcli rb --fecha
+flag arcli rb --guardar-cliente
 flag arcli rb --ir
 flag arcli rb --ir-ce
 flag arcli rb --ir-cf
@@ -2485,6 +2515,7 @@ flag arcli rc --emitir
 flag arcli rc --exento
 flag arcli rc --exportar-pdf
 flag arcli rc --fecha
+flag arcli rc --guardar-cliente
 flag arcli rc --ir
 flag arcli rc --ir-ce
 flag arcli rc --ir-cf
@@ -2562,6 +2593,7 @@ flag arcli recibo --emitir
 flag arcli recibo --exento
 flag arcli recibo --exportar-pdf
 flag arcli recibo --fecha
+flag arcli recibo --guardar-cliente
 flag arcli recibo --ir
 flag arcli recibo --ir-ce
 flag arcli recibo --ir-cf

@@ -12,7 +12,7 @@ import {
   resolveIvaReceptorFlags,
   resolveIvaShortcut,
 } from './billing.command.shortcuts';
-import { type OptionValues, pickNumber, pickString, pickSwitch } from './option-values';
+import { type OptionValues, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
 
 const ASSOCIATED_FLAGS = ['ac', 'acuit', 'afecha', 'apv', 'ar', 'asociadoPuntoVenta', 'at'] as const;
 
@@ -178,6 +178,8 @@ function readOtherFlags(command: Command, options: OptionValues): BillingJsonInp
     dia: pickNumber(options.dia),
     emitir: fromCli('emitir'),
     fechaComprobante: pickString(options.fecha),
+    // Guardar el receptor como cliente después del CAE (CLIENTES-1 PR 5): `true` sin alias o el alias.
+    guardarCliente: pickSwitchOrString(options.guardarCliente),
     importeExento: pickNumber(options.exento),
     importeNoGravado: pickNumber(options.nogravado),
     montoTotal: pickNumber(options.monto),

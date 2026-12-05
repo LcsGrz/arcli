@@ -153,6 +153,12 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
   {
     choiceLabels: YES_NO_LABELS,
     choices: ['si', 'no'],
+    key: 'asistente.ofrecerGuardarCliente',
+    read: (c) => yesNoValue(c.asistente?.ofrecerGuardarCliente),
+  },
+  {
+    choiceLabels: YES_NO_LABELS,
+    choices: ['si', 'no'],
     key: 'copias',
     read: (c) => yesNoValue(c.copias),
   },

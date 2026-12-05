@@ -117,6 +117,7 @@ Solo en una nota por período: sobre un comprobante asociado, el receptor sale d
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--cliente <alias\|documento>` |  | Un cliente de `arcli clientes`, por alias, documento o id |
+| `--guardar-cliente [alias]` |  | Con CAE, guardar el receptor en `arcli clientes` |
 
 Ej.: `--cliente acme`
 

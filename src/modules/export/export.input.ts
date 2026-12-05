@@ -2,6 +2,7 @@ import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { type AppError, InputValidationError } from '../../lib/errors/app-error';
 import { resolveEmitDecision } from '../billing/billing.emit-decision';
 import { formatVoucherWithArticle } from '../billing/voucher-names';
+import type { StoredClient } from '../clients/client-store';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { discardExportOverridden } from './export.input-overrides';
@@ -12,6 +13,7 @@ import {
   getExportVoucherKindByShortcut,
   isExportNote,
 } from './export.kinds';
+import { resolveExportSaveClient } from './export.save-client';
 import { type ExportSavedClient, resolveExportReceiver } from './export.saved-client';
 import type { ExportAssociatedVoucherInput, ExportModeSource, ExportVoucherInput } from './export.types';
 
@@ -42,6 +44,11 @@ export interface ExportInputOptions {
    * la 3.0, un nombre (CLIENTES-1 PR 3). Sin `cliente`, no hace falta.
    */
   readonly savedClient?: ExportSavedClient;
+  /**
+   * Con `--guardar-cliente` o la clave `guardarCliente` (CLIENTES-1 PR 5): los clientes guardados, ya leídos, para
+   * rechazar antes de ARCA un alias que es de otro. Sin ellos, eso se mira al guardar.
+   */
+  readonly clientsForSaving?: readonly StoredClient[];
   /** Que E arma el comando. Sin esto, la factura. */
   readonly voucherKind?: ExportVoucherKind;
 }
@@ -131,6 +138,7 @@ function itemsDescriptionWarnings(layers: ExportInputLayers): string[] {
  * vengan de donde vengan. El orden de los controles decide qué error sale cuando hay más de uno.
  */
 export function resolveExportInput({
+  clientsForSaving,
   defaultEmit,
   emitterCuit,
   file = {},
@@ -154,6 +162,15 @@ export function resolveExportInput({
   }
 
   const associatedVoucher = resolveExportAssociatedVoucher(layers, voucherKind, now, emitterCuit);
+  // Guardar el receptor como cliente (CLIENTES-1 PR 5): lo que no aplica corta antes de mirar el receptor.
+  const saveClient = resolveExportSaveClient(
+    { file, flags },
+    {
+      existing: clientsForSaving,
+      hasAssociatedVoucher: associatedVoucher?.number !== undefined,
+      savedClient: savedClient?.kind === 'saved',
+    },
+  );
   const receiver = resolveExportReceiver(
     layers,
     savedClient,
@@ -197,6 +214,7 @@ export function resolveExportInput({
       pointOfSale: written(layers, 'puntoVenta'),
       requestId: written(layers, 'idSolicitud'),
       sameCurrency: written(layers, 'mismaMoneda'),
+      saveClient,
       savedClient: receiver.savedClient,
       savedClientCountry: receiver.savedClientCountry,
       voucherDate: day(written(layers, 'fechaComprobante')),

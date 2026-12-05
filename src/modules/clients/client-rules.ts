@@ -3,7 +3,7 @@ import { containsSearchWords, normalizeSearchText } from '../../lib/text/search'
 import { documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
 import { formatNumericLabel } from '../billing/billing.labels';
 
-import type { StoredClient } from './client-store';
+import type { ClientData, StoredClient } from './client-store';
 
 /**
  * Las reglas puras de los clientes guardados (CLIENTES-1, diseño P1): `<cliente>` es un id, un documento o un alias, y
@@ -138,6 +138,8 @@ export function formatClientDocument(client: ClientDocument): string | undefined
 /**
  * Con qué se nombra a un cliente: la razón social, el nombre de fantasía, el alias o el documento.
  */
-export function clientDisplayName(client: StoredClient): string {
+export function clientDisplayName(
+  client: Pick<ClientData, 'alias' | 'nombre' | 'nombreFantasia' | 'numeroDocumento' | 'tipoDocumento'>,
+): string {
   return client.nombre ?? client.nombreFantasia ?? client.alias ?? formatClientDocument(client) ?? 'Cliente sin nombre';
 }

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { billingAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import { memoryClientStore } from '../../../testing/client-stores';
 import { failingVoucherRecordStore, fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
+import { companyClient } from '../../clients/__tests__/client-store.fixtures';
 import type { ClientStore } from '../../clients/client-store';
 import { describeSavedClientUses } from '../../clients/client-warnings.presenter';
 import type { VoucherRecordStore } from '../../vouchers/voucher-record-store';
@@ -22,8 +24,9 @@ const LINK = { alias: 'loro', id: 'cliente-1' };
 
 async function emit(options: {
   readonly answer?: 'A' | 'R';
-  readonly clients?: Pick<ClientStore, 'touch'>;
+  readonly clients?: Pick<ClientStore, 'touch'> & Partial<Pick<ClientStore, 'create' | 'findByDocument'>>;
   readonly records?: VoucherRecordStore;
+  readonly saveClient?: { readonly alias?: string };
   readonly savedClient?: { readonly alias?: string; readonly id: string };
 }) {
   const input = billingCommandSchema.parse({
@@ -32,6 +35,8 @@ async function emit(options: {
     documentType: 'cuit',
     emit: true,
     ivaCondition: 'responsable-inscripto',
+    receiverName: 'ACME S.A.',
+    saveClient: options.saveClient,
     savedClient: options.savedClient,
     shortcut: 'fc',
     totalAmount: 1000,
@@ -128,5 +133,66 @@ describe('emitir a un cliente guardado (CLIENTES-1 PR 3)', () => {
       { text: expect.stringMatching(/último uso del cliente loro \(disk I\/O error\): lo emitido no cambia/) },
     ]);
     expect(describeSavedClientUses(working.results)).toEqual([]);
+  });
+});
+
+describe('guardar el receptor después del CAE (--guardar-cliente, CLIENTES-1 PR 5)', () => {
+  it('lo crea antes de guardar el comprobante: cliente_id, último uso y clienteGuardado con nuevo true', async () => {
+    const clients = memoryClientStore();
+    const records = fakeVoucherRecordStore();
+    const { results } = await emit({ clients, records, saveClient: { alias: 'acme' } });
+
+    expect(clients.created).toEqual([
+      { alias: 'acme', condicionIva: 1, nombre: 'ACME S.A.', numeroDocumento: '30711111111', tipoDocumento: 80 },
+    ]);
+    expect(clients.calls).toEqual(['findByDocument', 'create', 'touch']);
+    expect(records.saved[0]).toMatchObject({ clienteId: 'cliente-1' });
+    expect(serializeBillingResult(results[0]!).clienteGuardado).toEqual({
+      alias: 'acme',
+      id: 'cliente-1',
+      nuevo: true,
+    });
+  });
+
+  it('P1: el documento ya estaba: no lo cambia ni anota uso, lo vincula con nuevo false y avisa', async () => {
+    const clients = memoryClientStore([companyClient()]);
+    const records = fakeVoucherRecordStore();
+    const { results } = await emit({ clients, records, saveClient: {} });
+
+    expect(clients.calls).toEqual(['findByDocument']);
+    expect(records.saved[0]).toMatchObject({ clienteId: 'cliente-1' });
+    expect(serializeBillingResult(results[0]!).clienteGuardado).toEqual({
+      alias: 'loro',
+      id: 'cliente-1',
+      nuevo: false,
+    });
+    expect(describeSavedClientUses(results)).toEqual([
+      { text: 'Ya es tu cliente loro: no se guardó de nuevo. Para cambiar sus datos: `arcli clientes editar loro`.' },
+    ]);
+  });
+
+  it('rechazado por ARCA: no guarda nada', async () => {
+    const clients = memoryClientStore();
+
+    await emit({ answer: 'R', clients, saveClient: {} });
+
+    expect(clients.calls).toEqual([]);
+  });
+
+  it('si el guardado falla: la emisión y su JSON no cambian, el comprobante va sin vínculo y queda el aviso', async () => {
+    const clients = memoryClientStore();
+    const records = fakeVoucherRecordStore();
+    const working = await emit({ records: fakeVoucherRecordStore() });
+    const failing = await emit({
+      clients: { ...clients, create: async () => Promise.reject(new Error('database is locked')) },
+      records,
+      saveClient: {},
+    });
+
+    expect(serializeBillingResult(failing.results[0]!)).toEqual(serializeBillingResult(working.results[0]!));
+    expect(records.saved[0]?.clienteId).toBeUndefined();
+    expect(describeSavedClientUses(failing.results)).toEqual([
+      { text: 'No se pudo guardar el cliente (database is locked): lo emitido no cambia.' },
+    ]);
   });
 });

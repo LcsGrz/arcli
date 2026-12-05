@@ -7,7 +7,7 @@ import { type ExportVoucherKind, isExportNote } from '../../modules/export/expor
 import type { ExportItemInput, ExportType } from '../../modules/export/export.types';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
 
-import { type OptionValues, pickNumber, pickString, pickSwitch } from './option-values';
+import { type OptionValues, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
 
 function nonBlank(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;
@@ -74,6 +74,8 @@ export function readExportFlags(command: Command, voucherKind: ExportVoucherKind
     fechaComprobante: pickString(options.fecha),
     fechaPago: pickString(options.fechaPago),
     formaPago: pickString(options.formaPago),
+    // Guardar el receptor como cliente después del CAE (CLIENTES-1 PR 5): `true` sin alias o el alias.
+    guardarCliente: pickSwitchOrString(options.guardarCliente),
     idImpositivo: pickString(options.idImpositivo),
     idSolicitud: pickNumber(options.idSolicitud),
     idioma: pickNumber(options.idioma),

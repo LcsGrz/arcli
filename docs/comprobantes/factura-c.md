@@ -87,11 +87,12 @@ Ej.: `--cuit 20168598204`
 
 ### Cliente guardado
 
-Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado.
+Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--cliente <alias\|documento>` |  | Un cliente de `arcli clientes`, por alias, documento o id |
+| `--guardar-cliente [alias]` |  | Con CAE, guardar el receptor en `arcli clientes` |
 
 Ej.: `--cliente acme`
 
