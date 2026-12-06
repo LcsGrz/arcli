@@ -511,7 +511,7 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
     expect(runUpdateFlow).not.toHaveBeenCalled();
   });
 
-  it('al filtrar después, se marca la primera que coincide de las que ya estaban', async () => {
+  it('al filtrar después, se marca la que mejor coincide de las que ya estaban', async () => {
     start();
     await seen(PENDING);
     await press(DOWN);

@@ -117,8 +117,9 @@ export function isExactRow<T>(row: FilterListRow<T>, term: string): boolean {
 }
 
 /**
- * La fila que se marca al escribir: la que es exactamente lo escrito (con "niger", NIGER aunque NIGERIA vaya antes,
- * como `--pais-destino niger`) o, si ninguna, la primera que coincide.
+ * La fila que se marca al escribir: la que es exactamente lo escrito (como `--pais-destino niger`) o, si ninguna, la
+ * primera de `filterRows`, que ya pone primero las que mejor coinciden. La exacta importa cuando empatan: con
+ * "transferencia", "Transferencia" aunque "Transferencia Internacional" vaya antes.
  */
 function firstMatch<T>(visible: ReadonlyArray<FilterListRow<T>>, term: string): number {
   return Math.max(

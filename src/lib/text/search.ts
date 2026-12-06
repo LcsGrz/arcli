@@ -39,12 +39,17 @@ export function searchRank(text: string, term: string): number {
   const textWords = normalizeSearchText(text)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
+  // Un número escrito se compara también sin los ceros de adelante: "12" es la palabra entera de "00000012".
+  const numberWords = [
+    ...textWords,
+    ...textWords.flatMap((word) => (/^0+\d/.test(word) ? [word.replace(/^0+(?=\d)/, '')] : [])),
+  ];
 
-  return searchWords(term).reduce(
-    (total, word) =>
-      total + (textWords.includes(word) ? 2 : textWords.some((textWord) => textWord.startsWith(word)) ? 1 : 0),
-    0,
-  );
+  return searchWords(term).reduce((total, word) => {
+    const candidates = /^\d+$/.test(word) ? numberWords : textWords;
+
+    return total + (candidates.includes(word) ? 2 : candidates.some((textWord) => textWord.startsWith(word)) ? 1 : 0);
+  }, 0);
 }
 
 /**

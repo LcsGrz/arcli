@@ -23,6 +23,13 @@ describe('searchRank', () => {
     expect(searchRank('Factura C', 'factura c')).toBe(4);
   });
 
+  it('un número escrito se compara también sin los ceros de adelante', () => {
+    expect(searchRank('00003-00000012', '12')).toBe(2);
+    expect(searchRank('00003-00000012', '1')).toBe(1);
+    expect(searchRank('00003-00000012', '00000012')).toBe(2);
+    expect(searchRank('$ 1.120', '12')).toBe(1);
+  });
+
   it('sin mayúsculas ni tildes, y los signos separan palabras', () => {
     expect(searchRank('Nota de crédito C', 'credito c')).toBe(4);
     expect(searchRank('Dólares canadienses (CAD)', 'cad')).toBe(2);

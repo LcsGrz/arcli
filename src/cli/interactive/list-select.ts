@@ -161,6 +161,28 @@ function rankMatches<T>(
 }
 
 /**
+ * Lo que se dibuja, en orden: con lo escrito, las opciones que coinciden (las que mejor coinciden primero, por
+ * tramos: `rankMatches`) y los separadores fijos; sin nada escrito, todo. Las primeras `hiddenRows` no se ven.
+ */
+function shownRows<T>(
+  items: ReadonlyArray<ListSelectChoice<T> | Separator>,
+  term: string,
+  hiddenRows: number,
+): number[] {
+  const filtering = searchWords(term).length > 0;
+
+  return rankMatches(
+    items,
+    items.flatMap((item, index) =>
+      index >= hiddenRows && (!filtering || choiceMatches(item, term) || item instanceof PinnedSeparator)
+        ? [index]
+        : [],
+    ),
+    term,
+  );
+}
+
+/**
  * Las filas de la parte que se desplaza. Sin filtro, `pageSize`. Con filtro, en una lista que entra entera, igual
  * (lo filtrado entra). En una que se desplaza, el lugar es `pageSize` mas los dos avisos: lo filtrado va sin
  * desplazarse si entra junto con las lineas del filtro y, si no, la pagina les deja lugar para que "Volver" no se vaya
@@ -206,19 +228,7 @@ export const listSelect = createPrompt(
     const filtering = searchWords(term).length > 0;
     // Con algo escrito, las opciones que coinciden y los separadores fijos; las posiciones son las de `items`.
     // Filtrando, las que mejor coinciden van primero (`rankMatches`).
-    const shown = useMemo(
-      () =>
-        rankMatches(
-          items,
-          items.flatMap((item, index) =>
-            index >= hiddenRows && (!filtering || choiceMatches(item, term) || item instanceof PinnedSeparator)
-              ? [index]
-              : [],
-          ),
-          term,
-        ),
-      [items, term, filtering, hiddenRows],
-    );
+    const shown = useMemo(() => shownRows(items, term, hiddenRows), [items, term, hiddenRows]);
     const navigable = useMemo(
       () => shown.filter((index) => isOption(items[index] as ListSelectChoice<T> | Separator)),
       [items, shown],
@@ -298,10 +308,10 @@ export const listSelect = createPrompt(
         } else if (!sameSearch(nextTerm, term)) {
           // Otra busqueda marca la primera que coincide y se puede elegir. Un espacio o un Tab no la mueven.
           // La que se sumo con la lista abierta, solo si no hay otra.
-          const matches = rankMatches(
-            items,
-            items.flatMap((item, index) => (choiceMatches(item, nextTerm) ? [index] : [])),
-            nextTerm,
+          // En el orden en que se dibujan, con los mismos tramos entre separadores fijos: la marcada es la primera de
+          // las que se ven, no una de abajo de "Cargando…".
+          const matches = shownRows(items, nextTerm, hiddenRows).filter((index) =>
+            isOption(items[index] as ListSelectChoice<T> | Separator),
           );
           const others = matches.filter((index) => index >= liveRows);
 

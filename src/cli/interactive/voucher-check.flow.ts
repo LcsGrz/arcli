@@ -1,6 +1,7 @@
 import { documentTypeCode, documentTypeLabel } from '../../modules/billing/arca-codes';
 import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
 import { amountInputText } from '../../modules/interactive/amount-input';
+import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
 import {
@@ -50,7 +51,7 @@ const TYPE_ROWS: ReadonlyArray<FilterListRow<string>> = [
     const kind = getVoucherKindByShortcut(shortcut);
 
     return {
-      keywords: kind ? `${shortcut} ${kind.arcaType}` : shortcut,
+      keywords: kind ? voucherKindKeywords(kind) : shortcut,
       label: kind?.displayName ?? shortcut,
       value: shortcut,
     };
