@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { clientCount, voucherCount } from '../../cli/__tests__/local-data-seed.fixture';
+import { clientCountryName } from '../../modules/clients/client-country';
 import { openSqliteClientStore, openSqliteVoucherRecordStore } from '../../services/data';
 import { localDataPathsFor, movableClock, SEED_VERSION } from '../local-data-seed';
 
@@ -58,12 +59,13 @@ const options = (dataDirectory: string) => ({
 async function clients(folder: string) {
   const list = await openSqliteClientStore(options(folder)).list();
 
-  return list.map(({ alias, lastUsedAt, nombre, numeroDocumento, pais }) => ({
-    alias,
-    lastUsedAt,
-    nombre,
-    numeroDocumento,
-    pais,
+  return list.map((client) => ({
+    alias: client.alias,
+    lastUsedAt: client.lastUsedAt,
+    nombre: client.nombre,
+    numeroDocumento: client.numeroDocumento,
+    pais: client.pais,
+    paisNombre: clientCountryName(client),
   }));
 }
 
@@ -107,6 +109,7 @@ describe('yarn datos:ejemplo', () => {
         nombre: 't-ACME S.A.',
         numeroDocumento: '30711111111',
         pais: undefined,
+        paisNombre: undefined,
       },
       {
         alias: 't-us',
@@ -114,6 +117,7 @@ describe('yarn datos:ejemplo', () => {
         nombre: 't-Acme Inc.',
         numeroDocumento: undefined,
         pais: 212,
+        paisNombre: 'ESTADOS UNIDOS',
       },
       {
         alias: 't-juan',
@@ -121,6 +125,7 @@ describe('yarn datos:ejemplo', () => {
         nombre: 't-Juan Pérez',
         numeroDocumento: '12345678',
         pais: undefined,
+        paisNombre: undefined,
       },
       {
         alias: 't-mono',
@@ -128,6 +133,7 @@ describe('yarn datos:ejemplo', () => {
         nombre: 't-Laura Fernández',
         numeroDocumento: '27222222228',
         pais: undefined,
+        paisNombre: undefined,
       },
     ]);
     // A, B, C, E y una nota, cada una al documento de un cliente t-.
