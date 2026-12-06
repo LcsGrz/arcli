@@ -271,10 +271,10 @@ describe('runExportNoteFlow', () => {
     expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.total)).toEqual(['1.500 USD']);
     expect(totals[0]?.[1][0]).toMatchObject({
       disabled: 'No puede superar el total de la factura E 00004-00000001, de 1.500 USD.',
-      name: 'Confirmar',
+      short: 'Confirmar',
     });
     expect(totals[0]?.[2]).toBe('modificar');
-    expect(totals[1]?.[1][0]).toMatchObject({ disabled: false, name: 'Confirmar' });
+    expect(totals[1]?.[1][0]).toMatchObject({ disabled: false, short: 'Confirmar' });
     expect(printed()).toContain('arcli nce -m 1000 --ar 1 --apv 4 --testing --emitir');
   });
 

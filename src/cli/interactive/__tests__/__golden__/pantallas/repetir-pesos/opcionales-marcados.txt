@@ -32,9 +32,9 @@
 
 ? [lista] ¿Mismo monto?
   arranca en: (ninguna)
-  · Sí, $ 150.000
+  · ✓ Sí, $ 150.000
   · No, ingresar otro monto
-  = Sí, $ 150.000
+  = ✓ Sí, $ 150.000
 
 ? [lista] Período del servicio:
   arranca en: (ninguna)
@@ -93,12 +93,12 @@ arcli fc -m 150000 --cs --consumidor-final -f 16/11/2026 --vto 26/11/2026 --test
 ▎ arcli fc -m 150000 --cs --consumidor-final -f 16/11/2026 --vto 26/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la factura C en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

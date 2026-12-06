@@ -227,7 +227,9 @@ async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
 
       writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'info'));
 
-      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver'))
+      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver', undefined, {
+        plainNo: true,
+      }))
         ? addClientFlow(context, (client) => clientSheet(context, client))
         : 'seguir';
     }

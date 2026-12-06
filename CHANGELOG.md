@@ -174,6 +174,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** en "Ver todas las columnas" del monotributo, si un bloque no entra, ←/→ corren sus columnas de a una (#317).
 - **Certificados:** "¿Lo reemplazamos por el nuevo?" de `certificado importar` y del asistente arranca en "No, dejar el actual" (#362).
 - **Consultas:** `ultimos` es una tabla con número, fecha, receptor y total; el CAE se ve con `consultar` (#364).
+- **Asistente:** los comprobantes se listan A, B, C y después la `E`, también recibos y notas; sigue arrancando marcada la C.
+- **Asistente:** los botones, también los de las preguntas de los comandos, llevan su ícono adelante: ✓ confirma, ✕ deja como está y ✎ edita.
 
 <details><summary>Detalle</summary>
 
@@ -244,6 +246,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Reemplazar el certificado.** Al importar un certificado de un entorno que ya tenía otro, `arcli certificado importar` en una terminal y el asistente preguntaban "¿Lo reemplazamos por el nuevo?" con el cursor en "Sí, reemplazar". Ahora arranca en "No, dejar el actual", como restaurar una copia o eliminar un cliente: un Enter de más no reemplaza nada. Sin terminal o con `--json` sigue haciendo falta `--reemplazar`, que no pregunta.
 
 **`ultimos` en tabla.** Cada comprobante va en una línea con su número, fecha, receptor y total, con encabezado y el total a la derecha. Un receptor muy largo se recorta con `…`; si ni así entra, cada comprobante va en dos líneas. El CAE salió de la tabla: debajo dice el `arcli consultar` que lo muestra; uno que no se pudo leer sigue en su lugar con su CAE. Los últimos comprobantes de `arcli clientes ver` usan la misma tabla, con el total a la derecha. El `--json` no cambia.
+
+**Orden de los comprobantes.** En "¿Qué comprobante querés emitir?", "¿Qué recibo…?", "Repetir" y "¿Sobre qué comprobante?" de las notas, las letras van A, B y C, después las FCE A, B y C y al final la `E`; antes iban de C a A. Arranca marcada la C, como antes. Los atajos y el comando equivalente no cambian.
+
+**Íconos en los botones.** En el mismo lugar que la flecha de "← Volver": `✓` en lo que confirma (también eliminar, restaurar o reemplazar), `✕` en lo que deja todo como está y `✎` en "No, editar datos"; con `ARCLI_ASCII=1`, `v`, `x` y `~`. Las opciones que abren otra pantalla o vuelven van sin ícono, y la respuesta que queda escrita, también. Al editar un cliente, "Listo" va al pie, separado de los datos. En Datos locales, la base de clientes dice "Clientes (ambos entornos)".
 
 </details>
 

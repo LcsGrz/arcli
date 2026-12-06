@@ -59,6 +59,7 @@ import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
+import { actionChoice } from './action-choice';
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
 import { waitForArca } from './arca-wait';
 import {
@@ -600,10 +601,7 @@ export function noteSteps(
       run: async (_state, { previous }) => {
         const cancellation = await chooseStep(
           '¿El comprador rechazó la factura?',
-          [
-            { name: 'Sí, es una nota de anulación', value: true },
-            { name: 'No', value: false },
-          ],
+          [actionChoice('check', 'Sí, es una nota de anulación', true), actionChoice('cross', 'No', false)],
           previous?.cancellation,
         );
 

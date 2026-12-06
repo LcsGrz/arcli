@@ -98,12 +98,12 @@ arcli ncc -m 50000 --cs --consumidor-final -f 17/11/2026 --sd 01/11/2026 --sh 10
 ▎ arcli ncc -m 50000 --cs --consumidor-final -f 17/11/2026 --sd 01/11/2026 --sh 10/11/2026 --ac fc --apv 3 --ar 14 --afecha 10/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito C en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

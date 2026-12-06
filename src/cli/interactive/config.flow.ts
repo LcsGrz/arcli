@@ -52,6 +52,7 @@ import { type Synchronous, withConfigService } from '../config-service';
 import { startSpinner } from '../spinner';
 import type { GlobalCliOptions } from '../types';
 
+import { actionChoice } from './action-choice';
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
 import { runLocalDataMenu } from './local-data.flow';
@@ -363,7 +364,9 @@ async function askCertificate(environment: ArcliEnvironment, required: boolean):
     const choice = await chooseStep<'sacar' | 'tengo'>(
       `¿Ya tenés el certificado de ${formatEnvironmentLabel(environment)} de ARCA?`,
       [
-        { description: 'Te pido la ruta del .crt y de la clave', name: 'Sí, tengo los archivos', value: 'tengo' },
+        actionChoice('check', 'Sí, tengo los archivos', 'tengo' as const, {
+          description: 'Te pido la ruta del .crt y de la clave',
+        }),
         {
           description: 'Armamos la clave y el pedido para subir a ARCA',
           name: 'No, sacarlo ahora',

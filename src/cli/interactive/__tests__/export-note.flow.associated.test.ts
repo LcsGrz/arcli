@@ -238,7 +238,7 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
 
     const [total] = script.chooseStep.mock.calls.filter(([message]) => /^Importe total/.test(message));
 
-    expect(total?.[1][0]).toMatchObject({ disabled: false, name: 'Confirmar' });
+    expect(total?.[1][0]).toMatchObject({ disabled: false, short: 'Confirmar' });
     expect(printed()).toContain('arcli nde -m 5000 --ar 1 --apv 4 --testing --emitir');
   });
 

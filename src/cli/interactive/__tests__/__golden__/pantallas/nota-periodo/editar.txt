@@ -92,12 +92,12 @@ arcli ncc -m 1000 --cs --consumidor-final --pd 01/10/2026 --ph 31/10/2026 --test
 ▎ arcli ncc -m 1000 --cs --consumidor-final --pd 01/10/2026 --ph 31/10/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito C en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, editar datos
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✎ No, editar datos
 
 ? [seleccion multiple] ¿Qué datos cambiamos?
   [ ] Período asociado — 01/10/2026 al 31/10/2026
@@ -153,12 +153,12 @@ arcli ncc -m 1000 --cs --consumidor-final --pd 01/09/2026 --ph 30/09/2026 --test
 ▎ arcli ncc -m 1000 --cs --consumidor-final --pd 01/09/2026 --ph 30/09/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito C en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

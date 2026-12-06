@@ -49,9 +49,10 @@ function pickByName(...names: string[]): Asked[] {
 
   for (const name of names) {
     selectMock.mockImplementationOnce(async (config) => {
-      const choices = config.choices.filter(
-        (item): item is { name: string; value: unknown } => !Separator.isSeparator(item),
-      );
+      // Por el texto del botón (`short`), sin el ícono de la lista (UI-49).
+      const choices = config.choices
+        .filter((item): item is { name: string; short?: string; value: unknown } => !Separator.isSeparator(item))
+        .map((item) => ({ name: item.short ?? item.name, value: item.value }));
 
       asked.push({ choices: choices.map((choice) => choice.name), default: config.default, message: config.message });
 

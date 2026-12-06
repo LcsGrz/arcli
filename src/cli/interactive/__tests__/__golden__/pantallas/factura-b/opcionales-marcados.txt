@@ -101,12 +101,12 @@ arcli fb -m 12100 --cp --dni 30123456 --ir-cf --alicuota 10.5 --exento 1000 --no
 ▎ arcli fb -m 12100 --cp --dni 30123456 --ir-cf --alicuota 10.5 --exento 1000 --nogravado 500 --testing --emitir
 
 ? [lista] ¿Emitimos la factura B en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

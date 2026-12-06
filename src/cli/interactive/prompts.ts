@@ -4,8 +4,17 @@ import { emitKeypressEvents } from 'node:readline';
 
 import type { RowEdits } from '../../modules/interactive/row-marks';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { bold, colorize, type RowActionsListRow, uiSymbol, usesAsciiBorders, writeTerminalRaw } from '../../ui';
+import {
+  bold,
+  colorize,
+  type RowActionsListRow,
+  uiSymbol,
+  usesAsciiBorders,
+  withIcon,
+  writeTerminalRaw,
+} from '../../ui';
 
+import { actionChoice } from './action-choice';
 import { blockPager, type BlockPagerViews } from './block-pager';
 import { filterList, type FilterListRow } from './filter-list';
 import { listSelect, type ListSelectState, type LiveList, topBlock } from './list-select';
@@ -196,7 +205,10 @@ export async function askText(
   return answer.trim();
 }
 
-/** Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. */
+/**
+ * Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. El "Sí"
+ * lleva `✓` y el "No", `✕` (`actionChoice`), salvo con `plainNo`.
+ */
 export async function confirm(
   message: string,
   yesLabel: string,
@@ -207,8 +219,8 @@ export async function confirm(
   return chooseOne(
     message,
     [
-      { name: yesLabel, value: true },
-      { name: noLabel, value: false },
+      actionChoice('check', yesLabel, true),
+      options.plainNo ? { name: noLabel, value: false } : actionChoice('cross', noLabel, false),
     ],
     options.defaultAnswer,
     { compactTop: options.compactTop, escapeValue: false, filter: false, live },
@@ -221,6 +233,8 @@ export interface ConfirmOptions {
   readonly compactTop?: boolean;
   /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
   readonly defaultAnswer?: boolean;
+  /** El "No" vuelve o sigue sin cerrar nada ("No, volver", "No, seguir a mano"): va sin el ícono `✕`. */
+  readonly plainNo?: boolean;
 }
 
 /** Ctrl+C dentro de un prompt de @inquirer. */
@@ -257,7 +271,7 @@ export function fitPageSize(
 }
 
 /** "← Volver" al final de una lista, fijo debajo de las opciones aunque la lista se desplace. */
-export const BACK_CHOICE = { name: `${uiSymbol('back')} Volver`, value: BACK } as const;
+export const BACK_CHOICE = { name: withIcon('back', 'Volver'), value: BACK } as const;
 // Alternativa a Esc, por si la terminal no la manda.
 const BACK_TEXT = '<';
 const ESCAPE_REASON = 'esc';

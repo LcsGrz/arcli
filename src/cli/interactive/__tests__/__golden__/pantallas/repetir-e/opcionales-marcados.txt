@@ -35,10 +35,10 @@
   = sin cambios
 
 ? [lista] Importe total de la factura de exportación E: 1.500 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
-  = Confirmar
+  = ✓ Confirmar
 
 ? [lista] ¿Cómo te pagan?
   arranca en: En dólares
@@ -126,12 +126,12 @@ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St,
 ▎ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, FL' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --moneda DOL --misma-moneda --idioma 2 --fecha-pago 30/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la factura de exportación E en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

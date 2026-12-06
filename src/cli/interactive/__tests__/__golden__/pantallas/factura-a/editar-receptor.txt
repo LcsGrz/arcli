@@ -83,12 +83,12 @@ arcli fa -m 1210 --csp --cuit 30709965812 --ir responsable-inscripto --receptor-
 ▎ arcli fa -m 1210 --csp --cuit 30709965812 --ir responsable-inscripto --receptor-nombre 'PRUEBA 30709965812 SA' --testing --emitir
 
 ? [lista] ¿Emitimos la factura A en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, editar datos
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✎ No, editar datos
 
 ? [seleccion multiple] ¿Qué datos cambiamos?
   [ ] Receptor — CUIT 30-70996581-2
@@ -155,12 +155,12 @@ arcli fa -m 1210 --csp --cuit 20201797064 --ir responsable-inscripto --receptor-
 ▎ arcli fa -m 1210 --csp --cuit 20201797064 --ir responsable-inscripto --receptor-nombre 'PRUEBA 20201797064 SA' --testing --emitir
 
 ? [lista] ¿Emitimos la factura A en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

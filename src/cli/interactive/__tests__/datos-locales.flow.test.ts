@@ -216,7 +216,8 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
     const confirmation = questions.find(({ message }) => message === '¿Restauramos?');
     const shown = shownAfter(COPY_26);
 
-    expect(confirmation?.options).toEqual(['Sí, restaurar', 'No, dejar la actual']);
+    // En la lista, con su ícono (UI-49).
+    expect(confirmation?.options).toEqual(['✓ Sí, restaurar', '✕ No, dejar la actual']);
     expect(shown).toContain('26/11/2026 12:00');
     expect(shown).toMatch(/reemplazada/);
     expect(shown).toMatch(/\b3 comprobantes\b/);

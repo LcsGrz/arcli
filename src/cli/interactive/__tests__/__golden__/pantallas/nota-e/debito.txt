@@ -68,10 +68,10 @@
   = "150"
 
 ? [lista] Importe total de la nota de débito de exportación E: 150 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
-  = Confirmar
+  = ✓ Confirmar
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
   [ ] Fecha del comprobante — hoy
@@ -122,12 +122,12 @@ arcli nde -m 150 --ar 7 --apv 3 --descripcion Intereses --testing --emitir
 ▎ arcli nde -m 150 --ar 7 --apv 3 --descripcion Intereses --testing --emitir
 
 ? [lista] ¿Emitimos la nota de débito de exportación E en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

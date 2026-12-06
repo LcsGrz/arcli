@@ -73,12 +73,12 @@ arcli fb -m 50000 --cs --consumidor-final --testing --emitir
 ▎ arcli fb -m 50000 --cs --consumidor-final --testing --emitir
 
 ? [lista] ¿Emitimos la factura B en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, editar datos
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✎ No, editar datos
 
 ? [seleccion multiple] ¿Qué datos cambiamos?
   [ ] Receptor — Consumidor final
@@ -147,12 +147,12 @@ arcli fb -m 12000000 --cs --cuil 20301234563 --ir-cf --testing --emitir
 ▎ arcli fb -m 12000000 --cs --cuil 20301234563 --ir-cf --testing --emitir
 
 ? [lista] ¿Emitimos la factura B en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

@@ -32,7 +32,7 @@
 
 ? [lista] ¿Mismo monto?
   arranca en: (ninguna)
-  · Sí, 500 USD
+  · ✓ Sí, 500 USD
   · No, ingresar otro monto
   = No, ingresar otro monto
 
@@ -119,12 +119,12 @@ arcli fc -m 600 --cs --consumidor-final --moneda USD --misma-moneda --sd 01/11/2
 ▎ arcli fc -m 600 --cs --consumidor-final --moneda USD --misma-moneda --sd 01/11/2026 --sh 30/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la factura C en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

@@ -69,12 +69,12 @@ arcli fc -m 1500 --cs --consumidor-final --testing --emitir
 ▎ arcli fc -m 1500 --cs --consumidor-final --testing --emitir
 
 ? [lista] ¿Emitimos la factura C en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

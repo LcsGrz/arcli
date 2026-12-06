@@ -18,6 +18,7 @@ import type { StoredClient } from '../../modules/clients/client-store';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
+import { actionChoice } from './action-choice';
 import {
   type ClientsContext,
   countriesOf,
@@ -196,7 +197,7 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
         : []),
       // "Listo" va al pie, separado de los datos y arriba de "← Volver": es la acción, no un dato más.
       new Separator(' '),
-      { description: 'Guardar los cambios', name: `${uiSymbol('check')} Listo`, short: 'Listo', value: DONE },
+      actionChoice('check', 'Listo', DONE, { description: 'Guardar los cambios' }),
     ];
     const answer = await chooseStep('¿Qué querés modificar?', choices, last);
 

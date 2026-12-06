@@ -102,8 +102,8 @@
   = ""
 
 ? [lista] Importe total de la factura de exportación E: 1.800 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
   = ← Volver
 
@@ -145,8 +145,8 @@
   = sin cambios
 
 ? [lista] Importe total de la factura de exportación E: 1.800 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
   = Modificar los ítems
 
@@ -156,10 +156,10 @@
   = ← Volver
 
 ? [lista] Importe total de la factura de exportación E: 1.800 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
-  = Confirmar
+  = ✓ Confirmar
 
 ? [lista] Incoterm:
   arranca en: (ninguna)
@@ -239,12 +239,12 @@ arcli fe -m 1800 --receptor-nombre 'Importadora Exemplo Ltda' --receptor-domicil
 ▎ arcli fe -m 1800 --receptor-nombre 'Importadora Exemplo Ltda' --receptor-domicilio 'Rua Exemplo 100, Sao Paulo' --pais-destino BRASIL --id-impositivo 12.345.678/0001-90 --tipo-expo 1 --item 'Jugo de naranja|1200|1,50|1' --moneda DOL --misma-moneda --incoterm FOB --testing --emitir
 
 ? [lista] ¿Emitimos la factura de exportación E en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

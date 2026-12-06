@@ -93,12 +93,12 @@ arcli fa -m 1210 --cs --cliente acme --testing --emitir
 ▎ arcli fa -m 1210 --cs --cliente acme --testing --emitir
 
 ? [lista] ¿Emitimos la factura A en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

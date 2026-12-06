@@ -218,9 +218,9 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(vi.mocked(select).mock.lastCall?.[0]).toMatchObject({
       choices: [
-        { name: 'Sí, emitir ahora', value: 'emitir' },
-        { name: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
-        { name: 'No, dejar sin emitir', value: false },
+        { short: 'Sí, emitir ahora', value: 'emitir' },
+        { short: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
+        { short: 'No, dejar sin emitir', value: false },
       ],
       default: 'emitir',
     });
@@ -257,8 +257,8 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(vi.mocked(select).mock.lastCall?.[0]).toMatchObject({
       choices: [
-        { name: 'Sí, emitir ahora', value: 'emitir' },
-        { name: 'No, dejar sin emitir', value: false },
+        { short: 'Sí, emitir ahora', value: 'emitir' },
+        { short: 'No, dejar sin emitir', value: false },
       ],
     });
     expect(outcome.items[0]?.input.pdf).toBe(true);

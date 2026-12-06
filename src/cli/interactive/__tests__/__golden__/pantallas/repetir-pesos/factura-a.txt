@@ -39,9 +39,9 @@
 
 ? [lista] ¿Mismo monto?
   arranca en: (ninguna)
-  · Sí, $ 1.210
+  · ✓ Sí, $ 1.210
   · No, ingresar otro monto
-  = Sí, $ 1.210
+  = ✓ Sí, $ 1.210
 
 ? [lista] Período del servicio:
   arranca en: (ninguna)
@@ -97,12 +97,12 @@ arcli fa -m 1210 --cs --cuit 30709965812 --ir responsable-inscripto --sd 01/11/2
 ▎ arcli fa -m 1210 --cs --cuit 30709965812 --ir responsable-inscripto --sd 01/11/2026 --sh 30/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la factura A en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

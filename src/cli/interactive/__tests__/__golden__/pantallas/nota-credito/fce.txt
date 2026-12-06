@@ -45,9 +45,9 @@
 
 ? [lista] ¿El comprador rechazó la factura?
   arranca en: (ninguna)
-  · Sí, es una nota de anulación
-  · No
-  = No
+  · ✓ Sí, es una nota de anulación
+  · ✕ No
+  = ✕ No
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
   [ ] Fecha del comprobante — hoy
@@ -97,12 +97,12 @@ arcli ncea -m 1210000 --cs --cuit 30709965812 --ir responsable-inscripto --ac fc
 ▎ arcli ncea -m 1210000 --cs --cuit 30709965812 --ir responsable-inscripto --ac fcea --apv 3 --ar 2 --acuit 20111111112 --afecha 12/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito electrónica A en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

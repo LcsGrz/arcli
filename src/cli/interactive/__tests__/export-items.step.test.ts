@@ -251,7 +251,7 @@ describe('exportItemsStep (NAV-10)', () => {
     const [message, choices, selected] = script.chooseStep.mock.calls[0] ?? [];
 
     expect(message).toBe('Importe total de la factura de exportación E: 550 USD (2 ítems)');
-    expect(choices?.map((choice) => ('name' in choice ? choice.name : ''))).toEqual([
+    expect(choices?.map((choice) => ('name' in choice ? (choice.short ?? choice.name) : ''))).toEqual([
       'Confirmar',
       'Modificar los ítems',
     ]);
@@ -543,9 +543,9 @@ describe('exportItemsStep (NAV-10)', () => {
 
     const [first, second] = script.chooseStep.mock.calls;
 
-    expect(first?.[1]?.[0]).toMatchObject({ disabled: 'Tope 500.', name: 'Confirmar' });
+    expect(first?.[1]?.[0]).toMatchObject({ disabled: 'Tope 500.', short: 'Confirmar' });
     expect(first?.[2]).toBe('modificar');
-    expect(second?.[1]?.[0]).toMatchObject({ disabled: false, name: 'Confirmar' });
+    expect(second?.[1]?.[0]).toMatchObject({ disabled: false, short: 'Confirmar' });
     expect(second?.[2]).toBe('confirmar');
   });
 

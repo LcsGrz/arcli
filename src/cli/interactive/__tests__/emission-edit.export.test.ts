@@ -128,7 +128,10 @@ function emissionChoices(): string[][] {
   return screens.script.chooseStep.mock.calls
     .filter(([message]) => /^¿Emitimos/.test(message))
     .map(([, choices]) =>
-      (choices as ReadonlyArray<Choice<unknown>>).filter((item) => 'name' in item).map((item) => stripAnsi(item.name)),
+      // El texto del botón (`short`), sin el ícono de la lista (UI-49).
+      (choices as ReadonlyArray<Choice<unknown>>)
+        .filter((item) => 'name' in item)
+        .map((item) => stripAnsi(item.short ?? item.name)),
     );
 }
 

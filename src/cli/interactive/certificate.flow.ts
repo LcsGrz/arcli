@@ -19,6 +19,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { withCertificateService } from '../certificate-service';
 
+import { actionChoice } from './action-choice';
 import { askTextStep, chooseStep, confirm } from './prompts';
 import { showAssistantError } from './show-assistant-error';
 
@@ -115,11 +116,9 @@ async function handlePendingRequest(environment: ArcliEnvironment): Promise<'ree
     `Ya hay un pedido de ${formatEnvironmentLabel(environment)} sin importar. ¿Qué hacemos?`,
     [
       { description: 'Si ya lo subiste a ARCA, usá este', name: 'Ver el CSR de nuevo', value: 'ver' },
-      {
+      actionChoice('check', 'Descartarlo y armar otro', 'reemplazar' as const, {
         description: 'El certificado de un CSR anterior ya no va a servir',
-        name: 'Descartarlo y armar otro',
-        value: 'reemplazar',
-      },
+      }),
     ],
   );
 
@@ -164,8 +163,12 @@ export async function runGenerateCertificate(environment?: ArcliEnvironment): Pr
   }
 
   const next = await chooseStep<'despues' | 'importar'>('¿Ya bajaste el certificado (.crt) de ARCA?', [
-    { description: 'Lo validamos y queda configurado', name: 'Sí, cargarlo ahora', value: 'importar' },
-    { description: 'El pedido queda guardado', name: 'Todavía no, lo cargo después', value: 'despues' },
+    actionChoice('check', 'Sí, cargarlo ahora', 'importar' as const, {
+      description: 'Lo validamos y queda configurado',
+    }),
+    actionChoice('cross', 'Todavía no, lo cargo después', 'despues' as const, {
+      description: 'El pedido queda guardado',
+    }),
   ]);
 
   if (next === 'importar' && (await runImportCertificate()) === 'importado') {

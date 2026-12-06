@@ -13,9 +13,10 @@ import { withConfigService } from '../config-service';
 import { openLocalClients } from '../local-clients';
 import { openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
+import { actionChoice } from './action-choice';
 import { askAlias } from './client-add.flow';
 import type { EmittedVoucher } from './emission-closing';
-import { askTextStep, chooseOne, isPromptCancellation } from './prompts';
+import { askTextStep, type Choice, chooseOne, isPromptCancellation } from './prompts';
 import { isUnreadableClients } from './saved-clients';
 
 /*
@@ -27,11 +28,11 @@ import { isUnreadableClients } from './saved-clients';
 
 type SaveAnswer = 'guardar' | 'no' | 'nunca';
 
-/** Las opciones de la pregunta. */
-const SAVE_CLIENT_CHOICES: ReadonlyArray<{ readonly name: string; readonly value: SaveAnswer }> = [
-  { name: 'Sí, guardarlo', value: 'guardar' },
-  { name: 'No', value: 'no' },
-  { name: 'No volver a preguntar', value: 'nunca' },
+/** Las opciones de la pregunta, con su ícono (se arman al preguntar, para respetar `ARCLI_ASCII`). */
+const saveClientChoices = (): Array<Choice<SaveAnswer>> => [
+  actionChoice('check', 'Sí, guardarlo', 'guardar'),
+  actionChoice('cross', 'No', 'no'),
+  actionChoice('cross', 'No volver a preguntar', 'nunca'),
 ];
 
 /** El nombre de un receptor sin nombre (un DNI sin PDF): antes del alias. */
@@ -104,7 +105,7 @@ async function askClientToSave(
   offer: ClientOffer,
   store: Pick<ClientStore, 'findByAlias'>,
 ): Promise<ClientData | undefined> {
-  const answer = await chooseOne<SaveAnswer>(offer.message, SAVE_CLIENT_CHOICES, undefined, {
+  const answer = await chooseOne<SaveAnswer>(offer.message, saveClientChoices(), undefined, {
     escapeLabel: 'no',
     escapeValue: 'no',
     filter: false,

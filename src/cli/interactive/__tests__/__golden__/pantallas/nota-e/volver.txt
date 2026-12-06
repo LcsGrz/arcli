@@ -104,7 +104,7 @@
 
 ? [lista] Importe total de la nota de crédito de exportación E: 1.600 USD (1 ítem)
   arranca en: Modificar los ítems
-  · Confirmar (deshabilitada: No puede superar el total de la factura E 00003-00000007, de 1.500 USD.)
+  · ✓ Confirmar (deshabilitada: No puede superar el total de la factura E 00003-00000007, de 1.500 USD.)
   > Modificar los ítems — Modificar, borrar o agregar ítems
   = Modificar los ítems
 
@@ -169,10 +169,10 @@
   = "400"
 
 ? [lista] Importe total de la nota de crédito de exportación E: 400 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
-  = Confirmar
+  = ✓ Confirmar
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
   [ ] Fecha del comprobante — hoy
@@ -224,12 +224,12 @@ arcli nce -m 400 --ar 7 --apv 3 --descripcion 'Descuento por volumen' --testing 
 ▎ arcli nce -m 400 --ar 7 --apv 3 --descripcion 'Descuento por volumen' --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito de exportación E en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, editar datos
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

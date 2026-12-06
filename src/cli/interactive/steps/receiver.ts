@@ -162,6 +162,8 @@ async function offerTypedSavedClient<S extends ReceiverStepState>(
     `Es tu cliente ${name}${/[.!?]$/.test(name) ? '' : '.'} ¿Usamos sus datos?`,
     'Sí, usar sus datos',
     'No, seguir a mano',
+    undefined,
+    { plainNo: true },
   );
 
   return use ? receiverFromSavedClient(savedClientChoice(client, 'documento'), receiver.letter) : byHand;
