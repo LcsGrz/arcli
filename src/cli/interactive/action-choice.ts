@@ -10,7 +10,8 @@ import type { Choice } from './prompts';
 /**
  * Un boton de accion con su icono adelante, como "← Volver" (UI-49): `✓` confirma (tambien lo que borra o reemplaza),
  * `✕` deja como esta y `✎` edita. La respuesta que queda escrita ("✔ ¿Emitimos? Sí, emitir ahora") va sin el icono.
- * Las opciones que solo abren otra pantalla, vuelven o siguen sin cerrar nada no llevan icono.
+ * Solo lo lleva el boton que hace algo o termina el paso y su "No" que deja todo como esta: lo que abre otra pantalla,
+ * sigue con otra pregunta, vuelve o responde un dato va sin icono (ver docs/design-system.md, "Botones de acción").
  */
 export function actionChoice<T>(
   icon: ActionIcon,

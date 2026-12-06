@@ -59,7 +59,6 @@ import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
-import { actionChoice } from './action-choice';
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
 import { waitForArca } from './arca-wait';
 import {
@@ -112,7 +111,8 @@ async function askAssociatedKind(
 ): Promise<Back | Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>> {
   const kind = state.kind ?? 'credito';
   const groups = associatedKindGroups(kind);
-  // Arranca en la primera opcion, o en la elegida antes; al volver de un nivel queda marcado lo que se habia elegido.
+  // Arranca en la primera familia y, adentro, en la C (`initialVoucherKind`), o en lo elegido antes; al volver de un
+  // nivel queda marcado lo que se habia elegido.
   let picked: AssociatedKind | undefined = previous;
   let family: AssociatedFamily | undefined = groups.find((group) =>
     group.options.some((option) => option.value === previous),
@@ -601,7 +601,11 @@ export function noteSteps(
       run: async (_state, { previous }) => {
         const cancellation = await chooseStep(
           '¿El comprador rechazó la factura?',
-          [actionChoice('check', 'Sí, es una nota de anulación', true), actionChoice('cross', 'No', false)],
+          // Responde un dato: sin íconos (UI-49).
+          [
+            { name: 'Sí, es una nota de anulación', value: true },
+            { name: 'No', value: false },
+          ],
           previous?.cancellation,
         );
 

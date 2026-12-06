@@ -103,14 +103,16 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `moreRight`    | `→`     | `>`            | Bloque a la derecha                  |
 | `squared`      | `²`     | `2`            | Metros cuadrados (`m²`)              |
 
-**Botones de acción.** El ícono va adelante del texto, en el mismo lugar que la flecha de `← Volver`, con `withIcon` (o `actionChoice` en una lista del asistente; `confirm` ya los pone), nunca concatenado a mano. Sin color: el del texto.
+**Botones de acción.** Llevan ícono solo el botón que hace algo o termina el paso (emitir, guardar, eliminar, confirmar) y su "No" que deja todo como está. Un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va sin ícono, como las opciones de un menú. El ícono va adelante del texto, en el mismo lugar que la flecha de `← Volver`, con `withIcon` (o `actionChoice` en una lista del asistente), nunca concatenado a mano. Sin color: el del texto.
 
-| Botón                                              | Ícono   | Ejemplos                                                                                   |
-| -------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| Confirma, también lo que borra o reemplaza         | `✓`     | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `Sí, eliminar`, `Sí, restaurar` |
-| Deja todo como está                                | `✕`     | `No, dejar sin emitir`, `No, dejarlo`, `No`, `Ahora no`, `No volver a preguntar`           |
-| Edita                                              | `✎`     | `No, editar datos`                                                                         |
-| Abre otra pantalla, vuelve o sigue sin cerrar nada | ninguno | `Editar`, `Eliminar`, `Salir`, `No, volver`, `No, ingresar otro monto`                     |
+| Botón                                                                  | Ícono   | Ejemplos                                                                                                        |
+| ---------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| Hace algo o termina el paso, también lo que borra o reemplaza          | `✓`     | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `No, guardarlo así`, `Sí, eliminar`, `Sí, restaurar` |
+| El "No" de esos botones, que deja todo como está                       | `✕`     | `No, dejar sin emitir`, `No, dejarlo`, `No, solo esta vez`, `No volver a preguntar`                             |
+| Edita                                                                  | `✎`     | `No, editar datos`                                                                                              |
+| Abre otra pantalla, sigue con otra pregunta, vuelve o responde un dato | ninguno | `Editar`, `Salir`, `Sí, agregar un cliente`, `No, volver`, `Sí, usar sus datos`, `Sí, es una nota de anulación` |
+
+`confirm` pone `✓` en el "Sí" y `✕` en el "No". Si uno de los dos abre otra pantalla, sigue o vuelve, pasale `icons` (`null` es sin ícono), así nadie le pone `✕` a un "No, volver" sin querer: `{ icons: { no: null, yes: null } }` en "¿Usamos sus datos?", y `{ icons: { no: 'check', yes: null } }` en "¿Agregás más datos?", donde el que guarda es el "No".
 
 La respuesta que queda escrita (`✔ ¿Emitimos? Sí, emitir ahora`) va sin el ícono: es el `short` de la opción.
 

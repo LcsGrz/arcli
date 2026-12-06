@@ -30,7 +30,7 @@ import {
   validateEmails,
   writeClientWarnings,
 } from './clients-shared';
-import { askTextStep, type Choice, chooseStep } from './prompts';
+import { askTextStep, type Choice, chooseStep, fitPageSize } from './prompts';
 
 /*
  * "Editar" desde la ficha de un cliente (CLIENTES-1 PR 4), como "Modificar configuración": cada dato con su valor, y
@@ -199,7 +199,8 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
       new Separator(' '),
       actionChoice('check', 'Listo', DONE, { description: 'Guardar los cambios' }),
     ];
-    const answer = await chooseStep('¿Qué querés modificar?', choices, last);
+    // Todas las filas, así "✓ Listo" se ve al abrir también en un cliente del exterior (12 datos).
+    const answer = await chooseStep('¿Qué querés modificar?', choices, last, fitPageSize(choices.length));
 
     if (answer === BACK) {
       return;

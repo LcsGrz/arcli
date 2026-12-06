@@ -1,7 +1,6 @@
 import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
 import type { Lens } from '../../../modules/interactive/steps/lens';
 import { BACK, type WizardStep } from '../../../modules/interactive/wizard';
-import { actionChoice } from '../action-choice';
 import { chooseStep } from '../prompts';
 
 export interface SameAmountStepDef<S> {
@@ -25,7 +24,8 @@ export function sameAmountStep<S extends { readonly sameAmount?: boolean }>(def:
       const scope = await chooseStep(
         '¿Mismo monto?',
         [
-          actionChoice('check', `Sí, ${formatMoneyLabel(total, currency)}`, 'mismo' as const),
+          // Responde un dato: sin íconos (UI-49).
+          { name: `Sí, ${formatMoneyLabel(total, currency)}`, value: 'mismo' as const },
           { name: 'No, ingresar otro monto', value: 'otro' as const },
         ],
         previous?.sameAmount === undefined ? undefined : previous.sameAmount ? 'mismo' : 'otro',

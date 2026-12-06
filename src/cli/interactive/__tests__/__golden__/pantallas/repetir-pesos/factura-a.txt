@@ -39,9 +39,9 @@
 
 ? [lista] ¿Mismo monto?
   arranca en: (ninguna)
-  · ✓ Sí, $ 1.210
+  · Sí, $ 1.210
   · No, ingresar otro monto
-  = ✓ Sí, $ 1.210
+  = Sí, $ 1.210
 
 ? [lista] Período del servicio:
   arranca en: (ninguna)

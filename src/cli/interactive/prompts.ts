@@ -5,6 +5,7 @@ import { emitKeypressEvents } from 'node:readline';
 import type { RowEdits } from '../../modules/interactive/row-marks';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import {
+  type ActionIcon,
   bold,
   colorize,
   type RowActionsListRow,
@@ -206,8 +207,8 @@ export async function askText(
 }
 
 /**
- * Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. El "Sí"
- * lleva `✓` y el "No", `✕` (`actionChoice`), salvo con `plainNo`.
+ * Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. Por
+ * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado.
  */
 export async function confirm(
   message: string,
@@ -219,8 +220,8 @@ export async function confirm(
   return chooseOne(
     message,
     [
-      actionChoice('check', yesLabel, true),
-      options.plainNo ? { name: noLabel, value: false } : actionChoice('cross', noLabel, false),
+      buttonChoice(options.icons?.yes === undefined ? 'check' : options.icons.yes, yesLabel, true),
+      buttonChoice(options.icons?.no === undefined ? 'cross' : options.icons.no, noLabel, false),
     ],
     options.defaultAnswer,
     { compactTop: options.compactTop, escapeValue: false, filter: false, live },
@@ -233,8 +234,17 @@ export interface ConfirmOptions {
   readonly compactTop?: boolean;
   /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
   readonly defaultAnswer?: boolean;
-  /** El "No" vuelve o sigue sin cerrar nada ("No, volver", "No, seguir a mano"): va sin el ícono `✕`. */
-  readonly plainNo?: boolean;
+  /**
+   * El ícono de cada botón (UI-49); `null`, sin ícono. Solo lo lleva el botón que confirma o cierra el paso y su "No"
+   * que deja todo como está: un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va
+   * con `null` (`{ yes: null, no: null }` en "¿Usamos sus datos?"; en "¿Agregás más datos?", el ✓ va en el "No").
+   */
+  readonly icons?: { readonly no?: ActionIcon | null; readonly yes?: ActionIcon | null };
+}
+
+/** Un botón con su ícono, o sin ícono con `null`. */
+function buttonChoice<T>(icon: ActionIcon | null, text: string, value: T): Choice<T> {
+  return icon === null ? { name: text, value } : actionChoice(icon, text, value);
 }
 
 /** Ctrl+C dentro de un prompt de @inquirer. */

@@ -163,12 +163,9 @@ export async function runGenerateCertificate(environment?: ArcliEnvironment): Pr
   }
 
   const next = await chooseStep<'despues' | 'importar'>('¿Ya bajaste el certificado (.crt) de ARCA?', [
-    actionChoice('check', 'Sí, cargarlo ahora', 'importar' as const, {
-      description: 'Lo validamos y queda configurado',
-    }),
-    actionChoice('cross', 'Todavía no, lo cargo después', 'despues' as const, {
-      description: 'El pedido queda guardado',
-    }),
+    // "Sí" abre la carga del certificado: sin íconos (UI-49).
+    { description: 'Lo validamos y queda configurado', name: 'Sí, cargarlo ahora', value: 'importar' },
+    { description: 'El pedido queda guardado', name: 'Todavía no, lo cargo después', value: 'despues' },
   ]);
 
   if (next === 'importar' && (await runImportCertificate()) === 'importado') {

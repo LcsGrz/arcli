@@ -32,7 +32,7 @@
 
 ? [lista] ¿Mismo monto?
   arranca en: (ninguna)
-  · ✓ Sí, $ 150.000
+  · Sí, $ 150.000
   · No, ingresar otro monto
   = No, ingresar otro monto
 
@@ -41,9 +41,9 @@
 
 ? [lista] ¿Mismo monto?
   arranca en: No, ingresar otro monto
-  · ✓ Sí, $ 150.000
+  · Sí, $ 150.000
   > No, ingresar otro monto
-  = ✓ Sí, $ 150.000
+  = Sí, $ 150.000
 
 ? [lista] Período del servicio:
   arranca en: (ninguna)

@@ -175,7 +175,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Certificados:** "¿Lo reemplazamos por el nuevo?" de `certificado importar` y del asistente arranca en "No, dejar el actual" (#362).
 - **Consultas:** `ultimos` es una tabla con número, fecha, receptor y total; el CAE se ve con `consultar` (#364).
 - **Asistente:** los comprobantes se listan A, B, C y después la `E`, también recibos y notas; sigue arrancando marcada la C (#375).
-- **Asistente:** los botones, también los de las preguntas de los comandos, llevan su ícono adelante: ✓ confirma, ✕ deja como está y ✎ edita (#375).
+- **Asistente:** los botones que hacen algo, también en las preguntas de los comandos, llevan su ícono adelante: ✓ confirma, ✕ deja como está y ✎ edita (#375).
+- **Asistente:** al editar un cliente, "✓ Listo" va al pie, separado de los datos y arriba de "← Volver" (#375).
+- **Datos locales:** la base de clientes se llama "Clientes (ambos entornos)" en `arcli datos` y en Datos locales del asistente (#375).
 
 <details><summary>Detalle</summary>
 
@@ -249,7 +251,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Orden de los comprobantes.** En "¿Qué comprobante querés emitir?", "¿Qué recibo…?", "Repetir" y "¿Sobre qué comprobante?" de las notas, las letras van A, B y C, después las FCE A, B y C y al final la `E`; antes iban de C a A. Arranca marcada la C, como antes. Los atajos y el comando equivalente no cambian.
 
-**Íconos en los botones.** En el mismo lugar que la flecha de "← Volver": `✓` en lo que confirma (también eliminar, restaurar o reemplazar), `✕` en lo que deja todo como está y `✎` en "No, editar datos"; con `ARCLI_ASCII=1`, `v`, `x` y `~`. Las opciones que abren otra pantalla o vuelven van sin ícono, y la respuesta que queda escrita, también. Al editar un cliente, "Listo" va al pie, separado de los datos. En Datos locales, la base de clientes dice "Clientes (ambos entornos)".
+**Íconos en los botones.** En el mismo lugar que la flecha de "← Volver": `✓` en el botón que hace algo o termina el paso (también eliminar, restaurar o reemplazar, y "No, guardarlo así" al agregar un cliente), `✕` en su "No" que deja todo como está y `✎` en "No, editar datos"; con `ARCLI_ASCII=1`, `v`, `x` y `~`. Un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta, vuelve o responde un dato va sin ícono, y la respuesta que queda escrita, también.
+
+**"✓ Listo" al pie.** En "¿Qué querés modificar?", "Listo" ya no es una fila más entre los datos: va después de una línea en blanco, justo arriba de "← Volver", y entra en la página también en un cliente del exterior.
 
 </details>
 

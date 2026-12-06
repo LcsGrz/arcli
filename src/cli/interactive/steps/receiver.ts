@@ -163,7 +163,8 @@ async function offerTypedSavedClient<S extends ReceiverStepState>(
     'Sí, usar sus datos',
     'No, seguir a mano',
     undefined,
-    { plainNo: true },
+    // Sigue con otras preguntas: sin íconos (UI-49).
+    { icons: { no: null, yes: null } },
   );
 
   return use ? receiverFromSavedClient(savedClientChoice(client, 'documento'), receiver.letter) : byHand;

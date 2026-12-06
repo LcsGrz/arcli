@@ -18,6 +18,7 @@ import { createInteractiveSession, type InteractiveSession } from '../session';
 
 import {
   ACME,
+  ACME_US,
   changeClientElsewhere,
   COOP,
   damageClientsBase,
@@ -103,7 +104,8 @@ vi.mock('../prompts', async (importOriginal) => {
           options.defaultAnswer,
         )) === true,
     ),
-    fitPageSize: () => 12,
+    // Como la real en una terminal alta: todas las filas, desde 12.
+    fitPageSize: (count: number) => Math.max(12, count),
   };
 });
 
@@ -538,6 +540,29 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect(last.short).toBe('Listo');
     expect(Separator.isSeparator(choices.at(-2))).toBe(true);
     expect(choices.filter((choice) => Separator.isSeparator(choice))).toHaveLength(1);
+  });
+
+  // Revisión de #375: con los datos del exterior son 12 filas, más la línea en blanco y "✓ Listo".
+  it('en un cliente del exterior, "✓ Listo" entra en la página al abrir', async () => {
+    await seedClients(ACME_US);
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME LLC'],
+      [/^¿Qué hacemos con ACME LLC\?/, 'Editar'],
+      [EDIT_LIST, BACK],
+      [/^¿Qué hacemos con ACME LLC\?/, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    const [call] = script.chooseStep.mock.calls.filter(([message]) => EDIT_LIST.test(stripAnsi(message)));
+    const [, choices = [], , pageSize = 12] = call ?? [];
+
+    expect(choices.length).toBeGreaterThan(12);
+    expect(stripAnsi((choices.at(-1) as Choice<unknown>).name)).toBe('✓ Listo');
+    expect(pageSize).toBeGreaterThanOrEqual(choices.length);
   });
 
   it('si otro ARCLI lo cambió en el medio, lo dice, no pisa lo suyo y vuelve a la ficha', async () => {

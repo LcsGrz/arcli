@@ -32,9 +32,9 @@
 
 ? [lista] ¿Mismo monto?
   arranca en: (ninguna)
-  · ✓ Sí, 500 USD
+  · Sí, 500 USD
   · No, ingresar otro monto
-  = ✓ Sí, 500 USD
+  = Sí, 500 USD
 
 == pantalla ==
 ┌                                                                                          ┐

@@ -46,13 +46,12 @@ import { BACK, type Back, runWizard, type WizardStep } from '../../modules/inter
 import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { bold, noticePanel, productionBanner, uiSymbol, writeTerminalOutput } from '../../ui';
+import { bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
 import { type Synchronous, withConfigService } from '../config-service';
 import { startSpinner } from '../spinner';
 import type { GlobalCliOptions } from '../types';
 
-import { actionChoice } from './action-choice';
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
 import { runLocalDataMenu } from './local-data.flow';
@@ -364,9 +363,8 @@ async function askCertificate(environment: ArcliEnvironment, required: boolean):
     const choice = await chooseStep<'sacar' | 'tengo'>(
       `¿Ya tenés el certificado de ${formatEnvironmentLabel(environment)} de ARCA?`,
       [
-        actionChoice('check', 'Sí, tengo los archivos', 'tengo' as const, {
-          description: 'Te pido la ruta del .crt y de la clave',
-        }),
+        // Las dos siguen con otras preguntas: sin íconos (UI-49).
+        { description: 'Te pido la ruta del .crt y de la clave', name: 'Sí, tengo los archivos', value: 'tengo' },
         {
           description: 'Armamos la clave y el pedido para subir a ARCA',
           name: 'No, sacarlo ahora',
@@ -450,7 +448,12 @@ export async function runGuidedSetup(flags: EnvironmentFlags = {}): Promise<void
     return;
   }
 
-  if (await confirm('¿Cargamos también los datos del emisor para el PDF?', 'Sí', 'Ahora no')) {
+  // Sigue con otras preguntas: sin íconos (UI-49).
+  if (
+    await confirm('¿Cargamos también los datos del emisor para el PDF?', 'Sí', 'Ahora no', undefined, {
+      icons: { no: null, yes: null },
+    })
+  ) {
     await runWizard(fieldSteps(ISSUER_KEYS, []), {});
   }
 
@@ -718,7 +721,7 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
         ),
       ],
       undefined,
-      { back: { label: `${uiSymbol('back')} Volver al menú`, value: 'volver' }, escapeValue: 'volver' },
+      { back: { label: withIcon('back', 'Volver al menú'), value: 'volver' }, escapeValue: 'volver' },
     );
 
     if (option === 'volver') {

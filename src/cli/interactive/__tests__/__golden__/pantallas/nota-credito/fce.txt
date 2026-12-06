@@ -45,9 +45,9 @@
 
 ? [lista] ¿El comprador rechazó la factura?
   arranca en: (ninguna)
-  · ✓ Sí, es una nota de anulación
-  · ✕ No
-  = ✕ No
+  · Sí, es una nota de anulación
+  · No
+  = No
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
   [ ] Fecha del comprobante — hoy

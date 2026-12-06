@@ -71,8 +71,15 @@ const INVOICE_DESCRIPTIONS: Record<VoucherLetter, string> = {
 /** De A a C, despues las FCE de A a C; la E, donde va, al final. */
 const INVOICE_SHORTCUTS: readonly VoucherShortcut[] = ['fa', 'fb', 'fc', 'fcea', 'fceb', 'fcec'];
 
-/** Las C (no FCE) de cada familia: la que arranca marcada en un selector de comprobantes. */
-const INITIAL_SHORTCUTS: ReadonlySet<string> = new Set<VoucherShortcut>(['fc', 'ncc', 'ndc', 'rc']);
+/**
+ * Las C comunes (no FCE) de cada familia, del mapa: la que arranca marcada en un selector de comprobantes. Por atajo,
+ * porque el selector también tiene la E (`ExportVoucherKind`, que no es del mapa).
+ */
+const INITIAL_SHORTCUTS: ReadonlySet<string> = new Set(
+  Object.values(VOUCHER_KIND_MAP)
+    .filter((kind) => kind.letter === 'c' && !kind.isElectronicCredit)
+    .map((kind) => kind.shortcut),
+);
 
 /**
  * La que arranca marcada en un selector de comprobantes: la C, aunque la lista vaya de A a C (antes iba de C a A y
