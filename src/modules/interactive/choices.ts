@@ -98,7 +98,8 @@ export function invoiceKindChoices(): Array<InteractiveChoice<VoucherKindDefinit
       ? 'Factura de Crédito Electrónica MiPyMEs, para grandes empresas'
       : INVOICE_DESCRIPTIONS[definition.letter];
 
-    return { description, name: definition.displayName, value: definition };
+    // El atajo también encuentra la opción al escribir: "fce b" o "fb" (ver `rankBySearch`).
+    return { description, keywords: definition.shortcut, name: definition.displayName, value: definition };
   });
 }
 
@@ -115,7 +116,12 @@ export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>>
   return RECEIPT_SHORTCUTS.map((shortcut) => {
     const definition = VOUCHER_KIND_MAP[shortcut];
 
-    return { description: RECEIPT_DESCRIPTIONS[definition.letter], name: definition.displayName, value: definition };
+    return {
+      description: RECEIPT_DESCRIPTIONS[definition.letter],
+      keywords: definition.shortcut,
+      name: definition.displayName,
+      value: definition,
+    };
   });
 }
 
@@ -123,6 +129,7 @@ export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>>
 export function exportInvoiceChoice(): InteractiveChoice<ExportVoucherKind> {
   return {
     description: 'A un cliente del exterior: servicios o bienes',
+    keywords: EXPORT_VOUCHER_KIND.shortcut,
     name: EXPORT_VOUCHER_KIND.displayName,
     value: EXPORT_VOUCHER_KIND,
   };

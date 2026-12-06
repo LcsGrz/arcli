@@ -27,6 +27,37 @@ export function containsSearchWords(text: string, term: string): boolean {
   return searchWords(term).every((word) => haystack.includes(word));
 }
 
+/**
+ * Qué tan bien coincide `text` con lo escrito, para ordenar las que coinciden (no decide cuáles coinciden: eso es
+ * `containsSearchWords`). Cada palabra escrita suma 2 si es una palabra entera del texto ("c" en "Factura C"), 1 si
+ * es el comienzo de una ("fac" en "Factura") y 0 si solo está adentro de otra ("c" en "Factura"). Así "factura c"
+ * pone primero la Factura C, aunque la "c" de "factura" también coincida en la A y la B.
+ *
+ * @internal Exportado para los tests.
+ */
+export function searchRank(text: string, term: string): number {
+  const textWords = normalizeSearchText(text)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+  return searchWords(term).reduce(
+    (total, word) =>
+      total + (textWords.includes(word) ? 2 : textWords.some((textWord) => textWord.startsWith(word)) ? 1 : 0),
+    0,
+  );
+}
+
+/**
+ * Las de `items` ordenadas por `searchRank` contra lo escrito, de la que mejor coincide a la que peor; las que
+ * empatan quedan en el orden en que venían.
+ */
+export function sortBySearchRank<T>(items: readonly T[], textOf: (item: T) => string, term: string): T[] {
+  return items
+    .map((item, position) => ({ item, position, rank: searchRank(textOf(item), term) }))
+    .sort((left, right) => right.rank - left.rank || left.position - right.position)
+    .map(({ item }) => item);
+}
+
 /** Un tramo de un texto: desde `start` hasta antes de `end`, en posiciones del texto original. */
 export interface SearchMatch {
   readonly end: number;

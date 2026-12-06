@@ -212,7 +212,8 @@ describe('chooseOrTypeStep: lo escrito y las filas', () => {
     ];
     const { answer, frames } = await run({ parse }, ['n', 'i', 'g', 'e', 'r', ENTER], countries);
 
-    expect(lastDraw(frames.at(-1))).toMatch(/ {2}NIGERIA\n❯ NIGER/);
+    // La palabra entera va primera (revisión de #375): NIGER antes que NIGERIA.
+    expect(lastDraw(frames.at(-1))).toMatch(/❯ NIGER\n {2}NIGERIA/);
     expect(answer).toBe('NIGER');
   });
 
