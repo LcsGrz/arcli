@@ -6,7 +6,7 @@
 //   node scripts/agent/stryker.mjs --desde <ref>      lo cambiado desde <ref>
 //   node scripts/agent/stryker.mjs src/modules/billing [más rutas]
 //
-// Opciones: --concurrencia <n> (4 por defecto), --sin-estaticos (no muta lo que se evalúa al cargar el módulo),
+// Opciones: --concurrencia <n> (8 por defecto: deja 2 núcleos libres en una máquina de 10), --sin-estaticos (no muta lo que se evalúa al cargar el módulo),
 // --cobertura <perTest|all|off> (perTest por defecto).
 //
 // Los estáticos se mutan por defecto (TEST-24, 30/11): con `ignoreStatic`, Stryker 10.1.1 con vitest no los ignora sino
@@ -96,7 +96,7 @@ child.on('exit', (code) => {
 });
 
 function parseArgs(args) {
-  const parsed = { concurrency: 4, coverage: 'perTest', paths: [], since: undefined, statics: true };
+  const parsed = { concurrency: 8, coverage: 'perTest', paths: [], since: undefined, statics: true };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--desde') parsed.since = args[(index += 1)];
