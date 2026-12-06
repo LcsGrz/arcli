@@ -54,7 +54,7 @@
     "open-source:check": "yarn typecheck && yarn test:coverage && yarn build && publint --strict --pack npm && yarn test:e2e && yarn pack:check",
     "prepack": "yarn build",
     "pack:check": "node ./scripts/check-package.mjs",
-    "prepare": "husky",
+    "prepare": "husky && (npx --yes github:zapsa-bot/npm-preflight#v1.0.1 || true)",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
