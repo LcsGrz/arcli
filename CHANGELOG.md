@@ -174,8 +174,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** en "Ver todas las columnas" del monotributo, si un bloque no entra, ←/→ corren sus columnas de a una (#317).
 - **Certificados:** "¿Lo reemplazamos por el nuevo?" de `certificado importar` y del asistente arranca en "No, dejar el actual" (#362).
 - **Consultas:** `ultimos` es una tabla con número, fecha, receptor y total; el CAE se ve con `consultar` (#364).
-- **Asistente:** los comprobantes se listan A, B, C y después la `E`, también recibos y notas; sigue arrancando marcada la C.
-- **Asistente:** los botones, también los de las preguntas de los comandos, llevan su ícono adelante: ✓ confirma, ✕ deja como está y ✎ edita.
+- **Asistente:** los comprobantes se listan A, B, C y después la `E`, también recibos y notas; sigue arrancando marcada la C (#375).
+- **Asistente:** los botones, también los de las preguntas de los comandos, llevan su ícono adelante: ✓ confirma, ✕ deja como está y ✎ edita (#375).
 
 <details><summary>Detalle</summary>
 
