@@ -91,7 +91,9 @@ Opcional: [autocompletado](https://arcli.com.ar/referencia/comandos-completo/#au
 
 - **Vista previa siempre primero:** nada se emite sin `--emitir` o tu confirmación.
 - **Validaciones antes de ir a ARCA,** con el motivo y cómo arreglarlo.
-- **Consultas sin emitir:** tus comprobantes, el padrón de un CUIT, la cotización y el estado de ARCA.
+- **Consultas sin emitir:** tus comprobantes, el padrón de un CUIT, la cotización, el estado de ARCA y constatar un comprobante que te dieron, con sus datos o su QR.
+- **Clientes guardados:** los cargás una vez y después les facturás eligiéndolos.
+- **Lo emitido queda guardado en tu computadora,** con copias diarias.
 - **PDF con el QR de ARCA,** al confirmar la emisión.
 - **Lotes y JSON para automatizar,** con una salida `--json` estable.
 - **Repetir una factura anterior** desde el asistente.
@@ -101,14 +103,14 @@ Opcional: [autocompletado](https://arcli.com.ar/referencia/comandos-completo/#au
 ## <img src="https://raw.githubusercontent.com/LcsGrz/arcli/main/docs/assets/iconos/escudo.svg" width="24" height="24" alt="" align="absmiddle"> Seguridad
 
 - **Arranca en testing,** sin validez fiscal. Producción la elegís vos.
-- **Tu certificado y tu clave quedan en tu computadora,** y tus comprobantes solo van a ARCA. Aparte, ARCLI consulta npm y GitHub para avisarte de versiones nuevas, y baja el plugin de PDF solo si lo pedís.
+- **Tu certificado y tu clave quedan en tu computadora,** y tus comprobantes solo van a ARCA. Lo emitido y tus clientes también quedan guardados en tu computadora, en la carpeta de la configuración: ARCLI no los manda a ningún otro lado. Aparte, ARCLI consulta npm y GitHub para avisarte de versiones nuevas, y baja el plugin de PDF solo si lo pedís.
 - **Código abierto:** podés revisar todo lo que hace.
 
 <a id="documentación"></a>
 
 ## <img src="https://raw.githubusercontent.com/LcsGrz/arcli/main/docs/assets/iconos/libro.svg" width="24" height="24" alt="" align="absmiddle"> Documentación
 
-Está en [arcli.com.ar](https://arcli.com.ar/), con buscador: [certificados](https://arcli.com.ar/empezar/certificado-testing/), [comprobantes](https://arcli.com.ar/comprobantes/cual-me-toca/), [comandos](https://arcli.com.ar/referencia/comandos/), [configuración](https://arcli.com.ar/referencia/configuracion/), [PDF](https://arcli.com.ar/mas/pdf/) y [problemas frecuentes](https://arcli.com.ar/ayuda/problemas-frecuentes/). Para agentes de IA con acceso a la terminal, [llms.txt](https://arcli.com.ar/llms.txt).
+Está en [arcli.com.ar](https://arcli.com.ar/), con buscador: [certificados](https://arcli.com.ar/empezar/certificado-testing/), [comprobantes](https://arcli.com.ar/comprobantes/cual-me-toca/), [comandos](https://arcli.com.ar/referencia/comandos/), [configuración](https://arcli.com.ar/referencia/configuracion/), [clientes](https://arcli.com.ar/mas/clientes/), [PDF](https://arcli.com.ar/mas/pdf/) y [problemas frecuentes](https://arcli.com.ar/ayuda/problemas-frecuentes/). Para agentes de IA con acceso a la terminal, [llms.txt](https://arcli.com.ar/llms.txt).
 
 <details>
 <summary>Configurar por comandos (servidores)</summary>

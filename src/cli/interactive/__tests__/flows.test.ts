@@ -1,21 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { checkAssociatedInArca } from '../../../modules/billing/billing.associated-lookup';
 import { BillingService } from '../../../modules/billing/billing.service';
 import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import { initialAdvancedOptions } from '../../../modules/interactive/billing-optionals';
 import { buildEquivalentCommand } from '../../../modules/interactive/equivalent-command';
 import { buildInvoiceInput, type InvoiceState } from '../../../modules/interactive/invoice-input';
-import { buildNoteInput } from '../../../modules/interactive/note-input';
+import { buildNoteInput, noteReadAssociated, type NoteState } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import type { ArcaClient } from '../../../services/arca/arca-client.factory';
+import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
+import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS, WSFE_POINT_3 } from '../../../testing/arca-gateways';
+import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportFlow } from '../export.flow';
 import { runExportNoteFlow } from '../export-note.flow';
 import { runExportRepeatFlow } from '../export-repeat.flow';
 import { runHistoryFlow } from '../history.flow';
 import { invoiceStateForReceiver, invoiceSteps, runInvoiceFlow } from '../invoice.flow';
-import { noteInputEnv, noteSteps, noteWarnings } from '../note.flow';
+import { noteInputEnv, noteSteps } from '../note.flow';
 import { repeatSteps } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 import { cbuSteps, offerSavingCbu } from '../steps/cbu';
@@ -23,6 +29,9 @@ import { cbuSteps, offerSavingCbu } from '../steps/cbu';
 import { createScript, onlyChoices } from './script';
 
 let script = createScript([]);
+
+// Versión fija: la marca "(nuevo)" se apaga sola con cada versión menor y no tiene que romper los tests al publicar.
+vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
 
 vi.mock('../export.flow', () => ({ runExportFlow: vi.fn(async () => undefined) }));
 vi.mock('../export-repeat.flow', () => ({ runExportRepeatFlow: vi.fn(async () => undefined) }));
@@ -33,8 +42,8 @@ const savedConfig = vi.fn();
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
-    public setValue(key: string, value: string) {
-      savedConfig(key, value);
+    public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
+      set.forEach(([key, value]) => savedConfig(key, value));
     }
   },
 }));
@@ -42,6 +51,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseManyStep: (...args: Parameters<typeof script.chooseManyStep>) => script.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
@@ -67,18 +77,39 @@ function createSession(vouchers: IssuedVoucher[] = [], arca: unknown = {}): Inte
     runtime: {
       config: { cert: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
       context: { cuit: 20333333334 },
+      cuit: 20333333334,
       environment: 'testing',
       outputJson: false,
       outputRaw: false,
       pointOfSale: 3,
-    } as unknown as ResolvedArcaRuntime,
-    service: new BillingService(),
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 }
 
-/** La misma sesion con otra config (y su punto de venta, como lo resuelve ArcaContextResolver). */
+/** Los avisos del asociado en la vista previa, con lo que ya leyo el asistente y sin consultar ARCA. */
+async function noteWarnings(session: InteractiveSession, state: NoteState | undefined) {
+  const gateway = { getLastNumber: vi.fn(), getVoucher: vi.fn() };
+  const note = state as NoteState;
+  const input = buildNoteInput(note, noteInputEnv(session, 3));
+  const { warnings } = await checkAssociatedInArca({
+    gateway,
+    // La cotizacion oficial ya resuelta, como en la vista previa.
+    input: input.sameCurrency ? { ...input, exchangeRate: 1000 } : input,
+    read: noteReadAssociated(note, noteInputEnv(session, 3)),
+    runtime: session.runtime as never,
+    service: session.service,
+  });
+
+  expect(gateway.getVoucher).not.toHaveBeenCalled();
+
+  return warnings;
+}
+
+/** La misma sesion con otra config (y su punto de venta, como lo resuelve `loadArcaProfile`). */
 function withConfig(session: InteractiveSession, config: Record<string, unknown>): InteractiveSession {
-  const merged = { ...session.runtime.config, ...config } as ResolvedArcaRuntime['config'];
+  const merged = { ...session.runtime.config, ...config } as CliArcaRuntime['config'];
 
   return { ...session, runtime: { ...session.runtime, config: merged, pointOfSale: merged.puntoVentaPorDefecto } };
 }
@@ -108,24 +139,33 @@ describe('flujos del modo interactivo', () => {
   });
 
   describe('factura', () => {
-    it('sin punto de venta en la config lo pide antes que el comprobante; Esc vuelve al menú', async () => {
-      script = createScript([[/Punto de venta/, BACK]]);
-
-      await runInvoiceFlow(withConfig(createSession(), {}));
-
-      expect(script.asked).toEqual([expect.stringMatching(/Punto de venta/)]);
-    });
-
-    it('el punto de venta escrito al empezar llega a la E', async () => {
+    it('sin punto de venta en la config lo pide después del comprobante (TUI-38); Esc vuelve al comprobante', async () => {
       script = createScript([
-        [/Punto de venta/, '7'],
-        [/comprobante/, 'Factura de exportación E'],
+        [/comprobante/, 'Factura C'],
+        [/Punto de venta/, BACK],
+        [/comprobante/, BACK],
       ]);
 
       await runInvoiceFlow(withConfig(createSession(), {}));
 
+      expect(script.asked).toEqual([
+        expect.stringMatching(/comprobante/),
+        expect.stringMatching(/Punto de venta/),
+        expect.stringMatching(/comprobante/),
+      ]);
+    });
+
+    it('con la E no pide el punto de venta de A, B y C: lo pide su asistente, de la lista de WSFEX (TUI-38)', async () => {
+      script = createScript([[/comprobante/, 'Factura de exportación E']]);
+
+      await runInvoiceFlow(withConfig(createSession(), {}));
+
+      expect(script.asked).toEqual([expect.stringMatching(/comprobante/)]);
       expect(runExportFlow).toHaveBeenLastCalledWith(
-        expect.objectContaining({ runtime: expect.objectContaining({ pointOfSale: 7 }), typedPointOfSale: 7 }),
+        expect.not.objectContaining({ typedPointOfSale: expect.anything() }),
+        undefined,
+        // El punto de venta elegido para la E, para volver a ella.
+        {},
       );
     });
 
@@ -142,7 +182,10 @@ describe('flujos del modo interactivo', () => {
       const state = await runWizard(invoiceSteps(session), {
         advanced: initialAdvancedOptions(session.runtime.config),
       });
-      const offered = script.chooseManyStep.mock.calls[0][1] as ReadonlyArray<{ description?: string; value: unknown }>;
+      const offered = at(script.chooseManyStep.mock.calls, 0)[1] as ReadonlyArray<{
+        description?: string;
+        value: unknown;
+      }>;
 
       expect(offered.find((choice) => choice.value === 'divisas')?.description).toBe(
         'dólares, cotización oficial de ARCA',
@@ -195,7 +238,7 @@ describe('flujos del modo interactivo', () => {
           advanced: initialAdvancedOptions(session.runtime.config),
           ...invoiceStateForReceiver(receiver),
         });
-        const kinds = onlyChoices(script.chooseStep.mock.calls[0][1]).map((choice) => choice.name);
+        const kinds = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => choice.name);
 
         expect(kinds.some((name) => name.includes('exportación'))).toBe(false);
         expect(buildInvoiceInput(state as NonNullable<typeof state>, session.runtime)).toMatchObject({
@@ -275,7 +318,7 @@ describe('flujos del modo interactivo', () => {
       expect(script.asked.some((question) => /alicuota/i.test(question))).toBe(false);
     });
 
-    it('"Emitir recibo" pregunta la letra entre los recibos, de C a A, sin facturas', async () => {
+    it('"Emitir recibo" pregunta la letra entre los recibos, de A a C, sin facturas', async () => {
       script = createScript([
         [/Qué recibo querés emitir/, 'Recibo C'],
         [/A quién le hacés el recibo/, 'Consumidor final'],
@@ -289,11 +332,11 @@ describe('flujos del modo interactivo', () => {
         advanced: { currencyCode: 'ARS', sameCurrency: false },
         receipt: true,
       });
-      const kinds = onlyChoices(script.chooseStep.mock.calls[0][1]).map((choice) =>
+      const kinds = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) =>
         stripAnsi(choice.name).replace(' (nuevo)', ''),
       );
 
-      expect(kinds).toEqual(['Recibo C', 'Recibo B', 'Recibo A']);
+      expect(kinds).toEqual(['Recibo A', 'Recibo B', 'Recibo C']);
       expect(buildInvoiceInput(state as NonNullable<typeof state>, session.runtime)).toMatchObject({
         concept: 'productos',
         documentType: 'consumidor-final',
@@ -398,7 +441,7 @@ describe('flujos del modo interactivo', () => {
       expect(savedConfig).toHaveBeenCalledWith('aliasCbu', 'mi.alias.cbu');
     });
 
-    it('con alias en la config no pregunta el alias, y Enter lo omite', async () => {
+    it('pregunta el alias aunque haya uno en la config, que es de otro CBU, y Enter lo omite', async () => {
       const withAlias = createSession();
       const configured = {
         ...withAlias,
@@ -410,7 +453,10 @@ describe('flujos del modo interactivo', () => {
         voucherKind: getVoucherKindByShortcut('fcea'),
       } as InvoiceState;
 
-      script = createScript([[/CBU del emisor/, '0110599520000012345678']]);
+      script = createScript([
+        [/CBU del emisor/, '0110599520000012345678'],
+        [/Alias del CBU/, ''],
+      ]);
       await expect(runWizard(cbuSteps(configured.runtime.config), fcea)).resolves.toMatchObject({
         cbu: '0110599520000012345678',
         cbuAlias: undefined,
@@ -426,15 +472,17 @@ describe('flujos del modo interactivo', () => {
       });
     });
 
-    it('en una FCE informa el alias del CBU de la config, como el CLI', () => {
+    it('en una FCE informa el alias de la config solo con su CBU, como el CLI', () => {
       const session = createSession();
       const withAlias = {
         ...session,
-        runtime: { ...session.runtime, config: { ...session.runtime.config, aliasCbu: 'mi.alias.cbu' } },
+        runtime: {
+          ...session.runtime,
+          config: { ...session.runtime.config, aliasCbu: 'mi.alias.cbu', cbu: '0110599520000012345678' },
+        },
       } as InteractiveSession;
       const state = {
         advanced: { currencyCode: 'ARS', sameCurrency: false },
-        cbu: '0110599520000012345678',
         concept: 'servicios',
         documentNumber: 30709965812,
         documentType: 'cuit',
@@ -444,6 +492,9 @@ describe('flujos del modo interactivo', () => {
       } as const;
 
       expect(buildInvoiceInput(state as never, withAlias.runtime)).toMatchObject({ cbuAlias: 'mi.alias.cbu' });
+      expect(
+        buildInvoiceInput({ ...state, cbu: '0170099220000067797370' } as never, withAlias.runtime).cbuAlias,
+      ).toBeUndefined();
       expect(
         buildInvoiceInput({ ...state, voucherKind: getVoucherKindByShortcut('fa') } as never, withAlias.runtime)
           .cbuAlias,
@@ -550,7 +601,7 @@ describe('flujos del modo interactivo', () => {
       expect(input.ivaRate).toBe('10.5');
       expect(input.serviceStartDate).toBeUndefined();
       // Al volver a la seleccion se ve la alicuota respondida; el periodo quedo a medias y no.
-      expect(script.chooseManyStep.mock.calls[1][1]).toEqual(
+      expect(at(script.chooseManyStep.mock.calls, 1)[1]).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ description: '10,5%', value: 'alicuota' }),
           expect.objectContaining({ description: 'hoy', value: 'servicio' }),
@@ -781,7 +832,7 @@ describe('flujos del modo interactivo', () => {
         shortcut: 'fa',
         totalAmount: 121,
       });
-      expect(script.chooseManyStep.mock.calls[0][1]).toContainEqual(
+      expect(at(script.chooseManyStep.mock.calls, 0)[1]).toContainEqual(
         expect.objectContaining({ description: '01/09/2026 al 30/09/2026', value: 'servicio' }),
       );
     });
@@ -879,7 +930,7 @@ describe('flujos del modo interactivo', () => {
       });
 
       expect(state?.totalAmount).toBe(1210);
-      expect(script.chooseManyStep.mock.calls[0][2]).toEqual(['alicuota']);
+      expect(at(script.chooseManyStep.mock.calls, 0)[2]).toEqual(['alicuota']);
     });
 
     describe('al volver y elegir otra factura, la alícuota y el exento siguen a la factura', () => {
@@ -1042,10 +1093,10 @@ describe('flujos del modo interactivo', () => {
         totalAmount: 121,
       });
       // La moneda es la del original: no se ofrece cambiarla, porque el monto esta en esa moneda.
-      expect(onlyChoices(script.chooseManyStep.mock.calls[0][1]).map((choice) => choice.value)).not.toContain(
+      expect(onlyChoices(at(script.chooseManyStep.mock.calls, 0)[1]).map((choice) => choice.value)).not.toContain(
         'divisas',
       );
-      expect(script.chooseManyStep.mock.calls[0][2]).toEqual([]);
+      expect(at(script.chooseManyStep.mock.calls, 0)[2]).toEqual([]);
     });
 
     it('repite un comprobante en euros con la cotizacion oficial de ARCA', async () => {
@@ -1105,7 +1156,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice()]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
         associatedVoucher: { cuit: '20333333334', fecha: '01/10/2026', numero: 14, puntoVenta: 3, shortcut: 'fb' },
@@ -1128,7 +1179,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ currency: 'DOL', exchangeRate: 1450, exemptAmount: 10, total: 131 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
         currencyCode: 'DOL',
@@ -1150,7 +1201,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ currency: 'DOL', exchangeRate: 1450, total: 121 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+      const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
         currencyCode: 'PES',
@@ -1172,7 +1223,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ currency: 'DOL', exchangeRate: 1450, total: 121 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
         currencyCode: 'PES',
@@ -1192,7 +1243,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice()]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+      const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3)).currencyCode).toBe('PES');
       expect(script.asked.some((question) => /moneda va la nota/.test(question))).toBe(false);
@@ -1210,7 +1261,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ ivaAmount: 262.5, netAmount: 1500, total: 1762.5 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
       const input = buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
 
       expect(input.totalAmount).toBe(100);
@@ -1233,7 +1284,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ documentNumber: 30709965812, documentTypeCode: 80 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
         cancellation: true,
@@ -1256,7 +1307,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ ivaAmount: 0, netAmount: 121 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
         associatedVoucher: { numero: 14, puntoVenta: 3, shortcut: 'rc' },
@@ -1280,7 +1331,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession();
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
       const input = buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
 
       expect(input).toMatchObject({
@@ -1313,8 +1364,8 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ currency: 'DOL', exchangeRate: 1450 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
-      const offered = (script.chooseManyStep.mock.calls[0][1] as ReadonlyArray<{ value: unknown }>).map(
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
+      const offered = (at(script.chooseManyStep.mock.calls, 0)[1] as ReadonlyArray<{ value: unknown }>).map(
         (choice) => choice.value,
       );
 
@@ -1343,10 +1394,10 @@ describe('flujos del modo interactivo', () => {
 
       const session = createSession([invoice()]);
 
-      await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(
-        (script.chooseManyStep.mock.calls[0][1] as ReadonlyArray<{ value: unknown }>).map((choice) => choice.value),
+        (at(script.chooseManyStep.mock.calls, 0)[1] as ReadonlyArray<{ value: unknown }>).map((choice) => choice.value),
       ).toEqual(['fecha', 'servicio']);
     });
 
@@ -1374,7 +1425,7 @@ describe('flujos del modo interactivo', () => {
         monedaPorDefecto: 'USD',
         puntoVentaPorDefecto: 3,
       });
-      const state = await runWizard(noteSteps(session, 3), {
+      const state = await runWizard(noteSteps(session, 3, 'credito'), {
         advanced: initialAdvancedOptions(session.runtime.config),
         kind: 'credito',
       });
@@ -1407,7 +1458,7 @@ describe('flujos del modo interactivo', () => {
         puntoVentaPorDefecto: 3,
       });
 
-      await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(script.chooseStep.mock.calls.find(([message]) => /Alícuota/.test(message))?.[2]).toBe('27');
     });
@@ -1430,7 +1481,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession();
-      const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+      const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
         associatedPeriod: { desde: '01/09/2026', hasta: '30/09/2026' },
@@ -1451,8 +1502,8 @@ describe('flujos del modo interactivo', () => {
         [/Sobre qué comprobante/, BACK],
       ]);
 
-      expect(await runWizard(noteSteps(createSession([]), 3), { kind: 'debito' })).toBeUndefined();
-      expect(onlyChoices(script.chooseStep.mock.calls[3][1]).map((choice) => choice.name)).toEqual([
+      expect(await runWizard(noteSteps(createSession([]), 3, 'debito'), { kind: 'debito' })).toBeUndefined();
+      expect(onlyChoices(at(script.chooseStep.mock.calls, 3)[1]).map((choice) => choice.name)).toEqual([
         '# Ingresar el número a mano…',
       ]);
     });
@@ -1472,7 +1523,7 @@ describe('flujos del modo interactivo', () => {
       const session = createSession(vouchers);
 
       Object.assign(session.runtime.config, { filasPorLista: 8 });
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
       const [firstList, secondList] = script.chooseStep.mock.calls
         .filter(([message]) => /Sobre qué factura C/.test(message))
         .map(([, choices]) => onlyChoices(choices).map((choice) => choice.name));
@@ -1480,7 +1531,7 @@ describe('flujos del modo interactivo', () => {
       expect(firstList).toHaveLength(10);
       expect(firstList).toContain('+ Cargar más…');
       // Mientras carga, la misma lista con "Cargando…" en lugar del boton.
-      const loadingList = script.chooseStepWhileLoading.mock.calls[0][1] as ReadonlyArray<{
+      const loadingList = at(script.chooseStepWhileLoading.mock.calls, 0)[1] as ReadonlyArray<{
         name?: string;
         separator?: string;
       }>;
@@ -1512,7 +1563,7 @@ describe('flujos del modo interactivo', () => {
 
       const session = createSession([invoice({ ivaAmount: 0 })]);
       const getVoucher = vi.spyOn(session.historyGateway, 'getVoucher');
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(getVoucher).toHaveBeenLastCalledWith(14, 5, 11);
       expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
@@ -1536,7 +1587,7 @@ describe('flujos del modo interactivo', () => {
       ]);
 
       const session = createSession([invoice({ ivaAmount: 0 })]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(state?.invoice?.number).toBe(14);
     });
@@ -1550,10 +1601,13 @@ describe('flujos del modo interactivo', () => {
           },
         };
 
-        return withConfig(createSession([invoice({ ivaAmount: 0 })], arca), {
-          consultarPadron: false,
-          puntoVentaPorDefecto: 3,
-        });
+        return withConfig(
+          { ...createSession([invoice({ ivaAmount: 0 })], arca), salesPoints: WSFE_POINT_3 },
+          {
+            consultarPadron: false,
+            puntoVentaPorDefecto: 3,
+          },
+        );
       };
 
       const capturePrinted = (): (() => string) => {
@@ -1588,7 +1642,7 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = sessionWithOtherSystem();
-        const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+        const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
         const input = buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
 
         expect(printed()).toContain(
@@ -1604,12 +1658,106 @@ describe('flujos del modo interactivo', () => {
           shortcut: 'ncc',
           totalAmount: 50000,
         });
-        expect(noteWarnings(state as NonNullable<typeof state>)).toEqual([
+        expect(await noteWarnings(session, state)).toEqual([
           'No se encontró la factura C 00050-00000015 en ARCA y el punto de venta 50 no es de web service: si es de Comprobantes en línea, de un controlador fiscal o de otro sistema, está bien; si no, revisá `--ar`, `--apv` y `--ac`. No se pudo controlar que la nota de crédito no lo supere.',
         ]);
         expect(buildEquivalentCommand(input, { environment: 'testing', platform: 'linux' })).toContain(
           '--ac fc --apv 50 --ar 15 --acuit 20333333334 --afecha 10/11/2026',
         );
+      });
+
+      describe.each([600, 10005, 11002])('si ARCA contesta con el error %i (ERR-1)', (code) => {
+        const failingSession = (failing: number): InteractiveSession => {
+          const session = sessionWithOtherSystem();
+          const find = session.historyGateway.getVoucher;
+          const real = new ArcaVoucherHistoryGateway({
+            genericService: {
+              call: async () => ({ FECompConsultarResult: { Errors: { Err: { Code: code, Msg: 'Error de ARCA' } } } }),
+            },
+          } as unknown as ArcaClient);
+
+          return {
+            ...session,
+            historyGateway: {
+              getLastNumber: session.historyGateway.getLastNumber,
+              getVoucher: (number, pointOfSale, voucherType) =>
+                (number === failing ? real.getVoucher.bind(real) : find)(number, pointOfSale, voucherType),
+            },
+          };
+        };
+
+        it('en un punto de venta de otro sistema sigue preguntando los datos', async () => {
+          capturePrinted();
+          script = createScript([
+            [/Sobre qué comprobante/, 'Facturas'],
+            [/Qué factura\?/, 'Factura C'],
+            [/A qué la asociamos/, 'A una factura'],
+            [/Sobre qué factura C/, 'Ingresar el número a mano'],
+            [/Punto de venta/, '50'],
+            [/^Número/, '15'],
+            [/^Fecha de la factura C 00050-00000015/, '10/11/2026'],
+            [/A quién va la nota/, 'Con CUIT'],
+            [/CUIT del receptor/, '30-70996581-2'],
+            [/concepto ajusta/, 'Servicios'],
+            [/Monto de la nota de crédito/, '50000'],
+            [/Condición frente al IVA/, 'Responsable monotributo'],
+            [/Agregamos/, []],
+          ]);
+
+          const session = failingSession(15);
+          const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
+
+          expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
+            associatedVoucher: { fecha: '10/11/2026', numero: 15, puntoVenta: 50, shortcut: 'fc' },
+            totalAmount: 50000,
+          });
+          expect(await noteWarnings(session, state)).toEqual([
+            `No se pudo consultar la factura C 00050-00000015 en ARCA (${code} Error de ARCA) y el punto de venta 50 no es de web service: si es de Comprobantes en línea, de un controlador fiscal o de otro sistema, está bien; si no, revisá \`--ar\`, \`--apv\` y \`--ac\`. No se pudo controlar que la nota de crédito no lo supere.`,
+          ]);
+        });
+
+        it('en uno propio muestra el error y sigue en la lista, sin perder lo respondido', async () => {
+          const printed = capturePrinted();
+          const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+          script = createScript([
+            [/Sobre qué comprobante/, 'Facturas'],
+            [/Qué factura\?/, 'Factura C'],
+            [/A qué la asociamos/, 'A una factura'],
+            [/Sobre qué factura C/, 'Ingresar el número a mano'],
+            [/Punto de venta/, '3'],
+            [/^Número/, '99'],
+            [/Sobre qué factura C/, '00003-00000014'],
+            [/Total o parcial/, 'Anular el total'],
+            [/Agregamos/, []],
+          ]);
+
+          const state = await runWizard(noteSteps(failingSession(99), 3, 'credito'), { kind: 'credito' });
+
+          expect(state?.invoice?.number).toBe(14);
+          expect(errors.mock.calls.join('')).toContain(`${code} Error de ARCA`);
+          expect(printed()).not.toMatch(/No existe|ARCA no tiene/);
+        });
+
+        it('si falla la primera tanda, la nota sigue con lo respondido: reintentar o a mano', async () => {
+          capturePrinted();
+          vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+          script = createScript([
+            [/Sobre qué comprobante/, 'Facturas'],
+            [/Qué factura\?/, 'Factura C'],
+            [/A qué la asociamos/, 'A una factura'],
+            [/Sobre qué factura C/, 'Volver a cargar'],
+            [/Sobre qué factura C/, 'Ingresar el número a mano'],
+            [/Punto de venta/, '3'],
+            [/^Número/, '14'],
+            [/Total o parcial/, 'Anular el total'],
+            [/Agregamos/, []],
+          ]);
+
+          const state = await runWizard(noteSteps(failingSession(13), 3, 'credito'), { kind: 'credito' });
+
+          expect(state).toMatchObject({ invoice: { number: 14 }, kind: 'credito' });
+        });
       });
 
       it('en A y B pregunta la alícuota y deja elegir la moneda, como en una de período', async () => {
@@ -1632,7 +1780,7 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = sessionWithOtherSystem();
-        const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+        const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
         expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
           associatedVoucher: { fecha: '10/11/2026', numero: 15, puntoVenta: 50, shortcut: 'fb' },
@@ -1643,7 +1791,7 @@ describe('flujos del modo interactivo', () => {
           shortcut: 'ndb',
         });
         // Una ND no tiene tope: el aviso no lo menciona.
-        expect(noteWarnings(state as NonNullable<typeof state>)[0]).not.toContain('nota de crédito');
+        expect((await noteWarnings(session, state))[0]).not.toContain('nota de crédito');
       });
 
       it('volver desde la fecha vuelve a la lista', async () => {
@@ -1662,10 +1810,10 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = sessionWithOtherSystem();
-        const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+        const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
         expect(state?.otherSystemInvoice).toBeUndefined();
-        expect(noteWarnings(state as NonNullable<typeof state>)).toEqual([]);
+        expect(await noteWarnings(session, state)).toEqual([]);
         expect(
           buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3)).associatedVoucher,
         ).toMatchObject({
@@ -1698,45 +1846,40 @@ describe('flujos del modo interactivo', () => {
       it('el selector agrupa por tipo de documento; las familias con opciones nuevas llevan la marca', async () => {
         script = createScript([[/Sobre qué comprobante/, BACK]]);
 
-        await runWizard(noteSteps(createSession(), 3), { kind: 'credito' });
+        await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' });
 
-        const names = onlyChoices(script.chooseStep.mock.calls[0][1]).map((choice) => stripAnsi(choice.name));
+        const names = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => stripAnsi(choice.name));
 
-        expect(names).toEqual([
-          'Facturas (nuevo)',
-          'Notas de crédito (nuevo)',
-          'Notas de débito (nuevo)',
-          'Recibos (nuevo)',
-        ]);
+        expect(names).toEqual(['Facturas', 'Notas de crédito (nuevo)', 'Notas de débito (nuevo)', 'Recibos (nuevo)']);
       });
 
       it('en una NC: todas las facturas, las NC comunes y E, y las ND comunes, FCE y E', async () => {
         script = browseFamilies();
 
-        await runWizard(noteSteps(createSession(), 3), { kind: 'credito' });
+        await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' });
 
         expect(optionNames(/Qué factura\?/)).toEqual([
-          'Factura C',
-          'Factura B',
           'Factura A',
-          'Factura de crédito electrónica C',
-          'Factura de crédito electrónica B',
+          'Factura B',
+          'Factura C',
           'Factura de crédito electrónica A',
+          'Factura de crédito electrónica B',
+          'Factura de crédito electrónica C',
           'Factura de exportación E',
         ]);
         expect(optionNames(/Qué nota de crédito\?/)).toEqual([
-          'Nota de crédito C',
-          'Nota de crédito B',
           'Nota de crédito A',
+          'Nota de crédito B',
+          'Nota de crédito C',
           'Nota de crédito de exportación E',
         ]);
         expect(optionNames(/Qué nota de débito\?/)).toEqual([
-          'Nota de débito C',
-          'Nota de débito B',
           'Nota de débito A',
-          'Nota de débito electrónica C',
-          'Nota de débito electrónica B',
+          'Nota de débito B',
+          'Nota de débito C',
           'Nota de débito electrónica A',
+          'Nota de débito electrónica B',
+          'Nota de débito electrónica C',
           'Nota de débito de exportación E',
         ]);
       });
@@ -1744,21 +1887,21 @@ describe('flujos del modo interactivo', () => {
       it('en una ND, las NC FCE estan entre las notas de credito y las ND FCE no', async () => {
         script = browseFamilies();
 
-        await runWizard(noteSteps(createSession(), 3), { kind: 'debito' });
+        await runWizard(noteSteps(createSession(), 3, 'debito'), { kind: 'debito' });
 
         expect(optionNames(/Qué nota de crédito\?/)).toEqual([
-          'Nota de crédito C',
-          'Nota de crédito B',
           'Nota de crédito A',
-          'Nota de crédito electrónica C',
-          'Nota de crédito electrónica B',
+          'Nota de crédito B',
+          'Nota de crédito C',
           'Nota de crédito electrónica A',
+          'Nota de crédito electrónica B',
+          'Nota de crédito electrónica C',
           'Nota de crédito de exportación E',
         ]);
         expect(optionNames(/Qué nota de débito\?/)).toEqual([
-          'Nota de débito C',
-          'Nota de débito B',
           'Nota de débito A',
+          'Nota de débito B',
+          'Nota de débito C',
           'Nota de débito de exportación E',
         ]);
       });
@@ -1770,21 +1913,21 @@ describe('flujos del modo interactivo', () => {
           [/Sobre qué comprobante/, BACK],
         ]);
 
-        expect(await runWizard(noteSteps(createSession(), 3), { kind: 'credito' })).toBeUndefined();
-        expect(script.chooseStep.mock.calls[0][2]).toBeUndefined();
-        expect(script.chooseStep.mock.calls[2][2]).toBe('nota-debito');
+        expect(await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' })).toBeUndefined();
+        expect(at(script.chooseStep.mock.calls, 0)[2]).toBeUndefined();
+        expect(at(script.chooseStep.mock.calls, 2)[2]).toBe('nota-debito');
       });
 
-      it('los recibos tienen segundo nivel, de C a A', async () => {
+      it('los recibos tienen segundo nivel, de A a C', async () => {
         script = createScript([
           [/Sobre qué comprobante/, 'Recibos'],
           [/Qué recibo\?/, BACK],
           [/Sobre qué comprobante/, BACK],
         ]);
 
-        await runWizard(noteSteps(createSession(), 3), { kind: 'credito' });
+        await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' });
 
-        expect(optionNames(/Qué recibo\?/)).toEqual(['Recibo C', 'Recibo B', 'Recibo A']);
+        expect(optionNames(/Qué recibo\?/)).toEqual(['Recibo A', 'Recibo B', 'Recibo C']);
       });
 
       it('arma una NC A sobre un Recibo A', async () => {
@@ -1799,7 +1942,7 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = createSession([invoice({ documentNumber: 30709965812, documentTypeCode: 80 })]);
-        const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+        const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
         expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
           associatedVoucher: { numero: 14, puntoVenta: 3, shortcut: 'ra' },
@@ -1821,7 +1964,7 @@ describe('flujos del modo interactivo', () => {
 
         const session = createSession([invoice({ ivaAmount: 0, netAmount: 121 })]);
         const getVoucher = vi.spyOn(session.historyGateway, 'getVoucher');
-        const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+        const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
         expect(getVoucher).toHaveBeenCalledWith(14, 3, 12);
         expect(script.asked.some((question) => /asociamos/.test(question))).toBe(false);
@@ -1842,7 +1985,9 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         await expect(
-          runWizard(noteSteps(createSession([invoice({ ivaAmount: 0, netAmount: 121 })]), 3), { kind: 'credito' }),
+          runWizard(noteSteps(createSession([invoice({ ivaAmount: 0, netAmount: 121 })]), 3, 'credito'), {
+            kind: 'credito',
+          }),
         ).rejects.toThrow('No puede superar el total de la nota de débito C 00003-00000014, de $ 121.');
       });
 
@@ -1857,7 +2002,7 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = createSession([invoice({ documentNumber: 30709965812, documentTypeCode: 80 })]);
-        const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+        const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
         expect(script.asked.some((question) => /Total o parcial/.test(question))).toBe(false);
         expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
@@ -1878,7 +2023,7 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = createSession([invoice({ documentNumber: 30709965812, documentTypeCode: 80 })]);
-        const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+        const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
         expect(script.asked.some((question) => /rechazó/.test(question))).toBe(false);
         expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
@@ -1899,7 +2044,7 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = createSession([invoice({ documentNumber: 30709965812, documentTypeCode: 80 })]);
-        const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+        const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
         expect(script.asked.some((question) => /rechazó/.test(question))).toBe(false);
         expect(buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3))).toMatchObject({
@@ -1915,13 +2060,15 @@ describe('flujos del modo interactivo', () => {
         ]);
 
         const session = createSession();
-        const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+        const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
         expect(state?.exported).toBe(true);
         expect(runExportNoteFlow).toHaveBeenCalledWith(
           session,
           'credito',
           expect.objectContaining({ arcaType: 20, shortcut: 'nde' }),
+          // El punto de venta elegido para la nota E, para volver a ella (TUI-38).
+          {},
         );
       });
 
@@ -1934,9 +2081,9 @@ describe('flujos del modo interactivo', () => {
           [/Sobre qué comprobante/, BACK],
         ]);
 
-        expect(await runWizard(noteSteps(createSession(), 3), { kind: 'credito' })).toBeUndefined();
-        expect(script.chooseStep.mock.calls[2][2]).toMatchObject({ shortcut: 'fe' });
-        expect(script.chooseStep.mock.calls[3][2]).toBe('factura');
+        expect(await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' })).toBeUndefined();
+        expect(at(script.chooseStep.mock.calls, 2)[2]).toMatchObject({ shortcut: 'fe' });
+        expect(at(script.chooseStep.mock.calls, 3)[2]).toBe('factura');
       });
     });
   });
@@ -1969,7 +2116,7 @@ describe('flujos del modo interactivo', () => {
       expect(printed()).toContain('86400940834693');
       expect(getLastNumber).toHaveBeenCalledWith(3, 8);
       // El listado va entre lineas punteadas; buscar a mano queda afuera.
-      const choices = script.chooseStep.mock.calls[1][1] as ReadonlyArray<{
+      const choices = at(script.chooseStep.mock.calls, 1)[1] as ReadonlyArray<{
         name?: string;
         separator?: string;
         short?: string;

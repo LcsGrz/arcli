@@ -113,6 +113,7 @@ arcli fc -m 1000 --pv 3 --cs --consumidor-final
 - **Síntoma:** `arcli certificado importar` corta con `El certificado no corresponde a la clave del último pedido` (`CERTIFICATE_KEY_MISMATCH`). No se toca la config.
 - **Causa:** el `.crt` se creó en ARCA con otro CSR: uno de un pedido anterior que descartaste con `--reemplazar`, uno armado en otra computadora o uno hecho con `openssl`.
 - **Solución:** en ARCA, creá el certificado con el CSR del último `arcli certificado generar` (está en `certificados/<CUIT>/<entorno>.nueva.csr`, junto a la config) y volvé a importar. Si el certificado es de un par que armaste con `openssl`, configuralo con `arcli config establecer cert.<entorno>` y `key.<entorno>`.
+- **Si dice que no se pudo leer la clave privada:** la clave existe pero tu usuario no tiene permiso, o la ruta es una carpeta. Revisá los permisos de ese archivo y de su carpeta, y volvé a importar. Si la ilegible es la clave del pedido pendiente (`<entorno>.nueva.key`) y no su carpeta, sale como `UNEXPECTED_ERROR`, con el mismo motivo.
 - **Documentación relacionada:** [Comando `arcli certificado`](cli-reference.md#comando-arcli-certificado)
 
 ### Al importar: otros rechazos del certificado
@@ -143,6 +144,8 @@ arcli config revisar
 
 Si lo renovaste a mano, también sirve `arcli config establecer cert.produccion /ruta/al/certificado-nuevo.crt`.
 
+Si el aviso o el error dice "El certificado de exportación de <entorno>", es el propio de `wsfex`, que `arcli certificado` no renueva: sacá uno nuevo en ARCA, autorizalo a `wsfex` y cargalo con `arcli config establecer exportacion.cert.<entorno> <ruta>` (y `exportacion.key.<entorno>` si cambió la clave).
+
 - **Documentación relacionada:** [Cómo obtener los certificados de ARCA](obtencion-certificados.md), [Formato de errores](input-output.md#certificado-vencido)
 
 ### `config.json` con JSON inválido
@@ -167,6 +170,28 @@ arcli config establecer key.testing /ruta/a/la/clave.key
 O abrí `arcli` y elegí "Configuración" para la configuración guiada.
 
 - **Documentación relacionada:** [Configuración](configuration.md)
+
+### La configuración guardada tiene datos inválidos
+
+- **Severidad:** crítico
+- **Síntoma:** cualquier comando falla con "La configuración guardada tiene un dato inválido", la clave y el motivo (`INPUT_VALIDATION_ERROR` con `--json`). Con un CBU, "El CBU guardado en la config no es válido".
+- **Causa:** el `config.json` tiene un valor que ARCLI no acepta, casi siempre por una edición a mano.
+- **Solución:** volvé a guardar esa clave o borrala. Con más de una mal, arreglalas de a una: cada `arcli config establecer` o `arcli config eliminar` guarda su cambio y avisa cuáles quedan.
+
+```bash
+arcli config establecer cuit 20168598204
+arcli config eliminar entorno
+```
+
+- **Documentación relacionada:** [Configuración](configuration.md)
+
+### No se pudo abrir, leer o escribir un archivo
+
+- **Severidad:** a veces
+- **Síntoma:** "No se pudo abrir .../arcli/config.json: no tenés permiso." o parecido (`UNEXPECTED_ERROR` con `--json`; en el PDF, `PDF_GENERATION_ERROR` en `pdf.error`).
+- **Causa:** tu usuario no tiene permiso en ese archivo o carpeta (pasa si alguna vez corriste ARCLI con `sudo`), la ruta es una carpeta y tenía que ser un archivo, o el disco está lleno o es de solo lectura.
+- **Solución:** revisá la ruta que nombra el error y seguí la sugerencia. No corras ARCLI con `sudo`: deja archivos que después tu usuario no puede leer.
+- **Documentación relacionada:** [Códigos de error](input-output.md#códigos-de-error)
 
 ## Validación
 
@@ -251,7 +276,7 @@ arcli fc ayuda
 - **Severidad:** frecuente
 - **Síntoma:** `La factura de crédito electrónica ... requiere el CBU del emisor.`
 - **Causa:** ARCA exige el CBU del emisor en toda factura FCE (10168).
-- **Solución:** pasar `--cbu <22 dígitos>` o configurarlo una vez con `arcli config establecer cbu <22 dígitos>`.
+- **Solución:** pasar `--cbu <22 dígitos>` o configurarlo una vez con `arcli config establecer cuenta <CBU> [ALIAS]`.
 - **Documentación relacionada:** [Crédito electrónico (FCE)](validation-rules.md#crédito-electrónico-fce)
 
 ### CBU con el dígito verificador mal
@@ -260,7 +285,7 @@ arcli fc ayuda
 - **Síntoma:** `El CBU no es válido: no coincide el dígito verificador del bloque de banco y sucursal (los primeros 8 dígitos).` (o `del bloque de la cuenta (los últimos 14 dígitos)`).
 - **Causa:** algún dígito del CBU está mal escrito o cambiado de lugar. ARCLI controla los dos dígitos verificadores antes de ir a ARCA.
 - **Solución:** copiá el CBU de nuevo desde el home banking o la constancia del banco. El mensaje dice en qué bloque está el error.
-- **Si está en la config:** cualquier comando frena con `El CBU guardado en la config no es válido: …` y el bloque que falla. Cambialo con `arcli config establecer cbu <CBU>`, que corre aunque la config tenga el CBU mal.
+- **Si está en la config:** cualquier comando frena con `El CBU guardado en la config no es válido: …` y el bloque que falla. Cambialo con `arcli config establecer cuenta <CBU> [ALIAS]` (sin el alias, se borra el guardado), que corre aunque la config tenga el CBU mal.
 - **Documentación relacionada:** [Crédito electrónico (FCE)](validation-rules.md#crédito-electrónico-fce)
 
 ### NC/ND: ARCA no tiene el asociado
@@ -268,8 +293,8 @@ arcli fc ayuda
 - **Severidad:** ocasional
 - **Síntoma:** `ARCA no tiene la factura B 00003-00099999.` En NC/ND FCE sin `--afecha`: `ARCA no tiene la factura de crédito electrónica ..., así que no se puede tomar su fecha.`
 - **Causa:** antes de la vista previa, arcli consulta en ARCA el asociado propio de la nota (A, B, C, FCE y `E`) y no existe en un punto de venta de web service tuyo. En NC/ND FCE, además, ARCA exige la fecha del asociado (10158) y sin `--afecha` arcli la toma de esa consulta. Hasta la 2.5.0, una nota A, B o C con un asociado inexistente se emitía: ARCA testing llega a aprobarla.
-- **Solución:** revisar `--ac`, `--apv` y `--ar`: tienen que apuntar a un comprobante tuyo ya emitido (`arcli ultimos <atajo>` lista los últimos). Si ARCA no respondió, una nota FCE sin `--afecha` también frena: reintentar o pasar la fecha con `--afecha`.
-- **Asociado de Comprobantes en línea o de un controlador fiscal:** si el punto de venta del asociado no es de web service, ARCA no lo tiene para consultar pero lo acepta como asociado. La nota no frena: sale el aviso `No se encontró la factura … en ARCA y el punto de venta … no es de web service`, sin controlar el tope de la NC. Pasá su fecha con `--afecha` (ARCA la exige para controlador fiscal y FactuWeb, error 10211; en NC/ND FCE ARCLI la pide siempre). En el modo interactivo, esa factura no se puede elegir: asociá la nota a un período o hacela con flags. En la 2.5.1 esto frenaba con `ARCA no tiene …`.
+- **Solución:** revisar `--ac`, `--apv` y `--ar`: tienen que apuntar a un comprobante tuyo ya emitido (`arcli ultimos <atajo>` lista los últimos). En la `E`, si ARCA no respondió o contestó con un error o sin los datos, la nota frena. En A, B, C y FCE, si ARCA no respondió o contestó con un error, sale el aviso `No se pudo verificar en ARCA …` (o `No se pudo consultar … y el punto de venta … no es de web service`, si es de otro sistema) y la nota se puede emitir igual, pero una nota FCE sin `--afecha` frena: reintentar o pasar la fecha con `--afecha`.
+- **Asociado de Comprobantes en línea o de un controlador fiscal (A, B, C y FCE):** si el punto de venta del asociado no es de web service, ARCA no lo tiene para consultar pero lo acepta como asociado. La nota no frena: sale el aviso `No se encontró la factura … en ARCA y el punto de venta … no es de web service`, sin controlar el tope de la NC. Pasá su fecha con `--afecha` (ARCA la exige para controlador fiscal y FactuWeb, error 10211; en NC/ND FCE ARCLI la pide siempre). En el modo interactivo, ingresá el número a mano: el asistente pregunta los datos que no puede copiar. En la 2.5.1 esto frenaba con `ARCA no tiene …`.
 - **Documentación relacionada:** [Comprobantes asociados](validation-rules.md#comprobantes-asociados)
 
 ### La nota de crédito supera el total de la factura
@@ -299,9 +324,9 @@ arcli fc ayuda
 ### `wsfe` no autorizado
 
 - **Severidad:** frecuente, la primera vez
-- **Síntoma:** error `WSFE_SERVICE_NOT_AUTHORIZED` ("El certificado no está autorizado para facturar (servicio wsfe). No se emitió nada.") al facturar o con `ultimos` y `consultar`.
+- **Síntoma:** error `WSFE_SERVICE_NOT_AUTHORIZED` ("El certificado no está autorizado para facturar (servicio wsfe).") al facturar o con `ultimos`, `consultar` y `parametros`. Con `estado` es `ARCA_UNAVAILABLE` con el mismo texto.
 - **Causa:** sacaste e importaste el certificado, pero falta autorizarlo a facturar en ARCA.
-- **Solución:** en testing, WSASS → "Crear autorización a servicio" con el mismo nombre del certificado y el servicio `wsfe`; en producción, el Administrador de Relaciones de Clave Fiscal. No se emitió nada: después de autorizarlo, reintentá igual.
+- **Solución:** en testing, WSASS → "Crear autorización a servicio" con el mismo nombre del certificado y el servicio `wsfe`; en producción, el Administrador de Relaciones de Clave Fiscal. Con un solo comprobante no se emitió nada: después de autorizarlo, reintentá igual. En un lote, mirá [El lote se interrumpió a mitad](#el-lote-se-interrumpió-a-mitad).
 - **Documentación relacionada:** [Autorizar el servicio web](certificado-testing-completa.md#3-autorizar-el-servicio-web)
 
 ### `wsfecred` no autorizado
@@ -312,10 +337,18 @@ arcli fc ayuda
 - **Solución:** crear la autorización para `wsfecred` igual que la de `wsfe`, en WSASS (testing) o en el Administrador de Relaciones (producción). Si no la necesitás, desactivá el chequeo con `arcli config eliminar verificarFce`.
 - **Documentación relacionada:** [Autorizar el servicio web](certificado-testing-completa.md#3-autorizar-el-servicio-web)
 
+### `wscdc` no autorizado
+
+- **Severidad:** frecuente, la primera vez que usás `arcli constatar`
+- **Síntoma:** `arcli constatar` falla con `WSCDC_SERVICE_NOT_AUTHORIZED` (`El certificado no está autorizado para el servicio wscdc ...`). Puede venir de WSAA (`coe.notAuthorized`) o de WSCDC, con el error `600` o `601` en `detalles.errores`.
+- **Causa:** el certificado solo tiene autorizado `wsfe`. La constatación usa otro servicio.
+- **Solución:** crear la autorización para `wscdc` igual que la de `wsfe`, en WSASS (testing) o en el Administrador de Relaciones (producción), con tu CUIT como representado: se constata con tu certificado, no con el del emisor.
+- **Documentación relacionada:** [Autorizar el servicio web](certificado-testing-completa.md#3-autorizar-el-servicio-web)
+
 ### `ws_sr_constancia_inscripcion` no autorizado
 
 - **Severidad:** frecuente, si usás `arcli padron` o facturás con `--cuit` sin `--ir`
-- **Síntoma:** `arcli padron` falla con `El certificado no está autorizado para el servicio ws_sr_constancia_inscripcion ...`. Al facturar no corta: aparece el aviso `No se pudo consultar el padrón de ARCA` y se usa el `ivaReceptor` de la config.
+- **Síntoma:** `arcli padron` falla con `El certificado no está autorizado para el servicio ws_sr_constancia_inscripcion ...`. Al facturar no corta: aparece el aviso `No se pudo consultar el padrón de ARCA` y se usa el `ivaReceptor` de la config; sin él, es `INPUT_VALIDATION_ERROR` con `detalles.codigoCausa`.
 - **Causa:** el certificado solo tiene autorizado `wsfe`. El padrón usa otro servicio.
 - **Solución:** crear la autorización para `ws_sr_constancia_inscripcion` igual que la de `wsfe`. Si no la necesitás, desactivá la consulta con `arcli config establecer consultarPadron false`.
 - **Documentación relacionada:** [IVA receptor desde el padrón](cli-reference.md#iva-receptor-desde-el-padrón)
@@ -335,7 +368,7 @@ arcli fc ayuda
 - **Severidad:** frecuente
 - **Síntoma:** error WSAA con `coe.alreadyAuthenticated`.
 - **Causa:** ya existe un ticket válido para ese servicio.
-- **Solución:** esperar unos segundos y reintentar sin cambiar la solicitud.
+- **Solución:** esperar un par de minutos y reintentar sin cambiar la solicitud.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md), [Limitaciones actuales](limitations.md)
 
 ### `Transacción Activa`
@@ -343,16 +376,41 @@ arcli fc ayuda
 - **Severidad:** frecuente
 - **Síntoma:** error ARCA con referencia a transacción activa.
 - **Causa:** ARCA informa una operación transitoria en curso.
-- **Solución:** esperar unos segundos y reintentar antes de modificar el comprobante. Si apareció al emitir, sale como `EMISSION_UNCERTAIN`: verificá primero con `arcli ultimos` (ver abajo).
+- **Solución:** esperar unos segundos y reintentar antes de modificar el comprobante; si apareció en una consulta, repetir la consulta y no la emisión. Al emitir, se lance o venga en la respuesta (502), sale como `EMISSION_UNCERTAIN`: no reintentes, verificá primero con `arcli ultimos` (ver abajo).
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md), [Limitaciones actuales](limitations.md)
 
 ### No se pudo confirmar la emisión (`EMISSION_UNCERTAIN`)
 
 - **Severidad:** crítico
 - **Síntoma:** "No se pudo confirmar la emisión: …" al emitir.
-- **Causa:** falló la llamada que emite en ARCA (red, timeout, transacción activa). ARCA pudo haber autorizado el comprobante y perderse la respuesta. Si el error es del login en WSAA (certificado no autorizado; uno vencido corta antes con `CERTIFICATE_EXPIRED`) o del pedido del último número, no sale este error sino el original: ahí no se emitió nada y alcanza con corregir y reintentar.
-- **Solución:** **no reintentes todavía**. Corré el `arcli ultimos <tipo> --pv <n>` que muestra la sugerencia: si el comprobante figura, ya está emitido y no hay que repetirlo; si no figura, reintentá. En la factura E (`fe`), reintentá con el mismo `--numero` e `--id-solicitud` que muestra la sugerencia: ARCA no autoriza dos veces el mismo número.
+- **Causa:** falló la llamada que emite en ARCA (red, 120 segundos sin contestar, transacción activa) o de lo que contestó no se puede saber si se emitió: una respuesta ilegible o vacía, un resultado aprobado sin CAE, un rechazo con CAE, o un error interno (500, 501 o 502; en la `E`, también 1000) o sin código, sin CAE; el mensaje dice qué contestó. ARCA pudo haber autorizado el comprobante y perderse la respuesta. También sale si falla o no contesta a tiempo el login que va en la misma llamada que emite, cuando el ticket vence justo antes: no se distingue de la emisión. También sale si cortás dos veces con `Ctrl+C` mientras se espera a ARCA. Si el error es del login previo en WSAA (certificado no autorizado; uno vencido corta antes con `CERTIFICATE_EXPIRED`) o del pedido del último número, no sale este error sino el original: ahí no se emitió nada y alcanza con corregir y reintentar.
+- **Solución:** **no reintentes todavía**. Corré el `arcli ultimos <tipo> --pv <n> --<entorno>` que muestra la sugerencia, con el entorno incluido (sin él, se consulta el de la config): si el comprobante figura, ya está emitido y no hay que repetirlo; si no figura, reintentá. En A, B y C compará el receptor y el importe, porque otro programa pudo usar ese número a la vez; con `--json`, es `detalles.numero`. En la `E` (`fe`, `nce`, `nde`) la sugerencia verifica con `arcli consultar <tipo> <número> --pv <n> --<entorno>`; si no figura, reintentá con el mismo `--numero` e `--id-solicitud` que muestra la sugerencia: ARCA no autoriza dos veces el mismo número.
 - **Documentación relacionada:** [Entrada y salida](input-output.md#emisión-sin-confirmar)
+
+### ARCA o WSAA no contestó a tiempo
+
+- **Severidad:** ocasional
+- **Síntoma:** `ARCA no contestó en 30 segundos.`, `WSAA no contestó en 60 segundos.` o, al emitir, `No se pudo confirmar la emisión: ARCA no contestó en 120 segundos.` (o `WSAA no contestó en 60 segundos.`, si era el login de la misma llamada)
+- **Causa:** ARCA está lenta o caída, o la conexión se quedó sin respuesta. ARCLI espera cada pedido hasta 30 segundos si es una consulta, 60 si es el login en WSAA y 120 si es la emisión, aunque la respuesta esté llegando de a poco. Son fijos y no se reintenta solo.
+- **Solución:** si era una consulta o el login previo, sin ese texto, probá de nuevo en unos minutos; con `arcli estado` ves si ARCA responde. Si estabas verificando una emisión, repetí la consulta y no la emisión. Si dice `No se pudo confirmar la emisión`, **no reintentes**: ARCLI dejó de esperar, pero ARCA pudo autorizarlo igual. Seguí los pasos de [No se pudo confirmar la emisión](#no-se-pudo-confirmar-la-emisión-emission_uncertain). Si solo avisa (régimen FCE, permiso de embarque, rango de la cotización, o una tabla de la `E` que no hace falta para emitir), el comprobante sigue sin ese control. Si la tabla es obligatoria, o vencen dos consultas de la `E`, corta antes de emitir.
+- **Documentación relacionada:** [Códigos de error](input-output.md#códigos-de-error)
+
+### ARCA contestó sin el último número
+
+- **Severidad:** ocasional
+- **Síntoma:** `ARCA contestó sin el último número de factura C del punto de venta 3 (sin errores).` al facturar, con `ultimos` o en el asistente, con el código `ARCA_LAST_VOUCHER_ERROR` (en la `E`, `ARCA_EXPORT_ERROR`), `detalles.errores` vacío y exit 1. Al facturar una `E` también puede decir `ARCA contestó sin el último ID de solicitud de WSFEX (sin errores).`
+- **Causa:** ARCA contestó el pedido del último número (o, en la `E`, del último ID de solicitud) sin errores, pero sin el número o con algo que no es un entero de 0 en adelante. El 0 sí vale: es un punto de venta sin comprobantes de ese tipo. No hay un mensaje de ARCA para revisar: suele ser un problema pasajero de ARCA. Hasta la 2.6.0 se tomaba como 0: al facturar se pedía el 1 y ARCA lo rechazaba, y `ultimos` decía que no había comprobantes.
+- **Solución:** al facturar no se emitió nada: reintentá en unos minutos (en un lote, los anteriores quedaron emitidos, con su CAE: no los repitas). Con `ultimos` o en el asistente, volvé a consultar en unos minutos; si estabas verificando una emisión, **no la reintentes** hasta saber si el comprobante existe. Si se repite, no insistas. En una nota, si el aviso dice `no se pudo consultar si el punto de venta … es de web service`, es por esto: la nota sigue con ese aviso, como cuando no se puede consultar el asociado.
+- **Documentación relacionada:** [Códigos de error](input-output.md#códigos-de-error)
+
+### No se pudo consultar un comprobante (`ARCA_VOUCHER_QUERY_ERROR`)
+
+- **Severidad:** ocasional
+- **Síntoma:** `ARCA devolvió un error al consultar el comprobante 00003-00000099 y no se sabe si existe: …` (o `una respuesta inesperada`) con `ultimos` o `consultar`, con el asociado de una nota `E` o en el asistente. En la `E` el texto y la sugerencia son los mismos, pero un error de ARCA sale con el código `ARCA_EXPORT_ERROR` (en el asociado de una nota `E`, el texto dice `el comprobante asociado`). En una nota A, B, C o FCE sale como aviso, sin ese código: `No se pudo verificar en ARCA …`.
+- **Causa:** ARCA contestó la consulta con un error que no es el 602 (el que dice que no existe; en la `E`, el 1020) o con una respuesta inesperada, sin los datos del comprobante (en la `E`, número, tipo de exportación o moneda). Hasta la 2.6.0, `consultar` daba `VOUCHER_NOT_FOUND` y `ultimos` mostraba una lista vacía o incompleta.
+- **`El comprobante … existe, con el CAE …, pero ARCLI no pudo leer los datos`** (por ejemplo, sin fecha o, en la `E`, con un tipo de exportación que ARCLI no conoce): ya está emitido, no lo repitas. `ultimos` lo muestra en su lugar, con su número y su CAE, y avisa; las listas del asistente lo saltean con un aviso que lo nombra. Como asociado de una nota A, B, C o FCE, la nota sigue con un aviso de lo que queda sin controlar (una FCE sin `--afecha` frena y pide la fecha); el asistente pide otro o emitirla por comando.
+- **Solución:** leer el mensaje de ARCA: si es pasajero, volver a consultar en unos minutos; si no, corregir lo que dice. Si se repite, no insistir. Si estabas verificando una emisión sin confirmar, **no la reintentes** hasta ver si el comprobante existe: se puede duplicar. En una nota A, B, C o FCE, si el punto de venta del asociado no es de web service, el aviso lo dice y la nota sigue: pasá su fecha con `--afecha`.
+- **Documentación relacionada:** [Entrada y salida](input-output.md#códigos-de-error)
 
 ### El receptor coincide con el emisor
 
@@ -415,7 +473,7 @@ Cuando ARCA rechaza o deja una observación con alguno de estos códigos, `suger
 | `10152`         | En productos o FCE, la fecha es futura y cae en otro mes                                                                                                                       | Ver [Fecha del comprobante fuera de rango](#fecha-del-comprobante-fuera-de-rango)                                                                                                                        |
 | `10243`         | El IVA receptor no es válido para la letra                                                                                                                                     | Ver [El comprobante no admite el IVA receptor](#el-comprobante-no-admite-el-iva-receptor)                                                                                                                |
 | `10154`         | La nota FCE de anulación necesita que el comprador haya rechazado antes el asociado, y no lo rechazó                                                                           | Ver [ARCA rechaza la nota FCE de anulación](#arca-rechaza-la-nota-fce-de-anulación)                                                                                                                      |
-| `10174`         | El CBU de la factura FCE no está registrado a nombre del emisor                                                                                                                | Usá un CBU propio registrado en ARCA (`--cbu` o la clave `cbu`)                                                                                                                                          |
+| `10174`         | El CBU de la factura FCE no está registrado a nombre del emisor                                                                                                                | Usá un CBU propio registrado en ARCA (`--cbu` o la clave `cuenta`)                                                                                                                                       |
 | `10119`         | La cotización está fuera del rango que acepta ARCA: entre el 2 % y el 500 % de la oficial                                                                                      | Revisá `--cotizacion-moneda` contra `arcli parametros cotizacion <moneda>`                                                                                                                               |
 | `10038`         | Con `--misma-moneda`, la cotización enviada ya no es la oficial exacta                                                                                                         | Volvé a emitir: ARCLI consulta la oficial en ese momento                                                                                                                                                 |
 | `10017`         | El CUIT del receptor de una A no figura activo en el padrón; el comprobante puede estar aprobado                                                                               | Ver [Observaciones de padrón](#observaciones-de-padrón)                                                                                                                                                  |
@@ -455,7 +513,7 @@ También se reconocen por el mensaje, sin código: receptor igual al emisor (si 
 ### Factura E: el certificado no está autorizado a `wsfex`
 
 - **Severidad:** frecuente, la primera vez
-- **Síntoma:** error `WSFEX_SERVICE_NOT_AUTHORIZED` ("El certificado no está autorizado para el servicio wsfex"), incluso con `--previsualizar`.
+- **Síntoma:** error `WSFEX_SERVICE_NOT_AUTHORIZED` ("El certificado no está autorizado para el servicio wsfex"), incluso con `--previsualizar`, y con `ultimos` y `consultar` de `fe`, `nce` y `nde`.
 - **Causa:** la vista previa ya consulta las tablas de WSFEX, y el certificado no tiene la relación con el servicio `wsfex`.
 - **Solución:** autorizá el certificado a `wsfex` igual que a `wsfe` (WSASS en testing, Administrador de Relaciones en producción), o configurá uno propio con `exportacion.cert.*` y `exportacion.key.*`.
 - **Documentación relacionada:** [Configuración](configuration.md#certificados-de-exportación-wsfex), [Obtención de certificados](obtencion-certificados.md)
@@ -463,9 +521,17 @@ También se reconocen por el mensaje, sin código: receptor igual al emisor (si 
 ### Factura E: la cotización no es la del día
 
 - **Severidad:** frecuente, casi siempre con la fecha de hoy
-- **Síntoma:** aviso `ARCA no publicó la cotización de DOL del <fecha>: se usa la del <fecha anterior>`.
+- **Síntoma:** aviso `Sin --cm se usa la cotización oficial de ARCA para <moneda> (<valor>), la de aduana del <fecha anterior>: ARCA no publicó la del <fecha>`.
 - **Causa:** la `E` usa la cotización de aduana de WSFEX (`FEXGetPARAM_MON_CON_COTIZACION`), que ARCA publica una vez por día. Mientras no sale la de hoy, se usa la última publicada.
 - **Solución:** no hace falta hacer nada. Para fijar otra cotización, pasá `--cotizacion-moneda <valor>` (o `--cm`).
+- **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e)
+
+### Factura E: no se pudo consultar una tabla de WSFEX
+
+- **Severidad:** ocasional, con ARCA con demoras
+- **Síntoma:** aviso `No se pudo consultar la tabla de <tabla> de WSFEX (<motivo>): …`, o el error de la consulta.
+- **Causa:** esa tabla no respondió. Lo que dice `va sin validar` lo controla ARCA al emitir; el CUIT del país, revisalo vos. Si solo faltan nombres, la vista previa y `--json` muestran los códigos; el PDF sale sin el nombre de la moneda y del tipo de entidad del país, y con el código de la unidad. Si de la tabla sale algo que se emite, o si la conexión falla dos veces, corta.
+- **Solución:** probá de nuevo en unos minutos. Si tenés que emitir igual, pasá `--cuit-pais`, `--incoterms-desc` y las unidades por código.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e)
 
 ### Factura E: ARCA no reconoce el permiso de embarque
@@ -485,6 +551,50 @@ También se reconocen por el mensaje, sin código: receptor igual al emisor (si 
 - **Solución:** no hace falta hacer nada: ARCLI ya pide esa. Con `--cotizacion-moneda` en servicios (o con `--misma-moneda`), tiene que ser exactamente esa cotización: si no coincide, ARCLI frena antes con `INPUT_VALIDATION_ERROR` y la que corresponde. Sacá `--cotizacion-moneda`.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e)
 
+## Datos locales
+
+Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)). Si no se puede guardar, la emisión no cambia: el comprobante está emitido, con el mismo CAE y exit code.
+
+### El comprobante está emitido, pero no se pudo guardar en esta computadora
+
+- **Severidad:** a veces
+- **Síntoma:** después del comprobante, un aviso en stderr: "El comprobante está emitido (CAE …), pero no se pudo guardar en esta computadora: … No lo vuelvas a emitir." Con `--json`, el mismo texto en `avisos` y `guardadoLocal: { "guardado": false, "motivo": … }`.
+- **Causa:** según `motivo`: `base-tomada` (otro ARCLI la tuvo tomada más de unos 35 s), `solo-lectura`, `disco-lleno`, `danada` (dañada y sin poder reponerse), `version-nueva` (la actualizó un ARCLI más nuevo), `otra-base` (es de otro CUIT o entorno), `ruta-larga` (Windows), `no-disponible` (no se pudo abrir la carpeta, o el CUIT de la config no es válido: el aviso dice cómo corregirlo con `arcli config establecer cuit`), `interrumpido` (cortaste dos veces con Ctrl+C mientras se guardaba: ARCLI se cierra ahí, sin PDF ni el resto del lote) o `inesperado`.
+- **Solución:** no lo vuelvas a emitir: está en ARCA. Arreglá la causa (cerrá el otro ARCLI, liberá espacio, actualizá ARCLI) y consultalo con el comando del aviso (`arcli consultar …`): lo trae de ARCA y lo guarda. Lo que emitas después se guarda solo. En un lote, después de la primera falla que no se arregla sola no se vuelve a intentar: el aviso lista todos los que no se guardaron.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### `consultar` o `ultimos` avisan que no pudieron leer o guardar en esta computadora
+
+- **Severidad:** a veces
+- **Síntoma:** la consulta sale bien y un aviso en stderr (también con `--json`) dice "No se pudo leer lo guardado en esta computadora: …. Se consultó a ARCA." o "Lo que trajo ARCA no se pudo guardar en esta computadora: …".
+- **Causa:** la base de `datos/` no se pudo usar, por los mismos motivos que al emitir: otro ARCLI la tiene tomada, el disco está lleno, la carpeta es de solo lectura, la actualizó un ARCLI más nuevo o está dañada.
+- **Solución:** los datos que ves son los de ARCA: no hace falta repetir nada. Arreglá la causa y la próxima consulta vuelve a guardar.
+- **Documentación relacionada:** [Consultas](consultas.md#comprobantes-emitidos)
+
+### La base está dañada o se perdió algo: volver a una copia
+
+- **Severidad:** ocasional
+- **Síntoma:** `arcli datos` muestra una base con "No se puede leer" (con `--json`, `problema` distinto de `null`), o borraste o cambiaste algo que querés recuperar.
+- **Causa:** el disco o un corte de luz dañaron la base, o la escribió un sincronizador (ver abajo).
+- **Solución:** mirá las copias con `arcli datos copias` (o `--clientes`) y volvé a una con `arcli datos restaurar <copia>` o `arcli datos restaurar ultima`, con el entorno de esa base (`--testing` o `--produccion`; sin él se usa el de la config) o `--clientes`. Cerrá antes los otros ARCLI. La base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra. Lo que se guardó después de la copia queda solo en la apartada: los comprobantes se vuelven a traer de ARCA con `arcli consultar`. Si dice `LOCAL_DATA_ERROR` con motivo `danada`, esa copia también está dañada: probá con otra.
+- **Documentación relacionada:** [Datos locales](cli-reference.md#datos-locales)
+
+### La carpeta de datos está en Dropbox, iCloud u otra carpeta sincronizada
+
+- **Severidad:** a veces
+- **Síntoma:** avisos de base tomada o dañada sin otro ARCLI abierto, o copias `comprobantes (1).db` que aparecen solas.
+- **Causa:** el sincronizador copia la base mientras ARCLI la escribe, o la escriben dos computadoras a la vez. SQLite no se lleva bien con eso.
+- **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` (y los de clientes, en `datos/<CUIT>/copias/`) en vez de la base. Tené en cuenta que los clientes son datos personales de terceros.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### Windows: la ruta de la carpeta de datos es demasiado larga
+
+- **Severidad:** ocasional
+- **Síntoma:** el aviso dice que la ruta de la carpeta de datos es demasiado larga para Windows (`motivo: "ruta-larga"`).
+- **Causa:** la carpeta de la config está muy adentro (por ejemplo, con `ARCLI_CONFIG_DIR`) y la ruta de `datos\<CUIT>\<entorno>\comprobantes.db` pasa el largo que SQLite puede abrir.
+- **Solución:** usá una carpeta de la config con una ruta más corta (sin `ARCLI_CONFIG_DIR`, va a la de siempre).
+- **Documentación relacionada:** [Variables de entorno](configuration.md#variables-de-entorno)
+
 ## Batch
 
 ### El lote tiene comprobantes inválidos
@@ -492,15 +602,15 @@ También se reconocen por el mensaje, sin código: receptor igual al emisor (si 
 - **Severidad:** frecuente
 - **Síntoma:** `BATCH_VALIDATION_ERROR` con la lista de ítems inválidos (`#2: Falta el dato: monto.`…). No se emitió ninguno.
 - **Causa:** ARCLI valida todo el lote antes de emitir el primero, incluidas las consultas al padrón (IVA receptor desde `--cuit`) y a la cotización oficial.
-- **Solución:** corregir esos ítems en el JSON y volver a correr el lote completo. Si el motivo es una consulta a ARCA que no respondió, reintentá en unos minutos.
+- **Solución:** corregir esos ítems en el JSON y volver a correr el lote completo. Si el motivo es una consulta a ARCA que no respondió, reintentá en unos minutos: con `--json`, cada ítem de `detalles.comprobantes` trae su `codigo` y `sugerencia` y, si falló una consulta, puede traer `codigoCausa` (por ejemplo, `UNEXPECTED_ERROR` sin red).
 - **Documentación relacionada:** [Entrada y salida](input-output.md#validación-y-errores-del-lote)
 
 ### El lote se interrumpió a mitad
 
 - **Severidad:** crítico
-- **Síntoma:** se ven los resultados de algunos comprobantes (con su PDF, si corresponde) y después `BATCH_EMISSION_ERROR` ("El lote se interrumpió en el comprobante #3…").
-- **Causa:** la emisión falló a mitad del lote (red, ARCA, transacción activa).
-- **Solución:** **no vuelvas a cargar los comprobantes que ya se procesaron**, porque se duplicarían. Si el JSON trae `sinConfirmar`, el que falló puede haberse emitido igual: verificalo con `arcli ultimos` y sumalo solo si no figura. Si no lo trae, falló antes de emitir (login, último número) y ya está en "Sin procesar" (`sinProcesar`). Armá un lote con los de `sinProcesar` (y el sin confirmar, si no figura) y reintentá. Si el que falló fue por "Transacción Activa", esperá unos segundos.
+- **Síntoma:** se ven los resultados de algunos comprobantes (con su PDF, si corresponde) y después `BATCH_EMISSION_ERROR` ("El lote se interrumpió en el comprobante #3…" o "Cortaste el lote con Ctrl+C.").
+- **Causa:** la emisión falló a mitad del lote (red, ARCA, transacción activa) o se cortó con `Ctrl+C`.
+- **Solución:** **no vuelvas a cargar los que ya se emitieron** (los procesados con CAE; un rechazado no se emitió), porque se duplicarían. Si el JSON trae `sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae el mensaje (`arcli ultimos <tipo> --pv <n> --<entorno>`) y sumalo solo si no figura. Si no lo trae, no se emitió y está en "Sin procesar" (`sinProcesar`). Armá un lote con los de `sinProcesar` (y el sin confirmar, si no figura) y reintentá. Con `--json`, `detalles.codigoCausa` dice por qué se cortó (`UNEXPECTED_ERROR`, por ejemplo, sin red; `CANCELLED`, con `Ctrl+C`). Si el que falló fue por "Transacción Activa", esperá unos segundos.
 - **Documentación relacionada:** [Entrada y salida](input-output.md#validación-y-errores-del-lote)
 
 ## Terminal
@@ -517,6 +627,14 @@ ARCLI_ASCII=1 arcli fc -m 1000 --cs --cfinal
 ```
 
 - **Documentación relacionada:** [Variables de entorno](configuration.md#variables-de-entorno)
+
+### No se pudo escribir toda la salida (`OUTPUT_WRITE_ERROR`)
+
+- **Severidad:** ocasional, crítico al emitir
+- **Síntoma:** "No se pudo escribir toda la salida: no queda espacio en el disco." (o un código del sistema, como `EIO`), y el comando sale con `1`, o con `2` si hubo un rechazo. Si lo que falló es stderr, "No se pudieron escribir todos los avisos y errores: …". Con `--json` y stdout roto, `OUTPUT_WRITE_ERROR`, o el error que el comando ya daba con esto en su `sugerencia`. Si solo entró una parte, la salida puede quedar cortada sin ningún aviso.
+- **Causa:** la salida va a un archivo en un disco lleno, o la terminal o el archivo dejaron de aceptar escrituras.
+- **Solución:** el comando terminó igual lo que hacía (el asistente, en cambio, para: no emite nada más ni genera el PDF si falta preguntar sus datos, y el aviso dice de cuál no se generó; no se puede generar después): si emitió, el aviso dice los números con CAE y el comando para verlos (`arcli ultimos <tipo> --pv <n> --cantidad <n> --<entorno>`), y cuál se quedó sin el PDF que elegiste. **No los vuelvas a emitir.** Liberá espacio y buscalos con ese comando. Si no hay aviso, o hay también un `EMISSION_UNCERTAIN` o un lote cortado con uno sin confirmar, no se sabe: verificá con `arcli ultimos` antes de reintentar.
+- **Documentación relacionada:** [Entrada y salida](input-output.md#formato-de-errores)
 
 ## Acceso directo
 
@@ -597,5 +715,5 @@ arcli config establecer emisor.inicioActividades 1/03/2020
 ### `PDF_GENERATION_ERROR`
 
 - **Síntoma:** "No se pudo generar el PDF".
-- **Causa habitual:** el navegador no arranca. Pasa en servidores sin entorno gráfico o con un Chrome muy viejo.
+- **Causa habitual:** el navegador no arranca. Pasa en servidores sin entorno gráfico o con un Chrome muy viejo. Si nombra un archivo o una carpeta, es la de los PDF o el logo: ver [No se pudo abrir, leer o escribir un archivo](#no-se-pudo-abrir-leer-o-escribir-un-archivo).
 - **Solución:** probá con otro navegador (`arcli config establecer pdfNavegador <ruta>`) o borrá esa config para que ARCLI use el que descargó el plugin.

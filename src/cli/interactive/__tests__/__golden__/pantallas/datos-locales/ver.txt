@@ -1,0 +1,34 @@
+? [lista] ¿Qué hacemos con los datos locales?
+  arranca en: (ninguna)
+  · Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
+  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  · Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
+  = Ver datos locales
+
+== pantalla ==
+┌ DATOS LOCALES ───────────────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Carpeta                       .../datos/20111111112                                     │
+│  Copias diarias                Sí                                                        │
+│                                                                                          │
+│  Comprobantes · producción                                                               │
+│    Base                        Todavía no hay: se crea al emitir o consultar             │
+│                                                                                          │
+│  Comprobantes · testing                                                                  │
+│    Base                        140 KB · 4 comprobantes                                   │
+│    Última copia                27/11/2026 12:00 · diaria · 140 KB                        │
+│                                                                                          │
+│  Clientes (ambos entornos)                                                               │
+│    Base                        52 KB · 2 clientes                                        │
+│    Última copia                26/11/2026 12:00 · diaria · 52 KB                         │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+           Las copias diarias se apagan con `arcli config establecer copias no`.
+
+? [lista] ¿Qué hacemos con los datos locales?
+  arranca en: Ver datos locales
+  > Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
+  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  · Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
+  = ← Volver

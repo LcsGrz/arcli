@@ -1,4 +1,4 @@
-$ arcli fe --cliente ACME LLC --domicilio-cliente 123 Main St --pais-destino 212 -m 1500 --item 001|Servicios de consultoría|1|1500|unidad --previsualizar --json
+$ arcli fe --receptor-nombre ACME LLC --receptor-domicilio 123 Main St --pais-destino 212 -m 1500 --item 001|Servicios de consultoría|1|1500|unidad --previsualizar --json
 exit: 0
 --- stdout ---
 
@@ -45,6 +45,7 @@ exit: 0
     "verificacionPermisos": [],
     "tipoExpo": 2
   },
+  "guardadoLocal": null,
   "numero": 8,
   "observaciones": [],
   "observacion": null,

@@ -1,0 +1,18 @@
+? [lista] ¿Guardamos a ACME S.A. como cliente para la próxima?
+  arranca en: (ninguna)
+  · v Sí, guardarlo
+  · x No
+  · x No volver a preguntar
+  = v Sí, guardarlo
+
+? [texto] Alias para encontrarlo:
+  aclara al preguntar: (vacío, sin alias)
+  arranca escrito: "acme-sa"
+  = "acme-sa"
+
+== pantalla ==
++--------------------------------------+
+|                                      |
+|    Guardado: ACME S.A. (acme-sa)     |
+|                                      |
++--------------------------------------+

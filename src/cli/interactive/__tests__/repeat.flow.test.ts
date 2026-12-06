@@ -3,9 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingService } from '../../../modules/billing/billing.service';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
-import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import {
+  type IssuedVoucher,
+  type VoucherHistoryGateway,
+  VoucherQueryError,
+} from '../../../modules/vouchers/voucher-history';
+import type { ArcaClient } from '../../../services/arca/arca-client.factory';
+import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
+import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportRepeatFlow } from '../export-repeat.flow';
 import { type RepeatState, repeatSteps, runRepeatFlow } from '../repeat.flow';
 import { type InteractiveSession, previewAndEmit } from '../session';
@@ -47,12 +55,14 @@ function createSession(vouchers: IssuedVoucher[] = [], pointOfSale = 3): Interac
     runtime: {
       config: { cert: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
       context: { cuit: 20333333334 },
+      cuit: 20333333334,
       environment: 'testing',
       outputJson: false,
       outputRaw: false,
       pointOfSale,
-    } as unknown as ResolvedArcaRuntime,
-    service: new BillingService(),
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 }
 
@@ -110,6 +120,33 @@ describe('repetir un comprobante', () => {
     expect(await repeat(createSession([invoice()]))).toMatchObject({ shortcut: 'fc', totalAmount: 121 });
   });
 
+  it('si falla la primera tanda, sigue en la lista con lo respondido y se puede reintentar (ERR-1)', async () => {
+    const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const session = createSession([invoice()]);
+    let failed = false;
+
+    vi.spyOn(session.historyGateway, 'getVoucher').mockImplementation(async (number) => {
+      if (!failed) {
+        failed = true;
+        throw new VoucherQueryError('600 ValidacionDeToken', { errores: [] }, 'Volvé a consultar.', '600');
+      }
+
+      return number === 14 ? invoice() : undefined;
+    });
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, 'Volver a cargar'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Mismo monto/, 'Sí'],
+      [/Período del servicio/, 'Un solo día'],
+      [/Agregamos/, []],
+    ]);
+
+    expect(await repeat(session)).toMatchObject({ shortcut: 'fc', totalAmount: 121 });
+    expect(errors.mock.calls.join('')).toContain('600 ValidacionDeToken');
+    expect(printed()).not.toContain('en el punto de venta 3');
+  });
+
   it('con un tipo de documento que el asistente no maneja avisa y vuelve al tipo', async () => {
     script = createScript([
       [/comprobante querés repetir/, 'Factura C'],
@@ -118,7 +155,8 @@ describe('repetir un comprobante', () => {
     ]);
 
     expect(await repeat(createSession([invoice({ documentNumber: 1234, documentTypeCode: 89 })]))).toBeUndefined();
-    expect(printed()).toContain('tipo de documento que el asistente no soporta');
+    // El aviso va centrado y partido en líneas parejas: se compara sin los saltos.
+    expect(printed().replace(/\s+/g, ' ')).toContain('tipo de documento que el asistente no soporta');
   });
 
   it('volver desde "¿Mismo monto?" vuelve a la lista y otra factura reemplaza todo lo copiado', async () => {
@@ -262,6 +300,158 @@ describe('repetir un comprobante', () => {
   });
 });
 
+describe('repetir: lo que se copia, como en la E (ARQ-22)', () => {
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    expect(script.remaining()).toBe(0);
+  });
+
+  const notice = () => printed().replace(/[│┃╏║\s]+/g, ' ');
+  const payment = () => script.chooseStep.mock.calls.filter(([message]) => /Cómo te pagan/.test(message));
+
+  it('lo dice al elegir el comprobante', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Mismo monto/, BACK],
+      [/Cuál repetimos/, BACK],
+      [/comprobante querés repetir/, BACK],
+    ]);
+
+    await repeat(createSession([invoice()]));
+
+    expect(notice()).toContain(
+      'Se copian el receptor (consumidor final), el concepto, la moneda y el monto. Las fechas son nuevas.',
+    );
+  });
+
+  it('con la alícuota, la moneda extranjera y sin el receptor que la letra no admite', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura A'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/CUIT del receptor/, BACK],
+      [/Cuál repetimos/, BACK],
+      [/comprobante querés repetir/, BACK],
+    ]);
+
+    await repeat(
+      createSession([
+        invoice({ currency: 'DOL', documentNumber: 20123456, documentTypeCode: 96, ivaAmount: 21, netAmount: 100 }),
+      ]),
+    );
+
+    expect(notice()).toContain(
+      'Se copian el concepto, la moneda, el monto y la alícuota. Las fechas y la cotización son nuevas.',
+    );
+  });
+
+  it.each<[string, Partial<IssuedVoucher>, string]>([
+    [
+      'sin concepto',
+      { concept: undefined },
+      'Se copian el receptor (consumidor final), la moneda, el monto y la alícuota.',
+    ],
+    [
+      'con exento y no gravado',
+      { exemptAmount: 10, ivaAmount: 21, netAmount: 100, untaxedAmount: 5 },
+      'el monto, la alícuota, el importe exento y el no gravado.',
+    ],
+    ['con no gravado', { ivaAmount: 21, netAmount: 100, untaxedAmount: 5 }, 'la alícuota y el importe no gravado.'],
+  ])('%s', async (_name, overrides, expected) => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura B'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Mismo monto/, BACK],
+      [/Cuál repetimos/, BACK],
+      [/comprobante querés repetir/, BACK],
+    ]);
+
+    await repeat(createSession([invoice(overrides)]));
+
+    expect(notice()).toContain(expected);
+  });
+
+  it('si no se puede reproducir el monto no dice que lo copia', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Monto total/, BACK],
+      [/Cuál repetimos/, BACK],
+      [/comprobante querés repetir/, BACK],
+    ]);
+
+    await repeat(createSession([invoice({ taxesAmount: 10 })]));
+
+    expect(notice()).toContain('Se copian el receptor (consumidor final), el concepto y la moneda. Las fechas');
+    expect(notice()).toContain('tributos o percepciones');
+  });
+
+  it.each([
+    [true, 'moneda'],
+    [false, undefined],
+    [undefined, undefined],
+  ])('cómo te pagan arranca en lo del original (%s: %s)', async (sameCurrency, marked) => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Mismo monto/, 'Sí'],
+      [/Cómo te pagan/, 'En dólares'],
+      [/Período del servicio/, 'Un solo día'],
+      [/Agregamos/, []],
+    ]);
+
+    expect(await repeat(createSession([invoice({ currency: 'DOL', exchangeRate: 980, sameCurrency })]))).toMatchObject({
+      currencyCode: 'USD',
+      sameCurrency: true,
+    });
+    expect(payment().map((call) => call[2])).toEqual([marked]);
+  });
+
+  it('otra respuesta gana, y con otro comprobante arranca en lo de ese', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Mismo monto/, 'Sí'],
+      [/Cómo te pagan/, 'En pesos'],
+      [/Cotización de USD/, BACK],
+      [/Cómo te pagan/, BACK],
+      [/Mismo monto/, BACK],
+      [/Cuál repetimos/, '00003-00000015'],
+      [/Mismo monto/, 'Sí'],
+      [/Cómo te pagan/, 'En pesos'],
+      [/Cotización de USD/, '1.200'],
+      [/Período del servicio/, 'Un solo día'],
+      [/Agregamos/, []],
+    ]);
+
+    const foreign = { currency: 'DOL', exchangeRate: 980, sameCurrency: true };
+
+    expect(await repeat(createSession([invoice(foreign), invoice({ ...foreign, number: 15 })]))).toMatchObject({
+      exchangeRate: 1200,
+      sameCurrency: false,
+    });
+    expect(payment().map((call) => call[2])).toEqual(['moneda', 'pesos', 'moneda']);
+  });
+
+  it('en pesos, un `sameCurrency` del original no va', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Mismo monto/, 'Sí'],
+      [/Período del servicio/, 'Un solo día'],
+      [/Agregamos/, []],
+    ]);
+
+    expect(await repeat(createSession([invoice({ currency: 'PES', sameCurrency: true })]))).toMatchObject({
+      sameCurrency: false,
+    });
+  });
+});
+
 describe('runRepeatFlow', () => {
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -274,8 +464,12 @@ describe('runRepeatFlow', () => {
     expect(script.remaining()).toBe(0);
   });
 
-  it('sin punto de venta lo pide, y volver ahi sale sin repetir nada', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38), y volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Punto de venta/, BACK],
+      [/comprobante querés repetir/, BACK],
+    ]);
 
     await runRepeatFlow(createSession([invoice()], 0));
 
@@ -284,8 +478,8 @@ describe('runRepeatFlow', () => {
 
   it('con el punto de venta escrito busca en ese y muestra la vista previa', async () => {
     script = createScript([
-      [/Punto de venta/, '3'],
       [/comprobante querés repetir/, 'Factura C'],
+      [/Punto de venta/, '3'],
       [/Cuál repetimos/, '00003-00000014'],
       [/Mismo monto/, 'Sí'],
       [/Período del servicio/, 'Un solo día'],
@@ -297,6 +491,16 @@ describe('runRepeatFlow', () => {
     expect(previewAndEmit).toHaveBeenCalledWith(
       expect.objectContaining({ typedPointOfSale: 3 }),
       expect.objectContaining({ shortcut: 'fc', totalAmount: 121 }),
+      undefined,
+      // El contexto de `confirm`, para "No, editar datos" (TUI-29): ni el comprobante repetido ni su receptor.
+      expect.objectContaining({
+        editable: [
+          expect.objectContaining({ id: 'monto' }),
+          expect.objectContaining({ id: 'periodo' }),
+          expect.objectContaining({ id: 'opcionales' }),
+        ],
+        fixed: 'repetido',
+      }),
     );
   });
 
@@ -319,15 +523,8 @@ describe('runRepeatFlow', () => {
 });
 
 describe('repetir un comprobante con datos que ya no valen', () => {
-  const preview = (input: ReturnType<typeof buildInvoiceInput>) =>
-    new BillingService().execute({
-      gateway: {
-        createVoucher: async () => {
-          throw new Error('no emite');
-        },
-        getNextVoucherNumber: async () => 1,
-        getQuotation: async () => 1450,
-      },
+  const preview = async (input: ReturnType<typeof buildInvoiceInput>) =>
+    new BillingService({ clock: systemClock }).preview({
       input: { ...input, dryRun: true, emit: false },
       runtime: createSession().runtime,
       warnings: [],
@@ -396,4 +593,38 @@ describe('repetir un comprobante con datos que ya no valen', () => {
 
     expect(buildInvoiceInput(state as NonNullable<typeof state>, session.runtime)).toMatchObject({ totalAmount: 100 });
   });
+});
+
+/** ARQ-24: sin el último número no se sabe qué hay para repetir; no se ofrece "No hay" ni se llega a emitir. */
+describe('repetir, si ARCA contesta sin el último número (ARQ-24)', () => {
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(previewAndEmit).mockClear();
+    expect(script.remaining()).toBe(0);
+  });
+
+  it.each(['Factura A', 'Factura B', 'Factura C', 'Recibo C'])(
+    '%s: ARCA_LAST_VOUCHER_ERROR y no hay vista previa',
+    async (kind) => {
+      const session: InteractiveSession = {
+        ...createSession(),
+        historyGateway: new ArcaVoucherHistoryGateway({
+          electronicBillingService: { getLastVoucher: async () => ({}) },
+          genericService: { call: vi.fn() },
+        } as unknown as ArcaClient),
+      };
+
+      script = createScript([[/comprobante querés repetir/, kind]]);
+
+      const error: unknown = await runRepeatFlow(session).catch((reason: unknown) => reason);
+
+      expect(error).toMatchObject({ code: 'ARCA_LAST_VOUCHER_ERROR', details: { errores: [] } });
+      expect(printed()).not.toContain('No hay');
+      expect(previewAndEmit).not.toHaveBeenCalled();
+    },
+  );
 });

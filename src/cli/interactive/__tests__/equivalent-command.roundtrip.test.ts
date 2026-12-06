@@ -1,23 +1,25 @@
 import type { Command } from 'commander';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defaults';
 import { prepareBillingInput } from '../../../modules/billing/billing.prepare';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import type { BillingGateway } from '../../../modules/billing/billing.types.internal';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import { ExportService } from '../../../modules/export/export.service';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
-  type ExportGateway,
-  type ExportVoucherInput,
   type ExportVoucherKind,
-} from '../../../modules/export/export.types';
+} from '../../../modules/export/export.kinds';
+import { ExportService } from '../../../modules/export/export.service';
+import type { ExportVoucherInput } from '../../../modules/export/export.types';
 import { initialAdvancedOptions } from '../../../modules/interactive/billing-optionals';
 import { buildEquivalentCommand } from '../../../modules/interactive/equivalent-command';
 import { buildExportEquivalentCommand } from '../../../modules/interactive/export-equivalent-command';
+import { buildExportInput } from '../../../modules/interactive/export-input';
 import { buildExportNoteInput } from '../../../modules/interactive/export-note-input';
 import { buildExportRepeatInput } from '../../../modules/interactive/export-repeat-input';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
@@ -25,9 +27,10 @@ import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { runWizard } from '../../../modules/interactive/wizard';
 import type { PadronGateway } from '../../../modules/padron/padron';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS, WSFE_POINT_3 } from '../../../testing/arca-gateways';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { parseBillingCommandPlan } from '../../commands/billing.command.parser';
-import { resolveBillingCommandDefaults } from '../../commands/billing.command.shared';
 import { parseExportCommandPlan } from '../../commands/export.command.parser';
 import { exportNoteSteps } from '../export-note.flow';
 import { exportRepeatSteps } from '../export-repeat.flow';
@@ -37,7 +40,7 @@ import { repeatSteps } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
 import { captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
-import { createScript, KEEP_EXPORT_ITEMS, noteExportItem, type ScriptedAnswer } from './script';
+import { createScript, KEEP_EXPORT_ITEMS, noteExportItem, type ScriptedAnswer, singleExportItem } from './script';
 
 /**
  * Cada flujo del asistente termina mostrando el comando equivalente. Ese comando, pegado en la terminal, tiene que
@@ -52,6 +55,7 @@ vi.mock('../prompts', () => ({
   chooseFromFilterList: (...args: Parameters<typeof script.chooseFromFilterList>) =>
     script.chooseFromFilterList(...args),
   chooseManyStep: (...args: Parameters<typeof script.chooseManyStep>) => script.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
@@ -82,11 +86,12 @@ const runtime = {
   certificateNotices: [],
   config,
   context: { cert: 'CERT', cuit: 20111111112, key: 'KEY', production: false },
+  cuit: 20111111112,
   environment: 'testing',
   outputJson: false,
   outputRaw: false,
   pointOfSale: 3,
-} as unknown as ResolvedArcaRuntime;
+} as unknown as CliArcaRuntime;
 
 const padron: PadronGateway = {
   getTaxpayer: async (cuit) => ({
@@ -121,8 +126,9 @@ function createSession(vouchers: IssuedVoucher[] = [], withConfig = config): Int
     arca: {} as never,
     billingGateway,
     historyGateway,
-    runtime: { ...runtime, config: { ...withConfig, consultarPadron: false } } as ResolvedArcaRuntime,
-    service: new BillingService(),
+    runtime: { ...runtime, config: { ...withConfig, consultarPadron: false } } as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 }
 
@@ -141,10 +147,10 @@ const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
 
 /** La solicitud a ARCA que arma una entrada, como `previewAndEmit` y `executeBillingCommand`. */
 async function payloadOf(input: BillingCommandInput, withConfig = config) {
-  const service = new BillingService();
-  const prepared = await prepareBillingInput(service, input, { billing: billingGateway, padron });
+  const service = new BillingService({ clock: systemClock });
+  const prepared = await prepareBillingInput(service, input, { billing: billingGateway, padron }, runtime);
 
-  return service.buildVoucherPayload(prepared.input, { ...runtime, config: withConfig } as ResolvedArcaRuntime);
+  return service.buildVoucherPayload(prepared.input, { ...runtime, config: withConfig } as CliArcaRuntime);
 }
 
 /**
@@ -173,7 +179,7 @@ async function expectSameBillingRequest(
     const plan = parseBillingCommandPlan(
       call.command,
       call.shortcut as VoucherShortcut,
-      resolveBillingCommandDefaults(withConfig),
+      billingDefaultsFromConfig(withConfig),
     );
 
     expect(plan.invalidItems).toEqual([]);
@@ -350,7 +356,7 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
       script = createScript(steps);
 
       const session = createSession(vouchers);
-      const state = await runWizard(noteSteps(session, 3), { kind });
+      const state = await runWizard(noteSteps(session, 3, kind), { kind });
 
       expect(script.remaining()).toBe(0);
 
@@ -457,8 +463,8 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
         [/Agregamos/, []],
       ]);
 
-      const session = { ...createSession([invoice()]), arca: arca as never };
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const session = { ...createSession([invoice()]), arca: arca as never, salesPoints: WSFE_POINT_3 };
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(script.remaining()).toBe(0);
       const input = buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
@@ -680,7 +686,7 @@ describe('con la cotización deprecada en la config, "En pesos" sin tocar arma l
     ]);
 
     const session = createSession([], withConfig);
-    const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+    const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
     const input = buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
     const { line } = await expectSameBillingRequest(input, withConfig);
 
@@ -706,6 +712,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
     getLastRequestId: async () => 0,
     getLastVoucherNumber: async () => 0,
     getQuotations: async () => [{ code: 'DOL', date: '20261118', rate: 1450 }],
+    getSalesPoints: async () => [],
     getUnits: async () => [
       { id: 1, name: 'kilogramos' },
       { id: 7, name: 'unidades' },
@@ -734,12 +741,13 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       exportacion: { actividad: 620100 },
       puntoVentaPorDefecto: 3,
     }),
+    cuit: 20111111112,
     environment: 'testing' as const,
   };
 
   async function expectSameExportRequest(input: ExportVoucherInput): Promise<void> {
-    const service = new ExportService();
-    const expected = await service.resolve(input, exportGateway, exportRuntime, NOW);
+    const service = new ExportService({ clock: { now: () => NOW } });
+    const expected = await service.resolve(input, exportGateway, exportRuntime);
 
     for (const platform of ['linux', 'win32'] as const) {
       const line = buildExportEquivalentCommand(input, { activity: 620100, environment: 'testing', platform });
@@ -753,7 +761,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
         comparableInput({ activity: 620100, ...input }, 20111111112),
       );
 
-      const resolved = await service.resolve(plan.input, exportGateway, exportRuntime, NOW);
+      const resolved = await service.resolve(plan.input, exportGateway, exportRuntime);
 
       expect(resolved.payload, line).toEqual(expected.payload);
     }
@@ -818,17 +826,17 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       ...base,
       items: [{ description: 'Según detalle', quantity: 1, unit: 7, unitPrice: 1500.5 }],
     };
-    const service = new ExportService();
+    const service = new ExportService({ clock: { now: () => NOW } });
 
-    expect(buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing' })).toContain(
-      "-m 1500,50 --cliente 'ACME LLC'",
-    );
-    expect(buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing' })).toContain(
-      "--item 'Según detalle|1|1500,50'",
-    );
+    expect(
+      buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing', platform: 'linux' }),
+    ).toContain("-m 1500,50 --receptor-nombre 'ACME LLC'");
+    expect(
+      buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing', platform: 'linux' }),
+    ).toContain("--item 'Según detalle|1|1500,50'");
     await expectSameExportRequest(withItem);
-    expect((await service.resolve(withItem, exportGateway, exportRuntime, NOW)).payload).toEqual(
-      (await service.resolve(base, exportGateway, exportRuntime, NOW)).payload,
+    expect((await service.resolve(withItem, exportGateway, exportRuntime)).payload).toEqual(
+      (await service.resolve(base, exportGateway, exportRuntime)).payload,
     );
   });
 
@@ -859,9 +867,9 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       voucherDate: '16/11/2026',
     };
 
-    expect(buildExportEquivalentCommand(input, { activity: 620100, environment: 'testing' })).toContain(
-      '--fecha 16/11/2026',
-    );
+    expect(
+      buildExportEquivalentCommand(input, { activity: 620100, environment: 'testing', platform: 'linux' }),
+    ).toContain('--fecha 16/11/2026');
     await expectSameExportRequest(input);
     await expectSameExportRequest({
       amount: 500,
@@ -886,9 +894,9 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       voucherDate: '16/11/2026',
     };
 
-    expect(buildExportEquivalentCommand(input, { activity: 620100, environment: 'testing' })).toContain(
-      '--fecha-pago 17/11/2026',
-    );
+    expect(
+      buildExportEquivalentCommand(input, { activity: 620100, environment: 'testing', platform: 'linux' }),
+    ).toContain('--fecha-pago 17/11/2026');
     await expectSameExportRequest(input);
   });
 
@@ -914,13 +922,16 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
     const goodsGateway: ExportGateway = { ...exportGateway, getVoucher: goodsVoucher };
 
     /** El comando equivalente arma la misma solicitud: devuelve el comando y la cotización que va a ARCA. */
-    async function expectSameGoodsRequest(input: ExportVoucherInput): Promise<{ line: string; sent: number }> {
-      const service = new ExportService();
-      const expected = await service.resolve(input, goodsGateway, exportRuntime, NOW);
+    async function expectSameGoodsRequest(
+      input: ExportVoucherInput,
+      gateway: ExportGateway = goodsGateway,
+    ): Promise<{ line: string; sent: number }> {
+      const service = new ExportService({ clock: { now: () => NOW } });
+      const expected = await service.resolve(input, gateway, exportRuntime);
       const line = buildExportEquivalentCommand(input, { activity: 620100, environment: 'testing', platform: 'linux' });
       const call = await parseWithProgram(line, 'linux');
       const plan = parseExportCommandPlan(call.command, { voucherKind: call.exportKind });
-      const resolved = await service.resolve(plan.input, goodsGateway, exportRuntime, NOW);
+      const resolved = await service.resolve(plan.input, gateway, exportRuntime);
 
       expect(resolved.payload, line).toEqual(expected.payload);
 
@@ -934,6 +945,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       script = createScript([
         [/Punto de venta de la factura E/, '4'],
         [/Número de la factura E/, '1'],
+        [/En qué moneda va la nota/, 'En USD'],
         [/^Cotización de USD \(la de la factura E es 1\.400\):$/, typed],
         ...noteExportItem('500'),
         [/Permisos de embarque/, ''],
@@ -955,6 +967,81 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       }
     });
 
+    const euroGateway: ExportGateway = {
+      ...exportGateway,
+      getCurrencies: async () => [{ code: '060', name: 'Euro' }],
+      getQuotations: async () => [{ code: '060', date: '20261118', rate: 1600 }],
+    };
+
+    // ARQ-22: la E en otra moneda que dólares, con lo que arma el asistente.
+    it.each([
+      ['cobrada en euros', 1, { sameCurrency: true }, 'S', 1600, '--moneda 060 --misma-moneda'],
+      ['cobrada en pesos, con --cm', 1, { exchangeRate: 1650.5, sameCurrency: false }, 'N', 1650.5, '--cm 1650,50'],
+      ['de otros (tipo 4), cobrada en pesos', 4, { sameCurrency: false }, 'N', 1600, '--tipo-expo 4'],
+      ['de otros (tipo 4), cobrada en euros', 4, { sameCurrency: true }, 'S', 1600, '--misma-moneda'],
+    ] as const)('factura E en euros, %s', async (_case, exportType, paid, sameCurrencyFlag, rate, flag) => {
+      const input = buildExportInput(
+        {
+          clientAddress: '123 Main St',
+          clientName: 'ACME LLC',
+          currencyCode: '060',
+          destinationCountry: 'ESTADOS UNIDOS',
+          exportType,
+          incoterm: exportType === 1 ? 'FOB' : undefined,
+          items: [{ description: 'Bienes varios', quantity: 2, unit: 7, unitPrice: 750 }],
+          options: {},
+          ...paid,
+        },
+        { configuredActivity: 620100 },
+      );
+      const { line, sent } = await expectSameGoodsRequest(input, euroGateway);
+      const { payload } = await new ExportService({ clock: { now: () => NOW } }).resolve(
+        input,
+        euroGateway,
+        exportRuntime,
+      );
+
+      expect(line).toContain('--moneda 060');
+      expect(line).toContain(flag);
+      expect(sent).toBe(rate);
+      expect(payload).toMatchObject({ CanMisMonExt: sameCurrencyFlag, Moneda_Id: '060' });
+    });
+
+    // ARQ-22: la nota en pesos sobre una factura en dólares (2051), con su propio monto y cotización 1.
+    it.each([
+      ['credito', 1],
+      ['credito', 2],
+      ['credito', 4],
+      ['debito', 1],
+      ['debito', 2],
+      ['debito', 4],
+    ] as const)('nota de %s E en pesos, tipo de exportación %s', async (kind, exportType) => {
+      script = createScript([
+        [/Punto de venta de la factura E/, '4'],
+        [/Número de la factura E/, '1'],
+        [/En qué moneda va la nota/, 'En pesos'],
+        ...singleExportItem('250.000', 'Diferencia de cambio'),
+        ...(exportType === 1 ? ([[/Permisos de embarque/, '']] as const) : []),
+        [/Agregamos/, []],
+      ]);
+
+      const notesGateway: ExportGateway = {
+        ...exportGateway,
+        getVoucher: async (query) => ({
+          ...(await goodsVoucher(query)),
+          exportType,
+          incoterm: exportType === 1 ? 'FOB' : undefined,
+        }),
+      };
+      const state = await runWizard(exportNoteSteps(kind, notesGateway, 4), {});
+      const input = buildExportNoteInput(state as NonNullable<typeof state>, { kind });
+      const request = await expectSameGoodsRequest(input, notesGateway);
+
+      expect(request.line).toContain('--moneda PES');
+      expect(request.line).not.toContain('--cm');
+      expect(request.sent).toBe(1);
+    });
+
     it.each([
       ['sin tocar', '1450', undefined, 1450],
       ['editada', '1.300', 1300, 1300],
@@ -962,6 +1049,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       script = createScript([
         [/Cuál repetimos/, '00004-00000001'],
         ...KEEP_EXPORT_ITEMS,
+        [/Cómo te pagan/, 'En pesos'],
         [/^Cotización de USD \(la oficial de ARCA es 1\.450\):$/, typed],
         [/Permisos de embarque/, ''],
         [/Agregamos/, []],

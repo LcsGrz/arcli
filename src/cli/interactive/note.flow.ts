@@ -1,13 +1,12 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import {
-  creditNoteOverTotalHint,
-  describeAssociated,
-  missingAssociatedWarning,
-} from '../../modules/billing/billing.associated-lookup';
+import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
+import { verifyStoredAssociated } from '../../modules/billing/billing.associated-verify';
 import { formatMoneyLabel } from '../../modules/billing/billing.labels';
-import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/billing.mappers';
+import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.types';
+import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/billing/voucher-kind-map';
+import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { parseAmountInput } from '../../modules/interactive/amount-input';
 import {
   type AssociatedFamily,
@@ -20,7 +19,7 @@ import {
   type AdvancedOptions,
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
-import { conceptChoices, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, initialVoucherKind, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import {
   copyInvoiceAmounts,
@@ -32,58 +31,72 @@ import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/intera
 import {
   asksOwnNoteData,
   buildNoteInput,
+  copyNoteInvoice,
   isPeriodNote,
   noteCurrency,
   noteFinalCurrency,
   noteFinalize,
   type NoteInputEnv,
+  noteInvoiceFromArca,
   type NoteKind,
+  noteReadAssociated,
   noteReceiverKey,
   type NoteRuleEnv,
   noteRuleScope,
   noteRuleValidator,
   type NoteState,
+  noteWithVerifiedAssociated,
   requiredNoteCancellation,
 } from '../../modules/interactive/note-input';
+import { activeSavedClient } from '../../modules/interactive/saved-client-choice';
 import { consumerContext } from '../../modules/interactive/steps/consumer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
+import { validateAmount, validateDate } from '../../modules/interactive/validators';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { describeAssociatedVerification, describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
-import { formatVoucherNumber } from '../../modules/vouchers/voucher-history.presenter';
+import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
+import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
+import { waitForArca } from './arca-wait';
+import {
+  amountEdit,
+  conceptEdit,
+  consumerEdit,
+  editable,
+  ivaConditionEdit,
+  optionalsEdit,
+  receiverEdit,
+  type StepEdit,
+} from './editable-data';
+import type { EmissionContext } from './emission-closing';
 import { runExportNoteFlow } from './export-note.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { pickNoteInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
+import {
+  type ChosenExportPointOfSale,
+  configuredPointOfSale,
+  offerSavingPointOfSale,
+  pointOfSaleStep,
+  withChosenPointOfSale,
+} from './point-of-sale';
 import { chooseStep } from './prompts';
-import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
+import { offerSavingClient } from './save-client.flow';
+import { assistantClients } from './saved-clients';
+import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
 import { receiverIvaStep, receiverSteps } from './steps/receiver';
-import { validateAmount, validateDate } from './validators';
 
-const NOTE_FAMILIES: ReadonlySet<VoucherKindDefinition['family']> = new Set([
-  'nota-credito',
-  'nota-debito',
-  'nota-credito-electronica',
-  'nota-debito-electronica',
-]);
-
-const CREDIT_NOTE_FAMILIES: ReadonlySet<VoucherKindDefinition['family']> = new Set([
-  'nota-credito',
-  'nota-credito-electronica',
-]);
-
-const isOverNote = (state: NoteState): boolean =>
-  Boolean(state.invoiceKind && NOTE_FAMILIES.has(state.invoiceKind.family));
+const isOverNote = (state: NoteState): boolean => isNote(state.invoiceKind);
 
 /** Como el CLI y la E: una NC no tiene tope ni se anula entera si ajusta otra NC. */
-const isOverCreditNote = (state: NoteState): boolean =>
-  Boolean(state.invoiceKind && CREDIT_NOTE_FAMILIES.has(state.invoiceKind.family));
+const isOverCreditNote = (state: NoteState): boolean => noteSide(state.invoiceKind) === 'credito';
 
 /**
  * "¿Sobre qué comprobante?" en dos niveles: la familia y, si tiene mas de una opcion, el comprobante. Volver desde el
@@ -92,11 +105,14 @@ const isOverCreditNote = (state: NoteState): boolean =>
 async function askAssociatedKind(
   session: InteractiveSession,
   state: NoteState,
-  previous?: AssociatedKind,
+  previous: AssociatedKind | undefined,
+  // El punto de venta elegido para la nota E: al volver a elegirla, su lista arranca en ese (TUI-38).
+  exportPointOfSale: ChosenExportPointOfSale,
 ): Promise<Back | Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>> {
   const kind = state.kind ?? 'credito';
   const groups = associatedKindGroups(kind);
-  // Arranca en la primera opcion, o en la elegida antes; al volver de un nivel queda marcado lo que se habia elegido.
+  // Arranca en la primera familia y, adentro, en la C (`initialVoucherKind`), o en lo elegido antes; al volver de un
+  // nivel queda marcado lo que se habia elegido.
   let picked: AssociatedKind | undefined = previous;
   let family: AssociatedFamily | undefined = groups.find((group) =>
     group.options.some((option) => option.value === previous),
@@ -128,7 +144,8 @@ async function askAssociatedKind(
         (await chooseStep(
           question,
           options.map(({ newOption, ...option }) => (newOption ? markIfNew(option, newOption) : option)),
-          picked,
+          // La elegida antes si es de esta familia; si no, la C.
+          options.some((option) => option.value === picked) ? picked : initialVoucherKind(options),
         ));
 
       if (value === BACK) {
@@ -141,7 +158,7 @@ async function askAssociatedKind(
         return { invoiceKind: value, target: 'factura' };
       }
 
-      if ((await runExportNoteFlow(session, kind, value)) !== BACK) {
+      if ((await runExportNoteFlow(session, kind, value, exportPointOfSale)) !== BACK) {
         return { exported: true };
       }
 
@@ -218,8 +235,13 @@ async function askAnnulScope(
 }
 
 /** "Monto de la nota de crédito" o "de débito"; la pregunta sigue con la moneda si no es pesos. */
-const noteAmountLabel = (state: NoteState): string =>
+const noteAmountLabel = (state: Pick<NoteState, 'kind'>): string =>
   state.kind === 'debito' ? 'Monto de la nota de débito' : 'Monto de la nota de crédito';
+
+/** "el total de la factura ($ 150.000)", o "del recibo": el monto de una nota que anula el asociado entero. */
+function annulledTotal(state: NoteState, invoice: IssuedVoucher): string {
+  return `el total ${isReceipt(state.invoiceKind) ? 'del recibo' : 'de la factura'} (${formatMoneyLabel(invoice.total, invoice.currency)})`;
+}
 
 /** El monto de la nota: en una NC sobre una factura en su moneda, no mas que su total (salvo que ajuste otra NC). */
 function validateNoteAmount(state: NoteState): (value: string) => string | true {
@@ -234,24 +256,37 @@ function validateNoteAmount(state: NoteState): (value: string) => string | true 
       return valid;
     }
 
-    return (parseAmountInput(value) ?? 0) <= invoice.total
-      ? true
-      : creditNoteOverTotalHint(describeInvoice(state, invoice), invoice.total, invoice.currency);
+    return isCreditNoteOverTotal(parseAmountInput(value) ?? 0, invoice.total)
+      ? creditNoteOverTotalHint(describeInvoice(state, invoice), invoice.total, invoice.currency)
+      : true;
   };
 }
 
-/** Pasos del flujo de notas; cada uno se puede deshacer con "Volver". */
+/**
+ * Pasos del flujo de notas; cada uno se puede deshacer con "Volver".
+ *
+ * @internal Exportado para los tests.
+ */
 export function noteSteps(
   session: InteractiveSession,
-  pointOfSale: number,
+  // El de la config; sin el, se elige despues del comprobante (TUI-38).
+  pointOfSale: number | undefined,
+  // De credito o de debito, como `kind` del estado inicial: la etiqueta del monto en "¿Qué datos cambiamos?" sale de aca.
+  kind: NoteKind,
   retry: AmountCurrencyRetry<NoteState> = noteAmountRetry(session),
+  // Los asociados guardados que la vista previa ya verifico en ARCA (`previewNote`).
+  verified: VerifiedInvoices = new WeakMap(),
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
+  // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado…" en las notas por período.
+  const clients = assistantClients(config);
+  const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const advancedOf = (state: NoteState): AdvancedOptions => state.advanced ?? initialAdvancedOptions(config);
-  const ruleEnv = () => noteRuleEnv(session, pointOfSale);
-  const rules = (state: NoteState) => noteRuleScope(state, ruleEnv());
+  const pointOfSaleOf = (state: NoteState) => notePointOfSale(state, pointOfSale);
+  const ruleEnv = (state: NoteState) => noteRuleEnv(session, pointOfSaleOf(state));
+  const rules = (state: NoteState) => noteRuleScope(state, ruleEnv);
   const noteRule = (
     field: string,
     validate: (value: string) => string | true,
@@ -283,11 +318,28 @@ export function noteSteps(
     read: advancedOf,
     write: (advanced) => ({ advanced }),
   });
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el asociado (el tipo, como se asocia, la factura y su
+  // fecha), y de los datos que salen de la factura, solo la condicion frente al IVA (la moneda, la alicuota y la
+  // anulacion, no).
+  const period: StepEdit<NoteState> = {
+    describe: (state) => `${state.periodFrom ?? ''} al ${state.periodTo ?? ''}`,
+    id: 'periodo',
+    label: 'Período asociado',
+  };
+  // "Total o parcial" y el monto, un solo dato: si se editaran por separado, el monto quedaria con el alcance viejo.
+  const amount = amountEdit<NoteState>(
+    noteAmountLabel({ kind }),
+    (state) => noteCurrency(state, advancedOf(state)).currencyCode,
+    (state) => (state.annulsTotal && state.invoice ? annulledTotal(state, state.invoice) : undefined),
+  );
+  const consumer = consumerEdit<NoteState>(advancedOf);
   const steps: Array<WizardStep<NoteState>> = [
     {
       name: 'tipo-factura',
-      run: (state, { previous }) => askAssociatedKind(session, state, previous?.invoiceKind),
+      run: (state, { previous }) => askAssociatedKind(session, state, previous?.invoiceKind, exportPointOfSale),
     },
+    // Sin punto de venta en la config, despues del comprobante: la nota E lo pide de su lista, adentro de su asistente.
+    pointOfSaleStep<NoteState>(session, pointOfSale),
     {
       // "A una factura" o "A un recibo", segun el asociado.
       dependsOn: ['tipo-factura'],
@@ -298,7 +350,7 @@ export function noteSteps(
           [
             {
               description: 'Elegís una de las últimas emitidas o la ingresás a mano',
-              name: state.invoiceKind?.family === 'recibo' ? 'A un recibo' : 'A una factura',
+              name: isReceipt(state.invoiceKind) ? 'A un recibo' : 'A una factura',
               value: 'factura' as const,
             },
             {
@@ -317,14 +369,14 @@ export function noteSteps(
       skip: (state) => Boolean(state.invoiceKind?.isElectronicCredit) || isOverNote(state),
     },
     {
-      dependsOn: ['tipo-factura'],
+      dependsOn: ['tipo-factura', 'punto-venta'],
       name: 'factura',
       run: async (state, { previous }) => {
         const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
         const previousNumber = previous?.invoice?.number ?? previous?.otherSystemInvoice?.number;
-        const picked = await pickNoteInvoice(session, {
+        const picked = await pickNoteInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           message: `¿Sobre qué ${formatVoucherLabel(invoiceKind)}?`,
-          pointOfSale,
+          pointOfSale: pointOfSaleOf(state),
           previous:
             previousNumber === undefined || previous?.invoicePointOfSale === undefined
               ? undefined
@@ -337,34 +389,47 @@ export function noteSteps(
         }
 
         if ('otherSystem' in picked) {
-          return { invoice: undefined, invoicePointOfSale: picked.pointOfSale, otherSystemInvoice: picked };
+          return {
+            invoice: undefined,
+            invoicePointOfSale: picked.pointOfSale,
+            invoiceSavedAt: undefined,
+            otherSystemInvoice: picked,
+          };
         }
 
         const { invoice } = picked;
-        const receiver = copyInvoiceReceiver(invoice);
+        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir).
+        const copied = copyNoteInvoice(invoice, invoiceKind.letter);
 
-        if (!receiver) {
+        if (!copied) {
           writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
 
           return BACK;
         }
 
-        const copy = copyInvoiceAmounts(invoice, invoiceKind.letter);
+        const { limitation } = copyInvoiceAmounts(invoice, invoiceKind.letter);
 
-        if (copy.limitation) {
+        if (limitation) {
           writeTerminalOutput(
-            noticePanel(`${copy.limitation} La nota solo puede ser parcial; revisá la alícuota.`, 'warning'),
+            noticePanel(`${limitation} La nota solo puede ser parcial; revisá la alícuota.`, 'warning'),
           );
         }
 
-        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir).
         return {
-          ...receiver,
-          currency: undefined,
-          invoice,
+          ...copied,
           invoicePointOfSale: picked.pointOfSale,
-          ivaRate: copy.ivaRate,
+          // Si salio de lo guardado en esta computadora, la vista previa lo verifica en ARCA (decision 11).
+          invoiceSavedAt: picked.origin.kind === 'local' ? picked.origin.savedAt : undefined,
         };
+      },
+      // Si la vista previa encontro en ARCA el asociado guardado distinto, al rehacer el flujo (`previewNote`) todo lo
+      // que se copio de el sale de nuevo de lo de ARCA (decision 11).
+      reapply: (state, previous) => {
+        const arca = previous.invoice && verified.get(previous.invoice);
+
+        return arca && arca !== previous.invoice && copyInvoiceReceiver(arca)
+          ? noteInvoiceFromArca(previous, arca, requireStepValue(state.invoiceKind, 'invoiceKind').letter)
+          : previous;
       },
       skip: isPeriodNote,
     },
@@ -397,40 +462,65 @@ export function noteSteps(
       },
       name: 'fecha-asociado',
       skip: (state) => !state.otherSystemInvoice,
-      validate: noteRule('associatedVoucher.fecha', validateDate, (value) => ({
-        associatedDate: completeDateInput(value),
-      })),
+      validate: noteRule(
+        'associatedVoucher.fecha',
+        (date) => validateDate(date, new Date()),
+        (value) => ({
+          associatedDate: completeDateInput(value, new Date()),
+        }),
+      ),
       writes: ['associatedVoucher.fecha'],
     }),
-    dateStep<NoteState>({
-      date: fieldLens('periodFrom'),
-      message: 'Período desde:',
-      name: 'periodo-desde',
-      skip: (state) => !isPeriodNote(state),
-      validate: noteRule('associatedPeriod.desde', validateDate, (value) => ({
-        periodFrom: completeDateInput(value),
-        periodTo: undefined,
-      })),
-      write: (periodFrom) => ({ invoice: undefined, invoicePointOfSale: undefined, periodFrom }),
-      writes: ['associatedPeriod.desde'],
-    }),
-    // No antes del desde ni despues de la fecha de la nota (sin fecha, hoy): 10207 y 10208.
-    dateStep<NoteState>({
-      date: fieldLens('periodTo'),
-      message: 'Período hasta:',
-      name: 'periodo-hasta',
-      skip: (state) => !isPeriodNote(state),
-      validate: noteRule('associatedPeriod.hasta', validateDate, (value) => ({ periodTo: completeDateInput(value) })),
-      writes: ['associatedPeriod.hasta'],
-    }),
+    editable(
+      dateStep<NoteState>({
+        date: fieldLens('periodFrom'),
+        message: 'Período desde:',
+        name: 'periodo-desde',
+        skip: (state) => !isPeriodNote(state),
+        validate: noteRule(
+          'associatedPeriod.desde',
+          (date) => validateDate(date, new Date()),
+          (value) => ({
+            periodFrom: completeDateInput(value, new Date()),
+            periodTo: undefined,
+          }),
+        ),
+        write: (periodFrom) => ({ invoice: undefined, invoicePointOfSale: undefined, periodFrom }),
+        writes: ['associatedPeriod.desde'],
+      }),
+      period,
+    ),
+    // No antes del desde ni despues de la fecha de la nota (sin fecha, hoy): 10207 y 10208. Se edita junto con el desde.
+    editable(
+      dateStep<NoteState>({
+        date: fieldLens('periodTo'),
+        message: 'Período hasta:',
+        name: 'periodo-hasta',
+        skip: (state) => !isPeriodNote(state),
+        validate: noteRule(
+          'associatedPeriod.hasta',
+          (date) => validateDate(date, new Date()),
+          (value) => ({ periodTo: completeDateInput(value, new Date()) }),
+        ),
+        writes: ['associatedPeriod.hasta'],
+      }),
+      period,
+    ),
     ...receiverSteps<NoteState>({
       dependsOn: ['tipo-factura'],
       letter: (state) => state.invoiceKind?.letter ?? 'c',
       message: () => '¿A quién va la nota?',
       rules,
+      savedClients: {
+        clients,
+        // Solo por período: sobre una factura, también de otro sistema, `--cliente` no va con el asociado.
+        offered: isPeriodNote,
+        voucherKind: (state) => state.invoiceKind && noteKindChoices(state.kind ?? 'credito', state.invoiceKind),
+      },
       skip: (state) => !asksOwnNoteData(state),
-    }),
+    }).map((step) => editable(step, receiverEdit())),
     {
+      edit: conceptEdit(),
       name: 'concepto',
       run: async (_state, { previous }) => {
         const concept = await chooseStep(
@@ -446,33 +536,45 @@ export function noteSteps(
     {
       // "Anular el total" muestra el total de la factura.
       dependsOn: ['factura'],
+      edit: amount,
       name: 'alcance',
+      // Anular el total es anular el del asociado: si cambio por lo de ARCA (decision 11), el monto es el nuevo.
+      reapply: (state, previous) =>
+        previous.annulsTotal && state.invoice ? { annulsTotal: true, totalAmount: state.invoice.total } : previous,
       run: (state, { previous }) => askAnnulScope(state, previous?.annulsTotal),
       skip: (state) => !canAnnulTotal(state),
     },
     // El tope de la NC es el total de la factura, en su moneda.
-    amountStep<NoteState>({
-      amount: fieldLens('totalAmount'),
-      dependsOn: ['tipo-factura', 'factura', 'moneda'],
-      // La de la factura (o pesos) o, en una de periodo, la de los opcionales, que la pueden cambiar despues.
-      currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
-      label: noteAmountLabel,
-      retry,
-      skip: (state) => state.annulsTotal === true,
-      validate: (state) => billingAmountValidator(rules(state), validateNoteAmount(state)),
-      write: (totalAmount) => ({ annulsTotal: false, totalAmount }),
-      writes: ['totalAmount'],
-    }),
+    editable(
+      amountStep<NoteState>({
+        amount: fieldLens('totalAmount'),
+        dependsOn: ['tipo-factura', 'factura', 'moneda'],
+        // La de la factura (o pesos) o, en una de periodo, la de los opcionales, que la pueden cambiar despues.
+        currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
+        label: noteAmountLabel,
+        retry,
+        skip: (state) => state.annulsTotal === true,
+        validate: (state) => billingAmountValidator(rules(state), validateNoteAmount(state)),
+        write: (totalAmount) => ({ annulsTotal: false, totalAmount }),
+        writes: ['totalAmount'],
+      }),
+      amount,
+    ),
     // Desde el tope, el documento del consumidor final, si el total en pesos ya se sabe. Como con flags, tambien en
     // una nota sobre una factura a consumidor final (por ejemplo, una de debito mas grande que la factura).
-    ...consumerIdentificationSteps(optionals, { amount: consumerAmount, name: 'cf' }),
+    ...consumerIdentificationSteps(optionals, { amount: consumerAmount, name: 'cf' }).map((step) =>
+      editable(step, consumer),
+    ),
     // Las opciones son las de la letra, y la marcada sale del padron con el CUIT (de la factura o escrito). ARCA no
     // devuelve la condicion IVA de la factura, asi que se pregunta.
-    receiverIvaStep<NoteState>({
-      dependsOn: ['tipo-factura', 'factura', 'receptor', 'documento'],
-      letter: (state) => state.invoiceKind?.letter ?? 'c',
-      session,
-    }),
+    editable(
+      receiverIvaStep<NoteState>({
+        dependsOn: ['tipo-factura', 'factura', 'receptor', 'documento'],
+        letter: (state) => state.invoiceKind?.letter ?? 'c',
+        session,
+      }),
+      ivaConditionEdit(),
+    ),
     {
       // La deducida de la factura es la que arranca marcada; el texto cambia si la nota es de periodo.
       dependsOn: ['tipo-factura', 'asociacion', 'factura'],
@@ -488,7 +590,9 @@ export function noteSteps(
         return ivaRate === BACK ? BACK : { ivaRate };
       },
       // En la C no hay IVA; si la factura deja deducir la alicuota, no se pregunta.
-      skip: (state) => state.invoiceKind?.letter === 'c' || (!asksOwnNoteData(state) && Boolean(state.ivaRate)),
+      skip: (state) =>
+        Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
+        (!asksOwnNoteData(state) && Boolean(state.ivaRate)),
     },
     {
       // Es sobre la factura elegida.
@@ -497,6 +601,7 @@ export function noteSteps(
       run: async (_state, { previous }) => {
         const cancellation = await chooseStep(
           '¿El comprador rechazó la factura?',
+          // Responde un dato: sin íconos (UI-49).
           [
             { name: 'Sí, es una nota de anulación', value: true },
             { name: 'No', value: false },
@@ -509,13 +614,13 @@ export function noteSteps(
       // Solo pregunta si el asociado deja elegir (una NC FCE sobre la factura).
       skip: (state) => !state.invoiceKind?.isElectronicCredit || requiredNoteCancellation(state) !== undefined,
     },
-    billingOptionalsStep(optionals),
+    editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // En una de periodo la moneda se elige en los opcionales: recien ahi se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {
       amount: consumerAmount,
       name: 'cf-final',
       official: officialExchangeRate,
-    }),
+    }).map((step) => editable(step, consumer)),
   ];
 
   // La nota E tiene su propio asistente: despues del selector, ningun paso de A, B y C aplica.
@@ -524,6 +629,11 @@ export function noteSteps(
       index === 0 ? step : { ...step, skip: (state) => Boolean(state.exported) || Boolean(step.skip?.(state)) },
     ),
   );
+}
+
+/** El punto de venta de la nota: el elegido en el flujo o el de la config. */
+function notePointOfSale(state: NoteState, configured: number | undefined): number {
+  return requireStepValue(state.pointOfSale ?? configured, 'pointOfSale');
 }
 
 /** La moneda nueva del monto si los opcionales la cambiaron (en una nota por periodo). */
@@ -536,37 +646,174 @@ function noteRuleEnv(session: InteractiveSession, pointOfSale: number): NoteRule
   return { ...noteInputEnv(session, pointOfSale), today: formatDateAsArcaDate(new Date()) };
 }
 
-/** El emisor y el punto de venta de la sesion, para la entrada de la nota. */
+/**
+ * El emisor y el punto de venta de la sesion, para la entrada de la nota.
+ *
+ * @internal Exportado para los tests.
+ */
 export function noteInputEnv(session: InteractiveSession, pointOfSale: number): NoteInputEnv {
-  return { config: session.runtime.config, issuerCuit: session.runtime.context.cuit, pointOfSale };
+  return { config: session.runtime.config, issuerCuit: session.runtime.cuit, pointOfSale };
 }
 
-export async function runNoteFlow(baseSession: InteractiveSession, kind: NoteKind): Promise<void> {
-  const ready = await requirePointOfSale(baseSession);
-
-  if (!ready) {
-    return;
-  }
-
-  const { pointOfSale, session } = ready;
+export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): Promise<void> {
+  const configured = configuredPointOfSale(session);
   // La moneda de los opcionales solo se usa en las de periodo; las de una factura van en la de la factura o en pesos.
   const retry = noteAmountRetry(session);
+  const verified: VerifiedInvoices = new WeakMap();
+  // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). La nota E ya paso por su propia vista previa.
+  const emission = emissionStep<NoteState, BillingPreviewItem>(
+    (state, context) =>
+      state.exported
+        ? undefined
+        : previewNote(
+            withChosenPointOfSale(session, state.pointOfSale),
+            notePointOfSale(state, configured),
+            verifiedNoteState(state, verified),
+            context,
+            verified,
+          ),
+    { fixed: 'asociado' },
+  );
 
-  await runWizard(
-    noteSteps(session, pointOfSale, retry),
+  const state = await runWizard(
+    noteSteps(session, configured, kind, retry, verified),
     { advanced: initialAdvancedOptions(session.runtime.config), kind },
     undefined,
     {
-      // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). La nota E ya paso por su propia vista previa.
-      confirm: emissionStep<NoteState>((state) =>
-        state.exported
-          ? undefined
-          : previewAndEmit(session, buildNoteInput(state, noteInputEnv(session, pointOfSale)), noteWarnings(state)),
-      ).confirm,
+      confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
-      finalize: retry.finalize(noteFinalize(() => noteRuleEnv(session, pointOfSale))),
+      finalize: retry.finalize(noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured)))),
     },
   );
+
+  if (state && !state.exported) {
+    // Solo en las de período: en una sobre una factura el receptor sale del asociado (CLIENTES-1 PR 5).
+    if (isPeriodNote(state)) {
+      await offerSavingClient(session.runtime, emission.emitted(), activeSavedClient(state) !== undefined);
+    }
+
+    await offerSavingPointOfSale(withChosenPointOfSale(session, state.pointOfSale), emission.authorized());
+  }
+}
+
+/**
+ * El asociado guardado ya verificado en ARCA en este flujo, con lo que vale: el mismo si coincidio, el de ARCA si no.
+ * Por el objeto de la factura elegida: al editar otros datos no se vuelve a consultar; al elegir otra, si.
+ *
+ * @internal Exportado para los tests.
+ */
+export type VerifiedInvoices = WeakMap<IssuedVoucher, IssuedVoucher>;
+
+/** La nota con su asociado ya verificado y que coincidio con ARCA: sin marca de guardado, no se vuelve a consultar. */
+function verifiedNoteState(state: NoteState, verified: VerifiedInvoices): NoteState {
+  return state.invoice && verified.get(state.invoice) === state.invoice
+    ? { ...state, invoiceSavedAt: undefined }
+    : state;
+}
+
+/**
+ * Rehacer la nota con el asociado de ARCA (`{ edit }`, ver `previewNote`). No marca nada: lo copiado del asociado se
+ * recompone sin preguntar (los `reapply` de "factura" y "alcance"), y si ARCA tiene otro receptor, el `dependsOn` de la
+ * condicion frente al IVA la vuelve a preguntar. Si ARCA trae un receptor con un documento que
+ * ARCLI no maneja, no se puede: lo avisa, como al elegir una factura asi, y vuelve a la ultima pregunta. Con `reopen`
+ * (Esc en la primera pregunta de la nota rehecha), el asistente volvio a lo guardado: lo avisa y vuelve a la ultima
+ * pregunta; al seguir, se rehace de nuevo. Nunca se emite lo guardado, y cada vuelta la decide quien emite.
+ */
+function redoWithArca(
+  arca: IssuedVoucher,
+  invoiceKind: VoucherKindDefinition,
+  pointOfSale: number,
+  context?: EmissionContext<BillingPreviewItem>,
+): Back | { readonly edit: readonly string[] } {
+  if (!copyInvoiceReceiver(arca)) {
+    writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
+
+    return BACK;
+  }
+
+  if (context?.reopen) {
+    writeTerminalOutput(
+      noticePanel(
+        `Para seguir con ${formatVoucherWithArticle(invoiceKind)} ${formatVoucherNumber(pointOfSale, arca.number)} como la tiene ARCA, respondé lo que cambió. Para elegir otra, volvé hasta "¿Sobre qué ${formatVoucherLabel(invoiceKind)}?".`,
+        'muted',
+      ),
+    );
+
+    return BACK;
+  }
+
+  return { edit: [] };
+}
+
+/**
+ * La vista previa y la emision de una nota A, B, C o FCE. Si el asociado salio de lo guardado en esta computadora,
+ * antes se verifica en ARCA (decision 11). Si coincide, sigue. Si ARCA no responde, sigue con lo guardado y lo avisa.
+ * Si difiere en algo que la nota usa, vale ARCA: lo avisa, se guarda y la nota se rehace desde el asociado de ARCA
+ * (`{ edit }`): lo copiado de el (receptor, concepto, alicuota deducida y el total si se anula entero) sale de ARCA, y
+ * lo que eligio quien emite se mantiene y lo controla la vista previa, salvo la condicion frente al IVA de un receptor
+ * que cambio, que se vuelve a preguntar.
+ */
+async function previewNote(
+  session: InteractiveSession,
+  pointOfSale: number,
+  state: NoteState,
+  context: EmissionContext<BillingPreviewItem>,
+  verified: VerifiedInvoices,
+): ReturnType<typeof previewAndEmit> {
+  const env = noteInputEnv(session, pointOfSale);
+  const read = noteReadAssociated(state, env);
+  const stored = read && 'voucher' in read && read.stored ? read : undefined;
+  const storedInvoice = state.invoice;
+  const invoiceKind = state.invoiceKind;
+  const known = storedInvoice && verified.get(storedInvoice);
+
+  // Ya se encontro distinto en ARCA, pero llega lo guardado: lo guardado nunca se emite. No hay vuelta sin fin: al
+  // rehacer, el `reapply` de "factura" pone el de ARCA, que no es clave de `verified`; y si coincidio, `known` es el mismo.
+  if (storedInvoice && known && known !== storedInvoice && invoiceKind) {
+    return redoWithArca(known, invoiceKind, state.invoicePointOfSale ?? pointOfSale, context);
+  }
+
+  // Con `reopen` se reusa la vista previa de antes (TUI-29): no se vuelve a consultar ARCA.
+  if (!stored || !storedInvoice || !invoiceKind || (context.reopen && context.previewed)) {
+    return previewAndEmit(session, buildNoteInput(state, env), read, context, activeSavedClient(state));
+  }
+
+  const result = await waitForArca(
+    'Consultando ARCA...',
+    (_signal, setText) =>
+      verifyStoredAssociated({
+        gateway: session.historyGateway,
+        read: stored,
+        records: openLocalVoucherRecords(session.runtime, { onWaiting: () => setText(LOCAL_RECORDS_BUSY_TEXT) }),
+      }),
+    { pending: true },
+  );
+
+  for (const text of result.verification ? describeAssociatedVerification(result.verification) : []) {
+    writeTerminalOutput(noticePanel(text, 'warning'));
+  }
+
+  writeLocalDataNotices(
+    describeLocalLookup(result.local ?? {}, {
+      environment: session.runtime.environment,
+      pointOfSale: stored.pointOfSale,
+      shortcut: invoiceKind.shortcut,
+    }),
+  );
+
+  if (result.verification?.kind === 'replaced' && result.read && 'voucher' in result.read) {
+    verified.set(storedInvoice, result.read.voucher);
+
+    return redoWithArca(result.read.voucher, invoiceKind, stored.pointOfSale);
+  }
+
+  const next = noteWithVerifiedAssociated(state, result);
+
+  if (next.invoiceSavedAt === undefined) {
+    verified.set(storedInvoice, storedInvoice);
+  }
+
+  return previewAndEmit(session, buildNoteInput(next, env), result.read, context, activeSavedClient(next));
 }
 
 /** `de la factura C`, `del recibo C`: para "Fecha de…". */
@@ -574,27 +821,4 @@ function withPreposition(invoiceKind: VoucherKindDefinition): string {
   const named = formatVoucherWithArticle(invoiceKind);
 
   return named.startsWith('el ') ? `del ${named.slice(3)}` : `de ${named}`;
-}
-
-/**
- * Los avisos de la vista previa que el asistente sabe y `previewAndEmit` no: el de un asociado de otro sistema, con
- * el mismo texto que con flags (`checkAssociatedInArca`).
- */
-export function noteWarnings(state: NoteState): string[] {
-  const other = state.otherSystemInvoice;
-  const invoiceKind = state.invoiceKind;
-
-  if (!other || !invoiceKind) {
-    return [];
-  }
-
-  return [
-    missingAssociatedWarning({
-      hasDate: Boolean(state.associatedDate),
-      isCreditNote: state.kind !== 'debito',
-      label: describeAssociated(invoiceKind.arcaType, other.pointOfSale, other.number),
-      origin: other.origin,
-      pointOfSale: other.pointOfSale,
-    }),
-  ];
 }

@@ -18,9 +18,10 @@ import {
   shouldSendPaymentDueDate,
 } from './billing.dates';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from './billing.iva-receptor';
-import { formatDocumentFlag, formatVoucherSubject, formatVoucherWithArticle } from './billing.mappers';
-import type { BillingCommandInput } from './billing.schemas';
+import type { BillingCommandInput, BillingDocumentType } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
+import { discriminatesIva } from './voucher-kind-map';
+import { formatVoucherSubject, formatVoucherWithArticle } from './voucher-names';
 
 /**
  * Lo que una regla de A, B y C necesita ademas de la entrada: hoy (yyyymmdd), el comprobante, el CUIT emisor y la
@@ -68,6 +69,8 @@ function resolveBillingDateWindow(
 /**
  * La fecha mas tardia que ARCA acepta para el comprobante (10016 y 10152, WSFEv1 v4.7), la misma ventana que
  * `BILLING_DATE_WINDOW_RULE`. Sin concepto, la mas amplia (servicios).
+ *
+ * @internal Exportado para los tests.
  */
 export function latestBillingDate(
   concept: BillingCommandInput['concept'] | undefined,
@@ -169,7 +172,7 @@ export const DUE_DATE_MINIMUM_RULE: BillingRule = {
  */
 export const EXEMPT_UNTAXED_WITHIN_TOTAL_RULE: BillingRule = {
   check: (input, { voucherKind }) => {
-    if (voucherKind.letter === 'c' || input.totalAmount === undefined) {
+    if (!discriminatesIva(voucherKind.letter) || input.totalAmount === undefined) {
       return undefined;
     }
 
@@ -200,7 +203,11 @@ function parsePeriod(
   };
 }
 
-/** ARCA 10206 (WSFEv1 v4.7): el periodo asociado no empieza antes del 01/01/2006. */
+/**
+ * ARCA 10206 (WSFEv1 v4.7): el periodo asociado no empieza antes del 01/01/2006.
+ *
+ * @internal Exportado para los tests.
+ */
 export const ASSOCIATED_PERIOD_MINIMUM_RULE: BillingRule = {
   check: (input, { today }) => {
     const period = parsePeriod(input, today);
@@ -213,7 +220,11 @@ export const ASSOCIATED_PERIOD_MINIMUM_RULE: BillingRule = {
   id: 'associated-period-minimum',
 };
 
-/** ARCA 10207 (WSFEv1 v4.7): en el periodo asociado, desde no es posterior a hasta. */
+/**
+ * ARCA 10207 (WSFEv1 v4.7): en el periodo asociado, desde no es posterior a hasta.
+ *
+ * @internal Exportado para los tests.
+ */
 export const ASSOCIATED_PERIOD_ORDER_RULE: BillingRule = {
   check: (input, { today }) => {
     const period = parsePeriod(input, today);
@@ -229,7 +240,11 @@ export const ASSOCIATED_PERIOD_ORDER_RULE: BillingRule = {
   id: 'associated-period-order',
 };
 
-/** ARCA 10208 (WSFEv1 v4.7): el periodo asociado no termina despues de la fecha de la nota. */
+/**
+ * ARCA 10208 (WSFEv1 v4.7): el periodo asociado no termina despues de la fecha de la nota.
+ *
+ * @internal Exportado para los tests.
+ */
 export const ASSOCIATED_PERIOD_WITHIN_NOTE_RULE: BillingRule = {
   check: (input, context) => {
     const { today, voucherKind } = context;
@@ -302,6 +317,20 @@ export const ASSOCIATED_NOT_AFTER_NOTE_RULE: BillingRule = {
   fields: ['billingDate', 'associatedVoucher.fecha'],
   id: 'associated-not-after-note',
 };
+
+/** El flag con el que se carga el documento del receptor, para los mensajes. */
+export function formatDocumentFlag(documentType: BillingDocumentType): string {
+  switch (documentType) {
+    case 'cuit':
+      return '--cuit';
+    case 'cuil':
+      return '--cuil';
+    case 'dni':
+      return '--dni';
+    case 'consumidor-final':
+      return '--consumidor-final';
+  }
+}
 
 /** ARCA 10069 (WSFEv1 v4.7): el documento del receptor no puede ser el del emisor. */
 export const RECEIVER_NOT_EMITTER_RULE: BillingRule = {

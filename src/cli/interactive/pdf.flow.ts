@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/files/file-error';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import {
@@ -6,15 +7,21 @@ import {
   type SaleConditionKey,
 } from '../../modules/billing/sale-condition';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
-import { ConfigService } from '../../modules/config/config.service';
 import { parseConfigValue } from '../../modules/config/config-value-parser';
-import { canHavePdf, resolvePdfDecision } from '../../modules/pdf/pdf-decision';
+import { BACK, type Back } from '../../modules/interactive/wizard';
+import { decidePdfs } from '../../modules/pdf/pdf-decision';
 import { listMissingIssuerKeys } from '../../modules/pdf/pdf-issuer';
+import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
+import { isOutputLost } from '../closed-output';
 import { writePdfOutcomes } from '../commands/billing.command.output';
-import { attachPdfs } from '../commands/billing.command.pdf';
+import { attachPdfs, interruptiblePdfSteps } from '../commands/billing.command.pdf';
+import { withConfigService } from '../config-service';
+import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
+import type { DeliveryInterruption } from '../interruption';
 
-import { askText, chooseOne, confirm, isPromptCancellation } from './prompts';
+import type { WrittenReceiver } from './emission-closing';
+import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
 import { SKIP_HINT } from './text-hints';
 
 type IssuerKey = 'cuit' | 'emisor.domicilio' | 'emisor.inicioActividades' | 'emisor.razonSocial';
@@ -26,49 +33,47 @@ const ISSUER_QUESTIONS: Record<IssuerKey, string> = {
   'emisor.razonSocial': 'Razón social o nombre del emisor',
 };
 
-const OMIT_SALE_CONDITION = 'omitir';
-
 /**
- * La condicion de venta del PDF, con la de siempre (la del comprobante o la de la config) ya marcada: Enter la
- * mantiene. "Otra" pide el texto; Enter deja "Otra", o el texto libre que ya habia.
+ * La condicion de venta del PDF, de la lista o escrita (TUI-35), con la de siempre (la del comprobante o la de la
+ * config) ya marcada o escrita: Enter la mantiene. "Omitir" (`null`) deja el PDF sin condicion de venta. Esc vuelve:
+ * no hay pregunta anterior, asi que no se genera el PDF.
  */
-async function askSaleCondition(current: string | undefined): Promise<string | null> {
+async function askSaleCondition(current: string | undefined): Promise<Back | string | null> {
   const currentKey = current?.trim().toLowerCase();
   const isKey = (value: string | undefined): value is SaleConditionKey =>
     SALE_CONDITION_KEYS.includes(value as SaleConditionKey);
-  const currentText = current?.trim() && !isKey(currentKey) ? current.trim() : undefined;
-  const choice = await chooseOne<SaleConditionKey | typeof OMIT_SALE_CONDITION>(
+  const answer = await chooseOrTypeStep<string>(
     'Condición de venta:',
-    [
-      { name: 'Omitir', value: OMIT_SALE_CONDITION },
-      ...SALE_CONDITION_KEYS.map((key) => ({ name: SALE_CONDITION_LABELS[key], value: key })),
-    ],
-    isKey(currentKey) ? currentKey : currentText ? 'otra' : undefined,
+    // La clave tambien la encuentra al escribir: "contado" o "cheque".
+    SALE_CONDITION_KEYS.map((key) => ({ keywords: key, label: SALE_CONDITION_LABELS[key], value: key })),
+    {
+      // Las preguntas anteriores del PDF no vuelven: "Volver" no tendria adonde ir. Esc cancela el PDF.
+      backRow: false,
+      emptyLabel: 'Omitir',
+      optional: true,
+      parse: (text) => text,
+      // Texto libre: lo escrito va tal cual, aunque una sugerencia lo contenga.
+      preferTyped: true,
+      previous: isKey(currentKey) ? currentKey : current?.trim() || undefined,
+      validate: (text) => validateConfigValue('condicionVenta', text),
+    },
   );
 
-  if (choice === OMIT_SALE_CONDITION) {
-    return null;
-  }
-
-  if (choice !== 'otra') {
-    return choice;
-  }
-
-  return (await askText('Condición de venta:', { defaultValue: currentText ?? SALE_CONDITION_LABELS.otra })) || 'otra';
+  return answer === undefined ? null : answer;
 }
 
-function validateConfigValue(key: IssuerKey, value: string): string | true {
+function validateConfigValue(key: IssuerKey | 'condicionVenta', value: string): string | true {
   try {
-    parseConfigValue(key, value);
+    parseConfigValue(key, value, nodeLocalFiles);
 
     return true;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorText(error);
   }
 }
 
 function applyIssuerValue(config: ArcliConfig, key: IssuerKey, value: string): ArcliConfig {
-  const parsed = String(parseConfigValue(key, value));
+  const parsed = String(parseConfigValue(key, value, nodeLocalFiles));
 
   if (key === 'cuit') {
     return { ...config, cuit: parsed };
@@ -98,84 +103,133 @@ export async function completeIssuer(config: ArcliConfig): Promise<ArcliConfig> 
   }
 
   if (await confirm('¿Guardamos estos datos en la config para la próxima?', 'Sí, guardar', 'No, solo esta vez')) {
-    const service = new ConfigService();
-
-    try {
+    withConfigService((service) => {
       for (const [key, value] of answers) {
         service.setValue(key, value);
       }
-    } finally {
-      service.close();
-    }
+    });
   }
 
   return completed;
 }
 
+const PDF_NOT_GENERATED = 'El comprobante ya quedó emitido; no se generó el PDF.';
+
+/** Lo que va en el PDF ademas del comprobante: los datos que solo van ahi y los del emisor que faltaban. */
+interface PdfAnswers {
+  readonly config: ArcliConfig;
+  readonly input: BillingCommandInput;
+}
+
+/**
+ * Las preguntas del PDF: `false` si no se genera ("No"), BACK si se volvio desde la condicion de venta (Esc: no hay
+ * pregunta anterior). El nombre y el domicilio del receptor van a `onWritten` apenas se escriben: valen para guardar
+ * el cliente aunque despues no se genere el PDF (Esc o Ctrl+C en la condicion de venta).
+ */
+async function askPdfAnswers(
+  config: ArcliConfig,
+  input: BillingCommandInput,
+  asks: boolean,
+  onWritten: (written: WrittenReceiver) => void,
+): Promise<Back | false | PdfAnswers> {
+  if (asks && !(await confirm('¿Generamos el PDF del comprobante?', 'Sí, generar el PDF', 'No'))) {
+    return false;
+  }
+
+  const description = await askText('Descripción del comprobante (Enter para "Según detalle")');
+  // Lo que trajo el padron se propone: Enter lo deja, en lugar de borrarlo.
+  const receiverName = await askText('Nombre o razón social del receptor:', {
+    defaultValue: input.receiverName,
+    hint: input.receiverName ? undefined : SKIP_HINT,
+  });
+  const receiverAddress = await askText('Domicilio del receptor:', {
+    defaultValue: input.receiverAddress,
+    hint: input.receiverAddress ? undefined : SKIP_HINT,
+  });
+
+  onWritten({ address: receiverAddress || undefined, name: receiverName || undefined });
+
+  const currentSaleCondition =
+    input.saleCondition === null ? undefined : (input.saleCondition ?? config.condicionVenta);
+  const saleCondition = await askSaleCondition(currentSaleCondition);
+
+  if (saleCondition === BACK) {
+    return BACK;
+  }
+
+  return {
+    config: await completeIssuer(config),
+    input: {
+      ...input,
+      pdf: true,
+      pdfDescription: description || undefined,
+      receiverAddress: receiverAddress || undefined,
+      receiverName: receiverName || undefined,
+      saleCondition,
+    },
+  };
+}
+
 /**
  * Despues de emitir: genera el PDF si `input.pdf` es `true` ("Sí, emitir y generar el PDF") y pide los datos que solo
- * van en el PDF. El asistente siempre lo decide en la confirmacion; sin `input.pdf`, decide la config.
+ * van en el PDF. El asistente siempre lo decide en la confirmacion; sin `input.pdf`, decide la config. Las preguntas van
+ * en `delivery.whileAsking` y Ctrl+C mientras se genera deja de generarlo, como en los comandos. Devuelve el nombre y
+ * el domicilio del receptor escritos para el PDF, si se llegaron a escribir, aunque despues no se genere: el asistente
+ * los usa al ofrecer guardarlo como cliente (CLIENTES-1 PR 5).
  */
 export async function offerPdf(
   config: ArcliConfig,
   input: BillingCommandInput,
   result: BillingExecutionResult,
-): Promise<void> {
-  if (!canHavePdf(result)) {
-    return;
-  }
-
-  const decision = resolvePdfDecision({ flag: input.pdf, interactive: true, mode: config.pdf });
+  delivery: DeliveryInterruption,
+): Promise<WrittenReceiver | undefined> {
+  const [decision] = decidePdfs({ interactive: true, mode: config.pdf, vouchers: [{ flag: input.pdf, result }] });
 
   if (decision === 'omitir') {
-    return;
+    return undefined;
   }
+
+  let written: WrittenReceiver | undefined;
 
   // Ya se emitio: un Ctrl+C aca no puede terminar en "No se emitio nada".
   try {
-    if (
-      decision === 'preguntar' &&
-      !(await confirm('¿Generamos el PDF del comprobante?', 'Sí, generar el PDF', 'No'))
-    ) {
-      return;
+    const answers = await delivery.whileAsking(() =>
+      askPdfAnswers(config, input, decision === 'preguntar', (typed) => {
+        written = typed;
+      }),
+    );
+
+    if (answers === false) {
+      return undefined;
     }
 
-    const description = await askText('Descripción del comprobante (Enter para "Según detalle")');
-    // Lo que trajo el padron se propone: Enter lo deja, en lugar de borrarlo.
-    const receiverName = await askText('Nombre o razón social del receptor:', {
-      defaultValue: input.receiverName,
-      hint: input.receiverName ? undefined : SKIP_HINT,
-    });
-    const receiverAddress = await askText('Domicilio del receptor:', {
-      defaultValue: input.receiverAddress,
-      hint: input.receiverAddress ? undefined : SKIP_HINT,
-    });
-    const currentSaleCondition =
-      input.saleCondition === null ? undefined : (input.saleCondition ?? config.condicionVenta);
-    const saleCondition = await askSaleCondition(currentSaleCondition);
-    const completedConfig = await completeIssuer(config);
-    const withPdf = await attachPdfs({
-      config: completedConfig,
-      inputs: [
-        {
-          ...input,
-          pdf: true,
-          pdfDescription: description || undefined,
-          receiverAddress: receiverAddress || undefined,
-          receiverName: receiverName || undefined,
-          saleCondition,
-        },
-      ],
-      interactive: true,
-      results: [result],
-    });
+    if (answers === BACK) {
+      writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
 
+      return written;
+    }
+
+    // Sin respuestas ya se corto: el PDF sale como cortado antes de generarse.
+    const pdf = answers ?? { config, input: { ...input, pdf: true } };
+    const withPdf = await attachPdfs(
+      { config: pdf.config, inputs: [pdf.input], interactive: true, results: [result] },
+      interruptiblePdfSteps(delivery),
+    );
+
+    recordFailedPdfs(withPdf);
     writePdfOutcomes([result], withPdf);
   } catch (error) {
     if (!isPromptCancellation(error)) {
       throw error;
     }
 
-    writeTerminalOutput(noticePanel('El comprobante ya quedó emitido; no se generó el PDF.', 'muted'));
+    // Cortado por la salida rota, no por la persona: este aviso no se ve.
+    if (isOutputLost('stdout')) {
+      recordMissingPdf(result);
+    }
+
+    writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
   }
+
+  return written;
 }

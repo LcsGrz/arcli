@@ -178,6 +178,14 @@ describe('arcli certificado', () => {
       expect(importCertificate.mock.calls[1]?.[0]).toMatchObject({ replace: true });
       expect(printed).toContain('Ya hay un certificado de testing configurado');
       expect(printed).toContain('(reemplaza al anterior)');
+      // Revisión de #362 (decidido por Lucas): arranca en "No", como restaurar y eliminar.
+      expect(confirm).toHaveBeenCalledWith(
+        '¿Lo reemplazamos por el nuevo?',
+        'Sí, reemplazar',
+        'No, dejar el actual',
+        undefined,
+        expect.objectContaining({ defaultAnswer: false }),
+      );
     });
 
     it('"No, dejar el actual" o Ctrl+C dejan el certificado y salen con el pedido de reemplazo', async () => {
@@ -256,6 +264,16 @@ describe('arcli certificado', () => {
         rutaClave: IMPORTED.keyPath,
         vence: '2027-11-17T00:00:00.000Z',
       });
+    });
+
+    it('--testing y --produccion juntos: INPUT_VALIDATION_ERROR, sin importar nada', async () => {
+      const { error } = await run(['certificado', 'importar', crtFile, '--testing', '--produccion']);
+
+      expect(error).toMatchObject({
+        code: 'INPUT_VALIDATION_ERROR',
+        message: 'Usá `--testing` o `--produccion`, pero no ambos a la vez.',
+      });
+      expect(importCertificate).not.toHaveBeenCalled();
     });
 
     it('un archivo que no se puede leer avisa con la ruta', async () => {

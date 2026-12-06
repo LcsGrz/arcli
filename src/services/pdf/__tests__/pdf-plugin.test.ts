@@ -1,12 +1,24 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { toPdfFailure } from '../../../modules/pdf/pdf-failure';
+import { at } from '../../../testing/indices';
 import { findDownloadedBrowser } from '../pdf-browser';
-import { exportBillingPdf, TESTING_FOOTER, toPdfFailure } from '../pdf-exporter';
+import { exportBillingPdf, TESTING_FOOTER } from '../pdf-exporter';
+import { createPdfFileExporter } from '../pdf-file-exporter';
 import {
   BROWSER_DOWNLOAD_TIMEOUT_MS,
   NPM_INSTALL_TIMEOUT_MS,
@@ -81,7 +93,7 @@ describe('PdfPlugin', () => {
     const status = await plugin.install();
 
     expect(runProcess).toHaveBeenCalledTimes(1);
-    expect(runProcess.mock.calls[0][1]).toEqual(
+    expect(at(runProcess.mock.calls, 0)[1]).toEqual(
       expect.arrayContaining(['--ignore-scripts', `@arcasdk/pdf@${PDF_PLUGIN_VERSION}`]),
     );
     expect(JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))).toMatchObject({ private: true });
@@ -104,7 +116,7 @@ describe('PdfPlugin', () => {
     const status = await plugin.install();
 
     expect(runProcess).toHaveBeenCalledTimes(2);
-    expect(runProcess.mock.calls[1][1]).toEqual(
+    expect(at(runProcess.mock.calls, 1)[1]).toEqual(
       expect.arrayContaining(['browsers', 'install', 'chrome-headless-shell']),
     );
     expect(status).toMatchObject({ browserSource: 'descargado', installed: true });
@@ -189,6 +201,92 @@ describe('PdfPlugin', () => {
 
     expect(existsSync(path)).toBe(false);
   });
+
+  // TEST-23: los huecos de Stryker de la 2.6.
+  it('takes the browser from PUPPETEER_EXECUTABLE_PATH before the system one', () => {
+    const path = join(createTempDir(), 'pdf');
+    const plugin = new PdfPlugin({
+      env: { PUPPETEER_EXECUTABLE_PATH: '/env/chrome' },
+      findSystemBrowser: () => '/chrome',
+      path,
+    });
+
+    expect(plugin.getStatus()).toMatchObject({ browser: '/env/chrome', browserSource: 'entorno' });
+  });
+
+  it('does not run npm again when the expected version is already installed', async () => {
+    const path = join(createTempDir(), 'pdf');
+    const runProcess = vi.fn<ProcessRunner>(async () => ({ code: 0, output: '' }));
+
+    fakeNpmInstall(path);
+
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => '/chrome', path, runProcess });
+
+    await expect(plugin.install()).resolves.toMatchObject({ installed: true });
+    expect(runProcess).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the last five lines of the npm output', async () => {
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => undefined,
+      path: join(createTempDir(), 'pdf'),
+      runProcess: async () => ({ code: 1, output: 'l1\nl2\nl3\nl4\nl5\nl6\nl7\n' }),
+    });
+
+    await expect(plugin.install()).rejects.toMatchObject({ details: { salida: 'l3\nl4\nl5\nl6\nl7' } });
+  });
+
+  it('a missing plugin or browser is PDF_PLUGIN_MISSING and says how to install it', () => {
+    const path = join(createTempDir(), 'pdf');
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path });
+    const failure = () => {
+      try {
+        plugin.load();
+      } catch (error) {
+        return error;
+      }
+
+      return undefined;
+    };
+    const missing = { code: 'PDF_PLUGIN_MISSING', suggestion: expect.stringContaining('arcli pdf instalar') };
+
+    expect(failure()).toMatchObject(missing);
+
+    fakeNpmInstall(path);
+
+    expect(failure()).toMatchObject({ ...missing, message: expect.stringMatching(/No se encontró un navegador/) });
+  });
+
+  it('uninstalling when nothing is installed is not an error', () => {
+    const plugin = new PdfPlugin({ env: {}, path: join(createTempDir(), 'nunca-instalado') });
+
+    expect(() => plugin.uninstall()).not.toThrow();
+  });
+});
+
+describe('runProcessWithSpawn', () => {
+  it('collects stdout and stderr and returns the exit code', async () => {
+    const result = await runProcessWithSpawn(
+      process.execPath,
+      ['-e', "process.stdout.write('salida'); process.stderr.write('error'); process.exit(3)"],
+      { cwd: createTempDir(), env: process.env, timeoutMs: 10_000 },
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.output).toContain('salida');
+    expect(result.output).toContain('error');
+  });
+
+  it('a command that cannot start fails with code 1 and the reason', async () => {
+    const result = await runProcessWithSpawn(join(createTempDir(), 'no-existe'), [], {
+      cwd: createTempDir(),
+      env: process.env,
+      timeoutMs: 10_000,
+    });
+
+    expect(result).toMatchObject({ code: 1, output: expect.stringMatching(/ENOENT/) });
+  });
 });
 
 describe('exportBillingPdf', () => {
@@ -227,6 +325,7 @@ describe('exportBillingPdf', () => {
         events: [],
         observaciones: [],
         observacion: null,
+        arcaNumber: 125,
         raw: { cae: '1', caeFchVto: '1', response: { FeDetResp: { FECAEDetResponse: [{ CbteDesde: 125 }] } } },
         resultado: 'A',
         suggestions: [],
@@ -253,6 +352,27 @@ describe('exportBillingPdf', () => {
       footerText: TESTING_FOOTER,
       logo: undefined,
     });
+  });
+
+  it('un render que termina despues de cortar no deja un archivo', async () => {
+    const controller = new AbortController();
+    const folder = createTempDir();
+    const exporter = createPdfFileExporter({
+      folder,
+      renderer: {
+        render: async () => {
+          controller.abort();
+
+          return new Uint8Array([1]);
+        },
+      },
+      signal: controller.signal,
+    });
+
+    await expect(
+      exporter.export({ extras: {}, family: 'billing', result: createResult('testing') }, config),
+    ).rejects.toMatchObject({ code: 'PDF_GENERATION_ERROR', message: 'Se cortó antes de generar el PDF.' });
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it('never overwrites a PDF and keeps each issuer in its own folder', async () => {
@@ -340,7 +460,234 @@ describe('exportBillingPdf', () => {
     delete process.env.PUPPETEER_EXECUTABLE_PATH;
   });
 
+  it('un error de archivo del SDK va traducido, con la misma sugerencia', async () => {
+    const path = join(createTempDir(), 'pdf');
+
+    fakeNpmInstall(path);
+    writeFileSync(
+      join(path, 'node_modules', '@arcasdk', 'pdf', 'index.js'),
+      `exports.InvoicePdfGenerator = class { async generate() { throw Object.assign(new Error("EACCES: permission denied, open '/Users/ana/x/y.json'"), { code: 'EACCES', path: '/Users/ana/x/y.json', syscall: 'open' }); } };`,
+    );
+
+    const renderer = new PdfPlugin({ env: {}, findSystemBrowser: () => '/chrome', path }).load();
+
+    await expect(renderer.render({} as never, {})).rejects.toMatchObject({
+      code: 'PDF_GENERATION_ERROR',
+      message: 'No se pudo generar el PDF: No se pudo abrir .../x/y.json: no tenés permiso.',
+      suggestion: expect.stringContaining('pdfNavegador'),
+    });
+
+    delete process.env.PUPPETEER_EXECUTABLE_PATH;
+  });
+
+  it('nombra el package.json del plugin si es una carpeta', () => {
+    const path = join(createTempDir(), 'pdf');
+    const manifest = join(path, 'node_modules', '@arcasdk', 'pdf', 'package.json');
+
+    mkdirSync(manifest, { recursive: true });
+
+    expect(() => new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path }).getStatus()).toThrow(
+      expect.objectContaining({ code: 'EISDIR', path: manifest }),
+    );
+  });
+
   it('describes failures for the output', () => {
     expect(toPdfFailure(new Error('boom'))).toEqual({ error: { code: 'PDF_GENERATION_ERROR', message: 'boom' } });
+  });
+
+  it('un error de archivo sale con la ruta abreviada y qué hacer, con el mismo código', () => {
+    const path = '/Users/ana/Documents/facturas';
+    const error = Object.assign(new Error(`EACCES: permission denied, mkdir '${path}'`), {
+      code: 'EACCES',
+      path,
+      syscall: 'mkdir',
+    });
+
+    expect(toPdfFailure(error)).toEqual({
+      error: {
+        code: 'PDF_GENERATION_ERROR',
+        message: 'No se pudo crear la carpeta .../Documents/facturas: no tenés permiso.',
+        suggestion: expect.stringContaining('permiso'),
+      },
+    });
+  });
+});
+
+describe('al cortar', () => {
+  it.each(['antes', 'durante'])('corta el proceso de la instalación (%s)', async (when) => {
+    const controller = new AbortController();
+
+    if (when === 'antes') {
+      controller.abort();
+    } else {
+      setTimeout(() => controller.abort(), 200);
+    }
+
+    const start = performance.now();
+    const result = await runProcessWithSpawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      cwd: createTempDir(),
+      env: process.env,
+      signal: controller.signal,
+      timeoutMs: 20_000,
+    });
+
+    expect(result).toEqual({ code: null, output: '' });
+    expect(performance.now() - start).toBeLessThan(10_000);
+  });
+
+  it('a un proceso que no hace caso lo mata, y recién ahí sigue', async () => {
+    const controller = new AbortController();
+    const folder = createTempDir();
+    const pidFile = join(folder, 'pid');
+    const result = runProcessWithSpawn(
+      process.execPath,
+      [
+        '-e',
+        "process.on('SIGTERM', () => {}); require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)",
+      ],
+      { cwd: folder, env: process.env, signal: controller.signal, timeoutMs: 20_000 },
+    );
+
+    await vi.waitFor(() => expect(readFileSync(pidFile, 'utf8')).not.toBe(''), { timeout: 10_000 });
+    controller.abort();
+    // En Windows `kill` termina el proceso en el acto: no llega a hacer falta el SIGKILL de los dos segundos.
+    expect(await result).toEqual({
+      code: null,
+      output: '',
+      ...(process.platform === 'win32' ? {} : { timedOut: false }),
+    });
+    await vi.waitFor(() => expect(() => process.kill(Number(readFileSync(pidFile, 'utf8')), 0)).toThrow());
+  });
+
+  it('una instalación a medias no pasa por instalada, y la siguiente empieza de cero', async () => {
+    const path = join(createTempDir(), 'pdf');
+    const leftover = join(path, 'node_modules', 'a-medias');
+    let cut = true;
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => '/Applications/Chrome',
+      path,
+      runProcess: async () => {
+        fakeNpmInstall(path);
+
+        if (cut) {
+          writeFileSync(leftover, '');
+        }
+
+        return { code: cut ? null : 0, output: '' };
+      },
+    });
+
+    await expect(plugin.install()).rejects.toMatchObject({ code: 'PDF_PLUGIN_INSTALL_ERROR' });
+    expect(plugin.getStatus().installed).toBe(false);
+    expect(() => plugin.load()).toThrow(/falta instalar/);
+
+    cut = false;
+    expect((await plugin.install()).installed).toBe(true);
+    expect(existsSync(leftover)).toBe(false);
+  });
+
+  it.each([
+    ['0.1.0', '0.1.0'],
+    [PDF_PLUGIN_VERSION, undefined],
+  ])('si falla la instalación sobre %s, informa la versión %s y no está instalado', async (found, informed) => {
+    const path = join(createTempDir(), 'pdf');
+
+    fakeNpmInstall(path, found);
+    writeFileSync(join(path, 'node_modules.incompleto'), '');
+
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => '/Applications/Chrome', path });
+
+    expect(plugin.getStatus()).toMatchObject({ installed: false, installedVersion: informed });
+    expect(() => plugin.load()).toThrow(informed ? /está en la versión 0.1.0/ : /falta instalar/);
+  });
+
+  it('un package.json a medio escribir de una instalación cortada no es un error', () => {
+    const path = join(createTempDir(), 'pdf');
+
+    fakeNpmInstall(path);
+    writeFileSync(join(path, 'node_modules', '@arcasdk', 'pdf', 'package.json'), '{"name"');
+    writeFileSync(join(path, 'node_modules.incompleto'), '');
+
+    expect(new PdfPlugin({ env: {}, findSystemBrowser: () => '/x', path }).getStatus().installed).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'si lo que quedó a medias no se puede borrar, es un error de la instalación',
+    async () => {
+      const path = join(createTempDir(), 'pdf');
+      const locked = join(path, 'node_modules', '@arcasdk');
+
+      fakeNpmInstall(path);
+      writeFileSync(join(path, 'node_modules.incompleto'), '');
+      chmodSync(locked, 0o555);
+
+      const runProcess = vi.fn<ProcessRunner>();
+
+      try {
+        await expect(
+          new PdfPlugin({ env: {}, findSystemBrowser: () => '/x', path, runProcess }).install(),
+        ).rejects.toMatchObject({
+          code: 'PDF_PLUGIN_INSTALL_ERROR',
+          message: expect.stringContaining('No se pudo borrar la instalación a medias'),
+        });
+        expect(runProcess).not.toHaveBeenCalled();
+      } finally {
+        chmodSync(locked, 0o755);
+      }
+    },
+  );
+
+  it.each([
+    ['sin marca, se instala sobre lo que hay', false],
+    ['con marca y sin nada que borrar, también se instala', true],
+  ])('%s', async (_name, marked) => {
+    const path = join(createTempDir(), 'pdf');
+    const previous = join(path, 'node_modules', 'de-antes');
+
+    mkdirSync(marked ? path : join(path, 'node_modules'), { recursive: true });
+    writeFileSync(marked ? join(path, 'node_modules.incompleto') : previous, '');
+
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => '/x',
+      path,
+      runProcess: async () => {
+        fakeNpmInstall(path);
+
+        return { code: 0, output: '' };
+      },
+    });
+
+    expect((await plugin.install()).installed).toBe(true);
+    expect(existsSync(previous)).toBe(!marked);
+    expect(existsSync(join(path, 'node_modules.incompleto'))).toBe(false);
+  });
+
+  it('un navegador descargado a medias no se usa', async () => {
+    const path = join(createTempDir(), 'pdf');
+    let cut = true;
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => undefined,
+      path,
+      runProcess: async (_command, args, options) => {
+        if (args[0] === 'install') {
+          fakeNpmInstall(path);
+
+          return { code: 0, output: '' };
+        }
+
+        fakeBrowserDownload(options.env.PUPPETEER_CACHE_DIR ?? '');
+
+        return { code: cut ? null : 0, output: '' };
+      },
+    });
+
+    await expect(plugin.install()).rejects.toMatchObject({ code: 'PDF_PLUGIN_INSTALL_ERROR' });
+    expect(plugin.getStatus()).toMatchObject({ browser: undefined, installed: false });
+
+    cut = false;
+    expect((await plugin.install()).installed).toBe(true);
   });
 });

@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// `yarn dev` y `yarn dev:prod`: corren el CLI desde src/ con tsx. Solo desarrollo; el CLI publicado no pasa por acá.
+//
+// `yarn dev` usa una carpeta de datos propia (la del sistema con el nombre `arcli-dev`) salvo que ARCLI_CONFIG_DIR
+// ya venga definida, y es solo testing: si la carpeta tiene el entorno en producción o un certificado de producción,
+// o el comando pide producción, frena antes de correr. `yarn dev:prod` usa la carpeta real, a propósito, y lo avisa.
+// Detalle: docs/development.md#config-de-desarrollo.
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const DEV_APP_NAME = 'arcli-dev';
+const VARIABLE = 'ARCLI_CONFIG_DIR';
+const CLI_ENTRY = fileURLToPath(new URL('../../src/cli/index.ts', import.meta.url));
+
+/** Claves de la config que apuntan a producción. Con alguna, la carpeta de dev deja de ser solo testing. */
+const PRODUCTION_CREDENTIALS = [
+  ['cert', 'produccion'],
+  ['key', 'produccion'],
+  ['exportacion', 'cert', 'produccion'],
+  ['exportacion', 'key', 'produccion'],
+];
+
+/** Comandos que no hablan con ARCA: andan aunque la carpeta apunte a producción, para poder arreglarla. */
+const SAFE_COMMANDS = new Set(['config', 'storybook']);
+
+/**
+ * El entorno con que corre el CLI. En `dev`, ARCLI_CONFIG_DIR explícita se respeta y si no, la carpeta `arcli-dev`.
+ * En `prod`, sin ARCLI_CONFIG_DIR (aunque venga heredada), así el CLI resuelve la de siempre (la real).
+ */
+export function resolveDevEnvironment({ env, mode, devDirectory }) {
+  const next = { ...env };
+
+  if (mode === 'prod') {
+    delete next[VARIABLE];
+    return { directory: undefined, env: next };
+  }
+
+  const custom = env[VARIABLE]?.trim();
+  const directory = custom ? resolve(custom) : devDirectory();
+  next[VARIABLE] = directory;
+
+  return { directory, env: next };
+}
+
+function valueAt(object, path) {
+  return path.reduce((current, key) => (current && typeof current === 'object' ? current[key] : undefined), object);
+}
+
+/** Lee el config.json de la carpeta; si no existe o está roto, `{}` (el CLI dirá qué pasa con un JSON inválido). */
+export function readDevConfig(directory, read = readFileSync) {
+  try {
+    const parsed = JSON.parse(read(join(directory, 'config.json'), 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function asksForProduction(args) {
+  const [command, subcommand] = args;
+  // `config eliminar cert.produccion` es justamente cómo se arregla la carpeta.
+  if (command === 'config' && subcommand === 'eliminar') return false;
+
+  return args.some((arg) => arg === '--produccion' || arg === 'produccion' || arg.endsWith('.produccion'));
+}
+
+/**
+ * Por qué `yarn dev` no puede correr este comando, o `undefined` si puede. Frena si el comando pide producción
+ * (`--produccion`, `config establecer entorno produccion`, `cert.produccion`) o si la carpeta tiene el entorno en
+ * producción o un certificado de producción; `config` y `storybook` pasan igual, para poder revisarla y arreglarla.
+ */
+export function productionBlock({ args, config }) {
+  if (asksForProduction(args)) {
+    return 'yarn dev es solo testing: este comando usa producción.';
+  }
+
+  if (SAFE_COMMANDS.has(args[0])) return undefined;
+
+  if (config.entornoPorDefecto === 'produccion') {
+    return 'yarn dev es solo testing y la carpeta de desarrollo tiene `entorno produccion`. Volvé a testing con `yarn dev config establecer entorno testing`.';
+  }
+
+  const credential = PRODUCTION_CREDENTIALS.find((path) => valueAt(config, path));
+  if (credential) {
+    return `yarn dev es solo testing y la carpeta de desarrollo tiene \`${credential.join('.')}\`. Sacalo con \`yarn dev config eliminar ${credential.join('.')}\`.`;
+  }
+
+  return undefined;
+}
+
+async function defaultDevDirectory() {
+  const { default: envPaths } = await import('env-paths');
+  return resolve(envPaths(DEV_APP_NAME, { suffix: '' }).config);
+}
+
+async function main() {
+  const [mode, ...args] = process.argv.slice(2);
+  if (mode !== 'dev' && mode !== 'prod') {
+    process.stderr.write('Uso: node scripts/dev/dev.mjs <dev|prod> [comando de arcli]\n');
+    process.exit(2);
+  }
+
+  const fallback = mode === 'dev' ? await defaultDevDirectory() : undefined;
+  const { directory, env } = resolveDevEnvironment({ devDirectory: () => fallback, env: process.env, mode });
+
+  if (mode === 'prod') {
+    process.stderr.write('yarn dev:prod usa tu configuración real de ARCLI.\n');
+  } else {
+    const reason = productionBlock({ args, config: readDevConfig(directory) });
+    if (reason) {
+      process.stderr.write(
+        `${reason}\nCarpeta: ${directory}\nPara usar tu configuración real, a propósito: \`yarn dev:prod\`.\n`,
+      );
+      process.exit(1);
+    }
+  }
+
+  const child = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), CLI_ENTRY, ...args], {
+    env,
+    stdio: 'inherit',
+  });
+  // Ctrl+C en la terminal le llega también al CLI, que decide cómo cerrar: acá solo se espera a que termine. Un
+  // SIGTERM a este proceso se le pasa.
+  const ignore = () => {};
+  const forward = () => child.kill('SIGTERM');
+  process.on('SIGINT', ignore);
+  process.on('SIGTERM', forward);
+  child.on('exit', (code, signal) => {
+    process.off('SIGINT', ignore);
+    process.off('SIGTERM', forward);
+    if (signal) process.kill(process.pid, signal);
+    else process.exit(code ?? 1);
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await main();
+}

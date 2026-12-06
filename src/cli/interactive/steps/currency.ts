@@ -1,34 +1,39 @@
 import { formatExchangeRate } from '../../../lib/numbers/argentine-amount';
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
 import { isForeignCurrency } from '../../../modules/billing/billing.currency';
-import { toIsoCurrencyCode } from '../../../modules/billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../../../modules/billing/currency-codes';
 import { amountInputText, parseExchangeRateInput } from '../../../modules/interactive/amount-input';
 import { currencyName, type ExchangeRateSuggestion } from '../../../modules/interactive/billing-optionals';
 import { currencyChoices } from '../../../modules/interactive/choices';
 import type { CurrencyChoice, CurrencyLock } from '../../../modules/interactive/steps/currency';
 import type { Lens } from '../../../modules/interactive/steps/lens';
+import { validateExchangeRate } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { askTextStep, chooseStep } from '../prompts';
-import { validateExchangeRate } from '../validators';
 
 /** El codigo de la moneda en la lista de monedas: `PES` para pesos. */
 function currencyChoiceValue(options: { readonly currencyCode?: string } | undefined): string {
   return options?.currencyCode && isForeignCurrency({ currencyCode: options.currencyCode })
     ? toIsoCurrencyCode(options.currencyCode)
-    : 'PES';
+    : ARCA_LOCAL_CURRENCY_CODE;
 }
 
 /**
  * Como se cobra un comprobante en moneda extranjera: en pesos (la cotizacion arranca con la de la config o la oficial de
  * ARCA y se puede cambiar por la acordada) o en esa moneda (se usa la oficial de ARCA, `--misma-moneda`). Devuelve si es en esa moneda.
+ * Con `fixedExchangeRate` (una E de servicios, 2053) tampoco se puede cambiar en pesos. La comparten A, B, C y la E.
  */
-export async function askPaymentCurrency(currencyCode: string, previous?: boolean): Promise<Back | boolean> {
+export async function askPaymentCurrency(
+  currencyCode: string,
+  previous?: boolean,
+  options: { readonly fixedExchangeRate?: boolean } = {},
+): Promise<Back | boolean> {
   const payment = await chooseStep(
     '¿Cómo te pagan?',
     [
       {
-        description: `El comprobante va en ${currencyName(currencyCode)} y lo cobrás en pesos: confirmás o cambiás la cotización`,
+        description: `El comprobante va en ${currencyName(currencyCode)} y lo cobrás en pesos${options.fixedExchangeRate ? '' : ': confirmás o cambiás la cotización'}`,
         name: 'En pesos',
         value: 'pesos' as const,
       },
@@ -47,6 +52,26 @@ export async function askPaymentCurrency(currencyCode: string, previous?: boolea
 /** La cotizacion de un comprobante en moneda extranjera cobrado en pesos, y de donde sale si no se escribio. */
 type AgreedExchangeRate = Pick<CurrencyChoice, 'exchangeRate' | 'exchangeRateSource'>;
 
+/** Solo `keys` de `value` (con los que estan en `undefined`): lo que escribe cada pregunta de la moneda. */
+function pickKeys<V extends object>(value: V | undefined, keys: ReadonlyArray<keyof V>): Partial<V> {
+  return Object.fromEntries(keys.map((key) => [key, value?.[key]])) as Partial<V>;
+}
+
+/**
+ * El `reapply` de una pregunta de la moneda (TUI-29): de la respuesta guardada, solo los campos que escribe la
+ * pregunta (`keys`), sobre el estado actual. El lente de la moneda puede devolver el objeto entero (en "Repetir", todo
+ * `advanced`): sin elegir los campos, pisaria lo que cambio otro paso con su copia vieja.
+ */
+function reapplyKeys<S, V extends object>(
+  lens: Lens<S, V>,
+  keys: (state: S) => ReadonlyArray<keyof V>,
+): NonNullable<WizardStep<S>['reapply']> {
+  return (state, previous) => ({
+    ...previous,
+    ...lens.set(pickKeys(lens.get({ ...state, ...previous }), keys(state)) as V, state),
+  });
+}
+
 function describeSuggestion(suggested: ExchangeRateSuggestion): string {
   const rate = formatExchangeRate(suggested.rate);
 
@@ -55,7 +80,7 @@ function describeSuggestion(suggested: ExchangeRateSuggestion): string {
       return `la de ${suggested.associated} es ${rate}`;
     case 'config':
       return `la de tu config, \`cotizacion\`, es ${rate}`;
-    default:
+    case 'arca':
       return `la oficial de ARCA es ${rate}`;
   }
 }
@@ -130,6 +155,7 @@ export function exchangeRateStep<S>(def: ExchangeRateStepDef<S>): WizardStep<S> 
       // La cotizacion y de donde sale, siempre juntas: una escrita no queda marcada como de la config.
       return rate === BACK ? BACK : def.rate.set(rate, state);
     },
+    reapply: reapplyKeys(def.rate, () => ['exchangeRate', 'exchangeRateSource']),
     skip: def.skip,
     writes: def.writes,
   };
@@ -183,7 +209,7 @@ export function currencySteps<S>(def: CurrencyStepsDef<S>): Array<WizardStep<S>>
 
         return currency.set(
           {
-            currencyCode: chosen === 'PES' ? DEFAULT_CURRENCY_CODE : chosen,
+            currencyCode: chosen === ARCA_LOCAL_CURRENCY_CODE ? DEFAULT_CURRENCY_CODE : chosen,
             exchangeRate: undefined,
             exchangeRateSource: undefined,
             sameCurrency: false,
@@ -191,6 +217,7 @@ export function currencySteps<S>(def: CurrencyStepsDef<S>): Array<WizardStep<S>>
           state,
         );
       },
+      reapply: reapplyKeys(currency, () => ['currencyCode', 'exchangeRate', 'exchangeRateSource', 'sameCurrency']),
       skip: (state) => skip(state) || lockOf(state) !== undefined,
     },
     {
@@ -204,7 +231,9 @@ export function currencySteps<S>(def: CurrencyStepsDef<S>): Array<WizardStep<S>>
           writeTerminalOutput(noticePanel(lock.reason, 'info'));
         }
 
-        const sameCurrency = await askPaymentCurrency(codeOf(state), previousOf(previous)?.sameCurrency);
+        // Lo respondido antes o, en "Repetir", lo del original.
+        const proposed = previousOf(previous)?.sameCurrency ?? (currency.get(state)?.sameCurrency || undefined);
+        const sameCurrency = await askPaymentCurrency(codeOf(state), proposed);
 
         return sameCurrency === BACK
           ? BACK
@@ -218,6 +247,12 @@ export function currencySteps<S>(def: CurrencyStepsDef<S>): Array<WizardStep<S>>
               state,
             );
       },
+      reapply: reapplyKeys(currency, (state) => [
+        ...(lockOf(state) ? (['currencyCode'] as const) : []),
+        'exchangeRate',
+        'exchangeRateSource',
+        'sameCurrency',
+      ]),
       skip: (state) => skip(state) || !isForeign(state),
     },
     exchangeRateStep<S>({

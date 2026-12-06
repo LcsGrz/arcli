@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { describeReceived, jsonInputError, type JsonInputKeys } from '../../lib/json/json-input-issues';
+import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
 import type { BillingCommandInput } from './billing.schemas';
 
@@ -12,17 +14,6 @@ import type { BillingCommandInput } from './billing.schemas';
 const ivaRateJsonSchema = z.union([z.string(), z.number()], {
   error: 'tiene que ser un texto ("general", "10.5") o un número (10.5)',
 });
-
-const associatedVoucherJsonSchema = z
-  .object({
-    atajo: z.string().optional(),
-    cuit: z.string().optional(),
-    fecha: z.string().optional(),
-    numero: z.number().optional(),
-    puntoVenta: z.number().optional(),
-    tipo: z.number().optional(),
-  })
-  .strict();
 
 const associatedPeriodJsonSchema = z
   .object({
@@ -38,6 +29,7 @@ const ivaRateAmountJsonSchema = z
   })
   .strict();
 
+/** @internal Exportado para los tests. */
 export const billingJsonInputSchema = z
   .object({
     aliasCbu: z.string().optional(),
@@ -45,6 +37,8 @@ export const billingJsonInputSchema = z
     alicuotas: z.array(ivaRateAmountJsonSchema).optional(),
     anulacion: z.boolean().optional(),
     cbu: z.string().optional(),
+    /** Un cliente guardado (alias, documento o id): completa el receptor (CLIENTES-1 PR 3). */
+    cliente: z.string().optional(),
     codigoMoneda: z.string().optional(),
     comprobanteAsociado: associatedVoucherJsonSchema.optional(),
     concepto: z.string().optional(),
@@ -54,6 +48,10 @@ export const billingJsonInputSchema = z
     dia: z.number().optional(),
     emitir: z.boolean().optional(),
     fechaComprobante: z.string().optional(),
+    /** Guardar el receptor como cliente después del CAE: `true` sin alias, o el alias (CLIENTES-1 PR 5). */
+    guardarCliente: z
+      .union([z.boolean(), z.string()], { error: 'tiene que ser true, false o el alias ("acme")' })
+      .optional(),
     importeExento: z.number().optional(),
     importeNoGravado: z.number().optional(),
     ivaReceptor: z.string().optional(),
@@ -88,6 +86,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   alicuotas: 'ivaRateAmounts',
   anulacion: 'cancellation',
   cbu: 'cbu',
+  cliente: 'savedClient',
   codigoMoneda: 'currencyCode',
   comprobanteAsociado: 'associatedVoucher',
   concepto: 'concept',
@@ -97,6 +96,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   dia: 'dueDay',
   emitir: null,
   fechaComprobante: 'billingDate',
+  guardarCliente: 'saveClient',
   importeExento: 'exemptAmount',
   importeNoGravado: 'untaxedAmount',
   ivaReceptor: 'ivaCondition',
@@ -122,6 +122,12 @@ export const BILLING_JSON_KEY_BY_INTERNAL_KEY: Readonly<Record<string, BillingJs
     .filter(([, internalKey]) => internalKey !== null)
     .map(([jsonKey, internalKey]) => [internalKey, jsonKey as BillingJsonKey]),
 );
+
+/** Lo mismo adentro de un objeto del JSON, por el campo interno que lo contiene; las que no estan se llaman igual. */
+export const BILLING_JSON_NESTED_KEY_BY_INTERNAL_KEY: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  associatedVoucher: { shortcut: 'atajo' },
+  ivaRateAmounts: { amount: 'monto', rate: 'tasa' },
+};
 
 /** Claves validas en cada objeto del JSON; las de un array (`alicuotas`) van sin indice. */
 const KEYS_BY_PARENT: Readonly<Record<string, readonly string[]>> = {
@@ -168,143 +174,7 @@ const FLAG_NAME_HINTS: Readonly<Record<string, string>> = {
   vto: 'vencimientoPago',
 };
 
-function normalizeKey(key: string): string {
-  return key.toLowerCase().replace(/[-_\s]/g, '');
-}
-
-function editDistance(a: string, b: string): number {
-  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
-
-  for (let i = 1; i <= a.length; i += 1) {
-    const current = [i];
-
-    for (let j = 1; j <= b.length; j += 1) {
-      current[j] = Math.min(
-        (previous[j] ?? 0) + 1,
-        (current[j - 1] ?? 0) + 1,
-        (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-
-    previous = current;
-  }
-
-  return previous[b.length] ?? 0;
-}
-
-/** La clave valida mas parecida, o el nombre de flag conocido; `undefined` si ninguna se parece. */
-function suggestKey(unknownKey: string, parent: string): string | undefined {
-  const normalized = normalizeKey(unknownKey);
-  const validKeys = KEYS_BY_PARENT[parent] ?? [];
-
-  if (parent === '' && FLAG_NAME_HINTS[normalized]) {
-    return FLAG_NAME_HINTS[normalized];
-  }
-
-  const ranked = validKeys
-    .map((key) => ({ distance: editDistance(normalized, normalizeKey(key)), key }))
-    .sort((left, right) => left.distance - right.distance);
-  const best = ranked[0];
-
-  return best && best.distance <= Math.max(1, Math.floor(normalized.length / 4)) ? best.key : undefined;
-}
-
-function formatPath(path: readonly PropertyKey[]): string {
-  return path
-    .map((segment, index) =>
-      typeof segment === 'number' ? `[${segment}]` : `${index === 0 ? '' : '.'}${String(segment)}`,
-    )
-    .join('');
-}
-
-function describeExpected(expected: string): string {
-  switch (expected) {
-    case 'number':
-      return 'un número';
-    case 'string':
-      return 'un texto';
-    case 'boolean':
-      return 'true o false';
-    case 'array':
-      return 'un array';
-    case 'object':
-      return 'un objeto';
-    default:
-      return expected;
-  }
-}
-
-function describeReceived(input: unknown): string {
-  if (input === null) {
-    return 'null';
-  }
-
-  if (Array.isArray(input)) {
-    return 'un array';
-  }
-
-  switch (typeof input) {
-    case 'string':
-      return `el texto ${JSON.stringify(input)}`;
-    case 'number':
-    case 'boolean':
-      return String(input);
-    case 'object':
-      return 'un objeto';
-    default:
-      return typeof input;
-  }
-}
-
-interface JsonFieldIssue {
-  readonly mensaje: string;
-  readonly ruta: string[];
-}
-
-function describeIssue(issue: z.core.$ZodIssue): JsonFieldIssue[] {
-  const path = issue.path.map((segment) => (typeof segment === 'number' ? segment : String(segment)));
-  const pathLabel = formatPath(path);
-
-  if (issue.code === 'unrecognized_keys') {
-    const parent = path.filter((segment) => typeof segment === 'string').join('.');
-
-    return issue.keys.map((key) => {
-      const fullKey = formatPath([...path, key]);
-      const suggestion = suggestKey(key, parent);
-
-      return {
-        mensaje: `La clave "${fullKey}" no existe${suggestion ? `: ¿quisiste decir "${suggestion}"?` : '.'}`,
-        ruta: [...path.map(String), key],
-      };
-    });
-  }
-
-  if (issue.code === 'invalid_type') {
-    if (issue.input === undefined) {
-      return [{ mensaje: `Falta "${pathLabel}".`, ruta: path.map(String) }];
-    }
-
-    if (path.length === 0) {
-      return [
-        { mensaje: `Cada comprobante tiene que ser un objeto y llegó ${describeReceived(issue.input)}.`, ruta: [] },
-      ];
-    }
-
-    const unquote =
-      issue.expected === 'number' && typeof issue.input === 'string' && issue.input.trim() !== ''
-        ? ' Escribilo sin comillas.'
-        : '';
-
-    return [
-      {
-        mensaje: `"${pathLabel}" tiene que ser ${describeExpected(issue.expected)} y llegó ${describeReceived(issue.input)}.${unquote}`,
-        ruta: path.map(String),
-      },
-    ];
-  }
-
-  return [{ mensaje: `"${pathLabel}" ${issue.message}.`, ruta: path.map(String) }];
-}
+const JSON_KEYS: JsonInputKeys = { byParent: KEYS_BY_PARENT, flagHints: FLAG_NAME_HINTS };
 
 /**
  * Valida un comprobante del JSON de `--cargar`. Un tipo incorrecto o una clave desconocida es un error de
@@ -317,11 +187,7 @@ export function parseBillingJsonInput(value: unknown): BillingJsonInput {
     return result.data;
   }
 
-  const issues = result.error.issues.flatMap((issue) => describeIssue(issue));
-
-  throw new InputValidationError(`En el JSON de \`--cargar\`: ${issues.map((issue) => issue.mensaje).join(' ')}`, {
-    campos: issues,
-  });
+  throw jsonInputError(result.error.issues, JSON_KEYS);
 }
 
 /** El JSON de `--cargar` es un comprobante (objeto) o un lote (array no vacio). Devuelve los items sin validar. */

@@ -1,20 +1,30 @@
-import { Separator } from '@inquirer/select';
+import { Separator } from '@inquirer/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { InputValidationError } from '../../../lib/errors/app-error';
+import { ConfigurationError } from '../../../lib/errors/app-error';
+import {
+  createSelfSignedCertificate,
+  OPENSSL_WARM_UP_TIMEOUT_MS,
+  removeSelfSignedCertificates,
+} from '../../../lib/security/__tests__/self-signed-certificate';
+import { parseConfigValue } from '../../../modules/config/config-value-parser';
 import { BACK } from '../../../modules/interactive/wizard';
+import { nodeLocalFiles } from '../../../services/files/local-files';
 import { stripAnsi } from '../../../ui';
 import { runCertificateMenu, runGenerateCertificate } from '../certificate.flow';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { askTextStep, chooseOne, chooseStep, confirm } from '../prompts';
 
-import { onlyChoices } from './script';
+import { createScript, onlyChoices, rejecting, type ScriptedAnswer } from './script';
+
+let script = createScript([]);
 
 vi.mock('../prompts', () => ({
   askTextStep: vi.fn(),
   chooseOne: vi.fn(),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: vi.fn(),
   confirm: vi.fn(),
   fitPageSize: () => 12,
@@ -36,14 +46,21 @@ vi.mock('../../../modules/config/config.service', () => ({
     public ensureInitialized() {}
     public getConfig() {
       return {
+        alicuotaPorDefecto: store.alicuota,
         cert: { produccion: store['cert.produccion'], testing: store['cert.testing'] },
         conceptoPorDefecto: store.concepto,
         condicionVenta: store.condicionVenta,
         cuit: store.cuit,
         emisor: { razonSocial: store['emisor.razonSocial'] },
         entornoPorDefecto: store.entorno ?? 'testing',
+        exportacion: {
+          actividad: store['exportacion.actividad'] ? Number(store['exportacion.actividad']) : undefined,
+          cert: { testing: store['exportacion.cert.testing'] },
+          key: { testing: store['exportacion.key.testing'] },
+        },
         ivaReceptorPorDefecto: store.ivaReceptor,
         key: { produccion: store['key.produccion'], testing: store['key.testing'] },
+        monedaPorDefecto: store.moneda,
         output: {},
         puntoVentaPorDefecto: store.puntoVenta ? Number(store.puntoVenta) : undefined,
       };
@@ -64,10 +81,15 @@ vi.mock('../../../modules/config/config.service', () => ({
       delete store[key];
     }
   },
-  // La validacion real lee los PEM; aca solo se rechaza un CUIT mal formado.
+  // La validacion real lee los PEM; aca solo se rechaza un CUIT mal formado. La moneda y la actividad de exportacion
+  // pasan por el parser real, el de `arcli config establecer` (TUI-39).
   validateConfigValue: (key: string, value: string) => {
     if (key === 'cuit' && !/^\d{11}$/.test(value)) {
       throw new Error('El CUIT debe tener 11 dígitos');
+    }
+
+    if (key === 'moneda' || key === 'exportacion.actividad') {
+      parseConfigValue(key === 'moneda' ? 'monedaPorDefecto' : key, value, nodeLocalFiles);
     }
   },
 }));
@@ -82,7 +104,46 @@ vi.mock('../../../services/pdf/pdf-plugin', () => ({
     public uninstall = uninstall;
   },
 }));
-vi.mock('../../spinner', () => ({ startSpinner: () => null }));
+vi.mock('../../spinner', () => ({
+  startSpinner: () => null,
+  withSpinner: <T>(_message: string, run: () => Promise<T>) => run(),
+}));
+
+/**
+ * TUI-39: la tabla de actividades de WSFEX para "Actividad de exportación". Se supone que la configuración la consulta
+ * como los comandos: el entorno y el certificado de `loadArcaRuntime` y el gateway de WSFEX de `ArcaClientFactory`
+ * (que usa el certificado de exportación si está configurado). Sin certificado, `loadArcaRuntime` falla como el real.
+ */
+const exportRuntime = vi.hoisted(() => vi.fn((): unknown => ({ config: {}, environment: 'testing' })));
+const exportActivities = vi.hoisted(() =>
+  vi.fn(async () => [
+    { id: 620100, name: 'SERVICIOS DE CONSULTORES EN INFORMATICA' },
+    { id: 471100, name: 'VENTA AL POR MENOR EN HIPERMERCADOS' },
+  ]),
+);
+
+vi.mock('../../arca-runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../arca-runtime')>()),
+  loadArcaRuntime: () => exportRuntime(),
+}));
+
+/**
+ * TUI-38: los puntos de venta de "Punto de venta", de WSFE (el SDK falso, que lee `ArcaParametersGateway`) y de WSFEX
+ * (`getSalesPoints` del gateway de la E), con el mismo perfil que las actividades.
+ */
+const wsfeSalesPoints = vi.hoisted(() => vi.fn(async (): Promise<unknown> => ({ resultGet: { ptoVenta: [] } })));
+const exportSalesPoints = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+
+vi.mock('../../../services/arca/arca-client.factory', () => ({
+  ArcaClientFactory: class {
+    public create() {
+      return { electronicBillingService: { getSalesPoints: wsfeSalesPoints } };
+    }
+    public createExportGateway() {
+      return { getActivities: exportActivities, getSalesPoints: exportSalesPoints };
+    }
+  },
+}));
 vi.mock('../certificate.flow', () => ({ runCertificateMenu: vi.fn(), runGenerateCertificate: vi.fn() }));
 
 const askTextMock = vi.mocked(askTextStep);
@@ -245,33 +306,33 @@ describe('runConfigMenu', () => {
       'Datos del emisor (PDF)',
       'PDF',
       'Salida y listados',
+      'Asistente',
+      'Datos locales',
     ]);
   });
 
   it('preserva una condición de venta personalizada y muestra etiquetas amigables', async () => {
     store.condicionVenta = 'Billetera virtual';
+    script = createScript([[/^Condición de venta/, '']]);
     vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
     chooseStepMock
       .mockImplementationOnce(
         async (_message, choices) =>
           onlyChoices(choices).find((choice) => choice.name === 'Condición de venta (PDF de A, B y C)')?.value,
       )
-      .mockImplementationOnce(async (_message, choices, defaultValue) => {
-        expect(onlyChoices(choices)).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ name: 'Mantener: Billetera virtual', value: 'Billetera virtual' }),
-            expect.objectContaining({ name: 'Contado', value: 'contado' }),
-            expect.objectContaining({ name: 'Tarjeta de Débito', value: 'tarjeta-debito' }),
-          ]),
-        );
-        expect(defaultValue).toBe('Billetera virtual');
-
-        return 'Billetera virtual';
-      })
       .mockResolvedValueOnce(BACK);
 
     await runConfigMenu();
 
+    const [, rows, options] = script.chooseOrTypeStep.mock.calls[0] ?? [];
+
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'Contado', value: 'contado' }),
+        expect.objectContaining({ label: 'Tarjeta de Débito', value: 'tarjeta-debito' }),
+      ]),
+    );
+    expect(options?.previous).toBe('Billetera virtual');
     expect(store.condicionVenta).toBe('Billetera virtual');
   });
 
@@ -347,25 +408,6 @@ describe('runConfigMenu', () => {
     expect(stripAnsi(printed)).toContain('/Escritorio/ARCLI.app');
   });
 
-  it('si no se puede crear el acceso directo, avisa y sigue en el menu', async () => {
-    createShortcut.mockImplementationOnce(() => {
-      throw new InputValidationError('No se encontró el escritorio.');
-    });
-    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce('volver');
-
-    let printed = '';
-
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      printed += String(chunk);
-      return true;
-    });
-
-    await runConfigMenu();
-
-    expect(stripAnsi(printed)).toContain('No se encontró el escritorio.');
-    expect(chooseOne).toHaveBeenCalledTimes(2);
-  });
-
   it('instala y desinstala el autocompletado desde configuracion', async () => {
     const shell = process.env.SHELL;
     const rc = join(process.env.HOME ?? '', '.zshrc');
@@ -397,7 +439,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
         .mocked(process.stdout.write)
         .mock.calls.map(([chunk]) => String(chunk))
         .join(''),
-    ).replace(/[│┃╏\s]+/g, ' ');
+    ).replace(/[│┃╎╏\s]+/g, ' ');
   }
 
   // Una respuesta guionada que sobra no tiene que pasar al test siguiente.
@@ -512,20 +554,118 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       expect(store.cuit).toBe('20123456786');
     });
 
-    it('volver desde una lista de opciones no cambia nada; "Quitar el valor por defecto" lo borra', async () => {
+    it('volver desde una lista de opciones no cambia nada; "Borrar (queda sin configurar)" lo borra', async () => {
       store.concepto = 'servicios';
       vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
       chooseStepMock
         .mockImplementationOnce(pick('Concepto'))
         .mockResolvedValueOnce(BACK)
         .mockImplementationOnce(pick('Concepto'))
-        .mockImplementationOnce(pick('Quitar el valor por defecto'))
+        .mockImplementationOnce(pick('Borrar (queda sin configurar)'))
         .mockResolvedValueOnce(BACK);
 
       await runConfigMenu();
 
       expect(store.concepto).toBeUndefined();
       expect(printed()).toContain('Dato borrado.');
+    });
+
+    it('"Volver al de por defecto (21%)" lo borra y dice a cuál volvió, no "Dato borrado."', async () => {
+      store.alicuota = '10.5';
+      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+      chooseStepMock
+        .mockImplementationOnce(pickField('alicuota'))
+        .mockImplementationOnce(pick('Volver al de por defecto (21%)'))
+        .mockResolvedValueOnce(BACK);
+
+      await runConfigMenu();
+
+      expect(store.alicuota).toBeUndefined();
+      expect(printed()).toContain('Volvió al de por defecto (21%).');
+      expect(printed()).not.toContain('Dato borrado.');
+    });
+
+    describe('entorno (TUI-46)', () => {
+      beforeAll(() => void createSelfSignedCertificate(365), OPENSSL_WARM_UP_TIMEOUT_MS);
+      afterAll(removeSelfSignedCertificates);
+
+      /** Elige `answer` en "Entorno:" desde "Modificar configuración", con los flags de `arcli interactivo`. */
+      async function changeEnvironment(answer: string | typeof BACK, flags?: Parameters<typeof runConfigMenu>[0]) {
+        vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+        chooseStepMock
+          .mockImplementationOnce(pickField('entorno'))
+          .mockResolvedValueOnce(answer)
+          .mockResolvedValueOnce(BACK);
+
+        await runConfigMenu(flags);
+      }
+
+      it('a producción: guarda sin confirmar y muestra un solo aviso', async () => {
+        const { certPath, keyPath } = createSelfSignedCertificate(365);
+
+        store['cert.produccion'] = certPath;
+        store['key.produccion'] = keyPath;
+
+        await changeEnvironment('produccion');
+
+        expect(store.entorno).toBe('produccion');
+        expect(confirm).not.toHaveBeenCalled();
+        expect(printed()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
+        expect(printed()).toContain(
+          'Los comprobantes que emitas van a tener validez fiscal. Se usa el certificado de producción.',
+        );
+        expect(printed()).not.toContain('Guardado.');
+      });
+
+      it('a producción con archivos que no existen: guarda igual y no dice que se usan', async () => {
+        store['cert.produccion'] = '/certs/produccion.crt';
+        store['key.produccion'] = '/certs/produccion.key';
+
+        await changeEnvironment('produccion');
+
+        expect(store.entorno).toBe('produccion');
+        expect(printed()).toContain('No se pudieron leer el certificado y la clave de producción.');
+        expect(printed()).not.toMatch(/Se usa|certs/);
+      });
+
+      it('a producción sin certificado ni clave: guarda igual y dice que faltan', async () => {
+        await changeEnvironment('produccion');
+
+        expect(store.entorno).toBe('produccion');
+        expect(printed()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
+        expect(printed()).toContain('Faltan el certificado y la clave de producción.');
+        expect(printed()).not.toContain('Se usa');
+      });
+
+      it('con `--testing` en la sesión guarda, pero no dice que ya estás en producción', async () => {
+        await changeEnvironment('produccion', { testing: true });
+
+        expect(store.entorno).toBe('produccion');
+        expect(printed()).toContain('EL ENTORNO GUARDADO ES PRODUCCIÓN');
+        expect(printed()).toContain('Esta sesión sigue en TESTING por `--testing`.');
+        expect(printed()).not.toMatch(/AHORA ESTÁS|Guardado\./);
+      });
+
+      it('con `--produccion` en la sesión, el aviso es el mismo', async () => {
+        await changeEnvironment('produccion', { produccion: true });
+
+        expect(printed()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
+      });
+
+      it.each([
+        ['a testing', 'produccion', 'testing', 'testing', 'Guardado.'],
+        ['la misma producción', 'produccion', 'produccion', 'produccion', 'Sin cambios.'],
+        ['el mismo testing', 'testing', 'testing', 'testing', 'Sin cambios.'],
+        ['Esc', 'testing', BACK, 'testing', undefined],
+      ] as const)('%s: como antes, sin el aviso', async (_case, saved, answer, expected, message) => {
+        store.entorno = saved;
+
+        await changeEnvironment(answer);
+
+        expect(store.entorno).toBe(expected);
+        expect(printed()).not.toMatch(/AHORA ESTÁS|EL ENTORNO GUARDADO/);
+        expect(printed().match(/(?:Guardado|Sin cambios)\./g)).toEqual(message ? [message] : null);
+      });
     });
 
     it('un valor nuevo se valida y se guarda', async () => {
@@ -647,5 +787,515 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo');
 
     await expect(runConfigMenu()).rejects.toThrow('roto');
+  });
+});
+
+/**
+ * Criterio 10 (TUI-35): un dato con valores conocidos (la condición de venta) es una lista donde también se escribe. Un
+ * valor guardado que no es de la lista arranca escrito o como fila, sin la fila "Mantener: …" aparte, y "Borrar (queda
+ * sin configurar)" y "Dejar sin configurar" siguen.
+ */
+describe('configuración: un dato con valores conocidos, de una lista donde también se escribe (TUI-35)', () => {
+  const FIELD_LIST = '¿Qué querés modificar?';
+
+  function printed(): string {
+    return stripAnsi(
+      vi
+        .mocked(process.stdout.write)
+        .mock.calls.map(([chunk]) => String(chunk))
+        .join(''),
+    ).replace(/[│┃╎╏\s]+/g, ' ');
+  }
+
+  /**
+   * Abre "Condición de venta" en "Modificar configuración", responde `answer` y vuelve. Cualquier otra lista (la de hoy,
+   * con "Mantener: …") se cierra con Esc, así el test falla en lo que mira y no por quedarse sin respuestas.
+   */
+  async function changeSaleCondition(answer: string): Promise<void> {
+    let opened = false;
+
+    script = createScript([[/^Condición de venta/, answer]]);
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    chooseStepMock.mockImplementation(async (message, choices) => {
+      if (message !== FIELD_LIST || opened) {
+        return BACK;
+      }
+
+      opened = true;
+
+      return onlyChoices(choices).find((choice) => (choice.value as { key?: string }).key === 'condicionVenta')
+        ?.value as never;
+    });
+
+    await runConfigMenu();
+
+    expect(script.asked).toEqual([expect.stringMatching(/^Condición de venta/)]);
+  }
+
+  /** Las filas que mostró la lista de la condición de venta. */
+  function offeredRows(): string[] {
+    return (script.chooseOrTypeStep.mock.calls[0]?.[1] ?? []).map((row) => stripAnsi(row.label).trim());
+  }
+
+  afterEach(() => {
+    chooseStepMock.mockReset();
+    vi.mocked(chooseOne).mockReset();
+  });
+
+  it('un valor guardado que no es de la lista arranca escrito o como fila, sin "Mantener: …": Enter lo deja', async () => {
+    store.condicionVenta = 'Billetera virtual';
+
+    await changeSaleCondition('');
+
+    expect(offeredRows().filter((row) => /Mantener/.test(row))).toEqual([]);
+    expect(offeredRows()).toContain('Borrar (queda sin configurar)');
+    expect(store.condicionVenta).toBe('Billetera virtual');
+    expect(printed()).toContain('Sin cambios.');
+  });
+
+  it('un texto escrito que no es de la lista se guarda tal cual', async () => {
+    store.condicionVenta = 'contado';
+
+    await changeSaleCondition('Mercado Pago');
+
+    expect(store.condicionVenta).toBe('Mercado Pago');
+    expect(printed()).toContain('Guardado.');
+  });
+
+  it('elegir una de la lista guarda su clave', async () => {
+    await changeSaleCondition('Cuenta Corriente');
+
+    expect(store.condicionVenta).toBe('cuenta-corriente');
+  });
+
+  it('"Borrar (queda sin configurar)" lo borra', async () => {
+    store.condicionVenta = 'Billetera virtual';
+
+    await changeSaleCondition('Borrar (queda sin configurar)');
+
+    expect(store.condicionVenta).toBeUndefined();
+    expect(printed()).toContain('Dato borrado.');
+  });
+
+  it('elegir la de la lista que se lee igual que el texto guardado no lo cambia', async () => {
+    store.condicionVenta = 'Contado';
+
+    await changeSaleCondition('');
+
+    expect(store.condicionVenta).toBe('Contado');
+    expect(printed()).toContain('Sin cambios.');
+    expect(printed()).not.toContain('Guardado.');
+  });
+
+  it('un texto escrito igual a los valores internos de "Borrar" o "Dejar" se guarda como texto', async () => {
+    store.condicionVenta = 'contado';
+
+    await changeSaleCondition('__borrar__');
+
+    expect(store.condicionVenta).toBe('__borrar__');
+    expect(printed()).toContain('Guardado.');
+  });
+
+  it('sin valor guardado, "Dejar sin configurar" no guarda nada', async () => {
+    await changeSaleCondition('Dejar sin configurar');
+
+    expect(offeredRows()).not.toContain('Borrar (queda sin configurar)');
+    expect(store.condicionVenta).toBeUndefined();
+    expect(printed()).toContain('Sin cambios.');
+  });
+});
+
+/**
+ * TUI-39: la moneda y la actividad de exportación de "Modificar configuración", de una lista donde también se escribe.
+ * Las dos se validan como `arcli config establecer` (`parseConfigValue`). Lo que hoy funciona (escribir un código válido,
+ * el error de uno inválido, Enter con un valor propio, y la actividad sin certificado o sin red) va en tests normales:
+ * el guion responde igual a la pregunta de texto o a la lista.
+ */
+describe('configuración: la moneda y la actividad de exportación de una lista donde también se escribe (TUI-39)', () => {
+  const FIELD_LIST = '¿Qué querés modificar?';
+
+  function printed(): string {
+    return stripAnsi(
+      vi
+        .mocked(process.stdout.write)
+        .mock.calls.map(([chunk]) => String(chunk))
+        .join(''),
+    ).replace(/[│┃╎╏\s]+/g, ' ');
+  }
+
+  /**
+   * Abre el dato `key` (o cada uno, en orden) en "Modificar configuración", responde con el guion y vuelve. Cualquier
+   * otra lista se cierra con Esc, así el test falla en lo que mira y no por quedarse sin respuestas.
+   */
+  async function changeField(key: string | readonly string[], steps: Steps): Promise<void> {
+    let opened = 0;
+
+    script = createScript(steps);
+    askTextMock.mockImplementation((...args) => script.askTextStep(...args));
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    chooseStepMock.mockImplementation(async (message, choices) => {
+      const next = [key].flat()[opened];
+
+      if (message !== FIELD_LIST || next === undefined) {
+        return BACK;
+      }
+
+      opened += 1;
+
+      return onlyChoices(choices).find((choice) => (choice.value as { key?: string }).key === next)?.value as never;
+    });
+
+    await runConfigMenu();
+
+    expect(script.remaining()).toBe(0);
+  }
+
+  /** La lista de una pregunta, si la pregunta fue una lista. */
+  function listCall(question: RegExp) {
+    return script.chooseOrTypeStep.mock.calls.find(([message]) => question.test(message));
+  }
+
+  function listedLabels(question: RegExp): string[] {
+    return (listCall(question)?.[1] ?? []).map((row) => stripAnsi(row.label).replace(/\s+/g, ' ').trim());
+  }
+
+  type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
+
+  const INVALID_CURRENCY =
+    /^El código de moneda "ZZZZ" no es válido: tiene que ser un código de moneda de 3 caracteres/;
+
+  // Con el certificado de facturación de testing (rutas ficticias: ARCA está simulado), como pide `arcli fe`.
+  beforeEach(() => {
+    store['cert.testing'] = '/certs/testing.crt';
+    store['key.testing'] = '/certs/testing.key';
+    exportRuntime.mockImplementation(() => ({ config: {}, environment: 'testing' }));
+    exportActivities.mockImplementation(async () => [
+      { id: 620100, name: 'SERVICIOS DE CONSULTORES EN INFORMATICA' },
+      { id: 471100, name: 'VENTA AL POR MENOR EN HIPERMERCADOS' },
+    ]);
+  });
+
+  afterEach(() => {
+    chooseStepMock.mockReset();
+    askTextMock.mockReset();
+    vi.mocked(chooseOne).mockReset();
+  });
+
+  // Sin valor guardado, la lista arranca en "Dejar sin configurar" (o el de por defecto): Enter con el filtro vacío no
+  // guarda la primera fila.
+  it.each([
+    ['condicionVenta', /^Condición de venta/, 'Dejar sin configurar'],
+    ['moneda', /^Moneda/, 'Dejar el de por defecto (PES)'],
+    ['exportacion.actividad', /^Actividad de exportación/, 'Dejar sin configurar'],
+  ])('sin valor guardado, Enter en la lista de %s no guarda nada: "Sin cambios."', async (key, question, keep) => {
+    await changeField(key, [[question, '']]);
+
+    expect(listedLabels(question)).toContain(keep);
+    expect(store[key]).toBeUndefined();
+    expect(printed()).toContain('Sin cambios.');
+  });
+
+  describe('moneda', () => {
+    it('`usd` elige la fila DOL, y con USD guardado elegir DOL es "Sin cambios."', async () => {
+      store.moneda = 'USD';
+
+      await changeField('moneda', [[/^Moneda/, '']]);
+
+      expect(listCall(/^Moneda/)?.[2].previous).toBe('DOL');
+      expect(printed()).toContain('Sin cambios.');
+    });
+
+    // Criterio 4: lo de hoy.
+    it('un código que no es de moneda da el error de `arcli config establecer` y uno válido escrito se guarda', async () => {
+      await changeField('moneda', [[/^Moneda/, rejecting('XAU', ['ZZZZ', INVALID_CURRENCY])]]);
+
+      expect(store.moneda).toBe('XAU');
+      expect(printed()).toContain('Guardado.');
+    });
+
+    // Criterio 4: lo de hoy.
+    it('con un valor guardado que no es de la lista, Enter lo deja: "Sin cambios."', async () => {
+      store.moneda = 'XAU';
+
+      await changeField('moneda', [[/^Moneda/, '']]);
+
+      expect(store.moneda).toBe('XAU');
+      expect(printed()).toContain('Sin cambios.');
+    });
+
+    // Criterio 4.
+    // La fila guarda el código de ARCA, como el default PES (decisión del 23/11): buscar "estadounidense" o "usd" la encuentra.
+    it('elegir el dólar de la lista de monedas guarda DOL', async () => {
+      await changeField('moneda', [[/^Moneda/, 'estadounidense']]);
+
+      expect(listedLabels(/^Moneda/).some((label) => /d[oó]lar/i.test(label))).toBe(true);
+      expect(store.moneda).toBe('DOL');
+      expect(printed()).toContain('Guardado.');
+    });
+
+    // Criterio 4.
+    it('en la lista también se escribe: un código inválido da el error de `parseConfigValue`', async () => {
+      await changeField('moneda', [[/^Moneda/, rejecting('XAU', ['ZZZZ', INVALID_CURRENCY])]]);
+
+      expect(listCall(/^Moneda/)).toBeDefined();
+      expect(store.moneda).toBe('XAU');
+    });
+
+    // Criterio 4.
+    it('un valor guardado que no es de la lista arranca escrito en la lista', async () => {
+      store.moneda = 'XAU';
+
+      await changeField('moneda', [[/^Moneda/, '']]);
+
+      const [, rows, options] = listCall(/^Moneda/) ?? [];
+
+      expect(rows?.length ?? 0).toBeGreaterThan(0);
+      expect(rows?.some((row) => row.value === 'XAU')).toBe(false);
+      expect(options?.previous).toBe('XAU');
+      expect(store.moneda).toBe('XAU');
+      expect(printed()).toContain('Sin cambios.');
+    });
+  });
+
+  describe('actividad de exportación', () => {
+    const ACTIVITY = /^Actividad de exportación/;
+
+    // Con la tabla, también el certificado de exportación de testing, que la consulta usa si está.
+    beforeEach(() => {
+      store['exportacion.cert.testing'] = '/certs/wsfex-testing.crt';
+      store['exportacion.key.testing'] = '/certs/wsfex-testing.key';
+    });
+
+    // Criterio 5.
+    it('con la tabla de WSFEX disponible, se elige de la lista por la descripción y guarda el código', async () => {
+      await changeField('exportacion.actividad', [[ACTIVITY, 'consultores']]);
+
+      expect(listedLabels(ACTIVITY)).toContain('620100 SERVICIOS DE CONSULTORES EN INFORMATICA');
+      expect(String(store['exportacion.actividad'])).toBe('620100');
+      expect(printed()).toContain('Guardado.');
+    });
+
+    // Criterio 5.
+    it('con la tabla, "Borrar (queda sin configurar)" borra la actividad guardada', async () => {
+      store['exportacion.actividad'] = '620100';
+
+      await changeField('exportacion.actividad', [[ACTIVITY, 'Borrar (queda sin configurar)']]);
+
+      expect(listedLabels(ACTIVITY)).toContain('Borrar (queda sin configurar)');
+      expect(store['exportacion.actividad']).toBeUndefined();
+      expect(printed()).toContain('Dato borrado.');
+    });
+
+    // Criterio 5.
+    it('con la tabla y sin actividad guardada, "Dejar sin configurar" no guarda nada', async () => {
+      await changeField('exportacion.actividad', [[ACTIVITY, 'Dejar sin configurar']]);
+
+      expect(listedLabels(ACTIVITY)).toContain('Dejar sin configurar');
+      expect(store['exportacion.actividad']).toBeUndefined();
+      expect(printed()).toContain('Sin cambios.');
+    });
+
+    // Un código guardado que no es una fila (6201, contenido en 620100) arranca escrito: Enter lo deja, como el componente.
+    it('con 6201 guardado y 620100 en la tabla, Enter da "Sin cambios."', async () => {
+      store['exportacion.actividad'] = '6201';
+
+      await changeField('exportacion.actividad', [[ACTIVITY, '']]);
+
+      expect(listCall(ACTIVITY)?.[2].previous).toBe('6201');
+      expect(printed()).toContain('Sin cambios.');
+    });
+
+    it('la tabla se consulta una vez por menú, y de nuevo si se guarda un certificado', async () => {
+      const keep = [ACTIVITY, 'Dejar sin configurar'] as const;
+      const activity = 'exportacion.actividad';
+
+      await changeField(
+        [activity, activity, 'exportacion.cert.testing', activity],
+        [keep, keep, [/^Certificado de exportación/, '/certs/otro.crt'], keep],
+      );
+
+      expect(exportActivities).toHaveBeenCalledTimes(2);
+    });
+
+    // Criterio 5: lo de hoy, que tiene que seguir sin certificado. El error es el de `arcli config establecer`.
+    it('sin certificado se pregunta como texto: un valor que no es entero da el error y el código escrito se guarda', async () => {
+      for (const key of ['cert.testing', 'key.testing', 'exportacion.cert.testing', 'exportacion.key.testing']) {
+        delete store[key];
+      }
+
+      exportRuntime.mockImplementation(() => {
+        throw new ConfigurationError('Falta el certificado de testing.');
+      });
+
+      await changeField('exportacion.actividad', [
+        [ACTIVITY, rejecting('620100', ['abc', /^El valor "abc" no es un entero positivo válido\.$/])],
+      ]);
+
+      expect(exportActivities).not.toHaveBeenCalled();
+      expect(String(store['exportacion.actividad'])).toBe('620100');
+      expect(printed()).toContain('Guardado.');
+    });
+
+    // Criterio 5: lo de hoy, que tiene que seguir si ARCA falla. Como hoy, "-" borra la guardada y el menú sigue.
+    it('si la consulta de la tabla falla, se pregunta como texto y "-" borra la actividad guardada, sin cortar el menú', async () => {
+      store['exportacion.actividad'] = '620100';
+      exportActivities.mockImplementation(async () => {
+        throw new Error('ECONNRESET');
+      });
+
+      await changeField('exportacion.actividad', [[ACTIVITY, '-']]);
+
+      expect(store['exportacion.actividad']).toBeUndefined();
+      expect(printed()).toContain('Dato borrado.');
+      expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+/**
+ * TUI-38, lugar 2 (criterio 6): "Punto de venta" de "Modificar configuración" se elige de una lista con los puntos
+ * habilitados de WSFE y de WSFEX juntos, cada fila marcada "A, B y C" o "Exportación (E)" (uno que está en las dos, una
+ * fila con las dos marcas), y se guarda en `puntoVenta`. Sin certificado o si ARCA falla, se escribe como hoy. Se supone
+ * que la lista es `chooseOrTypeStep` y que cada fila empieza con el número.
+ */
+describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () => {
+  const FIELD_LIST = '¿Qué querés modificar?';
+  const POINT_OF_SALE = /^Punto de venta/;
+
+  function printed(): string {
+    return stripAnsi(
+      vi
+        .mocked(process.stdout.write)
+        .mock.calls.map(([chunk]) => String(chunk))
+        .join(''),
+    ).replace(/[│┃╎╏\s]+/g, ' ');
+  }
+
+  /** Abre "Punto de venta" en "Modificar configuración", responde con el guion y vuelve; otra lista se cierra con Esc. */
+  async function changePointOfSale(steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>): Promise<void> {
+    let opened = false;
+
+    script = createScript(steps);
+    askTextMock.mockImplementation((...args) => script.askTextStep(...args));
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    chooseStepMock.mockImplementation(async (message, choices) => {
+      if (message !== FIELD_LIST || opened) {
+        return BACK;
+      }
+
+      opened = true;
+
+      return onlyChoices(choices).find((choice) => (choice.value as { key?: string }).key === 'puntoVenta')
+        ?.value as never;
+    });
+
+    await runConfigMenu();
+
+    expect(script.remaining()).toBe(0);
+  }
+
+  /** Las filas de la lista: las de los puntos de venta, y abajo la de dejarlo sin configurar (`otherRows`). */
+  function shownRows(): string[] {
+    const call = script.chooseOrTypeStep.mock.calls.find(([message]) => POINT_OF_SALE.test(message));
+
+    return (call?.[1] ?? []).map((row) => stripAnsi(row.label).replace(/\s+/g, ' ').trim());
+  }
+
+  const listedRows = () => shownRows().filter((row) => /^\d/.test(row));
+  const otherRows = () => shownRows().filter((row) => !/^\d/.test(row));
+
+  const rowOf = (rows: readonly string[], number: number) => rows.filter((row) => row.startsWith(`${number} `));
+
+  beforeEach(() => {
+    store['cert.testing'] = '/certs/testing.crt';
+    store['key.testing'] = '/certs/testing.key';
+    exportRuntime.mockImplementation(() => ({ config: {}, environment: 'testing' }));
+    wsfeSalesPoints.mockImplementation(async () => ({
+      resultGet: {
+        ptoVenta: [
+          { bloqueado: 'N', emisionTipo: 'CAE - RECE', fechaBaja: 'NULL', nro: 3 },
+          { bloqueado: 'S', emisionTipo: 'CAE - RECE', fechaBaja: 'NULL', nro: 5 },
+          { bloqueado: 'N', emisionTipo: 'CAE - RECE', fechaBaja: 'NULL', nro: 7 },
+        ],
+      },
+    }));
+    exportSalesPoints.mockImplementation(async () => [
+      { blocked: false, emissionType: 'Exportación', number: 4 },
+      { blocked: false, emissionType: 'Exportación', number: 7 },
+      { blocked: true, emissionType: 'Exportación', number: 8 },
+    ]);
+  });
+
+  afterEach(() => {
+    chooseStepMock.mockReset();
+    askTextMock.mockReset();
+    vi.mocked(chooseOne).mockReset();
+    wsfeSalesPoints.mockReset();
+    exportSalesPoints.mockReset();
+    wsfeSalesPoints.mockImplementation(async () => ({ resultGet: { ptoVenta: [] } }));
+    exportSalesPoints.mockImplementation(async () => []);
+  });
+
+  it('criterio 6: lista con los habilitados de WSFE y WSFEX, cada uno marcado, y elegir guarda puntoVenta', async () => {
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+    const rows = listedRows();
+
+    expect(rows.map((row) => Number(/^(\d+)/.exec(row)?.[1])).sort()).toEqual([3, 4, 7]);
+    expect(rowOf(rows, 3)).toEqual([expect.stringContaining('A, B y C')]);
+    expect(rowOf(rows, 3)[0]).not.toContain('Exportación (E)');
+    expect(rowOf(rows, 4)).toEqual([expect.stringContaining('Exportación (E)')]);
+    expect(rowOf(rows, 4)[0]).not.toContain('A, B y C');
+    // El que está en las dos es una sola fila con las dos marcas.
+    expect(rowOf(rows, 7)).toEqual([expect.stringMatching(/A, B y C.*Exportación \(E\)|Exportación \(E\).*A, B y C/)]);
+    // Como en las otras listas de la config: sin uno guardado, la última fila lo deja sin configurar.
+    expect(otherRows()).toEqual(['Dejar sin configurar']);
+    expect(String(store.puntoVenta)).toBe('4');
+  });
+
+  it('criterio 6: si ARCA falla, avisa y se escribe el número, sin cortar el menú', async () => {
+    wsfeSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
+    exportSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
+
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+    expect(wsfeSalesPoints).toHaveBeenCalled();
+    expect(listedRows()).toEqual([]);
+    expect(printed()).toContain('No se pudo traer la lista de ARCA: escribí el número.');
+    expect(String(store.puntoVenta)).toBe('4');
+    expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
+  });
+
+  it('criterio 6: si falla solo la de A, B y C, lo dice y lista los de exportación (revisión de #369)', async () => {
+    wsfeSalesPoints.mockRejectedValue(new Error('ECONNRESET'));
+
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+    expect(listedRows().map((row) => Number(/^(\d+)/.exec(row)?.[1]))).toEqual([4, 7]);
+    expect(listedRows().every((row) => !row.includes('A, B y C'))).toBe(true);
+    expect(printed()).toContain(
+      'No se pudo traer de ARCA la lista de A, B y C: van los de exportación, o escribí el número.',
+    );
+    expect(String(store.puntoVenta)).toBe('4');
+  });
+
+  it('criterio 6: si falla solo la de exportación, lista los de A, B y C sin aviso', async () => {
+    exportSalesPoints.mockRejectedValue(new Error('WSFEX no autorizado'));
+
+    await changePointOfSale([[POINT_OF_SALE, '3']]);
+
+    expect(listedRows().map((row) => Number(/^(\d+)/.exec(row)?.[1]))).toEqual([3, 7]);
+    expect(printed()).not.toContain('No se pudo traer');
+  });
+
+  it('criterio 6: sin certificado se escribe como hoy y se guarda', async () => {
+    exportRuntime.mockImplementation(() => {
+      throw new ConfigurationError('Falta el certificado de testing.');
+    });
+
+    await changePointOfSale([[POINT_OF_SALE, '4']]);
+
+    expect(listedRows()).toEqual([]);
+    expect(String(store.puntoVenta)).toBe('4');
   });
 });

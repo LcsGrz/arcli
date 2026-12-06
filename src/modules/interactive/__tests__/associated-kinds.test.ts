@@ -8,20 +8,20 @@ const shortcuts = (kind: 'credito' | 'debito') =>
   );
 
 describe('associatedKindGroups', () => {
-  it('agrupa lo que ajusta una NC por tipo de documento: C, B, A, despues FCE y al final E', () => {
+  it('agrupa lo que ajusta una NC por tipo de documento: A, B, C, despues FCE y al final E', () => {
     expect(shortcuts('credito')).toEqual({
-      factura: ['fc', 'fb', 'fa', 'fcec', 'fceb', 'fcea', 'fe'],
-      'nota-credito': ['ncc', 'ncb', 'nca', 'nce'],
-      'nota-debito': ['ndc', 'ndb', 'nda', 'ndec', 'ndeb', 'ndea', 'nde'],
-      recibo: ['rc', 'rb', 'ra'],
+      factura: ['fa', 'fb', 'fc', 'fcea', 'fceb', 'fcec', 'fe'],
+      'nota-credito': ['nca', 'ncb', 'ncc', 'nce'],
+      'nota-debito': ['nda', 'ndb', 'ndc', 'ndea', 'ndeb', 'ndec', 'nde'],
+      recibo: ['ra', 'rb', 'rc'],
     });
   });
 
   it('en una ND, la FCE suma la NC FCE y no la ND FCE', () => {
     const groups = shortcuts('debito');
 
-    expect(groups['nota-credito']).toEqual(['ncc', 'ncb', 'nca', 'ncec', 'nceb', 'ncea', 'nce']);
-    expect(groups['nota-debito']).toEqual(['ndc', 'ndb', 'nda', 'nde']);
+    expect(groups['nota-credito']).toEqual(['nca', 'ncb', 'ncc', 'ncea', 'nceb', 'ncec', 'nce']);
+    expect(groups['nota-debito']).toEqual(['nda', 'ndb', 'ndc', 'nde']);
   });
 
   it('cada familia junta las opciones nuevas que tiene adentro, sin repetir', () => {
@@ -29,6 +29,6 @@ describe('associatedKindGroups', () => {
 
     expect(groupNewOptions(groups.factura!)).toEqual(['notas-e']);
     expect(groupNewOptions(groups['nota-debito']!)).toEqual(['notas-sobre-notas']);
-    expect(groupNewOptions(groups.recibo!)).toEqual(['recibo', 'recibos-a-b']);
+    expect(groupNewOptions(groups.recibo!)).toEqual(['recibos-a-b', 'recibo']);
   });
 });

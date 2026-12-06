@@ -1,52 +1,103 @@
-import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import { formatEmissionQuestion, formatVoucherWithArticle } from '../../modules/billing/billing.mappers';
-import { DEFAULT_EXPORT_PAYMENT_TERMS, resolveExportDestinationCountry } from '../../modules/export/export.mappers';
+import { isForeignCurrency } from '../../modules/billing/billing.currency';
+import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import type { StoredClient } from '../../modules/clients/client-store';
+import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { emitExport, type ExportPreview, previewExport } from '../../modules/export/export.emission';
+import type { ExportGateway } from '../../modules/export/export.gateway';
+import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
+import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
-import { ExportService } from '../../modules/export/export.service';
+import { clientDataFromExportResult } from '../../modules/export/export.save-client';
 import {
-  EXPORT_VOUCHER_KIND,
+  BILLS_EXPORT_TYPE,
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  DEFAULT_EXPORT_TYPE,
   type ExportActivity,
-  type ExportCountry,
-  type ExportGateway,
+  type ExportCurrency,
+  type ExportExecutionResult,
+  type ExportIssuedVoucher,
   type ExportType,
   type ExportVoucherInput,
 } from '../../modules/export/export.types';
+import { exportTypeChoices } from '../../modules/interactive/choices';
 import { buildExportEquivalentCommand } from '../../modules/interactive/export-equivalent-command';
 import {
+  activeSavedExportClient,
   buildExportInput,
   exportFinalize,
   type ExportFlowState,
   exportRuleScope,
+  type SavedExportClientChoice,
+  savedExportClientChoice,
 } from '../../modules/interactive/export-input';
 import { isCountryCuitMissing } from '../../modules/interactive/export-optionals';
-import { activityToSave, isAuthorized } from '../../modules/interactive/steps/config-offer';
+import { activityToSave } from '../../modules/interactive/steps/config-offer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
-import { planEmissionConfirmation, resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
-import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
+import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
+import { isOutputLost } from '../closed-output';
+import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { attachExportPdf } from '../commands/export.command.pdf';
-import { withSpinner } from '../spinner';
+import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
+import { createExportVoucherGateway } from '../export-voucher-gateway';
+import type { DeliveryInterruption } from '../interruption';
+import { openLocalClients } from '../local-clients';
+import { openLocalVoucherRecords } from '../local-records';
 
-import { askCountryCuit, exportOptionalsStep, validateExportText } from './export-options';
+import { waitForArca } from './arca-wait';
+import { editable, optionalsEdit } from './editable-data';
+import { closeWithEmission, type EmissionContext, WITHOUT_EDIT } from './emission-closing';
+import {
+  activityEdit,
+  destinationEdit,
+  exportCurrencyEdit,
+  exportItemsEdit,
+  exportPaymentEdit,
+  exportTypeEdit,
+  incotermEdit,
+  paymentDateEdit,
+  paymentTermsEdit,
+  permitsEdit,
+  taxIdEdit,
+  textEdit,
+} from './export-editable-data';
+import {
+  askCountryCuit,
+  askDestinationCountry,
+  type ExportOptionalsGroup,
+  exportOptionalsGroup,
+  exportOptionalsStep,
+  validateExportText,
+} from './export-options';
+import {
+  askClientName,
+  CLIENT_DEPENDENCY,
+  SAVED_COUNTRY_DEPENDENCY,
+  savedDestination,
+  savedFor,
+  savedInCountry,
+} from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { completeIssuer } from './pdf.flow';
-import { askTextStep, chooseStep, isPromptCancellation } from './prompts';
+import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
+import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
+import { offerSavingClient } from './save-client.flow';
 import { offerConfig } from './save-to-config';
-import {
-  confirmEmission,
-  emissionStep,
-  formatEquivalentCommand,
-  type InteractiveSession,
-  rejectedAsBack,
-} from './session';
+import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
+import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
   activityStep,
+  currenciesLoader,
+  exportCurrencyStep,
   exportExchangeRateStep,
   exportPaymentDateStep,
+  exportPaymentStep,
+  exportRuleEnv,
   type ExportTables,
   loadExportTables,
 } from './steps/export';
@@ -55,6 +106,7 @@ import { SKIP_HINT } from './text-hints';
 
 interface ExportFlowLoaders {
   readonly activities: () => Promise<readonly ExportActivity[]>;
+  readonly currencies: () => Promise<readonly ExportCurrency[]>;
   /** La cotizacion de aduana con la que arranca la pregunta (`exportExchangeRateLoader`). */
   readonly exchangeRate: ReturnType<typeof exportExchangeRateLoader>;
   readonly incoterms: () => Promise<ReadonlyArray<{ readonly code: string; readonly name: string }>>;
@@ -62,19 +114,14 @@ interface ExportFlowLoaders {
   readonly units: ExportGateway['getUnits'];
 }
 
-function validateCountry(countries: readonly ExportCountry[]): (value: string) => string | true {
-  return (value) => {
-    try {
-      resolveExportDestinationCountry(value, countries);
-
-      return true;
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-  };
-}
-
 const optional = (value: string): string | undefined => value.trim() || undefined;
+
+/** El nombre del incoterm, debajo de la opcion marcada. Sin nombre, o si repite el codigo, no hay nada que sumar. */
+function incotermDescription(entry: { readonly code: string; readonly name: string }): string | undefined {
+  const name = entry.name.trim();
+
+  return name && name.toUpperCase() !== entry.code.trim().toUpperCase() ? name : undefined;
+}
 
 /**
  * Permisos de embarque de una E de bienes, separados por coma o espacio. Vacio, ninguno. arcli no da de alta
@@ -102,22 +149,48 @@ function exportSteps(
   tables: ExportTables,
   configuredActivity: number | undefined,
   loaders: ExportFlowLoaders,
+  clients: AssistantClients,
 ): Array<WizardStep<ExportFlowState>> {
+  const ruleEnv = exportRuleEnv(configuredActivity);
+  const exchangeRateCase = (state: ExportFlowState) => ({
+    currencyCode: state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE,
+    exportType: requireStepValue(state.exportType, 'exportType'),
+    sameCurrency: state.sameCurrency,
+  });
+  const currencyStep = exportCurrencyStep<ExportFlowState>({
+    currencies: loaders.currencies,
+    currency: fieldLens('currencyCode'),
+  });
+  const currencyOf = (state: ExportFlowState) => state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el tipo de comprobante y el punto de venta, que no son
+  // pasos de este asistente.
+  const destination = destinationEdit<ExportFlowState>();
+  const payment = exportPaymentEdit<ExportFlowState>((state) => ({
+    currencyCode: currencyOf(state),
+    exchangeRate: state.exchangeRate,
+    sameCurrency: state.sameCurrency,
+  }));
+  const optionals = invoiceOptionals(tables, loaders, ruleEnv);
+
   return [
     {
+      edit: textEdit('cliente', 'Cliente', (state) => state.clientName),
       name: 'cliente',
-      run: async (_state, { previous }) => {
-        const answer = await askTextStep('Nombre o razón social del cliente del exterior:', {
-          previousAnswer: previous?.clientName,
-          validate: validateExportText('clientName', 'El cliente'),
-        });
-
-        return answer === BACK ? BACK : { clientName: answer.trim() };
-      },
+      run: (_state, { previous }) => askClientName(clients, tables, previous),
+      // "Emitir una factura a este cliente" del menú Clientes ya lo trae.
+      skip: (state) => state.savedClient?.fromMenu === true,
     },
     {
+      dependsOn: [CLIENT_DEPENDENCY],
+      edit: textEdit('domicilio', 'Domicilio', (state) => state.clientAddress),
       name: 'domicilio',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
+        const saved = savedFor(state, previous)?.address;
+
+        if (saved !== undefined) {
+          return { clientAddress: saved };
+        }
+
         const answer = await askTextStep('Domicilio del cliente:', {
           previousAnswer: previous?.clientAddress,
           validate: validateExportText('clientAddress', 'El domicilio'),
@@ -127,55 +200,80 @@ function exportSteps(
       },
     },
     {
+      // El pais y su CUIT son un solo dato: con otro destino, el CUIT elegido para el anterior se vuelve a preguntar.
+      dependsOn: [CLIENT_DEPENDENCY],
+      edit: destination,
       name: 'pais',
-      run: async (_state, { previous }) => {
-        const answer = await askTextStep(
-          'País de destino (nombre o código de ARCA, por ejemplo ESTADOS UNIDOS o 212):',
-          {
-            previousAnswer: previous?.destinationCountry,
-            validate: validateCountry(tables.countries),
-          },
-        );
+      run: async (state, { previous }) => {
+        const country =
+          savedDestination(state, previous) ??
+          (await askDestinationCountry(tables.countries, previous?.destinationCountry));
 
-        if (answer === BACK) {
+        if (country === BACK) {
           return BACK;
         }
-
-        const country = resolveExportDestinationCountry(answer, tables.countries);
 
         return {
           country,
           countryCuitMissing: isCountryCuitMissing({ country, countryCuits: tables.countryCuits }),
           destinationCountry: country.name,
+          savedCountry: state.savedClient ? country.code === state.savedClient.countryCode : undefined,
         };
       },
     },
     {
       // ARCA pide el CUIT del pais o el ID impositivo (error 1580): si se deja vacio, el ID impositivo es obligatorio.
+      dependsOn: [CLIENT_DEPENDENCY, SAVED_COUNTRY_DEPENDENCY],
+      edit: destination,
       name: 'cuit-pais',
       run: async (state, { previous }) => {
+        const saved = savedInCountry(state, previous);
+
+        // El guardado con CUIT del país, o sin él pero con ID impositivo (ARCA pide uno de los dos, error 1580). Su CUIT
+        // del país va aunque ARCA publique uno, como con `--cliente`.
+        if (saved && (saved.countryCuit !== undefined || saved.taxId !== undefined)) {
+          return { options: { ...state.options, clientCountryCuit: saved.countryCuit } };
+        }
+
         const country = requireStepValue(state.country, 'country');
         // Al volver arranca escrito, si es del destino (REV-74, #10).
         const cuit = await askCountryCuit(
           { country, countryCuits: tables.countryCuits },
-          `ARCA no tiene un CUIT publicado para ${country.name}. Escribí el CUIT del país, buscalo por nombre o dejalo vacío para informar solo el ID impositivo del cliente:`,
-          { optional: true, previous: previous?.options?.clientCountryCuit },
+          state.countryCuitMissing
+            ? `ARCA no tiene un CUIT publicado para ${country.name}. Elegí el CUIT del país o escribilo:`
+            : `CUIT del país de ${country.name}:`,
+          {
+            emptyLabel: 'Sin CUIT del país (solo ID impositivo)',
+            optional: true,
+            previous: previous?.options?.clientCountryCuit,
+          },
         );
 
         return cuit === BACK ? BACK : { options: { ...state.options, clientCountryCuit: cuit } };
       },
-      skip: (state) => !state.countryCuitMissing,
+      // Con un cliente guardado que trae su CUIT del país, también: así lo emitido es lo mismo que con `--cliente`.
+      skip: (state) =>
+        !state.countryCuitMissing && !(state.savedCountry === true && state.savedClient?.countryCuit !== undefined),
     },
     {
       // Sin CUIT del pais es obligatorio: depende de si falta y de si se escribio, no del pais en si.
       dependsOn: [
+        CLIENT_DEPENDENCY,
+        SAVED_COUNTRY_DEPENDENCY,
         { fields: ['countryCuitMissing'], step: 'pais' },
         { fields: ['options.clientCountryCuit'], step: 'cuit-pais' },
       ],
+      edit: taxIdEdit(),
       name: 'id-impositivo',
       run: async (state, { previous }) => {
         // Sin CUIT del pais, ARCA pide el ID impositivo (error 1580).
         const required = state.countryCuitMissing && state.options.clientCountryCuit === undefined;
+        const saved = savedInCountry(state, previous);
+
+        if (saved && (saved.taxId !== undefined || !required)) {
+          return { clientTaxId: saved.taxId };
+        }
+
         const answer = await askTextStep(
           required
             ? 'ID impositivo del cliente en su país (sin CUIT del país, ARCA lo pide):'
@@ -191,16 +289,13 @@ function exportSteps(
       },
     },
     {
+      edit: exportTypeEdit(),
       name: 'tipo',
       run: async (_state, { previous }) => {
         const exportType = await chooseStep<ExportType>(
           '¿Qué exportás?',
-          [
-            { name: 'Servicios', value: 2 },
-            { description: 'Lleva incoterm y, si los hay, permisos de embarque', name: 'Bienes', value: 1 },
-            { name: 'Otros', value: 4 },
-          ],
-          previous?.exportType ?? 2,
+          exportTypeChoices(),
+          previous?.exportType ?? DEFAULT_EXPORT_TYPE,
         );
 
         // La fecha de pago solo va en servicios y otros: si se vuelve y se elige bienes, no queda la anterior.
@@ -210,84 +305,85 @@ function exportSteps(
     // La moneda antes del monto: la pregunta del monto la nombra (REV-74, #12) y, si cambia, el monto se vuelve a
     // escribir.
     {
-      name: 'moneda',
-      run: async (_state, { previous }) => {
-        const currencyCode = await chooseStep<'DOL' | 'PES'>(
-          '¿En qué moneda facturás?',
-          [
-            { description: 'Con la cotización de aduana que publica ARCA', name: 'Dólares (USD)', value: 'DOL' },
-            { name: 'Pesos', value: 'PES' },
-          ],
-          previous?.currencyCode === 'PES' ? 'PES' : 'DOL',
-        );
+      ...currencyStep,
+      edit: exportCurrencyEdit(currencyOf),
+      // Otra moneda descarta como pagan; en pesos no se pregunta.
+      run: async (state, options) => {
+        const answer = await currencyStep.run(state, options);
 
-        return currencyCode === BACK
+        return answer === BACK
           ? BACK
-          : { currencyCode, sameCurrency: currencyCode === 'PES' ? false : undefined };
+          : { ...answer, sameCurrency: isForeignCurrency({ currencyCode: answer.currencyCode }) ? undefined : false };
       },
     },
-    {
-      name: 'misma-moneda',
-      run: async (_state, { previous }) => {
-        const sameCurrency = await chooseStep(
-          '¿Te pagan en dólares?',
-          [
-            { description: 'ARCA lo registra como cancelación en la misma moneda', name: 'Sí', value: true },
-            { name: 'No, en pesos', value: false },
-          ],
-          previous?.sameCurrency,
-        );
-
-        return sameCurrency === BACK ? BACK : { sameCurrency };
-      },
-      skip: (state) => state.currencyCode === 'PES',
-    },
-    // Despues de la moneda, arrancando con la de aduana de ARCA, como "En pesos" en A, B y C (NAV-9).
-    exportExchangeRateStep<ExportFlowState>({
-      dependsOn: ['tipo', 'moneda', 'misma-moneda'],
-      exchangeRate: fieldLens('exchangeRate'),
-      rules: (state) => exportRuleScope(state, { configuredActivity, today: formatDateAsArcaDate(new Date()) }),
-      suggestion: (state) =>
-        loaders.exchangeRate({
-          currencyCode: state.currencyCode ?? 'DOL',
-          exportType: requireStepValue(state.exportType, 'exportType'),
-          sameCurrency: state.sameCurrency,
-          voucherDate: state.options.voucherDate,
-        }),
-      voucher: (state) => ({
-        currencyCode: state.currencyCode ?? 'DOL',
-        exportType: requireStepValue(state.exportType, 'exportType'),
-        sameCurrency: state.sameCurrency,
+    // Como te pagan y la cotizacion, un solo dato: la cotizacion depende de como te pagan.
+    editable(
+      exportPaymentStep<ExportFlowState>({
+        choosesCurrency: true,
+        dependsOn: ['tipo', 'moneda'],
+        sameCurrency: fieldLens('sameCurrency'),
+        unpublished: (state, voucher) =>
+          loaders.exchangeRate.unpublished({ ...voucher, voucherDate: state.options.voucherDate }),
+        voucher: exchangeRateCase,
       }),
-    }),
+      payment,
+    ),
+    // Despues de la moneda, arrancando con la de aduana de ARCA, como "En pesos" en A, B y C (NAV-9).
+    editable(
+      exportExchangeRateStep<ExportFlowState>({
+        dependsOn: ['tipo', 'moneda', 'pago'],
+        exchangeRate: fieldLens('exchangeRate'),
+        rules: (state) => exportRuleScope(state, ruleEnv),
+        suggestion: (state) =>
+          loaders.exchangeRate({ ...exchangeRateCase(state), voucherDate: state.options.voucherDate }),
+        unpublished: (state) =>
+          loaders.exchangeRate.unpublished({ ...exchangeRateCase(state), voucherDate: state.options.voucherDate }),
+        voucher: exchangeRateCase,
+      }),
+      payment,
+    ),
     // Sin "Monto total": el total es la suma de los items, que ARCA exige (NAV-10). Los precios van en la moneda: si
-    // cambia, los items se conservan y el paso avisa que hay que revisar los importes.
-    exportItemsStep<ExportFlowState>({
-      currency: (state) => state.currencyCode ?? 'DOL',
-      items: fieldLens('items'),
-      units: loaders.units,
-      voucher: formatVoucherWithArticle(EXPORT_VOUCHER_KIND),
-    }),
+    // cambia, los items se conservan y el paso avisa que hay que revisar los importes. Otra moneda olvida la respuesta
+    // pero no la lista, que guarda en el memo de la moneda: al editar solo "Moneda" tambien se vuelve aca (HE3).
+    editable(
+      exportItemsStep<ExportFlowState>({
+        currency: currencyOf,
+        dependsOn: [{ fields: ['currencyCode'], step: 'moneda' }],
+        items: fieldLens('items'),
+        memoOf: 'moneda',
+        units: loaders.units,
+        voucher: formatVoucherWithArticle(EXPORT_VOUCHER_KIND),
+      }),
+      exportItemsEdit(currencyOf),
+    ),
     {
+      edit: incotermEdit(),
       name: 'incoterm',
       run: async (_state, { previous }) => {
-        const list = await withSpinner('Consultando incoterms...', loaders.incoterms);
+        const list = await waitForArca('Consultando incoterms...', loaders.incoterms);
 
-        // ARCA devolvio la tabla vacia: se escribe a mano y va sin validar, como la actividad (el servicio avisa).
+        // ARCA devolvio la tabla vacia: la lista sin filas es una pregunta de texto, y va sin validar contra la tabla,
+        // como la actividad (el servicio avisa).
         if (list.length === 0) {
-          const typed = await askTextStep('Incoterm (ARCA no devolvió la lista), por ejemplo FOB:', {
-            previousAnswer: previous?.incoterm,
+          const typed = await chooseOrTypeStep<string>('Incoterm (ARCA no devolvió la lista), por ejemplo FOB:', [], {
+            parse: (value) => value.trim().toUpperCase(),
+            previous: previous?.incoterm,
             validate: (value) => (value.trim() ? true : 'El incoterm es obligatorio en la factura E de bienes.'),
           });
 
-          return typed === BACK ? BACK : { incoterm: typed.trim().toUpperCase(), incotermName: undefined };
+          return typed === BACK ? BACK : { incoterm: typed, incotermName: undefined };
         }
 
         // Sin "Sin incoterm": la factura de bienes lo exige (error 1640).
         const incoterm = await chooseStep(
           'Incoterm:',
           // El nombre tambien lo encuentra al escribir: "free on board" marca FOB.
-          list.map((entry) => ({ keywords: entry.name, name: entry.code, value: entry.code })),
+          list.map((entry) => ({
+            description: incotermDescription(entry),
+            keywords: entry.name,
+            name: entry.code,
+            value: entry.code,
+          })),
           previous?.incoterm,
         );
 
@@ -298,116 +394,100 @@ function exportSteps(
               incotermName: list.find((entry) => entry.code === incoterm)?.name,
             };
       },
-      skip: (state) => state.exportType !== 1,
+      skip: (state) => state.exportType !== BILLS_EXPORT_TYPE,
     },
     {
+      edit: permitsEdit(),
       name: 'permisos',
       run: askPermitsStep,
-      skip: (state) => state.exportType !== 1,
+      skip: (state) => state.exportType !== BILLS_EXPORT_TYPE,
     },
     {
+      edit: paymentTermsEdit(),
       name: 'forma-pago',
       run: async (_state, { previous }) => {
-        const answer = await askTextStep('Forma de pago:', {
-          defaultValue: DEFAULT_EXPORT_PAYMENT_TERMS,
-          previousAnswer: previous?.paymentTerms,
-          validate: validateExportText('paymentTerms'),
-        });
+        // Sugerencias de una lista donde tambien se escribe (TUI-26): ARCA la toma como texto libre. Arranca en la de
+        // por defecto, que el comando equivalente no lleva (`--forma-pago` solo si es otra).
+        const answer = await chooseOrTypeStep<string>(
+          'Forma de pago:',
+          EXPORT_PAYMENT_TERMS_SUGGESTIONS.map((terms) => ({ label: terms, value: terms })),
+          {
+            help: 'Elegí una o escribí otra, de hasta 50 caracteres.',
+            parse: (text) => text,
+            // Texto libre: "Transferencia" va tal cual, no como "Transferencia Internacional".
+            preferTyped: true,
+            previous: previous?.paymentTerms,
+            validate: validateExportText('paymentTerms', 'La forma de pago'),
+          },
+        );
 
         return answer === BACK ? BACK : { paymentTerms: optional(answer) };
       },
     },
-    activityStep<ExportFlowState>({
-      activities: loaders.activities,
-      activity: fieldLens('activity'),
-      skip: () => configuredActivity !== undefined,
-    }),
+    // Con la actividad en la config no se pregunta, y entonces no esta en la lista.
+    editable(
+      activityStep<ExportFlowState>({
+        activities: loaders.activities,
+        activity: fieldLens('activity'),
+        skip: () => configuredActivity !== undefined,
+      }),
+      activityEdit((state) => state.activity),
+    ),
     // Antes de los opcionales (TUI-22): la fecha del comprobante se elige despues, y `finalize` vuelve aca si la deja
     // anterior.
-    exportPaymentDateStep<ExportFlowState>((state) => state.exportType),
-    exportOptionalsStep<ExportFlowState>({
-      context: (state) => {
-        const currencyCode = state.currencyCode ?? 'DOL';
-
-        return {
-          countryCuit: { country: requireStepValue(state.country, 'country'), countryCuits: tables.countryCuits },
-          currencyCode,
-          defaultLanguage: 'Español',
-          exportType: requireStepValue(state.exportType, 'exportType'),
-          incoterm: state.incoterm ? { code: state.incoterm, description: state.incotermName } : undefined,
-          languages: loaders.languages,
-          rules: exportRuleScope(state, { configuredActivity, today: formatDateAsArcaDate(new Date()) }),
-        };
-      },
-      name: 'opcionales',
-      read: (state) => state.options,
-      write: (options) => ({ options }),
-    }),
+    editable(
+      exportPaymentDateStep<ExportFlowState>((state) => state.exportType),
+      paymentDateEdit(),
+    ),
+    editable(exportOptionalsStep(optionals), optionalsEdit(optionals)),
   ];
 }
 
+/** El grupo de opcionales de la factura E: el paso y su fila de "¿Qué datos cambiamos?". */
+function invoiceOptionals(
+  tables: ExportTables,
+  loaders: ExportFlowLoaders,
+  ruleEnv: ReturnType<typeof exportRuleEnv>,
+): ExportOptionalsGroup<ExportFlowState> {
+  return exportOptionalsGroup<ExportFlowState>({
+    context: (state) => ({
+      countryCuit: { country: requireStepValue(state.country, 'country'), countryCuits: tables.countryCuits },
+      defaultLanguage: 'Español',
+      exportType: requireStepValue(state.exportType, 'exportType'),
+      incoterm: state.incoterm ? { code: state.incoterm, description: state.incotermName } : undefined,
+      languages: loaders.languages,
+      rules: exportRuleScope(state, ruleEnv),
+    }),
+    name: 'opcionales',
+    read: (state) => state.options,
+    write: (options) => ({ options }),
+  });
+}
+
 /**
- * Vista previa, comando equivalente, confirmacion, emision y PDF: lo mismo para la factura y las notas E. Sin
- * `activity` (las notas la toman del asociado), el comando equivalente no la repite. Devuelve si ARCA la autorizo
- * (`isAuthorized`): un rechazo no es una emision. Con Esc en "¿Emitimos?", o si la vista previa rechaza la entrada,
- * devuelve BACK sin emitir: el flujo lo corre
- * como `confirm` de `runWizard`, que vuelve a la ultima pregunta (TUI-15).
+ * El PDF elegido en "¿Emitimos?". Ya se emitio: un Ctrl+C mientras se piden los datos del emisor no puede terminar en
+ * "No se emitio nada".
  */
-export async function emitExportVoucher(
-  session: InteractiveSession,
-  gateway: ExportGateway,
-  rawInput: ExportVoucherInput,
-  activity?: number,
-): Promise<typeof BACK | boolean> {
-  const { runtime } = session;
-  // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
-  const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
-  const service = new ExportService();
-  // Si la vista previa rechaza la entrada, vuelve a la ultima pregunta (TUI-15).
-  const resolved = await rejectedAsBack(() =>
-    withSpinner('Consultando WSFEX...', () => service.resolve(input, gateway, runtime)),
-  );
-
-  if (resolved === BACK) {
-    return BACK;
-  }
-
-  const preview = service.preview(resolved, runtime, resolved.warnings);
-
-  writeTerminalOutput(formatExportResultAsText(preview, { environment: runtime.environment, raw: false }));
-  writeTerminalOutput(
-    formatEquivalentCommand(buildExportEquivalentCommand(input, { activity, environment: runtime.environment })),
-  );
-
-  const label = formatVoucherWithArticle(input.voucherKind ?? EXPORT_VOUCHER_KIND);
-
-  const emission = await confirmEmission(
-    formatEmissionQuestion(label, runtime.environment),
-    runtime.environment,
-    planEmissionConfirmation({ flags: [input.pdf], mode: runtime.config.pdf }),
-  );
-
-  if (emission === BACK || !emission) {
-    return emission;
-  }
-
-  const result = await withSpinner(`Emitiendo ${label} en ARCA...`, () =>
-    service.execute({ gateway, resolved, runtime, warnings: resolved.warnings }),
-  );
-
-  writeTerminalOutput(
-    formatExportResultAsText(result, { environment: runtime.environment, previewShown: true, raw: false }),
-  );
-
-  // Ya se emitio: un Ctrl+C mientras se piden los datos del emisor no puede terminar en "No se emitio nada".
+async function offerExportPdf(
+  config: ArcliConfig,
+  input: ExportVoucherInput,
+  result: ExportExecutionResult,
+  delivery: DeliveryInterruption,
+): Promise<void> {
   try {
-    const withPdf = await attachExportPdf(result, {
-      completeConfig: completeIssuer,
-      config: runtime.config,
-      // Lo elegido en "¿Emitimos?" decide el PDF: despues de emitir no se pregunta nada mas.
-      input: { ...input, pdf: resolvePdfAfterConfirmation(input.pdf, emission) },
-      interactive: true,
-    });
+    const withPdf = await attachExportPdf(
+      result,
+      {
+        // Ya cortado no se pregunta: el PDF sale como cortado antes de generarse.
+        completeConfig: async (current) => (await delivery.whileAsking(() => completeIssuer(current))) ?? current,
+        config,
+        input,
+        interactive: true,
+      },
+      interruptiblePdfSteps(delivery),
+    );
+
+    recordFailedExportPdf(withPdf);
 
     if (withPdf.pdf) {
       writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
@@ -417,43 +497,143 @@ export async function emitExportVoucher(
       throw error;
     }
 
+    if (isOutputLost('stdout')) {
+      recordMissingExportPdf(result);
+    }
+
     writeTerminalOutput(noticePanel('El comprobante ya quedó emitido; no se generó el PDF.', 'muted'));
   }
+}
 
-  return isAuthorized(result.response);
+/**
+ * El cierre de los flujos de la E y sus notas (`closeWithEmission`), con los casos de uso de `arcli fe`, `nce` y `nde`.
+ * Sin `activity` (las notas la toman del asociado), el comando equivalente no la repite. `associated` es el comprobante
+ * que ajusta la nota, ya leido por el flujo: no se consulta otra vez.
+ */
+export async function emitExportVoucher(
+  session: InteractiveSession,
+  gateway: ExportGateway,
+  rawInput: ExportVoucherInput,
+  context: EmissionContext<ExportPreview> = WITHOUT_EDIT,
+  options: {
+    readonly activity?: number;
+    readonly associated?: ExportIssuedVoucher;
+    /** El cliente del exterior elegido (CLIENTES-1 PR 4): vínculo, último uso y `--cliente` en el comando equivalente. */
+    readonly savedClient?: SavedExportClientChoice;
+  } = {},
+): Promise<typeof BACK | boolean | { readonly edit: readonly string[] }> {
+  const { runtime } = session;
+  const { activity, associated, savedClient } = options;
+  // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
+  const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
+
+  return closeWithEmission<ExportExecutionResult, ExportPreview>(
+    {
+      emit: async ({ resolved, warnings }, interruption, onWaiting) => {
+        const clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
+        const outcome = await emitExport({
+          ...interruption,
+          clients: clients?.store,
+          clock: systemClock,
+          gateway,
+          input: { emit: true, savedClient: input.savedClient },
+          onEmitted: (result) => {
+            recordExportEmission(result);
+          },
+          records: openLocalVoucherRecords(runtime, { onWaiting }),
+          resolved,
+          runtime,
+          warnings,
+        });
+
+        writeSavedClientUseNotices(outcome.results, clients);
+
+        return outcome;
+      },
+      equivalentCommand: () =>
+        buildExportEquivalentCommand(input, {
+          activity,
+          environment: runtime.environment,
+          platform: process.platform,
+          savedClient,
+        }),
+      format: (result, { previewShown }) =>
+        formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
+      localSave: localSaveOfExport,
+      generatePdf: (result, _previewed, pdf, delivery) =>
+        offerExportPdf(runtime.config, { ...input, pdf }, result, delivery),
+      pdf: input.pdf,
+      preview: () =>
+        waitForArca('Consultando WSFEX...', () =>
+          previewExport({ associated, clock: systemClock, gateway, input, runtime }),
+        ),
+      queryErrors: true,
+      receiver: (result) => clientDataFromExportResult(result),
+      runtime,
+    },
+    context,
+  );
 }
 
 /**
  * Factura E paso a paso. Usa ExportService igual que `arcli fe`, asi que valida y emite exactamente lo mismo.
- * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes.
+ * Devuelve BACK si se vuelve desde el primer paso, para volver al selector de comprobantes. Con `savedClient` (del
+ * menu Clientes) arranca con ese cliente del exterior cargado. Sin punto de venta en la config, antes lo pide de la
+ * lista de WSFEX, arrancando en `chosen` (TUI-38): volver desde la primera pregunta vuelve a esa lista.
  */
-export async function runExportFlow(session: InteractiveSession): Promise<typeof BACK | void> {
+export function runExportFlow(
+  baseSession: InteractiveSession,
+  savedClient?: StoredClient,
+  chosen?: ChosenExportPointOfSale,
+): Promise<typeof BACK | void> {
+  return withExportPointOfSale(baseSession, ({ session }) => runExportWizard(session, savedClient), chosen);
+}
+
+async function runExportWizard(session: InteractiveSession, savedClient?: StoredClient): Promise<typeof BACK | void> {
   const { config } = session.runtime;
-  const gateway = new ArcaClientFactory().createExportGateway(session.runtime);
+  const gateway = createExportVoucherGateway(session.runtime);
   const tables = await loadExportTables(gateway);
   const configuredActivity = config.exportacion?.actividad;
+  const clients = assistantClients(config);
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15).
-  const emission = emissionStep<ExportFlowState>((state) => {
+  const emission = emissionStep<ExportFlowState, ExportPreview>((state, context) => {
     const input = buildExportInput(state, { configuredActivity });
 
-    return emitExportVoucher(session, gateway, input, input.activity);
+    return emitExportVoucher(session, gateway, input, context, {
+      activity: input.activity,
+      savedClient: activeSavedExportClient(state),
+    });
   });
+  const fromMenu =
+    savedClient &&
+    savedExportClientChoice(
+      savedClient,
+      tables.countries.find((country) => country.code === savedClient.pais),
+    );
   const state = await runWizard<ExportFlowState>(
     withFinalizeNotice(
-      exportSteps(tables, configuredActivity, {
-        activities: activitiesLoader(gateway),
-        exchangeRate: exportExchangeRateLoader(gateway),
-        incoterms: () => gateway.getIncoterms(),
-        languages: () => gateway.getLanguages(),
-        units: () => gateway.getUnits(),
-      }),
+      exportSteps(
+        tables,
+        configuredActivity,
+        {
+          activities: activitiesLoader(gateway),
+          currencies: currenciesLoader(gateway),
+          exchangeRate: exportExchangeRateLoader(gateway),
+          incoterms: () => gateway.getIncoterms(),
+          languages: () => gateway.getLanguages(),
+          units: () => gateway.getUnits(),
+        },
+        clients,
+      ),
     ),
-    { options: {} },
+    fromMenu
+      ? { clientName: fromMenu.name ?? fromMenu.ref, options: {}, savedClient: { ...fromMenu, fromMenu: true } }
+      : { options: {} },
     undefined,
     {
       confirm: emission.confirm,
       // Las reglas sobre la factura final: si una falla, vuelve a la pregunta que escribe el campo.
-      finalize: exportFinalize(() => ({ configuredActivity, today: formatDateAsArcaDate(new Date()) })),
+      finalize: exportFinalize(exportRuleEnv(configuredActivity)),
     },
   );
 
@@ -461,6 +641,10 @@ export async function runExportFlow(session: InteractiveSession): Promise<typeof
     return BACK;
   }
 
+  // El cliente escrito, no el elegido de la lista: ese ya está guardado (CLIENTES-1 PR 5).
+  await offerSavingClient(session.runtime, emission.emitted(), activeSavedExportClient(state) !== undefined);
+  // El punto de venta elegido no se ofrece guardar: `puntoVenta` es uno solo, y uno de WSFEX haria que A, B y C salgan
+  // por ese sin preguntar (TUI-38).
   // Guardar una actividad que no llego a ARCA (dejada sin emitir) no tiene sentido: no se sabe si la acepta.
   await offerConfig(activityToSave(state.activity, configuredActivity, emission.authorized()));
 }

@@ -1,14 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
+import { createSalesPointsCache } from '../../../modules/interactive/sales-points';
 import { BACK } from '../../../modules/interactive/wizard';
+import type { SalesPoint } from '../../../modules/parameters/parameters';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import type { ArcaClient } from '../../../services/arca/arca-client.factory';
+import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
+import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
+import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
-import { missingNonWebServiceInvoiceNotice, pickInvoice, pickNoteInvoice } from '../invoice-picker';
+import type { CliArcaRuntime } from '../../arca-runtime';
+import { formatCliError, serializeCliError } from '../../error-output';
+import { missingNonWebServiceInvoiceNotice, pickExportVoucher, pickInvoice, pickNoteInvoice } from '../invoice-picker';
 import type { InteractiveSession } from '../session';
 
-import { createScript } from './script';
+import { createScript, onlyChoices } from './script';
 
 let script = createScript([]);
 /** Lo que devuelve la proxima lista que se muestra mientras carga: la carga, o una opcion elegida antes. */
@@ -21,6 +29,7 @@ const whileLoading = vi.hoisted(() => ({
 
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: async (
     message: string,
@@ -48,13 +57,16 @@ vi.mock('../prompts', () => ({
   fitPageSize: () => 12,
 }));
 
-const getSalesPoints = vi.fn(async () => [{ blocked: false, number: 3 }]);
+// La base de esta computadora, en memoria y vacía: el selector guarda lo que trae (LIBRO-1 PR 3b), sin SQLite.
+vi.mock('../../../services/data', async (original) =>
+  (await import('./local-first.fixture')).withLocalData(await original()),
+);
 
-vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
-  ArcaParametersGateway: class {
-    public getSalesPoints = getSalesPoints;
-  },
-}));
+/**
+ * Los puntos de venta de WSFE de la sesion (TUI-38): los de la lista de "Ingresar el número a mano" y los que clasifican
+ * el asociado, con la misma cache, asi una lista que llego no se vuelve a consultar.
+ */
+const getSalesPoints = vi.fn(async (): Promise<SalesPoint[]> => [{ blocked: false, number: 3 }]);
 
 const invoice = (number: number): IssuedVoucher => ({
   cae: '86400940834693',
@@ -78,20 +90,68 @@ function createSession(vouchers: IssuedVoucher[], rows = 2): InteractiveSession 
     },
     runtime: {
       config: { filasPorLista: rows },
+      cuit: 20111111112,
       environment: 'testing',
       pointOfSale: 3,
-    } as unknown as ResolvedArcaRuntime,
+    } as unknown as CliArcaRuntime,
+    salesPoints: createSalesPointsCache({ wsfe: () => getSalesPoints(), wsfex: async () => [] }),
     service: {} as never,
   };
+}
+
+/** El gateway real con `FECompConsultar` contestando un error que no es el 602, para un numero (ERR-1). */
+function failQueryOf(session: InteractiveSession, failing: number, { code = 600, once = false } = {}): void {
+  const real = new ArcaVoucherHistoryGateway({
+    genericService: {
+      call: async () => ({ FECompConsultarResult: { Errors: { Err: { Code: code, Msg: 'ValidacionDeToken' } } } }),
+    },
+  } as unknown as ArcaClient);
+  const find = vi.mocked(session.historyGateway.getVoucher).getMockImplementation()!;
+  let failed = false;
+
+  vi.mocked(session.historyGateway.getVoucher).mockImplementation(async (number, pointOfSale, voucherType) => {
+    if (number === failing && !(once && failed)) {
+      failed = true;
+
+      return real.getVoucher(number, pointOfSale, voucherType);
+    }
+
+    return find(number, pointOfSale, voucherType);
+  });
+}
+
+/** El gateway real con un comprobante que tiene número y CAE, y no tiene fecha (ARQ-22). */
+function makeUnreadable(session: InteractiveSession, broken: number): void {
+  const real = new ArcaVoucherHistoryGateway({
+    genericService: {
+      call: async () => ({
+        FECompConsultarResult: { ResultGet: { CbteDesde: broken, CodAutorizacion: '86400940834693' } },
+      }),
+    },
+  } as unknown as ArcaClient);
+  const find = vi.mocked(session.historyGateway.getVoucher).getMockImplementation()!;
+
+  vi.mocked(session.historyGateway.getVoucher).mockImplementation(async (number, pointOfSale, voucherType) =>
+    number === broken ? real.getVoucher(number, pointOfSale, voucherType) : find(number, pointOfSale, voucherType),
+  );
 }
 
 const FC = getVoucherKindByShortcut('fc')!;
 const options = { message: '¿Cuál?', pointOfSale: 3, voucherKind: FC };
 
 let output = '';
+let errors = '';
+
+const shownErrors = () => stripAnsi(errors).replace(/[│┃\s]+/g, ' ');
 
 beforeEach(() => {
   output = '';
+  errors = '';
+  vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    errors += String(chunk);
+
+    return true;
+  });
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output += String(chunk);
 
@@ -101,6 +161,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  getSalesPoints.mockReset();
+  getSalesPoints.mockImplementation(async () => [{ blocked: false, number: 3 }]);
   whileLoading.answer = undefined;
   whileLoading.typing = undefined;
   expect(script.remaining()).toBe(0);
@@ -131,8 +193,8 @@ describe('pickInvoice', () => {
       pointOfSale: 3,
     });
     expect(script.chooseStep.mock.calls[1]?.[2]).toBe('a-mano');
-    // REV-60: el punto de venta arranca escrito con lo respondido.
-    expect(script.askTextStep.mock.calls[3]?.[1]).toMatchObject({ previousAnswer: '3' });
+    // REV-60: el punto de venta arranca con lo respondido (TUI-38: marcado en la lista de ARCA).
+    expect(script.chooseOrTypeStep.mock.calls[2]?.[2]).toMatchObject({ previous: 3 });
   });
 
   it('con el elegido antes (al volver a la pregunta) arranca marcado; si no esta en la lista, "a mano" y escrito', async () => {
@@ -150,7 +212,9 @@ describe('pickInvoice', () => {
       previous: { number: 12, pointOfSale: 7 },
     });
     expect(script.chooseStep.mock.calls[0]?.[2]).toBe('a-mano');
-    expect(script.askTextStep.mock.calls.map((call) => call[1]?.previousAnswer)).toEqual(['7', '12']);
+    // TUI-38: el punto de venta, de la lista de ARCA, arranca en el de antes (7, que no está en la lista: escrito).
+    expect(script.chooseOrTypeStep.mock.calls[0]?.[2]).toMatchObject({ previous: 7 });
+    expect(script.askTextStep.mock.calls.map((call) => call[1]?.previousAnswer)).toEqual(['12']);
   });
 
   it('uno que no existe avisa y vuelve a la lista', async () => {
@@ -163,6 +227,177 @@ describe('pickInvoice', () => {
 
     expect(await pickInvoice(createSession([invoice(1)]), options)).toBe(BACK);
     expect(stripAnsi(output)).toContain('No existe la factura C N° 00003-00000099.');
+  });
+
+  it('si ARCA contesta con un error al buscar a mano, lo muestra y vuelve a la lista sin decir que no existe (ERR-1)', async () => {
+    const session = createSession([invoice(1)]);
+
+    failQueryOf(session, 99);
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '99'],
+      [/Cuál/, '00003-00000001'],
+    ]);
+
+    expect(await pickInvoice(session, options)).toMatchObject({ invoice: { number: 1 } });
+    expect(shownErrors()).toContain('600 ValidacionDeToken');
+    expect(stripAnsi(output)).not.toContain('No existe');
+    // Vuelve con "a mano" marcado, como al no encontrarlo.
+    expect(script.chooseStep.mock.calls.at(-1)?.[2]).toBe('a-mano');
+  });
+
+  it('si falla "Cargar más", muestra el error, conserva lo cargado y deja reintentar (ERR-1)', async () => {
+    const session = createSession([1, 2, 3, 4, 5].map(invoice));
+
+    failQueryOf(session, 3, { once: true });
+    script = createScript([
+      [/Cuál/, 'Cargar más'],
+      [/Cuál/, 'Cargar más'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    expect(await pickInvoice(session, options)).toMatchObject({ invoice: { number: 3 } });
+    expect(shownErrors()).toContain('600 ValidacionDeToken');
+  });
+
+  it('si falla la primera tanda, muestra el error y deja reintentar o buscar a mano, sin decir que no hay (ERR-1)', async () => {
+    const session = createSession([1, 2, 3].map(invoice));
+
+    failQueryOf(session, 2, { once: true });
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, '00003-00000002'],
+    ]);
+
+    expect(await pickInvoice(session, options)).toMatchObject({ invoice: { number: 2 } });
+    expect(shownErrors()).toContain('600 ValidacionDeToken');
+    expect(stripAnsi(output)).not.toContain('en el punto de venta 3');
+    expect(onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => choice.value)).toEqual([
+      'cargar-mas',
+      'a-mano',
+    ]);
+    // Reintenta la misma tanda: quedan el 3 y el 2, y "cargar más" sigue con el 1.
+    expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 3 });
+    expect(onlyChoices(at(script.chooseStep.mock.calls, 1)[1]).map((choice) => choice.value)).toContain('cargar-mas');
+  });
+
+  it('si al reintentar la primera tanda vuelve a fallar, se queda; y se puede volver o buscar a mano', async () => {
+    const session = createSession([1, 2, 3].map(invoice));
+
+    failQueryOf(session, 2);
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '1'],
+    ]);
+
+    expect(await pickInvoice(session, options)).toMatchObject({ invoice: { number: 1 } });
+
+    script = createScript([[/Cuál/, BACK]]);
+    expect(await pickInvoice(session, options)).toBe(BACK);
+  });
+
+  it('si el reintento de la primera tanda no trae ninguno, ahí sí lo dice', async () => {
+    const session = createSession([]);
+
+    vi.mocked(session.historyGateway.getLastNumber).mockResolvedValue(1);
+    failQueryOf(session, 1, { once: true });
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, BACK],
+    ]);
+
+    expect(await pickInvoice(session, options)).toBe(BACK);
+    expect(stripAnsi(output)).toContain('en el punto de venta 3');
+  });
+
+  it('al volver a la pregunta, si el reintento trae el elegido antes, queda marcado', async () => {
+    const session = createSession([1, 2, 3].map(invoice));
+
+    failQueryOf(session, 3, { once: true });
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, BACK],
+    ]);
+    await pickInvoice(session, { ...options, previous: { number: 2, pointOfSale: 3 } });
+
+    expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 2 });
+  });
+
+  it('si mientras reintenta marcaste otra opción, el cursor queda ahí y no en una factura', async () => {
+    const session = createSession([1, 2, 3].map(invoice));
+
+    failQueryOf(session, 3, { once: true });
+    whileLoading.typing = () => ({ term: '', value: 'a-mano' });
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, BACK],
+    ]);
+    await pickInvoice(session, { ...options, previous: { number: 2, pointOfSale: 3 } });
+
+    expect(script.chooseStep.mock.calls[1]?.[2]).toBe('a-mano');
+  });
+
+  it('si mientras reintenta quedó marcado el botón de volver a cargar, no cuenta como elección', async () => {
+    const session = createSession([1, 2, 3].map(invoice));
+
+    failQueryOf(session, 3, { once: true });
+    whileLoading.typing = () => ({ term: '', value: 'cargar-mas' });
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, BACK],
+    ]);
+    await pickInvoice(session, { ...options, previous: { number: 2, pointOfSale: 3 } });
+
+    expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 2 });
+  });
+
+  it('si falla el último número, el error sale como siempre', async () => {
+    const session = createSession([invoice(1)]);
+
+    vi.mocked(session.historyGateway.getLastNumber).mockRejectedValue(new Error('11002'));
+    script = createScript([]);
+
+    await expect(pickInvoice(session, options)).rejects.toThrow('11002');
+  });
+
+  it('al fallar "Cargar más", el cursor queda donde lo dejaste', async () => {
+    const session = createSession([1, 2, 3, 4, 5].map(invoice));
+
+    failQueryOf(session, 3);
+    whileLoading.typing = (choices) => ({
+      term: '0004',
+      value: choices.find((choice) => (choice.value as { number?: number } | undefined)?.number === 4)?.value,
+    });
+    script = createScript([
+      [/Cuál/, 'Cargar más'],
+      [/Cuál/, BACK],
+    ]);
+
+    expect(await pickInvoice(session, options)).toBe(BACK);
+    expect(script.chooseStep.mock.calls.at(-1)?.[2]).toMatchObject({ number: 4 });
+    expect(script.chooseStep.mock.calls.at(-1)?.[4]).toMatchObject({ initialTerm: '0004' });
+  });
+
+  it('otro error al buscar a mano sigue saliendo al menú', async () => {
+    const session = createSession([invoice(1)]);
+
+    vi.mocked(session.historyGateway.getVoucher).mockImplementation(async (number) => {
+      if (number === 99) {
+        throw new Error('connect ETIMEDOUT');
+      }
+
+      return invoice(number);
+    });
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '99'],
+    ]);
+
+    await expect(pickInvoice(session, options)).rejects.toThrow('connect ETIMEDOUT');
   });
 
   it('elegir otra opción mientras carga descarta lo que llegue', async () => {
@@ -221,8 +456,243 @@ describe('pickInvoice', () => {
     ]);
 
     expect(await pickInvoice(createSession([invoice(1), invoice(2)]), { ...options, onPick })).toBe(BACK);
-    expect(onPick).toHaveBeenCalledWith({ invoice: expect.objectContaining({ number: 2 }), pointOfSale: 3 });
+    expect(onPick).toHaveBeenCalledWith({
+      invoice: expect.objectContaining({ number: 2 }),
+      origin: { kind: 'arca' },
+      pointOfSale: 3,
+    });
     expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 2 });
+  });
+});
+
+// El selector de "Repetir", notas y "Mis comprobantes" de la E, con el gateway real (ERR-15).
+describe('pickExportVoucher', () => {
+  const row = (number: number, extra: Record<string, unknown> = {}) => ({
+    Cae: '76443017205075',
+    Cbte_nro: number,
+    Cbte_tipo: 19,
+    Cliente: 'ACME LLC',
+    Fecha_cbte: '20261030',
+    Imp_total: 1500,
+    Moneda_Id: 'DOL',
+    Punto_vta: 3,
+    Tipo_expo: 2,
+    ...extra,
+  });
+
+  /** Tres E; la `failing` viene sin datos, la primera vez o siempre. */
+  function exportGateway(
+    failing: number,
+    { broken = {}, error, once = false }: { broken?: object; error?: object; once?: boolean } = {},
+  ) {
+    let failed = false;
+
+    return new ArcaExportGateway(
+      {
+        wsfexService: {
+          getCmp: async ({ Cmp: { Cbte_nro: number } }: { Cmp: { Cbte_nro: number } }) => {
+            if (number === failing && !(once && failed)) {
+              failed = true;
+
+              return { FEXGetCMPResult: error ? { FEXErr: error } : { FEXResultGet: broken } };
+            }
+
+            return { FEXGetCMPResult: { FEXResultGet: row(number) } };
+          },
+          getLastCmp: async () => ({ FEXGetLast_CMPResult: { FEXResult_LastCMP: { Cbte_nro: 3 } } }),
+        },
+      } as unknown as ArcaClient,
+      async () => ({ Cuit: 1, Sign: 'firma', Token: 'token' }),
+    );
+  }
+
+  const exportOptions = { ...options, voucherKind: EXPORT_VOUCHER_KIND };
+
+  it('si falla la primera tanda, muestra el error y deja reintentar', async () => {
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, '00003-00000002'],
+    ]);
+
+    expect(await pickExportVoucher(createSession([]), exportGateway(2, { once: true }), exportOptions)).toMatchObject({
+      invoice: { number: 2 },
+    });
+    expect(shownErrors()).toContain('00003-00000002 y no se sabe si existe');
+  });
+
+  it('al buscar a mano, muestra el error y vuelve a la lista sin decir que no existe', async () => {
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '99'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    expect(await pickExportVoucher(createSession([]), exportGateway(99), exportOptions)).toMatchObject({
+      invoice: { number: 3 },
+    });
+    expect(shownErrors()).toContain('00003-00000099 y no se sabe si existe');
+    expect(stripAnsi(output)).not.toContain('No existe');
+  });
+
+  // ARQ-22: con un error de ARCA salia al menu y se perdia lo cargado.
+  const ARCA_ERROR = { ErrCode: 1510, ErrMsg: 'Punto de venta' };
+
+  it('con un error de ARCA en la lista lo muestra y deja reintentar', async () => {
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, '00003-00000002'],
+    ]);
+
+    expect(
+      await pickExportVoucher(createSession([]), exportGateway(2, { error: ARCA_ERROR, once: true }), exportOptions),
+    ).toMatchObject({ invoice: { number: 2 } });
+    expect(shownErrors()).toContain('00003-00000002 y no se sabe si existe');
+  });
+
+  it('con un error de ARCA al buscar a mano lo muestra y vuelve a la lista', async () => {
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '99'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    expect(
+      await pickExportVoucher(createSession([]), exportGateway(99, { error: ARCA_ERROR }), exportOptions),
+    ).toMatchObject({ invoice: { number: 3 } });
+    expect(shownErrors()).toContain('00003-00000099 y no se sabe si existe');
+  });
+
+  const shown = () => stripAnsi(output).replace(/[│┃╏║\s]+/g, ' ');
+  const unreadable = (number: number) => row(number, { Tipo_expo: 3 });
+
+  it('una con CAE y un tipo que no conocemos se saltea con un aviso; a mano, dice que existe', async () => {
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '2'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    expect(
+      await pickExportVoucher(createSession([]), exportGateway(2, { broken: unreadable(2) }), exportOptions),
+    ).toMatchObject({ invoice: { number: 3 } });
+    expect(
+      onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).filter(({ value }) => typeof value === 'object'),
+    ).toHaveLength(1);
+    expect(shown()).toContain('No se muestra 1 comprobante, porque ARCLI no pudo leer sus datos: 00003-00000002.');
+    expect(shownErrors()).toContain('00003-00000002 existe, con el CAE');
+  });
+
+  it('la que se saltea al "Cargar más" se avisa al llegar, una sola vez', async () => {
+    script = createScript([
+      [/Cuál/, 'Cargar más'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    await pickExportVoucher(createSession([]), exportGateway(1, { broken: unreadable(1) }), exportOptions);
+
+    expect(shown().match(/No se muestra/g)).toHaveLength(1);
+    expect(shown()).toContain('00003-00000001.');
+  });
+
+  it('si no se entiende ninguna de la primera tanda, no dice que no hay y deja cargar más', async () => {
+    script = createScript([
+      [/Cuál/, 'Cargar más'],
+      [/Cuál/, '00003-00000001'],
+    ]);
+
+    const gateway = exportGateway(0);
+    const original = gateway.getVoucher.bind(gateway);
+
+    vi.spyOn(gateway, 'getVoucher').mockImplementation(async (query) =>
+      query.number > 1
+        ? exportGateway(query.number, { broken: unreadable(query.number) }).getVoucher(query)
+        : original(query),
+    );
+
+    expect(await pickExportVoucher(createSession([]), gateway, exportOptions)).toMatchObject({
+      invoice: { number: 1 },
+    });
+    expect(shown()).toContain('No se muestran 2 comprobantes');
+    expect(shown()).toContain('00003-00000003 y 00003-00000002.');
+    expect(shown()).not.toContain('No hay');
+  });
+
+  it('un error transitorio sale al menú sin hablar de emitir', async () => {
+    const gateway = exportGateway(0);
+
+    vi.spyOn(gateway, 'getVoucher').mockRejectedValue(new Error('Transacción Activa'));
+
+    const error: unknown = await pickExportVoucher(createSession([]), gateway, exportOptions).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(stripAnsi(formatCliError(error))).toContain('repetí la consulta');
+
+    vi.spyOn(gateway, 'getLastVoucherNumber').mockRejectedValue(new Error('Transacción Activa'));
+    expect(
+      JSON.stringify(
+        serializeCliError(
+          await pickExportVoucher(createSession([]), gateway, exportOptions).catch((reason: unknown) => reason),
+        ),
+      ),
+    ).toContain('repetí la consulta');
+  });
+
+  it('al buscar a mano, un error transitorio tampoco', async () => {
+    const gateway = exportGateway(0);
+    const original = gateway.getVoucher.bind(gateway);
+
+    vi.spyOn(gateway, 'getVoucher').mockImplementation(async (query) =>
+      query.number === 99 ? Promise.reject(new Error('Transacción Activa')) : original(query),
+    );
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '99'],
+    ]);
+
+    const error: unknown = await pickExportVoucher(createSession([]), gateway, exportOptions).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(JSON.stringify(serializeCliError(error))).toContain('repetí la consulta');
+  });
+
+  it('si no se entiende ninguna y no hay más, solo ofrece buscarla a mano', async () => {
+    const gateway = exportGateway(0);
+
+    vi.spyOn(gateway, 'getVoucher').mockImplementation(async (query) =>
+      exportGateway(query.number, { broken: unreadable(query.number) }).getVoucher(query),
+    );
+    script = createScript([[/Cuál/, BACK]]);
+
+    expect(await pickExportVoucher(createSession([], 3), gateway, exportOptions)).toBe(BACK);
+    expect(script.chooseStep.mock.calls[0]?.[1]).toHaveLength(1);
+  });
+
+  it('si falla la primera tanda y al reintentar saltea una, la avisa y no dice que no hay', async () => {
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    const gateway = exportGateway(2, { once: true });
+    const original = gateway.getVoucher.bind(gateway);
+    let calls = 0;
+
+    vi.spyOn(gateway, 'getVoucher').mockImplementation(async (query) =>
+      query.number === 2 && ++calls > 1
+        ? exportGateway(2, { broken: unreadable(2) }).getVoucher(query)
+        : original(query),
+    );
+
+    await pickExportVoucher(createSession([]), gateway, exportOptions);
+
+    expect(shown()).toContain('No se muestra 1 comprobante');
+    expect(shown()).not.toContain('No hay');
   });
 });
 
@@ -238,8 +708,90 @@ describe('pickNoteInvoice', () => {
     expect(await pickNoteInvoice(createSession([invoice(1)]), options)).toBe(BACK);
   });
 
+  const searchByHand = (pointOfSale: string) =>
+    [
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, pointOfSale],
+      [/Número/, '15'],
+    ] as const;
+
+  describe.each([600, 10005, 11002])('con el error %i de ARCA (ERR-1)', (code) => {
+    it('en un PV de otro sistema la acepta igual que con el 602 (REGLAS-17)', async () => {
+      const session = createSession([invoice(1)]);
+
+      failQueryOf(session, 15, { code });
+      script = createScript(searchByHand('50'));
+
+      expect(await pickNoteInvoice(session, options)).toEqual({
+        number: 15,
+        origin: 'other',
+        otherSystem: true,
+        pointOfSale: 50,
+        queryReason: `${code} ValidacionDeToken`,
+      });
+      expect(shownErrors()).toBe('');
+
+      const shown = stripAnsi(output).replace(/[│┃╏\s]+/g, ' ');
+
+      expect(shown).toContain(
+        `No se pudo consultar la factura C N° 00050-00000015 en ARCA (${code} ValidacionDeToken) y el punto de venta 50 no es de web service. Si es de Comprobantes en línea`,
+      );
+      expect(shown).not.toContain('ARCA no tiene');
+    });
+
+    it('en un PV propio muestra el error y vuelve a la lista', async () => {
+      const session = createSession([invoice(1)]);
+
+      failQueryOf(session, 15, { code });
+      script = createScript([...searchByHand('3'), [/Cuál/, BACK]]);
+
+      expect(await pickNoteInvoice(session, options)).toBe(BACK);
+      expect(shownErrors()).toContain(`${code} ValidacionDeToken`);
+      expect(stripAnsi(output)).not.toMatch(/No existe|ARCA no tiene/);
+    });
+
+    it('en un PV propio, con la lista vacía y el último número en 0, muestra el error y vuelve a la lista', async () => {
+      const session = createSession([]);
+
+      getSalesPoints.mockResolvedValueOnce([]);
+      failQueryOf(session, 15, { code });
+      script = createScript([...searchByHand('3'), [/Cuál/, BACK]]);
+
+      expect(await pickNoteInvoice(session, options)).toBe(BACK);
+      expect(shownErrors()).toContain(`${code} ValidacionDeToken`);
+    });
+
+    it('si no se puede clasificar el PV, muestra el error original y vuelve a la lista', async () => {
+      const session = createSession([invoice(1)]);
+
+      // Una para la lista del punto de venta y otra para clasificarlo: un error no queda en la cache.
+      getSalesPoints.mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('timeout'));
+      vi.mocked(session.historyGateway.getLastNumber).mockResolvedValueOnce(1).mockRejectedValueOnce(new Error('x'));
+      failQueryOf(session, 15, { code });
+      script = createScript([...searchByHand('50'), [/Cuál/, BACK]]);
+
+      expect(await pickNoteInvoice(session, options)).toBe(BACK);
+      expect(shownErrors()).toContain(`${code} ValidacionDeToken`);
+      expect(shownErrors()).not.toContain('timeout');
+    });
+  });
+
+  it('la lista del punto de venta y la clasificación del asociado consultan ARCA una sola vez (TUI-38)', async () => {
+    const session = createSession([invoice(1)]);
+
+    failQueryOf(session, 15, { code: 600 });
+    script = createScript(searchByHand('50'));
+
+    expect(await pickNoteInvoice(session, options)).toMatchObject({ origin: 'other', pointOfSale: 50 });
+    expect(script.chooseOrTypeStep).toHaveBeenCalledTimes(1);
+    expect(getSalesPoints).toHaveBeenCalledTimes(1);
+  });
+
   it('si no se puede saber de qué sistema es el PV, la acepta igual y lo dice', async () => {
-    getSalesPoints.mockRejectedValueOnce(new Error('ARCA no responde'));
+    // Una para la lista del punto de venta y otra para clasificarlo: un error no queda en la cache.
+    getSalesPoints
+      .mockRejectedValueOnce(new Error('ARCA no responde'))
+      .mockRejectedValueOnce(new Error('ARCA no responde'));
 
     const session = createSession([]);
 
@@ -266,4 +818,102 @@ describe('pickNoteInvoice', () => {
 
 it('el aviso de un PV de otro sistema lo nombra', () => {
   expect(missingNonWebServiceInvoiceNotice(FC, 50, 15, 'other')).toContain('el punto de venta 50 no es de web service');
+});
+
+describe('una A, B o C que existe y no se puede leer (ARQ-22)', () => {
+  it('la lista la saltea con un aviso; a mano, dice que existe', async () => {
+    const session = createSession([invoice(2), invoice(3)]);
+
+    makeUnreadable(session, 2);
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '2'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    expect(await pickInvoice(session, options)).toMatchObject({ invoice: { number: 3 } });
+    expect(stripAnsi(output).replace(/[│┃╏║\s]+/g, ' ')).toContain(
+      'No se muestra 1 comprobante, porque ARCLI no pudo leer sus datos: 00003-00000002.',
+    );
+    expect(shownErrors()).toContain('00003-00000002 existe, con el CAE');
+  });
+});
+
+describe('una nota sobre una A, B o C que existe y no se puede leer (ARQ-22)', () => {
+  it('no la toma como de otro sistema ni habla de emitir, y vuelve a la lista', async () => {
+    const session = createSession([invoice(2), invoice(3)]);
+
+    makeUnreadable(session, 2);
+    // El punto de venta no figura como de web service.
+    getSalesPoints.mockResolvedValueOnce([{ blocked: false, number: 99 }]);
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '2'],
+      [/Cuál/, '00003-00000003'],
+    ]);
+
+    expect(await pickNoteInvoice(session, options)).toMatchObject({ invoice: { number: 3 } });
+
+    const shown = stripAnsi(output).replace(/[│┃╏║\s]+/g, ' ');
+
+    expect(shown).toContain(
+      'La factura C 00003-00000002 existe en ARCA, pero ARCLI no pudo leer sus datos para copiarlos. Elegí otro comprobante o emití la nota con un comando.',
+    );
+    expect(errors).toBe('');
+    expect(shown).not.toContain('Comprobantes en línea');
+  });
+});
+
+/**
+ * ARQ-24: si ARCA contesta sin el último número, la lista no puede decir "No hay" (con eso se verifica una emisión):
+ * sale el error, como cualquier otro del último número, y no se pregunta nada.
+ */
+describe('el selector, si ARCA contesta sin el último número (ARQ-24)', () => {
+  function withoutLastNumber(session: InteractiveSession): InteractiveSession {
+    const real = new ArcaVoucherHistoryGateway({
+      electronicBillingService: { getLastVoucher: async () => ({}) },
+      genericService: { call: vi.fn() },
+    } as unknown as ArcaClient);
+
+    return { ...session, historyGateway: real };
+  }
+
+  const exportWithoutLastNumber = () =>
+    new ArcaExportGateway(
+      {
+        wsfexService: {
+          getCmp: vi.fn(),
+          getLastCmp: async () => ({
+            FEXGetLast_CMPResult: { FEXErr: { ErrCode: 0, ErrMsg: 'OK' }, FEXResult_LastCMP: {} },
+          }),
+        },
+      } as unknown as ArcaClient,
+      async () => ({ Cuit: 1, Sign: 'firma', Token: 'token' }),
+    );
+
+  it.each([
+    ['pickInvoice', pickInvoice],
+    ['pickNoteInvoice', pickNoteInvoice],
+  ] as const)('%s: ARCA_LAST_VOUCHER_ERROR sin decir que no hay', async (_name, pick) => {
+    script = createScript([]);
+
+    const error: unknown = await pick(withoutLastNumber(createSession([])), options).catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({ code: 'ARCA_LAST_VOUCHER_ERROR', details: { errores: [] } });
+    expect(stripAnsi(output)).not.toContain('No hay');
+  });
+
+  it('pickExportVoucher: ARCA_EXPORT_ERROR sin decir que no hay', async () => {
+    script = createScript([]);
+
+    const error: unknown = await pickExportVoucher(createSession([]), exportWithoutLastNumber(), {
+      ...options,
+      voucherKind: EXPORT_VOUCHER_KIND,
+    }).catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({ code: 'ARCA_EXPORT_ERROR', details: { errores: [] } });
+    expect(stripAnsi(output)).not.toContain('No hay');
+  });
 });

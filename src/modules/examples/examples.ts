@@ -2,13 +2,13 @@ import { toArgentineCalendarDate } from '../../lib/dates/arca-date';
 import { sectionHeading } from '../../ui/components';
 import { badge, renderLogo, toneText } from '../../ui/primitives';
 import type { VoucherFamily, VoucherKindDefinition } from '../billing/billing.types';
-import { VOUCHER_FAMILIES, VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
+import { isNote, VOUCHER_FAMILIES, VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
 import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
   getExportVoucherKindByFamily,
   isExportNote,
-} from '../export/export.types';
+} from '../export/export.kinds';
 
 const ISSUER_HINT =
   'Estos ejemplos asumen que ya resolviste CUIT emisor, credenciales y, en la versión mínima, también punto de venta por config.';
@@ -62,7 +62,7 @@ const EXAMPLE_CBU = '0110599520000012345678';
 
 /** En NC/ND FCE el asociado tiene que ser del CUIT emisor: `--acuit` se omite y se toma de la config. */
 function resolveAssociatedFlags(definition: VoucherKindDefinition, form: 'long' | 'short'): string[] {
-  if (!definition.requiresAssociatedVoucher) {
+  if (!isNote(definition)) {
     return [];
   }
 
@@ -107,7 +107,7 @@ function resolveExampleDates(now: Date): ExampleDates {
 }
 
 function isElectronicCreditNote(definition: VoucherKindDefinition): boolean {
-  return definition.isElectronicCredit && definition.requiresAssociatedVoucher;
+  return definition.isElectronicCredit && isNote(definition);
 }
 
 function resolveElectronicCreditFlags(
@@ -229,7 +229,7 @@ function renderFamilyExamples(family: VoucherFamily, dates: ExampleDates): strin
     .join('\n\n\n');
 }
 
-const EXPORT_CLIENT = '--cliente "ACME LLC" --domicilio-cliente "123 Main St" --pais-destino 212';
+const EXPORT_CLIENT = '--receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212';
 
 /** El comando minimo de la factura E por shortcut, sin modo de ejecucion. Lo usa tambien la ayuda de `fe`. */
 const EXPORT_MINIMAL_EXAMPLE = `arcli ${EXPORT_VOUCHER_KIND.shortcut} -m 1500 ${EXPORT_CLIENT} --actividad 620100`;

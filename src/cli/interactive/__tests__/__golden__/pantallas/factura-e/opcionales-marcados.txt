@@ -1,11 +1,11 @@
 ? [lista] ¿Qué comprobante querés emitir?
-  arranca en: (ninguna)
-  · Factura C — La emiten monotributistas y exentos
-  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  arranca en: Factura C
   · Factura A — Entre responsables inscriptos, o de RI a monotributista
-  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
-  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  > Factura C — La emiten monotributistas y exentos
   · Factura de crédito electrónica A — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
   · Factura de exportación E — A un cliente del exterior: servicios o bienes
   = Factura de exportación E
 
@@ -15,8 +15,13 @@
 ? [texto] Domicilio del cliente:
   = "123 Main St"
 
-? [texto] País de destino (nombre o código de ARCA, por ejemplo ESTADOS UNIDOS o 212):
-  = "estados unidos"
+? [lista o texto] País de destino:
+  encabezado: CÓDIGO  PAÍS
+  ayuda: Escribí el nombre o el código de ARCA, por ejemplo "estados" o "212".
+  arranca en: 203     BRASIL
+  > 203     BRASIL (busca tambien: 203)
+  · 212     ESTADOS UNIDOS (busca tambien: 212)
+  = 212     ESTADOS UNIDOS
 
 ? [texto] ID impositivo del cliente en su país:
   aclara al preguntar: (Enter para omitirlo)
@@ -29,23 +34,24 @@
   · Otros
   = Servicios
 
-? [lista] ¿En qué moneda facturás?
-  arranca en: Dólares (USD)
-  > Dólares (USD) — Con la cotización de aduana que publica ARCA
+? [lista] Moneda del comprobante:
+  arranca en: Dólares estadounidenses (USD)
+  > Dólares estadounidenses (USD)
   · Pesos
-  = Dólares (USD)
+  · Euros (EUR)
+  = Dólares estadounidenses (USD)
 
-? [lista] ¿Te pagan en dólares?
-  arranca en: (ninguna)
-  · Sí — ARCA lo registra como cancelación en la misma moneda
-  · No, en pesos
-  = Sí
+? [lista] ¿Cómo te pagan?
+  arranca en: En pesos
+  > En pesos — El comprobante va en dólares y lo cobrás en pesos
+  · En dólares — Se usa la cotización oficial de ARCA
+  = En dólares
 
 == pantalla ==
 ┌                                                                                          ┐
 
-   Cotización: 1.174,60 por USD, la de aduana del día hábil anterior. ARCA no acepta otra
-                                       en servicios.
+                     Cotización: 1.174,60 por USD, la de aduana del día
+                     hábil anterior. ARCA no acepta otra en servicios.
 
 └                                                                                          ┘
 
@@ -70,18 +76,28 @@
   = ""
 
 ? [lista] Importe total de la factura de exportación E: 1.500 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
-  = Confirmar
+  = ✓ Confirmar
 
-? [texto] Forma de pago:
-  por defecto: "Transferencia Internacional"
-  = ""
+? [lista o texto] Forma de pago:
+  ayuda: Elegí una o escribí otra, de hasta 50 caracteres.
+  arranca en: Transferencia Internacional
+  > Transferencia Internacional
+  · Pago anticipado
+  · Carta de crédito
+  · Cobranza documentaria
+  · Cuenta corriente
+  = Transferencia Internacional
 
-? [texto] Código de actividad de WSFEX, por ejemplo 620100:
-  aclara al preguntar: (Enter para no informarla)
-  = "620100"
+? [lista o texto] Actividad de WSFEX:
+  encabezado: CÓDIGO  DESCRIPCIÓN
+  ayuda: Escribí el código o parte de la descripción, por ejemplo "6201" o "consultores".
+  arranca en: Sin actividad (no se informa)
+  > Sin actividad (no se informa)
+  · 620100  SERVICIOS DE CONSULTORES EN INFORMATICA (busca tambien: 620100)
+  = 620100  SERVICIOS DE CONSULTORES EN INFORMATICA
 
 ? [texto] Fecha de pago (Enter para la fecha del comprobante):
   ayuda: hoy, ayer, +N o -N
@@ -156,18 +172,19 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
+arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
+▎ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --fecha 17/11/2026 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --idioma 2 --observaciones 'Pago a 30 días' --testing --emitir
 
 ? [lista] ¿Emitimos la factura de exportación E en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

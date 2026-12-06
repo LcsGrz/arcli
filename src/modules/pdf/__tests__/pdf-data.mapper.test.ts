@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import type { INextVoucher } from '../../../services/arca/arca-sdk.types';
+import { billingAnswer } from '../../../testing/arca-answers';
+import { first } from '../../../testing/indices';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KIND, type ExportExecutionResult } from '../../export/export.types';
+import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
+import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
+import type { ExportExecutionResult } from '../../export/export.types';
 import { mapBillingResultToPdfData, mapExportResultToPdfData } from '../pdf-data.mapper';
 import { resolvePdfIssuer } from '../pdf-issuer';
 
@@ -15,7 +18,7 @@ const ISSUER = resolvePdfIssuer(
   'a',
 );
 
-function createResult(shortcut: string, payload: Partial<INextVoucher>): BillingExecutionResult {
+function createResult(shortcut: string, payload: Partial<UnnumberedVoucherRequest>): BillingExecutionResult {
   const voucherKind = getVoucherKindByShortcut(shortcut);
 
   if (!voucherKind) {
@@ -45,6 +48,7 @@ function createResult(shortcut: string, payload: Partial<INextVoucher>): Billing
       ...payload,
     },
     response: {
+      arcaNumber: 125,
       cae: '76123456789012',
       caeVencimiento: '20261013',
       errors: [],
@@ -72,7 +76,7 @@ const FACTURA_A = {
   ImpTotConc: 50,
   ImpTotal: 1360,
   Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }],
-} satisfies Partial<INextVoucher>;
+} satisfies Partial<UnnumberedVoucherRequest>;
 
 describe('mapBillingResultToPdfData: importes por letra (TEST-18)', () => {
   it('en la A, el neto gravado es ImpNeto, no el total, y exento y no gravado van aparte', () => {
@@ -148,7 +152,35 @@ describe('PDF sin CAE (TEST-18)', () => {
 
     expect(() =>
       mapBillingResultToPdfData({ ...result, response: { ...result.response, caeVencimiento: null } }, ISSUER),
-    ).toThrow(/no tiene CAE/);
+    ).toThrow(/no informó el vencimiento del CAE.*está emitido/);
+  });
+
+  it('con el detalle suelto, sin lista, el número es el que se mandó (ERR-16)', async () => {
+    const result = createResult('fa', FACTURA_A);
+    const { raw, voucherNumber: arcaNumber } = await billingAnswer({
+      cae: '',
+      caeFchVto: '',
+      response: { FeDetResp: { FECAEDetResponse: { CbteDesde: 1 } } },
+    });
+
+    expect(
+      mapBillingResultToPdfData(
+        { ...result, response: { ...result.response, arcaNumber, raw }, voucherNumber: 77 },
+        ISSUER,
+      ),
+    ).toMatchObject({ cae: result.response.cae, cbteDesde: 77, cbteHasta: 77 });
+  });
+
+  it('sin la tabla de unidades, una que no es la de por defecto sale con su código (ARQ-22)', () => {
+    const result = createExportResult();
+    const item = first(result.payload.Items.Item);
+    const unitOf = (Pro_umed: number) =>
+      mapExportResultToPdfData(
+        { ...result, payload: { ...result.payload, Items: { Item: [{ ...item, Pro_umed }] } } },
+        ISSUER,
+      ).items?.[0]?.unidadMedida;
+
+    expect([unitOf(7), unitOf(1)]).toEqual(['unidad', '1']);
   });
 
   it('rechaza una E sin CAE o sin vencimiento del CAE', () => {
@@ -159,7 +191,7 @@ describe('PDF sin CAE (TEST-18)', () => {
     );
     expect(() =>
       mapExportResultToPdfData({ ...result, response: { ...result.response, caeVencimiento: null } }, ISSUER),
-    ).toThrow(/no tiene CAE/);
+    ).toThrow(/no informó el vencimiento del CAE/);
     expect(mapExportResultToPdfData(result, ISSUER).cae).toBe('76123456789012');
   });
 });

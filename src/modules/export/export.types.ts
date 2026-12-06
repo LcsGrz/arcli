@@ -1,54 +1,11 @@
-import type { IFEXAuthorizeOutput } from '../../services/arca/arca-sdk.types';
+import type { EmitDecisionSource } from '../billing/billing.emit-decision';
+import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
+import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
+import type { SavedClientLink } from '../clients/saved-client';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
-/** WSFEX solo emite comprobantes de exportacion, asi que la letra es siempre E. 19 es la Factura E. */
-export const EXPORT_VOUCHER_KIND = {
-  arcaType: 19,
-  displayName: 'Factura de exportación E',
-  family: 'factura',
-  letter: 'e',
-  shortcut: 'fe',
-} as const;
-
-/** 20, "Nota de Débito por operaciones con el Exterior". */
-export const EXPORT_DEBIT_NOTE_KIND = {
-  arcaType: 20,
-  displayName: 'Nota de débito de exportación E',
-  family: 'nota-debito',
-  letter: 'e',
-  shortcut: 'nde',
-} as const;
-
-/** 21, "Nota de Crédito por operaciones con el Exterior". */
-export const EXPORT_CREDIT_NOTE_KIND = {
-  arcaType: 21,
-  displayName: 'Nota de crédito de exportación E',
-  family: 'nota-credito',
-  letter: 'e',
-  shortcut: 'nce',
-} as const;
-
-export const EXPORT_VOUCHER_KINDS = [EXPORT_VOUCHER_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_CREDIT_NOTE_KIND] as const;
-
-export type ExportVoucherKind = (typeof EXPORT_VOUCHER_KINDS)[number];
-
-/** La E de una familia de A, B y C (`factura`, `nota-credito`, `nota-debito`), si la tiene. */
-export function getExportVoucherKindByFamily(family: string): ExportVoucherKind | undefined {
-  return EXPORT_VOUCHER_KINDS.find((kind) => kind.family === family);
-}
-
-export function getExportVoucherKindByShortcut(shortcut: string): ExportVoucherKind | undefined {
-  return EXPORT_VOUCHER_KINDS.find((kind) => kind.shortcut === shortcut.trim().toLowerCase());
-}
-
-export function getExportVoucherKindByArcaType(arcaType: number): ExportVoucherKind | undefined {
-  return EXPORT_VOUCHER_KINDS.find((kind) => kind.arcaType === arcaType);
-}
-
-/** Las notas E llevan comprobante asociado y no llevan permisos, fecha de pago ni `CanMisMonExt`. */
-export function isExportNote(kind: ExportVoucherKind): boolean {
-  return kind.arcaType !== EXPORT_VOUCHER_KIND.arcaType;
-}
+import type { ExportVoucherKind } from './export.kinds';
 
 /** Tabla FEXGetPARAM_Tipo_Expo. */
 export const EXPORT_TYPES = {
@@ -59,28 +16,39 @@ export const EXPORT_TYPES = {
 
 export type ExportType = keyof typeof EXPORT_TYPES;
 
-export const EXPORT_TYPE_VALUES: readonly ExportType[] = [1, 2, 4];
+/** Exportacion definitiva de bienes: lleva incoterm (error 1640) y permisos de embarque. */
+export const BILLS_EXPORT_TYPE: ExportType = 1;
+
+/** Exportacion de servicios: la cotizacion es la del dia habil anterior (error 2053). */
+export const SERVICES_EXPORT_TYPE: ExportType = 2;
+
+/** Otros (tabla FEXGetPARAM_Tipo_Expo). */
+export const OTHER_EXPORT_TYPE: ExportType = 4;
+
+export const EXPORT_TYPE_VALUES: readonly ExportType[] = [BILLS_EXPORT_TYPE, SERVICES_EXPORT_TYPE, OTHER_EXPORT_TYPE];
 
 /**
  * Los tipos 2 (servicios) y 4 (otros) no llevan permisos de embarque: ARCA exige `Permiso_existente`
  * vacio en esos comprobantes (error 1550).
  */
-export const EXPORT_TYPES_WITHOUT_PERMITS: readonly ExportType[] = [2, 4];
+export const EXPORT_TYPES_WITHOUT_PERMITS: readonly ExportType[] = [SERVICES_EXPORT_TYPE, OTHER_EXPORT_TYPE];
 
 /**
  * Solo las facturas de servicios (2) y otros (4) llevan fecha de pago: en las de bienes (1) ARCA la rechaza
  * (error 1673), igual que en las notas.
  */
-export const EXPORT_TYPES_WITH_PAYMENT_DATE: readonly ExportType[] = [2, 4];
+export const EXPORT_TYPES_WITH_PAYMENT_DATE: readonly ExportType[] = [SERVICES_EXPORT_TYPE, OTHER_EXPORT_TYPE];
 
 /**
  * Tipo de exportacion por defecto: la exportacion de servicios no lleva permisos de embarque ni bienes
  * fisicos, asi que es la que menos datos pide. Los bienes van con `--tipo-expo 1`.
+ *
+ * @alias Es otro nombre de `SERVICES_EXPORT_TYPE` a proposito: el default puede cambiar, el tipo no.
  */
-export const DEFAULT_EXPORT_TYPE: ExportType = 2;
+export const DEFAULT_EXPORT_TYPE: ExportType = SERVICES_EXPORT_TYPE;
 
 /** Moneda por defecto de la factura de exportacion: en WSFEX el dolar es `DOL`. */
-export const DEFAULT_EXPORT_CURRENCY_CODE = 'DOL';
+export const DEFAULT_EXPORT_CURRENCY_CODE = ARCA_DOLLAR_CODE;
 
 /** Codigo de unidad de medida de ARCA que se usa cuando el item no indica otra. 7 = Unidad. */
 export const DEFAULT_EXPORT_UNIT_CODE = 7;
@@ -119,12 +87,6 @@ export interface ExportAssociatedVoucherPayload {
   readonly Cbte_nro: number;
   readonly Cbte_punto_vta: number;
   readonly Cbte_tipo: number;
-}
-
-/** Fila de `Opcionales` (`ClsFEX_Opcional`). */
-interface ExportOptionalPayload {
-  readonly Id: string;
-  readonly Valor: string;
 }
 
 export interface ExportItemPayload {
@@ -173,7 +135,6 @@ export interface ExportVoucherPayload {
   readonly Moneda_Id: string;
   readonly Obs: string;
   readonly Obs_comerciales: string;
-  readonly Opcionales?: { Opcional: ExportOptionalPayload[] };
   /**
    * Vacio en los tipos de exportacion 2 y 4: ARCA pide el campo asi (error 1550). En el resto va `N` sin
    * permisos de embarque y `S` cuando el comprobante los informa.
@@ -300,6 +261,8 @@ export interface ExportIssuedItem {
  * destino y la moneda, y ARCA compara varios contra los del asociado (errores 2049 a 2053).
  */
 export interface ExportIssuedVoucher {
+  /** Solo en los que no se pudieron leer (`UnreadableVoucher`). */
+  readonly unreadable?: undefined;
   readonly activities: readonly number[];
   readonly arcaType: number;
   /** El comprobante que este ajusta, si es una nota: ARCA mira su tipo en la ND de servicios (error 2055). */
@@ -341,34 +304,6 @@ interface ExportAssociatedVoucherDisplay {
   readonly total: number;
 }
 
-/** Lo que el modulo necesita de ARCA. `authorize` es la unica llamada que emite. */
-export interface ExportGateway {
-  authorize(payload: ExportVoucherPayload): Promise<IFEXAuthorizeOutput>;
-  /** Tabla de actividades de WSFEX: el `Cmp` solo acepta estos codigos, no los del padron. */
-  getActivities(): Promise<readonly ExportActivity[]>;
-  /**
-   * `FEXCheck_Permiso`: el `Status` que ARCA devuelve para un permiso de embarque y su pais de destino (`OK` o
-   * `NO`), tal cual. Es una lectura: no emite nada.
-   */
-  checkPermit(permit: string, destinationCountry: number): Promise<string>;
-  /** Un comprobante E ya emitido (`FEXGetCMP`), o `null` si ARCA no lo tiene. */
-  getVoucher(query: ExportVoucherQuery): Promise<ExportIssuedVoucher | null>;
-  getCurrencies(): Promise<readonly ExportCurrency[]>;
-  getDestinationCountries(): Promise<readonly ExportCountry[]>;
-  getDestinationCountryCuits(): Promise<readonly ExportCountryCuit[]>;
-  getIncoterms(): Promise<readonly ExportIncoterm[]>;
-  getLanguages(): Promise<readonly ExportLanguage[]>;
-  getLastRequestId(): Promise<number>;
-  /** El ultimo numero autorizado de ese tipo en el punto de venta (`FEXGetLast_CMP`); 0 si no hay ninguno. */
-  getLastVoucherNumber(arcaType: number, pointOfSale: number): Promise<number>;
-  /**
-   * Cotizaciones de aduana que WSFEX tiene publicadas para `arcaDate` (`yyyymmdd`). Devuelve solo las monedas con
-   * cotizacion y, en `date`, el dia al que corresponde: si la del dia pedido todavia no salio, es la anterior.
-   */
-  getQuotations(arcaDate: string): Promise<readonly ExportQuotation[]>;
-  getUnits(): Promise<readonly ExportUnit[]>;
-}
-
 export interface ExportItemInput {
   readonly code?: string;
   readonly description: string;
@@ -378,7 +313,8 @@ export interface ExportItemInput {
   readonly unitPrice: number;
 }
 
-export type ExportModeSource = 'default' | 'file' | 'flags';
+/** Qué decidió emitir en la E: la misma regla que en A, B y C. */
+export type ExportModeSource = EmitDecisionSource;
 
 /** El comprobante que ajusta una nota E, como llega de `--ac`/`--at`, `--apv`, `--ar` y `--acuit`. */
 export interface ExportAssociatedVoucherInput {
@@ -393,6 +329,32 @@ export interface ExportAssociatedVoucherInput {
 }
 
 /** Lo que llega de los flags o del JSON de `--cargar`; sin defaults de config todavia. */
+/** El país del cliente guardado y qué datos de ese país salieron de él (no se escribieron). */
+export interface ExportSavedClientCountry {
+  readonly code: number;
+  readonly countryCuit: boolean;
+  readonly taxId: boolean;
+}
+
+/**
+ * Sin el CUIT del país ni el ID impositivo que el cliente guardado trajo para otro país que el destino resuelto (CLIENTES-1
+ * PR 3): un nombre de país se compara con el código del guardado recién con la tabla de ARCA.
+ */
+export function withoutOtherCountryData(input: ExportVoucherInput, destinationCode: number): ExportVoucherInput {
+  const saved = input.savedClientCountry;
+
+  if (saved === undefined || saved.code === destinationCode) {
+    return input;
+  }
+
+  return {
+    ...input,
+    clientCountryCuit: saved.countryCuit ? undefined : input.clientCountryCuit,
+    clientTaxId: saved.taxId ? undefined : input.clientTaxId,
+    savedClientCountry: undefined,
+  };
+}
+
 export interface ExportVoucherInput {
   /** Codigo de la tabla de actividades de WSFEX; sin flag sale de `exportacion.actividad`. */
   readonly activity?: number;
@@ -424,6 +386,18 @@ export interface ExportVoucherInput {
   readonly pointOfSale?: number;
   readonly requestId?: number;
   readonly sameCurrency?: boolean;
+  /**
+   * Guardar el receptor como cliente después del CAE (`--guardar-cliente [alias]` o la clave `guardarCliente`,
+   * CLIENTES-1 PR 5): ya validado (alias normalizado, no con un cliente guardado, no en una nota con asociado).
+   */
+  readonly saveClient?: SaveClientRequest;
+  /** El cliente guardado de `--cliente` (CLIENTES-1 PR 3): ya completó el receptor; queda para el JSON y lo guardado. */
+  readonly savedClient?: SavedClientLink;
+  /**
+   * El país del cliente guardado, si el destino se escribió por nombre y el CUIT del país o el ID impositivo salieron del
+   * guardado: valen solo si el destino, ya resuelto con la tabla, es ese país (`ExportService`).
+   */
+  readonly savedClientCountry?: ExportSavedClientCountry;
   readonly voucherDate?: string;
   /** Factura, nota de debito o nota de credito E. Sin esto, factura. */
   readonly voucherKind?: ExportVoucherKind;
@@ -435,13 +409,15 @@ export interface ExportResponseError {
   readonly message: string;
 }
 export interface ExportResponseSummary {
+  /** El numero que informo ARCA, si lo informo. Se lee al pedirlo: ver `AuthorizationAnswer`. */
+  readonly arcaNumber?: number;
   readonly cae: string | null;
   readonly caeVencimiento: string | null;
   readonly errors: readonly ExportResponseError[];
   readonly events: readonly ExportResponseError[];
   readonly observacion: string | null;
   readonly observaciones: readonly string[];
-  readonly raw: IFEXAuthorizeOutput | null;
+  readonly raw: unknown;
   readonly resultado: string | null;
   readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
   readonly suggestions: readonly string[];
@@ -451,10 +427,20 @@ export interface ExportExecutionResult {
   readonly display: ExportDisplayInfo;
   readonly dryRun: boolean;
   readonly environment: 'produccion' | 'testing';
+  /** Si se guardó en esta computadora (LIBRO-1), como en A, B y C (`BillingExecutionResult.localRecord`). */
+  readonly localRecord?: LocalSaveReport;
   readonly payload: ExportVoucherPayload;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
   readonly response: ExportResponseSummary;
+  /** El cliente guardado al que se facturó (`--cliente`): `clienteGuardado` en el `--json`, como en A, B y C. */
+  readonly savedClient?: SavedClientLink;
+  /** El nombre del país no se pudo guardar en el cliente después del CAE (`rememberSavedClientCountry`). */
+  readonly savedClientCountryFailed?: unknown;
+  /** Al guardar el receptor (`--guardar-cliente`): como `BillingExecutionResult.savedClientSave`. */
+  readonly savedClientSave?: EmittedClientSave;
+  /** El último uso no se pudo anotar después del CAE: como `BillingExecutionResult.savedClientUseFailed`. */
+  readonly savedClientUseFailed?: unknown;
   readonly voucherKind: ExportVoucherKind;
   readonly warnings?: readonly string[];
 }

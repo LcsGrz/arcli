@@ -1,6 +1,5 @@
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import { conceptFromCode } from '../billing/arca-codes';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/billing.currency';
-import { formatVoucherSubject } from '../billing/billing.mappers';
 import type {
   BillingConcept,
   BillingDocumentType,
@@ -8,7 +7,11 @@ import type {
   BillingIvaRate,
 } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { discriminatesIva } from '../billing/voucher-kind-map';
+import { formatVoucherSubject } from '../billing/voucher-names';
 import { inferIvaRate, type IssuedVoucher, resolveDocumentType } from '../vouchers/voucher-history';
+import { formatReceiver } from '../vouchers/voucher-history.presenter';
 
 import { receiverChoices } from './choices';
 
@@ -31,22 +34,22 @@ export interface InvoiceCopy {
 export function copyInvoiceAmounts(invoice: IssuedVoucher, letter: VoucherKindDefinition['letter']): InvoiceCopy {
   const currencyCode = invoice.currency ?? ARCA_LOCAL_CURRENCY_CODE;
   const foreign = currencyCode !== ARCA_LOCAL_CURRENCY_CODE;
-  const discriminatesIva = letter !== 'c';
-  const ivaRate = discriminatesIva ? inferIvaRate(invoice.netAmount, invoice.ivaAmount) : undefined;
+  const withIva = discriminatesIva(letter);
+  const ivaRate = withIva ? inferIvaRate(invoice.netAmount, invoice.ivaAmount) : undefined;
   const limitation =
     (invoice.taxesAmount ?? 0) > 0
       ? 'El comprobante tiene tributos o percepciones, que ARCLI no maneja.'
-      : discriminatesIva && invoice.netAmount > 0 && !ivaRate
+      : withIva && invoice.netAmount > 0 && !ivaRate
         ? 'No se pudo deducir la alícuota de la factura: tiene varias o una que no es estandar.'
         : undefined;
 
   return {
     currencyCode,
     exchangeRate: foreign ? invoice.exchangeRate : undefined,
-    exemptAmount: discriminatesIva ? invoice.exemptAmount || undefined : undefined,
+    exemptAmount: withIva ? invoice.exemptAmount || undefined : undefined,
     ivaRate,
     limitation,
-    untaxedAmount: discriminatesIva ? invoice.untaxedAmount || undefined : undefined,
+    untaxedAmount: withIva ? invoice.untaxedAmount || undefined : undefined,
   };
 }
 
@@ -107,6 +110,40 @@ export function copiedReceiverNotice(
   return allowed
     ? undefined
     : `${formatVoucherSubject(voucherKind)} original fue ${COPIED_DOCUMENT_LABELS[receiver.documentType]}, pero ARCA solo admite un CUIT como receptor (error ${voucherKind.isElectronicCredit ? 10015 : 10013}). Ingresá el CUIT del receptor.`;
+}
+
+function exemptLabels(exemptAmount: number | undefined, untaxedAmount: number | undefined): string[] {
+  if (exemptAmount && untaxedAmount) {
+    return ['el importe exento', 'el no gravado'];
+  }
+
+  return exemptAmount ? ['el importe exento'] : untaxedAmount ? ['el importe no gravado'] : [];
+}
+
+/**
+ * Lo que "Repetir" copia de una A, B, C, FCE o recibo, dicho al elegirlo, como en la E. El receptor que la letra no
+ * admite no va (se pide el CUIT) y el monto tampoco si no se puede reproducir.
+ */
+export function copiedInvoiceNotice(invoice: IssuedVoucher, voucherKind: VoucherKindDefinition): string {
+  const receiver = copyInvoiceReceiver(invoice);
+  const { currencyCode, exemptAmount, ivaRate, limitation, untaxedAmount } = copyInvoiceAmounts(
+    invoice,
+    voucherKind.letter,
+  );
+  const copiesReceiver = receiver && copiedReceiverNotice(receiver, voucherKind) === undefined;
+  const label = receiver?.documentType === 'consumidor-final' ? 'consumidor final' : formatReceiver(invoice);
+  const copied = [
+    ...(copiesReceiver ? [`el receptor (${label})`] : []),
+    // Uno que ARCA no informa no se copia: va en servicios.
+    ...(conceptFromCode(invoice.concept) ? ['el concepto'] : []),
+    'la moneda',
+    ...(limitation ? [] : ['el monto']),
+    ...(ivaRate ? ['la alícuota'] : []),
+    ...(limitation ? [] : exemptLabels(exemptAmount, untaxedAmount)),
+  ];
+  const renewed = currencyCode === ARCA_LOCAL_CURRENCY_CODE ? 'Las fechas' : 'Las fechas y la cotización';
+
+  return `Se copian ${joinWithAnd(copied)}. ${renewed} son nuevas.`;
 }
 
 /**

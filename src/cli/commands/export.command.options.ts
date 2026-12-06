@@ -4,12 +4,8 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { parseExportItemArgument } from '../../modules/export/export.items';
-import {
-  type ExportItemInput,
-  type ExportType,
-  type ExportVoucherKind,
-  isExportNote,
-} from '../../modules/export/export.types';
+import { type ExportVoucherKind, isExportNote } from '../../modules/export/export.kinds';
+import type { ExportItemInput, ExportType } from '../../modules/export/export.types';
 import { amountOption, cuitOption, integerOption } from '../option-parsers';
 
 function exportTypeOption(value: string): ExportType {
@@ -40,12 +36,29 @@ interface ExportOptionDefinition {
 
 const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   {
-    description: 'importe total del comprobante, por ejemplo 15000 o 1.500,50',
+    description: 'importe total del comprobante, por ejemplo 15000 o 1.500,50; con --item es opcional',
     flags: '-m, --monto <numero>',
     parser: amountOption('--monto'),
   },
-  { description: 'nombre o razón social del cliente del exterior', flags: '--cliente <texto>' },
-  { description: 'domicilio del cliente en el exterior', flags: '--domicilio-cliente <texto>' },
+  // CLIENTES-1 PR 3: `--cliente` es un cliente guardado; con un nombre que no lo es, sigue siendo el nombre hasta la 3.0.
+  {
+    description:
+      'facturar a un cliente guardado del exterior (arcli clientes) por alias o id: completa nombre, domicilio, país, CUIT del país e ID impositivo (con un nombre, deprecado: --receptor-nombre)',
+    flags: '--cliente <alias|documento>',
+  },
+  // CLIENTES-1 PR 5: como en A, B y C; en una nota sobre un asociado no va (el receptor sale del asociado).
+  {
+    description:
+      'después de emitir con CAE, guardar el receptor como cliente (arcli clientes), con alias opcional; va al final o como --guardar-cliente=acme',
+    flags: '--guardar-cliente [alias]',
+  },
+  // CLIENTES-1 PR 3: el nombre y el domicilio con los flags de A, B y C; `--domicilio-cliente` queda deprecado.
+  { description: 'nombre o razón social del receptor del exterior', flags: '--receptor-nombre <texto>' },
+  { description: 'domicilio del receptor en el exterior', flags: '--receptor-domicilio <texto>' },
+  {
+    description: 'domicilio del cliente en el exterior (deprecado: --receptor-domicilio)',
+    flags: '--domicilio-cliente <texto>',
+  },
   {
     description: 'país de destino por código o nombre, por ejemplo 203 o Brasil',
     flags: '--pais-destino <codigo|nombre>',
@@ -125,7 +138,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   },
   {
     description:
-      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad". Repetible; la suma tiene que dar --monto',
+      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad". Repetible; el total es la suma y, con --monto, tienen que coincidir',
     flags: '--item <partes>',
     parser: repeatable<ExportItemInput>((value) => parseExportItemArgument(value)),
   },

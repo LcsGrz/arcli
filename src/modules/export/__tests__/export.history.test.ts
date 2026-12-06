@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui/primitives';
-import { listRecentExportVouchers } from '../export.history';
+import { lookupVoucherList } from '../../vouchers/voucher-lookup';
+import { resolveQueryableVoucher, type VoucherSource } from '../../vouchers/voucher-query';
+import type { ExportGateway } from '../export.gateway';
 import {
-  formatExportVoucherDetailAsJson,
   formatExportVoucherDetailAsText,
-  formatExportVoucherListAsJson,
   formatExportVoucherListAsText,
   formatExportVoucherPickerRows,
+  serializeExportVoucherDetail,
+  serializeExportVoucherList,
 } from '../export.history.presenter';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND, type ExportIssuedVoucher } from '../export.types';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
+import type { ExportIssuedVoucher } from '../export.types';
 
 /** La nota de credito E 4-1 de testing, como la devuelve FEXGetCMP. */
 const NOTE: ExportIssuedVoucher = {
@@ -33,7 +36,20 @@ const NOTE: ExportIssuedVoucher = {
   total: 500,
 };
 
-describe('listRecentExportVouchers', () => {
+/** Los últimos de la E en ARCA, sin base: lo que hacía `listRecentExportVouchers` antes de LIBRO-1 PR 3a. */
+async function listRecentExportVouchers(
+  gateway: Pick<ExportGateway, 'getLastVoucherNumber' | 'getVoucher'>,
+  pointOfSale: number,
+  arcaType: 19 | 21,
+  { limit = 15 }: { readonly limit?: number } = {},
+) {
+  const source = { ...resolveQueryableVoucher(arcaType === 19 ? 'fe' : 'nce'), gateway } as VoucherSource;
+
+  return (await lookupVoucherList(source, { environment: 'testing', limit, pointOfSale }, { arcaOnly: false }))
+    .vouchers;
+}
+
+describe('los últimos de la E', () => {
   it('pide el último de ese tipo y va hacia atrás, sin los que no existen', async () => {
     const getVoucher = vi.fn(async (query: { number: number }) =>
       query.number === 2 ? null : { ...NOTE, number: query.number },
@@ -57,11 +73,14 @@ describe('listRecentExportVouchers', () => {
 describe('salida de ultimos y consultar con la E', () => {
   const report = { environment: 'testing' as const, pointOfSale: 4, voucherKind: EXPORT_CREDIT_NOTE_KIND };
 
-  it('el listado muestra número, fecha, cliente, total y CAE', () => {
+  it('el listado muestra número, fecha, cliente y total; el CAE, con `consultar` en la leyenda', () => {
     const text = stripAnsi(formatExportVoucherListAsText({ ...report, vouchers: [NOTE] }));
 
     expect(text).toContain('PV 4');
-    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC\s+500 USD {2}CAE 76453017205075/);
+    expect(text).toMatch(/Número {10}Fecha {7}Receptor {4}Total\s*$/m);
+    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC {2}500 USD\s*$/m);
+    expect(text).not.toContain('76453017205075');
+    expect(text).toContain('El detalle de uno, con su CAE: `arcli consultar nce <número> --pv 4`.');
   });
 
   it('sin comprobantes lo dice', () => {
@@ -80,7 +99,7 @@ describe('salida de ultimos y consultar con la E', () => {
   });
 
   it('el JSON usa las claves de la E', () => {
-    expect(JSON.parse(formatExportVoucherDetailAsJson({ ...report, voucher: NOTE }))).toMatchObject({
+    expect(serializeExportVoucherDetail({ ...report, voucher: NOTE })).toMatchObject({
       atajo: 'nce',
       cae: '76453017205075',
       cliente: 'ACME LLC',
@@ -93,7 +112,7 @@ describe('salida de ultimos y consultar con la E', () => {
       tipoArca: 21,
       total: 500,
     });
-    expect(JSON.parse(formatExportVoucherListAsJson({ ...report, vouchers: [NOTE] })).comprobantes).toHaveLength(1);
+    expect(serializeExportVoucherList({ ...report, vouchers: [NOTE] }).comprobantes).toHaveLength(1);
   });
 });
 
@@ -147,7 +166,7 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
     expect(stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher }))).toMatch(
       /Comprobante asociado\s+Tipo 1 00002-00000007/,
     );
-    expect(JSON.parse(formatExportVoucherDetailAsJson({ ...report, voucher })).comprobanteAsociado).toEqual({
+    expect(serializeExportVoucherDetail({ ...report, voucher }).comprobanteAsociado).toEqual({
       atajo: null,
       numero: 7,
       puntoVenta: 2,
@@ -155,16 +174,16 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
     });
   });
 
-  it('el listado deja el CAE vacio si no lo tiene', () => {
+  it('el listado de uno sin CAE es igual: el CAE no va en la tabla', () => {
     const text = stripAnsi(formatExportVoucherListAsText({ ...report, vouchers: [BARE] }));
 
-    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC\s+\$ 500\s*$/m);
-    expect(text).not.toContain('CAE');
+    expect(text).toMatch(/00004-00000001 {2}09\/11\/2026 {2}ACME LLC {2}\$ 500\s*$/m);
+    expect(text).not.toMatch(/CAE \d/);
     expect(text).toContain('PRODUCCIÓN');
   });
 
   it('el JSON pone null en lo que falta, sin sacar claves', () => {
-    const json = JSON.parse(formatExportVoucherDetailAsJson({ ...report, voucher: BARE }));
+    const json = serializeExportVoucherDetail({ ...report, voucher: BARE });
 
     expect(json).toMatchObject({
       cae: null,
@@ -175,7 +194,7 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
       idImpositivo: null,
       resultado: null,
     });
-    expect(JSON.parse(formatExportVoucherListAsJson({ ...report, vouchers: [] }))).toEqual({
+    expect(serializeExportVoucherList({ ...report, vouchers: [] })).toEqual({
       atajo: 'fe',
       comprobante: 'Factura de exportación E',
       comprobantes: [],

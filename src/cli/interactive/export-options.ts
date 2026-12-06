@@ -1,14 +1,16 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { exportDestinationCountryChoices, resolveExportDestinationCountry } from '../../modules/export/export.catalogs';
 import {
-  type ExportTextField,
-  exportTextFieldError,
+  exportClientCountryCuitChoices,
   resolveExportClientCountryCuit,
-} from '../../modules/export/export.mappers';
-import { EXPORT_RULES, type ExportRuleContext } from '../../modules/export/export.rules';
+} from '../../modules/export/export.country-cuit';
+import type { ExportRuleContext } from '../../modules/export/export.rule-types';
+import { EXPORT_RULES } from '../../modules/export/export.rules';
+import { type ExportTextField, exportTextFieldError } from '../../modules/export/export.text-fields';
 import {
   DEFAULT_EXPORT_LANGUAGE,
-  type ExportCountryCuit,
+  type ExportCountry,
   type ExportVoucherInput,
 } from '../../modules/export/export.types';
 import { completeDateInput } from '../../modules/interactive/date-input';
@@ -17,17 +19,19 @@ import {
   type ExportOptionalQuestions,
   exportOptionals,
   type ExportOptionalsContext,
+  type ExportOptionKey,
   type ExportOptions,
 } from '../../modules/interactive/export-optionals';
+import { optionalGroup, type OptionalGroupDef } from '../../modules/interactive/optional-group';
 import { ruleValidator, scopedRuleValidator } from '../../modules/interactive/rule-validator';
+import { validateExportVoucherDate, validateOptionalDate } from '../../modules/interactive/validators';
 import { BACK, type Back, requireStepValue, type WizardStep } from '../../modules/interactive/wizard';
-import { noticePanel, writeTerminalOutput } from '../../ui';
-import { withSpinner } from '../spinner';
+import { formatTableRows } from '../../ui';
 
-import { optionalsStep } from './optionals-step';
-import { askTextStep, chooseStep } from './prompts';
+import { waitForArca } from './arca-wait';
+import { optionalsGroupDef } from './optionals-step';
+import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
 import { dateStep } from './steps/date';
-import { validateExportVoucherDate, validateOptionalDate } from './validators';
 
 /**
  * Un texto de la E con el largo maximo de ARCA, como el flag (`assertExportTextLengths`). Con `required`, vacio es
@@ -51,28 +55,74 @@ export function validateExportText(field: ExportTextField, required?: string): (
  */
 export function validateExportPaymentDate(
   voucherDate: string | undefined,
-  options: { readonly now?: Date; readonly undecided?: boolean } = {},
+  options: { readonly now?: () => Date; readonly undecided?: boolean } = {},
 ): (value: string) => string | true {
-  const now = options.now ?? new Date();
+  // Hoy se lee una vez por validacion, no al abrir la pregunta (ARQ-19).
+  const readNow = options.now ?? (() => new Date());
 
-  return ruleValidator<string | undefined, ExportVoucherInput, ExportRuleContext>({
-    context: () => ({ today: formatDateAsArcaDate(now), undecidedVoucherDate: options.undecided ?? true }),
-    draft: (typed, value) => ({
-      paymentDate: value.trim() ? completeDateInput(value, now) : undefined,
-      voucherDate: typed,
-    }),
-    field: 'paymentDate',
-    rules: EXPORT_RULES,
-    validate: validateOptionalDate,
-  })(voucherDate);
+  return (value) => {
+    const now = readNow();
+
+    return ruleValidator<string | undefined, ExportVoucherInput, ExportRuleContext>({
+      context: () => ({ today: formatDateAsArcaDate(now), undecidedVoucherDate: options.undecided ?? true }),
+      draft: (typed, date) => ({
+        paymentDate: date.trim() ? completeDateInput(date, now) : undefined,
+        voucherDate: typed,
+      }),
+      field: 'paymentDate',
+      rules: EXPORT_RULES,
+      validate: (date) => validateOptionalDate(date, now),
+    })(voucherDate)(value);
+  };
 }
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function normalizeName(value: string): string {
-  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+function validateCountry(countries: readonly ExportCountry[]): (value: string) => string | true {
+  return (value) => {
+    try {
+      resolveExportDestinationCountry(value, countries);
+
+      return true;
+    } catch (error) {
+      return errorMessage(error);
+    }
+  };
+}
+
+/**
+ * El pais de destino de una lista donde tambien se escribe (TUI-24): los destinos de la tabla de ARCA con su codigo,
+ * que tambien lo encuentra al escribir. Escrito, el nombre o el codigo se resuelven como `--pais-destino`.
+ */
+export async function askDestinationCountry(
+  countries: readonly ExportCountry[],
+  previous: string | undefined,
+): Promise<typeof BACK | ExportCountry> {
+  const choices = exportDestinationCountryChoices(countries);
+  const { header, rows } = formatTableRows(
+    ['CÓDIGO', 'PAÍS'],
+    choices.map((country) => [String(country.code), country.name]),
+  );
+  const answer = await chooseOrTypeStep<string>(
+    'País de destino:',
+    choices.map((country, index) => ({
+      keywords: String(country.code),
+      label: rows[index] ?? country.name,
+      short: country.name,
+      value: country.name,
+    })),
+    {
+      header,
+      help: 'Escribí el nombre o el código de ARCA, por ejemplo "estados" o "212".',
+      parse: (value) => resolveExportDestinationCountry(value, countries).name,
+      previous,
+      validate: validateCountry(countries),
+    },
+  );
+
+  return answer === BACK ? BACK : resolveExportDestinationCountry(answer, countries);
 }
 
 /** Mismo control que `--cuit-pais`: que exista en la tabla de ARCA y sea del destino. */
@@ -86,82 +136,53 @@ function validateCountryCuit(context: ExportCountryCuitContext, cuit: number): s
   }
 }
 
-function findCountryCuits(context: ExportCountryCuitContext, search: string): ExportCountryCuit[] {
-  const wanted = normalizeName(search);
-
-  return context.countryCuits.filter((entry) => normalizeName(entry.countryName).includes(wanted));
-}
-
 /**
- * El CUIT del pais del cliente (`--cuit-pais`): se escribe el numero o se busca el pais por nombre en la tabla de
- * ARCA y se elige de la lista. Con `optional`, Enter lo deja sin CUIT (`undefined`): la E va con el ID impositivo.
- * Con `previous` (lo respondido antes), arranca escrito si sigue siendo del destino (REV-74, #10).
+ * El CUIT del pais del cliente (`--cuit-pais`), de una lista donde tambien se escribe (TUI-35): la lista trae los CUIT
+ * que acepta el flag para el destino (`exportClientCountryCuitChoices`), y se filtra por el pais o el numero. Un numero
+ * escrito se valida como `--cuit-pais`. Con `optional`, la primera fila lo deja sin CUIT (`undefined`): la E va con el
+ * ID impositivo. Con `previous` (lo respondido antes), arranca marcado si sigue siendo del destino (REV-74, #10).
  */
 export async function askCountryCuit(
   context: ExportCountryCuitContext,
   message: string,
-  options: { readonly optional?: boolean; readonly previous?: number } = {},
+  options: {
+    readonly emptyLabel?: string;
+    readonly optional?: boolean;
+    readonly previous?: number;
+    readonly requireChoice?: string;
+  } = {},
 ): Promise<Back | number | undefined> {
   const { previous } = options;
+  const choices = exportClientCountryCuitChoices({ country: context.country, countries: context.countryCuits });
+  const { header, rows } = formatTableRows(
+    ['CUIT', 'PAÍS'],
+    choices.map((entry) => [String(entry.cuit), entry.countryName]),
+  );
 
-  for (;;) {
-    const answer = await askTextStep(message, {
-      previousAnswer:
-        previous !== undefined && validateCountryCuit(context, previous) === true ? String(previous) : undefined,
-      validate: (value) => {
-        if (!value.trim()) {
-          return options.optional ? true : 'Escribí el CUIT o parte del nombre del país.';
-        }
+  return chooseOrTypeStep<number>(
+    message,
+    choices.map((entry, index) => ({
+      // El numero solo tambien es la fila: escribirlo entero la elige, sin "Usar lo escrito".
+      keywords: String(entry.cuit),
+      label: rows[index] ?? String(entry.cuit),
+      value: entry.cuit,
+    })),
+    {
+      emptyLabel: options.emptyLabel,
+      header,
+      optional: options.optional,
+      requireChoice: options.requireChoice,
+      parse: (text) => Number(parseStrictInteger(text)),
+      previous: previous !== undefined && validateCountryCuit(context, previous) === true ? previous : undefined,
+      validate: (text) => {
+        const cuit = parseStrictInteger(text);
 
-        const cuit = parseStrictInteger(value);
-
-        if (cuit !== undefined) {
-          return validateCountryCuit(context, cuit);
-        }
-
-        return findCountryCuits(context, value).length > 0
-          ? true
-          : `La tabla de CUIT de países de ARCA no tiene "${value.trim()}". Probá con otra parte del nombre.`;
+        return cuit === undefined
+          ? `Nada de la lista coincide con "${text.trim()}": elegí un CUIT o escribí el número.`
+          : validateCountryCuit(context, cuit);
       },
-    });
-
-    if (answer === BACK) {
-      return BACK;
-    }
-
-    if (!answer.trim()) {
-      return undefined;
-    }
-
-    const typed = parseStrictInteger(answer);
-
-    if (typed !== undefined) {
-      return typed;
-    }
-
-    const picked = await chooseStep(
-      'CUIT del país:',
-      findCountryCuits(context, answer).map((entry) => ({
-        description: String(entry.cuit),
-        // La CUIT tambien la encuentra al escribir.
-        keywords: String(entry.cuit),
-        name: entry.countryName,
-        value: entry.cuit,
-      })),
-    );
-
-    if (picked === BACK) {
-      continue;
-    }
-
-    const valid = validateCountryCuit(context, picked);
-
-    if (valid === true) {
-      return picked;
-    }
-
-    writeTerminalOutput(noticePanel(valid, 'warning'));
-  }
+    },
+  );
 }
 
 /**
@@ -175,11 +196,9 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
         name: 'cuit-pais',
         run: async (current, { previous }) => {
           const countryCuit = requireStepValue(context.countryCuit, 'countryCuit');
-          const cuit = await askCountryCuit(
-            countryCuit,
-            `CUIT del país del cliente (el número, o buscá ${countryCuit.country.name} por nombre):`,
-            { previous: previous?.clientCountryCuit ?? current.clientCountryCuit },
-          );
+          const cuit = await askCountryCuit(countryCuit, `CUIT del país del cliente (${countryCuit.country.name}):`, {
+            previous: previous?.clientCountryCuit ?? current.clientCountryCuit,
+          });
 
           return cuit === BACK ? BACK : { clientCountryCuit: cuit };
         },
@@ -200,8 +219,8 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
             EXPORT_RULES,
             'voucherDate',
             context.rules,
-            (value) => ({ ...current, voucherDate: completeDateInput(value) }),
-            (value) => validateExportVoucherDate(value, context.exportType),
+            (value) => ({ ...current, voucherDate: completeDateInput(value, new Date()) }),
+            (value) => validateExportVoucherDate(value, context.exportType, new Date()),
           ),
         writes: ['voucherDate'],
       }),
@@ -210,7 +229,7 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
       {
         name: 'idioma',
         run: async (current, { previous }) => {
-          const languages = await withSpinner('Consultando los idiomas de WSFEX...', context.languages);
+          const languages = await waitForArca('Consultando los idiomas de WSFEX...', context.languages);
 
           for (const language of languages) languageNames.set(language.id, language.name);
 
@@ -283,13 +302,24 @@ export interface ExportOptionalsStepDef<S> {
   readonly context: (state: S) => Omit<ExportOptionalsContext, 'languageNames'>;
 }
 
-/** Los opcionales de la E (`optionalsStep` con su catalogo): factura, notas y "Repetir". */
-export function exportOptionalsStep<S>(def: ExportOptionalsStepDef<S>): WizardStep<S> {
+/** El grupo de opcionales de la E con su catalogo: el paso (`exportOptionalsStep`) y su fila de "¿Qué datos cambiamos?". */
+export type ExportOptionalsGroup<S> = OptionalGroupDef<S, ExportOptionKey, ExportOptions, ExportOptionalsContext>;
+
+/**
+ * El grupo de opcionales de la E, con los nombres de los idiomas que se consultan al preguntar: el paso y la fila
+ * "Opcionales" (TUI-29) salen del mismo, asi la fila describe el idioma elegido con su nombre.
+ */
+export function exportOptionalsGroup<S>(def: ExportOptionalsStepDef<S>): ExportOptionalsGroup<S> {
   const languageNames = new Map<number, string>();
 
-  return optionalsStep({
+  return optionalsGroupDef<S, ExportOptionKey, ExportOptions, ExportOptionalsContext>({
     ...def,
     context: (state) => ({ ...def.context(state), languageNames }),
     options: exportOptionals(exportQuestions(languageNames)),
   });
+}
+
+/** Los opcionales de la E (`optionalGroup` con su catalogo): factura, notas y "Repetir". */
+export function exportOptionalsStep<S>(def: ExportOptionalsStepDef<S> | ExportOptionalsGroup<S>): WizardStep<S> {
+  return optionalGroup('pick' in def ? def : exportOptionalsGroup(def));
 }

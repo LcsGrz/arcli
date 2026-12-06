@@ -1,27 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import type { ArcaClient } from '../../../services/arca/arca-client.factory';
+import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
+import { missingLastNumberError } from '../../../services/arca/last-voucher';
+import { systemClock } from '../../../services/time/system-clock';
 import type { FceRegistryState } from '../../fce/fce-registry';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import {
   assertCreditNoteWithinAssociated,
   checkAssociatedInArca,
   checkFceCancellationInRegistry,
+  classifyAssociatedPointOfSale,
 } from '../billing.associated-lookup';
 import type { BillingCommandInput } from '../billing.schemas';
 import { BillingService } from '../billing.service';
+import type { BillingRuntime } from '../billing.types.internal';
 
 const EMITTER = 20123456786;
 
-const runtime = {
-  certificateNotices: [],
-  config: { puntoVentaPorDefecto: 3 },
-  context: { cuit: EMITTER },
-  environment: 'testing',
-  outputJson: false,
-  outputRaw: false,
-  pointOfSale: 3,
-} as unknown as ResolvedArcaRuntime;
+const runtime: BillingRuntime = { cuit: EMITTER, environment: 'testing', pointOfSale: 3 };
 
 function note(overrides: Partial<BillingCommandInput> = {}): BillingCommandInput {
   return {
@@ -111,7 +108,7 @@ function check(
     input,
     runtime,
     salesPoints: parameters,
-    service: new BillingService(),
+    service: new BillingService({ clock: systemClock }),
   });
 
   return { gateway, parameters, result };
@@ -232,6 +229,154 @@ describe('checkAssociatedInArca: NC no mayor que el asociado (REV-45)', () => {
     });
   });
 
+  describe.each([
+    [600, 'ValidacionDeToken'],
+    [10005, 'El punto de venta no es CAE'],
+    [11002, 'El punto de venta no se encuentra habilitado a usar el presente WS'],
+  ])('si ARCA contesta con el error %i (ERR-1)', (code, msg) => {
+    // El gateway real, con `FECompConsultar` contestando un error que no es el 602.
+    const history = {
+      getLastNumber: async (): Promise<number> => {
+        throw new Error('11002');
+      },
+      getVoucher: ArcaVoucherHistoryGateway.prototype.getVoucher.bind({
+        arca: {
+          genericService: {
+            call: async () => ({ FECompConsultarResult: { Errors: { Err: { Code: code, Msg: msg } } } }),
+          },
+        },
+      }),
+    };
+    const checkWithError = (input: BillingCommandInput, salesPoints: Error | number[] = [3, 9]) =>
+      checkAssociatedInArca({
+        gateway: history,
+        input,
+        runtime,
+        salesPoints: {
+          getSalesPoints: async () => {
+            if (salesPoints instanceof Error) {
+              throw salesPoints;
+            }
+
+            return salesPoints.map((number) => ({ blocked: false, emissionType: 'CAE', number }));
+          },
+        },
+        service: new BillingService({ clock: systemClock }),
+      });
+    const at50 = (shortcut: 'fc' | 'fcea', fecha?: string) => ({
+      ...(fecha ? { fecha } : {}),
+      numero: 15,
+      puntoVenta: 50,
+      shortcut,
+    });
+
+    it.each([
+      ['NC común', note(), 'que la nota de crédito no supere la factura C 00003-00000012'],
+      ['ND común', note({ shortcut: 'ndc' }), 'que exista la factura C 00003-00000012'],
+      [
+        'ND FCE con --afecha',
+        fceNote({
+          associatedVoucher: { fecha: '05/03/2026', numero: 7, puntoVenta: 3, shortcut: 'fcea' },
+          shortcut: 'ndea',
+        }),
+        'que exista la factura de crédito electrónica A 00003-00000007',
+      ],
+    ])('en un PV propio, %s: sigue con el aviso, sin repetirse', async (_case, input, unchecked) => {
+      await expect(checkWithError(input)).resolves.toEqual({
+        input,
+        warnings: [`No se pudo verificar en ARCA ${unchecked}: ${code} ${msg}`],
+      });
+    });
+
+    it('en un PV propio, una nota FCE sin --afecha frena sin decir que ARCA no lo tiene', async () => {
+      await expect(checkWithError(fceNote())).rejects.toMatchObject({
+        code: 'INPUT_VALIDATION_ERROR',
+        message: `No se pudo consultar en ARCA la factura de crédito electrónica A 00003-00000007 para tomar su fecha: ${code} ${msg}`,
+        suggestion: 'Probá de nuevo en un rato o pasá la fecha del asociado con `--afecha <fecha>`.',
+      });
+    });
+
+    it('en un PV de otro sistema sigue el camino del 602, con el motivo del error (REGLAS-1)', async () => {
+      const rest =
+        'y el punto de venta 50 no es de web service: si es de Comprobantes en línea, de un controlador fiscal o de otro sistema, está bien; si no, revisá `--ar`, `--apv` y `--ac`.';
+
+      for (const [input, label, more] of [
+        [
+          note({ associatedVoucher: at50('fc') }),
+          'la factura C',
+          ' No se pudo controlar que la nota de crédito no lo supere. Si es de un controlador fiscal o de FactuWeb, ARCA pide su fecha (error 10211): pasala con `--afecha`.',
+        ],
+        [note({ associatedVoucher: at50('fc', '10/03/2026'), shortcut: 'ndc' }), 'la factura C', ''],
+        [
+          fceNote({ associatedVoucher: at50('fcea', '05/03/2026') }),
+          'la factura de crédito electrónica A',
+          ' No se pudo controlar que la nota de crédito no lo supere.',
+        ],
+      ] as const) {
+        await expect(checkWithError(input)).resolves.toEqual({
+          input: (await check(input, undefined, { salesPoints: [3, 9] }).result).input,
+          warnings: [`No se pudo consultar ${label} 00050-00000015 en ARCA (${code} ${msg}) ${rest}${more}`],
+        });
+      }
+    });
+
+    it('en un PV de otro sistema, una nota FCE sin --afecha frena con el motivo y la sugerencia del 602', async () => {
+      await expect(checkWithError(fceNote({ associatedVoucher: at50('fcea') }))).rejects.toMatchObject({
+        code: 'INPUT_VALIDATION_ERROR',
+        message: `No se pudo consultar la factura de crédito electrónica A 00050-00000015 en ARCA (${code} ${msg}) y el punto de venta 50 no es de web service, así que no se puede tomar su fecha.`,
+        suggestion:
+          'Si es de Comprobantes en línea o de un controlador fiscal, pasá su fecha con `--afecha <fecha>`. Si no, revisá `--ar`, `--apv` y `--ac`.',
+      });
+    });
+
+    it('en un PV propio, con la lista vacía y el último número en 0, gana el error original', async () => {
+      const gateway = { ...history, getLastNumber: async () => 0 };
+      const salesPoints = { getSalesPoints: async () => [] };
+      const service = new BillingService({ clock: systemClock });
+
+      await expect(
+        checkAssociatedInArca({ gateway, input: note(), runtime, salesPoints, service }),
+      ).resolves.toMatchObject({
+        warnings: [
+          `No se pudo verificar en ARCA que la nota de crédito no supere la factura C 00003-00000012: ${code} ${msg}`,
+        ],
+      });
+      await expect(
+        checkAssociatedInArca({ gateway, input: fceNote(), runtime, salesPoints, service }),
+      ).rejects.toMatchObject({
+        suggestion: 'Probá de nuevo en un rato o pasá la fecha del asociado con `--afecha <fecha>`.',
+      });
+    });
+
+    it.each([
+      ['la lista viene vacía y el último número falla', [] as number[]],
+      ['falla todo', new Error('timeout')],
+    ])('si no se puede clasificar (%s) gana el error original', async (_case, salesPoints) => {
+      const input = note({ associatedVoucher: at50('fc') });
+
+      await expect(checkWithError(input, salesPoints)).resolves.toEqual({
+        input,
+        warnings: [
+          `No se pudo verificar en ARCA que la nota de crédito no supere la factura C 00050-00000015: ${code} ${msg}`,
+        ],
+      });
+    });
+  });
+
+  it('una respuesta inesperada (ERR-1): el aviso lo dice sin repetirse', async () => {
+    const gateway = new ArcaVoucherHistoryGateway({
+      genericService: { call: async () => null },
+    } as unknown as ArcaClient);
+
+    await expect(
+      checkAssociatedInArca({ gateway, input: note(), runtime, service: new BillingService({ clock: systemClock }) }),
+    ).resolves.toMatchObject({
+      warnings: [
+        'No se pudo verificar en ARCA que la nota de crédito no supere la factura C 00003-00000012: respuesta inesperada',
+      ],
+    });
+  });
+
   it('no consulta el asociado de otro CUIT: si no existe, decide ARCA al emitir', async () => {
     const input = note({ associatedVoucher: { cuit: '20999999999', numero: 12, puntoVenta: 3, shortcut: 'fc' } });
     const otherCuit = check(input, undefined);
@@ -347,7 +492,7 @@ describe('checkAssociatedInArca: fecha del asociado en notas FCE (REV-46)', () =
 
     expect(gateway.getVoucher).toHaveBeenCalledWith(7, 3, 201);
     expect(input.associatedVoucher?.fecha).toBe('10/03/2026');
-    expect(new BillingService().buildVoucherPayload(input, runtime).CbtesAsoc).toEqual([
+    expect(new BillingService({ clock: systemClock }).buildVoucherPayload(input, runtime).CbtesAsoc).toEqual([
       { CbteFch: '20260310', Cuit: String(EMITTER), Nro: 7, PtoVta: 3, Tipo: 201 },
     ]);
   });
@@ -381,7 +526,9 @@ describe('checkAssociatedInArca: fecha del asociado en notas FCE (REV-46)', () =
   it('una fecha de ARCA posterior a la nota sigue siendo un error', async () => {
     const { input } = await check(fceNote(), fceIssued({ date: '20260320', total: 5000 })).result;
 
-    expect(() => new BillingService().buildVoucherPayload(input, runtime)).toThrow(/no puede ser posterior/);
+    expect(() => new BillingService({ clock: systemClock }).buildVoucherPayload(input, runtime)).toThrow(
+      /no puede ser posterior/,
+    );
   });
 });
 
@@ -451,7 +598,12 @@ describe('checkFceCancellationInRegistry: el comprador tiene que rechazar el aso
         return state;
       }),
     };
-    const result = checkFceCancellationInRegistry({ gateway, input, runtime, service: new BillingService() });
+    const result = checkFceCancellationInRegistry({
+      gateway,
+      input,
+      runtime,
+      service: new BillingService({ clock: systemClock }),
+    });
 
     return { gateway, result };
   }
@@ -486,6 +638,18 @@ describe('checkFceCancellationInRegistry: el comprador tiene que rechazar el aso
     expect(await registry(undefined).result).toEqual([]);
   });
 
+  it('un error de archivo al consultar el Registro va traducido', async () => {
+    const failure = Object.assign(new Error("EACCES: permission denied, open '/Users/ana/x/y.json'"), {
+      code: 'EACCES',
+      path: '/Users/ana/x/y.json',
+      syscall: 'open',
+    });
+
+    expect((await registry(failure).result)[0]).toContain(
+      ': No se pudo abrir .../x/y.json: no tenés permiso. Si no lo rechazó',
+    );
+  });
+
   it('si wsfecred no responde, avisa sin frenar', async () => {
     expect(await registry(new Error('El certificado no está autorizado para el servicio wsfecred.')).result).toEqual([
       'No se pudo consultar en el Registro de FCE si el comprador rechazó la factura de crédito electrónica A 00003-00000007: El certificado no está autorizado para el servicio wsfecred. Si no lo rechazó, ARCA rechaza la nota de anulación con el error 10154.',
@@ -494,7 +658,7 @@ describe('checkFceCancellationInRegistry: el comprador tiene que rechazar el aso
 
   it('no consulta sin `--anulacion`, en notas comunes ni con el asociado de otro CUIT', async () => {
     const gateway = { getVoucherState: vi.fn() };
-    const service = new BillingService();
+    const service = new BillingService({ clock: systemClock });
     const inputs = [
       cancellation({ cancellation: false }),
       note(),
@@ -508,5 +672,105 @@ describe('checkFceCancellationInRegistry: el comprador tiene que rechazar el aso
     }
 
     expect(gateway.getVoucherState).not.toHaveBeenCalled();
+  });
+});
+
+describe('un asociado que existe y ARCLI no pudo leer (ARQ-22)', () => {
+  const checkUnreadable = async (input: BillingCommandInput) => {
+    const call = vi.fn(async (_service: string, _method: string, params: { FeCompConsReq: { CbteNro: number } }) => ({
+      FECompConsultarResult: {
+        ResultGet: { CbteDesde: params.FeCompConsReq.CbteNro, CodAutorizacion: '75123456789012' },
+      },
+    }));
+    const getSalesPoints = vi.fn(async () => [{ blocked: false, emissionType: 'CAE', number: 99 }]);
+    const result = await checkAssociatedInArca({
+      gateway: new ArcaVoucherHistoryGateway({ genericService: { call } } as unknown as ArcaClient),
+      input,
+      runtime,
+      salesPoints: { getSalesPoints },
+      service: new BillingService({ clock: { now: () => new Date('2026-03-18T15:00:00Z') } }),
+    }).finally(() => {
+      // Existe en ARCA: no es de otro sistema, aunque el punto de venta no figure.
+      expect(getSalesPoints).not.toHaveBeenCalled();
+    });
+
+    expect(result.input).toBe(input);
+
+    return result.warnings;
+  };
+  const withDate = (shortcut: 'ncea' | 'ndea') =>
+    fceNote({ associatedVoucher: { fecha: '10/03/2026', numero: 7, puntoVenta: 3, shortcut: 'fcea' }, shortcut });
+  const FC = 'ARCLI no pudo leer los datos de la factura C 00003-00000012, que existe en ARCA';
+  const FCEA = 'ARCLI no pudo leer los datos de la factura de crédito electrónica A 00003-00000007, que existe en ARCA';
+
+  it.each<[string, BillingCommandInput, string]>([
+    ['NC', note(), `${FC}: queda sin controlar que la nota de crédito no lo supere.`],
+    ['ND', note({ shortcut: 'ndc' }), `${FC}.`],
+    [
+      'NC FCE con --afecha',
+      withDate('ncea'),
+      `${FCEA}: queda sin controlar que coincidan la moneda, el receptor y la fecha y que la nota de crédito no lo supere.`,
+    ],
+    [
+      'ND FCE con --afecha',
+      withDate('ndea'),
+      `${FCEA}: queda sin controlar que coincidan la moneda, el receptor y la fecha.`,
+    ],
+  ])('%s: avisa qué queda sin controlar y sigue', async (_name, input, warning) => {
+    expect(await checkUnreadable(input)).toEqual([warning]);
+  });
+
+  it('una nota FCE sin --afecha frena y pide la fecha, sin mandar a reintentar', async () => {
+    await expect(checkUnreadable(fceNote())).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: `${FCEA}: no se puede tomar su fecha.`,
+      suggestion: 'Pasá la fecha del asociado con `--afecha <fecha>`.',
+    });
+  });
+});
+
+/**
+ * ARQ-24: sin el ultimo numero no se sabe si el punto de venta del asociado es de web service. Antes se tomaba como 0 y,
+ * con la lista de puntos de venta vacia (testing), el aviso decia "no es de web service".
+ */
+describe('classifyAssociatedPointOfSale, si ARCA contesta sin el último número (ARQ-24)', () => {
+  const salesPoints = { getSalesPoints: vi.fn(async () => []) };
+
+  it('el error del último número: no se sabe (unknown)', async () => {
+    const history = {
+      getLastNumber: vi.fn(async () => {
+        throw missingLastNumberError({
+          arcaType: 11,
+          code: 'ARCA_LAST_VOUCHER_ERROR',
+          pointOfSale: 50,
+          purpose: 'consultar',
+        });
+      }),
+    };
+
+    await expect(
+      classifyAssociatedPointOfSale({ history, pointOfSale: 50, salesPoints, voucherType: 11 }),
+    ).resolves.toBe('unknown');
+  });
+
+  // TEST-23: sin la lista no se puede decir que es de otro sistema, aunque ese punto de venta no tenga comprobantes.
+  it('si la lista de puntos de venta falla y no hay comprobantes en ese punto: unknown, no other', async () => {
+    const failing = { getSalesPoints: vi.fn(async () => Promise.reject(new Error('ARCA no responde'))) };
+    const history = { getLastNumber: vi.fn(async () => 0) };
+
+    await expect(
+      classifyAssociatedPointOfSale({ history, pointOfSale: 50, salesPoints: failing, voucherType: 11 }),
+    ).resolves.toBe('unknown');
+  });
+
+  it('con el gateway real y ARCA contestando sin cbteNro: unknown, no other', async () => {
+    const history = new ArcaVoucherHistoryGateway({
+      electronicBillingService: { getLastVoucher: async () => ({}) },
+      genericService: { call: vi.fn() },
+    } as unknown as ArcaClient);
+
+    await expect(
+      classifyAssociatedPointOfSale({ history, pointOfSale: 50, salesPoints, voucherType: 11 }),
+    ).resolves.toBe('unknown');
   });
 });

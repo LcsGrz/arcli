@@ -1,16 +1,18 @@
-import { formatVoucherLabel } from '../../modules/billing/billing.mappers';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
+import { formatVoucherLabel } from '../../modules/billing/voucher-names';
 import { formatExportVoucherDetailAsText } from '../../modules/export/export.history.presenter';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.types';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { BACK } from '../../modules/interactive/wizard';
-import { formatVoucherDetailAsText } from '../../modules/vouchers/voucher-history.presenter';
+import { formatVoucherDetailAsText, savedLegend } from '../../modules/vouchers/voucher-history.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { writeTerminalOutput } from '../../ui';
 
 import { pickExportVoucher, pickInvoice } from './invoice-picker';
+import { requirePointOfSale } from './point-of-sale';
 import { chooseStep } from './prompts';
-import { type InteractiveSession, requirePointOfSale } from './session';
+import type { InteractiveSession } from './session';
 
 /** A, B y C van por wsfe; la E (`fe`, `nde`, `nce`), por wsfex, igual que `arcli ultimos` y `arcli consultar`. */
 type HistoryVoucherKind =
@@ -34,43 +36,64 @@ async function browseExportVouchers(
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
     onPick: (picked) =>
       writeTerminalOutput(
-        formatExportVoucherDetailAsText({
-          environment: session.runtime.environment,
-          pointOfSale: picked.pointOfSale,
-          voucher: picked.invoice,
-          voucherKind,
-        }),
+        formatExportVoucherDetailAsText(
+          {
+            environment: session.runtime.environment,
+            pointOfSale: picked.pointOfSale,
+            voucher: picked.invoice,
+            voucherKind,
+          },
+          { legend: savedLegend(picked.origin) },
+        ),
       ),
     pointOfSale,
+    showOrigins: true,
     voucherKind,
   });
 }
 
 /**
  * Consultar comprobantes de cualquier tipo, tambien la E: la lista de los ultimos, cargar mas o buscar por numero.
- * Al elegir uno muestra el detalle y vuelve a la lista.
+ * Al elegir uno muestra el detalle y vuelve a la lista. Como `ultimos` y `consultar`: lo guardado en esta computadora
+ * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle. Sin punto de
+ * venta en la config, despues del tipo se elige de la lista de WSFE o de WSFEX (TUI-38), con todos (tambien los
+ * bloqueados y los de baja: sirve para buscar comprobantes viejos); Esc ahi vuelve al tipo.
  */
 export async function runHistoryFlow(baseSession: InteractiveSession): Promise<void> {
-  const ready = await requirePointOfSale(baseSession);
+  let selected: HistoryVoucherKind | undefined;
 
-  if (!ready) {
-    return;
+  for (;;) {
+    const answer = await chooseStep(
+      '¿Qué comprobantes querés consultar?',
+      HISTORY_VOUCHER_KINDS.map((option) => ({
+        keywords: voucherKindKeywords(option.kind),
+        name: option.kind.displayName,
+        value: option,
+      })),
+      selected,
+    );
+
+    if (answer === BACK) {
+      return;
+    }
+
+    selected = answer;
+
+    const ready = await requirePointOfSale(baseSession, selected.service, undefined, 'all');
+
+    if (ready) {
+      await browseVouchers(ready.session, selected, ready.pointOfSale);
+
+      return;
+    }
   }
+}
 
-  const { pointOfSale, session } = ready;
-
-  const selected = await chooseStep(
-    '¿Qué comprobantes querés consultar?',
-    HISTORY_VOUCHER_KINDS.map((option) => ({
-      name: option.kind.displayName,
-      value: option,
-    })),
-  );
-
-  if (selected === BACK) {
-    return;
-  }
-
+async function browseVouchers(
+  session: InteractiveSession,
+  selected: HistoryVoucherKind,
+  pointOfSale: number,
+): Promise<void> {
   if (selected.service === 'wsfex') {
     await browseExportVouchers(session, selected.kind, pointOfSale);
 
@@ -83,14 +106,18 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
     onPick: (picked) =>
       writeTerminalOutput(
-        formatVoucherDetailAsText({
-          environment: session.runtime.environment,
-          pointOfSale: picked.pointOfSale,
-          voucher: picked.invoice,
-          voucherKind,
-        }),
+        formatVoucherDetailAsText(
+          {
+            environment: session.runtime.environment,
+            pointOfSale: picked.pointOfSale,
+            voucher: picked.invoice,
+            voucherKind,
+          },
+          { legend: savedLegend(picked.origin) },
+        ),
       ),
     pointOfSale,
+    showOrigins: true,
     voucherKind,
   });
 }

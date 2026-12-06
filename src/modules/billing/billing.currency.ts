@@ -3,10 +3,8 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
-import { resolveBillingCurrencyCode } from './billing.mappers';
 import type { BillingCommandInput } from './billing.schemas';
-
-export const ARCA_LOCAL_CURRENCY_CODE = 'PES';
+import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from './currency-codes';
 
 export interface BillingCurrencyFields {
   readonly CanMisMonExt?: 'N' | 'S';
@@ -54,6 +52,18 @@ export function needsOfficialExchangeRate(input: CurrencyInput): boolean {
   return isForeignCurrency(input) && typeof input.exchangeRate !== 'number';
 }
 
+/**
+ * El aviso de que la cotizacion oficial se tomo por defecto, igual en A, B y C y en la E, que en `detail` agrega que es
+ * la de aduana y, si es de otro dia, de cual.
+ */
+export function officialExchangeRateWarning(options: {
+  readonly code: string;
+  readonly detail?: string;
+  readonly rate: number;
+}): string {
+  return `Sin \`--cm\` se usa la cotización oficial de ARCA para ${options.code} (${formatExchangeRate(options.rate)})${options.detail ?? ''}. Para usar otra, \`--cotizacion-moneda\`.`;
+}
+
 /** Los avisos de de donde salio la cotizacion cuando no la indico el usuario. */
 export function exchangeRateWarnings(
   input: Pick<BillingCommandInput, 'currencyCode' | 'exchangeRate' | 'exchangeRateSource'>,
@@ -68,9 +78,9 @@ export function exchangeRateWarnings(
   }
 
   if (input.exchangeRateSource === 'arca') {
-    return [
-      `Sin \`--cm\` se usa la cotización oficial de ARCA para ${code} (${rate}). Para usar otra, \`--cotizacion-moneda\`.`,
-    ];
+    return typeof input.exchangeRate === 'number'
+      ? [officialExchangeRateWarning({ code, rate: input.exchangeRate })]
+      : [];
   }
 
   return [];
@@ -91,8 +101,31 @@ export function resolveSameCurrencyQuotationDate(billingDate: string, today: str
  * 400%" de la oficial. ARCA testing lo confirma con 500 %: aprueba 4,99 veces la oficial y rechaza 5,01, y aprueba
  * el 2,1 % y rechaza el 1,9 % (18/11/2026).
  */
-const EXCHANGE_RATE_MIN_RATIO = 0.02;
-const EXCHANGE_RATE_MAX_RATIO = 5;
+const EXCHANGE_RATE_LIMITS: ExchangeRateLimits = { maxRatio: 5, minRatio: 0.02 };
+
+/** Entre que proporciones de la oficial acepta ARCA la cotizacion. */
+interface ExchangeRateLimits {
+  readonly maxRatio: number;
+  readonly minRatio: number;
+}
+
+export function isExchangeRateInRange(rate: number, official: number, limits: ExchangeRateLimits): boolean {
+  return rate >= official * limits.minRatio && rate <= official * limits.maxRatio;
+}
+
+/** Que cotizacion esta fuera de rango y cual es el rango. */
+export function describeExchangeRateRange(options: {
+  readonly code: string;
+  readonly limits: ExchangeRateLimits;
+  readonly official: number;
+  readonly rate: number;
+  /** Quien lo dice, si no se probo en ARCA. */
+  readonly source?: string;
+}): string {
+  const { code, limits, official, rate, source = 'lo que acepta ARCA' } = options;
+
+  return `La cotización de ${code} (${formatExchangeRate(rate)}) está fuera de ${source}: entre el ${limits.minRatio * 100} % y el ${limits.maxRatio * 100} % de la oficial (${formatExchangeRate(official)}), o sea de ${formatExchangeRate(official * limits.minRatio)} a ${formatExchangeRate(official * limits.maxRatio)}.`;
+}
 
 /** Que dato poner en la sugerencia cuando la cotizacion esta fuera de rango. */
 function describeExchangeRateSource(input: Pick<BillingCommandInput, 'exchangeRateSource' | 'fromFile'>): string {
@@ -118,17 +151,14 @@ export function validateExchangeRateRange(
     return;
   }
 
-  const min = official * EXCHANGE_RATE_MIN_RATIO;
-  const max = official * EXCHANGE_RATE_MAX_RATIO;
-
-  if (rate >= min && rate <= max) {
+  if (isExchangeRateInRange(rate, official, EXCHANGE_RATE_LIMITS)) {
     return;
   }
 
   const code = input.currencyCode.trim().toUpperCase();
 
   throw new InputValidationError(
-    `La cotización de ${code} (${formatExchangeRate(rate)}) está fuera de lo que acepta ARCA: entre el 2 % y el 500 % de la oficial (${formatExchangeRate(official)}), o sea de ${formatExchangeRate(min)} a ${formatExchangeRate(max)}.`,
+    describeExchangeRateRange({ code, limits: EXCHANGE_RATE_LIMITS, official, rate }),
     undefined,
     `Revisá ${describeExchangeRateSource(input)}, o sacala para usar la oficial de ARCA.`,
   );
@@ -192,6 +222,19 @@ export function resolveBillingCurrencyFields(input: CurrencyInput): BillingCurre
 /** Con que codigo rechaza ARCA una moneda que no esta en su tabla: `MonId` en WSFEv1 y `Moneda_Id` en WSFEX. */
 export const UNKNOWN_CURRENCY_ERROR = { wsfe: 10_037, wsfex: 1590 } as const;
 
+/** Que va en `--moneda` y donde ver las validas. `parametros monedas` es la tabla de wsfe: en la E, de la de WSFEX. */
+function currencyCodeHint(options: { readonly service: 'wsfe' | 'wsfex'; readonly table: readonly string[] }): string {
+  if (options.service === 'wsfe') {
+    return 'va el código de ARCA, como `DOL` o `060`, o su ISO, como `USD` o `EUR`. Las monedas de ARCA están en `arcli parametros monedas`.';
+  }
+
+  const codes = new Set(options.table.map((entry) => entry.trim().toUpperCase()));
+  const common = ARCA_CURRENCIES.filter((entry) => entry.iso && codes.has(entry.arca)).slice(0, 6);
+  const list = common.map(({ arca, iso }) => `\`${arca}\` (${iso})`).join(', ');
+
+  return `va el código de ARCA o su ISO.${list && ` Las más comunes de la E: ${list}.`}`;
+}
+
 /**
  * Una moneda que no esta en la tabla de ARCA es un error de entrada, igual en A, B, C y en la E: WSFEv1 la rechaza
  * al emitir con la 10037 y WSFEX con la 1590 (ARCA testing, 19/11/2026). `table` son los codigos de esa tabla; si
@@ -212,6 +255,6 @@ export function assertCurrencyInTable(options: {
   throw new InputValidationError(
     `La moneda ${options.requested.trim().toUpperCase()} no está en la tabla de monedas de ARCA: la rechaza al emitir (error ${UNKNOWN_CURRENCY_ERROR[options.service]}).`,
     undefined,
-    'Revisá `--moneda` (o `codigoMoneda` del JSON de `--cargar`): va el código de ARCA, como `DOL` o `060`, o su ISO, como `USD` o `EUR`. Las monedas de ARCA están en `arcli parametros monedas`.',
+    `Revisá \`--moneda\` (o \`codigoMoneda\` del JSON de \`--cargar\`): ${currencyCodeHint(options)}`,
   );
 }

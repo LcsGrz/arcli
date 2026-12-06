@@ -7,12 +7,14 @@ import { createProgram } from '../program';
 const runtime = {
   certificateNotices: [],
   config: { filasPorLista: undefined as number | undefined },
+  cuit: 20111111112,
   environment: 'testing' as const,
   outputJson: false,
   pointOfSale: 3 as number | undefined,
 };
 
-vi.mock('../arca-runtime', () => ({ resolveArcaRuntime: () => runtime }));
+// `consultar` lee la config sin el certificado (`loadLocalRuntime`); en testing va siempre a ARCA.
+vi.mock('../arca-runtime', () => ({ loadLocalRuntime: () => runtime, resolveArcaRuntime: () => runtime }));
 
 vi.mock('../../services/arca/arca-client.factory', () => ({
   ArcaClientFactory: class {
@@ -59,6 +61,10 @@ vi.mock('../../services/arca/arca-fce-obligation.gateway', () => ({
       return fce;
     }
   },
+}));
+
+vi.mock('../../services/arca/wsfex-status', () => ({
+  fetchWsfexServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
 }));
 
 const written: string[] = [];
@@ -132,6 +138,21 @@ describe('arcli estado', () => {
     await expect(run('estado')).rejects.toMatchObject({
       code: 'ARCA_UNAVAILABLE',
       message: 'ARCA no respondió: socket hang up',
+    });
+  });
+
+  it('un error de archivo va traducido, con el mismo código', async () => {
+    parameters.getServerStatus.mockRejectedValue(
+      Object.assign(new Error("EACCES: permission denied, open '/Users/ana/x/y.json'"), {
+        code: 'EACCES',
+        path: '/Users/ana/x/y.json',
+        syscall: 'open',
+      }),
+    );
+
+    await expect(run('estado')).rejects.toMatchObject({
+      code: 'ARCA_UNAVAILABLE',
+      message: 'ARCA no respondió: No se pudo abrir .../x/y.json: no tenés permiso.',
     });
   });
 

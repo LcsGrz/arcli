@@ -1,5 +1,6 @@
 import type { Arca } from '@arcasdk/core';
 
+import { asArray } from '../../lib/arrays/as-array';
 import { AppError } from '../../lib/errors/app-error';
 import {
   deriveIvaCondition,
@@ -11,20 +12,15 @@ import {
   type TaxpayerTax,
 } from '../../modules/padron/padron';
 
-const NOT_AUTHORIZED_MESSAGE =
-  'El certificado no está autorizado para el servicio ws_sr_constancia_inscripcion (padrón). Autorizalo igual que wsfe: en testing desde WSASS ("Crear autorizacion a servicio") y en producción desde el Administrador de Relaciones.';
+import { isNotAuthorized, notAuthorizedMessage } from './not-authorized';
+
+const NOT_AUTHORIZED_MESSAGE = notAuthorizedMessage('ws_sr_constancia_inscripcion', 'padrón');
 
 /** La respuesta real trae mas de lo que tipa el SDK: se lee de forma defensiva. */
 type UnknownRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): UnknownRecord | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : undefined;
-}
-
-function asArray(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value;
-
-  return value === undefined || value === null ? [] : [value];
 }
 
 function asText(value: unknown): string | null {
@@ -123,7 +119,11 @@ function readPersonType(value: unknown): Taxpayer['personType'] {
   return type === 'FISICA' ? 'fisica' : type === 'JURIDICA' ? 'juridica' : null;
 }
 
-/** Arma un `Taxpayer` con la respuesta de `getTaxpayerDetails`. */
+/**
+ * Arma un `Taxpayer` con la respuesta de `getTaxpayerDetails`.
+ *
+ * @internal Exportado para los tests.
+ */
 export function mapTaxpayerDetails(cuit: number, raw: unknown): Taxpayer {
   const details = asRecord(raw) ?? {};
   const general = asRecord(details.datosGenerales);
@@ -154,7 +154,7 @@ export class ArcaPadronGateway implements PadronGateway {
     try {
       details = await this.arca.registerInscriptionProofService.getTaxpayerDetails(cuit);
     } catch (error) {
-      if (error instanceof Error && error.message.includes('notAuthorized')) {
+      if (isNotAuthorized(error)) {
         throw new AppError(NOT_AUTHORIZED_MESSAGE, { code: 'PADRON_SERVICE_NOT_AUTHORIZED' });
       }
 

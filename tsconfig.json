@@ -1,20 +1,23 @@
 {
-    "compilerOptions": {
-        "target": "esnext",
-        "module": "esnext",
-        "moduleResolution": "bundler",
-        "strict": true,
-        "esModuleInterop": true,
-        "forceConsistentCasingInFileNames": true,
-        "skipLibCheck": true,
-        "allowSyntheticDefaultImports": true,
-        "declaration": false,
-        "rootDir": "./src",
-        "outDir": "./dist",
-        "sourceMap": false,
-        "resolveJsonModule": true,
-        "types": ["node"]
-    },
-    "include": ["./src/**/*"],
-    "exclude": ["node_modules", "./src/**/__tests__/**/*", "./src/**/*.test.ts"]
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "allowSyntheticDefaultImports": true,
+    "declaration": false,
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "sourceMap": false,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": ["./src/**/*"],
+  "exclude": ["node_modules", "./src/**/__tests__/**/*", "./src/**/*.test.ts", "./src/testing/**/*"]
 }

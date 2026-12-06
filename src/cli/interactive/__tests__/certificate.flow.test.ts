@@ -22,6 +22,9 @@ const state = vi.hoisted(() => ({ config: {} as Record<string, unknown>, root: '
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
+    public changeValues({ set }: { readonly set: ReadonlyArray<readonly [string, string]> }) {
+      set.forEach(([key, value]) => this.setValue(key, value));
+    }
     public close() {}
     public getCertificatesPath() {
       return join(state.root, 'certificados');
@@ -141,6 +144,14 @@ describe('runImportCertificate', () => {
     await expect(runImportCertificate()).resolves.toBe(BACK);
 
     expect(state.config.cert).toEqual({ testing: '/otra/carpeta/cert.crt' });
+    // Revisión de #362 (decidido por Lucas): arranca en "No", como restaurar y eliminar.
+    expect(confirm).toHaveBeenCalledWith(
+      '¿Lo reemplazamos por el nuevo?',
+      'Sí, reemplazar',
+      'No, dejar el actual',
+      undefined,
+      expect.objectContaining({ defaultAnswer: false }),
+    );
   });
 
   it('muestra el error de un certificado que no corresponde y vuelve', async () => {
@@ -152,6 +163,16 @@ describe('runImportCertificate', () => {
     await expect(runImportCertificate()).resolves.toBe(BACK);
 
     expect(output).toContain('no tiene un certificado');
+  });
+
+  it('un archivo que no se puede leer se muestra en castellano y vuelve', async () => {
+    askTextMock.mockResolvedValueOnce(state.root);
+
+    await expect(runImportCertificate()).resolves.toBe(BACK);
+
+    expect(output).toContain('No se pudo leer');
+    expect(output).toContain('es una carpeta');
+    expect(output).not.toContain('EISDIR');
   });
 
   it('valida que el archivo exista', async () => {

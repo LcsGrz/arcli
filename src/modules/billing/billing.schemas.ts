@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
+import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
 import {
   AMOUNT_DECIMALS,
@@ -34,6 +35,7 @@ const billingConceptSchema = z.preprocess((value) => {
 
   return BILLING_CONCEPT_ALIASES[normalizedValue as keyof typeof BILLING_CONCEPT_ALIASES] ?? value;
 }, billingConceptValueSchema);
+/** @internal Exportado para los tests. */
 export const billingDocumentTypeSchema = z.enum(['consumidor-final', 'cuil', 'cuit', 'dni']);
 export const billingIvaConditionSchema = z.enum([
   'cliente-del-exterior',
@@ -109,6 +111,9 @@ function billingAmountSchema(label: string) {
   });
 }
 
+/** Un punto de venta en cero o negativo: lo mismo al facturar, en la E y en las consultas. */
+export const INVALID_POINT_OF_SALE_MESSAGE = 'El punto de venta tiene que ser un número entero positivo.';
+
 /** El mensaje del punto de venta fuera de rango, igual en la entrada y en la config. */
 export function describePointOfSaleOutOfRange(label: string, value: unknown, code: number): string {
   return `${label} va de 1 a ${MAX_WSFE_POINT_OF_SALE}: ARCA rechaza ${String(value)} (error ${code}).`;
@@ -180,17 +185,26 @@ export const cbuSchema = z.string().transform((value, context) => {
   return result.value;
 });
 
+/** Alias del CBU de la FCE, el mismo en flags, `--cargar` y la config. */
+export const cbuAliasSchema = z.string().transform((value, context) => {
+  const result = parseCbuAlias(value);
+
+  if (!result.ok) {
+    context.addIssue({ code: 'custom', message: describeInvalidCbuAlias(result.reason) });
+
+    return z.NEVER;
+  }
+
+  return result.value;
+});
+
 export const billingCommandSchema = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
   billingDate: z.string().trim().optional(),
   cancellation: z.boolean().default(false),
   cbu: cbuSchema.optional(),
-  cbuAlias: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9.-]{6,20}$/, 'El alias debe tener entre 6 y 20 caracteres (letras, números, punto o guion)')
-    .optional(),
+  cbuAlias: cbuAliasSchema.optional(),
   concept: billingConceptSchema,
   currencyCode: z.string().trim().length(3).default(DEFAULT_CURRENCY_CODE),
   documentNumber: z.number().int().nonnegative().optional(),
@@ -201,7 +215,7 @@ export const billingCommandSchema = z.object({
   exemptAmount: billingAmountSchema('El importe exento').optional(),
   ivaRate: billingIvaRateSchema.optional(),
   ivaRateAmounts: z.array(billingIvaRateAmountSchema).min(1).optional(),
-  dueDay: z.number().int().min(1).max(31).optional(),
+  dueDay: z.number().int().min(1).max(31, 'Día de vencimiento debe ser 31 o menos.').optional(),
   ivaCondition: billingIvaConditionSchema,
   /**
    * De donde salio `ivaCondition`; sin definir, la indico el usuario (flag, JSON o modo interactivo). Con `default`
@@ -209,6 +223,11 @@ export const billingCommandSchema = z.object({
    * (`BillingService.resolveIvaConditionFromPadron`). `missing` todavia no tiene un valor real: no se puede emitir.
    */
   ivaConditionSource: z.enum(['default', 'missing', 'padron']).optional(),
+  /**
+   * La condición del cliente guardado no sirve para la letra y se espera al padrón (`missing`): si el padrón no trae una,
+   * este es el error, nunca la de la config (CLIENTES-1 PR 3, decidido el 4/12).
+   */
+  ivaConditionUnfit: z.object({ error: z.string(), suggestion: z.string() }).optional(),
   /**
    * De donde salio `exchangeRate` si no la indico el usuario: `config` (la clave `cotizacion`, deprecada) o `arca`
    * (la oficial, que se consulta sin --cm). Solo arma los avisos.
@@ -237,6 +256,21 @@ export const billingCommandSchema = z.object({
   receiverName: z.string().trim().min(1).max(200).optional(),
   /** Solo para el PDF: WSFE no recibe la condicion de venta. */
   saleCondition: saleConditionSchema.nullable().optional(),
+  /**
+   * El cliente guardado de `--cliente` o la clave `cliente` (CLIENTES-1 PR 3): ya completó el receptor; queda para el
+   * `clienteGuardado` del `--json`, el `cliente_id` de lo guardado y el último uso.
+   */
+  savedClient: z.object({ alias: z.string().optional(), id: z.string().min(1) }).optional(),
+  /**
+   * Guardar el receptor como cliente después del CAE (`--guardar-cliente [alias]` o la clave `guardarCliente`,
+   * CLIENTES-1 PR 5): ya validado (alias normalizado, no con `--cliente`, no consumidor final sin documento).
+   */
+  saveClient: z.object({ alias: z.string().optional() }).optional(),
+  /**
+   * En un lote con `--guardar-cliente` sin alias, por qué este comprobante no guarda su receptor (decidido el 5/12): se
+   * saltea, sin cortar el lote, y se avisa.
+   */
+  saveClientSkipped: z.enum(['asociado', 'cliente', 'consumidor-final']).optional(),
   sameCurrency: z.boolean().default(false),
   serviceEndDate: z.string().trim().optional(),
   serviceStartDate: z.string().trim().optional(),

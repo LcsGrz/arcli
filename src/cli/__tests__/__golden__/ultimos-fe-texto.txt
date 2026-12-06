@@ -1,0 +1,17 @@
+$ arcli ultimos fe --pv 4 --cantidad 2
+exit: 0
+--- stdout ---
+
+═ ÚLTIMAS FACTURAS DE EXPORTACIÓN E · PV 4 · TESTING ═══════════════════════════════════════
+                                                                                            
+   Número          Fecha       Receptor      Total                                          
+   00004-00000001  30/10/2026  ACME LLC  1.500 USD                                          
+   00004-00000001  30/10/2026  ACME LLC  1.500 USD                                          
+                                                                                            
+════════════════════════════════════════════════════════════════════════════════════════════
+
+                      1 traído de ARCA y guardado en esta computadora
+            El detalle de uno, con su CAE: `arcli consultar fe <número> --pv 4`.
+
+
+--- stderr ---

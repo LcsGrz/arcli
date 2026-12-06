@@ -6,6 +6,8 @@ import { billingCommandSchema } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
 import { ExportService } from '../../../modules/export/export.service';
 import { BACK } from '../../../modules/interactive/wizard';
+import { systemClock } from '../../../services/time/system-clock';
+import { WSFE_POINT_3 } from '../../../testing/arca-gateways';
 import { runExportFlow } from '../export.flow';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
@@ -66,6 +68,8 @@ vi.mock('../prompts', () => ({
     screens.prompts.chooseFromFilterList(...args),
   chooseManyStep: (...args: Parameters<typeof screens.prompts.chooseManyStep>) =>
     screens.prompts.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof screens.prompts.chooseOrTypeStep>) =>
+    screens.prompts.chooseOrTypeStep(...args),
   chooseOne: (...args: Parameters<typeof screens.prompts.chooseOne>) => screens.prompts.chooseOne(...args),
   chooseStep: (...args: Parameters<typeof screens.prompts.chooseStep>) => screens.prompts.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof screens.prompts.chooseStepWhileLoading>) =>
@@ -87,6 +91,10 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
   },
 }));
 
+// El selector guarda lo que trae de ARCA también en testing (LIBRO-1 PR 3b): en memoria, sin abrir SQLite en cada corrida.
+vi.mock('../../../services/data', async (original) =>
+  (await import('./local-first.fixture')).withLocalData(await original()),
+);
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
@@ -170,11 +178,11 @@ describe('auditoría del asistente del 19/11', () => {
         [/País de destino/, 'ESTADOS UNIDOS'],
         [/ID impositivo/, '12-3456789'],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Dólares'],
-        [/Te pagan en dólares/, 'Sí'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
         ...singleExportItem('1.500'),
         [/Forma de pago/, ''],
-        [/actividad/, '620100'],
+        [/Actividad de WSFEX/, '620100'],
         [/Fecha de pago/, ''],
         [/Agregamos/, ['Fecha del comprobante', 'Observaciones']],
         [/Fecha del comprobante/, '17/11/2026'],
@@ -383,6 +391,7 @@ describe('auditoría del asistente del 19/11', () => {
       // El unico punto de venta de web service es el 3: el 50 es de otro sistema.
       (session) =>
         Object.assign(session, {
+          salesPoints: WSFE_POINT_3,
           arca: {
             electronicBillingService: {
               getSalesPoints: async () => ({
@@ -452,12 +461,8 @@ describe('auditoría del asistente del 19/11', () => {
       const { billingPayload } = await run(
         periodNote(
           [/Agregamos/, []],
-          // Vuelve al periodo, con el aviso; lo que sigue arranca con lo respondido.
+          // Vuelve al periodo, con el aviso. Cambia por TUI-50: lo que sigue pasa con lo respondido, sin preguntar.
           [/Período hasta/, '18/11/2026'],
-          [/A quién va la nota/, 'Consumidor final'],
-          [/Qué concepto ajusta la nota/, 'Servicios'],
-          [/Monto de la nota de crédito/, '100'],
-          [/Agregamos/, []],
           NO_EMIT,
         ),
         creditNote,
@@ -468,6 +473,34 @@ describe('auditoría del asistente del 19/11', () => {
       );
       expect(billingPayload).toMatchObject({ CbteFch: '20261118', PeriodoAsoc: { FchHasta: '20261118' } });
     });
+  });
+
+  // TUI-50: con la fecha de la nota en los opcionales, `finalize` vuelve a esa fecha (la regla la nombra primero), no al
+  // periodo: los opcionales no pasan sin preguntar con la fecha vieja, y no hay vueltas de mas.
+  it('TUI-50: editado el período, `finalize` vuelve a la fecha de los opcionales una vez', async () => {
+    const { billingPayload } = await run(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura C'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/11/2026'],
+        [/Período hasta/, '15/11/2026'],
+        [/A quién va la nota/, 'Consumidor final'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        [/Monto de la nota de crédito/, '100'],
+        [/Agregamos/, ['Fecha del comprobante']],
+        [/Fecha del comprobante/, '15/11/2026'],
+        [/Emitimos/, 'No, editar datos'],
+        [/Qué datos cambiamos/, ['Período asociado']],
+        [/Período desde/, '01/11/2026'],
+        [/Período hasta/, '17/11/2026'],
+        [/Fecha del comprobante/, '17/11/2026'],
+        NO_EMIT,
+      ],
+      (session) => runNoteFlow(session, 'credito'),
+    );
+
+    expect(billingPayload).toMatchObject({ CbteFch: '20261117', PeriodoAsoc: { FchHasta: '20261117' } });
   });
 
   it('REV-71: "A un período" ya no sugiere el mes entero', async () => {
@@ -512,7 +545,7 @@ describe('auditoría del asistente del 19/11', () => {
       'En el período asociado, "Período desde" no puede ser posterior a "Período hasta".',
     );
 
-    const service = new BillingService();
+    const service = new BillingService({ clock: systemClock });
     const input = billingCommandSchema.parse({
       associatedPeriod: { desde: '10/11/2026', hasta: '01/11/2026' },
       concept: 'servicios',
@@ -651,11 +684,11 @@ describe('auditoría del asistente del 19/11: una sola salida (NAV-4)', () => {
         [/País de destino/, 'ESTADOS UNIDOS'],
         [/ID impositivo/, '12-3456789'],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Dólares'],
-        [/Te pagan en dólares/, 'Sí'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
         ...singleExportItem('1.500'),
         [/Forma de pago/, ''],
-        [/actividad/, '620100'],
+        [/Actividad de WSFEX/, '620100'],
         [/Fecha de pago/, '25'],
         [/Agregamos/, []],
         NO_EMIT,
@@ -673,6 +706,7 @@ describe('auditoría del asistente del 19/11: una sola salida (NAV-4)', () => {
         [/Qué comprobante querés repetir/, 'Factura de exportación E'],
         [/Cuál repetimos/, '00003-00000007'],
         ...KEEP_EXPORT_ITEMS,
+        [/Cómo te pagan/, 'En dólares'],
         [/Fecha de pago/, '25'],
         [/Agregamos/, []],
         NO_EMIT,
@@ -714,12 +748,9 @@ describe('auditoría del asistente del 19/11: una sola salida (NAV-4)', () => {
     [/Moneda del comprobante/, '(USD)'],
     [/Cómo te pagan/, 'En pesos'],
     [/Cotización de USD/, rate],
-    // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12).
+    // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12). Cambia por TUI-50: los opcionales ya
+    // no se vuelven a preguntar.
     [/Monto total en USD/, '100'],
-    [/Agregamos/, ['Moneda extranjera']],
-    [/Moneda del comprobante/, '(USD)'],
-    [/Cómo te pagan/, 'En pesos'],
-    [/Cotización de USD/, rate],
     NO_EMIT,
   ];
 
@@ -861,8 +892,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       [/País de destino/, 'estados unidos'],
       [/ID impositivo/, '12-3456789'],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, currency],
-      ...(currency === 'Dólares' ? ([[/Te pagan en dólares/, 'Sí']] as const) : []),
+      [/Moneda del comprobante/, currency],
+      ...(currency === 'Dólares' ? ([[/Cómo te pagan/, 'En dólares']] as const) : []),
       // Sin monto (NAV-10): el precio del ítem nombra la moneda.
       [/^Descripción del ítem 1:/, ''],
       [/^Cantidad:/, ''],
@@ -871,7 +902,7 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       [/^Descripción del ítem 2/, ''],
       [/^Importe total/, 'Confirmar'],
       [/Forma de pago/, ''],
-      [/actividad/, '620100'],
+      [/Actividad de WSFEX/, '620100'],
       [/Fecha de pago/, ''],
       [/Agregamos/, []],
       NO_EMIT,
@@ -935,9 +966,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
           [/^Monto total en USD:$/, '1.000'],
           [/Agregamos/, ['Moneda extranjera']],
           [/Moneda del comprobante/, 'Pesos'],
+          // Cambia por TUI-50: los opcionales ya no se vuelven a preguntar.
           [/^Monto total:$/, '150.000'],
-          [/Agregamos/, ['Moneda extranjera']],
-          [/Moneda del comprobante/, 'Pesos'],
           NO_EMIT,
         ],
         runInvoiceFlow,
@@ -957,9 +987,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
           [/^Monto total:$/, '10'],
           [/Agregamos/, ['Moneda extranjera']],
           ...toEuros('1.500'),
+          // Cambia por TUI-50: los opcionales ya no se vuelven a preguntar.
           [/^Monto total en EUR:$/, '100'],
-          [/Agregamos/, ['Moneda extranjera']],
-          ...toEuros('1.500'),
           NO_EMIT,
         ],
         runInvoiceFlow,
@@ -979,10 +1008,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
           [/Período del servicio/, 'Este mes'],
           [/Agregamos/, ['Moneda extranjera']],
           ...toEuros('1.500'),
+          // Cambia por TUI-50: el período y los opcionales ya no se vuelven a preguntar.
           [/^Monto total en EUR:$/, '100'],
-          [/Período del servicio/, 'Este mes'],
-          [/Agregamos/, ['Moneda extranjera']],
-          ...toEuros('1.500'),
           NO_EMIT,
         ],
         runRepeatFlow,
@@ -1001,15 +1028,15 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       [/País de destino/, 'estados unidos'],
       [/ID impositivo/, '12-3456789'],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, 'Sí'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
       ...singleExportItem('1.500'),
       [/Forma de pago/, BACK],
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
     ];
     const rest: Steps = [
       [/Forma de pago/, ''],
-      [/actividad/, '620100'],
+      [/Actividad de WSFEX/, '620100'],
       [/Fecha de pago/, ''],
       [/Agregamos/, []],
       NO_EMIT,
@@ -1019,8 +1046,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       await run(
         [
           ...untilItems,
-          [/Te pagan en dólares/, BACK],
-          [/moneda/, 'Pesos'],
+          [/Cómo te pagan/, BACK],
+          [/Moneda del comprobante/, 'Pesos'],
           [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
           [/^Descripción del ítem 1:/, ''],
           [/^Cantidad:/, ''],
@@ -1036,12 +1063,12 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       expect(lastQuestion(/^Importe:$/)?.[1]?.previousAnswer).toBe('1500');
     });
 
-    it('solo cambiar "¿Te pagan en dólares?": los ítems siguen, en el editor, sin aviso', async () => {
+    it('solo cambiar "¿Cómo te pagan?": los ítems siguen, en el editor, sin aviso', async () => {
       await run(
         [
           ...untilItems,
           // En servicios no se pregunta la cotización (2053).
-          [/Te pagan en dólares/, 'No, en pesos'],
+          [/Cómo te pagan/, 'En pesos'],
           [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
           [/^Importe total de la factura de exportación E: 1\.500 USD/, 'Confirmar'],
           ...rest,
@@ -1148,6 +1175,7 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       {},
       (session) =>
         Object.assign(session, {
+          salesPoints: WSFE_POINT_3,
           arca: {
             electronicBillingService: {
               getSalesPoints: async () => ({
@@ -1173,6 +1201,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
   const creditNote = (session: InteractiveSession) => runNoteFlow(session, 'credito');
   const otherSystem = (session: InteractiveSession) =>
     Object.assign(session, {
+      salesPoints: WSFE_POINT_3,
       arca: {
         electronicBillingService: {
           getSalesPoints: async () => ({
@@ -1217,10 +1246,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
             /^El período asociado no puede terminar después de la fecha de la nota de crédito C \(18\/11\/2026\): escribí un "Período hasta" hasta el 18\/11\/2026, o volvé y elegí una fecha posterior en "Fecha del comprobante" de los opcionales\.$/,
           ]),
         ],
-        [/A quién va la nota/, 'Consumidor final'],
-        [/Qué concepto ajusta la nota/, 'Servicios'],
-        [/Monto de la nota de crédito/, '100'],
-        [/Agregamos/, []],
+        // Cambia por TUI-50: lo que sigue pasa con lo respondido, sin preguntar.
         NO_EMIT,
       ],
       creditNote,
@@ -1250,10 +1276,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
             /no puede ser posterior a la de la nota de crédito C \(18\/11\/2026\): escribí una hasta el 18\/11\/2026, o volvé y elegí una fecha posterior en "Fecha del comprobante" de los opcionales\.$/,
           ]),
         ],
-        [/A quién va la nota/, 'Consumidor final'],
-        [/concepto ajusta/, 'Servicios'],
-        [/Monto de la nota de crédito/, '100'],
-        [/Agregamos/, []],
+        // Cambia por TUI-50: lo que sigue pasa con lo respondido, sin preguntar.
         NO_EMIT,
       ],
       creditNote,
@@ -1265,9 +1288,9 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
   });
 
   it('si la vista previa de A, B o C rechaza la entrada, muestra el error y vuelve a la última pregunta', async () => {
-    const execute = vi
-      .spyOn(BillingService.prototype, 'execute')
-      .mockRejectedValueOnce(new InputValidationError('La vista previa no acepta esto.'));
+    const preview = vi.spyOn(BillingService.prototype, 'preview').mockImplementationOnce(() => {
+      throw new InputValidationError('La vista previa no acepta esto.');
+    });
 
     try {
       await run(
@@ -1286,7 +1309,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
         runInvoiceFlow,
       );
     } finally {
-      execute.mockRestore();
+      preview.mockRestore();
     }
 
     expect(stderr.join('')).toContain('La vista previa no acepta esto.');
@@ -1308,11 +1331,11 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
           [/País de destino/, 'ESTADOS UNIDOS'],
           [/ID impositivo/, '12-3456789'],
           [/Qué exportás/, 'Servicios'],
-          [/moneda/, 'Dólares'],
-          [/Te pagan en dólares/, 'Sí'],
+          [/Moneda del comprobante/, 'Dólares'],
+          [/Cómo te pagan/, 'En dólares'],
           ...singleExportItem('1.500'),
           [/Forma de pago/, ''],
-          [/actividad/, '620100'],
+          [/Actividad de WSFEX/, '620100'],
           [/Fecha de pago/, ''],
           [/Agregamos/, ['Observaciones']],
           [/Observaciones \(Enter/, 'Primera cuota'],
@@ -1335,7 +1358,9 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
   });
 
   it('un error que no es de validación (ARCA, red) sigue de largo, como antes', async () => {
-    const execute = vi.spyOn(BillingService.prototype, 'execute').mockRejectedValueOnce(new Error('ARCA no responde'));
+    const preview = vi.spyOn(BillingService.prototype, 'preview').mockImplementationOnce(() => {
+      throw new Error('ARCA no responde');
+    });
 
     screens = createScreens([
       [/comprobante/, 'Factura C'],
@@ -1350,7 +1375,7 @@ describe('TUI-15: lo respondido no se pierde si la vista previa rechaza', () => 
         'ARCA no responde',
       );
     } finally {
-      execute.mockRestore();
+      preview.mockRestore();
     }
   });
 });

@@ -6,13 +6,19 @@
 //   node scripts/agent/stryker.mjs --desde <ref>      lo cambiado desde <ref>
 //   node scripts/agent/stryker.mjs src/modules/billing [más rutas]
 //
-// Opciones: --concurrencia <n> (4 por defecto), --con-estaticos (muta también lo que se evalúa al cargar el módulo).
+// Opciones: --concurrencia <n> (8 por defecto: deja 2 núcleos libres en una máquina de 10), --sin-estaticos (no muta lo que se evalúa al cargar el módulo),
+// --cobertura <perTest|all|off> (perTest por defecto).
+//
+// Los estáticos se mutan por defecto (TEST-24, 30/11): con `ignoreStatic`, Stryker 10.1.1 con vitest no los ignora sino
+// que los informa como vivos (falsos: en sqlite-errors.ts 21 de 30 vivos eran estáticos que los tests matan). Medido
+// en sqlite-driver.ts + sqlite-errors.ts: perTest sin estáticos 30 vivos en 250 s; con estáticos 7 en 255 s; `all`
+// con estáticos 13 en 243 s (no mejora: `all` no admite `ignoreStatic`).
 //
 // Aislamiento, en capas:
 // 1. Todo el proceso corre con HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME y ARCLI_CONFIG_DIR temporales.
 // 2. vitest con pool forks (vitest.stryker.config.ts): en threads el HOME temporal no cambia os.homedir().
 // 3. El guard de src/__tests__/setup.ts falla si la config se resuelve fuera del temporal.
-// 4. Un watchdog mira la carpeta de config real cada 3 s y mata a Stryker si cambia algo.
+// 4. Un watchdog mira las carpetas de config reales (la de siempre y la de ARCLI_CONFIG_DIR) cada 3 s y mata a Stryker si cambia algo.
 // Stryker no es dependencia del proyecto: se instala con versión fija en node_modules/.cache/arcli-stryker.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -44,7 +50,7 @@ if (mutate.length === 0) {
   process.exit(0);
 }
 
-const realConfigDir = await resolveRealConfigDir();
+const realConfigDirs = await resolveRealConfigDirs();
 installStryker();
 
 const home = mkdtempSync(join(tmpdir(), 'arcli-stryker-home-'));
@@ -52,8 +58,8 @@ mkdirSync(reportsDir, { recursive: true });
 const configPath = join(reportsDir, 'stryker.config.json');
 writeFileSync(configPath, JSON.stringify(strykerConfig(mutate, options), null, 2));
 
-const before = snapshot(realConfigDir);
-console.log(`Mutando ${mutate.length} rutas. Config real vigilada: ${realConfigDir}`);
+const before = snapshotAll();
+console.log(`Mutando ${mutate.length} rutas. Config real vigilada: ${realConfigDirs.join(' y ')}`);
 
 const child = spawn(join(cacheDir, 'node_modules', '.bin', 'stryker'), ['run', configPath], {
   cwd: root,
@@ -64,7 +70,7 @@ const child = spawn(join(cacheDir, 'node_modules', '.bin', 'stryker'), ['run', c
 
 let tampered = false;
 const watchdog = setInterval(() => {
-  if (snapshot(realConfigDir) === before) return;
+  if (snapshotAll() === before) return;
   tampered = true;
   killTree();
 }, WATCH_INTERVAL_MS);
@@ -76,9 +82,9 @@ child.on('exit', (code) => {
   rmSync(home, { force: true, recursive: true });
   // Si se cortó Stryker, sus sandbox quedan en .stryker-tmp con una copia de los tests.
   rmSync(join(root, '.stryker-tmp'), { force: true, recursive: true });
-  if (tampered || snapshot(realConfigDir) !== before) {
+  if (tampered || snapshotAll() !== before) {
     console.error(
-      `\nLA CONFIG REAL CAMBIÓ (${realConfigDir}). Se cortó Stryker. Revisala antes de usar ARCLI: ` +
+      `\nLA CONFIG REAL CAMBIÓ (${realConfigDirs.join(' o ')}). Se cortó Stryker. Revisala antes de usar ARCLI: ` +
         'cert, key, ticketPath, emitir y archivos sueltos. No la arregles sin avisarle a quien mantiene el proyecto.',
     );
     process.exit(3);
@@ -90,15 +96,20 @@ child.on('exit', (code) => {
 });
 
 function parseArgs(args) {
-  const parsed = { concurrency: 4, paths: [], since: undefined, statics: false };
+  const parsed = { concurrency: 8, coverage: 'perTest', paths: [], since: undefined, statics: true };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--desde') parsed.since = args[(index += 1)];
     else if (arg === '--concurrencia') parsed.concurrency = Number(args[(index += 1)]);
+    else if (arg === '--sin-estaticos') parsed.statics = false;
     else if (arg === '--con-estaticos') parsed.statics = true;
+    else if (arg === '--cobertura') parsed.coverage = args[(index += 1)];
     else if (arg.startsWith('-')) fail(`Opción desconocida: ${arg}`);
     else parsed.paths.push(arg);
   }
+  if (!['all', 'off', 'perTest'].includes(parsed.coverage)) fail('--cobertura tiene que ser perTest, all u off.');
+  if (parsed.coverage === 'all' && !parsed.statics)
+    fail('--cobertura all no admite --sin-estaticos (Stryker no lo permite).');
   if (!Number.isInteger(parsed.concurrency) || parsed.concurrency < 1)
     fail('--concurrencia tiene que ser un entero positivo.');
   if (parsed.paths.length === 0 && !parsed.since) parsed.since = git('describe', '--tags', '--abbrev=0').trim();
@@ -107,7 +118,7 @@ function parseArgs(args) {
 }
 
 function mutateGlobs({ paths, since }) {
-  const excluded = ['!src/**/__tests__/**', '!src/**/*.d.ts', '!src/modules/storybook/**'];
+  const excluded = ['!src/**/__tests__/**', '!src/testing/**', '!src/**/*.d.ts', '!src/modules/storybook/**'];
   if (paths.length > 0) {
     const globs = paths.map((path) => {
       const relativePath = relative(root, resolve(path));
@@ -121,17 +132,24 @@ function mutateGlobs({ paths, since }) {
     .split('\n')
     .filter(
       (file) =>
-        file && !file.includes('/__tests__/') && !file.endsWith('.d.ts') && !file.startsWith('src/modules/storybook/'),
+        file &&
+        !file.includes('/__tests__/') &&
+        !file.startsWith('src/testing/') &&
+        !file.endsWith('.d.ts') &&
+        !file.startsWith('src/modules/storybook/'),
     )
     .filter((file) => existsSync(join(root, file)));
   return files;
 }
 
-function strykerConfig(mutate, { concurrency, statics }) {
+function strykerConfig(mutate, { concurrency, coverage, statics }) {
   return {
+    coverageAnalysis: coverage,
     $schema: './node_modules/@stryker-mutator/core/schema/stryker-schema.json',
     concurrency,
     disableTypeChecks: 'src/**/*.ts',
+    // La corrida inicial mide la cobertura por test de toda la suite: con ~8900 tests ya no entra en los 5 min de siempre.
+    dryRunTimeoutMinutes: 20,
     ignoreStatic: !statics,
     // Lo que no hace falta copiar al sandbox (los worktrees y el sitio traen miles de archivos).
     ignorePatterns: ['.claude/worktrees', 'site', 'dist', 'coverage', 'reports'],
@@ -163,12 +181,16 @@ function isolatedEnv(home) {
   return env;
 }
 
-// La carpeta que usaría ARCLI con el entorno real: la de ARCLI_CONFIG_DIR si quien corre la definió, o la de Conf.
-async function resolveRealConfigDir() {
-  const custom = process.env.ARCLI_CONFIG_DIR?.trim();
-  if (custom) return resolve(custom);
+// La de siempre, aunque quien corre defina ARCLI_CONFIG_DIR: es la que pisaría un test que pierde la variable. Y
+// además la de la variable.
+async function resolveRealConfigDirs() {
   const { default: envPaths } = await import('env-paths');
-  return envPaths('arcli', { suffix: '' }).config;
+  const custom = process.env.ARCLI_CONFIG_DIR?.trim();
+  return [...new Set([resolve(envPaths('arcli', { suffix: '' }).config), ...(custom ? [resolve(custom)] : [])])];
+}
+
+function snapshotAll() {
+  return realConfigDirs.map(snapshot).join('\n');
 }
 
 // Nombres, tamaños y contenido de todo lo que hay en la carpeta (no el mtime: Conf la reescribe igual al abrirla).

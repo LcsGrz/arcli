@@ -1,13 +1,14 @@
-import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
+import { parseDni } from '../../lib/identity/dni';
 import { assertRules } from '../../lib/rules/rules';
 
-import { formatDocumentFlag, formatVoucherSubject, formatVoucherWithArticle } from './billing.mappers';
-import { RECEIVER_NOT_EMITTER_RULE } from './billing.rules';
+import { CONSUMER_DOCUMENT_NUMBER } from './arca-codes';
+import { type BillingRuleContext, formatDocumentFlag, RECEIVER_NOT_EMITTER_RULE } from './billing.rules';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
-import { getVoucherKindByFamilyAndLetter } from './voucher-kind-map';
+import { getVoucherKindByFamilyAndLetter, isFceInvoice } from './voucher-kind-map';
+import { formatVoucherSubject, formatVoucherWithArticle } from './voucher-names';
 
 export function validateConceptDateInputs(input: BillingCommandInput, voucherKind: VoucherKindDefinition): void {
   const hasAnyServiceDate = Boolean(input.serviceStartDate || input.serviceEndDate);
@@ -22,7 +23,7 @@ export function validateConceptDateInputs(input: BillingCommandInput, voucherKin
   if (input.paymentDueDate || input.dueDay) {
     const flag = input.dueDay ? '`--dia`' : '`--vencimiento`';
 
-    if (voucherKind.isElectronicCredit && voucherKind.family !== 'factura-credito-electronica') {
+    if (voucherKind.isElectronicCredit && !isFceInvoice(voucherKind)) {
       throw new InputValidationError(
         `${formatVoucherSubject(voucherKind)} no lleva vencimiento de pago. Sacá ${flag}.`,
       );
@@ -137,11 +138,12 @@ export function validateUncategorizedReceiver(
   );
 }
 
+/** Valida el documento del receptor y devuelve su numero, el que va a ARCA. */
 export function validateDocumentIdentity(
   input: BillingCommandInput,
   voucherKind: VoucherKindDefinition,
-  emitterCuit?: number,
-): void {
+  { emitterCuit, today }: Pick<BillingRuleContext, 'emitterCuit' | 'today'>,
+): number {
   validateDocumentTypeForVoucher(input, voucherKind);
 
   // Consumidor final con documento 0 y numero obligatorio en el resto: ARCA 10015 (WSFEv1 v4.7). Que el IVA receptor
@@ -159,7 +161,9 @@ export function validateDocumentIdentity(
       );
     }
 
-    return;
+    // Consumidor final va siempre con 0, se haya pasado `--cf` o no (REV-63): sin `DocNro`, la solicitud y la vista
+    // previa quedaban distintas a las de `--cf`. La validacion ya freno otro numero.
+    return CONSUMER_DOCUMENT_NUMBER;
   }
 
   if (typeof input.documentNumber !== 'number') {
@@ -178,18 +182,15 @@ export function validateDocumentIdentity(
     }
 
     // ARCA 10069: la regla es la misma que usa el asistente al preguntar el CUIT.
-    assertRules([RECEIVER_NOT_EMITTER_RULE], input, {
-      emitterCuit,
-      today: formatDateAsArcaDate(new Date()),
-      voucherKind,
-    });
+    assertRules([RECEIVER_NOT_EMITTER_RULE], input, { emitterCuit, today, voucherKind });
   }
 
-  // Propia: ARCA acepta cualquier DocNro de hasta 11 digitos (p. 28) y testing aprobo una B a DNI 543210. Desde 6
-  // digitos entran las LE y LC viejas; menos es casi seguro un error de tipeo.
-  if (input.documentType === 'dni' && !/^\d{6,8}$/.test(String(input.documentNumber))) {
-    throw new InputValidationError(
-      `\`--dni\` debe tener de 6 a 8 dígitos en ${formatVoucherWithArticle(voucherKind)}.`,
-    );
+  // Propia (ver `parseDni`): de 6 a 8 dígitos.
+  const dni = input.documentType === 'dni' ? parseDni(input.documentNumber) : undefined;
+
+  if (dni && !dni.ok) {
+    throw new InputValidationError(`\`--dni\` debe tener ${dni.reason} en ${formatVoucherWithArticle(voucherKind)}.`);
   }
+
+  return input.documentNumber;
 }

@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
 import type { ParameterEntry } from '../../../modules/parameters/parameters';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { legendLines, listingPanels, offCenter, plainText } from '../../../testing/terminal-layout';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { runHistoryFlow } from '../history.flow';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runMonotributoQuery } from '../monotributo.flow';
@@ -115,9 +117,11 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
     runtime: {
       config: { cert: {}, entornoPorDefecto: 'testing', key: {}, output: {}, ...config },
       context: { cuit: 20333333334 },
+      cuit: 20333333334,
       environment: 'testing',
       pointOfSale: 3,
-    } as unknown as ResolvedArcaRuntime,
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }
@@ -338,6 +342,29 @@ describe('Consultas del modo interactivo', () => {
       expect(text).toMatch(/CÓDIGO\s+CONCEPTO/);
       expect(text).toContain('`--concepto` va con el nombre');
       expect(filterLists).toHaveLength(0);
+    });
+
+    it('la ayuda de la tabla corta va afuera del panel, centrada, sin el divisor ═ de adentro', async () => {
+      listTable.mockResolvedValueOnce([
+        { description: 'Productos', id: '1' },
+        { description: 'Servicios', id: '2' },
+      ]);
+      script = createScript([
+        [/consultar/, 'Tablas de ARCA'],
+        [/tabla/, 'Conceptos'],
+        [/tabla/, BACK],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      const panel = listingPanels(output).find((item) => item.inside.some((line) => line.includes('CONCEPTO')));
+      const legend = legendLines(panel ?? { after: [], inside: [], width: 0 }).map(plainText);
+      const help = '`--concepto` va con el nombre: `productos`, `servicios` o `productos-servicios`.';
+
+      expect((panel?.inside ?? []).map(plainText).join('\n')).not.toMatch(/═|--concepto/);
+      expect(legend.map((line) => line.trim())).toEqual([help]);
+      expect(offCenter(legend[0] ?? '', panel?.width ?? 0)).toBeLessThanOrEqual(0.5);
     });
 
     it('una tabla que no entra en una página (`filasPorLista`) va en la lista filtrable', async () => {

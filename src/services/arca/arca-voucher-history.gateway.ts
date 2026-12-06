@@ -1,3 +1,5 @@
+import { isValidArcaDate } from '../../lib/dates/arca-date';
+import { readRejectedCae } from '../../modules/billing/emission-response';
 import type {
   IssuedAssociatedVoucher,
   IssuedIvaAliquot,
@@ -9,6 +11,8 @@ import type {
 
 import type { Arca } from './arca-sdk.types';
 import { getLastAuthorizedNumber, rethrowIfWsfeNotAuthorized } from './last-voucher';
+import { readNumber, readOptionalText, readText } from './soap-values';
+import { unreadableVoucherError, voucherQueryError } from './voucher-query-error';
 
 type Row = Record<string, unknown>;
 
@@ -16,7 +20,7 @@ export class ArcaVoucherHistoryGateway implements VoucherHistoryGateway {
   public constructor(private readonly arca: Arca) {}
 
   public async getLastNumber(pointOfSale: number, voucherType: number): Promise<number> {
-    return getLastAuthorizedNumber(this.arca, pointOfSale, voucherType);
+    return getLastAuthorizedNumber(this.arca, pointOfSale, voucherType, 'consultar');
   }
 
   /**
@@ -32,32 +36,79 @@ export class ArcaVoucherHistoryGateway implements VoucherHistoryGateway {
       .call('wsfe', 'FECompConsultar', {
         FeCompConsReq: { CbteNro: number, CbteTipo: voucherType, PtoVta: pointOfSale },
       })
-      .catch(rethrowIfNotFound)) as { FECompConsultarResult?: { ResultGet?: Row } } | null | undefined;
+      .catch(asNotFoundResponse)) as QueryResponse;
+    const result = response?.FECompConsultarResult;
+    const rows = readRows(result?.Errors, 'Err') as ReadonlyArray<Row | null>;
+    const errors = rows
+      .map((error) => ({ code: readNumber(error?.Code) ?? null, msg: readText(error?.Msg) }))
+      .filter(({ code, msg }) => code !== null || msg);
+    const voucher = mapIssuedVoucher(result?.ResultGet, number);
 
-    return mapIssuedVoucher(response?.FECompConsultarResult?.ResultGet, number);
+    if (errors.some(({ code }) => code !== NOT_FOUND_ERROR)) {
+      throw voucherQueryError({ errors, number, pointOfSale });
+    }
+
+    // Sin el 602, que falte el comprobante no dice que no exista (ERR-1). Un error sin codigo ni mensaje, tampoco.
+    if (errors.length < rows.length || (!voucher && errors.length === 0)) {
+      const cae = rows.length === 0 ? readExistingCae(result?.ResultGet, number) : null;
+
+      // Con su numero y su CAE existe: una lista lo saltea en vez de fallar entera, como en la E (ARQ-22).
+      throw cae === null
+        ? voucherQueryError({ errors: [], number, pointOfSale })
+        : unreadableVoucherError({ cae, number, pointOfSale });
+    }
+
+    return voucher;
   }
 }
 
-/** Como el SDK: un error "no existe" (602) es que el comprobante no existe. El resto sigue. */
-function rethrowIfNotFound(error: unknown): undefined {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+/** "No existen datos en nuestros registros para los parametros ingresados": el unico que es "no existe". */
+const NOT_FOUND_ERROR = 602;
 
-  if (code === 602 || (typeof message === 'string' && message.toLowerCase().includes('no existe'))) {
-    return undefined;
+type QueryResponse =
+  | { readonly FECompConsultarResult?: { readonly Errors?: unknown; readonly ResultGet?: Row } | null }
+  | null
+  | undefined;
+
+/**
+ * Un 602 lanzado vale como el 602 de la respuesta; el resto sigue. El SDK ademas mira "no existe" en el texto
+ * (`isAfipNotFoundError`), pero eso tambien toma un error de red (`El dominio no existe`).
+ */
+function asNotFoundResponse(error: unknown): QueryResponse {
+  if (readNumber((error as Row | null | undefined)?.code) === NOT_FOUND_ERROR) {
+    return { FECompConsultarResult: { Errors: { Err: { Code: NOT_FOUND_ERROR } } } };
   }
 
   return rethrowIfWsfeNotAuthorized(error);
 }
 
-/** ARCA devuelve sin `ResultGet` (con el error 602) cuando el comprobante no existe. */
-function mapIssuedVoucher(row: Row | undefined, number: number): IssuedVoucher | undefined {
-  const date = readText(row?.CbteFch);
+/** Una fecha ARCA (yyyymmdd) que existe: ni `00000000` ni `0`. */
+function readDate(value: unknown): string | undefined {
+  const date = readText(value);
+
+  return isValidArcaDate(date) ? date : undefined;
+}
+
+/** El CAE, si la respuesta es la de ese numero (`CbteDesde` a `CbteHasta`). */
+function readExistingCae(row: Row | null | undefined, number: number): string | null {
+  const from = readNumber(row?.CbteDesde);
+  const to = readNumber(row?.CbteHasta) ?? from;
+
+  return from !== undefined && to !== undefined && from <= number && number <= to
+    ? readRejectedCae(row?.CodAutorizacion)
+    : null;
+}
+
+/** Sin una fecha real no es un comprobante: si existe o no lo dicen los errores de la respuesta. */
+function mapIssuedVoucher(row: Row | null | undefined, number: number): IssuedVoucher | undefined {
+  const date = readDate(row?.CbteFch);
 
   if (!row || !date) {
     return undefined;
   }
 
   const associatedPeriod = readPeriod(row.PeriodoAsoc);
+  const emissionType = readEmissionType(row.EmisionTipo);
 
   return {
     ...(associatedPeriod ? { associatedPeriod } : {}),
@@ -69,6 +120,7 @@ function mapIssuedVoucher(row: Row | undefined, number: number): IssuedVoucher |
     date,
     documentNumber: readNumber(row.DocNro) ?? 0,
     documentTypeCode: readNumber(row.DocTipo) ?? 99,
+    ...(emissionType ? { emissionType } : {}),
     exchangeRate: readNumber(row.MonCotiz),
     exemptAmount: readNumber(row.ImpOpEx) ?? 0,
     ivaAliquots: readRows(row.Iva, 'AlicIva').flatMap(mapIvaAliquot),
@@ -142,6 +194,13 @@ function readPeriod(value: unknown): IssuedVoucher['associatedPeriod'] {
   return from && to ? { from, to } : undefined;
 }
 
+/** `EmisionTipo` (`CAE` o `CAEA`, en el WSDL de FECompConsultar); otra cosa o nada no se inventa. */
+function readEmissionType(value: unknown): IssuedVoucher['emissionType'] {
+  const text = readText(value).toUpperCase();
+
+  return text === 'CAE' || text === 'CAEA' ? text : undefined;
+}
+
 function readSameCurrency(value: unknown): boolean | undefined {
   const text = readText(value).toUpperCase();
 
@@ -157,18 +216,4 @@ function readRows(value: unknown, key: string): Row[] {
   }
 
   return Array.isArray(rows) ? rows : [rows];
-}
-
-function readText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function readOptionalText(value: unknown): string | undefined {
-  return readText(value) || undefined;
-}
-
-function readNumber(value: unknown): number | undefined {
-  const parsed = typeof value === 'string' && value.trim() ? Number(value) : value;
-
-  return typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : undefined;
 }

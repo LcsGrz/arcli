@@ -1,8 +1,30 @@
 import { type Command, Option } from 'commander';
 
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
-import type { VoucherLetter } from '../../modules/billing/billing.types';
+import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
+import type { VoucherScope } from '../voucher-scope';
+
+/**
+ * `--iva-receptor`, `--ir` y los `--ir-*`: los de la emisión y los de `arcli clientes`. Se leen con
+ * `resolveIvaReceptorFlags`.
+ */
+export function registerIvaReceptorOptions(command: Command, description: string): Command {
+  return command
+    .option('--iva-receptor <tipo>', description)
+    .option('--ir <tipo>', 'alias de --iva-receptor')
+    .option('--ir-ce', 'IVA receptor: cliente del exterior')
+    .option('--ir-cf', 'IVA receptor: consumidor final')
+    .option('--ir-il', 'IVA receptor: IVA liberado')
+    .option('--ir-ina', 'IVA receptor: IVA no alcanzado')
+    .option('--ir-ms', 'IVA receptor: monotributista social')
+    .option('--ir-mtip', 'IVA receptor: monotributo trabajador independiente promovido')
+    .option('--ir-pe', 'IVA receptor: proveedor del exterior')
+    .option('--ir-ri', 'IVA receptor: responsable inscripto')
+    .option('--ir-rm', 'IVA receptor: responsable monotributo')
+    .option('--ir-se', 'IVA receptor: sujeto exento')
+    .option('--ir-snc', 'IVA receptor: sujeto no categorizado');
+}
 
 export function registerBillingOptions(command: Command): void {
   command
@@ -47,27 +69,24 @@ export function registerBillingOptions(command: Command): void {
       amountOption('--cotizacion-moneda', EXCHANGE_RATE_DECIMALS),
     )
     .option('--misma-moneda', 'el pago se cancela en la misma moneda extranjera; usa la cotización oficial de ARCA')
+    .option(
+      '--cliente <alias|documento>',
+      'facturar a un cliente guardado (arcli clientes) por alias, documento o id: completa documento, condición de IVA, nombre y domicilio del receptor',
+    )
+    .option(
+      '--guardar-cliente [alias]',
+      'después de emitir con CAE, guardar el receptor como cliente (arcli clientes), con alias opcional; va al final o como --guardar-cliente=acme',
+    )
     .option('--cuit <numero>', 'usar CUIT del receptor', documentNumberOption('--cuit'))
     .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil'))
     .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni'))
     .option('--consumidor-final', 'usar consumidor final con documento 0 (alias: --cfinal)')
-    .option('--cfinal', 'alias de --consumidor-final')
-    .option(
-      '--iva-receptor <tipo>',
-      'condición IVA del receptor; con --cuit, sin este flag, se toma del padrón (alias: --ir)',
-    )
-    .option('--ir <tipo>', 'alias de --iva-receptor')
-    .option('--ir-ce', 'IVA receptor: cliente del exterior')
-    .option('--ir-cf', 'IVA receptor: consumidor final')
-    .option('--ir-il', 'IVA receptor: IVA liberado')
-    .option('--ir-ina', 'IVA receptor: IVA no alcanzado')
-    .option('--ir-ms', 'IVA receptor: monotributista social')
-    .option('--ir-mtip', 'IVA receptor: monotributo trabajador independiente promovido')
-    .option('--ir-pe', 'IVA receptor: proveedor del exterior')
-    .option('--ir-ri', 'IVA receptor: responsable inscripto')
-    .option('--ir-rm', 'IVA receptor: responsable monotributo')
-    .option('--ir-se', 'IVA receptor: sujeto exento')
-    .option('--ir-snc', 'IVA receptor: sujeto no categorizado')
+    .option('--cfinal', 'alias de --consumidor-final');
+  registerIvaReceptorOptions(
+    command,
+    'condición IVA del receptor; con --cuit, sin este flag, se toma del padrón (alias: --ir)',
+  );
+  command
     .option('--sd <fecha>', 'alias de --servicio-desde')
     .option(
       '--servicio-desde <fecha>',
@@ -86,7 +105,7 @@ export function registerBillingOptions(command: Command): void {
     .option('--at <numero>', 'tipo ARCA del comprobante asociado', integerOption('--at'))
     .option(
       '--apv <numero>',
-      'punto de venta del comprobante asociado (alias: --asociado-punto-venta)',
+      'punto de venta del comprobante asociado; por defecto el de la nota (alias: --asociado-punto-venta)',
       integerOption('--apv'),
     )
     .option(
@@ -152,17 +171,10 @@ const ALIAS_FLAGS = new Set([
   '--vto',
 ]);
 
-/** Que comprobantes cubre un comando: un atajo es una letra; una familia, las tres. */
-export interface BillingOptionScope {
-  readonly isElectronicCredit: boolean;
-  readonly isNote: boolean;
-  readonly letters: readonly VoucherLetter[];
-}
-
-const OPTION_APPLIES: Readonly<Record<string, (scope: BillingOptionScope) => boolean>> = {
-  '--alicuota': (scope) => scope.letters.some((letter) => letter !== 'c'),
-  '--exento': (scope) => scope.letters.some((letter) => letter !== 'c'),
-  '--nogravado': (scope) => scope.letters.some((letter) => letter !== 'c'),
+const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>> = {
+  '--alicuota': (scope) => scope.letters.some(discriminatesIva),
+  '--exento': (scope) => scope.letters.some(discriminatesIva),
+  '--nogravado': (scope) => scope.letters.some(discriminatesIva),
   '--at': (scope) => scope.isNote,
   '--apv': (scope) => scope.isNote,
   '--ar': (scope) => scope.isNote,
@@ -175,19 +187,27 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: BillingOptionScope) => boo
   '--alias': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--transferencia': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--anulacion': (scope) => scope.isElectronicCredit && scope.isNote,
+  // Las notas FCE siempre van sobre un asociado, que trae el receptor.
+  '--cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),
+  '--guardar-cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),
 };
 
 /**
  * Saca de la ayuda los alias y lo que no aplica a estos comprobantes. Solo se ocultan: siguen aceptandose y,
  * si no aplican, la validacion de siempre explica por que.
  */
-export function hideInapplicableBillingOptions(command: Command, scope: BillingOptionScope): void {
+export function hideInapplicableBillingOptions(command: Command, scope: VoucherScope): void {
   for (const option of command.options) {
     const flag = option.long ?? '';
     const applies = OPTION_APPLIES[flag];
 
     if (ALIAS_FLAGS.has(flag) || (applies && !applies(scope))) {
       option.hideHelp();
+    }
+
+    // En una nota sobre un asociado el receptor sale de la factura: el cliente guardado va solo por período.
+    if ((flag === '--cliente' || flag === '--guardar-cliente') && scope.isNote) {
+      option.description = `${option.description}; en notas, solo por período`;
     }
   }
 }

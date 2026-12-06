@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { billingAnswer } from '../../../testing/arca-answers';
+import { fakeBillingGateway } from '../../../testing/arca-gateways';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import {
   type BillingCommandDependencies,
   type BillingCommandGateways,
@@ -39,17 +41,12 @@ function authorization(result: 'A' | 'R') {
         ],
       },
     },
-  } as never;
+  };
 }
 
 function gateways(overrides: Partial<BillingCommandGateways['billing']> = {}): BillingCommandGateways {
   return {
-    billing: {
-      createVoucher: vi.fn(async () => authorization('A')),
-      getNextVoucherNumber: vi.fn(async () => 42),
-      getQuotation: vi.fn(async () => 1000),
-      ...overrides,
-    },
+    billing: fakeBillingGateway({ createVoucher: vi.fn(async () => billingAnswer(authorization('A'))), ...overrides }),
     fce: { getObligation: vi.fn() } as never,
     fceRegistry: { getVoucherState: vi.fn(async () => undefined) },
     history: { getLastNumber: vi.fn(async () => 0), getVoucher: vi.fn(async () => undefined) },
@@ -57,16 +54,17 @@ function gateways(overrides: Partial<BillingCommandGateways['billing']> = {}): B
   };
 }
 
-function runtime(outputJson: boolean, config: Record<string, unknown> = {}): ResolvedArcaRuntime {
+function runtime(outputJson: boolean, config: Record<string, unknown> = {}): CliArcaRuntime {
   return {
     certificateNotices: [],
     config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 3, ...config }),
     context: { cuit: 20111111112 },
+    cuit: 20111111112,
     environment: 'testing',
     outputJson,
     outputRaw: false,
     pointOfSale: 3,
-  } as unknown as ResolvedArcaRuntime;
+  } as unknown as CliArcaRuntime;
 }
 
 let stdout = '';
@@ -132,7 +130,9 @@ describe('executeBillingCommand con --json', () => {
   });
 
   it('rechazado por ARCA: el resultado sale igual, con exit 2', async () => {
-    await run([...BASE, '--emitir'], { gateways: gateways({ createVoucher: vi.fn(async () => authorization('R')) }) });
+    await run([...BASE, '--emitir'], {
+      gateways: gateways({ createVoucher: vi.fn(async () => billingAnswer(authorization('R'))) }),
+    });
 
     expect(JSON.parse(stdout)).toMatchObject({ estado: 'rechazado' });
     expect(process.exitCode).toBe(2);
@@ -148,7 +148,7 @@ describe('executeBillingCommand con --json', () => {
     const path = join(directory, 'lote.json');
     const createVoucher = vi
       .fn()
-      .mockResolvedValueOnce(authorization('A'))
+      .mockImplementationOnce(async () => billingAnswer(authorization('A')))
       .mockRejectedValueOnce(new Error('socket hang up'));
 
     writeFileSync(
@@ -201,8 +201,11 @@ function documentedSummaryKeys(): string[] {
   return [...section.matchAll(/^\| `(\w+)`/gm)].map((match) => match[1] as string);
 }
 
-/** Opcionales: `deprecado` solo con errores o eventos de ARCA, y `pdf` solo si se intento generar. */
-const OPTIONAL_KEYS = new Set(['deprecado', 'pdf']);
+/**
+ * Opcionales: `clienteGuardado` solo con un cliente guardado (`--cliente`), `deprecado` solo con errores o eventos de
+ * ARCA, y `pdf` solo si se intento generar.
+ */
+const OPTIONAL_KEYS = new Set(['clienteGuardado', 'deprecado', 'pdf']);
 
 /** El contrato tambien escrito aca, para que un cambio en la doc o en el codigo se vea en el diff del test. */
 const SUMMARY_KEYS = [
@@ -215,6 +218,7 @@ const SUMMARY_KEYS = [
   'errores',
   'estado',
   'eventos',
+  'guardadoLocal',
   'numero',
   'observacion',
   'observaciones',
@@ -508,14 +512,16 @@ describe('notas con el asociado consultado en ARCA una vez, antes de la vista pr
   it('si ARCA rechaza la anulación con 10154, `sugerencias` explica que el comprador tiene que rechazar', async () => {
     const used = withAssociated(issued({ date: '20260305', documentNumber: 30709965812, number: 7, total: 5000 }));
 
-    used.billing.createVoucher = vi.fn(async () => ({
-      cae: '',
-      caeFchVto: '',
-      response: {
-        Errors: { Err: [{ Code: 10154, Msg: 'Comprobante electronico autorizado, NO rechazado por el Comprador' }] },
-        FeDetResp: { FECAEDetResponse: [{ CbteDesde: 42, CbteHasta: 42, Resultado: 'R' }] },
-      },
-    })) as never;
+    used.billing.createVoucher = vi.fn(async () =>
+      billingAnswer({
+        cae: '',
+        caeFchVto: '',
+        response: {
+          Errors: { Err: [{ Code: 10154, Msg: 'Comprobante electronico autorizado, NO rechazado por el Comprador' }] },
+          FeDetResp: { FECAEDetResponse: [{ CbteDesde: 42, CbteHasta: 42, Resultado: 'R' }] },
+        },
+      }),
+    ) as never;
 
     await run([...CREDIT_NOTE_FCE, '--anulacion', '--emitir'], { gateways: used, shortcut: 'ncea' });
 

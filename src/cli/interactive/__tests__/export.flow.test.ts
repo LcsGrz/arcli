@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import type { ExportGateway } from '../../../modules/export/export.types';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { BACK } from '../../../modules/interactive/wizard';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
-import type { IFEXAuthorizeOutput } from '../../../services/arca/arca-sdk.types';
+import { exportAnswer } from '../../../testing/arca-answers';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
+import { outputState } from '../../closed-output';
 import { attachExportPdf } from '../../commands/export.command.pdf';
+import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
 import { runExportFlow } from '../export.flow';
+import { withOutputGuard } from '../output-guard';
 import type { InteractiveSession } from '../session';
 
 import { createScript, editing, onlyChoices, rejecting, type ScriptedAnswer, singleExportItem } from './script';
@@ -16,25 +21,27 @@ let script = createScript([]);
 const savedConfig = vi.fn();
 
 const gateway: ExportGateway = {
-  authorize: vi.fn(async (): Promise<IFEXAuthorizeOutput> => ({
-    FEXAuthorizeResult: {
-      FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
-      FEXEvents: { EventCode: 0, EventMsg: '' },
-      FEXResultAuth: {
-        Cae: '76123456789012',
-        Cbte_nro: 7,
-        Cbte_tipo: 19,
-        Fch_cbte: '20261030',
-        Fch_venc_Cae: '20261109',
-        Id: 1,
-        Motivos_Obs: '',
-        Punto_vta: 4,
-        Reproceso: 'N',
-        Resultado: 'A',
-        Cuit: 20111111112,
+  authorize: vi.fn(async () =>
+    exportAnswer({
+      FEXAuthorizeResult: {
+        FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
+        FEXEvents: { EventCode: 0, EventMsg: '' },
+        FEXResultAuth: {
+          Cae: '76123456789012',
+          Cbte_nro: 7,
+          Cbte_tipo: 19,
+          Fch_cbte: '20261030',
+          Fch_venc_Cae: '20261109',
+          Id: 1,
+          Motivos_Obs: '',
+          Punto_vta: 4,
+          Reproceso: 'N',
+          Resultado: 'A',
+          Cuit: 20111111112,
+        },
       },
-    },
-  })),
+    }),
+  ),
   checkPermit: async () => 'OK',
   getActivities: async () => [{ id: 620100, name: 'SERVICIOS DE CONSULTORES EN INFORMATICA' }],
   getCurrencies: async () => [{ code: 'DOL', name: 'Dólar Estadounidense' }],
@@ -51,6 +58,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 0,
   getLastVoucherNumber: vi.fn(async () => 6),
   getQuotations: async () => [{ code: 'DOL', date: '20261030', rate: 1174.6 }],
+  getSalesPoints: async () => [],
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: async () => null,
 };
@@ -67,6 +75,7 @@ vi.mock('../prompts', () => ({
   chooseFromFilterList: (...args: Parameters<typeof script.chooseFromFilterList>) =>
     script.chooseFromFilterList(...args),
   chooseManyStep: (...args: Parameters<typeof script.chooseManyStep>) => script.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseOne: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(args[0], args[1]),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   confirm: (message: string, yesLabel: string, noLabel = 'Cancelar') =>
@@ -93,21 +102,34 @@ vi.mock('../../commands/export.command.pdf', () => ({
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
-    public setValue(key: string, value: string) {
-      savedConfig(key, value);
+    public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
+      set.forEach(([key, value]) => savedConfig(key, value));
     }
   },
 }));
 
+/**
+ * Sin "¿Guardamos a … como cliente?" después de emitir (CLIENTES-1 PR 5): estos tests miran la E, y esa pregunta tiene
+ * los suyos (save-client.export.test.ts).
+ */
+const WITHOUT_SAVE_CLIENT = { asistente: { ofrecerGuardarCliente: false } };
+
 function createSession(config: Record<string, unknown> = {}): InteractiveSession {
   return {
     arca: {} as never,
-    billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
+    billingGateway: fakeBillingGateway(),
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4, ...config }),
+      config: arcliConfigSchema.parse({
+        cuit: '20111111112',
+        puntoVentaPorDefecto: 4,
+        ...WITHOUT_SAVE_CLIENT,
+        ...config,
+      }),
+      cuit: 20111111112,
       environment: 'testing',
-    } as unknown as ResolvedArcaRuntime,
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }
@@ -129,8 +151,42 @@ describe('runExportFlow', () => {
   });
 
   afterEach(() => {
+    resetEmittedInThisRun();
     vi.restoreAllMocks();
     expect(script.remaining()).toBe(0);
+  });
+
+  it('con stdout roto en "¿Emitimos?" no emite (ERR-18)', async () => {
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, 'estados unidos'],
+      [/ID impositivo/, '12-3456789'],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
+      ...singleExportItem('1.500', 'Consultoría de software'),
+      [/Forma de pago/, 'Transferencia Internacional'],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos la factura de exportación E en testing/, 'Sí, emitir ahora'],
+    ]);
+
+    vi.mocked(process.stdout.write).mockImplementation((chunk) => {
+      if (String(chunk).includes('Esto equivale a')) {
+        outputState.failures.set('stdout', new Error('write'));
+      }
+
+      return true;
+    });
+
+    try {
+      await expect(withOutputGuard(async () => void (await runExportFlow(createSession())))).rejects.toThrow();
+      expect(gateway.authorize).not.toHaveBeenCalled();
+    } finally {
+      outputState.failures.clear();
+    }
   });
 
   it('emite una E de servicios en dólares y ofrece guardar la actividad escrita a mano', async () => {
@@ -140,11 +196,11 @@ describe('runExportFlow', () => {
       [/País de destino/, 'estados unidos'],
       [/ID impositivo/, '12-3456789'],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, 'Sí'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
       ...singleExportItem('1.500', 'Consultoría de software'),
       [/Forma de pago/, 'Transferencia Internacional'],
-      [/actividad/, '620100'],
+      [/Actividad de WSFEX/, '620100'],
       [/Fecha de pago/, ''],
       [/Agregamos algún opcional/, []],
       [/Emitimos la factura de exportación E en testing/, 'Sí, emitir ahora'],
@@ -168,8 +224,10 @@ describe('runExportFlow', () => {
         Tipo_expo: 2,
       }),
     );
+    // Si despues no se puede escribir la salida, el aviso dice que se emitio (ERR-18).
+    expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fe del punto de venta 4, 7.')]);
     expect(printed()).toContain(
-      "arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
+      "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
     );
     expect(savedConfig).toHaveBeenCalledWith('exportacion.actividad', '620100');
   });
@@ -181,10 +239,10 @@ describe('runExportFlow', () => {
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('100'),
       [/Forma de pago/, 'Transferencia Internacional'],
-      [/actividad de WSFEX/, ''],
+      [/Actividad de WSFEX/, ''],
       [/Fecha de pago/, ''],
       [/Agregamos algún opcional/, []],
       [/Emitimos/, 'Sí, emitir ahora'],
@@ -204,7 +262,7 @@ describe('runExportFlow', () => {
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Bienes'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('800'),
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, '26001EC01000123A, 26001EC01000124B'],
@@ -230,8 +288,8 @@ describe('runExportFlow', () => {
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Bienes'],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, 'No'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En pesos'],
       [/Cotización de USD \(la oficial de ARCA es 1\.174,60\)/, '1.200,5'],
       // Sin "Monto total": el total es la suma de los ítems (NAV-10).
       [/Descripción del ítem 1/, 'Bienes varios'],
@@ -280,7 +338,7 @@ describe('runExportFlow', () => {
         Obs: 'Pedido 42',
       }),
     );
-    expect(printed()).toContain("-m 1500 --cliente 'ACME LLC'");
+    expect(printed()).toContain("-m 1500 --receptor-nombre 'ACME LLC'");
     expect(printed()).toContain(
       "--item 'Bienes varios|2|500|1' --item 'Flete|1|500' --moneda DOL --cm 1200,50 --incoterm FOB --incoterms-desc 'Free on board, BA' --idioma 2 --observaciones 'Pedido 42' --testing --emitir",
     );
@@ -297,10 +355,9 @@ describe('runExportFlow', () => {
       [/Domicilio/, '123 Main St'],
       [/País de destino/, 'atlantida'],
       [/ARCA no tiene un CUIT publicado para ATLANTIDA/, 'otros'],
-      [/CUIT del país/, 'OTROS PAISES'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('100'),
       [/Forma de pago/, 'Transferencia Internacional'],
       [/Fecha de pago/, ''],
@@ -322,10 +379,10 @@ describe('runExportFlow', () => {
       [/cliente del exterior/, 'ACME LLC'],
       [/Domicilio/, '123 Main St'],
       [/País de destino/, 'atlantida'],
-      [/dejalo vacío para informar solo el ID impositivo/, ''],
+      [/ARCA no tiene un CUIT publicado para ATLANTIDA/, ''],
       [/ID impositivo del cliente en su país \(sin CUIT del país, ARCA lo pide\)/, 'IE1234567T'],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('100'),
       [/Forma de pago/, 'Transferencia Internacional'],
       [/Fecha de pago/, ''],
@@ -364,12 +421,13 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, rejecting('', ['a'.repeat(51), /50 caracteres/])],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Pesos'],
+        [/Moneda del comprobante/, 'Pesos'],
         [
           /Descripción del ítem 1/,
           rejecting('Consultoría', ['a'.repeat(4001), /más de 4\.000 caracteres.*error 1770/]),
         ],
         ...singleExportItem('100').slice(1),
+        // Contenido en la sugerencia "Transferencia Internacional": en el texto libre lo escrito gana (TUI-26).
         [/Forma de pago/, rejecting('Transferencia', ['a'.repeat(51), /50 caracteres/])],
         [/Fecha de pago/, ''],
         [/Agregamos algún opcional/, ['Observaciones']],
@@ -398,7 +456,7 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Pesos'],
+        [/Moneda del comprobante/, 'Pesos'],
         ...singleExportItem('100'),
         [/Forma de pago/, 'Transferencia Internacional'],
         [
@@ -436,8 +494,8 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Dólares'],
-        [/Te pagan en dólares/, 'No'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En pesos'],
         ...singleExportItem('100'),
         [/Forma de pago/, 'Transferencia Internacional'],
         // Anterior a hoy pero no a la más temprana posible: vale al preguntarla.
@@ -472,14 +530,14 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Pesos'],
+        [/Moneda del comprobante/, 'Pesos'],
         ...singleExportItem('100'),
         [/Forma de pago/, 'Transferencia Internacional'],
         // Válida contra la más temprana posible (13/11), pero sin elegir la fecha del comprobante va la de hoy.
         [/Fecha de pago/, '15/11/2026'],
         [/Agregamos algún opcional/, []],
+        // Cambia por TUI-50: despues de la fecha de pago, los opcionales pasan con lo respondido, sin preguntarlos.
         [/Fecha de pago/, '20/11/2026'],
-        [/Agregamos algún opcional/, []],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -496,6 +554,45 @@ describe('runExportFlow', () => {
       expect(printed()).toContain('--fecha-pago 20/11/2026');
     });
 
+    // TUI-50: de vuelta por `finalize`, los opcionales pasan sin preguntar con su fecha del comprobante: la pregunta
+    // compara con esa, no con hoy. Con hoy aceptaba una fecha de pago que `finalize` volvia a rechazar, una y otra vez.
+    it('editada la fecha de pago antes de la del comprobante de los opcionales, el reintento compara con esa', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-18T12:00:00-03:00'));
+      script = createScript([
+        [/cliente del exterior/, 'ACME LLC'],
+        [/Domicilio/, '123 Main St'],
+        [/País de destino/, '212'],
+        [/ID impositivo/, ''],
+        [/Qué exportás/, 'Servicios'],
+        [/Moneda del comprobante/, 'Pesos'],
+        ...singleExportItem('100'),
+        [/Forma de pago/, 'Transferencia Internacional'],
+        [/Fecha de pago/, ''],
+        [/Agregamos algún opcional/, ['Fecha del comprobante']],
+        [/Fecha del comprobante/, '20/11/2026'],
+        [/Emitimos/, 'No, editar datos'],
+        [/Qué datos cambiamos/, ['Fecha de pago']],
+        // Vale contra la mas temprana posible: la del comprobante de los opcionales no se mira al editar.
+        [/Fecha de pago/, '19/11/2026'],
+        [
+          /Fecha de pago/,
+          rejecting(
+            '20/11/2026',
+            ['18/11/2026', /anterior a la del comprobante \(20\/11\/2026\).*error 1674/],
+            ['19/11/2026', /anterior a la del comprobante \(20\/11\/2026\).*error 1674/],
+          ),
+        ],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ]);
+
+      await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
+
+      expect(script.askTextStep.mock.calls.filter(([message]) => /Fecha de pago/.test(message))).toHaveLength(3);
+      expect(printed()).toContain('--fecha 20/11/2026');
+      expect(printed()).toContain('--fecha-pago 20/11/2026');
+    });
+
     it('con Enter la fecha de pago es la del comprobante que se elige después, como sin `--fecha-pago`', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-11-18T12:00:00-03:00'));
@@ -505,7 +602,7 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Pesos'],
+        [/Moneda del comprobante/, 'Pesos'],
         ...singleExportItem('100'),
         [/Forma de pago/, 'Transferencia Internacional'],
         [/Fecha de pago/, ''],
@@ -530,7 +627,7 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Bienes'],
-        [/moneda/, 'Pesos'],
+        [/Moneda del comprobante/, 'Pesos'],
         ...singleExportItem('800'),
         [/Incoterm/, 'EXW'],
         [/Permisos de embarque/, ''],
@@ -547,6 +644,42 @@ describe('runExportFlow', () => {
       expect(printed()).toContain('--incoterm EXW');
     });
 
+    it('el incoterm muestra el código, con el nombre de la tabla como descripción si dice otra cosa', async () => {
+      vi.spyOn(gateway, 'getIncoterms').mockResolvedValue([
+        { code: 'FOB', name: 'Free on Board' },
+        { code: 'EXW', name: 'exw ' },
+        { code: 'CIF', name: ' ' },
+      ]);
+      script = createScript([
+        [/cliente del exterior/, 'ACME LLC'],
+        [/Domicilio/, '123 Main St'],
+        [/País de destino/, '212'],
+        [/ID impositivo/, ''],
+        [/Qué exportás/, 'Bienes'],
+        [/Moneda del comprobante/, 'Pesos'],
+        ...singleExportItem('800'),
+        [/Incoterm/, 'FOB'],
+        [/Permisos de embarque/, ''],
+        [/Forma de pago/, 'Transferencia Internacional'],
+        [/Agregamos algún opcional/, []],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ]);
+
+      await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
+
+      const incoterms = script.chooseStep.mock.calls.find(([message]) => /Incoterm/.test(message))?.[1] ?? [];
+
+      expect(
+        onlyChoices(incoterms).map(({ description, keywords, name }) => ({ description, keywords, name })),
+      ).toEqual([
+        { description: 'Free on Board', keywords: 'Free on Board', name: 'FOB' },
+        { description: undefined, keywords: 'exw ', name: 'EXW' },
+        { description: undefined, keywords: ' ', name: 'CIF' },
+      ]);
+      expect(printed()).toContain('--incoterm FOB');
+      expect(printed()).not.toContain('--incoterms-desc');
+    });
+
     it('en servicios en dólares no pregunta la cotización: ARCA exige la suya (2053)', async () => {
       script = createScript([
         [/cliente del exterior/, 'ACME LLC'],
@@ -554,8 +687,8 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Dólares'],
-        [/Te pagan en dólares/, 'No'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En pesos'],
         ...singleExportItem('100'),
         [/Forma de pago/, 'Transferencia Internacional'],
         [/Fecha de pago/, ''],
@@ -579,8 +712,8 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Bienes'],
-        [/moneda/, 'Dólares'],
-        [/Te pagan en dólares/, 'Sí'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
         ...singleExportItem('100'),
         [/Incoterm/, 'FOB'],
         [/Permisos de embarque/, ''],
@@ -611,7 +744,7 @@ describe('runExportFlow', () => {
         [/País de destino/, '212'],
         [/ID impositivo/, ''],
         [/Qué exportás/, 'Servicios'],
-        [/moneda/, 'Pesos'],
+        [/Moneda del comprobante/, 'Pesos'],
         ...singleExportItem('100', 'Consultoría'),
         [/Forma de pago/, 'Transferencia Internacional'],
         [/Fecha de pago/, ''],
@@ -655,8 +788,8 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, 'Sí'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
       ...singleExportItem('1.500'),
       [/Forma de pago/, ''],
       [/Fecha de pago/, ''],
@@ -672,24 +805,24 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
       [/ARCA no tiene un CUIT publicado/, '55000002126'],
       [/ID impositivo/, '12-3456789'],
       [/Qué exportás/, 'Bienes'],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, 'No'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En pesos'],
       [/Cotización de USD/, '1.180'],
       ...singleExportItem('800', 'Café'),
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, '26001EC01000123A'],
       [/Forma de pago/, 'Carta de crédito'],
-      [/actividad/, '620100'],
+      [/Actividad de WSFEX/, '620100'],
       [/Agregamos algún opcional/, BACK],
-      [/actividad/, BACK],
+      [/Actividad de WSFEX/, BACK],
       [/Forma de pago/, BACK],
       [/Permisos de embarque/, BACK],
       [/Incoterm/, BACK],
       // Con ítems cargados arranca en el editor; Esc ahí vuelve al paso anterior (NAV-10).
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
       [/Cotización de USD/, BACK],
-      [/Te pagan en dólares/, BACK],
-      [/moneda/, BACK],
+      [/Cómo te pagan/, BACK],
+      [/Moneda del comprobante/, BACK],
       [/Qué exportás/, BACK],
       [/ID impositivo/, BACK],
       [/ARCA no tiene un CUIT publicado/, BACK],
@@ -713,21 +846,29 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
         .map(([message, options]) => [message.split(' (')[0], options?.previousAnswer]),
     );
     const marked = script.chooseStep.mock.calls.slice(-4).map((call) => call[2]);
+    // En las listas donde tambien se escribe, lo respondido arranca marcado (o escrito, si no es de la lista).
+    const chosen = Object.fromEntries(
+      script.chooseOrTypeStep.mock.calls
+        .filter(([, , options]) => options.previous !== undefined)
+        .map(([message, , options]) => [message.split('.')[0], options.previous]),
+    );
 
+    // La actividad y la forma de pago son listas donde tambien se escribe (TUI-25, TUI-26): lo respondido arranca marcado.
+    expect(chosen).toEqual({
+      'ARCA no tiene un CUIT publicado para ATLANTIDA': 55000002126,
+      'Actividad de WSFEX:': 620100,
+      'Forma de pago:': 'Carta de crédito',
+      'País de destino:': 'ATLANTIDA',
+    });
     expect(typed).toEqual({
-      'ARCA no tiene un CUIT publicado para ATLANTIDA. Escribí el CUIT del país, buscalo por nombre o dejalo vacío para informar solo el ID impositivo del cliente:':
-        '55000002126',
-      'Código de actividad de WSFEX, por ejemplo 620100:': '620100',
       // Escrita a mano, arranca con la escrita y no con la de ARCA (NAV-9).
       'Cotización de USD': '1180',
       'Domicilio del cliente:': '123 Main St',
-      'Forma de pago:': 'Carta de crédito',
       'ID impositivo del cliente en su país:': '12-3456789',
       'Nombre o razón social del cliente del exterior:': 'ACME LLC',
-      'País de destino': 'ATLANTIDA',
       'Permisos de embarque ya existentes, separados por coma': '26001EC01000123A',
     });
-    expect(marked).toEqual(['FOB', false, 'DOL', 1]);
+    expect(marked).toEqual(['FOB', 'pesos', 'DOL', 1]);
   });
 
   it('pasar de bienes a servicios no deja el incoterm ni los permisos elegidos', async () => {
@@ -737,7 +878,7 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Bienes'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('1.500'),
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, '26001EC01000123A'],
@@ -745,9 +886,9 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
       [/Permisos de embarque/, BACK],
       [/Incoterm/, BACK],
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
-      [/moneda/, BACK],
+      [/Moneda del comprobante/, BACK],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       // Con la misma moneda, los ítems siguen: arranca en el editor.
       [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
       [/Importe total/, 'Confirmar'],
@@ -775,10 +916,13 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('100'),
       [/Forma de pago/, ''],
-      [/actividad/, rejecting('620100', ['999999', /no está en la tabla de actividades.*2105/], ['abc', /actividad/i])],
+      [
+        /Actividad de WSFEX/,
+        rejecting('620100', ['999999', /no está en la tabla de actividades.*2105/], ['abc', /actividad/i]),
+      ],
       [/Fecha de pago/, ''],
       [/Agregamos algún opcional/, []],
       // Sin emitir no se ofrece guardar la actividad (REV-62).
@@ -795,10 +939,10 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('100'),
       [/Forma de pago/, ''],
-      [/actividad/, '999999'],
+      [/Actividad de WSFEX/, '999999'],
       [/Fecha de pago/, ''],
       [/Agregamos algún opcional/, []],
       [/Emitimos/, 'No, dejar sin emitir'],
@@ -819,12 +963,12 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Bienes'],
-      [/moneda/, 'Pesos'],
+      [/Moneda del comprobante/, 'Pesos'],
       ...singleExportItem('100'),
       [/Incoterm \(ARCA no devolvió la lista\)/, rejecting('fob', ['', /obligatorio/])],
       [/Permisos de embarque/, ''],
       [/Forma de pago/, ''],
-      [/actividad/, ''],
+      [/Actividad de WSFEX/, ''],
       [/Agregamos algún opcional/, []],
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
@@ -843,13 +987,42 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
     expect(attachExportPdf).not.toHaveBeenCalled();
   });
 
+  it('si ARCA contesta algo que no se puede leer, el menu recibe "sin confirmar" y no hay PDF ni se ofrece guardar (ERR-16)', async () => {
+    vi.mocked(gateway.authorize).mockImplementationOnce(async () => exportAnswer(undefined));
+
+    script = servicesUntilConfirmation('Sí, emitir ahora');
+
+    await expect(runExportFlow(createSession({ exportacion: { actividad: 620100 } }))).rejects.toMatchObject({
+      code: 'EMISSION_UNCERTAIN',
+      verifyCommand: 'arcli consultar fe 7 --pv 4 --testing',
+    });
+    expect(attachExportPdf).not.toHaveBeenCalled();
+    expect(savedConfig).not.toHaveBeenCalled();
+  });
+
+  it('si ARCA contesta vacío, el menu recibe "sin confirmar" y no hay PDF ni se ofrece guardar (ERR-20)', async () => {
+    savedConfig.mockClear();
+    vi.mocked(attachExportPdf).mockClear();
+    vi.mocked(gateway.authorize).mockImplementationOnce(async () => exportAnswer({}));
+    script = servicesUntilConfirmation('Sí, emitir ahora');
+
+    await expect(runExportFlow(createSession({ exportacion: { actividad: 620100 } }))).rejects.toMatchObject({
+      code: 'EMISSION_UNCERTAIN',
+      verifyCommand: 'arcli consultar fe 7 --pv 4 --testing',
+    });
+    expect(attachExportPdf).not.toHaveBeenCalled();
+    expect(savedConfig).not.toHaveBeenCalled();
+  });
+
   it('si ARCA rechaza la E, lo muestra y no hay PDF', async () => {
-    vi.mocked(gateway.authorize).mockResolvedValueOnce({
-      FEXAuthorizeResult: {
-        FEXErr: { ErrCode: 1580, ErrMsg: 'Debe informar el CUIT del país o el ID impositivo' },
-        FEXEvents: { EventCode: 0, EventMsg: '' },
-      },
-    } as IFEXAuthorizeOutput);
+    vi.mocked(gateway.authorize).mockImplementationOnce(async () =>
+      exportAnswer({
+        FEXAuthorizeResult: {
+          FEXErr: { ErrCode: 1580, ErrMsg: 'Debe informar el CUIT del país o el ID impositivo' },
+          FEXEvents: { EventCode: 0, EventMsg: '' },
+        },
+      }),
+    );
     script = servicesUntilConfirmation('Sí, emitir ahora');
 
     await runExportFlow(createSession({ exportacion: { actividad: 620100 } })).catch(() => undefined);
@@ -860,23 +1033,25 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
   // Un rechazo no es una emision (#11, #16): la actividad escrita a mano no se ofrece guardar.
   it('si ARCA rechaza la E, no ofrece guardar la actividad escrita', async () => {
     savedConfig.mockClear();
-    vi.mocked(gateway.authorize).mockResolvedValueOnce({
-      FEXAuthorizeResult: {
-        FEXErr: { ErrCode: 1580, ErrMsg: 'Debe informar el CUIT del país o el ID impositivo' },
-        FEXEvents: { EventCode: 0, EventMsg: '' },
-      },
-    } as IFEXAuthorizeOutput);
+    vi.mocked(gateway.authorize).mockImplementationOnce(async () =>
+      exportAnswer({
+        FEXAuthorizeResult: {
+          FEXErr: { ErrCode: 1580, ErrMsg: 'Debe informar el CUIT del país o el ID impositivo' },
+          FEXEvents: { EventCode: 0, EventMsg: '' },
+        },
+      }),
+    );
     script = createScript([
       [/cliente del exterior/, 'ACME LLC'],
       [/Domicilio/, '123 Main St'],
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Servicios'],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, 'Sí'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
       ...singleExportItem('1.500'),
       [/Forma de pago/, ''],
-      [/actividad/, '620100'],
+      [/Actividad de WSFEX/, '620100'],
       [/Fecha de pago/, ''],
       [/Agregamos algún opcional/, []],
       [/Emitimos/, 'Sí, emitir ahora'],
@@ -915,6 +1090,38 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
     expect(printed()).not.toContain('No se emitió nada');
   });
 
+  const cancelled = Object.assign(new Error('x'), { name: 'ExitPromptError' });
+
+  it.each([
+    ['cortado por la salida rota', true, cancelled, 1],
+    ['cancelado con Ctrl+C', false, cancelled, 0],
+    ['que falló', false, { error: { code: 'PDF_PLUGIN_MISSING', message: 'x' } }, 1],
+    ['generado', false, { path: '/x.pdf' }, 0],
+  ])('un PDF %s: lo que dice el aviso de la salida (ERR-18)', async (_name, lost, outcome, missing) => {
+    vi.mocked(attachExportPdf).mockImplementationOnce(async (result) => {
+      if (outcome instanceof Error) {
+        throw outcome;
+      }
+
+      return { ...result, pdf: outcome } as never;
+    });
+    script = servicesUntilConfirmation('Sí, emitir ahora');
+
+    if (lost) {
+      outputState.failures.set('stdout', new Error('write'));
+    }
+
+    try {
+      await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
+      expect(describeEmittedInThisRun().filter((line) => line.startsWith('No se generó el PDF: fe'))).toHaveLength(
+        missing,
+      );
+    } finally {
+      outputState.failures.clear();
+      resetEmittedInThisRun();
+    }
+  });
+
   it('otro error del PDF despues de emitir no se tapa', async () => {
     vi.mocked(attachExportPdf).mockRejectedValueOnce(new Error('disco lleno'));
     script = servicesUntilConfirmation('Sí, emitir ahora');
@@ -950,11 +1157,11 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, 'Bienes'],
-      [/moneda/, currency],
+      [/Moneda del comprobante/, currency],
       ...(rate === undefined
         ? []
         : ([
-            [/Te pagan en dólares/, 'No'],
+            [/Cómo te pagan/, 'En pesos'],
             [/^Cotización de USD/, rate],
           ] as const)),
       ...singleExportItem('1.500'),
@@ -980,7 +1187,8 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
     expect(gateway.authorize).toHaveBeenCalledWith(
       expect.objectContaining({ CanMisMonExt: 'N', Moneda_ctz: 1174.6, Moneda_Id: 'DOL' }),
     );
-    expect(printed()).not.toContain('--cm');
+    expect(printed()).toContain('Sin `--cm` se usa la cotización oficial de ARCA');
+    expect(printed()).not.toMatch(/arcli fe .*--cm/);
   });
 
   it('editada, el comando la lleva con --cm y la solicitud también', async () => {
@@ -1025,16 +1233,16 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
   /** Lo impreso en una línea: los avisos se cortan al ancho del panel. */
   const flat = () => printed().replace(/\s+/g, ' ');
 
-  /** Una E en dólares de `kind`, hasta emitir, con "¿Te pagan en dólares?" en `paid`. */
-  function fixedRate(kind: 'Bienes' | 'Servicios', paid: 'No' | 'Sí') {
+  /** Una E en dólares de `kind`, hasta emitir, con "¿Cómo te pagan?" en `paid`. */
+  function fixedRate(kind: 'Bienes' | 'Servicios', paid: 'En dólares' | 'En pesos') {
     return createScript([
       [/cliente del exterior/, 'ACME LLC'],
       [/Domicilio/, '123 Main St'],
       [/País de destino/, '212'],
       [/ID impositivo/, ''],
       [/Qué exportás/, kind],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, paid],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, paid],
       ...singleExportItem('1.500'),
       ...(kind === 'Bienes'
         ? ([
@@ -1050,7 +1258,7 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
   }
 
   it('en servicios no la pregunta: la muestra después de la moneda, la misma que va a ARCA (2053)', async () => {
-    script = fixedRate('Servicios', 'No');
+    script = fixedRate('Servicios', 'En pesos');
     vi.spyOn(gateway, 'getQuotations').mockResolvedValue([{ code: 'DOL', date: '20261029', rate: 1174.605 }]);
 
     await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
@@ -1064,8 +1272,8 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
     expect(printed()).not.toContain('--cm');
   });
 
-  it('con "¿Te pagan en dólares? Sí" tampoco: la muestra con el motivo (1604)', async () => {
-    script = fixedRate('Bienes', 'Sí');
+  it('con "¿Cómo te pagan? En dólares" tampoco: la muestra con el motivo (1604)', async () => {
+    script = fixedRate('Bienes', 'En dólares');
 
     await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
 
@@ -1077,12 +1285,479 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
   });
 
   it('sin red avisa que va la de ARCA y sigue; la vista previa la vuelve a consultar', async () => {
-    script = fixedRate('Servicios', 'Sí');
+    script = fixedRate('Servicios', 'En dólares');
     vi.spyOn(gateway, 'getQuotations').mockRejectedValueOnce(new Error('Sin conexión'));
 
     await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
 
     expect(flat()).toContain('No se pudo consultar la cotización: va la de ARCA del día hábil anterior.');
     expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Moneda_ctz: 1174.6 }));
+  });
+});
+
+// ARQ-22: el cobro y la moneda, como en A, B y C.
+describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.mocked(gateway.authorize).mockClear();
+    vi.spyOn(gateway, 'getCurrencies').mockResolvedValue([
+      { code: 'PES', name: 'Pesos Argentinos' },
+      { code: '012', name: 'Real' },
+      { code: 'DOL', name: 'Dólar Estadounidense' },
+      { code: '060', name: 'Euro' },
+      { code: 'ZZZ', name: 'Solo en WSFEX' },
+    ]);
+    vi.spyOn(gateway, 'getQuotations').mockResolvedValue([
+      { code: 'DOL', date: '20261029', rate: 1174.6 },
+      { code: '060', date: '20261029', rate: 1350.25 },
+    ]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    expect(script.remaining()).toBe(0);
+  });
+
+  function exportOf(kind: 'Bienes' | 'Servicios', payment: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>) {
+    return createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+      [/Qué exportás/, kind],
+      ...payment,
+      ...singleExportItem('1.500'),
+      ...(kind === 'Bienes'
+        ? ([
+            [/Incoterm/, 'FOB'],
+            [/Permisos de embarque/, ''],
+          ] as const)
+        : []),
+      [/Forma de pago/, ''],
+      ...(kind === 'Servicios' ? ([[/Fecha de pago/, '']] as const) : []),
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'Sí, emitir ahora'],
+    ]);
+  }
+
+  const emit = () => runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
+  const listOf = (message: RegExp) => script.chooseStep.mock.calls.find(([question]) => message.test(question));
+
+  it('"¿Cómo te pagan?" arranca en pesos: con Enter va N y el comando sin `--misma-moneda`', async () => {
+    script = exportOf('Servicios', [
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En pesos'],
+    ]);
+
+    await emit();
+
+    const [, choices, marked] = listOf(/Cómo te pagan/) ?? [];
+
+    expect(choices).toMatchObject([
+      { description: 'El comprobante va en dólares y lo cobrás en pesos', name: 'En pesos', value: 'pesos' },
+      { name: 'En dólares', value: 'moneda' },
+    ]);
+    expect(marked).toBe('pesos');
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ CanMisMonExt: 'N', Moneda_ctz: 1174.6, Moneda_Id: 'DOL' }),
+    );
+    expect(printed()).not.toContain('--misma-moneda');
+  });
+
+  it('ofrece las monedas de A, B y C que están en la tabla de WSFEX, con los dólares primero y marcados', async () => {
+    script = exportOf('Servicios', [[/Moneda del comprobante/, 'Pesos']]);
+
+    await emit();
+
+    const [, choices, marked] = listOf(/Moneda del comprobante/) ?? [];
+
+    expect(onlyChoices(choices ?? []).map((choice) => choice.name)).toEqual([
+      'Dólares estadounidenses (USD)',
+      'Pesos',
+      'Euros (EUR)',
+      'Reales (BRL)',
+    ]);
+    expect(marked).toBe('DOL');
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Moneda_ctz: 1, Moneda_Id: 'PES' }));
+    expect(vi.mocked(gateway.authorize).mock.calls[0]?.[0]).not.toHaveProperty('CanMisMonExt');
+  });
+
+  it('en euros cobrados en pesos: la cotización arranca con la de aduana de los euros y se puede escribir otra', async () => {
+    script = exportOf('Bienes', [
+      [/Moneda del comprobante/, 'Euros'],
+      [/Cómo te pagan/, 'En pesos'],
+      [/^Cotización de EUR \(la oficial de ARCA es 1\.350,25\):$/, '1.360'],
+    ]);
+
+    await emit();
+
+    expect(listOf(/Cómo te pagan/)?.[1]).toMatchObject([
+      { description: 'El comprobante va en euros y lo cobrás en pesos: confirmás o cambiás la cotización' },
+      { name: 'En euros' },
+    ]);
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ CanMisMonExt: 'N', Imp_total: 1500, Moneda_ctz: 1360, Moneda_Id: '060' }),
+    );
+    expect(printed()).toContain('--moneda 060 --cm 1360 --incoterm');
+  });
+
+  it('en euros cobrados en euros: S, con la cotización oficial, que no se pregunta', async () => {
+    script = exportOf('Bienes', [
+      [/Moneda del comprobante/, 'Euros'],
+      [/Cómo te pagan/, 'En euros'],
+    ]);
+
+    await emit();
+
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ CanMisMonExt: 'S', Moneda_ctz: 1350.25, Moneda_Id: '060' }),
+    );
+    expect(printed()).toContain('--moneda 060 --misma-moneda');
+  });
+
+  it('volver a la moneda la muestra marcada, y con otra "¿Cómo te pagan?" arranca de nuevo en pesos', async () => {
+    script = exportOf('Servicios', [
+      [/Moneda del comprobante/, 'Euros'],
+      [/Cómo te pagan/, 'En euros'],
+      [/^Descripción del ítem 1/, BACK],
+      [/Cómo te pagan/, BACK],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En pesos'],
+    ]);
+
+    await emit();
+
+    const marked = (message: RegExp) =>
+      script.chooseStep.mock.calls.filter(([question]) => message.test(question)).map((call) => call[2]);
+
+    expect(marked(/Moneda del comprobante/)).toEqual(['DOL', '060']);
+    expect(marked(/Cómo te pagan/)).toEqual(['pesos', 'moneda', 'pesos']);
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ CanMisMonExt: 'N', Moneda_Id: 'DOL' }));
+  });
+
+  it.each([
+    ['de autorización', new AppError('El certificado no está autorizado', { code: 'WSFEX_SERVICE_NOT_AUTHORIZED' })],
+    ['de programación', new TypeError('x is not a function')],
+  ])('un error %s al consultar las monedas no se toma como una tabla vacía', async (_case, error) => {
+    vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(error);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+      [/Qué exportás/, 'Servicios'],
+    ]);
+
+    await expect(emit()).rejects.toBe(error);
+  });
+
+  it('si la consulta de las monedas falló, volver la reintenta y lo escrito sigue marcado', async () => {
+    vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('Sin conexión'));
+    script = exportOf('Servicios', [
+      [/Moneda del comprobante/, '060'],
+      [/Cómo te pagan/, BACK],
+      [/Moneda del comprobante/, 'Euros'],
+      [/Cómo te pagan/, 'En pesos'],
+    ]);
+
+    await emit();
+
+    expect(listOf(/Moneda del comprobante/)?.[2]).toBe('060');
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ CanMisMonExt: 'N', Moneda_Id: '060' }));
+  });
+
+  it('sin tabla, volver muestra escrito el código; ARS escrito es pesos y no pregunta cómo te pagan', async () => {
+    vi.mocked(gateway.getCurrencies).mockResolvedValue([]);
+    script = exportOf('Servicios', [
+      [/Moneda del comprobante/, ' eur '],
+      [/Cómo te pagan/, BACK],
+      [/Moneda del comprobante/, 'ars'],
+    ]);
+
+    await emit();
+
+    const previous = script.chooseOrTypeStep.mock.calls
+      .filter(([message]) => /Moneda del comprobante/.test(message))
+      .map((call) => call[2].previous);
+
+    expect(previous).toEqual([undefined, '060']);
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Moneda_ctz: 1, Moneda_Id: 'PES' }));
+  });
+
+  // ARCA no publica la cotización de los reales.
+  describe('una moneda sin cotización de aduana', () => {
+    const flat = () => printed().replace(/[│┃╏\s]+/g, ' ');
+
+    it('en bienes cobrada en pesos, se escribe', async () => {
+      script = exportOf('Bienes', [
+        [/Moneda del comprobante/, 'Reales'],
+        [/Cómo te pagan/, 'En pesos'],
+        [/^Cotización de BRL:$/, '210'],
+      ]);
+
+      await emit();
+
+      expect(flat()).toContain('ARCA no publica la cotización de BRL: escribí la que acordaste.');
+      expect(gateway.authorize).toHaveBeenCalledWith(
+        expect.objectContaining({ CanMisMonExt: 'N', Moneda_ctz: 210, Moneda_Id: '012' }),
+      );
+    });
+
+    it('en bienes cobrada en la moneda, avisa y vuelve a la moneda', async () => {
+      script = exportOf('Bienes', [
+        [/Moneda del comprobante/, 'Reales'],
+        [/Cómo te pagan/, 'En reales'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
+      ]);
+
+      await emit();
+
+      expect(flat()).toContain(
+        'ARCA no publica la cotización de BRL y no acepta otra si te pagan en BRL. Elegí otra moneda, o cobrala en pesos con la cotización que acuerden.',
+      );
+      expect(flat()).not.toContain('No se pudo consultar');
+      expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ CanMisMonExt: 'S', Moneda_Id: 'DOL' }));
+    });
+
+    it('en servicios avisa y vuelve a la moneda, sin preguntar cómo te pagan', async () => {
+      script = exportOf('Servicios', [
+        [/Moneda del comprobante/, 'Reales'],
+        [/Moneda del comprobante/, BACK],
+        [/Qué exportás/, 'Servicios'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En pesos'],
+      ]);
+
+      await emit();
+
+      expect(flat()).toContain(
+        'ARCA no publica la cotización de BRL y no acepta otra en servicios. Elegí otra moneda.',
+      );
+      expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Moneda_Id: 'DOL' }));
+    });
+
+    it('si recién falta en la vista previa, vuelve a la última pregunta con lo cargado', async () => {
+      const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+      vi.mocked(gateway.getQuotations)
+        .mockResolvedValueOnce([{ code: 'DOL', date: '20261029', rate: 1174.6 }])
+        .mockResolvedValueOnce([{ code: '060', date: '20261029', rate: 1350.25 }]);
+      script = createScript([
+        [/cliente del exterior/, 'ACME LLC'],
+        [/Domicilio/, '123 Main St'],
+        [/País de destino/, '212'],
+        [/ID impositivo/, ''],
+        [/Qué exportás/, 'Servicios'],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En pesos'],
+        ...singleExportItem('1.500'),
+        [/Forma de pago/, ''],
+        [/Fecha de pago/, ''],
+        [/Agregamos algún opcional/, []],
+        [/Agregamos algún opcional/, []],
+        [/Emitimos/, 'Sí, emitir ahora'],
+      ]);
+
+      await emit();
+
+      expect(errors.mock.calls.join('')).toContain('ARCA no informó la cotización de DOL');
+      expect(flat()).toContain('Volvemos a la última pregunta');
+      expect(gateway.authorize).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it.each([
+    ['vacía', () => vi.mocked(gateway.getCurrencies).mockResolvedValue([])],
+    ['que falla', () => vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('Sin conexión'))],
+    [
+      'con un error de ARCA',
+      () =>
+        vi
+          .mocked(gateway.getCurrencies)
+          .mockRejectedValueOnce(new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' })),
+    ],
+  ])('con la tabla de monedas %s ofrece dólares, pesos o escribir el código', async (_case, fail) => {
+    fail();
+    script = exportOf('Servicios', [
+      [/Moneda del comprobante/, rejecting('eur', ['euros', /código de tres caracteres/])],
+      [/Cómo te pagan/, 'En euros'],
+    ]);
+
+    await emit();
+
+    const [, rows, options] =
+      script.chooseOrTypeStep.mock.calls.find(([message]) => /Moneda del comprobante/.test(message)) ?? [];
+
+    expect(rows?.map((row) => [row.label, row.value])).toEqual([
+      ['Dólares estadounidenses (USD)', 'DOL'],
+      ['Pesos', 'PES'],
+    ]);
+    expect(options?.help).toContain('ARCA no devolvió la lista');
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ CanMisMonExt: 'S', Moneda_ctz: 1350.25, Moneda_Id: '060' }),
+    );
+  });
+});
+
+describe('runExportFlow: el país y el CUIT del país de una lista donde también se escribe (TUI-24, TUI-36, TUI-35)', () => {
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.mocked(gateway.authorize).mockClear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    expect(script.remaining()).toBe(0);
+  });
+
+  /**
+   * Emite una E de servicios en pesos con las respuestas del destino (el país y lo que siga hasta "¿Qué exportás?") y
+   * devuelve lo que fue a ARCA y el comando equivalente.
+   */
+  async function emitted(destination: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>) {
+    vi.mocked(gateway.authorize).mockClear();
+    vi.mocked(process.stdout.write).mockClear();
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      ...destination,
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Pesos'],
+      ...singleExportItem('100'),
+      [/Forma de pago/, ''],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'Sí, emitir ahora'],
+    ]);
+
+    await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
+
+    // La linea del comando, dentro del panel "Esto equivale a:".
+    const command = /arcli fe [^\n│]*/.exec(printed())?.[0].trim();
+    const sent = vi.mocked(gateway.authorize).mock.calls[0]?.[0];
+
+    expect(script.remaining()).toBe(0);
+
+    return { command, sent };
+  }
+
+  // Criterio 7: lo de hoy, que tiene que seguir igual con la lista.
+  it('el país por nombre, en mayúsculas o minúsculas, o por código de ARCA, manda lo mismo a ARCA y arma el mismo comando', async () => {
+    const byName = await emitted([
+      [/País de destino/, 'ESTADOS UNIDOS'],
+      [/ID impositivo/, ''],
+    ]);
+
+    expect(byName.sent).toMatchObject({ Dst_cmp: 212 });
+    expect(byName.command).toBe(
+      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir",
+    );
+
+    for (const typed of ['estados unidos', '212']) {
+      expect(
+        await emitted([
+          [/País de destino/, typed],
+          [/ID impositivo/, ''],
+        ]),
+        typed,
+      ).toEqual(byName);
+    }
+  });
+
+  // Criterio 7.
+  it('escribir "estados" deja ESTADOS UNIDOS en la lista y Enter la elige: lo mismo que escribirlo entero', async () => {
+    const byName = await emitted([
+      [/País de destino/, 'ESTADOS UNIDOS'],
+      [/ID impositivo/, ''],
+    ]);
+    const partial = await emitted([
+      [/País de destino/, 'estados'],
+      [/ID impositivo/, ''],
+    ]);
+
+    expect(partial).toEqual(byName);
+  });
+
+  // Criterio 7: código y nombre, con el código como palabra clave y el encabezado de las tablas de ARCA.
+  it('la lista del país muestra el código y el nombre de la tabla de ARCA, con encabezado CÓDIGO y PAÍS', async () => {
+    await emitted([
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+    ]);
+
+    const [, rows, options] =
+      script.chooseOrTypeStep.mock.calls.find(([message]) => /País de destino/.test(message)) ?? [];
+
+    expect(rows?.map((row) => row.label.replace(/\s+/g, ' ').trim())).toEqual(
+      expect.arrayContaining(['212 ESTADOS UNIDOS']),
+    );
+    expect(options?.header).toMatch(/CÓDIGO\s+PAÍS/);
+  });
+
+  // Criterio 8: sin CUIT publicado para el destino, cualquiera de la tabla vale (`resolveExportClientCountryCuit`).
+  it('sin CUIT para el destino, la lista trae los CUIT de la tabla y escribir parte del país lo elige, sin otra lista', async () => {
+    vi.spyOn(gateway, 'getDestinationCountries').mockResolvedValue([{ code: 999, name: 'ATLANTIDA' }]);
+    vi.spyOn(gateway, 'getDestinationCountryCuits').mockResolvedValue([
+      { countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 },
+      { countryName: 'OTROS PAISES - Persona Jurídica', cuit: 55000009999 },
+    ]);
+
+    const { command } = await emitted([
+      [/País de destino/, 'atlantida'],
+      [/ARCA no tiene un CUIT publicado para ATLANTIDA/, 'otros'],
+      [/ID impositivo/, ''],
+    ]);
+    const [, rows] =
+      script.chooseOrTypeStep.mock.calls.find(([message]) => /ARCA no tiene un CUIT publicado/.test(message)) ?? [];
+
+    expect(new Set(rows?.map((row) => row.value))).toEqual(new Set([55000002126, 55000009999]));
+    expect(command).toContain('--pais-destino ATLANTIDA --cuit-pais 55000009999');
+  });
+
+  // Criterio 8: lo de hoy. Un número que no está en la tabla da el error de `--cuit-pais`, y Enter vacío deja la E
+  // con el ID impositivo.
+  it('sin CUIT para el destino, un número que no está en la tabla da el error de `--cuit-pais` y vacío pide el ID impositivo', async () => {
+    vi.spyOn(gateway, 'getDestinationCountries').mockResolvedValue([{ code: 999, name: 'ATLANTIDA' }]);
+
+    const { command } = await emitted([
+      [/País de destino/, 'atlantida'],
+      [
+        /ARCA no tiene un CUIT publicado para ATLANTIDA/,
+        rejecting('', ['55000000000', /^El CUIT de país 55000000000 no existe en la tabla de ARCA\.$/]),
+      ],
+      [/ID impositivo del cliente en su país \(sin CUIT del país, ARCA lo pide\)/, 'IE1234567T'],
+    ]);
+
+    expect(command).toContain('--pais-destino ATLANTIDA --id-impositivo IE1234567T');
+    expect(command).not.toContain('--cuit-pais');
+  });
+
+  // Criterio 11: lo de hoy (obligatorio y en mayúsculas) lo fija "sin tabla de incoterms…"; esto, que sea el mismo
+  // componente con la lista vacía.
+  it('sin tabla de incoterms, el incoterm se pregunta con la lista vacía: obligatorio y en mayúsculas', async () => {
+    vi.spyOn(gateway, 'getIncoterms').mockResolvedValue([]);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+      [/Qué exportás/, 'Bienes'],
+      [/Moneda del comprobante/, 'Pesos'],
+      ...singleExportItem('100'),
+      [/Incoterm \(ARCA no devolvió la lista\)/, rejecting('fob', ['', /obligatorio/])],
+      [/Permisos de embarque/, ''],
+      [/Forma de pago/, ''],
+      [/Actividad de WSFEX/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runExportFlow(createSession());
+
+    const incoterm = script.chooseOrTypeStep.mock.calls.find(([message]) => /Incoterm/.test(message));
+
+    expect(incoterm?.[1]).toEqual([]);
+    expect(printed()).toContain('--incoterm FOB');
   });
 });

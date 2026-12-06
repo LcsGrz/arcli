@@ -1,18 +1,17 @@
 import {
   createPrompt,
-  isDownKey,
   isEnterKey,
-  isUpKey,
   makeTheme,
   Separator,
   useEffect,
   useKeypress,
   useMemo,
   usePrefix,
+  useRef,
   useState,
 } from '@inquirer/core';
 
-import { colorize, scrollHint, scrollWindow, uiSymbol } from '../../ui';
+import { colorize, pointerRow, scrollHint, scrollWindow } from '../../ui';
 
 import {
   FILTER_HELP_KEY,
@@ -20,8 +19,11 @@ import {
   filterPromptLine,
   matchesSearch,
   noMatchesLine,
+  rankBySearch,
+  sameSearch,
   searchWords,
 } from './filter-list';
+import { isCursorKey, useListCursor } from './list-cursor';
 
 /** Oculta el cursor de la terminal mientras se muestra la lista; @inquirer lo vuelve a mostrar al cerrarla. */
 const CURSOR_HIDE = '\u001B[?25l';
@@ -51,6 +53,23 @@ export interface ListSelectState<V> {
  */
 export class PinnedSeparator extends Separator {}
 
+/**
+ * Lo que puede cambiar en una lista ya abierta, sin mover la marcada ni lo escrito: lo que va arriba de la pregunta y
+ * una opcion que se suma antes de las demas.
+ */
+export interface LiveList<T> {
+  readonly firstChoice: () => ListSelectChoice<T> | undefined;
+  /** Avisa que algo cambio. Devuelve como dejar de escuchar. */
+  readonly subscribe: (listener: () => void) => () => void;
+  /** Vacio, nada. */
+  readonly top: () => string;
+}
+
+/** Lo que va arriba de la pregunta, con su linea en blanco. */
+export function topBlock(text: string): string {
+  return text ? `${text}\n\n` : '';
+}
+
 interface ListSelectStyle {
   readonly style: {
     readonly description: (text: string) => string;
@@ -67,6 +86,8 @@ export interface ListSelectConfig<T, B> {
   readonly filter?: boolean;
   /** Lo escrito con que arranca, al redibujar la misma lista (por ejemplo, cuando termina una carga). */
   readonly initialTerm?: string;
+  /** Lo que puede cambiar con la lista abierta. */
+  readonly live?: LiveList<T>;
   readonly message: string;
   /** Lo escrito y la marcada despues de cada tecla, para redibujar la lista igual (con `initialTerm` y `default`). */
   readonly onChange?: (state: ListSelectState<B | T>) => void;
@@ -88,6 +109,8 @@ const NO_ROW = -2;
  * encabezado, que esta lista no tiene).
  */
 const FILTER_LINES = 3;
+/** Al frente de una lista con `live`: la opcion que se puede sumar y su linea en blanco. Ocultas hasta que esta. */
+const LIVE_ROWS = 2;
 /** Los avisos "↑ 3 más" y "↓ 12 más". */
 const SCROLL_HINT_LINES = 2;
 
@@ -100,9 +123,63 @@ function choiceMatches<T>(item: ListSelectChoice<T> | Separator, term: string): 
   return isOption(item) && matchesSearch(`${item.name} ${item.keywords ?? ''}`, term);
 }
 
-/** Si dos textos buscan lo mismo: un espacio o un Tab de mas no cambian la busqueda. */
-function sameSearch(left: string, right: string): boolean {
-  return searchWords(left).join(' ') === searchWords(right).join(' ');
+/**
+ * Las posiciones `indices` de `items`, con las opciones que mejor coinciden con lo escrito primero (`rankBySearch`:
+ * "factura c" marca la Factura C y no la A). Los separadores fijos ("Cargando…") quedan donde estaban: se ordena cada
+ * tramo de opciones entre ellos. Sin nada escrito, el orden no cambia.
+ */
+function rankMatches<T>(
+  items: ReadonlyArray<ListSelectChoice<T> | Separator>,
+  indices: readonly number[],
+  term: string,
+): number[] {
+  if (searchWords(term).length === 0) {
+    return [...indices];
+  }
+
+  const textOf = (index: number) => {
+    const item = items[index] as ListSelectChoice<T>;
+
+    return `${item.name} ${item.keywords ?? ''}`;
+  };
+  const ranked: number[] = [];
+  let run: number[] = [];
+
+  for (const index of [...indices, undefined]) {
+    const item = index === undefined ? undefined : items[index];
+
+    if (item !== undefined && isOption(item)) {
+      run.push(index as number);
+      continue;
+    }
+
+    ranked.push(...rankBySearch(run, textOf, term), ...(index === undefined ? [] : [index]));
+    run = [];
+  }
+
+  return ranked;
+}
+
+/**
+ * Lo que se dibuja, en orden: con lo escrito, las opciones que coinciden (las que mejor coinciden primero, por
+ * tramos: `rankMatches`) y los separadores fijos; sin nada escrito, todo. Las primeras `hiddenRows` no se ven.
+ */
+function shownRows<T>(
+  items: ReadonlyArray<ListSelectChoice<T> | Separator>,
+  term: string,
+  hiddenRows: number,
+): number[] {
+  const filtering = searchWords(term).length > 0;
+
+  return rankMatches(
+    items,
+    items.flatMap((item, index) =>
+      index >= hiddenRows && (!filtering || choiceMatches(item, term) || item instanceof PinnedSeparator)
+        ? [index]
+        : [],
+    ),
+    term,
+  );
 }
 
 /**
@@ -137,21 +214,26 @@ export const listSelect = createPrompt(
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [term, setTerm] = useState(filterable ? (config.initialTerm ?? '') : '');
     const prefix = usePrefix({ status, theme });
-    const items = config.choices;
+    // Un cambio de `live` se dibuja de una vez: las posiciones de las demas filas no dependen de el.
+    const [, setLiveVersion] = useState(0);
+    const firstChoice = config.live?.firstChoice();
+    const items = useMemo(
+      () => (config.live ? [firstChoice ?? new Separator(' '), new Separator(' '), ...config.choices] : config.choices),
+      [config.choices, firstChoice],
+    );
+    const liveRows = config.live ? LIVE_ROWS : 0;
+    // Si la que se sumo quedo marcada por lo escrito, y no con las flechas.
+    const liveMarkedBySearch = useRef(false);
+    const hiddenRows = firstChoice ? 0 : liveRows;
     const filtering = searchWords(term).length > 0;
     // Con algo escrito, las opciones que coinciden y los separadores fijos; las posiciones son las de `items`.
-    const shown = useMemo(
-      () =>
-        items.flatMap((item, index) =>
-          !filtering || choiceMatches(item, term) || item instanceof PinnedSeparator ? [index] : [],
-        ),
-      [items, term, filtering],
-    );
+    // Filtrando, las que mejor coinciden van primero (`rankMatches`).
+    const shown = useMemo(() => shownRows(items, term, hiddenRows), [items, term, hiddenRows]);
     const navigable = useMemo(
       () => shown.filter((index) => isOption(items[index] as ListSelectChoice<T> | Separator)),
       [items, shown],
     );
-    const [active, setActive] = useState(() => {
+    const { active, move, setActive } = useListCursor(() => {
       if (config.back && config.default === config.back.value) {
         return BACK_ROW;
       }
@@ -171,6 +253,8 @@ export const listSelect = createPrompt(
         rl.write(term);
       }
     }, []);
+
+    useEffect(() => config.live?.subscribe(() => setLiveVersion((version) => version + 1)), []);
 
     const report = (nextTerm: string, row: number) => {
       const value =
@@ -195,17 +279,16 @@ export const listSelect = createPrompt(
           // Enter sin nada que elegir: readline ya vacio la linea, y lo escrito tiene que seguir para editarlo.
           rl.write(term);
         }
-      } else if (isUpKey(key) || isDownKey(key)) {
+      } else if (isCursorKey(key)) {
         // Las flechas no escriben: readline las tomaria como historial y borraria lo escrito.
         rl.clearLine(0);
         rl.write(term);
 
         // Las filas que se recorren con las flechas, con "Volver" al final.
-        const order = config.back ? [...navigable, BACK_ROW] : navigable;
-        const next = order[order.indexOf(active) + (isUpKey(key) ? -1 : 1)];
+        const next = move(key, config.back ? [...navigable, BACK_ROW] : navigable);
 
         if (next !== undefined) {
-          setActive(next);
+          liveMarkedBySearch.current = false;
           report(term, next);
         }
       } else if (!filterable) {
@@ -216,13 +299,28 @@ export const listSelect = createPrompt(
         let next = active;
 
         if (searchWords(nextTerm).length === 0) {
-          // Al borrar lo escrito, la marcada (tambien "Volver") queda donde estaba; si no habia ninguna, la primera.
-          next = active === NO_ROW ? (items.findIndex(isOption) === -1 ? BACK_ROW : items.findIndex(isOption)) : active;
+          // Al borrar lo escrito, la marcada (tambien "Volver") queda donde estaba; si no habia ninguna (o la habia
+          // marcado la busqueda y se sumo con la lista abierta), la primera.
+          const first = items.findIndex((item, index) => index >= liveRows && isOption(item));
+
+          next = active === NO_ROW || liveMarkedBySearch.current ? (first === -1 ? BACK_ROW : first) : active;
+          liveMarkedBySearch.current = false;
         } else if (!sameSearch(nextTerm, term)) {
           // Otra busqueda marca la primera que coincide y se puede elegir. Un espacio o un Tab no la mueven.
-          const matches = items.flatMap((item, index) => (choiceMatches(item, nextTerm) ? [index] : []));
+          // La que se sumo con la lista abierta, solo si no hay otra.
+          // En el orden en que se dibujan, con los mismos tramos entre separadores fijos: la marcada es la primera de
+          // las que se ven, no una de abajo de "Cargando…".
+          const matches = shownRows(items, nextTerm, hiddenRows).filter((index) =>
+            isOption(items[index] as ListSelectChoice<T> | Separator),
+          );
+          const others = matches.filter((index) => index >= liveRows);
 
-          next = matches.find((index) => !(items[index] as ListSelectChoice<T>).disabled) ?? matches[0] ?? NO_ROW;
+          next =
+            (others.length > 0 ? others : matches).find((index) => !(items[index] as ListSelectChoice<T>).disabled) ??
+            others[0] ??
+            matches[0] ??
+            NO_ROW;
+          liveMarkedBySearch.current = next >= 0 && next < liveRows;
         }
 
         setTerm(nextTerm);
@@ -232,24 +330,20 @@ export const listSelect = createPrompt(
     });
 
     const message = theme.style.message(config.message, status);
+    const top = topBlock(config.live?.top() ?? '');
 
     if (status === 'done') {
       const answer = activeItem ? (activeItem.short ?? activeItem.name) : (config.back?.label ?? '');
 
-      return [prefix, message, theme.style.answer(answer)].filter(Boolean).join(' ');
+      return `${top}${[prefix, message, theme.style.answer(answer)].filter(Boolean).join(' ')}`;
     }
 
-    const pageSize = filteredPageSize(config.pageSize, items.length, shown.length, filtering);
+    const pageSize = filteredPageSize(config.pageSize, items.length - hiddenRows, shown.length, filtering);
     // Con "Volver" marcado, la pagina queda donde estaba: al final, porque se llega desde la ultima opcion.
     const anchor = active < 0 ? shown.length - 1 : Math.max(0, shown.indexOf(active));
     const page = scrollWindow(shown.length, anchor, pageSize);
     const countOptions = (from: number, to: number) =>
       shown.slice(from, to).filter((index) => isOption(items[index] as ListSelectChoice<T> | Separator)).length;
-    const renderRow = (label: string, isActive: boolean) => {
-      const line = `${isActive ? uiSymbol('pointer') : ' '} ${label}`;
-
-      return isActive ? theme.style.highlight(line) : line;
-    };
     const rows = shown.slice(page.start, page.end).map((index) => {
       const item = items[index] as ListSelectChoice<T> | Separator;
 
@@ -262,10 +356,10 @@ export const listSelect = createPrompt(
       if (item.disabled) {
         const label = typeof item.disabled === 'string' ? `${item.name} ${item.disabled}` : item.name;
 
-        return colorize(`${isActive ? uiSymbol('pointer') : ' '} ${label}`, 'muted');
+        return colorize(pointerRow(label, isActive), 'muted');
       }
 
-      return renderRow(item.name, isActive);
+      return pointerRow(item.name, isActive, theme.style.highlight);
     });
     const help = theme.style.keysHelpTip([
       ['↑↓', 'navigate'],
@@ -274,20 +368,20 @@ export const listSelect = createPrompt(
     ]);
     const head = [prefix, message].filter(Boolean).join(' ');
     // Lo escrito, como en `filterList`: en su propia linea debajo de la pregunta, con una linea en blanco antes de la lista.
-    const top = filtering ? `${head}${head.endsWith('\n') ? '\n' : ' '}${filterPromptLine(term)}\n ` : head;
+    const question = filtering ? `${head}${head.endsWith('\n') ? '\n' : ' '}${filterPromptLine(term)}\n ` : head;
     const lines = [
-      top,
+      question,
       ...(page.scrolls ? [scrollHint('above', countOptions(0, page.start))] : []),
       ...(filtering && navigable.length === 0 ? [noMatchesLine(term)] : []),
       ...rows,
       ...(page.scrolls ? [scrollHint('below', countOptions(page.end, shown.length))] : []),
       filterCountLine(term.trim(), navigable.length, items.filter(isOption).length),
-      ...(config.back ? [' ', renderRow(config.back.label, active === BACK_ROW)] : []),
+      ...(config.back ? [' ', pointerRow(config.back.label, active === BACK_ROW, theme.style.highlight)] : []),
       ' ',
       activeItem?.description ? theme.style.description(activeItem.description) : '',
       help,
     ];
 
-    return `${lines.filter(Boolean).join('\n').trimEnd()}${CURSOR_HIDE}`;
+    return `${top}${lines.filter(Boolean).join('\n').trimEnd()}${CURSOR_HIDE}`;
   },
 );

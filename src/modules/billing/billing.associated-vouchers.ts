@@ -1,30 +1,31 @@
-import {
-  formatArcaDateAsArgentineDate,
-  formatDateAsArcaDate,
-  parseArgentineDateInputAsArcaDate,
-} from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { assertRules } from '../../lib/rules/rules';
-import type { ICbtesAsoc } from '../../services/arca/arca-sdk.types';
 
-import { formatVoucherLabel, formatVoucherSubject, formatVoucherWithArticle } from './billing.mappers';
+import { parseBillingDateInput } from './billing.dates';
 import { ASSOCIATED_NOT_AFTER_NOTE_RULE } from './billing.rules';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherFamily, VoucherKindDefinition } from './billing.types';
-import { getVoucherKindByArcaType, getVoucherKindByFamilyAndLetter } from './voucher-kind-map';
+import { getVoucherKindByArcaType, getVoucherKindByFamilyAndLetter, isNote, isReceipt } from './voucher-kind-map';
+import { formatVoucherLabel, formatVoucherSubject, formatVoucherWithArticle } from './voucher-names';
+import type { VoucherRequestAssociated } from './voucher-request';
 
 interface ResolveAssociatedVoucherOptions {
   readonly billingDate: string;
   readonly emitterCuit: number;
   readonly input: BillingCommandInput;
   readonly requireVoucherKind: (shortcut: string) => VoucherKindDefinition;
+  /** Hoy en Argentina (yyyymmdd). */
+  readonly today: string;
   readonly voucherKind: VoucherKindDefinition;
 }
 
-export function resolveAssociatedVouchers(options: ResolveAssociatedVoucherOptions): ICbtesAsoc[] | undefined {
-  const { billingDate, emitterCuit, input, requireVoucherKind, voucherKind } = options;
+export function resolveAssociatedVouchers(
+  options: ResolveAssociatedVoucherOptions,
+): VoucherRequestAssociated[] | undefined {
+  const { billingDate, emitterCuit, input, requireVoucherKind, today, voucherKind } = options;
 
-  if (!voucherKind.requiresAssociatedVoucher) {
+  if (!isNote(voucherKind)) {
     if (input.associatedVoucher) {
       throw new InputValidationError(`${formatVoucherSubject(voucherKind)} no usa comprobante asociado.`);
     }
@@ -54,8 +55,31 @@ export function resolveAssociatedVouchers(options: ResolveAssociatedVoucherOptio
   const associatedVoucherKind = resolveAssociatedVoucherKind(associatedVoucher, requireVoucherKind);
 
   if (!associatedVoucher?.numero || !associatedVoucher.puntoVenta || !associatedVoucherType) {
+    const identified = Boolean(associatedVoucher?.numero && associatedVoucherType);
+    // El de la nota lo completa `resolveBillingInput`: falta solo si el asociado es de otro CUIT o no se sabe de quien.
+    const needsPointOfSale = !associatedVoucher?.puntoVenta && (identified || associatedCuit !== String(emitterCuit));
+    const numberFlag =
+      associatedVoucher?.puntoVenta || needsPointOfSale
+        ? '`--ar <número>`'
+        : '`--ar <número>` (y `--apv` si es de otro punto de venta)';
+    const missing = [
+      ...(associatedVoucherType ? [] : [{ flag: '`--ac <tipo>`', label: 'el tipo' }]),
+      ...(needsPointOfSale ? [{ flag: '`--apv <número>`', label: 'el punto de venta' }] : []),
+      ...(associatedVoucher?.numero ? [] : [{ flag: numberFlag, label: 'el número' }]),
+    ];
+
+    // Con alguno de los tres, decir que falta el comprobante entero confundiria.
+    if (associatedVoucherType || associatedVoucher?.numero || associatedVoucher?.puntoVenta) {
+      const labels = missing.map(({ label }) => label).join(' y ');
+      const flags = missing.map(({ flag }) => flag).join(' y ');
+
+      throw new InputValidationError(
+        `${missing.length === 1 ? 'Falta' : 'Faltan'} ${labels} del comprobante asociado de ${formatVoucherWithArticle(voucherKind)}. Usá ${flags}${voucherKind.isElectronicCredit ? '' : ', o un período con `--periodo-desde` y `--periodo-hasta` en vez del comprobante'}.`,
+      );
+    }
+
     throw new InputValidationError(
-      `${formatVoucherSubject(voucherKind)} requiere comprobante asociado. Usá \`--ac\` o \`--at\`, junto con \`--apv\` o \`--asociado-punto-venta\` y \`--ar\`${voucherKind.isElectronicCredit ? '' : ' (y `--acuit` si es de otro CUIT), o un período con `--periodo-desde` y `--periodo-hasta`'}.`,
+      `${formatVoucherSubject(voucherKind)} requiere comprobante asociado. Usá \`--ac\` o \`--at\` y \`--ar\` (con \`--apv\` si es de otro punto de venta${voucherKind.isElectronicCredit ? ')' : ' y `--acuit` si es de otro CUIT), o un período con `--periodo-desde` y `--periodo-hasta`'}.`,
     );
   }
 
@@ -70,7 +94,7 @@ export function resolveAssociatedVouchers(options: ResolveAssociatedVoucherOptio
   }
 
   // En una nota FCE sin `--afecha` la fecha sale de ARCA (checkAssociatedInArca, antes de la vista previa).
-  const associatedDate = resolveAssociatedVoucherDate(input, billingDate, voucherKind);
+  const associatedDate = resolveAssociatedVoucherDate(input, billingDate, voucherKind, today);
 
   return [
     {
@@ -107,6 +131,7 @@ function resolveAssociatedVoucherDate(
   input: BillingCommandInput,
   billingDate: string,
   voucherKind: VoucherKindDefinition,
+  today: string,
 ): string | undefined {
   const rawDate = input.associatedVoucher?.fecha;
 
@@ -118,13 +143,10 @@ function resolveAssociatedVoucherDate(
   assertRules(
     [ASSOCIATED_NOT_AFTER_NOTE_RULE],
     { ...input, billingDate: formatArcaDateAsArgentineDate(billingDate) },
-    {
-      today: formatDateAsArcaDate(new Date()),
-      voucherKind,
-    },
+    { today, voucherKind },
   );
 
-  return parseArgentineDateInputAsArcaDate(rawDate);
+  return parseBillingDateInput(rawDate, today);
 }
 
 function resolveAssociatedVoucherType(
@@ -159,7 +181,9 @@ export function listAssociableFamilies(noteFamily: VoucherFamily, cancellation: 
         : ['factura-credito-electronica'];
     case 'nota-debito-electronica':
       return cancellation ? ['nota-credito-electronica'] : ['factura-credito-electronica'];
-    default:
+    case 'factura':
+    case 'factura-credito-electronica':
+    case 'recibo':
       return [];
   }
 }
@@ -188,7 +212,7 @@ function describeAssociableFamilies(
     .flatMap((family) => {
       const kind = getVoucherKindByFamilyAndLetter(family, letter);
 
-      return kind ? [`${family === 'recibo' ? 'un' : 'una'} ${formatVoucherLabel(kind)}`] : [];
+      return kind ? [`${isReceipt(kind) ? 'un' : 'una'} ${formatVoucherLabel(kind)}`] : [];
     })
     .join(' o ');
 }

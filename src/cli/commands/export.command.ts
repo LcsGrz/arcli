@@ -1,30 +1,37 @@
 import type { Command } from 'commander';
 
-import {
-  formatEmissionQuestion,
-  formatVoucherWithArticle,
-  NOTHING_EMITTED_NOTICE,
-} from '../../modules/billing/billing.mappers';
-import { formatExportResultAsJson, formatExportResultAsText } from '../../modules/export/export.presenter';
-import { ExportService } from '../../modules/export/export.service';
-import {
-  EXPORT_VOUCHER_KIND,
-  type ExportExecutionResult,
-  type ExportGateway,
-  type ExportVoucherKind,
-} from '../../modules/export/export.types';
+import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { emitExport, previewExport } from '../../modules/export/export.emission';
+import type { ExportGateway } from '../../modules/export/export.gateway';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { formatExportResultAsText } from '../../modules/export/export.presenter';
+import { serializeExportResult } from '../../modules/export/export.serialize';
+import type { ExportExecutionResult } from '../../modules/export/export.types';
+import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { planEmissionConfirmation, resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
-import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import type { ResolvedArcaRuntime } from '../../services/arca/arca-context.resolver';
-import { noticePanel, writeTerminalJson, writeTerminalOutput } from '../../ui';
-import { certificateWarnings, resolveArcaRuntime } from '../arca-runtime';
+import { systemClock } from '../../services/time/system-clock';
+import { writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { type CliArcaRuntime, exportCertificateWarnings, resolveArcaRuntime } from '../arca-runtime';
+import { formatEmissionQuestion } from '../emission-texts';
+import { recordExportEmission, recordFailedExportPdf } from '../emitted-vouchers';
+import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
-import { askEmission } from '../interactive/emission-prompt';
+import { guardEmission } from '../interruption';
+import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
+import {
+  LOCAL_RECORDS_WAITING_TEXT,
+  openLocalVoucherRecords,
+  withLocalSaveWarnings,
+  writeLocalSaveNotices,
+  writeLocalSaveNoticesAfterJson,
+} from '../local-records';
 import { startSpinner } from '../spinner';
 
+import { interruptiblePdfSteps } from './billing.command.pdf';
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
-import { parseExportCommandPlan } from './export.command.parser';
+import { confirmEmissionOrNotify } from './confirm-emission';
+import { loadExportCommandPlan } from './export.command.parser';
 import { attachExportPdf } from './export.command.pdf';
 
 function writeExportResult(
@@ -37,7 +44,7 @@ function writeExportResult(
   },
 ): void {
   if (options.outputJson) {
-    writeTerminalJson(formatExportResultAsJson(result, { raw: options.raw }));
+    writeTerminalJson(serializeExportResult(result, { raw: options.raw }));
 
     return;
   }
@@ -60,12 +67,12 @@ export interface ExportCommandOptions {
 
 /** Lo que el comando toma de afuera: en los tests, una config y un WSFEX falsos. */
 export interface ExportCommandDependencies {
-  readonly createGateway: (runtime: ResolvedArcaRuntime) => ExportGateway;
+  readonly createGateway: (runtime: CliArcaRuntime) => ExportGateway;
   readonly resolveRuntime: typeof resolveArcaRuntime;
 }
 
 const DEFAULT_DEPENDENCIES: ExportCommandDependencies = {
-  createGateway: (runtime) => new ArcaClientFactory().createExportGateway(runtime),
+  createGateway: createExportVoucherGateway,
   resolveRuntime: resolveArcaRuntime,
 };
 
@@ -82,37 +89,42 @@ export async function executeExportCommand(
   let spinner: ReturnType<typeof startSpinner> = null;
 
   try {
-    const runtime = dependencies.resolveRuntime(globalOptions);
+    const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
-    const plan = parseExportCommandPlan(command, { defaultEmit: runtime.config.output.emitirPorDefecto, voucherKind });
+    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
+    const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
+    const plan = await loadExportCommandPlan(
+      command,
+      { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
+      savedClients.find,
+      savedClients.list,
+    );
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY);
-    const service = new ExportService();
     const gateway = dependencies.createGateway(runtime);
 
     spinner = runtime.outputJson ? null : startSpinner('Consultando WSFEX...');
 
-    const resolved = await service.resolve(plan.input, gateway, runtime);
-    // Los avisos de la resolucion (por ejemplo, la cotizacion de un dia anterior) van con los del certificado.
-    const warnings = [
-      ...certificateWarnings(runtime),
-      ...plan.warnings,
-      ...(options.extraWarnings ?? []),
-      ...(resolved.warnings ?? []),
-    ];
+    const { preview, resolved, warnings } = await previewExport({
+      clock: systemClock,
+      // Los avisos de la resolucion (por ejemplo, la cotizacion de un dia anterior) van despues de estos.
+      extraWarnings: [...exportCertificateWarnings(runtime), ...plan.warnings, ...(options.extraWarnings ?? [])],
+      gateway,
+      input: plan.input,
+      runtime,
+    });
 
     spinner?.stop();
     spinner = null;
 
-    let result = service.preview(resolved, runtime, warnings);
     let previewShown = false;
-    let pdfInput = plan.input;
+    let { input } = plan;
 
     if (!plan.input.emit) {
       // Sin flags de emision y con terminal: se muestra la vista previa y se pregunta. Con --json o sin
       // terminal nadie puede responder, asi que queda en vista previa.
       if (plan.modeSource !== 'default' || !interactive) {
-        writeExportResult(result, {
+        writeExportResult(preview, {
           environment: runtime.environment,
           outputJson: runtime.outputJson,
           previewShown: false,
@@ -122,51 +134,105 @@ export async function executeExportCommand(
         return;
       }
 
-      writeTerminalOutput(formatExportResultAsText(result, { environment: runtime.environment, raw: useRaw }));
+      writeTerminalOutput(formatExportResultAsText(preview, { environment: runtime.environment, raw: useRaw }));
 
       // Esc cuenta como no, igual que en A, B y C. Si ningun flag decidio el PDF, la pregunta tambien lo decide.
-      const choice = await askEmission(
+      const choice = await confirmEmissionOrNotify(
         formatEmissionQuestion(formatVoucherWithArticle(voucherKind), runtime.environment),
         planEmissionConfirmation({ flags: [plan.input.pdf], mode: runtime.config.pdf }),
       );
 
       if (!choice) {
-        writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
-
         return;
       }
 
-      pdfInput = { ...plan.input, pdf: resolvePdfAfterConfirmation(plan.input.pdf, choice) };
+      input = { ...plan.input, emit: true, pdf: resolvePdfAfterConfirmation(plan.input.pdf, choice) };
       previewShown = true;
     }
 
     spinner = runtime.outputJson ? null : startSpinner(`Emitiendo ${formatVoucherWithArticle(voucherKind)} en ARCA...`);
 
-    result = await service.execute({ gateway, resolved, runtime, warnings });
-
-    spinner?.stop();
-    spinner = null;
-
-    result = await attachExportPdf(result, {
-      config: runtime.config,
-      input: pdfInput,
-      interactive,
+    // Si la base está tomada, después del primer intento el spinner dice que se espera a guardar (diseño 2.6).
+    const records = openLocalVoucherRecords(runtime, {
+      onWaiting: () => {
+        if (spinner) {
+          spinner.text = LOCAL_RECORDS_WAITING_TEXT;
+        }
+      },
     });
 
-    writeExportResult(result, {
-      environment: runtime.environment,
-      outputJson: runtime.outputJson,
-      previewShown,
-      raw: useRaw,
-    });
+    await guardEmission(
+      { json: runtime.outputJson, onCut: () => spinner?.stop() },
+      (interruption) =>
+        emitExport({
+          ...interruption,
+          clients: savedClients.touchStore(),
+          clock: systemClock,
+          gateway,
+          input,
+          onEmitted: (result) => {
+            recordExportEmission(result);
+          },
+          records,
+          resolved,
+          runtime,
+          warnings,
+        }),
+      async (outcome, interruption) => {
+        spinner?.stop();
 
-    if (result.response.status === 'rechazado') {
-      process.exitCode = REJECTED_EXIT_CODE;
-    }
+        if ('error' in outcome) {
+          // Como en A, B y C: lo que no se pudo anotar del cliente guardado se avisa antes del error.
+          await writeSavedClientNotices(outcome.results, savedClients, runtime.outputJson);
 
-    if (result.pdf && !runtime.outputJson) {
-      writeTerminalOutput(formatPdfOutcomeAsText(result.pdf));
-    }
+          throw outcome.error;
+        }
+
+        const [emitted] = outcome.results;
+
+        // Se emite un solo comprobante y, sin error, su resultado siempre esta.
+        if (!emitted) {
+          throw new Error('La emisión de la factura E terminó sin resultado.');
+        }
+
+        const save = localSaveOfExport(emitted);
+        // En JSON, lo que pasó al guardar va también en `avisos`.
+        const result = runtime.outputJson ? withLocalSaveWarnings(emitted, save) : emitted;
+        const outputOptions = {
+          environment: runtime.environment,
+          outputJson: runtime.outputJson,
+          previewShown,
+          raw: useRaw,
+        };
+
+        if (result.response.status === 'rechazado') {
+          process.exitCode = REJECTED_EXIT_CODE;
+        }
+
+        // Como en A, B y C: en JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE.
+        if (!runtime.outputJson) {
+          writeExportResult(result, outputOptions);
+          writeLocalSaveNotices([save]);
+        }
+
+        const withPdf = await attachExportPdf(
+          result,
+          { config: runtime.config, input, interactive },
+          interruptiblePdfSteps(interruption),
+        );
+
+        recordFailedExportPdf(withPdf);
+
+        if (runtime.outputJson) {
+          writeExportResult(withPdf, outputOptions);
+          await writeLocalSaveNoticesAfterJson([save]);
+        } else if (withPdf.pdf) {
+          writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
+        }
+
+        await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);
+      },
+    );
   } catch (error) {
     spinner?.stop();
     throw error;

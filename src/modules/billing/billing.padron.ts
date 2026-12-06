@@ -1,7 +1,10 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { causeDetails } from '../../lib/errors/error-summary';
+import { errorText } from '../../lib/files/file-error';
 import type { PadronGateway, Taxpayer } from '../padron/padron';
 
 import { ivaConditionCode, ivaConditionLabel } from './arca-codes';
+import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingCommandInput } from './billing.schemas';
 
 export interface PadronResolution {
@@ -10,10 +13,11 @@ export interface PadronResolution {
   readonly warnings: string[];
 }
 
-const MISSING_IVA_HINT =
-  'Usá `--ir <tipo>` o un flag `--ir-*`, o configurá uno por defecto con `arcli config establecer ivaReceptor <tipo>`.';
-
-/** Hay que consultar el padron: un CUIT sin IVA receptor explicito (vino de la config o falta). */
+/**
+ * Hay que consultar el padron: un CUIT sin IVA receptor explicito (vino de la config o falta).
+ *
+ * @internal Exportado para los tests.
+ */
 export function needsPadronLookup(input: BillingCommandInput): boolean {
   return (
     input.documentType === 'cuit' &&
@@ -22,12 +26,26 @@ export function needsPadronLookup(input: BillingCommandInput): boolean {
   );
 }
 
-function fallBack(input: BillingCommandInput, reason: string, hint?: string): PadronResolution {
+/** `failure` es la falla de la consulta, si la hubo: sin ella, el padron contesto. */
+function fallBack(input: BillingCommandInput, reason: string, failure?: { readonly error: unknown }): PadronResolution {
+  // La condición del cliente guardado no sirve y el padrón no trajo otra: su error, nunca la de la config.
+  if (input.ivaConditionUnfit) {
+    const { error, suggestion } = input.ivaConditionUnfit;
+
+    throw new InputValidationError(
+      error,
+      { campo: 'cliente', ...(failure && causeDetails(failure.error)) },
+      suggestion,
+    );
+  }
+
   if (input.ivaConditionSource === 'missing') {
-    throw new InputValidationError(`Falta IVA receptor. ${reason}. ${MISSING_IVA_HINT}`);
+    throw new InputValidationError(missingIvaReceiverMessage(reason), failure && causeDetails(failure.error));
   }
 
   const warning = `${reason}. Se usa el IVA receptor de la config: ${ivaConditionLabel(ivaConditionCode(input.ivaCondition))}.`;
+
+  const hint = failure && lookupErrorHint(failure.error);
 
   return { input, warnings: [hint ? `${warning} ${hint}` : warning] };
 }
@@ -56,9 +74,9 @@ export async function resolveIvaConditionFromPadron(
   try {
     taxpayer = await gateway.getTaxpayer(cuit);
   } catch (error) {
-    const message = error instanceof Error ? error.message.replace(/\.$/, '') : 'error desconocido';
+    const message = error instanceof Error ? errorText(error).replace(/\.$/, '') : 'error desconocido';
 
-    return fallBack(input, `No se pudo consultar el padrón de ARCA (${message})`, lookupErrorHint(error));
+    return fallBack(input, `No se pudo consultar el padrón de ARCA (${message})`, { error });
   }
 
   if (!taxpayer) {

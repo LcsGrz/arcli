@@ -2,14 +2,12 @@ import type { ArcliConfig, ArcliEnvironment } from '../modules/config/config.sch
 import type { MonotributoReport } from '../modules/monotributo/monotributo.presenter';
 import { loadMonotributoTable, resolveOwnCategory } from '../modules/monotributo/monotributo.service';
 import { fetchMonotributoPage } from '../modules/monotributo/monotributo.source';
-import {
-  FileMonotributoStore,
-  MemoryMonotributoStore,
-  type MonotributoStore,
-} from '../modules/monotributo/monotributo.store';
+import { MemoryMonotributoStore, type MonotributoStore } from '../modules/monotributo/monotributo.store';
+import type { ArcaClient } from '../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../services/arca/arca-padron.gateway';
-import type { Arca } from '../services/arca/arca-sdk.types';
+import { FileMonotributoStore } from '../services/files/monotributo-file-store';
 
+import { dataDirectory } from './data-directory';
 import { withSpinner } from './spinner';
 import { CLI_VERSION } from './version';
 
@@ -17,19 +15,21 @@ export interface LoadMonotributoReportInput {
   /** La config, si se pudo leer: la tabla se muestra igual sin ella, pero sin marcar la categoria propia. */
   readonly config?: ArcliConfig;
   /** El cliente de ARCA para el padron; se pide solo si hace falta consultarlo, y si falla no se marca nada. */
-  readonly createArca: () => Arca;
+  readonly createArca: () => ArcaClient;
   readonly environment: ArcliEnvironment;
   /** Sin spinner (por ejemplo, con `--json`). */
   readonly quiet: boolean;
   readonly refresh: boolean;
+  /** Corta la consulta de la pagina y, abortada, no sigue con el padron (Ctrl+C en el asistente). */
+  readonly signal?: AbortSignal;
   /** Solo los tests lo cambian. */
   readonly store?: MonotributoStore;
 }
 
-/** La carpeta de config puede no poder escribirse (permisos, disco lleno): la tabla se muestra igual, sin guardarla. */
+/** La carpeta de datos puede no poder escribirse (permisos, disco lleno): la tabla se muestra igual, sin guardarla. */
 function openStore(): MonotributoStore {
   try {
-    return new FileMonotributoStore();
+    return new FileMonotributoStore(dataDirectory());
   } catch {
     return new MemoryMonotributoStore();
   }
@@ -44,12 +44,18 @@ export async function loadMonotributoReport(input: LoadMonotributoReportInput): 
   const now = new Date();
   const spinner = (text: string) => (input.quiet ? null : text);
   const loaded = await loadMonotributoTable({
-    fetchPage: () => withSpinner(spinner('Consultando la tabla en ARCA...'), () => fetchMonotributoPage()),
+    fetchPage: () =>
+      withSpinner(spinner('Consultando la tabla en ARCA...'), () =>
+        fetchMonotributoPage(undefined, undefined, input.signal),
+      ),
     now,
     refresh: input.refresh,
     store,
     version: CLI_VERSION,
   });
+
+  input.signal?.throwIfAborted();
+
   const ownCategory = await resolveOwnCategory({
     cuit: input.config?.cuit,
     environment: input.environment,

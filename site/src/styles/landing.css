@@ -101,32 +101,71 @@
   color: var(--lavanda);
 }
 
-/* ---------- Hero ---------- */
+/* ---------- Hero (DOCS-15) ----------
+   A pantalla completa: arriba el título con el logo de fondo y los botones; abajo la grilla (demo,
+   instalación, letras y la banda de código abierto) y, al pie, la cinta de atajos. Elegido el 3/12 sobre un
+   prototipo con varias versiones. */
 
 .arcli-landing .hero {
   position: relative;
   isolation: isolate;
-  padding-block: clamp(3rem, 8vw, 5.5rem) 0;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - var(--sl-nav-height));
+  padding-top: clamp(1.5rem, 3vw, 2.5rem);
   text-align: center;
 }
 
+.arcli-landing .hero > .wrap {
+  /* El mismo espacio del logo a los botones y de los botones a la grilla: los botones quedan centrados entre los dos */
+  --hero-gap: clamp(1.5rem, 3vw, 2.2rem);
+
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--hero-gap);
+}
+
 .arcli-landing .hero::before {
-  /* Un brillo detrás del logo */
+  /* Un brillo detrás del título y la demo */
   content: '';
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
-  mask-image: none;
-  height: 42rem;
-  background: radial-gradient(ellipse 75% 70% at 50% 28%, var(--sl-color-gray-6), transparent 72%);
+  background: radial-gradient(ellipse 60% 70% at 75% 35%, var(--sl-color-gray-6), transparent 70%);
+}
+
+.arcli-landing .hero-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--hero-gap);
+}
+
+/* El logo va de fondo, en la misma celda que el título y la bajada y centrado con ellos. Ocupa su alto: los botones
+   arrancan donde termina el logo y no lo tocan */
+.arcli-landing .hero-title {
+  display: grid;
+  place-items: center;
+}
+
+.arcli-landing .hero-title > * {
+  grid-area: 1 / 1;
+}
+
+.arcli-landing .hero-text {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 1.1rem;
 }
 
 .arcli-landing .logo {
   container-type: inline-size;
-  width: 100%;
-  max-width: 44rem;
-  margin-inline: auto;
+  width: min(62rem, calc(100vw - 2rem));
+  opacity: 0.06;
+  pointer-events: none;
 }
 
 .arcli-landing .logo pre {
@@ -140,6 +179,8 @@
   font-feature-settings:
     'liga' 0,
     'calt' 0;
+  /* La firma de abajo corre el centro: media línea más abajo, el dibujo queda centrado con el texto */
+  translate: 0 calc(100cqi / 31.2 * 1.16 / 2);
 }
 
 .arcli-landing .logo .sign {
@@ -148,34 +189,232 @@
 }
 
 .arcli-landing .hero h1 {
-  /* El título de MARCA-1 es más largo que el de la maqueta: un poco más chico para que entre en dos líneas */
-  margin: clamp(2rem, 4.5vw, 2.75rem) auto 0;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
+  margin: 0;
+  max-width: 22ch;
+  font-size: clamp(2.1rem, 1rem + 3.4vw, 3.7rem);
   font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
   text-wrap: balance;
-  max-width: 28ch;
-  font-size: clamp(1.75rem, 1.1rem + 2.3vw, 2.6rem);
 }
 
 .arcli-landing .lead {
-  max-width: 58ch;
-  margin: 1.1rem auto 0;
+  max-width: 52ch;
+  margin: 0;
   font-size: var(--step-1);
   color: var(--fg-soft);
-  text-wrap: balance;
+  text-wrap: pretty;
+}
+
+.arcli-landing .hero-head .actions {
+  margin-top: 0;
+}
+
+/* La grilla: la demo a la izquierda; a la derecha la instalación, que se estira hasta el alto de la demo, y las
+   letras; abajo, la banda de código abierto a lo ancho */
+.arcli-landing .hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 0.9rem;
+  text-align: left;
+}
+
+.arcli-landing .hero-cell {
+  min-width: 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.arcli-landing .hero-demo {
+  grid-row: span 2;
+  padding: 0.75rem;
+}
+
+/* Sin `contain`, el prompt largo estiraría la fila: así el alto lo pone la demo y el texto scrollea */
+.arcli-landing .hero-install {
+  min-height: 14rem;
+  contain: size;
+}
+
+.arcli-landing .hero-note {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--fg-mute);
+}
+
+/* Las letras, con el color de cada familia en las docs (`Chip.astro`) */
+.arcli-landing .letters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arcli-landing .letter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  height: 100%;
+  padding: 0.6rem 0.65rem;
+  border-radius: var(--arcli-radius-md);
+  transition:
+    translate 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.arcli-landing .letter:hover {
+  --chip-fill: 26%;
+
+  translate: 0 -2px;
+}
+
+.arcli-landing .letter b {
+  font: 700 1.2rem / 1 var(--font-mono);
+}
+
+.arcli-landing .letter small {
+  font: 500 0.68rem / 1.15 var(--font-text);
+  color: var(--fg-soft);
+}
+
+/* La banda de código abierto */
+.arcli-landing .hero-open {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+  padding: 1rem 1.25rem;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--verde) 10%, transparent), transparent 45%),
+    color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.arcli-landing .hero-open-main {
+  margin-right: auto;
+}
+
+.arcli-landing .hero-open-main strong {
+  display: block;
+  color: var(--fg);
+}
+
+.arcli-landing .hero-open-main span {
+  font-size: 0.82rem;
+  color: var(--fg-mute);
+}
+
+.arcli-landing .hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.25rem;
+  margin: 0;
+}
+
+/* Cada dato centrado en su caja: la etiqueta arriba y el valor (o los íconos) abajo */
+.arcli-landing .hero-facts > div {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  text-align: center;
+  padding-left: 1.25rem;
+  border-left: 1px solid var(--line);
+}
+
+.arcli-landing .hero-facts dt {
+  font: 600 0.66rem / 1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-mute);
+}
+
+.arcli-landing .hero-facts dd {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--fg-soft);
+}
+
+.arcli-landing .systems {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.1rem;
+}
+
+.arcli-landing .systems > span {
+  display: inline-flex;
+}
+
+/* En el celular se apila con la demo primero, la instalación vuelve a un alto fijo y el logo de fondo no va (tapaba el
+   título) */
+@media (max-width: 54rem) {
+  .arcli-landing .hero {
+    min-height: 0;
+  }
+
+  /* En el celular el hero es largo: pegada abajo taparía media pantalla mientras se baja */
+  .arcli-landing .ribbon {
+    position: static;
+  }
+
+  .arcli-landing .logo {
+    display: none;
+  }
+
+  .arcli-landing .hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .arcli-landing .hero-demo {
+    grid-row: auto;
+  }
+
+  .arcli-landing .hero-install {
+    height: 16rem;
+    contain: none;
+  }
+
+  .arcli-landing .letters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Los datos, en su propia fila a lo ancho y repartidos de punta a punta */
+  .arcli-landing .hero-facts {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+
+  .arcli-landing .hero-facts > div {
+    padding-left: 0;
+    border-left: 0;
+  }
 }
 
 /* Instalacion: pestañas por gestor y una para pedirselo a un asistente de IA. */
 .arcli-landing .install {
-  /* Instalacion: el texto ocupa todo el ancho y el boton va abajo */
-  margin: 2rem auto 0;
+  /* Instalacion: el texto ocupa todo el alto de la caja y scrollea; el boton va abajo */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   text-align: left;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg-raised);
   overflow: hidden;
-  max-width: 50rem;
+}
+
+.arcli-landing .install [role='tabpanel'] {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .arcli-landing .tabs {
@@ -217,28 +456,54 @@
 }
 
 .arcli-landing .install-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1rem 1.2rem 0.6rem;
 }
 
+/* El relleno va en el texto y no en la caja: la barra de desplazamiento queda pegada al borde */
 .arcli-landing .install-body pre {
   flex: 1;
   min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
   margin: 0;
-  padding-top: 0.3rem;
+  padding: 1.3rem 1.2rem 0.6rem;
   font-size: 0.92rem;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .arcli-landing .install-body pre.prompt-ai {
-  overflow-y: auto;
   line-height: 1.55;
   color: var(--fg-soft);
-  max-height: none;
   font-size: 0.82rem;
+}
+
+/* Las barras de desplazamiento de la portada (el prompt de instalación y el chat de la demo), como las del menú de las
+   docs (`marco.css`) */
+.arcli-landing :is(.install-body pre, .chat) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sl-color-gray-5) transparent;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar {
+  width: 8px;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 99px;
+  background: var(--sl-color-gray-5) padding-box;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--arcli-celeste) 55%, transparent) padding-box;
+}
+
+.arcli-landing :is(.install-body pre, .chat)::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .arcli-landing .dollar {
@@ -316,61 +581,34 @@
   border-color: var(--fg-mute);
 }
 
-.arcli-landing .meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem 1rem;
-  margin-top: 1.25rem;
-  font-size: var(--step--1);
-  color: var(--fg-mute);
-}
-
-.arcli-landing .meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.arcli-landing .dot {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  background: var(--verde);
-}
-
 /* ---------- Demo ---------- */
 
-.arcli-landing .demo {
-  margin-top: clamp(3rem, 7vw, 4.5rem);
-}
-
+/* Las pestañas de la demo, como un control segmentado de cuatro partes iguales */
 .arcli-landing .demo-tabs {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.2rem;
+  margin-bottom: 0.75rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--arcli-radius-lg);
+  background: var(--bg);
 }
 
 .arcli-landing .demo-tabs .tab {
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  padding: 0.4rem 1rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 0.45rem;
 }
 
-.arcli-landing .demo-tabs .tab[aria-selected='true'] {
-  border-color: transparent;
-}
-
+/* La ventana tiene siempre el alto del GIF, también con el chat de "Con IA", que scrollea adentro */
 .arcli-landing .window {
-  max-width: 60rem;
-  margin: 0 auto;
+  position: relative;
+  aspect-ratio: 1100 / 780;
+  margin: 0;
   border: 1px solid var(--arcli-term-line);
   border-radius: var(--radius);
   background: var(--panel);
   overflow: hidden;
-  box-shadow: var(--arcli-shadow-pdf);
 }
 
 /* `display: block` le gana al atributo `hidden`: sin esto, en "Con IA" el GIF seguía visible arriba del chat. */
@@ -385,14 +623,6 @@
   aspect-ratio: 1100 / 780;
   object-fit: cover;
   object-position: top;
-}
-
-.arcli-landing .demo-caption {
-  max-width: 60ch;
-  margin: 1rem auto 0;
-  text-align: center;
-  font-size: var(--step--1);
-  color: var(--fg-mute);
 }
 
 /* ---------- Secciones ---------- */
@@ -602,10 +832,13 @@
   flex-shrink: 0;
   font: 400 1.25rem / 1 var(--font-mono);
   color: var(--fg-mute);
-  transition: transform 0.2s ease;
+  /* La caja se estira a todo el alto de la pregunta: gira sobre el centro del signo, no de la caja */
+  transform-origin: 50% 0.5em;
+  transition: transform 0.3s ease;
 }
 
-.arcli-landing details[open] summary::after {
+/* Al cerrar, `landing/faq.ts` marca `data-closing` y el signo vuelve junto con la respuesta, no cuando termina */
+.arcli-landing details[open]:not([data-closing]) summary::after {
   transform: rotate(45deg);
 }
 
@@ -684,38 +917,6 @@
   }
 }
 
-/* El anuncio de la versión, arriba del título */
-
-.arcli-landing .release {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem 1rem;
-  margin: 2.5rem auto 0;
-  width: fit-content;
-  max-width: 100%;
-  padding: 0.4rem 0.5rem 0.4rem 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--bg-raised);
-  font-size: 0.85rem;
-  text-decoration: none;
-  color: var(--fg-soft);
-}
-
-.arcli-landing .release b {
-  padding: 0.15rem 0.6rem;
-  border-radius: 99px;
-  background: var(--celeste-wash);
-  color: var(--celeste-strong);
-  font: 600 0.75rem / 1.4 var(--font-mono);
-}
-
-.arcli-landing .release:hover {
-  border-color: var(--fg-mute);
-  color: var(--fg);
-}
-
 /* Tablas */
 .arcli-landing .table-wrap {
   margin: 1.1rem 0 0;
@@ -769,11 +970,13 @@
   color: var(--celeste);
 }
 
+/* Con alto mínimo: la nota cambia con cada pestaña y la caja no salta */
 .arcli-landing .install-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  min-height: 4.25rem;
   padding: 0.6rem 0.75rem 0.75rem 1.2rem;
   border-top: 1px solid var(--line-soft);
 }
@@ -800,23 +1003,6 @@
 .arcli-landing .brand-word {
   font-weight: 700;
   color: var(--fg);
-}
-
-/* ---------- Portada: demo y despues instalacion ---------- */
-.arcli-landing .hero .demo {
-  margin-top: clamp(2.25rem, 5vw, 3.25rem);
-}
-
-.arcli-landing .install-heading {
-  margin: clamp(2.5rem, 6vw, 3.5rem) 0 0;
-  font: 600 0.78rem / 1 var(--font-mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--celeste);
-}
-
-.arcli-landing .install-heading + .install {
-  margin-top: 1rem;
 }
 
 /* Nombre de la IA que va cambiando, con un scroll rapido */
@@ -907,6 +1093,8 @@
   color: var(--fg-mute);
 }
 
+/* En el celular, los pasos uno abajo del otro: el número a la izquierda, el texto a su derecha y la línea vertical
+   que une los números (cada paso la tira hasta el número del siguiente) */
 @media (max-width: 48rem) {
   .arcli-landing .timeline {
     grid-template-columns: minmax(0, 1fr);
@@ -914,6 +1102,32 @@
 
   .arcli-landing .timeline::before {
     display: none;
+  }
+
+  .arcli-landing .timeline li {
+    padding-left: 3.5rem;
+  }
+
+  .arcli-landing .timeline li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    top: 1.2rem;
+    bottom: calc(-1 * (var(--gap-lg) + 1.2rem));
+    left: calc(1.2rem - 1px);
+    width: 2px;
+    background: linear-gradient(var(--celeste), var(--lavanda));
+    opacity: 0.6;
+  }
+
+  .arcli-landing .tl-n {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+  }
+
+  .arcli-landing .timeline h3 {
+    margin-top: 0.3rem;
   }
 }
 
@@ -1375,12 +1589,6 @@
   display: none;
 }
 
-.arcli-landing .hero .tagline {
-  margin: 0.6rem auto 0;
-  color: var(--fg-mute);
-  font-size: 0.95rem;
-}
-
 /* El cierre: de la bajada a los botones, un poco más que del título al contenido en las secciones */
 .arcli-landing .cta .actions {
   margin-top: calc(var(--space-content) + var(--space-related));
@@ -1454,5 +1662,420 @@
     font-size: 0.8rem;
     text-align: center;
     white-space: nowrap;
+  }
+}
+
+/* ---------- Movimiento (DOCS-13) ----------
+   La portada se ve completa quieta: cada efecto tiene su estado de reposo acá arriba, y las animaciones van más abajo,
+   dentro de `prefers-reduced-motion: no-preference`. Elegidos el 2/12 sobre un prototipo con 25 propuestas. */
+
+/* La cinta de atajos, al pie del hero. Queda pegada abajo de la pantalla mientras se ve el hero, así se ve entera aunque
+   el hero mida más que la pantalla; al terminar el hero, se queda en su lugar. El fondo es opaco porque pasa por
+   encima de la grilla */
+.arcli-landing .ribbon {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  overflow: hidden;
+  margin-top: clamp(1.75rem, 3vw, 2.5rem);
+  padding-block: 0.85rem;
+  border-block: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--panel) 45%, var(--bg));
+  /* La máscara solo mira la opacidad: cualquier color opaco sirve */
+  mask-image: linear-gradient(90deg, transparent, var(--fg) 12%, var(--fg) 88%, transparent);
+}
+
+.arcli-landing .ribbon-track {
+  display: flex;
+  gap: 2.4rem;
+  width: max-content;
+}
+
+.arcli-landing .ribbon span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  white-space: nowrap;
+  color: var(--fg-soft);
+  font-size: var(--step--1);
+}
+
+.arcli-landing .ribbon span::after {
+  content: '·';
+  margin-left: 1.85rem;
+  color: var(--fg-mute);
+}
+
+.arcli-landing .ribbon code {
+  color: var(--celeste);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+/* "desde tu terminal" del título, con degradé (quieto, se ve igual) */
+.arcli-landing .title-accent {
+  background: linear-gradient(
+      90deg,
+      var(--celeste-strong),
+      var(--lavanda),
+      var(--arcli-term-teal),
+      var(--celeste-strong)
+    )
+    0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (forced-colors: active) {
+  .arcli-landing .title-accent {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* El reflejo del botón primario, guardado a la izquierda hasta el hover */
+.arcli-landing .btn.primary {
+  position: relative;
+  overflow: hidden;
+}
+
+.arcli-landing .btn.primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateX(-120%);
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--arcli-term-strong) 45%, transparent) 50%,
+    transparent 70%
+  );
+}
+
+/* El nombre de cada atajo de "Del monto al CAE", con el mouse o el foco */
+.arcli-landing .chips code[data-tip] {
+  position: relative;
+  cursor: help;
+}
+
+.arcli-landing .chips code[data-tip]:is(:hover, :focus-visible) {
+  z-index: 3;
+  border-color: var(--celeste);
+}
+
+.arcli-landing .chips code[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.5rem);
+  translate: -50% 0.25rem;
+  visibility: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--arcli-term-line);
+  border-radius: 0.4rem;
+  background: var(--arcli-term-raised);
+  color: var(--arcli-term-fg);
+  font: 500 0.74rem / 1.2 var(--font-text);
+  pointer-events: none;
+  box-shadow: var(--arcli-shadow-panel);
+  transition:
+    opacity 0.15s ease,
+    translate 0.15s ease,
+    visibility 0.15s;
+}
+
+.arcli-landing .chips code[data-tip]:is(:hover, :focus-visible)::after {
+  visibility: visible;
+  opacity: 1;
+  translate: -50% 0;
+}
+
+/* La luz que sigue al mouse en las filas de comprobantes y de formas de uso (`landing/glow.ts`) */
+.arcli-landing :is(.vlist a, .pick-row) {
+  position: relative;
+  isolation: isolate;
+}
+
+.arcli-landing :is(.vlist a, .pick-row)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(16rem circle at var(--mx, 50%) var(--my, 50%), var(--glow), transparent 70%);
+  transition: opacity 0.25s ease;
+}
+
+.arcli-landing :is(.vlist a, .pick-row):hover::before {
+  opacity: 1;
+}
+
+/* El cursor del comando que se tipea en la instalación */
+.arcli-landing .type-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: -0.2em;
+  background: currentColor;
+}
+
+/* El confeti de "Copiar" (`landing/confetti.ts`) va en el body, fuera de la portada */
+.arcli-confetti {
+  position: fixed;
+  z-index: 1000;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* El haz de Seguridad: quieto, la línea y la leyenda ya lo cuentan; los pulsos solo aparecen animados. La leyenda va
+   debajo del haz y, en el celular, de todo el ancho. */
+.arcli-landing .beam {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  max-width: 44rem;
+  margin: 0 auto 2.2rem;
+}
+
+.arcli-landing .beam-node {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--panel);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 0.9rem;
+  line-height: 1.1;
+}
+
+.arcli-landing .beam-node small {
+  font: 500 0.7rem / 1 var(--font-mono);
+  color: var(--fg-mute);
+}
+
+.arcli-landing .beam-wire {
+  display: block;
+  width: 100%;
+  height: 22px;
+  overflow: visible;
+}
+
+.arcli-landing .beam-base {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.arcli-landing :is(.beam-request, .beam-response) {
+  stroke-width: 3;
+  stroke-linecap: round;
+  /* Un pulso de 70 y un hueco más largo que la línea (400): el patrón no se repite y el pulso no vuelve a asomar */
+  stroke-dasharray: 70 500;
+  opacity: 0;
+}
+
+.arcli-landing .beam-request {
+  stroke: var(--celeste);
+}
+
+.arcli-landing .beam-response {
+  stroke: var(--arcli-term-teal);
+}
+
+.arcli-landing .beam-label {
+  grid-column: 2;
+  text-align: center;
+  font: 500 0.72rem / 1.3 var(--font-mono);
+  color: var(--fg-mute);
+}
+
+.arcli-landing .beam-label b {
+  font-weight: 600;
+  color: var(--celeste);
+}
+
+.arcli-landing .beam-label i {
+  font-style: normal;
+  color: var(--arcli-term-teal);
+}
+
+@media (max-width: 30rem) {
+  .arcli-landing .beam {
+    gap: 0.5rem;
+  }
+
+  .arcli-landing .beam-label {
+    grid-column: 1 / -1;
+    margin-top: 0.35rem;
+  }
+
+  .arcli-landing .beam-node {
+    padding: 0.5rem 0.6rem;
+    font-size: 0.8rem;
+  }
+}
+
+/* Las animaciones, solo si el sistema no pide menos movimiento */
+@media (prefers-reduced-motion: no-preference) {
+  .arcli-landing .ribbon-track {
+    animation: arcli-ribbon 55s linear infinite;
+  }
+
+  .arcli-landing .ribbon:hover .ribbon-track {
+    animation-play-state: paused;
+  }
+
+  .arcli-landing .title-accent {
+    animation: arcli-flow 7s linear infinite;
+  }
+
+  .arcli-landing .btn.primary:hover::after {
+    transform: translateX(120%);
+    transition: transform 0.7s ease;
+  }
+
+  .arcli-landing .pick-row:hover .pick-go span {
+    display: inline-block;
+    animation: arcli-nudge 0.6s ease-in-out infinite alternate;
+  }
+
+  .arcli-landing .type-cursor {
+    animation: arcli-blink 1s steps(1) infinite;
+  }
+
+  /* Un ciclo de 4,4 s: sale el pedido, llega a ARCA, vuelve el CAE y una pausa antes de repetir */
+  .arcli-landing :is(.beam-request, .beam-response, .beam-node) {
+    animation-duration: 4.4s;
+    animation-iteration-count: infinite;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+  }
+
+  .arcli-landing .beam-request {
+    animation-name: arcli-beam-request;
+  }
+
+  .arcli-landing .beam-response {
+    animation-name: arcli-beam-response;
+  }
+
+  .arcli-landing .beam-node.to {
+    animation-name: arcli-beam-hit-to;
+  }
+
+  .arcli-landing .beam-node.from {
+    animation-name: arcli-beam-hit-from;
+  }
+}
+
+@keyframes arcli-ribbon {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes arcli-flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes arcli-nudge {
+  to {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes arcli-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* El trazo mide 400: el pulso de 70 entra desde la izquierda (offset 70) y sale entero por la derecha (offset -400) */
+@keyframes arcli-beam-request {
+  0% {
+    stroke-dashoffset: 70;
+    opacity: 1;
+  }
+
+  38% {
+    stroke-dashoffset: -400;
+    opacity: 1;
+  }
+
+  38.1%,
+  100% {
+    stroke-dashoffset: -400;
+    opacity: 0;
+  }
+}
+
+@keyframes arcli-beam-response {
+  0%,
+  46% {
+    stroke-dashoffset: 70;
+    opacity: 0;
+  }
+
+  46.1% {
+    stroke-dashoffset: 70;
+    opacity: 1;
+  }
+
+  84% {
+    stroke-dashoffset: -400;
+    opacity: 1;
+  }
+
+  84.1%,
+  100% {
+    stroke-dashoffset: -400;
+    opacity: 0;
+  }
+}
+
+@keyframes arcli-beam-hit-to {
+  0%,
+  34%,
+  48%,
+  100% {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  39% {
+    border-color: var(--celeste);
+    box-shadow:
+      0 0 0 4px var(--glow),
+      0 0 18px var(--glow);
+  }
+}
+
+@keyframes arcli-beam-hit-from {
+  0%,
+  80%,
+  94%,
+  100% {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  85% {
+    border-color: var(--arcli-term-teal);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--arcli-term-teal) 18%, transparent),
+      0 0 18px color-mix(in srgb, var(--arcli-term-teal) 18%, transparent);
   }
 }

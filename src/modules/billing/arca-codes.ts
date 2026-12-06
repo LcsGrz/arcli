@@ -1,3 +1,5 @@
+import { upperFirst } from '../../lib/text/title-case';
+
 import type { BillingConcept, BillingDocumentType, BillingIvaCondition, BillingIvaRate } from './billing.schemas';
 
 /**
@@ -112,6 +114,13 @@ export function ivaConditionCode(ivaCondition: BillingIvaCondition): number {
   return IVA_CONDITIONS[ivaCondition].code;
 }
 
+/**
+ * El valor de `--iva-receptor` de ese código (`1` -> `responsable-inscripto`); uno que no está en la tabla, nada.
+ */
+export function ivaConditionFromCode(code: number | undefined): BillingIvaCondition | undefined {
+  return findByCode(IVA_CONDITIONS, code);
+}
+
 export function ivaConditionLabel(code: number): string;
 export function ivaConditionLabel(code: number | undefined): string | undefined;
 export function ivaConditionLabel(code: number | undefined): string | undefined {
@@ -122,7 +131,7 @@ export function ivaConditionLabel(code: number | undefined): string | undefined 
 export function formatIvaConditionName(value: string): string {
   return value
     .split('-')
-    .map((word) => (word === 'iva' ? 'IVA' : `${word.charAt(0).toUpperCase()}${word.slice(1)}`))
+    .map((word) => (word === 'iva' ? 'IVA' : upperFirst(word)))
     .join(' ');
 }
 

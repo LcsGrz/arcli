@@ -1,10 +1,15 @@
+import { asArray } from '../../lib/arrays/as-array';
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
+import type { BillingAuthorizationAnswer } from '../../modules/billing/authorization-answer';
 import type { BillingGateway } from '../../modules/billing/billing.types.internal';
+import type { VoucherRequest } from '../../modules/billing/voucher-request';
 
-import { toDetailErrors, withDeprecatedErrors } from './arca-error-details';
-import type { Arca, CreateVoucherResultDto, IVoucher } from './arca-sdk.types';
+import { arcaErrorDetails, toDetailErrors, withDeprecatedErrors } from './arca-error-details';
+import type { Arca, IVoucher } from './arca-sdk.types';
+import { readBillingAnswer } from './authorization-answer';
 import { getLastAuthorizedNumber, rethrowIfWsfeNotAuthorized } from './last-voucher';
+import type { SdkRequest } from './sdk-request';
 
 /** Tope de numeracion de ARCA; el SDK lo valida igual en `createNextVoucher`. */
 const MAX_VOUCHER_NUMBER = 99_999_999;
@@ -17,7 +22,7 @@ export class ArcaBillingGateway implements BillingGateway {
    * Si falla, no se envio nada a ARCA. Como el SDK, sin comprobantes previos arranca en 1.
    */
   public async getNextVoucherNumber(pointOfSale: number, voucherType: number): Promise<number> {
-    const nextNumber = (await getLastAuthorizedNumber(this.arca, pointOfSale, voucherType)) + 1;
+    const nextNumber = (await getLastAuthorizedNumber(this.arca, pointOfSale, voucherType, 'emitir')) + 1;
 
     if (nextNumber > MAX_VOUCHER_NUMBER) {
       throw new Error(`Número de comprobante no puede ser mayor a ${MAX_VOUCHER_NUMBER}.`);
@@ -27,8 +32,9 @@ export class ArcaBillingGateway implements BillingGateway {
   }
 
   /** Segundo paso: la llamada que emite. Si falla, ARCA pudo haber autorizado el comprobante igual. */
-  public async createVoucher(voucher: IVoucher): Promise<CreateVoucherResultDto> {
-    return this.arca.electronicBillingService.createVoucher(voucher);
+  public async createVoucher(voucher: SdkRequest<VoucherRequest, IVoucher>): Promise<BillingAuthorizationAnswer> {
+    // Leerla es parte de la llamada: si falla, tampoco se sabe si se emitio.
+    return readBillingAnswer(await this.arca.electronicBillingService.createVoucher(voucher));
   }
 
   public async getCurrencyCodes(): Promise<string[]> {
@@ -40,7 +46,7 @@ export class ArcaBillingGateway implements BillingGateway {
     if (errors.length > 0) {
       throw new AppError(`ARCA devolvió un error al consultar las monedas: ${errors.map((e) => e.msg).join('; ')}`, {
         code: 'ARCA_PARAMETERS_ERROR',
-        details: { errores: toDetailErrors(errors) },
+        details: arcaErrorDetails(errors),
       });
     }
 
@@ -135,13 +141,4 @@ interface RawQuotationResponse {
 interface RawArcaError {
   readonly Code?: number | string;
   readonly Msg?: string;
-}
-
-/** El XML de ARCA trae un solo elemento donde el WSDL promete un array. */
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined) {
-    return [];
-  }
-
-  return Array.isArray(value) ? value : [value];
 }

@@ -1,4 +1,7 @@
 import { DEPRECATED_BILLING_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { serializeSavedClientLink } from '../clients/saved-client';
+import { serializeLocalSave } from '../local-data/local-save.presenter';
+import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import type { BillingExecutionResult } from './billing.types.internal';
 
@@ -6,9 +9,7 @@ interface BillingSerializeOptions {
   readonly raw?: boolean;
 }
 
-function formatRawResponse(
-  result: BillingExecutionResult,
-): Record<string, string> | NonNullable<BillingExecutionResult['response']['raw']> {
+export function formatRawResponse(result: BillingExecutionResult): unknown {
   if (result.response.raw) {
     return result.response.raw;
   }
@@ -18,24 +19,10 @@ function formatRawResponse(
   };
 }
 
-// Aditivo: la clave `pdf` solo aparece si se intento generar el PDF.
-function formatPdfOutcome(result: BillingExecutionResult): Record<string, unknown> {
-  if (!result.pdf) {
-    return {};
-  }
-
-  if ('path' in result.pdf) {
-    return { pdf: { ruta: result.pdf.path } };
-  }
-
-  const { code, message, suggestion } = result.pdf.error;
-
-  return { pdf: { error: { codigo: code, mensaje: message, sugerencia: suggestion ?? null } } };
-}
-
 /** ARCA informa `Code` y `Msg`: se suman `codigo` y `mensaje`, como en el resto del JSON. */
 function withSpanishKeys(item: unknown): unknown {
-  if (typeof item !== 'object' || item === null) {
+  // Los que no vinieron como `{ Code, Msg }` ya tienen las claves en castellano.
+  if (typeof item !== 'object' || item === null || 'mensaje' in item) {
     return item;
   }
 
@@ -52,17 +39,21 @@ function formatVoucherSummary(result: BillingExecutionResult): Record<string, un
     avisos: result.warnings ?? [],
     cae: result.response.cae,
     caeVencimiento: result.response.caeVencimiento,
+    // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).
+    ...(result.savedClient ? { clienteGuardado: serializeSavedClientLink(result.savedClient) } : {}),
     comprobante: result.voucherKind.displayName,
     ...(errors.length + events.length > 0 ? { deprecado: [DEPRECATED_BILLING_RESPONSE_KEYS] } : {}),
     entorno: result.environment,
     errores: errors.map(withSpanishKeys),
     estado: result.response.status,
     eventos: events.map(withSpanishKeys),
+    // LIBRO-1: si quedó guardado en esta computadora; `null` sin nada que guardar (vista previa, rechazo sin CAE).
+    guardadoLocal: serializeLocalSave(result.localRecord),
     observaciones: result.response.observaciones,
     observacion: result.response.observacion,
     numero: result.voucherNumber ?? null,
     puntoVenta: result.payload.PtoVta,
-    ...formatPdfOutcome(result),
+    ...serializePdfOutcome(result.pdf),
     // Lo que se envio a ARCA, con el numero que le toco.
     solicitud:
       result.voucherNumber === undefined
@@ -89,6 +80,7 @@ export function serializeBillingResult(
   return { ...summary, respuesta: formatRawResponse(result) };
 }
 
+/** @internal Exportado para los tests. */
 export function serializeBillingBatch(
   results: BillingExecutionResult[],
   options: BillingSerializeOptions = {},
@@ -101,8 +93,17 @@ export function serializeBillingBatch(
   }));
 }
 
-export function formatRawBillingResponse(
-  result: BillingExecutionResult,
-): Record<string, string> | NonNullable<BillingExecutionResult['response']['raw']> {
-  return formatRawResponse(result);
+/**
+ * La salida `--json` de una facturacion. `batch`: entro un array en `--cargar`, y sale como array aunque tenga un solo
+ * resultado.
+ */
+export function serializeBillingOutput(
+  results: BillingExecutionResult[],
+  { batch, raw }: BillingSerializeOptions & { readonly batch?: boolean },
+): Record<string, unknown> | Array<Record<string, unknown>> {
+  const [result] = results;
+
+  return result && results.length === 1 && !batch
+    ? serializeBillingResult(result, { raw })
+    : serializeBillingBatch(results, { raw });
 }

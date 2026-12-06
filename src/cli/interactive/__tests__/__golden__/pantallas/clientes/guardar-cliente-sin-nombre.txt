@@ -1,0 +1,22 @@
+? [lista] ¿Guardamos a DNI 30.123.456 como cliente para la próxima?
+  arranca en: (ninguna)
+  · ✓ Sí, guardarlo
+  · ✕ No
+  · ✕ No volver a preguntar
+  = ✓ Sí, guardarlo
+
+? [texto] Nombre del cliente (Enter para omitir):
+  sin validacion
+  = "Juan Pérez"
+
+? [texto] Alias para encontrarlo:
+  aclara al preguntar: (vacío, sin alias)
+  arranca escrito: "juan-perez"
+  = "juan-perez"
+
+== pantalla ==
+┌                                                                                          ┐
+
+                             Guardado: Juan Pérez (juan-perez)
+
+└                                                                                          ┘

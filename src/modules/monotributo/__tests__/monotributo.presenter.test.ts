@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stripAnsi, visibleWidth } from '../../../ui/primitives';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../monotributo.bundled';
 import {
-  formatMonotributoAsJson,
   formatMonotributoBlockAsText,
   formatMonotributoBlockPosition,
   formatMonotributoCategoryAsText,
@@ -11,6 +10,7 @@ import {
   formatMonotributoNotices,
   formatMonotributoSummaryAsText,
   type MonotributoReport,
+  serializeMonotributo,
 } from '../monotributo.presenter';
 
 function report(partial: Partial<MonotributoReport> = {}): MonotributoReport {
@@ -32,9 +32,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('formatMonotributoAsJson', () => {
+describe('serializeMonotributo', () => {
   it('trae la tabla entera con los nombres del contrato', () => {
-    const json = JSON.parse(formatMonotributoAsJson(report({ notices: ['un aviso'] })));
+    const json = serializeMonotributo(report({ notices: ['un aviso'] }));
 
     expect(Object.keys(json)).toEqual([
       'vigenteDesde',
@@ -69,15 +69,13 @@ describe('formatMonotributoAsJson', () => {
   });
 
   it('con --categoria trae solo esa', () => {
-    const json = JSON.parse(formatMonotributoAsJson(report(), 'K'));
+    const json = serializeMonotributo(report(), 'K');
 
     expect(json.categorias.map((category: { categoria: string }) => category.categoria)).toEqual(['K']);
   });
 
   it('la incluida sale sin fecha de consulta y sin categoría propia', () => {
-    const json = JSON.parse(
-      formatMonotributoAsJson(report({ consultedOn: null, ownCategory: null, source: 'incluida' })),
-    );
+    const json = serializeMonotributo(report({ consultedOn: null, ownCategory: null, source: 'incluida' }));
 
     expect(json).toMatchObject({ consultadaEl: null, fuente: 'incluida', tuCategoria: null });
   });
@@ -88,8 +86,11 @@ describe('formatMonotributoSummaryAsText', () => {
     const text = plain(formatMonotributoSummaryAsText(report(), { hints: true, width: 86 }));
 
     expect(text).toContain('CATEGORÍAS DEL MONOTRIBUTO · DESDE EL 01/08/2026');
-    expect(text).toContain('CAT.  INGRESOS ANUALES HASTA  CUOTA SERVICIOS  CUOTA VENTAS');
-    expect(text).toMatch(/❯ E +\$ 36\.028\.231,33 +\$ 119\.811,45 +\$ 108\.267,51 +tu categoría/);
+    // TUI-27: el espacio entre columnas cambia con el ancho y "tu categoría" pasa a la leyenda (ver
+    // monotributo.tables.test.ts); aca, solo que las columnas y la marca estan.
+    expect(text).toMatch(/CAT\. +INGRESOS ANUALES HASTA +CUOTA SERVICIOS +CUOTA VENTAS/);
+    expect(text).toMatch(/❯ E +\$ 36\.028\.231,33 +\$ 119\.811,45 +\$ 108\.267,51/);
+    expect(text).toContain('tu categoría');
     expect(text).toMatch(/ {3}A +\$ 12\.009\.410,45 +\$ 49\.527,18 +\$ 49\.527,18\s/);
     expect(text).toContain('La cuota es mensual: impuesto integrado, aporte jubilatorio (SIPA) y obra social.');
     expect(text).toContain('Tabla de ARCA, consultada el 18/11/2026.');
@@ -134,7 +135,8 @@ describe('formatMonotributoSummaryAsText', () => {
     const text = plain(formatMonotributoSummaryAsText(report(), { width: 66 }));
 
     expect(text).toMatch(/❯ E +\$ 36\.028\.231,33/);
-    expect(text).toContain('❯ tu categoría.');
+    // TUI-27: la leyenda dice "❯ tu categoría" siempre, con o sin punto final.
+    expect(text).toMatch(/❯ tu categoría/);
   });
 
   it('se lee en ASCII', () => {

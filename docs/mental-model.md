@@ -43,6 +43,14 @@ Solo si confirmás o pasaste `--emitir`. La decisión es de ARCA: aprueba con un
 
 El CAE en pantalla o en JSON, y el [PDF](pdf.md) con el QR si lo pediste. Si el PDF falla, el comprobante ya está emitido: no lo vuelvas a emitir.
 
+## Qué queda en tu computadora
+
+Cada comprobante que sale con CAE queda guardado en esta computadora, con el receptor y los importes. También tus [clientes](clientes.md), si los guardás. Nada de eso se manda a otro lado.
+
+- **Dónde:** en `datos/`, dentro de la carpeta de la config. `arcli datos` te dice cuál es y qué hay guardado.
+- **Copias:** una por día, y quedan las últimas 7. Si algo se rompe, `arcli datos restaurar` vuelve a una ([cómo](cli-reference.md#datos-locales)).
+- **Consultas:** `consultar` y `ultimos` usan primero lo guardado y le piden a ARCA solo lo que falta; con `--arca`, van a ARCA igual. En testing van siempre a ARCA, porque la homologación se reinicia.
+
 ## Si un dato está en dos lugares
 
 Gana el más cercano a lo que escribiste en ese momento.

@@ -1,11 +1,16 @@
 import { InputValidationError } from '../../lib/errors/app-error';
-import type { IOpcional } from '../../services/arca/arca-sdk.types';
 
-import { formatVoucherSubject } from './billing.mappers';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
+import { isFceInvoice } from './voucher-kind-map';
+import { formatVoucherSubject } from './voucher-names';
+import type { VoucherRequestOptional } from './voucher-request';
 
-/** Codigos de "Adicionales por R.G." que usa FCE (FEParamGetTiposOpcional). */
+/**
+ * Codigos de "Adicionales por R.G." que usa FCE (FEParamGetTiposOpcional).
+ *
+ * @internal Exportado para los tests.
+ */
 export const FCE_OPTIONAL_IDS = {
   cancellation: '22',
   cbu: '2101',
@@ -16,10 +21,6 @@ export const FCE_OPTIONAL_IDS = {
 const DEFAULT_FCE_TRANSFER_MODE = 'sca';
 
 type FceInput = Pick<BillingCommandInput, 'cancellation' | 'cbu' | 'cbuAlias' | 'transferMode'>;
-
-export function isElectronicCreditInvoice(voucherKind: VoucherKindDefinition): boolean {
-  return voucherKind.family === 'factura-credito-electronica';
-}
 
 function listInvoiceOnlyFlags(input: FceInput): string[] {
   return [
@@ -38,7 +39,7 @@ function listInvoiceOnlyFlags(input: FceInput): string[] {
 export function resolveElectronicCreditOptionals(
   input: FceInput,
   voucherKind: VoucherKindDefinition,
-): IOpcional[] | undefined {
+): VoucherRequestOptional[] | undefined {
   const invoiceOnlyFlags = listInvoiceOnlyFlags(input);
   const subject = formatVoucherSubject(voucherKind);
 
@@ -54,7 +55,7 @@ export function resolveElectronicCreditOptionals(
     return undefined;
   }
 
-  if (!isElectronicCreditInvoice(voucherKind)) {
+  if (!isFceInvoice(voucherKind)) {
     if (invoiceOnlyFlags.length > 0) {
       throw new InputValidationError(
         `${subject} no lleva ${invoiceOnlyFlags.map((flag) => `\`${flag}\``).join(', ')}: solo van en la factura FCE.`,
@@ -70,11 +71,11 @@ export function resolveElectronicCreditOptionals(
 
   if (!input.cbu) {
     throw new InputValidationError(
-      `${subject} requiere el CBU del emisor. Usá \`--cbu\` o configuralo con \`arcli config establecer cbu <22 dígitos>\`.`,
+      `${subject} requiere el CBU del emisor. Usá \`--cbu\` o configuralo con \`arcli config establecer cuenta <CBU> [ALIAS]\`.`,
     );
   }
 
-  const optionals: IOpcional[] = [{ Id: FCE_OPTIONAL_IDS.cbu, Valor: input.cbu }];
+  const optionals: VoucherRequestOptional[] = [{ Id: FCE_OPTIONAL_IDS.cbu, Valor: input.cbu }];
 
   if (input.cbuAlias) {
     optionals.push({ Id: FCE_OPTIONAL_IDS.cbuAlias, Valor: input.cbuAlias });

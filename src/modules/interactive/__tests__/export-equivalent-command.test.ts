@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EXPORT_CREDIT_NOTE_KIND } from '../../export/export.types';
+import { EXPORT_CREDIT_NOTE_KIND } from '../../export/export.kinds';
 import { buildExportEquivalentCommand } from '../export-equivalent-command';
 
 describe('buildExportEquivalentCommand', () => {
@@ -30,7 +30,7 @@ describe('buildExportEquivalentCommand', () => {
     );
 
     expect(command).toBe(
-      "arcli fe -m 1500 --cliente 'ACME LLC' --domicilio-cliente '123 Main St' --pais-destino 'ESTADOS UNIDOS' --cuit-pais 55000002126 --tipo-expo 1 --actividad 620100 --item 'Bienes varios|2|500|1' --item 'A1|Flete|1|500|7' --moneda DOL --cm 1174,605 --incoterm FOB --incoterms-desc 'Free on board' --idioma 2 --observaciones 'Pedido 42' --obs-comerciales 'Pago a 30 días' --testing --emitir",
+      "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --cuit-pais 55000002126 --tipo-expo 1 --actividad 620100 --item 'Bienes varios|2|500|1' --item 'A1|Flete|1|500|7' --moneda DOL --cm 1174,605 --incoterm FOB --incoterms-desc 'Free on board' --idioma 2 --observaciones 'Pedido 42' --obs-comerciales 'Pago a 30 días' --testing --emitir",
     );
   });
 
@@ -56,5 +56,17 @@ describe('buildExportEquivalentCommand', () => {
       buildExportEquivalentCommand({ ...base, pointOfSale: 7 }, { environment: 'testing', platform: 'linux' }),
     ).toBe('arcli fe -m 100 --pv 7 --testing --emitir');
     expect(buildExportEquivalentCommand(base, { environment: 'testing', platform: 'linux' })).not.toContain('--pv');
+  });
+
+  it('nombre y domicilio con --receptor-nombre y --receptor-domicilio, no con los flags deprecados', () => {
+    const command = buildExportEquivalentCommand(
+      { amount: 100, clientAddress: '123 Main St', clientName: 'ACME LLC', emit: false },
+      { environment: 'testing', platform: 'linux' },
+    );
+
+    // `--cliente` con un nombre está deprecado y, si coincide con un alias, factura a ese cliente guardado.
+    expect(command).toBe(
+      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --testing --emitir",
+    );
   });
 });

@@ -24,6 +24,7 @@ export function sameAmountStep<S extends { readonly sameAmount?: boolean }>(def:
       const scope = await chooseStep(
         '¿Mismo monto?',
         [
+          // Responde un dato: sin íconos (UI-49).
           { name: `Sí, ${formatMoneyLabel(total, currency)}`, value: 'mismo' as const },
           { name: 'No, ingresar otro monto', value: 'otro' as const },
         ],

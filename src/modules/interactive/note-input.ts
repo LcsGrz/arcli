@@ -1,5 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
-import type { AssociatedPointOfSaleOrigin } from '../billing/billing.associated-lookup';
+import type { AssociatedPointOfSaleOrigin, ReadAssociated } from '../billing/billing.associated-lookup';
+import type { VerifiedAssociated } from '../billing/billing.associated-verify';
 import { resolveRequiredCancellation } from '../billing/billing.associated-vouchers';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema, type BillingConcept } from '../billing/billing.schemas';
@@ -10,11 +11,12 @@ import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { type AdvancedOptions, type BillingRuleScope, initialAdvancedOptions } from './billing-optionals';
 import { noteKindChoices } from './choices';
 import { resolveReceiverIdentity } from './consumer-identification';
-import { copyInvoiceAmounts } from './invoice-copy';
+import { copyInvoiceAmounts, copyInvoiceReceiver } from './invoice-copy';
 import { explicitIvaRate } from './iva-rate';
 import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize, ruleValidator } from './rule-validator';
+import type { SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -30,6 +32,8 @@ export interface OtherSystemInvoice {
   readonly origin: Exclude<AssociatedPointOfSaleOrigin, 'web-service'>;
   readonly otherSystem: true;
   readonly pointOfSale: number;
+  /** El motivo, si ARCA contesto con un error en lugar de decir que no existe. */
+  readonly queryReason?: string;
 }
 
 /** Lo que responde quien emite una nota de credito o debito A, B, C o FCE. */
@@ -51,12 +55,19 @@ export interface NoteState {
   /** Se eligio una factura E: el asistente de la nota E ya corrio y el resto de los pasos no aplica. */
   readonly exported?: boolean;
   readonly invoice?: IssuedVoucher;
+  /**
+   * Si `invoice` salió de lo guardado en esta computadora, cuándo se guardó (ISO UTC): la vista previa lo verifica en
+   * ARCA (LIBRO-1 PR 3b, decisión 11). Sin definir si vino de ARCA.
+   */
+  readonly invoiceSavedAt?: string;
   /** El tipo del asociado: una factura, un recibo u otra nota de la misma letra. */
   readonly invoiceKind?: VoucherKindDefinition;
   /** Punto de venta de la factura asociada; ingresada a mano puede no ser el configurado. */
   readonly invoicePointOfSale?: number;
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
   readonly receiver?: ReceiverFromPadron;
+  /** El cliente guardado de una nota por período (CLIENTES-1 PR 4): vale mientras sea el receptor. */
+  readonly savedClient?: SavedClientChoice;
   readonly ivaRate?: BillingCommandInput['ivaRate'];
   /** Credito o debito: viene del menu principal. */
   readonly kind?: NoteKind;
@@ -67,6 +78,8 @@ export interface NoteState {
   readonly otherSystemInvoice?: OtherSystemInvoice;
   readonly periodFrom?: string;
   readonly periodTo?: string;
+  /** El punto de venta de la nota, elegido en el flujo porque la config no tiene uno (TUI-38). */
+  readonly pointOfSale?: number;
   /** Sobre una factura de la lista o sobre un periodo (solo notas comunes). */
   readonly target?: 'factura' | 'periodo';
   readonly totalAmount?: number;
@@ -132,6 +145,81 @@ export function buildNoteInput(state: NoteState, env: NoteInputEnv): BillingComm
   return billingCommandSchema.parse(noteInputFields(state, env));
 }
 
+/**
+ * El asociado que el asistente ya leyo en ARCA (o que ARCA no tiene), para que la vista previa no lo consulte de nuevo.
+ * Una nota de periodo no tiene.
+ */
+export function noteReadAssociated(
+  state: NoteState,
+  env: Pick<NoteInputEnv, 'pointOfSale'>,
+): ReadAssociated | undefined {
+  const { invoice, invoiceKind, invoicePointOfSale, otherSystemInvoice } = state;
+
+  if (!invoiceKind) {
+    return undefined;
+  }
+
+  const { arcaType } = invoiceKind;
+
+  if (otherSystemInvoice) {
+    const { number, origin, pointOfSale, queryReason } = otherSystemInvoice;
+
+    return { arcaType, number, origin, pointOfSale, queryReason };
+  }
+
+  if (!invoice || isPeriodNote(state)) {
+    return undefined;
+  }
+
+  const read = {
+    arcaType,
+    number: invoice.number,
+    pointOfSale: invoicePointOfSale ?? env.pointOfSale,
+    voucher: invoice,
+  };
+
+  return state.invoiceSavedAt === undefined ? read : { ...read, stored: { savedAt: state.invoiceSavedAt } };
+}
+
+/**
+ * Lo que la nota copia del comprobante que ajusta, al elegirlo: el receptor y el concepto, el comprobante y la alícuota
+ * deducida de sus importes. La moneda vuelve a elegirse. `undefined` si su tipo de documento no lo maneja ARCLI.
+ */
+export function copyNoteInvoice(
+  invoice: IssuedVoucher,
+  letter: VoucherKindDefinition['letter'],
+):
+  | Pick<NoteState, 'concept' | 'currency' | 'documentNumber' | 'documentType' | 'invoice' | 'ivaCondition' | 'ivaRate'>
+  | undefined {
+  const receiver = copyInvoiceReceiver(invoice);
+
+  return receiver
+    ? { ...receiver, currency: undefined, invoice, ivaRate: copyInvoiceAmounts(invoice, letter).ivaRate }
+    : undefined;
+}
+
+/**
+ * La respuesta del paso del asociado con lo de ARCA en lugar de lo guardado, cuando la verificación encontró que no
+ * coincidía (LIBRO-1 PR 3b, decisión 11): todo lo que ese paso copia sale de nuevo de ARCA, y ya sin la marca de
+ * guardado. Si ARCA trae un documento que ARCLI no maneja, solo cambia el comprobante (la emisión lo valida).
+ */
+export function noteInvoiceFromArca(
+  previous: Partial<NoteState>,
+  arca: IssuedVoucher,
+  letter: VoucherKindDefinition['letter'],
+): Partial<NoteState> {
+  return { ...previous, ...(copyNoteInvoice(arca, letter) ?? { invoice: arca }), invoiceSavedAt: undefined };
+}
+
+/**
+ * La nota sin la marca de guardado si la verificación en ARCA coincidió: no se vuelve a verificar al editar. Si ARCA no
+ * respondió o no lo tiene, igual: la próxima vista previa lo intenta de nuevo. Lo de ARCA distinto no pasa por acá:
+ * se rehace el paso del asociado (`noteInvoiceFromArca`).
+ */
+export function noteWithVerifiedAssociated(state: NoteState, verified: VerifiedAssociated): NoteState {
+  return verified.verification?.kind === 'matched' ? { ...state, invoiceSavedAt: undefined } : state;
+}
+
 /** Los campos de la entrada de la nota, sin validar: lo que leen las reglas mientras se pregunta. */
 function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCommandInput> {
   const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
@@ -171,7 +259,8 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
     documentType: receiver.documentType,
     exemptAmount: state.annulsTotal ? copy?.exemptAmount : advanced.exemptAmount,
     ivaCondition: receiver.ivaCondition,
-    ...receiverInputFields(state),
+    // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
+    ...receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver),
     ivaRate: explicitIvaRate(state.ivaRate, env.config),
     shortcut: noteKind.shortcut,
     paymentDueDate: advanced.paymentDueDate,
@@ -182,22 +271,31 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
   };
 }
 
-/** Las reglas desde una pregunta de la nota (`ruleValidator`): la nota que se arma con lo respondido hasta ahi. */
-export function noteRuleScope(state: NoteState, env: NoteRuleEnv): BillingRuleScope {
+/**
+ * Las reglas desde una pregunta de la nota (`ruleValidator`): la nota que se arma con lo respondido hasta ahi. `env` se
+ * lee en cada validacion (hoy).
+ */
+export function noteRuleScope(state: NoteState, env: NoteRuleEnvOf): BillingRuleScope {
   const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
 
   return {
-    context: {
-      emitterCuit: env.issuerCuit,
-      today: env.today,
-      voucherKind: noteKindChoices(state.kind ?? 'credito', invoiceKind),
+    context: () => {
+      const { issuerCuit, today } = env(state);
+
+      return { emitterCuit: issuerCuit, today, voucherKind: noteKindChoices(state.kind ?? 'credito', invoiceKind) };
     },
-    draft: (patch) => ({ ...noteInputFields(state, env), ...patch }),
+    draft: (patch) => ({ ...noteInputFields(state, env(state)), ...patch }),
   };
 }
 
 /** Lo que las reglas de la nota toman del emisor y de la sesion, con hoy (yyyymmdd). */
 export type NoteRuleEnv = NoteInputEnv & { readonly today: string };
+
+/**
+ * `NoteRuleEnv` leido en cada validacion (hoy), con la nota de ese momento: el punto de venta puede ser el elegido en el
+ * flujo, despues del comprobante (TUI-38).
+ */
+export type NoteRuleEnvOf = (state: NoteState) => NoteRuleEnv;
 
 /**
  * El validador de una pregunta de la nota antes de los opcionales (el periodo, la fecha de un asociado de otro
@@ -207,7 +305,7 @@ export type NoteRuleEnv = NoteInputEnv & { readonly today: string };
  * y se compara exacto con ella, asi no se acepta otra vez la misma respuesta (TUI-15).
  */
 export function noteRuleValidator(
-  env: () => NoteRuleEnv,
+  env: NoteRuleEnvOf,
   field: string,
   validate: (value: string) => string | true,
   answer: (value: string) => Partial<NoteState>,
@@ -215,10 +313,10 @@ export function noteRuleValidator(
   return (state, retry = false) =>
     ruleValidator<NoteState, BillingCommandInput, BillingRuleContext>({
       context: (current) => ({
-        ...noteRuleScope(current, env()).context,
+        ...noteRuleScope(current, env).context(),
         undecidedBillingDate: !retry && !current.advanced?.billingDate,
       }),
-      draft: (current, value) => noteInputFields({ ...current, ...answer(value) }, env()),
+      draft: (current, value) => noteInputFields({ ...current, ...answer(value) }, env(current)),
       field,
       rules: BILLING_RULES,
       validate,
@@ -226,15 +324,15 @@ export function noteRuleValidator(
 }
 
 /** `finalize` de la nota: las reglas sobre la nota final; si una falla, vuelve a la pregunta que escribe el campo. */
-export function noteFinalize(env: () => NoteRuleEnv): WizardFinalize<NoteState> {
+export function noteFinalize(env: NoteRuleEnvOf): WizardFinalize<NoteState> {
   const rules = rulesFinalize<NoteState, BillingCommandInput, BillingRuleContext>({
-    context: (state) => noteRuleScope(state, env()).context,
-    draft: (state) => (state.exported || !state.invoiceKind ? undefined : noteInputFields(state, env())),
+    context: (state) => noteRuleScope(state, env).context(),
+    draft: (state) => (state.exported || !state.invoiceKind ? undefined : noteInputFields(state, env(state))),
     rules: BILLING_RULES,
   });
 
   return (state) =>
-    (state.exported ? undefined : amountCurrencyFinalize(state.amountCurrency, noteFinalCurrency(state, env()))) ??
+    (state.exported ? undefined : amountCurrencyFinalize(state.amountCurrency, noteFinalCurrency(state, env(state)))) ??
     rules(state);
 }
 

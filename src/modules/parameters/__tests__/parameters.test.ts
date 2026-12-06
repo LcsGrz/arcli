@@ -12,10 +12,10 @@ import {
   formatParameterEntriesAsText,
   formatParameterRows,
   formatQuotationAsText,
-  formatStatusAsJson,
   formatStatusAsText,
+  serializeStatus,
 } from '../parameters.presenter';
-import { buildStatusReport } from '../status';
+import { buildStatusReport, type ExportServerStatus } from '../status';
 
 function createGateway(overrides: Partial<ParametersGateway> = {}): ParametersGateway {
   return {
@@ -104,13 +104,19 @@ describe('parameters', () => {
 
 describe('entorno en el texto', () => {
   it('names production with its accent', async () => {
-    const report = await buildStatusReport({ environment: 'produccion', gateway: createGateway(), pointOfSale: 3 });
+    const report = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+      now: Date.now,
+      environment: 'produccion',
+      gateway: createGateway(),
+      pointOfSale: 3,
+    });
 
     expect(stripAnsi(formatQuotationAsText({ currency: 'DOL', rate: 1 }, 'produccion'))).toContain(
       'COTIZACIÓN OFICIAL · PRODUCCIÓN',
     );
     expect(stripAnsi(formatStatusAsText(report))).toMatch(/Entorno\s+producción/);
-    expect(JSON.parse(formatStatusAsJson(report)).entorno).toBe('produccion');
+    expect(serializeStatus(report).entorno).toBe('produccion');
   });
 });
 
@@ -135,6 +141,8 @@ describe('formatQuotationAsText', () => {
 describe('formatStatusAsText sin estado de un servidor (TUI-20)', () => {
   it('la fila va igual y dice que ARCA no lo informa', async () => {
     const report = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+      now: Date.now,
       environment: 'testing',
       gateway: createGateway({ getServerStatus: async () => ({ app: 'OK', auth: 'OK', db: '' }) }),
       pointOfSale: undefined,
@@ -147,17 +155,25 @@ describe('formatStatusAsText sin estado de un servidor (TUI-20)', () => {
 describe('buildStatusReport', () => {
   it('is ready when servers are OK and the point of sale is enabled', async () => {
     const report = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+      now: Date.now,
       environment: 'produccion',
       gateway: createGateway({ getSalesPoints: async () => [{ blocked: false, emissionType: 'CAE', number: 3 }] }),
       pointOfSale: 3,
     });
 
     expect(report).toMatchObject({ pointOfSale: { kind: 'habilitado' }, ready: true });
-    expect(JSON.parse(formatStatusAsJson(report))).toMatchObject({ listo: true, puntoVenta: { estado: 'habilitado' } });
+    expect(serializeStatus(report)).toMatchObject({ listo: true, puntoVenta: { estado: 'habilitado' } });
   });
 
   it('cannot verify the point of sale in testing but still is ready', async () => {
-    const report = await buildStatusReport({ environment: 'testing', gateway: createGateway(), pointOfSale: 3 });
+    const report = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+      now: Date.now,
+      environment: 'testing',
+      gateway: createGateway(),
+      pointOfSale: 3,
+    });
 
     expect(report).toMatchObject({ pointOfSale: { kind: 'sin-datos' }, ready: true });
   });
@@ -169,16 +185,25 @@ describe('buildStatusReport', () => {
     ];
 
     const blocked = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+      now: Date.now,
       environment: 'produccion',
       gateway: createGateway({ getSalesPoints: points }),
       pointOfSale: 3,
     });
     const missing = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+      now: Date.now,
       environment: 'produccion',
       gateway: createGateway({ getSalesPoints: points }),
       pointOfSale: 9,
     });
-    const unset = await buildStatusReport({ environment: 'produccion', gateway: createGateway() });
+    const unset = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+      now: Date.now,
+      environment: 'produccion',
+      gateway: createGateway(),
+    });
 
     expect([blocked.pointOfSale.kind, missing.pointOfSale.kind, unset.pointOfSale.kind]).toEqual([
       'bloqueado',
@@ -195,6 +220,7 @@ describe('buildStatusReport', () => {
   it('is not ready when a server is down and measures latency', async () => {
     let clock = 1000;
     const report = await buildStatusReport({
+      getExportServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
       environment: 'testing',
       gateway: createGateway({
         getServerStatus: async () => {
@@ -209,5 +235,78 @@ describe('buildStatusReport', () => {
 
     expect(report).toMatchObject({ latencyMs: 120, ready: false });
     expect(formatStatusAsText(report)).toContain('ARCA tiene problemas');
+  });
+});
+
+describe('los servidores de exportación, WSFEX (ARQ-22)', () => {
+  type Overrides = Partial<ParametersGateway> & { readonly getExportServerStatus?: ExportServerStatus };
+  const build = (
+    { getExportServerStatus = async () => ({ app: 'OK', auth: 'OK', db: 'OK' }), ...gateway }: Overrides = {},
+    timeoutMs?: number,
+  ) =>
+    buildStatusReport({
+      environment: 'testing',
+      gateway: createGateway(gateway),
+      getExportServerStatus,
+      now: () => 1000,
+      pointOfSale: 3,
+      timeoutMs,
+    });
+  const text = async (overrides: Overrides = {}, timeoutMs?: number) =>
+    stripAnsi(formatStatusAsText(await build(overrides, timeoutMs)));
+
+  it('van en una línea propia y en `servidoresExportacion`', async () => {
+    expect(await text()).toMatch(/Exportación \(WSFEX\)\s+OK\s/);
+    expect(serializeStatus(await build())).toMatchObject({
+      listo: true,
+      servidoresExportacion: { aplicacion: 'OK', autenticacion: 'OK', baseDeDatos: 'OK' },
+    });
+  });
+
+  it('si uno no está en OK los nombra, y lo demás no cambia', async () => {
+    const getExportServerStatus = async () => ({ app: 'OK', auth: '', db: 'ERROR' });
+
+    expect(await text({ getExportServerStatus })).toMatch(
+      /Exportación \(WSFEX\)\s+base de datos: ERROR, autenticación: ARCA no lo informa/,
+    );
+    expect(await text({ getExportServerStatus })).toContain('ARCA responde: se puede emitir');
+    expect(serializeStatus(await build({ getExportServerStatus }))).toMatchObject({ listo: true });
+  });
+
+  it.each<[string, () => Promise<never>]>([
+    ['falla', () => Promise.reject(new Error('ETIMEDOUT'))],
+    [
+      'lanza antes de consultar',
+      () => {
+        throw new TypeError('sin método');
+      },
+    ],
+    ['no contesta', () => new Promise(() => undefined)],
+  ])('si %s no cambia el resto', async (_name, getExportServerStatus) => {
+    const expected = { ...serializeStatus(await build()), servidoresExportacion: null };
+
+    expect(serializeStatus(await build({ getExportServerStatus }, 10))).toEqual(expected);
+    expect(await text({ getExportServerStatus }, 10)).toMatch(/Exportación \(WSFEX\)\s+sin respuesta/);
+  });
+
+  it('si falla lo de siempre, el error es el de siempre', async () => {
+    await expect(build({ getServerStatus: () => Promise.reject(new Error('ETIMEDOUT')) })).rejects.toThrow('ETIMEDOUT');
+  });
+
+  it.each<[string, Partial<ParametersGateway>]>([
+    ['no contesta', {}],
+    ['lo de siempre falla antes', { getServerStatus: () => Promise.reject(new Error('ETIMEDOUT')) }],
+    ['los puntos de venta fallan', { getSalesPoints: () => Promise.reject(new Error('ETIMEDOUT')) }],
+  ])('la consulta se cancela si %s: no deja el proceso vivo', async (_name, overrides) => {
+    let signal: AbortSignal | undefined;
+    const getExportServerStatus: ExportServerStatus = (given) => {
+      signal = given;
+
+      return new Promise(() => undefined);
+    };
+
+    await build({ ...overrides, getExportServerStatus }, 10).catch(() => undefined);
+
+    expect(signal?.aborted).toBe(true);
   });
 });

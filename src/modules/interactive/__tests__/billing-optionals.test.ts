@@ -8,7 +8,7 @@ import {
   type BillingOptionalsContext,
   initialAdvancedOptions,
 } from '../billing-optionals';
-import { composeOptionals } from '../optional-group';
+import { composeOptionals } from '../optional-compose';
 import type { WizardStep } from '../wizard';
 
 /** Una pregunta por opcional que responde lo que se le pasa: alcanza para componer sin `prompts`. */
@@ -35,7 +35,7 @@ function context(shortcut: string, overrides: Partial<BillingOptionalsContext> =
   return {
     concept: 'servicios',
     defaultIvaRate: '21',
-    rules: { context: { today: '20261118', voucherKind }, draft: (patch) => patch },
+    rules: { context: () => ({ today: '20261118', voucherKind }), draft: (patch) => patch },
     voucherKind,
     ...overrides,
   };

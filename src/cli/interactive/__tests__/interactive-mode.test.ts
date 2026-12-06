@@ -5,6 +5,7 @@ import { CertificateExpiredError, type CertificateExpiryNotice } from '../../../
 import { listMissingSetupKeys } from '../../../modules/interactive/config-fields';
 import { checkArcaHealth } from '../../../modules/parameters/health';
 import { checkForUpdate } from '../../../modules/update-check/update-check.service';
+import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
 import { CLI_VERSION } from '../../version';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
@@ -58,6 +59,7 @@ const runtime = {
   certificateNotices: [],
   config: {},
   context: { cuit: 20333333334 },
+  cuit: 20333333334,
   environment: 'testing',
   pointOfSale: 3,
 };
@@ -201,7 +203,7 @@ describe('runInteractiveMode', () => {
 
     await runInteractiveMode();
 
-    expect(chooseOneMock.mock.calls[0][1]).not.toContainEqual(expect.objectContaining({ value: 'actualizar' }));
+    expect(at(chooseOneMock.mock.calls, 0)[1]).not.toContainEqual(expect.objectContaining({ value: 'actualizar' }));
   });
 
   it('cada opcion del menu tiene su descripcion, salvo "Salir" (TUI-14)', async () => {
@@ -209,9 +211,9 @@ describe('runInteractiveMode', () => {
 
     await runInteractiveMode();
 
-    const choices = (chooseOneMock.mock.calls[0][1] as ReadonlyArray<{ description?: string; value?: string }>).filter(
-      (choice) => choice.value !== undefined && choice.value !== 'salir',
-    );
+    const choices = (
+      at(chooseOneMock.mock.calls, 0)[1] as ReadonlyArray<{ description?: string; value?: string }>
+    ).filter((choice) => choice.value !== undefined && choice.value !== 'salir');
 
     expect(choices.map((choice) => choice.value)).toContain('factura');
 
@@ -227,7 +229,7 @@ describe('runInteractiveMode', () => {
 
     await runInteractiveMode();
 
-    expect(chooseOneMock.mock.calls[0][1][0]).toMatchObject({
+    expect(at(chooseOneMock.mock.calls, 0)[1][0]).toMatchObject({
       short: 'Actualizar a la versión 1.9.0',
       value: 'actualizar',
     });
@@ -262,6 +264,37 @@ describe('runInteractiveMode', () => {
     await runInteractiveMode();
 
     expect(output).toContain('Cancelado. No se emitió nada.');
+  });
+
+  // ARQ-11 PR 5, decision 2 del 26/11: en los flujos que emiten sigue el aviso de siempre.
+  it.each([
+    ['recibo', runInvoiceFlow],
+    ['repetir', runRepeatFlow],
+    ['nota-credito', runNoteFlow],
+    ['nota-debito', runNoteFlow],
+  ] as const)('Ctrl+C dentro de %s: "Cancelado. No se emitió nada."', async (option, flow) => {
+    vi.mocked(flow).mockRejectedValueOnce(cancellation());
+    chooseOneMock.mockResolvedValueOnce(option).mockResolvedValueOnce('salir');
+
+    await runInteractiveMode();
+
+    expect(stripAnsi(output)).toContain('Cancelado. No se emitió nada.');
+    expect(chooseOneMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['consultas', runQueriesMenu],
+    ['estado', runStatusFlow],
+    ['config', runConfigMenu],
+  ] as const)('Ctrl+C dentro de %s, que no emite: "Cancelado.", sin hablar de emitir', async (option, flow) => {
+    vi.mocked(flow).mockRejectedValueOnce(cancellation());
+    chooseOneMock.mockResolvedValueOnce(option).mockResolvedValueOnce('salir');
+
+    await runInteractiveMode();
+
+    expect(stripAnsi(output)).toContain('Cancelado.');
+    expect(stripAnsi(output)).not.toContain('No se emitió nada');
+    expect(chooseOneMock).toHaveBeenCalledTimes(2);
   });
 
   it('un error en un flujo se muestra y el menu sigue', async () => {

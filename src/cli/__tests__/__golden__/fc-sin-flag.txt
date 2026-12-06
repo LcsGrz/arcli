@@ -12,6 +12,7 @@ exit: 0
   "errores": [],
   "estado": "previsualizacion",
   "eventos": [],
+  "guardadoLocal": null,
   "observaciones": [],
   "observacion": null,
   "numero": null,

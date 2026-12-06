@@ -84,13 +84,13 @@ Sin flags, depende de si confirmás la emisión a mano.
 
 ### Si confirmás antes de emitir
 
-Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones, diga lo que diga la config `pdf`:
+Sin `--emitir` ni `--previsualizar` (y sin `emitir true` en la config), en una terminal ARCLI muestra la vista previa y pregunta "¿Emitimos la factura C en testing?" con tres opciones (en el asistente, cuatro: ver abajo), diga lo que diga la config `pdf`:
 
 - **Sí, emitir ahora**: emite sin PDF.
 - **Sí, emitir y generar el PDF**: emite y genera el PDF.
 - **No, dejar sin emitir**.
 
-Lo que elegís decide: después de emitir no se pregunta nada más del PDF. Con `pdf siempre` la opción marcada al empezar es **Sí, emitir y generar el PDF**; con `preguntar` o `nunca`, **Sí, emitir ahora**. Con `--exportar-pdf` o `--sin-pdf` el PDF ya está decidido y la pregunta solo ofrece **Sí, emitir ahora** y **No, dejar sin emitir**. Vale para todos los comprobantes y también en el [modo interactivo](modo-interactivo.md#pdf).
+Lo que elegís decide: después de emitir no se pregunta nada más del PDF. Con `pdf siempre` la opción marcada al empezar es **Sí, emitir y generar el PDF**; con `preguntar` o `nunca`, **Sí, emitir ahora**. Con `--exportar-pdf` o `--sin-pdf` el PDF ya está decidido y la pregunta solo ofrece **Sí, emitir ahora** y **No, dejar sin emitir**. Vale para todos los comprobantes y también en el [modo interactivo](modo-interactivo.md#pdf), donde todos los comprobantes, también la `E` y sus notas, suman una cuarta opción, **No, editar datos**, antes de **No, dejar sin emitir**.
 
 ### Si se emite sin confirmar
 
@@ -112,7 +112,11 @@ En un lote (`--cargar` con un array) se genera un PDF por comprobante. La respue
 
 ## Si el PDF falla, el comprobante ya está emitido
 
-El PDF se arma **después** de emitir. Si algo falla (falta el plugin, faltan datos del emisor, el navegador no arranca), el comprobante igual queda emitido: se muestra con su CAE, seguido de un aviso con el error y cómo resolverlo. No lo vuelvas a emitir para obtener el PDF: quedaría duplicado en ARCA. El código de salida no cambia. En JSON, el error va en `pdf.error`.
+El PDF se arma **después** de emitir. En texto, en todos los comprobantes, primero se ve el resultado con su CAE y después va el PDF: la pregunta, la instalación del plugin y el archivo. Con `--json` la salida es un solo documento que incluye el PDF, así que sale recién cuando el PDF termina.
+
+Con `Ctrl+C` (o `SIGTERM`) mientras se instala el plugin o se genera un PDF no se lo espera más: el resultado sale completo, con `PDF_GENERATION_ERROR` ("Se cortó antes de generar el PDF.") en cada PDF que faltaba, y el código de salida de siempre. En un lote, los que ya se generaron quedan. Otro `Ctrl+C` termina por la señal, después de escribir el resultado (si quien lee la salida no la lee, se espera hasta dos segundos y puede quedar cortada). Si se corta la instalación, el plugin no queda instalado y la próxima empieza de cero. En las preguntas del PDF, `Ctrl+C` es "No". En el asistente, `Ctrl+C` mientras se genera también deja de generarlo, sin perder el CAE, y el asistente sigue hasta el menú. Si el proceso se termina de otra forma (la terminal que se cierra), el comprobante ya está emitido aunque no haya JSON: verificalo con `arcli ultimos` o `arcli consultar` antes de reintentar.
+
+Si algo falla (falta el plugin, faltan datos del emisor, el navegador no arranca), el comprobante igual queda emitido: se muestra con su CAE, seguido de un aviso con el error y cómo resolverlo. No lo vuelvas a emitir para obtener el PDF: quedaría duplicado en ARCA. El código de salida no cambia. En JSON, el error va en `pdf.error`.
 
 ## Datos que ARCA no guarda
 
@@ -145,7 +149,7 @@ Al facturar con `--cuit` y sin `--ir` (con `consultarPadron` activo, como viene 
 
 Estos datos **solo van en el PDF**: ARCA no los recibe. Si los pasás y al final no se genera ningún PDF, ARCLI avisa que no quedaron en ningún lado.
 
-La condición de venta es `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuenta-corriente`, `cheque`, `transferencia`, `otros-medios-electronicos` u `otra`, que se imprimen con su nombre, o cualquier otro texto, que se imprime tal cual: así no se limitan automatizaciones ni valores que ARCA no cataloga. Para no pasarla siempre: `arcli config establecer condicionVenta contado`. Para omitir ese default en un comprobante, usá `--sin-condicion-venta` o `"condicionVenta": null` en el JSON. En el modo interactivo se elige de una lista con la de la config marcada.
+La condición de venta es `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuenta-corriente`, `cheque`, `transferencia`, `otros-medios-electronicos` u `otra`, que se imprimen con su nombre, o cualquier otro texto, que se imprime tal cual: así no se limitan automatizaciones ni valores que ARCA no cataloga. Para no pasarla siempre: `arcli config establecer condicionVenta contado`. Para omitir ese default en un comprobante, usá `--sin-condicion-venta` o `"condicionVenta": null` en el JSON. En el modo interactivo se elige de una lista con la de la config marcada, o se escribe otra en la misma lista.
 
 Va en el renglón de la condición frente al IVA del receptor ("Cond. Venta: Contado"), seguida del vencimiento del pago si lo hay. Con la plantilla actual del plugin, el vencimiento solo se imprime junto a la condición de venta. `--vencimiento` viaja a ARCA en la solicitud; `--condicion-venta`, no.
 
@@ -168,7 +172,7 @@ La `E` usa el diseño de exportación de `@arcasdk/pdf`, con los mismos datos qu
 - las observaciones comerciales y las observaciones, debajo del CAE;
 - el QR de ARCA, con el CUIT del país como documento del receptor. Sin CUIT del país (la `E` va solo con el ID impositivo), el documento del receptor es el ID impositivo.
 
-- El nombre y el domicilio del cliente no son datos solo del PDF: salen de `--cliente` y `--domicilio-cliente` y ARCA los guarda. `--receptor-nombre` y `--receptor-domicilio` no existen en `fe`.
+- El nombre y el domicilio del cliente no son datos solo del PDF: en la `E`, `--receptor-nombre` y `--receptor-domicilio` (o un cliente guardado con `--cliente`) van a ARCA, que los guarda.
 - `--descripcion` es la descripción del renglón único que arma ARCLI cuando no pasás `--item` (por defecto "Según detalle"). Con ítems, los renglones son los `--item`.
 - `emisor.condicionIva` sin configurar sale como "Responsable Inscripto", igual que en `A` y `B`.
 

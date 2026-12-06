@@ -1,16 +1,14 @@
-import {
-  formatArcaDateAsArgentineDate,
-  formatDateAsArcaDate,
-  parseArgentineDateInputAsArcaDate,
-} from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { assertRules } from '../../lib/rules/rules';
-import type { IPeriodoAsoc } from '../../services/arca/arca-sdk.types';
 
-import { formatVoucherSubject } from './billing.mappers';
+import { parseBillingDateInput } from './billing.dates';
 import { ASSOCIATED_PERIOD_RULES } from './billing.rules';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
+import { isNote } from './voucher-kind-map';
+import { formatVoucherSubject } from './voucher-names';
+import type { VoucherRequestPeriod } from './voucher-request';
 
 /**
  * PeriodoAsoc es la alternativa a CbtesAsoc para NC/ND que ajustan un periodo y no una factura puntual (10197).
@@ -22,7 +20,8 @@ export function resolveAssociatedPeriod(
   input: Pick<BillingCommandInput, 'associatedPeriod' | 'associatedVoucher' | 'billingDate'>,
   voucherKind: VoucherKindDefinition,
   billingDate: string,
-): IPeriodoAsoc | undefined {
+  today: string,
+): VoucherRequestPeriod | undefined {
   const period = input.associatedPeriod;
 
   if (!period) {
@@ -31,7 +30,7 @@ export function resolveAssociatedPeriod(
 
   const subject = formatVoucherSubject(voucherKind);
 
-  if (!voucherKind.requiresAssociatedVoucher) {
+  if (!isNote(voucherKind)) {
     throw new InputValidationError(`${subject} no usa período asociado: solo aplica a notas de crédito o débito.`);
   }
 
@@ -55,14 +54,11 @@ export function resolveAssociatedPeriod(
   assertRules(
     ASSOCIATED_PERIOD_RULES,
     { ...input, billingDate: formatArcaDateAsArgentineDate(billingDate) },
-    {
-      today: formatDateAsArcaDate(new Date()),
-      voucherKind,
-    },
+    { today, voucherKind },
   );
 
   return {
-    FchDesde: parseArgentineDateInputAsArcaDate(period.desde),
-    FchHasta: parseArgentineDateInputAsArcaDate(period.hasta),
+    FchDesde: parseBillingDateInput(period.desde, today),
+    FchHasta: parseBillingDateInput(period.hasta, today),
   };
 }

@@ -3,10 +3,10 @@ import { amountInputText, parseAmountInput } from '../../../modules/interactive/
 import type { BillingRuleScope } from '../../../modules/interactive/billing-optionals';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
 import { AMOUNT_CURRENCY_FIELD, amountCurrencyCode, amountQuestion } from '../../../modules/interactive/steps/amount';
-import type { Lens } from '../../../modules/interactive/steps/lens';
+import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens';
+import { validateAmount } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardFinalize, type WizardStep } from '../../../modules/interactive/wizard';
 import { askTextStep } from '../prompts';
-import { validateAmount } from '../validators';
 
 /**
  * La moneda nueva cuando `finalize` vuelve al monto porque los opcionales cambiaron la moneda en que se escribio
@@ -53,10 +53,28 @@ export interface AmountStepDef<S> {
   readonly validate?: (state: S) => (value: string) => string | true;
   /** Lo que escribe ademas del monto (por ejemplo, descartar lo que dependia del monto anterior). */
   readonly write?: (amount: number | undefined, state: S) => Partial<S>;
+  /**
+   * Al pasar sin preguntar (TUI-29): por defecto, el monto de la respuesta guardada sobre el estado actual
+   * (`reapplyLens`), con los campos de la raiz que escribio `write`. Si `write` escribe un objeto anidado entero, el
+   * flujo da el suyo.
+   */
+  readonly reapply?: WizardStep<S>['reapply'];
   readonly dependsOn?: readonly WizardDependency[];
   readonly skip?: (state: S) => boolean;
   /** Los campos de la entrada que escribe, para `finalize`. */
   readonly writes?: readonly string[];
+}
+
+/**
+ * Con `retry`, la moneda en que se escribio la ultima respuesta (`amountCurrency`), si sigue valiendo: al editar el
+ * monto o volver a el, la de los opcionales, que van despues y que el estado de la pregunta todavia no tiene (TUI-50).
+ * Si un paso anterior cambia la moneda (la factura asociada, el original de "Repetir"), el monto lo declara en
+ * `dependsOn` y no hay respuesta anterior. `finalize` controla igual que coincida con la del comprobante.
+ */
+function askedCurrency<S>(def: AmountStepDef<S>, previous: Partial<S> | undefined): string | undefined {
+  return def.retry
+    ? (previous as { readonly [AMOUNT_CURRENCY_FIELD]?: string } | undefined)?.[AMOUNT_CURRENCY_FIELD]
+    : undefined;
 }
 
 /**
@@ -69,7 +87,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
     dependsOn: def.dependsOn,
     name: def.name ?? 'monto',
     run: async (state, { error, previous }) => {
-      const currency = def.retry?.currency(error) ?? def.currency(state);
+      const currency = def.retry?.currency(error) ?? askedCurrency(def, previous) ?? def.currency(state);
       const label = typeof def.label === 'string' ? def.label : def.label(state);
       const answer = await askTextStep(amountQuestion(label, currency), {
         previousAnswer: amountInputText(previous ? def.amount.get(previous as S) : undefined),
@@ -85,6 +103,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
 
       return def.retry ? ({ ...written, amountCurrency: amountCurrencyCode(currency) } as Partial<S>) : written;
     },
+    reapply: def.reapply ?? reapplyLens(def.amount),
     skip: def.skip,
     writes: def.retry ? [...(def.writes ?? []), AMOUNT_CURRENCY_FIELD] : def.writes,
   };

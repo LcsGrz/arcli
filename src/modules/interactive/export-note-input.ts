@@ -1,17 +1,18 @@
-import { applyExportAssociatedDefaults, exportAssociatedRuleContext } from '../export/export.notes';
-import { EXPORT_RULES, type ExportRuleContext } from '../export/export.rules';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
-  type ExportIssuedVoucher,
-  type ExportItemInput,
-  type ExportVoucherInput,
   type ExportVoucherKind,
-} from '../export/export.types';
+} from '../export/export.kinds';
+import { applyExportAssociatedDefaults, exportAssociatedRuleContext } from '../export/export.notes';
+import type { ExportRuleContext } from '../export/export.rule-types';
+import { EXPORT_RULES } from '../export/export.rules';
+import type { ExportIssuedVoucher, ExportItemInput, ExportVoucherInput } from '../export/export.types';
 
 import { exportItemsEntry } from './export-items';
 import type { ExportOptions, ExportRuleScope } from './export-optionals';
+import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
 import { rulesFinalize } from './rule-validator';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -19,6 +20,8 @@ import { requireStepValue, type WizardFinalize } from './wizard';
 export interface ExportNoteState {
   /** Que ajusta la nota, elegido en el selector de comprobantes: la factura E u otra nota E (`--ac nde` o `--ac nce`). */
   readonly associatedKind?: ExportVoucherKind;
+  /** Sobre un comprobante en moneda extranjera: en esa moneda o en pesos (diferencia de cambio). */
+  readonly currency?: NoteCurrency;
   /** La cotizacion escrita a mano; sin ella, la del asociado, como el CLI sin `--cm`. */
   readonly exchangeRate?: number;
   readonly invoice?: ExportIssuedVoucher;
@@ -44,6 +47,8 @@ export function buildExportNoteInput(state: ExportNoteState, env: ExportNoteInpu
 
   return {
     ...state.options,
+    // En la moneda del asociado no va `--moneda` (la nota la toma de el); en pesos, si, y con cotizacion 1 (2051, 1600).
+    ...resolveNoteCurrency({ exchangeRate: state.exchangeRate }, state.currency),
     // El total es la suma de los items (1610 por construccion), en la forma rapida si es un solo renglon (NAV-10).
     ...exportItemsEntry(state.items),
     associatedVoucher: {
@@ -52,15 +57,23 @@ export function buildExportNoteInput(state: ExportNoteState, env: ExportNoteInpu
       shortcut: associatedKind === EXPORT_VOUCHER_KIND ? undefined : associatedKind.shortcut,
     },
     emit: false,
-    exchangeRate: state.exchangeRate,
     permits: state.permits,
     voucherKind: env.kind === 'credito' ? EXPORT_CREDIT_NOTE_KIND : EXPORT_DEBIT_NOTE_KIND,
   };
 }
 
+/** La moneda de la nota: pesos si se eligieron, o la del asociado. */
+export function exportNoteCurrencyCode(state: ExportNoteState): string {
+  return state.currency === 'pesos'
+    ? ARCA_LOCAL_CURRENCY_CODE
+    : requireStepValue(state.invoice, 'invoice').currencyCode;
+}
+
 /**
  * La nota como la ve `ExportService`: con lo respondido y, lo que no se pregunta (tipo de exportacion, moneda,
  * cotizacion), del asociado. Sin eso la ventana de la fecha seria la de servicios en una nota de bienes.
+ *
+ * @internal Exportado para los tests.
  */
 export function exportNoteRuleInput(state: ExportNoteState, env: ExportNoteInputEnv): ExportVoucherInput {
   return applyExportAssociatedDefaults(buildExportNoteInput(state, env), requireStepValue(state.invoice, 'invoice'));
@@ -69,14 +82,14 @@ export function exportNoteRuleInput(state: ExportNoteState, env: ExportNoteInput
 /** Las reglas de la E desde una pregunta de la nota: la nota con lo respondido, y la fecha de su asociado. */
 export function exportNoteRuleScope(
   state: ExportNoteState,
-  env: ExportNoteInputEnv & { readonly today: string },
+  env: () => ExportNoteInputEnv & { readonly today: string },
 ): ExportRuleScope {
   return {
-    context: {
+    context: () => ({
       associated: exportAssociatedRuleContext(requireStepValue(state.invoice, 'invoice')),
-      today: env.today,
-    },
-    draft: (patch) => ({ ...exportNoteRuleInput(state, env), ...patch }),
+      today: env().today,
+    }),
+    draft: (patch) => ({ ...exportNoteRuleInput(state, env()), ...patch }),
   };
 }
 
@@ -85,7 +98,7 @@ export function exportNoteFinalize(
   env: () => ExportNoteInputEnv & { readonly today: string },
 ): WizardFinalize<ExportNoteState> {
   return rulesFinalize<ExportNoteState, ExportVoucherInput, ExportRuleContext>({
-    context: (state) => exportNoteRuleScope(state, env()).context,
+    context: (state) => exportNoteRuleScope(state, env).context(),
     draft: (state) => (state.invoice ? exportNoteRuleInput(state, env()) : undefined),
     rules: EXPORT_RULES,
   });

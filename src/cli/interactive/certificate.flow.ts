@@ -1,48 +1,38 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
 import { AppError } from '../../lib/errors/app-error';
+import { isFileSystemError } from '../../lib/files/file-error';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
+import { upperFirst } from '../../lib/text/title-case';
 import {
   formatCertificateStatusAsText,
   formatGeneratedRequestAsText,
   formatImportedCertificateAsText,
 } from '../../modules/certificates/certificate.presenter';
-import { CertificateService, DEFAULT_CERTIFICATE_ALIAS } from '../../modules/certificates/certificate.service';
+import { DEFAULT_CERTIFICATE_ALIAS } from '../../modules/certificates/certificate.service';
 import {
   type ArcliEnvironment,
   arcliEnvironmentSchema,
   formatEnvironmentLabel,
 } from '../../modules/config/config.schemas';
-import { ConfigService } from '../../modules/config/config.service';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { noticePanel, uiSymbol, writeTerminalError, writeTerminalOutput } from '../../ui';
-import { formatCliError } from '../error-output';
+import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { withCertificateService } from '../certificate-service';
 
+import { actionChoice } from './action-choice';
 import { askTextStep, chooseStep, confirm } from './prompts';
+import { showAssistantError } from './show-assistant-error';
 
 export type CertificateFlowResult = 'importado' | 'pendiente';
 
 function environmentName(environment: ArcliEnvironment): string {
-  const label = formatEnvironmentLabel(environment);
-
-  return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  return upperFirst(formatEnvironmentLabel(environment));
 }
 
 const LATER_NOTICE = `Cuando tengas el .crt, cargalo desde Configuración ${uiSymbol('arrow')} Certificados de ARCA, o con \`arcli certificado importar <archivo>\`. Hasta entonces seguís usando el certificado actual.`;
 
-/** Cada operacion abre y cierra la config: entre una pregunta y otra el usuario puede tardar lo que quiera. */
-function withService<T>(run: (service: CertificateService, config: ConfigService) => T): T {
-  const config = new ConfigService();
-
-  try {
-    return run(new CertificateService({ certificatesRoot: config.getCertificatesPath(), config }), config);
-  } finally {
-    config.close();
-  }
-}
-
 function validateCertificateFile(value: string): string | true {
-  const path = normalizeDroppedPath(value);
+  const path = normalizeDroppedPath(value, process.platform);
 
   if (!path) {
     return 'Indicá la ruta del .crt, o arrastralo a la terminal.';
@@ -52,7 +42,7 @@ function validateCertificateFile(value: string): string | true {
 }
 
 async function chooseEnvironment(): Promise<ArcliEnvironment | Back> {
-  const current = withService((_service, config) => config.getConfig().entornoPorDefecto);
+  const current = withCertificateService((_service, config) => config.getConfig().entornoPorDefecto);
 
   return chooseStep(
     '¿Para qué entorno?',
@@ -64,6 +54,8 @@ async function chooseEnvironment(): Promise<ArcliEnvironment | Back> {
 /**
  * Pide el .crt, lo valida y lo configura. Si ya habia otro certificado en ese entorno, pregunta antes de reemplazarlo.
  * Un error (otro CUIT, vencido, otra clave) se muestra y vuelve: nada quedo a medias.
+ *
+ * @internal Exportado para los tests.
  */
 export async function runImportCertificate(): Promise<'importado' | Back> {
   const answer = await askTextStep('Ruta del .crt que bajaste de ARCA (podés arrastrarlo acá):', {
@@ -74,13 +66,12 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
     return BACK;
   }
 
-  const content = readFileSync(normalizeDroppedPath(answer), 'utf8');
-
   try {
+    const content = readFileSync(normalizeDroppedPath(answer, process.platform), 'utf8');
     let imported;
 
     try {
-      imported = withService((service) => service.import({ content }));
+      imported = withCertificateService((service) => service.import({ content }));
     } catch (error) {
       if (!(error instanceof AppError) || error.code !== 'CERTIFICATE_REPLACE_CONFIRMATION') {
         throw error;
@@ -88,22 +79,26 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
 
       writeTerminalOutput(noticePanel(error.message, 'warning'));
 
-      if (!(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual'))) {
+      if (
+        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
+          defaultAnswer: false,
+        }))
+      ) {
         return BACK;
       }
 
-      imported = withService((service) => service.import({ content, replace: true }));
+      imported = withCertificateService((service) => service.import({ content, replace: true }));
     }
 
     writeTerminalOutput(formatImportedCertificateAsText(imported));
 
     return 'importado';
   } catch (error) {
-    if (!(error instanceof AppError)) {
+    if (!(error instanceof AppError) && !isFileSystemError(error)) {
       throw error;
     }
 
-    writeTerminalError(() => formatCliError(error, false));
+    await showAssistantError(error);
 
     return BACK;
   }
@@ -111,7 +106,7 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
 
 /** Ya hay un pedido sin importar: mostrar su CSR de nuevo, o descartarlo y armar otro. */
 async function handlePendingRequest(environment: ArcliEnvironment): Promise<'reemplazar' | 'ver' | Back | undefined> {
-  const pendingCsr = withService((service) => service.readPendingRequest(environment));
+  const pendingCsr = withCertificateService((service) => service.readPendingRequest(environment));
 
   if (!pendingCsr) {
     return undefined;
@@ -121,11 +116,9 @@ async function handlePendingRequest(environment: ArcliEnvironment): Promise<'ree
     `Ya hay un pedido de ${formatEnvironmentLabel(environment)} sin importar. ¿Qué hacemos?`,
     [
       { description: 'Si ya lo subiste a ARCA, usá este', name: 'Ver el CSR de nuevo', value: 'ver' },
-      {
+      actionChoice('check', 'Descartarlo y armar otro', 'reemplazar' as const, {
         description: 'El certificado de un CSR anterior ya no va a servir',
-        name: 'Descartarlo y armar otro',
-        value: 'reemplazar',
-      },
+      }),
     ],
   );
 
@@ -162,7 +155,7 @@ export async function runGenerateCertificate(environment?: ArcliEnvironment): Pr
       return BACK;
     }
 
-    const request = withService((service) =>
+    const request = withCertificateService((service) =>
       service.generate({ alias, environment: target, replace: pending === 'reemplazar' }),
     );
 
@@ -170,6 +163,7 @@ export async function runGenerateCertificate(environment?: ArcliEnvironment): Pr
   }
 
   const next = await chooseStep<'despues' | 'importar'>('¿Ya bajaste el certificado (.crt) de ARCA?', [
+    // "Sí" abre la carga del certificado: sin íconos (UI-49).
     { description: 'Lo validamos y queda configurado', name: 'Sí, cargarlo ahora', value: 'importar' },
     { description: 'El pedido queda guardado', name: 'Todavía no, lo cargo después', value: 'despues' },
   ]);
@@ -188,7 +182,10 @@ export async function runCertificateMenu(): Promise<void> {
   for (;;) {
     writeTerminalOutput(
       formatCertificateStatusAsText(
-        withService((service) => arcliEnvironmentSchema.options.map((environment) => service.status(environment))),
+        withCertificateService((service) =>
+          arcliEnvironmentSchema.options.map((environment) => service.status(environment)),
+        ),
+        new Date(),
       ),
     );
 

@@ -7,13 +7,13 @@
   = Facturas (nuevo)
 
 ? [lista] ¿Qué factura?
-  arranca en: (ninguna)
-  · Factura C — La emiten monotributistas y exentos
-  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  arranca en: Factura C
   · Factura A — Entre responsables inscriptos, o de RI a monotributista
-  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
-  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  > Factura C — La emiten monotributistas y exentos
   · Factura de crédito electrónica A — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
   · Factura de exportación E (nuevo) — A un cliente del exterior: servicios o bienes
   = Factura de exportación E (nuevo)
 
@@ -31,7 +31,13 @@
 
 └                                                                                          ┘
 
+? [lista] ¿En qué moneda va la nota?
+  arranca en: (ninguna)
+  · En USD, como el comprobante — Con la misma cotización
+  · En pesos — Por ejemplo, para ajustar una diferencia de cambio
+  = En USD, como el comprobante
 
+== pantalla ==
 ┌                                                                                          ┐
 
     Cotización: 1.174,60 por USD, la de la factura E. ARCA no acepta otra en servicios.
@@ -41,6 +47,12 @@
 ? [editor] Ítems de la nota de crédito de exportación E (1): modificá o eliminá ítems, o presioná Enter para continuar
   · Según detalle — 1 unidades x 1.500 USD = 1.500 USD
   · + Agregar ítem
+  = ← Volver
+
+? [lista] ¿En qué moneda va la nota?
+  arranca en: En USD, como el comprobante
+  > En USD, como el comprobante — Con la misma cotización
+  · En pesos — Por ejemplo, para ajustar una diferencia de cambio
   = ← Volver
 
 ? [texto] Número de la factura E:
@@ -54,7 +66,13 @@
 
 └                                                                                          ┘
 
+? [lista] ¿En qué moneda va la nota?
+  arranca en: En USD, como el comprobante
+  > En USD, como el comprobante — Con la misma cotización
+  · En pesos — Por ejemplo, para ajustar una diferencia de cambio
+  = En USD, como el comprobante
 
+== pantalla ==
 ┌                                                                                          ┐
 
     Cotización: 1.174,60 por USD, la de la factura E. ARCA no acepta otra en servicios.
@@ -86,7 +104,7 @@
 
 ? [lista] Importe total de la nota de crédito de exportación E: 1.600 USD (1 ítem)
   arranca en: Modificar los ítems
-  · Confirmar (deshabilitada: No puede superar el total de la factura E 00003-00000007, de 1.500 USD.)
+  · ✓ Confirmar (deshabilitada: No puede superar el total de la factura E 00003-00000007, de 1.500 USD.)
   > Modificar los ítems — Modificar, borrar o agregar ítems
   = Modificar los ítems
 
@@ -151,10 +169,10 @@
   = "400"
 
 ? [lista] Importe total de la nota de crédito de exportación E: 400 USD (1 ítem)
-  arranca en: Confirmar
-  > Confirmar
+  arranca en: ✓ Confirmar
+  > ✓ Confirmar
   · Modificar los ítems — Modificar, borrar o agregar ítems
-  = Confirmar
+  = ✓ Confirmar
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
   [ ] Fecha del comprobante — hoy
@@ -206,11 +224,12 @@ arcli nce -m 400 --ar 7 --apv 3 --descripcion 'Descuento por volumen' --testing 
 ▎ arcli nce -m 400 --ar 7 --apv 3 --descripcion 'Descuento por volumen' --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito de exportación E en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

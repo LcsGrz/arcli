@@ -1,11 +1,23 @@
-import type { CreateVoucherResultDto, INextVoucher, IVoucher } from '../../services/arca/arca-sdk.types';
+import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
+import type { SavedClientLink } from '../clients/saved-client';
+import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
+import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { VoucherKindDefinition } from './billing.types';
+import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
+
+/** Quien emite y donde: lo que facturar necesita del perfil de ARCA. */
+export interface BillingRuntime {
+  readonly cuit: number;
+  readonly environment: ArcliEnvironment;
+  readonly pointOfSale?: number;
+}
 
 export interface BillingGateway {
   /** Emite en ARCA. Un error aca puede haber dejado el comprobante autorizado. */
-  createVoucher(voucher: IVoucher): Promise<CreateVoucherResultDto>;
+  createVoucher(voucher: VoucherRequest): Promise<BillingAuthorizationAnswer>;
   /** Autentica y pide el ultimo numero autorizado. Un error aca no emitio nada. */
   getNextVoucherNumber(pointOfSale: number, voucherType: number): Promise<number>;
   /**
@@ -21,13 +33,15 @@ export interface BillingGateway {
 }
 
 export interface BillingResponseSummary {
+  /** El numero que informo ARCA, si lo informo. Se lee al pedirlo: ver `AuthorizationAnswer`. */
+  readonly arcaNumber?: number;
   readonly cae: string | null;
   readonly caeVencimiento: string | null;
   readonly errors: unknown[];
   readonly events: unknown[];
   readonly observaciones: string[];
   readonly observacion: string | null;
-  readonly raw: CreateVoucherResultDto | null;
+  readonly raw: unknown;
   readonly resultado: string | null;
   readonly suggestions: string[];
   readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
@@ -36,7 +50,12 @@ export interface BillingResponseSummary {
 export interface BillingExecutionResult {
   readonly dryRun: boolean;
   readonly environment: 'produccion' | 'testing';
-  readonly payload: INextVoucher;
+  /**
+   * Si se guardó en esta computadora (LIBRO-1). Solo lo emitido con CAE, y solo si quien emite pasó la base: sin CAE
+   * (vista previa, rechazo) no está.
+   */
+  readonly localRecord?: LocalSaveReport;
+  readonly payload: UnnumberedVoucherRequest;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
   /** Solo para mostrar: ARCA no recibe el nombre del receptor. */
@@ -45,7 +64,21 @@ export interface BillingExecutionResult {
     readonly name?: string;
   };
   readonly response: BillingResponseSummary;
-  /** El numero con que se envio a ARCA; no esta en `payload` porque el SDK lo asigna al emitir. Solo si se emitio. */
+  /** El cliente guardado al que se facturó (`--cliente`, CLIENTES-1 PR 3): `clienteGuardado` en el `--json`. */
+  readonly savedClient?: SavedClientLink;
+  /**
+   * El último uso del cliente guardado no se pudo anotar después del CAE: no cambia la emisión ni el `--json`; quien
+   * llama lo avisa en stderr (`describeSavedClientUse`). Sin cliente o si se anotó, no está.
+   */
+  readonly savedClientUseFailed?: unknown;
+  /**
+   * Al guardar el receptor como cliente (`--guardar-cliente`, CLIENTES-1 PR 5): lo que pasó, con el vínculo y el último
+   * uso. No cambia la emisión; quien llama lo avisa en stderr (`describeSavedClientUses`).
+   */
+  readonly savedClientSave?: EmittedClientSave;
+  /** En un lote con `--guardar-cliente` sin alias, por qué este comprobante no guardó su receptor (también en `avisos`). */
+  readonly savedClientSkipped?: SaveClientSkipReason;
+  /** El numero con que se envio a ARCA; no esta en `payload` porque se pide al emitir. Solo si se emitio. */
   readonly voucherNumber?: number;
   readonly voucherKind: VoucherKindDefinition;
   readonly warnings?: readonly string[];

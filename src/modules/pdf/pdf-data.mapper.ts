@@ -1,12 +1,14 @@
 import { roundToCents } from '../../lib/numbers/argentine-amount';
-import type { IIva } from '../../services/arca/arca-sdk.types';
-import { CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
+import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../billing/arca-codes';
 import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import { formatIvaConditionLabel } from '../billing/billing.labels';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { toIsoCurrencyCode } from '../billing/currency-codes';
 import { formatSaleCondition } from '../billing/sale-condition';
+import { discriminatesIva, isReceipt } from '../billing/voucher-kind-map';
+import type { VoucherRequestIva } from '../billing/voucher-request';
 import type { ExportExecutionResult } from '../export/export.types';
+import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../export/export.types';
 
 import { PdfError } from './pdf.errors';
 import type { InvoicePdfData, InvoicePdfIssuer, InvoicePdfItem, InvoicePdfIva, PdfVoucherExtras } from './pdf.types';
@@ -14,14 +16,13 @@ import { buildPdfLegends, EXPORT_IVA_LEGEND } from './pdf-legends';
 
 const DEFAULT_ITEM_DESCRIPTION = 'Según detalle';
 
-// Mismos nombres que usa la plantilla del SDK para calcular el tipo de documento del QR.
-const DOCUMENT_TYPE_NAMES: Readonly<Record<number, string>> = {
-  80: 'CUIT',
-  86: 'CUIL',
-  96: 'DNI',
-};
-
-const CURRENCY_CODES: Readonly<Record<string, string>> = { PES: 'PES', DOL: 'DOL' };
+/**
+ * El nombre del tipo de documento, el mismo que usa la plantilla del SDK para calcular el tipo del QR (`CUIT`, `CUIL`,
+ * `DNI`). El consumidor final no tiene nombre ahi: sale con su codigo.
+ */
+function documentTypeName(code: number): string {
+  return (code === CONSUMER_DOCUMENT_TYPE_CODE ? undefined : documentTypeLabel(code)) ?? String(code);
+}
 
 // Un solo guion para el dato que falta. La plantilla escribe el valor tal cual (el helper `docNumber` no agrega nada),
 // pero si el domicilio llega vacio pone su propio "- -": por eso se lo manda siempre.
@@ -39,7 +40,7 @@ function resolveIvaRateNumber(aliquotId: number): number | undefined {
 }
 
 // La plantilla busca cada alicuota por este texto exacto ("10.5%", con punto).
-function buildIvaEntries(iva: readonly IIva[] | undefined): InvoicePdfIva[] {
+function buildIvaEntries(iva: readonly VoucherRequestIva[] | undefined): InvoicePdfIva[] {
   return (iva ?? []).map((entry) => ({
     baseImponible: entry.BaseImp,
     descripcion: `${resolveIvaRateNumber(entry.Id) ?? entry.Id}%`,
@@ -63,7 +64,7 @@ function buildItems(result: BillingExecutionResult, description: string): Invoic
     unidadMedida: 'unidad',
   });
 
-  if (voucherKind.letter === 'c') {
+  if (!discriminatesIva(voucherKind.letter)) {
     return [line(payload.ImpTotal)];
   }
 
@@ -86,9 +87,26 @@ function buildItems(result: BillingExecutionResult, description: string): Invoic
   return items.length > 0 ? items : [line(payload.ImpTotal)];
 }
 
-/** ARCA asigna el numero al emitir: sale de la respuesta, no del payload. */
+function requireCae(response: { readonly cae: string | null; readonly caeVencimiento: string | null }) {
+  const { cae, caeVencimiento } = response;
+
+  if (!cae) {
+    throw new PdfError('PDF_GENERATION_ERROR', 'El comprobante no tiene CAE: no se puede generar el PDF.');
+  }
+
+  if (!caeVencimiento) {
+    throw new PdfError(
+      'PDF_GENERATION_ERROR',
+      'ARCA no informó el vencimiento del CAE: no se puede generar el PDF. El comprobante está emitido.',
+    );
+  }
+
+  return { cae, caeVencimiento };
+}
+
+/** ARCA asigna el numero al emitir: sale de la respuesta o, si no se puede leer, es el que se le mando. */
 function resolveVoucherNumber(result: BillingExecutionResult): number {
-  const number = result.response.raw?.response?.FeDetResp?.FECAEDetResponse?.[0]?.CbteDesde ?? result.payload.CbteDesde;
+  const number = result.response.arcaNumber ?? result.voucherNumber;
 
   if (!number) {
     throw new PdfError('PDF_GENERATION_ERROR', 'La respuesta de ARCA no trae el número del comprobante.');
@@ -104,19 +122,17 @@ export function mapBillingResultToPdfData(
 ): InvoicePdfData {
   const { payload, response, voucherKind } = result;
 
-  if (!response.cae || !response.caeVencimiento) {
-    throw new PdfError('PDF_GENERATION_ERROR', 'El comprobante no tiene CAE: no se puede generar el PDF.');
-  }
+  const { cae, caeVencimiento } = requireCae(response);
 
   const number = resolveVoucherNumber(result);
   const isConsumer = payload.DocTipo === CONSUMER_DOCUMENT_TYPE_CODE;
   const isUnidentified = isConsumer && !payload.DocNro;
-  const iva = voucherKind.letter === 'c' ? [] : buildIvaEntries(payload.Iva);
+  const iva = discriminatesIva(voucherKind.letter) ? buildIvaEntries(payload.Iva) : [];
 
   return {
-    cae: response.cae,
-    caeFechaVencimiento: response.caeVencimiento,
-    ...(voucherKind.family === 'recibo' ? { cbteDescripcion: 'RECIBO' } : {}),
+    cae,
+    caeFechaVencimiento: caeVencimiento,
+    ...(isReceipt(voucherKind) ? { cbteDescripcion: 'RECIBO' } : {}),
     cbteDesde: number,
     cbteFecha: payload.CbteFch,
     cbteHasta: number,
@@ -137,27 +153,26 @@ export function mapBillingResultToPdfData(
     fechaServicioHasta: payload.FchServHasta,
     fechaVtoPago: payload.FchVtoPago,
     importeExento: payload.ImpOpEx || undefined,
-    importeIva: voucherKind.letter === 'c' ? 0 : payload.ImpIVA,
+    importeIva: discriminatesIva(voucherKind.letter) ? payload.ImpIVA : 0,
     // La plantilla muestra este importe como "Subtotal" en la B y como neto gravado en la A.
-    importeNetoGravado:
-      voucherKind.letter === 'c'
-        ? payload.ImpTotal
-        : voucherKind.letter === 'b'
-          ? roundToCents(payload.ImpTotal - payload.ImpTrib)
-          : payload.ImpNeto,
+    importeNetoGravado: !discriminatesIva(voucherKind.letter)
+      ? payload.ImpTotal
+      : voucherKind.letter === 'b'
+        ? roundToCents(payload.ImpTotal - payload.ImpTrib)
+        : payload.ImpNeto,
     importeNetoNoGravado: payload.ImpTotConc || undefined,
     importeTotal: roundToCents(payload.ImpTotal),
     items: buildItems(result, extras.descripcion?.trim() || DEFAULT_ITEM_DESCRIPTION),
     iva: iva.length > 0 ? iva : undefined,
     // La plantilla del SDK solo conoce pesos y dolares; el resto se muestra con su codigo ARCA.
-    moneda: CURRENCY_CODES[payload.MonId] ?? payload.MonId,
+    moneda: payload.MonId,
     observaciones: buildPdfLegends(result),
     puntoVenta: payload.PtoVta,
     receptor: {
       condicionIva: capitalizeWords(formatIvaConditionLabel(payload.CondicionIVAReceptorId)),
       // Consumidor final sin documento: el QR igual sale con tipo 99 y numero 0 (el SDK usa `Number(nro) || 0`).
       documentoNro: isUnidentified ? EMPTY_TEXT : String(payload.DocNro),
-      documentoTipo: isUnidentified ? 'Documento' : (DOCUMENT_TYPE_NAMES[payload.DocTipo] ?? String(payload.DocTipo)),
+      documentoTipo: isUnidentified ? 'Documento' : documentTypeName(payload.DocTipo),
       domicilio: extras.receptorDomicilio?.trim() || EMPTY_TEXT,
       razonSocial: extras.receptorNombre?.trim() || (isConsumer ? 'Consumidor Final' : EMPTY_TEXT),
     },
@@ -166,7 +181,7 @@ export function mapBillingResultToPdfData(
 
 /** En WSFEX el numero tambien lo asigna ARCA al autorizar. */
 function resolveExportVoucherNumber(result: ExportExecutionResult): number {
-  const number = result.response.raw?.FEXAuthorizeResult?.FEXResultAuth?.Cbte_nro || result.payload.Cbte_nro;
+  const number = result.response.arcaNumber || result.payload.Cbte_nro;
 
   if (!number) {
     throw new PdfError('PDF_GENERATION_ERROR', 'La respuesta de ARCA no trae el número del comprobante.');
@@ -174,13 +189,6 @@ function resolveExportVoucherNumber(result: ExportExecutionResult): number {
 
   return number;
 }
-
-/** El titulo que lleva la E de Comprobantes en linea, en lugar del "FACTURA" de la plantilla. Por tipo ARCA. */
-const EXPORT_VOUCHER_TITLES: Readonly<Record<number, string>> = {
-  19: 'FACTURA DE EXPORTACIÓN',
-  20: 'NOTA DE DÉBITO DE EXPORTACIÓN',
-  21: 'NOTA DE CRÉDITO DE EXPORTACIÓN',
-};
 
 /**
  * WSFEX usa sus propios codigos de moneda (`DOL`, `060`), pero la E de Comprobantes en linea muestra la divisa con
@@ -231,9 +239,7 @@ export function mapExportResultToPdfData(
 ): InvoicePdfData {
   const { display, payload, response } = result;
 
-  if (!response.cae || !response.caeVencimiento) {
-    throw new PdfError('PDF_GENERATION_ERROR', 'El comprobante no tiene CAE: no se puede generar el PDF.');
-  }
+  const { cae, caeVencimiento } = requireCae(response);
 
   const number = resolveExportVoucherNumber(result);
   const items: InvoicePdfItem[] = payload.Items.Item.map((item) => ({
@@ -242,16 +248,18 @@ export function mapExportResultToPdfData(
     descripcion: item.Pro_ds,
     precioUnitario: item.Pro_precio_uni,
     subtotal: item.Pro_total_item,
-    unidadMedida: display.unitNames[item.Pro_umed] ?? 'unidad',
+    unidadMedida:
+      display.unitNames[item.Pro_umed] ??
+      (item.Pro_umed === DEFAULT_EXPORT_UNIT_CODE ? 'unidad' : String(item.Pro_umed)),
   }));
   const observaciones = [payload.Obs_comerciales, payload.Obs].map((value) => value.trim()).filter(Boolean);
 
   return {
-    cae: response.cae,
-    caeFechaVencimiento: response.caeVencimiento,
+    cae,
+    caeFechaVencimiento: caeVencimiento,
     cbteDesde: number,
     cbteFecha: payload.Fecha_cbte,
-    cbteDescripcion: EXPORT_VOUCHER_TITLES[payload.Cbte_Tipo],
+    cbteDescripcion: result.voucherKind.pdfTitle,
     cbteHasta: number,
     cbteLetra: result.voucherKind.letter.toUpperCase(),
     cbteTipo: payload.Cbte_Tipo,
@@ -262,7 +270,7 @@ export function mapExportResultToPdfData(
       puntoVenta: voucher.Cbte_punto_vta,
       tipo: voucher.Cbte_tipo,
     })),
-    concepto: payload.Tipo_expo === 2 ? 2 : 1,
+    concepto: conceptCode(payload.Tipo_expo === SERVICES_EXPORT_TYPE ? 'servicios' : 'productos'),
     condicionIvaExportacion: EXPORT_IVA_LEGEND,
     cotizacion: payload.Moneda_ctz,
     destinoComprobante: display.countryName ?? String(payload.Dst_cmp),

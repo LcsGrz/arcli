@@ -1,13 +1,14 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ZodError } from 'zod';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { ConfigurationError } from '../../../lib/errors/app-error';
-import { formatConfig } from '../config.presenter';
-import { resolveRowsPerList, ROWS_PER_LIST_DEPRECATION_WARNING } from '../config.schemas';
-import { ConfigService, deprecatedConfigKeyWarning, resolveConfigDirectory } from '../config.service';
+import { openConfigFileStore } from '../../../services/files/conf-config-store';
+import { nodeLocalFiles } from '../../../services/files/local-files';
+import { serializeConfig } from '../config.presenter';
+import { CONFIG_DEFAULTS, resolveRowsPerList, ROWS_PER_LIST_DEPRECATION_WARNING } from '../config.schemas';
+import { ConfigService, deprecatedConfigKeyWarning } from '../config.service';
 
 const temporaryDirectories: string[] = [];
 
@@ -16,10 +17,7 @@ function createService(): ConfigService {
 
   temporaryDirectories.push(cwd);
 
-  return new ConfigService({
-    cwd,
-    projectName: 'arcli-test',
-  });
+  return new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(cwd) });
 }
 
 function writePemFile(directory: string, filename: string, content: string): string {
@@ -99,6 +97,28 @@ describe('config.service', () => {
     }
   });
 
+  it('guarda y borra en un solo cambio, o no cambia nada', () => {
+    const service = createService();
+
+    try {
+      service.setValue('aliasCbu', 'otra.cuenta');
+
+      expect(() => service.changeValues({ remove: ['aliasCbu'], set: [['cbu', '123']] })).toThrow(/22 dígitos/);
+      expect(() => service.changeValues({ remove: ['noExiste'], set: [['cbu', '0110599520000012345678']] })).toThrow(
+        /noExiste/,
+      );
+      expect(service.getConfig()).toMatchObject({ aliasCbu: 'otra.cuenta' });
+      expect(service.getConfig().cbu).toBeUndefined();
+
+      const config = service.changeValues({ remove: ['aliasCbu'], set: [['cbu', '0110599520000012345678']] });
+
+      expect(config.cbu).toBe('0110599520000012345678');
+      expect(service.getConfig().aliasCbu).toBeUndefined();
+    } finally {
+      service.close();
+    }
+  });
+
   it('says a saved CBU with a wrong check digit comes from the config, why, and how to change it', () => {
     const service = createService();
 
@@ -117,7 +137,7 @@ describe('config.service', () => {
           ],
           message:
             'El CBU guardado en la config no es válido: no coincide el dígito verificador del bloque de la cuenta (los últimos 14 dígitos).',
-          suggestion: expect.stringContaining('`arcli config establecer cbu <CBU>`'),
+          suggestion: expect.stringContaining('`arcli config establecer cuenta <CBU> [ALIAS]`'),
         }),
       );
       expect(service.setValue('cbu', '0110599520000012345678').cbu).toBe('0110599520000012345678');
@@ -142,7 +162,12 @@ describe('config.service', () => {
     try {
       writeFileSync(service.getPath(), JSON.stringify({ cuit: 'abc', puntoVentaPorDefecto: 3 }));
 
-      expect(() => service.getConfig()).toThrow(ZodError);
+      expect(() => service.getConfig()).toThrow(
+        expect.objectContaining({
+          code: 'INPUT_VALIDATION_ERROR',
+          issues: [{ label: 'cuit', mensaje: 'El CUIT debe tener 11 dígitos', ruta: ['cuit'] }],
+        }),
+      );
       expect(service.unsetValue('cuit').puntoVentaPorDefecto).toBe(3);
 
       writeFileSync(service.getPath(), JSON.stringify({ cuit: 'abc' }));
@@ -311,7 +336,7 @@ describe('config.service', () => {
     let thrown: unknown;
 
     try {
-      new ConfigService({ cwd, projectName: 'arcli-test' }).close();
+      new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(cwd) }).close();
     } catch (error) {
       thrown = error;
     }
@@ -321,6 +346,78 @@ describe('config.service', () => {
     expect((thrown as ConfigurationError).details).toEqual({ path: configPath });
     expect((thrown as ConfigurationError).suggestion).toMatch(/arcli config/);
     expect(readFileSync(configPath, 'utf8')).toBe(corruptContent);
+  });
+
+  /** Caracterización antes de ARQ-12 PR 3: el adaptador del `ConfigStore` tiene que leer y escribir igual que conf. */
+  describe('el archivo, como lo lee y escribe hoy', () => {
+    function serviceOver(content: string): { readonly path: string; readonly service: ConfigService } {
+      const cwd = mkdtempSync(join(tmpdir(), 'arcli-config-test-'));
+      const path = join(cwd, 'config.json');
+
+      temporaryDirectories.push(cwd);
+      writeFileSync(path, content, 'utf8');
+
+      return { path, service: new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(cwd) }) };
+    }
+
+    it('lee un config.json con BOM y lo reescribe sin BOM, con tabs', () => {
+      const { path, service } = serviceOver('﻿{"cuit": "20123456786"}');
+
+      try {
+        expect(service.getConfig().cuit).toBe('20123456786');
+
+        service.setValue('puntoVenta', '3');
+
+        const written = readFileSync(path, 'utf8');
+
+        // Los bytes exactos de cada clave los fijan los dorados de `configuracion/archivo-*`.
+        expect(written.startsWith('{\n\t"')).toBe(true);
+        expect(written).toBe(JSON.stringify(JSON.parse(written), undefined, '\t'));
+        expect(JSON.parse(written)).toMatchObject({ cuit: '20123456786', puntoVentaPorDefecto: 3 });
+      } finally {
+        service.close();
+      }
+    });
+
+    it.each(['[]', 'null', '42', '"20123456786"'])('un JSON que no es un objeto (%s) se lee como vacío', (content) => {
+      const { path, service } = serviceOver(content);
+
+      try {
+        expect(service.getConfig().cuit).toBeUndefined();
+        // Sano: se completa con los defaults, como una config nueva.
+        expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(CONFIG_DEFAULTS);
+      } finally {
+        service.close();
+      }
+    });
+
+    it('sin config.json, crea la carpeta y el archivo con los defaults', () => {
+      const cwd = join(mkdtempSync(join(tmpdir(), 'arcli-config-test-')), 'nueva');
+
+      temporaryDirectories.push(dirname(cwd));
+
+      const service = new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(cwd) });
+
+      try {
+        expect(readFileSync(join(cwd, 'config.json'), 'utf8')).toBe(JSON.stringify(CONFIG_DEFAULTS, undefined, '\t'));
+      } finally {
+        service.close();
+      }
+    });
+
+    it('un valor rechazado no toca los bytes del archivo', () => {
+      const content = '{"cuit":"20123456786","cert":{},"key":{},"emisor":{}}';
+      const { path, service } = serviceOver(content);
+
+      try {
+        const before = readFileSync(path, 'utf8');
+
+        expect(() => service.setValue('cuit', 'abc')).toThrow(/El CUIT "abc" no es válido/);
+        expect(readFileSync(path, 'utf8')).toBe(before);
+      } finally {
+        service.close();
+      }
+    });
   });
 });
 
@@ -375,6 +472,17 @@ describe('filasPorLista y la clave deprecada comprobantesPorLista', () => {
       expect(config.comprobantesPorLista).toBeUndefined();
       expect(readStoredFile(service)).toMatchObject({ filasPorLista: 25 });
       expect(readStoredFile(service)).not.toHaveProperty('comprobantesPorLista');
+    } finally {
+      service.close();
+    }
+  });
+
+  it.each(['cuit', 'cbu', 'aliasCbu'])('un alias con `%s` se rechaza: es solo de `cuenta`', (key) => {
+    const service = createService();
+
+    try {
+      expect(() => service.setValue(key, '20123456786', 'mi.alias')).toThrow(/solo se guarda con `cuenta`/);
+      expect(service.getConfig().cuit).toBeUndefined();
     } finally {
       service.close();
     }
@@ -478,7 +586,7 @@ describe('config escrita por una versión anterior', () => {
 
     try {
       const config = service.getConfig();
-      const snapshot = JSON.parse(formatConfig(config, service.resolvePaths(config))) as Record<string, unknown>;
+      const snapshot = serializeConfig(config, service.resolvePaths(config)) as Record<string, unknown>;
 
       expect(snapshot).toMatchObject({
         alicuota: '21',
@@ -536,34 +644,5 @@ describe('config escrita por una versión anterior', () => {
     } finally {
       service.close();
     }
-  });
-});
-
-describe('ARCLI_CONFIG_DIR', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it('usa esa carpeta para el config.json y sus carpetas', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'arcli-config-dir-'));
-
-    vi.stubEnv('ARCLI_CONFIG_DIR', ` ${directory} `);
-
-    const service = new ConfigService();
-
-    try {
-      expect(resolveConfigDirectory()).toBe(directory);
-      expect(service.getPath()).toBe(join(directory, 'config.json'));
-    } finally {
-      service.close();
-      rmSync(directory, { force: true, recursive: true });
-    }
-  });
-
-  // Solo resuelve: sin cwd, un ConfigService con la variable vacia apuntaria a la config real.
-  it('vacia o sin definir, usa la carpeta de siempre', () => {
-    vi.stubEnv('ARCLI_CONFIG_DIR', '  ');
-
-    expect(resolveConfigDirectory()).toBeUndefined();
   });
 });

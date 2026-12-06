@@ -1,76 +1,86 @@
 import { AppError, HELP_SUGGESTION } from '../../lib/errors/app-error';
+import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
+import type { ErrorCode } from '../../lib/errors/error-codes';
+import { summarizeError } from '../../lib/errors/error-summary';
+import { serializeError } from '../../lib/errors/serialize-error';
+import { ISSUES_URL } from '../../lib/links';
+import { shortenPath } from '../../lib/paths/mask-path';
+import { normalizeSearchText } from '../../lib/text/search';
 import { errorPanel } from '../components/errorPanel';
-import { renderJson } from '../primitives/renderJson';
 import { bold } from '../primitives/text';
 
-function formatErrorTitle(code: string): string {
-  switch (code) {
-    case 'CONFIGURATION_ERROR':
-      return 'Error de configuración';
-    case 'CERTIFICATE_EXPIRED':
-      return 'Certificado vencido';
-    case 'INPUT_VALIDATION_ERROR':
-      return 'Error de entrada';
-    case 'BATCH_VALIDATION_ERROR':
-      return 'Lote inválido';
-    case 'BATCH_EMISSION_ERROR':
-      return 'Lote interrumpido';
-    case 'EMISSION_UNCERTAIN':
-      return 'Emisión sin confirmar';
-    case 'PDF_GENERATION_ERROR':
-    case 'PDF_ISSUER_INCOMPLETE':
-    case 'PDF_PLUGIN_MISSING':
-      return 'PDF no generado';
-    case 'PDF_PLUGIN_INSTALL_ERROR':
-      return 'Plugin de PDF no instalado';
-    default:
-      return 'Error';
-  }
-}
+/** Los que no estan se titulan "Error". */
+const ERROR_TITLES: Readonly<Partial<Record<ErrorCode, string>>> = {
+  BATCH_EMISSION_ERROR: 'Lote interrumpido',
+  BATCH_VALIDATION_ERROR: 'Lote inválido',
+  CANCELLED: 'Emisión cancelada',
+  CERTIFICATE_EXPIRED: 'Certificado vencido',
+  CONFIGURATION_ERROR: 'Error de configuración',
+  EMISSION_UNCERTAIN: 'Emisión sin confirmar',
+  INPUT_VALIDATION_ERROR: 'Error de entrada',
+  PDF_GENERATION_ERROR: 'PDF no generado',
+  PDF_ISSUER_INCOMPLETE: 'PDF no generado',
+  PDF_PLUGIN_INSTALL_ERROR: 'Plugin de PDF no instalado',
+  PDF_PLUGIN_MISSING: 'PDF no generado',
+};
+
+/** La sugerencia del panel para los errores que no traen la suya. */
+const ERROR_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
+  BATCH_VALIDATION_ERROR: 'Corregí esos comprobantes en el archivo y volvé a correr el lote completo.',
+  CONFIGURATION_ERROR: 'Revisá la configuración con `arcli config` o corré `arcli config revisar`.',
+  INPUT_VALIDATION_ERROR: HELP_SUGGESTION,
+};
 
 function formatErrorHint(error: AppError): string | null {
-  if (error.suggestion) {
-    return error.suggestion;
-  }
-
-  switch (error.code) {
-    case 'CONFIGURATION_ERROR':
-      return 'Revisá la configuración con `arcli config` o corré `arcli config revisar`.';
-    case 'INPUT_VALIDATION_ERROR':
-      return HELP_SUGGESTION;
-    case 'BATCH_VALIDATION_ERROR':
-      return 'Corregí esos comprobantes en el archivo y volvé a correr el lote completo.';
-    case 'BATCH_EMISSION_ERROR':
-      return 'Los comprobantes de arriba ya se emitieron: no los vuelvas a cargar. Antes de reintentar el que falló, verificá con `arcli ultimos` si se emitió; después reintentá los que quedaron sin procesar.';
-    default:
-      return null;
-  }
+  return error.suggestion || (ERROR_HINTS[error.code] ?? null);
 }
 
-function detectTransientError(message: string): {
-  readonly sugerencia: string;
-  readonly title: string;
-} | null {
-  if (message.includes('coe.alreadyAuthenticated')) {
-    return {
-      sugerencia:
-        'ARCA todavía tiene abierta una sesión anterior. Esperá un par de minutos y probá de nuevo, con los mismos datos.',
-      title: 'Error transitorio WSAA',
-    };
-  }
+/** Lo que dicen Node y los clientes HTTP cuando no hubo conexion o se corto. */
+const NETWORK_ERROR =
+  /\b(?:EAI_AGAIN|ECONNABORTED|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|ETIMEDOUT)\b|socket hang up|fetch failed/;
 
-  if (message.includes('Transacción Activa')) {
-    return {
-      sugerencia:
-        'ARCA devolvió una transacción activa. Esperá unos segundos y reintentá la emisión antes de modificar datos del comprobante.',
-      title: 'Error transitorio ARCA',
-    };
-  }
-
-  return null;
+function formatUnexpectedErrorHint(error: unknown, message: string): string {
+  return error instanceof ArcaDeadlineError || NETWORK_ERROR.test(message)
+    ? 'Revisá tu conexión a internet y probá de nuevo en unos minutos. Con `arcli estado` ves si ARCA responde.'
+    : `Si el problema persiste, revisá la configuración con \`arcli config revisar\` o avisanos en ${ISSUES_URL}.`;
 }
 
-function formatErrorDetails(details: Record<string, unknown> | undefined): string[] {
+const TRANSIENT_ERROR_TITLES = {
+  arca: 'Error transitorio ARCA',
+  wsaa: 'Error transitorio WSAA',
+} as const;
+
+/** Como se lee cada clave de `detalles` en el panel; el JSON no cambia. */
+const DETAIL_LABELS: Readonly<Record<string, string>> = {
+  causa: 'Causa',
+  cause: 'Causa',
+  entorno: 'Entorno',
+  idSolicitud: 'Solicitud',
+  path: 'Ruta',
+  salida: 'Salida',
+  vencimiento: 'Vencimiento',
+};
+
+/** Datos para quien lee el JSON: en el panel ya los dicen el mensaje y la sugerencia. */
+const JSON_ONLY_DETAILS: ReadonlySet<string> = new Set(['codigoCausa']);
+
+/** Los que son solo para el JSON en un codigo y en otros se muestran. */
+const JSON_ONLY_DETAILS_BY_CODE: Readonly<Partial<Record<ErrorCode, ReadonlySet<string>>>> = {
+  BATCH_EMISSION_ERROR: new Set(['numero']),
+  EMISSION_UNCERTAIN: new Set(['entorno', 'numero', 'puntoVenta', 'tipoArca']),
+  // El motivo (`danada`, `no-existe`) es para quien lee el JSON: el mensaje ya lo dice en castellano.
+  LOCAL_DATA_ERROR: new Set(['motivo']),
+};
+
+/** Si el texto ya trae el valor, entero: un `7` no cuenta como dicho por un `17`. */
+function alreadySaid(text: string, value: unknown): boolean {
+  const target = normalizeSearchText(String(value)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  return new RegExp(`(?<![\\p{L}\\p{N}])${target}(?![\\p{L}\\p{N}])`, 'u').test(normalizeSearchText(text));
+}
+
+/** Los detalles que el panel suma: sin repetir lo que ya dicen el mensaje o la sugerencia. */
+function formatErrorDetails({ code, details }: AppError, said: string): string[] {
   if (!details) {
     return [];
   }
@@ -78,60 +88,31 @@ function formatErrorDetails(details: Record<string, unknown> | undefined): strin
   // Arrays y objetos (por ejemplo, la lista de items de un lote) solo van en el JSON:
   // en texto se verian como "[object Object]" y ya estan en el mensaje.
   return Object.entries(details)
+    .filter(([key]) => !JSON_ONLY_DETAILS.has(key) && !JSON_ONLY_DETAILS_BY_CODE[code]?.has(key))
     .filter(([, value]) => value !== null && value !== undefined && value !== '' && typeof value !== 'object')
-    .map(([key, value]) => {
-      const label = key === 'path' ? 'Ruta' : key;
-
-      return `${bold(`${label}:`)} ${String(value)}`;
-    });
-}
-
-function formatErrorDetailsAsJson(details: Record<string, unknown> | undefined): Record<string, unknown> | null {
-  if (!details) {
-    return null;
-  }
-
-  return Object.fromEntries(
-    Object.entries(details)
-      .filter(([, value]) => value !== null && value !== undefined && value !== '')
-      .map(([key, value]) => [key === 'path' ? 'ruta' : key, value]),
-  );
+    .filter(
+      ([key, value]) =>
+        !alreadySaid(said, key === 'path' ? shortenPath(String(value)) : value) && !alreadySaid(said, value),
+    )
+    .map(([key, value]) => `${bold(`${DETAIL_LABELS[key] ?? key}:`)} ${String(value)}`);
 }
 
 /** Un error de la app o inesperado. Los de un esquema (zod) los describe el dominio: ver `formatInputIssues`. */
-export function formatAppError(error: unknown, useJson: boolean): string {
+export function formatAppError(error: unknown): string {
   if (error instanceof AppError) {
-    if (useJson) {
-      return renderJson({
-        codigo: error.code,
-        detalles: formatErrorDetailsAsJson(error.details),
-        error: error.message,
-        // Siempre presente: `null` cuando no hay que sugerir, igual que en los errores inesperados.
-        sugerencia: error.suggestion ?? null,
-      });
-    }
-
-    const details = formatErrorDetails(error.details);
     const hint = formatErrorHint(error);
-    return errorPanel(formatErrorTitle(error.code), error.message, details, hint ?? undefined);
+    const details = formatErrorDetails(error, `${error.message}\n${hint ?? ''}`);
+
+    return errorPanel(ERROR_TITLES[error.code] ?? 'Error', error.message, details, hint ?? undefined);
   }
 
-  const message = error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
-  const transientError = detectTransientError(message);
-
-  if (useJson) {
-    return renderJson({
-      codigo: transientError ? 'TRANSIENT_ERROR' : 'UNEXPECTED_ERROR',
-      detalles: null,
-      error: message,
-      sugerencia: transientError?.sugerencia ?? null,
-    });
-  }
+  const { error: message, sugerencia } = serializeError(error);
+  const { transient } = summarizeError(error);
 
   return errorPanel(
-    transientError?.title ?? 'Error inesperado',
+    transient ? TRANSIENT_ERROR_TITLES[transient] : 'Error inesperado',
     message,
     [],
-    transientError?.sugerencia ?? 'Si el problema persiste, revisá la configuración o reintentá con más contexto.',
+    sugerencia ?? formatUnexpectedErrorHint(error, message),
   );
 }

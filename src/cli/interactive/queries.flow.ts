@@ -3,6 +3,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { toIsoCurrencyCode } from '../../modules/billing/currency-codes';
 import { resolveRowsPerList } from '../../modules/config/config.schemas';
 import { formatFceObligationAsText } from '../../modules/fce/fce-obligation.presenter';
+import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
 import { BACK } from '../../modules/interactive/wizard';
 import { taxpayerNotFoundError } from '../../modules/padron/padron';
 import { formatPadronAsText } from '../../modules/padron/padron.presenter';
@@ -25,10 +26,17 @@ import {
 import { ArcaFceObligationGateway } from '../../services/arca/arca-fce-obligation.gateway';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
-import { writeTerminalError, writeTerminalOutput } from '../../ui';
-import { formatCliError } from '../error-output';
-import { withSpinner } from '../spinner';
+import { writeTerminalOutput } from '../../ui';
+import { ResentSignalError } from '../interruption';
 
+import { waitForArca } from './arca-wait';
+import {
+  clientsContextOf,
+  clientSheet,
+  runEmissionFromMenu,
+  savedClientByCuit,
+  saveQueriedClient,
+} from './clients.flow';
 import { runHistoryFlow } from './history.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { runMonotributoQuery } from './monotributo.flow';
@@ -40,15 +48,15 @@ import {
   chooseFromFilterList,
   chooseOne,
   chooseStep,
-  confirm,
   FILTER_LIST_EXTRA_LINES,
   fitPageSize,
   isPromptCancellation,
 } from './prompts';
 import type { InteractiveSession } from './session';
-import { normalizeDocumentNumber, validateCuit } from './validators';
+import { showAssistantError } from './show-assistant-error';
+import { runVoucherCheckQuery } from './voucher-check.flow';
 
-type QueryOption = 'comprobantes' | 'cotizacion' | 'cuit' | 'fce' | 'monotributo' | 'tablas';
+type QueryOption = 'comprobantes' | 'constatar' | 'cotizacion' | 'cuit' | 'fce' | 'monotributo' | 'tablas';
 
 /** Lo que pasa despues de una consulta: seguir en el submenu, o volver al menu principal (se emitio una factura). */
 type QueryOutcome = 'menu' | 'seguir';
@@ -58,9 +66,12 @@ function rowsPerPage(session: InteractiveSession): number {
   return resolveRowsPerList(session.runtime.config);
 }
 
+type AfterPadron = 'emitir' | 'guardar' | 'no' | 'ver';
+
 /**
  * "Datos de un CUIT", como `arcli padron`. Despues ofrece emitirle una factura, con el CUIT y la condicion IVA ya
- * cargados.
+ * cargados, y guardarlo como cliente con lo que trajo el padron (sin otra consulta) o, si ya esta guardado, ver su
+ * ficha (CLIENTES-1 PR 4).
  */
 async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome> {
   const answer = await askTextStep('CUIT a consultar:', { validate: validateCuit });
@@ -71,8 +82,10 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
 
   const cuit = normalizeDocumentNumber(answer);
   const { environment } = session.runtime;
-  const taxpayer = await withSpinner('Consultando el padrón...', () =>
-    new ArcaPadronGateway(session.arca).getTaxpayer(cuit),
+  const taxpayer = await waitForArca(
+    'Consultando el padrón...',
+    () => new ArcaPadronGateway(session.arca).getTaxpayer(cuit),
+    { query: true },
   );
 
   if (!taxpayer) {
@@ -88,19 +101,53 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
     name: taxpayer.name ?? undefined,
   };
 
+  // Sin CUIT en la config no hay base de clientes; si no se puede leer, se avisa una vez y no se ofrece.
+  let clients = session.runtime.config.cuit ? clientsContextOf(session) : undefined;
+
   for (;;) {
-    const emit = await confirm(
+    const saved = clients ? await savedClientByCuit(clients, String(cuit)) : { available: false };
+
+    if (!saved.available) {
+      clients = undefined;
+    }
+
+    const next = await chooseOne<AfterPadron>(
       `¿Le emitimos una factura a ${taxpayer.name ?? formatCuit(cuit)}?`,
-      'Emitir una factura a este CUIT',
-      'No, volver',
+      [
+        { name: 'Emitir una factura a este CUIT', value: 'emitir' },
+        ...(saved.client
+          ? [{ name: 'Ver el cliente', value: 'ver' as const }]
+          : saved.available
+            ? [{ name: 'Guardarlo como cliente', value: 'guardar' as const }]
+            : []),
+        { name: 'No, volver', value: 'no' },
+      ],
+      undefined,
+      { escapeValue: 'no', filter: false },
     );
 
-    if (!emit) {
+    if (next === 'no') {
       return 'seguir';
     }
 
-    // Volver desde el primer paso de la factura vuelve a esta pregunta.
-    if ((await runInvoiceFlow(session, undefined, receiver)) !== BACK) {
+    if (next === 'guardar' && clients) {
+      if ((await saveQueriedClient(clients, { cuit: String(cuit), lookup: { taxpayer } })) === 'menu') {
+        return 'menu';
+      }
+
+      continue;
+    }
+
+    if (next === 'ver' && clients && saved.client) {
+      if ((await clientSheet(clients, saved.client)) === 'menu') {
+        return 'menu';
+      }
+
+      continue;
+    }
+
+    // Volver desde el primer paso de la factura vuelve a esta pregunta. Cancelarla dice que no se emitio nada.
+    if ((await runEmissionFromMenu(() => runInvoiceFlow(session, undefined, receiver))) !== BACK) {
       return 'menu';
     }
   }
@@ -116,8 +163,10 @@ async function runFceObligationQuery(session: InteractiveSession): Promise<void>
 
   const cuit = normalizeDocumentNumber(answer);
   const issueDate = formatDateAsArcaDate(new Date());
-  const obligation = await withSpinner('Consultando ARCA...', () =>
-    new ArcaFceObligationGateway(session.arca).getObligation(cuit, issueDate),
+  const obligation = await waitForArca(
+    'Consultando ARCA...',
+    () => new ArcaFceObligationGateway(session.arca).getObligation(cuit, issueDate),
+    { query: true },
   );
 
   writeTerminalOutput(
@@ -128,10 +177,13 @@ async function runFceObligationQuery(session: InteractiveSession): Promise<void>
 async function loadTable(session: InteractiveSession, table: ParameterTable): Promise<ParameterEntry[]> {
   const gateway = new ArcaParametersGateway(session.arca);
 
-  return withSpinner('Consultando ARCA...', async () =>
-    table === 'puntos-venta'
-      ? (await gateway.getSalesPoints()).map(salesPointToEntry)
-      : filterCurrentEntries(await gateway.listTable(table), formatDateAsArcaDate(new Date())),
+  return waitForArca(
+    'Consultando ARCA...',
+    async () =>
+      table === 'puntos-venta'
+        ? (await gateway.getSalesPoints()).map(salesPointToEntry)
+        : filterCurrentEntries(await gateway.listTable(table), formatDateAsArcaDate(new Date())),
+    { query: true },
   );
 }
 
@@ -169,8 +221,10 @@ async function runQuotationQuery(session: InteractiveSession): Promise<void> {
 
     const quotation =
       quotations.get(currency) ??
-      (await withSpinner('Consultando la cotización...', () =>
-        new ArcaParametersGateway(session.arca).getQuotation(currency),
+      (await waitForArca(
+        'Consultando la cotización...',
+        () => new ArcaParametersGateway(session.arca).getQuotation(currency),
+        { query: true },
       ));
 
     quotations.set(currency, quotation);
@@ -235,6 +289,9 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
       return 'seguir';
     case 'cuit':
       return runPadronQuery(session);
+    case 'constatar':
+      await runVoucherCheckQuery(session);
+      return 'seguir';
     case 'fce':
       await runFceObligationQuery(session);
       return 'seguir';
@@ -251,7 +308,7 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
 }
 
 /**
- * Submenu "Consultas": los comprobantes emitidos y lo que el CLI consulta con `padron`, `fce-obligado`,
+ * Submenu "Consultas": los comprobantes emitidos y lo que el CLI consulta con `padron`, `constatar`, `fce-obligado`,
  * `monotributo` y `parametros`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
  */
 export async function runQueriesMenu(session: InteractiveSession): Promise<void> {
@@ -269,6 +326,14 @@ export async function runQueriesMenu(session: InteractiveSession): Promise<void>
         markIfNew(
           { description: 'Nombre, domicilio y condición frente al IVA', name: 'Datos de un CUIT', value: 'cuit' },
           'consultas',
+        ),
+        markIfNew(
+          {
+            description: 'Si un comprobante que te dieron existe en ARCA y sus datos coinciden',
+            name: 'Constatar un comprobante recibido',
+            value: 'constatar',
+          },
+          'constatar',
         ),
         markIfNew(
           {
@@ -318,11 +383,12 @@ export async function runQueriesMenu(session: InteractiveSession): Promise<void>
         return;
       }
     } catch (error) {
-      if (isPromptCancellation(error)) {
+      // Con la segunda señal emitiendo, el proceso esta por terminar: no se escribe nada mas.
+      if (isPromptCancellation(error) || error instanceof ResentSignalError) {
         throw error;
       }
 
-      writeTerminalError(() => formatCliError(error, false));
+      await showAssistantError(error);
     }
   }
 }

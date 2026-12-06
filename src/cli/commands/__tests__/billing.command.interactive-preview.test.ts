@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { BillingPreviewItem } from '../../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { systemClock } from '../../../services/time/system-clock';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { runInteractiveBillingPreview } from '../billing.command.interactive-preview';
 
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
@@ -29,7 +31,7 @@ import { writeTerminalOutput } from '../../../ui';
 import { listSelect as select } from '../../interactive/list-select';
 import { chooseOne } from '../../interactive/prompts';
 
-function createRuntime(overrides: Partial<ResolvedArcaRuntime> = {}): ResolvedArcaRuntime {
+function createRuntime(overrides: Partial<CliArcaRuntime> = {}): CliArcaRuntime {
   return {
     certificateNotices: [],
     config: {
@@ -50,6 +52,7 @@ function createRuntime(overrides: Partial<ResolvedArcaRuntime> = {}): ResolvedAr
       key: 'KEY',
       production: false,
     },
+    cuit: 20123456786,
     environment: 'testing',
     outputJson: false,
     outputRaw: false,
@@ -75,6 +78,17 @@ function createInput(overrides: Partial<BillingCommandInput> = {}): BillingComma
   };
 }
 
+function itemsOf(inputs: readonly BillingCommandInput[]): BillingPreviewItem[] {
+  const service = new BillingService({ clock: systemClock });
+
+  return inputs.map((input, position) => ({
+    index: position + 1,
+    input,
+    preview: service.preview({ input, runtime: createRuntime() }),
+    warnings: [],
+  }));
+}
+
 const originalStdinIsTty = process.stdin.isTTY;
 const originalStdoutIsTty = process.stdout.isTTY;
 
@@ -97,17 +111,16 @@ describe('runInteractiveBillingPreview', () => {
     setTty(true);
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'file',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
 
     expect(outcome).toEqual({
       confirmedInteractively: false,
-      inputs: [createInput()],
+      items: itemsOf([createInput()]),
       previewShown: false,
       proceed: true,
     });
@@ -118,10 +131,9 @@ describe('runInteractiveBillingPreview', () => {
     setTty(true);
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime({ outputJson: true }),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
@@ -135,10 +147,9 @@ describe('runInteractiveBillingPreview', () => {
     setTty(true);
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput({ dryRun: false, emit: true })],
       modeSource: 'default',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput({ dryRun: false, emit: true })]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
@@ -152,10 +163,9 @@ describe('runInteractiveBillingPreview', () => {
     setTty(false);
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
@@ -170,10 +180,9 @@ describe('runInteractiveBillingPreview', () => {
     vi.mocked(select).mockResolvedValue('emitir');
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
@@ -181,8 +190,15 @@ describe('runInteractiveBillingPreview', () => {
     expect(writeTerminalOutput).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
       confirmedInteractively: true,
-      // "Sí, emitir ahora" también decide el PDF: después de emitir no se pregunta.
-      inputs: [createInput({ dryRun: false, emit: true, pdf: false })],
+      items: [
+        expect.objectContaining({
+          // Lo que se mostró, para emitirlo sin armarlo de nuevo (ARQ-21).
+          confirmed: true,
+          // "Sí, emitir ahora" también decide el PDF: después de emitir no se pregunta.
+          input: createInput({ dryRun: false, emit: true, pdf: false }),
+          preview: expect.objectContaining({ dryRun: true, payload: expect.objectContaining({ CbteTipo: 6 }) }),
+        }),
+      ],
       previewShown: true,
       proceed: true,
     });
@@ -193,23 +209,22 @@ describe('runInteractiveBillingPreview', () => {
     vi.mocked(select).mockResolvedValue('emitir-con-pdf');
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime({ config: { ...createRuntime().config, pdf: 'nunca' } }),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
 
     expect(vi.mocked(select).mock.lastCall?.[0]).toMatchObject({
       choices: [
-        { name: 'Sí, emitir ahora', value: 'emitir' },
-        { name: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
-        { name: 'No, dejar sin emitir', value: false },
+        { short: 'Sí, emitir ahora', value: 'emitir' },
+        { short: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
+        { short: 'No, dejar sin emitir', value: false },
       ],
       default: 'emitir',
     });
-    expect(outcome.inputs).toEqual([createInput({ dryRun: false, emit: true, pdf: true })]);
+    expect(outcome.items.map(({ input }) => input)).toEqual([createInput({ dryRun: false, emit: true, pdf: true })]);
   });
 
   it('starts on the PDF option with `pdf siempre`', async () => {
@@ -217,16 +232,15 @@ describe('runInteractiveBillingPreview', () => {
     vi.mocked(select).mockResolvedValue('emitir');
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime({ config: { ...createRuntime().config, pdf: 'siempre' } }),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
 
     expect(vi.mocked(select).mock.lastCall?.[0]).toMatchObject({ default: 'emitir-con-pdf' });
-    expect(outcome.inputs[0]?.pdf).toBe(false);
+    expect(outcome.items[0]?.input.pdf).toBe(false);
   });
 
   it('only asks to emit when a flag already decided the PDF, and keeps the flag', async () => {
@@ -234,21 +248,20 @@ describe('runInteractiveBillingPreview', () => {
     vi.mocked(select).mockResolvedValue('emitir');
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput({ pdf: true })],
       modeSource: 'default',
       runtime: createRuntime({ config: { ...createRuntime().config, pdf: 'nunca' } }),
-      service: new BillingService(),
+      items: itemsOf([createInput({ pdf: true })]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
 
     expect(vi.mocked(select).mock.lastCall?.[0]).toMatchObject({
       choices: [
-        { name: 'Sí, emitir ahora', value: 'emitir' },
-        { name: 'No, dejar sin emitir', value: false },
+        { short: 'Sí, emitir ahora', value: 'emitir' },
+        { short: 'No, dejar sin emitir', value: false },
       ],
     });
-    expect(outcome.inputs[0]?.pdf).toBe(true);
+    expect(outcome.items[0]?.input.pdf).toBe(true);
   });
 
   it('keeps the original inputs and stops the flow when the user declines', async () => {
@@ -256,17 +269,16 @@ describe('runInteractiveBillingPreview', () => {
     vi.mocked(select).mockResolvedValue(false);
 
     const outcome = await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
 
     expect(outcome).toEqual({
       confirmedInteractively: false,
-      inputs: [createInput()],
+      items: itemsOf([createInput()]),
       previewShown: true,
       proceed: false,
     });
@@ -278,18 +290,16 @@ describe('runInteractiveBillingPreview', () => {
     vi.mocked(select).mockResolvedValue('emitir');
 
     await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime({ environment: 'produccion' }),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'la factura A',
     });
     await runInteractiveBillingPreview({
-      inputs: [createInput(), createInput()],
       modeSource: 'default',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput(), createInput()]),
       useRaw: false,
       voucherLabel: 'este comprobante',
     });
@@ -308,10 +318,9 @@ describe('runInteractiveBillingPreview', () => {
     vi.mocked(select).mockResolvedValue(false);
 
     await runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
@@ -331,10 +340,9 @@ describe('runInteractiveBillingPreview', () => {
     );
 
     const run = runInteractiveBillingPreview({
-      inputs: [createInput()],
       modeSource: 'default',
       runtime: createRuntime(),
-      service: new BillingService(),
+      items: itemsOf([createInput()]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });

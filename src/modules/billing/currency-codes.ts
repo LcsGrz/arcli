@@ -1,3 +1,5 @@
+import { DEFAULT_CURRENCY_CODE } from './billing.constants';
+
 /**
  * Monedas de la tabla de ARCA (`arcli parametros monedas`) con su codigo ISO 4217. Se puede escribir cualquiera de
  * los dos: el ISO es un alias que se traduce al codigo de ARCA antes de enviar. Las que no tienen ISO (`002`, oro)
@@ -9,9 +11,15 @@ export interface ArcaCurrency {
   readonly name: string;
 }
 
+/** Codigo de ARCA de los pesos argentinos (`MonId` en WSFEv1, `Moneda_Id` en WSFEX). */
+export const ARCA_LOCAL_CURRENCY_CODE = 'PES';
+
+/** Codigo de ARCA del dolar estadounidense, en WSFEv1 y en WSFEX. */
+export const ARCA_DOLLAR_CODE = 'DOL';
+
 export const ARCA_CURRENCIES: readonly ArcaCurrency[] = [
-  { arca: 'PES', iso: 'ARS', name: 'Pesos argentinos' },
-  { arca: 'DOL', iso: 'USD', name: 'Dólares estadounidenses' },
+  { arca: ARCA_LOCAL_CURRENCY_CODE, iso: 'ARS', name: 'Pesos argentinos' },
+  { arca: ARCA_DOLLAR_CODE, iso: 'USD', name: 'Dólares estadounidenses' },
   { arca: '060', iso: 'EUR', name: 'Euros' },
   { arca: '012', iso: 'BRL', name: 'Reales' },
   { arca: '011', iso: 'UYU', name: 'Pesos uruguayos' },
@@ -79,6 +87,16 @@ export function toArcaCurrencyCode(code: string): string {
   const normalized = code.trim().toUpperCase();
 
   return BY_ISO_CODE.get(normalized)?.arca ?? normalized;
+}
+
+/** Acepta el codigo ISO (`ARS`, `USD`, `UYU`) o el de ARCA (`PES`, `DOL`, `011`) y devuelve el de ARCA. */
+export function resolveBillingCurrencyCode(currencyCode = DEFAULT_CURRENCY_CODE): string {
+  return toArcaCurrencyCode(currencyCode);
+}
+
+/** Si dos codigos son la misma moneda, en ISO o de ARCA: `EUR` y `060`. */
+export function isSameCurrency(left: string, right: string): boolean {
+  return toArcaCurrencyCode(left) === toArcaCurrencyCode(right);
 }
 
 /** El ISO de un codigo de ARCA, para mostrarlo; si no tiene, el mismo codigo. */

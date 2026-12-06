@@ -4,15 +4,17 @@ import { readFileSync } from 'node:fs';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { maskPath } from '../../lib/paths/mask-path';
 import {
-  formatGeneratedRequestAsJson,
   formatGeneratedRequestAsText,
-  formatImportedCertificateAsJson,
   formatImportedCertificateAsText,
+  serializeGeneratedRequest,
+  serializeImportedCertificate,
 } from '../../modules/certificates/certificate.presenter';
-import { CertificateService, type ImportedCertificate } from '../../modules/certificates/certificate.service';
+import type { CertificateService, ImportedCertificate } from '../../modules/certificates/certificate.service';
+import { explicitEnvironment } from '../../modules/config/arca-profile';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
-import { ConfigService } from '../../modules/config/config.service';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { createCertificateService, withCertificateService } from '../certificate-service';
+import { openConfigService } from '../config-service';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
@@ -22,25 +24,9 @@ interface CertificateCommandOptions {
   readonly reemplazar?: boolean;
 }
 
-function withService<T>(run: (service: CertificateService, config: ConfigService) => T): T {
-  const config = new ConfigService();
-
-  try {
-    return run(new CertificateService({ certificatesRoot: config.getCertificatesPath(), config }), config);
-  } finally {
-    config.close();
-  }
-}
-
 /** `--testing` / `--produccion`; sin ninguno, `undefined` (cada subcomando decide su default). */
-function explicitEnvironment(command: Command): ArcliEnvironment | undefined {
-  const { produccion, testing } = getGlobalOptions(command);
-
-  if (produccion && testing) {
-    throw new InputValidationError('Usá `--testing` o `--produccion`, pero no ambos a la vez.');
-  }
-
-  return produccion ? 'produccion' : testing ? 'testing' : undefined;
+function requestedEnvironment(command: Command): ArcliEnvironment | undefined {
+  return explicitEnvironment(getGlobalOptions(command));
 }
 
 function readCertificateFile(path: string): string {
@@ -67,7 +53,11 @@ async function importWithConfirmation(
     writeTerminalOutput(error.message);
 
     try {
-      if (!(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual'))) {
+      if (
+        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
+          defaultAnswer: false,
+        }))
+      ) {
         throw error;
       }
     } catch (promptError) {
@@ -95,16 +85,16 @@ export function registerCertificateCommand(program: Command): void {
     .option('--alias <alias>', 'nombre del certificado en ARCA (por defecto "arcli")')
     .option('--reemplazar', 'descartar un pedido anterior que todavía no importaste')
     .action((options: CertificateCommandOptions, command: Command) => {
-      withService((service, config) => {
+      withCertificateService((service, config) => {
         const json = resolveOutputJson(command, config.getConfig());
         const request = service.generate({
           alias: options.alias,
-          environment: explicitEnvironment(command) ?? config.getConfig().entornoPorDefecto,
+          environment: requestedEnvironment(command) ?? config.getConfig().entornoPorDefecto,
           replace: options.reemplazar === true,
         });
 
         if (json) {
-          writeTerminalJson(formatGeneratedRequestAsJson(request));
+          writeTerminalJson(serializeGeneratedRequest(request));
 
           return;
         }
@@ -126,19 +116,19 @@ export function registerCertificateCommand(program: Command): void {
     .option('--reemplazar', 'reemplazar el certificado configurado sin preguntar')
     .action(async (file: string, options: CertificateCommandOptions, command: Command) => {
       const content = readCertificateFile(file);
-      const config = new ConfigService();
+      const config = openConfigService();
 
       try {
         const json = resolveOutputJson(command, config.getConfig());
-        const service = new CertificateService({ certificatesRoot: config.getCertificatesPath(), config });
+        const service = createCertificateService(config);
         const imported = await importWithConfirmation(
           service,
-          { content, environment: explicitEnvironment(command), replace: options.reemplazar === true },
+          { content, environment: requestedEnvironment(command), replace: options.reemplazar === true },
           !json && Boolean(process.stdin.isTTY && process.stdout.isTTY),
         );
 
         if (json) {
-          writeTerminalJson(formatImportedCertificateAsJson(imported));
+          writeTerminalJson(serializeImportedCertificate(imported));
 
           return;
         }

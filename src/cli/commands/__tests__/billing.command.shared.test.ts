@@ -3,12 +3,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
+import { at } from '../../../testing/indices';
 import { writeBillingCommandResults, writePdfOutcomes } from '../billing.command.output';
 import { attachPdfs } from '../billing.command.pdf';
 import { REJECTED_EXIT_CODE, setExitCodeForResults, writeResultsWithPdfs } from '../billing.command.shared';
 
 vi.mock('../billing.command.output', () => ({ writeBillingCommandResults: vi.fn(), writePdfOutcomes: vi.fn() }));
-vi.mock('../billing.command.pdf', () => ({ attachPdfs: vi.fn() }));
+vi.mock('../billing.command.pdf', () => ({
+  attachPdfs: vi.fn(),
+  interruptiblePdfSteps: (interruption: unknown) => ({ interruption }),
+}));
 
 function result(status: BillingExecutionResult['response']['status'], dryRun = false): BillingExecutionResult {
   return { dryRun, response: { status } } as BillingExecutionResult;
@@ -42,10 +46,12 @@ describe('setExitCodeForResults', () => {
 describe('writeResultsWithPdfs', () => {
   const emitted = [result('aprobado'), result('aprobado')];
   const withPdf = emitted.map((item) => ({ ...item, pdf: { path: '/tmp/fc.pdf' } }));
+  const interruption = { signal: new AbortController().signal, whileAsking: vi.fn() };
   const options = (outputJson: boolean) => ({
     config: {} as ArcliConfig,
     inputs: [{} as BillingCommandInput, {} as BillingCommandInput, {} as BillingCommandInput],
     interactive: false,
+    interruption,
     output: { environment: 'testing' as const, outputJson, raw: false },
   });
 
@@ -56,6 +62,7 @@ describe('writeResultsWithPdfs', () => {
 
     expect(attachPdfs).toHaveBeenCalledWith(
       expect.objectContaining({ inputs: options(true).inputs.slice(0, 2), results: emitted }),
+      { interruption },
     );
     expect(writeBillingCommandResults).toHaveBeenCalledTimes(1);
     expect(writeBillingCommandResults).toHaveBeenCalledWith(withPdf, options(true).output);
@@ -69,7 +76,7 @@ describe('writeResultsWithPdfs', () => {
     expect(writeBillingCommandResults).toHaveBeenCalledWith(emitted, options(false).output);
     expect(writePdfOutcomes).toHaveBeenCalledWith(emitted, withPdf);
     expect(vi.mocked(writeBillingCommandResults).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(attachPdfs).mock.invocationCallOrder[0],
+      at(vi.mocked(attachPdfs).mock.invocationCallOrder, 0),
     );
   });
 });

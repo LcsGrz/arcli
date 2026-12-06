@@ -1,27 +1,16 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { serializeSavedClientLink } from '../clients/saved-client';
+import { serializeLocalSave } from '../local-data/local-save.presenter';
+import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
-import { type ExportExecutionResult, type ExportResponseError, getExportVoucherKindByArcaType } from './export.types';
+import { getExportVoucherKindByArcaType } from './export.kinds';
+import type { ExportExecutionResult, ExportResponseError } from './export.types';
 
-export interface ExportSerializeOptions {
+interface ExportSerializeOptions {
   readonly raw?: boolean;
 }
 
-// Aditivo: la clave `pdf` solo aparece si se intento generar el PDF.
-function formatPdfOutcome(result: ExportExecutionResult): Record<string, unknown> {
-  if (!result.pdf) {
-    return {};
-  }
-
-  if ('path' in result.pdf) {
-    return { pdf: { ruta: result.pdf.path } };
-  }
-
-  const { code, message, suggestion } = result.pdf.error;
-
-  return { pdf: { error: { codigo: code, mensaje: message, sugerencia: suggestion ?? null } } };
-}
-
-function formatRawResponse(result: ExportExecutionResult): unknown {
+export function formatRawResponse(result: ExportExecutionResult): unknown {
   return result.response.raw ?? { mensaje: 'Sin emisión real. Usá `--emitir` para obtener una respuesta de ARCA.' };
 }
 
@@ -76,7 +65,10 @@ function formatExportBlock(result: ExportExecutionResult): Record<string, unknow
 }
 
 function withSpanishKeys(item: ExportResponseError): Record<string, unknown> {
-  return { ...item, codigo: item.code, mensaje: item.message };
+  // Un texto suelto, sin codigo, no arrastra las claves deprecadas.
+  return item.code === undefined
+    ? { codigo: null, mensaje: item.message }
+    : { ...item, codigo: item.code, mensaje: item.message };
 }
 
 export function serializeExportResult(
@@ -89,6 +81,8 @@ export function serializeExportResult(
     avisos: result.warnings ?? [],
     cae: result.response.cae,
     caeVencimiento: result.response.caeVencimiento,
+    // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).
+    ...(result.savedClient ? { clienteGuardado: serializeSavedClientLink(result.savedClient) } : {}),
     comprobante: result.voucherKind.displayName,
     ...(errors.length + events.length > 0 ? { deprecado: [DEPRECATED_EXPORT_RESPONSE_KEYS] } : {}),
     entorno: result.environment,
@@ -96,10 +90,12 @@ export function serializeExportResult(
     estado: result.response.status,
     eventos: events.map(withSpanishKeys),
     exportacion: formatExportBlock(result),
+    // LIBRO-1: si quedó guardado en esta computadora; `null` sin nada que guardar (vista previa, rechazo sin CAE).
+    guardadoLocal: serializeLocalSave(result.localRecord),
     numero: result.payload.Cbte_nro,
     observaciones: result.response.observaciones,
     observacion: result.response.observacion,
-    ...formatPdfOutcome(result),
+    ...serializePdfOutcome(result.pdf),
     previsualizacion: result.dryRun,
     puntoVenta: result.payload.Punto_vta,
     resultado: result.response.resultado,
@@ -109,12 +105,4 @@ export function serializeExportResult(
   };
 
   return options.raw ? { ...summary, respuesta: formatRawResponse(result) } : summary;
-}
-
-export function formatExportResultAsJson(result: ExportExecutionResult, options: ExportSerializeOptions = {}): string {
-  return JSON.stringify(serializeExportResult(result, options), null, 2);
-}
-
-export function formatRawExportResponse(result: ExportExecutionResult): unknown {
-  return formatRawResponse(result);
 }

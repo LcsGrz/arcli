@@ -1,16 +1,17 @@
 import { type Command, Help } from 'commander';
 
 import { CERTIFICATE_GUIDE_URL, DOCS_SITE_URL } from '../lib/links';
-import type { VoucherFamily, VoucherLetter, VoucherShortcut } from '../modules/billing/billing.types';
+import type { VoucherFamily, VoucherShortcut } from '../modules/billing/billing.types';
 import {
+  discriminatesIva,
   getVoucherFamilyLetters,
   getVoucherKindByFamilyAndLetter,
   getVoucherKindByShortcut,
   VOUCHER_FAMILIES,
   VOUCHER_LETTERS,
 } from '../modules/billing/voucher-kind-map';
-import type { ConfigPublicKey } from '../modules/config/config.schemas';
 import { CONFIG_LABELS, CONFIG_SECTIONS } from '../modules/config/config.sections';
+import { BOOLEAN_CONFIG_KEYS, type ConfigPublicKey } from '../modules/config/config-key-table';
 import {
   buildMinimalFamilyExample,
   buildMinimalShortcutExample,
@@ -21,12 +22,13 @@ import {
   type ExportVoucherKind,
   getExportVoucherKindByFamily,
   isExportNote,
-} from '../modules/export/export.types';
+} from '../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../modules/interactive/config-fields';
 import { resolveUpdateCommand } from '../modules/update-check/package-manager';
 import { renderLogo, uiSymbol } from '../ui';
 
 import { CLI_VERSION } from './version';
+import { familyScope, shortcutScope, type VoucherScope } from './voucher-scope';
 
 const FAMILY_LABELS: Record<VoucherFamily, string> = {
   factura: 'Factura',
@@ -49,17 +51,11 @@ const CORE_RULES = [
   'Fechas: además de D/M/YYYY, hoy, ayer, +N y -N (días desde hoy). En desde y hasta (--sd/--sh, --pd/--ph) también mes-actual y mes-pasado: el día 1 en desde y el último día en hasta.',
 ];
 
-interface HelpScope {
-  readonly isElectronicCredit: boolean;
-  readonly isNote: boolean;
-  readonly letters: readonly VoucherLetter[];
-}
-
 /** Las reglas que dependen del comprobante; la lista de opciones ya muestra solo las que aplican. */
-function createRules(scope: HelpScope): string {
+function createRules(scope: VoucherScope): string {
   const rules = [...CORE_RULES];
 
-  if (scope.letters.some((letter) => letter !== 'c')) {
+  if (scope.letters.some(discriminatesIva)) {
     rules.push(
       'IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional.',
     );
@@ -68,21 +64,22 @@ function createRules(scope: HelpScope): string {
   if (scope.isNote) {
     rules.push(
       scope.isElectronicCredit
-        ? 'Asociado: la factura FCE con --ac o --at, --apv y --ar (la fecha sale de ARCA si falta --afecha); --acuit toma tu CUIT. Con --anulacion, anula un comprobante que rechazó el comprador: la NC asocia la factura o una ND FCE, y la ND una NC FCE.'
-        : 'Asociado: la factura, el recibo u otra nota de la misma letra con --ac o --at, --apv, --ar y --acuit, o un período con --periodo-desde y --periodo-hasta.',
+        ? 'Asociado: la factura FCE con --ac o --at y --ar, y --apv si es de otro punto de venta (la fecha sale de ARCA si falta --afecha); --acuit toma tu CUIT. Con --anulacion, anula un comprobante que rechazó el comprador: la NC asocia la factura o una ND FCE, y la ND una NC FCE.'
+        : 'Asociado: la factura, el recibo u otra nota de la misma letra con --ac o --at y --ar, más --apv si es de otro punto de venta y --acuit si es de otro CUIT, o un período con --periodo-desde y --periodo-hasta.',
     );
   } else if (scope.isElectronicCredit) {
-    rules.push('FCE: necesita CBU (--cbu o la clave cbu de la config); --transferencia es sca por defecto.');
+    rules.push('FCE: necesita CBU (--cbu o la clave cuenta de la config); --transferencia es sca por defecto.');
   }
 
   return section('Reglas', compactList(rules));
 }
 
-function section(title: string, body: string): string {
+/** Un bloque de la ayuda: el título y su cuerpo. También lo usa la de `arcli clientes`. */
+export function section(title: string, body: string): string {
   return [title, body].join('\n');
 }
 
-function compactList(values: readonly string[]): string {
+export function compactList(values: readonly string[]): string {
   return values.map((value) => `  - ${value}`).join('\n');
 }
 
@@ -203,12 +200,12 @@ const BOOLEAN_CONFIG_VALUES = 'true/false, si/no o 1/0';
 
 /** Valores de las claves que el asistente no edita o que, siendo booleanas, aceptan mas formas que si/no. */
 const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
+  ...Object.fromEntries(BOOLEAN_CONFIG_KEYS.map((key) => [key, BOOLEAN_CONFIG_VALUES])),
   alicuota: 'general, reducida, incrementada, cero o el número: 0, 2.5, 5, 10.5, 21, 27; por defecto 21',
-  bruto: BOOLEAN_CONFIG_VALUES,
   consultarPadron: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
-  emitir: BOOLEAN_CONFIG_VALUES,
-  json: BOOLEAN_CONFIG_VALUES,
-  verificarFce: BOOLEAN_CONFIG_VALUES,
+  'asistente.comandoEquivalente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
+  'asistente.ofrecerGuardarCliente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
+  copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };
 
 function describeConfigValues(key: ConfigPublicKey): string | undefined {
@@ -249,9 +246,19 @@ function createConfigKeysSection(): string {
 }
 
 export function createConfigSetHelp(): string {
-  return ['', createConfigKeysSection(), '', section('Ejemplo', '  - arcli config establecer puntoVenta 3'), ''].join(
-    '\n',
-  );
+  return [
+    '',
+    createConfigKeysSection(),
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli config establecer puntoVenta 3',
+        '  - arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
 }
 
 export function createConfigHelp(): string {
@@ -327,11 +334,13 @@ export function createStorybookHelp(): string {
         '  - arcli storybook',
         '  - arcli storybook bordes',
         '  - arcli storybook certificados',
+        '  - arcli storybook clientes',
         '  - arcli storybook colores',
         '  - arcli storybook componentes',
         '  - arcli storybook comprobantes',
         '  - arcli storybook configuracion',
         '  - arcli storybook consultas',
+        '  - arcli storybook datos',
         '  - arcli storybook errores',
         '  - arcli storybook json',
       ].join('\n'),
@@ -432,6 +441,48 @@ export function createPadronHelp(): string {
   ].join('\n');
 }
 
+export function createVoucherCheckHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Saber si un comprobante que recibiste existe en ARCA y coincide con lo que te entregaron.',
+        'Con los datos del comprobante, o con --qr y la dirección que trae su QR.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli constatar fa 3-1234 --emisor 30709965812 -f 10/11/2026 -m 12.100 --cae 76463926585341 --cuit 20111111112',
+        'arcli constatar fb 00003-00001234 --emisor 30709965812 -f 10/11 -m 1.500,50 --cae 76463926585341',
+        'arcli constatar --qr "https://www.arca.gob.ar/fe/qr/?p=…" --json',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'El tipo es el atajo (fa, fb, fc, nca, fcea…) o el código de ARCA: también se constatan los que ARCLI no emite, como la A con leyenda "Operación sujeta a retención" (51).',
+        'En clase A (también la A con leyenda) y en FCE (A, B y C) va --cuit con el CUIT del receptor. En B y C comunes, el documento del receptor solo si el importe supera $ 10.000.000.',
+        'El importe coincide aunque difiera hasta $ 1 o un 0,01 %: ARCA tiene ese margen.',
+        'Constatado: exit 0. No constatado (no existe o no coincide): exit 2, con el motivo de ARCA. Un error: exit 1.',
+        'Lo que el tipo necesita (el receptor, una fecha desde 2013) se pide antes, también con --qr: si el QR no lo trae, constatá con los datos.',
+        'Solo consulta: no emite ni modifica nada.',
+      ]),
+    ),
+    '',
+    section(
+      'Requisitos',
+      compactList([
+        'Autorizar wscdc: el certificado tiene que estar autorizado para el servicio wscdc en ARCA, igual que wsfe.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createMonotributoHelp(): string {
   return [
     '',
@@ -460,6 +511,40 @@ export function createMonotributoHelp(): string {
         'De la página de categorías de ARCA, sin certificado. ARCLI la guarda y la vuelve a leer con --actualizar.',
         'Sin conexión, o si la página cambió, usa la guardada o la tabla incluida en ARCLI.',
         'ARCA actualiza las categorías en febrero y agosto.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createLocalDataHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Ver dónde guarda ARCLI tus comprobantes y clientes en esta computadora, cuánto ocupan y su última copia.',
+        'Volver a una copia si la base se dañó o se perdió algo: la actual queda apartada, no se borra.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli datos',
+        'arcli datos copias',
+        'arcli datos copias --clientes',
+        'arcli datos restaurar ultima',
+        'arcli datos restaurar comprobantes-2026-11-26-120000.db --testing',
+        'arcli datos restaurar ultima --reemplazar --json',
+      ]),
+    ),
+    '',
+    section(
+      'Copias',
+      compactList([
+        'Una por día, la primera vez que ARCLI guarda algo, y otra antes de actualizar ARCLI. Quedan las últimas 7 diarias y 2 de antes de actualizar.',
+        'La diaria se apaga con arcli config establecer copias no; la de antes de actualizar se hace igual.',
       ]),
     ),
     '',
@@ -501,6 +586,7 @@ export function createVoucherQueryHelp(): string {
         '  - arcli ultimos nca --cantidad 25   últimas 25 notas de crédito A',
         '  - arcli consultar fb 14             detalle de la factura B número 14',
         '  - arcli consultar fb 14 --json      lo mismo, en JSON',
+        '  - arcli consultar fb 14 --arca      en ARCA, aunque esté guardado en esta computadora',
         '  - arcli ultimos fe --pv 4           últimas facturas de exportación E del punto de venta 4',
       ].join('\n'),
     ),
@@ -510,7 +596,9 @@ export function createVoucherQueryHelp(): string {
       [
         '  - El tipo es el atajo del comprobante: fa, fb, fc, nca, ndb, fcea, fe, nce, etc. La E se consulta en WSFEX.',
         '  - Sin --pv usa el punto de venta de la config.',
-        '  - Solo consulta: no emite ni modifica nada.',
+        '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
+        '  - Con --arca, o en testing, va siempre a ARCA (y guarda lo que trae).',
+        '  - No emite nada.',
       ].join('\n'),
     ),
     '',
@@ -524,17 +612,7 @@ export function createShortcutHelp(shortcut: VoucherShortcut): string {
     return '';
   }
 
-  return [
-    '',
-    createShortcutSummary(shortcut),
-    '',
-    createRules({
-      isElectronicCredit: definition.isElectronicCredit,
-      isNote: definition.requiresAssociatedVoucher,
-      letters: [definition.letter],
-    }),
-    '',
-  ].join('\n');
+  return ['', createShortcutSummary(shortcut), '', createRules(shortcutScope(definition)), ''].join('\n');
 }
 
 /** Lo que cambia entre la factura y las notas E. */
@@ -577,7 +655,7 @@ export function createExportShortcutHelp(kind: ExportVoucherKind = EXPORT_VOUCHE
       compactList([
         `Vista previa: ${minimal}`,
         `Emitir: ${minimal} --emitir`,
-        `Con ítems, que tienen que sumar --monto: ${minimal} --item ${item}`,
+        `Con ítems, sin -m (el total es su suma): ${minimal.replace(/ -m \S+/, '')} --item ${item}`,
         `Desde un JSON: arcli ${shortcut} --cargar ${file} --json`,
         'Más ejemplos: arcli ejemplos',
       ]),
@@ -587,17 +665,7 @@ export function createExportShortcutHelp(kind: ExportVoucherKind = EXPORT_VOUCHE
 }
 
 export function createFamilyHelp(family: VoucherFamily): string {
-  return [
-    '',
-    createFamilySummary(family),
-    '',
-    createRules({
-      isElectronicCredit: family.includes('electronica'),
-      isNote: family.includes('nota'),
-      letters: getVoucherFamilyLetters(family),
-    }),
-    '',
-  ].join('\n');
+  return ['', createFamilySummary(family), '', createRules(familyScope(family)), ''].join('\n');
 }
 
 export function createProgramHelp(): string {

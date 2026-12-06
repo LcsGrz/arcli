@@ -28,6 +28,7 @@ arcli fc --cargar ./voucher.json
   - JSON
   - config
   - defaults internos
+- Un flag que cambia a quién, qué comprobante o qué moneda descarta del JSON los datos que dependían del valor anterior: en un lote, solo en los comprobantes donde cambia. Por ejemplo, con `--cuit` de otro cliente no van el nombre, el domicilio ni el IVA del archivo. La lista está en [Datos del JSON que un flag descarta](validation-rules.md#datos-del-json-que-un-flag-descarta).
 
 ### Errores comunes
 
@@ -61,6 +62,97 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 
 - un ítem inválido hace fallar el lote completo
 - asumir que hay resultados parciales cuando la validación corta antes
+
+## Lote a clientes guardados
+
+### Cuándo usarlo
+
+Cuando facturás todos los meses a los mismos clientes y los tenés en [`arcli clientes`](clientes.md).
+
+### Requisitos
+
+- los clientes guardados, con su alias o documento
+- en cada comprobante, la clave `cliente` en lugar de `tipoDocumento`, `numeroDocumento` e `ivaReceptor`
+
+```json
+[
+  { "cliente": "acme", "concepto": "servicios", "montoTotal": 15000 },
+  { "cliente": "30546689979", "concepto": "servicios", "montoTotal": 8000, "receptorDomicilio": "Otra 123" }
+]
+```
+
+### Comando
+
+```bash
+arcli fc --cargar ./abonos.json --emitir --json
+```
+
+Con `--cliente` en la línea de comandos, el mismo cliente vale para todo el lote (y gana a la clave `cliente` de cada comprobante).
+
+### Resultado esperado
+
+- cada comprobante con el documento, la condición de IVA, el nombre y el domicilio de su cliente; lo que el comprobante escribe (`receptorDomicilio`, `ivaReceptor`…) gana a lo guardado
+- en JSON, cada resultado con `clienteGuardado: { id, alias }`
+
+### Errores comunes
+
+- un cliente que no está: `BATCH_VALIDATION_ERROR` con `CLIENT_NOT_FOUND` en su índice, y no se emite ninguno
+- `cliente` junto con `tipoDocumento` o `numeroDocumento` en el mismo comprobante: son dos receptores
+- en la `E`, la clave `cliente` es un cliente guardado; el nombre va en `receptorNombre` y el domicilio en `receptorDomicilio` (`cliente` con un nombre y `domicilioCliente` siguen andando con un aviso hasta la 3.0)
+
+## Guardar los receptores de un lote como clientes
+
+### Cuándo usarlo
+
+Cuando facturás por primera vez a varios receptores y querés tenerlos en [`arcli clientes`](clientes.md) para la próxima.
+
+### Requisitos
+
+- cada receptor con su documento (un consumidor final sin documento no se guarda)
+- la clave `guardarCliente` en cada comprobante a guardar: `true` sin alias, o el alias
+
+```json
+[
+  {
+    "concepto": "servicios",
+    "guardarCliente": "acme",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 15000,
+    "numeroDocumento": 30711111111,
+    "receptorNombre": "ACME S.A.",
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "guardarCliente": true,
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 8000,
+    "numeroDocumento": 30123456,
+    "tipoDocumento": "dni"
+  }
+]
+```
+
+### Comando
+
+```bash
+arcli fc --cargar ./nuevos.json --emitir --json
+```
+
+Con `--guardar-cliente` en la línea de comandos (al final), vale para todo el lote y gana a la clave `guardarCliente`, salvo `"guardarCliente": false`, que excluye ese comprobante. Sin alias guarda cada receptor distinto que no esté guardado, y los comprobantes que no se pueden guardar (un consumidor final sin documento, una nota sobre un comprobante asociado o uno con la clave `cliente`) se emiten igual: se saltean con un aviso en sus `avisos` y en stderr (`fc 43: no se guardó el receptor como cliente: es un consumidor final sin documento.`). Con alias, el lote tiene que ser de un solo receptor.
+
+### Resultado esperado
+
+- solo con CAE, cada receptor guardado con lo que usó su comprobante: documento, condición de IVA, nombre y domicilio
+- en JSON, cada resultado con `clienteGuardado: { id, alias, nuevo }`: `nuevo: false` si el documento ya estaba guardado (no se cambian sus datos, se anota su último uso y se avisa; un receptor que se repite en el lote se guarda una vez)
+
+### Errores comunes
+
+Todos salen antes de emitir, con `BATCH_VALIDATION_ERROR` y el código de cada comprobante en su índice (`detalles.comprobantes[].codigo`), y no se emite ninguno:
+
+- un alias inválido o de otro cliente, el mismo alias para dos receptores o un receptor con dos alias (un CUIT y un CUIL con el mismo número son el mismo receptor): `INPUT_VALIDATION_ERROR`
+- con la clave `guardarCliente` en el comprobante, o con alias en `--guardar-cliente`: un comprobante con la clave `cliente`, una nota sobre un asociado o un consumidor final sin documento, `INPUT_VALIDATION_ERROR`
+- `--cliente` y `--guardar-cliente` juntos en la línea de comandos no llegan al lote: `INPUT_VALIDATION_ERROR`, aunque el cliente no exista
 
 ## Caso de automatización
 

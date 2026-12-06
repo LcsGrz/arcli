@@ -1,7 +1,7 @@
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
 import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
 import { sumExportItems } from '../../../modules/export/export.items';
-import { exportTextFieldError } from '../../../modules/export/export.mappers';
+import { exportTextFieldError } from '../../../modules/export/export.text-fields';
 import {
   DEFAULT_EXPORT_UNIT_CODE,
   EXPORT_TOTAL_ONLY_UNIT_CODES,
@@ -17,11 +17,12 @@ import {
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { amountCurrencyCode, amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
+import { validateItemNumber } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
-import { withSpinner } from '../../spinner';
+import { actionChoice } from '../action-choice';
+import { waitForArca } from '../arca-wait';
 import { askTextStep, chooseFromFilterList, chooseStep, editRowsStep } from '../prompts';
-import { validateItemNumber } from '../validators';
 
 export interface ExportItemsStepDef<S> {
   readonly items: Lens<S, readonly ExportItemInput[]>;
@@ -39,6 +40,11 @@ export interface ExportItemsStepDef<S> {
   /** Lo que nombra el total: "la factura", "la nota de crédito". */
   readonly voucher: string;
   readonly dependsOn?: readonly WizardDependency[];
+  /**
+   * Donde guarda su memo (la ultima lista y la moneda de sus precios), si no es el suyo: con `dependsOn` de la moneda,
+   * otra moneda olvida la respuesta (y el paso se pregunta, tambien al editar solo "Moneda") pero no la lista.
+   */
+  readonly memoOf?: string;
 }
 
 /** Como en `--item`: sin `|` (separa las partes) y hasta 4000 caracteres (1770). */
@@ -307,7 +313,8 @@ async function applyEdits(
 
 type TotalChoice = 'confirmar' | 'modificar';
 
-function itemsCount(count: number): string {
+/** "1 ítem", "3 ítems": el total del paso y la fila "Ítems" de "¿Qué datos cambiamos?". */
+export function itemsCount(count: number): string {
   return count === 1 ? '1 ítem' : `${count} ítems`;
 }
 
@@ -323,7 +330,7 @@ async function askTotal(
   return chooseStep<TotalChoice>(
     `Importe total de ${voucher}: ${formatMoneyLabel(total, currency)} (${itemsCount(items.length)})`,
     [
-      { disabled: valid === true ? false : valid, name: 'Confirmar', value: 'confirmar' },
+      actionChoice('check', 'Confirmar', 'confirmar' as const, { disabled: valid === true ? false : valid }),
       { description: 'Modificar, borrar o agregar ítems', name: 'Modificar los ítems', value: 'modificar' },
     ],
     valid === true ? 'confirmar' : 'modificar',
@@ -364,15 +371,15 @@ const EDITOR_OPTIONS = {
  * si la moneda cambio, avisa que hay que revisar los importes.
  */
 export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
-  let units: Promise<readonly ExportUnit[]> | undefined;
-
   return {
     dependsOn: def.dependsOn,
     name: 'items',
     run: async (state, { memo, previous }) => {
-      units ??= withSpinner('Consultando las unidades de WSFEX...', def.units);
-
-      const question = { currency: def.currency(state), units: await units };
+      const question = {
+        currency: def.currency(state),
+        // Una vez por comprobante, porque el gateway las recuerda (`cacheExportTables`).
+        units: await waitForArca('Consultando las unidades de WSFEX...', def.units),
+      };
       const answered = previous ? def.items.get(previous as S) : undefined;
       const remembered = memo.get<ItemsMemo>();
       let items: readonly ExportItemInput[] = remembered?.items ?? answered ?? def.initial?.(state) ?? [];
@@ -475,6 +482,7 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
         }
       }
     },
+    memoOf: def.memoOf,
     writes: ['items'],
   };
 }

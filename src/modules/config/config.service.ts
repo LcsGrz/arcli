@@ -1,84 +1,62 @@
-import Conf from 'conf';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
+import { ZodError } from 'zod';
 
 import { ConfigurationError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { withFilePath } from '../../lib/files/file-error';
+import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
-import { describeZodIssues } from '../billing/billing.zod-errors';
+import { deleteAtPath, setAtPath } from '../../lib/json/object-path';
+import { describeZodIssues, parseZodInput } from '../billing/billing.zod-errors';
 
+import { accountAliasRemovedWarning, cbuAliasChange, cbuRemovalWarning } from './cbu-alias-change';
+import { type ArcliConfig, arcliConfigSchema, CONFIG_DEFAULTS } from './config.schemas';
 import {
-  ArcliConfig,
-  arcliConfigSchema,
-  CONFIG_DEFAULTS,
-  ConfigPublicKey,
+  type AccountStoredKey,
+  type CanonicalConfigKey,
+  type ConfigPublicKey,
   configPublicKeySchema,
-  ROWS_PER_LIST_DEPRECATION_WARNING,
-} from './config.schemas';
-import { type CanonicalConfigKey, parseConfigValue } from './config-value-parser';
-
-const CONFIG_KEY_ALIASES: Record<ConfigPublicKey, CanonicalConfigKey> = {
-  alicuota: 'alicuotaPorDefecto',
-  aliasCbu: 'aliasCbu',
-  cbu: 'cbu',
-  'cert.produccion': 'cert.produccion',
-  'cert.testing': 'cert.testing',
-  concepto: 'conceptoPorDefecto',
-  condicionVenta: 'condicionVenta',
-  cotizacion: 'cotizacionPorDefecto',
-  cuit: 'cuit',
-  'emisor.condicionIva': 'emisor.condicionIva',
-  'emisor.domicilio': 'emisor.domicilio',
-  'emisor.iibb': 'emisor.iibb',
-  'emisor.inicioActividades': 'emisor.inicioActividades',
-  'emisor.logo': 'emisor.logo',
-  'emisor.razonSocial': 'emisor.razonSocial',
-  entorno: 'entornoPorDefecto',
-  emitir: 'output.emitirPorDefecto',
-  'exportacion.actividad': 'exportacion.actividad',
-  'exportacion.cert.produccion': 'exportacion.cert.produccion',
-  'exportacion.cert.testing': 'exportacion.cert.testing',
-  'exportacion.key.produccion': 'exportacion.key.produccion',
-  'exportacion.key.testing': 'exportacion.key.testing',
-  filasPorLista: 'filasPorLista',
-  ivaReceptor: 'ivaReceptorPorDefecto',
-  json: 'output.jsonPorDefecto',
-  'key.produccion': 'key.produccion',
-  'key.testing': 'key.testing',
-  moneda: 'monedaPorDefecto',
-  'monotributo.tope': 'monotributo.tope',
-  bruto: 'output.brutoPorDefecto',
-  pdf: 'pdf',
-  pdfCarpeta: 'pdfCarpeta',
-  pdfNavegador: 'pdfNavegador',
-  puntoVenta: 'puntoVentaPorDefecto',
-  ticketPath: 'ticketPath',
-  verificarFce: 'verificarFce',
-  consultarPadron: 'consultarPadron',
-};
-
-/**
- * Claves deprecadas que `config establecer` y `config eliminar` todavia aceptan, con la clave que las reemplaza. No
- * son claves publicas: no salen en la ayuda, el autocompletado ni `arcli config`. Se sacan en la 3.0.0.
- */
-export const DEPRECATED_CONFIG_KEYS: Readonly<
-  Record<string, { readonly replacement: ConfigPublicKey; readonly warning: string }>
-> = {
-  comprobantesPorLista: { replacement: 'filasPorLista', warning: ROWS_PER_LIST_DEPRECATION_WARNING },
-};
+  storedKeyOf,
+} from './config-key-table';
+import { findDeprecatedConfigKey } from './config-keys';
+import {
+  describePending,
+  invalidSavedCbuError,
+  invalidSavedConfigError,
+  isSameOrInside,
+  issuePath,
+  onlyOldProblems,
+  parseConfigProblems,
+  type PendingConfigProblems,
+  suggestConfigFix,
+} from './config-problems';
+import { configFilePath, type ConfigStore, type StoredConfig } from './config-store';
+import { parseConfigValue } from './config-value-parser';
 
 /**
  * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
  * con otro valor, porque se seguiria leyendo si se borra la nueva.
  */
-const LEGACY_STORED_KEYS: Partial<Record<ConfigPublicKey, readonly string[]>> = {
+const LEGACY_STORED_KEYS: Partial<Record<AccountStoredKey | ConfigPublicKey, readonly string[]>> = {
   filasPorLista: ['comprobantesPorLista'],
 };
 
-/** El aviso de una clave deprecada (`comprobantesPorLista`), para mostrarlo al guardarla o borrarla. */
-export function deprecatedConfigKeyWarning(rawKey: string): string | undefined {
+/** El aviso de una clave deprecada (`comprobantesPorLista`, `cbu`), para mostrarlo al guardarla o borrarla. */
+export function deprecatedConfigKeyWarning(
+  rawKey: string,
+  action: 'eliminar' | 'establecer' = 'establecer',
+): string | undefined {
   const key = rawKey.trim();
 
-  return Object.hasOwn(DEPRECATED_CONFIG_KEYS, key) ? DEPRECATED_CONFIG_KEYS[key].warning : undefined;
+  const deprecated = findDeprecatedConfigKey(key);
+
+  if (!deprecated) {
+    return undefined;
+  }
+
+  const { removeWarning, warning } = deprecated;
+
+  return action === 'eliminar' ? (removeWarning ?? warning) : warning;
 }
 
 /** Donde ver las claves y sus valores, si el rechazo no trae una sugerencia propia. */
@@ -102,41 +80,15 @@ function withConfigHelp<T>(parse: () => T): T {
 }
 
 /** Valida un valor como lo haria `arcli config establecer`, sin guardarlo. Lanza un Error con el motivo. */
-export function validateConfigValue(publicKey: ConfigPublicKey, rawValue: string): void {
-  parseConfigValue(CONFIG_KEY_ALIASES[publicKey], rawValue);
+export function validateConfigValue(publicKey: ConfigPublicKey, rawValue: string, files: LocalFiles): void {
+  parseConfigValue(storedKeyOf(publicKey), rawValue, files);
 }
 
 export interface ConfigServiceOptions {
-  readonly configName?: string;
-  readonly cwd?: string;
-  readonly projectName?: string;
-}
-
-/**
- * `ARCLI_CONFIG_DIR` usa otra carpeta de config (con sus tickets, plugins y certificados): para tener una config
- * aparte o para los tests de punta a punta, que no pueden tocar la real.
- */
-export function resolveConfigDirectory(): string | undefined {
-  const value = process.env.ARCLI_CONFIG_DIR?.trim();
-
-  return value ? resolve(value) : undefined;
-}
-
-function storeLocation(options: ConfigServiceOptions) {
-  return {
-    configName: options.configName ?? 'config',
-    cwd: options.cwd ?? resolveConfigDirectory(),
-    projectName: options.projectName ?? 'arcli',
-    projectSuffix: '',
-  };
-}
-
-/**
- * Ruta del config.json sin leerlo: `Conf` la calcula al construirse, pero tambien lee el archivo. Sin defaults y
- * con un deserializador que no parsea, no hay nada que escribir y el archivo queda como esta.
- */
-function resolveStorePath(options: ConfigServiceOptions): string {
-  return new Conf({ ...storeLocation(options), deserialize: () => ({}) }).path;
+  /** Para validar las rutas que se guardan (certificado, clave, logo, navegador). */
+  readonly files: LocalFiles;
+  /** El config.json: la app pasa el adaptador sobre la carpeta de datos (src/services/files). */
+  readonly store: ConfigStore;
 }
 
 function defaultTicketPathFor(configPath: string): string {
@@ -146,12 +98,14 @@ function defaultTicketPathFor(configPath: string): string {
 /**
  * Dónde quedarían el config.json y la carpeta de tickets por defecto, sin leer ni escribir el archivo. Lo usa el
  * setup de los tests para frenar la suite si apuntan fuera de la carpeta temporal.
+ *
+ * @internal Solo para el setup de los tests: guardarraíl de aislamiento de la config.
  */
-export function resolveConfigLocation(options: ConfigServiceOptions = {}): {
+export function resolveConfigLocation({ cwd }: { readonly cwd: string }): {
   readonly configPath: string;
   readonly ticketPath: string;
 } {
-  const configPath = resolveStorePath(options);
+  const configPath = configFilePath(cwd);
 
   return { configPath, ticketPath: defaultTicketPathFor(configPath) };
 }
@@ -164,56 +118,88 @@ function invalidConfigFileError(path: string): ConfigurationError {
   );
 }
 
+export interface ConfigChange {
+  /** Con `pending`, sin las claves rotas: las que tienen default lo traen y no es lo guardado. */
+  readonly config: ArcliConfig;
+  readonly pending?: PendingConfigProblems;
+  /** Lo que el cambio hizo ademas de lo pedido, ya guardado. */
+  readonly warnings?: readonly string[];
+}
+
 /**
- * Un CBU guardado que ya no pasa la validación (por ejemplo, desde que se controlan los verificadores): el error
- * dice que viene de la config, el motivo y cómo cambiarlo.
+ * Un cambio ya validado, para aplicarlo sobre lo que se relee al escribir. `saved` es lo releído con los defaults: lo
+ * que depende de lo guardado (el alias del CBU) se decide ahí y no al planear, por si otro proceso escribió en el medio.
  */
-function invalidSavedCbuError(reason: string): InputIssuesError {
-  return new InputIssuesError(
-    `El CBU guardado en la config no es válido: ${reason}.`,
-    [{ label: 'CBU', mensaje: `${reason[0]?.toUpperCase() ?? ''}${reason.slice(1)}.`, ruta: ['cbu'] }],
-    'Cambialo por el correcto con `arcli config establecer cbu <CBU>`; copialo desde el home banking o la constancia del banco.',
+interface PlannedChange {
+  readonly apply: (draft: StoredConfig, saved: StoredConfig) => void;
+  readonly keys: readonly CanonicalConfigKey[];
+  readonly warning?: (saved: StoredConfig) => string | undefined;
+}
+
+/**
+ * Lo guardado (o la config recien validada, que es lo que se escribe), completo con los defaults. El archivo se
+ * completa solo si esta sano (`completeDefaults`): con una clave rota no se toca nada que la persona no haya pedido.
+ */
+function withDefaults(stored: ArcliConfig | StoredConfig): StoredConfig {
+  return { ...CONFIG_DEFAULTS, ...stored };
+}
+
+/** Si a lo guardado le faltan defaults y, completo, queda sano. */
+function lacksDefaults(stored: StoredConfig): boolean {
+  return (
+    Object.keys(CONFIG_DEFAULTS).some((key) => stored[key] === undefined) &&
+    arcliConfigSchema.safeParse(withDefaults(stored)).success
   );
 }
 
+/**
+ * La config de arcli sobre el puerto `ConfigStore`. Cada operacion publica que escribe es un solo `update` y decide
+ * sobre lo que relee ahi: lo que otro proceso guardo en el medio se conserva. Sin bloqueo entre procesos (ARQ-26).
+ */
 export class ConfigService {
-  private readonly store: Conf<ArcliConfig>;
+  private readonly files: LocalFiles;
+  private readonly store: ConfigStore;
 
-  public constructor(options: ConfigServiceOptions = {}) {
+  public constructor(options: ConfigServiceOptions) {
+    this.files = options.files;
+    this.store = options.store;
+
     try {
-      this.store = new Conf<ArcliConfig>({
-        ...storeLocation(options),
-        clearInvalidConfig: false,
-        defaults: CONFIG_DEFAULTS,
-      });
+      withFilePath(this.store.path, () => this.completeDefaults());
     } catch (error) {
       if (error instanceof SyntaxError) {
-        throw invalidConfigFileError(resolveStorePath(options));
+        throw invalidConfigFileError(this.store.path);
       }
 
       throw error;
     }
   }
 
-  public close(): void {
-    this.store._closeWatcher();
-  }
+  /** No queda nada abierto entre operaciones: se mantiene para quien abre y cierra la config. */
+  public close(): void {}
 
   public getConfig(): ArcliConfig {
-    const result = arcliConfigSchema.safeParse(this.store.store);
+    return this.parseSaved(this.store.read());
+  }
 
-    if (result.success) {
-      return result.data;
+  /** La config guardada, validada; con una clave rota, el error dice cual y como arreglarla. */
+  private parseSaved(stored: StoredConfig): ArcliConfig {
+    try {
+      return parseZodInput(arcliConfigSchema, withDefaults(stored));
+    } catch (error) {
+      const savedCbu = stored.cbu;
+      const cbuResult = typeof savedCbu === 'string' ? parseCbu(savedCbu) : undefined;
+
+      if (cbuResult && !cbuResult.ok) {
+        // Con otra clave rota, la sugerencia del CBU sola no alcanza.
+        throw invalidSavedCbuError(
+          cbuResult.reason,
+          error instanceof ZodError && error.issues.length > 1 ? suggestConfigFix(error, this.store.path) : undefined,
+        );
+      }
+
+      throw error instanceof ZodError ? invalidSavedConfigError(error, error, this.store.path) : error;
     }
-
-    const savedCbu: unknown = (this.store.store as Record<string, unknown>).cbu;
-    const cbuResult = typeof savedCbu === 'string' ? parseCbu(savedCbu) : undefined;
-
-    if (cbuResult && !cbuResult.ok) {
-      throw invalidSavedCbuError(cbuResult.reason);
-    }
-
-    throw result.error;
   }
 
   public getPath(): string {
@@ -256,57 +242,235 @@ export class ConfigService {
   }
 
   public initialize(): ArcliConfig {
-    const config = this.getConfig();
-    this.store.store = config;
+    let config: ArcliConfig | undefined;
 
-    return config;
+    this.store.update((stored) => {
+      config = this.parseSaved(stored);
+
+      return withDefaults(config);
+    });
+
+    return definedAfterUpdate(config);
   }
 
   public ensureInitialized(): ArcliConfig {
     return this.initialize();
   }
 
-  public setValue(rawKey: string, rawValue: string): ArcliConfig {
-    const key = this.resolveKey(rawKey);
-    const canonicalKey = CONFIG_KEY_ALIASES[key];
-    const parsedValue = withConfigHelp(() => parseConfigValue(canonicalKey, rawValue, key));
-
-    return this.saveIfValid((draft) => {
-      deleteLegacyKeys(draft, key);
-      setAtPath(draft, canonicalKey, parsedValue);
-    });
+  /** `alias` es solo de `cuenta`: sin el, borra el guardado. */
+  public setValue(rawKey: string, rawValue: string, alias?: string): ArcliConfig {
+    return this.saveIfValid(this.planSet(rawKey, rawValue, alias));
   }
 
   public unsetValue(rawKey: string): ArcliConfig {
-    const key = this.resolveKey(rawKey);
-    const canonicalKey = CONFIG_KEY_ALIASES[key];
+    return this.saveIfValid(this.planUnset(rawKey));
+  }
 
-    return this.saveIfValid((draft) => {
-      deleteLegacyKeys(draft, key);
-      deleteAtPath(draft, canonicalKey);
+  /** Varios cambios juntos: se guardan todos o ninguno. */
+  public changeValues(changes: {
+    readonly remove: readonly string[];
+    readonly set: ReadonlyArray<readonly [key: string, value: string]>;
+  }): ArcliConfig {
+    const plans = [
+      ...changes.remove.map((key) => this.planUnset(key)),
+      ...changes.set.map(([key, value]) => this.planSet(key, value)),
+    ];
+
+    const last = plans.at(-1);
+
+    // Los que llaman siempre traen algun cambio; sin ninguno, antes fallaba con un TypeError al leer `.keys`.
+    if (!last) {
+      throw new Error('No hay cambios para guardar en la config.');
+    }
+
+    return this.saveIfValid({
+      apply: (draft, saved) => plans.forEach((plan) => plan.apply(draft, saved)),
+      // Los valores ya se validaron al planearlos: lo que falle al guardar es de otra clave.
+      keys: last.keys,
     });
+  }
+
+  /** `config establecer`: como `setValue`, pero guarda aunque queden otras claves que ya estaban rotas. */
+  public repairValue(rawKey: string, rawValue: string, alias?: string): ConfigChange {
+    return this.saveIfNotWorse(this.planSet(rawKey, rawValue, alias));
+  }
+
+  /** `config eliminar`: como `unsetValue`, pero guarda aunque queden otras claves que ya estaban rotas. */
+  public repairUnset(rawKey: string): ConfigChange {
+    return this.saveIfNotWorse(this.planUnset(rawKey));
+  }
+
+  private planSet(rawKey: string, rawValue: string, alias?: string): PlannedChange {
+    const key = this.resolveKey(rawKey);
+
+    if (key === 'cuenta') {
+      return this.planAccount(rawValue, alias);
+    }
+
+    if (alias !== undefined) {
+      throw new InputValidationError(`El alias solo se guarda con \`cuenta\`, no con \`${rawKey.trim()}\`.`);
+    }
+
+    const canonicalKey = storedKeyOf(key);
+    const parsedValue = withConfigHelp(() => parseConfigValue(canonicalKey, rawValue, this.files, key));
+    const aliasChange = (saved: StoredConfig) => (key === 'cbu' ? cbuAliasChange(saved, rawValue) : undefined);
+
+    return {
+      apply: (draft, saved) => {
+        deleteLegacyKeys(draft, key);
+        setAtPath(draft, canonicalKey, parsedValue);
+
+        if (aliasChange(saved)?.removesAlias) {
+          deleteAtPath(draft, 'aliasCbu');
+        }
+      },
+      keys: [canonicalKey],
+      warning: (saved) => aliasChange(saved)?.warning,
+    };
+  }
+
+  /** El CBU y su alias en un solo cambio. Sin alias, el guardado se borra: podria ser de otra cuenta. */
+  private planAccount(rawCbu: string, rawAlias: string | undefined): PlannedChange {
+    const cbu = withConfigHelp(() => parseConfigValue('cbu', rawCbu, this.files, 'cuenta'));
+    const alias =
+      rawAlias === undefined
+        ? undefined
+        : withConfigHelp(() => parseConfigValue('aliasCbu', rawAlias, this.files, 'cuenta'));
+
+    return {
+      apply: (draft) => {
+        setAtPath(draft, 'cbu', cbu);
+
+        if (alias === undefined) {
+          deleteAtPath(draft, 'aliasCbu');
+        } else {
+          setAtPath(draft, 'aliasCbu', alias);
+        }
+      },
+      keys: ['cbu', 'aliasCbu'],
+      warning: (saved) => (alias === undefined ? accountAliasRemovedWarning(saved) : undefined),
+    };
+  }
+
+  private planUnset(rawKey: string): PlannedChange {
+    const key = this.resolveKey(rawKey);
+    // Sin el CBU, su alias no se usa: se borran juntos.
+    const keys: readonly CanonicalConfigKey[] =
+      key === 'cuenta' || key === 'cbu' ? ['cbu', 'aliasCbu'] : [storedKeyOf(key)];
+
+    return {
+      apply: (draft) => {
+        deleteLegacyKeys(draft, key);
+        keys.forEach((canonicalKey) => deleteAtPath(draft, canonicalKey));
+      },
+      keys,
+      warning: (saved) => (keys.length > 1 ? cbuRemovalWarning(saved) : undefined),
+    };
+  }
+
+  /** Completa los defaults que falten, solo si lo guardado esta sano. Si no falta nada, no escribe. */
+  private completeDefaults(): void {
+    if (lacksDefaults(this.store.read())) {
+      this.store.update((stored) => (lacksDefaults(stored) ? withDefaults(stored) : undefined));
+    }
   }
 
   /**
    * Aplica el cambio sobre una copia y la guarda solo si queda valida: un valor invalido no puede dejar el CLI
    * inutilizable. Una config que ya estaba rota se puede arreglar cambiando o borrando la clave que falla.
    */
-  private saveIfValid(change: (draft: Record<string, unknown>) => void): ArcliConfig {
-    const draft = structuredClone(this.store.store) as Record<string, unknown>;
+  private saveIfValid(change: PlannedChange): ArcliConfig {
+    let config: ArcliConfig | undefined;
 
-    change(draft);
+    this.store.update((stored) => {
+      const saved = withDefaults(stored);
+      const draft = structuredClone(saved);
 
-    const config = arcliConfigSchema.parse(draft);
-    this.store.store = config;
+      change.apply(draft, saved);
+      config = this.parseDraft(change.keys, draft, saved);
 
-    return config;
+      return withDefaults(config);
+    });
+
+    return definedAfterUpdate(config);
   }
 
-  private resolveKey(rawKey: string): ConfigPublicKey {
+  /**
+   * Si el cambio deja la config sana, guarda como `saveIfValid`. Si no, guarda solo esa clave sobre lo que hay en el
+   * archivo, sin normalizar ni completar el resto, y nada mas que si no hay problemas nuevos. Los avisos salen de lo
+   * releido, en el mismo `update`.
+   */
+  private saveIfNotWorse(change: PlannedChange): ConfigChange {
+    let result: ConfigChange | undefined;
+
+    this.store.update((stored) => {
+      const saved = withDefaults(stored);
+      const draft = structuredClone(saved);
+      const warning = change.warning?.(saved);
+      const warnings = warning === undefined ? {} : { warnings: [warning] };
+
+      change.apply(draft, saved);
+
+      const error = parseConfigProblems(draft);
+      const old = parseConfigProblems(saved);
+
+      if (!error || !change.keys.every((key) => onlyOldProblems(error, old, key))) {
+        const config = this.parseDraft(change.keys, draft, saved);
+
+        result = { config, ...warnings };
+
+        return withDefaults(config);
+      }
+
+      for (const issue of error.issues) {
+        deleteAtPath(draft, issuePath(issue));
+      }
+
+      result = {
+        config: parseZodInput(arcliConfigSchema, draft),
+        pending: describePending(error, this.store.path),
+        ...warnings,
+      };
+
+      const next = structuredClone(stored);
+
+      change.apply(next, saved);
+
+      return next;
+    });
+
+    return definedAfterUpdate(result);
+  }
+
+  private parseDraft(
+    changedKeys: readonly CanonicalConfigKey[],
+    draft: StoredConfig,
+    saved: StoredConfig,
+  ): ArcliConfig {
+    try {
+      return parseZodInput(arcliConfigSchema, draft);
+    } catch (error) {
+      // El valor recien pasado no es un dato guardado: ese error sale como siempre.
+      if (
+        !(error instanceof ZodError) ||
+        error.issues.some((issue) => changedKeys.some((key) => isSameOrInside(issuePath(issue), key)))
+      ) {
+        throw error;
+      }
+
+      throw invalidSavedConfigError(error, parseConfigProblems(saved) ?? error, this.store.path);
+    }
+  }
+
+  private resolveKey(rawKey: string): AccountStoredKey | ConfigPublicKey {
     const key = rawKey.trim();
 
-    if (Object.hasOwn(DEPRECATED_CONFIG_KEYS, key)) {
-      return DEPRECATED_CONFIG_KEYS[key].replacement;
+    const deprecated = findDeprecatedConfigKey(key);
+
+    if (deprecated) {
+      const { replacement, storedAs } = deprecated;
+
+      return storedAs ?? replacement;
     }
 
     const result = configPublicKeySchema.safeParse(key);
@@ -323,34 +487,17 @@ export class ConfigService {
   }
 }
 
-function deleteLegacyKeys(draft: Record<string, unknown>, key: ConfigPublicKey): void {
+/** Lo que la funcion de `update` dejo listo: si `update` volvio sin correrla, el adaptador no cumple el puerto. */
+function definedAfterUpdate<T>(value: T | undefined): T {
+  if (value === undefined) {
+    throw new Error('El almacenamiento de la config no aplicó el cambio.');
+  }
+
+  return value;
+}
+
+function deleteLegacyKeys(draft: Record<string, unknown>, key: AccountStoredKey | ConfigPublicKey): void {
   for (const legacyKey of LEGACY_STORED_KEYS[key] ?? []) {
     deleteAtPath(draft, legacyKey);
-  }
-}
-
-function setAtPath(target: Record<string, unknown>, path: string, value: unknown): void {
-  const keys = path.split('.');
-  const last = keys.pop() as string;
-  let node = target;
-
-  for (const key of keys) {
-    const next = node[key];
-    node = (next && typeof next === 'object' ? next : (node[key] = {})) as Record<string, unknown>;
-  }
-
-  node[last] = value;
-}
-
-function deleteAtPath(target: Record<string, unknown>, path: string): void {
-  const keys = path.split('.');
-  const last = keys.pop() as string;
-  const parent = keys.reduce<unknown>(
-    (node, key) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined),
-    target,
-  );
-
-  if (parent && typeof parent === 'object') {
-    delete (parent as Record<string, unknown>)[last];
   }
 }
