@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 
+import { extrasWithCountry } from '../modules/clients/client-country';
 import type { ClientData } from '../modules/clients/client-store';
 import type { VoucherRecord } from '../modules/vouchers/voucher-record-store';
 import { listClientBackups, listVoucherBackups } from '../services/data';
@@ -81,6 +82,8 @@ const CLIENTS: readonly {
       cuitPais: '55000002126',
       domicilio: '1 Main St, Springfield, IL',
       emails: ['billing@example.com'],
+      // El nombre como lo guarda `clientes agregar --pais-destino "estados unidos"`: sin él, se ve "país 212".
+      extras: extrasWithCountry(undefined, { code: 212, name: 'ESTADOS UNIDOS' }),
       idImpositivo: 'US-000-TEST',
       nombre: 't-Acme Inc.',
       pais: 212,
