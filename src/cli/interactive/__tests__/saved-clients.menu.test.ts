@@ -524,6 +524,22 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
   });
 
+  // Prueba manual de la 2.7: "Listo" al pie, separado de los datos y con el tilde, justo arriba de "← Volver".
+  it('"✓ Listo" va al pie, después de una línea en blanco y no como un dato más', async () => {
+    await seedClients(ACME);
+    await walk(editPhone);
+
+    const [choices = []] = script.chooseStep.mock.calls
+      .filter(([message]) => EDIT_LIST.test(stripAnsi(message)))
+      .map(([, list]) => list);
+    const last = choices.at(-1) as Choice<unknown>;
+
+    expect(stripAnsi(last.name)).toBe('✓ Listo');
+    expect(last.short).toBe('Listo');
+    expect(Separator.isSeparator(choices.at(-2))).toBe(true);
+    expect(choices.filter((choice) => Separator.isSeparator(choice))).toHaveLength(1);
+  });
+
   it('si otro ARCLI lo cambió en el medio, lo dice, no pisa lo suyo y vuelve a la ficha', async () => {
     await seedClients(ACME);
 

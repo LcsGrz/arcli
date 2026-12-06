@@ -54,7 +54,8 @@
   · Teléfono — 11 4444-5555
   · Persona de contacto — sin cargar
   · Notas — sin cargar
-  · Listo — Guardar los cambios
+    ---
+  · ✓ Listo — Guardar los cambios
   = Teléfono — 11 4444-5555
 
 ? [texto] Teléfono:
@@ -73,8 +74,9 @@
   > Teléfono — 11 5555-6666
   · Persona de contacto — sin cargar
   · Notas — sin cargar
-  · Listo — Guardar los cambios
-  = Listo
+    ---
+  · ✓ Listo — Guardar los cambios
+  = ✓ Listo
 
 == pantalla ==
 ┌                                                                                          ┐

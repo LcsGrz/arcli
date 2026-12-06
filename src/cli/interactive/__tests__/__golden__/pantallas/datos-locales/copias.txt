@@ -18,7 +18,7 @@
                Para volver a una: `arcli datos restaurar <copia> --testing`.
 
 
-═ COPIAS · CLIENTES (LOS DOS ENTORNOS) ═════════════════════════════════════════════════════
+═ COPIAS · CLIENTES (AMBOS ENTORNOS) ═══════════════════════════════════════════════════════
 
    Copia                          Hecha             Tipo    Tamaño
    clientes-2026-11-26-120000.db  26/11/2026 12:00  diaria  52 KB

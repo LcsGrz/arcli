@@ -1,11 +1,11 @@
 ? [lista] ¿Qué comprobante querés emitir?
-  arranca en: (ninguna)
-  · Factura C — La emiten monotributistas y exentos
-  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  arranca en: Factura C
   · Factura A — Entre responsables inscriptos, o de RI a monotributista
-  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
-  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  > Factura C — La emiten monotributistas y exentos
   · Factura de crédito electrónica A — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
   · Factura de exportación E — A un cliente del exterior: servicios o bienes
   = Factura de exportación E
 

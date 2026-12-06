@@ -1,8 +1,8 @@
 ? [lista] ¿Qué recibo querés emitir?
-  arranca en: (ninguna)
-  · Recibo C — Por un cobro; lo emiten monotributistas y exentos
-  · Recibo B (nuevo) — Por un cobro a un consumidor final, exento u otros
+  arranca en: Recibo C
   · Recibo A (nuevo) — Por un cobro a un responsable inscripto o monotributista
+  · Recibo B (nuevo) — Por un cobro a un consumidor final, exento u otros
+  > Recibo C — Por un cobro; lo emiten monotributistas y exentos
   = Recibo C
 
 ? [lista] ¿A quién le hacés el recibo?

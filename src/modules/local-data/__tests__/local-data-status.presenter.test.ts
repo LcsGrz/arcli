@@ -79,9 +79,9 @@ describe('el panel de arcli datos (DATOS-1)', () => {
     expect(shown).toContain('DATOS LOCALES');
     expect(shown).toContain('Comprobantes · producción');
     expect(shown).toContain('Comprobantes · testing');
-    expect(shown).toContain('Clientes (los dos entornos)');
+    expect(shown).toContain('Clientes (ambos entornos)');
     expect(shown.indexOf('Comprobantes · producción')).toBeLessThan(shown.indexOf('Comprobantes · testing'));
-    expect(shown.indexOf('Comprobantes · testing')).toBeLessThan(shown.indexOf('Clientes (los dos entornos)'));
+    expect(shown.indexOf('Comprobantes · testing')).toBeLessThan(shown.indexOf('Clientes (ambos entornos)'));
   });
 
   it('la base con su tamaño y la cantidad, y la última copia con fecha argentina, tipo y tamaño', () => {

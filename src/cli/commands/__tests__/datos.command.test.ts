@@ -255,7 +255,7 @@ describe('arcli datos (DATOS-1)', () => {
     expect(shown).toMatch(/Comprobantes · producción Base Todavía no hay: se crea al emitir o consultar/);
     expect(shown).toMatch(/Comprobantes · testing Base \d+ KB · 4 comprobantes/);
     expect(shown).toMatch(/Última copia 27\/11\/2026 12:00 · diaria · \d+ KB/);
-    expect(shown).toMatch(/Clientes \(los dos entornos\) Base \d+ KB · 2 clientes/);
+    expect(shown).toMatch(/Clientes \(ambos entornos\) Base \d+ KB · 2 clientes/);
     expect(shown).toMatch(/Última copia 26\/11\/2026 12:00 · diaria · \d+ KB/);
     expect(shown).toMatch(/datos\/20111111112/);
     expect(stdout).not.toContain(testFolder());

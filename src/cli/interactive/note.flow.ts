@@ -19,7 +19,7 @@ import {
   type AdvancedOptions,
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
-import { conceptChoices, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, initialVoucherKind, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import {
   copyInvoiceAmounts,
@@ -143,7 +143,8 @@ async function askAssociatedKind(
         (await chooseStep(
           question,
           options.map(({ newOption, ...option }) => (newOption ? markIfNew(option, newOption) : option)),
-          picked,
+          // La elegida antes si es de esta familia; si no, la C.
+          options.some((option) => option.value === picked) ? picked : initialVoucherKind(options),
         ));
 
       if (value === BACK) {

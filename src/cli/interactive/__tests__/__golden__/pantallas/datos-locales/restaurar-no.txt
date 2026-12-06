@@ -11,14 +11,14 @@
   · comprobantes-2026-11-27-120000.db — 27/11/2026 12:00 · diaria · 140 KB
   · comprobantes-2026-11-26-120000.db — 26/11/2026 12:00 · diaria · 140 KB
     ---
-    --- Clientes (los dos entornos)
+    --- Clientes (ambos entornos)
   · clientes-2026-11-26-120000.db — 26/11/2026 12:00 · diaria · 52 KB
   = clientes-2026-11-26-120000.db
 
 == pantalla ==
 ╭────────────────────────────────── RESTAURAR UNA COPIA ───────────────────────────────────╮
 ╏                                                                                          │
-╏  Base                        Clientes (los dos entornos)                                 │
+╏  Base                        Clientes (ambos entornos)                                   │
 ╏  Copia                       clientes-2026-11-26-120000.db                               │
 ╏  Hecha                       26/11/2026 12:00 · diaria                                   │
 ╏                                                                                          │

@@ -68,7 +68,21 @@ const INVOICE_DESCRIPTIONS: Record<VoucherLetter, string> = {
   c: 'La emiten monotributistas y exentos',
 };
 
-const INVOICE_SHORTCUTS: readonly VoucherShortcut[] = ['fc', 'fb', 'fa', 'fcec', 'fceb', 'fcea'];
+/** De A a C, despues las FCE de A a C; la E, donde va, al final. */
+const INVOICE_SHORTCUTS: readonly VoucherShortcut[] = ['fa', 'fb', 'fc', 'fcea', 'fceb', 'fcec'];
+
+/** Las C (no FCE) de cada familia: la que arranca marcada en un selector de comprobantes. */
+const INITIAL_SHORTCUTS: ReadonlySet<string> = new Set<VoucherShortcut>(['fc', 'ncc', 'ndc', 'rc']);
+
+/**
+ * La que arranca marcada en un selector de comprobantes: la C, aunque la lista vaya de A a C (antes iba de C a A y
+ * la C, la de monotributistas y exentos, quedaba primera). Sin una C en la lista, `undefined` (arranca en la primera).
+ */
+export function initialVoucherKind<T extends { readonly shortcut: string }>(
+  choices: ReadonlyArray<{ readonly value: T }>,
+): T | undefined {
+  return choices.find((choice) => INITIAL_SHORTCUTS.has(choice.value.shortcut))?.value;
+}
 
 export function invoiceKindChoices(): Array<InteractiveChoice<VoucherKindDefinition>> {
   return INVOICE_SHORTCUTS.map((shortcut) => {
@@ -87,9 +101,9 @@ const RECEIPT_DESCRIPTIONS: Record<VoucherLetter, string> = {
   c: 'Por un cobro; lo emiten monotributistas y exentos',
 };
 
-const RECEIPT_SHORTCUTS: readonly VoucherShortcut[] = ['rc', 'rb', 'ra'];
+const RECEIPT_SHORTCUTS: readonly VoucherShortcut[] = ['ra', 'rb', 'rc'];
 
-/** Los recibos, de C a A como las facturas: se emiten como una factura de la misma letra. */
+/** Los recibos, de A a C como las facturas: se emiten como una factura de la misma letra. */
 export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>> {
   return RECEIPT_SHORTCUTS.map((shortcut) => {
     const definition = VOUCHER_KIND_MAP[shortcut];
