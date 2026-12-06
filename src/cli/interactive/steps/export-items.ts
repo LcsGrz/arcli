@@ -20,6 +20,7 @@ import type { Lens } from '../../../modules/interactive/steps/lens';
 import { validateItemNumber } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
+import { actionChoice } from '../action-choice';
 import { waitForArca } from '../arca-wait';
 import { askTextStep, chooseFromFilterList, chooseStep, editRowsStep } from '../prompts';
 
@@ -329,7 +330,7 @@ async function askTotal(
   return chooseStep<TotalChoice>(
     `Importe total de ${voucher}: ${formatMoneyLabel(total, currency)} (${itemsCount(items.length)})`,
     [
-      { disabled: valid === true ? false : valid, name: 'Confirmar', value: 'confirmar' },
+      actionChoice('check', 'Confirmar', 'confirmar' as const, { disabled: valid === true ? false : valid }),
       { description: 'Modificar, borrar o agregar ítems', name: 'Modificar los ítems', value: 'modificar' },
     ],
     valid === true ? 'confirmar' : 'modificar',

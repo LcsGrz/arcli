@@ -13,3 +13,15 @@ export function uiSymbol(name: UiSymbolName): string {
 
   return usesAsciiBorders() ? ascii : unicode;
 }
+
+/** Los iconos de un boton de accion: confirmar (`check`), dejar como esta (`cross`), editar (`edit`) y volver (`back`). */
+export type ActionIcon = 'back' | 'check' | 'cross' | 'edit';
+
+/**
+ * El texto de un boton con su icono adelante, como "← Volver": `✓ Sí, emitir ahora`, `✕ No, dejarlo`. Con
+ * ARCLI_ASCII=1, el respaldo ASCII (`v Sí, emitir ahora`). Solo para la opcion en la lista: la respuesta que queda
+ * escrita va sin el icono (el `short` de la opcion).
+ */
+export function withIcon(icon: ActionIcon, text: string): string {
+  return `${uiSymbol(icon)} ${text}`;
+}

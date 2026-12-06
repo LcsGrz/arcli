@@ -167,7 +167,8 @@ function saveOptions(): string[] {
   const call = screens.script.chooseStep.mock.calls.find(([message]) => SAVE_QUESTION.test(message));
 
   return (call?.[1] ?? []).flatMap((choice) =>
-    'name' in choice && typeof choice.name === 'string' ? [stripAnsi(choice.name)] : [],
+    // El texto del botón (`short`), sin el ícono de la lista (UI-49).
+    'name' in choice && typeof choice.name === 'string' ? [stripAnsi(choice.short ?? choice.name)] : [],
   );
 }
 

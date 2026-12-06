@@ -511,15 +511,16 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
     expect(runUpdateFlow).not.toHaveBeenCalled();
   });
 
-  it('al filtrar después, se marca la primera que coincide de las que ya estaban', async () => {
+  it('al filtrar después, se marca la que mejor coincide de las que ya estaban', async () => {
     start();
     await seen(PENDING);
     await press(DOWN);
     await arrive();
     // "a" y "ac" tambien estan en "Actualizar…".
+    // Con "a", la que mejor coincide de las que ya estaban: "anterior" empieza con "a" (revisión de #375).
     await press('a');
     expect(screen()).toContain(UPDATE_ROW);
-    expect(marked()).toEqual(['Emitir factura']);
+    expect(marked()).toEqual(['Repetir un comprobante anterior']);
     await press('c', ENTER);
     expect(runInvoiceFlow).toHaveBeenCalledTimes(1);
     expect(runUpdateFlow).not.toHaveBeenCalled();

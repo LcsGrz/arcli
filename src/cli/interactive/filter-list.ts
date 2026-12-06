@@ -9,7 +9,7 @@ import {
   useState,
 } from '@inquirer/core';
 
-import { containsSearchWords, sameSearch, searchWords } from '../../lib/text/search';
+import { containsSearchWords, sameSearch, searchWords, sortBySearchRank } from '../../lib/text/search';
 import { bold, colorize, pointerRow, scrollHint, scrollWindow, stripAnsi } from '../../ui';
 
 import { isCursorKey, useListCursor } from './list-cursor';
@@ -97,6 +97,15 @@ export function matchesSearch(text: string, term: string): boolean {
 }
 
 /**
+ * Las que coinciden, de la que mejor coincide a la que peor (`searchRank`: primero las que tienen lo escrito al
+ * comienzo de una palabra, o como palabra entera); las que empatan, en su orden. "factura c" deja primera la Factura C
+ * y no la A, que también coincide por la "c" de "factura". Sin nada escrito, el orden no cambia.
+ */
+export function rankBySearch<T>(items: readonly T[], textOf: (item: T) => string, term: string): T[] {
+  return searchWords(term).length === 0 ? [...items] : sortBySearchRank(items, (item) => stripAnsi(textOf(item)), term);
+}
+
+/**
  * Si lo escrito es exactamente una fila: su texto, lo que deja al elegirla o sus palabras clave.
  *
  * @internal Exportado para los tests.
@@ -108,8 +117,9 @@ export function isExactRow<T>(row: FilterListRow<T>, term: string): boolean {
 }
 
 /**
- * La fila que se marca al escribir: la que es exactamente lo escrito (con "niger", NIGER aunque NIGERIA vaya antes,
- * como `--pais-destino niger`) o, si ninguna, la primera que coincide.
+ * La fila que se marca al escribir: la que es exactamente lo escrito (como `--pais-destino niger`) o, si ninguna, la
+ * primera de `filterRows`, que ya pone primero las que mejor coinciden. La exacta importa cuando empatan: con
+ * "transferencia", "Transferencia" aunque "Transferencia Internacional" vaya antes.
  */
 function firstMatch<T>(visible: ReadonlyArray<FilterListRow<T>>, term: string): number {
   return Math.max(
@@ -126,8 +136,13 @@ function firstMatch<T>(visible: ReadonlyArray<FilterListRow<T>>, term: string): 
 export function filterRows<T>(rows: ReadonlyArray<FilterListRow<T>>, term: string): Array<FilterListRow<T>> {
   const filtering = searchWords(term).length > 0;
 
-  return rows.filter(
-    (row) => !(filtering && row.unfilteredOnly) && matchesSearch(`${row.label} ${row.keywords ?? ''}`, term),
+  const textOf = (row: FilterListRow<T>) => `${row.label} ${row.keywords ?? ''}`;
+
+  // Las que mejor coinciden primero (`rankBySearch`); la marcada es la primera de ese orden.
+  return rankBySearch(
+    rows.filter((row) => !(filtering && row.unfilteredOnly) && matchesSearch(textOf(row), term)),
+    textOf,
+    term,
   );
 }
 

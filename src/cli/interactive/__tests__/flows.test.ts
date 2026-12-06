@@ -315,7 +315,7 @@ describe('flujos del modo interactivo', () => {
       expect(script.asked.some((question) => /alicuota/i.test(question))).toBe(false);
     });
 
-    it('"Emitir recibo" pregunta la letra entre los recibos, de C a A, sin facturas', async () => {
+    it('"Emitir recibo" pregunta la letra entre los recibos, de A a C, sin facturas', async () => {
       script = createScript([
         [/Qué recibo querés emitir/, 'Recibo C'],
         [/A quién le hacés el recibo/, 'Consumidor final'],
@@ -333,7 +333,7 @@ describe('flujos del modo interactivo', () => {
         stripAnsi(choice.name).replace(' (nuevo)', ''),
       );
 
-      expect(kinds).toEqual(['Recibo C', 'Recibo B', 'Recibo A']);
+      expect(kinds).toEqual(['Recibo A', 'Recibo B', 'Recibo C']);
       expect(buildInvoiceInput(state as NonNullable<typeof state>, session.runtime)).toMatchObject({
         concept: 'productos',
         documentType: 'consumidor-final',
@@ -1861,27 +1861,27 @@ describe('flujos del modo interactivo', () => {
         await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' });
 
         expect(optionNames(/Qué factura\?/)).toEqual([
-          'Factura C',
-          'Factura B',
           'Factura A',
-          'Factura de crédito electrónica C',
-          'Factura de crédito electrónica B',
+          'Factura B',
+          'Factura C',
           'Factura de crédito electrónica A',
+          'Factura de crédito electrónica B',
+          'Factura de crédito electrónica C',
           'Factura de exportación E',
         ]);
         expect(optionNames(/Qué nota de crédito\?/)).toEqual([
-          'Nota de crédito C',
-          'Nota de crédito B',
           'Nota de crédito A',
+          'Nota de crédito B',
+          'Nota de crédito C',
           'Nota de crédito de exportación E',
         ]);
         expect(optionNames(/Qué nota de débito\?/)).toEqual([
-          'Nota de débito C',
-          'Nota de débito B',
           'Nota de débito A',
-          'Nota de débito electrónica C',
-          'Nota de débito electrónica B',
+          'Nota de débito B',
+          'Nota de débito C',
           'Nota de débito electrónica A',
+          'Nota de débito electrónica B',
+          'Nota de débito electrónica C',
           'Nota de débito de exportación E',
         ]);
       });
@@ -1892,18 +1892,18 @@ describe('flujos del modo interactivo', () => {
         await runWizard(noteSteps(createSession(), 3, 'debito'), { kind: 'debito' });
 
         expect(optionNames(/Qué nota de crédito\?/)).toEqual([
-          'Nota de crédito C',
-          'Nota de crédito B',
           'Nota de crédito A',
-          'Nota de crédito electrónica C',
-          'Nota de crédito electrónica B',
+          'Nota de crédito B',
+          'Nota de crédito C',
           'Nota de crédito electrónica A',
+          'Nota de crédito electrónica B',
+          'Nota de crédito electrónica C',
           'Nota de crédito de exportación E',
         ]);
         expect(optionNames(/Qué nota de débito\?/)).toEqual([
-          'Nota de débito C',
-          'Nota de débito B',
           'Nota de débito A',
+          'Nota de débito B',
+          'Nota de débito C',
           'Nota de débito de exportación E',
         ]);
       });
@@ -1920,7 +1920,7 @@ describe('flujos del modo interactivo', () => {
         expect(at(script.chooseStep.mock.calls, 2)[2]).toBe('nota-debito');
       });
 
-      it('los recibos tienen segundo nivel, de C a A', async () => {
+      it('los recibos tienen segundo nivel, de A a C', async () => {
         script = createScript([
           [/Sobre qué comprobante/, 'Recibos'],
           [/Qué recibo\?/, BACK],
@@ -1929,7 +1929,7 @@ describe('flujos del modo interactivo', () => {
 
         await runWizard(noteSteps(createSession(), 3, 'credito'), { kind: 'credito' });
 
-        expect(optionNames(/Qué recibo\?/)).toEqual(['Recibo C', 'Recibo B', 'Recibo A']);
+        expect(optionNames(/Qué recibo\?/)).toEqual(['Recibo A', 'Recibo B', 'Recibo C']);
       });
 
       it('arma una NC A sobre un Recibo A', async () => {

@@ -18,7 +18,7 @@
 │    Base                        140 KB · 4 comprobantes                                   │
 │    Última copia                27/11/2026 12:00 · diaria · 140 KB                        │
 │                                                                                          │
-│  Clientes (los dos entornos)                                                             │
+│  Clientes (ambos entornos)                                                               │
 │    Base                        52 KB · 2 clientes                                        │
 │    Última copia                26/11/2026 12:00 · diaria · 52 KB                         │
 │                                                                                          │

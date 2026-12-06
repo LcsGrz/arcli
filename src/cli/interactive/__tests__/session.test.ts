@@ -211,9 +211,9 @@ describe('previewAndEmit', () => {
       expect(chooseOneMock).toHaveBeenCalledWith(
         expect.stringContaining('Emitimos'),
         [
-          { name: 'Sí, emitir ahora', value: 'emitir' },
-          { name: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
-          { name: 'No, dejar sin emitir', value: false },
+          { name: '✓ Sí, emitir ahora', short: 'Sí, emitir ahora', value: 'emitir' },
+          { name: '✓ Sí, emitir y generar el PDF', short: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
+          { name: '✕ No, dejar sin emitir', short: 'No, dejar sin emitir', value: false },
         ],
         pdf === 'siempre' ? 'emitir-con-pdf' : 'emitir',
         // Esc vuelve a la ultima pregunta del asistente (TUI-15); "No, dejar sin emitir" sigue siendo no.

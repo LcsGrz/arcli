@@ -34,6 +34,7 @@ import {
   toneText,
   uiSymbol,
   type UiTextColor,
+  withIcon,
 } from '../../ui/primitives';
 import type { UiBorderType } from '../../ui/theme';
 import { formatBillingResultAsText } from '../billing/billing.presenter';
@@ -814,7 +815,7 @@ function buildComponentsScene(): string {
   const rowActions = renderRowActionsList({
     active: 0,
     addLabel: '+ Agregar ítem',
-    backLabel: `${uiSymbol('back')} Volver`,
+    backLabel: withIcon('back', 'Volver'),
     highlight: (text) => colorize(text, 'highlight'),
     pageSize: 12,
     rows: [
@@ -896,7 +897,7 @@ function salesPointListDemo(message: string, options: readonly SalesPointOption[
   return [
     `${colorize('?', 'highlight')} ${message}`,
     ...labels.map((label, index) => pointerRow(label, index === 0, (text) => colorize(text, 'highlight'))),
-    pointerRow(`${uiSymbol('back')} Volver`, false),
+    pointerRow(withIcon('back', 'Volver'), false),
   ].join('\n');
 }
 

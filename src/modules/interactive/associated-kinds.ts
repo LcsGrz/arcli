@@ -32,7 +32,7 @@ export interface AssociatedKindGroup {
 }
 
 /**
- * Las notas de `side` (credito o debito) que puede ajustar una nota de `kind`: de C a A, despues las FCE de C a A y
+ * Las notas de `side` (credito o debito) que puede ajustar una nota de `kind`: de A a C, despues las FCE de A a C y
  * al final la de exportacion E.
  */
 function noteOptions(
@@ -53,7 +53,7 @@ function noteOptions(
 
 /**
  * Lo que puede ajustar una nota de `kind`, en dos niveles: primero el tipo de documento y despues el comprobante.
- * Adentro, las letras van de C a A, despues las FCE y al final la E. Solo quedan las familias con alguna opcion.
+ * Adentro, las letras van de A a C, despues las FCE y al final la E (arranca marcada la C: `initialVoucherKind`). Solo quedan las familias con alguna opcion.
  */
 export function associatedKindGroups(kind: 'credito' | 'debito'): AssociatedKindGroup[] {
   const invoices = invoiceKindChoices();

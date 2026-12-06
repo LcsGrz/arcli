@@ -204,16 +204,29 @@ describe('chooseOrTypeStep: lo escrito y las filas', () => {
     expect(answer).toBe('b');
   });
 
-  // Como `--pais-destino niger`: la fila exacta gana a la primera que coincide.
-  it('con "niger", Enter elige NIGER aunque NIGERIA vaya antes', async () => {
+  // Como `--pais-destino niger`: la palabra entera va antes que NIGERIA, donde "niger" es el comienzo.
+  it('con "niger", NIGER va primero y Enter lo elige', async () => {
     const countries = [
       { label: 'NIGERIA', value: 'NIGERIA' },
       { label: 'NIGER', value: 'NIGER' },
     ];
     const { answer, frames } = await run({ parse }, ['n', 'i', 'g', 'e', 'r', ENTER], countries);
 
-    expect(lastDraw(frames.at(-1))).toMatch(/ {2}NIGERIA\n❯ NIGER/);
+    // La palabra entera va primera (revisión de #375): NIGER antes que NIGERIA.
+    expect(lastDraw(frames.at(-1))).toMatch(/❯ NIGER\n {2}NIGERIA/);
     expect(answer).toBe('NIGER');
+  });
+
+  // Revisión de #375: si empatan (las dos tienen "transferencia" entera), quedan en su orden y la exacta se marca.
+  it('con un empate, la fila exacta se marca aunque otra vaya antes', async () => {
+    const terms = [
+      { label: 'Transferencia Internacional', value: 'Transferencia Internacional' },
+      { label: 'Transferencia', value: 'Transferencia' },
+    ];
+    const { answer, frames } = await run({ parse }, [...'transferencia', ENTER], terms);
+
+    expect(lastDraw(frames.at(-1))).toMatch(/ {2}Transferencia Internacional\n❯ Transferencia/);
+    expect(answer).toBe('Transferencia');
   });
 
   it('sin coincidencias muestra "Usar lo escrito" en lugar de "Nada coincide"', async () => {

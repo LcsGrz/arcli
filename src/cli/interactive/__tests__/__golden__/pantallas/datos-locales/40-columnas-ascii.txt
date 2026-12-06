@@ -25,7 +25,7 @@
 |      27/11/2026 12:00 - diaria -     |
 |      140 KB                          |
 |                                      |
-|  Clientes (los dos entornos)         |
+|  Clientes (ambos entornos)           |
 |    Base                              |
 |      52 KB - 2 clientes              |
 |    Última copia                      |
@@ -60,7 +60,7 @@ Las copias diarias se apagan con `arcli
      restaurar <copia> --testing`.
 
 
-+ COPIAS - CLIENTES (LOS DOS ENTORNOS) +
++- COPIAS - CLIENTES (AMBOS ENTORNOS) -+
 |                                      |
 |  clientes-2026-11-26-120000.db       |
 |    26/11/2026 12:00 - diaria - 52    |
@@ -84,7 +84,7 @@ Las copias diarias se apagan con `arcli
   · comprobantes-2026-11-27-120000.db — 27/11/2026 12:00 - diaria - 140 KB
   · comprobantes-2026-11-26-120000.db — 26/11/2026 12:00 - diaria - 140 KB
     ---
-    --- Clientes (los dos entornos)
+    --- Clientes (ambos entornos)
   · clientes-2026-11-26-120000.db — 26/11/2026 12:00 - diaria - 52 KB
   = comprobantes-2026-11-26-120000.db
 

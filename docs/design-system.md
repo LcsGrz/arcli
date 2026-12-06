@@ -77,29 +77,44 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 
 Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada uno tiene su respaldo para `ARCLI_ASCII=1`, que cambia bordes y símbolos pero no las tildes ni la `ñ`. Un símbolo nuevo se agrega en `UI_THEME.symbols`.
 
-| Nombre         | Unicode | ASCII          | Para                     |
-| -------------- | ------- | -------------- | ------------------------ |
-| `check`        | `✓`     | `v`            | Chequeo correcto         |
-| `done`         | `✔`     | `v`            | Pregunta respondida      |
-| `bullet`       | `•`     | `-`            | Listas                   |
-| `separator`    | `·`     | `-`            | Datos en una línea       |
-| `dash`         | `—`     | `-`            | Dato y su valor actual   |
-| `ellipsis`     | `…`     | `...`          | Texto recortado          |
-| `arrow`        | `→`     | `->`           | Ruta en un menú          |
-| `back`         | `←`     | `<`            | Volver                   |
-| `pointer`      | `❯`     | `>`            | Cursor en una lista      |
-| `rule`         | `┈`     | `-`            | Regla de un listado      |
-| `selected`     | `◉`     | `[x]`          | Opción seleccionada      |
-| `unselected`   | `◯`     | `[ ]`          | Opción sin seleccionar   |
-| `removeMark`   | `●`     | `[-]`          | Fila marcada para borrar |
-| `keysMove`     | `↑↓`    | `arriba/abajo` | Ayuda de teclas          |
-| `keyEnter`     | `⏎`     | `enter`        | Ayuda de teclas          |
-| `keyBackspace` | `⌫`     | `backspace`    | Ayuda de teclas          |
-| `moreAbove`    | `↑`     | `^`            | Opciones ocultas arriba  |
-| `moreBelow`    | `↓`     | `v`            | Opciones ocultas abajo   |
-| `moreLeft`     | `←`     | `<`            | Bloque a la izquierda    |
-| `moreRight`    | `→`     | `>`            | Bloque a la derecha      |
-| `squared`      | `²`     | `2`            | Metros cuadrados (`m²`)  |
+| Nombre         | Unicode | ASCII          | Para                                 |
+| -------------- | ------- | -------------- | ------------------------------------ |
+| `check`        | `✓`     | `v`            | Chequeo correcto, botón que confirma |
+| `cross`        | `✕`     | `x`            | Botón que deja como está             |
+| `done`         | `✔`     | `v`            | Pregunta respondida                  |
+| `edit`         | `✎`     | `~`            | Botón que edita                      |
+| `bullet`       | `•`     | `-`            | Listas                               |
+| `separator`    | `·`     | `-`            | Datos en una línea                   |
+| `dash`         | `—`     | `-`            | Dato y su valor actual               |
+| `ellipsis`     | `…`     | `...`          | Texto recortado                      |
+| `arrow`        | `→`     | `->`           | Ruta en un menú                      |
+| `back`         | `←`     | `<`            | Volver                               |
+| `pointer`      | `❯`     | `>`            | Cursor en una lista                  |
+| `rule`         | `┈`     | `-`            | Regla de un listado                  |
+| `selected`     | `◉`     | `[x]`          | Opción seleccionada                  |
+| `unselected`   | `◯`     | `[ ]`          | Opción sin seleccionar               |
+| `removeMark`   | `●`     | `[-]`          | Fila marcada para borrar             |
+| `keysMove`     | `↑↓`    | `arriba/abajo` | Ayuda de teclas                      |
+| `keyEnter`     | `⏎`     | `enter`        | Ayuda de teclas                      |
+| `keyBackspace` | `⌫`     | `backspace`    | Ayuda de teclas                      |
+| `moreAbove`    | `↑`     | `^`            | Opciones ocultas arriba              |
+| `moreBelow`    | `↓`     | `v`            | Opciones ocultas abajo               |
+| `moreLeft`     | `←`     | `<`            | Bloque a la izquierda                |
+| `moreRight`    | `→`     | `>`            | Bloque a la derecha                  |
+| `squared`      | `²`     | `2`            | Metros cuadrados (`m²`)              |
+
+**Botones de acción.** Llevan ícono solo el botón que hace algo o termina el paso (emitir, guardar, eliminar, confirmar) y su "No" que deja todo como está. Un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va sin ícono, como las opciones de un menú. El ícono va adelante del texto, en el mismo lugar que la flecha de `← Volver`, con `withIcon` (o `actionChoice` en una lista del asistente), nunca concatenado a mano. Sin color: el del texto.
+
+| Botón                                                                  | Ícono   | Ejemplos                                                                                                        |
+| ---------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| Hace algo o termina el paso, también lo que borra o reemplaza          | `✓`     | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `No, guardarlo así`, `Sí, eliminar`, `Sí, restaurar` |
+| El "No" de esos botones, que deja todo como está                       | `✕`     | `No, dejar sin emitir`, `No, dejarlo`, `No, solo esta vez`, `No volver a preguntar`                             |
+| Edita                                                                  | `✎`     | `No, editar datos`                                                                                              |
+| Abre otra pantalla, sigue con otra pregunta, vuelve o responde un dato | ninguno | `Editar`, `Salir`, `Sí, agregar un cliente`, `No, volver`, `Sí, usar sus datos`, `Sí, es una nota de anulación` |
+
+`confirm` pone `✓` en el "Sí" y `✕` en el "No". Si uno de los dos abre otra pantalla, sigue o vuelve, pasale `icons` (`null` es sin ícono), así nadie le pone `✕` a un "No, volver" sin querer: `{ icons: { no: null, yes: null } }` en "¿Usamos sus datos?", y `{ icons: { no: 'check', yes: null } }` en "¿Agregás más datos?", donde el que guarda es el "No".
+
+La respuesta que queda escrita (`✔ ¿Emitimos? Sí, emitir ahora`) va sin el ícono: es el `short` de la opción.
 
 ## Formatos
 

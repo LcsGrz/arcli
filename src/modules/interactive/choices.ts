@@ -62,13 +62,42 @@ export function availableChoice<T>(
   );
 }
 
+/**
+ * Lo que encuentra un tipo de comprobante al escribir en una lista, además de su nombre: el atajo (`fceb`, `rc`,
+ * `nce`) y el código de ARCA (`11`). Lo usan todas las listas de tipos del asistente (ver `rankBySearch`).
+ */
+export function voucherKindKeywords(kind: { readonly arcaType: number; readonly shortcut: string }): string {
+  return `${kind.shortcut} ${kind.arcaType}`;
+}
+
 const INVOICE_DESCRIPTIONS: Record<VoucherLetter, string> = {
   a: 'Entre responsables inscriptos, o de RI a monotributista',
   b: 'De responsable inscripto a consumidor final, exento u otros',
   c: 'La emiten monotributistas y exentos',
 };
 
-const INVOICE_SHORTCUTS: readonly VoucherShortcut[] = ['fc', 'fb', 'fa', 'fcec', 'fceb', 'fcea'];
+/** De A a C, despues las FCE de A a C; la E, donde va, al final. */
+const INVOICE_SHORTCUTS: readonly VoucherShortcut[] = ['fa', 'fb', 'fc', 'fcea', 'fceb', 'fcec'];
+
+/**
+ * Las C comunes (no FCE) de cada familia, del mapa: la que arranca marcada en un selector de comprobantes. Por atajo,
+ * porque el selector también tiene la E (`ExportVoucherKind`, que no es del mapa).
+ */
+const INITIAL_SHORTCUTS: ReadonlySet<string> = new Set(
+  Object.values(VOUCHER_KIND_MAP)
+    .filter((kind) => kind.letter === 'c' && !kind.isElectronicCredit)
+    .map((kind) => kind.shortcut),
+);
+
+/**
+ * La que arranca marcada en un selector de comprobantes: la C, aunque la lista vaya de A a C (antes iba de C a A y
+ * la C, la de monotributistas y exentos, quedaba primera). Sin una C en la lista, `undefined` (arranca en la primera).
+ */
+export function initialVoucherKind<T extends { readonly shortcut: string }>(
+  choices: ReadonlyArray<{ readonly value: T }>,
+): T | undefined {
+  return choices.find((choice) => INITIAL_SHORTCUTS.has(choice.value.shortcut))?.value;
+}
 
 export function invoiceKindChoices(): Array<InteractiveChoice<VoucherKindDefinition>> {
   return INVOICE_SHORTCUTS.map((shortcut) => {
@@ -77,7 +106,7 @@ export function invoiceKindChoices(): Array<InteractiveChoice<VoucherKindDefinit
       ? 'Factura de Crédito Electrónica MiPyMEs, para grandes empresas'
       : INVOICE_DESCRIPTIONS[definition.letter];
 
-    return { description, name: definition.displayName, value: definition };
+    return { description, keywords: voucherKindKeywords(definition), name: definition.displayName, value: definition };
   });
 }
 
@@ -87,14 +116,19 @@ const RECEIPT_DESCRIPTIONS: Record<VoucherLetter, string> = {
   c: 'Por un cobro; lo emiten monotributistas y exentos',
 };
 
-const RECEIPT_SHORTCUTS: readonly VoucherShortcut[] = ['rc', 'rb', 'ra'];
+const RECEIPT_SHORTCUTS: readonly VoucherShortcut[] = ['ra', 'rb', 'rc'];
 
-/** Los recibos, de C a A como las facturas: se emiten como una factura de la misma letra. */
+/** Los recibos, de A a C como las facturas: se emiten como una factura de la misma letra. */
 export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>> {
   return RECEIPT_SHORTCUTS.map((shortcut) => {
     const definition = VOUCHER_KIND_MAP[shortcut];
 
-    return { description: RECEIPT_DESCRIPTIONS[definition.letter], name: definition.displayName, value: definition };
+    return {
+      description: RECEIPT_DESCRIPTIONS[definition.letter],
+      keywords: voucherKindKeywords(definition),
+      name: definition.displayName,
+      value: definition,
+    };
   });
 }
 
@@ -102,6 +136,7 @@ export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>>
 export function exportInvoiceChoice(): InteractiveChoice<ExportVoucherKind> {
   return {
     description: 'A un cliente del exterior: servicios o bienes',
+    keywords: voucherKindKeywords(EXPORT_VOUCHER_KIND),
     name: EXPORT_VOUCHER_KIND.displayName,
     value: EXPORT_VOUCHER_KIND,
   };
@@ -111,6 +146,7 @@ export function exportInvoiceChoice(): InteractiveChoice<ExportVoucherKind> {
 export function exportNoteChoices(): Array<InteractiveChoice<ExportVoucherKind>> {
   return [EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND].map((kind) => ({
     description: 'Para ajustar una nota E ya emitida',
+    keywords: voucherKindKeywords(kind),
     name: kind.displayName,
     value: kind,
   }));
@@ -139,7 +175,9 @@ export function associableNoteChoices(
       ? 'Solo en una nota de anulación'
       : 'Para ajustar una nota ya emitida';
 
-    return [{ description, name: definition.displayName, value: definition }];
+    return [
+      { description, keywords: voucherKindKeywords(definition), name: definition.displayName, value: definition },
+    ];
   });
 }
 

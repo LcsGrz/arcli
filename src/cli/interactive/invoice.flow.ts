@@ -8,6 +8,7 @@ import { initialAdvancedOptions } from '../../modules/interactive/billing-option
 import {
   conceptChoices,
   exportInvoiceChoice,
+  initialVoucherKind,
   invoiceKindChoices,
   receiverChoices,
   reciboChoices,
@@ -157,12 +158,13 @@ export function invoiceSteps(
       let picked: ExportVoucherKind | VoucherKindDefinition | undefined = previous?.voucherKind;
 
       for (;;) {
+        const choices = voucherKindChoices(state);
         const voucherKind: Back | ExportVoucherKind | VoucherKindDefinition = await chooseStep<
           ExportVoucherKind | VoucherKindDefinition
         >(
           state.receipt ? '¿Qué recibo querés emitir?' : '¿Qué comprobante querés emitir?',
-          voucherKindChoices(state),
-          picked,
+          choices,
+          picked ?? initialVoucherKind(choices),
         );
 
         if (voucherKind === BACK) {

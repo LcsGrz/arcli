@@ -70,8 +70,10 @@ export type UiSymbolName =
   | 'back'
   | 'bullet'
   | 'check'
+  | 'cross'
   | 'dash'
   | 'done'
+  | 'edit'
   | 'ellipsis'
   | 'keyBackspace'
   | 'keyEnter'
@@ -334,8 +336,10 @@ export const UI_THEME: UiTheme = {
     back: { ascii: '<', unicode: '←' },
     bullet: { ascii: '-', unicode: '•' },
     check: { ascii: 'v', unicode: '✓' },
+    cross: { ascii: 'x', unicode: '✕' },
     dash: { ascii: '-', unicode: '—' },
     done: { ascii: 'v', unicode: '✔' },
+    edit: { ascii: '~', unicode: '✎' },
     ellipsis: { ascii: '...', unicode: '…' },
     keyBackspace: { ascii: 'backspace', unicode: '⌫' },
     keyEnter: { ascii: 'enter', unicode: '⏎' },

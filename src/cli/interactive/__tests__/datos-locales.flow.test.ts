@@ -186,7 +186,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
 
     expect(shown).toContain('DATOS LOCALES');
     expect(shown).toMatch(/Comprobantes · testing Base \d+ KB · 4 comprobantes/);
-    expect(shown).toMatch(/Clientes \(los dos entornos\) Base \d+ KB · 2 clientes/);
+    expect(shown).toMatch(/Clientes \(ambos entornos\) Base \d+ KB · 2 clientes/);
     expect(shown).toMatch(/datos\/20111111112/);
     expect(shown).not.toContain(directory);
   });
@@ -216,7 +216,8 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
     const confirmation = questions.find(({ message }) => message === '¿Restauramos?');
     const shown = shownAfter(COPY_26);
 
-    expect(confirmation?.options).toEqual(['Sí, restaurar', 'No, dejar la actual']);
+    // En la lista, con su ícono (UI-49).
+    expect(confirmation?.options).toEqual(['✓ Sí, restaurar', '✕ No, dejar la actual']);
     expect(shown).toContain('26/11/2026 12:00');
     expect(shown).toMatch(/reemplazada/);
     expect(shown).toMatch(/\b3 comprobantes\b/);
@@ -260,7 +261,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
 
     expect(questions.find(({ message }) => message === '¿A qué copia volvemos?')?.titles).toEqual([
       'Comprobantes · testing',
-      'Clientes (los dos entornos)',
+      'Clientes (ambos entornos)',
     ]);
   });
 
@@ -270,7 +271,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
 
     const list = questions.find(({ message }) => message === '¿A qué copia volvemos?');
 
-    expect(list?.titles).toEqual(['Clientes (los dos entornos)']);
+    expect(list?.titles).toEqual(['Clientes (ambos entornos)']);
     expect(list?.options).toEqual([CLIENTS_COPY_26]);
   });
 

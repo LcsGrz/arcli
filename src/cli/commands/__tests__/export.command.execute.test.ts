@@ -358,9 +358,9 @@ describe('executeExportCommand: la decision de emitir', () => {
     const [, , initialWithSiempre] = at(vi.mocked(chooseOne).mock.calls, 1);
 
     expect(choices).toEqual([
-      { name: 'Sí, emitir ahora', value: 'emitir' },
-      { name: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
-      { name: 'No, dejar sin emitir', value: false },
+      { name: '✓ Sí, emitir ahora', short: 'Sí, emitir ahora', value: 'emitir' },
+      { name: '✓ Sí, emitir y generar el PDF', short: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
+      { name: '✕ No, dejar sin emitir', short: 'No, dejar sin emitir', value: false },
     ]);
     expect(initial).toBe('emitir');
     expect(initialWithSiempre).toBe('emitir-con-pdf');
@@ -373,8 +373,8 @@ describe('executeExportCommand: la decision de emitir', () => {
     await run([...BASE, '--sin-pdf'], { config: { pdf: 'siempre' }, json: false });
 
     expect(vi.mocked(chooseOne).mock.calls[0]?.[1]).toEqual([
-      { name: 'Sí, emitir ahora', value: 'emitir' },
-      { name: 'No, dejar sin emitir', value: false },
+      { name: '✓ Sí, emitir ahora', short: 'Sí, emitir ahora', value: 'emitir' },
+      { name: '✕ No, dejar sin emitir', short: 'No, dejar sin emitir', value: false },
     ]);
   });
 

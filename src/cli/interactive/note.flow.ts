@@ -19,7 +19,7 @@ import {
   type AdvancedOptions,
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
-import { conceptChoices, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, initialVoucherKind, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import {
   copyInvoiceAmounts,
@@ -111,7 +111,8 @@ async function askAssociatedKind(
 ): Promise<Back | Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>> {
   const kind = state.kind ?? 'credito';
   const groups = associatedKindGroups(kind);
-  // Arranca en la primera opcion, o en la elegida antes; al volver de un nivel queda marcado lo que se habia elegido.
+  // Arranca en la primera familia y, adentro, en la C (`initialVoucherKind`), o en lo elegido antes; al volver de un
+  // nivel queda marcado lo que se habia elegido.
   let picked: AssociatedKind | undefined = previous;
   let family: AssociatedFamily | undefined = groups.find((group) =>
     group.options.some((option) => option.value === previous),
@@ -143,7 +144,8 @@ async function askAssociatedKind(
         (await chooseStep(
           question,
           options.map(({ newOption, ...option }) => (newOption ? markIfNew(option, newOption) : option)),
-          picked,
+          // La elegida antes si es de esta familia; si no, la C.
+          options.some((option) => option.value === picked) ? picked : initialVoucherKind(options),
         ));
 
       if (value === BACK) {
@@ -599,6 +601,7 @@ export function noteSteps(
       run: async (_state, { previous }) => {
         const cancellation = await chooseStep(
           '¿El comprador rechazó la factura?',
+          // Responde un dato: sin íconos (UI-49).
           [
             { name: 'Sí, es una nota de anulación', value: true },
             { name: 'No', value: false },

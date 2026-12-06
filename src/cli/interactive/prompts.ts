@@ -4,8 +4,18 @@ import { emitKeypressEvents } from 'node:readline';
 
 import type { RowEdits } from '../../modules/interactive/row-marks';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { bold, colorize, type RowActionsListRow, uiSymbol, usesAsciiBorders, writeTerminalRaw } from '../../ui';
+import {
+  type ActionIcon,
+  bold,
+  colorize,
+  type RowActionsListRow,
+  uiSymbol,
+  usesAsciiBorders,
+  withIcon,
+  writeTerminalRaw,
+} from '../../ui';
 
+import { actionChoice } from './action-choice';
 import { blockPager, type BlockPagerViews } from './block-pager';
 import { filterList, type FilterListRow } from './filter-list';
 import { listSelect, type ListSelectState, type LiveList, topBlock } from './list-select';
@@ -196,7 +206,10 @@ export async function askText(
   return answer.trim();
 }
 
-/** Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. */
+/**
+ * Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. Por
+ * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado.
+ */
 export async function confirm(
   message: string,
   yesLabel: string,
@@ -207,8 +220,8 @@ export async function confirm(
   return chooseOne(
     message,
     [
-      { name: yesLabel, value: true },
-      { name: noLabel, value: false },
+      buttonChoice(options.icons?.yes === undefined ? 'check' : options.icons.yes, yesLabel, true),
+      buttonChoice(options.icons?.no === undefined ? 'cross' : options.icons.no, noLabel, false),
     ],
     options.defaultAnswer,
     { compactTop: options.compactTop, escapeValue: false, filter: false, live },
@@ -221,6 +234,17 @@ export interface ConfirmOptions {
   readonly compactTop?: boolean;
   /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
   readonly defaultAnswer?: boolean;
+  /**
+   * El ícono de cada botón (UI-49); `null`, sin ícono. Solo lo lleva el botón que confirma o cierra el paso y su "No"
+   * que deja todo como está: un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va
+   * con `null` (`{ yes: null, no: null }` en "¿Usamos sus datos?"; en "¿Agregás más datos?", el ✓ va en el "No").
+   */
+  readonly icons?: { readonly no?: ActionIcon | null; readonly yes?: ActionIcon | null };
+}
+
+/** Un botón con su ícono, o sin ícono con `null`. */
+function buttonChoice<T>(icon: ActionIcon | null, text: string, value: T): Choice<T> {
+  return icon === null ? { name: text, value } : actionChoice(icon, text, value);
 }
 
 /** Ctrl+C dentro de un prompt de @inquirer. */
@@ -257,7 +281,7 @@ export function fitPageSize(
 }
 
 /** "← Volver" al final de una lista, fijo debajo de las opciones aunque la lista se desplace. */
-export const BACK_CHOICE = { name: `${uiSymbol('back')} Volver`, value: BACK } as const;
+export const BACK_CHOICE = { name: withIcon('back', 'Volver'), value: BACK } as const;
 // Alternativa a Esc, por si la terminal no la manda.
 const BACK_TEXT = '<';
 const ESCAPE_REASON = 'esc';

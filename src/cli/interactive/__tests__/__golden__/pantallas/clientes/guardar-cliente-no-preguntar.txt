@@ -1,9 +1,9 @@
 ? [lista] ¿Guardamos a ACME S.A. como cliente para la próxima?
   arranca en: (ninguna)
-  · Sí, guardarlo
-  · No
-  · No volver a preguntar
-  = No volver a preguntar
+  · ✓ Sí, guardarlo
+  · ✕ No
+  · ✕ No volver a preguntar
+  = ✕ No volver a preguntar
 
 == pantalla ==
 ┌                                                                                          ┐

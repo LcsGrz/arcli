@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import {
+  associableNoteChoices,
   availableChoice,
   choiceName,
   conceptChoices,
   currencyChoices,
   exportCurrencyChoices,
   exportCurrencyName,
+  exportInvoiceChoice,
+  exportNoteChoices,
+  initialVoucherKind,
   invoiceKindChoices,
   ivaConditionChoices,
   noteKindChoices,
@@ -86,19 +90,41 @@ describe('choiceName', () => {
 describe('interactive choices', () => {
   it('ofrece facturas comunes y FCE', () => {
     expect(invoiceKindChoices().map((choice) => choice.value.shortcut)).toEqual([
-      'fc',
-      'fb',
       'fa',
-      'fcec',
-      'fceb',
+      'fb',
+      'fc',
       'fcea',
+      'fceb',
+      'fcec',
     ]);
   });
 
-  it('ofrece los recibos aparte, de C a A, para que las notas no los listen como factura', () => {
-    expect(reciboChoices().map((choice) => choice.value.shortcut)).toEqual(['rc', 'rb', 'ra']);
+  it('ofrece los recibos aparte, de A a C, para que las notas no los listen como factura', () => {
+    expect(reciboChoices().map((choice) => choice.value.shortcut)).toEqual(['ra', 'rb', 'rc']);
     expect(invoiceKindChoices().map((choice) => choice.value.shortcut)).not.toContain('rc');
     expect(invoiceKindChoices().map((choice) => choice.value.shortcut)).not.toContain('ra');
+  });
+
+  // Prueba manual de la 2.7: la lista va de A a C, pero sigue arrancando en la C, como cuando iba primera.
+  // Revisión de #375: todas las listas de tipos se encuentran por el atajo y el código de ARCA.
+  it('cada tipo de comprobante tiene su atajo y su código de ARCA como palabras clave', () => {
+    expect(invoiceKindChoices().find((choice) => choice.value.shortcut === 'fceb')?.keywords).toBe('fceb 206');
+    expect(reciboChoices()[2]?.keywords).toBe('rc 15');
+    expect(exportInvoiceChoice().keywords).toBe('fe 19');
+    expect(exportNoteChoices().map((choice) => choice.keywords)).toEqual(['nce 21', 'nde 20']);
+    expect(associableNoteChoices('credito', VOUCHER_KIND_MAP.fa).map((choice) => choice.keywords)).toEqual([
+      'nca 3',
+      'nda 2',
+    ]);
+  });
+
+  it('arranca marcada la C común, no la primera de la lista ni la FCE C', () => {
+    expect(initialVoucherKind(invoiceKindChoices())).toBe(VOUCHER_KIND_MAP.fc);
+    expect(initialVoucherKind(reciboChoices())).toBe(VOUCHER_KIND_MAP.rc);
+    expect(initialVoucherKind([{ value: VOUCHER_KIND_MAP.nca }, { value: VOUCHER_KIND_MAP.ncc }])).toBe(
+      VOUCHER_KIND_MAP.ncc,
+    );
+    expect(initialVoucherKind([{ value: VOUCHER_KIND_MAP.fa }, { value: VOUCHER_KIND_MAP.fcec }])).toBeUndefined();
   });
 
   it('en la A solo permite identificar por CUIT', () => {

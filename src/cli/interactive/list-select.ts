@@ -19,6 +19,7 @@ import {
   filterPromptLine,
   matchesSearch,
   noMatchesLine,
+  rankBySearch,
   sameSearch,
   searchWords,
 } from './filter-list';
@@ -123,6 +124,65 @@ function choiceMatches<T>(item: ListSelectChoice<T> | Separator, term: string): 
 }
 
 /**
+ * Las posiciones `indices` de `items`, con las opciones que mejor coinciden con lo escrito primero (`rankBySearch`:
+ * "factura c" marca la Factura C y no la A). Los separadores fijos ("Cargando…") quedan donde estaban: se ordena cada
+ * tramo de opciones entre ellos. Sin nada escrito, el orden no cambia.
+ */
+function rankMatches<T>(
+  items: ReadonlyArray<ListSelectChoice<T> | Separator>,
+  indices: readonly number[],
+  term: string,
+): number[] {
+  if (searchWords(term).length === 0) {
+    return [...indices];
+  }
+
+  const textOf = (index: number) => {
+    const item = items[index] as ListSelectChoice<T>;
+
+    return `${item.name} ${item.keywords ?? ''}`;
+  };
+  const ranked: number[] = [];
+  let run: number[] = [];
+
+  for (const index of [...indices, undefined]) {
+    const item = index === undefined ? undefined : items[index];
+
+    if (item !== undefined && isOption(item)) {
+      run.push(index as number);
+      continue;
+    }
+
+    ranked.push(...rankBySearch(run, textOf, term), ...(index === undefined ? [] : [index]));
+    run = [];
+  }
+
+  return ranked;
+}
+
+/**
+ * Lo que se dibuja, en orden: con lo escrito, las opciones que coinciden (las que mejor coinciden primero, por
+ * tramos: `rankMatches`) y los separadores fijos; sin nada escrito, todo. Las primeras `hiddenRows` no se ven.
+ */
+function shownRows<T>(
+  items: ReadonlyArray<ListSelectChoice<T> | Separator>,
+  term: string,
+  hiddenRows: number,
+): number[] {
+  const filtering = searchWords(term).length > 0;
+
+  return rankMatches(
+    items,
+    items.flatMap((item, index) =>
+      index >= hiddenRows && (!filtering || choiceMatches(item, term) || item instanceof PinnedSeparator)
+        ? [index]
+        : [],
+    ),
+    term,
+  );
+}
+
+/**
  * Las filas de la parte que se desplaza. Sin filtro, `pageSize`. Con filtro, en una lista que entra entera, igual
  * (lo filtrado entra). En una que se desplaza, el lugar es `pageSize` mas los dos avisos: lo filtrado va sin
  * desplazarse si entra junto con las lineas del filtro y, si no, la pagina les deja lugar para que "Volver" no se vaya
@@ -167,15 +227,8 @@ export const listSelect = createPrompt(
     const hiddenRows = firstChoice ? 0 : liveRows;
     const filtering = searchWords(term).length > 0;
     // Con algo escrito, las opciones que coinciden y los separadores fijos; las posiciones son las de `items`.
-    const shown = useMemo(
-      () =>
-        items.flatMap((item, index) =>
-          index >= hiddenRows && (!filtering || choiceMatches(item, term) || item instanceof PinnedSeparator)
-            ? [index]
-            : [],
-        ),
-      [items, term, filtering, hiddenRows],
-    );
+    // Filtrando, las que mejor coinciden van primero (`rankMatches`).
+    const shown = useMemo(() => shownRows(items, term, hiddenRows), [items, term, hiddenRows]);
     const navigable = useMemo(
       () => shown.filter((index) => isOption(items[index] as ListSelectChoice<T> | Separator)),
       [items, shown],
@@ -255,7 +308,11 @@ export const listSelect = createPrompt(
         } else if (!sameSearch(nextTerm, term)) {
           // Otra busqueda marca la primera que coincide y se puede elegir. Un espacio o un Tab no la mueven.
           // La que se sumo con la lista abierta, solo si no hay otra.
-          const matches = items.flatMap((item, index) => (choiceMatches(item, nextTerm) ? [index] : []));
+          // En el orden en que se dibujan, con los mismos tramos entre separadores fijos: la marcada es la primera de
+          // las que se ven, no una de abajo de "Cargando…".
+          const matches = shownRows(items, nextTerm, hiddenRows).filter((index) =>
+            isOption(items[index] as ListSelectChoice<T> | Separator),
+          );
           const others = matches.filter((index) => index >= liveRows);
 
           next =

@@ -421,7 +421,9 @@ function prepareAnswers(answers: readonly Answer[]): void {
     }
 
     const choice = choices.find(
-      (item): item is { name: string; value: unknown } => !Separator.isSeparator(item) && item.name === answer,
+      // Por el texto del botón (`short`), sin el ícono de la lista (UI-49).
+      (item): item is { name: string; short?: string; value: unknown } =>
+        !Separator.isSeparator(item) && (item.short ?? item.name) === answer,
     );
 
     if (!choice) {

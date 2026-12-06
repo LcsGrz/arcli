@@ -32,7 +32,9 @@ function pickByName(...names: string[]): string[] {
     selectMock.mockImplementationOnce(async (config) => {
       asked.push(config.message);
       const choice = config.choices.find(
-        (item): item is { name: string; value: unknown } => !Separator.isSeparator(item) && item.name === name,
+        // Por el texto del botón (`short`), sin el ícono de la lista (UI-49).
+        (item): item is { name: string; short?: string; value: unknown } =>
+          !Separator.isSeparator(item) && (item.short ?? item.name) === name,
       );
 
       if (!choice) {

@@ -1,10 +1,12 @@
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import type { EmissionChoice, EmissionConfirmationPlan } from '../../modules/pdf/pdf-decision';
 
+import { actionChoice } from './action-choice';
 import { chooseOne } from './prompts';
 
 /**
- * Los botones de "¿Emitimos?": los mismos en los comandos con flags y en el asistente.
+ * Los botones de "¿Emitimos?": los mismos en los comandos con flags y en el asistente. En la lista van con su icono
+ * (`actionChoice`); estos son el texto, el de la respuesta.
  *
  * @internal Exportado para los tests.
  */
@@ -48,10 +50,10 @@ export async function askEmission(
   return chooseOne<Back | EditData | EmissionChoice | false>(
     question,
     [
-      { name: EMIT_NOW_LABEL, value: 'emitir' },
-      ...(plan.offerPdf ? [{ name: EMIT_WITH_PDF_LABEL, value: 'emitir-con-pdf' as const }] : []),
-      ...(editable ? [{ name: EDIT_DATA_LABEL, value: EDIT_DATA }] : []),
-      { name: DO_NOT_EMIT_LABEL, value: false },
+      actionChoice('check', EMIT_NOW_LABEL, 'emitir' as const),
+      ...(plan.offerPdf ? [actionChoice('check', EMIT_WITH_PDF_LABEL, 'emitir-con-pdf' as const)] : []),
+      ...(editable ? [actionChoice('edit', EDIT_DATA_LABEL, EDIT_DATA)] : []),
+      actionChoice('cross', DO_NOT_EMIT_LABEL, false as const),
     ],
     plan.initial,
     escape === 'volver'

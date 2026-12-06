@@ -227,7 +227,10 @@ async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
 
       writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'info'));
 
-      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver'))
+      // Abre otra pantalla o vuelve: sin íconos (UI-49).
+      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver', undefined, {
+        icons: { no: null, yes: null },
+      }))
         ? addClientFlow(context, (client) => clientSheet(context, client))
         : 'seguir';
     }

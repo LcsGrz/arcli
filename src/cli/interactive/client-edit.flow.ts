@@ -1,3 +1,5 @@
+import { Separator } from '@inquirer/core';
+
 import { AppError } from '../../lib/errors/app-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { ivaConditionCode, ivaConditionFromCode } from '../../modules/billing/arca-codes';
@@ -16,6 +18,7 @@ import type { StoredClient } from '../../modules/clients/client-store';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
+import { actionChoice } from './action-choice';
 import {
   type ClientsContext,
   countriesOf,
@@ -27,7 +30,7 @@ import {
   validateEmails,
   writeClientWarnings,
 } from './clients-shared';
-import { askTextStep, type Choice, chooseStep } from './prompts';
+import { askTextStep, type Choice, chooseStep, fitPageSize } from './prompts';
 
 /*
  * "Editar" desde la ficha de un cliente (CLIENTES-1 PR 4), como "Modificar configuración": cada dato con su valor, y
@@ -155,7 +158,7 @@ function editInputOf(draft: EditDraft): ClientEditInput {
 
 /**
  * Editar, como "Modificar configuración": una fila por dato con su valor (lo cambiado, ya con el nuevo), "Actualizar
- * desde el padrón" (producción y con CUIT) y "Listo", que guarda. Esc vuelve sin guardar. Si otro ARCLI cambió el
+ * desde el padrón" (producción y con CUIT) y, al pie, "✓ Listo", que guarda. Esc vuelve sin guardar. Si otro ARCLI cambió el
  * cliente mientras tanto, lo dice y no pisa lo suyo.
  */
 export async function editClientFlow(context: ClientsContext, client: StoredClient): Promise<void> {
@@ -176,7 +179,7 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
 
       return value ? value : colorize('sin cargar', 'muted');
     };
-    const choices: Array<Choice<string>> = [
+    const choices: Array<Choice<string> | Separator> = [
       ...fields.map((field) => ({
         name: `${field.label} ${uiSymbol('dash')} ${shown(field)}`,
         short: field.label,
@@ -192,9 +195,12 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
             },
           ]
         : []),
-      { description: 'Guardar los cambios', name: 'Listo', value: DONE },
+      // "Listo" va al pie, separado de los datos y arriba de "← Volver": es la acción, no un dato más.
+      new Separator(' '),
+      actionChoice('check', 'Listo', DONE, { description: 'Guardar los cambios' }),
     ];
-    const answer = await chooseStep('¿Qué querés modificar?', choices, last);
+    // Todas las filas, así "✓ Listo" se ve al abrir también en un cliente del exterior (12 datos).
+    const answer = await chooseStep('¿Qué querés modificar?', choices, last, fitPageSize(choices.length));
 
     if (answer === BACK) {
       return;

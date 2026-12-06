@@ -35,10 +35,10 @@ function serializeBackupKind(kind: LocalDataBackupView['kind']): 'antes-de-migra
   return kind === 'daily' ? 'diaria' : 'antes-de-migrar';
 }
 
-/** El título de una base: `Comprobantes · producción` o `Clientes (los dos entornos)`. */
+/** El título de una base: `Comprobantes · producción` o `Clientes (ambos entornos)`. */
 export function formatLocalDatabaseTitle(base: LocalDatabaseName, environment: ArcliEnvironment | null): string {
   return base === 'clientes' || environment === null
-    ? 'Clientes (los dos entornos)'
+    ? 'Clientes (ambos entornos)'
     : `Comprobantes ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`;
 }
 

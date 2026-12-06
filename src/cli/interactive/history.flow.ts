@@ -3,6 +3,7 @@ import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/billing/vouch
 import { formatVoucherLabel } from '../../modules/billing/voucher-names';
 import { formatExportVoucherDetailAsText } from '../../modules/export/export.history.presenter';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { BACK } from '../../modules/interactive/wizard';
 import { formatVoucherDetailAsText, savedLegend } from '../../modules/vouchers/voucher-history.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -65,6 +66,7 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
     const answer = await chooseStep(
       '¿Qué comprobantes querés consultar?',
       HISTORY_VOUCHER_KINDS.map((option) => ({
+        keywords: voucherKindKeywords(option.kind),
         name: option.kind.displayName,
         value: option,
       })),

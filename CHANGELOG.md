@@ -174,6 +174,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** en "Ver todas las columnas" del monotributo, si un bloque no entra, ←/→ corren sus columnas de a una (#317).
 - **Certificados:** "¿Lo reemplazamos por el nuevo?" de `certificado importar` y del asistente arranca en "No, dejar el actual" (#362).
 - **Consultas:** `ultimos` es una tabla con número, fecha, receptor y total; el CAE se ve con `consultar` (#364).
+- **Asistente:** los comprobantes se listan A, B, C y después la `E`, también recibos y notas; sigue arrancando marcada la C (#375).
+- **Asistente:** los botones que hacen algo, también en las preguntas de los comandos, llevan su ícono adelante: ✓ confirma, ✕ deja como está y ✎ edita (#375).
+- **Asistente:** al escribir en una lista, primero van las que mejor coinciden y queda marcada esa: "factura c" marca la Factura C (#375).
+- **Asistente:** al editar un cliente, "✓ Listo" va al pie, separado de los datos y arriba de "← Volver" (#375).
+- **Datos locales:** la base de clientes se llama "Clientes (ambos entornos)" en `arcli datos` y en Datos locales del asistente (#375).
 
 <details><summary>Detalle</summary>
 
@@ -244,6 +249,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Reemplazar el certificado.** Al importar un certificado de un entorno que ya tenía otro, `arcli certificado importar` en una terminal y el asistente preguntaban "¿Lo reemplazamos por el nuevo?" con el cursor en "Sí, reemplazar". Ahora arranca en "No, dejar el actual", como restaurar una copia o eliminar un cliente: un Enter de más no reemplaza nada. Sin terminal o con `--json` sigue haciendo falta `--reemplazar`, que no pregunta.
 
 **`ultimos` en tabla.** Cada comprobante va en una línea con su número, fecha, receptor y total, con encabezado y el total a la derecha. Un receptor muy largo se recorta con `…`; si ni así entra, cada comprobante va en dos líneas. El CAE salió de la tabla: debajo dice el `arcli consultar` que lo muestra; uno que no se pudo leer sigue en su lugar con su CAE. Los últimos comprobantes de `arcli clientes ver` usan la misma tabla, con el total a la derecha. El `--json` no cambia.
+
+**Orden de los comprobantes.** En "¿Qué comprobante querés emitir?", "¿Qué recibo…?", "Repetir" y "¿Sobre qué comprobante?" de las notas, las letras van A, B y C, después las FCE A, B y C y al final la `E`; antes iban de C a A. Arranca marcada la C, como antes. Los atajos y el comando equivalente no cambian.
+
+**Íconos en los botones.** En el mismo lugar que la flecha de "← Volver": `✓` en el botón que hace algo o termina el paso (también eliminar, restaurar o reemplazar, y "No, guardarlo así" al agregar un cliente), `✕` en su "No" que deja todo como está y `✎` en "No, editar datos"; con `ARCLI_ASCII=1`, `v`, `x` y `~`. Un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta, vuelve o responde un dato va sin ícono, y la respuesta que queda escrita, también.
+
+**Lo escrito marca la que mejor coincide.** En las listas del asistente que se filtran escribiendo, lo que coincide es lo mismo de antes, pero primero van las que mejor coinciden: una palabra escrita entera ("c" en "Factura C") vale más que el comienzo de una palabra, y eso más que una letra en el medio; si empatan, el orden de siempre. Queda marcada la primera de ese orden. Un número vale también sin los ceros de adelante: "12" encuentra primero el comprobante 00003-00000012. Antes "factura c" marcaba la primera factura, porque la "c" está en "factura". En las listas de tipos de comprobante (facturas, recibos, notas, la `E` y sus notas, Mis comprobantes y Constatar), cada tipo se encuentra también por su atajo y su código de ARCA ("fce b", "rc", "11").
+
+**"✓ Listo" al pie.** En "¿Qué querés modificar?", "Listo" ya no es una fila más entre los datos: va después de una línea en blanco, justo arriba de "← Volver", y entra en la página también en un cliente del exterior.
 
 </details>
 

@@ -11,7 +11,12 @@ import {
   describeCurrency,
   describeServicePeriod,
 } from '../../modules/interactive/billing-optionals';
-import { exportInvoiceChoice, invoiceKindChoices, reciboChoices } from '../../modules/interactive/choices';
+import {
+  exportInvoiceChoice,
+  initialVoucherKind,
+  invoiceKindChoices,
+  reciboChoices,
+} from '../../modules/interactive/choices';
 import {
   asksCopiedExempt,
   copiedInvoiceNotice,
@@ -52,7 +57,7 @@ import {
   withChosenPointOfSale,
   withExportPointOfSale,
 } from './point-of-sale';
-import { askTextStep, chooseStep } from './prompts';
+import { askTextStep, type Choice, chooseStep } from './prompts';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
@@ -146,13 +151,14 @@ export function repeatSteps(
       let picked: ExportVoucherKind | VoucherKindDefinition | undefined = previous?.voucherKind;
 
       for (;;) {
+        const choices: Array<Choice<ExportVoucherKind | VoucherKindDefinition>> = [
+          ...invoiceKindChoices(),
+          ...reciboChoices(),
+          markIfNew(exportInvoiceChoice(), 'repetir-e'),
+        ];
         const voucherKind: Back | ExportVoucherKind | VoucherKindDefinition = await chooseStep<
           ExportVoucherKind | VoucherKindDefinition
-        >(
-          '¿Qué comprobante querés repetir?',
-          [...invoiceKindChoices(), ...reciboChoices(), markIfNew(exportInvoiceChoice(), 'repetir-e')],
-          picked,
-        );
+        >('¿Qué comprobante querés repetir?', choices, picked ?? initialVoucherKind(choices));
 
         if (voucherKind === BACK) {
           return BACK;

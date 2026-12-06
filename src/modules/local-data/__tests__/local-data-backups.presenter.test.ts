@@ -113,7 +113,7 @@ describe('la confirmación de arcli datos restaurar (DATOS-1)', () => {
       ),
     );
 
-    expect(shown).toContain('Clientes (los dos entornos)');
+    expect(shown).toContain('Clientes (ambos entornos)');
     expect(shown).toContain('clientes.reemplazada-');
     expect(shown).toContain('1 cliente se creó, cambió o eliminó después de la copia: queda solo en la apartada.');
     expect(shown).not.toContain('consultar');
@@ -174,7 +174,7 @@ describe('el resultado de arcli datos restaurar (DATOS-1)', () => {
   // Solo la base y la copia, y al pie que nada se borró.
   it('sin base anterior: la base, la copia y Nada se borró, sin otra fila', () => {
     expect(plain(formatLocalRestoreAsText({ database: { base: 'clientes' }, restoredFrom: COPY_27.path }))).toMatch(
-      /^ ?COPIA RESTAURADA Base Clientes \(los dos entornos\) Restaurada desde comprobantes-2026-11-27-120000\.db [^\p{L}\d]* Nada se borró ?$/u,
+      /^ ?COPIA RESTAURADA Base Clientes \(ambos entornos\) Restaurada desde comprobantes-2026-11-27-120000\.db [^\p{L}\d]* Nada se borró ?$/u,
     );
   });
 });

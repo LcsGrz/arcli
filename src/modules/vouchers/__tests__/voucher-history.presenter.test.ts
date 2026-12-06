@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { containsSearchWords, sortBySearchRank } from '../../../lib/text/search';
 import { at, first } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui/primitives';
 import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
@@ -305,5 +306,22 @@ describe('voucher-history.presenter', () => {
       expect(text).not.toContain('Vencimiento del pago');
       expect(text).not.toContain('OBSERVACIONES');
     });
+  });
+});
+
+// Revisión de #375: el número va con ceros (`00003-00000012`), así que "12" no era una palabra entera y el
+// comprobante 12 quedaba detrás de un total como $ 1.120, donde "12" es el comienzo de "120".
+describe('buscar un comprobante del selector por su número', () => {
+  it('"12" pone primero el comprobante 12', () => {
+    const rows = formatVoucherPickerRows(3, [{ ...voucher, number: 20, total: 1120 }, voucher], ' · ');
+    const typed = '12';
+    const found = sortBySearchRank(
+      rows.filter((row) => containsSearchWords(row, typed)),
+      (row) => row,
+      typed,
+    );
+
+    expect(found).toHaveLength(2);
+    expect(first(found)).toMatch(/^00003-00000012 /);
   });
 });

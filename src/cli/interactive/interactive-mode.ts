@@ -290,6 +290,8 @@ async function runAssistant(
           'Sí, configurar',
           'Después',
           headerIsLive ? { ...liveHeader(header), firstChoice: () => undefined } : undefined,
+          // Abre la configuración guiada: sin íconos (UI-49).
+          { icons: { no: null, yes: null } },
         )
       ) {
         await runAndReopenHeader(() => runGuidedSetup(options));

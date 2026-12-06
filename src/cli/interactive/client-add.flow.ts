@@ -326,8 +326,10 @@ export async function addClientFlow(
 
   input = alias === undefined ? input : { ...input, alias };
 
+  // El que guarda es el "No" (el ✓, UI-49); el "Sí" abre la lista de datos, sin ícono.
   const more = await confirm('¿Agregás más datos?', 'Sí, agregar más datos', 'No, guardarlo así', undefined, {
     defaultAnswer: false,
+    icons: { no: 'check', yes: null },
   });
 
   if (more) {
