@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🔧 Cambiado
 
-- **Factura E:** en el asistente, un error de token o de WSAA en la tabla de monedas corta al preguntar, no en la vista previa (#382).
+- **Factura E:** en el asistente, un error de las monedas que no es de WSFEX ni de red (token, WSAA, un 503) corta al preguntar (#382).
 
 <details><summary>Detalle</summary>
 
