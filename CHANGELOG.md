@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🔧 Cambiado
 
-- **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes.
+- **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).
 
 <details><summary>Detalle</summary>
 
@@ -20,7 +20,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Salida:** en una terminal de 40 columnas, el nombre de una copia ya no se parte en "Restaurar una copia" ni en "Copia restaurada".
+- **Salida:** en una terminal de 40 columnas, el nombre de una copia ya no se parte en "Restaurar una copia" ni en "Copia restaurada" (#384).
 
 <details><summary>Detalle</summary>
 
