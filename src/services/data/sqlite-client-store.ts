@@ -170,7 +170,7 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       const connection =
         whenMissing === undefined
           ? await openOrCreateDatabase(driver, databaseSpec, writeContext)
-          : await openExistingDatabase(driver, databaseSpec, writeContext);
+          : await openExistingDatabase(driver, databaseSpec, writeContext, { restoreMissingTables: true });
 
       if (connection === undefined) {
         return (whenMissing as () => T)();

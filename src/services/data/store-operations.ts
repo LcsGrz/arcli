@@ -55,7 +55,8 @@ export async function readExistingDatabase<T>(
       return query(connection);
     } catch (error) {
       // Solo la consulta, ya abierta y verificada: una tabla o columna que falta es una base cambiada a mano (ARQ-38).
-      // Al abrir y al guardar no: ahí `damaged` haría que `save` apartara una base que puede estar buena.
+      // Al abrir y al guardar no: ahí `damaged` haría que `save` apartara una base que puede estar buena. Una tabla que
+      // falta la crea vacía el próximo guardado (schema-repair.ts).
       if (isSqliteMissingSchema(error)) {
         throw new LocalDataError('damaged', `${spec.file} está dañada: ${(error as Error).message}.`, { cause: error });
       }

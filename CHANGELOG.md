@@ -8,6 +8,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### 🐛 Corregido
+
+- **Datos locales:** una tabla borrada de la base ya no hace fallar cada guardado: el próximo la vuelve a crear vacía.
+
 ## [2.7.0] - 2026-12-06 · Clientes y datos locales
 
 Lo que emitís queda guardado en esta computadora, con una agenda de clientes para facturarles sin escribir su CUIT y `arcli constatar` para verificar lo que te entregan. También un asistente que corrige solo lo que marcás y elige el punto de venta de la lista de ARCA.

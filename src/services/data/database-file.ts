@@ -19,6 +19,7 @@ import {
   schemaMajor,
   type SqliteMigration,
 } from './migrations';
+import { restoreMissingTables } from './schema-repair';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 import { classifySqliteError } from './sqlite-errors';
 
@@ -317,13 +318,27 @@ function migrationBackup(connection: SqliteConnection, spec: DatabaseSpec, conte
   };
 }
 
+/** Cómo se abre una base que existe. */
+export interface OpenVerifiedOptions {
+  /**
+   * Para escribir: crea vacías las tablas que faltan, o da `damaged` si falta una de la que dependen otras
+   * (schema-repair.ts). Leer no cambia la base: una tabla que falta es `damaged` en la consulta (ARQ-38).
+   */
+  readonly restoreMissingTables?: boolean;
+}
+
 /**
  * Abre una base que existe, en orden: cabecera (lo hizo `databaseExists`), versión y dueño sin escribir nada, pragmas,
- * `quick_check`, `metadatos` y, si hace falta, la copia de antes de migrar y la migración. La conexión es normal y no
- * `readOnly`: tras un corte queda un `-journal` caliente que solo una conexión que escribe puede deshacer
- * (SQLITE_READONLY_ROLLBACK).
+ * `quick_check`, `metadatos`, si hace falta, la copia de antes de migrar y la migración y, para escribir, las tablas que
+ * faltan. La conexión es normal y no `readOnly`: tras un corte queda un `-journal` caliente que solo una conexión que
+ * escribe puede deshacer (SQLITE_READONLY_ROLLBACK).
  */
-export function openVerified(driver: SqliteDriver, spec: DatabaseSpec, context: MigrationContext): SqliteConnection {
+export function openVerified(
+  driver: SqliteDriver,
+  spec: DatabaseSpec,
+  context: MigrationContext,
+  options: OpenVerifiedOptions = {},
+): SqliteConnection {
   const connection = openConnection(driver, spec.file, spec);
 
   try {
@@ -331,6 +346,10 @@ export function openVerified(driver: SqliteDriver, spec: DatabaseSpec, context: 
     applyConnectionPragmas(connection, spec);
     checkHealthAndIdentity(connection, spec);
     migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
+
+    if (options.restoreMissingTables) {
+      restoreMissingTables(driver, connection, spec, context);
+    }
 
     return connection;
   } catch (error) {
@@ -497,12 +516,13 @@ export function createDatabase(driver: SqliteDriver, spec: DatabaseSpec, context
  * la nueva: se espera su turno y se vuelve a mirar una vez (ARQ-34). Sin esperar, un CAE guardado daría "no está". Si
  * el turno no se suelta en su espera, `locked`, nunca `undefined`. Sin archivo del turno nadie lo pidió nunca: no se
  * espera ni se crea. Si el turno no se puede pedir por solo lectura (`datos/` de solo lectura, ARQ-37), `undefined`
- * sin esperar (`waitForTurnOf`).
+ * sin esperar (`waitForTurnOf`). Para escribir en una que tiene que existir, con `restoreMissingTables`.
  */
 export async function openExistingDatabase(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
+  options: OpenVerifiedOptions = {},
 ): Promise<SqliteConnection | undefined> {
   checkPathLength(spec.file);
 
@@ -521,7 +541,7 @@ export async function openExistingDatabase(
     }
 
     try {
-      return openVerified(driver, spec, context);
+      return openVerified(driver, spec, context, options);
     } catch (error) {
       if (attempt >= VANISHED_ATTEMPTS || !vanished(error, spec.file, before)) {
         throw error;
@@ -533,7 +553,8 @@ export async function openExistingDatabase(
 /**
  * Para escribir: la abre o, si no está, la crea en la última versión, con `metadatos` y carpetas solo del dueño. Crear
  * es con el turno de la base: si otro la está creando o reponiendo, se espera y vale la suya. Con el turno y sin base,
- * `whenMissing` decide qué poner (por defecto, una vacía; `save` repone desde las copias si las hay).
+ * `whenMissing` decide qué poner (por defecto, una vacía; `save` repone desde las copias si las hay). Como es para
+ * escribir, crea vacías las tablas que faltan (schema-repair.ts).
  */
 export async function openOrCreateDatabase(
   driver: SqliteDriver,
@@ -556,7 +577,7 @@ export async function openOrCreateDatabase(
     const before = fileIdentity(spec.file);
 
     try {
-      return openVerified(driver, spec, context);
+      return openVerified(driver, spec, context, { restoreMissingTables: true });
     } catch (error) {
       if (attempt >= VANISHED_ATTEMPTS || !vanished(error, spec.file, before)) {
         throw error;

@@ -245,11 +245,14 @@ async function createOrRebuild(
   return undefined;
 }
 
-/** `damaged` si la base está dañada; `undefined` si está sana (y la deja como estaba) o si no está. */
+/**
+ * `damaged` si la base está dañada; `undefined` si está sana o si no está. Como al abrir para guardar, crea vacías las
+ * tablas que faltan: si falta una de la que dependen otras, es `damaged` también acá (schema-repair.ts).
+ */
 function damageOf(driver: SqliteDriver, spec: DatabaseSpec, context: MigrationContext): LocalDataError | undefined {
   try {
     if (databaseExists(spec.file)) {
-      openVerified(driver, spec, context).close();
+      openVerified(driver, spec, context, { restoreMissingTables: true }).close();
     }
 
     return undefined;
