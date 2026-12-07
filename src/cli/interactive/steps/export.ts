@@ -89,8 +89,8 @@ function tolerantTableLoader<T>(message: string, query: () => Promise<readonly T
 /**
  * La tabla de actividades de WSFEX, solo cuando se pregunta la actividad: si la factura que se repite la trae o esta en
  * la config, no se consulta. Una vez por comprobante, porque el gateway la recuerda (`cacheExportTables`), tambien si no
- * contesto a tiempo: la vista previa no la vuelve a esperar. Si falla, ver `tolerantTableLoader`; una actividad que no
- * vale la rechaza ARCA al emitir (error 2105).
+ * contesto a tiempo: la vista previa no la vuelve a esperar, y volver a la pregunta si (`CachedExportGateway.asking`).
+ * Si falla, ver `tolerantTableLoader`; una actividad que no vale la rechaza ARCA al emitir (error 2105).
  */
 export function activitiesLoader(
   gateway: Pick<ExportGateway, 'getActivities'>,
@@ -222,8 +222,8 @@ export function exportPaymentDateStep<S extends { readonly options?: ExportOptio
 
 /**
  * La tabla de monedas de WSFEX, al preguntar la moneda. Vacia si ARCA no la devolvio o la consulta fallo con un error que
- * se tolera (`tolerantTableLoader`): la pregunta deja escribir el codigo. El gateway recuerda la respuesta y un plazo
- * vencido, no otro error (`cacheExportTables`): al volver a la pregunta se reintenta.
+ * se tolera (`tolerantTableLoader`): la pregunta deja escribir el codigo. Con el gateway de las preguntas
+ * (`CachedExportGateway.asking`), una respuesta se recuerda y un fallo no: al volver a la pregunta se reintenta.
  */
 export function currenciesLoader(
   gateway: Pick<ExportGateway, 'getCurrencies'>,

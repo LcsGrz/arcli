@@ -10,11 +10,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🔧 Cambiado
 
-- **Factura E:** en el asistente, un error de las monedas que no es de WSFEX ni de red (token, WSAA, un 503) corta al preguntar (#382).
+- **Factura E:** en el asistente, un error de token, de WSAA o desconocido (un 503) en las monedas corta al preguntar, no después (#382).
 
 <details><summary>Detalle</summary>
 
-**Monedas de la `E` en el asistente.** Antes, cualquier falla de la tabla de monedas de WSFEX (también una de WSAA, de token o un 503) dejaba escribir el código y cortaba recién en la vista previa, después de responder todo. Ahora sigue con los mismos errores que la vista previa y que la tabla de actividades: un error de WSFEX o uno de red dejan escribir el código; los demás cortan al preguntar la moneda. El comando `arcli fe` no cambia.
+**Monedas de la `E` en el asistente.** Antes, cualquier falla de la tabla de monedas de WSFEX (también una de WSAA, de token o un 503) dejaba escribir el código y cortaba recién en la vista previa, después de responder todo. Ahora sigue con los mismos errores que la vista previa y que la tabla de actividades: un error que devuelve WSFEX (salvo el de token, `ValidacionDeToken`) o uno de red deja escribir el código; uno de token, de WSAA o desconocido corta al preguntar la moneda. El comando `arcli fe` no cambia.
 
 </details>
 
@@ -24,7 +24,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 <details><summary>Detalle</summary>
 
-**Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30; con dos tablas así, la vista previa cortaba. Ahora, dentro del mismo comprobante, una tabla que no contestó a tiempo no se vuelve a pedir sola: la vista previa avisa que no se pudo consultar, como antes, y pregunta si **Seguir igual** (los códigos van sin validar y, si están mal, ARCA rechaza al emitir) o **Volver a consultar** (las pide de nuevo y arma otra vista previa). Esc vuelve a la última pregunta. El comprobante siguiente las consulta de nuevo. Los demás errores de una tabla se siguen reintentando al volver a la pregunta, y dos errores de red de la misma vista previa siguen cortando. `arcli fe` no cambia.
+**Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30; con dos tablas así, la vista previa cortaba y se perdía lo respondido. Ahora la vista previa del mismo comprobante no vuelve a esperar una tabla que no contestó a tiempo, y un plazo vencido no cuenta para cortar: avisa que no se pudo consultar, como antes, y pregunta si **Seguir igual** (los códigos van sin validar y, si están mal, ARCA rechaza al emitir) o **Volver a consultar** (las pide de nuevo y arma otra vista previa; si ARCA sigue sin contestar, vuelve a preguntar). Esc vuelve a la última pregunta, y responder de nuevo la pregunta de esa tabla la consulta otra vez. Los demás errores de una tabla se siguen reintentando al volver a la pregunta, y dos errores de red de la misma vista previa siguen cortando. `arcli fe` no cambia.
 
 </details>
 

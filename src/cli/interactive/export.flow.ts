@@ -527,8 +527,8 @@ export async function emitExportVoucher(
   const { runtime } = session;
   const { activity, associated, savedClient } = options;
   const timeouts = 'tableTimeouts' in gateway ? gateway.tableTimeouts : undefined;
-  // Si en la ultima vista previa alguna tabla no contesto a tiempo (`cacheExportTables`).
-  let timedOut = false;
+  // Las tablas que no contestaron a tiempo en la ultima vista previa (`cacheExportTables`), sin repetir.
+  let timedOut: readonly string[] = [];
   // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
 
@@ -569,12 +569,12 @@ export async function emitExportVoucher(
         offerExportPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: input.pdf,
       preview: async () => {
-        const before = timeouts?.count() ?? 0;
+        const before = timeouts?.log().length ?? 0;
         const previewed = await waitForArca('Consultando WSFEX...', () =>
-          previewExport({ associated, clock: systemClock, gateway, input, runtime }),
+          previewExport({ associated, clock: systemClock, countsTableDeadlines: false, gateway, input, runtime }),
         );
 
-        timedOut = (timeouts?.count() ?? 0) > before;
+        timedOut = [...new Set(timeouts?.log().slice(before))];
 
         return previewed;
       },
@@ -628,12 +628,13 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
         tables,
         configuredActivity,
         {
-          activities: activitiesLoader(gateway),
-          currencies: currenciesLoader(gateway),
+          // Las preguntas vuelven a consultar una tabla que no contesto a tiempo (`asking`); la vista previa, no.
+          activities: activitiesLoader(gateway.asking),
+          currencies: currenciesLoader(gateway.asking),
           exchangeRate: exportExchangeRateLoader(gateway),
-          incoterms: () => gateway.getIncoterms(),
-          languages: () => gateway.getLanguages(),
-          units: () => gateway.getUnits(),
+          incoterms: () => gateway.asking.getIncoterms(),
+          languages: () => gateway.asking.getLanguages(),
+          units: () => gateway.asking.getUnits(),
         },
         clients,
       ),

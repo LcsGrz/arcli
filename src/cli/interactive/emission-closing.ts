@@ -1,4 +1,5 @@
 import { AppError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
 import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
@@ -256,13 +257,21 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
 
 /** Las tablas que la vista previa no leyo por un plazo vencido y como volver a consultarlas. */
 interface UnreadTables {
-  /** Si en la ultima vista previa alguna tabla no contesto a tiempo, ahora o desde la memoria del comprobante. */
-  readonly timedOut: () => boolean;
+  /** Las que en la ultima vista previa no contestaron a tiempo, ahora o desde la memoria del comprobante: `idiomas`. */
+  readonly timedOut: () => readonly string[];
   /** Olvida esos fallos: la proxima vista previa las vuelve a consultar. */
   readonly forget: () => void;
 }
 
-const UNREAD_TABLES_QUESTION = 'Algunas tablas de WSFEX no contestaron a tiempo. ¿Qué hacemos?';
+/** "La tabla de idiomas de WSFEX no contestó a tiempo." o "Las tablas de monedas y actividades…", con la pregunta. */
+function unreadTablesQuestion(names: readonly string[]): string {
+  const tables = joinWithAnd(names);
+
+  return names.length > 1
+    ? `Las tablas de ${tables} de WSFEX no contestaron a tiempo. ¿Qué hacemos?`
+    : `La tabla de ${tables} de WSFEX no contestó a tiempo. ¿Qué hacemos?`;
+}
+
 const CONTINUE_LABEL = 'Seguir igual';
 const RETRY_LABEL = 'Volver a consultar';
 
@@ -271,9 +280,9 @@ const RETRY_LABEL = 'Volver a consultar';
  * validar y, si estan mal, los rechaza ARCA al emitir) o volver a consultarlas y armar otra vista previa. Las dos siguen
  * con otra pantalla, asi que van sin icono. Esc vuelve a la ultima pregunta, como en "¿Emitimos?".
  */
-function askUnreadTables(): Promise<Back | 'reintentar' | 'seguir'> {
+function askUnreadTables(names: readonly string[]): Promise<Back | 'reintentar' | 'seguir'> {
   return chooseOne<Back | 'reintentar' | 'seguir'>(
-    UNREAD_TABLES_QUESTION,
+    unreadTablesQuestion(names),
     [
       { name: CONTINUE_LABEL, short: CONTINUE_LABEL, value: 'seguir' },
       { name: RETRY_LABEL, short: RETRY_LABEL, value: 'reintentar' },
@@ -322,8 +331,11 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     showPreview();
 
     // Con tablas que no contestaron a tiempo, se elige antes de "¿Emitimos?" (ver `askUnreadTables`).
-    while (closing.unreadTables?.timedOut()) {
-      const answer = await askUnreadTables();
+    const unread = closing.unreadTables;
+    let names = unread?.timedOut() ?? [];
+
+    while (unread && names.length > 0) {
+      const answer = await askUnreadTables(names);
 
       if (answer === BACK) {
         return BACK;
@@ -333,7 +345,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
         break;
       }
 
-      closing.unreadTables.forget();
+      unread.forget();
       const again = await rejectedAsBack(closing.preview, { queryErrors });
 
       if (again === BACK) {
@@ -342,6 +354,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
       previewed = again;
       showPreview();
+      names = unread.timedOut();
     }
 
     context.keepPreview?.(previewed);

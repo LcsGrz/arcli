@@ -25,6 +25,8 @@ let script = createScript([]);
 let calls: Array<keyof ExportGateway> = [];
 /** Las consultas que fallan la próxima vez. */
 let failures = new Map<keyof ExportGateway, Error>();
+/** Las consultas que fallan siempre: ARCA sigue sin contestar. */
+let stuck = new Map<keyof ExportGateway, Error>();
 let output = '';
 /** Cuántas llamadas iban en cada "¿Emitimos?". */
 let callsAtPreview: number[] = [];
@@ -117,7 +119,7 @@ function gateway(): ExportGateway {
       name,
       async (...args: readonly unknown[]) => {
         const method = name as keyof ExportGateway;
-        const error = failures.get(method);
+        const error = failures.get(method) ?? stuck.get(method);
 
         calls.push(method);
 
@@ -236,6 +238,7 @@ beforeEach(() => {
   calls = [];
   callsAtPreview = [];
   failures = new Map();
+  stuck = new Map();
   output = '';
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -277,7 +280,7 @@ describe.each(FLOWS)('%s E: preguntar, vista previa, corregir y emitir', (_name,
 const tableError = () => new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' });
 const timeout = () => new ArcaDeadlineError('ARCA', 30_000);
 /** La elección de la vista previa con tablas que no contestaron a tiempo. */
-const STILL_UNREAD = /no contestaron a tiempo/;
+const STILL_UNREAD = /de WSFEX no contest(?:ó|aron) a tiempo\. ¿Qué hacemos\?/;
 const CONTINUE = [STILL_UNREAD, 'Seguir igual'] as const;
 const RETRY = [STILL_UNREAD, 'Volver a consultar'] as const;
 /** Sin la pregunta del idioma: lo consulta recién la vista previa. */
@@ -356,7 +359,9 @@ describe('tablas que no contestaron a tiempo, en la vista previa', () => {
     twoTimeouts();
     await run([...GOODS, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
 
-    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toEqual([
+      'Las tablas de monedas y actividades de WSFEX no contestaron a tiempo. ¿Qué hacemos?',
+    ]);
     expect(output).toMatch(/tabla de monedas de WSFEX \(ARCA no contestó/);
     expect(output).toMatch(/tabla de actividades de WSFEX \(ARCA no contestó/);
     expect(tableReads()).toEqual(eachTable(1));
@@ -386,6 +391,10 @@ describe('tablas que no contestaron a tiempo, en la vista previa', () => {
     failures.set('getActivities', timeout());
     await run([...GOODS, [STILL_UNREAD, BACK], ...LANGUAGE('Inglés'), CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
 
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toEqual([
+      'La tabla de actividades de WSFEX no contestó a tiempo. ¿Qué hacemos?',
+      'La tabla de actividades de WSFEX no contestó a tiempo. ¿Qué hacemos?',
+    ]);
     expect(calls.at(-1)).toBe('authorize');
   });
 
@@ -394,6 +403,89 @@ describe('tablas que no contestaron a tiempo, en la vista previa', () => {
     await run(TWO_PREVIEWS, runExportFlow);
 
     expect(script.asked.some((message) => STILL_UNREAD.test(message))).toBe(false);
+  });
+});
+
+describe('una pregunta que se vuelve a responder después de la vista previa', () => {
+  it('vuelve a consultar su tabla, aunque haya vencido en la vista previa', async () => {
+    failures.set('getLanguages', timeout());
+    await run(
+      [
+        ...GOODS.slice(0, -2),
+        [/Agregamos/, []],
+        CONTINUE,
+        [/Emitimos/, BACK],
+        ...LANGUAGE('Inglés'),
+        EMIT,
+        DO_NOT_SAVE,
+      ],
+      runExportFlow,
+    );
+
+    // La pregunta del idioma la pidió otra vez y ARCA contestó: la segunda vista previa ya no pregunta.
+    expect(times('getLanguages')).toBe(2);
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+});
+
+describe('volver a consultar con ARCA que sigue sin contestar', () => {
+  it('dos plazos vencidos de ahora no cortan: vuelve la elección y "Seguir igual" emite', async () => {
+    stuck.set('getCurrencies', timeout());
+    stuck.set('getActivities', timeout());
+    await run([...GOODS, RETRY, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(2);
+    expect(tableReads()).toEqual(eachTable(1, { getActivities: 2, getCurrencies: 2 }));
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('dos errores de red de verdad en la vista previa siguen cortando, con el primero', async () => {
+    // Rápidos: las preguntas los toleran y no se guardan, así que la vista previa vuelve a pedir las dos tablas.
+    const first = new Error('socket hang up');
+
+    stuck.set('getCurrencies', first);
+    stuck.set('getActivities', new Error('connect ECONNREFUSED 127.0.0.1:443'));
+    script = createScript(GOODS);
+
+    await expect(
+      runExportFlow(
+        createBillingSession({
+          asistente: { ofrecerGuardarCliente: false },
+          cert: { testing: 'cert.pem' },
+          key: { testing: 'key.pem' },
+        }),
+      ),
+    ).rejects.toBe(first);
+    expect(script.remaining()).toBe(0);
+    expect(script.asked.some((message) => STILL_UNREAD.test(message))).toBe(false);
+    expect(calls).not.toContain('authorize');
+  });
+});
+
+/** Sin la pregunta del idioma: lo pide recién la vista previa. */
+const withoutLanguage = (steps: Steps): Steps => [...steps.slice(0, -2), [/Agregamos/, []]];
+
+describe.each([
+  ['nota de crédito', withoutLanguage(NOTE), creditNote],
+  ['"Repetir"', withoutLanguage(REPEAT), repeat],
+])('%s E con un plazo vencido de ahora en la vista previa', (_name, steps, flow) => {
+  it('"Seguir igual": la elección aparece una vez y emite', async () => {
+    failures.set('getLanguages', timeout());
+    await run([...steps, CONTINUE, EMIT], flow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(times('getLanguages')).toBe(1);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('"Volver a consultar": la elección aparece una vez, la tabla se vuelve a pedir y emite', async () => {
+    failures.set('getLanguages', timeout());
+    await run([...steps, RETRY, EMIT], flow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(times('getLanguages')).toBe(2);
+    expect(calls.at(-1)).toBe('authorize');
   });
 });
 

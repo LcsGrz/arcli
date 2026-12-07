@@ -419,7 +419,7 @@ async function runExportNoteWizard(
     { fixed: 'asociado' },
   );
   const state = await runWizard(
-    exportNoteSteps(kind, gateway, pointOfSale, session.runtime, pointOfSaleList(session, 'wsfex')),
+    exportNoteSteps(kind, gateway.asking, pointOfSale, session.runtime, pointOfSaleList(session, 'wsfex')),
     { associatedKind },
     undefined,
     {
