@@ -39,9 +39,9 @@ yarn dev config revisar
 
 `importar` valida el certificado contra la clave que generó `generar` en esa misma carpeta. Si ya tenés un certificado de testing, apuntá a sus archivos con `yarn dev config establecer cert.testing <ruta>` y `yarn dev config establecer key.testing <ruta>`.
 
-No copies ahí los certificados de producción. Si la carpeta tiene `entorno produccion` o un certificado de producción (`cert.produccion`, `key.produccion` o los de `exportacion`), o el comando pide producción (`--produccion`, `config establecer entorno produccion`), `yarn dev` frena antes de correr y dice cómo arreglarlo. `yarn dev config …` y `yarn dev storybook` andan igual, para poder revisarla y arreglarla.
+No copies ahí los certificados de producción. Si la carpeta tiene `entorno produccion` o un certificado de producción (`cert.produccion`, `key.produccion` o los de `exportacion`), o el comando pide producción (`--produccion`, `config establecer entorno produccion`), `yarn dev` frena antes de correr y dice cómo arreglarlo en una caja de error. `yarn dev config …` y `yarn dev storybook` andan igual, para poder revisarla y arreglarla.
 
-Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno). Para probar con tu configuración real, a propósito, `yarn dev:prod <comando>`: corre igual que `yarn dev`, sin `ARCLI_CONFIG_DIR` aunque la tengas definida, y avisa en stderr que usa la real. Usa el entorno que tenga esa config (puede ser testing) y no lleva el freno de producción. El wrapper es `scripts/dev/dev.mjs`, con sus tests en `scripts/dev/__tests__/`.
+Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno). Para probar con tu configuración real, a propósito, `yarn dev:prod <comando>`: corre igual que `yarn dev`, sin `ARCLI_CONFIG_DIR` aunque la tengas definida, y avisa en stderr, en una caja de advertencia, que usa la real. Usa el entorno que tenga esa config (puede ser testing) y no lleva el freno de producción. El wrapper es `scripts/dev/dev.mjs`, con sus tests en `scripts/dev/__tests__/`. Corre antes de tsx y no puede usar los paneles de `src/ui`: sus cajas salen de `scripts/dev/aviso.mjs`, que copia el aspecto de `attentionPanel` y `errorPanel` y tiene un test que lo compara con el tema.
 
 ## Scripts
 

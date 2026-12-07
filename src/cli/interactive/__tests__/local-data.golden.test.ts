@@ -127,9 +127,33 @@ describe('golden de pantallas: Configuración > Datos locales (DATOS-1)', () => 
       });
 
     expect(panels.length).toBeGreaterThan(20);
+    // Con 2 de sangría el nombre de 33 caracteres se partía en 40 columnas: baja entero, con 1.
+    expect(panels).toContain('|   comprobantes-2026-11-26-120000.db  |');
 
     expect(panels.filter((line) => line.length > 40)).toEqual([]);
     // eslint-disable-next-line no-control-regex
     expect(panels.join('\n').match(/[^\u0000-\u007F¿¡áéíóúüñÁÉÍÓÚÜÑ]/g)).toBeNull();
+  });
+
+  it('a 40 columnas, restaurar y ver la apartada: el nombre de la copia no se parte', async () => {
+    vi.stubEnv('ARCLI_ASCII', '1');
+    process.stdout.columns = 40;
+
+    try {
+      await golden('datos-locales/40-columnas-restaurar', [
+        [MENU, 'Restaurar una copia'],
+        [/copia volvemos/, COPY_26],
+        [/Restauramos/, 'Sí, restaurar'],
+        [MENU, 'Ver datos locales'],
+      ]);
+    } finally {
+      process.stdout.columns = undefined as never;
+    }
+
+    const transcript = screens.transcript().split('\n');
+
+    expect(
+      transcript.filter((line) => line.includes('comprobantes-2026-11-26-120000.db') && line.startsWith('|')),
+    ).toEqual(['|   comprobantes-2026-11-26-120000.db  |', '|   comprobantes-2026-11-26-120000.db  |']);
   });
 });
