@@ -1002,7 +1002,7 @@ describe('códigos en el lote y causa del error (ERR-5 y ERR-6)', () => {
     const error = await jsonError(FA_PADRON);
 
     expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', sugerencia: null });
-    expect(error.error).toMatch(/^Falta IVA receptor\. No se pudo consultar el padrón de ARCA \(/);
+    expect(error.error).toMatch(/^Falta IVA receptor\. No se pudo consultar el padrón de ARCA: /);
     expect(error.detalles).toEqual({ codigoCausa });
 
     const text = await panel(FA_PADRON);

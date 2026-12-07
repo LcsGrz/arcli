@@ -1,4 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
+import { errorText } from '../../lib/files/file-error';
+import { lowerFirst } from '../../lib/text/title-case';
 import type { BillingIvaCondition } from '../billing/billing.schemas';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
@@ -104,6 +106,20 @@ export function deriveIvaCondition(input: {
   }
 
   return null;
+}
+
+/**
+ * Por qué no se pudo consultar el padrón (la primera oración del error, en minúscula salvo una sigla como `ARCA`, y sin
+ * el punto) y lo demás que dice, que suele ser qué hacer (`Configurala con …`). Lo usan clientes y la facturación para
+ * decir "No se pudo consultar el padrón de ARCA: <motivo>." sin el error entero entre paréntesis.
+ */
+export function padronFailureParts(error: unknown): { readonly reason: string; readonly rest?: string } {
+  const text = errorText(error).trim();
+  const split = /\.\s+(?=[A-ZÁÉÍÓÚÑ¿`])/.exec(text);
+  const first = (split ? text.slice(0, split.index) : text).replace(/\.$/, '');
+  const reason = lowerFirst(first);
+
+  return split ? { reason, rest: text.slice(split.index + split[0].length) } : { reason };
 }
 
 /** El CUIT no esta en el padron: lo dicen `arcli padron` y "Datos de un CUIT" del asistente. */

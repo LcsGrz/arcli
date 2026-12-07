@@ -18,6 +18,7 @@ import type { BillingRuntime } from './billing.types.internal';
 import { ARCA_LOCAL_CURRENCY_CODE } from './currency-codes';
 import { getVoucherKindByArcaType, getVoucherKindByShortcut, isFceInvoice, isNote, noteSide } from './voucher-kind-map';
 import { formatVoucherSubject, formatVoucherWithArticle } from './voucher-names';
+import type { VoucherRequest, VoucherRequestAssociated } from './voucher-request';
 
 /** `la factura A 00003-00000012`, para usar dentro de una frase. */
 function describeAssociated(arcaType: number, pointOfSale: number, number: number): string {
@@ -160,11 +161,29 @@ function shouldLookUpAssociated(
     return false;
   }
 
-  if (associated.cuit !== undefined && associated.cuit.replace(/\D/g, '') !== String(emitterCuit)) {
-    return false;
+  return !isOtherCuitAssociated(associated, emitterCuit);
+}
+
+/** Si el asociado es de otro CUIT (`--acuit`). Llega normalizado: el schema lo deja en 11 digitos (`parseCuit`). */
+function isOtherCuitAssociated(
+  associated: NonNullable<BillingCommandInput['associatedVoucher']>,
+  emitterCuit: number,
+): boolean {
+  return associated.cuit !== undefined && associated.cuit !== String(emitterCuit);
+}
+
+/**
+ * El asociado en la solicitud de una nota con numero y punto de venta: `resolveAssociatedVouchers` lo arma siempre o
+ * falla con un error de entrada. Si falta, el que llama esta mal armado; no es un error de quien usa ARCLI.
+ */
+function associatedReference(payload: Pick<VoucherRequest, 'CbtesAsoc'>): VoucherRequestAssociated {
+  const reference = payload.CbtesAsoc?.[0];
+
+  if (!reference) {
+    throw new Error('La solicitud de la nota no tiene su comprobante asociado: buildVoucherPayload tenía que armarlo.');
   }
 
-  return true;
+  return reference;
 }
 
 /**
@@ -386,12 +405,7 @@ export async function checkAssociatedInArca(options: {
 
   // Valida la entrada antes de consultar: si la nota no se puede armar, no hace falta ir a ARCA.
   const payload = service.buildVoucherPayload(input, runtime, voucherKind);
-  const reference = payload.CbtesAsoc?.[0];
-
-  if (!reference) {
-    return unchanged;
-  }
-
+  const reference = associatedReference(payload);
   const query = { arcaType: reference.Tipo, number: reference.Nro, pointOfSale: reference.PtoVta };
   const lookup =
     read && !isStored(read) && isSameReference(read, query)
@@ -453,7 +467,7 @@ function checkLookedUpAssociated(options: {
   readonly input: BillingCommandInput;
   readonly lookup: AssociatedLookup;
   readonly payload: ReturnType<BillingService['buildVoucherPayload']>;
-  readonly reference: NonNullable<ReturnType<BillingService['buildVoucherPayload']>['CbtesAsoc']>[number];
+  readonly reference: VoucherRequestAssociated;
   readonly voucherKind: VoucherKindDefinition;
 }): CheckedAssociated {
   const { associated, input, lookup, payload, reference, voucherKind } = options;
@@ -638,16 +652,12 @@ export async function checkFceCancellationInRegistry(options: {
     !input.cancellation ||
     !associated?.numero ||
     !associated.puntoVenta ||
-    (associated.cuit !== undefined && associated.cuit.replace(/\D/g, '') !== String(emitterCuit))
+    isOtherCuitAssociated(associated, emitterCuit)
   ) {
     return [];
   }
 
-  const reference = service.buildVoucherPayload(input, runtime, voucherKind).CbtesAsoc?.[0];
-
-  if (!reference) {
-    return [];
-  }
+  const reference = associatedReference(service.buildVoucherPayload(input, runtime, voucherKind));
 
   const label = describeAssociated(reference.Tipo, reference.PtoVta, reference.Nro);
   let state: FceRegistryState | undefined;

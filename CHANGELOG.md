@@ -10,6 +10,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🔧 Cambiado
 
+- **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).
+
+<details><summary>Detalle</summary>
+
+**El aviso del padrón al facturar.** Antes llevaba el error entero entre paréntesis, con lo que hay que hacer adentro: "No se pudo consultar el padrón de ARCA (El certificado no está autorizado… Autorizalo igual que wsfe…)". Ahora dice el motivo después de dos puntos, qué IVA receptor se usa y, al final, qué hacer, igual que al agregar un cliente. Sin `ivaReceptor` en la config, el error "Falta IVA receptor" cambia igual. Cambia solo el texto de `avisos` y de `error` en `--json`: los campos, el código de error y la salida de los comandos son los mismos.
+
+</details>
+
 - **Factura E:** en el asistente, un error de token, de WSAA o desconocido (un 503) en las monedas corta al preguntar, no después (#382).
 
 <details><summary>Detalle</summary>
@@ -19,6 +27,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 ### 🐛 Corregido
+
+- **Salida:** en una terminal de 40 columnas, el nombre de una copia ya no se parte en "Restaurar una copia" ni en "Copia restaurada" (#384).
+
+<details><summary>Detalle</summary>
+
+**Nombres que bajan enteros.** Cuando un panel no entra a lo ancho, cada valor va debajo de su etiqueta con dos espacios de sangría. Si con esos dos un nombre se partiría y con uno entra, como el de una copia (`comprobantes-2026-11-26-120000.db`) en 40 columnas, los valores de esa tabla van con uno. Los demás paneles quedan igual.
+
+</details>
 
 - **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se espera de nuevo: la vista previa ofrece reintentarla (#382).
 

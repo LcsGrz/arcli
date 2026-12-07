@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { productionBlock, readDevConfig, resolveDevEnvironment } from '../dev.mjs';
+import { writeNotice } from '../aviso.mjs';
+import { NOTICES, productionBlock, readDevConfig, resolveDevEnvironment } from '../dev.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../dev.mjs', import.meta.url));
 const devDirectory = () => '/sistema/arcli-dev';
@@ -117,6 +118,33 @@ describe('readDevConfig', () => {
   });
 });
 
+describe('los avisos', () => {
+  function written(notice, env = {}, isTTY = false) {
+    let output = '';
+    writeNotice(notice, { env, stream: { isTTY, write: (text) => (output += text) } });
+
+    return output;
+  }
+
+  // `yarn dev:prod` corre con la config real: se prueba el aviso, no el script.
+  it('yarn dev:prod avisa en la caja de advertencia, con color solo en una terminal', () => {
+    const plain = written(NOTICES.prod);
+
+    expect(plain).toMatch(/^╭─+ CONFIGURACIÓN REAL ─+╮\n/);
+    expect(plain).toMatch(/\n╏ {2}`yarn dev:prod` usa tu configuración real de ARCLI\. +│\n/);
+    expect(plain).not.toContain('\u001B');
+    expect(written(NOTICES.prod, {}, true)).toContain('\u001B[33m\u001B[1mCONFIGURACIÓN REAL');
+  });
+
+  it('el frenado dice el motivo, la carpeta y cómo usar la real', () => {
+    const box = written(NOTICES.blocked('yarn dev es solo testing.', '/sistema/arcli-dev'));
+
+    expect(box).toContain('┃  yarn dev es solo testing.');
+    expect(box).toContain('┃  Carpeta: /sistema/arcli-dev');
+    expect(box).toContain('┃  Para usar tu configuración real, a propósito: `yarn dev:prod`.');
+  });
+});
+
 describe('el script', () => {
   let directory;
 
@@ -125,13 +153,17 @@ describe('el script', () => {
     directory = undefined;
   });
 
-  function run(args, config) {
+  // Sin terminal, como con `| cat`: sin FORCE_COLOR ni NO_COLOR heredados, decide la salida.
+  function run(args, config, extraEnv = {}) {
     directory = mkdtempSync(join(tmpdir(), 'arcli-dev-test-'));
     if (config) writeFileSync(join(directory, 'config.json'), JSON.stringify(config));
+    const env = { ...process.env };
+    delete env.FORCE_COLOR;
+    delete env.NO_COLOR;
 
     return spawnSync(process.execPath, [SCRIPT, ...args], {
       encoding: 'utf8',
-      env: { ...process.env, ARCLI_CONFIG_DIR: directory },
+      env: { ...env, ARCLI_CONFIG_DIR: directory, ...extraEnv },
     });
   }
 
@@ -147,5 +179,24 @@ describe('el script', () => {
     expect(result.stderr).toContain('solo testing');
     expect(result.stderr).toContain(directory);
     expect(result.stderr).toContain('`yarn dev:prod`');
+  });
+
+  it('el frenado sale en la caja de error y, sin terminal, sin códigos de color', () => {
+    const rows = run(['dev', '--produccion'], { entornoPorDefecto: 'testing' }).stderr.trimEnd().split('\n');
+
+    expect(rows[0]).toMatch(/^╭─+ SOLO TESTING ─+╮$/);
+    expect(rows.find((row) => row.includes('solo testing'))).toMatch(/^┃ {2}yarn dev es solo testing/);
+    expect(rows.at(-1)).toMatch(/^╰─+╯$/);
+    expect(rows.join('\n')).not.toContain('\u001B');
+  });
+
+  it('con color forzado, el título del frenado va en el color de error', () => {
+    expect(run(['dev', '--produccion'], undefined, { FORCE_COLOR: '1' }).stderr).toContain(
+      '\u001B[31m\u001B[1mSOLO TESTING',
+    );
+  });
+
+  it('sin modo, el uso sale en la caja de error', () => {
+    expect(run([]).stderr).toMatch(/^╭─+ ERROR ─+╮\n/);
   });
 });
