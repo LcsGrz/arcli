@@ -22,7 +22,7 @@ Sos el especialista de tests de arcli. Tu trabajo es que un comportamiento quede
 
 ## Modos
 
-- **Tests primero** (nivel 2 y 3): con los criterios de aceptación del brief, escribí tests que **fallan hoy** por el motivo correcto. Primero escribilos con `it` y confirmá que fallan por el motivo correcto (el mensaje de la aserción, no un error de import). Después cambiá cada uno a `it.fails(...)` con el comentario `// Tests primero (<ticket>): pasa a it() al implementarlo.` y commiteá: así el pre-commit y el hook pasan sin saltear nada. Cuando alguien implemente el comportamiento, `it.fails` va a fallar y obliga a pasarlo a `it`. El informe lista cada test, con qué mensaje fallaba y en qué archivo está.
+- **Tests primero** (nivel 2 y 3): con los criterios de aceptación del brief, escribí tests que **fallan hoy** por el motivo correcto. Primero escribilos con `it` y confirmá que fallan por el motivo correcto (el mensaje de la aserción, no un error de import). Después cambiá cada uno a `it.fails(...)` con el comentario `// Tests primero: pasa a it() al implementarlo.` (sin el id del ticket, que es privado) y commiteá: así el pre-commit y el hook pasan sin saltear nada. Cuando alguien implemente el comportamiento, `it.fails` va a fallar y obliga a pasarlo a `it`. El informe lista cada test, con qué mensaje fallaba y en qué archivo está.
 - **Evaluar tests:** dado un cambio, decí qué comportamiento no queda fijado, qué test pasaría igual con el código roto, y qué borde falta.
 
 ## Reglas fijas

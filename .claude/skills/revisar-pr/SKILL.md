@@ -21,7 +21,7 @@ gh pr view <N> --json title,body,author,comments,commits,files,maintainerCanModi
 
 Leé también el issue que cierra y, si el autor ya colaboró, sus PRs anteriores. Mirá el historial de los archivos que toca (`git log -5 -- <archivo>`): el motivo de cómo están hoy suele estar ahí.
 
-Buscá el tema en `docs/backlog/` (síntomas, errores y nombres de opciones, también en `descartado.md`): puede haber un ticket con el análisis hecho o una alternativa ya descartada. Si existe, la persona decide con eso a la vista. El backlog es local: en lo que se publique contá el razonamiento, sin citarlo.
+Buscá el tema entre los tickets (síntomas, errores y nombres de opciones, también entre los descartados): puede haber uno con el análisis hecho o una alternativa ya descartada. Si existe, la persona decide con eso a la vista. Los tickets son privados: en lo que se publique contá el razonamiento, sin citarlos.
 
 **Listo cuando:** podés decir en una frase qué problema resuelve el PR y qué evidencia trae de que el problema existe, y sabés si ya lo habíamos analizado.
 
@@ -115,7 +115,7 @@ Este es el único caso en que un PR no va contra `dev`. Los commits van encima d
 
 **Cuerpo del PR de arreglos:** abre agradeciendo con algo específico que esté bien hecho, avisa ese motivo, aclara que va contra su rama y qué pasa si lo mergea. Después, un apartado por tema con qué cambia, **por qué** y su commit; cómo se probó, con resultados reales; los conflictos que le van a aparecer al rebasear contra `dev` y cómo resolverlos; y lo que queda para después.
 
-**Comentario en el PR original:** en español y con voseo, cálido y breve: gracias, qué se probó, el link al PR de arreglos con el motivo de arriba, los ajustes en tres a cinco puntos y qué tiene que hacer el autor. Sin jerga interna como los códigos de ticket del backlog.
+**Comentario en el PR original:** en español y con voseo, cálido y breve: gracias, qué se probó, el link al PR de arreglos con el motivo de arriba, los ajustes en tres a cinco puntos y qué tiene que hacer el autor. Sin jerga interna como los códigos de ticket.
 
 Publicá exactamente lo que se aprobó en el gate. Si el PR de arreglos cambia después, volvé a mostrarlo.
 
