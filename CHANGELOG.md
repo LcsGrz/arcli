@@ -20,11 +20,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se vuelve a esperar en la vista previa (#382).
+- **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se espera de nuevo: la vista previa ofrece reintentarla (#382).
 
 <details><summary>Detalle</summary>
 
-**Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30. Ahora, dentro del mismo comprobante, una tabla que no contestó a tiempo no se vuelve a pedir: la vista previa avisa que no se pudo consultar, como antes. El comprobante siguiente la consulta de nuevo. Los demás errores de una tabla se siguen reintentando al volver a la pregunta.
+**Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30; con dos tablas así, la vista previa cortaba. Ahora, dentro del mismo comprobante, una tabla que no contestó a tiempo no se vuelve a pedir sola: la vista previa avisa que no se pudo consultar, como antes, y pregunta si **Seguir igual** (los códigos van sin validar y, si están mal, ARCA rechaza al emitir) o **Volver a consultar** (las pide de nuevo y arma otra vista previa). Esc vuelve a la última pregunta. El comprobante siguiente las consulta de nuevo. Los demás errores de una tabla se siguen reintentando al volver a la pregunta, y dos errores de red de la misma vista previa siguen cortando. `arcli fe` no cambia.
 
 </details>
 

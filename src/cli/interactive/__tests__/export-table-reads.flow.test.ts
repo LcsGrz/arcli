@@ -275,6 +275,11 @@ describe.each(FLOWS)('%s E: preguntar, vista previa, corregir y emitir', (_name,
 });
 
 const tableError = () => new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' });
+const timeout = () => new ArcaDeadlineError('ARCA', 30_000);
+/** La elección de la vista previa con tablas que no contestaron a tiempo. */
+const STILL_UNREAD = /no contestaron a tiempo/;
+const CONTINUE = [STILL_UNREAD, 'Seguir igual'] as const;
+const RETRY = [STILL_UNREAD, 'Volver a consultar'] as const;
 /** Sin la pregunta del idioma: lo consulta recién la vista previa. */
 const TWO_PREVIEWS: Steps = [
   ...GOODS.slice(0, -2),
@@ -318,8 +323,11 @@ describe('entre comprobantes y con errores', () => {
   });
 
   it('una tabla que no contestó a tiempo al preguntar no se vuelve a esperar en la vista previa', async () => {
-    failures.set('getActivities', new ArcaDeadlineError('ARCA', 30_000));
-    await run([...GOODS, ...CORRECT_AND_EMIT, DO_NOT_SAVE], runExportFlow);
+    failures.set('getActivities', timeout());
+    await run(
+      [...GOODS, CONTINUE, [/Emitimos/, BACK], ...LANGUAGE('Inglés'), CONTINUE, EMIT, DO_NOT_SAVE],
+      runExportFlow,
+    );
 
     expect(tableReads()).toEqual(eachTable(1));
     // Las dos vistas previas avisan con el mismo motivo, sin volver a consultar.
@@ -327,13 +335,65 @@ describe('entre comprobantes y con errores', () => {
   });
 
   it('el comprobante siguiente vuelve a consultar la tabla que no contestó a tiempo', async () => {
-    failures.set('getActivities', new ArcaDeadlineError('ARCA', 30_000));
-    await run([...GOODS, EMIT, DO_NOT_SAVE], runExportFlow);
+    failures.set('getActivities', timeout());
+    await run([...GOODS, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
     await run([...GOODS, EMIT, DO_NOT_SAVE], runExportFlow);
 
     expect(tableReads()).toEqual(eachTable(2));
     // Solo la vista previa del primero avisa: el segundo la leyó.
     expect(output.match(/tabla de actividades/g)).toHaveLength(1);
+  });
+});
+
+describe('tablas que no contestaron a tiempo, en la vista previa', () => {
+  /** Las monedas y las actividades vencen al preguntar: la vista previa las recibe de la memoria. */
+  const twoTimeouts = () => {
+    failures.set('getCurrencies', timeout());
+    failures.set('getActivities', timeout());
+  };
+
+  it('dos plazos guardados no cortan: avisa y pregunta si seguir o volver a consultar', async () => {
+    twoTimeouts();
+    await run([...GOODS, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(output).toMatch(/tabla de monedas de WSFEX \(ARCA no contestó/);
+    expect(output).toMatch(/tabla de actividades de WSFEX \(ARCA no contestó/);
+    expect(tableReads()).toEqual(eachTable(1));
+  });
+
+  it('"Seguir igual" llega a "¿Emitimos?" y emite con lo escrito, sin volver a consultar', async () => {
+    twoTimeouts();
+    await run([...GOODS, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(calls.at(-1)).toBe('authorize');
+    expect(tableReads()).toEqual(eachTable(1));
+  });
+
+  it('"Volver a consultar", con ARCA ya andando, consulta otra vez y la vista previa sale sin aviso', async () => {
+    twoTimeouts();
+    await run([...GOODS, RETRY, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(tableReads()).toEqual(eachTable(1, { getActivities: 2, getCurrencies: 2 }));
+    // El aviso, solo en la primera vista previa; la segunda ya no pregunta.
+    expect(output.match(/tabla de monedas/g)).toHaveLength(1);
+    expect(output.match(/tabla de actividades/g)).toHaveLength(1);
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('Esc en la elección vuelve a la última pregunta, como "¿Emitimos?"', async () => {
+    failures.set('getActivities', timeout());
+    await run([...GOODS, [STILL_UNREAD, BACK], ...LANGUAGE('Inglés'), CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('una tabla que falla rápido no pregunta: avisa y sigue a "¿Emitimos?", como antes', async () => {
+    failures.set('getLanguages', tableError());
+    await run(TWO_PREVIEWS, runExportFlow);
+
+    expect(script.asked.some((message) => STILL_UNREAD.test(message))).toBe(false);
   });
 });
 

@@ -2,6 +2,8 @@ import { AppError } from '../../lib/errors/app-error';
 import { isConnectionError } from '../../lib/errors/connection-error';
 import { errorText } from '../../lib/files/file-error';
 
+import { RememberedTableTimeout } from './export.table-cache';
+
 /** Lo que devolvio una tabla de WSFEX o, si la consulta fallo, por que. */
 export type ExportTable<T> =
   | { readonly error: unknown; readonly ok: false; readonly rows: readonly T[] }
@@ -38,9 +40,10 @@ export interface ExportTableReader {
  * Una tabla auxiliar de WSFEX: si no responde, la vista previa sigue sin ella y avisa (EXPO-13). Nunca se emite un dato
  * distinto del que saldria con la tabla: si de ella sale algo que se emite, es `required` y corta con su error, antes de
  * pedir los numeros. Se usa despues de los paises, que son obligatorios: el acceso ya anduvo al leerlos, recien o, si
- * salieron de la memoria (`cacheExportTables`), antes en el mismo comprobante. Con
- * dos errores de conexion ya no es una tabla, es la red: corta con el primero, para no emitir a ciegas. Las tablas pueden
- * haber arrancado juntas (`startExportTables`): el primero es el de la que se lee antes, no el que llego antes.
+ * salieron de la memoria (`cacheExportTables`), antes en el mismo comprobante. Con dos errores de conexion ya no es una
+ * tabla, es la red: corta con el primero, para no emitir a ciegas. Un plazo vencido que sale de la memoria
+ * (`RememberedTableTimeout`) no cuenta: es de antes, y el asistente ofrece volver a consultar. Las tablas pueden haber
+ * arrancado juntas (`startExportTables`): el primero es el de la que se lee antes, no el que llego antes.
  */
 export function createExportTableReader(): ExportTableReader {
   let firstConnectionError: unknown;
@@ -65,7 +68,8 @@ export function createExportTableReader(): ExportTableReader {
       try {
         return { ok: true, rows: await read() };
       } catch (error) {
-        if (isConnectionError(error)) {
+        // Uno de la memoria (`RememberedTableTimeout`) no es la red de ahora: se tolera y avisa, pero no cuenta.
+        if (isConnectionError(error) && !(error instanceof RememberedTableTimeout)) {
           if (firstConnectionError !== undefined) {
             throw firstConnectionError;
           }
