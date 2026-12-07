@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import { fakeExportGateway } from '../../../testing/arca-gateways';
 import type { ExportGateway } from '../export.gateway';
 import { cacheExportTables } from '../export.table-cache';
@@ -57,6 +58,34 @@ describe.each(TABLES)('%s', (method) => {
     expect(await cached[method]()).toEqual([]);
     expect(query).toHaveBeenCalledTimes(2);
   });
+
+  it('un plazo vencido de ARCA se guarda: el pedido siguiente recibe el mismo error sin volver a esperar', async () => {
+    const error = new ArcaDeadlineError('ARCA', 30_000);
+    const query = vi.fn().mockRejectedValueOnce(error).mockResolvedValue([]);
+    const cached = cacheExportTables(fakeExportGateway({ [method]: query }));
+
+    await expect(cached[method]()).rejects.toBe(error);
+    await expect(cached[method]()).rejects.toBe(error);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('un login vencido (WSAA) no se guarda: no es de la tabla', async () => {
+    const error = new ArcaDeadlineError('WSAA', 60_000);
+    const query = vi.fn().mockRejectedValueOnce(error).mockResolvedValue([]);
+    const cached = cacheExportTables(fakeExportGateway({ [method]: query }));
+
+    await expect(cached[method]()).rejects.toBe(error);
+    expect(await cached[method]()).toEqual([]);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+});
+
+it('otro caché vuelve a consultar la tabla que no contestó a tiempo', async () => {
+  const query = vi.fn().mockRejectedValueOnce(new ArcaDeadlineError('ARCA', 30_000)).mockResolvedValue([]);
+  const gateway = fakeExportGateway({ getActivities: query });
+
+  await expect(cacheExportTables(gateway).getActivities()).rejects.toThrow(ArcaDeadlineError);
+  expect(await cacheExportTables(gateway).getActivities()).toEqual([]);
 });
 
 it('otro caché vuelve a consultar', async () => {

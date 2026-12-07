@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
+import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import { BACK } from '../../../modules/interactive/wizard';
@@ -314,5 +315,46 @@ describe('entre comprobantes y con errores', () => {
 
     expect(times('getCurrencies')).toBe(2);
     expect(output).not.toContain('tabla de monedas');
+  });
+
+  it('una tabla que no contestó a tiempo al preguntar no se vuelve a esperar en la vista previa', async () => {
+    failures.set('getActivities', new ArcaDeadlineError('ARCA', 30_000));
+    await run([...GOODS, ...CORRECT_AND_EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(tableReads()).toEqual(eachTable(1));
+    // Las dos vistas previas avisan con el mismo motivo, sin volver a consultar.
+    expect(output.match(/tabla de actividades de WSFEX \(ARCA no contestó en 30/g)).toHaveLength(2);
+  });
+
+  it('el comprobante siguiente vuelve a consultar la tabla que no contestó a tiempo', async () => {
+    failures.set('getActivities', new ArcaDeadlineError('ARCA', 30_000));
+    await run([...GOODS, EMIT, DO_NOT_SAVE], runExportFlow);
+    await run([...GOODS, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(tableReads()).toEqual(eachTable(2));
+    // Solo la vista previa del primero avisa: el segundo la leyó.
+    expect(output.match(/tabla de actividades/g)).toHaveLength(1);
+  });
+});
+
+describe('monedas con un error que no se tolera', () => {
+  it.each([
+    ['de token', new AppError('ValidacionDeToken: el token no es válido', { code: 'ARCA_EXPORT_ERROR' })],
+    ['desconocido (un 503)', new Error('Request failed with status code 503')],
+  ])('uno %s corta al preguntar la moneda, sin llegar a la vista previa', async (_name, error) => {
+    failures.set('getCurrencies', error);
+    script = createScript(GOODS);
+
+    await expect(
+      runExportFlow(
+        createBillingSession({
+          asistente: { ofrecerGuardarCliente: false },
+          cert: { testing: 'cert.pem' },
+          key: { testing: 'key.pem' },
+        }),
+      ),
+    ).rejects.toBe(error);
+    expect(script.asked.some((message) => /Moneda del comprobante|Cómo te pagan/.test(message))).toBe(false);
+    expect(calls).not.toContain('getLastRequestId');
   });
 });

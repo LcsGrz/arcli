@@ -1452,7 +1452,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
   });
 
   it('si la consulta de las monedas falló, volver la reintenta y lo escrito sigue marcado', async () => {
-    vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('Sin conexión'));
+    vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('socket hang up'));
     script = exportOf('Servicios', [
       [/Moneda del comprobante/, '060'],
       [/Cómo te pagan/, BACK],
@@ -1569,7 +1569,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
 
   it.each([
     ['vacía', () => vi.mocked(gateway.getCurrencies).mockResolvedValue([])],
-    ['que falla', () => vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('Sin conexión'))],
+    ['que falla por la red', () => vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('socket hang up'))],
     [
       'con un error de ARCA',
       () =>

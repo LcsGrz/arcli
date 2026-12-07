@@ -8,6 +8,26 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### 🔧 Cambiado
+
+- **Factura E:** en el asistente, un error de token o de WSAA en la tabla de monedas corta al preguntar, no en la vista previa.
+
+<details><summary>Detalle</summary>
+
+**Monedas de la `E` en el asistente.** Antes, cualquier falla de la tabla de monedas de WSFEX (también una de WSAA, de token o un 503) dejaba escribir el código y cortaba recién en la vista previa, después de responder todo. Ahora sigue con los mismos errores que la vista previa y que la tabla de actividades: un error de WSFEX o uno de red dejan escribir el código; los demás cortan al preguntar la moneda. El comando `arcli fe` no cambia.
+
+</details>
+
+### 🐛 Corregido
+
+- **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se vuelve a esperar en la vista previa.
+
+<details><summary>Detalle</summary>
+
+**Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30. Ahora, dentro del mismo comprobante, una tabla que no contestó a tiempo no se vuelve a pedir: la vista previa avisa que no se pudo consultar, como antes. El comprobante siguiente la consulta de nuevo. Los demás errores de una tabla se siguen reintentando al volver a la pregunta.
+
+</details>
+
 ## [2.7.0] - 2026-12-06 · Clientes y datos locales
 
 Lo que emitís queda guardado en esta computadora, con una agenda de clientes para facturarles sin escribir su CUIT y `arcli constatar` para verificar lo que te entregan. También un asistente que corrige solo lo que marcás y elige el punto de venta de la lista de ARCA.
