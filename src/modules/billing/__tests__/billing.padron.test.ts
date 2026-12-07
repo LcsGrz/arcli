@@ -91,8 +91,37 @@ describe('resolveIvaConditionFromPadron', () => {
       }),
     );
 
-    expect(result.warnings[0]).toMatch(/^No se pudo consultar el padrón de ARCA \(El certificado no esta autorizado\)/);
+    expect(result.warnings[0]).toMatch(/^No se pudo consultar el padrón de ARCA: el certificado no esta autorizado\. /);
     expect(result.warnings[0]).toContain('arcli config establecer consultarPadron false');
+  });
+
+  // Como en clientes: el motivo después de dos puntos, y lo que dice qué hacer después de lo que se usó.
+  it('el aviso lleva el motivo después de dos puntos, sin el error entero entre paréntesis', async () => {
+    const result = await resolveIvaConditionFromPadron(
+      input(),
+      gateway(async () => {
+        throw new AppError('El certificado no esta autorizado para el padrón. Autorizalo igual que wsfe.', {
+          code: 'PADRON_SERVICE_NOT_AUTHORIZED',
+        });
+      }),
+    );
+
+    expect(result.warnings).toEqual([
+      'No se pudo consultar el padrón de ARCA: el certificado no esta autorizado para el padrón. Se usa el IVA receptor de la config: Consumidor final. Autorizalo igual que wsfe. Para no consultarlo al facturar: `arcli config establecer consultarPadron false`.',
+    ]);
+  });
+
+  it('sin IVA en la config, el error dice el motivo después de dos puntos', async () => {
+    await expect(
+      resolveIvaConditionFromPadron(
+        input({ ivaConditionSource: 'missing' }),
+        gateway(async () => {
+          throw new Error('connect ETIMEDOUT');
+        }),
+      ),
+    ).rejects.toThrow(
+      'Falta IVA receptor. No se pudo consultar el padrón de ARCA: connect ETIMEDOUT. Usá `--ir <tipo>`',
+    );
   });
 
   it('sin IVA en la config, que el padron no responda es un error de entrada', async () => {
