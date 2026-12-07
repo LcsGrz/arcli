@@ -68,13 +68,15 @@
 
 /* Portada: la demo "Con IA", una conversación animada en la ventana de los GIF */
 
+/* Ocupa la ventana entera y scrollea adentro: los mensajes nuevos no la estiran (`Demo.astro` baja solo) */
 .arcli-landing .chat {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
-  aspect-ratio: 1100 / 780;
   padding: clamp(1rem, 3vw, 2rem);
-  overflow: hidden;
+  overflow-y: auto;
   text-align: left;
   color: var(--arcli-term-fg);
   font-size: clamp(0.78rem, 1.5vw, 0.92rem);
@@ -82,6 +84,11 @@
 
 .arcli-landing .chat[hidden] {
   display: none;
+}
+
+/* En una columna flex con scroll, sin esto los mensajes se achicarían en vez de desbordar */
+.arcli-landing .chat > * {
+  flex-shrink: 0;
 }
 
 .arcli-landing .msg {

@@ -28,12 +28,20 @@ ARCLI los trata mejor en la salida, pero no los elimina.
 ARCLI emite la factura `E` y sus notas de crédito y débito (`nce`, `nde`). No hay lote: el JSON de `--cargar` tiene que ser un objeto.
 
 - Sin concepto, fechas de servicio, IVA discriminado, comprobante asociado ni datos FCE: esos flags y sus defaults de config no aplican a `E`.
-- `--tipo-expo` acepta solo `1` (bienes), `2` (servicios) y `4` (otros), y por defecto la `E` sale de servicios; la moneda por defecto es `DOL` y la forma de pago `Transferencia Internacional`. Las claves `moneda` y `cotizacion` de la config no aplican. La tabla de ARCA se consulta igual para validar países, unidades, incoterms e idiomas.
+- `--tipo-expo` acepta solo `1` (bienes), `2` (servicios) y `4` (otros), y por defecto la `E` sale de servicios; la moneda por defecto es `DOL` y la forma de pago `Transferencia Internacional`. Las claves `moneda` y `cotizacion` de la config no aplican. La tabla de ARCA se consulta igual para validar países, unidades, incoterms e idiomas; si una no responde, avisa y sigue cuando lo que se emite no sale de ella ([detalle](validation-rules.md#factura-de-exportación-e)).
 - Los permisos de embarque se informan como ya existentes (`--permiso-existente` en la factura; en las notas, `--permiso` solo) y solo aplican a exportaciones de bienes (`--tipo-expo 1`): ARCLI no da de alta permisos nuevos en ARCA. Sin permisos el campo `Permisos` no se envía, porque ARCA lo rechaza (error 1720) cuando `Permiso_existente` es `N`; en `--tipo-expo 2` (servicios) y `4` (otros) el campo va vacío, como pide ARCA (error 1550).
 - La actividad no tiene default: se informa con `--actividad` o `exportacion.actividad`.
 - El certificado tiene que estar autorizado a `wsfex`, además de `wsfe`. Se puede usar uno propio con `exportacion.cert.*` / `exportacion.key.*` ([configuración](configuration.md#certificados-de-exportación-wsfex)).
 - La cotización es la de aduana que publica WSFEX (`FEXGetPARAM_MON_CON_COTIZACION`), no la de `wsfe`, y no se toma de la clave `cotizacion` de la config.
 - En homologación, ARCA rechazó una nota de crédito de servicios asociada a una nota de débito (error 2055) aunque la nota de débito tenía su factura asociada. ARCLI no la bloquea: si ARCA la rechaza, no se emite nada.
+
+### Lo guardado en esta computadora
+
+ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.md#datos-locales)), pero no es un registro completo de tu facturación:
+
+- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo consultás con `arcli consultar` o `arcli ultimos`.
+- Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
+- Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
 ### Recibos con la plantilla de factura
 

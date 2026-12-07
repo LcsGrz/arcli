@@ -1,10 +1,12 @@
 import { formatArgentineAmount, formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency, resolveConfigExchangeRate } from '../billing/billing.currency';
+import { billingVoucherDefaults } from '../billing/billing.defaults';
 import type { BillingRuleContext } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
+import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import {
@@ -94,9 +96,11 @@ type CurrencyConfig = Pick<ArcliConfig, 'cotizacionPorDefecto' | 'monedaPorDefec
  * pesos: la misma regla que el parser (`resolveConfigExchangeRate`).
  */
 export function configExchangeRateFor(config: CurrencyConfig, currencyCode: string): number | undefined {
+  const { defaultCurrencyCode, defaultExchangeRate } = billingVoucherDefaults(config);
+
   return resolveConfigExchangeRate({
-    configCurrencyCode: config.monedaPorDefecto,
-    configExchangeRate: config.cotizacionPorDefecto,
+    configCurrencyCode: defaultCurrencyCode,
+    configExchangeRate: defaultExchangeRate,
     currencyCode,
     sameCurrency: false,
   });
@@ -117,7 +121,7 @@ export type ExchangeRateSuggestion =
  * de ARCA.
  */
 export function initialAdvancedOptions(config: CurrencyConfig): AdvancedOptions {
-  const currencyCode = config.monedaPorDefecto;
+  const currencyCode = billingVoucherDefaults(config).defaultCurrencyCode;
 
   if (!currencyCode || !isForeignCurrency({ currencyCode })) {
     return { currencyCode: DEFAULT_CURRENCY_CODE, sameCurrency: false };
@@ -144,7 +148,8 @@ export function currencyName(currencyCode: string): string {
   return findArcaCurrency(iso)?.name.toLowerCase() ?? iso;
 }
 
-function describeCurrency(options: AdvancedOptions): string {
+/** La moneda y la cotizacion de los opcionales: "pesos", "dólares, cotización 1.420,50". */
+export function describeCurrency(options: AdvancedOptions): string {
   if (!options.currencyCode || !isForeignCurrency(options)) {
     return 'pesos';
   }
@@ -167,17 +172,16 @@ function describeAmounts(options: AdvancedOptions): string {
 }
 
 /** Sin fechas de servicio, el CLI usa la fecha del comprobante (#8): hoy, o la elegida en "Fecha del comprobante". */
-function describeServicePeriod(options: AdvancedOptions): string {
+export function describeServicePeriod(options: AdvancedOptions): string {
   return options.serviceStartDate
     ? `${options.serviceStartDate} al ${options.serviceEndDate}`
     : (options.billingDate ?? 'hoy');
 }
 
 const copiedFrom = (context: BillingOptionalsContext): string => context.copiedFrom ?? '';
-const discriminatesIva = (context: BillingOptionalsContext): boolean => context.voucherKind.letter !== 'c';
+const withIva = (context: BillingOptionalsContext): boolean => discriminatesIva(context.voucherKind.letter);
 const usesService = (context: BillingOptionalsContext): boolean => context.concept !== 'productos';
-const isFceInvoice = (context: BillingOptionalsContext): boolean =>
-  context.voucherKind.family === 'factura-credito-electronica';
+const forFceInvoice = (context: BillingOptionalsContext): boolean => isFceInvoice(context.voucherKind);
 
 /**
  * Los opcionales de A, B y C, en el orden en que se muestran y se preguntan. Lo que deja de aplicar (por ejemplo,
@@ -205,7 +209,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       steps: questions.fecha,
     },
     {
-      available: discriminatesIva,
+      available: withIva,
       describe: (current, context) => `${(current.ivaRate ?? context.defaultIvaRate).replace('.', ',')}%`,
       key: 'alicuota',
       label: 'Alícuota de IVA',
@@ -222,7 +226,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       steps: questions.divisas,
     },
     {
-      available: discriminatesIva,
+      available: withIva,
       cleared: () => ({ exemptAmount: undefined, untaxedAmount: undefined }),
       describe: describeAmounts,
       key: 'exento',
@@ -243,7 +247,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
     {
       // Como el CLI: vencimiento en servicios y en la factura FCE; las notas FCE no lo llevan.
       available: (context) =>
-        isFceInvoice(context) || (usesService(context) && !context.voucherKind.isElectronicCredit),
+        forFceInvoice(context) || (usesService(context) && !context.voucherKind.isElectronicCredit),
       cleared: () => ({ paymentDueDate: undefined }),
       describe: (current) => current.paymentDueDate ?? 'por defecto',
       key: 'vencimiento',
@@ -252,7 +256,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       steps: questions.vencimiento,
     },
     {
-      available: isFceInvoice,
+      available: forFceInvoice,
       describe: (current) => (current.transferMode ?? 'sca').toUpperCase(),
       key: 'transferencia',
       label: 'Modalidad de transferencia',

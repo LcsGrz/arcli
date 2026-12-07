@@ -1,4 +1,4 @@
-import { Separator } from '@inquirer/select';
+import { Separator } from '@inquirer/core';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
@@ -7,6 +7,7 @@ import { blockPager } from '../block-pager';
 import { filterList } from '../filter-list';
 import { listSelect } from '../list-select';
 import { multiSelect } from '../multi-select';
+import { withOutputGuard } from '../output-guard';
 import {
   browseBlocks,
   browseFilterList,
@@ -208,6 +209,23 @@ describe('prompts de paso', () => {
     expect(await result).toEqual({ answer: BACK });
   });
 
+  it('chooseStepWhileLoading, en el asistente: la carga que termina antes de abrir la lista también la cierra', async () => {
+    // El control de la salida espera un turno antes de escuchar (ERR-18).
+    selectMock.mockImplementationOnce((config, context) =>
+      context?.signal?.aborted
+        ? (Promise.reject(Object.assign(new Error('abort'), { name: 'AbortPromptError' })) as never)
+        : waitForAbort(config, context),
+    );
+
+    let result: unknown;
+
+    await withOutputGuard(async () => {
+      result = await chooseStepWhileLoading('¿Cual?', [], undefined, 12, Promise.resolve('cargado'));
+    });
+
+    expect(result).toEqual({ loaded: 'cargado' });
+  });
+
   it('chooseStepWhileLoading: si la carga falla, la lista se cierra y el error sale', async () => {
     selectMock.mockImplementationOnce(waitForAbort);
 
@@ -229,6 +247,14 @@ describe('prompts de paso', () => {
       expect(await chooseManyStep('¿Que agregás?', choices, ['iva'])).toEqual(['opcionales', 'iva']);
       expect(multiMock.mock.calls[0]?.[0]).toMatchObject({ backLabel: '← Volver', selected: ['iva'] });
       expect(writtenLines(write)).toEqual(['✔ ¿Que agregás? IVA, Opcionales\n']);
+    });
+
+    it('pasa la linea de ayuda a la lista, aparte de las opciones (TUI-29)', async () => {
+      multiMock.mockResolvedValueOnce([] as never);
+
+      await chooseManyStep('¿Que agregás?', choices, [], { hint: 'Lo que no se cambia acá.' });
+
+      expect(multiMock.mock.calls[0]?.[0]).toMatchObject({ choices, hint: 'Lo que no se cambia acá.' });
     });
 
     it('sin marcar nada tambien vale', async () => {

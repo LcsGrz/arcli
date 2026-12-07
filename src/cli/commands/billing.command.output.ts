@@ -1,8 +1,9 @@
-import { formatBillingResultAsJson, formatBillingResultAsText } from '../../modules/billing/billing.presenter';
-import { serializeBillingBatch } from '../../modules/billing/billing.serialize';
+import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
+import { serializeBillingOutput } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
-import { noticePanel, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
 
 export function formatBillingOutputs(
   results: BillingExecutionResult[],
@@ -43,13 +44,7 @@ export function writeBillingCommandResults(
   },
 ): void {
   if (options.outputJson) {
-    if (results.length === 1 && !options.batch) {
-      writeTerminalJson(formatBillingResultAsJson(results[0], { raw: options.raw }));
-
-      return;
-    }
-
-    writeTerminalJson(JSON.stringify(serializeBillingBatch(results, { raw: options.raw }), null, 2));
+    writeTerminalJson(serializeBillingOutput(results, { batch: options.batch, raw: options.raw }));
 
     return;
   }
@@ -62,6 +57,23 @@ export function writeBillingCommandResults(
       raw: options.raw,
     }),
   );
+}
+
+/**
+ * Fallo la entrega de los ya procesados de un lote cortado (por ejemplo, la pregunta del PDF): cuales tienen CAE y con
+ * que verlos, para que nadie los vuelva a cargar. Un fallo asincrono de la salida, como el disco lleno, lo
+ * dice `reportOutputFailure` al terminar.
+ */
+export function writePartialResultsFailure(results: readonly BillingExecutionResult[]): void {
+  const subject =
+    results.length === 1 ? 'del comprobante ya procesado' : `de los ${results.length} comprobantes ya procesados`;
+  const lines = [
+    `No se pudieron mostrar todos los datos ${subject}.`,
+    ...describeEmittedVouchers(listEmittedVouchers(results)),
+  ];
+
+  writeTerminalError(() => noticePanel(lines.join('\n'), 'warning'));
+  markEmissionsAnnounced();
 }
 
 /** En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y los avisos nuevos. */

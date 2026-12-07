@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import { containsSearchWords, sortBySearchRank } from '../../../lib/text/search';
+import { at, first } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui/primitives';
 import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import type { IssuedVoucher } from '../voucher-history';
 import {
   formatReceiver,
-  formatVoucherDetailAsJson,
   formatVoucherDetailAsText,
-  formatVoucherListAsJson,
   formatVoucherListAsText,
-  formatVoucherNumber,
   formatVoucherPickerRows,
+  serializeVoucherDetail,
+  serializeVoucherList,
 } from '../voucher-history.presenter';
 
 const voucher: IssuedVoucher = {
@@ -47,11 +48,11 @@ describe('voucher-history.presenter', () => {
     expect(rows[0]).toMatch(/^00003-00000012 · 01\/10\/2026 · Consumidor final +· +\$ [\d.,]+ · CAE 86400940834444$/);
     // Sin CAE no queda un separador colgando; el receptor y el total quedan alineados con la otra fila.
     expect(rows[1]).toMatch(/^00003-00000013 · 01\/10\/2026 · CUIT 20-12345678-6 · +\$ 5$/);
-    expect(rows[0].indexOf(' · CAE')).toBe(rows[1].length);
+    expect(at(rows, 0).indexOf(' · CAE')).toBe(at(rows, 1).length);
   });
 
   it('con un ancho, agranda los separadores para que las filas lo ocupen', () => {
-    const [natural] = formatVoucherPickerRows(3, [voucher], ' · ');
+    const natural = first(formatVoucherPickerRows(3, [voucher], ' · '));
     const [wide] = formatVoucherPickerRows(3, [voucher], ' · ', natural.length + 9);
 
     expect(wide).toHaveLength(natural.length + 9);
@@ -61,18 +62,28 @@ describe('voucher-history.presenter', () => {
   });
 
   it('si no entran en el ancho, quedan como estan', () => {
-    const [natural] = formatVoucherPickerRows(3, [voucher], ' · ');
+    const natural = first(formatVoucherPickerRows(3, [voucher], ' · '));
 
     expect(formatVoucherPickerRows(3, [voucher], ' · ', 20)).toEqual([natural]);
   });
 
-  it('formatea numero y receptor', () => {
-    expect(formatVoucherNumber(3, 12)).toBe('00003-00000012');
+  it('formatea el receptor', () => {
     expect(formatReceiver(voucher)).toBe('Consumidor final');
     expect(formatReceiver({ ...voucher, documentNumber: 30709965812, documentTypeCode: 80 })).toBe(
       'CUIT 30-70996581-2',
     );
     expect(formatReceiver({ ...voucher, documentNumber: 12345678, documentTypeCode: 96 })).toBe('DNI 12.345.678');
+  });
+
+  it('nombra cada tipo de documento como antes de usar arca-codes, y el desconocido con su código', () => {
+    const receiver = (documentTypeCode: number, documentNumber: number) =>
+      formatReceiver({ ...voucher, documentNumber, documentTypeCode });
+
+    expect(receiver(80, 30709965812)).toBe('CUIT 30-70996581-2');
+    expect(receiver(86, 20333333334)).toBe('CUIL 20-33333333-4');
+    expect(receiver(96, 12345678)).toBe('DNI 12.345.678');
+    expect(receiver(99, 0)).toBe('Consumidor final');
+    expect(receiver(94, 12345678)).toBe('Doc 94 12.345.678');
   });
 
   it('lista los comprobantes en texto y avisa si no hay', () => {
@@ -83,12 +94,14 @@ describe('voucher-history.presenter', () => {
       'ÚLTIMAS FACTURAS B · PV 3 · PRODUCCIÓN',
     );
     expect(text).toContain('00003-00000012  01/10/2026');
-    expect(text).toContain('CAE 86400940834444');
+    // El CAE no va en la tabla: la leyenda dice cómo verlo.
+    expect(text).not.toContain('86400940834444');
+    expect(text).toContain('El detalle de uno, con su CAE: `arcli consultar fb <número> --pv 3`.');
     expect(stripAnsi(formatVoucherListAsText({ ...base, vouchers: [] }))).toContain('No hay facturas B emitidas');
   });
 
   it('serializa la lista en JSON', () => {
-    const json = JSON.parse(formatVoucherListAsJson({ ...base, vouchers: [voucher] }));
+    const json = serializeVoucherList({ ...base, vouchers: [voucher] });
 
     expect(json).toMatchObject({
       atajo: 'fb',
@@ -120,6 +133,21 @@ describe('voucher-history.presenter', () => {
     expect(
       stripAnsi(formatVoucherDetailAsText({ ...base, voucher: { ...voucher, currency: 'DOL', exchangeRate: 1200.5 } })),
     ).toMatch(/Cotización\s+1\.200,50[\s\S]*Importe total\s+[\d.,]+ USD/);
+  });
+
+  // Galería de la 2.7: consultar desde lo guardado no decía a quién; ARCA no lo informa, lo guardado sí.
+  it('con la razón social guardada, el receptor por su nombre y el documento debajo', () => {
+    const company = { ...voucher, documentNumber: 30711111111, documentTypeCode: 80 };
+    const text = stripAnsi(
+      formatVoucherDetailAsText({ ...base, voucher: { ...company, receiverName: 'Acme Argentina SA' } }),
+    );
+
+    expect(text).toMatch(/Receptor\s+Acme Argentina SA/);
+    expect(text).toMatch(/Documento del receptor\s+CUIT 30-71111111-1/);
+    expect(stripAnsi(formatVoucherDetailAsText({ ...base, voucher: company }))).not.toContain('Documento del receptor');
+    expect(serializeVoucherDetail({ ...base, voucher: { ...company, receiverName: 'Acme' } })).not.toHaveProperty(
+      'receiverName',
+    );
   });
 
   it('IVA receptor y concepto en 0 (comprobante viejo) no van como "0" (TUI-20)', () => {
@@ -155,7 +183,7 @@ describe('voucher-history.presenter', () => {
   });
 
   it('serializa el detalle en JSON', () => {
-    expect(JSON.parse(formatVoucherDetailAsJson({ ...base, voucher }))).toMatchObject({
+    expect(serializeVoucherDetail({ ...base, voucher })).toMatchObject({
       atajo: 'fb',
       caeVencimiento: '20261011',
       numero: 12,
@@ -190,7 +218,7 @@ describe('voucher-history.presenter', () => {
     const ncea = { ...base, voucherKind: VOUCHER_KIND_MAP.ncea };
 
     it('los suma al JSON como campos nuevos, sin tocar los que ya estaban', () => {
-      const json = JSON.parse(formatVoucherDetailAsJson({ ...ncea, voucher: note }));
+      const json = serializeVoucherDetail({ ...ncea, voucher: note });
 
       expect(json).toMatchObject({
         alicuotasIva: [
@@ -217,7 +245,7 @@ describe('voucher-history.presenter', () => {
     });
 
     it('sin datos, las listas salen vacias y el resto en null', () => {
-      expect(JSON.parse(formatVoucherDetailAsJson({ ...base, voucher }))).toMatchObject({
+      expect(serializeVoucherDetail({ ...base, voucher })).toMatchObject({
         alicuotasIva: [],
         comprobantesAsociados: [],
         condicionIvaReceptor: null,
@@ -230,7 +258,7 @@ describe('voucher-history.presenter', () => {
         tributos: [],
         vencimientoPago: null,
       });
-      expect(JSON.parse(formatVoucherListAsJson({ ...base, vouchers: [note] })).comprobantes[0]).toMatchObject({
+      expect(serializeVoucherList({ ...base, vouchers: [note] }).comprobantes[0]).toMatchObject({
         comprobantesAsociados: [{ numero: 7 }],
         vencimientoPago: '20261015',
       });
@@ -278,5 +306,22 @@ describe('voucher-history.presenter', () => {
       expect(text).not.toContain('Vencimiento del pago');
       expect(text).not.toContain('OBSERVACIONES');
     });
+  });
+});
+
+// Revisión de #375: el número va con ceros (`00003-00000012`), así que "12" no era una palabra entera y el
+// comprobante 12 quedaba detrás de un total como $ 1.120, donde "12" es el comienzo de "120".
+describe('buscar un comprobante del selector por su número', () => {
+  it('"12" pone primero el comprobante 12', () => {
+    const rows = formatVoucherPickerRows(3, [{ ...voucher, number: 20, total: 1120 }, voucher], ' · ');
+    const typed = '12';
+    const found = sortBySearchRank(
+      rows.filter((row) => containsSearchWords(row, typed)),
+      (row) => row,
+      typed,
+    );
+
+    expect(found).toHaveLength(2);
+    expect(first(found)).toMatch(/^00003-00000012 /);
   });
 });

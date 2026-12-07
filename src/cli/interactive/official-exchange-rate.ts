@@ -1,15 +1,14 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import { resolveBillingCurrencyCode } from '../../modules/billing/billing.mappers';
+import { resolveBillingCurrencyCode } from '../../modules/billing/currency-codes';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
-import {
-  resolveExportQuotation,
-  resolveExportQuotationDate,
-  resolveExportVoucherDate,
-} from '../../modules/export/export.mappers';
-import type { ExportGateway, ExportType } from '../../modules/export/export.types';
+import { resolveExportQuotation, resolveExportQuotationDate } from '../../modules/export/export.currency';
+import { resolveExportVoucherDate } from '../../modules/export/export.dates';
+import type { ExportGateway } from '../../modules/export/export.gateway';
+import type { ExportType } from '../../modules/export/export.types';
 import { configExchangeRateFor, type ExchangeRateSuggestion } from '../../modules/interactive/billing-optionals';
-import { startSpinner } from '../spinner';
+import { isPromptCancellation } from '../prompt-cancellation';
 
+import { waitForArca } from './arca-wait';
 import type { InteractiveSession } from './session';
 
 /** De que moneda y, con `--misma-moneda`, de que fecha (la 10038 pide la del dia habil anterior a una pasada). */
@@ -27,7 +26,8 @@ export interface OfficialExchangeRate {
 
 /**
  * Una consulta de cotizacion por clave en el flujo, con su spinner: la segunda vez sale de lo ya consultado. Si falla
- * (sin red, ARCA caido), `undefined` y no se reintenta.
+ * (sin red, ARCA caido), `undefined` y no se reintenta. Cortada con Ctrl+C no cuenta como fallida: vuelve al menu y la
+ * proxima vez se consulta de nuevo.
  */
 function cachedRateLoader<Q>(
   keyOf: (query: Q) => string,
@@ -35,18 +35,11 @@ function cachedRateLoader<Q>(
 ): ((query: Q) => Promise<number | undefined>) & { readonly known: (query: Q) => number | undefined } {
   const loaded = new Map<string, Promise<number | undefined>>();
   const resolved = new Map<string, number | undefined>();
+  /** Las consultas que ya terminaron: salen sin esperar. Las que siguen se esperan con su spinner. */
+  const settled = new WeakSet<Promise<number | undefined>>();
 
-  const load = (query: Q) => {
-    const key = keyOf(query);
-    const cached = loaded.get(key);
-
-    if (cached) {
-      return cached;
-    }
-
+  const start = (key: string, query: Q): Promise<number | undefined> => {
     const rate = (async () => {
-      const spinner = startSpinner('Consultando la cotización oficial...');
-
       try {
         const quoted = await quote(query);
 
@@ -55,14 +48,33 @@ function cachedRateLoader<Q>(
         return quoted;
       } catch {
         return undefined;
-      } finally {
-        spinner?.stop();
       }
     })();
 
     loaded.set(key, rate);
+    void rate.then(() => settled.add(rate));
 
     return rate;
+  };
+
+  const load = async (query: Q): Promise<number | undefined> => {
+    const key = keyOf(query);
+    const cached = loaded.get(key);
+
+    // Lo ya consultado, aunque haya fallado, sale sin esperar.
+    if (cached && settled.has(cached)) {
+      return cached;
+    }
+
+    try {
+      return await waitForArca('Consultando la cotización oficial...', () => cached ?? start(key, query));
+    } catch (error) {
+      if (isPromptCancellation(error)) {
+        loaded.delete(key);
+      }
+
+      throw error;
+    }
   };
 
   return Object.assign(load, { known: (query: Q) => resolved.get(keyOf(query)) });
@@ -96,7 +108,7 @@ export function officialExchangeRateLoader(
 }
 
 /** De que E es la cotizacion: la fecha de la consulta sale de estos datos, como en `ExportService`. */
-export interface ExportExchangeRateQuery {
+interface ExportExchangeRateQuery {
   readonly currencyCode: string;
   readonly exportType: ExportType;
   readonly sameCurrency?: boolean;
@@ -104,14 +116,18 @@ export interface ExportExchangeRateQuery {
   readonly voucherDate?: string;
 }
 
+export interface ExportExchangeRateLoader {
+  (query: ExportExchangeRateQuery): Promise<ExchangeRateSuggestion | undefined>;
+  /** ARCA contesto con las cotizaciones y la de esa moneda no esta; una consulta que fallo o vino vacia no cuenta. */
+  readonly unpublished: (query: ExportExchangeRateQuery) => Promise<boolean>;
+}
+
 /**
  * La cotizacion de aduana que toma `arcli fe` sin `--cotizacion-moneda`: la de WSFEX (`FEXGetPARAM_MON_CON_COTIZACION`)
  * del dia que pide ARCA (`resolveExportQuotationDate`), una vez por moneda y dia en el flujo, como sugerencia de la
  * pregunta. Si falla o ARCA no la informa, `undefined`: la pregunta arranca vacia y la vista previa vuelve a intentar.
  */
-export function exportExchangeRateLoader(
-  gateway: Pick<ExportGateway, 'getQuotations'>,
-): (query: ExportExchangeRateQuery) => Promise<ExchangeRateSuggestion | undefined> {
+export function exportExchangeRateLoader(gateway: Pick<ExportGateway, 'getQuotations'>): ExportExchangeRateLoader {
   const dateOf = (query: ExportExchangeRateQuery) => {
     const now = new Date();
 
@@ -125,20 +141,38 @@ export function exportExchangeRateLoader(
   };
   const codeOf = (query: ExportExchangeRateQuery) => resolveBillingCurrencyCode(query.currencyCode);
 
-  const load = cachedRateLoader<ExportExchangeRateQuery>(
-    (query) => `${codeOf(query)}|${dateOf(query)}`,
-    async (query) => {
-      const date = dateOf(query);
+  const keyOf = (query: ExportExchangeRateQuery) => `${codeOf(query)}|${dateOf(query)}`;
+  const unpublished = new Set<string>();
 
-      return resolveExportQuotation(codeOf(query), await gateway.getQuotations(date), date).rate;
+  const load = cachedRateLoader<ExportExchangeRateQuery>(keyOf, async (query) => {
+    const date = dateOf(query);
+    const quotations = await gateway.getQuotations(date);
+
+    try {
+      return resolveExportQuotation(codeOf(query), quotations, date).rate;
+    } catch (error) {
+      if (quotations.length > 0) {
+        unpublished.add(keyOf(query));
+      }
+
+      throw error;
+    }
+  });
+
+  return Object.assign(
+    async (query: ExportExchangeRateQuery): Promise<ExchangeRateSuggestion | undefined> => {
+      const rate = await load(query);
+
+      return rate === undefined ? undefined : { rate, source: 'arca' };
+    },
+    {
+      unpublished: async (query: ExportExchangeRateQuery) => {
+        await load(query);
+
+        return unpublished.has(keyOf(query));
+      },
     },
   );
-
-  return async (query) => {
-    const rate = await load(query);
-
-    return rate === undefined ? undefined : { rate, source: 'arca' };
-  };
 }
 
 /**

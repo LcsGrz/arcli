@@ -1,16 +1,22 @@
 import { Command } from 'commander';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
-  type ExportGateway,
-  type ExportIssuedVoucher,
   type ExportVoucherKind,
-} from '../../../modules/export/export.types';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
-import type { IFEXAuthorizeOutput } from '../../../services/arca/arca-sdk.types';
+} from '../../../modules/export/export.kinds';
+import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
+import { exportAnswer } from '../../../testing/arca-answers';
+import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { at } from '../../../testing/indices';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { registerGlobalOptions } from '../../global-options';
 import { chooseOne } from '../../interactive/prompts';
 import { executeExportCommand, type ExportCommandDependencies } from '../export.command';
@@ -26,7 +32,7 @@ vi.mock('../../interactive/prompts', async (original) => ({
 }));
 
 /** Lo que devuelve FEXAuthorize, recortado a lo que lee arcli. */
-function authorization(result: 'A' | 'R'): IFEXAuthorizeOutput {
+function authorization(result: 'A' | 'R') {
   return {
     FEXAuthorizeResult: {
       FEXErr: { ErrCode: 0, ErrMsg: '' },
@@ -45,7 +51,7 @@ function authorization(result: 'A' | 'R'): IFEXAuthorizeOutput {
         Resultado: result,
       },
     },
-  } as IFEXAuthorizeOutput;
+  };
 }
 
 /** La factura que ajusta la nota de credito, como la devuelve FEXGetCMP. */
@@ -69,27 +75,14 @@ const ASSOCIATED_INVOICE: ExportIssuedVoucher = {
 };
 
 function gateway(overrides: Partial<ExportGateway> = {}): ExportGateway {
-  return {
-    authorize: vi.fn(async () => authorization('A')),
-    checkPermit: vi.fn(async () => 'OK'),
-    getActivities: vi.fn(async () => [{ id: 620100, name: 'SERVICIOS DE CONSULTORES EN INFORMATICA' }]),
-    getCurrencies: vi.fn(async () => [{ code: 'DOL', name: 'Dólar Estadounidense' }]),
-    getDestinationCountries: vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]),
-    getDestinationCountryCuits: vi.fn(async () => [
-      { countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 },
-    ]),
-    getIncoterms: vi.fn(async () => [{ code: 'FOB', name: 'Free on Board' }]),
-    getLanguages: vi.fn(async () => [{ id: 1, name: 'Espanol' }]),
-    getLastRequestId: vi.fn(async () => 7),
-    getLastVoucherNumber: vi.fn(async () => 0),
-    getQuotations: vi.fn(async () => []),
-    getUnits: vi.fn(async () => [{ id: 7, name: 'unidades' }]),
+  return fakeExportGateway({
+    authorize: vi.fn(async () => exportAnswer(authorization('A'))),
     getVoucher: vi.fn(async () => ASSOCIATED_INVOICE),
     ...overrides,
-  };
+  });
 }
 
-function runtime(outputJson: boolean, config: Record<string, unknown>): ResolvedArcaRuntime {
+function runtime(outputJson: boolean, config: Record<string, unknown>): CliArcaRuntime {
   return {
     certificateNotices: [],
     config: arcliConfigSchema.parse({
@@ -100,11 +93,12 @@ function runtime(outputJson: boolean, config: Record<string, unknown>): Resolved
       ...config,
     }),
     context: { cuit: 20111111112 },
+    cuit: 20111111112,
     environment: 'testing',
     outputJson,
     outputRaw: false,
     pointOfSale: 4,
-  } as unknown as ResolvedArcaRuntime;
+  } as unknown as CliArcaRuntime;
 }
 
 let stdout = '';
@@ -160,6 +154,7 @@ const SUMMARY_KEYS = [
   'estado',
   'eventos',
   'exportacion',
+  'guardadoLocal',
   'numero',
   'observacion',
   'observaciones',
@@ -359,12 +354,13 @@ describe('executeExportCommand: la decision de emitir', () => {
     await run(BASE, { config: { pdf: 'nunca' }, json: false });
     await run(BASE, { config: { pdf: 'siempre' }, json: false });
 
-    const [[, choices, initial], [, , initialWithSiempre]] = vi.mocked(chooseOne).mock.calls;
+    const [, choices, initial] = at(vi.mocked(chooseOne).mock.calls, 0);
+    const [, , initialWithSiempre] = at(vi.mocked(chooseOne).mock.calls, 1);
 
     expect(choices).toEqual([
-      { name: 'Sí, emitir ahora', value: 'emitir' },
-      { name: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
-      { name: 'No, dejar sin emitir', value: false },
+      { name: '✓ Sí, emitir ahora', short: 'Sí, emitir ahora', value: 'emitir' },
+      { name: '✓ Sí, emitir y generar el PDF', short: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
+      { name: '✕ No, dejar sin emitir', short: 'No, dejar sin emitir', value: false },
     ]);
     expect(initial).toBe('emitir');
     expect(initialWithSiempre).toBe('emitir-con-pdf');
@@ -377,8 +373,8 @@ describe('executeExportCommand: la decision de emitir', () => {
     await run([...BASE, '--sin-pdf'], { config: { pdf: 'siempre' }, json: false });
 
     expect(vi.mocked(chooseOne).mock.calls[0]?.[1]).toEqual([
-      { name: 'Sí, emitir ahora', value: 'emitir' },
-      { name: 'No, dejar sin emitir', value: false },
+      { name: '✓ Sí, emitir ahora', short: 'Sí, emitir ahora', value: 'emitir' },
+      { name: '✕ No, dejar sin emitir', short: 'No, dejar sin emitir', value: false },
     ]);
   });
 
@@ -394,7 +390,9 @@ describe('executeExportCommand: la decision de emitir', () => {
 
 describe('executeExportCommand: codigo de salida', () => {
   it('rechazado por ARCA: el resultado sale igual, con exit 2', async () => {
-    await run([...BASE, '--emitir'], { gateway: gateway({ authorize: vi.fn(async () => authorization('R')) }) });
+    await run([...BASE, '--emitir'], {
+      gateway: gateway({ authorize: vi.fn(async () => exportAnswer(authorization('R'))) }),
+    });
 
     expect(JSON.parse(stdout)).toMatchObject({ cae: null, estado: 'rechazado', resultado: 'R' });
     expect(process.exitCode).toBe(2);
@@ -461,6 +459,173 @@ describe('executeExportCommand: fecha del comprobante (ARCA 1500)', () => {
       message: expect.stringContaining(
         'al 30/11/2026, hasta 5 días antes o después de hoy y, en servicios, no después del fin de mes (error 1500)',
       ),
+    });
+  });
+});
+
+/**
+ * EXPO-13 (decidido el 1/12): si `FEXGetPARAM_Actividades` no responde, `fe --actividad` sigue con aviso, como cuando
+ * ARCA devuelve la tabla vacia. El codigo va como se escribio y, si no vale, ARCA lo rechaza al emitir (error 2105).
+ */
+describe('executeExportCommand: la tabla de actividades no responde (EXPO-13)', () => {
+  const WARNING = 'No se pudo consultar la tabla de actividades de WSFEX';
+  const answered = () => new AppError('ARCA devolvió un error: interno', { code: 'ARCA_EXPORT_ERROR' });
+  const failing = (error: Error) => gateway({ getActivities: vi.fn(async () => Promise.reject(error)) });
+
+  it.each([
+    ['un error de WSFEX', answered()],
+    ['sin conexión', new Error('connect ETIMEDOUT 10.0.0.1:443')],
+  ])('con --json emite con la actividad escrita y el aviso en `avisos` (%s)', async (_case, error) => {
+    const used = failing(error);
+
+    await run([...BASE, '--actividad', '471100', '--emitir'], { gateway: used });
+
+    const json = JSON.parse(stdout);
+
+    expect(json).toMatchObject({ cae: '75123456789012', estado: 'aprobado' });
+    expect(json.avisos).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(new RegExp(`^${WARNING} \\(.+\\): la actividad 471100 va sin validar\\.`)),
+      ]),
+    );
+    expect(vi.mocked(used.authorize).mock.calls[0]?.[0]).toMatchObject({
+      Actividades: { Actividad: [{ Id: 471100 }] },
+    });
+  });
+
+  it('sin --json emite y muestra el aviso', async () => {
+    const used = failing(answered());
+
+    await run([...BASE, '--actividad', '471100', '--emitir'], { gateway: used, json: false });
+
+    expect(used.authorize).toHaveBeenCalledTimes(1);
+    expect(stdout).toContain(WARNING);
+    expect(stdout).toContain('la actividad 471100 va sin validar');
+  });
+});
+
+/**
+ * EXPO-14 (decidido el 1/12, paso aditivo de la 2.7): con `--item` (o `items` en `--cargar`) el monto es opcional y el
+ * total es la suma de los ítems; sin ítems sigue obligatorio y con los dos tienen que coincidir (1610).
+ */
+describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
+  /** `BASE` sin `-m`. */
+  const WITHOUT_AMOUNT = BASE.filter((_arg, index) => index !== BASE.indexOf('-m') && index !== BASE.indexOf('-m') + 1);
+  const ITEMS = ['--item', 'Consultoría|3|333,335', '--item', 'Soporte|1|0,01'];
+  const directory = mkdtempSync(join(tmpdir(), 'arcli-expo-14-'));
+  const fromFile = (content: Record<string, unknown>) => {
+    const path = join(directory, 'entrada.json');
+
+    writeFileSync(path, JSON.stringify(content), 'utf8');
+
+    return path;
+  };
+  const FILE = {
+    cliente: 'ACME LLC',
+    cotizacionMoneda: 1000,
+    domicilioCliente: '123 Main St',
+    items: [
+      { cantidad: 3, descripcion: 'Consultoría', precioUnitario: 333.335 },
+      { cantidad: 1, descripcion: 'Soporte', precioUnitario: 0.01 },
+    ],
+    paisDestino: 212,
+  };
+
+  afterAll(() => {
+    rmSync(directory, { force: true, recursive: true });
+  });
+
+  it('`fe --item` sin `-m` emite con el total de los ítems, cada renglón redondeado', async () => {
+    const used = await run([...WITHOUT_AMOUNT, ...ITEMS, '--emitir']);
+    const sent = vi.mocked(used.authorize).mock.calls[0]?.[0];
+
+    expect(JSON.parse(stdout)).toMatchObject({ estado: 'aprobado', solicitud: { Imp_total: 1000.02 } });
+    expect(sent).toMatchObject({ Imp_total: 1000.02 });
+    expect(sent?.Items.Item.map((item) => item.Pro_total_item)).toEqual([1000.01, 0.01]);
+  });
+
+  it('`fe --item` con `-m` que coincide: lo mismo que sin `-m`', async () => {
+    await run([...WITHOUT_AMOUNT, ...ITEMS, '-m', '1.000,02', '--previsualizar']);
+    const withAmount = JSON.parse(stdout).solicitud;
+
+    stdout = '';
+    await run([...WITHOUT_AMOUNT, ...ITEMS, '--previsualizar']);
+
+    expect(JSON.parse(stdout).solicitud).toEqual(withAmount);
+  });
+
+  it('`fe --item` con `-m` distinto: error de entrada con la regla, sin ir a ARCA', async () => {
+    const used = gateway();
+
+    await expect(run([...WITHOUT_AMOUNT, ...ITEMS, '-m', '1000', '--emitir'], { gateway: used })).rejects.toMatchObject(
+      {
+        code: 'INPUT_VALIDATION_ERROR',
+        message: expect.stringContaining(
+          'La suma de los ítems (1.000,02) no coincide con `--monto` (`montoTotal`), que es 1.000. Con `--item` (`items`) el monto es opcional',
+        ),
+      },
+    );
+    expect(used.getDestinationCountries).not.toHaveBeenCalled();
+  });
+
+  it('sin `-m` ni `--item` sigue siendo obligatorio', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('Falta el monto total. Usá `--monto`'),
+    });
+  });
+
+  it('`--cargar` con `items` y sin `montoTotal` emite con la suma; con `montoTotal` distinto, el error', async () => {
+    await run(['--cargar', fromFile(FILE), '--emitir']);
+
+    expect(JSON.parse(stdout)).toMatchObject({ estado: 'aprobado', solicitud: { Imp_total: 1000.02 } });
+
+    await expect(run(['--cargar', fromFile({ ...FILE, montoTotal: 1000 }), '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('La suma de los ítems (1.000,02) no coincide'),
+    });
+  });
+
+  it('`--cargar` sin `items` ni `montoTotal` sigue siendo obligatorio', async () => {
+    await expect(run(['--cargar', fromFile({ ...FILE, items: undefined }), '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('Falta el monto total'),
+    });
+  });
+
+  // Revisión de EXPO-14: `--item` reemplaza los ítems del archivo, así que su `montoTotal` (o `monto`) ya no va.
+  it.each(['montoTotal', 'monto'])(
+    '`--cargar` con `%s` y `--item` por flag: el total es la suma del flag',
+    async (key) => {
+      await run(['--cargar', fromFile({ ...FILE, [key]: 1000.02 }), '--item', 'Uno|1|5', '--emitir']);
+
+      expect(JSON.parse(stdout)).toMatchObject({ estado: 'aprobado', solicitud: { Imp_total: 5 } });
+    },
+  );
+
+  it('`--cargar` con `montoTotal`, `--item` y `-m` por flag: `-m` se valida contra la suma', async () => {
+    await expect(
+      run(['--cargar', fromFile({ ...FILE, montoTotal: 5 }), '--item', 'Uno|1|5', '-m', '6', '--emitir']),
+    ).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('La suma de los ítems (5) no coincide'),
+    });
+  });
+
+  // Revisión de EXPO-14: un renglón que redondea a 0 no es "falta el monto".
+  it('`--item` que redondea a 0 sin `-m`: el error dice que los ítems suman 0', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--item', 'Muestra|1|0,004', '--emitir'])).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringContaining('Los ítems suman 0'),
+    });
+  });
+
+  it('los errores del monto nombran también las claves del JSON', async () => {
+    await expect(run([...WITHOUT_AMOUNT, '--emitir'])).rejects.toMatchObject({
+      message: expect.stringContaining('`--monto` (`montoTotal`)'),
+    });
+    await expect(run([...WITHOUT_AMOUNT, ...ITEMS, '-m', '1000', '--emitir'])).rejects.toMatchObject({
+      message: expect.stringContaining('`--monto` (`montoTotal`)'),
     });
   });
 });

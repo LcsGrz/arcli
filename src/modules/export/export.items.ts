@@ -5,13 +5,14 @@ import { formatArgentineAmount, parseArgentineAmount } from '../../lib/numbers/a
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
 
-import type { ExportRule } from './export.rules';
+import type { ExportRule } from './export.rule-types';
 import {
   DEFAULT_EXPORT_UNIT_CODE,
   EXPORT_TOTAL_ONLY_UNIT_CODES,
   type ExportItemInput,
   type ExportItemPayload,
   type ExportUnit,
+  type ExportVoucherInput,
 } from './export.types';
 
 export const DEFAULT_EXPORT_ITEM_DESCRIPTION = 'Según detalle';
@@ -159,16 +160,34 @@ function findUnitByName(units: readonly ExportUnit[], normalized: string): Expor
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/** Kilogramos, metros, metros cuadrados, metros cubicos, litros y unidades (`FEXGetPARAM_UMed`). */
+const COMMON_UNIT_CODES: readonly number[] = [1, 2, 3, 4, 5, DEFAULT_EXPORT_UNIT_CODE];
+
+/** Las mas comunes, con el nombre de la tabla: no hay un comando que la liste. */
+function commonUnitsHint(units: readonly ExportUnit[]): string | undefined {
+  const common = units.filter(({ id }) => COMMON_UNIT_CODES.includes(id));
+
+  return common.length > 0
+    ? `Las más comunes: ${common.map(({ id, name }) => `${id} (${name.trim()})`).join(', ')}.`
+    : undefined;
+}
+
 /**
  * Codigo de ARCA de la unidad: si viene un nombre se busca en la tabla de WSFEX. Un nombre desconocido
  * es un error, no un default silencioso.
+ *
+ * @internal Exportado para los tests.
  */
 export function resolveUnitCode(unit: string | number | undefined, units: readonly ExportUnit[]): number {
   if (typeof unit === 'number') {
     const known = units.find((entry) => entry.id === unit);
 
     if (units.length > 0 && !known) {
-      throw new InputValidationError(`La unidad ${unit} no existe en la tabla de ARCA.`);
+      throw new InputValidationError(
+        `La unidad ${unit} no existe en la tabla de ARCA.`,
+        undefined,
+        commonUnitsHint(units),
+      );
     }
 
     return unit;
@@ -183,6 +202,8 @@ export function resolveUnitCode(unit: string | number | undefined, units: readon
 
     throw new InputValidationError(
       `La unidad "${unit}" no existe en la tabla de ARCA. Usá el nombre tal como lo informa ARCA o el código numérico.`,
+      undefined,
+      commonUnitsHint(units),
     );
   }
 
@@ -220,7 +241,7 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
     const sum = formatArgentineAmount(roundAmount(total));
 
     return {
-      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (${formatArgentineAmount(amount)}).`,
+      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (\`montoTotal\`), que es ${formatArgentineAmount(amount)}. Con \`--item\` (\`items\`) el monto es opcional: si va, tiene que ser la suma (error 1610).`,
       question: `La suma de los ítems (${sum}) no coincide con el monto total (${formatArgentineAmount(amount)}).`,
     };
   },
@@ -231,6 +252,47 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
 /** Se valida antes de consultar ARCA: un total que no cierra no tiene por que autenticar en WSAA. */
 export function assertExportItemsTotal(inputs: readonly ExportItemInput[] | undefined, amount: number): void {
   assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, items: inputs }, {});
+}
+
+/** Descripcion, cantidad y precio de un item: lo que no depende de la tabla de unidades. */
+function assertExportItemValues(item: ExportItemInput): void {
+  if (!item.description.trim()) {
+    throw new InputValidationError('Cada ítem necesita una descripción.');
+  }
+
+  if (new Big(item.quantity).lte(0)) {
+    throw new InputValidationError(`La cantidad del ítem "${item.description}" tiene que ser mayor a 0.`);
+  }
+
+  if (!(item.unitPrice > 0)) {
+    throw new InputValidationError(`El precio del ítem "${item.description}" tiene que ser mayor a 0.`);
+  }
+}
+
+/**
+ * EXPO-14 (decidido el 1/12): con items, el monto total es opcional y sale de su suma, la misma que controla la 1610
+ * (`EXPORT_ITEMS_TOTAL_RULE`, cada renglon redondeado a dos decimales); asi el total cierra por construccion. Antes de
+ * sumar se valida cada item, para que el error sea el suyo y no "Falta el monto". Con monto se deja: si no coincide, lo
+ * dice la regla. Sin items el monto sigue siendo obligatorio (`assertExportLocalFields`). Vale para flags, `--cargar` y
+ * las notas E, porque se aplica al entrar a `ExportService.resolve`.
+ */
+export function completeExportAmount<T extends Pick<ExportVoucherInput, 'amount' | 'items'>>(input: T): T {
+  if (input.amount !== undefined || !input.items?.length) {
+    return input;
+  }
+
+  input.items.forEach(assertExportItemValues);
+
+  const amount = sumExportItems(input.items);
+
+  // Cada renglon se redondea a dos decimales: uno de 0,004 suma 0, y "falta el monto" no diria por que.
+  if (amount === 0) {
+    throw new InputValidationError(
+      'Los ítems suman 0: cada renglón se redondea a dos decimales y la E no puede ir en cero. Revisá cantidades y precios.',
+    );
+  }
+
+  return { ...input, amount };
 }
 
 /**
@@ -261,20 +323,9 @@ export function buildExportItems(
   }
 
   const items = inputs.map((item) => {
-    if (!item.description.trim()) {
-      throw new InputValidationError('Cada ítem necesita una descripción.');
-    }
+    assertExportItemValues(item);
 
     const quantity = new Big(item.quantity);
-
-    if (quantity.lte(0)) {
-      throw new InputValidationError(`La cantidad del ítem "${item.description}" tiene que ser mayor a 0.`);
-    }
-
-    if (!(item.unitPrice > 0)) {
-      throw new InputValidationError(`El precio del ítem "${item.description}" tiene que ser mayor a 0.`);
-    }
-
     const unit = resolveUnitCode(item.unit, units);
 
     assertNotTotalOnlyUnit(unit, item.description.trim());

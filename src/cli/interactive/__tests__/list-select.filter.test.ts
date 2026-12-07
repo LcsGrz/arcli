@@ -260,6 +260,22 @@ describe('listSelect: buscar escribiendo', () => {
     expect(last).toContain('Nada coincide con "zzz".');
   });
 
+  // Revisión de #375: "Ingresar a mano" coincide mejor con "a" (palabra entera) que "Ana" (comienzo), pero va abajo
+  // de "Cargando…": se ordena cada tramo entre separadores fijos y la marcada es la primera que se dibuja.
+  it('con un separador fijo, se ordena cada tramo y se marca la primera que se dibuja', async () => {
+    const choices = [
+      { name: 'Ana', value: 'ana' },
+      new PinnedSeparator('Cargando…'),
+      { name: 'Ingresar a mano', value: 'mano' },
+    ];
+    const { answer, frames } = await choose([...typed('a'), ENTER], { choices });
+    const drawn = stripAnsi(frames.at(-2) ?? '');
+
+    expect(drawn.indexOf('Ana')).toBeLessThan(drawn.indexOf('Cargando…'));
+    expect(drawn.indexOf('Cargando…')).toBeLessThan(drawn.indexOf('Ingresar a mano'));
+    expect(answer).toBe('ana');
+  });
+
   it('con `filter: false` escribir no hace nada y Enter elige la marcada', async () => {
     const { answer, frames } = await choose([...typed('e'), ENTER], { choices: CURRENCIES, filter: false });
 

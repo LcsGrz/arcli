@@ -1,21 +1,22 @@
 import Big from 'big.js';
 
-import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
-import type { IIva } from '../../services/arca/arca-sdk.types';
 
 import { ivaRateFactor, ivaRateFromId, ivaRateId } from './arca-codes';
-import { formatVoucherSubject } from './billing.mappers';
 import { EXEMPT_UNTAXED_WITHIN_TOTAL_RULE } from './billing.rules';
 import type { BillingCommandInput, BillingIvaRate } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
+import { discriminatesIva } from './voucher-kind-map';
+import { formatVoucherSubject } from './voucher-names';
+import type { VoucherRequestIva } from './voucher-request';
 
 export const DEFAULT_IVA_RATE: BillingIvaRate = '21';
 
 export interface TaxAmounts {
   readonly exemptAmount: number;
-  readonly iva?: IIva[];
+  readonly iva?: VoucherRequestIva[];
   readonly ivaAmount: number;
   readonly netAmount: number;
   readonly untaxedAmount: number;
@@ -51,8 +52,12 @@ function validateLetterCAmounts(input: TaxAmountsInput, voucherKind: VoucherKind
  * ImpTotal = ImpTotConc + ImpOpEx + ImpNeto + ImpIVA (10048); la C no informa IVA (10071) ni exento o no gravado
  * (10043, 10044). Codigos de WSFEv1 v4.7.
  */
-export function resolveTaxAmounts(input: TaxAmountsInput, voucherKind: VoucherKindDefinition): TaxAmounts {
-  if (voucherKind.letter === 'c') {
+export function resolveTaxAmounts(
+  input: TaxAmountsInput,
+  voucherKind: VoucherKindDefinition,
+  today: string,
+): TaxAmounts {
+  if (!discriminatesIva(voucherKind.letter)) {
     validateLetterCAmounts(input, voucherKind);
 
     return {
@@ -64,7 +69,7 @@ export function resolveTaxAmounts(input: TaxAmountsInput, voucherKind: VoucherKi
   }
 
   // La misma regla que el asistente al preguntar el exento y el no gravado.
-  assertRules([EXEMPT_UNTAXED_WITHIN_TOTAL_RULE], input, { today: formatDateAsArcaDate(new Date()), voucherKind });
+  assertRules([EXEMPT_UNTAXED_WITHIN_TOTAL_RULE], input, { today, voucherKind });
 
   const exemptAmount = input.exemptAmount ?? 0;
   const untaxedAmount = input.untaxedAmount ?? 0;
@@ -115,15 +120,11 @@ function resolveTaxedParts(
   // Los importes tienen 2 decimales como maximo, asi que la suma tiene que dar exacta.
   if (!sum.eq(taxedTotal)) {
     throw new InputValidationError(
-      `La suma de las alícuotas (${formatPlain(sum)}) no coincide con lo gravado del monto total (${formatPlain(taxedTotal)}). Revisá \`--monto\`, \`--alicuota\`, \`--exento\` y \`--nogravado\`.`,
+      `La suma de las alícuotas (${formatArgentineAmount(roundAmount(sum))}) no coincide con lo gravado del monto total (${formatArgentineAmount(roundAmount(taxedTotal))}). Revisá \`--monto\`, \`--alicuota\`, \`--exento\` y \`--nogravado\`.`,
     );
   }
 
   return [...byRate.entries()].map(([rate, amount]) => ({ amount, rate }));
-}
-
-function formatPlain(value: Big): string {
-  return value.round(2, Big.roundHalfUp).toFixed(2);
 }
 
 export function roundAmount(value: Big): number {

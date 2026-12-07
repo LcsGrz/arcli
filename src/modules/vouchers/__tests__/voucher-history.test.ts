@@ -3,10 +3,26 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   inferIvaRate,
   type IssuedVoucher,
-  listRecentVouchers,
-  listVouchersFrom,
+  RECENT_VOUCHERS_LIMIT,
   resolveDocumentType,
+  type VoucherHistoryGateway,
+  VoucherQueryError,
 } from '../voucher-history';
+import { lookupVoucherList } from '../voucher-lookup';
+import { resolveQueryableVoucher, type VoucherSource } from '../voucher-query';
+
+/** Los últimos de ARCA, sin base: lo que hacía `listRecentVouchers` antes de LIBRO-1 PR 3a. */
+async function listRecentVouchers(
+  gateway: VoucherHistoryGateway,
+  pointOfSale: number,
+  _type: 6,
+  { limit = RECENT_VOUCHERS_LIMIT }: { readonly limit?: number } = {},
+) {
+  const source = { ...resolveQueryableVoucher('fb'), gateway } as VoucherSource;
+
+  return (await lookupVoucherList(source, { environment: 'testing', limit, pointOfSale }, { arcaOnly: false }))
+    .vouchers;
+}
 
 function voucher(number: number): IssuedVoucher {
   return {
@@ -49,22 +65,31 @@ describe('listRecentVouchers', () => {
   });
 });
 
-describe('listVouchersFrom', () => {
-  it('pagina desde un numero sin pedir el ultimo emitido', async () => {
-    const getLastNumber = vi.fn();
-    const getVoucher = vi.fn(async (number: number) => voucher(number));
-    const result = await listVouchersFrom({ getLastNumber, getVoucher }, 3, 6, 4, { limit: 10 });
+describe('uno que existe y no se pudo leer (ARQ-22)', () => {
+  const failing = (existing?: { readonly cae: string; readonly number: number }) =>
+    new VoucherQueryError('mensaje', { errores: [] }, 'sugerencia', 'motivo', { existing });
 
-    expect(result.map((item) => item.number)).toEqual([4, 3, 2, 1]);
-    expect(getLastNumber).not.toHaveBeenCalled();
+  it('va en su lugar, con los datos del error; el que no existe no va', async () => {
+    const getVoucher = async (number: number) => {
+      if (number === 3) throw failing({ cae: '75123456789012', number: 3 });
+
+      return number === 2 ? undefined : voucher(number);
+    };
+
+    expect(await listRecentVouchers({ getLastNumber: async () => 4, getVoucher }, 3, 6)).toEqual([
+      voucher(4),
+      { cae: '75123456789012', number: 3, unreadable: true },
+      voucher(1),
+    ]);
   });
 
-  it('desde 0 o menos no consulta nada', async () => {
-    const getVoucher = vi.fn();
+  it('si no se sabe si existe, falla la lista', async () => {
+    const error = failing();
 
-    expect(await listVouchersFrom({ getLastNumber: vi.fn(), getVoucher }, 3, 6, 0)).toEqual([]);
-    expect(await listVouchersFrom({ getLastNumber: vi.fn(), getVoucher }, 3, 6, -2)).toEqual([]);
-    expect(getVoucher).not.toHaveBeenCalled();
+    expect(error.exists).toBe(false);
+    await expect(
+      listRecentVouchers({ getLastNumber: async () => 1, getVoucher: () => Promise.reject(error) }, 3, 6),
+    ).rejects.toBe(error);
   });
 });
 

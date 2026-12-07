@@ -74,6 +74,8 @@ vi.mock('../prompts', () => ({
     screens.prompts.chooseFromFilterList(...args),
   chooseManyStep: (...args: Parameters<typeof screens.prompts.chooseManyStep>) =>
     screens.prompts.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof screens.prompts.chooseOrTypeStep>) =>
+    screens.prompts.chooseOrTypeStep(...args),
   chooseOne: (...args: Parameters<typeof screens.prompts.chooseOne>) => screens.prompts.chooseOne(...args),
   chooseStep: (...args: Parameters<typeof screens.prompts.chooseStep>) => screens.prompts.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof screens.prompts.chooseStepWhileLoading>) =>
@@ -98,8 +100,8 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
-    public setValue(key: string, value: string) {
-      savedConfig(key, value);
+    public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
+      set.forEach(([key, value]) => savedConfig(key, value));
     }
   },
 }));
@@ -289,13 +291,9 @@ describe('golden de pantallas: factura A', () => {
       [/Moneda del comprobante/, 'Dólar'],
       [/Cómo te pagan/, 'En pesos'],
       [/Cotización de USD/, '1.420,50'],
-      // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12).
+      // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12). Cambia por TUI-50: los opcionales
+      // pasan con lo respondido, sin volver a preguntarlos.
       [/Monto total en USD/, '1.000'],
-      [/Agregamos/, ['Moneda extranjera', 'Fecha del comprobante']],
-      [/Fecha del comprobante/, '17/11/2026'],
-      [/Moneda del comprobante/, 'Dólar'],
-      [/Cómo te pagan/, 'En pesos'],
-      [/Cotización de USD/, '1.420,50'],
       NO_EMIT,
     ]));
 
@@ -657,11 +655,9 @@ describe('golden de pantallas: nota por período', () => {
         [/Agregamos/, ['Moneda extranjera']],
         [/Moneda del comprobante/, 'Dólar'],
         [/Cómo te pagan/, 'En dólares'],
-        // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12).
+        // El monto se escribio en pesos: vuelve a pedirlo en dólares (REV-74, #12). Cambia por TUI-50: los opcionales
+        // pasan con lo respondido, sin volver a preguntarlos.
         [/Monto de la nota de crédito en USD/, '1.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, 'Dólar'],
-        [/Cómo te pagan/, 'En dólares'],
         NO_EMIT,
       ],
       creditNote,
@@ -842,8 +838,8 @@ const facturaE = [
   [/País de destino/, 'estados unidos'],
   [/ID impositivo/, '12-3456789'],
   [/Qué exportás/, 'Servicios'],
-  [/moneda/, 'Dólares'],
-  [/Te pagan en dólares/, 'Sí'],
+  [/Moneda del comprobante/, 'Dólares'],
+  [/Cómo te pagan/, 'En dólares'],
   // Sin "Monto total": el primer ítem con la cantidad y la unidad por defecto, y el total es su suma (NAV-10).
   [/Descripción del ítem 1/, 'Consultoría de software'],
   [/Cantidad/, ''],
@@ -852,7 +848,7 @@ const facturaE = [
   [/Descripción del ítem 2/, ''],
   [/Importe total/, 'Confirmar'],
   [/Forma de pago/, ''],
-  [/actividad/, '620100'],
+  [/Actividad de WSFEX/, '620100'],
 ] as const;
 
 describe('golden de pantallas: factura E', () => {
@@ -906,8 +902,8 @@ describe('golden de pantallas: factura E', () => {
       [/ARCA no tiene un CUIT publicado/, ''],
       [/ID impositivo/, '12.345.678/0001-90'],
       [/Qué exportás/, 'Bienes'],
-      [/moneda/, 'Dólares'],
-      [/Te pagan en dólares/, 'No, en pesos'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En pesos'],
       // Despues de la moneda, arrancando con la de aduana de ARCA (NAV-9).
       [/Cotización de USD/, '1.180'],
       // El primer ítem con los valores por defecto: la misma solicitud que sin ítems (NAV-10).
@@ -920,7 +916,7 @@ describe('golden de pantallas: factura E', () => {
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, ''],
       [/Forma de pago/, ''],
-      [/actividad/, ''],
+      [/Actividad de WSFEX/, ''],
       [/Agregamos/, []],
       NO_EMIT,
     ]));
@@ -935,8 +931,8 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
     [/ARCA no tiene un CUIT publicado/, ''],
     [/ID impositivo/, '12.345.678/0001-90'],
     [/Qué exportás/, 'Bienes'],
-    [/moneda/, 'Dólares'],
-    [/Te pagan en dólares/, 'Sí'],
+    [/Moneda del comprobante/, 'Dólares'],
+    [/Cómo te pagan/, 'En dólares'],
   ] as const;
 
   it('carga dos ítems y en el editor modifica uno, borra otro y agrega uno', () =>
@@ -967,7 +963,7 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, ''],
       [/Forma de pago/, ''],
-      [/actividad/, ''],
+      [/Actividad de WSFEX/, ''],
       [/Agregamos/, []],
       NO_EMIT,
     ]));
@@ -991,7 +987,7 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
       [/Unidad/, BACK],
       [/Cantidad/, BACK],
       [/Descripción del ítem 1/, BACK],
-      [/Te pagan en dólares/, 'Sí'],
+      [/Cómo te pagan/, 'En dólares'],
       [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
       [/Importe total/, 'Modificar los ítems'],
       // Esc en el editor, si se llegó desde el total, vuelve al total.
@@ -1000,7 +996,7 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, ''],
       [/Forma de pago/, ''],
-      [/actividad/, ''],
+      [/Actividad de WSFEX/, ''],
       [/Agregamos/, []],
       NO_EMIT,
     ]));
@@ -1011,6 +1007,7 @@ const notaCreditoE = [
   [/Qué factura\?/, 'Factura de exportación E'],
   [/Punto de venta de la factura E/, '3'],
   [/Número de la factura E/, '7'],
+  [/En qué moneda va la nota/, 'En USD'],
 ] as const;
 
 /** La NC arranca con el renglón de la factura (1.500 USD): se modifica el precio a 500. */
@@ -1033,7 +1030,9 @@ describe('golden de pantallas: notas E', () => {
       [
         ...notaCreditoE,
         [/^Ítems de .*: modificá o eliminá ítems/, BACK],
+        [/En qué moneda va la nota/, BACK],
         [/Número de la factura E/, '7'],
+        [/En qué moneda va la nota/, 'En USD'],
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
         [/Descripción del ítem 1/, 'Descuento por volumen'],
         [/Cantidad/, ''],
@@ -1093,6 +1092,24 @@ describe('golden de pantallas: notas E', () => {
       creditNote,
     ));
 
+  it('NC E en pesos sobre la factura E en dólares: los ítems se cargan y no hay tope (ARQ-22)', () =>
+    golden(
+      'nota-e/en-pesos',
+      [
+        ...notaCreditoE.slice(0, -1),
+        [/En qué moneda va la nota/, 'En pesos'],
+        [/Descripción del ítem 1/, 'Diferencia de cambio'],
+        [/Cantidad/, '1'],
+        [/Unidad/, 'unidades'],
+        [/^Importe:/, '250.000'],
+        [/Descripción del ítem 2/, ''],
+        [/Importe total/, 'Confirmar'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      creditNote,
+    ));
+
   it('ND E sobre la factura E', () =>
     golden(
       'nota-e/debito',
@@ -1125,7 +1142,11 @@ const sameItems = [
 
 describe('golden de pantallas: Repetir E', () => {
   it('camino tipico: la factura E con los mismos ítems, sin opcionales', () =>
-    golden('repetir-e/tipico', [...repetirE, ...sameItems, [/Fecha de pago/, ''], [/Agregamos/, []], NO_EMIT], repeat));
+    golden(
+      'repetir-e/tipico',
+      [...repetirE, ...sameItems, [/Cómo te pagan/, 'En dólares'], [/Fecha de pago/, ''], [/Agregamos/, []], NO_EMIT],
+      repeat,
+    ));
 
   it('con Volver en el medio: del editor a la factura, otro precio, y de la vista previa a la fecha de pago, con los opcionales marcados (REV-68)', () =>
     golden(
@@ -1140,6 +1161,7 @@ describe('golden de pantallas: Repetir E', () => {
         [/Unidad/, 'unidades'],
         [/^(?:Importe|Precio unitario) en USD/, '1.800'],
         [/Importe total/, 'Confirmar'],
+        [/Cómo te pagan/, 'En dólares'],
         [/Fecha de pago/, ''],
         [/Agregamos/, ['Observaciones']],
         [/Observaciones \(Enter/, 'Segunda cuota'],
@@ -1160,6 +1182,7 @@ describe('golden de pantallas: Repetir E', () => {
       [
         ...repetirE,
         ...sameItems,
+        [/Cómo te pagan/, 'En dólares'],
         [/Fecha de pago/, '30/11/2026'],
         [/Agregamos/, ['Fecha del comprobante', 'Idioma']],
         [/Fecha del comprobante/, '17/11/2026'],
@@ -1175,6 +1198,7 @@ describe('golden de pantallas: Repetir E', () => {
       [
         ...repetirE,
         ...sameItems,
+        [/Cómo te pagan/, 'En dólares'],
         [/Fecha de pago/, ''],
         [/Agregamos/, ['Fecha del comprobante', 'Idioma']],
         [/Fecha del comprobante/, '17/11/2026'],

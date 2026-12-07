@@ -22,6 +22,9 @@ exit: 0
       "mensaje": "Se actualizaron los parametros de facturacion."
     }
   ],
+  "guardadoLocal": {
+    "guardado": true
+  },
   "observaciones": [
     "El credito fiscal discriminado sera de uso exclusivo del receptor."
   ],

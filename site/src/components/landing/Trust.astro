@@ -1,11 +1,24 @@
 ---
-/** Seguridad: la franja con cuatro garantías, sin encabezado. */
-import { TRUST } from '../../data/landing';
+/**
+ * Seguridad: arriba, el haz entre tu computadora y ARCA (sale el pedido y, cuando llega, vuelve el CAE); abajo, la franja
+ * con cuatro garantías, sin encabezado. El haz se anima en `landing.css`; quieto también se entiende.
+ */
+import { TRUST, TRUST_BEAM } from '../../data/landing';
 import LandingIcon from './LandingIcon.astro';
 import Section from './Section.astro';
 ---
 
 <Section>
+  <div class="beam">
+    <span class="beam-node from">{TRUST_BEAM.from.name}<small>{TRUST_BEAM.from.note}</small></span>
+    <svg class="beam-wire" viewBox="0 0 400 22" preserveAspectRatio="none" aria-hidden="true">
+      <line class="beam-base" x1="0" y1="11" x2="400" y2="11"></line>
+      <line class="beam-request" x1="0" y1="11" x2="400" y2="11"></line>
+      <line class="beam-response" x1="400" y1="11" x2="0" y2="11"></line>
+    </svg>
+    <span class="beam-node to">{TRUST_BEAM.to.name}<small>{TRUST_BEAM.to.note}</small></span>
+    <span class="beam-label"><b>{TRUST_BEAM.request} →</b> {TRUST_BEAM.label} <i>← {TRUST_BEAM.response}</i></span>
+  </div>
   <ul class="strip">
     {
       TRUST.map((item) => (

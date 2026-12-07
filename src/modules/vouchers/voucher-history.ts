@@ -1,3 +1,5 @@
+import { AppError } from '../../lib/errors/app-error';
+import type { ErrorCode } from '../../lib/errors/error-codes';
 import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../billing/arca-codes';
 import type { BillingDocumentType, BillingIvaRate } from '../billing/billing.schemas';
 
@@ -44,6 +46,11 @@ export interface IssuedVoucher {
   readonly date: string;
   readonly documentNumber: number;
   readonly documentTypeCode: number;
+  /**
+   * `EmisionTipo` de FECompConsultar (WSFEv1): autorizado con `CAE` o con `CAEA`. Sin definir si ARCA no lo informa o
+   * informa otra cosa. Solo lo autorizado con CAE se guarda en esta computadora (LIBRO-1, decisión 3).
+   */
+  readonly emissionType?: 'CAE' | 'CAEA';
   readonly exchangeRate?: number;
   readonly exemptAmount?: number;
   readonly ivaAliquots?: readonly IssuedIvaAliquot[];
@@ -54,6 +61,11 @@ export interface IssuedVoucher {
   readonly optionals?: readonly IssuedOptional[];
   readonly paymentDueDate?: string;
   readonly receiverIvaConditionCode?: number;
+  /**
+   * La razón social del receptor. ARCA no la informa al consultar: solo la tiene lo guardado en esta computadora (al
+   * emitir, del padrón o de `--receptor-nombre`). No va en el `--json`.
+   */
+  readonly receiverName?: string;
   readonly result?: string;
   /** `CanMisMonExt`: `true` si se cobra en la misma moneda extranjera; `undefined` si ARCA no lo informa. */
   readonly sameCurrency?: boolean;
@@ -62,11 +74,61 @@ export interface IssuedVoucher {
   readonly taxes?: readonly IssuedTax[];
   readonly taxesAmount?: number;
   readonly total: number;
+  /** Solo en los que no se pudieron leer (`UnreadableVoucher`). */
+  readonly unreadable?: undefined;
   readonly untaxedAmount?: number;
+}
+
+/** Lo que se sabe de un comprobante que existe (vino con su numero y su CAE) y no se pudo leer. */
+export interface ExistingVoucher {
+  readonly cae: string;
+  readonly number: number;
+}
+
+export interface UnreadableVoucher extends ExistingVoucher {
+  readonly unreadable: true;
+}
+
+/** Un comprobante de una lista, de wsfe o de wsfex: leido, o que existe y no se pudo leer. */
+export type ListedVoucher<T> = T | UnreadableVoucher;
+
+/** ARCA contesto la consulta de un comprobante y no se sabe si existe. `reason` es el motivo solo, para otra frase. */
+export class VoucherQueryError extends AppError {
+  declare public readonly details: Record<string, unknown>;
+  declare public readonly suggestion: string;
+  /** Existe, pero no se entiende: una lista no falla entera. Sin definir, no se sabe si existe. */
+  public readonly existing?: ExistingVoucher;
+
+  public constructor(
+    message: string,
+    details: Record<string, unknown>,
+    suggestion: string,
+    public readonly reason: string,
+    options: {
+      readonly cause?: unknown;
+      /** La `E` sale con `ARCA_EXPORT_ERROR` si ARCA contesta con un error: el codigo es contrato (ARQ-22). */
+      readonly code?: ErrorCode;
+      readonly existing?: ExistingVoucher;
+    } = {},
+  ) {
+    super(message, { cause: options.cause, code: options.code ?? 'ARCA_VOUCHER_QUERY_ERROR', details, suggestion });
+    this.name = 'VoucherQueryError';
+    this.existing = options.existing;
+  }
+
+  public get exists(): boolean {
+    return this.existing !== undefined;
+  }
+}
+
+/** ARCA contesto con un error. `voucher`, como va en la frase: `el comprobante 00003-00000012`. */
+export function voucherQueryErrorMessage(voucher: string, reason: string): string {
+  return `ARCA devolvió un error al consultar ${voucher} y no se sabe si existe: ${reason}`;
 }
 
 export interface VoucherHistoryGateway {
   getLastNumber(pointOfSale: number, voucherType: number): Promise<number>;
+  /** `undefined` solo si ARCA dice que no existe; si contesta otra cosa, falla con `VoucherQueryError`. */
   getVoucher(number: number, pointOfSale: number, voucherType: number): Promise<IssuedVoucher | undefined>;
 }
 
@@ -103,52 +165,40 @@ export function inferIvaRate(netAmount: number, ivaAmount: number): BillingIvaRa
 
 export interface ListVouchersOptions {
   readonly concurrency?: number;
-  readonly limit?: number;
 }
 
-/** Ultimos comprobantes emitidos, del mas nuevo al mas viejo. */
-export async function listRecentVouchers(
-  gateway: VoucherHistoryGateway,
-  pointOfSale: number,
-  voucherType: number,
-  options: ListVouchersOptions = {},
-): Promise<IssuedVoucher[]> {
-  const lastNumber = await gateway.getLastNumber(pointOfSale, voucherType);
-
-  return listVouchersFrom(gateway, pointOfSale, voucherType, lastNumber, options);
-}
-
-/** Comprobantes desde `fromNumber` hacia atras (incluido), para paginar sin volver a pedir el ultimo numero. */
-export async function listVouchersFrom(
-  gateway: VoucherHistoryGateway,
-  pointOfSale: number,
-  voucherType: number,
-  fromNumber: number,
-  options: ListVouchersOptions = {},
-): Promise<IssuedVoucher[]> {
-  return fetchVouchersBackwards(fromNumber, (number) => gateway.getVoucher(number, pointOfSale, voucherType), options);
+/** Los numeros de una lista desde `fromNumber` hacia atras (incluido), sin pasar del 1. */
+export function recentVoucherNumbers(fromNumber: number, limit = RECENT_VOUCHERS_LIMIT): number[] {
+  return Array.from({ length: Math.max(0, Math.min(limit, fromNumber)) }, (_, index) => fromNumber - index);
 }
 
 /**
- * Pide los comprobantes desde `fromNumber` hacia atras, del mas nuevo al mas viejo, y descarta los que no existen.
- * Sirve para wsfe y para wsfex: cada uno sabe como pedir uno.
+ * Pide esos numeros y devuelve uno por numero, en el mismo orden: `undefined` si no existe, `UnreadableVoucher` si no
+ * se entiende y, si no se sabe si uno existe, falla la lista.
  */
-export async function fetchVouchersBackwards<T>(
-  fromNumber: number,
+export async function fetchVoucherNumbers<T extends { readonly unreadable?: undefined }>(
+  numbers: readonly number[],
   fetch: (number: number) => Promise<T | null | undefined>,
-  options: ListVouchersOptions = {},
-): Promise<T[]> {
-  const limit = options.limit ?? RECENT_VOUCHERS_LIMIT;
+  options: Pick<ListVouchersOptions, 'concurrency'> = {},
+): Promise<Array<ListedVoucher<T> | undefined>> {
   const concurrency = options.concurrency ?? 4;
-  const numbers = Array.from({ length: Math.max(0, Math.min(limit, fromNumber)) }, (_, index) => fromNumber - index);
-  const vouchers: Array<T | null | undefined> = [];
+  const vouchers: Array<ListedVoucher<T> | undefined> = [];
+  const orUnreadable = (error: unknown): UnreadableVoucher => {
+    if (!(error instanceof VoucherQueryError && error.existing)) {
+      throw error;
+    }
+
+    return { ...error.existing, unreadable: true };
+  };
 
   // Lotes chicos: cada consulta tarda ~0,5 s y no conviene saturar el web service.
   for (let start = 0; start < numbers.length; start += concurrency) {
     const batch = numbers.slice(start, start + concurrency);
 
-    vouchers.push(...(await Promise.all(batch.map(fetch))));
+    const fetched = await Promise.all(batch.map((number) => fetch(number).catch(orUnreadable)));
+
+    vouchers.push(...fetched.map((voucher) => voucher ?? undefined));
   }
 
-  return vouchers.filter((voucher): voucher is T => voucher !== null && voucher !== undefined);
+  return vouchers;
 }

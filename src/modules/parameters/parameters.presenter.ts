@@ -2,7 +2,7 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { DEPRECATED_POINT_OF_SALE_OBJECT } from '../../lib/json/deprecations';
 import { POINT_OF_SALE_GUIDE_URL } from '../../lib/links';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { listingPanel, noticePanel, sheetPanel } from '../../ui/components';
+import { formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
@@ -12,7 +12,9 @@ import {
   type ParameterEntry,
   type ParameterTable,
   type Quotation,
+  type ServerStatus,
 } from './parameters';
+import { areServersOk } from './server-status';
 import type { PointOfSaleCheck, StatusReport } from './status';
 
 type Environment = 'produccion' | 'testing';
@@ -31,17 +33,13 @@ export function formatParameterTablesAsText(): string {
   );
 }
 
-export function formatParameterTablesAsJson(): string {
-  return JSON.stringify(
-    {
-      tablas: [
-        ...PARAMETER_TABLE_NAMES.map((name) => ({ descripcion: PARAMETER_TABLES[name], tabla: name })),
-        { descripcion: 'Cotización oficial de ARCA', tabla: 'cotizacion' },
-      ],
-    },
-    null,
-    2,
-  );
+export function serializeParameterTables() {
+  return {
+    tablas: [
+      ...PARAMETER_TABLE_NAMES.map((name) => ({ descripcion: PARAMETER_TABLES[name], tabla: name })),
+      { descripcion: 'Cotización oficial de ARCA', tabla: 'cotizacion' },
+    ],
+  };
 }
 
 export function formatParameterEntriesAsText(
@@ -63,7 +61,7 @@ export function formatParameterEntriesAsText(
   return listingPanel(
     `${PARAMETER_TABLES[table]} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
     [bold(header), ...rows],
-    { footer: PARAMETER_TABLE_HELP[table], footerTone: 'muted' },
+    { legend: PARAMETER_TABLE_LEGEND[table] },
   );
 }
 
@@ -80,19 +78,32 @@ const PARAMETER_TABLE_COLUMNS: Record<ParameterTable, readonly [id: string, desc
   tributos: ['CÓDIGO', 'TRIBUTO'],
 };
 
-/** Para que sirve el codigo de cada tabla en ARCLI: va al pie del listado y en la ayuda del asistente. */
-export const PARAMETER_TABLE_HELP: Record<ParameterTable, string> = {
-  alicuotas: '`--alicuota` va con la tasa (`21`, `10.5`), no con el código.',
-  comprobantes: 'ARCLI los elige por atajo (`fc`, `nca`); el código es el de `--at`, el tipo del asociado.',
-  conceptos: '`--concepto` va con el nombre: `productos`, `servicios` o `productos-servicios`.',
-  documentos: 'El documento del receptor: en ARCLI va con `--cuit`, `--cuil`, `--dni` o `--cfinal`.',
-  'iva-receptor':
-    '`--ir` va con el nombre (`responsable-inscripto`) o un atajo (`--ir-ri`). Comprobantes: las letras que la admiten.',
-  monedas: '`--moneda` acepta este código o el ISO: `060` o `EUR`.',
-  opcionales: 'Datos que ARCA acepta además de los básicos. ARCLI completa solo los que usa, como el CBU de la FCE.',
-  'puntos-venta': 'El número va en `--pv` o en la config (`puntoVenta`). Solo sirven los de web service.',
-  tributos: 'ARCLI todavía no informa tributos, como las percepciones de IIBB.',
+/**
+ * Para que sirve el codigo de cada tabla en ARCLI, una idea por linea: va en la leyenda, debajo del listado. La
+ * ayuda del asistente las junta en una (`PARAMETER_TABLE_HELP`).
+ */
+const PARAMETER_TABLE_LEGEND: Record<ParameterTable, readonly string[]> = {
+  alicuotas: ['`--alicuota` va con la tasa (`21`, `10.5`), no con el código.'],
+  comprobantes: ['ARCLI los elige por atajo (`fc`, `nca`); el código es el de `--at`, el tipo del asociado.'],
+  conceptos: ['`--concepto` va con el nombre: `productos`, `servicios` o `productos-servicios`.'],
+  documentos: ['El documento del receptor: en ARCLI va con `--cuit`, `--cuil`, `--dni` o `--cfinal`.'],
+  'iva-receptor': [
+    '`--ir` va con el nombre (`responsable-inscripto`) o un atajo (`--ir-ri`).',
+    'Comprobantes: las letras que la admiten.',
+  ],
+  monedas: ['`--moneda` acepta este código o el ISO: `060` o `EUR`.'],
+  opcionales: [
+    'Datos que ARCA acepta además de los básicos.',
+    'ARCLI completa solo los que usa, como el CBU de la FCE.',
+  ],
+  'puntos-venta': ['El número va en `--pv` o en la config (`puntoVenta`).', 'Solo sirven los de web service.'],
+  tributos: ['ARCLI todavía no informa tributos, como las percepciones de IIBB.'],
 };
+
+/** La leyenda de cada tabla en una linea: la descripcion de cada tabla en el asistente y la ayuda de su lista. */
+export const PARAMETER_TABLE_HELP = Object.fromEntries(
+  Object.entries(PARAMETER_TABLE_LEGEND).map(([table, legend]) => [table, legend.join(' ')]),
+) as Record<ParameterTable, string>;
 
 /**
  * Filas alineadas de una tabla de ARCA con su encabezado: codigo, descripcion y, si la tabla lo tiene, el detalle.
@@ -104,38 +115,33 @@ export function formatParameterRows(
 ): { readonly header: string; readonly rows: string[] } {
   const [idTitle, descriptionTitle, detailTitle] = PARAMETER_TABLE_COLUMNS[table];
   const hasDetail = detailTitle !== undefined && entries.some((entry) => entry.detail);
-  const idWidth = Math.max(idTitle.length, ...entries.map((entry) => entry.id.length));
-  const descriptionWidth = Math.max(descriptionTitle.length, ...entries.map((entry) => entry.description.length));
-  const line = (id: string, description: string, detail: string) =>
-    (hasDetail ? [id.padEnd(idWidth), description.padEnd(descriptionWidth), detail] : [id.padEnd(idWidth), description])
-      .join('  ')
-      .trimEnd();
 
-  return {
-    header: line(idTitle, descriptionTitle, detailTitle ?? ''),
-    rows: entries.map((entry) => line(entry.id, entry.description, entry.detail ?? '')),
-  };
+  return hasDetail
+    ? formatTableRows(
+        [idTitle, descriptionTitle, detailTitle],
+        entries.map((entry) => [entry.id, entry.description, entry.detail ?? '']),
+      )
+    : formatTableRows(
+        [idTitle, descriptionTitle],
+        entries.map((entry) => [entry.id, entry.description]),
+      );
 }
 
-export function formatParameterEntriesAsJson(
+export function serializeParameterEntries(
   table: ParameterTable,
   entries: readonly ParameterEntry[],
   environment: Environment,
-): string {
-  return JSON.stringify(
-    {
-      entorno: environment,
-      tabla: table,
-      valores: entries.map((entry) => ({
-        descripcion: entry.description,
-        detalle: entry.detail ?? null,
-        id: entry.id,
-        vigenteHasta: entry.validTo ?? null,
-      })),
-    },
-    null,
-    2,
-  );
+) {
+  return {
+    entorno: environment,
+    tabla: table,
+    valores: entries.map((entry) => ({
+      descripcion: entry.description,
+      detalle: entry.detail ?? null,
+      id: entry.id,
+      vigenteHasta: entry.validTo ?? null,
+    })),
+  };
 }
 
 /**
@@ -160,18 +166,19 @@ export function formatQuotationAsText(
   );
 }
 
-export function formatQuotationAsJson(quotation: Quotation, environment: Environment): string {
-  return JSON.stringify(
-    { cotizacion: quotation.rate, entorno: environment, fecha: quotation.date ?? null, moneda: quotation.currency },
-    null,
-    2,
-  );
+export function serializeQuotation(quotation: Quotation, environment: Environment) {
+  return {
+    cotizacion: quotation.rate,
+    entorno: environment,
+    fecha: quotation.date ?? null,
+    moneda: quotation.currency,
+  };
 }
 
 function describePointOfSale(check: PointOfSaleCheck, number: number | undefined): string {
   switch (check.kind) {
     case 'habilitado':
-      return `${number} habilitado (${check.point.emissionType})`;
+      return `${number} habilitado${check.point.emissionType ? ` (${check.point.emissionType})` : ''}`;
     case 'bloqueado':
       return `${number} bloqueado en ARCA`;
     case 'de-baja':
@@ -185,12 +192,33 @@ function describePointOfSale(check: PointOfSaleCheck, number: number | undefined
   }
 }
 
+/** Una linea sola: `OK` o los que no lo estan. */
+function describeExportServers(servers: ServerStatus | undefined): string {
+  if (!servers) {
+    return 'sin respuesta';
+  }
+
+  if (areServersOk(servers)) {
+    return servers.app;
+  }
+
+  return [
+    ['aplicación', servers.app],
+    ['base de datos', servers.db],
+    ['autenticación', servers.auth],
+  ]
+    .filter(([, value]) => value !== 'OK')
+    .map(([label, value]) => `${label}: ${value || NO_SERVER_STATUS}`)
+    .join(', ');
+}
+
 export function formatStatusAsText(report: StatusReport): string {
   const rows = [
     ['Entorno', formatEnvironmentLabel(report.environment)],
     ['Servidor de aplicación', report.servers.app || NO_SERVER_STATUS],
     ['Base de datos', report.servers.db || NO_SERVER_STATUS],
     ['Autenticación', report.servers.auth || NO_SERVER_STATUS],
+    ['Exportación (WSFEX)', describeExportServers(report.exportServers)],
     ['Tiempo de respuesta', `${report.latencyMs} ms`],
     ['Punto de venta', describePointOfSale(report.pointOfSale, report.pointOfSaleNumber)],
   ] as const;
@@ -211,7 +239,11 @@ export function formatStatusAsText(report: StatusReport): string {
   );
 }
 
-export function formatStatusAsJson(report: StatusReport): string {
+function serializeServers(servers: ServerStatus) {
+  return { aplicacion: servers.app, autenticacion: servers.auth, baseDeDatos: servers.db };
+}
+
+export function serializeStatus(report: StatusReport) {
   const point = 'point' in report.pointOfSale ? report.pointOfSale.point : undefined;
   const pointOfSale = {
     estado: report.pointOfSale.kind,
@@ -219,21 +251,14 @@ export function formatStatusAsJson(report: StatusReport): string {
     tipoEmision: point?.emissionType ?? null,
   };
 
-  return JSON.stringify(
-    {
-      deprecado: [DEPRECATED_POINT_OF_SALE_OBJECT],
-      entorno: report.environment,
-      latenciaMs: report.latencyMs,
-      listo: report.ready,
-      puntoVenta: pointOfSale,
-      puntoVentaDetalle: pointOfSale,
-      servidores: {
-        aplicacion: report.servers.app,
-        autenticacion: report.servers.auth,
-        baseDeDatos: report.servers.db,
-      },
-    },
-    null,
-    2,
-  );
+  return {
+    deprecado: [DEPRECATED_POINT_OF_SALE_OBJECT],
+    entorno: report.environment,
+    latenciaMs: report.latencyMs,
+    listo: report.ready,
+    puntoVenta: pointOfSale,
+    puntoVentaDetalle: pointOfSale,
+    servidores: serializeServers(report.servers),
+    servidoresExportacion: report.exportServers ? serializeServers(report.exportServers) : null,
+  };
 }

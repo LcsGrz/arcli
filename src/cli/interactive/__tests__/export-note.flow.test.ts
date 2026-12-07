@@ -1,21 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import {
-  EXPORT_CREDIT_NOTE_KIND,
-  EXPORT_DEBIT_NOTE_KIND,
-  type ExportGateway,
-  type ExportIssuedVoucher,
-} from '../../../modules/export/export.types';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/export/export.kinds';
+import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { buildExportNoteInput } from '../../../modules/interactive/export-note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
-import type { IFEXAuthorizeOutput } from '../../../services/arca/arca-sdk.types';
+import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
+import { voucherQueryError } from '../../../services/arca/voucher-query-error';
+import { exportAnswer } from '../../../testing/arca-answers';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
+import { serializeCliError } from '../../error-output';
 import { exportNoteSteps, runExportNoteFlow } from '../export-note.flow';
 import type { InteractiveSession } from '../session';
 
-import { createScript, editing, noteExportItem, rejecting } from './script';
+import { createScript, editing, noteExportItem, rejecting, singleExportItem } from './script';
 
 let script = createScript([]);
 
@@ -40,25 +42,27 @@ const INVOICE: ExportIssuedVoucher = {
 };
 
 const gateway: ExportGateway = {
-  authorize: vi.fn(async (): Promise<IFEXAuthorizeOutput> => ({
-    FEXAuthorizeResult: {
-      FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
-      FEXEvents: { EventCode: 0, EventMsg: '' },
-      FEXResultAuth: {
-        Cae: '76453017205075',
-        Cbte_nro: 1,
-        Cbte_tipo: 21,
-        Cuit: 20111111112,
-        Fch_cbte: '20261109',
-        Fch_venc_Cae: '20261119',
-        Id: 2,
-        Motivos_Obs: '',
-        Punto_vta: 4,
-        Reproceso: 'N',
-        Resultado: 'A',
+  authorize: vi.fn(async () =>
+    exportAnswer({
+      FEXAuthorizeResult: {
+        FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
+        FEXEvents: { EventCode: 0, EventMsg: '' },
+        FEXResultAuth: {
+          Cae: '76453017205075',
+          Cbte_nro: 1,
+          Cbte_tipo: 21,
+          Cuit: 20111111112,
+          Fch_cbte: '20261109',
+          Fch_venc_Cae: '20261119',
+          Id: 2,
+          Motivos_Obs: '',
+          Punto_vta: 4,
+          Reproceso: 'N',
+          Resultado: 'A',
+        },
       },
-    },
-  })),
+    }),
+  ),
   checkPermit: async () => 'OK',
   getActivities: async () => [{ id: 620100, name: 'SERVICIOS DE CONSULTORES EN INFORMATICA' }],
   getCurrencies: async () => [{ code: 'DOL', name: 'Dólar Estadounidense' }],
@@ -69,6 +73,7 @@ const gateway: ExportGateway = {
   getLastRequestId: async () => 1,
   getLastVoucherNumber: vi.fn(async () => 0),
   getQuotations: async () => [],
+  getSalesPoints: async () => [],
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: vi.fn(async (query) => (query.number === INVOICE.number ? INVOICE : null)),
 };
@@ -110,13 +115,15 @@ vi.mock('../../commands/export.command.pdf', () => ({
 function createSession(): InteractiveSession {
   return {
     arca: {} as never,
-    billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
+    billingGateway: fakeBillingGateway(),
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime: {
       config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4 }),
+      cuit: 20111111112,
       environment: 'testing',
       pointOfSale: 4,
-    } as unknown as ResolvedArcaRuntime,
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }
@@ -149,6 +156,7 @@ describe('runExportNoteFlow', () => {
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '9'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       ...noteExportItem('500', 'Descuento por volumen'),
       [/Agregamos algún opcional/, []],
       [/Emitimos la nota de crédito de exportación E en testing/, 'Sí, emitir ahora'],
@@ -178,6 +186,7 @@ describe('runExportNoteFlow', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       ...noteExportItem('500'),
       [/Agregamos algún opcional/, []],
       [/Emitimos/, 'No, dejar sin emitir'],
@@ -196,6 +205,7 @@ describe('runExportNoteFlow', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
       [/Descripción del ítem 1/, rejecting('Descuento', ['a'.repeat(4001), /más de 4\.000 caracteres.*error 1770/])],
       [/Cantidad/, ''],
@@ -213,13 +223,11 @@ describe('runExportNoteFlow', () => {
   });
 
   it('en bienes pregunta los permisos de embarque y los informa sin --permiso-existente', async () => {
-    // La busca el asistente y despues ExportService, para heredar sus datos.
-    vi.mocked(gateway.getVoucher)
-      .mockResolvedValueOnce({ ...INVOICE, exportType: 1 })
-      .mockResolvedValueOnce({ ...INVOICE, exportType: 1 });
+    vi.mocked(gateway.getVoucher).mockResolvedValueOnce({ ...INVOICE, exportType: 1 });
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD \(la de la factura E es 1\.174,605\)/, '1174,605'],
       ...noteExportItem('100'),
       [/Permisos de embarque/, '26001EC01000123A'],
@@ -238,6 +246,7 @@ describe('runExportNoteFlow', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       // Sin "Monto de la nota" ni "Detalle": el renglón de la factura, para modificar (NAV-10).
       [ITEMS, editing({ edit: ['Según detalle'] })],
       [/Descripción del ítem 1/, ''],
@@ -262,10 +271,10 @@ describe('runExportNoteFlow', () => {
     expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.total)).toEqual(['1.500 USD']);
     expect(totals[0]?.[1][0]).toMatchObject({
       disabled: 'No puede superar el total de la factura E 00004-00000001, de 1.500 USD.',
-      name: 'Confirmar',
+      short: 'Confirmar',
     });
     expect(totals[0]?.[2]).toBe('modificar');
-    expect(totals[1]?.[1][0]).toMatchObject({ disabled: false, name: 'Confirmar' });
+    expect(totals[1]?.[1][0]).toMatchObject({ disabled: false, short: 'Confirmar' });
     expect(printed()).toContain('arcli nce -m 1000 --ar 1 --apv 4 --testing --emitir');
   });
 
@@ -280,7 +289,9 @@ describe('runExportNoteFlow', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
+      [/En qué moneda va la nota/, BACK],
       [/Número de la factura E/, BACK],
       [/Punto de venta de la factura E/, BACK],
     ]);
@@ -291,6 +302,110 @@ describe('runExportNoteFlow', () => {
       'El comprobante tiene ítems de seña, anticipo o bonificación (unidades 97 y 99), que el asistente no informa: sale un renglón con el monto total.',
     );
     expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.title)).toEqual(['Según detalle']);
+  });
+
+  it('si no se sabe si el asociado existe, muestra el error y vuelve a preguntar el número (ERR-15)', async () => {
+    const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    vi.mocked(gateway.getVoucher).mockRejectedValueOnce(
+      new VoucherQueryError('No se sabe si existe', { errores: [] }, 'Volvé a consultar.', 'respuesta inesperada'),
+    );
+    script = createScript([
+      [/Punto de venta de la factura E/, '4'],
+      [/Número de la factura E/, '1'],
+      [/Número de la factura E/, BACK],
+      [/Punto de venta de la factura E/, BACK],
+    ]);
+
+    await runExportNoteFlow(createSession(), 'credito');
+
+    expect(errors.mock.calls.join('')).toContain('No se sabe si existe');
+    expect(printed()).not.toContain('ARCA no tiene');
+  });
+
+  describe('con un error de ARCA por el asociado (ARQ-22)', () => {
+    const queryError = () =>
+      voucherQueryError({
+        as: { code: 'ARCA_EXPORT_ERROR', details: {} },
+        errors: [{ code: 1510, msg: 'Punto de venta' }],
+        number: 1,
+        pointOfSale: 4,
+      });
+    // Sin su tipo no se sabe si el leido es el de la nota: la vista previa lo consulta (REV-53).
+    const WITHOUT_TYPE = { ...INVOICE, arcaType: 0 };
+    const SHOWN = 'el comprobante asociado 00004-00000001 y no se sabe si existe: 1510 Punto de venta';
+    const shownIn = (errors: { readonly mock: { readonly calls: unknown[][] } }) =>
+      errors.mock.calls.join('').replace(/[│┃╏\s]+/g, ' ');
+
+    it('al buscarlo, lo muestra, sigue y se emite', async () => {
+      const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+      vi.mocked(gateway.getVoucher).mockRejectedValueOnce(queryError());
+      script = createScript([
+        [/Punto de venta de la factura E/, '4'],
+        [/Número de la factura E/, '1'],
+        [/Número de la factura E/, '1'],
+        [/En qué moneda va la nota/, 'En USD'],
+        ...noteExportItem('500', 'Descuento'),
+        [/Agregamos algún opcional/, []],
+        [/Emitimos/, 'Sí, emitir ahora'],
+      ]);
+
+      await runExportNoteFlow(createSession(), 'credito');
+
+      expect(shownIn(errors)).toContain(SHOWN);
+      expect(gateway.authorize).toHaveBeenCalledTimes(1);
+    });
+
+    it('en la vista previa, vuelve a la última pregunta sin perder lo cargado y se emite', async () => {
+      const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+      vi.mocked(gateway.getVoucher).mockResolvedValueOnce(WITHOUT_TYPE).mockRejectedValueOnce(queryError());
+      script = createScript([
+        [/Punto de venta de la factura E/, '4'],
+        [/Número de la factura E/, '1'],
+        [/En qué moneda va la nota/, 'En USD'],
+        ...noteExportItem('500', 'Descuento'),
+        [/Agregamos algún opcional/, []],
+        [/Agregamos algún opcional/, []],
+        [/Emitimos/, 'Sí, emitir ahora'],
+      ]);
+
+      await runExportNoteFlow(createSession(), 'credito');
+
+      expect(shownIn(errors)).toContain(SHOWN);
+      expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain('No se emitió nada. Volvemos a la última pregunta');
+      expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Imp_total: 500 }));
+    });
+
+    it.each([
+      ['de red', new Error('ETIMEDOUT')],
+      ['de autorización', new AppError('Sin autorizar', { code: 'WSFEX_SERVICE_NOT_AUTHORIZED' })],
+    ])('sin cambios: un error %s en la vista previa sale al menú', async (_name, error) => {
+      vi.mocked(gateway.getVoucher).mockResolvedValueOnce(WITHOUT_TYPE).mockRejectedValueOnce(error);
+      script = createScript([
+        [/Punto de venta de la factura E/, '4'],
+        [/Número de la factura E/, '1'],
+        [/En qué moneda va la nota/, 'En USD'],
+        ...noteExportItem('500', 'Descuento'),
+        [/Agregamos algún opcional/, []],
+      ]);
+
+      await expect(runExportNoteFlow(createSession(), 'credito')).rejects.toBe(error);
+    });
+  });
+
+  it('sin cambios: otro error al buscar el asociado sale al menú', async () => {
+    vi.mocked(gateway.getVoucher).mockRejectedValueOnce(new Error('ETIMEDOUT: Transacción Activa'));
+    script = createScript([
+      [/Punto de venta de la factura E/, '4'],
+      [/Número de la factura E/, '1'],
+    ]);
+
+    const error: unknown = await runExportNoteFlow(createSession(), 'credito').catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({ message: 'ETIMEDOUT: Transacción Activa' });
+    expect(JSON.stringify(serializeCliError(error))).toContain('repetí la consulta');
   });
 
   it('ajusta otra nota E con --ac y suma los opcionales, sin ofrecer la cotización en servicios', async () => {
@@ -308,6 +423,7 @@ describe('runExportNoteFlow', () => {
     script = createScript([
       [/Punto de venta de la nota de débito E/, '4'],
       [/Número de la nota de débito E/, '3'],
+      [/En qué moneda va la nota/, 'En USD'],
       ...noteExportItem('200'),
       [/Agregamos algún opcional/, ['Observaciones']],
       [/^Observaciones \(/, 'Ajuste de la ND'],
@@ -334,6 +450,7 @@ describe('runExportNoteFlow', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       ...noteExportItem('100'),
       [/Agregamos algún opcional/, ['Fecha del comprobante']],
       [
@@ -366,6 +483,7 @@ describe('runExportNoteFlow', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1174,605'],
       ...noteExportItem('100'),
       [/Permisos de embarque/, ''],
@@ -422,6 +540,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1174,605'],
       ...noteExportItem('100'),
       [/Permisos de embarque/, ''],
@@ -429,6 +548,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
       [/Permisos de embarque/, BACK],
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
       [/Cotización de USD/, BACK],
+      [/En qué moneda va la nota/, BACK],
       [/Número de la factura E/, BACK],
       [/Punto de venta de la factura E/, BACK],
     ]);
@@ -444,6 +564,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
     script = createScript([
       [/Punto de venta de la factura E/, rejecting('7', ['0', /punto de venta/i], ['abc', /punto de venta/i])],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       ...noteExportItem('50', 'Ajuste'),
       [/Agregamos algún opcional/, []],
       [/Emitimos/, 'No, dejar sin emitir'],
@@ -464,6 +585,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
     script = createScript([
       [/Punto de venta de la nota de crédito E/, '4'],
       [/Número de la nota de crédito E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/^Cotización de USD \(la de la nota de crédito E es 1\.174,605\):$/, '1174,605'],
       ...noteExportItem('5.000'),
       [/Permisos de embarque/, ''],
@@ -487,6 +609,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1.200'],
       ...noteExportItem('100'),
       [/Permisos de embarque/, ''],
@@ -529,6 +652,130 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
   });
 });
 
+// ARQ-22: la moneda de la nota, como en A, B y C.
+describe('runExportNoteFlow: la moneda de la nota (ARQ-22)', () => {
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.mocked(gateway.authorize).mockClear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    expect(script.remaining()).toBe(0);
+  });
+
+  const NOTE_CURRENCY = /En qué moneda va la nota/;
+  const currencyCalls = () => script.chooseStep.mock.calls.filter(([message]) => NOTE_CURRENCY.test(message));
+
+  it('en pesos sobre una factura en dólares: va con cotización 1, sin tope, y el comando la repite con `--moneda PES`', async () => {
+    vi.mocked(gateway.getVoucher).mockResolvedValue(INVOICE);
+    script = createScript([
+      [/Punto de venta de la factura E/, '4'],
+      [/Número de la factura E/, '1'],
+      [NOTE_CURRENCY, 'En pesos'],
+      // Los ítems de la factura son en dólares: no se copian. El total en pesos pasa el de la factura en dólares.
+      ...singleExportItem('250.000', 'Diferencia de cambio'),
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'Sí, emitir ahora'],
+    ]);
+
+    await runExportNoteFlow(createSession(), 'credito');
+
+    expect(currencyCalls()[0]?.[1]).toMatchObject([
+      { description: 'Con la misma cotización', name: 'En USD, como el comprobante' },
+      { description: 'Por ejemplo, para ajustar una diferencia de cambio', name: 'En pesos' },
+    ]);
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ Imp_total: 250_000, Moneda_ctz: 1, Moneda_Id: 'PES' }),
+    );
+    expect(vi.mocked(gateway.authorize).mock.calls[0]?.[0]).not.toHaveProperty('CanMisMonExt');
+    expect(script.asked.some((message) => message.startsWith('Cotización'))).toBe(false);
+    expect(printed()).not.toContain('Cotización: 1.174,605');
+    expect(printed()).toContain(
+      "arcli nce -m 250000 --ar 1 --apv 4 --descripcion 'Diferencia de cambio' --moneda PES --testing --emitir",
+    );
+  });
+
+  it('en bienes, en la moneda del asociado la cotización se puede cambiar, y la lista lo dice', async () => {
+    vi.mocked(gateway.getVoucher).mockResolvedValue({ ...INVOICE, exportType: 1, incoterm: 'FOB' });
+    script = createScript([
+      [/Punto de venta de la factura E/, '4'],
+      [/Número de la factura E/, '1'],
+      [NOTE_CURRENCY, 'En USD'],
+      [/Cotización de USD/, BACK],
+      [NOTE_CURRENCY, 'En pesos'],
+      [/^Descripción del ítem 1/, BACK],
+      [NOTE_CURRENCY, 'En USD'],
+      [/Cotización de USD/, '1174,605'],
+      [/^Ítems de .*: modificá o eliminá ítems/, BACK],
+      [/Cotización de USD/, BACK],
+      [NOTE_CURRENCY, BACK],
+      [/Número de la factura E/, BACK],
+      [/Punto de venta de la factura E/, BACK],
+    ]);
+
+    await runExportNoteFlow(createSession(), 'credito');
+
+    expect(currencyCalls()[0]?.[1][0]).toMatchObject({
+      description: 'Confirmás o cambiás la cotización del comprobante',
+    });
+    expect(currencyCalls().map((call) => call[2])).toEqual([undefined, 'asociado', 'pesos', 'asociado']);
+  });
+
+  it('cambiar la moneda después de cargar los ítems arranca de nuevo con los del asociado', async () => {
+    vi.mocked(gateway.getVoucher).mockResolvedValue(INVOICE);
+    script = createScript([
+      [/Punto de venta de la factura E/, '4'],
+      [/Número de la factura E/, '1'],
+      [NOTE_CURRENCY, 'En pesos'],
+      ...singleExportItem('250.000'),
+      [/Agregamos algún opcional/, BACK],
+      [/^Ítems de .*: modificá o eliminá ítems/, BACK],
+      [NOTE_CURRENCY, 'En USD'],
+      [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
+      [/Importe total/, 'Confirmar'],
+      [/Agregamos algún opcional/, []],
+    ]);
+
+    const state = await runWizard(exportNoteSteps('credito', gateway, 4), {});
+    const input = buildExportNoteInput(state as NonNullable<typeof state>, { kind: 'credito' });
+
+    expect(input).toMatchObject({ amount: 1500, currencyCode: undefined, exchangeRate: undefined });
+  });
+
+  it('en pesos no avisa que los ítems del asociado no se copian', async () => {
+    vi.mocked(gateway.getVoucher).mockResolvedValue({
+      ...INVOICE,
+      items: [{ description: 'Anticipo', discount: 0, quantity: 0, total: 1500, unit: 97, unitPrice: 0 }],
+    });
+    script = createScript([
+      [/Punto de venta de la factura E/, '4'],
+      [/Número de la factura E/, '1'],
+      [NOTE_CURRENCY, 'En pesos'],
+      ...singleExportItem('100'),
+      [/Agregamos algún opcional/, []],
+    ]);
+
+    await runWizard(exportNoteSteps('debito', gateway, 4), {});
+
+    expect(printed()).not.toContain('sale un renglón con el monto total');
+  });
+
+  it('sobre una factura en pesos no pregunta la moneda', async () => {
+    vi.mocked(gateway.getVoucher).mockResolvedValue({ ...INVOICE, currencyCode: 'PES', exchangeRate: 1 });
+    script = createScript([
+      [/Punto de venta de la factura E/, '4'],
+      [/Número de la factura E/, '1'],
+      ...noteExportItem('100'),
+      [/Agregamos algún opcional/, []],
+    ]);
+
+    const state = await runWizard(exportNoteSteps('credito', gateway, 4), {});
+
+    expect(buildExportNoteInput(state as NonNullable<typeof state>, { kind: 'credito' }).currencyCode).toBeUndefined();
+  });
+});
+
 describe('notas E: sin punto de venta y sin asociado elegido', () => {
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -544,11 +791,21 @@ describe('notas E: sin punto de venta y sin asociado elegido', () => {
 
     const session = createSession();
 
-    await runExportNoteFlow(
-      { ...session, runtime: { ...session.runtime, pointOfSale: undefined } as ResolvedArcaRuntime },
+    // Sin el de la config: con uno ahí, la E lo usa sin preguntar.
+    const result = await runExportNoteFlow(
+      {
+        ...session,
+        runtime: {
+          ...session.runtime,
+          config: { ...session.runtime.config, puntoVentaPorDefecto: undefined },
+          pointOfSale: undefined,
+        } as CliArcaRuntime,
+      },
       'credito',
     );
 
+    // Vuelve al selector de comprobantes (TUI-38): antes terminaba la nota como si se hubiera emitido.
+    expect(result).toBe(BACK);
     expect(gateway.getVoucher).not.toHaveBeenCalled();
   });
 
@@ -557,6 +814,7 @@ describe('notas E: sin punto de venta y sin asociado elegido', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '1'],
+      [/En qué moneda va la nota/, 'En USD'],
       ...noteExportItem('100'),
       [/Agregamos algún opcional/, []],
     ]);
@@ -613,6 +871,7 @@ describe('notas E: opcionales al elegir otro asociado', () => {
     script = createScript([
       [/Punto de venta de la factura E/, '4'],
       [/Número de la factura E/, '2'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1174,605'],
       ...noteExportItem('100'),
       [/Permisos de embarque/, ''],
@@ -624,7 +883,9 @@ describe('notas E: opcionales al elegir otro asociado', () => {
       [/Permisos de embarque/, BACK],
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
       [/Cotización de USD/, BACK],
+      [/En qué moneda va la nota/, BACK],
       [/Número de la factura E/, '3'],
+      [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1174,605'],
       ...noteExportItem('100'),
       [/Permisos de embarque/, ''],

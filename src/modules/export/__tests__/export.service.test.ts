@@ -1,45 +1,45 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { IFEXAuthorizeOutput } from '../../../services/arca/arca-sdk.types';
+import { AppError } from '../../../lib/errors/app-error';
+import { exportAnswer } from '../../../testing/arca-answers';
 import { EmissionUncertainError } from '../../billing/billing.errors';
 import { arcliConfigSchema } from '../../config/config.schemas';
+import type { ExportGateway } from '../export.gateway';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../export.kinds';
 import { ExportService } from '../export.service';
-import {
-  EXPORT_CREDIT_NOTE_KIND,
-  EXPORT_DEBIT_NOTE_KIND,
-  type ExportGateway,
-  type ExportIssuedVoucher,
-  type ExportVoucherInput,
-} from '../export.types';
+import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 
 const NOW = new Date('2026-06-01T15:00:00Z');
 
 const RUNTIME = {
   config: arcliConfigSchema.parse({ cuit: '20111111112', exportacion: { actividad: 620100 }, puntoVentaPorDefecto: 3 }),
+  cuit: 20111111112,
   environment: 'testing' as const,
 };
 
 function createGateway(overrides: Partial<ExportGateway> = {}): ExportGateway {
   return {
-    authorize: vi.fn(async (): Promise<IFEXAuthorizeOutput> => ({
-      FEXAuthorizeResult: {
-        FEXErr: { ErrCode: 0, ErrMsg: '' },
-        FEXEvents: { EventCode: 0, EventMsg: '' },
-        FEXResultAuth: {
-          Cae: '75123456789012',
-          Cbte_nro: 42,
-          Cbte_tipo: 19,
-          Cuit: 20111111112,
-          Fch_cbte: '20260601',
-          Fch_venc_Cae: '20260611',
-          Id: 8,
-          Motivos_Obs: '',
-          Punto_vta: 3,
-          Reproceso: 'N',
-          Resultado: 'A',
+    authorize: vi.fn(async () =>
+      exportAnswer({
+        FEXAuthorizeResult: {
+          FEXErr: { ErrCode: 0, ErrMsg: '' },
+          FEXEvents: { EventCode: 0, EventMsg: '' },
+          FEXResultAuth: {
+            Cae: '75123456789012',
+            Cbte_nro: 42,
+            Cbte_tipo: 19,
+            Cuit: 20111111112,
+            Fch_cbte: '20260601',
+            Fch_venc_Cae: '20260611',
+            Id: 8,
+            Motivos_Obs: '',
+            Punto_vta: 3,
+            Reproceso: 'N',
+            Resultado: 'A',
+          },
         },
-      },
-    })),
+      }),
+    ),
     getDestinationCountries: vi.fn(async () => [
       { code: 203, name: 'Brasil' },
       { code: 212, name: 'Chile' },
@@ -68,6 +68,7 @@ function createGateway(overrides: Partial<ExportGateway> = {}): ExportGateway {
     getVoucher: vi.fn(async () => ASSOCIATED_INVOICE),
     // Como WSFEX: la cotizacion del dia pedido.
     getQuotations: vi.fn(async (arcaDate: string) => [{ code: 'DOL', date: arcaDate, rate: 900.5 }]),
+    getSalesPoints: vi.fn(async () => []),
     getUnits: vi.fn(async () => [
       { id: 1, name: 'Kilogramo' },
       { id: 7, name: 'Unidad' },
@@ -111,11 +112,60 @@ const INPUT: ExportVoucherInput = {
 };
 
 describe('ExportService.resolve', () => {
-  const service = new ExportService();
+  const service = new ExportService({ clock: { now: () => NOW } });
+
+  it('lee el reloj en cada resolucion, no al crear el servicio', async () => {
+    let now = new Date('2026-06-02T02:59:59Z');
+    const longLived = new ExportService({ clock: { now: () => now } });
+    const before = await longLived.resolve(INPUT, createGateway(), RUNTIME);
+
+    now = new Date('2026-06-02T03:00:00Z');
+
+    const after = await longLived.resolve(INPUT, createGateway(), RUNTIME);
+
+    expect([before.payload.Fecha_cbte, after.payload.Fecha_cbte]).toEqual(['20260601', '20260602']);
+  });
+
+  it('lee el reloj una vez por resolucion: la medianoche no cae en el medio', async () => {
+    // La primera lectura es del 01/06; las que sigan, de otro año, para que tambien cambie la fecha sin año.
+    const now = vi.fn(() => new Date('2030-06-02T03:00:00Z')).mockReturnValueOnce(new Date('2026-06-02T02:59:59Z'));
+    const gateway = createGateway();
+    const resolved = await new ExportService({ clock: { now } }).resolve(
+      { ...INPUT, paymentDate: '10/6', voucherDate: '2/6/2026' },
+      gateway,
+      RUNTIME,
+    );
+
+    expect(now).toHaveBeenCalledTimes(1);
+    expect(resolved.payload).toMatchObject({ Fecha_cbte: '20260602', Fecha_pago: '20260610' });
+    expect(gateway.getQuotations).toHaveBeenCalledWith('20260531');
+    expect(resolved.warnings).toContainEqual(expect.stringContaining('(02/06/2026) es futura'));
+  });
+
+  // CLIENTES-1 PR 3, revisión 2: el país del cliente guardado se compara ya resuelto con la tabla.
+  it.each([
+    ['el mismo país por nombre: conserva lo del guardado', 'chile', 55000000052, '123456789'],
+    // Sin ID impositivo, WSFEX lo recibe vacío.
+    ['otro país por nombre: descarta el CUIT del país y el ID impositivo del guardado', 'brasil', 55000000050, ''],
+  ])('cliente guardado, %s', async (_name, country, cuit, taxId) => {
+    const resolved = await service.resolve(
+      {
+        ...INPUT,
+        clientCountryCuit: 55000000052,
+        destinationCountry: country,
+        savedClientCountry: { code: 212, countryCuit: true, taxId: true },
+      },
+      createGateway(),
+      RUNTIME,
+    );
+
+    expect(resolved.payload.Cuit_pais_cliente).toBe(cuit);
+    expect(resolved.payload.Id_impositivo).toBe(taxId);
+  });
 
   it('arma el payload con la numeracion, la cotizacion y las tablas de ARCA', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, exportType: 1 }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, exportType: 1 }, gateway, RUNTIME);
 
     expect(resolved.payload).toMatchObject({
       Cbte_nro: 42,
@@ -162,7 +212,7 @@ describe('ExportService.resolve', () => {
 
   it('sin permisos de embarque no consulta FEXCheck_Permiso', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, exportType: 1 }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, exportType: 1 }, gateway, RUNTIME);
 
     expect(gateway.checkPermit).not.toHaveBeenCalled();
     expect(resolved.display.permitChecks).toBeUndefined();
@@ -174,7 +224,6 @@ describe('ExportService.resolve', () => {
       { ...INPUT, exportType: 1, permits: ['P1', 'P2'], permitsExisting: true },
       gateway,
       RUNTIME,
-      NOW,
     );
 
     expect(gateway.checkPermit).toHaveBeenCalledWith('P1', 203);
@@ -189,7 +238,7 @@ describe('ExportService.resolve', () => {
     const gateway = createGateway({ checkPermit: vi.fn(async () => 'NO') });
 
     await expect(
-      service.resolve({ ...INPUT, exportType: 1, permits: ['P1'], permitsExisting: true }, gateway, RUNTIME, NOW),
+      service.resolve({ ...INPUT, exportType: 1, permits: ['P1'], permitsExisting: true }, gateway, RUNTIME),
     ).rejects.toThrow('ARCA dice que el permiso de embarque P1 no es válido para el destino 203 - Brasil');
     expect(gateway.authorize).not.toHaveBeenCalled();
   });
@@ -200,7 +249,6 @@ describe('ExportService.resolve', () => {
       { ...INPUT, exportType: 1, permits: ['P1'], permitsExisting: true },
       gateway,
       RUNTIME,
-      NOW,
     );
 
     expect(resolved.display.permitChecks).toEqual([{ permit: 'P1', status: 'sin-verificar' }]);
@@ -210,7 +258,7 @@ describe('ExportService.resolve', () => {
   });
 
   it('en una exportacion de servicios deja vacio Permiso_existente, como pide ARCA (1550)', async () => {
-    const resolved = await service.resolve({ ...INPUT, exportType: 2 }, createGateway(), RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, exportType: 2 }, createGateway(), RUNTIME);
 
     expect(resolved.payload.Permiso_existente).toBe('');
     expect(resolved.payload).not.toHaveProperty('Permisos');
@@ -221,7 +269,6 @@ describe('ExportService.resolve', () => {
       { ...INPUT, exportType: 2, paymentDate: '15/06/2026' },
       createGateway(),
       RUNTIME,
-      NOW,
     );
 
     expect(resolved.payload.Fecha_pago).toBe('20260615');
@@ -229,12 +276,11 @@ describe('ExportService.resolve', () => {
   });
 
   it('en bienes no manda la fecha de pago (ARCA la rechaza, 1673) y avisa si vino `--fecha-pago`', async () => {
-    const withoutDate = await service.resolve({ ...INPUT, exportType: 1 }, createGateway(), RUNTIME, NOW);
+    const withoutDate = await service.resolve({ ...INPUT, exchangeRate: 900, exportType: 1 }, createGateway(), RUNTIME);
     const withDate = await service.resolve(
-      { ...INPUT, exportType: 1, paymentDate: '15/06/2026' },
+      { ...INPUT, exchangeRate: 900, exportType: 1, paymentDate: '15/06/2026' },
       createGateway(),
       RUNTIME,
-      NOW,
     );
 
     expect(withoutDate.payload).not.toHaveProperty('Fecha_pago');
@@ -247,7 +293,7 @@ describe('ExportService.resolve', () => {
 
   it('sin moneda ni tipo usa los defaults: servicios, dolares y transferencia internacional', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, currencyCode: undefined }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, currencyCode: undefined }, gateway, RUNTIME);
 
     expect(resolved.payload).toMatchObject({
       Forma_pago: 'Transferencia Internacional',
@@ -264,16 +310,11 @@ describe('ExportService.resolve', () => {
     const gateway = createGateway();
 
     // Sin --fecha la cotizacion es la del dia del comprobante (hoy en Argentina): la consulta va en yyyymmdd.
-    await service.resolve({ ...INPUT, exportType: 1 }, gateway, RUNTIME, NOW);
+    await service.resolve({ ...INPUT, exportType: 1 }, gateway, RUNTIME);
     expect(gateway.getQuotations).toHaveBeenCalledWith('20260601');
 
     const backdated = createGateway();
-    const resolved = await service.resolve(
-      { ...INPUT, exportType: 1, voucherDate: '29/05/2026' },
-      backdated,
-      RUNTIME,
-      NOW,
-    );
+    const resolved = await service.resolve({ ...INPUT, exportType: 1, voucherDate: '29/05/2026' }, backdated, RUNTIME);
 
     expect(resolved.payload.Fecha_cbte).toBe('20260529');
     expect(backdated.getQuotations).toHaveBeenCalledWith('20260529');
@@ -282,17 +323,14 @@ describe('ExportService.resolve', () => {
   it('en servicios pide la cotizacion del dia anterior a la fecha del comprobante (error 2053)', async () => {
     const gateway = createGateway();
 
-    await service.resolve({ ...INPUT, currencyCode: undefined }, gateway, RUNTIME, NOW);
+    await service.resolve({ ...INPUT, currencyCode: undefined }, gateway, RUNTIME);
     expect(gateway.getQuotations).toHaveBeenCalledWith('20260531');
 
     // El caso del rechazo en testing: una E de servicios del 16/11 tiene que ir con la del 15/11.
     const backdated = createGateway();
-    const resolved = await service.resolve(
-      { ...INPUT, voucherDate: '16/11/2026' },
-      backdated,
-      RUNTIME,
-      new Date('2026-11-18T15:00:00Z'),
-    );
+    const resolved = await new ExportService({
+      clock: { now: () => new Date('2026-11-18T15:00:00Z') },
+    }).resolve({ ...INPUT, voucherDate: '16/11/2026' }, backdated, RUNTIME);
 
     expect(backdated.getQuotations).toHaveBeenCalledWith('20261115');
     expect(resolved.payload.Moneda_ctz).toBe(900.5);
@@ -304,7 +342,9 @@ describe('ExportService.resolve', () => {
     const gateway = createGateway({
       getQuotations: vi.fn(async () => [{ code: 'DOL', date: '20261113', rate: 1179.27 }]),
     });
-    const resolved = await service.resolve(INPUT, gateway, RUNTIME, new Date('2026-11-16T15:00:00Z'));
+    const resolved = await new ExportService({
+      clock: { now: () => new Date('2026-11-16T15:00:00Z') },
+    }).resolve(INPUT, gateway, RUNTIME);
 
     expect(gateway.getQuotations).toHaveBeenCalledWith('20261115');
     expect(resolved.payload.Moneda_ctz).toBe(1179.27);
@@ -315,7 +355,7 @@ describe('ExportService.resolve', () => {
 
   it('con --misma-moneda tambien pide la del dia anterior, en bienes y otros', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, exportType: 1, sameCurrency: true }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, exportType: 1, sameCurrency: true }, gateway, RUNTIME);
 
     expect(gateway.getQuotations).toHaveBeenCalledWith('20260531');
     expect(resolved.payload).toMatchObject({ CanMisMonExt: 'S', Moneda_ctz: 900.5 });
@@ -325,16 +365,35 @@ describe('ExportService.resolve', () => {
     const gateway = createGateway({
       getQuotations: vi.fn(async () => [{ code: 'DOL', date: '20260529', rate: 895 }]),
     });
-    const resolved = await service.resolve({ ...INPUT, currencyCode: undefined, exportType: 1 }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, currencyCode: undefined, exportType: 1 }, gateway, RUNTIME);
 
     expect(resolved.payload.Moneda_ctz).toBe(895);
     expect(resolved.warnings).toEqual([
-      'ARCA no publicó la cotización de DOL del 01/06/2026: se usa la del 29/05/2026 (895). Para usar otra, `--cotizacion-moneda`.',
+      'Sin `--cm` se usa la cotización oficial de ARCA para DOL (895), la de aduana del 29/05/2026: ARCA no publicó la del 01/06/2026. Para usar otra, `--cotizacion-moneda`.',
     ]);
   });
 
-  it('no avisa nada cuando la cotizacion es la del dia pedido', async () => {
-    const resolved = await service.resolve(INPUT, createGateway(), RUNTIME, NOW);
+  it('en bienes y otros avisa que la cotizacion es la oficial, tambien si es la del dia (ARQ-22)', async () => {
+    for (const exportType of [1, 4] as const) {
+      const { warnings } = await service.resolve({ ...INPUT, exportType }, createGateway(), RUNTIME);
+
+      expect(warnings).toEqual([
+        'Sin `--cm` se usa la cotización oficial de ARCA para USD (900,50), la de aduana. Para usar otra, `--cotizacion-moneda`.',
+      ]);
+    }
+
+    const sameCurrency = await service.resolve(
+      { ...INPUT, exportType: 4, sameCurrency: true },
+      createGateway(),
+      RUNTIME,
+    );
+    const withRate = await service.resolve({ ...INPUT, exchangeRate: 900, exportType: 4 }, createGateway(), RUNTIME);
+
+    expect([sameCurrency.warnings, withRate.warnings]).toEqual([[], []]);
+  });
+
+  it('en servicios no avisa nada cuando la cotizacion es la del dia pedido', async () => {
+    const resolved = await service.resolve(INPUT, createGateway(), RUNTIME);
 
     expect(resolved.warnings).toEqual([]);
   });
@@ -344,10 +403,10 @@ describe('ExportService.resolve', () => {
       getQuotations: vi.fn(async () => [{ code: '060', date: '20260531', rate: 1300 }]),
     });
 
-    await expect(service.resolve(INPUT, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve(INPUT, gateway, RUNTIME)).rejects.toThrow(
       /no informó la cotización de DOL para el 31\/05\/2026\. Las monedas con cotización son 060\./,
     );
-    await expect(service.resolve(INPUT, gateway, RUNTIME, NOW)).rejects.toThrow(/--cotizacion-moneda/);
+    await expect(service.resolve(INPUT, gateway, RUNTIME)).rejects.toThrow(/--cotizacion-moneda/);
   });
 
   it('una moneda que no esta en la tabla de WSFEX es error de entrada (1590), sin pedir la cotizacion', async () => {
@@ -355,7 +414,7 @@ describe('ExportService.resolve', () => {
 
     for (const exchangeRate of [undefined, 10]) {
       await expect(
-        service.resolve({ ...INPUT, currencyCode: 'XYZ', exchangeRate }, gateway, RUNTIME, NOW),
+        service.resolve({ ...INPUT, currencyCode: 'XYZ', exchangeRate }, gateway, RUNTIME),
       ).rejects.toMatchObject({
         code: 'INPUT_VALIDATION_ERROR',
         message: 'La moneda XYZ no está en la tabla de monedas de ARCA: la rechaza al emitir (error 1590).',
@@ -366,10 +425,99 @@ describe('ExportService.resolve', () => {
     expect(gateway.getQuotations).not.toHaveBeenCalled();
   });
 
+  // ARQ-22: `arcli parametros` es de wsfe, sus tablas no son las de la E.
+  it.each<[string, Partial<ExportVoucherInput>, RegExp]>([
+    [
+      'moneda',
+      { currencyCode: 'XYZ' },
+      /: va el código de ARCA o su ISO\. Las más comunes de la E: `PES` \(ARS\), `DOL` \(USD\)\.$/,
+    ],
+    ['incoterm', { incoterm: 'XXX' }, /^Los válidos: `/],
+    ['idioma', { language: 99 }, /^Los válidos: \d+ \(/],
+    ['país', { destinationCountry: 'Narnia' }, /`arcli` > "Emitir factura" > "Factura de exportación E"/],
+    ['CUIT de país', { clientCountryCuit: 1 }, /^Para "Brasil" la tabla de ARCA trae \d+: pasalo con `--cuit-pais`\.$/],
+    [
+      'unidad',
+      { items: [{ description: 'x', quantity: 1, unit: 'xx', unitPrice: INPUT.amount as number }] },
+      /^Las más comunes: \d/,
+    ],
+  ])('%s inválido: la sugerencia dice los válidos y no manda a `parametros`', async (_name, override, hint) => {
+    const note = { associatedVoucher: { number: 12 }, incoterm: undefined, voucherKind: EXPORT_CREDIT_NOTE_KIND };
+
+    for (const input of [INPUT, { ...INPUT, ...note }]) {
+      const gateway = createGateway({ getVoucher: vi.fn(async () => ASSOCIATED_INVOICE) });
+      const error = (await service
+        .resolve({ ...input, ...override }, gateway, RUNTIME)
+        .catch((reason: unknown) => reason)) as AppError;
+
+      expect(error).toMatchObject({ code: 'INPUT_VALIDATION_ERROR', suggestion: expect.stringMatching(hint) });
+      expect(`${error.message} ${error.suggestion}`).not.toContain('parametros');
+    }
+  });
+
+  it('el CUIT de país heredado que la tabla no trae: la sugerencia no promete el del destino (ARQ-22)', async () => {
+    const gateway = createGateway({
+      getVoucher: vi.fn(async () => ({ ...ASSOCIATED_INVOICE, clientCountryCuit: 1 })),
+    });
+
+    await expect(
+      service.resolve(
+        {
+          amount: 100,
+          emit: false,
+          associatedVoucher: { number: 12 },
+          voucherKind: EXPORT_CREDIT_NOTE_KIND,
+        },
+        gateway,
+        RUNTIME,
+      ),
+    ).rejects.toMatchObject({
+      message: 'El CUIT de país 1 no existe en la tabla de ARCA.',
+      suggestion: expect.stringMatching(/pasalo con `--cuit-pais`\.$/),
+    });
+  });
+
+  it.each<[string, string, Array<{ code: number; name: string }>, string | undefined]>([
+    [
+      'parecidos, sin tildes',
+      'unidos',
+      [{ code: 212, name: 'ESTADOS UNIDOS' }],
+      'Parecidos: ESTADOS UNIDOS (212). Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
+    ],
+    [
+      'sin Argentina',
+      'argen',
+      [{ code: 200, name: 'ARGENTINA' }],
+      'Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
+    ],
+    [
+      'un código',
+      '999',
+      [{ code: 212, name: 'ESTADOS UNIDOS' }],
+      'Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
+    ],
+    ['sin tabla', 'unidos', [], undefined],
+  ])('país inexistente, %s', async (_name, destinationCountry, countries, suggestion) => {
+    const gateway = createGateway({ getDestinationCountries: vi.fn(async () => countries) });
+
+    await expect(service.resolve({ ...INPUT, destinationCountry }, gateway, RUNTIME)).rejects.toMatchObject({
+      message: `El país de destino "${destinationCountry}" no existe en la tabla de ARCA. Usá el código o el nombre que informa ARCA.`,
+      suggestion,
+    });
+  });
+
+  it('la moneda sugerida no nombra una que la tabla no trae (ARQ-22)', async () => {
+    const gateway = createGateway({ getCurrencies: vi.fn(async () => [{ code: '012', name: 'Real' }]) });
+
+    await expect(service.resolve({ ...INPUT, currencyCode: 'XYZ' }, gateway, RUNTIME)).rejects.toMatchObject({
+      suggestion: expect.not.stringMatching(/DOL|USD|EUR|060/),
+    });
+  });
+
   it('sin cotizacion para la moneda (el gateway descarta las de 0) es ARCA_QUOTATION_ERROR', async () => {
     const gateway = createGateway({ getQuotations: vi.fn(async () => []) });
 
-    await expect(service.resolve(INPUT, gateway, RUNTIME, NOW)).rejects.toMatchObject({
+    await expect(service.resolve(INPUT, gateway, RUNTIME)).rejects.toMatchObject({
       code: 'ARCA_QUOTATION_ERROR',
       message: expect.stringMatching(/no informó la cotización de DOL para el 31\/05\/2026\. Informá/),
     });
@@ -383,7 +531,6 @@ describe('ExportService.resolve', () => {
       { ...INPUT, clientTaxId: 'IE1234567T', destinationCountry: 'irlanda' },
       gateway,
       RUNTIME,
-      NOW,
     );
 
     expect(resolved.payload).not.toHaveProperty('Cuit_pais_cliente');
@@ -397,7 +544,7 @@ describe('ExportService.resolve', () => {
     });
 
     await expect(
-      service.resolve({ ...INPUT, clientTaxId: undefined, destinationCountry: '415' }, gateway, RUNTIME, NOW),
+      service.resolve({ ...INPUT, clientTaxId: undefined, destinationCountry: '415' }, gateway, RUNTIME),
     ).rejects.toThrow(/ARCA pide el CUIT del país o el ID impositivo del cliente \(error 1580\)/);
     expect(gateway.authorize).not.toHaveBeenCalled();
   });
@@ -407,7 +554,6 @@ describe('ExportService.resolve', () => {
       { ...INPUT, currencyCode: 'ARS', exportType: 1, paymentTerms: 'Carta de credito' },
       createGateway(),
       RUNTIME,
-      NOW,
     );
 
     expect(resolved.payload).toMatchObject({
@@ -420,12 +566,7 @@ describe('ExportService.resolve', () => {
   });
 
   it('toma la actividad y el pago en la misma moneda que vienen por flag', async () => {
-    const resolved = await service.resolve(
-      { ...INPUT, activity: 46201, sameCurrency: true },
-      createGateway(),
-      RUNTIME,
-      NOW,
-    );
+    const resolved = await service.resolve({ ...INPUT, activity: 46201, sameCurrency: true }, createGateway(), RUNTIME);
 
     expect(resolved.payload.Actividades).toEqual({ Actividad: [{ Id: 46201 }] });
     // CanMisMonExt es el campo de WSFEX que dice que el pago se cancela en la moneda extranjera del comprobante.
@@ -435,7 +576,7 @@ describe('ExportService.resolve', () => {
   it('corta antes de emitir si la actividad no esta en la tabla de WSFEX (ARCA la rechaza con 2105)', async () => {
     const gateway = createGateway();
 
-    await expect(service.resolve({ ...INPUT, activity: 620900 }, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...INPUT, activity: 620900 }, gateway, RUNTIME)).rejects.toThrow(
       /La actividad 620900 no está en la tabla de actividades de WSFEX.*Las que empiezan con 620 son 620100/,
     );
     expect(gateway.authorize).not.toHaveBeenCalled();
@@ -443,7 +584,7 @@ describe('ExportService.resolve', () => {
 
   it('con las tablas de incoterms y actividades vacías no valida contra ellas y avisa (REV-62)', async () => {
     const gateway = createGateway({ getActivities: vi.fn(async () => []), getIncoterms: vi.fn(async () => []) });
-    const resolved = await service.resolve({ ...INPUT, activity: 999999, exportType: 1 }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, activity: 999999, exportType: 1 }, gateway, RUNTIME);
 
     expect(resolved.payload).toMatchObject({ Actividades: { Actividad: [{ Id: 999999 }] }, Incoterms: 'FOB' });
     expect(resolved.warnings).toEqual(
@@ -457,7 +598,7 @@ describe('ExportService.resolve', () => {
   it('sin actividad por flag ni por config no manda el bloque Actividades ni consulta la tabla (2100 es el bloque vacio)', async () => {
     const gateway = createGateway();
     const runtime = { ...RUNTIME, config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 3 }) };
-    const resolved = await service.resolve(INPUT, gateway, runtime, NOW);
+    const resolved = await service.resolve(INPUT, gateway, runtime);
 
     expect(resolved.payload).not.toHaveProperty('Actividades');
     expect(gateway.getActivities).not.toHaveBeenCalled();
@@ -465,13 +606,13 @@ describe('ExportService.resolve', () => {
 
   it('rechaza un monto con más de 2 decimales, como A, B y C, en lugar de redondearlo', async () => {
     await expect(
-      service.resolve({ ...INPUT, amount: 1500.005, items: undefined }, createGateway(), RUNTIME, NOW),
+      service.resolve({ ...INPUT, amount: 1500.005, items: undefined }, createGateway(), RUNTIME),
     ).rejects.toThrow(/más de 2 decimales/);
   });
 
   it('no consulta el ID de solicitud si el usuario lo informa', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, requestId: 100, voucherNumber: 5 }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, requestId: 100, voucherNumber: 5 }, gateway, RUNTIME);
 
     expect(resolved.payload.Cbte_nro).toBe(5);
     expect(resolved.payload.Id).toBe(100);
@@ -480,62 +621,76 @@ describe('ExportService.resolve', () => {
 
   it('sin --numero usa el siguiente al último que tiene ARCA para ese tipo y punto de venta', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, voucherNumber: undefined }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, voucherNumber: undefined }, gateway, RUNTIME);
 
-    expect(gateway.getLastVoucherNumber).toHaveBeenCalledWith(19, 3);
+    expect(gateway.getLastVoucherNumber).toHaveBeenCalledWith(19, 3, 'emitir');
     expect(resolved.payload.Cbte_nro).toBe(42);
   });
 
   it('con --numero no consulta el último', async () => {
     const gateway = createGateway();
 
-    await service.resolve(INPUT, gateway, RUNTIME, NOW);
+    await service.resolve(INPUT, gateway, RUNTIME);
 
     expect(gateway.getLastVoucherNumber).not.toHaveBeenCalled();
   });
 
-  it('en bienes no consulta la cotizacion si viene por flag', async () => {
+  it('en bienes usa la cotizacion del flag, y la oficial solo para compararla', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, exchangeRate: 1000, exportType: 1 }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, exchangeRate: 1000, exportType: 1 }, gateway, RUNTIME);
 
     expect(resolved.payload.Moneda_ctz).toBe(1000);
-    expect(gateway.getQuotations).not.toHaveBeenCalled();
+    expect(gateway.getQuotations).toHaveBeenCalledTimes(1);
+    expect(gateway.getQuotations).toHaveBeenCalledWith('20260601');
+  });
+
+  it('en bienes y otros, una cotizacion fuera del 2 % al 400 % de la oficial avisa sin frenar (1667)', async () => {
+    const warningsFor = async (exchangeRate: number, gateway = createGateway()) =>
+      (await service.resolve({ ...INPUT, exchangeRate, exportType: 4 }, gateway, RUNTIME)).warnings;
+
+    // La oficial es 900,50.
+    expect(await warningsFor(18.01)).toEqual([]);
+    expect(await warningsFor(3602)).toEqual([]);
+    expect(await warningsFor(18)).toEqual([expect.stringContaining('(error 1667)')]);
+    expect(await warningsFor(3602.01)).toEqual([expect.stringContaining('(error 1667)')]);
+    expect(await warningsFor(9)).toEqual([
+      'La cotización de DOL (9) está fuera de lo que dice el manual de ARCA: entre el 2 % y el 400 % de la oficial (900,50), o sea de 18,01 a 3.602. ARCA la puede rechazar (error 1667): revisá `--cm`.',
+    ]);
+    // Sin la oficial no hay contra que comparar.
+    expect(await warningsFor(9, createGateway({ getQuotations: vi.fn(async () => []) }))).toEqual([]);
+    expect(
+      await warningsFor(9, createGateway({ getQuotations: vi.fn().mockRejectedValue(new Error('socket hang up')) })),
+    ).toEqual([]);
   });
 
   it('en servicios y con `--misma-moneda`, `--cotizacion-moneda` tiene que ser la de ARCA (2053, 1604)', async () => {
-    const official = await service.resolve({ ...INPUT, exchangeRate: 900.5 }, createGateway(), RUNTIME, NOW);
+    const official = await service.resolve({ ...INPUT, exchangeRate: 900.5 }, createGateway(), RUNTIME);
 
     expect(official.payload.Moneda_ctz).toBe(900.5);
-    await expect(service.resolve({ ...INPUT, exchangeRate: 1000 }, createGateway(), RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...INPUT, exchangeRate: 1000 }, createGateway(), RUNTIME)).rejects.toThrow(
       /900,50 del 31\/05\/2026.*error 2053/,
     );
     await expect(
-      service.resolve(
-        { ...INPUT, exchangeRate: 1000, exportType: 1, sameCurrency: true },
-        createGateway(),
-        RUNTIME,
-        NOW,
-      ),
+      service.resolve({ ...INPUT, exchangeRate: 1000, exportType: 1, sameCurrency: true }, createGateway(), RUNTIME),
     ).rejects.toThrow(/Con `--misma-moneda`.*error 1604/);
   });
 
   it('frena antes lo que ARCA rechaza: incoterm (1640, 1641), fecha de pago (1674), unidad 99 (1775) y largos', async () => {
     const reject = (input: Partial<ExportVoucherInput>) =>
-      expect(service.resolve({ ...INPUT, ...input }, createGateway(), RUNTIME, NOW)).rejects.toThrow();
+      expect(service.resolve({ ...INPUT, ...input }, createGateway(), RUNTIME)).rejects.toThrow();
 
     await reject({ exportType: 1, incoterm: undefined });
     await expect(
-      service.resolve({ ...INPUT, incoterm: undefined, incotermDescription: 'Puerto' }, createGateway(), RUNTIME, NOW),
+      service.resolve({ ...INPUT, incoterm: undefined, incotermDescription: 'Puerto' }, createGateway(), RUNTIME),
     ).rejects.toThrow(/error 1641/);
-    await expect(
-      service.resolve({ ...INPUT, paymentDate: '31/05/2026' }, createGateway(), RUNTIME, NOW),
-    ).rejects.toThrow(/error 1674/);
+    await expect(service.resolve({ ...INPUT, paymentDate: '31/05/2026' }, createGateway(), RUNTIME)).rejects.toThrow(
+      /error 1674/,
+    );
     await expect(
       service.resolve(
         { ...INPUT, items: [{ description: 'Descuento', quantity: 1, unit: 99, unitPrice: 1500 }] },
         createGateway({ getUnits: vi.fn(async () => [{ id: 99, name: 'bonificación' }]) }),
         RUNTIME,
-        NOW,
       ),
     ).rejects.toThrow(/error 1775/);
     await reject({ clientName: 'a'.repeat(201) });
@@ -546,13 +701,11 @@ describe('ExportService.resolve', () => {
   it('valida los datos obligatorios antes de ir a ARCA', async () => {
     const gateway = createGateway();
 
-    await expect(service.resolve({ ...INPUT, clientName: undefined }, gateway, RUNTIME, NOW)).rejects.toThrow(
-      /--cliente/,
-    );
-    await expect(service.resolve({ ...INPUT, destinationCountry: undefined }, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...INPUT, clientName: undefined }, gateway, RUNTIME)).rejects.toThrow(/--cliente/);
+    await expect(service.resolve({ ...INPUT, destinationCountry: undefined }, gateway, RUNTIME)).rejects.toThrow(
       /--pais-destino/,
     );
-    await expect(service.resolve({ ...INPUT, amount: 1000 }, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...INPUT, amount: 1000 }, gateway, RUNTIME)).rejects.toThrow(
       /no coincide con `--monto`/,
     );
     expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
@@ -561,14 +714,14 @@ describe('ExportService.resolve', () => {
   it('rechaza un monto 0 o negativo y pide el domicilio, sin ir a ARCA (TEST-16)', async () => {
     const gateway = createGateway();
 
-    await expect(service.resolve({ ...INPUT, amount: 0 }, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...INPUT, amount: 0 }, gateway, RUNTIME)).rejects.toThrow(
       /Falta el monto total o no es válido/,
     );
-    await expect(service.resolve({ ...INPUT, amount: -1500 }, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...INPUT, amount: -1500 }, gateway, RUNTIME)).rejects.toThrow(
       /Falta el monto total o no es válido/,
     );
-    await expect(service.resolve({ ...INPUT, clientAddress: ' ' }, gateway, RUNTIME, NOW)).rejects.toThrow(
-      /--domicilio-cliente/,
+    await expect(service.resolve({ ...INPUT, clientAddress: ' ' }, gateway, RUNTIME)).rejects.toThrow(
+      /--receptor-domicilio/,
     );
     expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
     expect(gateway.getLastVoucherNumber).not.toHaveBeenCalled();
@@ -576,53 +729,359 @@ describe('ExportService.resolve', () => {
 
   it('en servicios en pesos no consulta la cotizacion (TEST-16)', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, currencyCode: 'PES' }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, currencyCode: 'PES' }, gateway, RUNTIME);
 
     expect(resolved.payload).toMatchObject({ Moneda_ctz: 1, Moneda_Id: 'PES' });
     expect(gateway.getQuotations).not.toHaveBeenCalled();
   });
 
   it('rechaza una fecha de mas de 5 dias antes o despues de hoy (error 1500)', async () => {
-    await expect(
-      service.resolve({ ...INPUT, voucherDate: '07/06/2026' }, createGateway(), RUNTIME, NOW),
-    ).rejects.toThrow(/error 1500/);
-    await expect(
-      service.resolve({ ...INPUT, voucherDate: '26/05/2026' }, createGateway(), RUNTIME, NOW),
-    ).rejects.toThrow(/error 1500/);
+    await expect(service.resolve({ ...INPUT, voucherDate: '07/06/2026' }, createGateway(), RUNTIME)).rejects.toThrow(
+      /error 1500/,
+    );
+    await expect(service.resolve({ ...INPUT, voucherDate: '26/05/2026' }, createGateway(), RUNTIME)).rejects.toThrow(
+      /error 1500/,
+    );
   });
 
   it('acepta una fecha futura de hasta 5 dias, con la cotizacion del dia habil anterior a hoy y un aviso (1535)', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve({ ...INPUT, voucherDate: '03/06/2026' }, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve({ ...INPUT, voucherDate: '03/06/2026' }, gateway, RUNTIME);
 
     expect(resolved.payload.Fecha_cbte).toBe('20260603');
     expect(gateway.getQuotations).toHaveBeenCalledWith('20260531');
     expect(resolved.warnings).toContainEqual(
-      expect.stringMatching(/próximas facturas E del punto de venta 3 .*error 1535/),
+      expect.stringMatching(/próximas facturas de exportación E del punto de venta 3 .*error 1535/),
     );
   });
 
   it('usa el punto de venta de la config y falla si no hay ninguno', async () => {
-    const resolved = await service.resolve(INPUT, createGateway(), RUNTIME, NOW);
+    const resolved = await service.resolve(INPUT, createGateway(), RUNTIME);
 
     expect(resolved.payload.Punto_vta).toBe(3);
 
     await expect(
-      service.resolve(
-        INPUT,
-        createGateway(),
-        {
-          config: arcliConfigSchema.parse({ cuit: '20111111112', exportacion: { actividad: 620100 } }),
-          environment: 'testing',
-        },
-        NOW,
-      ),
+      service.resolve(INPUT, createGateway(), {
+        config: arcliConfigSchema.parse({ cuit: '20111111112', exportacion: { actividad: 620100 } }),
+        cuit: 20111111112,
+        environment: 'testing',
+      }),
     ).rejects.toThrow(/--pv <numero>/);
   });
 });
 
+const TIMEOUT = 'connect ETIMEDOUT 10.0.0.1:443';
+
+describe('ExportService.resolve: tablas que no responden (EXPO-13, ARQ-22)', () => {
+  const service = new ExportService({ clock: { now: () => NOW } });
+  const down = (error: Error = new Error(TIMEOUT)) => vi.fn().mockRejectedValue(error);
+  /** Todo por codigo, sin nada que salga de las tablas. */
+  const CODES: ExportVoucherInput = {
+    ...INPUT,
+    clientCountryCuit: 55000000050,
+    destinationCountry: '203',
+    exportType: 4,
+    incoterm: undefined,
+    items: [{ description: 'Servicio', quantity: 1, unit: 7, unitPrice: 1500 }],
+  };
+  const read = async (overrides: Partial<ExportGateway>, input: Partial<ExportVoucherInput> = {}) =>
+    service.resolve({ ...CODES, currencyCode: 'ARS', ...input }, createGateway(overrides), RUNTIME);
+
+  it.each<[string, Partial<ExportGateway>, Partial<ExportVoucherInput>, string]>([
+    ['idioma por defecto', { getLanguages: down() }, {}, `idiomas de WSFEX (${TIMEOUT}): los nombres no se muestran.`],
+    ['idioma escrito', { getLanguages: down() }, { language: 2 }, `idiomas de WSFEX (${TIMEOUT}): el idioma 2 va sin`],
+    ['moneda local', { getCurrencies: down() }, {}, `monedas de WSFEX (${TIMEOUT}): los nombres no se muestran.`],
+    [
+      'moneda con la cotizacion de ARCA',
+      { getCurrencies: down() },
+      { currencyCode: 'USD' },
+      `monedas de WSFEX (${TIMEOUT}): los nombres no se muestran.`,
+    ],
+    [
+      'moneda con `--cm`',
+      { getCurrencies: down() },
+      { currencyCode: 'USD', exchangeRate: 900 },
+      `monedas de WSFEX (${TIMEOUT}): la moneda USD va sin`,
+    ],
+    ['unidad por defecto', { getUnits: down() }, {}, `unidades de medida de WSFEX (${TIMEOUT}): los nombres`],
+    [
+      'unidad escrita',
+      { getUnits: down() },
+      { items: [{ description: 'x', quantity: 1, unit: 1, unitPrice: 1500 }] },
+      `unidades de medida de WSFEX (${TIMEOUT}): la unidad 1 va sin`,
+    ],
+    [
+      'incoterm',
+      { getIncoterms: down() },
+      { incoterm: 'fob', incotermDescription: 'A bordo' },
+      `incoterms de WSFEX (${TIMEOUT}): el incoterm FOB va sin`,
+    ],
+    ['actividad', { getActivities: down() }, {}, `actividades de WSFEX (${TIMEOUT}): la actividad 620100 va sin`],
+    [
+      'CUIT de país escrito',
+      { getDestinationCountryCuits: down() },
+      {},
+      `CUIT de países de WSFEX (${TIMEOUT}): el CUIT de país 55000000050 no se pudo comparar con el país. Revisalo antes de emitir.`,
+    ],
+  ])('%s: avisa y sigue, con los mismos datos', async (_case, gateway, input, warning) => {
+    const ok = await read({}, input);
+    const resolved = await read(gateway, input);
+
+    expect(resolved.payload).toEqual(ok.payload);
+    expect(resolved.warnings).toEqual([
+      ...(ok.warnings ?? []),
+      expect.stringContaining(`No se pudo consultar la tabla de ${warning}`),
+    ]);
+  });
+
+  it.each<[string, Partial<ExportGateway>, Partial<ExportVoucherInput>]>([
+    ['el país por nombre', { getDestinationCountries: down() }, { destinationCountry: 'brasil' }],
+    ['el CUIT de país sin escribir', { getDestinationCountryCuits: down() }, { clientCountryCuit: undefined }],
+    ['el país por código', { getDestinationCountries: down() }, {}],
+    ['la descripción del incoterm', { getIncoterms: down() }, { incoterm: 'fob' }],
+    [
+      'la unidad por nombre',
+      { getUnits: down() },
+      { items: [{ description: 'x', quantity: 1, unit: 'unidad', unitPrice: 1500 }] },
+    ],
+    ['la cotización', { getQuotations: down() }, { currencyCode: 'USD' }],
+  ])('corta con el error de la consulta si de ahí sale %s', async (_case, gateway, input) => {
+    await expect(read(gateway, input)).rejects.toThrow(TIMEOUT);
+  });
+
+  it.each([
+    new AppError('sin permiso', { code: 'WSFEX_SERVICE_NOT_AUTHORIZED' }),
+    new Error('ns1:cms.cert.expired: Certificado expirado'),
+    // Los textos del SDK y de lo que usa: tickets, PEM, node-forge, HTTP, programacion.
+    new Error('Failed to create tickets directory: EACCES: permission denied'),
+    new Error("Access denied to ticket file: '/t/ticket.json'"),
+    new Error('Invalid access ticket format: Unexpected end of JSON input'),
+    new Error('Invalid PEM formatted message. Check your cert.'),
+    new Error('Cannot read public key. Unknown OID.'),
+    new Error('Request failed with status code 503'),
+    new Error('Invalid XML'),
+    new TypeError("Cannot read properties of undefined (reading 'x')"),
+    new Error('connect ETIMEDOUT wsaa.afip.gov.ar:443'),
+    Object.assign(new Error('timeout of 30000ms exceeded'), { config: { url: 'https://wsaa.afip.gov.ar/ws' } }),
+    Object.assign(new Error('ETIMEDOUT: connection timed out, read'), {
+      code: 'ETIMEDOUT',
+      path: '/t',
+      syscall: 'read',
+    }),
+    new Error('ns1:coe.alreadyAuthenticated: El CEE ya posee un TA valido'),
+    Object.assign(new Error("EACCES: permission denied, open 'x'"), { code: 'EACCES', path: 'x', syscall: 'open' }),
+  ])('la autorización, el certificado y los tickets cortan: $message', async (error) => {
+    await expect(read({ getLanguages: down(error) })).rejects.toBe(error);
+    await expect(read({ getQuotations: down(error) }, { currencyCode: 'USD', exchangeRate: 900 })).rejects.toBe(error);
+  });
+
+  it('sin la cotizacion de aduana para comparar, en servicios avisa y sigue (2053)', async () => {
+    const { payload, warnings } = await read(
+      { getQuotations: down() },
+      { currencyCode: 'USD', exchangeRate: 900, exportType: 2 },
+    );
+
+    expect(payload.Moneda_ctz).toBe(900);
+    expect(warnings).toEqual([
+      `No se pudo comparar la cotización con la de ARCA (${TIMEOUT}): la rechaza si no es la oficial del día hábil anterior (error 2053).`,
+    ]);
+  });
+
+  it('con países ok y la red caída después, el segundo error corta con el primero: no se llega a emitir', async () => {
+    const error = new Error(TIMEOUT);
+    const rest = createGateway();
+    const gateway: ExportGateway = {
+      ...(Object.fromEntries(
+        Object.keys(rest).map((name) => [name, down(new Error('socket hang up'))]),
+      ) as unknown as ExportGateway),
+      getDestinationCountries: rest.getDestinationCountries,
+      getDestinationCountryCuits: down(error),
+    };
+
+    await expect(
+      service.resolve(
+        { ...CODES, currencyCode: 'USD', exchangeRate: 900, requestId: 100, voucherNumber: 5 },
+        gateway,
+        RUNTIME,
+      ),
+    ).rejects.toBe(error);
+    expect(gateway.getQuotations).not.toHaveBeenCalled();
+    expect(gateway.checkPermit).not.toHaveBeenCalled();
+    expect(gateway.authorize).not.toHaveBeenCalled();
+  });
+
+  it('una tabla y un permiso sin conexión también cortan; dos errores de WSFEX, no', async () => {
+    const answered = new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' });
+    const permits = { exportType: 1, incoterm: 'fob', permits: ['P1'], permitsExisting: true } as const;
+
+    await expect(
+      read({ checkPermit: down(new Error('socket hang up')), getActivities: down() }, permits),
+    ).rejects.toThrow(TIMEOUT);
+    expect((await read({ getCurrencies: down(answered), getLanguages: down(answered) })).warnings).toHaveLength(2);
+  });
+
+  it('un error de WSFEX en una tabla se tolera, salvo el del token', async () => {
+    const answered = new AppError('ARCA devolvió un error al consultar los idiomas: interno', {
+      code: 'ARCA_EXPORT_ERROR',
+    });
+    const token = new AppError('ARCA devolvió un error al consultar los idiomas: ValidacionDeToken: No valido T/S', {
+      code: 'ARCA_EXPORT_ERROR',
+    });
+
+    expect((await read({ getLanguages: down(answered) })).warnings).toEqual([expect.stringContaining('interno')]);
+    await expect(read({ getLanguages: down(token) })).rejects.toBe(token);
+  });
+
+  it('corta sin pedir la cotización ni los números', async () => {
+    const reads = {
+      getLastRequestId: vi.fn(async () => 7),
+      getLastVoucherNumber: vi.fn(async () => 41),
+      getQuotations: vi.fn(async () => []),
+    };
+
+    await expect(read({ ...reads, getIncoterms: down() }, { currencyCode: 'USD', incoterm: 'fob' })).rejects.toThrow(
+      TIMEOUT,
+    );
+    expect(reads.getQuotations).not.toHaveBeenCalled();
+    expect(reads.getLastVoucherNumber).not.toHaveBeenCalled();
+    expect(reads.getLastRequestId).not.toHaveBeenCalled();
+  });
+
+  it('varias unidades escritas: en plural', async () => {
+    const { warnings } = await read(
+      { getUnits: down() },
+      {
+        items: [1, 2].map((unit) => ({ description: 'x', quantity: 1, unit, unitPrice: 750 })),
+      },
+    );
+
+    expect(warnings).toEqual([expect.stringContaining('las unidades 1, 2 van sin validar.')]);
+  });
+
+  it('lo heredado del asociado no es "sin validar"', async () => {
+    const answered = new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' });
+    const { warnings } = await service.resolve(
+      { amount: 100, associatedVoucher: { number: 12 }, emit: true, voucherKind: EXPORT_CREDIT_NOTE_KIND },
+      createGateway({
+        getActivities: down(answered),
+        getCurrencies: down(answered),
+        getDestinationCountryCuits: down(answered),
+        getLanguages: down(answered),
+      }),
+      RUNTIME,
+    );
+
+    expect(warnings?.join()).not.toContain('sin validar');
+    expect(warnings).toHaveLength(3);
+  });
+
+  it('la fecha futura va despues de la cotizacion, como en A, B y C', async () => {
+    const { warnings } = await read({}, { currencyCode: 'USD', voucherDate: '02/06/2026' });
+
+    expect(warnings).toEqual([
+      expect.stringContaining('cotización oficial'),
+      expect.stringContaining('las próximas facturas de exportación E del punto de venta 3'),
+    ]);
+  });
+
+  it.each([TIMEOUT, 'ns1:coe.notAuthorized: no', 'socket hang up'])(
+    'con todo escrito y sin acceso (%s), no se llega a emitir',
+    async (message) => {
+      const error = new Error(message);
+      const everything = createGateway();
+      const gateway = Object.fromEntries(Object.keys(everything).map((name) => [name, down(error)])) as never;
+
+      await expect(
+        service.resolve(
+          { ...CODES, currencyCode: 'USD', exchangeRate: 900, requestId: 100, voucherNumber: 5 },
+          gateway,
+          RUNTIME,
+        ),
+      ).rejects.toBe(error);
+      expect((gateway as ExportGateway).authorize).not.toHaveBeenCalled();
+    },
+  );
+});
+
+/**
+ * EXPO-14 (decidido el 1/12, paso aditivo de la 2.7): con ítems, el monto es opcional y el total es su suma, cada
+ * renglón redondeado a dos decimales (1610); sin ítems sigue obligatorio y con los dos tienen que coincidir.
+ */
+describe('ExportService.resolve: el monto sale de los ítems (EXPO-14)', () => {
+  const service = new ExportService({ clock: { now: () => NOW } });
+  const ITEMS = [
+    { description: 'Uno', quantity: 3, unit: 7, unitPrice: 33.335 },
+    { description: 'Dos', quantity: 1, unit: 7, unitPrice: 0.01 },
+  ];
+
+  it('con ítems y sin monto, `Imp_total` es la suma de los renglones redondeados: lo mismo que con el monto', async () => {
+    const withoutAmount = await service.resolve(
+      { ...INPUT, amount: undefined, items: ITEMS },
+      createGateway(),
+      RUNTIME,
+    );
+    const withAmount = await service.resolve({ ...INPUT, amount: 100.02, items: ITEMS }, createGateway(), RUNTIME);
+
+    expect(withoutAmount.payload.Imp_total).toBe(100.02);
+    expect(withoutAmount.payload.Items.Item.map((item) => item.Pro_total_item)).toEqual([100.01, 0.01]);
+    expect(withoutAmount.payload).toEqual(withAmount.payload);
+  });
+
+  it('en una nota E también', async () => {
+    const { payload } = await service.resolve(
+      {
+        associatedVoucher: { number: 12 },
+        emit: true,
+        items: [{ description: 'Ajuste', quantity: 2, unit: 7, unitPrice: 250 }],
+        voucherKind: EXPORT_CREDIT_NOTE_KIND,
+      },
+      createGateway(),
+      RUNTIME,
+    );
+
+    expect(payload.Imp_total).toBe(500);
+  });
+
+  it('con los dos, si no coinciden es un error de entrada con la regla, antes de ir a ARCA', async () => {
+    const gateway = createGateway();
+
+    await expect(service.resolve({ ...INPUT, amount: 100, items: ITEMS }, gateway, RUNTIME)).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message:
+        'La suma de los ítems (100,02) no coincide con `--monto` (`montoTotal`), que es 100. Con `--item` (`items`) el monto es opcional: si va, tiene que ser la suma (error 1610).',
+    });
+    expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
+  });
+
+  it('sin monto ni ítems sigue siendo obligatorio, y el error nombra las dos formas', async () => {
+    const gateway = createGateway();
+
+    await expect(
+      service.resolve({ ...INPUT, amount: undefined, items: undefined }, gateway, RUNTIME),
+    ).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message:
+        'Falta el monto total. Usá `--monto` (`montoTotal`) o, con el detalle, `--item` (`items`): el total es la suma de los ítems.',
+    });
+    await expect(service.resolve({ ...INPUT, amount: undefined, items: [] }, gateway, RUNTIME)).rejects.toThrow(
+      /Falta el monto total/,
+    );
+    expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
+  });
+
+  it('sin monto, un ítem inválido da el error del ítem, no el del monto', async () => {
+    await expect(
+      service.resolve(
+        { ...INPUT, amount: undefined, items: [{ description: 'Uno', quantity: 1, unit: 7, unitPrice: 0 }] },
+        createGateway(),
+        RUNTIME,
+      ),
+    ).rejects.toThrow('El precio del ítem "Uno" tiene que ser mayor a 0.');
+  });
+});
+
 describe('ExportService.resolve: notas E', () => {
-  const service = new ExportService();
+  const service = new ExportService({ clock: { now: () => NOW } });
   const NOTE_INPUT: ExportVoucherInput = {
     amount: 500,
     associatedVoucher: { number: 12 },
@@ -645,7 +1104,6 @@ describe('ExportService.resolve: notas E', () => {
       },
       gateway,
       RUNTIME,
-      NOW,
     );
 
     expect(gateway.getVoucher).not.toHaveBeenCalled();
@@ -656,18 +1114,24 @@ describe('ExportService.resolve: notas E', () => {
   it('en servicios la nota sin `--ar` es error (2047), y con `--ac` sin `--ar` falta el numero', async () => {
     const gateway = createGateway();
 
+    await expect(service.resolve({ ...NOTE_INPUT, associatedVoucher: undefined }, gateway, RUNTIME)).rejects.toThrow(
+      /error 2047/,
+    );
     await expect(
-      service.resolve({ ...NOTE_INPUT, associatedVoucher: undefined }, gateway, RUNTIME, NOW),
-    ).rejects.toThrow(/error 2047/);
-    await expect(
-      service.resolve({ ...NOTE_INPUT, associatedVoucher: { shortcut: 'fe' }, exportType: 1 }, gateway, RUNTIME, NOW),
+      service.resolve({ ...NOTE_INPUT, associatedVoucher: { shortcut: 'fe' }, exportType: 1 }, gateway, RUNTIME),
     ).rejects.toThrow(/Falta el número del comprobante asociado/);
+    // TEST-23: lo mismo con `--at`, `--apv` o `--acuit` solos, no solo con `--ac`.
+    for (const associatedVoucher of [{ arcaType: 19 }, { pointOfSale: 3 }, { cuit: '20111111112' }]) {
+      await expect(
+        service.resolve({ ...NOTE_INPUT, associatedVoucher, exportType: 1 }, gateway, RUNTIME),
+      ).rejects.toThrow(/Falta el número del comprobante asociado/);
+    }
     expect(gateway.getVoucher).not.toHaveBeenCalled();
   });
 
   it('arma la nota con el asociado, sin fecha de pago, CanMisMonExt ni permisos', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve(NOTE_INPUT, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve(NOTE_INPUT, gateway, RUNTIME);
 
     expect(gateway.getVoucher).toHaveBeenCalledWith({ arcaType: 19, number: 12, pointOfSale: 3 });
     expect(gateway.getQuotations).not.toHaveBeenCalled();
@@ -693,12 +1157,36 @@ describe('ExportService.resolve: notas E', () => {
     });
   });
 
+  it('`--acuit` solo puede ser el CUIT emisor (2031), con o sin guiones', async () => {
+    const withCuit = (cuit: string) => ({ ...NOTE_INPUT, associatedVoucher: { cuit, number: 12 } });
+    const own = createGateway();
+
+    for (const cuit of ['20111111112', '20-11111111-2']) {
+      const { payload } = await service.resolve(withCuit(cuit), own, RUNTIME);
+
+      expect(payload.Cmps_asoc).toEqual({
+        Cmp_asoc: [{ Cbte_cuit: 20111111112, Cbte_nro: 12, Cbte_punto_vta: 3, Cbte_tipo: 19 }],
+      });
+    }
+
+    expect(vi.mocked(own.getVoucher).mock.calls).toEqual([
+      [{ arcaType: 19, number: 12, pointOfSale: 3 }],
+      [{ arcaType: 19, number: 12, pointOfSale: 3 }],
+    ]);
+
+    const other = createGateway();
+
+    await expect(service.resolve(withCuit('30709965812'), other, RUNTIME)).rejects.toThrow(
+      'En las notas E el comprobante asociado tiene que ser tuyo (CUIT 20111111112): ARCA rechaza otro CUIT (error 2031). Sacá `--acuit`.',
+    );
+    expect(other.getVoucher).not.toHaveBeenCalled();
+  });
+
   it('una nota de debito usa el tipo 20', async () => {
     const resolved = await service.resolve(
       { ...NOTE_INPUT, voucherKind: EXPORT_DEBIT_NOTE_KIND },
       createGateway(),
       RUNTIME,
-      NOW,
     );
 
     expect(resolved.payload.Cbte_Tipo).toBe(20);
@@ -707,47 +1195,44 @@ describe('ExportService.resolve: notas E', () => {
   it('valida lo local antes de consultar el asociado', async () => {
     const gateway = createGateway();
 
-    await expect(service.resolve({ ...NOTE_INPUT, associatedVoucher: {} }, gateway, RUNTIME, NOW)).rejects.toThrow(
-      /--ar/,
-    );
-    await expect(service.resolve({ ...NOTE_INPUT, paymentDate: '01/06' }, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...NOTE_INPUT, associatedVoucher: {} }, gateway, RUNTIME)).rejects.toThrow(/--ar/);
+    await expect(service.resolve({ ...NOTE_INPUT, paymentDate: '01/06' }, gateway, RUNTIME)).rejects.toThrow(
       /error 1673/,
     );
     expect(gateway.getVoucher).not.toHaveBeenCalled();
   });
 
-  it('sin CUIT en la config no consulta el asociado (TEST-16)', async () => {
-    const gateway = createGateway();
+  it('el CUIT del asociado es el del perfil, no el de la config (ARQ-18)', async () => {
     const runtime = {
+      ...RUNTIME,
       config: arcliConfigSchema.parse({ exportacion: { actividad: 620100 }, puntoVentaPorDefecto: 3 }),
-      environment: 'testing' as const,
     };
+    const { payload } = await service.resolve(NOTE_INPUT, createGateway(), runtime);
 
-    await expect(service.resolve(NOTE_INPUT, gateway, runtime, NOW)).rejects.toThrow(/Falta el CUIT/);
-    expect(gateway.getVoucher).not.toHaveBeenCalled();
+    expect(payload.Cmps_asoc?.Cmp_asoc[0]?.Cbte_cuit).toBe(20111111112);
   });
 
   it('falla si ARCA no tiene el asociado', async () => {
     const gateway = createGateway({ getVoucher: vi.fn(async () => null) });
 
-    await expect(service.resolve(NOTE_INPUT, gateway, RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve(NOTE_INPUT, gateway, RUNTIME)).rejects.toThrow(
       /ARCA no tiene la factura de exportación E 00003-00000012/,
     );
   });
 
   it('compara la nota contra el asociado antes de emitir', async () => {
-    await expect(service.resolve({ ...NOTE_INPUT, amount: 2000 }, createGateway(), RUNTIME, NOW)).rejects.toThrow(
+    await expect(service.resolve({ ...NOTE_INPUT, amount: 2000 }, createGateway(), RUNTIME)).rejects.toThrow(
       /no puede superar el total/,
     );
   });
 });
 
 describe('ExportService.preview y execute', () => {
-  const service = new ExportService();
+  const service = new ExportService({ clock: { now: () => NOW } });
 
   it('la vista previa no llama a authorize', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve(INPUT, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve(INPUT, gateway, RUNTIME);
     const result = service.preview(resolved, RUNTIME, ['aviso']);
 
     expect(gateway.authorize).not.toHaveBeenCalled();
@@ -757,7 +1242,7 @@ describe('ExportService.preview y execute', () => {
 
   it('execute manda el payload y devuelve el CAE', async () => {
     const gateway = createGateway();
-    const resolved = await service.resolve(INPUT, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve(INPUT, gateway, RUNTIME);
     const result = await service.execute({ gateway, resolved, runtime: RUNTIME });
 
     expect(gateway.authorize).toHaveBeenCalledWith(resolved.payload);
@@ -771,7 +1256,7 @@ describe('ExportService.preview y execute', () => {
         throw new Error('socket hang up');
       }),
     });
-    const resolved = await service.resolve(INPUT, gateway, RUNTIME, NOW);
+    const resolved = await service.resolve(INPUT, gateway, RUNTIME);
     const { Cbte_nro: numero, Id: idSolicitud, Punto_vta: pv } = resolved.payload;
     const run = service.execute({ gateway, resolved, runtime: RUNTIME });
 
@@ -792,6 +1277,6 @@ describe('ExportService.preview y execute', () => {
       }),
     });
 
-    await expect(service.resolve(INPUT, gateway, RUNTIME, NOW)).rejects.not.toBeInstanceOf(EmissionUncertainError);
+    await expect(service.resolve(INPUT, gateway, RUNTIME)).rejects.not.toBeInstanceOf(EmissionUncertainError);
   });
 });

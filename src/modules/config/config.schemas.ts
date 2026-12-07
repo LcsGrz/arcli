@@ -4,8 +4,10 @@ import {
   billingConceptValueSchema,
   billingIvaConditionSchema,
   billingIvaRateSchema,
+  cbuAliasSchema,
   cbuSchema,
 } from '../billing/billing.schemas';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { saleConditionSchema } from '../billing/sale-condition';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
@@ -26,11 +28,24 @@ const certificatePathsSchema = z.object({
   testing: z.string().trim().min(1).optional(),
 });
 
+const rowsPerListSchema = (key: string) =>
+  z.number().int().min(1).max(MAX_RECENT_VOUCHERS, `\`${key}\` debe ser ${MAX_RECENT_VOUCHERS} o menos.`).optional();
+
 // Misma normalizacion que --alicuota ("10,5", "10.5%").
 export const arcliDefaultIvaRateSchema = billingIvaRateSchema;
 
 export const arcliConfigSchema = z.object({
   alicuotaPorDefecto: arcliDefaultIvaRateSchema.optional(),
+  /**
+   * Lo que solo cambia el modo interactivo. `comandoEquivalente`: mostrar "Esto equivale a:"; `ofrecerGuardarCliente`:
+   * preguntar si se guarda el receptor como cliente después de emitir (CLIENTES-1 PR 5). Sin definir, si.
+   */
+  asistente: z
+    .object({
+      comandoEquivalente: z.boolean().optional(),
+      ofrecerGuardarCliente: z.boolean().optional(),
+    })
+    .optional(),
   cert: certificatePathsSchema.default({}),
   cuit: z
     .string()
@@ -38,11 +53,7 @@ export const arcliConfigSchema = z.object({
     .regex(/^\d{11}$/, 'El CUIT debe tener 11 dígitos')
     .optional(),
   cbu: cbuSchema.optional(),
-  aliasCbu: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9.-]{6,20}$/, 'El alias debe tener entre 6 y 20 caracteres (letras, números, punto o guion)')
-    .optional(),
+  aliasCbu: cbuAliasSchema.optional(),
   conceptoPorDefecto: arcliDefaultConceptSchema.optional(),
   ivaReceptorPorDefecto: arcliDefaultIvaConditionSchema.optional(),
   monedaPorDefecto: arcliDefaultCurrencySchema.optional(),
@@ -56,7 +67,7 @@ export const arcliConfigSchema = z.object({
       /** yyyymmdd */
       inicioActividades: z
         .string()
-        .regex(/^\d{8}$/)
+        .regex(/^\d{8}$/, 'El inicio de actividades tiene que ser una fecha AAAAMMDD.')
         .optional(),
       logo: z.string().trim().min(1).optional(),
       razonSocial: z.string().trim().min(1).optional(),
@@ -92,28 +103,52 @@ export const arcliConfigSchema = z.object({
   /** Condicion de venta del PDF de A, B y C cuando el comprobante no trae una. */
   condicionVenta: saleConditionSchema.optional(),
   /** Filas de `arcli ultimos` y de las listas del modo interactivo (comprobantes, tablas de ARCA, monedas). */
-  filasPorLista: z.number().int().min(1).max(MAX_RECENT_VOUCHERS).optional(),
+  filasPorLista: rowsPerListSchema('filasPorLista'),
   /** Deprecada hasta la 3.0.0: se lee si no hay `filasPorLista`, y `config establecer` la pasa a `filasPorLista`. */
-  comprobantesPorLista: z.number().int().min(1).max(MAX_RECENT_VOUCHERS).optional(),
+  comprobantesPorLista: rowsPerListSchema('comprobantesPorLista'),
   puntoVentaPorDefecto: z.number().int().positive().optional(),
   ticketPath: z.string().trim().min(1).optional(),
   /** Completar el IVA receptor desde el padron al facturar con --cuit. Sin definir, si. */
   consultarPadron: z.boolean().optional(),
+  /** La copia diaria de la base de comprobantes de esta computadora (LIBRO-1). Sin definir, sí. */
+  copias: z.boolean().optional(),
   verificarFce: z.boolean().optional(),
 });
 
 export type ArcliConfig = z.infer<typeof arcliConfigSchema>;
 export type ArcliEnvironment = z.infer<typeof arcliEnvironmentSchema>;
 
-/** El entorno como se lee en un texto; el valor (`produccion`) sigue igual en flags, claves y JSON. */
 /** El padrón se consulta salvo que se haya apagado con `consultarPadron false`. */
 export function isPadronLookupEnabled(config: Pick<ArcliConfig, 'consultarPadron'>): boolean {
   return config.consultarPadron ?? true;
 }
 
+/** La base de comprobantes hace su copia diaria salvo que se haya apagado con `copias false` (LIBRO-1). */
+export function areBackupsEnabled(config: Pick<ArcliConfig, 'copias'>): boolean {
+  return config.copias ?? true;
+}
+
+/** El asistente muestra el comando equivalente antes de "¿Emitimos?" salvo que se haya apagado (TUI-47). */
+export function isEquivalentCommandShown(config: Pick<ArcliConfig, 'asistente'>): boolean {
+  return config.asistente?.comandoEquivalente ?? true;
+}
+
+/**
+ * El asistente pregunta "¿Guardamos a … como cliente?" después de emitir a un receptor escrito a mano, salvo que se
+ * haya apagado (CLIENTES-1 PR 5).
+ */
+export function isSaveClientOffered(config: Pick<ArcliConfig, 'asistente'>): boolean {
+  return config.asistente?.ofrecerGuardarCliente ?? true;
+}
+
+/** Lo mismo en facturacion, la E y las consultas. */
+export const MISSING_POINT_OF_SALE_MESSAGE =
+  'Falta el punto de venta. Usá `--pv <numero>` o configuralo con `arcli config establecer puntoVenta <numero>`.';
+
 /** El error de un entorno sin CUIT: `config revisar` lo reconoce para no mostrarlo dos veces. */
 export const MISSING_CUIT_MESSAGE = 'Falta el CUIT. Configuralo con `arcli config establecer cuit <valor>`.';
 
+/** El entorno como se lee en un texto; el valor (`produccion`) sigue igual en flags, claves y JSON. */
 export function formatEnvironmentLabel(environment: ArcliEnvironment): string {
   return environment === 'produccion' ? 'producción' : environment;
 }
@@ -141,12 +176,17 @@ export function resolveRowsPerList(config: Pick<ArcliConfig, 'comprobantesPorLis
 export const ROWS_PER_LIST_DEPRECATION_WARNING =
   'La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.';
 
+/** `cbu` y `aliasCbu` se guardan juntos con `cuenta`: el alias es de ese CBU. En el archivo y en `--json` siguen igual. */
+export function accountKeyDeprecationWarning(key: 'aliasCbu' | 'cbu', use: string): string {
+  return `La clave "${key}" está deprecada y se va a sacar en la 3.0.0: usá ${use}.`;
+}
+
 export const CONFIG_DEFAULTS: ArcliConfig = {
   cert: {},
   emisor: {},
   entornoPorDefecto: 'testing',
   key: {},
-  monedaPorDefecto: 'PES',
+  monedaPorDefecto: ARCA_LOCAL_CURRENCY_CODE,
   cotizacionPorDefecto: 1,
   output: {
     emitirPorDefecto: false,
@@ -154,45 +194,3 @@ export const CONFIG_DEFAULTS: ArcliConfig = {
     brutoPorDefecto: false,
   },
 };
-
-export const configPublicKeySchema = z.enum([
-  'alicuota',
-  'aliasCbu',
-  'cbu',
-  'cert.produccion',
-  'cert.testing',
-  'concepto',
-  'condicionVenta',
-  'cuit',
-  'cotizacion',
-  'emisor.condicionIva',
-  'emisor.domicilio',
-  'emisor.iibb',
-  'emisor.inicioActividades',
-  'emisor.logo',
-  'emisor.razonSocial',
-  'entorno',
-  'emitir',
-  'exportacion.actividad',
-  'exportacion.cert.produccion',
-  'exportacion.cert.testing',
-  'exportacion.key.produccion',
-  'exportacion.key.testing',
-  'filasPorLista',
-  'ivaReceptor',
-  'json',
-  'key.produccion',
-  'key.testing',
-  'moneda',
-  'monotributo.tope',
-  'bruto',
-  'pdf',
-  'pdfCarpeta',
-  'pdfNavegador',
-  'puntoVenta',
-  'ticketPath',
-  'verificarFce',
-  'consultarPadron',
-]);
-
-export type ConfigPublicKey = z.infer<typeof configPublicKeySchema>;

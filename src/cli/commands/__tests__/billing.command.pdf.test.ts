@@ -7,6 +7,7 @@ import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import { PdfError } from '../../../modules/pdf/pdf.errors';
 import type { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { at, first } from '../../../testing/indices';
 import {
   attachPdfs,
   PDF_ONLY_FLAGS_WARNING,
@@ -65,6 +66,7 @@ function createResult(overrides: Partial<BillingExecutionResult> = {}): BillingE
       events: [],
       observaciones: [],
       observacion: null,
+      arcaNumber: 125,
       raw: { cae: '1', caeFchVto: '1', response: { FeDetResp: { FECAEDetResponse: [{ CbteDesde: 125 }] } } },
       resultado: 'A',
       suggestions: [],
@@ -95,7 +97,55 @@ function createDeps(options: { installed?: boolean; answers?: boolean[] } = {}) 
   return { deps, plugin };
 }
 
+/** `attachPdfs` con un solo comprobante: su resultado. */
+async function attachOne(...args: Parameters<typeof attachPdfs>) {
+  return first(await attachPdfs(...args));
+}
+
 describe('attachPdfs', () => {
+  it('cortado antes de la pregunta de instalar: no instala, y el error es el del corte', async () => {
+    const controller = new AbortController();
+    const { deps, plugin } = createDeps({ installed: false });
+
+    plugin.getStatus.mockImplementation(() => {
+      controller.abort();
+
+      return { installed: false };
+    });
+
+    const result = await attachOne(
+      { config: CONFIG, inputs: [input({ pdf: true })], interactive: true, results: [createResult()] },
+      { ...deps, interruption: { signal: controller.signal, whileAsking: async () => undefined } },
+    );
+
+    expect(result.pdf).toEqual({
+      error: { code: 'PDF_GENERATION_ERROR', message: 'Se cortó antes de generar el PDF.', suggestion: undefined },
+    });
+    expect(plugin.install).not.toHaveBeenCalled();
+    expect(plugin.load).not.toHaveBeenCalled();
+  });
+
+  it.each(['genera', 'falla'])('un PDF que %s no deja nada escuchando el corte', async (how) => {
+    const { signal } = new AbortController();
+    const added = vi.spyOn(signal, 'addEventListener');
+    const removed = vi.spyOn(signal, 'removeEventListener');
+    const { deps, plugin } = createDeps();
+
+    if (how === 'falla') {
+      plugin.load.mockReturnValue({ render: vi.fn().mockRejectedValue(new Error('x')) });
+    }
+
+    await attachPdfs(
+      { config: CONFIG, inputs: [input({ pdf: true })], interactive: false, results: [createResult()] },
+      { ...deps, interruption: { signal, whileAsking: async (ask) => ask() } },
+    );
+
+    expect(added.mock.calls.length).toBeGreaterThan(0);
+    expect(removed.mock.calls.map(([, listener]) => listener)).toEqual(
+      expect.arrayContaining(added.mock.calls.map(([, listener]) => listener)),
+    );
+  });
+
   it('does nothing without flag in a non interactive run with the default config', async () => {
     const { deps, plugin } = createDeps();
     const results = await attachPdfs(
@@ -103,13 +153,13 @@ describe('attachPdfs', () => {
       deps,
     );
 
-    expect(results[0].pdf).toBeUndefined();
+    expect(at(results, 0).pdf).toBeUndefined();
     expect(plugin.load).not.toHaveBeenCalled();
   });
 
   it('generates with --exportar-pdf and returns the path', async () => {
     const { deps } = createDeps();
-    const [result] = await attachPdfs(
+    const result = await attachOne(
       { config: CONFIG, inputs: [input({ pdf: true })], interactive: false, results: [createResult()] },
       deps,
     );
@@ -124,7 +174,7 @@ describe('attachPdfs', () => {
       Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' }),
     );
 
-    const [result] = await attachPdfs(
+    const result = await attachOne(
       { config: CONFIG, inputs: [input()], interactive: true, results: [createResult()] },
       deps,
     );
@@ -173,7 +223,7 @@ describe('attachPdfs', () => {
       });
     });
 
-    const [result] = await attachPdfs(
+    const result = await attachOne(
       { config: { ...CONFIG, pdf: 'siempre' }, inputs: [input()], interactive: false, results: [createResult()] },
       deps,
     );
@@ -186,7 +236,7 @@ describe('attachPdfs', () => {
 
   it('offers to install the plugin in a terminal', async () => {
     const { deps, plugin } = createDeps({ answers: [true], installed: false });
-    const [result] = await attachPdfs(
+    const result = await attachOne(
       { config: CONFIG, inputs: [input({ pdf: true })], interactive: true, results: [createResult()] },
       deps,
     );
@@ -197,7 +247,7 @@ describe('attachPdfs', () => {
 
   it('checks the issuer before downloading anything', async () => {
     const { deps, plugin } = createDeps({ installed: false });
-    const [result] = await attachPdfs(
+    const result = await attachOne(
       {
         config: { ...CONFIG, emisor: {} },
         inputs: [input({ pdf: true })],
@@ -221,9 +271,9 @@ describe('attachPdfs', () => {
         deps,
       );
 
-      const { render } = plugin.load.mock.results[0].value as { render: ReturnType<typeof vi.fn> };
+      const { render } = at(plugin.load.mock.results, 0).value as { render: ReturnType<typeof vi.fn> };
 
-      return (render.mock.calls[0][0] as { condicionVenta?: string }).condicionVenta;
+      return (at(render.mock.calls, 0)[0] as { condicionVenta?: string }).condicionVenta;
     };
 
     expect(await renderedSaleCondition({ ...CONFIG, condicionVenta: 'contado' })).toBe('Contado');
@@ -234,7 +284,7 @@ describe('attachPdfs', () => {
 
   it('warns when PDF-only data was given but no PDF was generated', async () => {
     const { deps } = createDeps();
-    const [result] = await attachPdfs(
+    const result = await attachOne(
       {
         config: CONFIG,
         inputs: [input({ pdf: false, receiverName: 'Cliente SA', saleCondition: 'Contado' })],
@@ -273,7 +323,7 @@ describe('attachPdfs', () => {
 
   it('does not warn about the receiver the padron filled in', async () => {
     const { deps } = createDeps();
-    const [result] = await attachPdfs(
+    const result = await attachOne(
       {
         config: CONFIG,
         inputs: [

@@ -1,10 +1,15 @@
 import { AppError } from '../../lib/errors/app-error';
 
-/** A, B y C: el numero lo pone ARCA, asi que se verifica con `arcli ultimos`. */
+import { describeEmissionFailure } from './emission-response';
+
+/** A, B y C: el numero es el proximo a autorizar, se conoce antes de emitir. Se verifica con `arcli ultimos`. */
 interface WsfeUncertainTarget {
+  readonly arcaType: number;
   readonly environment: 'produccion' | 'testing';
   readonly pointOfSale: number;
   readonly shortcut: string;
+  /** El que se pidio en la solicitud. */
+  readonly voucherNumber: number;
 }
 
 /**
@@ -12,6 +17,7 @@ interface WsfeUncertainTarget {
  * y numero, asi que reintentar con los mismos numeros no puede duplicarla. Tambien se verifica con `arcli consultar`.
  */
 interface WsfexUncertainTarget {
+  readonly arcaType: number;
   readonly environment: 'produccion' | 'testing';
   readonly pointOfSale: number;
   readonly requestId: number;
@@ -20,37 +26,58 @@ interface WsfexUncertainTarget {
   readonly voucherNumber: number;
 }
 
+/** Lo que se le mando a ARCA para emitir: alcanza para verificarlo. */
+export type SentVoucher = WsfeUncertainTarget | WsfexUncertainTarget;
+
+/** Las claves de `detalles` del `--json`, que son contrato. `idSolicitud`, solo en la E. */
+type EmissionUncertainDetails = {
+  readonly causa: string;
+  readonly idSolicitud?: number;
+  readonly numero: number;
+  /** Con estos tres y el numero se concilia sin leer la `sugerencia`. */
+  readonly entorno: 'produccion' | 'testing';
+  readonly puntoVenta: number;
+  readonly tipoArca: number;
+};
+
 /**
- * Fallo la llamada que emite en ARCA (red, timeout, ARCA). No se sabe si el comprobante quedo autorizado:
- * pudo emitirse y perderse la respuesta. Reintentar sin verificar puede duplicarlo.
+ * Fallo la llamada que emite en ARCA (red, timeout, ARCA) o no se pudo leer su respuesta. No se sabe si el comprobante
+ * quedo autorizado: pudo emitirse y perderse la respuesta. Reintentar sin verificar puede duplicarlo.
  */
 export class EmissionUncertainError extends AppError {
+  declare public readonly details: EmissionUncertainDetails;
+
   /**
    * Con que verificarlo: `ultimos` en A, B y C, `consultar` en la E. Lleva el entorno: sin el, `ultimos` consulta el de la config, y si se emitio con
    * `--produccion` y la config dice testing el comprobante "no figura" y se reintenta, duplicandolo.
    */
-  public readonly verifyCommand?: string;
+  public readonly verifyCommand: string;
 
-  public constructor(options: { readonly cause: unknown } & (WsfeUncertainTarget | WsfexUncertainTarget)) {
-    const reason = options.cause instanceof Error ? options.cause.message : String(options.cause);
+  public constructor(options: { readonly cause: unknown } & SentVoucher) {
+    const failure = describeEmissionFailure(options.cause);
+    const reason = failure.message;
     const verifyCommand =
-      'voucherNumber' in options
+      'requestId' in options
         ? `arcli consultar ${options.shortcut} ${options.voucherNumber} --pv ${options.pointOfSale} --${options.environment}`
         : `arcli ultimos ${options.shortcut} --pv ${options.pointOfSale} --${options.environment}`;
 
     super(`No se pudo confirmar la emisión: ${reason}`, {
       code: 'EMISSION_UNCERTAIN',
-      details:
-        'voucherNumber' in options
-          ? { causa: reason, idSolicitud: options.requestId, numero: options.voucherNumber }
-          : { causa: reason },
+      details: {
+        causa: reason,
+        ...('requestId' in options ? { idSolicitud: options.requestId } : {}),
+        numero: options.voucherNumber,
+        entorno: options.environment,
+        puntoVenta: options.pointOfSale,
+        tipoArca: options.arcaType,
+      } satisfies EmissionUncertainDetails,
       suggestion:
-        'voucherNumber' in options
+        'requestId' in options
           ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
           : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`: si figura, ya está emitido y no hay que repetirlo.`,
     });
     this.name = 'EmissionUncertainError';
-    this.cause = options.cause;
+    this.cause = failure;
     this.verifyCommand = verifyCommand;
   }
 }

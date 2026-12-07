@@ -44,7 +44,8 @@ export interface SalesPoint {
   readonly blocked: boolean;
   /** yyyymmdd */
   readonly closedOn?: string;
-  readonly emissionType: string;
+  /** El tipo de emision (`CAE - RECE`): WSFE lo informa siempre; WSFEX no lo trae. */
+  readonly emissionType?: string;
   readonly number: number;
 }
 
@@ -74,7 +75,7 @@ export function filterCurrentEntries(entries: readonly ParameterEntry[], today: 
 
 export function salesPointToEntry(point: SalesPoint): ParameterEntry {
   return {
-    description: point.emissionType,
+    description: point.emissionType ?? '',
     detail: point.blocked ? 'bloqueado' : point.closedOn ? `de baja desde ${point.closedOn}` : 'habilitado',
     id: String(point.number),
     validTo: point.closedOn,

@@ -1,14 +1,15 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.mappers';
+import { EXPORT_VOUCHER_KIND, isExportNote } from '../export/export.kinds';
+import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
 import {
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_VOUCHER_KIND,
   type ExportItemInput,
   type ExportVoucherInput,
-  isExportNote,
 } from '../export/export.types';
+
+import type { SavedExportClientChoice } from './export-input';
 
 /** Un `--item` en el formato del CLI: `codigo|descripcion|cantidad|precio|unidad`, sin las partes por defecto. */
 function itemArgument(item: ExportItemInput): string {
@@ -35,8 +36,10 @@ export function buildExportEquivalentCommand(
   options: {
     readonly activity?: number;
     readonly environment: 'produccion' | 'testing';
-    /** Para qué shell van las comillas (POSIX o PowerShell en `win32`); por defecto, la de este SO. */
-    readonly platform?: NodeJS.Platform;
+    /** Para qué shell van las comillas (POSIX o PowerShell en `win32`). */
+    readonly platform: NodeJS.Platform;
+    /** El cliente del exterior elegido en el asistente, si la entrada todavía es de él (`input.savedClient`). */
+    readonly savedClient?: SavedExportClientChoice;
   },
 ): string {
   const kind = input.voucherKind ?? EXPORT_VOUCHER_KIND;
@@ -57,11 +60,27 @@ export function buildExportEquivalentCommand(
     if (value?.trim()) parts.push(flag, value.trim());
   };
 
-  text('--cliente', input.clientName);
-  text('--domicilio-cliente', input.clientAddress);
-  text('--pais-destino', input.destinationCountry);
-  text('--id-impositivo', input.clientTaxId);
-  if (input.clientCountryCuit !== undefined) parts.push('--cuit-pais', String(input.clientCountryCuit));
+  // Con un cliente guardado (CLIENTES-1 PR 4, P1 a), `--cliente` y solo lo que se cambió a mano: los flags le ganan.
+  const client =
+    options.savedClient && input.savedClient?.id === options.savedClient.link.id ? options.savedClient : undefined;
+  const changed = <T>(value: T, saved: T | undefined) => (client && value === saved ? undefined : value);
+
+  if (client) parts.push('--cliente', client.ref);
+
+  // `--cliente` con un nombre está deprecado y, si coincide con un alias, factura a ese cliente guardado (CLIENTES-1 PR 3).
+  text('--receptor-nombre', changed(input.clientName, client?.name));
+  text('--receptor-domicilio', changed(input.clientAddress, client?.address));
+  const savedCountry = client?.countryCode === undefined ? undefined : String(client.countryCode);
+
+  text('--pais-destino', changed(input.destinationCountry, savedCountry));
+  // Con otro país, `--cliente` descarta el CUIT del país y el ID guardados: van los de la entrada, aunque sean iguales.
+  const sameCountry = client !== undefined && input.destinationCountry === savedCountry;
+  const inCountry = <T>(value: T, saved: T | undefined) => (sameCountry ? changed(value, saved) : value);
+
+  text('--id-impositivo', inCountry(input.clientTaxId, client?.taxId));
+  const countryCuit = inCountry(input.clientCountryCuit, client?.countryCuit);
+
+  if (countryCuit !== undefined) parts.push('--cuit-pais', String(countryCuit));
 
   if (input.exportType !== undefined && input.exportType !== DEFAULT_EXPORT_TYPE) {
     parts.push('--tipo-expo', String(input.exportType));

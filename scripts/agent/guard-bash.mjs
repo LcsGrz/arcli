@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
  */
 export function decide(command, branch = '') {
   for (const words of segments(command)) {
-    const result = stryker(words) ?? prCreate(words, branch) ?? production(words);
+    const result = stryker(words) ?? prCreate(words, branch) ?? realConfig(words) ?? production(words);
     if (result) return result;
   }
   return undefined;
@@ -52,6 +52,17 @@ function prCreate(words, branch) {
   return { decision: 'deny', reason: `${why} Usá \`gh pr create --base dev\`.` };
 }
 
+/** `yarn dev:prod` corre con la config real de quien mantiene el proyecto (ARQ-20, ARQ-40): solo a propósito. */
+function realConfig(words) {
+  const [first = '', second = '', third = ''] = words;
+  const script = second.startsWith('-') ? third : second;
+  if (first !== 'yarn' || script !== 'dev:prod') return undefined;
+  return {
+    decision: 'ask',
+    reason: '`yarn dev:prod` usa la config real. Para probar, `yarn dev` con `ARCLI_CONFIG_DIR=$(mktemp -d)`.',
+  };
+}
+
 function production(words) {
   const [first = '', second = '', third = ''] = words;
   const runsCli =
@@ -60,7 +71,7 @@ function production(words) {
     (first === 'yarn' && (second === 'dev' || (second.startsWith('-') && third === 'dev'))) ||
     (first === 'node' && words.some((word) => /(?:^|\/)dist\/cli\/index\.js$/.test(word))) ||
     (first === 'tsx' && words.some((word) => /(?:^|\/)src\/cli\/index\.ts$/.test(word)));
-  if (!runsCli || !words.some((word) => /^(?:--entorno=)?producci[oó]n$/.test(word))) return undefined;
+  if (!runsCli || !words.some((word) => /^(?:--entorno=|--)?producci[oó]n$/.test(word))) return undefined;
   return {
     decision: 'ask',
     reason:

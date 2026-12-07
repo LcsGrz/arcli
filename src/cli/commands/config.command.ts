@@ -1,35 +1,41 @@
 import { Command } from 'commander';
 import { join } from 'node:path';
 
+import { errorText } from '../../lib/files/file-error';
 import {
-  formatConfig,
   formatConfigAsText,
-  formatConfigDoctor,
+  formatConfigChangeWarnings,
   formatConfigDoctorAsText,
-  formatConfigPathAsJson,
+  serializeConfig,
+  serializeConfigDoctor,
+  serializeConfigPath,
 } from '../../modules/config/config.presenter';
 import {
   type ArcliConfig,
   type ArcliEnvironment,
   COTIZACION_DEPRECATION_WARNING,
 } from '../../modules/config/config.schemas';
-import { ConfigService, deprecatedConfigKeyWarning } from '../../modules/config/config.service';
+import { type ConfigChange, type ConfigService, deprecatedConfigKeyWarning } from '../../modules/config/config.service';
 import { buildConfigDoctorReport, type ConfigDoctorRuntimeCheck } from '../../modules/config/config-doctor';
-import { ArcaContextResolver } from '../../services/arca/arca-context.resolver';
+import { acceptsAlias } from '../../modules/config/config-keys';
+import { nodeLocalFiles } from '../../services/files/local-files';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
 import { writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
+import { checkProfileFromConfig } from '../arca-runtime';
+import { openConfigService, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createConfigHelp, createConfigSetHelp } from '../help';
 import { startSpinner } from '../spinner';
+import { UsageErrorWithSuggestion } from '../usage-error';
 
 function createConfigService(): ConfigService {
-  const service = new ConfigService();
+  const service = openConfigService();
   service.ensureInitialized();
 
   return service;
 }
 
-function printConfigResult(textValue: string, jsonValue: string, useJson = false): void {
+function printConfigResult(textValue: string, jsonValue: object, useJson = false): void {
   if (useJson) {
     writeTerminalJson(jsonValue);
     return;
@@ -38,12 +44,55 @@ function printConfigResult(textValue: string, jsonValue: string, useJson = false
   writeTerminalOutput(textValue);
 }
 
-/** Una clave deprecada (`comprobantesPorLista`) se guarda con su reemplazo: se avisa para que la cambien. */
-function warnIfDeprecatedKey(key: string): void {
-  const warning = deprecatedConfigKeyWarning(key);
+/** La config como quedo y los avisos (otras claves que siguen rotas, el alias que se borro): con JSON van en `avisos`. */
+function printConfigChange(
+  service: ConfigService,
+  { config, pending, warnings }: ConfigChange,
+  command: Command,
+): void {
+  const paths = service.resolvePaths(config);
+  const useJson = resolveOutputJson(command, config);
+
+  printConfigResult(
+    formatConfigAsText(config, paths, pending),
+    serializeConfig(config, paths, pending, warnings),
+    useJson,
+  );
+
+  if (!useJson) {
+    writeTerminalNotice(() => formatConfigChangeWarnings(pending, warnings));
+  }
+}
+
+/** Una clave deprecada (`comprobantesPorLista`, `cbu`) sigue andando: se avisa para que la cambien. */
+function warnIfDeprecatedKey(key: string, action: 'eliminar' | 'establecer'): void {
+  const warning = deprecatedConfigKeyWarning(key, action);
 
   if (warning) {
     writeTerminalNotice(() => warning);
+  }
+}
+
+/**
+ * Solo `cuenta` lleva un tercer argumento: para las demas claves sobra, con el mismo error de commander que si no
+ * estuviera declarado.
+ */
+function rejectExcessArguments(key: string, command: Command): void {
+  const expected = acceptsAlias(key) ? 3 : 2;
+
+  if (command.args.length > expected) {
+    const code = 'commander.excessArguments';
+    const message = `error: too many arguments for '${command.name()}'. Expected ${expected} arguments but got ${command.args.length}: ${command.args.join(', ')}.`;
+
+    if (key.trim() === 'cbu') {
+      throw new UsageErrorWithSuggestion(
+        code,
+        message,
+        'Para guardar el CBU con su alias, usá `arcli config establecer cuenta <CBU> <ALIAS>`.',
+      );
+    }
+
+    command.error(message, { code });
   }
 }
 
@@ -56,13 +105,13 @@ export function buildRuntimeChecks(config: ArcliConfig): ConfigDoctorRuntimeChec
       environment === config.entornoPorDefecto || Boolean(config.cert[environment] || config.key[environment]),
   ).map((environment) => {
     try {
-      new ArcaContextResolver({ options: { [environment]: true } }).validate();
+      checkProfileFromConfig(config, environment);
 
       return { environment };
     } catch (error) {
       return {
         environment,
-        error: error instanceof Error ? error.message : 'No se pudo completar la validación.',
+        error: errorText(error),
       };
     }
   });
@@ -83,7 +132,7 @@ export function registerConfigCommand(program: Command): void {
       const paths = service.resolvePaths(config);
       printConfigResult(
         formatConfigAsText(config, paths),
-        formatConfig(config, paths),
+        serializeConfig(config, paths),
         resolveOutputJson(command, config),
       );
     } finally {
@@ -108,9 +157,15 @@ export function registerConfigCommand(program: Command): void {
           configuredBrowser: config.pdfNavegador,
           path: join(service.getPluginsPath(), 'pdf'),
         }).getStatus();
-        const report = buildConfigDoctorReport(config, buildRuntimeChecks(config), pdfPlugin);
+        const report = buildConfigDoctorReport(
+          config,
+          new Date(),
+          nodeLocalFiles,
+          buildRuntimeChecks(config),
+          pdfPlugin,
+        );
         spinner?.stop();
-        printConfigResult(formatConfigDoctorAsText(report), formatConfigDoctor(report), useJson);
+        printConfigResult(formatConfigDoctorAsText(report), serializeConfigDoctor(report), useJson);
       } catch (error) {
         spinner?.stop();
         throw error;
@@ -129,7 +184,7 @@ export function registerConfigCommand(program: Command): void {
     try {
       const path = service.getPath();
 
-      printConfigResult(path, formatConfigPathAsJson(path), resolveOutputJson(command, service.getConfig()));
+      printConfigResult(path, serializeConfigPath(path), resolveOutputJson(command, service.getConfig()));
     } finally {
       service.close();
     }
@@ -140,30 +195,25 @@ export function registerConfigCommand(program: Command): void {
     .command('establecer')
     .description('guardar un valor de configuración')
     .argument('<clave>', 'clave pública de configuración')
-    .argument('<valor>', 'valor a guardar')
+    .argument('<valor>', 'valor a guardar; en `cuenta`, el CBU')
+    .argument('[alias]', 'solo en `cuenta`: el alias del CBU; sin él, se borra el guardado')
+    .allowExcessArguments()
     .addHelpText('after', createConfigSetHelp())
-    .action((key: string, value: string, _options: unknown, command: Command) => {
-      // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
-      const service = new ConfigService();
+    .action((key: string, value: string, alias: string | undefined, _options: unknown, command: Command) => {
+      rejectExcessArguments(key, command);
 
-      try {
-        const config = service.setValue(key, value);
-        const paths = service.resolvePaths(config);
+      // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
+      withConfigService((service) => {
+        const change = service.repairValue(key, value, alias);
 
         if (key === 'cotizacion') {
           writeTerminalNotice(() => COTIZACION_DEPRECATION_WARNING);
         }
 
-        warnIfDeprecatedKey(key);
+        warnIfDeprecatedKey(key, 'establecer');
 
-        printConfigResult(
-          formatConfigAsText(config, paths),
-          formatConfig(config, paths),
-          resolveOutputJson(command, config),
-        );
-      } finally {
-        service.close();
-      }
+        printConfigChange(service, change, command);
+      });
     });
   registerJsonOption(establecerCommand);
   configureSpanishHelp(establecerCommand);
@@ -174,21 +224,12 @@ export function registerConfigCommand(program: Command): void {
     .argument('<clave>', 'clave pública de configuración')
     .action((key: string, _options: unknown, command: Command) => {
       // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
-      const service = new ConfigService();
+      withConfigService((service) => {
+        const change = service.repairUnset(key);
 
-      try {
-        const config = service.unsetValue(key);
-        const paths = service.resolvePaths(config);
-
-        warnIfDeprecatedKey(key);
-        printConfigResult(
-          formatConfigAsText(config, paths),
-          formatConfig(config, paths),
-          resolveOutputJson(command, config),
-        );
-      } finally {
-        service.close();
-      }
+        warnIfDeprecatedKey(key, 'eliminar');
+        printConfigChange(service, change, command);
+      });
     });
   registerJsonOption(eliminarCommand);
   configureSpanishHelp(eliminarCommand);

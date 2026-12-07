@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
+import { withFilePath } from '../../lib/files/file-error';
+
 import { COMPLETION_SHELLS, type CompletionShell } from './shell-scripts';
 
 /** Lo que hace falta del entorno para saber donde instalar; en los tests se pasa a mano. */
@@ -44,7 +46,11 @@ export function detectShell(shellPath: string | undefined): CompletionShell | un
   return COMPLETION_SHELLS.find((shell) => shell === name);
 }
 
-/** Donde va el autocompletado: la linea en el rc de bash o zsh, o un archivo propio en fish. */
+/**
+ * Donde va el autocompletado: la linea en el rc de bash o zsh, o un archivo propio en fish.
+ *
+ * @internal Exportado para los tests.
+ */
 export function resolveCompletionPath(shell: CompletionShell, environment: CompletionEnvironment): string {
   if (shell === 'fish') {
     return join(environment.xdgConfigHome ?? join(environment.home, '.config'), 'fish', 'completions', 'arcli.fish');
@@ -60,9 +66,10 @@ export function resolveCompletionPath(shell: CompletionShell, environment: Compl
 
   // La Terminal de macOS abre bash como login shell: lee el primero que exista de estos. Crear .bash_profile
   // cuando solo hay .profile haria que bash deje de leer .profile.
-  const loginFiles = ['.bash_profile', '.bash_login', '.profile'].map((name) => join(environment.home, name));
+  const loginFiles = ['.bash_profile', '.bash_login', '.profile'] as const;
+  const found = loginFiles.find((name) => existsSync(join(environment.home, name)));
 
-  return loginFiles.find((path) => existsSync(path)) ?? loginFiles[0];
+  return join(environment.home, found ?? loginFiles[0]);
 }
 
 function activationLine(shell: CompletionShell): string {
@@ -72,7 +79,7 @@ function activationLine(shell: CompletionShell): string {
 }
 
 function readText(path: string): string {
-  return existsSync(path) ? readFileSync(path, 'utf8') : '';
+  return existsSync(path) ? withFilePath(path, () => readFileSync(path, 'utf8')) : '';
 }
 
 /** Lo agrego arcli o se agrego a mano: cualquier linea que active `arcli completado <shell>`. */

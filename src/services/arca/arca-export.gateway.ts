@@ -1,12 +1,16 @@
+import { asArray } from '../../lib/arrays/as-array';
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
+import { lastNumberErrorSuggestion, type LastNumberPurpose } from '../../lib/errors/query-error';
+import type { AuthorizationAnswer } from '../../modules/billing/authorization-answer';
+import { readRejectedCae } from '../../modules/billing/emission-response';
+import type { ExportGateway } from '../../modules/export/export.gateway';
 import {
   DEFAULT_EXPORT_UNIT_CODE,
   type ExportActivity,
   type ExportCountry,
   type ExportCountryCuit,
   type ExportCurrency,
-  type ExportGateway,
   type ExportIncoterm,
   type ExportIssuedItem,
   type ExportIssuedVoucher,
@@ -17,11 +21,26 @@ import {
   type ExportVoucherPayload,
   type ExportVoucherQuery,
 } from '../../modules/export/export.types';
+import type { SalesPoint } from '../../modules/parameters/parameters';
 
-import type { Arca, IFEXAuthorizeInput, IFEXAuthorizeOutput, IFEXGetLast_CMPInput } from './arca-sdk.types';
+import type { Arca, IFEXAuthorizeInput, IFEXGetLast_CMPInput } from './arca-sdk.types';
+import { readExportAnswer } from './authorization-answer';
+import { missingLastNumberError, missingLastRequestIdError } from './last-voucher';
+import { AUTHORIZE_SERVICE_SUGGESTION, isNotAuthorized, notAuthorizedTitle } from './not-authorized';
+import type { SdkRequest } from './sdk-request';
+import { readLastNumber, readNumber, readOptionalText, readText } from './soap-values';
+import { unreadableVoucherError, voucherQueryError } from './voucher-query-error';
 
-const NOT_AUTHORIZED_MESSAGE =
-  'El certificado no está autorizado para el servicio wsfex (factura de exportación). Autorizalo igual que wsfe: en testing desde WSASS ("Crear autorización a servicio") y en producción desde el Administrador de Relaciones.';
+const NOT_AUTHORIZED_MESSAGE = notAuthorizedTitle('wsfex', 'factura de exportación');
+
+type FexCmp = IFEXAuthorizeInput['Cmp'];
+/** Los campos que ARCA no siempre acepta: el SDK, como el WSDL, los tipa obligatorios. */
+type FexOptionalField =
+  'Actividades' | 'CanMisMonExt' | 'Cmps_asoc' | 'Cuit_pais_cliente' | 'Fecha_pago' | 'Opcionales' | 'Permisos';
+/** La solicitud del SDK, con esos campos opcionales y el resto comprobado. */
+interface FexRequest {
+  readonly Cmp: Omit<FexCmp, FexOptionalField> & Partial<Pick<FexCmp, FexOptionalField>>;
+}
 
 /** `FEXGetCMP`: "Comprobante inexistente". */
 const VOUCHER_NOT_FOUND_ERROR = 1020;
@@ -41,19 +60,6 @@ interface FexResult {
   readonly FEXEvents?: FexEvent;
 }
 
-/** El XML de ARCA a veces trae un solo elemento donde el WSDL promete un array. */
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined || value === null) {
-    return [];
-  }
-
-  return Array.isArray(value) ? value : [value];
-}
-
-function readText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
 /**
  * La fecha de la cotizacion viene como `dd/mm/yyyy`; el resto del modulo trabaja con fechas ARCA (`yyyymmdd`).
  * Si ARCA no la informa se descarta: la cotizacion igual sirve.
@@ -61,17 +67,14 @@ function readText(value: unknown): string {
 function parseWsfexQuotationDate(value: string): string | undefined {
   const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
 
-  return match ? `${match[3]}${match[2].padStart(2, '0')}${match[1].padStart(2, '0')}` : undefined;
-}
+  if (!match) {
+    return undefined;
+  }
 
-function readNumber(value: unknown): number | undefined {
-  const parsed = typeof value === 'string' && value.trim() ? Number(value) : value;
+  // Los tres grupos son obligatorios en la regex: los defaults '' nunca se usan, solo le dicen al tipo que hay string.
+  const [, day = '', month = '', year = ''] = match;
 
-  return typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function readOptionalText(value: unknown): string | undefined {
-  return readText(value) || undefined;
+  return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
 }
 
 /** Los arrays de `FEXGetCMP` vienen envueltos (`Actividades.Actividad`, `Cmps_asoc.Cmp_asoc`). */
@@ -122,8 +125,8 @@ function readSameCurrency(value: unknown): boolean | undefined {
   return text === 'S' ? true : text === 'N' ? false : undefined;
 }
 
-/** Sin numero, tipo de exportacion o moneda no sirve como asociado: se trata como que no existe. */
-function mapIssuedVoucher(row: Record<string, unknown> | undefined): ExportIssuedVoucher | null {
+/** `null` sin numero, tipo de exportacion (uno que conocemos) o moneda: no dice si el comprobante existe. */
+function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): ExportIssuedVoucher | null {
   const number = readNumber(row?.Cbte_nro);
   const exportType = readNumber(row?.Tipo_expo);
   const currencyCode = readText(row?.Moneda_Id);
@@ -163,14 +166,20 @@ function mapIssuedVoucher(row: Record<string, unknown> | undefined): ExportIssue
   };
 }
 
+/** `detalles` de un error de WSFEX. */
+function exportErrorDetails(error: FexError): Record<string, unknown> {
+  return { errores: [{ codigo: error.ErrCode, mensaje: readText(error.ErrMsg) }] };
+}
+
 /** WSFEX no lanza: devuelve `FEXErr` con codigo 0 cuando salio todo bien. */
-function assertNoError(result: FexResult | undefined, operation: string): void {
+function assertNoError(result: FexResult | undefined, operation: string, suggestion?: string): void {
   const error = result?.FEXErr;
 
   if (error?.ErrCode) {
     throw new AppError(`ARCA devolvió un error al consultar ${operation}: ${readText(error.ErrMsg) || error.ErrCode}`, {
       code: 'ARCA_EXPORT_ERROR',
-      details: { errores: [{ codigo: error.ErrCode, mensaje: readText(error.ErrMsg) }] },
+      details: exportErrorDetails(error),
+      suggestion,
     });
   }
 }
@@ -187,6 +196,8 @@ export class ArcaExportGateway implements ExportGateway {
   public constructor(
     private readonly arca: Arca,
     private readonly authenticate?: WsfexAuthenticator,
+    /** Deja un ticket valido donde lo busca el SDK, con un solo login en vuelo. Sin el, cada llamada hace el suyo. */
+    private readonly ensureTicket?: () => Promise<unknown>,
   ) {}
 
   /** Todas las llamadas autentican en WSAA: si el certificado no esta autorizado a wsfex, el error lo dice. */
@@ -194,12 +205,24 @@ export class ArcaExportGateway implements ExportGateway {
     try {
       return await request(this.arca.wsfexService);
     } catch (error) {
-      if (error instanceof Error && error.message.includes('notAuthorized')) {
-        throw new AppError(NOT_AUTHORIZED_MESSAGE, { code: 'WSFEX_SERVICE_NOT_AUTHORIZED' });
+      if (isNotAuthorized(error)) {
+        throw new AppError(NOT_AUTHORIZED_MESSAGE, {
+          code: 'WSFEX_SERVICE_NOT_AUTHORIZED',
+          suggestion: AUTHORIZE_SERVICE_SUGGESTION,
+        });
       }
 
       throw error;
     }
+  }
+
+  /** Una lectura. Las que van a la vez esperan el mismo login: el SDK haria uno por llamada. `authorize` no pasa por aca. */
+  private read<T>(request: (service: Arca['wsfexService']) => Promise<T>): Promise<T> {
+    return this.call(async (service) => {
+      await this.ensureTicket?.();
+
+      return request(service);
+    });
   }
 
   /**
@@ -207,10 +230,15 @@ export class ArcaExportGateway implements ExportGateway {
    *
    * El WSDL tipa `Permisos` como obligatorio, pero ARCA lo rechaza cuando `Permiso_existente` es `N` (error
    * 1720) y en los tipos de exportacion 2 y 4 pide ese campo vacio (error 1550): sin permisos el `Cmp` no trae la
-   * clave y el serializador de SOAP omite los campos ausentes.
+   * clave y el serializador de SOAP omite los campos ausentes. El `as` es solo por esos: ver `FexRequest`.
    */
-  public async authorize(payload: ExportVoucherPayload): Promise<IFEXAuthorizeOutput> {
-    return this.call((service) => service.authorize({ Cmp: payload } as IFEXAuthorizeInput));
+  public async authorize(payload: SdkRequest<ExportVoucherPayload, FexCmp>): Promise<AuthorizationAnswer> {
+    const request: FexRequest = { Cmp: payload };
+
+    const output = await this.call((service) => service.authorize(request as IFEXAuthorizeInput));
+
+    // Fuera de `call`: un fallo al leer no es que el certificado no este autorizado.
+    return readExportAnswer(output);
   }
 
   /**
@@ -219,7 +247,7 @@ export class ArcaExportGateway implements ExportGateway {
    */
   public async checkPermit(permit: string, destinationCountry: number): Promise<string> {
     const data = (
-      await this.call((service) => service.checkPermiso({ Dst_merc: destinationCountry, ID_Permiso: permit }))
+      await this.read((service) => service.checkPermiso({ Dst_merc: destinationCountry, ID_Permiso: permit }))
     ).FEXCheck_PermisoResult;
 
     assertNoError(data, `el permiso de embarque ${permit}`);
@@ -232,7 +260,7 @@ export class ArcaExportGateway implements ExportGateway {
    * suyos. El WSDL no la tipa (devuelve `ClsFEXResponse_ActividadTipo`), asi que se lee como array tolerante.
    */
   public async getActivities(): Promise<ExportActivity[]> {
-    const data = (await this.call((service) => service.getParamActividades({}))).FEXGetPARAM_ActividadesResult;
+    const data = (await this.read((service) => service.getParamActividades({}))).FEXGetPARAM_ActividadesResult;
 
     assertNoError(data, 'las actividades');
 
@@ -252,26 +280,50 @@ export class ArcaExportGateway implements ExportGateway {
   /**
    * `FEXGetCMP` devuelve el comprobante completo, aunque el tipo del SDK solo declare la numeracion: se lee como
    * registro tolerante. A diferencia de `FEXGetLast_CMP`, lleva el `Cmp` fuera de `Auth`, asi que el SDK no lo pisa.
-   * Un comprobante que no existe vuelve con el error 1020 y un `FEXResultGet` en ceros (probado en testing).
+   * Un comprobante que no existe vuelve con el error 1020 y un `FEXResultGet` en ceros (probado en testing). Solo el
+   * 1020 es "no existe", como el 602 en A, B y C: sin el y sin los datos es `ARCA_VOUCHER_QUERY_ERROR` (ERR-15), y otro
+   * error es un `VoucherQueryError` con el codigo `ARCA_EXPORT_ERROR` (ARQ-22).
    */
   public async getVoucher(query: ExportVoucherQuery): Promise<ExportIssuedVoucher | null> {
     const data = (
-      await this.call((service) =>
+      await this.read((service) =>
         service.getCmp({ Cmp: { Cbte_nro: query.number, Cbte_tipo: query.arcaType, Punto_vta: query.pointOfSale } }),
       )
-    ).FEXGetCMPResult;
+    )?.FEXGetCMPResult;
 
     if (data?.FEXErr?.ErrCode === VOUCHER_NOT_FOUND_ERROR) {
       return null;
     }
 
-    assertNoError(data, 'el comprobante asociado');
+    const { number, pointOfSale } = query;
+    const error = data?.FEXErr;
 
-    return mapIssuedVoucher(data?.FEXResultGet as Record<string, unknown> | undefined);
+    // Como en A, B y C: no se sabe si existe, y con esta consulta se verifica una emision incierta (ARQ-22).
+    if (error?.ErrCode) {
+      throw voucherQueryError({
+        as: { code: 'ARCA_EXPORT_ERROR', details: exportErrorDetails(error) },
+        errors: [{ code: error.ErrCode, msg: readText(error.ErrMsg) }],
+        number,
+        pointOfSale,
+      });
+    }
+
+    const row = data?.FEXResultGet as Record<string, unknown> | null | undefined;
+    const voucher = mapIssuedVoucher(row);
+
+    if (!voucher) {
+      const cae = readNumber(row?.Cbte_nro) === number ? readRejectedCae(row?.Cae) : null;
+
+      throw cae === null
+        ? voucherQueryError({ errors: [], number, pointOfSale })
+        : unreadableVoucherError({ cae, number, pointOfSale });
+    }
+
+    return voucher;
   }
 
   public async getCurrencies(): Promise<ExportCurrency[]> {
-    const data = (await this.call((service) => service.getParamMon({}))).FEXGetPARAM_MONResult;
+    const data = (await this.read((service) => service.getParamMon({}))).FEXGetPARAM_MONResult;
 
     assertNoError(data, 'las monedas');
 
@@ -283,7 +335,7 @@ export class ArcaExportGateway implements ExportGateway {
   }
 
   public async getDestinationCountries(): Promise<ExportCountry[]> {
-    const data = (await this.call((service) => service.getParamDstPais({}))).FEXGetPARAM_DST_paisResult;
+    const data = (await this.read((service) => service.getParamDstPais({}))).FEXGetPARAM_DST_paisResult;
 
     assertNoError(data, 'los países de destino');
 
@@ -296,7 +348,7 @@ export class ArcaExportGateway implements ExportGateway {
   }
 
   public async getDestinationCountryCuits(): Promise<ExportCountryCuit[]> {
-    const data = (await this.call((service) => service.getParamDstCuit({}))).FEXGetPARAM_DST_CUITResult;
+    const data = (await this.read((service) => service.getParamDstCuit({}))).FEXGetPARAM_DST_CUITResult;
 
     assertNoError(data, 'los CUIT de países');
 
@@ -309,7 +361,7 @@ export class ArcaExportGateway implements ExportGateway {
   }
 
   public async getIncoterms(): Promise<ExportIncoterm[]> {
-    const data = (await this.call((service) => service.getParamIncoterms({}))).FEXGetPARAM_IncotermsResult;
+    const data = (await this.read((service) => service.getParamIncoterms({}))).FEXGetPARAM_IncotermsResult;
 
     assertNoError(data, 'los incoterms');
 
@@ -321,7 +373,7 @@ export class ArcaExportGateway implements ExportGateway {
   }
 
   public async getLanguages(): Promise<ExportLanguage[]> {
-    const data = (await this.call((service) => service.getParamIdiomas({}))).FEXGetPARAM_IdiomasResult;
+    const data = (await this.read((service) => service.getParamIdiomas({}))).FEXGetPARAM_IdiomasResult;
 
     assertNoError(data, 'los idiomas');
 
@@ -332,8 +384,34 @@ export class ArcaExportGateway implements ExportGateway {
     });
   }
 
+  /**
+   * `FEXGetPARAM_PtoVenta`: numero, `Pve_Bloqueado` (`S`/`N`) y `Pve_FchBaja` (`yyyymmdd`, o `NULL` si sigue activo).
+   * El SDK tipa `ClsFEXResponse_PtoVenta` como array, pero SOAP manda uno solo sin array. A diferencia de
+   * `FEParamGetPtosVenta`, no trae el tipo de emision: va sin `emissionType`.
+   */
+  public async getSalesPoints(): Promise<SalesPoint[]> {
+    const data = (await this.read((service) => service.getParamPtoVenta({}))).FEXGetPARAM_PtoVentaResult;
+
+    assertNoError(data, 'los puntos de venta');
+
+    return asArray(data?.FEXResultGet?.ClsFEXResponse_PtoVenta).flatMap((row) => {
+      const number = readNumber(row?.Pve_Nro);
+      const closedOn = readText(row?.Pve_FchBaja);
+
+      return number !== undefined && Number.isInteger(number) && number > 0
+        ? [
+            {
+              blocked: readText(row.Pve_Bloqueado).toUpperCase() === 'S',
+              closedOn: /^\d{8}$/.test(closedOn) ? closedOn : undefined,
+              number,
+            },
+          ]
+        : [];
+    });
+  }
+
   public async getUnits(): Promise<ExportUnit[]> {
-    const data = (await this.call((service) => service.getParamUMed({}))).FEXGetPARAM_UMedResult;
+    const data = (await this.read((service) => service.getParamUMed({}))).FEXGetPARAM_UMedResult;
 
     assertNoError(data, 'las unidades de medida');
 
@@ -350,31 +428,54 @@ export class ArcaExportGateway implements ExportGateway {
    * contesta 1606 (ralcorta/arcasdk#238 lo arregla y sigue abierto). Con el `Auth` completo, token y firma incluidos,
    * el nuestro gana y llega entero.
    */
-  public async getLastVoucherNumber(arcaType: number, pointOfSale: number): Promise<number> {
+  public async getLastVoucherNumber(
+    arcaType: number,
+    pointOfSale: number,
+    purpose: LastNumberPurpose = 'consultar',
+  ): Promise<number> {
     if (!this.authenticate) {
       throw new AppError('El gateway de WSFEX se creó sin autenticador: no puede consultar el último número.', {
         code: 'UNEXPECTED_ERROR',
       });
     }
 
-    const auth = await this.authenticate();
+    const { authenticate } = this;
     const data = (
-      await this.call((service) =>
-        service.getLastCmp({ Auth: { ...auth, Cbte_Tipo: arcaType, Pto_venta: pointOfSale } } as IFEXGetLast_CMPInput),
-      )
+      await this.call(async (service) => {
+        const auth = await authenticate();
+
+        return service.getLastCmp({
+          Auth: { ...auth, Cbte_Tipo: arcaType, Pto_venta: pointOfSale },
+        } as IFEXGetLast_CMPInput);
+      })
     ).FEXGetLast_CMPResult;
 
-    assertNoError(data, 'el último número');
+    assertNoError(data, 'el último número', lastNumberErrorSuggestion(purpose));
 
-    return Number(data?.FEXResult_LastCMP?.Cbte_nro) || 0;
+    const last = readLastNumber(data?.FEXResult_LastCMP?.Cbte_nro);
+
+    if (last === undefined) {
+      throw missingLastNumberError({ arcaType, code: 'ARCA_EXPORT_ERROR', pointOfSale, purpose });
+    }
+
+    return last;
   }
 
   public async getLastRequestId(): Promise<number> {
-    const data = (await this.call((service) => service.getLastId({}))).FEXGetLast_IDResult;
+    const data = (await this.read((service) => service.getLastId({}))).FEXGetLast_IDResult;
 
-    assertNoError(data, 'el último ID de solicitud');
+    // Solo se pide al facturar.
+    assertNoError(data, 'el último ID de solicitud', lastNumberErrorSuggestion('emitir'));
 
-    return Number(data?.FEXResultGet?.Id) || 0;
+    // El WSDL hace obligatorio `Id` (`ClsFEXResponse_LastID`, minOccurs="1"), como `Cbte_nro`: sin el, o ilegible, no se
+    // inventa el 1 (ARQ-24). El 0 vale: un CUIT que todavia no pidio ninguno.
+    const last = readLastNumber(data?.FEXResultGet?.Id);
+
+    if (last === undefined) {
+      throw missingLastRequestIdError();
+    }
+
+    return last;
   }
 
   /**
@@ -383,7 +484,7 @@ export class ArcaExportGateway implements ExportGateway {
    * `yyyymmdd`: con guiones ARCA contesta el error 2054.
    */
   public async getQuotations(arcaDate: string): Promise<ExportQuotation[]> {
-    const data = (await this.call((service) => service.getParamMonConCotizacion({ Fecha_CTZ: arcaDate })))
+    const data = (await this.read((service) => service.getParamMonConCotizacion({ Fecha_CTZ: arcaDate })))
       .FEXGetPARAM_MON_CON_COTIZACIONResult;
 
     assertNoError(data, `las cotizaciones al ${formatArcaDateAsArgentineDate(arcaDate)}`);

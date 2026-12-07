@@ -49,7 +49,7 @@ function context(shortcut: string, overrides: Record<string, unknown> = {}): Bil
     defaultIvaRate: '21' as const,
     // Las reglas con el comprobante solo: lo que escribe cada pregunta y lo demas como el CLI sin flags.
     rules: {
-      context: { today: formatDateAsArcaDate(new Date()), voucherKind },
+      context: () => ({ today: formatDateAsArcaDate(new Date()), voucherKind }),
       draft: (patch) => ({ concept: 'servicios', shortcut: voucherKind.shortcut, ...patch }),
     },
     voucherKind,
@@ -377,6 +377,9 @@ describe('askAdvancedOptions: volver desde cada opcional', () => {
 
 describe('askAdvancedOptions: lo respondido se ve en la seleccion', () => {
   it('moneda con cotización acordada, exento y no gravado, período y vencimiento', async () => {
+    // Fecha fija: el vencimiento del pago (30/11/2026) no puede ser anterior a hoy.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-01T12:00:00-03:00'));
     script = createScript([
       [OPTIONALS, ['Moneda extranjera', 'Importe exento', 'Período', 'Vencimiento']],
       [/Moneda del comprobante/, 'Euro'],

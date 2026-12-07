@@ -7,13 +7,13 @@
   = Facturas (nuevo)
 
 ? [lista] ¿Qué factura?
-  arranca en: (ninguna)
-  · Factura C — La emiten monotributistas y exentos
-  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  arranca en: Factura C
   · Factura A — Entre responsables inscriptos, o de RI a monotributista
-  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
-  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  > Factura C — La emiten monotributistas y exentos
   · Factura de crédito electrónica A — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
   · Factura de exportación E (nuevo) — A un cliente del exterior: servicios o bienes
   = Factura C
 
@@ -108,11 +108,12 @@ arcli ncc -m 150000 --cs --consumidor-final --ac fc --apv 3 --ar 14 --afecha 10/
 ▎ arcli ncc -m 150000 --cs --consumidor-final --ac fc --apv 3 --ar 14 --afecha 10/11/2026 --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito C en testing?
-  arranca en: Sí, emitir ahora
-  > Sí, emitir ahora
-  · Sí, emitir y generar el PDF
-  · No, dejar sin emitir
-  = No, dejar sin emitir
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
 
 == pantalla ==
 ┌                                                                                          ┐

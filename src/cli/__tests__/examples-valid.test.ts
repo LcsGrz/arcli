@@ -4,24 +4,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { BillingService } from '../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingGateway } from '../../modules/billing/billing.types.internal';
 import { VOUCHER_FAMILIES, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
+import { clientNotFoundError } from '../../modules/clients/client-errors';
+import type { ClientData, StoredClient } from '../../modules/clients/client-store';
 import { ConfigService } from '../../modules/config/config.service';
+import { acceptsAlias } from '../../modules/config/config-keys';
 import { renderExamples } from '../../modules/examples/examples';
+import type { ExportGateway } from '../../modules/export/export.gateway';
+import { EXPORT_VOUCHER_KIND, EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { ExportService } from '../../modules/export/export.service';
-import {
-  EXPORT_VOUCHER_KIND,
-  EXPORT_VOUCHER_KINDS,
-  type ExportGateway,
-  type ExportVoucherKind,
-} from '../../modules/export/export.types';
 import type { PadronGateway } from '../../modules/padron/padron';
+import { openConfigFileStore } from '../../services/files/conf-config-store';
+import { nodeLocalFiles } from '../../services/files/local-files';
+import { systemClock } from '../../services/time/system-clock';
 import { stripAnsi } from '../../ui';
-import { parseBillingCommandPlan } from '../commands/billing.command.parser';
-import { resolveBillingCommandDefaults } from '../commands/billing.command.shared';
-import { parseExportCommandPlan } from '../commands/export.command.parser';
+import { loadBillingCommandPlan } from '../commands/billing.command.parser';
+import { loadExportCommandPlan } from '../commands/export.command.parser';
 import { createExportShortcutHelp, createFamilyHelp, createProgramHelp, createShortcutHelp } from '../help';
 import { createProgram } from '../program';
 
@@ -91,6 +93,7 @@ const exportGateway: ExportGateway = {
   getLastRequestId: async () => 0,
   getLastVoucherNumber: async () => 0,
   getQuotations: async () => [{ code: 'DOL', rate: 1000 }],
+  getSalesPoints: async () => [],
   // Las de la tabla de WSFEX que usan los ejemplos de las docs: verificado contra WSFEX testing el 20/11.
   getUnits: async () => [
     { id: 1, name: 'kilogramos' },
@@ -116,6 +119,54 @@ const exportGateway: ExportGateway = {
   }),
 };
 
+/**
+ * Los clientes guardados de los ejemplos con `--cliente` o la clave `cliente` (docs/clientes.md): por alias o documento.
+ * Uno que no está es `CLIENT_NOT_FOUND`, como en la base; en la E, eso lo toma como nombre (deprecado).
+ */
+const savedClient = (id: string, data: ClientData): StoredClient => ({
+  ...data,
+  createdAt: '2031-01-01T00:00:00.000Z',
+  id,
+  updatedAt: '2031-01-01T00:00:00.000Z',
+});
+const ACME = savedClient('ejemplo-acme', {
+  alias: 'acme',
+  condicionIva: 1,
+  domicilio: 'Calle 1, Ciudad',
+  nombre: 'ACME S.A.',
+  numeroDocumento: '30546689979',
+  tipoDocumento: 80,
+});
+const GLOBEX = savedClient('ejemplo-globex', {
+  alias: 'globex',
+  idImpositivo: '98-7654321',
+  nombre: 'Globex Corp.',
+  pais: 212,
+});
+const ACME_US = savedClient('ejemplo-acme-us', {
+  alias: 'acme-us',
+  cuitPais: '55000002126',
+  domicilio: '1 Main St, Springfield',
+  idImpositivo: 'US-000-TEST',
+  nombre: 'Acme Inc.',
+  pais: 212,
+});
+const SAVED_CLIENTS = new Map<string, StoredClient>([
+  ['acme', ACME],
+  ['30546689979', ACME],
+  ['globex', GLOBEX],
+  ['acme-us', ACME_US],
+]);
+
+async function findSavedClient(ref: string): Promise<StoredClient> {
+  const key = ref.trim().toLowerCase();
+  const found = SAVED_CLIENTS.get(key) ?? SAVED_CLIENTS.get(key.replace(/\D/g, ''));
+
+  if (!found) throw clientNotFoundError(ref);
+
+  return found;
+}
+
 const captured: Array<{ command: Command; exportKind?: ExportVoucherKind; shortcut?: VoucherShortcut }> = [];
 
 vi.mock('../commands/export.command', async (importOriginal) => {
@@ -140,11 +191,13 @@ vi.mock('../commands/billing.command.shared', async (importOriginal) => {
   };
 });
 
+type Setting = readonly [key: string, value: string, alias?: string | undefined];
+
 interface Example {
   /** Lo que va despues de `arcli`. */
   readonly args: readonly string[];
   /** `arcli config establecer` que el ejemplo da por hechos, ademas de `BASE_CONFIG`. */
-  readonly config: ReadonlyArray<readonly [string, string]>;
+  readonly config: readonly Setting[];
   readonly source: string;
 }
 
@@ -260,7 +313,7 @@ function codeBlocks(text: string): CodeBlock[] {
 
 function examplesFromBashBlock(block: CodeBlock, file: string): Example[] {
   const examples: Example[] = [];
-  const config: Array<readonly [string, string]> = [];
+  const config: Setting[] = [];
   const lines = block.content.split(/\r?\n/);
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -274,8 +327,13 @@ function examplesFromBashBlock(block: CodeBlock, file: string): Example[] {
 
     const args = arcliArgs(line);
 
-    if (args?.[0] === 'config' && args[1] === 'establecer' && args.length === 4) {
-      config.push([args[2] as string, args[3] as string]);
+    if (args?.[0] === 'config' && args[1] === 'establecer' && args.length >= 4) {
+      // `cuenta` lleva ademas el alias; con otra clave, el CLI lo rechaza. Un `<11 dígitos>` no es un valor.
+      if (!line.includes('<') && args.length > (acceptsAlias(args[2] as string) ? 5 : 4)) {
+        throw new Error(`${file}:${block.line + first}: sobran argumentos en \`${line.trim()}\`.`);
+      }
+
+      config.push([args[2] as string, args[3] as string, args[4]]);
     } else if (isBilling(args)) {
       examples.push({ args, config: [...config], source: `${file}:${block.line + first}` });
     }
@@ -322,8 +380,8 @@ function isBillingInput(value: unknown): value is Record<string, unknown> {
     value !== null &&
     !Array.isArray(value) &&
     !('codigo' in value) &&
-    // La factura E tambien lleva `montoTotal`, pero tiene otro schema.
-    !('cliente' in value) &&
+    // La factura E tambien lleva `montoTotal`, pero tiene otro schema (`cliente` es de las dos: el cliente guardado).
+    !['domicilioCliente', 'idImpositivo', 'items', 'paisDestino', 'tipoExpo'].some((key) => key in value) &&
     ('montoTotal' in value || 'alicuotas' in value)
   );
 }
@@ -381,16 +439,19 @@ const configs = new Map<string, ReturnType<ConfigService['getConfig']>>();
  * La config de `BASE_CONFIG` mas `settings`, por el `ConfigService` real (valida cada valor como `config establecer`).
  * Se arma una vez por combinacion: escribirla en disco era casi todo el tiempo del archivo y la mayoria comparte la misma.
  */
-function createConfig(settings: ReadonlyArray<readonly [string, string]>) {
+function createConfig(settings: readonly Setting[]) {
   const id = JSON.stringify(settings);
   const cached = configs.get(id);
 
   if (cached) return cached;
 
-  const service = new ConfigService({ cwd: mkdtempSync(join(tmpdir(), 'arcli-ejemplos-')) });
+  const service = new ConfigService({
+    files: nodeLocalFiles,
+    store: openConfigFileStore(mkdtempSync(join(tmpdir(), 'arcli-ejemplos-'))),
+  });
 
   try {
-    for (const [key, value] of [...BASE_CONFIG, ...settings]) service.setValue(key, value);
+    for (const [key, value, alias] of [...BASE_CONFIG, ...settings] as Setting[]) service.setValue(key, value, alias);
 
     const config = service.getConfig();
 
@@ -409,12 +470,13 @@ async function validate(args: readonly string[], settings: Example['config'] = [
     certificateNotices: [],
     config,
     context: { cert: 'CERT', cuit: Number(config.cuit), key: 'KEY', production: false },
+    cuit: Number(config.cuit),
     environment: 'testing' as const,
     outputJson: false,
     outputRaw: false,
     pointOfSale: config.puntoVentaPorDefecto,
   };
-  const service = new BillingService();
+  const service = new BillingService({ clock: systemClock });
 
   captured.length = 0;
   await createTestProgram().parseAsync(['node', 'arcli', ...args]);
@@ -424,16 +486,19 @@ async function validate(args: readonly string[], settings: Example['config'] = [
   if (!call) throw new Error('no llego a un comando de facturacion');
 
   if (call.exportKind) {
-    const exportPlan = parseExportCommandPlan(call.command, { voucherKind: call.exportKind });
+    const exportPlan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient);
 
-    await new ExportService().resolve(exportPlan.input, exportGateway, { config, environment: 'testing' }, NOW);
+    await new ExportService({ clock: { now: () => NOW } }).resolve(exportPlan.input, exportGateway, runtime);
 
     return;
   }
 
   if (!call.shortcut) throw new Error('falta el atajo del comprobante');
 
-  const plan = parseBillingCommandPlan(call.command, call.shortcut, resolveBillingCommandDefaults(config));
+  const plan = await loadBillingCommandPlan(call.command, call.shortcut, billingDefaultsFromConfig(config), {
+    find: findSavedClient,
+    padron: false,
+  });
 
   if (plan.invalidItems.length > 0) throw new Error(plan.invalidItems.map((item) => item.message).join('; '));
 

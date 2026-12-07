@@ -1,43 +1,53 @@
 import type { Command } from 'commander';
 
-import { checkAssociatedInArca, checkFceCancellationInRegistry } from '../../modules/billing/billing.associated-lookup';
-import { DEFAULT_EXCHANGE_RATE } from '../../modules/billing/billing.constants';
-import { formatVoucherWithArticle } from '../../modules/billing/billing.mappers';
-import { prepareBillingInput, resolveFceWarningsInOrder } from '../../modules/billing/billing.prepare';
+import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
+import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
+import { previewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
-import { BillingService } from '../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
-import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
+import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../modules/billing/voucher-kind-map';
-import type { ArcliConfig } from '../../modules/config/config.schemas';
-import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import type { FceObligationGateway } from '../../modules/fce/fce-obligation';
-import type { FceRegistryGateway } from '../../modules/fce/fce-registry';
-import type { PadronGateway } from '../../modules/padron/padron';
-import type { ParametersGateway } from '../../modules/parameters/parameters';
-import type { VoucherHistoryGateway } from '../../modules/vouchers/voucher-history';
-import { ArcaBillingGateway } from '../../services/arca/arca-billing.gateway';
+import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
+import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
+import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import type { ResolvedArcaRuntime } from '../../services/arca/arca-context.resolver';
-import { ArcaFceObligationGateway } from '../../services/arca/arca-fce-obligation.gateway';
-import { ArcaFceRegistryGateway } from '../../services/arca/arca-fce-registry.gateway';
-import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
-import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
-import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
-import { certificateWarnings, resolveArcaRuntime } from '../arca-runtime';
+import { systemClock } from '../../services/time/system-clock';
+import { certificateWarnings, type CliArcaRuntime, resolveArcaRuntime } from '../arca-runtime';
+import { type BillingGateways, createBillingGateways } from '../billing-gateways';
+import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
 import { getGlobalOptions, registerGlobalOptions } from '../global-options';
+import { type DeliveryInterruption, guardEmission, isCutting } from '../interruption';
+import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
+import {
+  batchIdFor,
+  LOCAL_RECORDS_WAITING_TEXT,
+  openLocalVoucherRecords,
+  withLocalSaveWarnings,
+  writeLocalSaveNotices,
+  writeLocalSaveNoticesAfterJson,
+} from '../local-records';
+import { withPendingSpinner } from '../pending-spinner';
 import { startSpinner } from '../spinner';
 
-import { emitBatch, prepareBatch } from './billing.command.batch';
 import { runInteractiveBillingPreview } from './billing.command.interactive-preview';
-import { writeBillingCommandResults, writePdfOutcomes } from './billing.command.output';
-import { type BillingCommandDefaults, parseBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
-import { attachPdfs } from './billing.command.pdf';
+import { writeBillingCommandResults, writePartialResultsFailure, writePdfOutcomes } from './billing.command.output';
+import { loadBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
+import {
+  attachPdfs,
+  defaultPdfStepDependencies,
+  interruptiblePdfSteps,
+  withoutGeneratingPdfs,
+} from './billing.command.pdf';
 
 /** Exit code cuando ARCA rechaza algun comprobante: la operacion corrio bien, pero no hay CAE. */
 export const REJECTED_EXIT_CODE = 2;
 
-/** 2 si ARCA rechazo alguno de los comprobantes emitidos; si no, no se toca (queda en 0). */
+/**
+ * 2 si ARCA rechazo alguno de los comprobantes emitidos; si no, no se toca (queda en 0).
+ *
+ * @internal Exportado para los tests.
+ */
 export function setExitCodeForResults(results: readonly BillingExecutionResult[]): void {
   if (results.some((result) => !result.dryRun && result.response.status === 'rechazado')) {
     process.exitCode = REJECTED_EXIT_CODE;
@@ -49,26 +59,11 @@ export function registerBillingCommandOptions(command: Command): void {
   registerBillingOptions(command);
 }
 
-/** Los defaults de la config que completan lo que no viene por flags ni por JSON. */
-export function resolveBillingCommandDefaults(config: ArcliConfig): BillingCommandDefaults {
-  return {
-    defaultCbu: config.cbu,
-    defaultCbuAlias: config.aliasCbu,
-    defaultConcept: config.conceptoPorDefecto,
-    defaultCurrencyCode: config.monedaPorDefecto,
-    defaultEmit: config.output.emitirPorDefecto,
-    // `conf` guarda el default 1 en el archivo: 1 es lo mismo que no tenerla, y en moneda extranjera no es valida.
-    defaultExchangeRate:
-      config.cotizacionPorDefecto === DEFAULT_EXCHANGE_RATE ? undefined : config.cotizacionPorDefecto,
-    defaultIvaCondition: config.ivaReceptorPorDefecto,
-    defaultIvaRate: config.alicuotaPorDefecto,
-    lookupIvaConditionInPadron: isPadronLookupEnabled(config),
-  };
-}
-
 /**
  * Imprime los resultados con su PDF, segun la config `pdf` o `--exportar-pdf`. Se usa con el lote completo y
  * con los ya emitidos de un lote que se corto: esos tambien tienen CAE y merecen su PDF.
+ *
+ * @internal Exportado para los tests.
  */
 export async function writeResultsWithPdfs(
   results: BillingExecutionResult[],
@@ -77,25 +72,73 @@ export async function writeResultsWithPdfs(
     /** Los del lote entero; se toman los primeros `results.length`. */
     readonly inputs: readonly BillingCommandInput[];
     readonly interactive: boolean;
+    readonly interruption: DeliveryInterruption;
     readonly output: Parameters<typeof writeBillingCommandResults>[1];
   },
 ): Promise<void> {
+  const saves = results.map(localSaveOfBilling);
+  // En JSON, lo que pasó al guardar va también en `avisos` de cada uno.
+  const shown = options.output.outputJson
+    ? results.map((result, index) => withLocalSaveWarnings(result, saves[index]))
+    : results;
   const pdfOptions = {
     config: options.config,
     inputs: options.inputs.slice(0, results.length),
     interactive: options.interactive,
-    results,
+    results: shown,
   };
 
-  // En JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE y despues se pregunta.
-  if (options.output.outputJson) {
-    writeBillingCommandResults(await attachPdfs(pdfOptions), options.output);
+  // En JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE (y si no se guardó, el aviso) y después
+  // se pregunta.
+  if (!options.output.outputJson) {
+    writeBillingCommandResults(results, options.output);
+    writeLocalSaveNotices(saves);
+  }
 
+  // Tras la segunda señal no se espera ni se pregunta nada: solo se muestra lo que se sabe.
+  const withPdfs = isCutting()
+    ? await attachPdfs({ ...pdfOptions, interactive: false }, withoutGeneratingPdfs(defaultPdfStepDependencies))
+    : await attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption));
+
+  recordFailedPdfs(withPdfs);
+
+  if (options.output.outputJson) {
+    writeBillingCommandResults(withPdfs, options.output);
+    await writeLocalSaveNoticesAfterJson(saves);
+  } else {
+    writePdfOutcomes(results, withPdfs);
+  }
+}
+
+/** Si tampoco se puede escribir el aviso, lo que importa es el error de emision. */
+function warnPartialResultsFailure(results: readonly BillingExecutionResult[]): void {
+  try {
+    writePartialResultsFailure(results);
+  } catch {
+    // El error de emision sale igual.
+  }
+}
+
+/**
+ * Lo ya procesado de un lote cortado, antes de su error: si no se mostrara, alguien volveria a correr el lote y
+ * duplicaria comprobantes. Se espera a que termine (puede generar los PDFs), y si falla no tapa el error de emision.
+ */
+async function writeInterruptedResults(
+  results: BillingExecutionResult[],
+  options: Parameters<typeof writeResultsWithPdfs>[1],
+): Promise<void> {
+  if (results.length === 0) {
     return;
   }
 
-  writeBillingCommandResults(results, options.output);
-  writePdfOutcomes(results, await attachPdfs(pdfOptions));
+  try {
+    await writeResultsWithPdfs(results, options);
+  } catch {
+    // Con --json no hay donde avisarlo sin cambiar la salida: `detalles.procesados` dice cuantos son.
+    if (!options.output.outputJson) {
+      warnPartialResultsFailure(results);
+    }
+  }
 }
 
 export interface BillingCommandOptions {
@@ -103,41 +146,17 @@ export interface BillingCommandOptions {
   readonly extraWarnings?: readonly string[];
 }
 
-/** Los gateways de ARCA que usa el comando. */
-export interface BillingCommandGateways {
-  readonly billing: BillingGateway;
-  readonly fce: FceObligationGateway;
-  /** Para avisar si el comprador no rechazó el asociado de una nota FCE de anulación. */
-  readonly fceRegistry: Pick<FceRegistryGateway, 'getVoucherState'>;
-  /**
-   * Para consultar el comprobante asociado de una nota antes de la vista previa; si ARCA no lo tiene, el ultimo
-   * numero de su punto de venta dice si es de web service (ver `classifyAssociatedPointOfSale`).
-   */
-  readonly history: Pick<VoucherHistoryGateway, 'getLastNumber' | 'getVoucher'>;
-  readonly padron: PadronGateway;
-  /** Los puntos de venta de web service del emisor, para un asociado que ARCA no tiene. */
-  readonly salesPoints?: Pick<ParametersGateway, 'getSalesPoints'>;
-}
+/** @internal Exportado para los tests. */
+export type BillingCommandGateways = BillingGateways;
 
 /** Lo que el comando toma de afuera: en los tests, una config y un ARCA falsos. */
 export interface BillingCommandDependencies {
-  readonly createGateways: (runtime: ResolvedArcaRuntime) => BillingCommandGateways;
+  readonly createGateways: (runtime: CliArcaRuntime) => BillingGateways;
   readonly resolveRuntime: typeof resolveArcaRuntime;
 }
 
 const DEFAULT_DEPENDENCIES: BillingCommandDependencies = {
-  createGateways: (runtime) => {
-    const arca = new ArcaClientFactory().create(runtime);
-
-    return {
-      billing: new ArcaBillingGateway(arca),
-      fce: new ArcaFceObligationGateway(arca),
-      fceRegistry: new ArcaFceRegistryGateway(arca),
-      history: new ArcaVoucherHistoryGateway(arca),
-      padron: new ArcaPadronGateway(arca),
-      salesPoints: new ArcaParametersGateway(arca),
-    };
-  },
+  createGateways: (runtime) => createBillingGateways(new ArcaClientFactory().create(runtime)),
   resolveRuntime: resolveArcaRuntime,
 };
 
@@ -153,66 +172,39 @@ export async function executeBillingCommand(
 
   try {
     const runtime = dependencies.resolveRuntime(globalOptions);
-    const plan = parseBillingCommandPlan(command, shortcut, resolveBillingCommandDefaults(runtime.config));
-    const service = new BillingService();
-    const gateways = dependencies.createGateways(runtime);
-    const gateway = gateways.billing;
-    const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
-    // En un lote, un fallo del padron o de la cotizacion sale con su indice, junto a los de validacion.
-    const prepared = await prepareBatch({
-      inputs: plan.inputs,
-      plan,
-      // El asociado de una nota se consulta aca, una vez: la vista previa ya muestra su fecha y el tope de la NC,
-      // y la emision usa la entrada completada sin volver a consultar.
-      resolve: async (input) => {
-        const entry = await prepareBillingInput(service, input, gateways);
-        const checked = await checkAssociatedInArca({
-          gateway: gateways.history,
-          input: entry.input,
-          runtime,
-          salesPoints: gateways.salesPoints,
-          service,
-        });
-
-        const registryWarnings = await checkFceCancellationInRegistry({
-          gateway: gateways.fceRegistry,
-          input: checked.input,
-          runtime,
-          service,
-        });
-
-        return { input: checked.input, warnings: [...entry.warnings, ...checked.warnings, ...registryWarnings] };
-      },
-      validate: ({ input }) => {
-        service.buildVoucherPayload(input, runtime);
-      },
+    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
+    const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
+    const plan = await loadBillingCommandPlan(command, shortcut, billingDefaultsFromConfig(runtime.config), {
+      find: savedClients.find,
+      list: savedClients.list,
+      padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
     });
-    const plannedInputs = prepared.map(({ input }) => input);
-    const fceWarnings = runtime.config.verificarFce
-      ? await resolveFceWarningsInOrder(service, plannedInputs, gateways.fce)
-      : [];
-    const warnings = prepared.map((entry, position) => [
-      ...certificateWarnings(runtime),
-      ...(options.extraWarnings ?? []),
-      ...entry.warnings,
-      ...(fceWarnings[position] ?? []),
-    ]);
+    const gateways = dependencies.createGateways(runtime);
+    const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
+    const items = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
+      previewBilling({
+        clock: systemClock,
+        extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
+        gateways,
+        plan,
+        runtime,
+      }),
+    );
 
     const preview = await runInteractiveBillingPreview({
-      inputs: plannedInputs,
+      items,
       modeSource: plan.modeSource,
       runtime,
-      service,
       useRaw,
       voucherLabel: voucherKind ? formatVoucherWithArticle(voucherKind) : 'este comprobante',
-      warnings,
     });
 
     if (!preview.proceed) {
       return;
     }
 
-    const { inputs, previewShown } = preview;
+    const { previewShown } = preview;
+    const inputs = preview.items.map(({ input }) => input);
 
     const emitting = inputs.some((input) => input.emit);
     const emittedVouchers =
@@ -238,19 +230,50 @@ export async function executeBillingCommand(
         raw: useRaw,
       },
     };
-    const results = await emitBatch({
-      emit: (input, position) => service.execute({ gateway, input, runtime, warnings: warnings[position] }),
-      inputs,
-      onPartialResults: async (partial) => {
-        spinner?.stop();
-        await writeResultsWithPdfs(partial, deliveryOptions);
+
+    // Si la base está tomada, después del primer intento el spinner dice que se espera a guardar (diseño 2.6).
+    const records = openLocalVoucherRecords(runtime, {
+      onWaiting: () => {
+        if (spinner) {
+          spinner.text = LOCAL_RECORDS_WAITING_TEXT;
+        }
       },
-      plan,
     });
 
-    spinner?.stop();
-    setExitCodeForResults(results);
-    await writeResultsWithPdfs(results, deliveryOptions);
+    await guardEmission(
+      { json: runtime.outputJson, onCut: () => spinner?.stop() },
+      (interruption) =>
+        emitBilling({
+          ...interruption,
+          clients: savedClients.touchStore(),
+          clock: systemClock,
+          gateway: gateways.billing,
+          items: planBillingEmission(preview.items),
+          loteId: batchIdFor(plan.isBatch),
+          onEmitted: (result) => {
+            recordEmission(result);
+          },
+          records,
+          runtime,
+          scope: plan,
+        }),
+      async (outcome, interruption) => {
+        const { results } = outcome;
+
+        spinner?.stop();
+
+        if ('error' in outcome) {
+          await writeInterruptedResults(results, { ...deliveryOptions, interruption });
+          await writeSavedClientNotices(results, savedClients, runtime.outputJson);
+
+          throw outcome.error;
+        }
+
+        setExitCodeForResults(results);
+        await writeResultsWithPdfs(results, { ...deliveryOptions, interruption });
+        await writeSavedClientNotices(results, savedClients, runtime.outputJson);
+      },
+    );
   } catch (error) {
     spinner?.stop();
     throw error;

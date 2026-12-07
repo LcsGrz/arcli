@@ -1,11 +1,16 @@
 import { isIvaConditionAllowed } from '../../modules/billing/billing.iva-receptor';
+import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.types';
+import { isReceipt } from '../../modules/billing/voucher-kind-map';
+import type { StoredClient } from '../../modules/clients/client-store';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {
   conceptChoices,
   exportInvoiceChoice,
+  initialVoucherKind,
   invoiceKindChoices,
+  receiverChoices,
   reciboChoices,
 } from '../../modules/interactive/choices';
 import {
@@ -17,23 +22,48 @@ import {
 } from '../../modules/interactive/invoice-input';
 import { defaultIvaRate } from '../../modules/interactive/iva-rate';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
+import {
+  activeSavedClient,
+  type SavedClientChoice,
+  savedClientChoice,
+  savedClientConditionProblem,
+} from '../../modules/interactive/saved-client-choice';
 import { type ConsumerAmount, type ConsumerContext, consumerContext } from '../../modules/interactive/steps/consumer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
+import {
+  amountEdit,
+  cbuEdit,
+  conceptEdit,
+  consumerEdit,
+  editable,
+  ivaConditionEdit,
+  optionalsEdit,
+  receiverEdit,
+} from './editable-data';
 import { runExportFlow } from './export.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
+import {
+  type ChosenExportPointOfSale,
+  configuredPointOfSale,
+  offerSavingPointOfSale,
+  pointOfSaleStep,
+  withChosenPointOfSale,
+} from './point-of-sale';
 import { type Choice, chooseStep } from './prompts';
-import { emissionStep, type InteractiveSession, previewAndEmit, requirePointOfSale } from './session';
+import { offerSavingClient } from './save-client.flow';
+import { assistantClients } from './saved-clients';
+import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { receiverIvaStep, receiverSteps } from './steps/receiver';
 
-const isReceipt = (state: InvoiceState): boolean => state.voucherKind?.family === 'recibo';
 const ivaConditionFromQueryFits = (state: InvoiceState): boolean =>
   Boolean(
     state.receiverFromQuery &&
@@ -42,14 +72,22 @@ const ivaConditionFromQueryFits = (state: InvoiceState): boolean =>
     isIvaConditionAllowed(state.voucherKind.letter, state.ivaCondition),
   );
 
-/** Los recibos en "Emitir recibo"; si no, las facturas y la E, salvo con un CUIT del padron (es para el exterior). */
+/** Si el documento del cliente guardado del menu Clientes va en ese comprobante (la A y la FCE, solo CUIT). */
+const fitsSavedClient = (kind: VoucherKindDefinition, client: SavedClientChoice | undefined): boolean =>
+  !client ||
+  receiverChoices(kind.letter, kind.isElectronicCredit).some((choice) => choice.value === client.documentType);
+
+/**
+ * Los recibos en "Emitir recibo"; si no, las facturas y la E, salvo con un CUIT del padron o un cliente guardado (es
+ * para el exterior). Con un cliente del menu Clientes, solo los comprobantes que admiten su documento.
+ */
 function voucherKindChoices(state: InvoiceState): Array<Choice<ExportVoucherKind | VoucherKindDefinition>> {
   if (state.receipt) {
     return reciboChoices().map((choice) => (choice.value.letter === 'c' ? choice : markIfNew(choice, 'recibos-a-b')));
   }
 
   return state.receiverFromQuery
-    ? invoiceKindChoices()
+    ? invoiceKindChoices().filter((choice) => fitsSavedClient(choice.value, state.savedClient))
     : [...invoiceKindChoices(), markIfNew(exportInvoiceChoice(), 'factura-e')];
 }
 
@@ -79,13 +117,23 @@ export function invoiceConsumer(state: InvoiceState, receiver: string): Consumer
 export const invoiceAmountRetry = <S extends InvoiceState>(): AmountCurrencyRetry<S> =>
   amountCurrencyRetry<S>((state) => state.advanced.currencyCode);
 
-/** Pasos del flujo de factura; cada uno se puede deshacer con "Volver". */
+/**
+ * Pasos del flujo de factura; cada uno se puede deshacer con "Volver".
+ *
+ * @internal Exportado para los tests.
+ */
 export function invoiceSteps(
   session: InteractiveSession,
   retry: AmountCurrencyRetry<InvoiceState> = invoiceAmountRetry(),
+  /** El cliente de "Emitir una factura a este cliente" (menu Clientes): su condicion se mira al elegir la letra. */
+  menuClient?: StoredClient,
 ): Array<WizardStep<InvoiceState>> {
   const { config } = session.runtime;
-  const rules = (state: InvoiceState) => invoiceRuleScope(state, billingRuleEnv(session.runtime));
+  const rules = (state: InvoiceState) => invoiceRuleScope(state, () => billingRuleEnv(session.runtime, new Date()));
+  // Uno por flujo: la lista se lee una vez y el aviso de la base ilegible sale una sola vez (CLIENTES-1 PR 4).
+  const clients = assistantClients(config);
+  // El punto de venta elegido para la E: al volver a elegirla, su lista arranca en ese (TUI-38).
+  const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const optionals = billingOptionalsGroup<InvoiceState>({
@@ -101,6 +149,7 @@ export function invoiceSteps(
     read: (state) => state.advanced,
     write: (advanced) => ({ advanced }),
   });
+  const consumer = consumerEdit<InvoiceState>((state) => state.advanced);
 
   const pickVoucherKind: WizardStep<InvoiceState> = {
     name: 'comprobante',
@@ -109,12 +158,13 @@ export function invoiceSteps(
       let picked: ExportVoucherKind | VoucherKindDefinition | undefined = previous?.voucherKind;
 
       for (;;) {
+        const choices = voucherKindChoices(state);
         const voucherKind: Back | ExportVoucherKind | VoucherKindDefinition = await chooseStep<
           ExportVoucherKind | VoucherKindDefinition
         >(
           state.receipt ? '¿Qué recibo querés emitir?' : '¿Qué comprobante querés emitir?',
-          voucherKindChoices(state),
-          picked,
+          choices,
+          picked ?? initialVoucherKind(choices),
         );
 
         if (voucherKind === BACK) {
@@ -122,10 +172,19 @@ export function invoiceSteps(
         }
 
         if (voucherKind !== EXPORT_VOUCHER_KIND) {
+          // El cliente del menu Clientes con una condicion que no va en esa letra: la regla del comando, y otra letra.
+          const problem = menuClient && savedClientConditionProblem(menuClient, voucherKind as VoucherKindDefinition);
+
+          if (problem) {
+            writeTerminalOutput(noticePanel(`${problem.error} Elegí otro comprobante.`, 'warning'));
+            picked = voucherKind;
+            continue;
+          }
+
           return { voucherKind: voucherKind as VoucherKindDefinition };
         }
 
-        if ((await runExportFlow(session)) !== BACK) {
+        if ((await runExportFlow(session, undefined, exportPointOfSale)) !== BACK) {
           return { exported: true };
         }
 
@@ -135,27 +194,34 @@ export function invoiceSteps(
     // Con el comprobante ya elegido no se pregunta.
     skip: (state) => Boolean(state.voucherKind),
   };
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el comprobante. El receptor del padron se saltea, asi que
+  // no entra en la lista.
   const billingSteps: Array<WizardStep<InvoiceState>> = [
     ...receiverSteps<InvoiceState>({
       dependsOn: ['comprobante'],
       electronicCredit: (state) => Boolean(state.voucherKind?.isElectronicCredit),
       letter: (state) => state.voucherKind?.letter ?? 'c',
-      message: (state) => (isReceipt(state) ? '¿A quién le hacés el recibo?' : '¿A quién le facturás?'),
+      message: (state) => (isReceipt(state.voucherKind) ? '¿A quién le hacés el recibo?' : '¿A quién le facturás?'),
       rules,
+      savedClients: { clients, voucherKind: (state) => state.voucherKind },
       skip: (state) => Boolean(state.receiverFromQuery),
-    }),
+    }).map((step) => editable(step, receiverEdit())),
     // Las opciones son las de la letra, y la marcada sale del padron con el CUIT.
-    receiverIvaStep<InvoiceState>({
-      dependsOn: ['comprobante', 'receptor', 'documento'],
-      letter: (state) => state.voucherKind?.letter ?? 'c',
-      session,
-      skip: ivaConditionFromQueryFits,
-    }),
+    editable(
+      receiverIvaStep<InvoiceState>({
+        dependsOn: ['comprobante', 'receptor', 'documento'],
+        letter: (state) => state.voucherKind?.letter ?? 'c',
+        session,
+        skip: ivaConditionFromQueryFits,
+      }),
+      ivaConditionEdit(),
+    ),
     {
+      edit: conceptEdit(),
       name: 'concepto',
       run: async (state, { previous }) => {
         const concept = await chooseStep(
-          isReceipt(state) ? '¿Qué estás cobrando?' : '¿Qué estás facturando?',
+          isReceipt(state.voucherKind) ? '¿Qué estás cobrando?' : '¿Qué estás facturando?',
           conceptChoices(),
           previous?.concept ?? config.conceptoPorDefecto,
         );
@@ -164,29 +230,36 @@ export function invoiceSteps(
       },
     },
     // En la moneda de la config, si es extranjera, la pregunta la nombra (REV-74, #12).
-    amountStep<InvoiceState>({
-      amount: fieldLens('totalAmount'),
-      currency: (state) => state.advanced.currencyCode,
-      label: 'Monto total',
-      // Los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
-      retry,
-      validate: (state) => billingAmountValidator(rules(state)),
-      writes: ['totalAmount'],
-    }),
+    editable(
+      amountStep<InvoiceState>({
+        amount: fieldLens('totalAmount'),
+        currency: (state) => state.advanced.currencyCode,
+        label: 'Monto total',
+        // Los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
+        retry,
+        validate: (state) => billingAmountValidator(rules(state)),
+        writes: ['totalAmount'],
+      }),
+      amountEdit('Monto total', (state) => state.advanced.currencyCode),
+    ),
     // Desde el tope, el documento del consumidor final, si el total en pesos ya se sabe (pesos o cotizacion cargada).
-    ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }),
-    ...cbuSteps(config),
-    billingOptionalsStep(optionals),
+    ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }).map((step) =>
+      editable(step, consumer),
+    ),
+    ...cbuSteps(config).map((step) => editable(step, cbuEdit())),
+    editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // La moneda o la cotizacion se eligieron en los opcionales: recien ahi se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {
       amount: invoiceConsumerAmount,
       name: 'cf-final',
       official: officialExchangeRate,
-    }),
+    }).map((step) => editable(step, consumer)),
   ];
 
   return withFinalizeNotice([
     pickVoucherKind,
+    // Sin punto de venta en la config, despues del comprobante: la E lo pide de su lista, adentro de su asistente.
+    pointOfSaleStep<InvoiceState>(session, configuredPointOfSale(session)),
     ...billingSteps.map((step) => ({
       ...step,
       skip: (state: InvoiceState) => Boolean(state.exported) || Boolean(step.skip?.(state)),
@@ -194,7 +267,11 @@ export function invoiceSteps(
   ]);
 }
 
-/** El receptor ya cargado, con el CUIT y lo que dijo el padron: "Emitir una factura a este CUIT". */
+/**
+ * El receptor ya cargado, con el CUIT y lo que dijo el padron: "Emitir una factura a este CUIT".
+ *
+ * @internal Exportado para los tests.
+ */
 export function invoiceStateForReceiver(receiver: ReceiverFromPadron): Partial<InvoiceState> {
   return {
     documentNumber: receiver.cuit,
@@ -206,36 +283,60 @@ export function invoiceStateForReceiver(receiver: ReceiverFromPadron): Partial<I
 }
 
 /**
+ * El cliente guardado ya cargado: "Emitir una factura a este cliente" del menu Clientes (CLIENTES-1 PR 4). Como con un
+ * CUIT del padron, no se pregunta a quien se factura, y la condicion guardada solo se pregunta si falta.
+ */
+function invoiceStateForSavedClient(client: StoredClient): Partial<InvoiceState> {
+  const choice = savedClientChoice(client, 'menu');
+
+  return {
+    documentNumber: choice.documentNumber,
+    documentType: choice.documentType,
+    // Sin documento, consumidor final: solo admite esa condición, y uno con otra guardada no llega acá (la ficha lo frena
+    // con `savedClientWithoutInvoice`).
+    ivaCondition: choice.documentType === 'consumidor-final' ? 'consumidor-final' : choice.ivaCondition,
+    receiverFromQuery: true,
+    savedClient: choice,
+  };
+}
+
+/**
  * "Emitir factura" pregunta entre las facturas y "Emitir recibo" (`receipt`), entre los recibos. Con `receiver` arranca
- * con el CUIT y la condicion IVA del padron. Devuelve BACK si se volvio antes de la vista previa.
+ * con el CUIT y la condicion IVA del padron; con `savedClient`, con el cliente guardado. Devuelve BACK si se volvio
+ * antes de la vista previa.
  */
 export async function runInvoiceFlow(
-  baseSession: InteractiveSession,
+  session: InteractiveSession,
   receipt = false,
   receiver?: ReceiverFromPadron,
+  savedClient?: StoredClient,
 ): Promise<Back | undefined> {
-  // Antes del primer paso, tambien para la E: sin punto de venta no tiene sentido completar todo.
-  const ready = await requirePointOfSale(baseSession);
-
-  if (!ready) {
-    return BACK;
-  }
-
-  const { session } = ready;
   const retry = invoiceAmountRetry();
-  const emission = emissionStep<InvoiceState>((state) =>
+  const emission = emissionStep<InvoiceState, BillingPreviewItem>((state, context) =>
     // La E ya paso por su propia vista previa, adentro del primer paso.
-    state.exported ? undefined : previewAndEmit(session, buildInvoiceInput(state, session.runtime)),
+    state.exported
+      ? undefined
+      : previewAndEmit(
+          withChosenPointOfSale(session, state.pointOfSale),
+          buildInvoiceInput(state, session.runtime),
+          undefined,
+          context,
+          activeSavedClient(state),
+        ),
   );
   const state = await runWizard(
-    invoiceSteps(session, retry),
+    invoiceSteps(session, retry, savedClient),
     {
       advanced: initialAdvancedOptions(session.runtime.config),
       receipt,
       ...(receiver ? invoiceStateForReceiver(receiver) : {}),
+      ...(savedClient ? invoiceStateForSavedClient(savedClient) : {}),
     },
     undefined,
-    { confirm: emission.confirm, finalize: retry.finalize(invoiceFinalize(() => billingRuleEnv(session.runtime))) },
+    {
+      confirm: emission.confirm,
+      finalize: retry.finalize(invoiceFinalize(() => billingRuleEnv(session.runtime, new Date()))),
+    },
   );
 
   if (!state) {
@@ -246,6 +347,8 @@ export async function runInvoiceFlow(
     return undefined;
   }
 
+  await offerSavingClient(session.runtime, emission.emitted(), activeSavedClient(state) !== undefined);
+  await offerSavingPointOfSale(withChosenPointOfSale(session, state.pointOfSale), emission.authorized());
   await offerSavingCbu(session.runtime.config, state, emission.authorized());
 
   return undefined;

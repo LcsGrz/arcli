@@ -251,7 +251,7 @@ describe('exportItemsStep (NAV-10)', () => {
     const [message, choices, selected] = script.chooseStep.mock.calls[0] ?? [];
 
     expect(message).toBe('Importe total de la factura de exportación E: 550 USD (2 ítems)');
-    expect(choices?.map((choice) => ('name' in choice ? choice.name : ''))).toEqual([
+    expect(choices?.map((choice) => ('name' in choice ? (choice.short ?? choice.name) : ''))).toEqual([
       'Confirmar',
       'Modificar los ítems',
     ]);
@@ -461,7 +461,7 @@ describe('exportItemsStep (NAV-10)', () => {
     expect(printed).toContain('Cambiaste la moneda a pesos: revisá los importes de los ítems.');
   });
 
-  it('9: con la misma moneda (por ejemplo, otro "¿Te pagan en dólares?") no avisa nada', async () => {
+  it('9: con la misma moneda (por ejemplo, otro "¿Cómo te pagan?") no avisa nada', async () => {
     const write = vi.mocked(process.stdout.write);
 
     await run(
@@ -543,26 +543,32 @@ describe('exportItemsStep (NAV-10)', () => {
 
     const [first, second] = script.chooseStep.mock.calls;
 
-    expect(first?.[1]?.[0]).toMatchObject({ disabled: 'Tope 500.', name: 'Confirmar' });
+    expect(first?.[1]?.[0]).toMatchObject({ disabled: 'Tope 500.', short: 'Confirmar' });
     expect(first?.[2]).toBe('modificar');
-    expect(second?.[1]?.[0]).toMatchObject({ disabled: false, name: 'Confirmar' });
+    expect(second?.[1]?.[0]).toMatchObject({ disabled: false, short: 'Confirmar' });
     expect(second?.[2]).toBe('confirmar');
   });
 
-  it('la tabla de unidades se consulta una vez por flujo', async () => {
-    const { units } = await run(
-      [
-        ...FIRST_DEFAULTS,
-        [/^(?:Importe|Precio)/, '10'],
-        [/ítem 2/, ''],
-        [TOTAL, 'Confirmar'],
-        [ITEMS, editing({})],
-        [TOTAL, 'Confirmar'],
-      ],
-      { backsAfter: 1 },
-    );
+  it('una falla de la tabla de unidades no queda guardada: al volver a la pregunta se consulta de nuevo', async () => {
+    const error = new Error('socket hang up');
+    const units = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(UNITS);
+    const wizard = [
+      exportItemsStep<State>({
+        currency: () => 'DOL',
+        initial: () => [JUICE],
+        items: fieldLens('items'),
+        units,
+        voucher: 'la factura de exportación E',
+      }),
+    ];
 
-    expect(units).toHaveBeenCalledTimes(1);
+    script = createScript([
+      [ITEMS, editing({})],
+      [TOTAL, 'Confirmar'],
+    ]);
+    await expect(runWizard(wizard, {})).rejects.toBe(error);
+    expect(await runWizard(wizard, {})).toMatchObject({ items: [JUICE] });
+    expect(units).toHaveBeenCalledTimes(2);
   });
 });
 

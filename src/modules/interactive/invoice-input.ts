@@ -1,7 +1,9 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { billingVoucherDefaults, savedCbuAlias } from '../billing/billing.defaults';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
+import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import type { AdvancedOptions, BillingRuleScope } from './billing-optionals';
@@ -9,6 +11,7 @@ import { resolveReceiverIdentity } from './consumer-identification';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize } from './rule-validator';
+import type { SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -21,7 +24,7 @@ export interface InvoiceState {
    */
   readonly amountCurrency?: string;
   readonly cbu?: string;
-  /** Alias del CBU escrito a mano junto con el CBU; sin el, va el de la config. */
+  /** Alias del CBU escrito a mano junto con el CBU; con el CBU de la config, va el suyo. */
   readonly cbuAlias?: string;
   readonly concept?: BillingCommandInput['concept'];
   readonly documentNumber?: number;
@@ -29,6 +32,8 @@ export interface InvoiceState {
   /** Se eligio la factura E: su asistente ya corrio y el resto de los pasos no aplica. */
   readonly exported?: boolean;
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
+  /** El punto de venta, elegido en el flujo porque la config no tiene uno (TUI-38). */
+  readonly pointOfSale?: number;
   /** "Emitir recibo": el selector muestra los recibos A, B y C en lugar de las facturas. */
   readonly receipt?: boolean;
   readonly receiver?: ReceiverFromPadron;
@@ -37,6 +42,8 @@ export interface InvoiceState {
    * padron solo se pregunta si no sirve para la letra elegida.
    */
   readonly receiverFromQuery?: boolean;
+  /** El cliente guardado elegido (CLIENTES-1 PR 4): vale mientras sea el receptor (`activeSavedClient`). */
+  readonly savedClient?: SavedClientChoice;
   readonly totalAmount?: number;
   readonly voucherKind?: VoucherKindDefinition;
 }
@@ -46,8 +53,7 @@ export interface InvoiceInputEnv {
   readonly config: Pick<ArcliConfig, 'aliasCbu' | 'alicuotaPorDefecto' | 'cbu'>;
 }
 
-export const isFceInvoice = (state: Pick<InvoiceState, 'voucherKind'>): boolean =>
-  state.voucherKind?.family === 'factura-credito-electronica';
+export const isFceInvoiceState = (state: Pick<InvoiceState, 'voucherKind'>): boolean => isFceInvoice(state.voucherKind);
 
 /**
  * La entrada del CLI con lo que respondio el usuario: de ella salen el comando equivalente y, con `prepareBillingInput`,
@@ -63,22 +69,24 @@ export function buildInvoiceInput(state: InvoiceState, env: InvoiceInputEnv): Bi
  */
 function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<BillingCommandInput> {
   const { config } = env;
+  const defaults = billingVoucherDefaults(config);
   const voucherKind = requireStepValue(state.voucherKind, 'voucherKind');
-  const ivaRate = voucherKind.letter === 'c' ? undefined : defaultIvaRate(config, state.advanced.ivaRate);
+  const ivaRate = discriminatesIva(voucherKind.letter) ? defaultIvaRate(config, state.advanced.ivaRate) : undefined;
   const { consumerDocumentNumber, consumerDocumentType, ...advanced } = state.advanced;
   const receiver = resolveReceiverIdentity(state, { consumerDocumentNumber, consumerDocumentType });
-  const fce = isFceInvoice(state);
+  const fce = isFceInvoiceState(state);
+  const cbu = fce ? (state.cbu ?? defaults.defaultCbu) : undefined;
 
   return {
     ...advanced,
-    cbu: fce ? (state.cbu ?? config.cbu) : undefined,
-    // Como en el CLI: en una FCE el alias de la config se informa junto con el CBU.
-    cbuAlias: fce ? (state.cbuAlias ?? config.aliasCbu) : undefined,
+    cbu,
+    // Como en el CLI: el alias de la config va solo con su CBU.
+    cbuAlias: fce ? (state.cbuAlias ?? savedCbuAlias(defaults, cbu)) : undefined,
     concept: state.concept,
     documentNumber: receiver.documentNumber,
     documentType: receiver.documentType,
     ivaCondition: receiver.ivaCondition,
-    ...receiverInputFields(state),
+    ...receiverInputFields(state, receiver),
     ivaRate: explicitIvaRate(ivaRate, config),
     shortcut: voucherKind.shortcut,
     totalAmount: state.totalAmount,
@@ -92,24 +100,27 @@ export interface RuleEnv {
   readonly today: string;
 }
 
-/** Las reglas desde una pregunta de "Emitir factura", "Emitir recibo" o "Repetir" (`ruleValidator`). */
-export function invoiceRuleScope(state: InvoiceState, env: InvoiceInputEnv & RuleEnv): BillingRuleScope {
+/**
+ * Las reglas desde una pregunta de "Emitir factura", "Emitir recibo" o "Repetir" (`ruleValidator`). `env` se lee en cada
+ * validacion (hoy).
+ */
+export function invoiceRuleScope(state: InvoiceState, env: () => InvoiceInputEnv & RuleEnv): BillingRuleScope {
   return {
-    context: {
-      emitterCuit: env.emitterCuit,
-      today: env.today,
-      voucherKind: requireStepValue(state.voucherKind, 'voucherKind'),
+    context: () => {
+      const { emitterCuit, today } = env();
+
+      return { emitterCuit, today, voucherKind: requireStepValue(state.voucherKind, 'voucherKind') };
     },
-    draft: (patch) => ({ ...invoiceInputFields(state, env), ...patch }),
+    draft: (patch) => ({ ...invoiceInputFields(state, env()), ...patch }),
   };
 }
 
 /** Lo que las reglas toman de la sesion: la config, el CUIT emisor y hoy (cuando se pregunta). */
 export function billingRuleEnv(
-  runtime: { readonly config: InvoiceInputEnv['config']; readonly context: { readonly cuit: number } },
-  now = new Date(),
+  runtime: { readonly config: InvoiceInputEnv['config']; readonly cuit: number },
+  now: Date,
 ): InvoiceInputEnv & RuleEnv {
-  return { config: runtime.config, emitterCuit: runtime.context.cuit, today: formatDateAsArcaDate(now) };
+  return { config: runtime.config, emitterCuit: runtime.cuit, today: formatDateAsArcaDate(now) };
 }
 
 /**
@@ -118,7 +129,7 @@ export function billingRuleEnv(
  */
 export function invoiceFinalize<S extends InvoiceState>(env: () => InvoiceInputEnv & RuleEnv): WizardFinalize<S> {
   const rules = rulesFinalize<S, BillingCommandInput, BillingRuleContext>({
-    context: (state) => invoiceRuleScope(state, env()).context,
+    context: (state) => invoiceRuleScope(state, env).context(),
     draft: (state) => (state.exported || !state.voucherKind ? undefined : invoiceInputFields(state, env())),
     rules: BILLING_RULES,
   });

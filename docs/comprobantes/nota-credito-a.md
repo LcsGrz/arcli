@@ -63,7 +63,7 @@ Atajo, punto de venta y número del comprobante: una factura u otra nota de la m
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--ac <atajo>` |  | Atajo del comprobante: fc, rc, ndc… |
-| `--asociado-punto-venta <número>` | `--apv` | Su punto de venta |
+| `--asociado-punto-venta <número>` | `--apv` | Su punto de venta; por defecto, el de la nota |
 | `--ar <número>` |  | Su número |
 | `--acuit <cuit>` |  | El CUIT de quien lo emitió; sin él, el tuyo |
 | `--at <número>` |  | Tipo ARCA, en vez de --ac |
@@ -99,6 +99,17 @@ Sale sola del padrón de ARCA con el CUIT. Usala solo si querés indicarla vos.
 | `--iva-receptor monotributo-trabajador-independiente-promovido` | `--ir-mtip` | Monotributo trabajador independiente promovido |
 
 Ej.: `--ir-ri`
+
+### Cliente guardado
+
+Solo en una nota por período: sobre un comprobante asociado, el receptor sale de ese comprobante.
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--cliente <alias\|documento>` |  | Un cliente de `arcli clientes`, por alias, documento o id |
+| `--guardar-cliente [alias]` |  | Con CAE, guardar el receptor en `arcli clientes` |
+
+Ej.: `--cliente acme`
 
 ### IVA
 

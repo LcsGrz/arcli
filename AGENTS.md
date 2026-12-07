@@ -16,19 +16,20 @@ Alcance de comprobantes (no ampliar sin pedido explícito): Factura, Nota de Cr�
 - `src/ui/`: primitivas, componentes y presenters de terminal.
 - `src/lib/`: utilidades puras.
 - Tests colocados en `src/**/__tests__/`.
+- `src/testing/`: helpers compartidos de los tests (gateways falsos). No entra en el build y producción no lo importa.
 - `site/`: sitio de documentación (Starlight, GitHub Pages) con su propio `package.json`. Sus páginas se generan desde `docs/`: se edita `docs/`, nunca lo generado en `site/`.
 
 Detalle de capas y cómo extender: [docs/architecture.md](docs/architecture.md).
 
 Reglas de la salida en terminal (paneles, colores, símbolos, formatos y textos): [docs/design-system.md](docs/design-system.md). Las del sitio (tokens, componentes, marcas `<!-- arcli: … -->` y CSS): [docs/design-system-sitio.md](docs/design-system-sitio.md).
 
-Imports de UI: `src/ui` no importa `modules`, `services` ni `cli`. En `lib`, `modules` y `services`, usá los sub-barrels (`src/ui/primitives`, `components`, `presenters`, `stream`, `theme`), no `src/ui`; `cli` puede usar `src/ui`. Dentro de `src/ui`, imports directos entre archivos. ESLint lo hace cumplir.
+El núcleo (`modules` y `lib`) no sabe quién lo llama y devuelve datos, no texto: ver [Núcleo y adaptadores](docs/architecture.md#núcleo-y-adaptadores). Las fronteras entre capas las hace cumplir ESLint; un `warn` es deuda con ticket, no un patrón para copiar.
 
 ## Comandos
 
 Gestor de paquetes: `yarn` (no mezclar lockfiles).
 
-- `yarn dev <comando>`: correr el CLI desde `src/`. `yarn dev storybook` muestra la UI sin llamar a ARCA.
+- `yarn dev <comando>`: correr el CLI desde `src/`, con una carpeta de datos propia (`arcli-dev`, solo testing) y no la real; `yarn dev:prod` usa la real. `yarn dev storybook` muestra la UI sin llamar a ARCA. Detalle en [docs/development.md](docs/development.md#config-de-desarrollo).
 - `yarn open-source:check`: lo mismo que el CI. Los scripts están en `package.json` y [docs/development.md](docs/development.md#scripts).
 
 Antes de dar por terminado un cambio: `yarn typecheck`, `yarn lint` y `yarn test`. En Claude Code, un hook al terminar cada respuesta ya corre typecheck, ESLint y los tests relacionados si cambió `src/`, así que no hace falta correrlos a mano después de cada edición. Antes de abrir un PR: `yarn lint` y `yarn open-source:check` (incluye build y e2e). Detalle en [docs/development.md](docs/development.md#trabajar-con-agentes).

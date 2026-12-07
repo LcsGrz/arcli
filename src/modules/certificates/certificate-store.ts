@@ -1,7 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { restrictFolderToOwner } from '../../lib/files/restrict-to-owner';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
 /**
@@ -39,27 +37,26 @@ export function resolveCertificateFiles(
   };
 }
 
-export function ensureCertificateFolder(files: CertificateFiles): void {
-  mkdirSync(files.folder, { mode: 0o700, recursive: true });
-  restrictFolderToOwner(files.folder);
-}
-
-/** `0600` en macOS y Linux. En Windows no aplica: la carpeta del usuario ya es solo suya. */
-export function writePrivateFile(path: string, content: string): void {
-  writeFileSync(path, content, { encoding: 'utf8', mode: 0o600 });
-
-  if (process.platform !== 'win32') {
-    chmodSync(path, 0o600);
-  }
-}
-
-export function readIfExists(path: string): string | undefined {
-  return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
-}
-
-/** Mueve `from` a `to` pisando `to`; si `from` no existe, no hace nada. */
-export function moveIfExists(from: string, to: string): void {
-  if (existsSync(from)) {
-    renameSync(from, to);
-  }
+/**
+ * Los archivos de los certificados, para `CertificateService`. Lo implementa `src/services/files` sobre el disco: los
+ * permisos (carpeta `0700`, clave `0600`, fuera de Windows) son del adaptador. Las lecturas tiran el error del sistema
+ * con la ruta del archivo.
+ */
+export interface CertificateStore {
+  /**
+   * Crea la carpeta del CUIT solo para el dueño y, si ya existía, le saca grupo y otros sin devolverle al dueño lo que
+   * se sacó (ARQ-27). Con `restoreAccess` (lo pide `generar --reemplazar`) también le repone al dueño lectura,
+   * escritura y entrada: la deja en `0700`.
+   */
+  ensureFolder(files: Pick<CertificateFiles, 'folder'>, options?: { readonly restoreAccess?: boolean }): void;
+  /** El CSR y el certificado: no son secretos. */
+  write(path: string, content: string): void;
+  /** La clave privada: solo para el dueño desde que nace. */
+  writePrivate(path: string, content: string): void;
+  read(path: string): string;
+  readIfExists(path: string): string | undefined;
+  /** Como `readIfExists`, pero sin permiso (en el archivo o su carpeta) falla: no es lo mismo que si no existiera. */
+  readUnlessMissing(path: string): string | undefined;
+  /** Mueve `from` a `to` pisando `to`; si `from` no existe, no hace nada. */
+  moveIfExists(from: string, to: string): void;
 }

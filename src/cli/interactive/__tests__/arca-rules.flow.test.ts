@@ -4,8 +4,11 @@ import { BillingService } from '../../../modules/billing/billing.service';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { systemClock } from '../../../services/time/system-clock';
+import { billingAnswer } from '../../../testing/arca-answers';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { invoiceSteps, runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
 import type { InteractiveSession } from '../session';
@@ -80,12 +83,14 @@ function createSession(vouchers: IssuedVoucher[] = [], officialRate = 1000) {
         verificarFce: false,
       }),
       context: { cuit: EMITTER_CUIT },
+      cuit: EMITTER_CUIT,
       environment: 'testing',
       outputJson: false,
       outputRaw: false,
       pointOfSale: 3,
-    } as unknown as ResolvedArcaRuntime,
-    service: new BillingService(),
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 
   return { billingGateway, session };
@@ -186,14 +191,16 @@ describe('reglas de ARCA en el asistente (#220)', () => {
 
       const { billingGateway, session } = createSession();
 
-      billingGateway.createVoucher.mockResolvedValueOnce({
-        cae: '',
-        caeFchVto: '',
-        response: {
-          Errors: { Err: [{ Code: 10015, Msg: 'Rechazado' }] },
-          FeDetResp: { FECAEDetResponse: [{ Resultado: 'R' }] },
-        },
-      });
+      billingGateway.createVoucher.mockImplementationOnce(async () =>
+        billingAnswer({
+          cae: '',
+          caeFchVto: '',
+          response: {
+            Errors: { Err: [{ Code: 10015, Msg: 'Rechazado' }] },
+            FeDetResp: { FECAEDetResponse: [{ Resultado: 'R' }] },
+          },
+        }),
+      );
 
       await runInvoiceFlow(session);
 
@@ -349,12 +356,9 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Moneda del comprobante/, 'Euros (EUR)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de EUR/, rate],
-        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12). Cambia por TUI-50: los opcionales
+        // pasan con lo respondido, sin volver a preguntarlos.
         [/Monto total en EUR/, '100'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, 'Euros (EUR)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de EUR/, rate],
         // La vista previa la rechaza: muestra el error y vuelve a los opcionales, con todo (TUI-15); se corrige ahí.
         [/Agregamos/, ['Moneda extranjera']],
         [/Moneda del comprobante/, 'Euros (EUR)'],
@@ -382,12 +386,9 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Moneda del comprobante/, 'Euros (EUR)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de EUR/, '1.450,50'],
-        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a euros: vuelve al monto (REV-74, #12). Cambia por TUI-50: los opcionales
+        // pasan con lo respondido, sin volver a preguntarlos.
         [/Monto total en EUR/, '100'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, 'Euros (EUR)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de EUR/, '1.450,50'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 

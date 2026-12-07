@@ -16,39 +16,41 @@ arcli fc --cargar ./voucher.json
 
 ### Campos soportados
 
-| Campo                 | Tipo           | Requerido                                        | Descripción                                                                                                                                     |
-| --------------------- | -------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alicuotaIva`         | string, number | no                                               | Alícuota de IVA: alias (`general`, `reducida`, `incrementada`, `cero`) o número (`0`, `2.5`, `5`, `10.5`, `21`, `27`); acepta `"10.5"` o `10.5` |
-| `alicuotas`           | array          | no                                               | Varias alícuotas: `[{ "tasa": "general", "monto": 1210 }]`, monto con IVA incluido; con esto `montoTotal` es opcional                           |
-| `aliasCbu`            | string         | no                                               | Alias del CBU (facturas FCE)                                                                                                                    |
-| `anulacion`           | boolean        | no                                               | NC/ND FCE de anulación                                                                                                                          |
-| `cbu`                 | string         | en facturas FCE, salvo `config.cbu`              | CBU del emisor (facturas FCE)                                                                                                                   |
-| `comprobanteAsociado` | object         | no                                               | Comprobante asociado                                                                                                                            |
-| `concepto`            | string         | sí, salvo default por flags/config               | Concepto                                                                                                                                        |
-| `codigoMoneda`        | string         | no                                               | Moneda: código ISO (`ARS`, `USD`, `UYU`…) o de ARCA (`PES`, `DOL`, `011`…)                                                                      |
-| `cotizacionMoneda`    | number         | no                                               | Cotización de la moneda; en moneda extranjera, sin ella se usa la oficial de ARCA                                                               |
-| `mismaMoneda`         | boolean        | no                                               | El pago se cancela en la moneda extranjera                                                                                                      |
-| `dia`                 | number         | no                                               | Deprecado: usá `vencimientoPago`. Vence el próximo día con ese número                                                                           |
-| `emitir`              | boolean        | no                                               | Emisión real                                                                                                                                    |
-| `fechaComprobante`    | string         | no                                               | Fecha del comprobante                                                                                                                           |
-| `importeExento`       | number         | no                                               | Parte exenta del total (A y B)                                                                                                                  |
-| `importeNoGravado`    | number         | no                                               | Parte no gravada del total (A y B)                                                                                                              |
-| `ivaReceptor`         | string         | sí, salvo con CUIT (padrón) o default por config | Condición IVA del receptor; con CUIT y sin este campo, la del padrón                                                                            |
-| `montoTotal`          | number         | sí, salvo con `alicuotas`                        | Importe total                                                                                                                                   |
-| `periodoAsociado`     | object         | no                                               | `{ "desde": "01-09-2026", "hasta": "30-09-2026" }`; alternativa a `comprobanteAsociado` en notas comunes                                        |
-| `numeroDocumento`     | number         | depende del tipo de documento                    | Número de documento                                                                                                                             |
-| `pdf`                 | boolean        | no                                               | `true` genera el PDF y `false` no, como `--exportar-pdf` y `--sin-pdf`. Ver [PDF](pdf.md)                                                       |
-| `descripcion`         | string         | no                                               | Detalle del comprobante en el PDF; ARCA no lo recibe                                                                                            |
-| `condicionVenta`      | string \| null | no                                               | Condición de venta en el PDF (`contado`, `cuenta-corriente`… o un texto); `null` omite el valor de la config; ARCA no la recibe                 |
-| `receptorNombre`      | string         | no                                               | Nombre o razón social del receptor en el PDF; ARCA no lo recibe                                                                                 |
-| `receptorDomicilio`   | string         | no                                               | Domicilio del receptor en el PDF; ARCA no lo recibe                                                                                             |
-| `previsualizar`       | boolean        | no                                               | Preview sin emitir                                                                                                                              |
-| `puntoVenta`          | number         | no                                               | Punto de venta                                                                                                                                  |
-| `servicioDesde`       | string         | no                                               | Fecha inicio de servicio                                                                                                                        |
-| `servicioHasta`       | string         | no                                               | Fecha fin de servicio                                                                                                                           |
-| `vencimientoPago`     | string         | no                                               | Fecha de vencimiento del pago                                                                                                                   |
-| `tipoDocumento`       | string         | no                                               | `consumidor-final`, `cuit`, `cuil` o `dni`                                                                                                      |
-| `transferencia`       | string         | no                                               | `sca` o `adc` (facturas FCE)                                                                                                                    |
+| Campo                 | Tipo            | Requerido                                        | Descripción                                                                                                                                                                                                                                                           |
+| --------------------- | --------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alicuotaIva`         | string, number  | no                                               | Alícuota de IVA: alias (`general`, `reducida`, `incrementada`, `cero`) o número (`0`, `2.5`, `5`, `10.5`, `21`, `27`); acepta `"10.5"` o `10.5`                                                                                                                       |
+| `alicuotas`           | array           | no                                               | Varias alícuotas: `[{ "tasa": "general", "monto": 1210 }]`, monto con IVA incluido; con esto `montoTotal` es opcional                                                                                                                                                 |
+| `aliasCbu`            | string          | no                                               | Alias del CBU (facturas FCE)                                                                                                                                                                                                                                          |
+| `anulacion`           | boolean         | no                                               | NC/ND FCE de anulación                                                                                                                                                                                                                                                |
+| `cbu`                 | string          | en facturas FCE, salvo `config.cbu`              | CBU del emisor (facturas FCE)                                                                                                                                                                                                                                         |
+| `cliente`             | string          | no                                               | Un cliente guardado (alias, documento o id, ver [Clientes](clientes.md#facturar-a-un-cliente-guardado)): completa documento, condición IVA, nombre y domicilio del receptor. No va con `tipoDocumento` ni `numeroDocumento`; `--cliente` en la línea de comandos gana |
+| `comprobanteAsociado` | object          | no                                               | Comprobante asociado                                                                                                                                                                                                                                                  |
+| `concepto`            | string          | sí, salvo default por flags/config               | Concepto                                                                                                                                                                                                                                                              |
+| `codigoMoneda`        | string          | no                                               | Moneda: código ISO (`ARS`, `USD`, `UYU`…) o de ARCA (`PES`, `DOL`, `011`…)                                                                                                                                                                                            |
+| `cotizacionMoneda`    | number          | no                                               | Cotización de la moneda; en moneda extranjera, sin ella se usa la oficial de ARCA                                                                                                                                                                                     |
+| `mismaMoneda`         | boolean         | no                                               | El pago se cancela en la moneda extranjera                                                                                                                                                                                                                            |
+| `dia`                 | number          | no                                               | Deprecado: usá `vencimientoPago`. Vence el próximo día con ese número                                                                                                                                                                                                 |
+| `emitir`              | boolean         | no                                               | Emisión real                                                                                                                                                                                                                                                          |
+| `fechaComprobante`    | string          | no                                               | Fecha del comprobante                                                                                                                                                                                                                                                 |
+| `guardarCliente`      | boolean, string | no                                               | Con CAE, guardar el receptor como cliente: `true` sin alias o el alias (ver [Guardar el cliente](cli-reference.md#guardar-el-cliente)); `--guardar-cliente` gana                                                                                                      |
+| `importeExento`       | number          | no                                               | Parte exenta del total (A y B)                                                                                                                                                                                                                                        |
+| `importeNoGravado`    | number          | no                                               | Parte no gravada del total (A y B)                                                                                                                                                                                                                                    |
+| `ivaReceptor`         | string          | sí, salvo con CUIT (padrón) o default por config | Condición IVA del receptor; con CUIT y sin este campo, la del padrón                                                                                                                                                                                                  |
+| `montoTotal`          | number          | sí, salvo con `alicuotas`                        | Importe total                                                                                                                                                                                                                                                         |
+| `periodoAsociado`     | object          | no                                               | `{ "desde": "01-09-2026", "hasta": "30-09-2026" }`; alternativa a `comprobanteAsociado` en notas comunes                                                                                                                                                              |
+| `numeroDocumento`     | number          | depende del tipo de documento                    | Número de documento                                                                                                                                                                                                                                                   |
+| `pdf`                 | boolean         | no                                               | `true` genera el PDF y `false` no, como `--exportar-pdf` y `--sin-pdf`. Ver [PDF](pdf.md)                                                                                                                                                                             |
+| `descripcion`         | string          | no                                               | Detalle del comprobante en el PDF; ARCA no lo recibe                                                                                                                                                                                                                  |
+| `condicionVenta`      | string \| null  | no                                               | Condición de venta en el PDF (`contado`, `cuenta-corriente`… o un texto); `null` omite el valor de la config; ARCA no la recibe                                                                                                                                       |
+| `receptorNombre`      | string          | no                                               | Nombre o razón social del receptor en el PDF; ARCA no lo recibe                                                                                                                                                                                                       |
+| `receptorDomicilio`   | string          | no                                               | Domicilio del receptor en el PDF; ARCA no lo recibe                                                                                                                                                                                                                   |
+| `previsualizar`       | boolean         | no                                               | Preview sin emitir                                                                                                                                                                                                                                                    |
+| `puntoVenta`          | number          | no                                               | Punto de venta                                                                                                                                                                                                                                                        |
+| `servicioDesde`       | string          | no                                               | Fecha inicio de servicio                                                                                                                                                                                                                                              |
+| `servicioHasta`       | string          | no                                               | Fecha fin de servicio                                                                                                                                                                                                                                                 |
+| `vencimientoPago`     | string          | no                                               | Fecha de vencimiento del pago                                                                                                                                                                                                                                         |
+| `tipoDocumento`       | string          | no                                               | `consumidor-final`, `cuit`, `cuil` o `dni`                                                                                                                                                                                                                            |
+| `transferencia`       | string          | no                                               | `sca` o `adc` (facturas FCE)                                                                                                                                                                                                                                          |
 
 ### Claves desconocidas y tipos
 
@@ -60,7 +62,7 @@ Cada objeto se valida contra esta lista antes de mezclarlo con los flags y la co
 - En un lote, cada ítem se valida por separado y el error sale en `BATCH_VALIDATION_ERROR` con su índice (ver [abajo](#validación-y-errores-del-lote)). Un array vacío también es error.
 - Los avisos de `avisos` nombran la clave del JSON cuando el dato vino de `--cargar`, y el flag cuando vino de un flag: por ejemplo, `"descripcion"` o `"receptorNombre"` sin PDF, `"dia"` (deprecada) o `"descripcion"` con `"items"` en la `E`.
 
-Con un solo comprobante, `detalles.campos` lista cada problema con su ruta en el JSON:
+Con un solo comprobante, en todas las familias (también la `E`), `detalles.campos` lista cada problema con su ruta en el JSON:
 
 ```json
 {
@@ -81,7 +83,7 @@ Con un solo comprobante, `detalles.campos` lista cada problema con su ruta en el
 
 ### Flags y claves del JSON
 
-Los nombres de las claves no siempre coinciden con los flags. Si pasás las dos cosas, gana el flag.
+Los nombres de las claves no siempre coinciden con los flags. Si pasás las dos cosas, gana el flag, que además puede descartar otros datos del archivo: ver [Datos del JSON que un flag descarta](validation-rules.md#datos-del-json-que-un-flag-descarta).
 
 | Flag                                                          | Clave del JSON                      |
 | ------------------------------------------------------------- | ----------------------------------- |
@@ -97,6 +99,8 @@ Los nombres de las claves no siempre coinciden con los flags. Si pasás las dos 
 | `--moneda`, `--mda`                                           | `codigoMoneda`                      |
 | `--cotizacion-moneda`, `--cm`                                 | `cotizacionMoneda`                  |
 | `--misma-moneda`                                              | `mismaMoneda`                       |
+| `--cliente`                                                   | `cliente`                           |
+| `--guardar-cliente`                                           | `guardarCliente`                    |
 | `--cuit`, `--cuil`, `--dni`, `--consumidor-final`, `--cfinal` | `tipoDocumento` y `numeroDocumento` |
 | `--iva-receptor`, `--ir`, `--ir-*`                            | `ivaReceptor`                       |
 | `--servicio-desde`, `--sd`                                    | `servicioDesde`                     |
@@ -125,14 +129,14 @@ Los nombres de las claves no siempre coinciden con los flags. Si pasás las dos 
 
 ### Objeto `comprobanteAsociado`
 
-| Campo        | Tipo   | Requerido       | Descripción                                                         |
-| ------------ | ------ | --------------- | ------------------------------------------------------------------- |
-| `atajo`      | string | sí\*            | Atajo del comprobante asociado                                      |
-| `cuit`       | string | sí para notas   | CUIT del comprobante asociado (en NC/ND FCE, por defecto el emisor) |
-| `fecha`      | string | sí en NC/ND FCE | Fecha del comprobante asociado                                      |
-| `numero`     | number | sí para notas   | Número del comprobante asociado                                     |
-| `puntoVenta` | number | sí para notas   | Punto de venta del comprobante asociado                             |
-| `tipo`       | number | sí\*            | Tipo ARCA del comprobante asociado                                  |
+| Campo        | Tipo   | Requerido     | Descripción                                                                                                  |
+| ------------ | ------ | ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `atajo`      | string | sí\*          | Atajo del comprobante asociado                                                                               |
+| `cuit`       | string | no            | CUIT del comprobante asociado; por defecto, el emisor                                                        |
+| `fecha`      | string | no            | Fecha del comprobante asociado; en NC/ND FCE, si falta, se toma de ARCA                                      |
+| `numero`     | number | sí para notas | Número del comprobante asociado                                                                              |
+| `puntoVenta` | number | no            | Punto de venta del comprobante asociado; por defecto, el de la nota. Obligatorio si `cuit` es de otro emisor |
+| `tipo`       | number | sí\*          | Tipo ARCA del comprobante asociado                                                                           |
 
 \* Hay que informar `atajo` o `tipo`, pero no hace falta enviar ambos.
 
@@ -172,35 +176,38 @@ Los nombres de las claves no siempre coinciden con los flags. Si pasás las dos 
 
 ## Factura de exportación (E)
 
-La factura `E` (`arcli fe` o `arcli factura e`) y sus notas de crédito y débito (`arcli nce`, `arcli nde`) no comparten el JSON de facturación: no tiene concepto, IVA ni receptor con documento, y `--cargar` acepta **un objeto, nunca un array** (el lote de exportación no está soportado y responde `INPUT_VALIDATION_ERROR`). Una clave desconocida es error.
+La factura `E` (`arcli fe` o `arcli factura e`) y sus notas de crédito y débito (`arcli nce`, `arcli nde`) no comparten el JSON de facturación: no tiene concepto, IVA ni receptor con documento, y `--cargar` acepta **un objeto, nunca un array** (el lote de exportación no está soportado y responde `INPUT_VALIDATION_ERROR`). Una clave desconocida o un tipo incorrecto es error, con los mismos mensajes que en [A, B y C](#claves-desconocidas-y-tipos): qué llegó y, si hay una clave parecida, cuál es, también dentro de `items` y `comprobanteAsociado`, con cada problema en `detalles.campos`. Si el JSON no es un objeto, o trae `monto` y `montoTotal` juntos, `detalles` es `null`.
 
 ### Input de `--cargar`
 
-| Campo                                       | Tipo              | Requerido | Descripción                                                                                                                                                        |
-| ------------------------------------------- | ----------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cliente`                                   | string            | sí        | Nombre del cliente del exterior                                                                                                                                    |
-| `domicilioCliente`                          | string            | sí        | Domicilio del cliente                                                                                                                                              |
-| `paisDestino`                               | string \| number  | sí        | Código de ARCA o nombre del país (`203`, `"Brasil"`)                                                                                                               |
-| `montoTotal`                                | number            | sí        | Total del comprobante, igual que en A, B y C. `monto` sigue andando, con un aviso, hasta la 3.0.0; las dos juntas son un error. Tiene que dar la suma de los ítems |
-| `numero`                                    | number            | no        | Por defecto, el siguiente al último de ese tipo en el punto de venta, que ARCLI consulta en WSFEX                                                                  |
-| `actividad`                                 | number            | no        | Código de la tabla de actividades de WSFEX. Si falta, sale de `exportacion.actividad`; sin ninguna, la `E` va sin actividad                                        |
-| `items`                                     | array             | no        | Renglones (ver abajo). Sin ítems va uno solo con `descripcion` por el total                                                                                        |
-| `idImpositivo`                              | string            | no        | ID impositivo del cliente en su país                                                                                                                               |
-| `cuitPais`                                  | number            | no        | CUIT del país del cliente; si falta sale de la tabla de ARCA, y si la tabla no trae el destino va solo `idImpositivo` (1580)                                       |
-| `tipoExpo`                                  | `1` \| `2` \| `4` | no        | `2` servicios (por defecto), `1` bienes, `4` otros                                                                                                                 |
-| `incoterm`, `descripcionIncoterm`           | string            | no        | Código y descripción del incoterm (`FOB`, `CIF`…)                                                                                                                  |
-| `idioma`                                    | number            | no        | `1` español (por defecto), `2` inglés, `3` portugués                                                                                                               |
-| `formaPago`                                 | string            | no        | Por defecto `Transferencia Internacional`                                                                                                                          |
-| `permisos`, `permisoExistente`              | string[], boolean | no        | IDs de permiso de embarque y si ya están informados en ARCA; solo con `tipoExpo: 1`                                                                                |
-| `idSolicitud`                               | number            | no        | ID de la solicitud; si falta se pide a WSFEX                                                                                                                       |
-| `puntoVenta`                                | number            | no        | Por defecto, el de la config                                                                                                                                       |
-| `fechaComprobante`, `fechaPago`             | string            | no        | Formato argentino: `27/10/2026`, `27-10-26` o solo día y mes, o `hoy`, `ayer`, `+N`, `-N`. `fechaPago` no va en bienes (`tipoExpo: 1`): se ignora con un aviso     |
-| `codigoMoneda`, `cotizacionMoneda`          | string, number    | no        | `USD` viaja como `DOL` (por defecto); sin cotización se usa la de aduana que publica ARCA                                                                          |
-| `mismaMoneda`                               | boolean           | no        | Pago en la misma moneda extranjera (`CanMisMonExt` en `S`). No cambia la cotización: sale de `cotizacionMoneda` o, sin ella, de la de aduana                       |
-| `observaciones`, `observacionesComerciales` | string            | no        | Van a `Obs` y `Obs_comerciales`                                                                                                                                    |
-| `descripcion`                               | string            | no        | Descripción del renglón único cuando no hay `items`; por defecto `Según detalle`                                                                                   |
-| `pdf`, `emitir`, `previsualizar`            | boolean           | no        | Igual que en el resto de los comprobantes: `"previsualizar": false` no emite, decide la config (y en una terminal pregunta)                                        |
-| `comprobanteAsociado`                       | object            | notas     | Solo en `nce` y `nde`: el comprobante que ajusta la nota (ver abajo). En `fe` es un error                                                                          |
+| Campo                                       | Tipo              | Requerido                         | Descripción                                                                                                                                                                                                              |
+| ------------------------------------------- | ----------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `receptorNombre`                            | string            | sí, salvo con un cliente guardado | Nombre del cliente del exterior, como en A, B y C                                                                                                                                                                        |
+| `receptorDomicilio`                         | string            | sí, salvo con un cliente guardado | Domicilio del cliente                                                                                                                                                                                                    |
+| `cliente`                                   | string            | no                                | Un cliente guardado del exterior (alias o id): completa nombre, domicilio, país, CUIT del país e ID impositivo. Hasta la 3.0, si no es un cliente guardado es el nombre, con un aviso de deprecado: usá `receptorNombre` |
+| `guardarCliente`                            | boolean \| string | no                                | Con CAE, guardar el receptor como cliente: `true` sin alias o el alias; `--guardar-cliente` gana                                                                                                                         |
+| `domicilioCliente`                          | string            | no                                | Deprecada hasta la 3.0, con un aviso: usá `receptorDomicilio`                                                                                                                                                            |
+| `paisDestino`                               | string \| number  | sí                                | Código de ARCA o nombre del país (`203`, `"Brasil"`)                                                                                                                                                                     |
+| `montoTotal`                                | number            | sí, sin `items`                   | Total del comprobante, igual que en A, B y C. `monto` sigue andando, con un aviso, hasta la 3.0.0; las dos juntas son un error. Con `items` es opcional: el total es su suma y, si va, tiene que coincidir               |
+| `numero`                                    | number            | no                                | Por defecto, el siguiente al último de ese tipo en el punto de venta, que ARCLI consulta en WSFEX                                                                                                                        |
+| `actividad`                                 | number            | no                                | Código de la tabla de actividades de WSFEX. Si falta, sale de `exportacion.actividad`; sin ninguna, la `E` va sin actividad                                                                                              |
+| `items`                                     | array             | no                                | Renglones (ver abajo). Sin ítems va uno solo con `descripcion` por el total                                                                                                                                              |
+| `idImpositivo`                              | string            | no                                | ID impositivo del cliente en su país                                                                                                                                                                                     |
+| `cuitPais`                                  | number            | no                                | CUIT del país del cliente; si falta sale de la tabla de ARCA, y si la tabla no trae el destino va solo `idImpositivo` (1580)                                                                                             |
+| `tipoExpo`                                  | `1` \| `2` \| `4` | no                                | `2` servicios (por defecto), `1` bienes, `4` otros                                                                                                                                                                       |
+| `incoterm`, `descripcionIncoterm`           | string            | no                                | Código y descripción del incoterm (`FOB`, `CIF`…)                                                                                                                                                                        |
+| `idioma`                                    | number            | no                                | `1` español (por defecto), `2` inglés, `3` portugués                                                                                                                                                                     |
+| `formaPago`                                 | string            | no                                | Por defecto `Transferencia Internacional`                                                                                                                                                                                |
+| `permisos`, `permisoExistente`              | string[], boolean | no                                | IDs de permiso de embarque y si ya están informados en ARCA; solo con `tipoExpo: 1`                                                                                                                                      |
+| `idSolicitud`                               | number            | no                                | ID de la solicitud; si falta se pide a WSFEX                                                                                                                                                                             |
+| `puntoVenta`                                | number            | no                                | Por defecto, el de la config                                                                                                                                                                                             |
+| `fechaComprobante`, `fechaPago`             | string            | no                                | Formato argentino: `27/10/2026`, `27-10-26` o solo día y mes, o `hoy`, `ayer`, `+N`, `-N`. `fechaPago` no va en bienes (`tipoExpo: 1`): se ignora con un aviso                                                           |
+| `codigoMoneda`, `cotizacionMoneda`          | string, number    | no                                | `USD` viaja como `DOL` (por defecto); sin cotización se usa la de aduana que publica ARCA                                                                                                                                |
+| `mismaMoneda`                               | boolean           | no                                | Pago en la misma moneda extranjera (`CanMisMonExt` en `S`). No cambia la cotización: sale de `cotizacionMoneda` o, sin ella, de la de aduana                                                                             |
+| `observaciones`, `observacionesComerciales` | string            | no                                | Van a `Obs` y `Obs_comerciales`                                                                                                                                                                                          |
+| `descripcion`                               | string            | no                                | Descripción del renglón único cuando no hay `items`; por defecto `Según detalle`                                                                                                                                         |
+| `pdf`, `emitir`, `previsualizar`            | boolean           | no                                | Igual que en el resto de los comprobantes: `"previsualizar": false` no emite, decide la config (y en una terminal pregunta)                                                                                              |
+| `comprobanteAsociado`                       | object            | notas                             | Solo en `nce` y `nde`: el comprobante que ajusta la nota (ver abajo). En `fe` es un error                                                                                                                                |
 
 Cada ítem:
 
@@ -223,7 +230,7 @@ Cada ítem:
 | `cuit`       | string | no        | Solo puede ser el CUIT emisor (error 2031 de ARCA)                    |
 | `fecha`      | string | no        | No se usa: la fecha sale de ARCA. Si viene, sale un aviso en `avisos` |
 
-En una nota, `cliente`, `domicilioCliente`, `paisDestino`, `actividad` y la moneda salen del asociado si faltan, y `fechaPago`, `mismaMoneda` y `permisoExistente` son un error, porque ARCA los rechaza en las notas. `permisos` es opcional en las notas de bienes (`tipoExpo: 1`) y va sin `permisoExistente`.
+En una nota, `receptorNombre`, `receptorDomicilio`, `paisDestino`, `actividad` y la moneda salen del asociado si faltan, y `fechaPago`, `mismaMoneda` y `permisoExistente` son un error, porque ARCA los rechaza en las notas. `permisos` es opcional en las notas de bienes (`tipoExpo: 1`) y va sin `permisoExistente`.
 
 ```json
 {
@@ -237,8 +244,8 @@ Una factura:
 
 ```json
 {
-  "cliente": "ACME LLC",
-  "domicilioCliente": "123 Main St",
+  "receptorNombre": "ACME LLC",
+  "receptorDomicilio": "123 Main St",
   "paisDestino": 203,
   "montoTotal": 1500,
   "actividad": 620100,
@@ -319,7 +326,7 @@ Es el mismo resumen que A, B y C (`atajo`, `cae`, `estado`, `errores`, `observac
 
 En las notas, `solicitud` lleva `Cmps_asoc` con el asociado y `Permiso_existente` vacío (con `Permisos` solo si la nota de bienes los informa), y no lleva `Fecha_pago` ni `CanMisMonExt`. La factura de bienes (`tipoExpo: 1`) tampoco lleva `Fecha_pago`: ARCA la rechaza (error 1673). La factura en pesos (`PES`) no lleva `CanMisMonExt`: ARCA pide que no se informe (error 1605). Si la tabla de ARCA no trae CUIT para el destino y no se pasa `--cuit-pais`, `solicitud` no lleva `Cuit_pais_cliente` y `exportacion.cuitPaisCliente` es `null`: la `E` va solo con el ID impositivo (error 1580).
 
-`exportacion.destino.nombre`, `exportacion.incotermDescripcion` y `exportacion.items[].unidad` salen de las tablas de WSFEX; si la tabla no trae el nombre, quedan en `null` y el código numérico sigue disponible. `exportacion.actividad` lista los códigos de actividad informados en `solicitud.Actividades` (de `--actividad` o de `exportacion.actividad`); sin actividad, `solicitud` no trae `Actividades` y la lista va vacía y `exportacion.mismaMoneda` indica si el pago se cancela en la misma moneda extranjera (`solicitud.CanMisMonExt` en `S`).
+`exportacion.destino.nombre`, `exportacion.incotermDescripcion` y `exportacion.items[].unidad` salen de las tablas de WSFEX; si la tabla no trae el nombre, quedan en `null` y el código numérico sigue disponible. Si una tabla no respondió (sale en `avisos`), solo `unidad` queda en `null`: sin la de países o sin la descripción del incoterm, la vista previa corta. `exportacion.actividad` lista los códigos de actividad informados en `solicitud.Actividades` (de `--actividad` o de `exportacion.actividad`); sin actividad, `solicitud` no trae `Actividades` y la lista va vacía y `exportacion.mismaMoneda` indica si el pago se cancela en la misma moneda extranjera (`solicitud.CanMisMonExt` en `S`).
 
 Una actividad que no está en la tabla de actividades de WSFEX es `INPUT_VALIDATION_ERROR` antes de ir a ARCA, porque ARCA la rechaza (error 2105). En `arcli factura e`, los flags de A, B y C que se saltean salen en `avisos`. En la factura, `solicitud` no trae `Cmps_asoc` ni `Opcionales`: ARCA rechaza esos bloques vacíos (error 1820 el primero).
 
@@ -354,22 +361,32 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
 
 **Antes de emitir el primer comprobante, ARCLI valida todos los del lote**: la forma del JSON, las consultas a ARCA que se hacen antes de emitir (IVA receptor desde el padrón, cotización oficial) y las reglas de negocio (IVA receptor por letra, fechas, FCE, montos…).
 
-- Si alguno es inválido o falla su consulta, **no se emite ninguno** y el error `BATCH_VALIDATION_ERROR` lista **todos** los ítems con problemas, con su índice (desde 1) y el motivo.
-- Si la emisión se corta a mitad del lote (red, ARCA), ARCLI **muestra primero los comprobantes ya procesados**, con su PDF si corresponde (según `pdf` o `--exportar-pdf`, igual que en un lote completo; en `--json`, cada uno con su campo `pdf`), y después el error `BATCH_EMISSION_ERROR`, que indica en qué ítem falló y cuáles quedaron sin procesar. **No vuelvas a cargar los ya emitidos**. Si viene `detalles.sinConfirmar`, el que falló puede haberse emitido igual: verificalo con `arcli ultimos` antes de reintentarlo. Si no viene, falló antes de emitir (login, último número) y ya está en `detalles.sinProcesar`. Después reintentá los de `sinProcesar`.
+- Si alguno es inválido o falla su consulta, **no se emite ninguno** y el error `BATCH_VALIDATION_ERROR` lista **todos** los ítems con problemas, con su índice (desde 1), el motivo y los mismos `codigo` y `sugerencia` que daría ese comprobante solo. Con `TRANSIENT_ERROR` no hay nada que corregir en el archivo: esperá y reintentá. Con `UNEXPECTED_ERROR` tampoco, y si es la red alcanza con reintentar; pero si `error` habla del certificado o del login (`cms.cert.untrusted`, `LoginFault`), no reintentes: revisá el certificado. Si el error de ese comprobante solo traería `detalles.codigoCausa` (falló una consulta a ARCA), el ítem trae `codigoCausa` con el mismo valor; puede ser `UNEXPECTED_ERROR`, por ejemplo sin red. Los demás `detalles` no van. Un ítem con el documento del receptor o el punto de venta inválido no consulta a ARCA; los demás sí, para listar todo junto.
+- Si la emisión se corta a mitad del lote (red, ARCA), ARCLI **muestra primero los comprobantes ya procesados**, con su PDF si corresponde (según `pdf` o `--exportar-pdf`, igual que en un lote completo; en `--json`, cada uno con su campo `pdf`), y después el error `BATCH_EMISSION_ERROR`, que indica en qué ítem falló y cuáles quedaron sin procesar. **No vuelvas a cargar los ya emitidos** (los que tienen CAE). Si viene `detalles.sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae `error` antes de reintentarlo; `detalles.numero` es el número que se le pidió a ARCA. Si no viene, el que falló no se emitió y está en `detalles.sinProcesar`. Después reintentá los de `sinProcesar`. `detalles.codigoCausa` es el `codigo` que daría solo el comprobante que falló, por ejemplo `EMISSION_UNCERTAIN`, `TRANSIENT_ERROR` o `UNEXPECTED_ERROR` (sin red). `sugerencia` dice qué hacer con el lote y es la misma que muestra el panel; la de la causa no se copia. En `error`, tres o más sin procesar salen como rango (`Sin procesar: #3 a #100 (98).`); `detalles.sinProcesar` trae siempre la lista completa.
+- Si lo cortás con `Ctrl+C` (o con `SIGTERM`), sale el mismo error con lo emitido y lo que falta ([detalle](#cortar-mientras-se-emite)).
 
 ```json
 {
   "codigo": "BATCH_VALIDATION_ERROR",
   "detalles": {
     "comprobantes": [
-      { "error": "Falta el dato: monto.", "indice": 2 },
+      { "codigo": "INPUT_VALIDATION_ERROR", "error": "Falta el dato: monto.", "indice": 2, "sugerencia": null },
       {
+        "codigo": "INPUT_VALIDATION_ERROR",
         "error": "La factura B de $ 10.000.000 o más requiere identificar al consumidor final. Usá `--dni`, `--cuit` o `--cuil`.",
-        "indice": 3
+        "indice": 3,
+        "sugerencia": null
+      },
+      {
+        "codigo": "INPUT_VALIDATION_ERROR",
+        "error": "...",
+        "indice": 4,
+        "sugerencia": null,
+        "codigoCausa": "UNEXPECTED_ERROR"
       }
     ]
   },
-  "error": "2 de 4 comprobantes del lote tienen errores. No se emitió ninguno.\n\n#2: ...",
+  "error": "3 de 4 comprobantes del lote tienen errores. No se emitió ninguno.\n\n#2: ...",
   "sugerencia": null
 }
 ```
@@ -377,9 +394,17 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
 ```json
 {
   "codigo": "BATCH_EMISSION_ERROR",
-  "detalles": { "fallo": 3, "procesados": 2, "sinConfirmar": 3, "sinProcesar": [4], "total": 4 },
-  "error": "El lote se interrumpió en el comprobante #3: ...\nProcesados: 2 de 4. Sin procesar: #4.\nEl #3 puede haberse emitido: verificalo con `arcli ultimos` antes de reintentarlo.",
-  "sugerencia": null
+  "detalles": {
+    "procesados": 2,
+    "fallo": 3,
+    "sinProcesar": [4],
+    "sinConfirmar": 3,
+    "numero": 44,
+    "total": 4,
+    "codigoCausa": "EMISSION_UNCERTAIN"
+  },
+  "error": "El lote se interrumpió en el comprobante #3: ...\nProcesados: 2 de 4.\nSin procesar: #4.\nEl #3 puede haberse emitido: verificalo con `arcli ultimos fc --pv 3 --testing` antes de reintentarlo.",
+  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #3 antes de reintentarlo. Después reintentá únicamente los que quedaron sin procesar."
 }
 ```
 
@@ -403,15 +428,16 @@ La salida humana no debe tratarse como contrato estable para automatización. Pa
 
 Una clave del JSON no cambia sin aviso. Antes de sacarla o de cambiarle el tipo, sigue funcionando y la respuesta suma `deprecado`: una lista de frases con qué pasa y qué usar. Solo aparece si esa respuesta trae algo deprecado, nunca es un error y no se muestra en la terminal.
 
-| Clave deprecada                            | Dónde                    | Qué usar                                                   |
-| ------------------------------------------ | ------------------------ | ---------------------------------------------------------- |
-| `Code`, `Msg` en `errores` y `eventos`     | emisión de A, B y C      | `codigo`, `mensaje`                                        |
-| `code`, `message` en `errores` y `eventos` | emisión de la factura E  | `codigo`, `mensaje`                                        |
-| `puntoVenta` como objeto                   | `estado`                 | `puntoVentaDetalle`; en la 3.0.0 `puntoVenta` es un número |
-| `cuit` como número                         | `padron`, `fce-obligado` | Leelo como texto: en la 3.0.0 es un string                 |
-| `detalles.errors`                          | errores de ARCA          | `detalles.errores`, con `codigo` y `mensaje`               |
-| `monto` en `--cargar`                      | factura E                | `montoTotal`; este aviso sale en `avisos` y en la terminal |
-| `comprobantesPorLista`                     | `config --json`          | `filasPorLista`, que trae el mismo valor                   |
+| Clave deprecada                            | Dónde                      | Qué usar                                                   |
+| ------------------------------------------ | -------------------------- | ---------------------------------------------------------- |
+| `Code`, `Msg` en `errores` y `eventos`     | emisión de A, B y C        | `codigo`, `mensaje`                                        |
+| `code`, `message` en `errores` y `eventos` | emisión de la factura E    | `codigo`, `mensaje`                                        |
+| `puntoVenta` como objeto                   | `estado`                   | `puntoVentaDetalle`; en la 3.0.0 `puntoVenta` es un número |
+| `cuit` como número                         | `padron`, `fce-obligado`   | Leelo como texto: en la 3.0.0 es un string                 |
+| `detalles.errors`                          | errores de ARCA            | `detalles.errores`, con `codigo` y `mensaje`               |
+| `code` y `msg` en `detalles.errores`       | errores de ARCA por `wsfe` | `codigo`, `mensaje`                                        |
+| `monto` en `--cargar`                      | factura E                  | `montoTotal`; este aviso sale en `avisos` y en la terminal |
+| `comprobantesPorLista`                     | `config --json`            | `filasPorLista`, que trae el mismo valor                   |
 
 Todas se sacan en la 3.0.0.
 
@@ -421,32 +447,55 @@ Todas se sacan en la 3.0.0.
 
 ARCLI serializa un resumen del resultado. Con `--bruto` se agrega además el campo `respuesta` (ver [abajo](#output-con---bruto)); el resto no cambia.
 
-| Campo              | Tipo                                                             | Descripción                                                                                                                                                                              |
-| ------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `atajo`            | `string`                                                         | Atajo del comprobante                                                                                                                                                                    |
-| `avisos`           | `string[]`                                                       | Avisos de ARCLI: régimen FCE, padrón, certificado por vencer, cotización oficial usada por defecto, clave `cotizacion` deprecada o flags salteados (ver [abajo](#aviso-del-certificado)) |
-| `cae`              | `string \| null`                                                 | CAE informado por ARCA                                                                                                                                                                   |
-| `caeVencimiento`   | `string \| null`                                                 | Vencimiento del CAE                                                                                                                                                                      |
-| `comprobante`      | `string`                                                         | Nombre visible del comprobante                                                                                                                                                           |
-| `deprecado`        | `string[]`, opcional                                             | Claves de esta respuesta que se sacan en la 3.0.0 (ver [Estabilidad del contrato](#estabilidad-del-contrato))                                                                            |
-| `entorno`          | `"testing" \| "produccion"`                                      | Entorno en que se emitió o previsualizó                                                                                                                                                  |
-| `errores`          | `object[]`                                                       | Errores de ARCA, con `codigo` y `mensaje`                                                                                                                                                |
-| `estado`           | `"aprobado" \| "observado" \| "rechazado" \| "previsualizacion"` | Estado normalizado que arma ARCLI; `previsualizacion` en la vista previa, sin emitir                                                                                                     |
-| `eventos`          | `object[]`                                                       | Eventos de ARCA, con `codigo` y `mensaje`                                                                                                                                                |
-| `numero`           | `number \| null`                                                 | Número del comprobante emitido; `null` en una previsualización                                                                                                                           |
-| `observaciones`    | `string[]`                                                       | Observaciones amigables                                                                                                                                                                  |
-| `observacion`      | `string \| null`                                                 | Observaciones unidas en una sola cadena                                                                                                                                                  |
-| `pdf`              | `object`, opcional                                               | Solo si se intentó generar el PDF: `{ ruta }` o `{ error: { codigo, mensaje, sugerencia } }`. Ver [PDF](pdf.md#salida)                                                                   |
-| `previsualizacion` | `boolean`                                                        | `true` si no hubo emisión real                                                                                                                                                           |
-| `puntoVenta`       | `number`                                                         | Punto de venta del comprobante                                                                                                                                                           |
-| `resultado`        | `string \| null`                                                 | Resultado original de ARCA, por ejemplo `A` o `R`                                                                                                                                        |
-| `solicitud`        | `object`                                                         | Solicitud enviada o previsualizada; si se emitió, con el número en `CbteDesde` y `CbteHasta`                                                                                             |
-| `sugerencias`      | `string[]`                                                       | Sugerencias generadas por ARCLI                                                                                                                                                          |
-| `tipoArca`         | `number`                                                         | Tipo ARCA del comprobante                                                                                                                                                                |
+| Campo              | Tipo                                                             | Descripción                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `atajo`            | `string`                                                         | Atajo del comprobante                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `avisos`           | `string[]`                                                       | Avisos de ARCLI: régimen FCE, padrón, certificado por vencer, cotización oficial usada por defecto, fecha futura, cotización de la `E` fuera de rango, tablas de WSFEX que no respondieron, clave `cotizacion` deprecada o flags salteados (ver [abajo](#aviso-del-certificado))                                                                                                                                                                                                                                                                                               |
+| `cae`              | `string \| null`                                                 | CAE informado por ARCA                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `clienteGuardado`  | `object`, opcional                                               | Solo si se facturó a un cliente guardado (`--cliente` o la clave `cliente`), también en la vista previa y en la `E`: `{ "id": "…", "alias": "acme" }`, con `alias: null` si el cliente no tiene. Con `--guardar-cliente` (o la clave `guardarCliente`), solo con CAE y con `"nuevo"`: `true` si se guardó con esta emisión y `false` si ya estaba guardado (por su documento o, en la `E`, por el país y el ID impositivo, o el nombre); si el guardado falla o el comprobante no quedó guardado en esta computadora, la clave no sale. Sin cliente guardado, la clave no sale |
+| `caeVencimiento`   | `string \| null`                                                 | Vencimiento del CAE                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `comprobante`      | `string`                                                         | Nombre visible del comprobante                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `deprecado`        | `string[]`, opcional                                             | Claves de esta respuesta que se sacan en la 3.0.0 (ver [Estabilidad del contrato](#estabilidad-del-contrato))                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `entorno`          | `"testing" \| "produccion"`                                      | Entorno en que se emitió o previsualizó                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `errores`          | `object[]`                                                       | Errores de ARCA, con `codigo` y `mensaje`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `estado`           | `"aprobado" \| "observado" \| "rechazado" \| "previsualizacion"` | Estado normalizado que arma ARCLI; `previsualizacion` en la vista previa, sin emitir                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `eventos`          | `object[]`                                                       | Eventos de ARCA, con `codigo` y `mensaje`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `guardadoLocal`    | `object \| null`                                                 | Si quedó guardado en esta computadora (ver [Guardado local](#guardado-local)): `{ "guardado": true }`, o `{ "guardado": false, "motivo": … }` si no se pudo; `null` en la vista previa y en un rechazo sin CAE                                                                                                                                                                                                                                                                                                                                                                 |
+| `numero`           | `number \| null`                                                 | Número del comprobante emitido; `null` en una vista previa, salvo en la `E`, que ya trae el que va a llevar                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `observaciones`    | `string[]`                                                       | Observaciones amigables                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `observacion`      | `string \| null`                                                 | Observaciones unidas en una sola cadena                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `pdf`              | `object`, opcional                                               | Solo si se intentó generar el PDF: `{ ruta }` o `{ error: { codigo, mensaje, sugerencia } }`. Ver [PDF](pdf.md#salida)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `previsualizacion` | `boolean`                                                        | `true` si no hubo emisión real                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `puntoVenta`       | `number`                                                         | Punto de venta del comprobante                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `resultado`        | `string \| null`                                                 | Resultado original de ARCA, por ejemplo `A` o `R`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `solicitud`        | `object`                                                         | Solicitud enviada o previsualizada; si se emitió, con el número en `CbteDesde` y `CbteHasta`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `sugerencias`      | `string[]`                                                       | Sugerencias generadas por ARCLI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `tipoArca`         | `number`                                                         | Tipo ARCA del comprobante                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+### Guardado local
+
+Cada comprobante emitido con CAE se guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)). Si no se puede, la emisión no cambia (`cae`, `estado` y exit code son los de ARCA): `guardadoLocal` dice por qué, `avisos` trae el texto, que dice que el comprobante está emitido y no hay que repetirlo, y el mismo aviso sale en **stderr**. En un lote, stderr lo dice una sola vez, con la lista.
+
+| `motivo`        | Qué pasó                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `base-tomada`   | Otro ARCLI tuvo la base tomada más de unos 35 s                                                                          |
+| `solo-lectura`  | No se puede escribir en la carpeta de datos                                                                              |
+| `disco-lleno`   | No hay lugar en el disco                                                                                                 |
+| `danada`        | La base está dañada y no se pudo reponer                                                                                 |
+| `version-nueva` | La base la actualizó un ARCLI más nuevo                                                                                  |
+| `otra-base`     | La base de la carpeta es de otro CUIT o entorno                                                                          |
+| `ruta-larga`    | En Windows, la ruta de la carpeta de datos es demasiado larga                                                            |
+| `no-disponible` | No se pudo abrir la carpeta de datos, o el CUIT de la config no es válido                                                |
+| `interrumpido`  | Dos señales (Ctrl+C o `SIGTERM`) mientras se guardaba: la emisión se entrega y ARCLI corta, sin PDF ni el resto del lote |
+| `inesperado`    | Falló algo que no es de la base                                                                                          |
+
+En un lote, después de la primera falla que no se arregla sola (todas menos `danada`, `interrumpido` e `inesperado`) el resto no se intenta y sale con el mismo `motivo`. Que la copia diaria no se pudo hacer, o que la base dañada se repuso desde una copia, va en `avisos` con `guardado: true`.
+
+Con un cliente guardado, lo guardado queda vinculado al cliente, y después del CAE se anota su último uso (también si no se pudo guardar el comprobante; no si ARCA lo rechaza) y, en la E, el nombre de su país como lo trajo la tabla de ARCA. Si no se puede anotar, el aviso sale solo en **stderr**: el `--json`, el CAE y el exit code no cambian.
 
 ### Aviso del certificado
 
-Si a alguno de los certificados configurados (de testing o de producción, sin importar con cuál se trabaja) le quedan menos de 30 días, el aviso sale al principio del comando en **stderr** (stdout queda solo para el JSON) y, en los comandos de facturación, también como un texto más en `avisos`:
+Si a alguno de los certificados configurados (de testing o de producción, el general o el de exportación, sin importar con cuál se trabaja) le quedan menos de 30 días, el aviso sale al principio del comando en **stderr** (stdout queda solo para el JSON) y, en los comandos de facturación, también como un texto más en `avisos`:
 
 ```json
 {
@@ -471,7 +520,10 @@ Ejemplo:
 - ARCA puede devolver `resultado: "A"`
 - ARCLI puede devolver:
   - `estado: "aprobado"` si no hay observaciones
-  - `estado: "observado"` si hubo observaciones
+  - `estado: "observado"` si hubo observaciones, o si ARCA dio el CAE y además informó un error (va en `errores`)
+- Sin CAE, `estado: "rechazado"` si `resultado` es `"R"`, si ARCA rechazó en la cabecera sin el detalle o si no mandó resultado y contestó con algún error con código que no es interno (en los dos últimos, `resultado` es `null`)
+- Con CAE, `sugerencias` nunca propone emitir de nuevo
+- Sin CAE y sin nada de eso no hay resultado que mostrar: sale el error [`EMISSION_UNCERTAIN`](#emisión-sin-confirmar)
 - En la vista previa no se emite: `estado: "previsualizacion"` y `resultado: null`
 
 ```json
@@ -548,7 +600,7 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
 
 ## Comprobantes emitidos (`ultimos` y `consultar`)
 
-`arcli ultimos <tipo> --json` devuelve el tipo de comprobante y la lista, del más nuevo al más viejo:
+`arcli ultimos <tipo> --json` devuelve el tipo de comprobante y la lista, del más nuevo al más viejo. Uno que existe (vino con su número y su CAE) y ARCLI no pudo leer va en su lugar solo con `numero`, `cae` y `error` (`{ "cae": "86400940834444", "error": "No se pudieron leer los datos que devolvió ARCA.", "numero": 12 }`), sin los demás campos (más `origen`, que es `"arca"`); los que se leyeron no traen `error`. Además, un aviso en stderr, en texto, dice cuáles son (sin `--json` sale debajo de la lista):
 
 ```json
 {
@@ -578,7 +630,8 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
       "servicioDesde": "20261001",
       "servicioHasta": "20261031",
       "tributos": [],
-      "vencimientoPago": "20261011"
+      "vencimientoPago": "20261011",
+      "origen": "arca"
     }
   ],
   "entorno": "testing",
@@ -616,6 +669,29 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
 | `observaciones`                  | `string[]`        | Observaciones de ARCA al autorizarlo                                                                                                                                |
 
 De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` cuando ARCA no los informa. La `E` (`fe`, `nce`, `nde`) tiene su propio formato.
+
+**De dónde salió.** Cada comprobante (en `consultar`, en la raíz; en `ultimos`, en cada elemento de `comprobantes`) trae `origen`: `"local"` si salió de lo guardado en esta computadora o `"arca"` si se pidió a ARCA. Los locales traen además `guardadoEl`, cuándo se guardó (fecha y hora ISO, en UTC); los de ARCA no lo traen. El resto del JSON es el mismo venga de donde venga, también en la `E`. En testing y con `--arca` siempre es `"arca"`. Un `consultar` en producción de un comprobante guardado:
+
+```json
+{
+  "atajo": "fb",
+  "comprobante": "Factura B",
+  "tipoArca": 6,
+  "cae": "86400940834444",
+  "numero": 12,
+  "entorno": "produccion",
+  "puntoVenta": 3,
+  "origen": "local",
+  "guardadoEl": "2026-11-18T15:00:00.000Z"
+}
+```
+
+(Recortado: el resto de los campos va en el medio, como arriba. `origen` y `guardadoEl` van al final, también en cada elemento de `comprobantes` de `ultimos`.)
+
+| Campo        | Tipo                | Descripción                                                                              |
+| ------------ | ------------------- | ---------------------------------------------------------------------------------------- |
+| `origen`     | `"local" \| "arca"` | De dónde salió el comprobante: lo guardado en esta computadora o ARCA                    |
+| `guardadoEl` | `string`            | Solo si `origen` es `"local"`: cuándo se guardó, ISO en UTC (`2026-11-18T15:00:00.000Z`) |
 
 ## Padrón (`padron`)
 
@@ -692,6 +768,54 @@ Si el CUIT no figura, es el error `TAXPAYER_NOT_FOUND` (ver [códigos](#códigos
 | `obligado`   | `boolean` | `true` si el receptor está obligado a recibir FCE en esa fecha |
 | `entorno`    | `string`  | `testing` o `produccion`                                       |
 
+## Constatación (`constatar`)
+
+`arcli constatar … --json` devuelve lo que se constató, tal como se mandó a ARCA (servicio WSCDC), y lo que contestó:
+
+```json
+{
+  "atajo": "fa",
+  "codigoAutorizacion": "76463926585341",
+  "constatado": true,
+  "emisor": "30709965812",
+  "entorno": "testing",
+  "errores": [],
+  "eventos": [],
+  "fecha": "20261110",
+  "fechaProceso": "20261117120000",
+  "importeTotal": 12100,
+  "modo": "CAE",
+  "numero": 1234,
+  "observaciones": [],
+  "puntoVenta": 3,
+  "receptor": { "numero": "20111111112", "tipoDocumento": 80 },
+  "resultado": "A",
+  "tipoArca": 1
+}
+```
+
+| Campo                | Tipo             | Descripción                                                                                                                                    |
+| -------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `constatado`         | `boolean`        | `true` si ARCA lo constató (`resultado` `A`): existe y coincide con los datos                                                                  |
+| `resultado`          | `string`         | `A` (constatado) o `R` (no constatado) de ARCA                                                                                                 |
+| `atajo`              | `string \| null` | El atajo de ARCLI (`fa`, `ncb`…); `null` si es un tipo que ARCLI no emite, como la A con leyenda (51)                                          |
+| `tipoArca`           | `number`         | El código del tipo de comprobante en ARCA                                                                                                      |
+| `emisor`             | `string`         | CUIT de quien emitió el comprobante                                                                                                            |
+| `puntoVenta`         | `number`         | Punto de venta del comprobante                                                                                                                 |
+| `numero`             | `number`         | Número del comprobante                                                                                                                         |
+| `fecha`              | `string`         | Fecha del comprobante, formato ARCA `yyyymmdd`                                                                                                 |
+| `importeTotal`       | `number`         | Importe total que se constató                                                                                                                  |
+| `modo`               | `string`         | `CAE` o `CAEA`                                                                                                                                 |
+| `codigoAutorizacion` | `string`         | El CAE o CAEA, 14 dígitos                                                                                                                      |
+| `receptor`           | `object \| null` | `numero` (texto, solo dígitos) y `tipoDocumento` (80 CUIT, 86 CUIL, 96 DNI); `null` si no se mandó                                             |
+| `fechaProceso`       | `string \| null` | Cuándo lo procesó ARCA, `yyyymmddhhmmss`                                                                                                       |
+| `observaciones`      | `array`          | `{ "codigo", "mensaje" }` de ARCA: el motivo de un no constatado (por ejemplo `100`, el CAE no existe) o un aviso de uno constatado (`200`)    |
+| `eventos`            | `array`          | `{ "codigo", "mensaje" }`: avisos generales de ARCA, sin el código 0 vacío que manda siempre                                                   |
+| `errores`            | `array`          | `{ "codigo", "mensaje" }`: errores que ARCA mandó junto a un constatado; con uno no constatado, un error corta como `ARCA_VOUCHER_CHECK_ERROR` |
+| `entorno`            | `string`         | `testing` o `produccion`                                                                                                                       |
+
+El código de salida dice el resultado: `0` constatado, `2` no constatado (no existe o no coincide: observaciones 100 y 102 a 112; el JSON sale igual, en stdout) y `1` un error (en stderr, como el resto: [códigos](#códigos-de-error)). Si ARCA rechaza un dato de la consulta (un error de formato 1 a 10, o las observaciones 101 y 113 a 118: falta el receptor, una fecha anterior a 2013), no es un no constatado, aunque venga con la 100: sale `INPUT_VALIDATION_ERROR`, con el código y el mensaje de ARCA en `error` y `detalles` en `null`. Lo que se sabe sin ARCA (el receptor según el tipo, la fecha, el formato del importe) lo pide ARCLI antes, también con `--qr`. Las observaciones 150 a 153 (`Opcionales`, que ARCLI no manda) salen como `ARCA_VOUCHER_CHECK_ERROR`. Un error de ARCA, de autenticación o sin conexión nunca es un "no constatado": sin un `resultado` de ARCA no se sabe nada del comprobante.
+
 ## Estado de ARCA (`estado`)
 
 `arcli estado --json`:
@@ -704,20 +828,22 @@ Si el CUIT no figura, es el error `TAXPAYER_NOT_FOUND` (ver [códigos](#códigos
   "listo": true,
   "puntoVenta": { "estado": "habilitado", "numero": 3, "tipoEmision": "CAE" },
   "puntoVentaDetalle": { "estado": "habilitado", "numero": 3, "tipoEmision": "CAE" },
-  "servidores": { "aplicacion": "OK", "autenticacion": "OK", "baseDeDatos": "OK" }
+  "servidores": { "aplicacion": "OK", "autenticacion": "OK", "baseDeDatos": "OK" },
+  "servidoresExportacion": { "aplicacion": "OK", "autenticacion": "OK", "baseDeDatos": "OK" }
 }
 ```
 
-| Campo                    | Tipo             | Descripción                                                                                     |
-| ------------------------ | ---------------- | ----------------------------------------------------------------------------------------------- |
-| `listo`                  | `boolean`        | Se puede emitir: los tres servidores en `OK` y el punto de venta `habilitado` o `sin-datos`     |
-| `latenciaMs`             | `number`         | Lo que tardó ARCA en responder el estado de los servidores                                      |
-| `servidores`             | `object`         | `aplicacion`, `baseDeDatos` y `autenticacion`, tal como los informa ARCA (`OK` si andan)        |
-| `puntoVentaDetalle`      | `object`         | Lo mismo que `puntoVenta`, que en la 3.0.0 pasa a ser un número. Se detalla abajo               |
-| `puntoVenta.estado`      | `string`         | `habilitado`, `bloqueado`, `de-baja`, `no-encontrado`, `sin-datos` (testing) o `sin-configurar` |
-| `puntoVenta.numero`      | `number \| null` | Punto de venta de la config; `null` si no hay                                                   |
-| `puntoVenta.tipoEmision` | `string \| null` | Tipo de emisión que informa ARCA, si encontró el punto de venta                                 |
-| `entorno`                | `string`         | `testing` o `produccion`                                                                        |
+| Campo                    | Tipo             | Descripción                                                                                                              |
+| ------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `listo`                  | `boolean`        | Se puede emitir: los tres de `servidores` en `OK` y el punto de venta `habilitado` o `sin-datos`                         |
+| `latenciaMs`             | `number`         | Lo que tardó ARCA en responder el estado de los servidores                                                               |
+| `servidores`             | `object`         | `aplicacion`, `baseDeDatos` y `autenticacion`, tal como los informa ARCA (`OK` si andan)                                 |
+| `servidoresExportacion`  | `object \| null` | Lo mismo de WSFEX, los de la `E`; `null` si no respondió bien o a tiempo (5 segundos). No cambia `listo` ni el exit code |
+| `puntoVentaDetalle`      | `object`         | Lo mismo que `puntoVenta`, que en la 3.0.0 pasa a ser un número. Se detalla abajo                                        |
+| `puntoVenta.estado`      | `string`         | `habilitado`, `bloqueado`, `de-baja`, `no-encontrado`, `sin-datos` (testing) o `sin-configurar`                          |
+| `puntoVenta.numero`      | `number \| null` | Punto de venta de la config; `null` si no hay                                                                            |
+| `puntoVenta.tipoEmision` | `string \| null` | Tipo de emisión que informa ARCA, si encontró el punto de venta                                                          |
+| `entorno`                | `string`         | `testing` o `produccion`                                                                                                 |
 
 `listo: false` **no es un error**: el comando sale con exit code `0`. Revisá `listo` en el JSON. Si ARCA no responde, sí es error: `ARCA_UNAVAILABLE`, con exit code `1`.
 
@@ -818,9 +944,11 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 ```json
 {
   "alicuota": "21",
+  "asistente": { "comandoEquivalente": true, "ofrecerGuardarCliente": true },
   "cert": { "testing": ".../certs/testing.crt" },
   "concepto": "servicios",
   "consultarPadron": true,
+  "copias": true,
   "cotizacion": 1,
   "cuit": "20333333334",
   "emisor": { "razonSocial": "Ana Gomez", "domicilio": "Calle 1, CABA" },
@@ -838,7 +966,11 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 }
 ```
 
-Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
+Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `asistente`, `copias`, `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `asistente` trae `comandoEquivalente` y `ofrecerGuardarCliente`, cada una `true` si no se configuró. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
+
+Si en el archivo hay otras claves inválidas, `config establecer` y `config eliminar` guardan igual el cambio pedido, sin tocar el resto, y salen con exit code `0`. El JSON no trae las claves rotas y suma `avisos` (`string[]`), con un texto por cada una que queda y cómo arreglarla; sin `--json`, el aviso sale en stderr. Si la rota es `json`, manda el flag. Un valor inválido, o un cambio que produce un problema nuevo, se rechaza y no se guarda nada. Los demás comandos siguen frenando hasta que no quede ninguna.
+
+`config establecer cuenta <CBU>`, sin alias, borra `aliasCbu` si había y lo dice en `avisos`; con alias no avisa. La respuesta trae `cbu` y `aliasCbu`, no `cuenta`. Con las claves deprecadas, que además avisan en stderr: `config establecer cbu` con otro CBU que el guardado borra `aliasCbu` y lo dice en `avisos`; sin CBU guardado, el alias queda y `avisos` dice que se va a usar con ese CBU; con el mismo CBU, o sin alias, no hay `avisos`. `config eliminar cuenta` y `config eliminar cbu` borran también `aliasCbu`, si había, y lo dicen en `avisos`. Sin `--json`, estos avisos salen en stderr.
 
 `arcli config revisar --json`:
 
@@ -929,6 +1061,181 @@ Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `k
 
 Los errores de los dos comandos son los `CERTIFICATE_*` de la [tabla de códigos](#códigos-de-error); ninguno toca la config ni los archivos.
 
+## Datos locales (`datos`)
+
+Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el archivo. Las fechas son ISO 8601 en UTC. `arcli datos --json`:
+
+```json
+{
+  "bases": [
+    {
+      "apartadas": [],
+      "base": "comprobantes",
+      "bytes": 1258291,
+      "entorno": "produccion",
+      "existe": true,
+      "problema": null,
+      "registros": 148,
+      "ultimaCopia": {
+        "bytes": 1153434,
+        "fecha": "2026-12-01T12:14:00.000Z",
+        "nombre": "comprobantes-2026-12-01-091400.db",
+        "tipo": "diaria"
+      }
+    },
+    {
+      "apartadas": [],
+      "base": "comprobantes",
+      "bytes": null,
+      "entorno": "testing",
+      "existe": false,
+      "problema": null,
+      "registros": 0,
+      "ultimaCopia": null
+    },
+    {
+      "apartadas": ["clientes.danada-2026-11-28-100200.db"],
+      "base": "clientes",
+      "bytes": 57344,
+      "entorno": null,
+      "existe": true,
+      "problema": null,
+      "registros": 12,
+      "ultimaCopia": null
+    }
+  ],
+  "carpeta": ".../datos/20123456789",
+  "copias": true,
+  "cuit": "20123456789"
+}
+```
+
+| Campo                 | Tipo             | Descripción                                                                                                                                                                |
+| --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carpeta`             | `string`         | `datos/<CUIT>/`, enmascarada                                                                                                                                               |
+| `copias`              | `boolean`        | La clave `copias`: si se hace la copia diaria                                                                                                                              |
+| `bases[]`             | `array`          | Comprobantes de producción y de testing (con `--testing` o `--produccion`, solo ese) y clientes                                                                            |
+| `bases[].base`        | `string`         | `comprobantes` o `clientes`                                                                                                                                                |
+| `bases[].entorno`     | `string \| null` | `produccion` o `testing`; `null` en clientes, que es una para los dos                                                                                                      |
+| `bases[].existe`      | `boolean`        | Si hay base (se crea al emitir, consultar o guardar un cliente)                                                                                                            |
+| `bases[].bytes`       | `number \| null` | Tamaño del archivo; `null` si no hay base                                                                                                                                  |
+| `bases[].registros`   | `number \| null` | Comprobantes vigentes o clientes sin eliminar; `null` si la base no se pudo leer                                                                                           |
+| `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
+| `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay                                                                   |
+| `bases[].apartadas`   | `string[]`       | Los nombres de las bases apartadas (`….danada-…` y `….reemplazada-…`), de la más vieja a la más nueva. Nunca se borran                                                     |
+
+`arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`):
+
+```json
+{
+  "base": "comprobantes",
+  "copias": [
+    {
+      "bytes": 1153434,
+      "fecha": "2026-12-01T12:14:00.000Z",
+      "nombre": "comprobantes-2026-12-01-091400.db",
+      "ruta": ".../copias/comprobantes-2026-12-01-091400.db",
+      "tipo": "diaria"
+    }
+  ],
+  "cuit": "20123456789",
+  "entorno": "produccion"
+}
+```
+
+Sin copias, `copias` es `[]`. `arcli datos restaurar <copia> --reemplazar --json`:
+
+```json
+{
+  "apartada": ".../produccion/comprobantes.reemplazada-2026-12-02-101500.db",
+  "base": "comprobantes",
+  "entorno": "produccion",
+  "guardadosDespues": 3,
+  "restauradaDesde": ".../copias/comprobantes-2026-12-01-091400.db"
+}
+```
+
+| Campo              | Tipo             | Descripción                                                                                                                                              |
+| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `restauradaDesde`  | `string`         | La copia, que no se mueve ni se borra                                                                                                                    |
+| `apartada`         | `string \| null` | Donde quedó la base que estaba; `null` si no había                                                                                                       |
+| `guardadosDespues` | `number \| null` | Comprobantes guardados (o clientes creados, cambiados o eliminados) después de la copia: quedan solo en la apartada. `null` si la actual no se pudo leer |
+
+Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE_CONFIRMATION`, de la [tabla de códigos](#códigos-de-error); sin CUIT en la config, `CONFIGURATION_ERROR`.
+
+## Clientes (`clientes`)
+
+Los comandos de la [agenda de clientes](clientes.md). Un cliente (`Cliente`) tiene siempre todas sus claves, con lo vacío en `null` (los emails, en `[]`). Las fechas son ISO 8601 en UTC. `arcli clientes ver acme --json`:
+
+```json
+{
+  "actualizadoEl": "2026-11-28T15:00:00.000Z",
+  "alias": "acme",
+  "condicionIva": "responsable-inscripto",
+  "contacto": "María (compras)",
+  "creadoEl": "2026-11-20T15:00:00.000Z",
+  "documento": { "numero": "30546689979", "tipo": "cuit" },
+  "domicilio": "Av. Siempreviva 742, CABA",
+  "emails": ["compras@example.com", "pagos@example.com"],
+  "exterior": null,
+  "id": "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+  "nombre": "ACME S.A.",
+  "nombreFantasia": "Acme",
+  "notas": "Factura a 30 días",
+  "padronConsultadoEl": "2026-11-20T15:00:00.000Z",
+  "telefono": "11 4444-5555",
+  "ultimoUsoEl": null,
+  "ultimosComprobantes": [
+    {
+      "cae": "76100000000007",
+      "comprobante": "Factura A",
+      "fecha": "2026-11-27",
+      "numero": 7,
+      "puntoVenta": 2,
+      "tipoArca": 1,
+      "total": 121000
+    }
+  ],
+  "avisos": []
+}
+```
+
+| Campo                 | Tipo                                                                                                           | Descripción                                                                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | `string`                                                                                                       | El id del cliente (UUID); también sirve como `<cliente>`                                                                                                                                      |
+| `alias`               | `string \| null`                                                                                               | En minúsculas y sin tildes                                                                                                                                                                    |
+| `nombre`              | `string \| null`                                                                                               | La razón social                                                                                                                                                                               |
+| `nombreFantasia`      | `string \| null`                                                                                               |                                                                                                                                                                                               |
+| `documento`           | `{ tipo: "cuit" \| "cuil" \| "dni", numero: string } \| null`                                                  | El número, solo dígitos; `null` en uno del exterior                                                                                                                                           |
+| `condicionIva`        | `string \| null`                                                                                               | Con los valores de `--iva-receptor` (`responsable-inscripto`, `consumidor-final`…); `null` si no se sabe                                                                                      |
+| `domicilio`           | `string \| null`                                                                                               |                                                                                                                                                                                               |
+| `emails`              | `string[]`                                                                                                     | En el orden en que se cargaron                                                                                                                                                                |
+| `telefono`            | `string \| null`                                                                                               |                                                                                                                                                                                               |
+| `contacto`            | `string \| null`                                                                                               |                                                                                                                                                                                               |
+| `notas`               | `string \| null`                                                                                               |                                                                                                                                                                                               |
+| `exterior`            | `{ pais: number, paisNombre: string \| null, cuitPais: string \| null, idImpositivo: string \| null } \| null` | Un cliente del exterior: `pais` es el código de ARCA y `paisNombre`, su nombre como lo informa ARCA (`ESTADOS UNIDOS`) si se cargó por nombre o se le facturó una E a ese país; si no, `null` |
+| `padronConsultadoEl`  | `string \| null`                                                                                               | Cuándo se completó desde el padrón                                                                                                                                                            |
+| `ultimoUsoEl`         | `string \| null`                                                                                               | La última vez que se le facturó; `null` si nunca                                                                                                                                              |
+| `creadoEl`            | `string`                                                                                                       |                                                                                                                                                                                               |
+| `actualizadoEl`       | `string`                                                                                                       |                                                                                                                                                                                               |
+| `ultimosComprobantes` | `array`                                                                                                        | Solo en `ver`: los últimos 5 guardados en esta computadora con su documento, del entorno, del más nuevo al más viejo                                                                          |
+
+Cada uno de `ultimosComprobantes` trae `cae`, `comprobante` (`Factura A`), `fecha` (`AAAA-MM-DD`), `numero`, `puntoVenta`, `tipoArca` y `total`, en pesos (en otra moneda, con la cotización guardada; sin ella, `null`). Sin documento o sin comprobantes guardados, `[]`.
+
+Lo que devuelve cada comando:
+
+| Comando             | JSON                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clientes [texto]`  | `{ "clientes": [Cliente] }`, en el orden de la lista; sin clientes (o sin coincidencias), `[]`                                                                                 |
+| `clientes ver`      | `Cliente` con `ultimosComprobantes` y `avisos`: si la base de comprobantes no se pudo leer, `ultimosComprobantes` es `[]` y el aviso lo dice                                   |
+| `clientes agregar`  | `Cliente` con `avisos`: el padrón que falló o que no se consultó, o la copia diaria que no se hizo                                                                             |
+| `clientes editar`   | Igual que `agregar`                                                                                                                                                            |
+| `clientes eliminar` | `{ "eliminado": { "id": "…", "alias": "acme", "nombre": "ACME S.A." }, "avisos": [] }`, con `alias` y `nombre` en `null` si no tenía; `avisos`, la copia diaria que no se hizo |
+
+`avisos` es un `string[]` y está siempre en `ver`, `agregar`, `editar` y `eliminar`, vacío si no hay nada que avisar. En texto, los avisos salen en stderr.
+
+Los errores son `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS` (con `detalles.campo`), `CLIENT_CHANGED`, `CLIENT_DELETE_CONFIRMATION`, `LOCAL_DATA_ERROR` (con `detalles.motivo`) e `INPUT_VALIDATION_ERROR` con `detalles.campo`, de la [tabla de códigos](#códigos-de-error); sin CUIT en la config, `CONFIGURATION_ERROR`.
+
 ## Acceso directo y autocompletado
 
 `arcli acceso-directo --json` devuelve dónde quedó el acceso directo:
@@ -971,58 +1278,118 @@ Los errores salen en JSON con `--json` o, sin el flag, si la config tiene `json=
 
 Todos tienen las mismas cuatro claves:
 
-| Campo        | Tipo                      | Descripción                                                                              |
-| ------------ | ------------------------- | ---------------------------------------------------------------------------------------- |
-| `codigo`     | `string`                  | Código estable del error (ver [códigos](#códigos-de-error))                              |
-| `detalles`   | `object \| array \| null` | Datos del error: un objeto, la lista de campos en errores de validación de Zod, o `null` |
-| `error`      | `string`                  | Mensaje para mostrar                                                                     |
-| `sugerencia` | `string \| null`          | Qué hacer; `null` cuando no hay nada que sugerir                                         |
+| Campo        | Tipo                      | Descripción                                                                             |
+| ------------ | ------------------------- | --------------------------------------------------------------------------------------- |
+| `codigo`     | `string`                  | Código estable del error (ver [códigos](#códigos-de-error))                             |
+| `detalles`   | `object \| array \| null` | Datos del error, según el código (ver la tabla de abajo): un objeto, una lista o `null` |
+| `error`      | `string`                  | Mensaje para mostrar                                                                    |
+| `sugerencia` | `string \| null`          | Qué hacer; `null` cuando no hay nada que sugerir                                        |
 
-En los errores de ARCA, `detalles.errores` trae cada error con `codigo` y `mensaje`. Si `detalles.errors` también está, `detalles.deprecado` avisa que se saca en la 3.0.0.
+Si la entrada quedó incompleta porque falló una consulta a ARCA, el código es `INPUT_VALIDATION_ERROR` y `detalles.codigoCausa` trae el de la falla (`UNEXPECTED_ERROR`, `TRANSIENT_ERROR`, `PADRON_SERVICE_NOT_AUTHORIZED`, `WSFE_SERVICE_NOT_AUTHORIZED`, `ARCA_VOUCHER_QUERY_ERROR`…): podés pasar el dato o resolver la causa y reintentar. Sale al facturar con `--cuit` sin IVA receptor (ni en la config) si falla el padrón, y en una nota FCE sin `--afecha` si falla la consulta del asociado. Si ARCA contestó que no figura, que no lo tiene o no informa el dato, `detalles` es `null`.
+
+En los errores de ARCA, `detalles.errores` trae cada error con `codigo` y `mensaje`. Si también están `detalles.errors`, o `code` y `msg` en cada error, `detalles.deprecado` avisa que se sacan en la 3.0.0.
+
+Las formas de `detalles`, por código; los códigos que no están lo traen siempre en `null`. Una clave con un valor vacío (`null` o `""`) no sale: por ejemplo, `salida` si el instalador no escribió nada.
+
+| `codigo`                   | `detalles`                                                                     | Cuándo                                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INPUT_VALIDATION_ERROR`   | `null`                                                                         | Un flag, un argumento o una regla                                                                                                                     |
+|                            | `{ campos: [{ mensaje, ruta }] }`                                              | El JSON de `--cargar`, con una clave o un tipo incorrecto, en todas las familias                                                                      |
+|                            | `[{ mensaje, ruta }]`                                                          | Un dato del comprobante o de la config guardada que no pasa su esquema                                                                                |
+|                            | `{ codigoCausa }`                                                              | Falta un dato porque falló una consulta a ARCA                                                                                                        |
+|                            | `{ ruta }` o `{ cause, ruta }`                                                 | El archivo de `--cargar` no existe, o no es un JSON válido                                                                                            |
+|                            | `{ permisos }`                                                                 | ARCA no reconoce los permisos de embarque de una `E`                                                                                                  |
+|                            | `{ campo }`                                                                    | `clientes agregar` y `editar`: el dato inválido (`documento`, `cuit`, `dni`, `alias`, `emails`, `condicionIva`, `paisDestino`…)                       |
+| `CONFIGURATION_ERROR`      | `null`                                                                         | Falta un dato de la config                                                                                                                            |
+|                            | `{ ruta }`                                                                     | El archivo del certificado, de la clave o de la config con el problema                                                                                |
+|                            | `{ faltan: [clave] }`                                                          | Las claves de la config que faltan para WSFEX                                                                                                         |
+| `ARCA_LAST_VOUCHER_ERROR`  | `{ deprecado, errores: [{ code, codigo, mensaje, msg }] }`                     |                                                                                                                                                       |
+|                            | `{ errores: [] }`                                                              | ARCA contestó sin errores, pero sin el último número                                                                                                  |
+| `ARCA_PARAMETERS_ERROR`    | `{ deprecado, errores: [{ code, codigo, mensaje, msg }] }`                     |                                                                                                                                                       |
+| `ARCA_VOUCHER_QUERY_ERROR` | `{ deprecado, errores: [{ code, codigo, mensaje, msg }] }` o `{ errores: [] }` | Vacío si ARCA no informó ninguno, y siempre en la `E`                                                                                                 |
+| `ARCA_QUOTATION_ERROR`     | `{ deprecado, errores: [{ code, codigo, mensaje, msg }], errors }`             | A, B, C, FCE, recibo y `parametros cotizacion`; `errores` puede ser `[]` y `errors`, faltar                                                           |
+|                            | `{ errores: [] }`                                                              | La `E`: WSFEX contestó, sin esa moneda                                                                                                                |
+| `ARCA_EXPORT_ERROR`        | `{ errores: [{ codigo, mensaje }] }`                                           |                                                                                                                                                       |
+|                            | `{ errores: [] }`                                                              | WSFEX contestó sin errores, pero sin el último número o el último ID de solicitud                                                                     |
+| `FCE_OBLIGATION_ERROR`     | `{ deprecado, errores: [{ codigo, mensaje }], errors }`                        |                                                                                                                                                       |
+| `EMISSION_UNCERTAIN`       | `{ causa, numero, entorno, puntoVenta, tipoArca }`                             | En la `E`, también `idSolicitud` ([detalle](#emisión-sin-confirmar))                                                                                  |
+| `BATCH_VALIDATION_ERROR`   | `{ comprobantes: [{ codigo, error, indice, sugerencia }] }`                    | Cada uno suma `codigoCausa` si falló una consulta ([detalle](#validación-y-errores-del-lote))                                                         |
+| `BATCH_EMISSION_ERROR`     | `{ procesados, fallo, sinProcesar, total, codigoCausa }`                       | Y `sinConfirmar` y `numero`, si hay que verificar. `codigoCausa` es `CANCELLED` si se cortó con una señal ([detalle](#validación-y-errores-del-lote)) |
+| `CERTIFICATE_EXPIRED`      | `{ entorno, vencimiento }` o `null`                                            | `null` en `certificado importar`                                                                                                                      |
+| `PDF_PLUGIN_INSTALL_ERROR` | `{ salida }` o `{}`                                                            | Lo último que escribió el instalador                                                                                                                  |
+| `CLIENT_ALREADY_EXISTS`    | `{ campo }`                                                                    | `documento` o `alias`: el dato que ya tiene otro cliente guardado                                                                                     |
 
 Un comprobante **rechazado por ARCA no es un error del comando**: sale como resultado normal (stdout, `estado: "rechazado"`, con `errores` y `observaciones`), pero el exit code es `2`.
 
-| Exit code | Cuándo                                                                                |
-| --------- | ------------------------------------------------------------------------------------- |
-| `0`       | Todo bien: comprobantes aprobados (también `observado`, que tiene CAE) o vista previa |
-| `1`       | Error: entrada inválida, configuración, red o ARCA sin respuesta                      |
-| `2`       | ARCA rechazó al menos un comprobante. En un lote, revisá `estado` de cada uno         |
+| Exit code | Cuándo                                                                                                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Todo bien: comprobantes aprobados (también `observado`, que tiene CAE), vista previa o, en `constatar`, constatado                                                                                 |
+| `1`       | Error: entrada inválida, configuración, red, ARCA sin respuesta o un lote cortado con `Ctrl+C` con algo pendiente                                                                                  |
+| `2`       | ARCA rechazó al menos un comprobante. En un lote, revisá `estado` de cada uno. En `constatar`, no constatado: el motivo va en `observaciones`                                                      |
+| Señal     | Segundo `Ctrl+C` (o `SIGTERM`) mientras se emite: escribe lo que se sabe y termina por la señal (`130` o `143` en la mayoría de las shells). Sin nada enviado, también con la primera y sin salida |
 
 Dos comandos de diagnóstico informan un problema sin que sea un error: `arcli config revisar` con `ok: false` y `arcli estado` con `listo: false` salen por stdout con exit code `0`. Para saber si está todo listo, leé `ok` o `listo` en el JSON, no el exit code.
 
+El exit code dice cómo terminó el comando, no si alguien leyó la salida: si quien la lee la corta (`| head`, `less` y `q`), ARCLI termina igual, con su exit code. Si la salida se cortó al emitir, buscá el comprobante con `arcli ultimos` o `arcli consultar` antes de reintentar, aunque el exit code sea `0`.
+
+Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI también termina lo que estaba haciendo (la emisión, el PDF, el lote). Si el sistema informa el error, sale con `1`, o con `2` si hubo un rechazo (en un lote, los demás pueden estar emitidos), y lo avisa por la otra salida, con los números que se emitieron, el comando para verlos y, si un PDF que elegiste no se generó, de cuál. Si en el disco entró una parte, el sistema puede no informarlo: un JSON cortado con exit code `0` tampoco dice que no se emitió. El asistente no sigue preguntando ni emite si no puede escribir en stdout: si ya había emitido y elegiste el PDF, no lo genera cuando falta preguntar sus datos, y el aviso lo dice. Ahí el aviso va siempre en texto, también con `json=true` en la config.
+
+- **Falló stdout:** el resultado puede faltar o estar cortado. Con `--json`, el aviso es un error en stderr con las cuatro claves de siempre: `codigo` `OUTPUT_WRITE_ERROR`, `detalles` en `null`, el motivo en `error` y lo emitido en `sugerencia` (`null` si no se emitió nada). Si el comando ya daba un error, como `BATCH_EMISSION_ERROR`, sale ese, con lo mismo al final de su `sugerencia`. Como con cualquier error, el [aviso del certificado](#aviso-del-certificado) puede ir antes, en texto.
+- **Falló stderr:** sin `--json`, el aviso y el error del comando, si lo hubo, salen por stdout. Con `--json` no se escribe nada más, para que stdout sea solo el JSON del resultado: si el exit code no es `0` y no hay un error en stderr ni un resultado en stdout, buscá el comprobante antes de reintentar.
+
+```json
+{
+  "codigo": "OUTPUT_WRITE_ERROR",
+  "detalles": null,
+  "error": "No se pudo escribir toda la salida: no queda espacio en el disco.",
+  "sugerencia": "Se emitió: fc del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`."
+}
+```
+
 ### Códigos de error
 
-| Código                             | Comando                                                                    | Qué pasó                                                                                                                                                            | Qué hacer                                                                                                                                                   |
-| ---------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INPUT_VALIDATION_ERROR`           | todos                                                                      | Flags, argumentos o JSON de `--cargar` inválidos o incompletos                                                                                                      | Corregí lo que indican `error` y `detalles`; no se emitió nada                                                                                              |
-| `CONFIGURATION_ERROR`              | todos los que usan ARCA, `config`                                          | Falta o es inválido un dato de la config: CUIT, certificado, clave, `config.json` corrupto                                                                          | `arcli config revisar` y `arcli config establecer`                                                                                                          |
-| `BATCH_VALIDATION_ERROR`           | facturación con lote                                                       | Algún comprobante del lote es inválido; no se emitió ninguno                                                                                                        | Corregí los índices de `detalles.comprobantes` y corré el lote completo ([detalle](#validación-y-errores-del-lote))                                         |
-| `BATCH_EMISSION_ERROR`             | facturación con lote                                                       | El lote se cortó a mitad; los procesados salen antes por stdout                                                                                                     | No reemitas los procesados; verificá `detalles.sinConfirmar` con `arcli ultimos` y reintentá `detalles.sinProcesar`                                         |
-| `EMISSION_UNCERTAIN`               | facturación                                                                | Falló la llamada que emite: puede haberse emitido igual                                                                                                             | Seguí la `sugerencia` antes de reintentar ([detalle](#emisión-sin-confirmar))                                                                               |
-| `TRANSIENT_ERROR`                  | todos los que usan ARCA                                                    | WSAA o ARCA informan un estado pasajero (ticket vigente, transacción activa)                                                                                        | Esperá unos segundos y reintentá sin cambiar nada                                                                                                           |
-| `UNEXPECTED_ERROR`                 | todos                                                                      | Error sin código propio: red, login en WSAA (certificado no autorizado o revocado; uno vencido corta antes con `CERTIFICATE_EXPIRED`), respuesta inesperada de ARCA | Leé `error`; si es de red o de ARCA, reintentá más tarde                                                                                                    |
-| `ARCA_UNAVAILABLE`                 | `estado`                                                                   | ARCA no respondió a la consulta de estado                                                                                                                           | Reintentá en unos minutos; si persiste, ARCA está caído                                                                                                     |
-| `ARCA_PARAMETERS_ERROR`            | `parametros <tabla>`                                                       | ARCA devolvió un error al consultar una tabla o los puntos de venta (`detalles.errores`)                                                                            | Revisá el mensaje de ARCA; suele ser pasajero o de permisos del certificado                                                                                 |
-| `ARCA_QUOTATION_ERROR`             | `parametros cotizacion`, facturación en moneda extranjera sin `--cm`, `fe` | ARCA no devolvió una cotización válida para la moneda                                                                                                               | Revisá el código de moneda (`arcli parametros monedas`) o pasá la cotización con `--cm` (sin `--misma-moneda`)                                              |
-| `ARCA_LAST_VOUCHER_ERROR`          | facturación, `ultimos`                                                     | ARCA devolvió un error al pedir el último número (`detalles.errores`); no se emitió nada                                                                            | Si es del punto de venta (11002), revisá `arcli parametros puntos-venta`; si no, el mensaje de ARCA y reintentá                                             |
-| `VOUCHER_NOT_FOUND`                | `consultar`                                                                | El comprobante no existe en ese punto de venta y entorno                                                                                                            | Revisá tipo, número, `--pv` y entorno; `arcli ultimos` lista los emitidos                                                                                   |
-| `TAXPAYER_NOT_FOUND`               | `padron`                                                                   | El CUIT no figura en el padrón de ese entorno                                                                                                                       | Revisá el número; en testing el padrón tiene datos ficticios (`sugerencia` trae un CUIT de prueba)                                                          |
-| `PADRON_SERVICE_NOT_AUTHORIZED`    | `padron`                                                                   | El certificado no está autorizado para `ws_sr_constancia_inscripcion`                                                                                               | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Al facturar no corta: se usa `ivaReceptor` de la config con un aviso                    |
-| `FCE_SERVICE_NOT_AUTHORIZED`       | `fce-obligado`                                                             | El certificado no está autorizado para `wsfecred`                                                                                                                   | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Con `verificarFce` o en una nota FCE con `--anulacion` no corta: sale como aviso        |
-| `WSFE_SERVICE_NOT_AUTHORIZED`      | facturación (A, B, C, FCE, recibo), `ultimos` y `consultar`                | El certificado no está autorizado a facturar (`wsfe`); no se emitió nada                                                                                            | Autorizalo en WSASS (testing) o en el Administrador de Relaciones (producción): [certificados](certificado-testing-completa.md#3-autorizar-el-servicio-web) |
-| `WSFEX_SERVICE_NOT_AUTHORIZED`     | `fe`, `factura e`                                                          | El certificado no está autorizado para `wsfex`                                                                                                                      | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)) o configurá `exportacion.cert.*`/`exportacion.key.*`                                     |
-| `ARCA_EXPORT_ERROR`                | `fe`, `factura e`                                                          | WSFEX devolvió un error al consultar una tabla, el ID de solicitud o la cotización (`detalles.errores`)                                                             | Revisá el mensaje de ARCA; no se emitió nada                                                                                                                |
-| `FCE_OBLIGATION_ERROR`             | `fce-obligado`                                                             | ARCA no pudo informar si el receptor está obligado a FCE (`detalles.errores`)                                                                                       | Revisá el CUIT y la fecha; los códigos de ARCA vienen en el mensaje. Al facturar sale como aviso                                                            |
-| `CERTIFICATE_REQUEST_PENDING`      | `certificado generar`                                                      | Ya hay un pedido del entorno sin importar                                                                                                                           | Importá el certificado de ese pedido, o sumá `--reemplazar` para descartarlo y armar otro                                                                   |
-| `CERTIFICATE_INVALID`              | `certificado importar`                                                     | El archivo no tiene un certificado X.509                                                                                                                            | Usá el `.crt` que bajaste de ARCA, sin abrirlo ni guardarlo con otro programa                                                                               |
-| `CERTIFICATE_CUIT_MISMATCH`        | `certificado importar`                                                     | El certificado es de otro CUIT que el de la config                                                                                                                  | Bajalo con la clave fiscal del CUIT configurado, o cambiá `cuit`                                                                                            |
-| `CERTIFICATE_EXPIRED`              | todos los que usan ARCA, `certificado importar`                            | El certificado del entorno ya venció ([detalle](#certificado-vencido)); en `importar`, el que se quiso cargar                                                       | Renovalo con `arcli certificado generar`                                                                                                                    |
-| `CERTIFICATE_ENVIRONMENT_UNKNOWN`  | `certificado importar`                                                     | El emisor no es una autoridad de ARCA conocida                                                                                                                      | Si es de ARCA, indicá el entorno con `--testing` o `--produccion`                                                                                           |
-| `CERTIFICATE_KEY_MISMATCH`         | `certificado importar`                                                     | El certificado no corresponde a la clave del pedido ni a la configurada                                                                                             | Bajá el certificado que creaste con el último CSR de `arcli certificado generar`                                                                            |
-| `CERTIFICATE_REPLACE_CONFIRMATION` | `certificado importar`                                                     | Ya hay otro certificado configurado para ese entorno                                                                                                                | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                          |
-| `DESKTOP_SHORTCUT_ERROR`           | `acceso-directo`                                                           | Windows no pudo crear el `.lnk`                                                                                                                                     | Revisá los permisos de la carpeta y que PowerShell esté disponible                                                                                          |
-| `PDF_PLUGIN_INSTALL_ERROR`         | `pdf instalar`                                                             | No se pudo descargar el plugin o el navegador                                                                                                                       | Revisá la conexión o el proxy de npm y reintentá                                                                                                            |
-| `PDF_*` en `pdf.error`             | facturación con PDF                                                        | No es un error del comando: el comprobante se emitió y falló solo el PDF                                                                                            | Ver [errores del PDF](#errores-del-pdf); no reemitas                                                                                                        |
+| Código                                | Comando                                                                                                                                    | Qué pasó                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Qué hacer                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INPUT_VALIDATION_ERROR`              | todos                                                                                                                                      | Flags, argumentos o JSON de `--cargar` inválidos o incompletos, `--testing` con `--produccion` incluidos. En `constatar`, también un QR al que le falta un dato o un error de formato de ARCA (1 a 10) o una observación sobre un dato de la consulta (101, 113 a 118). También un dato guardado en `config.json` que no es válido (por ejemplo, un CUIT con otra cantidad de dígitos). Con `detalles.codigoCausa`, falló una consulta a ARCA                 | Corregí lo que indican `error` y `detalles`; con `detalles.codigoCausa`, alcanza con pasar el dato o reintentar; no se emitió nada                                                                                                                                                                                  |
+| `CONFIGURATION_ERROR`                 | todos los que usan ARCA, `config`                                                                                                          | Falta un dato de la config (CUIT, certificado, clave), los archivos del certificado o la clave no se pueden usar, o `config.json` no es un JSON válido. Un dato guardado que no es válido sale como `INPUT_VALIDATION_ERROR`                                                                                                                                                                                                                                  | `arcli config revisar` y `arcli config establecer`                                                                                                                                                                                                                                                                  |
+| `BATCH_VALIDATION_ERROR`              | facturación con lote                                                                                                                       | Algún comprobante del lote es inválido; no se emitió ninguno                                                                                                                                                                                                                                                                                                                                                                                                  | Según el `codigo` de cada ítem de `detalles.comprobantes`: corregí el archivo, reintentá (`TRANSIENT_ERROR`, la red; `codigoCausa` dice si falló una consulta) o, si `error` habla del certificado o del login, revisá el certificado; después corré el lote completo ([detalle](#validación-y-errores-del-lote))   |
+| `BATCH_EMISSION_ERROR`                | facturación con lote                                                                                                                       | El lote se cortó a mitad; los procesados salen antes por stdout                                                                                                                                                                                                                                                                                                                                                                                               | No reemitas los que tienen CAE. Si viene `detalles.sinConfirmar`, verificalo con el comando que trae `error`; si no, el de `detalles.fallo` no se emitió. Después reintentá `detalles.sinProcesar`. `detalles.codigoCausa` dice por qué se cortó                                                                    |
+| `EMISSION_UNCERTAIN`                  | facturación                                                                                                                                | Falló la llamada que emite o de su respuesta no se puede saber si se emitió (por ejemplo, sin CAE ni rechazo): puede haberse emitido igual                                                                                                                                                                                                                                                                                                                    | Seguí la `sugerencia` antes de reintentar ([detalle](#emisión-sin-confirmar))                                                                                                                                                                                                                                       |
+| `CANCELLED` en `detalles.codigoCausa` | facturación con lote                                                                                                                       | No es un `codigo`: el lote se cortó con una señal y lo de `sinProcesar` no se envió ([detalle](#cortar-mientras-se-emite))                                                                                                                                                                                                                                                                                                                                    |
+| `TRANSIENT_ERROR`                     | los que usan ARCA, menos `estado`                                                                                                          | WSAA o ARCA informan un estado pasajero (ticket vigente, transacción activa). No sale si otro error lo envuelve: en `estado` es `ARCA_UNAVAILABLE`, en un lote `BATCH_VALIDATION_ERROR` o `BATCH_EMISSION_ERROR`, y en la llamada que emite `EMISSION_UNCERTAIN`                                                                                                                                                                                              | Esperá y reintentá sin cambiar nada: un par de minutos si es `coe.alreadyAuthenticated`, unos segundos si es una transacción activa. En una consulta, repetí la consulta y no la emisión                                                                                                                            |
+| `UNEXPECTED_ERROR`                    | todos                                                                                                                                      | Error sin código propio: red, ARCA que no contesta a tiempo (30 segundos; el login en WSAA, 60), login en WSAA (certificado rechazado o revocado; uno vencido corta antes con `CERTIFICATE_EXPIRED`), respuesta inesperada de ARCA o un archivo que no se pudo leer o escribir (permisos, es una carpeta, disco lleno)                                                                                                                                        | Leé `error`; si es de red o de ARCA, reintentá más tarde; si es de un archivo, seguí la `sugerencia`                                                                                                                                                                                                                |
+| `OUTPUT_WRITE_ERROR`                  | todos                                                                                                                                      | No se pudo escribir stdout (por ejemplo, el disco lleno). El comando terminó igual lo que hacía: al facturar, puede haberse emitido ([detalle](#formato-de-errores))                                                                                                                                                                                                                                                                                          | No reintentes sin verificar: `sugerencia` dice lo emitido y el comando para verlo; si es `null`, no se emitió nada                                                                                                                                                                                                  |
+| `ARCA_UNAVAILABLE`                    | `estado`                                                                                                                                   | ARCA no respondió a la consulta de estado                                                                                                                                                                                                                                                                                                                                                                                                                     | Reintentá en unos minutos; si persiste, ARCA está caído                                                                                                                                                                                                                                                             |
+| `ARCA_PARAMETERS_ERROR`               | `parametros <tabla>`                                                                                                                       | ARCA devolvió un error al consultar una tabla o los puntos de venta (`detalles.errores`)                                                                                                                                                                                                                                                                                                                                                                      | Revisá el mensaje de ARCA; suele ser pasajero. Si el certificado no está autorizado a `wsfe`, no sale este código: `parametros` da `WSFE_SERVICE_NOT_AUTHORIZED` y `estado`, `ARCA_UNAVAILABLE`                                                                                                                     |
+| `ARCA_QUOTATION_ERROR`                | `parametros cotizacion`, facturación en moneda extranjera sin `--cm`, `fe`                                                                 | ARCA no devolvió una cotización válida para la moneda (`detalles.errores`, vacío si no informó ninguno)                                                                                                                                                                                                                                                                                                                                                       | Revisá el código de moneda (`arcli parametros monedas`; en `fe`, `error` lista las que tienen cotización) o pasá la cotización con `--cm` (sin `--misma-moneda`)                                                                                                                                                    |
+| `ARCA_LAST_VOUCHER_ERROR`             | facturación, `ultimos`                                                                                                                     | ARCA devolvió un error al pedir el último número (`detalles.errores`), o contestó sin un número que se pueda leer (`detalles.errores` vacío); al facturar, ese comprobante no se emitió                                                                                                                                                                                                                                                                       | Si es del punto de venta (11002), revisá `arcli parametros puntos-venta`; si no, el mensaje de ARCA y reintentá (con `detalles.errores` vacío no hay mensaje: reintentá en unos minutos); en `ultimos`, la consulta y no la emisión                                                                                 |
+| `ARCA_VOUCHER_QUERY_ERROR`            | `ultimos` y `consultar`, y el asociado de `nce` y `nde`                                                                                    | ARCA contestó con un error o con una respuesta inesperada al consultar un comprobante (`detalles.errores`, vacío si no informó ninguno): no se sabe si existe. En `fe`, `nce` y `nde`, solo la respuesta sin los datos (número, tipo de exportación o moneda): un error es `ARCA_EXPORT_ERROR`. Si vino con su número y su CAE, `error` dice que existe y que ARCLI no pudo leer sus datos, y `ultimos` no falla: lo muestra en su lugar con `error`, y avisa | Si es pasajero, volvé a consultar; si no, corregí lo que dice ARCA. Si estabas verificando una emisión, no la reintentes hasta saberlo. En una nota A, B, C o FCE sale como aviso, con otro texto si el asociado es de un punto de venta que no es de web service (en FCE sin `--afecha`, `INPUT_VALIDATION_ERROR`) |
+| `VOUCHER_NOT_FOUND`                   | `consultar`                                                                                                                                | El comprobante no existe en ese punto de venta y entorno                                                                                                                                                                                                                                                                                                                                                                                                      | Revisá tipo, número, `--pv` y entorno; `arcli ultimos` lista los emitidos                                                                                                                                                                                                                                           |
+| `TAXPAYER_NOT_FOUND`                  | `padron`                                                                                                                                   | El CUIT no figura en el padrón de ese entorno                                                                                                                                                                                                                                                                                                                                                                                                                 | Revisá el número; en testing el padrón tiene datos ficticios (`sugerencia` trae un CUIT de prueba)                                                                                                                                                                                                                  |
+| `CLIENT_NOT_FOUND`                    | `clientes ver`, `editar` y `eliminar`, y facturación con `--cliente` o la clave `cliente` (en un lote, dentro de `BATCH_VALIDATION_ERROR`) | No hay un cliente guardado con ese id, alias o documento (tampoco uno eliminado)                                                                                                                                                                                                                                                                                                                                                                              | Revisá lo escrito                                                                                                                                                                                                                                                                                                   |
+| `CLIENT_ALREADY_EXISTS`               | `clientes agregar` y `editar`                                                                                                              | Otro cliente guardado ya tiene ese documento o ese alias (`detalles.campo`)                                                                                                                                                                                                                                                                                                                                                                                   | Usá otro alias, o editá el cliente que ya está                                                                                                                                                                                                                                                                      |
+| `CLIENT_CHANGED`                      | `clientes editar`                                                                                                                          | Otro ARCLI cambió el cliente mientras se editaba: no se guardó nada                                                                                                                                                                                                                                                                                                                                                                                           | Volvé a abrirlo y repetí el cambio                                                                                                                                                                                                                                                                                  |
+| `CLIENT_DELETE_CONFIRMATION`          | `clientes eliminar`                                                                                                                        | Eliminar un cliente necesita confirmación y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                       | Sumá `--confirmar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                   |
+| `LOCAL_DATA_ERROR`                    | `datos`, `datos copias`, `datos restaurar`, `clientes` y facturación A, B y C con un cliente guardado (antes de ARCA)                      | No se pudo leer o restaurar una base de esta computadora; el motivo va en `detalles.motivo`: `danada`, `otra-base`, `version-nueva`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-disponible`, `ruta-larga` (el mismo vocabulario que `guardadoLocal.motivo` y `problema`) o `no-existe` (esa copia no está). Al restaurar, nada se toca                                                                                                                 | Lo que dice la sugerencia: elegir otra copia, actualizar ARCLI o cerrar los otros ARCLI                                                                                                                                                                                                                             |
+| `LOCAL_DATA_RESTORE_CONFIRMATION`     | `datos restaurar`                                                                                                                          | Restaurar reemplaza la base actual y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                              | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                  |
+| `PADRON_SERVICE_NOT_AUTHORIZED`       | `padron`                                                                                                                                   | El certificado no está autorizado para `ws_sr_constancia_inscripcion`                                                                                                                                                                                                                                                                                                                                                                                         | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Al facturar no corta: se usa `ivaReceptor` de la config con un aviso                                                                                                                                                                            |
+| `FCE_SERVICE_NOT_AUTHORIZED`          | `fce-obligado`                                                                                                                             | El certificado no está autorizado para `wsfecred`                                                                                                                                                                                                                                                                                                                                                                                                             | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Con `verificarFce` o en una nota FCE con `--anulacion` no corta: sale como aviso                                                                                                                                                                |
+| `WSFE_SERVICE_NOT_AUTHORIZED`         | facturación (A, B, C, FCE, recibo), `ultimos`, `consultar` y `parametros`                                                                  | El certificado no está autorizado a facturar (`wsfe`). Al facturar, ese comprobante no se emitió                                                                                                                                                                                                                                                                                                                                                              | Autorizalo en WSASS (testing) o en el Administrador de Relaciones (producción): [certificados](certificado-testing-completa.md#3-autorizar-el-servicio-web)                                                                                                                                                         |
+| `WSFEX_SERVICE_NOT_AUTHORIZED`        | `fe`, `nce`, `nde`, `factura e`, `nota-credito e`, `nota-debito e`, `ultimos` y `consultar` con `fe`, `nce` o `nde`                        | El certificado no está autorizado para `wsfex`                                                                                                                                                                                                                                                                                                                                                                                                                | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)) o configurá `exportacion.cert.*`/`exportacion.key.*`                                                                                                                                                                                             |
+| `ARCA_EXPORT_ERROR`                   | `fe`, `nce`, `nde`, `factura e`, `nota-credito e`, `nota-debito e`, `ultimos` y `consultar` con `fe`, `nce` o `nde`                        | WSFEX devolvió un error al consultar una tabla, un número, un comprobante, el ID de solicitud o la cotización (`detalles.errores`), o contestó sin un último número o un ID de solicitud que se pueda leer (`detalles.errores` vacío)                                                                                                                                                                                                                         | Revisá el mensaje de ARCA. Al facturar sale antes de emitir: no se emitió nada. En `ultimos` y `consultar`, y por el asociado de una nota, no se sabe si el comprobante existe: si estabas verificando una emisión, no la reintentes hasta saberlo                                                                  |
+| `FCE_OBLIGATION_ERROR`                | `fce-obligado`                                                                                                                             | ARCA no pudo informar si el receptor está obligado a FCE (`detalles.errores`)                                                                                                                                                                                                                                                                                                                                                                                 | Revisá el CUIT y la fecha; los códigos de ARCA vienen en el mensaje. Al facturar sale como aviso                                                                                                                                                                                                                    |
+| `WSCDC_SERVICE_NOT_AUTHORIZED`        | `constatar`                                                                                                                                | El certificado no está autorizado para `wscdc` (WSAA lo rechaza, o WSCDC contesta 600 o 601, con `detalles.errores`)                                                                                                                                                                                                                                                                                                                                          | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md))                                                                                                                                                                                                                                                  |
+| `ARCA_VOUCHER_CHECK_ERROR`            | `constatar`                                                                                                                                | WSCDC contestó con un error (formato, CUIT no activa, error interno; `detalles.errores`) o sin decir si está constatado                                                                                                                                                                                                                                                                                                                                       | Revisá el mensaje de ARCA y el dato que nombra; si es pasajero, repetí en unos minutos. No es un "no constatado"                                                                                                                                                                                                    |
+| `CERTIFICATE_REQUEST_PENDING`         | `certificado generar`                                                                                                                      | Ya hay un pedido del entorno sin importar                                                                                                                                                                                                                                                                                                                                                                                                                     | Importá el certificado de ese pedido, o sumá `--reemplazar` para descartarlo y armar otro                                                                                                                                                                                                                           |
+| `CERTIFICATE_INVALID`                 | `certificado importar`                                                                                                                     | El archivo no tiene un certificado X.509                                                                                                                                                                                                                                                                                                                                                                                                                      | Usá el `.crt` que bajaste de ARCA, sin abrirlo ni guardarlo con otro programa                                                                                                                                                                                                                                       |
+| `CERTIFICATE_CUIT_MISMATCH`           | `certificado importar`                                                                                                                     | El certificado es de otro CUIT que el de la config                                                                                                                                                                                                                                                                                                                                                                                                            | Bajalo con la clave fiscal del CUIT configurado, o cambiá `cuit`                                                                                                                                                                                                                                                    |
+| `CERTIFICATE_EXPIRED`                 | todos los que usan ARCA, `certificado importar`                                                                                            | El certificado del entorno ya venció ([detalle](#certificado-vencido)); en `importar`, el que se quiso cargar                                                                                                                                                                                                                                                                                                                                                 | Renovalo con `arcli certificado generar`                                                                                                                                                                                                                                                                            |
+| `CERTIFICATE_ENVIRONMENT_UNKNOWN`     | `certificado importar`                                                                                                                     | El emisor no es una autoridad de ARCA conocida                                                                                                                                                                                                                                                                                                                                                                                                                | Si es de ARCA, indicá el entorno con `--testing` o `--produccion`                                                                                                                                                                                                                                                   |
+| `CERTIFICATE_KEY_MISMATCH`            | `certificado importar`                                                                                                                     | El certificado no corresponde a la clave del pedido ni a la configurada, o esa clave no se pudo leer (la del pedido pendiente, si la ilegible es ella y no su carpeta, da `UNEXPECTED_ERROR`)                                                                                                                                                                                                                                                                 | Bajá el certificado que creaste con el último CSR de `arcli certificado generar`                                                                                                                                                                                                                                    |
+| `CERTIFICATE_REPLACE_CONFIRMATION`    | `certificado importar`                                                                                                                     | Ya hay otro certificado configurado para ese entorno                                                                                                                                                                                                                                                                                                                                                                                                          | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                  |
+| `DESKTOP_SHORTCUT_ERROR`              | `acceso-directo`                                                                                                                           | Windows no pudo crear el `.lnk`. Sin permiso en la carpeta, macOS y Linux dan `UNEXPECTED_ERROR`                                                                                                                                                                                                                                                                                                                                                              | Revisá los permisos de la carpeta y que PowerShell esté disponible                                                                                                                                                                                                                                                  |
+| `PDF_PLUGIN_INSTALL_ERROR`            | `pdf instalar`                                                                                                                             | No se pudo descargar el plugin o el navegador                                                                                                                                                                                                                                                                                                                                                                                                                 | Revisá la conexión o el proxy de npm y reintentá                                                                                                                                                                                                                                                                    |
+| `PDF_*` en `pdf.error`                | facturación con PDF                                                                                                                        | No es un error del comando: el comprobante se emitió y falló solo el PDF                                                                                                                                                                                                                                                                                                                                                                                      | Ver [errores del PDF](#errores-del-pdf); no reemitas                                                                                                                                                                                                                                                                |
 
 ### Errores JSON de validación
 
@@ -1042,9 +1409,39 @@ Cuando el error viene de Zod o de validación de entrada:
 }
 ```
 
+Si el dato inválido está en la config guardada, `error` lo dice con la clave pública y `sugerencia` trae cómo arreglarlo (con varios, de a uno). `detalles` usa el nombre del archivo:
+
+```json
+{
+  "codigo": "INPUT_VALIDATION_ERROR",
+  "detalles": [
+    {
+      "mensaje": "El CUIT debe tener 11 dígitos",
+      "ruta": ["cuit"]
+    }
+  ],
+  "error": "La configuración guardada tiene un dato inválido. `cuit`: el CUIT debe tener 11 dígitos.",
+  "sugerencia": "Corregilo con `arcli config establecer cuit <valor>` o borralo con `arcli config eliminar cuit`."
+}
+```
+
+Si el archivo de `--cargar` no es un JSON válido, `detalles.cause` trae el motivo, con línea y columna cuando se conocen y sin nada de su contenido:
+
+```json
+{
+  "codigo": "INPUT_VALIDATION_ERROR",
+  "detalles": {
+    "cause": "el JSON está mal escrito en la línea 3, columna 1",
+    "ruta": "/Users/ana/Documents/facturas/datos.json"
+  },
+  "error": "No se pudo leer el archivo JSON .../facturas/datos.json: el JSON está mal escrito en la línea 3, columna 1.",
+  "sugerencia": null
+}
+```
+
 ### Errores JSON de uso
 
-Una opción desconocida, un valor faltante o un comando que no existe también sale en JSON cuando corresponde (`--json` o `json=true` en la config), con exit code `1`. El mensaje es el de commander traducido al español, en una sola línea. `--ayuda` y `--version` no son errores.
+Una opción desconocida, un valor faltante o un comando que no existe también sale en JSON cuando corresponde (`--json` o `json=true` en la config), con exit code `1`. El mensaje es el de commander traducido al español, en una sola línea. `--ayuda` y `--version` no son errores; `-V` tampoco, pero solo así, exacto, y en cualquier lugar salvo que otro error salga antes (`arcli fc -x -V` da opción desconocida `-x`): un argumento como `-Vx` o `-Ventas.sa` es una opción desconocida. Si el comando lleva argumentos y uno empieza con `-` (un alias como `-Ventas.sa`), poné `--` antes de los valores, con los flags antes: `arcli config establecer --json -- cuenta <CBU> -Ventas.sa`. La `sugerencia` del error trae ese comando armado y la ayuda del comando, por si era un flag mal escrito. En PowerShell escribí `'--'`, entre comillas: sin ellas, PowerShell se lo queda al llamar a `arcli` y no llega; la sugerencia ya lo trae así en Windows.
 
 ```json
 {
@@ -1061,7 +1458,7 @@ Una opción desconocida, un valor faltante o un comando que no existe también s
 {
   "codigo": "CONFIGURATION_ERROR",
   "detalles": null,
-  "error": "Falta la ruta del certificado para testing. Configurá \"cert.testing\".",
+  "error": "Falta la ruta del certificado para testing. Configurala con `arcli config establecer cert.testing <ruta>`.",
   "sugerencia": null
 }
 ```
@@ -1090,18 +1487,35 @@ Con el certificado del entorno vencido, los comandos que van a ARCA cortan antes
 }
 ```
 
+Si el vencido es el propio de exportación (`exportacion.cert.<entorno>`), el `codigo` y los `detalles` son los mismos y cambian los textos:
+
+```json
+{
+  "codigo": "CERTIFICATE_EXPIRED",
+  "detalles": { "entorno": "produccion", "vencimiento": "20/11/2026" },
+  "error": "El certificado de exportación de producción venció el 20/11/2026: ARCA no lo acepta.",
+  "sugerencia": "Sacá uno nuevo en ARCA, autorizalo a `wsfex` y cargá el .crt con `arcli config establecer exportacion.cert.produccion <ruta>` (si cambió la clave, también `exportacion.key.produccion`). Guía: https://arcli.com.ar/referencia/configuracion/#certificados-de-exportación-wsfex"
+}
+```
+
 ### Emisión sin confirmar
 
-Si falla la llamada que emite en ARCA (red, timeout, transacción activa), no se sabe si el comprobante quedó autorizado: pudo emitirse y perderse la respuesta. **No reintentes sin verificar**, porque se duplicaría.
+Si falla la llamada que emite en ARCA (red, 120 segundos sin contestar, transacción activa, también si viene en la respuesta como error 502) o de lo que contestó no se puede saber si se emitió, no se sabe si el comprobante quedó autorizado: pudo emitirse y perderse la respuesta. **No reintentes sin verificar**, porque se duplicaría.
 
-Los pasos previos no cuentan: si falla el login en WSAA (por ejemplo, un certificado no autorizado; uno vencido corta antes, con [`CERTIFICATE_EXPIRED`](#certificado-vencido)) o el pedido del último número, no se envió nada: sale como `ARCA_LAST_VOUCHER_ERROR` si ARCA devolvió errores, o como `UNEXPECTED_ERROR` o `TRANSIENT_ERROR` si falló la red o WSAA.
+También sale si ARCA contesta y no dice si emitió: con un CAE que no se puede leer; sin CAE (también en ceros), sin resultado y sin errores; con un resultado que no es un rechazo y sin CAE; rechazado y con CAE, que se contradice (el CAE va en `detalles.causa`); o sin CAE ni resultado y con errores internos (500, 501 y 502; en la `E`, también 1000) o sin código. `error` y `detalles.causa` dicen qué contestó, por ejemplo `ARCA contestó sin CAE, sin resultado y con errores: 501 Error interno de base de datos`. Cualquier otro error con código, sin CAE ni resultado, es un rechazo, aunque venga junto con uno interno.
+
+Si el CAE se lee, no es este caso: el comprobante se muestra con su CAE aunque ARCA informe también un error (`estado: "observado"`, exit code `0`, con el error en `errores`) o aunque un evento, una observación o el vencimiento vengan con otra forma (`caeVencimiento` es `null` si no es una fecha; un texto suelto en `errores` o `eventos` sale como `{"codigo": null, "mensaje": "…"}`).
+
+`detalles` trae además `numero` (el que se le pidió a ARCA), `entorno`, `puntoVenta` y `tipoArca` (el código de ARCA del comprobante), para conciliarlo sin leer la `sugerencia`. En A, B y C ese número no queda reservado: si otro programa emitió a la vez, puede figurar con un comprobante suyo; compará el receptor y el importe.
+
+Los pasos previos no cuentan: si falla el login en WSAA (por ejemplo, un certificado no autorizado; uno vencido corta antes, con [`CERTIFICATE_EXPIRED`](#certificado-vencido)) o el pedido del último número, no se envió nada: sale como `ARCA_LAST_VOUCHER_ERROR` si ARCA devolvió errores, o como `UNEXPECTED_ERROR` o `TRANSIENT_ERROR` si falló o no contestó a tiempo la red o WSAA. La excepción es el ticket que vence justo entre esos pasos y la emisión: ese login va en la misma llamada que emite, y si falla o no contesta a tiempo sale `EMISSION_UNCERTAIN`: verificá antes de repetirla.
 
 ```json
 {
   "codigo": "EMISSION_UNCERTAIN",
-  "detalles": { "causa": "socket hang up" },
+  "detalles": { "causa": "socket hang up", "numero": 42, "entorno": "testing", "puntoVenta": 3, "tipoArca": 11 },
   "error": "No se pudo confirmar la emisión: socket hang up",
-  "sugerencia": "Puede haberse emitido igual. Antes de reintentar, verificá con `arcli ultimos fc --pv 3`: si figura, ya está emitido y no hay que repetirlo."
+  "sugerencia": "Puede haberse emitido igual. Antes de reintentar, verificá con `arcli ultimos fc --pv 3 --testing`: si figura, ya está emitido y no hay que repetirlo."
 }
 ```
 
@@ -1110,13 +1524,50 @@ En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos compr
 ```json
 {
   "codigo": "EMISSION_UNCERTAIN",
-  "detalles": { "causa": "socket hang up", "idSolicitud": 42, "numero": 7 },
+  "detalles": {
+    "causa": "socket hang up",
+    "idSolicitud": 42,
+    "numero": 7,
+    "entorno": "testing",
+    "puntoVenta": 3,
+    "tipoArca": 19
+  },
   "error": "No se pudo confirmar la emisión: socket hang up",
   "sugerencia": "Puede haberse emitido igual. Verificalo con `arcli consultar fe 7 --pv 3 --testing`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (`--numero 7 --id-solicitud 42 --pv 3 --testing`): si ya se había emitido, ARCA no lo autoriza dos veces."
 }
 ```
 
-En un lote, el mismo caso sale como `BATCH_EMISSION_ERROR` con `detalles.sinConfirmar` (el índice que hay que verificar).
+Si la verificación con `ultimos` o `consultar` da un error que no es `VOUCHER_NOT_FOUND` (`ARCA_VOUCHER_QUERY_ERROR`, `ARCA_LAST_VOUCHER_ERROR`, `ARCA_EXPORT_ERROR`, `TRANSIENT_ERROR` o uno de red), todavía no se sabe: repetí la consulta, no la emisión. La excepción es uno que existe y no se pudo leer: `error` lo dice, con su CAE, y ya está emitido.
+
+En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSION_ERROR` con `detalles.sinConfirmar` (el índice que hay que verificar) y `detalles.numero` (el de ese comprobante).
+
+### Cortar mientras se emite
+
+`Ctrl+C` (o `SIGTERM`) con un comprobante ya enviado a ARCA no corta en el momento: se espera la respuesta, para no dejar la emisión sin confirmar. En texto, un aviso en stderr lo dice; con `--json` no hay aviso. La llamada que emite nunca se cancela ni se repite. Si todavía no se envió nada (la vista previa, las preguntas, el login, el primer número), corta como siempre.
+
+- **Un comprobante:** si ARCA contesta, la salida y el exit code son los de siempre.
+- **Un lote:** termina el que está en curso y no empieza el siguiente. Muestra los ya procesados y sale con `1` y `BATCH_EMISSION_ERROR`, con `detalles.codigoCausa` en `CANCELLED`: lo de `detalles.sinProcesar` (también una vista previa pendiente) no se emitió y se puede reintentar. Si no quedó ninguno pendiente, la salida y el exit code son los de siempre.
+- **Segundo `Ctrl+C`:** deja de esperar (a menos de medio segundo del primero cuenta como el mismo, porque `npx` lo reenvía). Un comprobante sale como [`EMISSION_UNCERTAIN`](#emisión-sin-confirmar), con su comando para verificarlo. Un lote, como `BATCH_EMISSION_ERROR`: si el que estaba en curso se había enviado, va en `detalles.sinConfirmar` con su `numero` y `codigoCausa` es `EMISSION_UNCERTAIN`; si no, `CANCELLED`. Los PDF no se generan (`pdf.error`), y después de escribir todo el proceso termina por la señal (`130` con `Ctrl+C` en la mayoría de las shells).
+
+```json
+{
+  "codigo": "BATCH_EMISSION_ERROR",
+  "detalles": { "procesados": 2, "fallo": 3, "sinProcesar": [3, 4, 5], "total": 5, "codigoCausa": "CANCELLED" },
+  "error": "Cortaste el lote con Ctrl+C.\nYa se emitieron: #1 y #2.\nProcesados: 2 de 5.\nSin procesar: #3 a #5 (3).",
+  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. El resto no se emitió: reintentá únicamente los que quedaron sin procesar."
+}
+```
+
+Con todo contestado, mientras se instala el plugin o se genera el PDF:
+
+- **Una señal:** no se lo espera más. El resultado sale completo: en `pdf.error`, o en un aviso en texto, `PDF_GENERATION_ERROR` ("Se cortó antes de generar el PDF.") para cada PDF que faltaba; los que ya se generaron salen con su archivo. El exit code es el de siempre: `0`, `2` con un rechazado, o `1` en un lote cortado.
+- **Otra, a medio segundo o más:** lo mismo, y después de escribir todo el proceso termina por la señal. Si quien lee la salida no la lee, se espera hasta dos segundos y puede quedar cortada.
+- Con una sola señal y una salida que nadie lee, se espera hasta 30 segundos; después sale con `1` (o `2`, con un rechazado) y la salida queda cortada.
+- Si una señal llegó mientras se esperaba a ARCA, los PDF de lo emitido se generan igual: la siguiente es la que no los espera.
+- Con `npx` en Linux, npm puede terminar por la señal (`130`) aunque `arcli` haya salido con `0`: la salida igual está completa.
+- En las preguntas del PDF, `Ctrl+C` es "No".
+
+En el asistente, emitiendo, es lo mismo con dos diferencias para `Ctrl+C`: sin nada enviado (el último número, el login) no corta el proceso sino que vuelve al menú con "Cancelado. No se emitió nada.", y con una sola el asistente sigue hasta el menú. `SIGTERM` corta como en los comandos: sin nada enviado, enseguida; con algo enviado, espera la respuesta, la escribe y después termina el proceso, sin volver al menú. Mientras espera una consulta a ARCA, `Ctrl+C` corta la conexión y vuelve al menú y `SIGTERM` corta como siempre ([Volver, cancelar y salir](modo-interactivo.md#volver-cancelar-y-salir)).
 
 ### Errores transitorios o inesperados
 
@@ -1130,6 +1581,8 @@ En un lote, el mismo caso sale como `BATCH_EMISSION_ERROR` con `detalles.sinConf
 ```
 
 ### Errores del PDF
+
+Con `--json` el PDF se genera antes de escribir la salida, para ir en el mismo documento. Con `Ctrl+C` o `SIGTERM` en ese momento el JSON igual sale, con `pdf.error` ([Cortar mientras se emite](#cortar-mientras-se-emite)). Si el proceso se termina de otra forma no hay JSON, pero el comprobante ya está emitido: verificalo con `arcli ultimos` o `arcli consultar` antes de reintentar.
 
 Un error del PDF **no** es un error del comando: el comprobante ya se emitió, así que el error va dentro del resultado, en `pdf.error`, y el código de salida no cambia. Los códigos son `PDF_PLUGIN_MISSING`, `PDF_PLUGIN_INSTALL_ERROR`, `PDF_ISSUER_INCOMPLETE` y `PDF_GENERATION_ERROR`. Ver [PDF de comprobantes](pdf.md#salida).
 

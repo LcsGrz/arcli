@@ -1,11 +1,17 @@
 import { ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
+import type { LocalFiles } from '../../lib/files/local-files';
 import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
-import type { ArcaRuntimeValidation } from '../../services/arca/arca-context.resolver';
 import {
+  attentionNoticesPanel,
   attentionPanel,
   certificateBanner,
   dataPanel,
   errorListPanel,
+  formatSalesPointRows,
+  formatSalesPointsFailed,
+  noticePanel,
+  pointerRow,
+  productionBanner,
   renderRowActionsList,
   sectionHeading,
   sheetPanel,
@@ -19,6 +25,7 @@ import {
   badge,
   colorize,
   highlightJsonValues,
+  renderJson,
   renderKeyValueRows,
   renderLogo,
   renderObject,
@@ -27,9 +34,11 @@ import {
   toneText,
   uiSymbol,
   type UiTextColor,
+  withIcon,
 } from '../../ui/primitives';
-import { type UiBorderType } from '../../ui/theme';
-import { formatBillingResultAsJson, formatBillingResultAsText } from '../billing/billing.presenter';
+import type { UiBorderType } from '../../ui/theme';
+import { formatBillingResultAsText } from '../billing/billing.presenter';
+import { serializeBillingResult } from '../billing/billing.serialize';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import {
@@ -38,14 +47,21 @@ import {
   formatImportedCertificateAsText,
 } from '../certificates/certificate.presenter';
 import {
-  formatConfig,
   formatConfigAsText,
-  formatConfigDoctor,
   formatConfigDoctorAsText,
+  serializeConfig,
+  serializeConfigDoctor,
 } from '../config/config.presenter';
 import type { ArcliConfig } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
+import { configSalesPointOptions, type SalesPointOption, salesPointOptions } from '../interactive/sales-points';
+import { clientOfferOffNotice } from '../interactive/steps/client-offer';
+import {
+  describeAssociatedVerification,
+  describeLocalSaves,
+  type LocalSaveSubject,
+} from '../local-data/local-save.presenter';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../monotributo/monotributo.bundled';
 import {
   formatMonotributoCategoryAsText,
@@ -64,19 +80,35 @@ import {
 import { formatPdfPluginStatusAsText } from '../pdf/pdf.presenter';
 import { renderUpdateDetails, renderUpdateNoticePanel } from '../update-check/update-check.presenter';
 import type { UpdateCheckResult } from '../update-check/update-check.service';
+import type { VoucherCheckAnswer, VoucherCheckReport } from '../voucher-check/voucher-check';
+import { formatVoucherCheckAsText } from '../voucher-check/voucher-check.presenter';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
-import { formatVoucherDetailAsText, formatVoucherListAsText } from '../vouchers/voucher-history.presenter';
+import { formatVoucherDetailAsText, formatVoucherListAsText, savedLegend } from '../vouchers/voucher-history.presenter';
+import { originsLegend } from '../vouchers/voucher-list.presenter';
 
+import {
+  buildClientSamples,
+  SAMPLE_PADRON_WARNING,
+  sampleClientNotFound,
+  sampleEmittedClientSaves,
+  sampleUnreadableClients,
+} from './client-samples';
+import { buildLocalDataSamples } from './local-data-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
+
+/** Cuándo se guardó lo de las escenas de lo guardado: las 12:00 del 18/11 en Argentina. */
+const SAMPLE_SAVED_AT = '2026-11-18T15:00:00.000Z';
 
 export type StorybookScene =
   | 'bordes'
   | 'certificados'
+  | 'clientes'
   | 'colores'
   | 'componentes'
   | 'comprobantes'
   | 'configuracion'
   | 'consultas'
+  | 'datos'
   | 'errores'
   | 'json';
 
@@ -87,7 +119,6 @@ function createVoucherKind(partial: Partial<VoucherKindDefinition>): VoucherKind
     family: partial.family ?? 'factura',
     isElectronicCredit: partial.isElectronicCredit ?? false,
     letter: partial.letter ?? 'c',
-    requiresAssociatedVoucher: partial.requiresAssociatedVoucher ?? false,
     shortcut: partial.shortcut ?? 'fc',
   };
 }
@@ -133,7 +164,7 @@ function createBillingResult(partial: Partial<BillingExecutionResult> = {}): Bil
             FECAEDetResponse: [{ Resultado: 'A' }],
           },
         },
-      } as BillingExecutionResult['response']['raw'],
+      },
       resultado: 'A',
       status: 'aprobado',
       suggestions: [],
@@ -173,19 +204,6 @@ function createSampleUpdateCheckResult(): UpdateCheckResult {
   return {
     currentVersion: '0.1.0',
     latestVersion: '0.2.0',
-  };
-}
-
-function createSampleValidation(): ArcaRuntimeValidation {
-  return {
-    certPath: '/Users/demo/.arcli/testing/certificado.crt',
-    cuit: 20333333334,
-    environment: 'testing',
-    keyPath: '/Users/demo/.arcli/testing/clave.key',
-    outputJson: false,
-    outputRaw: false,
-    pointOfSale: 3,
-    ticketPath: '/Users/demo/.arcli/tickets',
   };
 }
 
@@ -278,6 +296,14 @@ function buildBordersScene(): string {
       ],
       { rightSeparator: 'rule' },
     )}`,
+    `${colorize('Barra de estado, mientras se consulta ARCA:', 'muted')}\n${statusBar(
+      [{ text: '20-33333333-4' }, { text: 'PV 3' }],
+      [
+        { color: 'muted', text: 'COMPROBANDO ARCA' },
+        { color: 'testing', text: 'TESTING' },
+      ],
+      { rightSeparator: 'rule' },
+    )}`,
     `${colorize('Sección (arcli ejemplos):', 'muted')}\n${sectionHeading('Factura C')}`,
     `${colorize('Comando para copiar:', 'muted')}\n${command}`,
   ].join('\n\n');
@@ -310,7 +336,7 @@ function buildBillingScene(): string {
               FECAEDetResponse: [{ Resultado: 'A' }],
             },
           },
-        } as BillingExecutionResult['response']['raw'],
+        },
         status: 'observado',
         suggestions: ['Revisá el CUIT del receptor o usá uno válido de testing.'],
       },
@@ -340,10 +366,12 @@ function buildBillingScene(): string {
               Err: [{ Code: 502, Msg: 'Error interno de base de datos - Autorizador CAE - Transacción Activa' }],
             },
           },
-        } as BillingExecutionResult['response']['raw'],
+        },
         resultado: 'R',
         status: 'rechazado',
-        suggestions: ['ARCA devolvió un error transitorio. Esperá unos segundos y volvé a intentar la emisión.'],
+        suggestions: [
+          'ARCA devolvió un error transitorio. Verificá con `arcli ultimos` que no se haya emitido antes de reintentar.',
+        ],
       },
     }),
   );
@@ -360,14 +388,57 @@ function buildBillingScene(): string {
   ].join('\n\n');
 }
 
+/** Una fecha fija, para que las escenas no cambien con los dias. */
+const SAMPLE_NOW = new Date('2026-03-26T12:00:00-03:00');
+
+/** Los certificados de la config de muestra no existen: la escena no depende del disco de quien la mira. */
+const SAMPLE_FILES: LocalFiles = {
+  exists: () => false,
+  readText: (path) => {
+    throw new Error(`La muestra no lee archivos: ${path}`);
+  },
+};
+
 function buildConfigScene(): string {
   const config = createSampleConfig();
-  const doctor = buildConfigDoctorReport(config, [{ environment: 'testing' }]);
+  const doctor = buildConfigDoctorReport(config, SAMPLE_NOW, SAMPLE_FILES, [{ environment: 'testing' }]);
 
   return [
-    sceneTitle('Configuración', 'Vista actual y revisión'),
-    formatConfigAsText(config, { pdfFolder: '~/arcli/comprobantes', ticketPath: createSampleValidation().ticketPath }),
+    sceneTitle('Configuración', 'Vista actual, revisión y paso a producción'),
+    formatConfigAsText(config, { pdfFolder: '~/arcli/comprobantes', ticketPath: '/Users/demo/.arcli/tickets' }),
     formatConfigDoctorAsText(doctor),
+    productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: false }),
+    productionBanner({ certificate: 'falta', key: 'falta', sessionInTesting: false }),
+    productionBanner({
+      certificate: 'ok',
+      expiredSummary: 'El certificado de producción venció el 20/11/2026.',
+      key: 'ok',
+      sessionInTesting: false,
+    }),
+    productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: true }),
+  ].join('\n\n');
+}
+
+/** `arcli datos`, `datos copias` y `datos restaurar` (también Configuración > Datos locales del asistente). */
+function buildLocalDataScene(): string {
+  return [sceneTitle('Datos locales', 'Estado, copias y restaurar una copia'), ...buildLocalDataSamples()].join('\n\n');
+}
+
+/** `arcli clientes` y sus subcomandos. */
+function buildClientsScene(): string {
+  return [
+    sceneTitle('Clientes', 'Lista, búsqueda, fichas, agregar y eliminar'),
+    ...buildClientSamples(),
+    attentionPanel('Padrón', SAMPLE_PADRON_WARNING),
+    attentionPanel('Datos locales', sampleUnreadableClients()),
+    formatAppError(sampleClientNotFound()),
+    sectionHeading('Después de emitir: guardar el receptor como cliente'),
+    noticePanel(sampleEmittedClientSaves().saved, 'success'),
+    attentionNoticesPanel(
+      'Datos locales',
+      sampleEmittedClientSaves().failed.map((text) => ({ text })),
+    ),
+    noticePanel(clientOfferOffNotice(uiSymbol('arrow')), 'muted'),
   ].join('\n\n');
 }
 
@@ -400,6 +471,30 @@ function createSampleMonotributoReport(partial: Partial<MonotributoReport> = {})
   };
 }
 
+function createSampleVoucherCheck(
+  result: 'A' | 'R',
+  observations: VoucherCheckAnswer['observations'],
+  currency: string | null = null,
+): VoucherCheckReport {
+  return {
+    answer: { errors: [], events: [], observations, processedAt: '20261117120000', result },
+    environment: 'testing',
+    request: {
+      authorizationCode: '76463926585341',
+      currency,
+      date: '20261110',
+      issuerCuit: '30709965812',
+      mode: 'CAE',
+      number: 1234,
+      pointOfSale: 3,
+      receiver: { documentNumber: '20333333334', documentType: 80 },
+      shortcut: 'fa',
+      total: 12100,
+      voucherType: 1,
+    },
+  };
+}
+
 function buildQueriesScene(): string {
   const voucherKind = createVoucherKind({});
   const monotributo = createSampleMonotributoReport();
@@ -407,7 +502,7 @@ function buildQueriesScene(): string {
   return [
     sceneTitle(
       'Consultas',
-      'Padrón, FCE, estado, listados, parámetros, cotización, monotributo, config y plugin de PDF',
+      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, config y plugin de PDF',
     ),
     formatPadronAsText({
       environment: 'testing',
@@ -431,6 +526,7 @@ function buildQueriesScene(): string {
     }),
     formatStatusAsText({
       environment: 'testing',
+      exportServers: { app: 'OK', auth: 'OK', db: 'OK' },
       latencyMs: 180,
       pointOfSale: { kind: 'sin-datos' },
       pointOfSaleNumber: 3,
@@ -439,6 +535,7 @@ function buildQueriesScene(): string {
     }),
     formatStatusAsText({
       environment: 'produccion',
+      exportServers: { app: 'OK', auth: 'OK', db: 'OK' },
       latencyMs: 240,
       pointOfSale: { kind: 'bloqueado', point: { blocked: true, emissionType: 'CAE', number: 3 } },
       pointOfSaleNumber: 3,
@@ -454,8 +551,30 @@ function buildQueriesScene(): string {
         createSampleVoucher({ documentNumber: 12345678, documentTypeCode: 96, number: 1233 }),
       ],
     }),
+    // `ultimos` que trajo de ARCA lo que no estaba guardado (LIBRO-1): la leyenda con cuántos se guardaron. Con pesos,
+    // dólares, consumidor final y uno que no se pudo leer, en su lugar con su CAE.
+    formatVoucherListAsText(
+      {
+        environment: 'produccion',
+        pointOfSale: 3,
+        voucherKind,
+        vouchers: [
+          createSampleVoucher({ number: 1240, total: 242000 }),
+          createSampleVoucher({ documentNumber: 0, documentTypeCode: 99, number: 1239, total: 18750.5 }),
+          { cae: '76123456789010', number: 1238, unreadable: true },
+          createSampleVoucher({ currency: 'DOL', number: 1237, total: 1500 }),
+          createSampleVoucher({ documentNumber: 12345678, documentTypeCode: 96, number: 1236, total: 9800 }),
+        ],
+      },
+      { legend: originsLegend(3) },
+    ),
     formatVoucherListAsText({ environment: 'testing', pointOfSale: 3, voucherKind, vouchers: [] }),
     formatVoucherDetailAsText({ environment: 'testing', pointOfSale: 3, voucher: createSampleVoucher(), voucherKind }),
+    // `consultar` contestado con lo guardado en esta computadora: el pie debajo del ticket.
+    formatVoucherDetailAsText(
+      { environment: 'produccion', pointOfSale: 3, voucher: createSampleVoucher(), voucherKind },
+      { legend: savedLegend({ kind: 'local', savedAt: SAMPLE_SAVED_AT }) },
+    ),
     // `consultar` de una NC FCE en dólares: asociado, período de servicio, vencimiento, misma moneda y anulación.
     formatVoucherDetailAsText({
       environment: 'testing',
@@ -483,7 +602,6 @@ function buildQueriesScene(): string {
         family: 'nota-credito',
         isElectronicCredit: true,
         letter: 'a',
-        requiresAssociatedVoucher: true,
         shortcut: 'ncea',
       }),
     }),
@@ -493,6 +611,14 @@ function buildQueriesScene(): string {
       issueDate: '20261116',
       obligation: { minimumAmount: 3_958_316, obligated: true },
     }),
+    // `constatar`: constatado (con `--qr`, que trae la moneda), no constatado con el motivo y sin él.
+    formatVoucherCheckAsText(createSampleVoucherCheck('A', [], 'PES')),
+    formatVoucherCheckAsText(
+      createSampleVoucherCheck('R', [
+        { code: 100, message: 'El CAE informado no existe registrado y autorizado en las bases del organismo.' },
+      ]),
+    ),
+    formatVoucherCheckAsText(createSampleVoucherCheck('R', [])),
     formatParameterTablesAsText(),
     formatParameterEntriesAsText(
       'iva-receptor',
@@ -529,9 +655,6 @@ function buildQueriesScene(): string {
 }
 
 function buildCertificatesScene(): string {
-  // Una fecha fija, para que la escena no cambie con los dias.
-  const now = new Date('2026-03-26T12:00:00-03:00');
-
   return [
     sceneTitle('Certificados', 'Estado por entorno, pedido nuevo y certificado importado'),
     formatCertificateStatusAsText(
@@ -546,7 +669,7 @@ function buildCertificatesScene(): string {
         },
         { environment: 'produccion', pendingRequestPath: '/ruta/a/produccion.csr', unreadable: false },
       ],
-      now,
+      SAMPLE_NOW,
     ),
     formatGeneratedRequestAsText({
       alias: 'arcli',
@@ -575,23 +698,28 @@ function buildErrorScene(): string {
       new ConfigurationError('Falta la ruta de la clave privada para testing.', {
         path: '/Users/demo/.arcli/testing/clave.key',
       }),
-      false,
     ),
-    formatAppError(new InputValidationError('Falta el concepto.'), false),
-    formatAppError(new Error('Fallo inesperado de red.'), false),
+    formatAppError(new InputValidationError('Falta el concepto.')),
+    formatAppError(new Error('Fallo inesperado de red.')),
   ].join('\n\n');
 }
 
 function buildJsonScene(): string {
-  const billingJson = highlightJsonValues(formatBillingResultAsJson(createBillingResult(), { raw: true }));
+  const billingJson = highlightJsonValues(renderJson(serializeBillingResult(createBillingResult(), { raw: true })));
   const configJson = highlightJsonValues(
-    formatConfig(createSampleConfig(), {
-      pdfFolder: '~/arcli/comprobantes',
-      ticketPath: createSampleValidation().ticketPath,
-    }),
+    renderJson(
+      serializeConfig(createSampleConfig(), {
+        pdfFolder: '~/arcli/comprobantes',
+        ticketPath: '/Users/demo/.arcli/tickets',
+      }),
+    ),
   );
   const doctorJson = highlightJsonValues(
-    formatConfigDoctor(buildConfigDoctorReport(createSampleConfig(), [{ environment: 'testing' }])),
+    renderJson(
+      serializeConfigDoctor(
+        buildConfigDoctorReport(createSampleConfig(), SAMPLE_NOW, SAMPLE_FILES, [{ environment: 'testing' }]),
+      ),
+    ),
   );
 
   return [
@@ -600,6 +728,50 @@ function buildJsonScene(): string {
     dataPanel('Config json', configJson),
     dataPanel('Doctor json', doctorJson),
   ].join('\n\n');
+}
+
+/** Un comprobante emitido y lo que pasó al guardarlo en esta computadora (LIBRO-1). */
+function localSave(number: number, report: LocalSaveSubject['report'], environment = 'testing' as const) {
+  return { cae: `751234567890${number}`, environment, number, pointOfSale: 3, report, shortcut: 'fc' } as const;
+}
+
+/** El panel "Datos locales" de cada caso: una falla, un lote, la base repuesta, la copia fallida y un aviso de producción. */
+function localSavePanels(): string[] {
+  const cases: ReadonlyArray<readonly LocalSaveSubject[]> = [
+    [localSave(42, { kind: 'failed', reason: 'locked' })],
+    [
+      localSave(42, { kind: 'failed', reason: 'locked' }),
+      localSave(43, { kind: 'skipped', reason: 'locked' }),
+      localSave(44, { kind: 'skipped', reason: 'locked' }),
+    ],
+    [
+      localSave(42, {
+        kind: 'saved',
+        recovered: {
+          // Con la hora como en los nombres reales: HHMMSS.
+          restoredFrom: 'datos/20111111112/testing/copias/comprobantes-2026-11-17-093000.db',
+          setAside: 'datos/20111111112/testing/comprobantes.danada-2026-11-18-150000.db',
+        },
+      }),
+    ],
+    [localSave(42, { backupFailed: { reason: 'disk-full' }, kind: 'saved' })],
+    [{ ...localSave(42, { kind: 'replaced', previousCae: '75999999999999' }), environment: 'produccion' }],
+  ];
+
+  return cases.map((subjects) => attentionNoticesPanel('Datos locales', describeLocalSaves(subjects)));
+}
+
+/**
+ * Los avisos de la vista previa de una nota sobre un asociado guardado (LIBRO-1 PR 3b, decisión 11): no coincide con
+ * ARCA y ARCA no respondió al verificarlo.
+ */
+function associatedVerificationNotices(): string[] {
+  const reference = { arcaType: 6, number: 21, pointOfSale: 3 };
+
+  return [
+    ...describeAssociatedVerification({ ...reference, fields: ['date'], kind: 'replaced' }),
+    ...describeAssociatedVerification({ ...reference, kind: 'unverified', reason: 'socket hang up' }),
+  ].map((text) => noticePanel(text, 'warning'));
 }
 
 function buildComponentsScene(): string {
@@ -643,7 +815,7 @@ function buildComponentsScene(): string {
   const rowActions = renderRowActionsList({
     active: 0,
     addLabel: '+ Agregar ítem',
-    backLabel: `${uiSymbol('back')} Volver`,
+    backLabel: withIcon('back', 'Volver'),
     highlight: (text) => colorize(text, 'highlight'),
     pageSize: 12,
     rows: [
@@ -671,7 +843,10 @@ function buildComponentsScene(): string {
   ].join('\n');
 
   return [
-    sceneTitle('Componentes', 'Banners, avisos, un panel de cada rol y la lista con acciones por fila'),
+    sceneTitle(
+      'Componentes',
+      'Banners, avisos, un panel de cada rol, la lista con acciones por fila y la de puntos de venta',
+    ),
     notice,
     certificateNotice,
     expiredCertificateNotice,
@@ -688,6 +863,8 @@ function buildComponentsScene(): string {
       { footer: toneText('APROBADO', 'success'), tone: 'success' },
     ),
     attentionPanel('Demo avisos', `${uiSymbol('bullet')} La cotización sale de ARCA.`),
+    ...localSavePanels(),
+    ...associatedVerificationNotices(),
     tipPanel('Demo sugerencias', `${uiSymbol('bullet')} Revisá \`--fecha\`.`),
     errorListPanel('Demo errores', '1. 10016: la fecha no corresponde.'),
     dataPanel(
@@ -695,6 +872,46 @@ function buildComponentsScene(): string {
       renderObject({ cae: '86120020280000', payload: { CbteTipo: 11, ImpTotal: 1, PtoVta: 3 }, resultado: 'A' }),
     ),
     dataPanel('Demo lista con acciones por fila', rowActionsDemo),
+    dataPanel('Demo punto de venta de la lista de ARCA', salesPointListsDemo()),
+  ].join('\n\n');
+}
+
+/** Los puntos de venta de ejemplo de la lista del asistente (TUI-38): WSFE con uno bloqueado y uno de baja, y WSFEX. */
+const SAMPLE_WSFE_POINTS = [
+  { blocked: false, emissionType: 'CAE - RECE', number: 2 },
+  { blocked: false, emissionType: 'CAE - RECE', number: 3 },
+  { blocked: true, emissionType: 'CAE - RECE', number: 5 },
+  { blocked: false, closedOn: '20250301', emissionType: 'CAE - RECE', number: 6 },
+];
+const SAMPLE_WSFEX_POINTS = [
+  // WSFEX no trae el tipo de emision.
+  { blocked: false, number: 3 },
+  { blocked: false, number: 4 },
+];
+
+/** Una lista de puntos de venta como la dibuja el asistente: la pregunta, las filas con el cursor en la primera y "Volver". */
+function salesPointListDemo(message: string, options: readonly SalesPointOption[]): string {
+  // Las mismas filas que el asistente (`salesPointRows`).
+  const labels = formatSalesPointRows(options, 84);
+
+  return [
+    `${colorize('?', 'highlight')} ${message}`,
+    ...labels.map((label, index) => pointerRow(label, index === 0, (text) => colorize(text, 'highlight'))),
+    pointerRow(withIcon('back', 'Volver'), false),
+  ].join('\n');
+}
+
+/** Punto de venta de la lista de ARCA en el asistente (TUI-38): al emitir, al buscar una factura y en la config. */
+function salesPointListsDemo(): string {
+  return [
+    salesPointListDemo('Punto de venta:', salesPointOptions(SAMPLE_WSFE_POINTS, { include: 'enabled' })),
+    salesPointListDemo('Punto de venta:', salesPointOptions(SAMPLE_WSFE_POINTS, { configured: 3, include: 'all' })),
+    salesPointListDemo(
+      'Punto de venta:',
+      configSalesPointOptions({ wsfe: SAMPLE_WSFE_POINTS, wsfex: SAMPLE_WSFEX_POINTS }, 3),
+    ),
+    formatSalesPointsFailed(),
+    formatSalesPointsFailed(true),
   ].join('\n\n');
 }
 
@@ -705,11 +922,13 @@ export function renderStorybookShowcase(scene?: StorybookScene, version?: string
   const scenes: Record<StorybookScene, string> = {
     bordes: buildBordersScene(),
     certificados: buildCertificatesScene(),
+    clientes: buildClientsScene(),
     colores: buildColorsScene(),
     componentes: buildComponentsScene(),
     comprobantes: buildBillingScene(),
     configuracion: buildConfigScene(),
     consultas: buildQueriesScene(),
+    datos: buildLocalDataScene(),
     errores: buildErrorScene(),
     json: buildJsonScene(),
   };
@@ -722,6 +941,8 @@ export function renderStorybookShowcase(scene?: StorybookScene, version?: string
       scenes.bordes,
       scenes.componentes,
       scenes.configuracion,
+      scenes.datos,
+      scenes.clientes,
       scenes.comprobantes,
       scenes.consultas,
       scenes.certificados,

@@ -1,19 +1,23 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { listingPanel, noticePanel, ticketPanel } from '../../ui/components';
+import { noticePanel, ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { formatCurrencyLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
-import { formatLatestVouchersTitle, formatNoVouchersEmitted } from '../billing/billing.mappers';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { formatLatestVouchersTitle, formatNoVouchersEmitted } from '../billing/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
-import { alignVoucherPickerRows, formatVoucherNumber } from '../vouchers/voucher-history.presenter';
-
+import type { ListedVoucher } from '../vouchers/voucher-history';
 import {
-  EXPORT_TYPES,
-  type ExportIssuedVoucher,
-  type ExportVoucherKind,
-  getExportVoucherKindByArcaType,
-} from './export.types';
+  alignVoucherPickerRows,
+  formatUnreadableVouchers,
+  serializeUnreadable,
+} from '../vouchers/voucher-history.presenter';
+import { formatVoucherListingPanel, type VoucherPickerColumns } from '../vouchers/voucher-list.presenter';
+import { formatVoucherNumber } from '../vouchers/voucher-number';
+
+import { type ExportVoucherKind, getExportVoucherKindByArcaType } from './export.kinds';
+import { EXPORT_TYPES, type ExportIssuedVoucher } from './export.types';
 
 interface ExportReport {
   readonly environment: 'produccion' | 'testing';
@@ -22,7 +26,7 @@ interface ExportReport {
 }
 
 export interface ExportVoucherListReport extends ExportReport {
-  readonly vouchers: readonly ExportIssuedVoucher[];
+  readonly vouchers: ReadonlyArray<ListedVoucher<ExportIssuedVoucher>>;
 }
 
 export interface ExportVoucherDetailReport extends ExportReport {
@@ -42,16 +46,14 @@ function formatAssociated(voucher: ExportIssuedVoucher): string | undefined {
   return `${name} ${formatVoucherNumber(associated.pointOfSale, associated.number)}`;
 }
 
-function formatListRow(voucher: ExportIssuedVoucher): string {
-  return [
-    formatVoucherNumber(voucher.pointOfSale, voucher.number),
-    formatArcaDateAsArgentineDate(voucher.date),
-    voucher.clientName.padEnd(20),
-    formatMoneyLabel(voucher.total, voucher.currencyCode).padStart(16),
-    voucher.cae ? `CAE ${voucher.cae}` : '',
-  ]
-    .join('  ')
-    .trimEnd();
+function voucherColumns(voucher: ExportIssuedVoucher): VoucherPickerColumns {
+  return {
+    cae: voucher.cae ? `CAE ${voucher.cae}` : '',
+    date: formatArcaDateAsArgentineDate(voucher.date),
+    number: formatVoucherNumber(voucher.pointOfSale, voucher.number),
+    receiver: voucher.clientName,
+    total: formatMoneyLabel(voucher.total, voucher.currencyCode),
+  };
 }
 
 /** Filas para elegir un comprobante E en el modo interactivo: numero, fecha, cliente, total y CAE. */
@@ -60,20 +62,14 @@ export function formatExportVoucherPickerRows(
   separator: string,
   width?: number,
 ): string[] {
-  return alignVoucherPickerRows(
-    vouchers.map((voucher) => ({
-      cae: voucher.cae ? `CAE ${voucher.cae}` : '',
-      date: formatArcaDateAsArgentineDate(voucher.date),
-      number: formatVoucherNumber(voucher.pointOfSale, voucher.number),
-      receiver: voucher.clientName,
-      total: formatMoneyLabel(voucher.total, voucher.currencyCode),
-    })),
-    separator,
-    width,
-  );
+  return alignVoucherPickerRows(vouchers.map(voucherColumns), separator, width);
 }
 
-export function formatExportVoucherListAsText(report: ExportVoucherListReport): string {
+/** `legend`, como en `formatVoucherListAsText`. */
+export function formatExportVoucherListAsText(
+  report: ExportVoucherListReport,
+  { legend }: { readonly legend?: readonly string[] } = {},
+): string {
   const { pointOfSale, voucherKind, vouchers } = report;
 
   if (vouchers.length === 0) {
@@ -82,24 +78,38 @@ export function formatExportVoucherListAsText(report: ExportVoucherListReport): 
 
   const separator = uiSymbol('separator');
 
-  return listingPanel(
-    `${formatLatestVouchersTitle(voucherKind)} ${separator} PV ${pointOfSale} ${separator} ${formatEnvironmentLabel(report.environment)}`,
-    vouchers.map(formatListRow),
+  const listing = formatVoucherListingPanel(
+    {
+      ...report,
+      rows: vouchers.map((voucher) =>
+        voucher.unreadable
+          ? { cae: voucher.cae, number: formatVoucherNumber(pointOfSale, voucher.number), unreadable: true }
+          : voucherColumns(voucher),
+      ),
+      title: `${formatLatestVouchersTitle(voucherKind)} ${separator} PV ${pointOfSale} ${separator} ${formatEnvironmentLabel(report.environment)}`,
+    },
+    legend,
   );
+
+  return [listing, formatUnreadableVouchers(pointOfSale, vouchers)].filter(Boolean).join('\n\n');
 }
 
 /** La moneda, con la cotizacion si no es en pesos. Sin moneda, la fila no va. */
 function formatCurrencyRow(voucher: ExportIssuedVoucher): string | undefined {
   const name = formatCurrencyLabel(voucher.currencyCode);
 
-  if (!name || voucher.currencyCode === 'PES') {
+  if (!name || voucher.currencyCode === ARCA_LOCAL_CURRENCY_CODE) {
     return name;
   }
 
   return `${name}, cotización ${formatExchangeRate(voucher.exchangeRate)}`;
 }
 
-export function formatExportVoucherDetailAsText(report: ExportVoucherDetailReport): string {
+/** `legend`, debajo del ticket: de dónde salió el comprobante (`savedLegend`). */
+export function formatExportVoucherDetailAsText(
+  report: ExportVoucherDetailReport,
+  { legend = [] }: { readonly legend?: readonly string[] } = {},
+): string {
   const { voucher, voucherKind } = report;
   const associated = formatAssociated(voucher);
   const rows: Array<readonly [string, string | undefined]> = [
@@ -122,7 +132,7 @@ export function formatExportVoucherDetailAsText(report: ExportVoucherDetailRepor
       : []),
   ];
 
-  return ticketPanel(
+  const ticket = ticketPanel(
     voucherKind.displayName,
     renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows) }),
     {
@@ -130,6 +140,8 @@ export function formatExportVoucherDetailAsText(report: ExportVoucherDetailRepor
       tone: voucher.result === 'R' ? 'danger' : 'success',
     },
   );
+
+  return withLegend(ticket, legend);
 }
 
 function serializeKind(voucherKind: ExportVoucherKind): Record<string, unknown> {
@@ -167,28 +179,22 @@ function serializeVoucher(voucher: ExportIssuedVoucher): Record<string, unknown>
   };
 }
 
-export function formatExportVoucherListAsJson(report: ExportVoucherListReport): string {
-  return JSON.stringify(
-    {
-      ...serializeKind(report.voucherKind),
-      comprobantes: report.vouchers.map(serializeVoucher),
-      entorno: report.environment,
-      puntoVenta: report.pointOfSale,
-    },
-    null,
-    2,
-  );
+export function serializeExportVoucherList(report: ExportVoucherListReport) {
+  return {
+    ...serializeKind(report.voucherKind),
+    comprobantes: report.vouchers.map((voucher) =>
+      voucher.unreadable ? serializeUnreadable(voucher) : serializeVoucher(voucher),
+    ),
+    entorno: report.environment,
+    puntoVenta: report.pointOfSale,
+  };
 }
 
-export function formatExportVoucherDetailAsJson(report: ExportVoucherDetailReport): string {
-  return JSON.stringify(
-    {
-      ...serializeKind(report.voucherKind),
-      ...serializeVoucher(report.voucher),
-      entorno: report.environment,
-      puntoVenta: report.pointOfSale,
-    },
-    null,
-    2,
-  );
+export function serializeExportVoucherDetail(report: ExportVoucherDetailReport): Record<string, unknown> {
+  return {
+    ...serializeKind(report.voucherKind),
+    ...serializeVoucher(report.voucher),
+    entorno: report.environment,
+    puntoVenta: report.pointOfSale,
+  };
 }

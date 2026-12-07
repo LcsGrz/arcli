@@ -3,10 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { billingCommandSchema } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
 import { BACK } from '../../../modules/interactive/wizard';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
+import { ArcaFceObligationGateway } from '../../../services/arca/arca-fce-obligation.gateway';
+import { systemClock } from '../../../services/time/system-clock';
+import { billingAnswer } from '../../../testing/arca-answers';
+import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
+import { outputState } from '../../closed-output';
+import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
+import { withOutputGuard } from '../output-guard';
 import { offerPdf } from '../pdf.flow';
+import { requirePointOfSale } from '../point-of-sale';
 import { askTextStep, chooseOne, confirm } from '../prompts';
-import { type InteractiveSession, previewAndEmit, requirePointOfSale } from '../session';
+import { type InteractiveSession, previewAndEmit } from '../session';
 
 // El comando equivalente sale con las comillas de la shell del SO: POSIX fijo para que el CI en Windows espere lo mismo.
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
@@ -32,25 +42,36 @@ function createSession(
 ): InteractiveSession & {
   readonly createVoucher: ReturnType<typeof vi.fn>;
 } {
-  const createVoucher = vi.fn(async () => ({ response: {} }) as never);
+  const createVoucher = vi.fn(async () => billingAnswer({ cae: '86400940834693', response: {} }));
   const runtime = {
     config: { cert: {}, entornoPorDefecto: environment, key: {}, output: {}, pdf },
     context: { cuit: 20333333334 },
+    cuit: 20333333334,
     environment,
     outputJson: false,
     outputRaw: false,
     pointOfSale: pointOfSale ?? undefined,
-  } as unknown as ResolvedArcaRuntime;
+  } as unknown as CliArcaRuntime;
 
   return {
     arca: {} as never,
-    billingGateway: { createVoucher, getNextVoucherNumber: vi.fn(async () => 1), getQuotation: vi.fn() },
+    billingGateway: fakeBillingGateway({ createVoucher, getNextVoucherNumber: vi.fn(async () => 1) }),
     createVoucher,
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime,
-    service: new BillingService(),
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 }
+
+/** `DD/MM/YYYY` en Argentina, de hoy en adelante. */
+const argentineDay = (offset: number) =>
+  new Intl.DateTimeFormat('es-AR', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+  }).format(Date.now() + offset * 24 * 60 * 60 * 1000);
 
 const input = billingCommandSchema.parse({
   concept: 'servicios',
@@ -65,6 +86,7 @@ describe('previewAndEmit', () => {
   });
 
   afterEach(() => {
+    resetEmittedInThisRun();
     vi.restoreAllMocks();
     confirmMock.mockReset();
     askTextStepMock.mockReset();
@@ -82,6 +104,34 @@ describe('previewAndEmit', () => {
     expect(offerPdf).not.toHaveBeenCalled();
   });
 
+  it('avisa la fecha futura, una sola vez y como el comando (10016, ARQ-22)', async () => {
+    const tomorrow = argentineDay(1);
+
+    chooseOneMock.mockResolvedValueOnce(false);
+    await previewAndEmit(
+      createSession('testing'),
+      {
+        ...input,
+        associatedVoucher: { fecha: argentineDay(0), numero: 15, puntoVenta: 50, shortcut: 'fc' },
+        billingDate: tomorrow,
+        shortcut: 'ncc',
+      },
+      { arcaType: 11, number: 15, origin: 'other', pointOfSale: 50 },
+    );
+
+    const output = stripAnsi(
+      vi
+        .mocked(process.stdout.write)
+        .mock.calls.map(([chunk]) => String(chunk))
+        .join(''),
+    );
+
+    // Como en el comando: primero el asociado.
+    expect(output.indexOf('No se encontró la factura C')).toBeGreaterThan(-1);
+    expect(output.indexOf('No se encontró la factura C')).toBeLessThan(output.indexOf('es futura'));
+    expect(output.match(/error\s+[^\d]*10016/g)).toHaveLength(1);
+  });
+
   it('la vista previa no emite aunque los datos traigan emit true, y si cancela no emite (TEST-15)', async () => {
     const session = createSession('testing');
 
@@ -97,22 +147,46 @@ describe('previewAndEmit', () => {
     const session = createSession('testing');
 
     chooseOneMock.mockResolvedValue('emitir');
-    session.createVoucher.mockResolvedValueOnce({
-      cae: '86400940834693',
-      caeFchVto: '20261130',
-      response: { FeDetResp: { FECAEDetResponse: [{ Resultado: 'A' }] } },
-    });
+    session.createVoucher.mockImplementationOnce(async () =>
+      billingAnswer({
+        cae: '86400940834693',
+        caeFchVto: '20261130',
+        response: { FeDetResp: { FECAEDetResponse: [{ Resultado: 'A' }] } },
+      }),
+    );
     await expect(previewAndEmit(session, input)).resolves.toBe(true);
+    // Si despues no se puede escribir la salida, el aviso dice que se emitio (ERR-18).
+    expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fc del punto de venta 3, 1.')]);
 
-    session.createVoucher.mockResolvedValueOnce({
-      cae: '',
-      caeFchVto: '',
-      response: { FeDetResp: { FECAEDetResponse: [{ Resultado: 'R' }] } },
-    });
+    session.createVoucher.mockImplementationOnce(async () =>
+      billingAnswer({
+        cae: '',
+        caeFchVto: '',
+        response: { FeDetResp: { FECAEDetResponse: [{ Resultado: 'R' }] } },
+      }),
+    );
     await expect(previewAndEmit(session, input)).resolves.toBe(false);
 
     chooseOneMock.mockResolvedValue(false);
     await expect(previewAndEmit(session, input)).resolves.toBe(false);
+    expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fc del punto de venta 3, 1.')]);
+  });
+
+  it('con stdout roto después de "¿Emitimos?" no emite (ERR-18)', async () => {
+    const session = createSession('testing');
+
+    chooseOneMock.mockImplementationOnce(async () => {
+      outputState.failures.set('stdout', new Error('write'));
+
+      return 'emitir';
+    });
+
+    try {
+      await expect(withOutputGuard(async () => void (await previewAndEmit(session, input)))).rejects.toThrow();
+      expect(session.createVoucher).not.toHaveBeenCalled();
+    } finally {
+      outputState.failures.clear();
+    }
   });
 
   it('emite en testing con una sola confirmacion', async () => {
@@ -137,9 +211,9 @@ describe('previewAndEmit', () => {
       expect(chooseOneMock).toHaveBeenCalledWith(
         expect.stringContaining('Emitimos'),
         [
-          { name: 'Sí, emitir ahora', value: 'emitir' },
-          { name: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
-          { name: 'No, dejar sin emitir', value: false },
+          { name: '✓ Sí, emitir ahora', short: 'Sí, emitir ahora', value: 'emitir' },
+          { name: '✓ Sí, emitir y generar el PDF', short: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
+          { name: '✕ No, dejar sin emitir', short: 'No, dejar sin emitir', value: false },
         ],
         pdf === 'siempre' ? 'emitir-con-pdf' : 'emitir',
         // Esc vuelve a la ultima pregunta del asistente (TUI-15); "No, dejar sin emitir" sigue siendo no.
@@ -171,6 +245,7 @@ describe('previewAndEmit', () => {
       expect.objectContaining({ pdf: 'nunca' }),
       expect.objectContaining({ pdf: true }),
       expect.anything(),
+      expect.anything(),
     );
   });
 
@@ -184,14 +259,14 @@ describe('previewAndEmit', () => {
       expect.anything(),
       expect.objectContaining({ pdf: false }),
       expect.anything(),
+      expect.anything(),
     );
   });
 
-  it('en produccion, emitir con PDF pide la segunda confirmacion y respeta el PDF', async () => {
+  it('en producción, "No" no emite y emitir con PDF respeta el PDF, con una sola pregunta (REV-53)', async () => {
     const declined = createSession('produccion', 3, 'nunca');
 
-    chooseOneMock.mockResolvedValueOnce('emitir-con-pdf');
-    confirmMock.mockResolvedValueOnce(false);
+    chooseOneMock.mockResolvedValueOnce(false);
     await previewAndEmit(declined, input);
     expect(declined.createVoucher).not.toHaveBeenCalled();
     expect(offerPdf).not.toHaveBeenCalled();
@@ -199,35 +274,18 @@ describe('previewAndEmit', () => {
     const accepted = createSession('produccion', 3, 'nunca');
 
     chooseOneMock.mockResolvedValueOnce('emitir-con-pdf');
-    confirmMock.mockResolvedValueOnce(true);
     await previewAndEmit(accepted, input);
-    expect(confirmMock).toHaveBeenCalledWith(
-      expect.stringContaining('PRODUCCIÓN'),
-      'Sí, emitir en producción',
-      'No, dejar sin emitir',
-    );
+    expect(chooseOneMock.mock.calls.map(([question]) => question)).toEqual([
+      expect.stringContaining('en PRODUCCIÓN'),
+      expect.stringContaining('en PRODUCCIÓN'),
+    ]);
+    expect(confirmMock).not.toHaveBeenCalled();
     expect(accepted.createVoucher).toHaveBeenCalledTimes(1);
-    expect(offerPdf).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ pdf: true }), expect.anything());
-  });
-
-  it('en produccion pide una segunda confirmacion antes de emitir', async () => {
-    const declined = createSession('produccion');
-
-    chooseOneMock.mockResolvedValueOnce('emitir');
-    confirmMock.mockResolvedValueOnce(false);
-    await previewAndEmit(declined, input);
-    expect(declined.createVoucher).not.toHaveBeenCalled();
-
-    const accepted = createSession('produccion');
-
-    chooseOneMock.mockResolvedValueOnce('emitir');
-    confirmMock.mockResolvedValueOnce(true);
-    await previewAndEmit(accepted, input);
-    expect(accepted.createVoucher).toHaveBeenCalledTimes(1);
-    expect(confirmMock).toHaveBeenLastCalledWith(
-      expect.stringContaining('PRODUCCIÓN'),
-      'Sí, emitir en producción',
-      'No, dejar sin emitir',
+    expect(offerPdf).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ pdf: true }),
+      expect.anything(),
+      expect.anything(),
     );
   });
 
@@ -254,7 +312,7 @@ describe('previewAndEmit', () => {
   it('un punto de venta escrito en el asistente va en la emisión y en el comando equivalente', async () => {
     askTextStepMock.mockResolvedValueOnce('7');
 
-    const ready = await requirePointOfSale(createSession('testing', null));
+    const ready = await requirePointOfSale(createSession('testing', null), 'wsfe');
     const write = vi.mocked(process.stdout.write);
 
     expect(ready?.pointOfSale).toBe(7);
@@ -301,7 +359,7 @@ describe('requirePointOfSale', () => {
   it('con punto de venta en la config no pregunta', async () => {
     const session = createSession('testing', 3);
 
-    await expect(requirePointOfSale(session)).resolves.toEqual({ pointOfSale: 3, session });
+    await expect(requirePointOfSale(session, 'wsfe')).resolves.toEqual({ pointOfSale: 3, session });
     expect(askTextStepMock).not.toHaveBeenCalled();
   });
 
@@ -309,7 +367,7 @@ describe('requirePointOfSale', () => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     askTextStepMock.mockResolvedValueOnce(BACK);
 
-    await expect(requirePointOfSale(createSession('testing', null))).resolves.toBeUndefined();
+    await expect(requirePointOfSale(createSession('testing', null), 'wsfe')).resolves.toBeUndefined();
     expect(askTextStepMock).toHaveBeenCalledWith('Punto de venta:', expect.anything());
   });
 });
@@ -337,11 +395,10 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     expect(session.createVoucher).not.toHaveBeenCalled();
   });
 
-  it('Ctrl+C en la segunda confirmación de producción tampoco emite', async () => {
+  it('Ctrl+C en la pregunta de producción tampoco emite', async () => {
     const session = createSession('produccion');
 
-    chooseOneMock.mockResolvedValueOnce('emitir');
-    confirmMock.mockRejectedValueOnce(cancellation());
+    chooseOneMock.mockRejectedValueOnce(cancellation());
 
     await expect(previewAndEmit(session, input)).rejects.toMatchObject({ name: 'ExitPromptError' });
     expect(session.createVoucher).not.toHaveBeenCalled();
@@ -357,6 +414,99 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     expect(offerPdf).not.toHaveBeenCalled();
   });
 
+  it('si ARCA contesta algo que no se puede leer, el menú recibe "sin confirmar" y no se ofrece el PDF (ERR-16)', async () => {
+    const session = createSession('testing');
+
+    session.createVoucher.mockRejectedValueOnce(new TypeError('Cannot read properties of undefined'));
+    chooseOneMock.mockResolvedValueOnce('emitir');
+
+    await expect(previewAndEmit(session, input)).rejects.toMatchObject({
+      code: 'EMISSION_UNCERTAIN',
+      details: { causa: 'hubo un error inesperado al emitir (Cannot read properties of undefined)' },
+      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+    });
+    expect(session.createVoucher).toHaveBeenCalledTimes(1);
+    expect(offerPdf).not.toHaveBeenCalled();
+  });
+
+  it('si ARCA contesta vacío, el menú recibe "sin confirmar" y no se ofrece el PDF (ERR-20)', async () => {
+    const session = createSession('testing');
+
+    session.createVoucher.mockImplementationOnce(async () => billingAnswer({ cae: '', caeFchVto: '', response: {} }));
+    chooseOneMock.mockResolvedValueOnce('emitir');
+
+    await expect(previewAndEmit(session, input)).rejects.toMatchObject({
+      code: 'EMISSION_UNCERTAIN',
+      details: { causa: 'ARCA contestó sin CAE, sin resultado y sin errores' },
+      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+    });
+    expect(session.createVoucher).toHaveBeenCalledTimes(1);
+    expect(offerPdf).not.toHaveBeenCalled();
+  });
+
+  it('con CAE y un error: se muestra el CAE, se da por emitido y se ofrece el PDF (ERR-20)', async () => {
+    const session = createSession('testing');
+
+    session.createVoucher.mockImplementationOnce(async () =>
+      billingAnswer({
+        cae: '86400940834693',
+        caeFchVto: '20261130',
+        response: {
+          Errors: { Err: [{ Code: 501, Msg: 'Error interno' }] },
+          FeDetResp: { FECAEDetResponse: [{ Resultado: 'A' }] },
+        },
+      }),
+    );
+    chooseOneMock.mockResolvedValueOnce('emitir');
+
+    await expect(previewAndEmit(session, input)).resolves.toBe(true);
+
+    const shown = vi.mocked(process.stdout.write).mock.calls.join('');
+
+    expect(shown).toContain('86400940834693');
+    expect(shown).toContain('OBSERVADO');
+    expect(shown).toContain('501');
+    expect(offerPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('un evento suelto no pierde el CAE: se muestra y se ofrece el PDF (ERR-16)', async () => {
+    const session = createSession('testing');
+
+    session.createVoucher.mockImplementationOnce(async () =>
+      billingAnswer({
+        cae: '86400940834693',
+        caeFchVto: '20261130',
+        response: { Events: { Evt: { Code: 1, Msg: 'x' } }, FeDetResp: { FECAEDetResponse: [{ Resultado: 'A' }] } },
+      }),
+    );
+    chooseOneMock.mockResolvedValueOnce('emitir');
+
+    await expect(previewAndEmit(session, input)).resolves.toBe(true);
+    expect(vi.mocked(process.stdout.write).mock.calls.join('')).toContain('86400940834693');
+    expect(offerPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('un CUIT inválido vuelve a la última pregunta sin consultar el padrón (ERR-11)', async () => {
+    const getTaxpayerDetails = vi.fn();
+    const session = {
+      ...createSession('testing'),
+      arca: { registerInscriptionProofService: { getTaxpayerDetails } } as never,
+    };
+
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    await expect(
+      previewAndEmit(session, {
+        ...input,
+        documentNumber: 20168598205,
+        documentType: 'cuit',
+        ivaConditionSource: 'missing',
+      }),
+    ).resolves.toBe(BACK);
+    expect(getTaxpayerDetails).not.toHaveBeenCalled();
+    expect(vi.mocked(process.stderr.write).mock.calls.join('')).toContain('20168598205 no es válido');
+  });
+
   it('si ARCA falla al pedir la cotización oficial para la vista previa, no pregunta nada', async () => {
     const session = createSession('testing');
 
@@ -367,5 +517,47 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     );
     expect(chooseOneMock).not.toHaveBeenCalled();
     expect(session.createVoucher).not.toHaveBeenCalled();
+  });
+
+  it('un error al consultar un comprobante en la vista previa de A, B o C sale al menú, no vuelve a la pregunta', async () => {
+    const failure = new VoucherQueryError('No se sabe si existe', {}, 'Volvé a consultar.', 'respuesta inesperada');
+
+    vi.spyOn(BillingService.prototype, 'preview').mockImplementationOnce(() => {
+      throw failure;
+    });
+
+    await expect(previewAndEmit(createSession('testing'), input)).rejects.toBe(failure);
+    expect(chooseOneMock).not.toHaveBeenCalled();
+  });
+
+  it('un inválido falla antes de consultar el régimen FCE, y uno válido lleva sus avisos en orden', async () => {
+    const session = createSession('testing');
+    const runtime = { ...session.runtime, config: { ...session.runtime.config, verificarFce: true } };
+    const entry = {
+      ...input,
+      documentNumber: 30709965812,
+      documentType: 'cuit' as const,
+      ivaCondition: 'responsable-inscripto' as const,
+      shortcut: 'fa' as const,
+      totalAmount: 5_000_000,
+    };
+    const getObligation = vi
+      .spyOn(ArcaFceObligationGateway.prototype, 'getObligation')
+      .mockResolvedValue({ minimumAmount: 1, obligated: true });
+    const write = vi.mocked(process.stdout.write);
+
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    await expect(previewAndEmit({ ...session, runtime }, { ...entry, billingDate: '01/01/2020' })).resolves.toBe(BACK);
+    expect(getObligation).not.toHaveBeenCalled();
+
+    chooseOneMock.mockResolvedValueOnce(false);
+    await previewAndEmit({ ...session, runtime }, { ...entry, billingDate: argentineDay(1) });
+
+    const shown = write.mock.calls.map(([chunk]) => String(chunk)).join('');
+
+    expect(getObligation).toHaveBeenCalledTimes(1);
+    expect(shown.indexOf('es futura')).toBeGreaterThan(-1);
+    expect(shown.indexOf('está obligado')).toBeGreaterThan(shown.indexOf('es futura'));
   });
 });

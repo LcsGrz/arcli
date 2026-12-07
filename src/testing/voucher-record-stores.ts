@@ -1,0 +1,194 @@
+import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
+import type {
+  SaveOutcome,
+  StoredVoucherRecord,
+  VoucherRecord,
+  VoucherRecordStore,
+} from '../modules/vouchers/voucher-record-store';
+
+/**
+ * Bases de comprobantes falsas para los tests de LIBRO-1 (guardar al emitir): anotan lo que se guarda y contestan lo que
+ * el test pide, sin SQLite. Las lecturas no se usan al emitir: si alguien las llama, el test falla.
+ */
+
+export interface FakeVoucherRecordStore extends VoucherRecordStore {
+  /** Los vínculos de `linkClient` (`--guardar-cliente`, CLIENTES-1 PR 5), por CAE. */
+  readonly links: Map<string, string>;
+  /** Lo que recibió `save`, en orden, aunque haya fallado. */
+  readonly saved: VoucherRecord[];
+}
+
+const notWhileEmitting = async (): Promise<never> => {
+  throw new Error('Al emitir no se lee la base: este test no lo espera.');
+};
+
+/** Una base en memoria. `save` contesta `saved`, salvo que el test pase otra respuesta (por posición, desde 0). */
+export function fakeVoucherRecordStore(
+  answer: (record: VoucherRecord, position: number) => Promise<SaveOutcome> | SaveOutcome = () => ({ kind: 'saved' }),
+): FakeVoucherRecordStore {
+  const saved: VoucherRecord[] = [];
+  const links = new Map<string, string>();
+
+  return {
+    findByCae: notWhileEmitting,
+    findByNumber: notWhileEmitting,
+    findByNumbers: notWhileEmitting,
+    findByReceiver: notWhileEmitting,
+    // Como el adaptador: solo un CAE que se mandó a guardar y que todavía no tiene cliente.
+    async linkClient(cae, clienteId) {
+      const stored = saved.find((record) => record.cae === cae);
+
+      if (!stored || stored.clienteId !== undefined || links.has(cae)) {
+        return { linked: false };
+      }
+
+      links.set(cae, clienteId);
+
+      return { linked: true };
+    },
+    links,
+    recordLastNumber: notWhileEmitting,
+    async save(record) {
+      saved.push(record);
+
+      return answer(record, saved.length - 1);
+    },
+    saveAll: notWhileEmitting,
+    saved,
+  };
+}
+
+/** Una base en memoria para las consultas (LIBRO-1 PR 3): anota qué se llamó y qué se guardó. */
+export interface MemoryVoucherRecordStore extends VoucherRecordStore {
+  /** Los métodos llamados, en orden, también los que fallaron. */
+  readonly calls: string[];
+  /** Los vínculos de `linkClient` que quedaron, por CAE. */
+  readonly links: Map<string, string>;
+  /** Lo que recibieron `save` y `saveAll`, en orden, si no fallaron. */
+  readonly saved: VoucherRecord[];
+}
+
+/**
+ * Una base en memoria con `records` guardados, que contesta las lecturas como el adaptador (los de otro tipo o punto de
+ * venta no vienen). `faults` hace fallar esas operaciones con ese error (`LocalDataError` para las de la base).
+ */
+export function memoryVoucherRecordStore(
+  records: readonly StoredVoucherRecord[] = [],
+  faults: Partial<Record<keyof VoucherRecordStore, Error>> = {},
+): MemoryVoucherRecordStore {
+  const calls: string[] = [];
+  const saved: VoucherRecord[] = [];
+  const links = new Map<string, string>();
+  const run = async <T>(method: keyof VoucherRecordStore, value: () => T): Promise<T> => {
+    calls.push(method);
+
+    if (faults[method]) {
+      throw faults[method];
+    }
+
+    return value();
+  };
+
+  return {
+    calls,
+    findByCae: (value) => run('findByCae', () => records.find((record) => record.cae === value)),
+    findByNumber: (number) =>
+      run('findByNumber', () =>
+        records.find(
+          (record) =>
+            record.tipo === number.tipo && record.puntoVenta === number.puntoVenta && record.numero === number.numero,
+        ),
+      ),
+    findByNumbers: (type, pointOfSale, numbers) =>
+      run('findByNumbers', () =>
+        records.filter(
+          (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
+        ),
+      ),
+    findByReceiver: (numeroDocumento, limit, clienteId) =>
+      run('findByReceiver', () =>
+        records
+          .filter(
+            (record) =>
+              (numeroDocumento !== undefined && record.receptorNumeroDocumento === numeroDocumento) ||
+              (clienteId !== undefined && record.clienteId === clienteId),
+          )
+          .toSorted((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero)
+          .slice(0, limit),
+      ),
+    // Como el adaptador: solo si ese CAE está y todavía no tiene cliente. Lo vinculado se anota en `links`.
+    linkClient: (cae, clienteId) =>
+      run('linkClient', () => {
+        const stored = [...records, ...saved].find((record) => record.cae === cae);
+
+        if (!stored || stored.clienteId !== undefined || links.has(cae)) {
+          return { linked: false };
+        }
+
+        links.set(cae, clienteId);
+
+        return { linked: true };
+      }),
+    links,
+    recordLastNumber: () => run('recordLastNumber', () => ({})),
+    save: (record) =>
+      run('save', () => {
+        saved.push(record);
+
+        return { kind: 'saved' } as const;
+      }),
+    saveAll: (list) =>
+      run('saveAll', () => {
+        saved.push(...list);
+
+        return list.map(() => ({ kind: 'saved' }) as const);
+      }),
+    saved,
+  };
+}
+
+/** Lo guardado de un registro (de `recordFromIssuedVoucher` o de la E), como lo devuelve la base. */
+export function storedRecord(record: VoucherRecord | undefined, savedAt: string): StoredVoucherRecord {
+  if (!record) {
+    throw new Error('El comprobante de prueba no se guardaría: le falta el CAE o es CAEA.');
+  }
+
+  // Lo traído de ARCA no tiene `documentos` (la base tampoco los devuelve).
+  return { ...record, savedAt };
+}
+
+/** Una base que no se puede usar: cada `save` falla con esa razón, como el adaptador. */
+export function failingVoucherRecordStore(reason: LocalDataErrorReason): FakeVoucherRecordStore {
+  return fakeVoucherRecordStore(() => {
+    throw new LocalDataError(reason, `base falsa: ${reason}`);
+  });
+}
+
+/** Todas las razones de `LocalDataError`, en el orden del tipo. */
+export const LOCAL_DATA_REASONS: readonly LocalDataErrorReason[] = [
+  'damaged',
+  'disk-full',
+  'locked',
+  'mismatch',
+  'newer-version',
+  'path-too-long',
+  'read-only',
+  'unavailable',
+];
+
+/** Las que no se arreglan en la misma corrida: después de la primera, el lote no vuelve a intentar (diseño 2.1.4). */
+export const LASTING_REASONS: readonly LocalDataErrorReason[] = LOCAL_DATA_REASONS.filter(
+  (reason) => reason !== 'damaged',
+);
+
+/** El `motivo` de `guardadoLocal` en el `--json` de la emisión (decisión P1). */
+export const JSON_REASONS: Readonly<Record<LocalDataErrorReason, string>> = {
+  damaged: 'danada',
+  'disk-full': 'disco-lleno',
+  locked: 'base-tomada',
+  mismatch: 'otra-base',
+  'newer-version': 'version-nueva',
+  'path-too-long': 'ruta-larga',
+  'read-only': 'solo-lectura',
+  unavailable: 'no-disponible',
+};

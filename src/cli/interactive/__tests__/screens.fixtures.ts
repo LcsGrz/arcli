@@ -2,10 +2,12 @@ import { vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import type { ExportGateway, ExportIssuedVoucher } from '../../../modules/export/export.types';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
+import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
-import type { IFEXAuthorizeOutput } from '../../../services/arca/arca-sdk.types';
+import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import type { InteractiveSession } from '../session';
 
 /**
@@ -21,6 +23,8 @@ const POINT_OF_SALE = 3;
 export const OFFICIAL_RATE = 1450;
 /** La cotizacion de aduana de WSFEX del dia, con la que arranca la de la E (NAV-9). */
 export const EXPORT_QUOTATION_RATE = 1174.6;
+/** La de los euros, para la E en otra moneda. */
+export const EXPORT_EURO_QUOTATION_RATE = 1350.25;
 
 const voucher = (overrides: Partial<IssuedVoucher> & Pick<IssuedVoucher, 'number'>): IssuedVoucher => ({
   cae: '86400940834693',
@@ -103,17 +107,20 @@ export function createBillingSession(config: Record<string, unknown> = {}): Inte
         ...config,
       }),
       context: { cuit: ISSUER_CUIT },
+      cuit: ISSUER_CUIT,
       environment: 'testing',
       outputJson: false,
       outputRaw: false,
       pointOfSale: POINT_OF_SALE,
-    } as unknown as ResolvedArcaRuntime,
-    service: new BillingService(),
+    } as unknown as CliArcaRuntime,
+    // Sin la lista de ARCA: los puntos de venta se escriben (la lista tiene su golden, TUI-38).
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 }
 
 /** Una factura E de servicios en dolares, cobrada en dolares: la que ajustan las notas E y la que se repite. */
-const EXPORT_SERVICES_INVOICE: ExportIssuedVoucher = {
+export const EXPORT_SERVICES_INVOICE: ExportIssuedVoucher = {
   activities: [620100],
   arcaType: 19,
   cae: '76443017205075',
@@ -133,22 +140,74 @@ const EXPORT_SERVICES_INVOICE: ExportIssuedVoucher = {
   total: 1500,
 };
 
+/**
+ * Una factura E de bienes en dolares, cobrada en dolares y sin actividad (la 3-8): al repetirla se pregunta la
+ * actividad (TUI-29 PR 3, HE1). No esta en los golden: se pasa a `createExportGateway`.
+ */
+export const EXPORT_GOODS_INVOICE: ExportIssuedVoucher = {
+  ...EXPORT_SERVICES_INVOICE,
+  activities: [],
+  clientAddress: 'Rua Exemplo 100, Sao Paulo',
+  clientName: 'Importadora Exemplo Ltda',
+  exportType: 1,
+  incoterm: 'FOB',
+  number: 8,
+  total: 2000,
+};
+
+/** La factura E de servicios sin actividad (la 3-9): al repetirla se pregunta la actividad. No esta en los golden. */
+export const EXPORT_SERVICES_INVOICE_WITHOUT_ACTIVITY: ExportIssuedVoucher = {
+  ...EXPORT_SERVICES_INVOICE,
+  activities: [],
+  number: 9,
+};
+
+/**
+ * Destinos que no estan en los golden (TUI-29 PR 3): CHILE, sin CUIT publicado como BRASIL, y URUGUAY, con un CUIT
+ * ficticio en la tabla como ESTADOS UNIDOS. Para cambiar el destino entre dos del mismo caso.
+ */
+const MORE_DESTINATIONS = {
+  countries: [
+    { code: 208, name: 'CHILE' },
+    { code: 225, name: 'URUGUAY' },
+  ],
+  countryCuits: [{ countryName: 'URUGUAY - Persona Jurídica', cuit: 55000003106 }],
+} as const;
+
+export interface ExportGatewayFixture {
+  /** Suma `MORE_DESTINATIONS` a las tablas de paises y de CUIT de paises. */
+  readonly moreDestinations?: boolean;
+  /** Las facturas E del punto de venta 3; por defecto, solo la 3-7 (`EXPORT_SERVICES_INVOICE`). */
+  readonly invoices?: readonly ExportIssuedVoucher[];
+}
+
 /** WSFEX simulado: tablas chicas, la cotizacion de aduana del dia y la factura E 3-7. No emite. */
-export function createExportGateway(): ExportGateway {
+export function createExportGateway(fixture: ExportGatewayFixture = {}): ExportGateway {
+  const invoices = fixture.invoices ?? [EXPORT_SERVICES_INVOICE];
+  const more = fixture.moreDestinations ? MORE_DESTINATIONS : { countries: [], countryCuits: [] };
+
   return {
-    authorize: vi.fn(async (): Promise<IFEXAuthorizeOutput> => {
+    authorize: vi.fn(async (): Promise<never> => {
       throw new Error('Los golden de pantallas no emiten.');
     }),
     checkPermit: async () => 'OK',
     getActivities: async () => [{ id: 620100, name: 'SERVICIOS DE CONSULTORES EN INFORMATICA' }],
-    getCurrencies: async () => [{ code: 'DOL', name: 'Dólar Estadounidense' }],
+    getCurrencies: async () => [
+      { code: 'PES', name: 'Pesos Argentinos' },
+      { code: 'DOL', name: 'Dólar Estadounidense' },
+      { code: '060', name: 'Euro' },
+    ],
     getDestinationCountries: async () => [
       { code: 200, name: 'ARGENTINA' },
       { code: 203, name: 'BRASIL' },
       { code: 212, name: 'ESTADOS UNIDOS' },
+      ...more.countries,
     ],
     // Brasil no tiene CUIT publicado: se pregunta.
-    getDestinationCountryCuits: async () => [{ countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 }],
+    getDestinationCountryCuits: async () => [
+      { countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 },
+      ...more.countryCuits,
+    ],
     getIncoterms: async () => [
       { code: 'EXW', name: 'EXW' },
       { code: 'FOB', name: 'FOB' },
@@ -158,15 +217,20 @@ export function createExportGateway(): ExportGateway {
       { id: 2, name: 'Inglés' },
     ],
     getLastRequestId: async () => 40,
-    getLastVoucherNumber: vi.fn(async (arcaType: number) => (arcaType === 19 ? 7 : 0)),
-    getQuotations: async () => [{ code: 'DOL', date: '20261117', rate: EXPORT_QUOTATION_RATE }],
+    getLastVoucherNumber: vi.fn(async (arcaType: number) =>
+      arcaType === 19 ? invoices.reduce((max, invoice) => Math.max(max, invoice.number), 0) : 0,
+    ),
+    getQuotations: async () => [
+      { code: 'DOL', date: '20261117', rate: EXPORT_QUOTATION_RATE },
+      { code: '060', date: '20261117', rate: EXPORT_EURO_QUOTATION_RATE },
+    ],
     getUnits: async () => [
       { id: 1, name: 'kilogramos' },
       { id: 7, name: 'unidades' },
     ],
     getVoucher: vi.fn(async (query: { arcaType: number; number: number; pointOfSale: number }) =>
-      query.arcaType === 19 && query.number === 7 && query.pointOfSale === POINT_OF_SALE
-        ? EXPORT_SERVICES_INVOICE
+      query.arcaType === 19 && query.pointOfSale === POINT_OF_SALE
+        ? (invoices.find((invoice) => invoice.number === query.number) ?? null)
         : null,
     ),
   } as unknown as ExportGateway;

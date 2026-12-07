@@ -1,10 +1,11 @@
-import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { z } from 'zod';
 
-import { parseArgentineDateInputAsArcaDate } from '../../lib/dates/arca-date';
+import { parseFullArgentineDateAsArcaDate } from '../../lib/dates/arca-date';
 import { InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import type { LocalFiles } from '../../lib/files/local-files';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
+import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
 import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
@@ -22,45 +23,7 @@ import {
   arcliEnvironmentSchema,
   arcliPdfModeSchema,
 } from './config.schemas';
-
-export type CanonicalConfigKey =
-  | 'alicuotaPorDefecto'
-  | 'aliasCbu'
-  | 'cbu'
-  | 'cert.produccion'
-  | 'cert.testing'
-  | 'conceptoPorDefecto'
-  | 'condicionVenta'
-  | 'cotizacionPorDefecto'
-  | 'cuit'
-  | 'emisor.condicionIva'
-  | 'emisor.domicilio'
-  | 'emisor.iibb'
-  | 'emisor.inicioActividades'
-  | 'emisor.logo'
-  | 'emisor.razonSocial'
-  | 'entornoPorDefecto'
-  | 'exportacion.actividad'
-  | 'exportacion.cert.produccion'
-  | 'exportacion.cert.testing'
-  | 'exportacion.key.produccion'
-  | 'exportacion.key.testing'
-  | 'filasPorLista'
-  | 'ivaReceptorPorDefecto'
-  | 'key.produccion'
-  | 'key.testing'
-  | 'monedaPorDefecto'
-  | 'monotributo.tope'
-  | 'output.emitirPorDefecto'
-  | 'output.jsonPorDefecto'
-  | 'output.brutoPorDefecto'
-  | 'pdf'
-  | 'pdfCarpeta'
-  | 'pdfNavegador'
-  | 'puntoVentaPorDefecto'
-  | 'ticketPath'
-  | 'verificarFce'
-  | 'consultarPadron';
+import type { CanonicalConfigKey } from './config-key-table';
 
 /**
  * Como se nombra el valor en un mensaje: con la clave si se sabe (\`config establecer\`) o "El valor" en el modo
@@ -177,16 +140,14 @@ function parseCbuValue(value: string): string {
   return result.value;
 }
 
-function parseCbuAlias(value: string): string {
-  const normalizedValue = value.trim();
+function parseCbuAliasValue(value: string): string {
+  const result = parseCbuAlias(value);
 
-  if (!/^[A-Za-z0-9.-]{6,20}$/.test(normalizedValue)) {
-    throw new InputValidationError(
-      `El alias "${value}" no es válido: debe tener entre 6 y 20 letras, números, puntos o guiones.`,
-    );
+  if (!result.ok) {
+    throw new InputValidationError(describeInvalidCbuAlias(result.reason, value));
   }
 
-  return normalizedValue;
+  return result.value;
 }
 
 function parsePositiveInteger(value: string, displayKey?: string): number {
@@ -237,35 +198,37 @@ function parseExchangeRate(value: string): number {
 }
 
 // Ruta absoluta, como pdfCarpeta: una relativa dependeria de la carpeta desde donde se corre arcli.
-function parsePemPath(value: string, label: 'certificado' | 'clave privada'): string {
+function parsePemPath(value: string, label: 'certificado' | 'clave privada', files: LocalFiles): string {
   const path = resolve(parseNonEmptyString(value));
 
-  readPemFile(path, label);
+  readPemFile(files, path, label);
 
   return path;
 }
 
 // La fecha de inicio de actividades es vieja: se pide con anio para no completarla con el actual.
 function parseFullDate(value: string): string {
-  if (!/^\d{1,2}([-/])\d{1,2}\1(\d{2}|\d{4})$/.test(value.trim())) {
+  const date = parseFullArgentineDateAsArcaDate(value);
+
+  if (!date) {
     throw new InputValidationError(`La fecha "${value}" no es válida. Usá D/MM/YYYY, por ejemplo 1/03/2020.`);
   }
 
-  return parseArgentineDateInputAsArcaDate(value);
+  return date;
 }
 
-function parseExistingFile(value: string, label: string): string {
+function parseExistingFile(value: string, label: string, files: LocalFiles): string {
   const path = resolve(parseNonEmptyString(value));
 
-  if (!existsSync(path)) {
+  if (!files.exists(path)) {
     throw new InputValidationError(`No se encontró ${label} en "${path}".`);
   }
 
   return path;
 }
 
-function parseLogoPath(value: string): string {
-  const path = parseExistingFile(value, 'el logo');
+function parseLogoPath(value: string, files: LocalFiles): string {
+  const path = parseExistingFile(value, 'el logo', files);
 
   if (!/\.(png|jpe?g)$/i.test(path)) {
     throw new InputValidationError('El logo debe ser un archivo PNG o JPG.');
@@ -276,18 +239,20 @@ function parseLogoPath(value: string): string {
 
 /**
  * Valida y normaliza el valor de una clave. `displayKey` es la clave como la escribio la persona (\`entorno\`, no
- * \`entornoPorDefecto\`): con ella, los mensajes de los valores que no se explican solos la nombran.
+ * \`entornoPorDefecto\`): con ella, los mensajes de los valores que no se explican solos la nombran. `files` lee las
+ * rutas (certificado, clave, logo, navegador) para validarlas.
  */
 export function parseConfigValue(
   key: CanonicalConfigKey,
   value: string,
+  files: LocalFiles,
   displayKey?: string,
 ): boolean | number | string {
   switch (key) {
     case 'alicuotaPorDefecto':
       return parseIvaRate(value);
     case 'aliasCbu':
-      return parseCbuAlias(value);
+      return parseCbuAliasValue(value);
     case 'cbu':
       return parseCbuValue(value);
     case 'conceptoPorDefecto':
@@ -309,7 +274,7 @@ export function parseConfigValue(
     case 'emisor.inicioActividades':
       return parseFullDate(value);
     case 'emisor.logo':
-      return parseLogoPath(value);
+      return parseLogoPath(value, files);
     case 'entornoPorDefecto':
       return parseChoice(arcliEnvironmentSchema, value, displayKey);
     case 'ivaReceptorPorDefecto':
@@ -320,6 +285,9 @@ export function parseConfigValue(
       return parsePositiveAmount(value, displayKey);
     case 'verificarFce':
     case 'consultarPadron':
+    case 'copias':
+    case 'asistente.comandoEquivalente':
+    case 'asistente.ofrecerGuardarCliente':
     case 'output.emitirPorDefecto':
     case 'output.jsonPorDefecto':
     case 'output.brutoPorDefecto':
@@ -329,7 +297,7 @@ export function parseConfigValue(
     case 'pdfCarpeta':
       return resolve(parseNonEmptyString(value, displayKey));
     case 'pdfNavegador':
-      return parseExistingFile(value, 'el navegador');
+      return parseExistingFile(value, 'el navegador', files);
     case 'puntoVentaPorDefecto':
     case 'exportacion.actividad':
       return parsePositiveInteger(value, displayKey);
@@ -339,12 +307,12 @@ export function parseConfigValue(
     case 'cert.testing':
     case 'exportacion.cert.produccion':
     case 'exportacion.cert.testing':
-      return parsePemPath(value, 'certificado');
+      return parsePemPath(value, 'certificado', files);
     case 'key.produccion':
     case 'key.testing':
     case 'exportacion.key.produccion':
     case 'exportacion.key.testing':
-      return parsePemPath(value, 'clave privada');
+      return parsePemPath(value, 'clave privada', files);
     default:
       return parseNonEmptyString(value, displayKey);
   }

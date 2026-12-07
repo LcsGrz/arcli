@@ -1,10 +1,10 @@
 import { Command } from 'commander';
 import { join } from 'node:path';
 
-import { ConfigService } from '../../modules/config/config.service';
-import { formatPdfPluginStatusAsJson, formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
+import { formatPdfPluginStatusAsText, serializePdfPluginStatus } from '../../modules/pdf/pdf.presenter';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
 import { noticePanel, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { startSpinner } from '../spinner';
@@ -15,25 +15,21 @@ interface PdfContext {
 }
 
 function createContext(command: Command): PdfContext {
-  const service = new ConfigService();
-
-  try {
+  return withConfigService((service) => {
     const config = service.getConfig();
 
     return {
       json: resolveOutputJson(command, config),
       plugin: new PdfPlugin({ configuredBrowser: config.pdfNavegador, path: join(service.getPluginsPath(), 'pdf') }),
     };
-  } finally {
-    service.close();
-  }
+  });
 }
 
 function printStatus({ json, plugin }: PdfContext, title?: string): void {
   const status = plugin.getStatus();
 
   if (json) {
-    writeTerminalJson(formatPdfPluginStatusAsJson(status));
+    writeTerminalJson(serializePdfPluginStatus(status));
 
     return;
   }
@@ -85,7 +81,7 @@ export function registerPdfCommand(program: Command): void {
     plugin.uninstall();
 
     if (json) {
-      writeTerminalJson(JSON.stringify({ desinstalado: true, ruta: plugin.getStatus().path }, null, 2));
+      writeTerminalJson({ desinstalado: true, ruta: plugin.getStatus().path });
 
       return;
     }

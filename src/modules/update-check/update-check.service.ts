@@ -1,6 +1,6 @@
 import Conf from 'conf';
 
-import { resolveConfigDirectory } from '../config/config.service';
+import { requireDataDirectory } from '../../lib/files/require-data-directory';
 
 const PACKAGE_NAME = 'arcli';
 const REGISTRY_URL = `https://registry.npmjs.org/${PACKAGE_NAME}/latest`;
@@ -28,26 +28,34 @@ function isUpdateCheckDisabled(): boolean {
 
 export function isNewerVersion(latestVersion: string, currentVersion: string): boolean {
   const parse = (version: string) => version.split('.').map((part) => Number.parseInt(part, 10) || 0);
-  const [latestMajor, latestMinor, latestPatch] = parse(latestVersion);
-  const [currentMajor, currentMinor, currentPatch] = parse(currentVersion);
+  const latest = parse(latestVersion);
+  const current = parse(currentVersion);
 
-  if (latestMajor !== currentMajor) {
-    return latestMajor > currentMajor;
+  // Mayor, menor y parche, en ese orden. Si a una le falta esa parte no es mas nueva por ahi (como `undefined > n`).
+  for (const part of [0, 1, 2]) {
+    const latestPart = latest[part];
+    const currentPart = current[part];
+
+    if (latestPart !== currentPart) {
+      return latestPart !== undefined && currentPart !== undefined && latestPart > currentPart;
+    }
   }
 
-  if (latestMinor !== currentMinor) {
-    return latestMinor > currentMinor;
-  }
-
-  return latestPatch > currentPatch;
+  return false;
 }
 
-async function fetchLatestVersion(): Promise<string | null> {
+async function fetchLatestVersion({
+  request = fetch,
+  signal,
+}: Pick<CheckForUpdateOptions, 'request' | 'signal'>): Promise<string | null> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  const timeout = setTimeout(cancel, FETCH_TIMEOUT_MS);
+
+  signal?.addEventListener('abort', cancel);
 
   try {
-    const response = await fetch(REGISTRY_URL, { signal: controller.signal });
+    const response = await request(REGISTRY_URL, { signal: controller.signal });
 
     if (!response.ok) {
       return null;
@@ -60,28 +68,38 @@ async function fetchLatestVersion(): Promise<string | null> {
     return null;
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
-function createCacheStore(cwd?: string): Conf<UpdateCheckCache> {
+function createCacheStore(cwd: string): Conf<UpdateCheckCache> {
   return new Conf<UpdateCheckCache>({
     configName: 'update-cache',
-    cwd: cwd ?? resolveConfigDirectory(),
+    cwd: requireDataDirectory(cwd),
     defaults: CACHE_DEFAULTS,
-    projectName: PACKAGE_NAME,
-    projectSuffix: '',
   });
 }
 
+/** Lo que se usa de `fetch` para consultar el registry. */
+export type RegistryRequest = (
+  url: string,
+  options: { readonly signal: AbortSignal },
+) => Promise<{ readonly json: () => Promise<unknown>; readonly ok: boolean }>;
+
 export interface CheckForUpdateOptions {
-  readonly cwd?: string;
+  /** La carpeta de datos, donde va el caché. */
+  readonly cwd: string;
   /** Cada cuanto se consulta el registry; por defecto, una vez por dia. */
   readonly maxAgeMs?: number;
+  /** Por defecto, `fetch`. */
+  readonly request?: RegistryRequest;
+  /** Cancela la consulta sin anotarla: la proxima vez se reintenta. Con lo guardado se avisa igual. */
+  readonly signal?: AbortSignal;
 }
 
 export async function checkForUpdate(
   currentVersion: string,
-  options: CheckForUpdateOptions = {},
+  options: CheckForUpdateOptions,
 ): Promise<UpdateCheckResult | null> {
   if (isUpdateCheckDisabled()) {
     return null;
@@ -92,14 +110,16 @@ export async function checkForUpdate(
   let latestVersion = cache.get('latestVersion');
 
   if (isCacheStale) {
-    const fetchedVersion = await fetchLatestVersion();
+    const fetchedVersion = await fetchLatestVersion(options);
 
     if (fetchedVersion) {
       latestVersion = fetchedVersion;
       cache.set('latestVersion', fetchedVersion);
     }
 
-    cache.set('lastCheckedAt', Date.now());
+    if (fetchedVersion || !options.signal?.aborted) {
+      cache.set('lastCheckedAt', Date.now());
+    }
   }
 
   if (!latestVersion || !isNewerVersion(latestVersion, currentVersion)) {

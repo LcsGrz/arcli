@@ -12,6 +12,7 @@ exit: 2
   "errores": [],
   "estado": "rechazado",
   "eventos": [],
+  "guardadoLocal": null,
   "observaciones": [
     "Condicion IVA receptor no valida."
   ],

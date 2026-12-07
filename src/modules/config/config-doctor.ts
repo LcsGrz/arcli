@@ -1,3 +1,5 @@
+import { errorText } from '../../lib/files/file-error';
+import type { LocalFiles } from '../../lib/files/local-files';
 import { isCertificateExpiringSoon, readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
@@ -46,7 +48,7 @@ export interface ConfigDoctorPdfPlugin {
   readonly version: string;
 }
 
-/** Lo que valida `ArcaContextResolver` para un entorno: CUIT, certificado y clave legibles. */
+/** Lo que valida `checkArcaProfile` para un entorno: CUIT, y que existan el certificado y la clave. */
 export interface ConfigDoctorRuntimeCheck {
   readonly environment: ArcliEnvironment;
   /** Sin error, el entorno esta listo. */
@@ -57,14 +59,17 @@ function buildCertificateExpiryCheck(
   label: string,
   name: string,
   certPath: string | undefined,
+  files: LocalFiles,
+  now: Date,
+  renewal: string,
 ): ConfigDoctorReport['checks'][number] | null {
   if (!certPath) {
     return null;
   }
 
   try {
-    const pemContent = readPemFile(certPath, 'certificado');
-    const expiry = readCertificateExpiry(pemContent);
+    const pemContent = readPemFile(files, certPath, 'certificado');
+    const expiry = readCertificateExpiry(pemContent, now);
     const formattedDate = formatCertificateExpiryDate(expiry.expiresAt);
 
     if (expiry.isExpired) {
@@ -80,7 +85,7 @@ function buildCertificateExpiryCheck(
     if (isCertificateExpiringSoon(expiry, CERTIFICATE_EXPIRY_WARNING_DAYS)) {
       return {
         category: 'warning',
-        detail: `El ${name} vence en ${expiry.daysRemaining} días (${formattedDate}). Renovalo con \`arcli certificado generar\`.`,
+        detail: `El ${name} vence en ${expiry.daysRemaining} días (${formattedDate}). ${renewal}`,
         label,
         section: 'certificados',
         value: formattedDate,
@@ -97,7 +102,7 @@ function buildCertificateExpiryCheck(
   } catch (error) {
     return {
       category: 'warning',
-      detail: `No se pudo verificar el vencimiento del ${name}: ${error instanceof Error ? error.message : String(error)}`,
+      detail: `No se pudo verificar el vencimiento del ${name}: ${errorText(error)}`,
       label,
       section: 'certificados',
     };
@@ -133,8 +138,11 @@ function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport[
   };
 }
 
+/** `files` lee los certificados configurados, para el vencimiento. */
 export function buildConfigDoctorReport(
   config: ArcliConfig,
+  now: Date,
+  files: LocalFiles,
   runtimeChecks: readonly ConfigDoctorRuntimeCheck[] = [],
   pdfPlugin?: ConfigDoctorPdfPlugin,
 ): ConfigDoctorReport {
@@ -187,7 +195,7 @@ export function buildConfigDoctorReport(
       okDetail: 'Certificado y clave de testing configurados.',
       value: 'testing',
       warningDetail:
-        'Faltan el certificado y la clave de testing: sacalos con `arcli certificado generar --testing`, o configurá "cert.testing" y "key.testing".',
+        'Faltan el certificado y la clave de testing: sacalos con `arcli certificado generar --testing`, o configurá `cert.testing` y `key.testing`.',
     },
     {
       label: 'Credenciales producción',
@@ -196,7 +204,7 @@ export function buildConfigDoctorReport(
       okDetail: 'Certificado y clave de producción configurados.',
       value: 'producción',
       warningDetail:
-        'Todavía no hay certificado de producción: sacalo con `arcli certificado generar --produccion`, o configurá "cert.produccion" y "key.produccion".',
+        'Todavía no hay certificado de producción: sacalo con `arcli certificado generar --produccion`, o configurá `cert.produccion` y `key.produccion`.',
     },
   ];
 
@@ -208,21 +216,32 @@ export function buildConfigDoctorReport(
     );
   }
 
-  for (const [label, name, certPath] of [
+  for (const [label, name, certPath, exportKey] of [
     ['Vencimiento cert. testing', 'certificado de testing', config.cert.testing],
     ['Vencimiento cert. producción', 'certificado de producción', config.cert.produccion],
     [
       'Vencimiento cert. exportación testing',
       'certificado de exportación de testing',
       config.exportacion?.cert.testing,
+      'exportacion.cert.testing',
     ],
     [
       'Vencimiento cert. exportación producción',
       'certificado de exportación de producción',
       config.exportacion?.cert.produccion,
+      'exportacion.cert.produccion',
     ],
   ] as const) {
-    const certificateCheck = buildCertificateExpiryCheck(label, name, certPath);
+    const certificateCheck = buildCertificateExpiryCheck(
+      label,
+      name,
+      certPath,
+      files,
+      now,
+      exportKey
+        ? `Sacá uno nuevo en ARCA y cargalo con \`arcli config establecer ${exportKey} <ruta>\`.`
+        : 'Renovalo con `arcli certificado generar`.',
+    );
 
     if (certificateCheck) {
       checks.push(certificateCheck);
@@ -249,7 +268,7 @@ export function buildConfigDoctorReport(
           }
         : {
             category: 'warning',
-            detail: `Para WSFEX en ${formatEnvironmentLabel(environment)} configurá "exportacion.cert.${environment}" y "exportacion.key.${environment}" juntos.`,
+            detail: `Para WSFEX en ${formatEnvironmentLabel(environment)} configurá \`exportacion.cert.${environment}\` y \`exportacion.key.${environment}\` juntos.`,
             label: 'Credenciales WSFEX',
             section: 'certificados',
           },

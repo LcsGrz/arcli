@@ -1,16 +1,13 @@
 import type { Arca } from '@arcasdk/core';
 
+import { arcaDateToIsoDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import type { FceObligation, FceObligationGateway } from '../../modules/fce/fce-obligation';
 
 import { withDeprecatedErrors } from './arca-error-details';
+import { isNotAuthorized, notAuthorizedMessage } from './not-authorized';
 
-export const FCE_NOT_AUTHORIZED_MESSAGE =
-  'El certificado no está autorizado para el servicio wsfecred (Factura de Crédito Electrónica). Autorizalo igual que wsfe: en testing desde WSASS ("Crear autorizacion a servicio") y en producción desde el Administrador de Relaciones.';
-
-function toIsoDate(arcaDate: string): string {
-  return `${arcaDate.slice(0, 4)}-${arcaDate.slice(4, 6)}-${arcaDate.slice(6, 8)}`;
-}
+export const FCE_NOT_AUTHORIZED_MESSAGE = notAuthorizedMessage('wsfecred', 'Factura de Crédito Electrónica');
 
 export class ArcaFceObligationGateway implements FceObligationGateway {
   public constructor(private readonly arca: Arca) {}
@@ -21,10 +18,10 @@ export class ArcaFceObligationGateway implements FceObligationGateway {
     try {
       output = await this.arca.wsfecredService.consultarMontoObligadoRecepcion({
         cuitConsultada: cuit,
-        fechaEmision: toIsoDate(issueDate),
+        fechaEmision: arcaDateToIsoDate(issueDate),
       });
     } catch (error) {
-      if (error instanceof Error && error.message.includes('notAuthorized')) {
+      if (isNotAuthorized(error)) {
         throw new AppError(FCE_NOT_AUTHORIZED_MESSAGE, { code: 'FCE_SERVICE_NOT_AUTHORIZED' });
       }
 

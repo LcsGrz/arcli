@@ -14,7 +14,7 @@ import {
   toneText,
   uiSymbol,
 } from '../../ui/primitives';
-import { type UiColorToken } from '../../ui/theme';
+import type { UiColorToken } from '../../ui/theme';
 import { formatCertificateExpiryDate } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
@@ -30,6 +30,7 @@ const SERVICES: ReadonlyArray<readonly [service: string, usage: string]> = [
   ['ws_sr_constancia_inscripcion', '`arcli padron` y el IVA del receptor'],
   ['wsfecred', '`arcli fce-obligado` y el aviso de FCE'],
   ['wsfex', '`arcli fe`, la factura de exportación E'],
+  ['wscdc', '`arcli constatar`, para constatar un comprobante recibido'],
 ];
 
 /** Lo que hay que hacer en ARCA con el CSR. Testing usa WSASS; producción, Administración de Certificados Digitales. */
@@ -123,21 +124,17 @@ export function formatGeneratedRequestAsText(request: GeneratedCertificateReques
   return `${panel}\n${guideLine()}\n${request.csrPem.trim()}\n`;
 }
 
-export function formatGeneratedRequestAsJson(request: GeneratedCertificateRequest): string {
-  return JSON.stringify(
-    {
-      alias: request.alias,
-      csr: request.csrPem,
-      cuit: request.cuit,
-      entorno: request.environment,
-      guia: CERTIFICATE_GUIDE_URL,
-      pasos: certificateSteps(request),
-      rutaClave: request.keyPath,
-      rutaCsr: request.requestPath,
-    },
-    null,
-    2,
-  );
+export function serializeGeneratedRequest(request: GeneratedCertificateRequest) {
+  return {
+    alias: request.alias,
+    csr: request.csrPem,
+    cuit: request.cuit,
+    entorno: request.environment,
+    guia: CERTIFICATE_GUIDE_URL,
+    pasos: certificateSteps(request),
+    rutaClave: request.keyPath,
+    rutaCsr: request.requestPath,
+  };
 }
 
 export function formatImportedCertificateAsText(imported: ImportedCertificate): string {
@@ -178,20 +175,16 @@ export function formatImportedCertificateAsText(imported: ImportedCertificate): 
   return `${panel}\n${guideLine()}`;
 }
 
-export function formatImportedCertificateAsJson(imported: ImportedCertificate): string {
-  return JSON.stringify(
-    {
-      alias: imported.alias ?? null,
-      cuit: imported.cuit,
-      entorno: imported.environment,
-      reemplazado: imported.replaced,
-      rutaCertificado: imported.certificatePath,
-      rutaClave: imported.keyPath,
-      vence: imported.expiresAt.toISOString(),
-    },
-    null,
-    2,
-  );
+export function serializeImportedCertificate(imported: ImportedCertificate) {
+  return {
+    alias: imported.alias ?? null,
+    cuit: imported.cuit,
+    entorno: imported.environment,
+    reemplazado: imported.replaced,
+    rutaCertificado: imported.certificatePath,
+    rutaClave: imported.keyPath,
+    vence: imported.expiresAt.toISOString(),
+  };
 }
 
 const EXPIRY_WARNING_DAYS = 30;
@@ -244,7 +237,7 @@ function statusRows(status: CertificateStatus, now: Date): string[] {
 }
 
 /** Una caja por entorno, con el titulo en su color: alias, vencimiento, archivos y si quedo un pedido sin importar. */
-export function formatCertificateStatusAsText(statuses: readonly CertificateStatus[], now = new Date()): string {
+export function formatCertificateStatusAsText(statuses: readonly CertificateStatus[], now: Date): string {
   return statuses
     .map((status) =>
       sheetPanel(`Certificado de ${formatEnvironmentLabel(status.environment)}`, statusRows(status, now), {

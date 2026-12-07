@@ -1,16 +1,28 @@
+import { Separator } from '@inquirer/core';
 import input from '@inquirer/input';
-import { Separator } from '@inquirer/select';
 import { emitKeypressEvents } from 'node:readline';
 
 import type { RowEdits } from '../../modules/interactive/row-marks';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { bold, colorize, type RowActionsListRow, uiSymbol, usesAsciiBorders, writeTerminalRaw } from '../../ui';
+import {
+  type ActionIcon,
+  bold,
+  colorize,
+  type RowActionsListRow,
+  uiSymbol,
+  usesAsciiBorders,
+  withIcon,
+  writeTerminalRaw,
+} from '../../ui';
 
-import { blockPager } from './block-pager';
+import { actionChoice } from './action-choice';
+import { blockPager, type BlockPagerViews } from './block-pager';
 import { filterList, type FilterListRow } from './filter-list';
-import { listSelect, type ListSelectState } from './list-select';
+import { listSelect, type ListSelectState, type LiveList, topBlock } from './list-select';
 import { multiSelect } from './multi-select';
+import { openPrompt } from './output-guard';
 import { rowActionsList } from './row-actions-list';
+import { SKIP_HINT, SKIP_ROW } from './text-hints';
 
 export interface Choice<T> {
   readonly description?: string;
@@ -38,7 +50,7 @@ const HELP_TRANSLATIONS: Record<string, HelpKey> = {
 
 function keysHelpTip(extra: readonly HelpKey[]): (keys: HelpKey[]) => string {
   return (keys) =>
-    [...keys.map(([key, action]) => HELP_TRANSLATIONS[`${key} ${action}`] ?? [key, action]), ...extra]
+    [...keys.map(([key, action]): HelpKey => HELP_TRANSLATIONS[`${key} ${action}`] ?? [key, action]), ...extra]
       .map(([key, action]) => `${bold(key)} ${colorize(action, 'muted')}`)
       .join(colorize(` ${uiSymbol('bullet')} `, 'muted'));
 }
@@ -80,11 +92,25 @@ const TEXT_THEME = {
   style: { defaultAnswer: (text: string) => colorize(`enter: ${text}`, 'muted') },
 };
 
+/** Lo que puede cambiar en una lista con Esc (`escapeValue`) ya abierta. */
+export interface LiveChoices<T> extends LiveList<T> {
+  /** Da lo de arriba por ultima vez, para dejarlo en el historial. */
+  readonly settleTop: () => string;
+}
+
+function liveChoice<T>(live: LiveList<T> | undefined): Array<Choice<T>> {
+  const choice = live?.firstChoice();
+
+  return choice ? [choice] : [];
+}
+
 /**
  * Una lista simple. Con `escapeValue`, Esc la cierra devolviendo ese valor (por ejemplo, "volver", "no" o
  * "salir") y la ayuda de teclas lo muestra con `escapeLabel`; sin el, Esc no hace nada. Con `back`, un boton
  * ("← Volver") fijo debajo de las opciones, que no se desplaza con ellas. Con `compactTop`, una sola linea en blanco
- * arriba en lugar de dos. Con `filter: false`, escribir no filtra (como al confirmar).
+ * arriba en lugar de dos. Con `filter: false`, escribir no filtra (como al confirmar). Con `live`, lo de arriba de la
+ * pregunta y la primera opcion pueden cambiar mientras esta abierta; al cerrarse, por lo que sea, queda escrito
+ * `settleTop`. Con `pageSize`, las filas que se ven sin desplazar (por defecto, 12).
  */
 export async function chooseOne<T>(
   message: string,
@@ -96,17 +122,20 @@ export async function chooseOne<T>(
     readonly escapeLabel?: string;
     readonly escapeValue?: T;
     readonly filter?: boolean;
+    readonly live?: LiveChoices<T>;
+    readonly pageSize?: number;
   } = {},
 ): Promise<T> {
-  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter } = options;
+  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, live } = options;
   const prefix = compactTop ? COMPACT_PROMPT_PREFIX : PROMPT_PREFIX;
   const config = {
     back,
     choices,
     default: defaultValue,
     filter,
+    live,
     message,
-    pageSize: MIN_PAGE_SIZE,
+    pageSize: options.pageSize ?? MIN_PAGE_SIZE,
     theme:
       escapeValue === undefined
         ? { ...MENU_THEME, prefix }
@@ -114,12 +143,23 @@ export async function chooseOne<T>(
   };
 
   if (escapeValue === undefined) {
-    return listSelect<T, T>(config);
+    return openPrompt((signal) => (signal ? listSelect<T, T>(config, { signal }) : listSelect<T, T>(config)));
   }
 
   const result = await runStepPrompt(
-    (context) => listSelect<T, T>(config, context),
-    (answer) => ({ answer: back && answer === back.value ? back.label : choiceName(choices, answer), message }),
+    async (context) => {
+      try {
+        return await listSelect<T, T>(config, context);
+      } finally {
+        if (live) {
+          writeTerminalRaw(topBlock(live.settleTop()));
+        }
+      }
+    },
+    (answer) => ({
+      answer: back && answer === back.value ? back.label : choiceName([...liveChoice(live), ...choices], answer),
+      message,
+    }),
   );
 
   return 'answer' in result && result.answer !== BACK ? result.answer : escapeValue;
@@ -146,15 +186,17 @@ export async function askText(
     readonly validate?: (value: string) => string | true;
   } = {},
 ): Promise<string> {
-  const answer = await input(
-    {
-      default: options.defaultValue,
-      message: withHint(message, options.hint),
-      theme: TEXT_THEME,
-      validate: options.validate,
-    },
-    // Con aclaracion, la linea de la respuesta se escribe aparte, sin ella.
-    options.hint ? { clearPromptOnDone: true } : {},
+  const answer = await openPrompt((signal) =>
+    input(
+      {
+        default: options.defaultValue,
+        message: withHint(message, options.hint),
+        theme: TEXT_THEME,
+        validate: options.validate,
+      },
+      // Con aclaracion, la linea de la respuesta se escribe aparte, sin ella.
+      { ...(options.hint ? { clearPromptOnDone: true } : {}), ...(signal ? { signal } : {}) },
+    ),
   );
 
   if (options.hint) {
@@ -164,23 +206,49 @@ export async function askText(
   return answer.trim();
 }
 
-/** Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. */
-export async function confirm(message: string, yesLabel: string, noLabel = 'Cancelar'): Promise<boolean> {
+/**
+ * Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. Por
+ * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado.
+ */
+export async function confirm(
+  message: string,
+  yesLabel: string,
+  noLabel = 'Cancelar',
+  live?: LiveChoices<boolean>,
+  options: ConfirmOptions = {},
+): Promise<boolean> {
   return chooseOne(
     message,
     [
-      { name: yesLabel, value: true },
-      { name: noLabel, value: false },
+      buttonChoice(options.icons?.yes === undefined ? 'check' : options.icons.yes, yesLabel, true),
+      buttonChoice(options.icons?.no === undefined ? 'cross' : options.icons.no, noLabel, false),
     ],
-    undefined,
-    { escapeValue: false, filter: false },
+    options.defaultAnswer,
+    { compactTop: options.compactTop, escapeValue: false, filter: false, live },
   );
 }
 
-/** Ctrl+C dentro de un prompt de @inquirer. */
-export function isPromptCancellation(error: unknown): boolean {
-  return error instanceof Error && error.name === 'ExitPromptError';
+/** Cómo arranca una confirmación. */
+export interface ConfirmOptions {
+  /** Una sola línea en blanco arriba: va pegada al panel que explica qué pasa (ver src/cli/confirm-below.ts). */
+  readonly compactTop?: boolean;
+  /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
+  readonly defaultAnswer?: boolean;
+  /**
+   * El ícono de cada botón (UI-49); `null`, sin ícono. Solo lo lleva el botón que confirma o cierra el paso y su "No"
+   * que deja todo como está: un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va
+   * con `null` (`{ yes: null, no: null }` en "¿Usamos sus datos?"; en "¿Agregás más datos?", el ✓ va en el "No").
+   */
+  readonly icons?: { readonly no?: ActionIcon | null; readonly yes?: ActionIcon | null };
 }
+
+/** Un botón con su ícono, o sin ícono con `null`. */
+function buttonChoice<T>(icon: ActionIcon | null, text: string, value: T): Choice<T> {
+  return icon === null ? { name: text, value } : actionChoice(icon, text, value);
+}
+
+/** Ctrl+C dentro de un prompt de @inquirer. */
+export { isPromptCancellation } from '../prompt-cancellation';
 
 // Lineas que ocupa el prompt fuera de la lista: linea en blanco, pregunta, descripcion y ayuda de teclas.
 const PROMPT_CHROME_LINES = 6;
@@ -213,7 +281,7 @@ export function fitPageSize(
 }
 
 /** "← Volver" al final de una lista, fijo debajo de las opciones aunque la lista se desplace. */
-export const BACK_CHOICE = { name: `${uiSymbol('back')} Volver`, value: BACK } as const;
+export const BACK_CHOICE = { name: withIcon('back', 'Volver'), value: BACK } as const;
 // Alternativa a Esc, por si la terminal no la manda.
 const BACK_TEXT = '<';
 const ESCAPE_REASON = 'esc';
@@ -222,6 +290,8 @@ const ESCAPE_REASON = 'esc';
 function writeAnsweredLine(message: string, answer: string): void {
   writeTerminalRaw(`${DONE_PREFIX} ${bold(message)} ${colorize(answer, 'info')}\n`);
 }
+
+type StepPromptResult<T> = { readonly aborted: true } | { readonly answer: Back | T };
 
 /**
  * Corre un prompt de paso que se cierra con Esc (vuelve al paso anterior) o cuando se aborta `signal`.
@@ -233,7 +303,18 @@ async function runStepPrompt<T>(
   /** Sin linea (`undefined`), el prompt se borra y no deja rastro, como una lista que solo se mira. */
   answeredLine: (answer: T) => { readonly answer: string; readonly message: string } | undefined,
   signal?: AbortSignal,
-): Promise<{ readonly aborted: true } | { readonly answer: Back | T }> {
+): Promise<StepPromptResult<T>> {
+  // Antes de escuchar el teclado: con algo escuchando y sin pregunta que lo cierre, el proceso no termina.
+  return openPrompt((lost) =>
+    listenAndRun(run, answeredLine, signal && lost ? AbortSignal.any([signal, lost]) : (lost ?? signal)),
+  );
+}
+
+async function listenAndRun<T>(
+  run: (context: { clearPromptOnDone: boolean; signal: AbortSignal }) => Promise<T>,
+  answeredLine: (answer: T) => { readonly answer: string; readonly message: string } | undefined,
+  signal?: AbortSignal,
+): Promise<StepPromptResult<T>> {
   const controller = new AbortController();
   const onKeypress = (_text: string, key?: { readonly name?: string }) => {
     if (key?.name === 'escape') {
@@ -241,6 +322,10 @@ async function runStepPrompt<T>(
     }
   };
   const onAbort = () => controller.abort(signal?.reason);
+
+  if (signal?.aborted) {
+    onAbort();
+  }
 
   signal?.addEventListener('abort', onAbort);
   // @inquirer ya emite keypress sobre stdin; llamarlo de nuevo no hace nada.
@@ -415,17 +500,27 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
 
 /**
  * Seleccion multiple: espacio marca, Enter confirma (sin marcar nada tambien vale). Tiene un boton "← Volver" al
- * final para el motor de pasos: Enter sobre el (o Esc) vuelve al paso anterior.
+ * final para el motor de pasos: Enter sobre el (o Esc) vuelve al paso anterior. `hint` es una linea atenuada debajo de
+ * la lista, una sola vez y no por fila.
  */
 export async function chooseManyStep<T>(
   message: string,
   choices: ReadonlyArray<Choice<T>>,
   selected: readonly T[] = [],
+  options: { readonly hint?: string } = {},
 ): Promise<Back | T[]> {
   const result = await runStepPrompt(
     (context) =>
       multiSelect<T>(
-        { backLabel: BACK_CHOICE.name, choices, message, pageSize: 12, selected, theme: STEP_THEME },
+        {
+          backLabel: BACK_CHOICE.name,
+          choices,
+          hint: options.hint,
+          message,
+          pageSize: 12,
+          selected,
+          theme: STEP_THEME,
+        },
         context,
       ),
     (answer) => ({
@@ -459,17 +554,21 @@ function describeRowEdits(edits: RowEdits): string {
     edits.add ? 'uno nuevo' : undefined,
   ].filter((part): part is string => part !== undefined);
 
-  if (parts.length === 0) {
+  const [first, ...rest] = parts;
+
+  if (first === undefined) {
     return 'sin cambios';
   }
 
-  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
+  return rest.length === 0 ? first : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
 }
 
 /**
  * Lo que la lista con acciones suma a una lista comun, en el peor caso (9): la linea en blanco y el boton de agregar,
  * la linea en blanco despues de "Volver" y la de antes de la ayuda, el detalle de la fila partido en dos lineas en una
  * terminal angosta, lo marcado, el aviso y el titulo partido en dos lineas. Asi "Volver" no queda fuera de pantalla.
+ *
+ * @internal Exportado para los tests.
  */
 export const ROW_ACTIONS_EXTRA_LINES = 9;
 
@@ -511,6 +610,26 @@ interface FilterListOptions<T> {
   readonly pageSize?: number;
 }
 
+/** La linea "✔ pregunta respuesta" de una lista que se filtra: lo que deja la fila elegida, o "Volver". */
+function filterListAnsweredLine<T>(
+  message: string,
+  rows: ReadonlyArray<FilterListRow<T>>,
+  answer: T | undefined,
+): { readonly answer: string; readonly message: string } {
+  if (answer === undefined) {
+    return { answer: BACK_CHOICE.name, message };
+  }
+
+  const row = rows.find((item) => item.value === answer);
+
+  return { answer: row?.short ?? row?.label.replace(/\s+/g, ' ').trim() ?? '', message };
+}
+
+/** La fila elegida en una lista que se filtra; Esc o "Volver" (que la cierra sin fila), BACK. */
+function filterListChoice<T>(result: { readonly aborted: true } | { readonly answer: Back | T | undefined }): Back | T {
+  return 'answer' in result && result.answer !== undefined ? result.answer : BACK;
+}
+
 /** Lineas que una lista que se filtra suma a las de cualquier lista: "Filtrar:", su linea en blanco, encabezado y cuenta. */
 export const FILTER_LIST_EXTRA_LINES = 4;
 
@@ -539,22 +658,10 @@ export async function chooseFromFilterList<T>(
         },
         context,
       ),
-    (answer) => {
-      if (answer === undefined) {
-        return { answer: BACK_CHOICE.name, message };
-      }
-
-      const row = rows.find((item) => item.value === answer);
-
-      return { answer: row?.short ?? row?.label.replace(/\s+/g, ' ').trim() ?? '', message };
-    },
+    (answer) => filterListAnsweredLine(message, rows, answer),
   );
 
-  if (!('answer' in result) || result.answer === BACK || result.answer === undefined) {
-    return BACK;
-  }
-
-  return result.answer;
+  return filterListChoice(result);
 }
 
 /** Una tabla larga para mirar: se filtra escribiendo y se desplaza con las flechas. Enter o Esc la cierran. */
@@ -583,18 +690,20 @@ export async function browseFilterList(
 }
 
 /**
- * Un contenido en bloques para mirar, que se recorren con ← y → (`render` dibuja cada uno). Enter o Esc lo cierran y
- * no deja rastro en pantalla.
+ * Un contenido en bloques para mirar, que se recorren con ← y → (`render` dibuja cada uno). Con `views`, cada bloque
+ * se recorre por dentro antes de pasar al siguiente, como las columnas que no entran. Enter o Esc lo cierran y no
+ * deja rastro en pantalla.
  */
-export async function browseBlocks<B extends string>(
+export async function browseBlocks<B extends string, V = never>(
   message: string,
   blocks: readonly B[],
-  render: (block: B) => string,
+  render: (block: B, view?: V) => string,
   keys: ReadonlyArray<readonly [key: string, action: string]>,
+  views?: BlockPagerViews<B, V>,
 ): Promise<void> {
   await runStepPrompt(
     (context) =>
-      blockPager<B>(
+      blockPager<B, V>(
         {
           blocks,
           help: keys
@@ -603,9 +712,165 @@ export async function browseBlocks<B extends string>(
           message,
           render,
           theme: STEP_THEME,
+          views,
         },
         context,
       ),
     () => undefined,
   );
+}
+
+export interface ChooseOrTypeStepOptions<T> {
+  /**
+   * `false`: sin la fila "← Volver", para una pregunta sin paso anterior (la condicion de venta del PDF). Esc sigue
+   * devolviendo `BACK`.
+   */
+  readonly backRow?: boolean;
+  /**
+   * La primera fila de una pregunta opcional (`optional`): dice que pasa si se deja vacia, por ejemplo "Sin CUIT del
+   * país (solo ID impositivo)". Arranca marcada si no hay `previous`, y elegirla devuelve `undefined`. Por defecto,
+   * "Omitir".
+   */
+  readonly emptyLabel?: string;
+  /** Fila de encabezado fija arriba de la lista (CÓDIGO, PAÍS…), como `chooseFromFilterList`. */
+  readonly header?: string;
+  readonly help?: string;
+  /**
+   * Lo que aclara la pregunta de texto cuando no hay filas (ARCA no devolvio la tabla), por ejemplo "(Enter para no
+   * informarla)". En una opcional, por defecto `SKIP_HINT`.
+   */
+  readonly hint?: string;
+  /** Se puede dejar sin valor: suma la fila de `emptyLabel`. Si no, Enter con el filtro vacio elige la primera fila. */
+  readonly optional?: boolean;
+  /** Por defecto, las filas que entran en la terminal (`fitPageSize`). */
+  readonly pageSize?: number;
+  /** Convierte lo escrito (ya validado) en el valor del paso, cuando no se elige una fila. */
+  readonly parse: (text: string) => T;
+  /**
+   * Texto libre con sugerencias (la forma de pago, la condicion de venta): lo escrito que no es exactamente una fila se
+   * usa tal cual con Enter ("Usar lo escrito" arranca marcada), y las sugerencias que coinciden quedan para las
+   * flechas. Sin esto, en una tabla o un codigo (pais, actividad, moneda), Enter elige la primera que coincide.
+   */
+  readonly preferTyped?: boolean;
+  /** Lo respondido antes: si es una fila, arranca marcada; si no, arranca escrito (`String(previous)`). */
+  readonly previous?: T;
+  /**
+   * Obligatoria sin un valor por defecto razonable, como un dato fiscal: sin `previous`, arranca sin fila marcada y
+   * Enter con el filtro vacio muestra este error en lugar de elegir la primera.
+   */
+  readonly requireChoice?: string;
+  /** Valida lo escrito, como `askTextStep`. Una fila elegida no pasa por aca. */
+  readonly validate?: (text: string) => string | true;
+}
+
+/** Lo que devuelve la lista de `chooseOrTypeStep`: una fila, lo escrito o la fila de "sin valor". */
+type ChooseOrTypeAnswer<T> = { readonly row: T } | { readonly text: string } | { readonly empty: true };
+
+/** Lo que `chooseOrTypeStep` suma a una lista que se filtra: la fila "Usar lo escrito" y la linea del error. */
+const TYPED_EXTRA_LINES = 2;
+/** La ayuda debajo de la lista y su linea en blanco. */
+const HELP_LINES = 2;
+
+/** "Usar lo escrito: Mercado Pago", la fila que usa lo escrito en lugar de una de la lista. */
+function typedRowLabel(term: string): string {
+  return `Usar lo escrito: ${term}`;
+}
+
+/**
+ * Sin filas (por ejemplo, ARCA no devolvio la tabla), una pregunta de texto validada, como `askTextStep`. Si es
+ * opcional, vacio devuelve `undefined`.
+ */
+async function typeWithoutRows<T>(message: string, options: ChooseOrTypeStepOptions<T>): Promise<Back | T | undefined> {
+  const answer = await askTextStep(message, {
+    hint: options.hint ?? (options.optional ? SKIP_HINT : undefined),
+    previousAnswer: options.previous === undefined ? undefined : String(options.previous),
+    validate: (text) => (options.optional && !text.trim() ? true : (options.validate?.(text) ?? true)),
+  });
+
+  if (answer === BACK) {
+    return BACK;
+  }
+
+  return options.optional && !answer.trim() ? undefined : options.parse(answer.trim());
+}
+
+/**
+ * Elegir de una lista que se filtra escribiendo o usar lo escrito (TUI-35): con algo escrito que no es exactamente una
+ * fila, debajo de las que coinciden aparece "Usar lo escrito: …", que valida con `validate` y convierte con `parse`.
+ * Enter elige la marcada: la fila que es exactamente lo escrito; si no hay, la primera que coincide (o lo escrito, con
+ * `preferTyped`); con el filtro vacio, la de `previous` o la primera (en una opcional, la de `emptyLabel`, que devuelve
+ * `undefined`). Con un `previous` que no es una fila, arranca escrito y marcado "Usar lo escrito".
+ * Sin filas, es una pregunta de texto. Esc y "Volver" vuelven al paso anterior.
+ */
+export function chooseOrTypeStep<T>(
+  message: string,
+  rows: ReadonlyArray<FilterListRow<T>>,
+  options: ChooseOrTypeStepOptions<T> & { readonly optional?: false },
+): Promise<Back | T>;
+export function chooseOrTypeStep<T>(
+  message: string,
+  rows: ReadonlyArray<FilterListRow<T>>,
+  options: ChooseOrTypeStepOptions<T>,
+): Promise<Back | T | undefined>;
+export async function chooseOrTypeStep<T>(
+  message: string,
+  rows: ReadonlyArray<FilterListRow<T>>,
+  options: ChooseOrTypeStepOptions<T>,
+): Promise<Back | T | undefined> {
+  if (rows.length === 0) {
+    return typeWithoutRows(message, options);
+  }
+
+  const emptyLabel = options.emptyLabel ?? SKIP_ROW;
+  const listed: Array<FilterListRow<ChooseOrTypeAnswer<T>>> = [
+    // Solo con el filtro vacio: lo escrito busca un valor, no "sin valor".
+    ...(options.optional ? [{ label: emptyLabel, unfilteredOnly: true, value: { empty: true } as const }] : []),
+    ...rows.map((row) => ({ ...row, value: { row: row.value } })),
+  ];
+  const previousRow = listed.find((row) => 'row' in row.value && row.value.row === options.previous);
+  const initialTerm = options.previous !== undefined && !previousRow ? String(options.previous) : undefined;
+  const result = await runStepPrompt(
+    (context) =>
+      filterList<ChooseOrTypeAnswer<T>>(
+        {
+          back: options.backRow === false ? undefined : BACK_CHOICE.name,
+          default: previousRow?.value,
+          header: options.header,
+          help: options.help,
+          initialTerm,
+          message,
+          mode: 'elegir',
+          requireChoice: options.requireChoice,
+          pageSize:
+            options.pageSize ??
+            fitPageSize(listed.length, {
+              extraLines: FILTER_LIST_EXTRA_LINES + TYPED_EXTRA_LINES + (options.help ? HELP_LINES : 0),
+            }),
+          rows: listed,
+          theme: STEP_THEME,
+          typed: {
+            label: typedRowLabel,
+            preferred: options.preferTyped,
+            validate: options.validate,
+            value: (term) => ({ text: term.trim() }),
+          },
+        },
+        context,
+      ),
+    (answer) =>
+      answer !== undefined && 'text' in answer
+        ? { answer: answer.text, message }
+        : filterListAnsweredLine(message, listed, answer),
+  );
+  const answer = filterListChoice(result);
+
+  if (answer === BACK) {
+    return BACK;
+  }
+
+  if ('empty' in answer) {
+    return undefined;
+  }
+
+  return 'row' in answer ? answer.row : options.parse(answer.text);
 }

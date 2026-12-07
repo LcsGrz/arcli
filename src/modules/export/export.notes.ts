@@ -1,30 +1,38 @@
-import { formatArcaDateAsArgentineDate, parseArgentineDateInputAsArcaDate } from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
-import { creditNoteOverTotalError } from '../billing/billing.associated-lookup';
-import { formatVoucherSubject, formatVoucherWithArticle } from '../billing/billing.mappers';
-import { formatVoucherNumber } from '../vouchers/voucher-history.presenter';
+import { upperFirst } from '../../lib/text/title-case';
+import { creditNoteOverTotalError, isCreditNoteOverTotal } from '../billing/billing.associated-lookup';
+import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../billing/currency-codes';
+import { formatVoucherSubject, formatVoucherWithArticle } from '../billing/voucher-names';
+import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
+import { formatVoucherNumber } from '../vouchers/voucher-number';
 
-import { assertExportPointOfSaleRange } from './export.mappers';
-import type { ExportRule, ExportRuleContext } from './export.rules';
+import { resolveExportRuleDate } from './export.dates';
+import type { ExportGateway } from './export.gateway';
 import {
-  DEFAULT_EXPORT_TYPE,
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   EXPORT_VOUCHER_KINDS,
+  type ExportVoucherKind,
+  getExportVoucherKindByArcaType,
+  getExportVoucherKindByShortcut,
+} from './export.kinds';
+import { assertExportPointOfSaleRange } from './export.numbering';
+import type { ExportRule, ExportRuleContext } from './export.rule-types';
+import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
+import {
+  DEFAULT_EXPORT_TYPE,
   type ExportAssociatedVoucherInput,
   type ExportIssuedVoucher,
   type ExportVoucherInput,
-  type ExportVoucherKind,
   type ExportVoucherQuery,
-  getExportVoucherKindByArcaType,
-  getExportVoucherKindByShortcut,
+  SERVICES_EXPORT_TYPE,
 } from './export.types';
 
 /** Servicios: el tipo de la nota en el que ARCA la compara con el asociado (2040 a 2055, WSFEX v3.1.0). */
-const SERVICES_EXPORT_TYPE = 2;
 
 const ASSOCIATED_SHORTCUTS = EXPORT_VOUCHER_KINDS.map((kind) => `\`${kind.shortcut}\``)
   .join(', ')
@@ -40,10 +48,6 @@ function describeVoucher(voucher: {
   const name = kind ? formatVoucherWithArticle(kind) : `el comprobante tipo ${voucher.arcaType}`;
 
   return `${name} ${formatVoucherNumber(voucher.pointOfSale, voucher.number)}`;
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function missingAssociatedNumberError(kind: ExportVoucherKind): InputValidationError {
@@ -116,7 +120,7 @@ function resolveAssociatedKind(input: ExportAssociatedVoucherInput | undefined):
  * asociado de una E es siempre del propio emisor (error 2031), asi que `--acuit` solo puede repetir ese CUIT.
  */
 export function resolveExportAssociatedQuery(options: {
-  readonly emitterCuit?: string;
+  readonly emitterCuit: number;
   readonly input?: ExportAssociatedVoucherInput;
   readonly kind: ExportVoucherKind;
   readonly pointOfSale: number;
@@ -142,7 +146,7 @@ export function resolveExportAssociatedQuery(options: {
 
   assertExportPointOfSaleRange(pointOfSale, 'El punto de venta del comprobante asociado');
 
-  if (input.cuit !== undefined && emitterCuit !== undefined && input.cuit.replace(/\D/g, '') !== emitterCuit) {
+  if (input.cuit !== undefined && input.cuit.replace(/\D/g, '') !== String(emitterCuit)) {
     throw new InputValidationError(
       `En las notas E el comprobante asociado tiene que ser tuyo (CUIT ${emitterCuit}): ARCA rechaza otro CUIT (error 2031). Sacá \`--acuit\`.`,
     );
@@ -191,32 +195,63 @@ export function assertExportNoteFields(input: ExportVoucherInput, kind: ExportVo
   }
 }
 
+/** Lo del asociado que depende de otro dato: va solo si ese dato de la nota es el mismo. */
+function dependentFields(
+  associated: ExportIssuedVoucher,
+  note: {
+    readonly clientName: string;
+    readonly currencyCode: string;
+    readonly destinationCountry: string;
+    readonly incoterm?: string;
+  },
+): Pick<
+  ExportVoucherInput,
+  'clientAddress' | 'clientCountryCuit' | 'clientTaxId' | 'exchangeRate' | 'incotermDescription'
+> {
+  const sameClient = isSameExportClient(note.clientName, associated.clientName);
+  const sameCountry = isSameExportCountry(note.destinationCountry, String(associated.destinationCountry));
+  const sameIncoterm = isSameExportIncoterm(note.incoterm ?? '', associated.incoterm ?? '');
+  const sameCurrency = isSameCurrency(note.currencyCode, associated.currencyCode);
+
+  return {
+    clientAddress: sameClient ? associated.clientAddress : undefined,
+    clientCountryCuit: sameCountry ? associated.clientCountryCuit : undefined,
+    clientTaxId: sameClient ? associated.clientTaxId : undefined,
+    exchangeRate: sameCurrency && associated.exchangeRate > 0 ? associated.exchangeRate : undefined,
+    incotermDescription: sameIncoterm ? associated.incotermDescription : undefined,
+  };
+}
+
 /**
  * Los datos de la nota que faltan salen del asociado: cliente, domicilio, destino, CUIT del pais, ID impositivo,
  * tipo de exportacion, moneda y cotizacion, idioma, incoterm, forma de pago y actividad. Lo que vino por flag gana.
- * La cotizacion del asociado solo se toma si la moneda es la misma: en servicios ARCA exige esa (error 2053).
+ * La cotizacion del asociado solo se toma si la moneda es la misma: en servicios ARCA exige esa (error 2053). Tampoco se
+ * toma lo que depende de un dato que cambio: con otro cliente, su domicilio y su ID impositivo; con otro pais, su CUIT
+ * (si uno es el nombre y el otro el codigo, lo decide `ExportService` con la tabla); con otro incoterm, su descripcion.
  */
 export function applyExportAssociatedDefaults(
   input: ExportVoucherInput,
   associated: ExportIssuedVoucher,
 ): ExportVoucherInput {
   const currencyCode = input.currencyCode ?? associated.currencyCode;
-  const sameCurrency = currencyCode.trim().toUpperCase() === associated.currencyCode.trim().toUpperCase();
+  const clientName = input.clientName ?? associated.clientName;
+  const destinationCountry = input.destinationCountry ?? String(associated.destinationCountry);
+  const incoterm = input.incoterm ?? associated.incoterm;
+  const inherited = dependentFields(associated, { clientName, currencyCode, destinationCountry, incoterm });
 
   return {
     ...input,
     activity: input.activity ?? associated.activities[0],
-    clientAddress: input.clientAddress ?? associated.clientAddress,
-    clientCountryCuit: input.clientCountryCuit ?? associated.clientCountryCuit,
-    clientName: input.clientName ?? associated.clientName,
-    clientTaxId: input.clientTaxId ?? associated.clientTaxId,
+    clientAddress: input.clientAddress ?? inherited.clientAddress,
+    clientCountryCuit: input.clientCountryCuit ?? inherited.clientCountryCuit,
+    clientName,
+    clientTaxId: input.clientTaxId ?? inherited.clientTaxId,
     currencyCode,
-    destinationCountry: input.destinationCountry ?? String(associated.destinationCountry),
-    exchangeRate:
-      input.exchangeRate ?? (sameCurrency && associated.exchangeRate > 0 ? associated.exchangeRate : undefined),
+    destinationCountry,
+    exchangeRate: input.exchangeRate ?? inherited.exchangeRate,
     exportType: input.exportType ?? associated.exportType,
-    incoterm: input.incoterm ?? associated.incoterm,
-    incotermDescription: input.incotermDescription ?? associated.incotermDescription,
+    incoterm,
+    incotermDescription: input.incotermDescription ?? inherited.incotermDescription,
     language: input.language ?? associated.language,
     paymentTerms: input.paymentTerms ?? associated.paymentTerms,
   };
@@ -236,7 +271,7 @@ export function exportAssociatedRuleContext(
  */
 export const EXPORT_NOTE_AFTER_ASSOCIATED_RULE: ExportRule = {
   check: (input, { associated, today }) => {
-    const date = input.voucherDate?.trim() ? parseArgentineDateInputAsArcaDate(input.voucherDate) : today;
+    const date = input.voucherDate?.trim() ? resolveExportRuleDate(input.voucherDate, today) : today;
 
     if (!associated || !date || date >= associated.date) {
       return undefined;
@@ -274,7 +309,7 @@ export function assertExportNoteMatchesAssociated(options: {
 
   if (associated.result && associated.result !== 'A') {
     throw new InputValidationError(
-      `${capitalize(label)} no está autorizada en ARCA: una nota E solo ajusta comprobantes aprobados.`,
+      `${upperFirst(label)} no está autorizada en ARCA: una nota E solo ajusta comprobantes aprobados.`,
     );
   }
 
@@ -284,10 +319,10 @@ export function assertExportNoteMatchesAssociated(options: {
     { associated: exportAssociatedRuleContext(associated) },
   );
 
-  const sameCurrency = note.currencyCode.trim().toUpperCase() === associated.currencyCode.trim().toUpperCase();
+  const sameCurrency = isSameCurrency(note.currencyCode, associated.currencyCode);
 
   if (kind === EXPORT_CREDIT_NOTE_KIND && associated.arcaType !== EXPORT_CREDIT_NOTE_KIND.arcaType && sameCurrency) {
-    if (note.amount > associated.total) {
+    if (isCreditNoteOverTotal(note.amount, associated.total)) {
       throw creditNoteOverTotalError({
         associatedCurrency: associated.currencyCode,
         associatedLabel: label,
@@ -308,7 +343,7 @@ export function assertExportNoteMatchesAssociated(options: {
   // 2049: la nota de servicios solo ajusta un comprobante de servicios.
   if (note.exportType !== associated.exportType) {
     throw new InputValidationError(
-      `${capitalize(label)} es de tipo de exportación ${associated.exportType}: en servicios la nota tiene que ser del mismo tipo (error 2049). Sacá \`--tipo-expo\`.`,
+      `${upperFirst(label)} es de tipo de exportación ${associated.exportType}: en servicios la nota tiene que ser del mismo tipo (error 2049). Sacá \`--tipo-expo\`.`,
     );
   }
 
@@ -331,7 +366,7 @@ export function assertExportNoteMatchesAssociated(options: {
     associated.associatedVoucher.arcaType !== EXPORT_VOUCHER_KIND.arcaType
   ) {
     throw new InputValidationError(
-      `${capitalize(label)} no ajusta una factura E: ARCA no acepta notas sobre ella (error 2055).`,
+      `${upperFirst(label)} no ajusta una factura E: ARCA no acepta notas sobre ella (error 2055).`,
     );
   }
 
@@ -341,7 +376,7 @@ export function assertExportNoteMatchesAssociated(options: {
     );
   }
 
-  if (!sameCurrency && note.currencyCode.trim().toUpperCase() !== 'PES') {
+  if (!sameCurrency && !isSameCurrency(note.currencyCode, ARCA_LOCAL_CURRENCY_CODE)) {
     throw new InputValidationError(
       `En servicios la nota va en la moneda de ${label} (${associated.currencyCode}) o en pesos: ARCA rechaza otra (error 2051).`,
     );
@@ -354,9 +389,39 @@ export function assertExportNoteMatchesAssociated(options: {
   }
 }
 
+/**
+ * El comprobante que ajusta la nota, o `null` si ARCA no lo tiene. Si ARCA contesta con un error, el texto dice que es
+ * el asociado, con el mismo codigo.
+ */
+export async function fetchExportAssociatedVoucher(
+  gateway: Pick<ExportGateway, 'getVoucher'>,
+  query: ExportVoucherQuery,
+): Promise<ExportIssuedVoucher | null> {
+  try {
+    return await gateway.getVoucher(query);
+  } catch (error) {
+    if (!(error instanceof VoucherQueryError && error.code === 'ARCA_EXPORT_ERROR')) {
+      throw error;
+    }
+
+    throw new VoucherQueryError(
+      voucherQueryErrorMessage(
+        `el comprobante asociado ${formatVoucherNumber(query.pointOfSale, query.number)}`,
+        error.reason,
+      ),
+      error.details,
+      error.suggestion,
+      error.reason,
+      { cause: error, code: error.code },
+    );
+  }
+}
+
 /** El asociado no existe en ARCA. */
 export function missingExportAssociatedVoucherError(query: ExportVoucherQuery): InputValidationError {
   return new InputValidationError(
-    `ARCA no tiene ${describeVoucher(query)}. Revisá \`--ar\`, \`--apv\` y \`--ac\`: el asociado tiene que estar emitido por WSFEX.`,
+    `ARCA no tiene ${describeVoucher(query)}.`,
+    undefined,
+    'Revisá `--ar`, `--apv` y `--ac`: el asociado tiene que estar emitido por WSFEX.',
   );
 }

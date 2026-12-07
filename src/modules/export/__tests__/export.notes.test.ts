@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveExportCurrency } from '../export.mappers';
+import { resolveExportCurrency } from '../export.currency';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, type ExportVoucherKind } from '../export.kinds';
 import {
   applyExportAssociatedDefaults,
   assertExportNoteFields,
@@ -8,13 +9,7 @@ import {
   exportAssociatedVoucherWarnings,
   resolveExportAssociatedQuery,
 } from '../export.notes';
-import {
-  EXPORT_CREDIT_NOTE_KIND,
-  EXPORT_DEBIT_NOTE_KIND,
-  type ExportIssuedVoucher,
-  type ExportVoucherInput,
-  type ExportVoucherKind,
-} from '../export.types';
+import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 
 /** La factura E de servicios que devolvio FEXGetCMP en testing (punto de venta 4, numero 1). */
 const INVOICE: ExportIssuedVoucher = {
@@ -50,7 +45,7 @@ const NOTE = {
 const INPUT: ExportVoucherInput = { amount: 500, emit: false, voucherNumber: 1 };
 
 describe('resolveExportAssociatedQuery', () => {
-  const base = { emitterCuit: '20409509763', kind: EXPORT_CREDIT_NOTE_KIND, pointOfSale: 4 };
+  const base = { emitterCuit: 20409509763, kind: EXPORT_CREDIT_NOTE_KIND, pointOfSale: 4 };
 
   it('sin --ac es una factura E del punto de venta de la nota', () => {
     expect(resolveExportAssociatedQuery({ ...base, input: { number: 1 } })).toEqual({
@@ -78,6 +73,8 @@ describe('resolveExportAssociatedQuery', () => {
     expect(() => resolveExportAssociatedQuery({ ...base, pointOfSale: 0, input: { number: 1 } })).toThrow(
       /punto de venta del comprobante asociado/,
     );
+    // TEST-23: el 1 sí es válido.
+    expect(resolveExportAssociatedQuery({ ...base, input: { number: 1, pointOfSale: 1 } }).pointOfSale).toBe(1);
   });
 
   it('pide --ar', () => {

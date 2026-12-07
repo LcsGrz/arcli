@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingService } from '../../../modules/billing/billing.service';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportFlow } from '../export.flow';
 import { invoiceSteps, runInvoiceFlow } from '../invoice.flow';
 import { type InteractiveSession, previewAndEmit } from '../session';
@@ -23,8 +25,8 @@ vi.mock('../session', async (importOriginal) => ({
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
-    public setValue(key: string, value: string) {
-      savedConfig(key, value);
+    public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
+      set.forEach(([key, value]) => savedConfig(key, value));
     }
   },
 }));
@@ -50,12 +52,14 @@ function createSession(config: Record<string, unknown> = {}, pointOfSale = 3): I
     runtime: {
       config: { cert: {}, consultarPadron: false, entornoPorDefecto: 'testing', key: {}, output: {}, ...config },
       context: { cuit: 20333333334 },
+      cuit: 20333333334,
       environment: 'testing',
       outputJson: false,
       outputRaw: false,
       pointOfSale,
-    } as unknown as ResolvedArcaRuntime,
-    service: new BillingService(),
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 }
 
@@ -285,8 +289,12 @@ describe('factura: volver con lo respondido', () => {
 });
 
 describe('runInvoiceFlow', () => {
-  it('sin punto de venta lo pide; volver ahi sale sin preguntar el comprobante', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38); volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/comprobante/, 'Factura C'],
+      [/Punto de venta/, BACK],
+      [/comprobante/, BACK],
+    ]);
 
     expect(await runInvoiceFlow(createSession({}, 0))).toBe(BACK);
     expect(previewAndEmit).not.toHaveBeenCalled();
@@ -328,6 +336,17 @@ describe('runInvoiceFlow', () => {
     expect(previewAndEmit).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ documentNumber: 30709965812, ivaCondition: 'responsable-inscripto', shortcut: 'fa' }),
+      undefined,
+      // El contexto de `confirm`, para "No, editar datos" (TUI-29): el receptor del padron no se edita.
+      expect.objectContaining({
+        editable: [
+          expect.objectContaining({ id: 'concepto' }),
+          expect.objectContaining({ id: 'monto' }),
+          expect.objectContaining({ id: 'opcionales' }),
+        ],
+      }),
+      // Sin cliente guardado (CLIENTES-1 PR 4).
+      undefined,
     );
   });
 

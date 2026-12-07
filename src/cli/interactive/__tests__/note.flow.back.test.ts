@@ -4,8 +4,10 @@ import { BillingService } from '../../../modules/billing/billing.service';
 import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportNoteFlow } from '../export-note.flow';
 import { noteInputEnv, noteSteps, runNoteFlow } from '../note.flow';
 import { type InteractiveSession, previewAndEmit } from '../session';
@@ -44,12 +46,14 @@ function createSession(vouchers: IssuedVoucher[] = [], pointOfSale = 3): Interac
     runtime: {
       config: { cert: {}, consultarPadron: false, entornoPorDefecto: 'testing', key: {}, output: {} },
       context: { cuit: 20333333334 },
+      cuit: 20333333334,
       environment: 'testing',
       outputJson: false,
       outputRaw: false,
       pointOfSale,
-    } as unknown as ResolvedArcaRuntime,
-    service: new BillingService(),
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
+    service: new BillingService({ clock: systemClock }),
   };
 }
 
@@ -67,7 +71,7 @@ const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
 });
 
 async function note(session: InteractiveSession, kind: 'credito' | 'debito' = 'credito') {
-  const state = await runWizard(noteSteps(session, 3), { kind });
+  const state = await runWizard(noteSteps(session, 3, kind), { kind });
 
   return state && buildNoteInput(state, noteInputEnv(session, 3));
 }
@@ -266,8 +270,13 @@ describe('runNoteFlow', () => {
     expect(script.remaining()).toBe(0);
   });
 
-  it('sin punto de venta lo pide, y volver ahi sale sin hacer nada', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('sin punto de venta lo pide después del comprobante (TUI-38), y volver ahí vuelve al comprobante', async () => {
+    script = createScript([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/Punto de venta/, BACK],
+      [/Sobre qué comprobante/, BACK],
+    ]);
 
     await runNoteFlow(createSession([invoice()], 0), 'credito');
 
@@ -276,9 +285,9 @@ describe('runNoteFlow', () => {
 
   it('arma la nota con el punto de venta escrito y la manda a la vista previa', async () => {
     script = createScript([
-      [/Punto de venta/, '3'],
       [/Sobre qué comprobante/, 'Facturas'],
       [/Qué factura\?/, 'Factura B'],
+      [/Punto de venta/, '3'],
       [/A qué la asociamos/, 'A una factura'],
       [/Sobre qué factura B/, '00003-00000014'],
       [/Total o parcial/, 'Anular el total'],
@@ -290,7 +299,15 @@ describe('runNoteFlow', () => {
     expect(previewAndEmit).toHaveBeenCalledWith(
       expect.objectContaining({ typedPointOfSale: 3 }),
       expect.objectContaining({ shortcut: 'ncb', totalAmount: 121 }),
-      [],
+      // El elegido, para no consultarlo de nuevo.
+      expect.objectContaining({ arcaType: 6, number: 14, pointOfSale: 3, voucher: invoice() }),
+      // El contexto de `confirm`, para "No, editar datos" (TUI-29): el asociado no se edita.
+      expect.objectContaining({
+        editable: [expect.objectContaining({ id: 'monto' }), expect.objectContaining({ id: 'opcionales' })],
+        fixed: 'asociado',
+      }),
+      // Sin cliente guardado: la nota va sobre una factura (CLIENTES-1 PR 4).
+      undefined,
     );
   });
 

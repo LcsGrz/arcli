@@ -12,8 +12,8 @@ import {
 import { completeWords, type CompletionCommand, type CompletionValues } from '../../modules/completion/completion';
 import {
   formatCompletionResultAsText,
-  formatCompletionStateAsJson,
   formatCompletionStateAsText,
+  serializeCompletionState,
 } from '../../modules/completion/completion.presenter';
 import {
   type CompletionEnvironment,
@@ -29,12 +29,12 @@ import {
   COMPLETION_SHELLS,
   type CompletionShell,
 } from '../../modules/completion/shell-scripts';
-import { configPublicKeySchema } from '../../modules/config/config.schemas';
-import { ConfigService } from '../../modules/config/config.service';
-import { getExportVoucherKindByFamily } from '../../modules/export/export.types';
+import { BOOLEAN_CONFIG_KEYS, configPublicKeySchema } from '../../modules/config/config-key-table';
+import { getExportVoucherKindByFamily } from '../../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createCompletionHelp } from '../help';
 
@@ -55,12 +55,17 @@ const OPTION_VALUES: Readonly<Record<string, CompletionValues>> = {
   '--transferencia': ['sca', 'adc'],
 };
 
-/** `config establecer <clave> <valor>`: el valor depende de la clave. */
-const configValues: CompletionValues = ([key]) => CONFIG_FIELDS.find((field) => field.key === key)?.choices ?? [];
+/** `config establecer <clave> <valor>`: el valor depende de la clave. Las de sí o no, también las que el asistente no edita. */
+const configValues: CompletionValues = ([key]) =>
+  BOOLEAN_CONFIG_KEYS.some((booleanKey) => booleanKey === key)
+    ? ['si', 'no']
+    : (CONFIG_FIELDS.find((field) => field.key === key)?.choices ?? []);
 
 /** Valores de los argumentos posicionales, por nombre del argumento. */
 const ARGUMENT_VALUES: Readonly<Record<string, CompletionValues>> = {
   clave: configPublicKeySchema.options,
+  // `arcli datos restaurar <copia>`: los nombres cambian cada día; `ultima` es fijo.
+  copia: ['ultima'],
   letra: VOUCHER_LETTERS,
   moneda: ISO_CURRENCY_ALIASES,
   shell: COMPLETION_SHELLS,
@@ -125,13 +130,9 @@ function resolveShell(value: string | undefined, environment: CompletionEnvironm
 }
 
 function isJson(command: Command): boolean {
-  const service = new ConfigService();
-
-  try {
+  return withConfigService((service) => {
     return resolveOutputJson(command, service.getConfig());
-  } finally {
-    service.close();
-  }
+  });
 }
 
 export function registerCompletionCommands(program: Command): void {
@@ -151,7 +152,7 @@ export function registerCompletionCommands(program: Command): void {
     const state = getCompletionState(resolveShell(undefined, environment), environment);
 
     if (isJson(self)) {
-      writeTerminalJson(formatCompletionStateAsJson(state));
+      writeTerminalJson(serializeCompletionState(state));
     } else {
       writeTerminalOutput(formatCompletionStateAsText(state, environment.home));
     }
@@ -174,7 +175,7 @@ export function registerCompletionCommands(program: Command): void {
       const result = run(resolveShell(shell, environment), environment);
 
       if (isJson(self)) {
-        writeTerminalJson(formatCompletionStateAsJson(result));
+        writeTerminalJson(serializeCompletionState(result));
       } else {
         writeTerminalOutput(formatCompletionResultAsText(result, environment.home));
       }

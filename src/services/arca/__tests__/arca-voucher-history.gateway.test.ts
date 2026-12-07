@@ -1,6 +1,8 @@
 import type { Arca } from '@arcasdk/core';
 import { describe, expect, it, vi } from 'vitest';
 
+import { missingLastNumberSuggestion } from '../../../lib/errors/query-error';
+import { DEPRECATED_DETAILS_ERROR_KEYS } from '../../../lib/json/deprecations';
 import { ArcaVoucherHistoryGateway } from '../arca-voucher-history.gateway';
 
 function createGateway(
@@ -133,6 +135,28 @@ describe('ArcaVoucherHistoryGateway', () => {
     });
   });
 
+  // LIBRO-1 (decisión 3): solo se guarda lo emitido con CAE; un CAEA no. Lo dice `EmisionTipo` de FECompConsultar.
+  it.each([
+    ['CAE', 'CAE'],
+    ['CAEA', 'CAEA'],
+  ])('lee EmisionTipo %j como emissionType %j', async (EmisionTipo, emissionType) => {
+    const { gateway } = consulting({ CbteFch: '20261105', CodAutorizacion: '75123456789012', EmisionTipo });
+
+    expect(await gateway.getVoucher(14, 3, 11)).toMatchObject({ emissionType });
+  });
+
+  // Lo que no es CAE ni CAEA, o no viene, no se inventa: sin tipo de emisión el registro no se guarda.
+  it.each([[undefined], [''], ['OTRO']])(
+    'sin un EmisionTipo conocido (%j), no hay emissionType',
+    async (EmisionTipo) => {
+      const { gateway } = consulting({ CbteFch: '20261105', ...(EmisionTipo === undefined ? {} : { EmisionTipo }) });
+
+      expect(await gateway.getVoucher(14, 3, 11)).toEqual(
+        expect.not.objectContaining({ emissionType: expect.anything() }),
+      );
+    },
+  );
+
   it('sin documento informado es consumidor final', async () => {
     const { gateway } = consulting({ CbteFch: '20261105' });
 
@@ -147,19 +171,231 @@ describe('ArcaVoucherHistoryGateway', () => {
     expect(await gateway.getVoucher(999, 3, 11)).toBeUndefined();
   });
 
-  it('un error "no existe" que se lanza también es undefined; otro error sigue', async () => {
-    const notFound = createGateway(
-      {},
-      { call: vi.fn(async () => Promise.reject(Object.assign(new Error('x'), { code: 602 }))) },
+  const NOT_FOUND = { Code: 602, Msg: 'No existen datos en nuestros registros para los parametros ingresados.' };
+  const INVALID_TOKEN = { Code: 600, Msg: 'ValidacionDeToken: No aparecio CUIT.' };
+
+  it.each([
+    ['un objeto en lugar de un array', { Err: NOT_FOUND }],
+    ['el código como texto', { Err: [{ ...NOT_FOUND, Code: '602' }] }],
+    ['dos veces', { Err: [NOT_FOUND, NOT_FOUND] }],
+  ])('el 602 es inexistente: %s', async (_case, Errors) => {
+    expect(await consulting(undefined, { Errors }).gateway.getVoucher(999, 3, 11)).toBeUndefined();
+    // Con un `ResultGet` vacío o en ceros, como hace WSFEX con el 1020, también.
+    expect(await consulting({ CbteFch: '', ImpTotal: 0 }, { Errors }).gateway.getVoucher(999, 3, 11)).toBeUndefined();
+    for (const CbteFch of ['00000000', '0', '20261340']) {
+      expect(await consulting({ CbteFch }, { Errors }).gateway.getVoucher(999, 3, 11)).toBeUndefined();
+    }
+  });
+
+  it('si ARCA trae el comprobante, un 602 no lo vuelve inexistente', async () => {
+    const { gateway } = consulting({ CbteFch: '20261105' }, { Errors: { Err: [NOT_FOUND] } });
+
+    expect(await gateway.getVoucher(14, 3, 11)).toMatchObject({ number: 14 });
+  });
+
+  it.each([
+    ['array', { Err: [INVALID_TOKEN] }],
+    ['objeto', { Err: INVALID_TOKEN }],
+    ['código como texto', { Err: { ...INVALID_TOKEN, Code: '600' } }],
+  ])('otro error de ARCA no es "no existe" (ERR-1): %s', async (_case, Errors) => {
+    const error = await consulting(undefined, { Errors })
+      .gateway.getVoucher(999, 3, 11)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      code: 'ARCA_VOUCHER_QUERY_ERROR',
+      message:
+        'ARCA devolvió un error al consultar el comprobante 00003-00000999 y no se sabe si existe: 600 ValidacionDeToken: No aparecio CUIT.',
+      suggestion:
+        'Revisá el mensaje de ARCA: si es pasajero, volvé a consultar en unos minutos; si no, corregí lo que dice. Si se repite, no insistas. Si estabas verificando una emisión, no la reintentes hasta saber si el comprobante existe.',
+    });
+    expect(error).toHaveProperty('details', {
+      deprecado: [DEPRECATED_DETAILS_ERROR_KEYS],
+      errores: [{ code: 600, codigo: 600, mensaje: INVALID_TOKEN.Msg, msg: INVALID_TOKEN.Msg }],
+    });
+  });
+
+  it('con un 602 y otro error, gana el otro', async () => {
+    for (const Err of [
+      [NOT_FOUND, INVALID_TOKEN],
+      [INVALID_TOKEN, NOT_FOUND],
+    ]) {
+      await expect(consulting(undefined, { Errors: { Err } }).gateway.getVoucher(999, 3, 11)).rejects.toMatchObject({
+        code: 'ARCA_VOUCHER_QUERY_ERROR',
+        details: { errores: Err.map(({ Code }) => ({ codigo: Code })) },
+      });
+    }
+  });
+
+  it.each([
+    ['sin código', { Msg: 'No existe' }],
+    ['con un código que no es un número', { Code: 'x', Msg: 'No existe' }],
+  ])('un error %s conserva el mensaje, no inventa el código y no es "no existe"', async (_case, unreadable) => {
+    for (const Err of [unreadable, [unreadable]]) {
+      const error = await consulting(undefined, { Errors: { Err } })
+        .gateway.getVoucher(999, 3, 11)
+        .catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({
+        code: 'ARCA_VOUCHER_QUERY_ERROR',
+        details: { errores: [{ codigo: null, mensaje: 'No existe' }] },
+        message: 'ARCA devolvió un error al consultar el comprobante 00003-00000999 y no se sabe si existe: No existe',
+      });
+    }
+
+    await expect(
+      consulting(undefined, { Errors: { Err: [NOT_FOUND, unreadable] } }).gateway.getVoucher(999, 3, 11),
+    ).rejects.toMatchObject({ code: 'ARCA_VOUCHER_QUERY_ERROR' });
+  });
+
+  it.each([[[null]], [[{}]], [{}], ['x'], [[NOT_FOUND, null]]])(
+    'un error sin código ni mensaje (%j) es una respuesta inesperada',
+    async (Err) => {
+      await expect(consulting(undefined, { Errors: { Err } }).gateway.getVoucher(999, 3, 11)).rejects.toMatchObject({
+        code: 'ARCA_VOUCHER_QUERY_ERROR',
+        message: expect.stringContaining('una respuesta inesperada'),
+      });
+    },
+  );
+
+  it('un código 0 sin mensaje dice lo mismo en el texto y en detalles', async () => {
+    await expect(
+      consulting(undefined, { Errors: { Err: { Code: 0 } } }).gateway.getVoucher(999, 3, 11),
+    ).rejects.toMatchObject({
+      details: { errores: [{ codigo: 0, mensaje: '' }] },
+      message: 'ARCA devolvió un error al consultar el comprobante 00003-00000999 y no se sabe si existe: 0',
+      reason: '0',
+    });
+  });
+
+  it('un error junto con los datos del comprobante también corta', async () => {
+    const { gateway } = consulting({ CbteFch: '20261105' }, { Errors: { Err: [INVALID_TOKEN] } });
+
+    await expect(gateway.getVoucher(14, 3, 11)).rejects.toMatchObject({ code: 'ARCA_VOUCHER_QUERY_ERROR' });
+  });
+
+  it.each([
+    ['vacía', undefined],
+    ['nula', null],
+    ['sin resultado', {}],
+    ['sin ResultGet ni Errors', { FECompConsultarResult: {} }],
+    ['con Errors vacío', { FECompConsultarResult: { Errors: null } }],
+    ['sin la fecha del comprobante', { FECompConsultarResult: { ResultGet: { ImpTotal: 100 } } }],
+    ['con la fecha en ceros', { FECompConsultarResult: { ResultGet: { CbteFch: '00000000' } } }],
+    ['con la fecha 0', { FECompConsultarResult: { ResultGet: { CbteFch: '0' } } }],
+    ['con una fecha que no existe', { FECompConsultarResult: { ResultGet: { CbteFch: '20260230' } } }],
+  ])('una respuesta inesperada (%s) es un error, no "no existe"', async (_case, response) => {
+    const gateway = createGateway({}, { call: vi.fn(async () => response) });
+
+    await expect(gateway.getVoucher(14, 3, 11)).rejects.toMatchObject({
+      code: 'ARCA_VOUCHER_QUERY_ERROR',
+      details: { errores: [] },
+      message:
+        'ARCA devolvió una respuesta inesperada al consultar el comprobante 00003-00000014 y no se sabe si existe.',
+    });
+  });
+
+  // ARQ-22: como en la E, para que una lista lo saltee en lugar de fallar entera.
+  it.each<[string, Record<string, unknown>]>([
+    ['el número como número', { CbteDesde: 14, CbteHasta: 14 }],
+    ['el número como texto y el CAE como número', { CbteDesde: '14', CodAutorizacion: 75123456789012 }],
+    ['adentro de un rango', { CbteDesde: 10, CbteHasta: 20 }],
+  ])('con su número y su CAE existe, aunque no se pueda leer: %s', async (_case, row) => {
+    const { gateway } = consulting({ CbteFch: '20260230', CodAutorizacion: '75123456789012', ...row });
+
+    await expect(gateway.getVoucher(14, 3, 11)).rejects.toMatchObject({
+      code: 'ARCA_VOUCHER_QUERY_ERROR',
+      details: { errores: [] },
+      exists: true,
+      message:
+        'El comprobante 00003-00000014 existe, con el CAE 75123456789012, pero ARCLI no pudo leer los datos que devolvió ARCA.',
+    });
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['otro número', { CbteDesde: 15, CbteHasta: 15 }],
+    ['un rango que no lo incluye', { CbteDesde: 10, CbteHasta: 13 }],
+    ['sin número', {}],
+    ['sin CAE', { CbteDesde: 14, CodAutorizacion: '' }],
+    ['con el CAE en ceros', { CbteDesde: 14, CodAutorizacion: '00000000000000' }],
+  ])('no se sabe si existe: %s', async (_case, row) => {
+    const { gateway } = consulting({ CodAutorizacion: '75123456789012', ...row });
+
+    await expect(gateway.getVoucher(14, 3, 11)).rejects.toMatchObject({
+      exists: false,
+      message: expect.stringContaining('no se sabe si existe'),
+    });
+  });
+
+  it('con un 602 sigue siendo inexistente, y con otro error gana el error', async () => {
+    const row = { CbteDesde: 14, CodAutorizacion: '75123456789012' };
+
+    expect(await consulting(row, { Errors: { Err: NOT_FOUND } }).gateway.getVoucher(14, 3, 11)).toBeUndefined();
+    await expect(
+      consulting(row, { Errors: { Err: INVALID_TOKEN } }).gateway.getVoucher(14, 3, 11),
+    ).rejects.toMatchObject({ exists: false, message: expect.stringContaining('600') });
+  });
+
+  function failing(error: unknown) {
+    return createGateway({}, { call: vi.fn(async () => Promise.reject(error)) });
+  }
+
+  it('un 602 que se lanza también es undefined', async () => {
+    expect(await failing(Object.assign(new Error('x'), { code: 602 })).getVoucher(999, 3, 11)).toBeUndefined();
+    expect(await failing(Object.assign(new Error('x'), { code: '602' })).getVoucher(999, 3, 11)).toBeUndefined();
+  });
+
+  it('una excepción con "no existe" en el texto no es un comprobante inexistente', async () => {
+    const error = new Error('El dominio no existe');
+
+    await expect(failing(error).getVoucher(999, 3, 11)).rejects.toBe(error);
+  });
+
+  it('la red y los transitorios siguen tal cual; no autorizado, con su código', async () => {
+    for (const error of [new Error('connect ETIMEDOUT'), new Error('ns1:coe.alreadyAuthenticated')]) {
+      await expect(failing(error).getVoucher(1, 3, 11)).rejects.toBe(error);
+    }
+
+    await expect(failing(new Error('ns1:cms.cert.notAuthorized')).getVoucher(1, 3, 11)).rejects.toMatchObject({
+      code: 'WSFE_SERVICE_NOT_AUTHORIZED',
+    });
+  });
+});
+
+/** ARQ-24: al consultar, sin el último número no se puede decir "No hay": con eso se verifica una emisión. */
+describe('ArcaVoucherHistoryGateway.getLastNumber: ARCA contesta sin el último número (ARQ-24)', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['sin cbteNro', {}],
+    ['negativo', { cbteNro: -3 }],
+    ['decimal', { cbteNro: 2.5 }],
+    ['texto vacío', { cbteNro: '' }],
+  ])('%s: ARCA_LAST_VOUCHER_ERROR con la sugerencia de consultar', async (_name, answer) => {
+    const gateway = createGateway({ getLastVoucher: vi.fn(async () => answer) });
+
+    const error = await gateway.getLastNumber(3, 11).then(
+      (number) => ({ resolved: number }),
+      (caught: unknown) => caught,
     );
 
-    expect(await notFound.getVoucher(999, 3, 11)).toBeUndefined();
+    expect(error).toMatchObject({
+      code: 'ARCA_LAST_VOUCHER_ERROR',
+      details: { errores: [] },
+      message: expect.stringMatching(
+        /^ARCA contestó sin el último número de .+ del punto de venta 3 \(sin errores\)\.$/,
+      ),
+      suggestion: missingLastNumberSuggestion('consultar', 'el último número'),
+    });
+  });
 
-    const notAuthorized = createGateway(
-      {},
-      { call: vi.fn(async () => Promise.reject(new Error('ns1:cms.cert.notAuthorized'))) },
-    );
+  it('el 0 sigue siendo "no hay comprobantes"', async () => {
+    const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: 0 })) });
 
-    await expect(notAuthorized.getVoucher(1, 3, 11)).rejects.toMatchObject({ code: 'WSFE_SERVICE_NOT_AUTHORIZED' });
+    await expect(gateway.getLastNumber(3, 11)).resolves.toBe(0);
+  });
+
+  it('un número como texto se lee como número', async () => {
+    const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: '42' })) });
+
+    await expect(gateway.getLastNumber(3, 11)).resolves.toBe(42);
   });
 });

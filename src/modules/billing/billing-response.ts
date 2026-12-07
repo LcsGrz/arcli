@@ -1,7 +1,20 @@
-import type { CreateVoucherResultDto } from '../../services/arca/arca-sdk.types';
+import { asArray } from '../../lib/arrays/as-array';
 
 import { findArcaRejections, formatArcaRejection } from './arca-rejections';
+import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { BillingResponseSummary } from './billing.types.internal';
+import {
+  EMITTED_WITH_ERROR_SUGGESTION,
+  EMITTED_WITH_OBSERVATION_SUGGESTION,
+  NO_DETAIL_TEXT,
+  readCae,
+  readCaeExpiration,
+  readErrorCode,
+  readRejectedCae,
+  readResponseText,
+  resolveEmissionStatus,
+  WSFE_INTERNAL_ERRORS,
+} from './emission-response';
 
 export function createDryRunResponse(): BillingResponseSummary {
   return {
@@ -19,78 +32,88 @@ export function createDryRunResponse(): BillingResponseSummary {
   };
 }
 
-export function mapBillingResponse(response: CreateVoucherResultDto): BillingResponseSummary {
-  const detail = response.response?.FeDetResp?.FECAEDetResponse?.[0];
-  const events = response.response?.Events?.Evt ?? [];
-  const errors = response.response?.Errors?.Err ?? [];
-  const observaciones =
-    detail?.Observaciones?.Obs?.map((item) => item.Msg).filter((msg): msg is string => Boolean(msg)) ?? [];
-  const resultado = detail?.Resultado ?? null;
-  const suggestions = buildResponseSuggestions({
-    errors,
-    observations: detail?.Observaciones?.Obs ?? [],
-    resultado,
+export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingResponseSummary {
+  // Nada de esto puede costar el CAE: se acepta suelto, en lista, nulo o de otro tipo (ERR-16).
+  const events = asArray<unknown>(answer.events)
+    .filter((item) => item !== null)
+    .map(toItem);
+  // Uno nulo tambien cuenta: ARCA informo un error, aunque no se lea.
+  const errors = asArray<unknown>(answer.errors).map(toItem);
+  const observations = asArray<unknown>(answer.observations);
+  const observaciones = observations.map(readMessage).filter(Boolean);
+  const resultado = readResponseText(answer.result);
+  // Sin el resultado del comprobante vale el de la cabecera, que con uno solo es el mismo.
+  const rejected = (resultado ?? readResponseText(answer.headerResult)) === 'R';
+  // El SDK solo devuelve el CAE con `A`; el JSON publico promete null.
+  const readAnswerCae = rejected ? readRejectedCae : readCae;
+  const cae = readAnswerCae(answer.cae) ?? readAnswerCae(answer.detailCae);
+  const status = resolveEmissionStatus({
+    cae,
+    errors: errors.map((item) => ({ code: readCode(item), message: readMessage(item) || readText(item) })),
+    hasObservations: observaciones.length > 0,
+    internalErrors: WSFE_INTERNAL_ERRORS,
+    rejected,
+    result: resultado,
   });
 
   return {
-    // El SDK devuelve "" en un rechazo; el JSON publico promete null.
-    cae: response.cae || null,
-    caeVencimiento: response.caeFchVto || null,
+    get arcaNumber() {
+      return answer.voucherNumber;
+    },
+    cae,
+    caeVencimiento: readCaeExpiration(answer.caeExpiration || (cae === null ? undefined : answer.detailCaeExpiration)),
     errors,
     events,
     observaciones,
     observacion: observaciones.join(' | ') || null,
-    raw: response,
+    raw: answer.raw,
     resultado,
-    suggestions,
-    status: resolveBillingStatus({
-      errors,
-      observaciones,
-      resultado,
-    }),
+    suggestions: buildResponseSuggestions({ emitted: status !== 'rechazado', errors, observations }),
+    status,
   };
 }
 
-function readCode(item: unknown): number | undefined {
-  const code = typeof item === 'object' && item && 'Code' in item ? Number((item as { Code?: number }).Code) : NaN;
+/** Lo que no es `{ Code, Msg }` (un texto suelto, un nulo), con la forma que tiene en el JSON. */
+function toItem(item: unknown): unknown {
+  return typeof item === 'object' && item !== null
+    ? item
+    : { codigo: null, mensaje: readResponseText(item) ?? NO_DETAIL_TEXT };
+}
 
-  return Number.isInteger(code) ? code : undefined;
+function readCode(item: unknown): number | undefined {
+  return typeof item === 'object' && item && 'Code' in item ? readErrorCode(item.Code) : undefined;
 }
 
 function readMessage(item: unknown): string {
-  return typeof item === 'object' && item && 'Msg' in item ? String((item as { Msg?: string }).Msg ?? '') : '';
+  return typeof item === 'object' && item && 'Msg' in item ? (readResponseText(item.Msg) ?? '') : '';
+}
+
+/** El texto de un error que no vino como `{ Code, Msg }` (ver `toItem`). */
+function readText(item: unknown): string {
+  return typeof item === 'object' && item && 'mensaje' in item ? (readResponseText(item.mensaje) ?? '') : '';
 }
 
 /** Lo que sugiere la tabla de rechazos (`arca-rejections.ts`) para los codigos y mensajes de errores y observaciones. */
 function buildResponseSuggestions(options: {
+  readonly emitted: boolean;
   readonly errors: readonly unknown[];
   readonly observations: readonly unknown[];
-  readonly resultado: string | null;
 }): string[] {
-  const items = [...options.errors, ...options.observations];
+  const emittedWithError = options.emitted && options.errors.length > 0;
+  const items = emittedWithError ? options.observations : [...options.errors, ...options.observations];
   const codes = items.map(readCode).filter((code): code is number => code !== undefined);
   const messages = items.map(readMessage).filter(Boolean).join(' | ');
-  const suggestions = findArcaRejections(codes, messages).map(formatArcaRejection);
+  const rejections = findArcaRejections(codes, messages);
+  const shown = options.emitted ? rejections.filter(({ retry }) => !retry) : rejections;
+  const suggestions = shown.map(formatArcaRejection);
 
-  if (options.resultado === 'R' && suggestions.length === 0) {
+  if (!options.emitted && suggestions.length === 0) {
     suggestions.push('Revisá observaciones y errores de ARCA antes de volver a emitir.');
   }
 
-  return suggestions;
-}
-
-function resolveBillingStatus(options: {
-  readonly errors: unknown[];
-  readonly observaciones: string[];
-  readonly resultado: string | null;
-}): BillingResponseSummary['status'] {
-  if (options.resultado === 'R' || options.errors.length > 0) {
-    return 'rechazado';
+  if (emittedWithError) {
+    return [...suggestions, EMITTED_WITH_ERROR_SUGGESTION];
   }
 
-  if (options.resultado === 'A' && options.observaciones.length === 0) {
-    return 'aprobado';
-  }
-
-  return 'observado';
+  return shown.length < rejections.length ? [...suggestions, EMITTED_WITH_OBSERVATION_SUGGESTION] : suggestions;
 }

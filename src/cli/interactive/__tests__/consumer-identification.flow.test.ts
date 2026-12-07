@@ -14,8 +14,10 @@ import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { systemClock } from '../../../services/time/system-clock';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { runInvoiceFlow } from '../invoice.flow';
 import { noteInputEnv, noteSteps } from '../note.flow';
 import { type RepeatState, repeatSteps } from '../repeat.flow';
@@ -76,7 +78,7 @@ function createSession(vouchers: IssuedVoucher[] = [], officialRate = 1000) {
     getNextVoucherNumber: vi.fn(async () => 15),
     getQuotation: vi.fn(async () => officialRate),
   };
-  const service = new BillingService();
+  const service = new BillingService({ clock: systemClock });
   const session: InteractiveSession = {
     arca: {} as never,
     billingGateway,
@@ -91,15 +93,17 @@ function createSession(vouchers: IssuedVoucher[] = [], officialRate = 1000) {
         verificarFce: false,
       }),
       context: { cuit: 20333333334 },
+      cuit: 20333333334,
       environment: 'testing',
       outputJson: false,
       outputRaw: false,
       pointOfSale: 3,
-    } as unknown as ResolvedArcaRuntime,
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service,
   };
 
-  return { billingGateway, payload: vi.spyOn(service, 'buildVoucherPayload'), session };
+  return { billingGateway, payload: vi.spyOn(BillingService.prototype, 'buildVoucherPayload'), session };
 }
 
 const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
@@ -358,14 +362,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Cotización de USD/, '1.000'],
         [/Documento del consumidor final/, 'DNI'],
         [/DNI del consumidor final/, '30123456'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de USD/, '1.000'],
-        [/Documento del consumidor final/, 'DNI'],
-        [/DNI del consumidor final/, '30123456'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -390,12 +389,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Moneda del comprobante/, '(USD)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de USD/, '999'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de USD/, '999'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -412,13 +408,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Cómo te pagan/, 'En dólares'],
         [/Documento del consumidor final/, 'CUIL'],
         [/CUIL del consumidor final/, '20-12345678-6'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En dólares'],
-        [/Documento del consumidor final/, 'CUIL'],
-        [/CUIL del consumidor final/, '20-12345678-6'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -436,11 +428,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Agregamos/, ['Moneda extranjera']],
         [/Moneda del comprobante/, '(USD)'],
         [/Cómo te pagan/, 'En dólares'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Moneda extranjera']],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En dólares'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -459,14 +449,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Moneda del comprobante/, '(USD)'],
         [/Cómo te pagan/, 'En pesos'],
         [/Cotización de USD/, '1.500'],
-        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12).
+        // Se escribio en pesos y se cambio a dólares: vuelve al monto (REV-74, #12). Cambia por TUI-50: lo
+        // demás pasa con lo respondido, sin volver a preguntarlo.
         [/Monto total en USD/, '10.000'],
-        [/Agregamos/, ['Datos del consumidor final', 'Moneda extranjera']],
-        [/Documento del consumidor final/, 'DNI'],
-        [/DNI del consumidor final/, '30123456'],
-        [/Moneda del comprobante/, '(USD)'],
-        [/Cómo te pagan/, 'En pesos'],
-        [/Cotización de USD/, '1.500'],
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
@@ -526,7 +511,9 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
 
       expect(printed()).toContain(NOTICE);
       expect(input).toMatchObject({ documentNumber: 30123456, documentType: 'dni', ivaCondition: 'consumidor-final' });
-      expect(buildEquivalentCommand(input!, { environment: 'testing' })).toMatch(/--dni 30123456 --ir-cf/);
+      expect(buildEquivalentCommand(input!, { environment: 'testing', platform: 'linux' })).toMatch(
+        /--dni 30123456 --ir-cf/,
+      );
     });
 
     it('con el mismo monto, por debajo del tope, no lo pide y lo ofrece en los opcionales', async () => {
@@ -559,7 +546,7 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
       ]);
 
       const { session } = createSession([invoice()]);
-      const state = await runWizard(noteSteps(session, 3), { kind: 'debito' });
+      const state = await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
       const input = buildNoteInput(state!, noteInputEnv(session, 3));
 
       expect(input).toMatchObject({ documentNumber: 30123456, documentType: 'dni', ivaCondition: 'consumidor-final' });
@@ -577,7 +564,7 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
 
       const { session } = createSession([invoice()]);
 
-      await runWizard(noteSteps(session, 3), { kind: 'debito' });
+      await runWizard(noteSteps(session, 3, 'debito'), { kind: 'debito' });
 
       expect(optionals().map((option) => option.name)).not.toContain('Datos del consumidor final');
     });
@@ -598,7 +585,7 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
       ]);
 
       const { session } = createSession();
-      const state = await runWizard(noteSteps(session, 3), { kind: 'credito' });
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
 
       expect(buildNoteInput(state!, noteInputEnv(session, 3))).toMatchObject({
         documentNumber: 30123456,
@@ -654,7 +641,7 @@ describe('el tope del consumidor final', () => {
       { documentNumber: 0, documentType: 'consumidor-final', ivaCondition: 'consumidor-final' },
     );
     expect(describeConsumerIdentity({ consumerDocumentNumber: 30123456, consumerDocumentType: 'dni' })).toBe(
-      'DNI 30123456',
+      'DNI 30.123.456',
     );
   });
 });

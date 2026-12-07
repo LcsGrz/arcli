@@ -5,19 +5,19 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
 import { AppError } from '../../../lib/errors/app-error';
-import { readJsonFile } from '../../../lib/files/read-json-file';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
+import { prepareBatch } from '../../../modules/billing/billing.batch-run';
+import type { BillingDefaults } from '../../../modules/billing/billing.defaults';
 import { BillingService } from '../../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
-import {
-  type BillingCommandDefaults,
-  parseBillingCommandInput,
-  registerBillingOptions,
-} from '../billing.command.parser';
+import { readJsonFile } from '../../../services/files/read-json-file';
+import { systemClock } from '../../../services/time/system-clock';
+import { at } from '../../../testing/indices';
+import type { CliArcaRuntime } from '../../arca-runtime';
+import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
 
-vi.mock('../../../lib/files/read-json-file', () => ({ readJsonFile: vi.fn() }));
+vi.mock('../../../services/files/read-json-file', () => ({ readJsonFile: vi.fn() }));
 
 const EMITTER_CUIT = 20409509763;
 
@@ -25,13 +25,14 @@ const RUNTIME = {
   certificateNotices: [],
   config: { puntoVentaPorDefecto: 3 },
   context: { cert: 'CERT', cuit: EMITTER_CUIT, key: 'KEY', production: false },
+  cuit: EMITTER_CUIT,
   environment: 'testing',
   outputJson: false,
   outputRaw: false,
   pointOfSale: 3,
-} as unknown as ResolvedArcaRuntime;
+} as unknown as CliArcaRuntime;
 
-const DEFAULTS: BillingCommandDefaults = {
+const DEFAULTS: BillingDefaults = {
   defaultConcept: 'servicios',
   defaultCurrencyCode: 'PES',
   defaultIvaCondition: 'consumidor-final',
@@ -232,8 +233,15 @@ function runToPayload(args: readonly string[], shortcut: VoucherShortcut, now: D
   vi.setSystemTime(now);
 
   try {
-    const input = parseBillingCommandInput(createCommand(args), shortcut, DEFAULTS);
-    const payload = new BillingService().buildVoucherPayload(input, RUNTIME);
+    const plan = parseBillingCommandPlan(createCommand(args), shortcut, DEFAULTS);
+
+    // Un lote con algun item invalido no llega a ARCA: `prepareBatch` lo rechaza entero. Si no, va el primero.
+    if (plan.invalidItems.length > 0) {
+      return {};
+    }
+
+    const input = at(plan.inputs, 0);
+    const payload = new BillingService({ clock: systemClock }).buildVoucherPayload(input, RUNTIME);
 
     return { payload, totalAmount: input.totalAmount };
   } catch (error) {
@@ -478,17 +486,31 @@ describe('billing por --cargar (propiedades)', () => {
     expect(reached).toBeGreaterThan(0);
   });
 
-  it('un lote de JSON cualquiera da un plan o un error de entrada, nunca una excepción', () => {
-    fc.assert(
-      fc.property(
+  it('un lote de JSON cualquiera da un plan o un error de entrada, nunca una excepción', async () => {
+    await fc.assert(
+      fc.asyncProperty(
         fc.array(fc.oneof(billingJson, fc.anything({ maxDepth: 1 })), { maxLength: 4 }),
         instant,
-        (items, now) => {
+        async (items, now) => {
           vi.mocked(readJsonFile).mockReturnValue(items);
           vi.setSystemTime(now);
 
+          let plan: ReturnType<typeof parseBillingCommandPlan>;
+
           try {
-            parseBillingCommandInput(createCommand(['--cargar=lote.json']), 'fb', DEFAULTS);
+            plan = parseBillingCommandPlan(createCommand(['--cargar=lote.json']), 'fb', DEFAULTS);
+          } catch (error) {
+            expect(isControlledInputError(error)).toBe(true);
+
+            return;
+          }
+
+          // Cada item queda como comprobante o como error con su indice: ninguno se pierde.
+          expect(plan.inputs.length + plan.invalidItems.length).toBe(plan.total);
+
+          // Como el comando antes de emitir: un lote con errores sale como `BatchValidationError`, que es de entrada.
+          try {
+            await prepareBatch({ inputs: plan.inputs, plan, resolve: async (input) => input });
           } catch (error) {
             expect(isControlledInputError(error)).toBe(true);
           }

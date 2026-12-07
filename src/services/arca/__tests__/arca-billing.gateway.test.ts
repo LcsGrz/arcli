@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { DEPRECATED_DETAILS_ERROR_KEYS, DEPRECATED_DETAILS_ERRORS } from '../../../lib/json/deprecations';
 import { ArcaBillingGateway } from '../arca-billing.gateway';
 import type { Arca } from '../arca-sdk.types';
 
@@ -16,12 +17,11 @@ describe('ArcaBillingGateway', () => {
     expect(getLastVoucher).toHaveBeenCalledWith(3, 11);
   });
 
+  // ARQ-24: sin `cbteNro` ya no es "no hay comprobantes" (ver el describe de abajo); solo el 0 lo es.
   it('starts at 1 when the sales point has no vouchers yet', async () => {
     const empty = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: 0 })) });
-    const missing = createGateway({ getLastVoucher: vi.fn(async () => ({})) });
 
     await expect(empty.getNextVoucherNumber(3, 11)).resolves.toBe(1);
-    await expect(missing.getNextVoucherNumber(3, 11)).resolves.toBe(1);
   });
 
   it('translates a certificate not authorized for wsfe, the usual first error, instead of an unexpected one', async () => {
@@ -31,7 +31,11 @@ describe('ArcaBillingGateway', () => {
       getQuotation: vi.fn(async () => Promise.reject(notAuthorized)),
     });
 
-    await expect(gateway.getNextVoucherNumber(3, 11)).rejects.toMatchObject({ code: 'WSFE_SERVICE_NOT_AUTHORIZED' });
+    // Nunca "No se emitió nada": en un lote puede haber emitidos, y este texto se cita en avisos.
+    await expect(gateway.getNextVoucherNumber(3, 11)).rejects.toMatchObject({
+      code: 'WSFE_SERVICE_NOT_AUTHORIZED',
+      message: 'El certificado no está autorizado para facturar (servicio wsfe).',
+    });
     await expect(gateway.getQuotation('DOL')).rejects.toMatchObject({ code: 'WSFE_SERVICE_NOT_AUTHORIZED' });
   });
 
@@ -44,13 +48,24 @@ describe('ArcaBillingGateway', () => {
     });
 
     await expect(gateway.getCurrencyCodes()).resolves.toEqual(['DOL', '060']);
-    await expect(failing.getCurrencyCodes()).rejects.toMatchObject({ code: 'ARCA_PARAMETERS_ERROR' });
+    // TEST-23: el motivo de ARCA es lo único que dice por qué falló.
+    await expect(failing.getCurrencyCodes()).rejects.toMatchObject({
+      code: 'ARCA_PARAMETERS_ERROR',
+      message: 'ARCA devolvió un error al consultar las monedas: ValidacionDeToken',
+    });
   });
 
   it('fails before emitting when the numbering is exhausted', async () => {
     const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: 99_999_999 })) });
 
     await expect(gateway.getNextVoucherNumber(3, 11)).rejects.toThrow(/no puede ser mayor a 99999999/);
+  });
+
+  // TEST-23: el tope es inclusivo, 99999999 es un número válido (WSFEv1: "no puede ser mayor a 99999999").
+  it('still emits the last number of the numbering, 99999999', async () => {
+    const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: 99_999_998 })) });
+
+    await expect(gateway.getNextVoucherNumber(3, 11)).resolves.toBe(99_999_999);
   });
 
   it('fails before emitting when ARCA returns errors for the last number', async () => {
@@ -114,7 +129,11 @@ describe('ArcaBillingGateway', () => {
 
     await expect(gateway.getQuotation('XXX')).rejects.toMatchObject({
       code: 'ARCA_QUOTATION_ERROR',
-      details: { deprecado: [expect.any(String)], errores: [{ codigo: 600, mensaje: 'Moneda inexistente' }], errors },
+      details: {
+        deprecado: [DEPRECATED_DETAILS_ERRORS, DEPRECATED_DETAILS_ERROR_KEYS],
+        errores: [{ codigo: 600, mensaje: 'Moneda inexistente' }],
+        errors,
+      },
     });
   });
 
@@ -159,7 +178,11 @@ describe('ArcaBillingGateway', () => {
 
       await expect(createDatedGateway(failing).getQuotation('DOL', '20261115')).rejects.toMatchObject({
         code: 'ARCA_QUOTATION_ERROR',
-        details: { errores: [{ codigo: 12002 }] },
+        details: {
+          errores: [{ codigo: 12002, mensaje: 'FchCotiz no es una fecha valida' }],
+          // TEST-23: la clave deprecada sigue trayendo los errores, como sin fecha.
+          errors: { err: [{ code: 12002, msg: 'FchCotiz no es una fecha valida' }] },
+        },
       });
       expect(failing).toHaveBeenCalledTimes(1);
       await expect(createDatedGateway(empty).getQuotation('DOL', '20261115')).rejects.toMatchObject({
@@ -168,5 +191,76 @@ describe('ArcaBillingGateway', () => {
       });
       expect(empty).toHaveBeenCalledTimes(7);
     });
+
+    // TEST-23: una cotización en 0 (o vacía, que `Number` lee como 0) haría un comprobante en moneda extranjera sin valor.
+    it.each<[string, unknown]>([
+      ['0', 0],
+      ['vacía', ''],
+      ['negativa', -1],
+    ])('a quotation of %s is not valid', async (_name, rate) => {
+      const call = vi.fn(async () => ({ FEParamGetCotizacionResult: { ResultGet: { MonCotiz: rate } } }));
+
+      await expect(createDatedGateway(call).getQuotation('DOL', '20261115')).rejects.toMatchObject({
+        code: 'ARCA_QUOTATION_ERROR',
+      });
+    });
+
+    // TEST-23: una respuesta incompleta es un error de ARCA con código, no un TypeError.
+    it.each<[string, unknown]>([
+      ['sin respuesta', undefined],
+      ['sin FEParamGetCotizacionResult', {}],
+      ['sin ResultGet ni Errors', { FEParamGetCotizacionResult: {} }],
+      ['con Errors vacío', { FEParamGetCotizacionResult: { Errors: {} } }],
+    ])('an incomplete answer (%s) fails with ARCA_QUOTATION_ERROR', async (_name, answer) => {
+      const call = vi.fn(async () => answer);
+
+      await expect(createDatedGateway(call).getQuotation('DOL', '20261115')).rejects.toMatchObject({
+        code: 'ARCA_QUOTATION_ERROR',
+      });
+    });
+  });
+});
+
+/**
+ * ARQ-24: el WSDL hace obligatorio `CbteNro`. Si ARCA contesta sin un entero >= 0 no se sabe cuál es el último: pedir
+ * el 1 lo rechaza ARCA, y un número inventado puede chocar con uno emitido. Se corta antes de emitir.
+ */
+describe('ArcaBillingGateway.getNextVoucherNumber: ARCA contesta sin el último número (ARQ-24)', () => {
+  const UNREADABLE: ReadonlyArray<[string, Record<string, unknown>]> = [
+    ['sin cbteNro', {}],
+    ['null', { cbteNro: null }],
+    ['negativo', { cbteNro: -1 }],
+    ['decimal', { cbteNro: 41.5 }],
+    ['NaN', { cbteNro: Number.NaN }],
+    ['texto vacío', { cbteNro: '' }],
+    ['texto que no es un número', { cbteNro: 'cuarenta' }],
+  ];
+
+  it.each(UNREADABLE)('%s: ARCA_LAST_VOUCHER_ERROR sin errores de ARCA, antes de emitir', async (_name, answer) => {
+    const gateway = createGateway({ getLastVoucher: vi.fn(async () => answer) });
+
+    const error = await gateway.getNextVoucherNumber(3, 11).then(
+      (number) => ({ resolved: number }),
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toMatchObject({
+      code: 'ARCA_LAST_VOUCHER_ERROR',
+      details: { errores: [] },
+      message: expect.stringMatching(
+        /^ARCA contestó sin el último número de .+ del punto de venta 3 \(sin errores\)\.$/,
+      ),
+      suggestion:
+        'No se emitió nada. ARCA no informó el último número: puede ser un problema pasajero de ARCA; reintentá en unos minutos.',
+    });
+  });
+
+  it.each<[string, unknown, number]>([
+    ['41', '41', 42],
+    ['0', '0', 1],
+  ])('un número como texto ("%s") se lee como número', async (_name, cbteNro, next) => {
+    const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro })) });
+
+    await expect(gateway.getNextVoucherNumber(3, 11)).resolves.toBe(next);
   });
 });

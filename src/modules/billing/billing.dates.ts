@@ -1,14 +1,16 @@
 import {
+  arcaDateToInstant,
   type CalendarDate,
   calendarDateToArcaDate,
+  formatArcaDateAsArgentineDate,
   maxArcaDate,
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 
-import { isElectronicCreditInvoice } from './billing.fce';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
+import { isFceInvoice } from './voucher-kind-map';
 
 const MONTH_NAMES = [
   'enero',
@@ -29,16 +31,9 @@ function arcaDateToCalendarDate(value: string): CalendarDate {
   return { day: Number(value.slice(6, 8)), month: Number(value.slice(4, 6)), year: Number(value.slice(0, 4)) };
 }
 
-/** Mediodia argentino (15 UTC) de una fecha ARCA, para completar fechas sin año desde ese dia. */
-function arcaDateToReferenceInstant(value: string): Date {
-  const { day, month, year } = arcaDateToCalendarDate(value);
-
-  return new Date(Date.UTC(year, month - 1, day, 15));
-}
-
 /** Una fecha escrita (`--fecha 10`, `15/11`) en fecha ARCA, completando lo que falta desde `today` (yyyymmdd). */
 export function parseBillingDateInput(value: string, today: string): string {
-  return parseArgentineDateInputAsArcaDate(value, arcaDateToReferenceInstant(today));
+  return parseArgentineDateInputAsArcaDate(value, arcaDateToInstant(today));
 }
 
 /** La fecha del comprobante: la escrita o, como el CLI sin `--fecha`, hoy. */
@@ -78,7 +73,7 @@ export function shouldSendPaymentDueDate(
   voucherKind: VoucherKindDefinition,
 ): boolean {
   if (voucherKind.isElectronicCredit) {
-    return isElectronicCreditInvoice(voucherKind);
+    return isFceInvoice(voucherKind);
   }
 
   return input.concept !== 'productos';
@@ -89,5 +84,24 @@ export function shouldSendPaymentDueDate(
  * usan la regla (`DUE_DATE_MINIMUM_RULE`) y el vencimiento por defecto del CLI.
  */
 export function minimumPaymentDueDate(billingDate: string, today: string, voucherKind: VoucherKindDefinition): string {
-  return isElectronicCreditInvoice(voucherKind) ? maxArcaDate(billingDate, today) : billingDate;
+  return isFceInvoice(voucherKind) ? maxArcaDate(billingDate, today) : billingDate;
+}
+
+/**
+ * ARCA numera en orden de fecha: con una futura, los que siguen de ese tipo y punto de venta no pueden ir con una
+ * anterior. Es la 10016 en A, B y C (WSFEv1 v4.7) y la 1535 en la E (WSFEX v3.1.0). Las fechas, en yyyymmdd.
+ */
+export function futureDateWarnings(options: {
+  readonly code: 10016 | 1535;
+  /** Los que siguen, con su articulo: `las próximas facturas C`. */
+  readonly next: string;
+  readonly pointOfSale: number;
+  readonly today: string;
+  readonly voucherDate: string;
+}): string[] {
+  return options.voucherDate > options.today
+    ? [
+        `La fecha del comprobante (${formatArcaDateAsArgentineDate(options.voucherDate)}) es futura: ${options.next} del punto de venta ${options.pointOfSale} van a tener que llevar esa fecha o una posterior, porque ARCA rechaza una anterior (error ${options.code}).`,
+      ]
+    : [];
 }

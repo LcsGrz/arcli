@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { formatConfigValue } from '../../../modules/config/config.presenter';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import {
-  describeConfigValue,
-  getConfigField,
-  resolveActiveEnvironment,
-} from '../../../modules/interactive/config-fields';
+import { getConfigField, resolveActiveEnvironment } from '../../../modules/interactive/config-fields';
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../../modules/interactive/note-currency';
 import { BACK } from '../../../modules/interactive/wizard';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../../../modules/monotributo/monotributo.bundled';
-import type { ResolvedArcaRuntime } from '../../../services/arca/arca-context.resolver';
+import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import type { CliArcaRuntime } from '../../arca-runtime';
 import { loadMonotributoReport } from '../../monotributo-report';
 import { runHistoryFlow } from '../history.flow';
 import { runMonotributoQuery } from '../monotributo.flow';
@@ -22,7 +20,7 @@ import { runStatusFlow } from '../status.flow';
 import { createScript } from './script';
 
 let script = createScript([]);
-const setValue = vi.fn();
+const changeValues = vi.fn();
 
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
@@ -35,7 +33,7 @@ vi.mock('../prompts', () => ({
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
-    public setValue = setValue;
+    public changeValues = changeValues;
   },
 }));
 
@@ -55,6 +53,10 @@ vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
   },
 }));
 
+vi.mock('../../../services/arca/wsfex-status', () => ({
+  fetchWsfexServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
+}));
+
 function createSession(pointOfSale = 3): InteractiveSession {
   return {
     arca: {} as never,
@@ -64,7 +66,8 @@ function createSession(pointOfSale = 3): InteractiveSession {
       config: { cert: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
       environment: 'testing',
       pointOfSale,
-    } as unknown as ResolvedArcaRuntime,
+    } as unknown as CliArcaRuntime,
+    salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
 }
@@ -83,7 +86,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.mocked(confirm).mockReset();
-  setValue.mockClear();
+  changeValues.mockClear();
   expect(script.remaining()).toBe(0);
 });
 
@@ -127,9 +130,16 @@ describe('ofrecer guardar en la config', () => {
     await offerSavingToConfig('¿Guardamos?', [['cbu', '1']]);
     await offerSavingToConfig('¿Guardamos?', [['cbu', '2']]);
 
-    expect(setValue.mock.calls).toEqual([
-      ['cbu', '0110599520000012345678'],
-      ['aliasCbu', 'mi.alias'],
+    expect(changeValues.mock.calls).toEqual([
+      [
+        {
+          remove: [],
+          set: [
+            ['cbu', '0110599520000012345678'],
+            ['aliasCbu', 'mi.alias'],
+          ],
+        },
+      ],
     ]);
   });
 
@@ -164,8 +174,12 @@ describe('Categorías del monotributo sin categoría propia', () => {
 });
 
 describe('Mis comprobantes sin punto de venta', () => {
-  it('lo pide, y volver ahí sale sin listar nada', async () => {
-    script = createScript([[/Punto de venta/, BACK]]);
+  it('lo pide después del tipo (TUI-38), y volver ahí vuelve al tipo sin listar nada', async () => {
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Punto de venta/, BACK],
+      [/Qué comprobantes querés consultar/, BACK],
+    ]);
 
     const session = createSession(0);
 
@@ -192,27 +206,34 @@ describe('datos de la config en el menú', () => {
     cuit: '20123456786',
     verificarFce: true,
   });
+  const paths = { pdfFolder: '/Users/ana/arcli/comprobantes', ticketPath: '/Users/ana/arcli/tickets' };
 
   it('sin valor dice "sin configurar"; las rutas van enmascaradas y las opciones con su nombre', () => {
-    expect(describeConfigValue(getConfigField('aliasCbu'), config)).toBe('sin configurar');
-    expect(describeConfigValue(getConfigField('cert.testing'), config)).not.toContain('/Users/ana');
-    expect(describeConfigValue(getConfigField('condicionVenta'), config)).toBe('Tarjeta de Débito');
-    expect(describeConfigValue(getConfigField('consultarPadron'), config)).toMatch(/^no$/i);
-    expect(describeConfigValue(getConfigField('verificarFce'), config)).toMatch(/^s[ií]$/i);
+    expect(formatConfigValue('cuenta', config, paths)).toBe('sin configurar');
+    expect(formatConfigValue('cert.testing', config, paths)).not.toContain('/Users/ana');
+    expect(formatConfigValue('condicionVenta', config, paths)).toBe('Tarjeta de Débito');
+    expect(formatConfigValue('consultarPadron', config, paths)).toMatch(/^no$/i);
+    expect(formatConfigValue('verificarFce', config, paths)).toMatch(/^s[ií]$/i);
   });
 
-  it('montos de la config con el formato argentino; lo que no se configuró dice "sin configurar"', () => {
+  it('montos de la config con el formato argentino; sin valor guardado, el por defecto', () => {
     const withAmounts = arcliConfigSchema.parse({
       cotizacionPorDefecto: 1185.5,
       monedaPorDefecto: 'USD',
       monotributo: { tope: 30_000_000 },
     });
 
-    expect(describeConfigValue(getConfigField('cotizacion'), withAmounts)).toBe('1185,50');
-    expect(describeConfigValue(getConfigField('monotributo.tope'), withAmounts)).toBe('30000000');
-    expect(describeConfigValue(getConfigField('consultarPadron'), withAmounts)).toBe('sin configurar');
-    expect(describeConfigValue(getConfigField('verificarFce'), withAmounts)).toBe('sin configurar');
-    expect(describeConfigValue(getConfigField('cotizacion'), arcliConfigSchema.parse({}))).toBe('sin configurar');
+    expect(formatConfigValue('cotizacion', withAmounts, paths)).toBe('1.185,50');
+    expect(formatConfigValue('monotributo.tope', withAmounts, paths)).toBe('$ 30.000.000');
+    expect(formatConfigValue('consultarPadron', withAmounts, paths)).toBe('sí (por defecto)');
+    expect(formatConfigValue('verificarFce', withAmounts, paths)).toBe('no (por defecto)');
+    // Sin cotización, o con el 1 que la config guarda al crearse, se usa la oficial de ARCA.
+    expect(formatConfigValue('cotizacion', arcliConfigSchema.parse({}), paths)).toBe(
+      'la oficial de ARCA (por defecto)',
+    );
+    expect(formatConfigValue('cotizacion', arcliConfigSchema.parse({ cotizacionPorDefecto: 1 }), paths)).toBe(
+      'la oficial de ARCA (por defecto)',
+    );
   });
 
   it('una clave que no existe es un error de programación', () => {

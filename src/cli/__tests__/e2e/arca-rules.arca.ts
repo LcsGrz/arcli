@@ -7,13 +7,14 @@ import { BILLING_IVA_RATES, ivaConditionCode, ivaRateId } from '../../../modules
 import { listAllowedIvaConditions } from '../../../modules/billing/billing.iva-receptor';
 import type { BillingIvaCondition } from '../../../modules/billing/billing.schemas';
 import type { VoucherLetter } from '../../../modules/billing/billing.types';
+import { readCae } from '../../../modules/billing/emission-response';
+import type { VoucherRequest } from '../../../modules/billing/voucher-request';
 import { mapExportResponse } from '../../../modules/export/export.response';
 import type { ExportVoucherPayload } from '../../../modules/export/export.types';
 import { ArcaBillingGateway } from '../../../services/arca/arca-billing.gateway';
 import { ArcaClientFactory } from '../../../services/arca/arca-client.factory';
-import { ArcaContextResolver } from '../../../services/arca/arca-context.resolver';
 import type { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
-import type { IVoucher } from '../../../services/arca/arca-sdk.types';
+import { loadArcaRuntime } from '../../arca-runtime';
 
 import { assertArcaTestingReady } from './arca-guard';
 
@@ -153,9 +154,9 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     const pointOfSale = Number(request.PtoVta);
     const voucherType = Number(request.CbteTipo);
     const number = await billing.getNextVoucherNumber(pointOfSale, voucherType);
-    const voucher = { ...request, CantReg: 1, CbteDesde: number, CbteHasta: number } as unknown as IVoucher;
-    const { cae, response } = await billing.createVoucher(voucher);
-    const result = response as unknown as Record<string, unknown>;
+    const voucher = { ...request, CantReg: 1, CbteDesde: number, CbteHasta: number } as unknown as VoucherRequest;
+    const { cae, raw } = await billing.createVoucher(voucher);
+    const result = (raw as { readonly response: Record<string, unknown> }).response;
     const detail = (result.FeDetResp as { FECAEDetResponse?: Array<Record<string, unknown>> } | undefined)
       ?.FECAEDetResponse?.[0];
     const entries = [...readCodes(result.Errors, 'Err'), ...readCodes(detail?.Observaciones, 'Obs')];
@@ -167,7 +168,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
 
     return {
       approved,
-      cae: cae || null,
+      cae: readCae(cae),
       codes: entries.map((entry) => entry.code),
       messages: entries.map((entry) => `${entry.code}: ${entry.message}`),
       number,
@@ -203,7 +204,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     // Fuera del CI, `dist/` compilado, la config en testing y el certificado de testing: si no, no manda nada.
     assertArcaTestingReady();
 
-    const runtime = new ArcaContextResolver({ options: { testing: true } }).resolve();
+    const runtime = loadArcaRuntime({ testing: true });
 
     if (runtime.environment !== 'testing' || runtime.context.production !== false) {
       throw new Error('Las reglas contra ARCA corren solo en testing.');
@@ -937,7 +938,10 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
 
   describe.skipIf(!EXPORT_POINT_OF_SALE)('WSFEX v3.1.0: factura y notas E (ARCLI_ARCA_PV_E)', () => {
     const pv = EXPORT_POINT_OF_SALE ?? '';
-    const client = ['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--actividad', '620100', '--pv', pv];
+    const client = [
+      ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'],
+      ...['--actividad', '620100', '--pv', pv],
+    ];
     const servicesArgs = ['fe', '-m', '100', '--pais-destino', '212', ...client];
     const goodsArgs = ['fe', '-m', '100', '--pais-destino', '212', '--tipo-expo', '1', '--incoterm', 'FOB', ...client];
 
@@ -968,6 +972,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     }
 
     interface LastVoucher {
+      readonly destino?: { readonly codigo?: number };
       readonly fecha: string;
       readonly numero: number;
     }
@@ -1032,6 +1037,9 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     }
 
     const note = (shortcut: 'nce' | 'nde'): string[] => noteOn(shortcut);
+
+    /** Un país de destino distinto del de la última factura E de servicios (2050): 203, o 212 si esa ya es 203. */
+    const otherDestination = (): number => (lastServicesInvoice().destino?.codigo === 203 ? 212 : 203);
 
     function associated(request: Request): Record<string, unknown> {
       return (request.Cmps_asoc as { Cmp_asoc: Array<Record<string, unknown>> }).Cmp_asoc[0] as Record<string, unknown>;
@@ -1157,9 +1165,9 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: () => note('nce'),
-        blockedBy: () => [...note('nce'), '--pais-destino', '203'],
+        blockedBy: () => [...note('nce'), '--pais-destino', String(otherDestination())],
         codes: [2050],
-        mutate: (request) => (request.Dst_cmp = 203),
+        mutate: (request) => (request.Dst_cmp = otherDestination()),
         rule: 'nota de servicios con otro destino',
       },
       {
@@ -1284,14 +1292,14 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--cliente', 'A'.repeat(201)),
+        blockedBy: () => withFlag(services(), '--receptor-nombre', 'A'.repeat(201)),
         codes: [1651],
         mutate: (request) => (request.Cliente = 'A'.repeat(201)),
         rule: 'cliente de más de 200 caracteres',
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--domicilio-cliente', 'A'.repeat(301)),
+        blockedBy: () => withFlag(services(), '--receptor-domicilio', 'A'.repeat(301)),
         codes: [1661],
         mutate: (request) => (request.Domicilio_cliente = 'A'.repeat(301)),
         rule: 'domicilio de más de 300 caracteres',
@@ -1320,7 +1328,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--cliente', ' '),
+        blockedBy: () => withFlag(services(), '--receptor-nombre', ' '),
         // El manual dice 1650, pero ARCA testing rechaza el vacío con 1651 ("Campo obligatorio de hasta 200 posiciones").
         codes: [1651],
         mutate: (request) => (request.Cliente = ''),
@@ -1328,7 +1336,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       },
       {
         base: services,
-        blockedBy: () => withFlag(services(), '--domicilio-cliente', ' '),
+        blockedBy: () => withFlag(services(), '--receptor-domicilio', ' '),
         // El manual dice 1660, pero ARCA testing rechaza el vacío con 1661 ("Campo obligatorio de hasta 300 posiciones").
         codes: [1661],
         mutate: (request) => (request.Domicilio_cliente = ''),
