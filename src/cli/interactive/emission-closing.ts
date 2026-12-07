@@ -1,4 +1,5 @@
 import { AppError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
 import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
@@ -23,7 +24,7 @@ import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-reco
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData } from './emission-prompt';
 import { assertOutputVisible } from './output-guard';
-import { chooseManyStep } from './prompts';
+import { chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
 
 /**
@@ -250,6 +251,45 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    */
   readonly receiver?: (result: R, previewed: P, written: WrittenReceiver) => ClientData;
   readonly runtime: Pick<CliArcaRuntime, 'config' | 'environment'>;
+  /** Tablas que la ultima vista previa no pudo leer porque ARCA no contesto a tiempo (la E). Ver `askUnreadTables`. */
+  readonly unreadTables?: UnreadTables;
+}
+
+/** Las tablas que la vista previa no leyo por un plazo vencido y como volver a consultarlas. */
+interface UnreadTables {
+  /** Las que en la ultima vista previa no contestaron a tiempo, ahora o desde la memoria del comprobante: `idiomas`. */
+  readonly timedOut: () => readonly string[];
+  /** Olvida esos fallos: la proxima vista previa las vuelve a consultar. */
+  readonly forget: () => void;
+}
+
+/** "La tabla de idiomas de WSFEX no contestó a tiempo." o "Las tablas de monedas y actividades…", con la pregunta. */
+function unreadTablesQuestion(names: readonly string[]): string {
+  const tables = joinWithAnd(names);
+
+  return names.length > 1
+    ? `Las tablas de ${tables} de WSFEX no contestaron a tiempo. ¿Qué hacemos?`
+    : `La tabla de ${tables} de WSFEX no contestó a tiempo. ¿Qué hacemos?`;
+}
+
+const CONTINUE_LABEL = 'Seguir igual';
+const RETRY_LABEL = 'Volver a consultar';
+
+/**
+ * Despues de la vista previa, que ya avisa que tablas no se pudieron consultar: seguir igual (los codigos van sin
+ * validar y, si estan mal, los rechaza ARCA al emitir) o volver a consultarlas y armar otra vista previa. Las dos siguen
+ * con otra pantalla, asi que van sin icono. Esc vuelve a la ultima pregunta, como en "¿Emitimos?".
+ */
+function askUnreadTables(names: readonly string[]): Promise<Back | 'reintentar' | 'seguir'> {
+  return chooseOne<Back | 'reintentar' | 'seguir'>(
+    unreadTablesQuestion(names),
+    [
+      { name: CONTINUE_LABEL, short: CONTINUE_LABEL, value: 'seguir' },
+      { name: RETRY_LABEL, short: RETRY_LABEL, value: 'reintentar' },
+    ],
+    'seguir',
+    { escapeLabel: 'volver', escapeValue: BACK },
+  );
 }
 
 /**
@@ -271,11 +311,13 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   const { pdf, queryErrors = false, runtime } = closing;
   // Lo guarda `emissionStep` solo si el estado es el mismo objeto: es la vista previa de esta misma entrada.
   const kept = context.reopen ? context.previewed : undefined;
-  const previewed = kept ?? (await rejectedAsBack(closing.preview, { queryErrors }));
+  const first = kept ?? (await rejectedAsBack(closing.preview, { queryErrors }));
 
-  if (previewed === BACK) {
+  if (first === BACK) {
     return BACK;
   }
+
+  let previewed = first;
 
   const showPreview = (): void => {
     writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
@@ -286,8 +328,36 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   };
 
   if (!kept) {
-    context.keepPreview?.(previewed);
     showPreview();
+
+    // Con tablas que no contestaron a tiempo, se elige antes de "¿Emitimos?" (ver `askUnreadTables`).
+    const unread = closing.unreadTables;
+    let names = unread?.timedOut() ?? [];
+
+    while (unread && names.length > 0) {
+      const answer = await askUnreadTables(names);
+
+      if (answer === BACK) {
+        return BACK;
+      }
+
+      if (answer === 'seguir') {
+        break;
+      }
+
+      unread.forget();
+      const again = await rejectedAsBack(closing.preview, { queryErrors });
+
+      if (again === BACK) {
+        return BACK;
+      }
+
+      previewed = again;
+      showPreview();
+      names = unread.timedOut();
+    }
+
+    context.keepPreview?.(previewed);
   }
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
+import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import { BACK } from '../../../modules/interactive/wizard';
@@ -24,6 +25,8 @@ let script = createScript([]);
 let calls: Array<keyof ExportGateway> = [];
 /** Las consultas que fallan la próxima vez. */
 let failures = new Map<keyof ExportGateway, Error>();
+/** Las consultas que fallan siempre: ARCA sigue sin contestar. */
+let stuck = new Map<keyof ExportGateway, Error>();
 let output = '';
 /** Cuántas llamadas iban en cada "¿Emitimos?". */
 let callsAtPreview: number[] = [];
@@ -116,7 +119,7 @@ function gateway(): ExportGateway {
       name,
       async (...args: readonly unknown[]) => {
         const method = name as keyof ExportGateway;
-        const error = failures.get(method);
+        const error = failures.get(method) ?? stuck.get(method);
 
         calls.push(method);
 
@@ -235,6 +238,7 @@ beforeEach(() => {
   calls = [];
   callsAtPreview = [];
   failures = new Map();
+  stuck = new Map();
   output = '';
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -274,6 +278,11 @@ describe.each(FLOWS)('%s E: preguntar, vista previa, corregir y emitir', (_name,
 });
 
 const tableError = () => new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' });
+const timeout = () => new ArcaDeadlineError('ARCA', 30_000);
+/** La elección de la vista previa con tablas que no contestaron a tiempo. */
+const STILL_UNREAD = /de WSFEX no contest(?:ó|aron) a tiempo\. ¿Qué hacemos\?/;
+const CONTINUE = [STILL_UNREAD, 'Seguir igual'] as const;
+const RETRY = [STILL_UNREAD, 'Volver a consultar'] as const;
 /** Sin la pregunta del idioma: lo consulta recién la vista previa. */
 const TWO_PREVIEWS: Steps = [
   ...GOODS.slice(0, -2),
@@ -314,5 +323,190 @@ describe('entre comprobantes y con errores', () => {
 
     expect(times('getCurrencies')).toBe(2);
     expect(output).not.toContain('tabla de monedas');
+  });
+
+  it('una tabla que no contestó a tiempo al preguntar no se vuelve a esperar en la vista previa', async () => {
+    failures.set('getActivities', timeout());
+    await run(
+      [...GOODS, CONTINUE, [/Emitimos/, BACK], ...LANGUAGE('Inglés'), CONTINUE, EMIT, DO_NOT_SAVE],
+      runExportFlow,
+    );
+
+    expect(tableReads()).toEqual(eachTable(1));
+    // Las dos vistas previas avisan con el mismo motivo, sin volver a consultar.
+    expect(output.match(/tabla de actividades de WSFEX \(ARCA no contestó en 30/g)).toHaveLength(2);
+  });
+
+  it('el comprobante siguiente vuelve a consultar la tabla que no contestó a tiempo', async () => {
+    failures.set('getActivities', timeout());
+    await run([...GOODS, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+    await run([...GOODS, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(tableReads()).toEqual(eachTable(2));
+    // Solo la vista previa del primero avisa: el segundo la leyó.
+    expect(output.match(/tabla de actividades/g)).toHaveLength(1);
+  });
+});
+
+describe('tablas que no contestaron a tiempo, en la vista previa', () => {
+  /** Las monedas y las actividades vencen al preguntar: la vista previa las recibe de la memoria. */
+  const twoTimeouts = () => {
+    failures.set('getCurrencies', timeout());
+    failures.set('getActivities', timeout());
+  };
+
+  it('dos plazos guardados no cortan: avisa y pregunta si seguir o volver a consultar', async () => {
+    twoTimeouts();
+    await run([...GOODS, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toEqual([
+      'Las tablas de monedas y actividades de WSFEX no contestaron a tiempo. ¿Qué hacemos?',
+    ]);
+    expect(output).toMatch(/tabla de monedas de WSFEX \(ARCA no contestó/);
+    expect(output).toMatch(/tabla de actividades de WSFEX \(ARCA no contestó/);
+    expect(tableReads()).toEqual(eachTable(1));
+  });
+
+  it('"Seguir igual" llega a "¿Emitimos?" y emite con lo escrito, sin volver a consultar', async () => {
+    twoTimeouts();
+    await run([...GOODS, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(calls.at(-1)).toBe('authorize');
+    expect(tableReads()).toEqual(eachTable(1));
+  });
+
+  it('"Volver a consultar", con ARCA ya andando, consulta otra vez y la vista previa sale sin aviso', async () => {
+    twoTimeouts();
+    await run([...GOODS, RETRY, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(tableReads()).toEqual(eachTable(1, { getActivities: 2, getCurrencies: 2 }));
+    // El aviso, solo en la primera vista previa; la segunda ya no pregunta.
+    expect(output.match(/tabla de monedas/g)).toHaveLength(1);
+    expect(output.match(/tabla de actividades/g)).toHaveLength(1);
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('Esc en la elección vuelve a la última pregunta, como "¿Emitimos?"', async () => {
+    failures.set('getActivities', timeout());
+    await run([...GOODS, [STILL_UNREAD, BACK], ...LANGUAGE('Inglés'), CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toEqual([
+      'La tabla de actividades de WSFEX no contestó a tiempo. ¿Qué hacemos?',
+      'La tabla de actividades de WSFEX no contestó a tiempo. ¿Qué hacemos?',
+    ]);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('una tabla que falla rápido no pregunta: avisa y sigue a "¿Emitimos?", como antes', async () => {
+    failures.set('getLanguages', tableError());
+    await run(TWO_PREVIEWS, runExportFlow);
+
+    expect(script.asked.some((message) => STILL_UNREAD.test(message))).toBe(false);
+  });
+});
+
+describe('una pregunta que se vuelve a responder después de la vista previa', () => {
+  it('vuelve a consultar su tabla, aunque haya vencido en la vista previa', async () => {
+    failures.set('getLanguages', timeout());
+    await run(
+      [
+        ...GOODS.slice(0, -2),
+        [/Agregamos/, []],
+        CONTINUE,
+        [/Emitimos/, BACK],
+        ...LANGUAGE('Inglés'),
+        EMIT,
+        DO_NOT_SAVE,
+      ],
+      runExportFlow,
+    );
+
+    // La pregunta del idioma la pidió otra vez y ARCA contestó: la segunda vista previa ya no pregunta.
+    expect(times('getLanguages')).toBe(2);
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+});
+
+describe('volver a consultar con ARCA que sigue sin contestar', () => {
+  it('dos plazos vencidos de ahora no cortan: vuelve la elección y "Seguir igual" emite', async () => {
+    stuck.set('getCurrencies', timeout());
+    stuck.set('getActivities', timeout());
+    await run([...GOODS, RETRY, CONTINUE, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(2);
+    expect(tableReads()).toEqual(eachTable(1, { getActivities: 2, getCurrencies: 2 }));
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('dos errores de red de verdad en la vista previa siguen cortando, con el primero', async () => {
+    // Rápidos: las preguntas los toleran y no se guardan, así que la vista previa vuelve a pedir las dos tablas.
+    const first = new Error('socket hang up');
+
+    stuck.set('getCurrencies', first);
+    stuck.set('getActivities', new Error('connect ECONNREFUSED 127.0.0.1:443'));
+    script = createScript(GOODS);
+
+    await expect(
+      runExportFlow(
+        createBillingSession({
+          asistente: { ofrecerGuardarCliente: false },
+          cert: { testing: 'cert.pem' },
+          key: { testing: 'key.pem' },
+        }),
+      ),
+    ).rejects.toBe(first);
+    expect(script.remaining()).toBe(0);
+    expect(script.asked.some((message) => STILL_UNREAD.test(message))).toBe(false);
+    expect(calls).not.toContain('authorize');
+  });
+});
+
+/** Sin la pregunta del idioma: lo pide recién la vista previa. */
+const withoutLanguage = (steps: Steps): Steps => [...steps.slice(0, -2), [/Agregamos/, []]];
+
+describe.each([
+  ['nota de crédito', withoutLanguage(NOTE), creditNote],
+  ['"Repetir"', withoutLanguage(REPEAT), repeat],
+])('%s E con un plazo vencido de ahora en la vista previa', (_name, steps, flow) => {
+  it('"Seguir igual": la elección aparece una vez y emite', async () => {
+    failures.set('getLanguages', timeout());
+    await run([...steps, CONTINUE, EMIT], flow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(times('getLanguages')).toBe(1);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('"Volver a consultar": la elección aparece una vez, la tabla se vuelve a pedir y emite', async () => {
+    failures.set('getLanguages', timeout());
+    await run([...steps, RETRY, EMIT], flow);
+
+    expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
+    expect(times('getLanguages')).toBe(2);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+});
+
+describe('monedas con un error que no se tolera', () => {
+  it.each([
+    ['de token', new AppError('ValidacionDeToken: el token no es válido', { code: 'ARCA_EXPORT_ERROR' })],
+    ['desconocido (un 503)', new Error('Request failed with status code 503')],
+  ])('uno %s corta al preguntar la moneda, sin llegar a la vista previa', async (_name, error) => {
+    failures.set('getCurrencies', error);
+    script = createScript(GOODS);
+
+    await expect(
+      runExportFlow(
+        createBillingSession({
+          asistente: { ofrecerGuardarCliente: false },
+          cert: { testing: 'cert.pem' },
+          key: { testing: 'key.pem' },
+        }),
+      ),
+    ).rejects.toBe(error);
+    expect(script.asked.some((message) => /Moneda del comprobante|Cómo te pagan/.test(message))).toBe(false);
+    expect(calls).not.toContain('getLastRequestId');
   });
 });

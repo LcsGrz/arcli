@@ -8,6 +8,7 @@ import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { clientDataFromExportResult } from '../../modules/export/export.save-client';
+import type { CachedExportGateway } from '../../modules/export/export.table-cache';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
@@ -508,11 +509,12 @@ async function offerExportPdf(
 /**
  * El cierre de los flujos de la E y sus notas (`closeWithEmission`), con los casos de uso de `arcli fe`, `nce` y `nde`.
  * Sin `activity` (las notas la toman del asociado), el comando equivalente no la repite. `associated` es el comprobante
- * que ajusta la nota, ya leido por el flujo: no se consulta otra vez.
+ * que ajusta la nota, ya leido por el flujo: no se consulta otra vez. Con el gateway del comprobante
+ * (`createExportVoucherGateway`), si una tabla no contesto a tiempo, la vista previa ofrece volver a consultarla.
  */
 export async function emitExportVoucher(
   session: InteractiveSession,
-  gateway: ExportGateway,
+  gateway: CachedExportGateway | ExportGateway,
   rawInput: ExportVoucherInput,
   context: EmissionContext<ExportPreview> = WITHOUT_EDIT,
   options: {
@@ -524,6 +526,9 @@ export async function emitExportVoucher(
 ): Promise<typeof BACK | boolean | { readonly edit: readonly string[] }> {
   const { runtime } = session;
   const { activity, associated, savedClient } = options;
+  const timeouts = 'tableTimeouts' in gateway ? gateway.tableTimeouts : undefined;
+  // Las tablas que no contestaron a tiempo en la ultima vista previa (`cacheExportTables`), sin repetir.
+  let timedOut: readonly string[] = [];
   // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
 
@@ -563,13 +568,20 @@ export async function emitExportVoucher(
       generatePdf: (result, _previewed, pdf, delivery) =>
         offerExportPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: input.pdf,
-      preview: () =>
-        waitForArca('Consultando WSFEX...', () =>
-          previewExport({ associated, clock: systemClock, gateway, input, runtime }),
-        ),
+      preview: async () => {
+        const before = timeouts?.log().length ?? 0;
+        const previewed = await waitForArca('Consultando WSFEX...', () =>
+          previewExport({ associated, clock: systemClock, countsTableDeadlines: false, gateway, input, runtime }),
+        );
+
+        timedOut = [...new Set(timeouts?.log().slice(before))];
+
+        return previewed;
+      },
       queryErrors: true,
       receiver: (result) => clientDataFromExportResult(result),
       runtime,
+      unreadTables: timeouts && { forget: timeouts.forget, timedOut: () => timedOut },
     },
     context,
   );
@@ -616,12 +628,13 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
         tables,
         configuredActivity,
         {
-          activities: activitiesLoader(gateway),
-          currencies: currenciesLoader(gateway),
+          // Las preguntas vuelven a consultar una tabla que no contesto a tiempo (`asking`); la vista previa, no.
+          activities: activitiesLoader(gateway.asking),
+          currencies: currenciesLoader(gateway.asking),
           exchangeRate: exportExchangeRateLoader(gateway),
-          incoterms: () => gateway.getIncoterms(),
-          languages: () => gateway.getLanguages(),
-          units: () => gateway.getUnits(),
+          incoterms: () => gateway.asking.getIncoterms(),
+          languages: () => gateway.asking.getLanguages(),
+          units: () => gateway.asking.getUnits(),
         },
         clients,
       ),

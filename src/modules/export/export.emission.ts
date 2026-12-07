@@ -28,6 +28,8 @@ export interface PreviewExportOptions {
   /** El asociado de la nota, si quien llama ya lo consulto: si es el de la entrada, no se consulta de nuevo. */
   readonly associated?: ExportIssuedVoucher;
   readonly clock: Clock;
+  /** Ver `ExportServiceOptions.countsTableDeadlines`: el asistente pasa `false`. */
+  readonly countsTableDeadlines?: boolean;
   /** Avisos de quien llama (certificado, entrada, flags salteados): van antes que los de la resolucion. */
   readonly extraWarnings?: readonly string[];
   readonly gateway: ExportPreviewGateway;
@@ -45,7 +47,7 @@ export interface ExportPreview {
 /** La vista previa de la E y sus notas. Consulta WSFEX, tambien el numero siguiente, pero nunca emite. */
 export async function previewExport(options: PreviewExportOptions): Promise<ExportPreview> {
   const { associated, extraWarnings = [], gateway, input, runtime } = options;
-  const service = new ExportService({ clock: options.clock });
+  const service = new ExportService({ clock: options.clock, countsTableDeadlines: options.countsTableDeadlines });
   const resolved = await service.resolve(input, gateway, runtime, associated);
   const warnings = [...extraWarnings, ...(resolved.warnings ?? [])];
 
