@@ -12,6 +12,9 @@ import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { isLasting, type LocalSaveFailureReason, type LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
 
+import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
+import type { LocalDatabaseRef } from './local-data-status';
+
 /*
  * LIBRO-1 (diseño 2.3): qué se le dice a quien emite sobre el guardado en esta computadora. Son textos sueltos: el
  * panel lo arma la app. Un guardado que falla no es un error (la emisión salió): es un aviso, sin código.
@@ -150,6 +153,31 @@ export function recoveryText(recovered: LocalDataRecovery): string {
   return `La base estaba dañada: quedó apartada como ${setAside} y ${restored}. ${kept} quedó en la apartada.`;
 }
 
+/** `` `a` ``, `` `a` y `b` ``, `` `a`, `b` y `c` ``. */
+function listNames(names: readonly string[]): string {
+  const quoted = names.map((name) => `\`${name}\``);
+
+  return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} y ${quoted.at(-1)}` : quoted.join('');
+}
+
+/**
+ * A la base le faltaban tablas (alguien las borró) y al guardar se volvieron a crear vacías (`restoredTables`). En la
+ * de comprobantes, lo que informa ARCA se completa al consultar cada comprobante; lo demás, y en la de clientes todo
+ * (los contactos no salen de ARCA), solo volviendo a una copia.
+ */
+export function restoredTablesText(tables: readonly string[], database: LocalDatabaseRef): string {
+  const plural = tables.length > 1;
+  const noun = database.base === 'clientes' ? 'clientes' : 'comprobantes';
+  const what = plural
+    ? `Faltaban las tablas ${listNames(tables)} en la base de ${noun} y se volvieron a crear vacías.`
+    : `Faltaba la tabla ${listNames(tables)} en la base de ${noun} y se volvió a crear vacía.`;
+  const copies = `mirá cuáles hay con ${backupsCommandFor(database)} y volvé a una con ${restoreCommandFor(database, '<copia>')}`;
+
+  return database.base === 'clientes'
+    ? `${what} Lo que ${plural ? 'tenían' : 'tenía'} se recupera volviendo a una copia: ${copies}.`
+    : `${what} Lo que informa ARCA se completa la próxima vez que consultes cada comprobante; lo demás se recupera volviendo a una copia: ${copies}.`;
+}
+
 /** La copia diaria que no se hizo después de guardar (comprobantes o clientes): lo guardado vale igual. */
 export function describeBackupFailure(reason: LocalSaveFailureReason): string {
   return `Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[reason]}.`;
@@ -165,6 +193,9 @@ function sideNotices(subject: LocalSaveSubject): string[] {
 
   const notices = [
     ...(report.recovered ? [recoveryText(report.recovered)] : []),
+    ...(report.restoredTables
+      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment: subject.environment })]
+      : []),
     ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
   ];
 
@@ -306,6 +337,9 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
               : 'Se vuelve a intentar en la próxima consulta.'
           }`,
         ]
+      : []),
+    ...(report.restoredTables
+      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment: scope.environment })]
       : []),
     ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
     ...(report.conflicts ?? []).flatMap(({ cae, number, outcome }) =>

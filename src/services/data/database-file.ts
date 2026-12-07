@@ -19,7 +19,7 @@ import {
   schemaMajor,
   type SqliteMigration,
 } from './migrations';
-import { restoreMissingTables } from './schema-repair';
+import { restoreMissingTables, type SchemaRepairSpec } from './schema-repair';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 import { classifySqliteError } from './sqlite-errors';
 
@@ -66,6 +66,8 @@ export interface DatabaseSpec {
    * clientes.db no tiene esa tabla: restaurarla no anota nada (queda la reemplazada).
    */
   readonly eventLog: boolean;
+  /** Lo que hace la base después de reponer tablas que faltaban, en la misma transacción (`SchemaRepairSpec`). */
+  readonly afterTablesRestored?: SchemaRepairSpec['afterTablesRestored'];
 }
 
 const ERRNO_REASONS: Readonly<Record<string, LocalDataErrorReason>> = {
@@ -325,6 +327,8 @@ export interface OpenVerifiedOptions {
    * (schema-repair.ts). Leer no cambia la base: una tabla que falta es `damaged` en la consulta (ARQ-38).
    */
   readonly restoreMissingTables?: boolean;
+  /** Con `restoreMissingTables`, las tablas que se crearon, si se creó alguna: para avisar. */
+  readonly onTablesRestored?: (tables: readonly string[]) => void;
 }
 
 /**
@@ -348,7 +352,11 @@ export function openVerified(
     migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
 
     if (options.restoreMissingTables) {
-      restoreMissingTables(driver, connection, spec, context);
+      const restored = restoreMissingTables(driver, connection, spec, context);
+
+      if (restored.length > 0) {
+        options.onTablesRestored?.(restored);
+      }
     }
 
     return connection;
@@ -561,6 +569,7 @@ export async function openOrCreateDatabase(
   spec: DatabaseSpec,
   context: MigrationContext,
   whenMissing: () => Promise<void> | void = () => createDatabase(driver, spec, context),
+  onTablesRestored?: OpenVerifiedOptions['onTablesRestored'],
 ): Promise<SqliteConnection> {
   checkPathLength(spec.file);
 
@@ -577,7 +586,7 @@ export async function openOrCreateDatabase(
     const before = fileIdentity(spec.file);
 
     try {
-      return openVerified(driver, spec, context, { restoreMissingTables: true });
+      return openVerified(driver, spec, context, { onTablesRestored, restoreMissingTables: true });
     } catch (error) {
       if (attempt >= VANISHED_ATTEMPTS || !vanished(error, spec.file, before)) {
         throw error;

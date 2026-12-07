@@ -17,6 +17,7 @@ import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, toLocalDataError } from './
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
+import { markIncompleteAfterLostTables } from './voucher-record-lost-tables';
 import { completeRecord, decodeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
 import { validateClientLink, validateLastNumber, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
@@ -187,6 +188,7 @@ export function vouchersDatabaseSpec(
   const cuitFolder = dirname(files.folder);
 
   return {
+    afterTablesRestored: markIncompleteAfterLostTables,
     backups: { folder: files.backups, prefix: 'comprobantes' },
     lock: join(options.dataDirectory, 'datos', `.turno-${basename(cuitFolder)}-${options.environment}-comprobantes.db`),
     busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
@@ -234,18 +236,34 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     // Si se repuso la base y después la escritura se reintenta (tomada, también al abrir la repuesta), el reintento
     // ya la encuentra sana: el dato de la recuperación es del primero, anotado apenas se repuso.
     let recovered: LocalDataRecovery | undefined;
+    // Lo mismo con las tablas repuestas: un reintento ya las encuentra.
+    let restoredTables: readonly string[] | undefined;
 
     return withWriteRetry(async () => {
       const saveContext = context();
-      const { connection } = await openRecoveringDatabase(driver, databaseSpec, saveContext, (now) => {
-        recovered ??= now;
-      });
+      const { connection } = await openRecoveringDatabase(
+        driver,
+        databaseSpec,
+        saveContext,
+        (now) => {
+          recovered ??= now;
+        },
+        (tables) => {
+          restoredTables = [...new Set([...(restoredTables ?? []), ...tables])];
+        },
+      );
 
       try {
         const result = inImmediateTransaction(connection, () => work(connection, saveContext));
         const backup = options.backups?.enabled ? dailyBackup(connection, databaseSpec, new Date(saveContext.now)) : {};
 
-        return { effects: { ...(recovered === undefined ? {} : { recovered }), ...backup }, result };
+        const effects: SaveSideEffects = {
+          ...(recovered === undefined ? {} : { recovered }),
+          ...(restoredTables === undefined ? {} : { restoredTables }),
+          ...backup,
+        };
+
+        return { effects, result };
       } catch (error) {
         throw toLocalDataError(error);
       } finally {

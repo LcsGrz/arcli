@@ -15,6 +15,7 @@ import {
   openOrCreateDatabase,
   openVerified,
   openVerifiedCopy,
+  type OpenVerifiedOptions,
   openWritableConnection,
   publishBuilt,
   withLockOf,
@@ -44,6 +45,8 @@ import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
  * `comprobantes.danada-<día>-<hora>.db` con su `-journal`, y se pone la nueva. Si algo falla después de moverlo, vuelve
  * a su lugar. Lo que no es daño (carpeta en lugar del archivo, tomada, solo lectura, disco lleno) no llega acá.
  */
+
+type OnTablesRestored = OpenVerifiedOptions['onTablesRestored'];
 
 /** Una base cortada con menos de esto puede ser otra que se está copiando a su lugar (sin hard links). */
 const RECENT_DAMAGE_MS = 10_000;
@@ -249,10 +252,15 @@ async function createOrRebuild(
  * `damaged` si la base está dañada; `undefined` si está sana o si no está. Como al abrir para guardar, crea vacías las
  * tablas que faltan: si falta una de la que dependen otras, es `damaged` también acá (schema-repair.ts).
  */
-function damageOf(driver: SqliteDriver, spec: DatabaseSpec, context: MigrationContext): LocalDataError | undefined {
+function damageOf(
+  driver: SqliteDriver,
+  spec: DatabaseSpec,
+  context: MigrationContext,
+  onTablesRestored?: OnTablesRestored,
+): LocalDataError | undefined {
   try {
     if (databaseExists(spec.file)) {
-      openVerified(driver, spec, context, { restoreMissingTables: true }).close();
+      openVerified(driver, spec, context, { onTablesRestored, restoreMissingTables: true }).close();
     }
 
     return undefined;
@@ -281,11 +289,12 @@ async function recoverWithLock(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
+  onTablesRestored?: OnTablesRestored,
 ): Promise<LocalDataRecovery | undefined> {
   // La espera, con `performance.now` (no retrocede si cambia la hora del sistema, ARQ-35); "reciente" y el temporal vivo
   // comparan con la fecha de un archivo, así que esos siguen con `Date.now`.
   for (const deadline = performance.now() + RECENT_DAMAGE_WAIT_MS; ; await pause(RECENT_DAMAGE_POLL_MS)) {
-    const damage = damageOf(driver, spec, context);
+    const damage = damageOf(driver, spec, context, onTablesRestored);
 
     if (damage === undefined) {
       return databaseExists(spec.file) ? undefined : createOrRebuild(driver, spec, context);
@@ -344,12 +353,14 @@ export async function swapIn(
  *
  * `onRecovered` se llama apenas se repone, antes de abrirla: si abrir falla después (tomada, `locked`), el reintento
  * de quien guarda ya la encuentra sana y sin esto no sabría que se repuso (ARQ-31, revisión de #340).
+ * `onTablesRestored`, si al abrir para escribir se crearon tablas que faltaban (schema-repair.ts), por lo mismo.
  */
 export async function openRecoveringDatabase(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
   onRecovered: (recovered: LocalDataRecovery) => void = () => undefined,
+  onTablesRestored?: OnTablesRestored,
 ): Promise<{ readonly connection: SqliteConnection; readonly recovered?: LocalDataRecovery }> {
   let recovered: LocalDataRecovery | undefined;
   const noteRecovered = (now: LocalDataRecovery | undefined) => {
@@ -360,9 +371,15 @@ export async function openRecoveringDatabase(
   };
   /** Abre la base que esté; si falta, con el turno, la repone o la crea (el dato de una recuperación anterior queda). */
   const open = async () => {
-    const connection = await openOrCreateDatabase(driver, spec, context, async () => {
-      noteRecovered(await createOrRebuild(driver, spec, context));
-    });
+    const connection = await openOrCreateDatabase(
+      driver,
+      spec,
+      context,
+      async () => {
+        noteRecovered(await createOrRebuild(driver, spec, context));
+      },
+      onTablesRestored,
+    );
 
     return recovered === undefined ? { connection } : { connection, recovered };
   };
@@ -375,7 +392,7 @@ export async function openRecoveringDatabase(
     }
   }
 
-  noteRecovered(await withLockOf(driver, spec, () => recoverWithLock(driver, spec, context)));
+  noteRecovered(await withLockOf(driver, spec, () => recoverWithLock(driver, spec, context, onTablesRestored)));
 
   // Ya sin el turno, otro puede mover la repuesta (restaurar una copia) antes de abrirla: se abre como al principio,
   // que vuelve a mirar y, sin base, espera su turno (ARQ-34). Abrir directo daba `unavailable` en ese hueco.

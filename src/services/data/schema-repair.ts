@@ -77,11 +77,16 @@ function expectedSchema(driver: SqliteDriver, migrations: readonly SqliteMigrati
 const tableNames = new WeakMap<readonly SqliteMigration[], readonly string[]>();
 
 /**
- * Los nombres de los `CREATE TABLE` de los pasos, leyendo su SQL sin abrir nada: para no abrir la base en memoria en
- * cada escritura, solo cuando falta alguna. Puede sobrar uno (si un paso futuro borra una tabla): lo que se crea sale
- * siempre de `expectedSchema`.
+ * Los nombres de los `CREATE TABLE` de los pasos, leyendo su SQL con una expresión regular, sin abrir nada. Es una
+ * segunda fuente a propósito: sacarlos de `expectedSchema` obliga a abrir una base en memoria con el driver de quien
+ * escribe (y los tests de fallas pasan uno falso que solo abre archivos) en la primera escritura de cada store, aunque
+ * no falte nada. Así la base en memoria se abre solo si falta alguna. Puede sobrar uno (si un paso futuro borra una
+ * tabla): lo que se crea sale siempre de `expectedSchema`. Si un paso crea una tabla que esto no ve, esa tabla no se
+ * repondría: lo fija schema-repair.test.ts comparando con el esquema de verdad.
+ *
+ * @internal Exportada para ese test.
  */
-function createdTableNames(migrations: readonly SqliteMigration[]): readonly string[] {
+export function createdTableNames(migrations: readonly SqliteMigration[]): readonly string[] {
   const cached = tableNames.get(migrations);
 
   if (cached !== undefined) {
@@ -105,41 +110,46 @@ function presentTables(connection: SqliteConnection): ReadonlySet<string> {
   return new Set(connection.all("SELECT name FROM sqlite_master WHERE type = 'table'").map(({ name }) => String(name)));
 }
 
-function missingTables(connection: SqliteConnection, schema: ExpectedSchema): ExpectedTable[] {
-  const present = presentTables(connection);
-
-  return schema.tables.filter(({ name }) => !present.has(name));
+/** Lo que `restoreMissingTables` necesita de la base. */
+export interface SchemaRepairSpec {
+  readonly file: string;
+  readonly migrations: readonly SqliteMigration[];
+  readonly eventLog: boolean;
+  /**
+   * Lo que la base hace en la misma transacción después de crear las tablas que faltaban (comprobantes.db: marcar sin
+   * el detalle completo los comprobantes a los que podían aplicar, para que la próxima consulta los complete).
+   */
+  readonly afterTablesRestored?: (connection: SqliteConnection, tables: readonly string[]) => void;
 }
 
 /**
- * Crea vacías las tablas que faltan (y sus índices) en un `BEGIN IMMEDIATE`, mirando otra vez adentro: si otro
- * proceso ya las repuso, no hace nada. Con `eventLog` anota `esquema-repuesto` (sin CAE, con las tablas). Una tabla de
- * la que dependen otras que falta es `damaged`. Ya abierta, verificada y migrada.
+ * Crea vacías las tablas que faltan (y sus índices) en un `BEGIN IMMEDIATE`, con la versión y lo que falta releídos
+ * adentro (como `migrate`): si otro proceso ya las repuso, o la base es de una menor más nueva, no hace nada. Con
+ * `eventLog` anota `esquema-repuesto` (sin CAE, con las tablas). Una tabla de la que dependen otras que falta es
+ * `damaged`. Ya abierta, verificada y migrada. Devuelve las tablas que creó (vacío si ninguna).
  */
 export function restoreMissingTables(
   driver: SqliteDriver,
   connection: SqliteConnection,
-  spec: { readonly file: string; readonly migrations: readonly SqliteMigration[]; readonly eventLog: boolean },
+  spec: SchemaRepairSpec,
   context: { readonly now: string; readonly version: string },
-): void {
-  if (readUserVersion(connection) !== latestVersion(spec.migrations)) {
-    return;
-  }
-
+): readonly string[] {
   const present = presentTables(connection);
 
+  // Lo de siempre: no falta nada y no se abre ninguna transacción.
   if (createdTableNames(spec.migrations).every((name) => present.has(name))) {
-    return;
+    return [];
   }
 
   const schema = expectedSchema(driver, spec.migrations);
 
-  if (missingTables(connection, schema).length === 0) {
-    return;
-  }
+  return inImmediateTransaction(connection, () => {
+    if (readUserVersion(connection) !== latestVersion(spec.migrations)) {
+      return [];
+    }
 
-  inImmediateTransaction(connection, () => {
-    const missing = missingTables(connection, schema);
+    const now = presentTables(connection);
+    const missing = schema.tables.filter(({ name }) => !now.has(name));
     const parent = missing.find(({ name }) => schema.parents.has(name));
 
     if (parent !== undefined) {
@@ -147,7 +157,7 @@ export function restoreMissingTables(
     }
 
     if (missing.length === 0) {
-      return;
+      return [];
     }
 
     for (const table of missing) {
@@ -155,16 +165,18 @@ export function restoreMissingTables(
       table.indexes.forEach((sql) => connection.exec(sql));
     }
 
+    const names = missing.map(({ name }) => name);
+
+    spec.afterTablesRestored?.(connection, names);
+
     if (spec.eventLog) {
       connection.run(
         `INSERT INTO eventos (cae, tipo, ocurrido_el, version_arcli, datos)
         VALUES (NULL, 'esquema-repuesto', :ocurrido_el, :version_arcli, :datos)`,
-        {
-          datos: JSON.stringify({ tablas: missing.map(({ name }) => name) }),
-          ocurrido_el: context.now,
-          version_arcli: context.version,
-        },
+        { datos: JSON.stringify({ tablas: names }), ocurrido_el: context.now, version_arcli: context.version },
       );
     }
+
+    return names;
   });
 }

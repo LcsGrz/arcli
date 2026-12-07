@@ -46,6 +46,11 @@ export interface SqliteClientStoreOptions {
    */
   readonly onBackupFailed?: (failure: { readonly reason: LocalDataErrorReason }) => void;
   /**
+   * A la base le faltaban esas tablas (alguien las borró) y al escribir se volvieron a crear vacías (schema-repair.ts):
+   * lo que tenían se recupera solo volviendo a una copia, así que se avisa acá. Sin indicar, no se avisa.
+   */
+  readonly onTablesRestored?: (tables: readonly string[]) => void;
+  /**
    * La base está tomada por otro proceso y una operación la va a volver a intentar (después del primer intento): para
    * avisar que se espera, como en la de comprobantes.
    */
@@ -169,8 +174,11 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       const writeContext = context();
       const connection =
         whenMissing === undefined
-          ? await openOrCreateDatabase(driver, databaseSpec, writeContext)
-          : await openExistingDatabase(driver, databaseSpec, writeContext, { restoreMissingTables: true });
+          ? await openOrCreateDatabase(driver, databaseSpec, writeContext, undefined, options.onTablesRestored)
+          : await openExistingDatabase(driver, databaseSpec, writeContext, {
+              onTablesRestored: options.onTablesRestored,
+              restoreMissingTables: true,
+            });
 
       if (connection === undefined) {
         return (whenMissing as () => T)();

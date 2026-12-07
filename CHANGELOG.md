@@ -10,7 +10,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Datos locales:** una tabla borrada de la base ya no hace fallar cada guardado: el próximo la vuelve a crear vacía (#383).
+- **Datos locales:** si la base pierde una parte, guardar la recrea y avisa: lo de ARCA vuelve al consultar; lo demás, desde una copia (#383).
+- **Datos locales:** guardar aparta y repone desde una copia una base que perdió la lista de comprobantes, en vez de fallar con `inesperado` (#383).
 
 ## [2.7.0] - 2026-12-06 · Clientes y datos locales
 

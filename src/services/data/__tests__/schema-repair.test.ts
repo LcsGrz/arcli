@@ -3,16 +3,23 @@ import { basename, dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
-import { detailedExportRecord } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
+import { detailedExportRecord, detailedRecord } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
+import { CLIENTS_MIGRATIONS } from '../clients-schema';
 import { openSqliteClientStore } from '../index';
+import type { SqliteMigration } from '../migrations';
+import { createdTableNames, restoreMissingTables } from '../schema-repair';
+import { loadSqliteDriver, type SqliteConnection } from '../sqlite-driver';
+import { VOUCHERS_MIGRATIONS } from '../vouchers-schema';
 
 import {
   clientsFile,
   CUIT,
   expectLocalDataError,
+  inMemory,
   inspect,
   makeOld,
   movableClock,
+  NOW,
   openStore,
   recoveryOf,
   scalar,
@@ -61,12 +68,16 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
 
     const outcome = await openStore(dataDirectory).save(SECOND);
 
-    expect(outcome).toEqual({ kind: 'saved' });
+    expect(outcome).toEqual({ kind: 'saved', restoredTables: ['permisos'] });
     await expect(openStore(dataDirectory).findByCae(SECOND.cae)).resolves.toMatchObject({
+      detalleCompleto: true,
       permisos: SECOND.permisos,
     });
-    // Lo que estaba sigue: el comprobante anterior no se tocó.
-    await expect(openStore(dataDirectory).findByCae(FIRST.cae)).resolves.toMatchObject({ cae: FIRST.cae });
+    // Lo que estaba sigue, pero sin el detalle completo: sus permisos se perdieron y la próxima consulta va a ARCA.
+    const first = await openStore(dataDirectory).findByCae(FIRST.cae);
+
+    expect(first).toMatchObject({ cae: FIRST.cae, items: FIRST.items });
+    expect(first?.detalleCompleto).toBeUndefined();
     expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
     expect(schemaEvents(file)).toEqual([{ cae: null, datos: { tablas: ['permisos'] } }]);
   });
@@ -107,6 +118,93 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     expect(schemaEvents(file)).toEqual([{ cae: null, datos: { tablas: ['asociados', 'permisos', 'eventos'] } }]);
   });
 
+  // Una tabla hija de un servicio (los permisos, de la E) solo deja sin el detalle completo a los de ese servicio.
+  it('sin permisos, los A/B/C guardados siguen con el detalle completo', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+    const abc = detailedRecord();
+
+    await openStore(dataDirectory).save(abc);
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) => database.exec('DROP TABLE permisos'));
+    await openStore(dataDirectory).save(SECOND);
+
+    await expect(openStore(dataDirectory).findByCae(abc.cae)).resolves.toMatchObject({ detalleCompleto: true });
+  });
+
+  it('una tabla que no es hija (eventos) no cambia el detalle de ninguno', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) => database.exec('DROP TABLE eventos'));
+
+    await expect(openStore(dataDirectory).save(SECOND)).resolves.toMatchObject({ restoredTables: ['eventos'] });
+    await expect(openStore(dataDirectory).findByCae(FIRST.cae)).resolves.toMatchObject({ detalleCompleto: true });
+  });
+
+  // Una base de una menor más nueva puede tener la tabla con columnas que este ARCLI no conoce: no se crea con las de
+  // acá, y guardar en ella sigue fallando como antes.
+  it('en una base de una menor más nueva no repone nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) => database.exec('DROP TABLE permisos; PRAGMA user_version = 1001'));
+
+    await expect(openStore(dataDirectory).save(SECOND)).rejects.toThrow(/no such table: permisos/);
+    expect(tables(file)).not.toContain('permisos');
+    expect(schemaEvents(file)).toEqual([]);
+  });
+
+  // Entre que se vio que faltaba y el BEGIN IMMEDIATE, otro proceso la repuso: adentro se vuelve a mirar y no se hace
+  // nada (ni se crea dos veces ni se anota otro evento).
+  it('si otro proceso ya la repuso, adentro de la transacción no hace nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+
+    const ddl = inspect(file, (database) =>
+      String(scalar(database, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'permisos'")),
+    );
+
+    inspect(file, (database) => database.exec('DROP TABLE permisos'));
+
+    const driver = await loadSqliteDriver();
+    const connection = driver.open(file, { mustExist: true, timeoutMs: 5000 });
+    const otherFirst: SqliteConnection = {
+      ...connection,
+      all: (sql, parameters) => connection.all(sql, parameters),
+      close: () => connection.close(),
+      exec(sql) {
+        if (sql === 'BEGIN IMMEDIATE') {
+          inspect(file, (database) => database.exec(ddl));
+        }
+
+        connection.exec(sql);
+      },
+      get: (sql, parameters) => connection.get(sql, parameters),
+      run: (sql, parameters) => connection.run(sql, parameters),
+    };
+
+    try {
+      expect(
+        restoreMissingTables(
+          driver,
+          otherFirst,
+          { eventLog: true, file, migrations: VOUCHERS_MIGRATIONS },
+          { now: NOW, version: VERSION },
+        ),
+      ).toEqual([]);
+    } finally {
+      connection.close();
+    }
+
+    expect(tables(file)).toContain('permisos');
+    expect(schemaEvents(file)).toEqual([]);
+  });
+
   // Sin `comprobantes` lo guardado se perdió: crearla vacía escondería eso. Es una base dañada, y guardar la aparta y la
   // repone (desde la última copia o vacía) como cualquier otra.
   it('sin comprobantes, la tabla de la que dependen las demás, guardar la trata como dañada', async () => {
@@ -127,8 +225,14 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
 });
 
 describe('clientes.db: una tabla hija que falta se repone al guardar', () => {
-  const openClients = (dataDirectory: string) =>
-    openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+  const openClients = (dataDirectory: string, restored: string[][] = []) =>
+    openSqliteClientStore({
+      clock: movableClock(),
+      cuit: CUIT,
+      dataDirectory,
+      onTablesRestored: (names) => restored.push([...names]),
+      version: VERSION,
+    });
 
   it('sin contactos, guardar un cliente con email repone la tabla y guarda', async () => {
     const dataDirectory = temporaryDataDirectory();
@@ -137,8 +241,10 @@ describe('clientes.db: una tabla hija que falta se repone al guardar', () => {
     await openClients(dataDirectory).create(companyClient({ alias: 'uno', numeroDocumento: '20111111112' }));
     inspect(file, (database) => database.exec('DROP TABLE contactos'));
 
-    const created = await openClients(dataDirectory).create(companyClient());
+    const restored: string[][] = [];
+    const created = await openClients(dataDirectory, restored).create(companyClient());
 
+    expect(restored).toEqual([['contactos']]);
     await expect(openClients(dataDirectory).findById(created.id)).resolves.toMatchObject({
       emails: ['compras@example.com'],
     });
@@ -158,5 +264,50 @@ describe('clientes.db: una tabla hija que falta se repone al guardar', () => {
       'damaged',
     );
     expect(tables(file)).not.toContain('clientes');
+  });
+
+  // update, remove y touch abren una base que tiene que existir (no la crean): también reponen.
+  it.each([
+    [
+      'update',
+      (store: ReturnType<typeof openClients>, id: string, updatedAt: string) =>
+        store.update(id, { emails: ['otra@example.com'] }, { expectedUpdatedAt: updatedAt }),
+    ],
+    ['remove', (store: ReturnType<typeof openClients>, id: string) => store.remove(id)],
+    ['touch', (store: ReturnType<typeof openClients>, id: string) => store.touch(id)],
+  ] as const)('sin contactos, %s repone la tabla y avisa', async (_name, operation) => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = clientsFile(dataDirectory);
+    const created = await openClients(dataDirectory).create(companyClient());
+
+    inspect(file, (database) => database.exec('DROP TABLE contactos'));
+
+    const restored: string[][] = [];
+
+    await operation(openClients(dataDirectory, restored), created.id, created.updatedAt);
+
+    expect(restored).toEqual([['contactos']]);
+    expect(tables(file)).toContain('contactos');
+  });
+});
+
+// `createdTableNames` saca los nombres con una expresión regular para no abrir una base en memoria en cada escritura.
+// Si un paso crea una tabla que la expresión no ve, esa tabla nunca se repondría: tiene que ver las mismas que SQLite.
+describe('createdTableNames ve todas las tablas que crean los pasos', () => {
+  const realTables = (migrations: readonly SqliteMigration[]): string[] =>
+    inMemory('', (database) => {
+      migrations.forEach((migration) => migration.up((sql) => database.exec(sql)));
+
+      return database
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .all()
+        .map(({ name }) => String(name));
+    });
+
+  it.each([
+    ['comprobantes.db', VOUCHERS_MIGRATIONS],
+    ['clientes.db', CLIENTS_MIGRATIONS],
+  ] as const)('%s', (_name, migrations) => {
+    expect([...createdTableNames(migrations)].sort()).toEqual(realTables(migrations));
   });
 });
