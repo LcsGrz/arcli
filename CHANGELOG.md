@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Datos locales:** una tabla borrada de la base ya no hace fallar cada guardado: el próximo la vuelve a crear vacía.
+- **Datos locales:** una tabla borrada de la base ya no hace fallar cada guardado: el próximo la vuelve a crear vacía (#383).
 
 ## [2.7.0] - 2026-12-06 · Clientes y datos locales
 
