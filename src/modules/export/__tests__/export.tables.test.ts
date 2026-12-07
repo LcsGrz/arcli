@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
+import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import { QueryCancelledError } from '../../../lib/errors/query-cancelled';
 import { createExportTableReader } from '../export.tables';
 
@@ -23,5 +24,38 @@ describe('createExportTableReader', () => {
         throw cancelled;
       }),
     ).rejects.toBe(cancelled);
+  });
+
+  const fails = (error: unknown) => async () => {
+    throw error;
+  };
+  const timeout = () => new ArcaDeadlineError('ARCA', 30_000);
+  const network = () => new Error('socket hang up');
+
+  it('dos errores de conexión cortan con el primero, también dos plazos vencidos (el comando)', async () => {
+    const tables = createExportTableReader();
+    const first = timeout();
+
+    await expect(tables.read(fails(first))).resolves.toMatchObject({ ok: false });
+    await expect(tables.read(fails(timeout()))).rejects.toBe(first);
+  });
+
+  it('con `countsDeadlines: false` (el asistente), los plazos vencidos no cuentan: sigue sin las tablas', async () => {
+    const tables = createExportTableReader({ countsDeadlines: false });
+
+    await expect(tables.read(fails(timeout()))).resolves.toMatchObject({ ok: false });
+    await expect(tables.read(fails(timeout()))).resolves.toMatchObject({ ok: false });
+    await expect(tables.read(fails(network()))).resolves.toMatchObject({ ok: false });
+    await expect(tables.read(fails(timeout()))).resolves.toMatchObject({ ok: false });
+    await expect(tables.observe(fails(timeout()))).rejects.toBeInstanceOf(ArcaDeadlineError);
+    expect(() => tables.assertConnected()).not.toThrow();
+  });
+
+  it('con `countsDeadlines: false`, dos errores de red de verdad siguen cortando con el primero', async () => {
+    const tables = createExportTableReader({ countsDeadlines: false });
+    const first = network();
+
+    await expect(tables.read(fails(first))).resolves.toMatchObject({ ok: false });
+    await expect(tables.read(fails(new Error('connect ECONNREFUSED 127.0.0.1:443')))).rejects.toBe(first);
   });
 });

@@ -18,6 +18,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Factura E:** en el asistente, un error de token, de WSAA o desconocido (un 503) en las monedas corta al preguntar, no después (#382).
+
+<details><summary>Detalle</summary>
+
+**Monedas de la `E` en el asistente.** Antes, cualquier falla de la tabla de monedas de WSFEX (también una de WSAA, de token o un 503) dejaba escribir el código y cortaba recién en la vista previa, después de responder todo. Ahora sigue con los mismos errores que la vista previa y que la tabla de actividades: un error que devuelve WSFEX (salvo el de token, `ValidacionDeToken`) o uno de red deja escribir el código; uno de token, de WSAA o desconocido corta al preguntar la moneda. El comando `arcli fe` no cambia.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Salida:** en una terminal de 40 columnas, el nombre de una copia ya no se parte en "Restaurar una copia" ni en "Copia restaurada" (#384).
@@ -25,6 +33,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 <details><summary>Detalle</summary>
 
 **Nombres que bajan enteros.** Cuando un panel no entra a lo ancho, cada valor va debajo de su etiqueta con dos espacios de sangría. Si con esos dos un nombre se partiría y con uno entra, como el de una copia (`comprobantes-2026-11-26-120000.db`) en 40 columnas, los valores de esa tabla van con uno. Los demás paneles quedan igual.
+
+</details>
+
+- **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se espera de nuevo: la vista previa ofrece reintentarla (#382).
+
+<details><summary>Detalle</summary>
+
+**Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30; con dos tablas así, la vista previa cortaba y se perdía lo respondido. Ahora la vista previa del mismo comprobante no vuelve a esperar una tabla que no contestó a tiempo, y un plazo vencido no cuenta para cortar: avisa que no se pudo consultar, como antes, y pregunta si **Seguir igual** (los códigos van sin validar y, si están mal, ARCA rechaza al emitir) o **Volver a consultar** (las pide de nuevo y arma otra vista previa; si ARCA sigue sin contestar, vuelve a preguntar). Esc vuelve a la última pregunta, y responder de nuevo la pregunta de esa tabla la consulta otra vez. Los demás errores de una tabla se siguen reintentando al volver a la pregunta, y dos errores de red de la misma vista previa siguen cortando. `arcli fe` no cambia.
 
 </details>
 
