@@ -489,7 +489,11 @@ const LABEL_VALUE_LINE = /^(\s*\S(?:.*?\S)?\s{2,})(\S.*)$/;
 const MIN_VALUE_COLUMN_WIDTH = 12;
 // Item de una lista ("• texto", "- texto", "1. texto"): al partirse, el texto sigue debajo del texto.
 const LIST_ITEM_MARKER = /^(?:[•*-]|\d+\.)\s+/;
-const NO_COLUMNS: ReadonlySet<number> = new Set();
+const NO_COLUMNS: ReadonlyMap<number, number> = new Map();
+// Sangria de un valor apilado debajo de su etiqueta, contada desde la de la etiqueta. Si con ella una palabra se
+// partiria y con la angosta entra (un nombre de copia de 33 caracteres en 40 columnas), la columna va con la angosta.
+const STACKED_VALUE_INDENT = 2;
+const NARROW_STACKED_VALUE_INDENT = 1;
 
 /**
  * Si las filas etiqueta/valor con el valor en `column` se apilan en `width` (la etiqueta arriba y el valor debajo,
@@ -504,16 +508,25 @@ export function stacksAtColumn(column: number, width: number): boolean {
  * apila para que baje entera en vez de partirse.
  */
 function wordDropsBelow(values: readonly string[], column: number, indent: string, width: number): boolean {
-  const valueIndentWidth = indent.length + 2;
+  const valueIndentWidth = indent.length + NARROW_STACKED_VALUE_INDENT;
 
   return values.some((word) => visibleWidth(word) > width - column && visibleWidth(word) <= width - valueIndentWidth);
 }
 
+/** La sangria del valor apilado de una fila: la angosta si asi entra una palabra que con la de siempre se partiria. */
+function stackedValueIndent(values: readonly string[], indent: string, width: number): number {
+  const room = width - indent.length;
+  const fitsOnlyNarrow = (word: string) =>
+    visibleWidth(word) > room - STACKED_VALUE_INDENT && visibleWidth(word) <= room - NARROW_STACKED_VALUE_INDENT;
+
+  return values.some(fitsOnlyNarrow) ? NARROW_STACKED_VALUE_INDENT : STACKED_VALUE_INDENT;
+}
+
 /**
  * La columna del valor de una fila etiqueta/valor que no entra en `width` y se apila (sin lugar para el valor o con una
- * palabra que baja); `null` si no se apila.
+ * palabra que baja), con la sangria que pide su valor; `null` si no se apila.
  */
-function stackedColumnOf(line: string, width: number): number | null {
+function stackedColumnOf(line: string, width: number): { column: number; valueIndent: number } | null {
   const match = LABEL_VALUE_LINE.exec(stripAnsi(line));
 
   if (match === null || visibleWidth(line) <= width) {
@@ -523,8 +536,10 @@ function stackedColumnOf(line: string, width: number): number | null {
   const column = visibleWidth(match[1] ?? '');
   const indent = match[1]?.match(/^\s*/)?.[0] ?? '';
 
-  return stacksAtColumn(column, width) || wordDropsBelow((match[2] ?? '').split(/\s+/), column, indent, width)
-    ? column
+  const values = (match[2] ?? '').split(/\s+/);
+
+  return stacksAtColumn(column, width) || wordDropsBelow(values, column, indent, width)
+    ? { column, valueIndent: stackedValueIndent(values, indent, width) }
     : null;
 }
 
@@ -551,14 +566,15 @@ function wrapLabel(label: string, indent: string, width: number): string[] {
  * Parte lineas que no entran en `width` respetando su sangria.
  * Si la linea es una fila etiqueta/valor, el valor sigue debajo de su propia columna en vez de
  * pegarse a la etiqueta, asi la tabla no se desarma en terminales angostas. Las columnas de `stackedColumns` van
- * con la etiqueta en una linea y el valor debajo, aunque la fila entre (ver `wrapPanelLines`).
+ * con la etiqueta en una linea y el valor debajo, aunque la fila entre, y el valor con la sangria que dice el mapa
+ * (ver `wrapPanelLines`).
  *
  * @internal Exportado para los tests.
  */
 export function wrapIndentedPlainText(
   value: string,
   width: number,
-  stackedColumns: ReadonlySet<number> = NO_COLUMNS,
+  stackedColumns: ReadonlyMap<number, number> = NO_COLUMNS,
 ): string[] {
   if (width <= 0) {
     return [value];
@@ -578,7 +594,8 @@ export function wrapIndentedPlainText(
       const [prefix, rest] = splitAtVisibleColumn(line, prefixWidth);
       const values = rest.split(/\s+/);
       const indent = columnMatch[1]?.match(/^\s*/)?.[0] ?? '';
-      const valueIndent = `${indent}  `;
+      const extraIndent = stackedColumns.get(prefixWidth) ?? stackedValueIndent(values, indent, width);
+      const valueIndent = `${indent}${' '.repeat(extraIndent)}`;
 
       if (!stacksAtColumn(prefixWidth, width) && !stacked && !wordDropsBelow(values, prefixWidth, indent, width)) {
         return wrapWords(values, prefix, ' '.repeat(prefixWidth), width);
@@ -613,17 +630,20 @@ export function wrapIndentedPlainText(
 
 /**
  * Las lineas de un panel. Si una fila no entra y se apila (su columna no deja lugar para el valor, o una palabra baja
- * debajo de la etiqueta), se apilan todas las de esa columna: mezcladas con filas en columnas, la tabla se lee mal.
+ * debajo de la etiqueta), se apilan todas las de esa columna: mezcladas con filas en columnas, la tabla se lee mal. Si
+ * una fila necesita la sangria angosta para que su palabra no se parta, la llevan todas las de su columna.
  */
 export function wrapPanelLines(lines: readonly string[], width: number): string[] {
   const flattened = flattenVisibleLines(lines);
-  const stackedColumns = new Set<number>();
+  const stackedColumns = new Map<number, number>();
 
   for (const line of flattened) {
-    const column = stackedColumnOf(line, width);
+    const stacked = stackedColumnOf(line, width);
 
-    if (column !== null) {
-      stackedColumns.add(column);
+    if (stacked !== null) {
+      const current = stackedColumns.get(stacked.column) ?? stacked.valueIndent;
+
+      stackedColumns.set(stacked.column, Math.min(current, stacked.valueIndent));
     }
   }
 

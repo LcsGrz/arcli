@@ -92,12 +92,11 @@ Las copias diarias se apagan con `arcli
 +-------- RESTAURAR UNA COPIA ---------+
 |                                      |
 |  Base                                |
-|    Comprobantes - testing            |
+|   Comprobantes - testing             |
 |  Copia                               |
-|    comprobantes-2026-11-26-          |
-|    120000.db                         |
+|   comprobantes-2026-11-26-120000.db  |
 |  Hecha                               |
-|    26/11/2026 12:00 - diaria         |
+|   26/11/2026 12:00 - diaria          |
 |                                      |
 |  La base actual queda apartada como  |
 |  comprobantes.reemplazada-<día>-     |
