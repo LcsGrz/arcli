@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🔧 Cambiado
 
-- **Factura E:** en el asistente, un error de token o de WSAA en la tabla de monedas corta al preguntar, no en la vista previa.
+- **Factura E:** en el asistente, un error de token o de WSAA en la tabla de monedas corta al preguntar, no en la vista previa (#382).
 
 <details><summary>Detalle</summary>
 
@@ -20,7 +20,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se vuelve a esperar en la vista previa.
+- **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se vuelve a esperar en la vista previa (#382).
 
 <details><summary>Detalle</summary>
 
