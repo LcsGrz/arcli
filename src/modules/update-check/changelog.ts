@@ -6,6 +6,9 @@ const CHANGELOG_URL = (version: string) => `https://raw.githubusercontent.com/Lc
 const FETCH_TIMEOUT_MS = 3000;
 // Lo que entra en un renglon del panel junto a la etiqueta ("nuevo", "arreglo"), en una terminal de 92 columnas.
 const MAX_LEAD_LENGTH = 70;
+// Una categoria ("Modo interactivo", "Datos locales") es corta: una mas larga deja poco renglon para el texto, asi que
+// es un titulo. Con 24 letras, al texto le quedan 44.
+const MAX_TOPIC_LENGTH = 24;
 
 /** Secciones de Keep a Changelog que usa el CHANGELOG; `otro` para cualquier otra. */
 export type ChangelogChangeKind =
@@ -72,8 +75,9 @@ function firstSentence(value: string): string {
 }
 
 /**
- * El titulo en negrita del cambio. Si es solo una categoria corta ("Modo interactivo:", "Docs:"), queda como
- * `topic` y el texto es el comienzo de la descripcion, porque la categoria sola no dice nada.
+ * El titulo en negrita del cambio. Si es solo una categoria corta ("Modo interactivo:", "Docs:": hasta dos palabras y
+ * `MAX_TOPIC_LENGTH` letras), queda como `topic` y el texto es el comienzo de la descripcion, porque la categoria sola
+ * no dice nada.
  */
 function changeLead(bullet: string): Pick<ChangelogChange, 'text' | 'topic'> {
   const bold = /^\*\*(.+?)\*\*(.*)$/.exec(bullet);
@@ -84,11 +88,11 @@ function changeLead(bullet: string): Pick<ChangelogChange, 'text' | 'topic'> {
 
   // Los dos grupos son obligatorios en la regex: los defaults '' nunca se usan, solo le dicen al tipo que hay string.
   const [, title = '', rest = ''] = bold;
-  const isCategory = title.endsWith(':') && title.split(/\s+/).length <= 2 && rest.trim() !== '';
+  const topic = plainText(title.slice(0, -1));
+  const isCategory =
+    title.endsWith(':') && title.split(/\s+/).length <= 2 && topic.length <= MAX_TOPIC_LENGTH && rest.trim() !== '';
 
   if (isCategory) {
-    const topic = plainText(title.slice(0, -1));
-
     // La categoria y el texto van en el mismo renglon: "Docs: el glosario...".
     return { text: shorten(plainText(firstSentence(rest.trim())), MAX_LEAD_LENGTH - topic.length - 2), topic };
   }
