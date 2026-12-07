@@ -30,6 +30,9 @@ import { createScript, onlyChoices } from './script';
 
 let script = createScript([]);
 
+// Versión fija: la marca "(nuevo)" se apaga sola con cada versión menor y no tiene que romper los tests al publicar.
+vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
+
 vi.mock('../export.flow', () => ({ runExportFlow: vi.fn(async () => undefined) }));
 vi.mock('../export-repeat.flow', () => ({ runExportRepeatFlow: vi.fn(async () => undefined) }));
 vi.mock('../export-note.flow', () => ({ runExportNoteFlow: vi.fn(async () => undefined) }));
@@ -1847,12 +1850,7 @@ describe('flujos del modo interactivo', () => {
 
         const names = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => stripAnsi(choice.name));
 
-        expect(names).toEqual([
-          'Facturas (nuevo)',
-          'Notas de crédito (nuevo)',
-          'Notas de débito (nuevo)',
-          'Recibos (nuevo)',
-        ]);
+        expect(names).toEqual(['Facturas', 'Notas de crédito (nuevo)', 'Notas de débito (nuevo)', 'Recibos (nuevo)']);
       });
 
       it('en una NC: todas las facturas, las NC comunes y E, y las ND comunes, FCE y E', async () => {

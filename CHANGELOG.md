@@ -8,6 +8,39 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [2.7.0] - 2026-12-06 · Clientes y datos locales
+
+Lo que emitís queda guardado en esta computadora, con una agenda de clientes para facturarles sin escribir su CUIT y `arcli constatar` para verificar lo que te entregan. También un asistente que corrige solo lo que marcás y elige el punto de venta de la lista de ARCA.
+
+#### Lo emitido, guardado en esta computadora
+
+Cada comprobante con CAE queda en la carpeta de la config, con una copia por día. `consultar` y `ultimos` contestan primero con eso, sin esperar a ARCA, y `arcli datos` muestra lo guardado y vuelve a una copia sin borrar nada.
+
+```sh
+arcli datos
+```
+
+#### Clientes guardados
+
+Guardá a quien le facturás seguido y facturale por su alias: completa el documento, la condición de IVA, el nombre y el domicilio. También desde el menú Clientes del asistente, o al emitir con `--guardar-cliente`.
+
+```sh
+arcli clientes agregar --cuit 30-54668997-9 --nombre "ACME S.A." --alias acme
+arcli fc --cliente acme -m 15000 --cs
+```
+
+#### Constatar un comprobante recibido
+
+Preguntale a ARCA si una factura que te dieron existe y coincide, con sus datos o con la URL de su QR. Sale con `2` si no coincide.
+
+```sh
+arcli constatar fa 3-1234 --emisor 30709965812 -f 10/11/2026 -m 12.100 --cae 76463926585341
+```
+
+#### Un asistente que corrige sin empezar de nuevo
+
+"No, editar datos" en "¿Emitimos…?" cambia solo lo que marcás y vuelve a la vista previa. Sin punto de venta en la config, lo elegís de la lista de ARCA y te ofrece guardarlo.
+
 > [!WARNING]
 > **Puede afectar scripts**
 >
@@ -86,10 +119,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** el menú Clientes busca, agrega, edita y elimina clientes, y "Cliente guardado…" los carga al facturar, con `--cliente` en el comando equivalente (#367).
 - **Datos locales:** `--guardar-cliente [alias]` y la clave `guardarCliente` de `--cargar` guardan el receptor como cliente después de emitir con CAE (#370).
 - **Asistente:** después de emitir, pregunta "¿Guardamos a … como cliente para la próxima?" y lo guarda con su alias; `asistente.ofrecerGuardarCliente` lo apaga (#370).
-- **Asistente:** el punto de venta se elige de la lista de ARCA: sin uno en la config, en Configuración y al buscar una factura (#369).
 - **Consultas:** `consultar` y `ultimos` contestan primero con lo guardado en esta computadora, guardan lo traído de ARCA y suman `origen` y `--arca` (#353).
 - **Consultas:** `arcli constatar` verifica en ARCA un comprobante recibido, con sus datos o su QR, y sale con `2` si no coincide (#323).
 - **Asistente:** "No, editar datos" en "¿Emitimos…?" cambia solo lo marcado y vuelve a la vista previa, en facturas, recibos, notas, Repetir y la `E` (#330, #331).
+- **Asistente:** el punto de venta se elige de la lista de ARCA: sin uno en la config, en Configuración y al buscar una factura (#369).
 - **Asistente:** Consultas suma "Constatar un comprobante recibido", que pregunta los datos o la URL del QR y muestra la ficha de `arcli constatar` (#327).
 - **Config:** `config establecer cuenta <CBU> [ALIAS]` guarda el CBU y su alias juntos, y `config eliminar cuenta` borra los dos (#284).
 - **Errores:** con `--json`, `EMISSION_UNCERTAIN` de A, B, C, FCE y recibos trae `detalles.numero`, como la `E`; en un lote, si hay uno sin confirmar (#297).
@@ -2350,7 +2383,8 @@ arcli fc --monto 15000 --cs --ir-cf --cfinal
 
 - **Instalación:** se publica en npm con Trusted Publishers (OIDC).
 
-[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.6.0...HEAD
+[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/LcsGrz/arcli/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/LcsGrz/arcli/compare/v2.5.2...v2.6.0
 [2.5.2]: https://github.com/LcsGrz/arcli/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/LcsGrz/arcli/compare/v2.5.0...v2.5.1

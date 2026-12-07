@@ -70,10 +70,11 @@ describe('docs de consultar y ultimos', () => {
     expect(doc).toContain('"origen": "local"');
   });
 
-  it('CHANGELOG: lo sin publicar dice que consultar contesta con lo guardado y suma --arca', () => {
-    const unreleased = section(read('CHANGELOG.md'), '## [Sin publicar]');
+  // Todo el CHANGELOG: al publicar, la entrada pasa de "Sin publicar" a la sección de la versión.
+  it('CHANGELOG: cuenta que consultar contesta con lo guardado y suma --arca', () => {
+    const changelog = read('CHANGELOG.md');
 
-    expect(unreleased).toContain('`--arca`');
-    expect(unreleased).toContain('`origen`');
+    expect(changelog).toContain('`--arca`');
+    expect(changelog).toContain('`origen`');
   });
 });
