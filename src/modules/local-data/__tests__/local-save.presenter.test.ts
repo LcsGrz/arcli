@@ -10,6 +10,7 @@ import {
   localSaveOfBilling,
   localSaveOfExport,
   type LocalSaveSubject,
+  restoredTablesText,
   serializeLocalSave,
 } from '../local-save.presenter';
 
@@ -359,5 +360,33 @@ describe('describeLocalLookup (consultar y ultimos)', () => {
     expect(texts({ recovered: { setAside: '/d/c.danada.db' } })).toEqual([
       'La base estaba dañada: quedó apartada como `c.danada.db` y se empezó una nueva, vacía. Lo guardado antes quedó en la apartada.',
     ]);
+  });
+});
+
+describe('las tablas que faltaban y se volvieron a crear', () => {
+  it('en comprobantes: cuáles, que lo de ARCA se completa al consultar y lo demás está en las copias', () => {
+    expect(
+      restoredTablesText(['asociados', 'permisos', 'eventos'], { base: 'comprobantes', environment: 'testing' }),
+    ).toBe(
+      'Faltaban las tablas `asociados`, `permisos` y `eventos` en la base de comprobantes y se volvieron a crear vacías. Lo que informa ARCA se completa la próxima vez que consultes cada comprobante; lo demás se recupera volviendo a una copia: mirá cuáles hay con `arcli datos copias --testing` y volvé a una con `arcli datos restaurar <copia> --testing`.',
+    );
+  });
+
+  it('en clientes: lo que tenía solo está en las copias', () => {
+    expect(restoredTablesText(['contactos'], { base: 'clientes' })).toBe(
+      'Faltaba la tabla `contactos` en la base de clientes y se volvió a crear vacía. Lo que tenía se recupera volviendo a una copia: mirá cuáles hay con `arcli datos copias --clientes` y volvé a una con `arcli datos restaurar <copia> --clientes`.',
+    );
+  });
+
+  it('va en los avisos de la consulta y no en guardadoLocal del --json', () => {
+    const report: LocalSaveReport = { kind: 'saved', restoredTables: ['permisos'] };
+
+    expect(serializeLocalSave(report)).toEqual({ guardado: true });
+    expect(
+      describeLocalLookup(
+        { restoredTables: ['permisos'] },
+        { environment: 'produccion', pointOfSale: 3, shortcut: 'fe' },
+      ),
+    ).toEqual([{ text: restoredTablesText(['permisos'], { base: 'comprobantes', environment: 'produccion' }) }]);
   });
 });

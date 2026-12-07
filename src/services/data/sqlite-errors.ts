@@ -76,7 +76,8 @@ export function classifySqliteError(error: unknown): SqliteErrorKind | undefined
  * SQLITE_ERROR (1) por una tabla o columna que falta (`no such table: X`, `no such column: X`: SQLite no tiene un
  * código propio, va por el mensaje). Las sentencias de ARCLI son fijas y las prueban los tests contra el esquema: al
  * leer, que falte una es una base cambiada a mano que `quick_check` no ve (ARQ-38). No se usa al abrir ni al guardar:
- * ahí `damaged` haría que `save` apartara una base que puede estar buena.
+ * ahí `damaged` haría que `save` apartara una base que puede estar buena. Una tabla que falta la crea vacía la
+ * apertura para escribir (schema-repair.ts).
  */
 export function isSqliteMissingSchema(error: unknown): boolean {
   return primaryCodeOf(error) === 1 && /^no such (table|column):/.test((error as Error).message);

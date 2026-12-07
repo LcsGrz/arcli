@@ -44,6 +44,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Datos locales:** si la base pierde una parte, guardar la recrea y avisa: lo de ARCA vuelve al consultar; lo demás, desde una copia (#383).
+- **Datos locales:** guardar aparta y repone desde una copia una base que perdió la lista de comprobantes, en vez de fallar con `inesperado` (#383).
+
 ## [2.7.0] - 2026-12-06 · Clientes y datos locales
 
 Lo que emitís queda guardado en esta computadora, con una agenda de clientes para facturarles sin escribir su CUIT y `arcli constatar` para verificar lo que te entregan. También un asistente que corrige solo lo que marcás y elige el punto de venta de la lista de ARCA.

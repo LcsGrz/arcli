@@ -73,7 +73,7 @@ const SCALAR_COLUMNS: readonly ScalarColumn[] = [
 ];
 
 /** Una tabla hija: sus columnas (sin `cae` ni `orden`) y el campo de `VoucherRecord` con la lista. */
-interface ChildTable {
+export interface ChildTable {
   readonly table: string;
   readonly field: 'alicuotasIva' | 'asociados' | 'exportacion' | 'items' | 'opcionales' | 'permisos' | 'tributos';
   /** `exportacion` es una fila por comprobante, sin `orden`. */
@@ -86,7 +86,8 @@ interface ChildTable {
   readonly columns: ReadonlyArray<readonly [field: string, column: string, kind: ColumnKind]>;
 }
 
-const CHILD_TABLES: readonly ChildTable[] = [
+/** @internal Exportada para voucher-record-lost-tables.ts. */
+export const CHILD_TABLES: readonly ChildTable[] = [
   {
     columns: [
       ['alicuotaId', 'alicuota_id', 'int'],

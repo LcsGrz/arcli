@@ -7,7 +7,11 @@ import { resolveCuit } from '../modules/config/arca-profile';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
-import { describeBackupFailure, type LocalSaveNotice } from '../modules/local-data/local-save.presenter';
+import {
+  describeBackupFailure,
+  type LocalSaveNotice,
+  restoredTablesText,
+} from '../modules/local-data/local-save.presenter';
 import { openSqliteClientStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 
@@ -25,7 +29,10 @@ import { CLI_VERSION } from './version';
 const CLIENTS_DATABASE: LocalDatabaseRef = { base: 'clientes' };
 
 export interface LocalClients {
-  /** Las copias diarias que no se pudieron hacer al guardar, como avisos (lo guardado vale igual). */
+  /**
+   * Lo que pasó en la base al guardar y no la hizo fallar, como avisos: las copias diarias que no se pudieron hacer (lo
+   * guardado vale igual) y las tablas que faltaban y se volvieron a crear vacías.
+   */
   readonly backupWarnings: () => readonly string[];
   /**
    * El store, con los errores de la base (`LocalDataError`) como `LOCAL_DATA_ERROR` y la sugerencia de volver a una
@@ -140,6 +147,7 @@ export function openLocalClients(
     cuit,
     dataDirectory: dataDirectory(),
     onBackupFailed: ({ reason }) => backupWarnings.push(describeBackupFailure(reason)),
+    onTablesRestored: (tables) => backupWarnings.push(restoredTablesText(tables, CLIENTS_DATABASE)),
     onWaiting: () => {
       if (!spinner && !options.quiet) {
         spinner = startSpinner(LOCAL_RECORDS_BUSY_TEXT);

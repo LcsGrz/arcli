@@ -43,6 +43,8 @@ export interface LocalLookupReport {
   /** No se pudo guardar lo que trajo ARCA (o el último número). */
   readonly saveFailed?: LocalSaveFailureReason;
   readonly recovered?: LocalDataRecovery;
+  /** Las tablas que faltaban y se volvieron a crear al guardar (`SaveSideEffects.restoredTables`). */
+  readonly restoredTables?: readonly string[];
   readonly backupFailed?: { readonly reason: LocalDataErrorReason };
   /**
    * Lo que ARCA trajo y no coincidía con lo guardado (`replaced`, `cae-on-other-number`), con el CAE y el número de lo
@@ -107,12 +109,18 @@ async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
 const isComplete = (record: StoredVoucherRecord | undefined): record is StoredVoucherRecord =>
   record?.detalleCompleto === true;
 
-/** Junta lo que pasó además al escribir: la primera recuperación y la primera copia que no se hizo. */
+/** Junta lo que pasó además al escribir: la primera recuperación, las tablas repuestas y la primera copia que no se hizo. */
 function withSideEffects(report: LocalLookupReport, effects: readonly SaveSideEffects[]): LocalLookupReport {
   const recovered = report.recovered ?? effects.find((effect) => effect.recovered)?.recovered;
   const backupFailed = report.backupFailed ?? effects.find((effect) => effect.backupFailed)?.backupFailed;
+  const restoredTables = report.restoredTables ?? effects.find((effect) => effect.restoredTables)?.restoredTables;
 
-  return { ...report, ...(recovered ? { recovered } : {}), ...(backupFailed ? { backupFailed } : {}) };
+  return {
+    ...report,
+    ...(recovered ? { recovered } : {}),
+    ...(restoredTables ? { restoredTables } : {}),
+    ...(backupFailed ? { backupFailed } : {}),
+  };
 }
 
 /** Suma lo que pasó al guardar cada uno de `saved` (`outcomes`, en el mismo orden). */

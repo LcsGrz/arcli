@@ -214,9 +214,12 @@ interface SaveDifferences {
  *
  * - `recovered`: la base estaba dañada; se apartó y se repuso antes de guardar.
  * - `backupFailed`: lo guardado quedó, pero la copia diaria no se pudo hacer (`reason`, la de `LocalDataError`).
+ * - `restoredTables`: a la base le faltaban esas tablas (alguien las borró) y se volvieron a crear vacías. Lo que
+ *   tenían de cada comprobante se completa desde ARCA al consultarlo; lo demás, solo volviendo a una copia.
  */
 export interface SaveSideEffects {
   readonly recovered?: LocalDataRecovery;
+  readonly restoredTables?: readonly string[];
   readonly backupFailed?: { readonly reason: LocalDataErrorReason };
 }
 
