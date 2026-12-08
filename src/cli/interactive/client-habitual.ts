@@ -24,7 +24,7 @@ import { askTextStep, type Choice, chooseManyStep, chooseOrTypeStep, chooseStep 
 export const habitualKeysOf = (family: HabitualFamily): readonly HabitualKey[] => HABITUAL_KEYS[family];
 
 /** Las filas de "¿Qué valores habituales cargás?". */
-export function habitualKeyChoices(family: HabitualFamily): Array<Choice<HabitualKey>> {
+function habitualKeyChoices(family: HabitualFamily): Array<Choice<HabitualKey>> {
   return habitualKeysOf(family).map((key) => ({ name: HABITUAL_LABELS[key], value: key }));
 }
 
