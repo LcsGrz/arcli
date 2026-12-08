@@ -52,6 +52,7 @@ export function fakeVoucherRecordStore(
     },
     lastNumbers: notWhileEmitting,
     links,
+    readPeriod: notWhileEmitting,
     recordLastNumber: notWhileEmitting,
     async save(record) {
       saved.push(record);
@@ -112,12 +113,7 @@ export function memoryVoucherRecordStore(
         ),
       ),
     // Como el adaptador, salvo que acá no hay reemplazados ni se valida el período.
-    findByPeriod: (desde, hasta) =>
-      run('findByPeriod', () =>
-        records
-          .filter((record) => record.fecha >= desde && record.fecha <= hasta)
-          .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta || a.numero - b.numero),
-      ),
+    findByPeriod: (desde, hasta) => run('findByPeriod', () => periodRecords(records, desde, hasta)),
     findPeriodBoundaries: (desde, hasta) => run('findPeriodBoundaries', () => periodBoundaries(records, desde, hasta)),
     findByReceiver: (numeroDocumento, limit, clienteId) =>
       run('findByReceiver', () =>
@@ -145,6 +141,12 @@ export function memoryVoucherRecordStore(
       }),
     // `recordLastNumber` no anota nada: lo que haya en `ultimos_numeros` lo pasa el test.
     lastNumbers: () => run('lastNumbers', () => lastNumbers),
+    readPeriod: (desde, hasta) =>
+      run('readPeriod', () => ({
+        boundaries: periodBoundaries(records, desde, hasta),
+        lastNumbers,
+        records: periodRecords(records, desde, hasta),
+      })),
     links,
     recordLastNumber: () => run('recordLastNumber', () => ({})),
     save: (record) =>
@@ -161,6 +163,13 @@ export function memoryVoucherRecordStore(
       }),
     saved,
   };
+}
+
+/** Los de `findByPeriod`, como el adaptador. */
+function periodRecords(records: readonly StoredVoucherRecord[], desde: string, hasta: string): StoredVoucherRecord[] {
+  return records
+    .filter((record) => record.fecha >= desde && record.fecha <= hasta)
+    .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta || a.numero - b.numero);
 }
 
 /** Los vecinos de `findPeriodBoundaries`, como el adaptador: uno por tipo y punto de venta, ordenados. */

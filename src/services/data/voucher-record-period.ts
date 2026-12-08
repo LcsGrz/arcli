@@ -1,8 +1,15 @@
-import { LocalDataError } from '../../modules/local-data/local-data-error';
-import type { LastNumber, PeriodBoundary, StoredVoucherRecord } from '../../modules/vouchers/voucher-record-store';
+import type {
+  LastNumber,
+  PeriodBoundary,
+  PeriodNeighbor,
+  StoredVoucherRecord,
+  VoucherPeriod,
+} from '../../modules/vouchers/voucher-record-store';
 
+import { inReadTransaction } from './migrations';
 import type { SqliteConnection } from './sqlite-driver';
-import { decode, decodeRecord, RECORD_COLUMNS } from './voucher-record-rows';
+import { decodeRecords, decodeRequired } from './voucher-record-read';
+import { damaged, decode, RECORD_COLUMNS } from './voucher-record-rows';
 
 /**
  * Las lecturas del Libro IVA Digital (su diseño, sección 6) sobre comprobantes.db v1: los vigentes de un período, los
@@ -11,16 +18,29 @@ import { decode, decodeRecord, RECORD_COLUMNS } from './voucher-record-rows';
  * (voucher-record-validation.ts).
  */
 
-/** Los vigentes del período con su detalle, por tipo, punto de venta y número. Usa `comprobantes_por_fecha`. */
+/** Los vigentes del período. Usa `comprobantes_por_fecha`. */
+const IN_PERIOD = 'fecha BETWEEN :desde AND :hasta AND reemplazado_por IS NULL';
+
+/**
+ * Los vigentes del período con su detalle, por tipo, punto de venta y número. Cada tabla hija se lee una sola vez para
+ * todo el período, no una por comprobante (un mes puede tener miles). Las dos consultas tienen que ver la misma base:
+ * se llama adentro de `inReadTransaction`.
+ */
+function readPeriodRecordsInTransaction(
+  connection: SqliteConnection,
+  desde: string,
+  hasta: string,
+): StoredVoucherRecord[] {
+  const rows = connection.all(
+    `SELECT ${RECORD_COLUMNS} FROM comprobantes WHERE ${IN_PERIOD} ORDER BY tipo_arca, punto_venta, numero`,
+    { desde, hasta },
+  );
+
+  return decodeRecords(connection, rows, `cae IN (SELECT cae FROM comprobantes WHERE ${IN_PERIOD})`, { desde, hasta });
+}
+
 export function readPeriodRecords(connection: SqliteConnection, desde: string, hasta: string): StoredVoucherRecord[] {
-  return connection
-    .all(
-      `SELECT ${RECORD_COLUMNS} FROM comprobantes
-      WHERE fecha BETWEEN :desde AND :hasta AND reemplazado_por IS NULL
-      ORDER BY tipo_arca, punto_venta, numero`,
-      { desde, hasta },
-    )
-    .map((row) => decodeRecord(connection, row));
+  return inReadTransaction(connection, () => readPeriodRecordsInTransaction(connection, desde, hasta));
 }
 
 /**
@@ -48,26 +68,11 @@ LEFT JOIN comprobantes AS siguiente ON siguiente.tipo_arca = vecinos.tipo_arca
   AND siguiente.reemplazado_por IS NULL
 ORDER BY vecinos.tipo_arca, vecinos.punto_venta`;
 
-function damaged(what: string): LocalDataError {
-  return new LocalDataError('damaged', `${what} no tiene la forma esperada.`);
-}
-
-/** Una columna que no puede faltar: NULL o de otro tipo es una base dañada. */
-function required<T>(row: Readonly<Record<string, unknown>>, column: string, kind: 'int' | 'text', what: string): T {
-  const value = decode(row, column, kind);
-
-  if (value === undefined) {
-    throw damaged(what);
-  }
-
-  return value as T;
-}
-
 /** Un vecino: número y fecha juntos, o ninguno de los dos. */
 function neighbor(
   row: Readonly<Record<string, unknown>>,
   column: 'anterior' | 'siguiente',
-): { readonly fecha: string; readonly numero: number } | undefined {
+): PeriodNeighbor | undefined {
   const numero = decode(row, column, 'int') as number | undefined;
   const fecha = decode(row, `${column}_fecha`, 'text') as string | undefined;
 
@@ -84,8 +89,8 @@ export function readPeriodBoundaries(connection: SqliteConnection, desde: string
     const next = neighbor(row, 'siguiente');
 
     return {
-      puntoVenta: required<number>(row, 'punto_venta', 'int', 'Un tipo y punto de venta guardado'),
-      tipo: required<number>(row, 'tipo_arca', 'int', 'Un tipo y punto de venta guardado'),
+      puntoVenta: decodeRequired(row, 'punto_venta', 'int', 'Un tipo y punto de venta guardado'),
+      tipo: decodeRequired(row, 'tipo_arca', 'int', 'Un tipo y punto de venta guardado'),
       ...(previous === undefined ? {} : { previous }),
       ...(next === undefined ? {} : { next }),
     };
@@ -99,10 +104,22 @@ export function readLastNumbers(connection: SqliteConnection): LastNumber[] {
       const what = 'Un último número guardado';
 
       return {
-        consultadoEl: required<string>(row, 'consultado_el', 'text', what),
-        numero: required<number>(row, 'numero', 'int', what),
-        puntoVenta: required<number>(row, 'punto_venta', 'int', what),
-        tipo: required<number>(row, 'tipo_arca', 'int', what),
+        consultadoEl: decodeRequired(row, 'consultado_el', 'text', what),
+        numero: decodeRequired(row, 'numero', 'int', what),
+        puntoVenta: decodeRequired(row, 'punto_venta', 'int', what),
+        tipo: decodeRequired(row, 'tipo_arca', 'int', what),
       };
     });
+}
+
+/**
+ * Las tres lecturas del Libro IVA de un período en una sola transacción de lectura: lo que se controla (los
+ * comprobantes, sus vecinos y los últimos números) es de la misma base, aunque otro ARCLI esté guardando.
+ */
+export function readPeriod(connection: SqliteConnection, desde: string, hasta: string): VoucherPeriod {
+  return inReadTransaction(connection, () => ({
+    boundaries: readPeriodBoundaries(connection, desde, hasta),
+    lastNumbers: readLastNumbers(connection),
+    records: readPeriodRecordsInTransaction(connection, desde, hasta),
+  }));
 }

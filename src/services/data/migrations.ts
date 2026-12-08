@@ -44,7 +44,19 @@ export function readUserVersion(connection: SqliteConnection): number {
 
 /** `BEGIN IMMEDIATE`, `work` y `COMMIT`; si algo falla, `ROLLBACK` y el error sale como vino. */
 export function inImmediateTransaction<T>(connection: SqliteConnection, work: () => T): T {
-  connection.exec('BEGIN IMMEDIATE');
+  return inTransaction(connection, 'BEGIN IMMEDIATE', work);
+}
+
+/**
+ * Varias lecturas que ven la misma base: `BEGIN` diferido toma el lock compartido en la primera y lo tiene hasta el
+ * final, así que otro proceso no puede confirmar una escritura en el medio. Como `inImmediateTransaction`.
+ */
+export function inReadTransaction<T>(connection: SqliteConnection, work: () => T): T {
+  return inTransaction(connection, 'BEGIN', work);
+}
+
+function inTransaction<T>(connection: SqliteConnection, begin: 'BEGIN IMMEDIATE' | 'BEGIN', work: () => T): T {
+  connection.exec(begin);
 
   try {
     const result = work();

@@ -238,7 +238,7 @@ export interface LocalDataRecovery {
 }
 
 /** Un vecino de un período: un comprobante vigente fuera del período, por su número y su fecha (`YYYY-MM-DD`). */
-interface PeriodNeighbor {
+export interface PeriodNeighbor {
   readonly fecha: string;
   readonly numero: number;
 }
@@ -263,6 +263,13 @@ export interface LastNumber {
   readonly numero: number;
   readonly puntoVenta: number;
   readonly tipo: number;
+}
+
+/** Las tres lecturas del Libro IVA de un período, de la misma base (`readPeriod`). */
+export interface VoucherPeriod {
+  readonly boundaries: readonly PeriodBoundary[];
+  readonly lastNumbers: readonly LastNumber[];
+  readonly records: readonly StoredVoucherRecord[];
 }
 
 /** Los errores de la base son `LocalDataError` (src/modules/local-data/local-data-error.ts). */
@@ -303,6 +310,11 @@ export interface VoucherRecordStore {
   findPeriodBoundaries(desde: string, hasta: string): Promise<readonly PeriodBoundary[]>;
   /** Lo que se anotó con `recordLastNumber`, por tipo y punto de venta. */
   lastNumbers(): Promise<readonly LastNumber[]>;
+  /**
+   * `findByPeriod`, `findPeriodBoundaries` y `lastNumbers` en una sola lectura, que ve la base como estaba en un
+   * momento: otro proceso no puede guardar en el medio. Es la que usa el Libro IVA. Sin base, las tres listas vacías.
+   */
+  readPeriod(desde: string, hasta: string): Promise<VoucherPeriod>;
   /**
    * Vincula un comprobante ya guardado con un cliente guardado después de emitir (`cliente_id`, CLIENTES-1 PR 5: el
    * asistente guarda el receptor después del PDF). Solo si no tenía cliente: uno ya vinculado no se pisa. `linked` dice
