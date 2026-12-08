@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { first } from '../../../testing/indices';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
+import { vatBookFiles, type VatBookLines, vatBookRecord } from '../vat-book.records';
 
 import {
   NOVEMBER_RECORDS,
@@ -10,7 +11,6 @@ import {
   storedRecord,
   storedRecordWithoutName,
 } from './fixtures/vat-book-records';
-import { loadVatBookRecords, type VatBookLines } from './vat-book.pending';
 
 /*
  * El formato del Libro IVA Digital de ventas (LIBRO_IVA_DIGITAL_VENTAS_CBTE de 266 y _ALICUOTAS de 62), contra los
@@ -29,7 +29,6 @@ const lines = (file: Buffer) => file.toString('latin1').split('\r\n').slice(0, -
 const field = (line: string, from: number, to: number) => line.slice(from - 1, to);
 
 async function linesOf(record: StoredVoucherRecord): Promise<VatBookLines> {
-  const { vatBookRecord } = await loadVatBookRecords();
   const result = vatBookRecord(record);
 
   if (result.kind !== 'lines') {
@@ -40,7 +39,6 @@ async function linesOf(record: StoredVoucherRecord): Promise<VatBookLines> {
 }
 
 async function reasonFor(record: StoredVoucherRecord): Promise<string> {
-  const { vatBookRecord } = await loadVatBookRecords();
   const result = vatBookRecord(record);
 
   return result.kind === 'unrepresentable' ? result.motivo : 'entró en el libro';
@@ -61,9 +59,7 @@ describe('los archivos esperados', () => {
 });
 
 describe('vatBookFiles: los dos archivos, byte a byte', () => {
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('los comprobantes de noviembre dan exactamente los archivos escritos a mano', async () => {
-    const { vatBookFiles } = await loadVatBookRecords();
+  it('los comprobantes de noviembre dan exactamente los archivos escritos a mano', async () => {
     const result = vatBookFiles(NOVEMBER_RECORDS);
 
     if (result.kind !== 'files') {
@@ -77,9 +73,7 @@ describe('vatBookFiles: los dos archivos, byte a byte', () => {
     expect(result.alicuotas.equals(EXPECTED_ALICUOTAS)).toBe(true);
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('avisa los nombres que no se escribieron como están guardados (el € y el cortado)', async () => {
-    const { vatBookFiles } = await loadVatBookRecords();
+  it('avisa los nombres que no se escribieron como están guardados (el € y el cortado)', async () => {
     const result = vatBookFiles(NOVEMBER_RECORDS);
 
     if (result.kind !== 'files') {
@@ -99,9 +93,7 @@ describe('vatBookFiles: los dos archivos, byte a byte', () => {
     ]);
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('con uno que no entra no genera nada y lista todos los que no entran, no solo el primero', async () => {
-    const { vatBookFiles } = await loadVatBookRecords();
+  it('con uno que no entra no genera nada y lista todos los que no entran, no solo el primero', async () => {
     const withProblems = [
       ...NOVEMBER_RECORDS,
       storedRecord({ cae: '86000000000012', fecha: '2026-11-29', moneda: 'RUB', numero: 105, tipo: 1 }),
@@ -119,8 +111,7 @@ describe('vatBookFiles: los dos archivos, byte a byte', () => {
 });
 
 describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no cubren', () => {
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('usa el IVA guardado, sin recalcularlo (el que autorizó ARCA, con su redondeo)', async () => {
+  it('usa el IVA guardado, sin recalcularlo (el que autorizó ARCA, con su redondeo)', async () => {
     const result = await linesOf(
       storedRecord({
         alicuotasIva: [{ alicuotaId: 5, baseCentavos: 1_000, importeCentavos: 211 }],
@@ -135,8 +126,7 @@ describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no
     expect(field(first(result.alicuotas), 48, 62)).toBe('000000000000211');
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('una A con exento y gravado: el exento en el campo 12, solo la alícuota gravada y sin código', async () => {
+  it('una A con exento y gravado: el exento en el campo 12, solo la alícuota gravada y sin código', async () => {
     const result = await linesOf(
       storedRecord({
         alicuotasIva: [{ alicuotaId: 5, baseCentavos: 100_000, importeCentavos: 21_000 }],
@@ -154,8 +144,7 @@ describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no
     expect(result.alicuotas).toHaveLength(1);
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('una A solo con no gravado lleva el código N y una alícuota 0003 en cero', async () => {
+  it('una A solo con no gravado lleva el código N y una alícuota 0003 en cero', async () => {
     const result = await linesOf(
       storedRecord({
         alicuotasIva: [],
@@ -175,8 +164,7 @@ describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no
     expect(result.alicuotas).toEqual([['001', '00003', '00000000000000000001', zero, '0003', zero].join('')]);
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('con documento 99 escribe CONSUMIDOR FINAL aunque haya un nombre guardado', async () => {
+  it('con documento 99 escribe CONSUMIDOR FINAL aunque haya un nombre guardado', async () => {
     const result = await linesOf(
       storedRecord({
         numero: 1,
@@ -190,8 +178,7 @@ describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no
     expect(field(result.cbte, 79, 108)).toBe('CONSUMIDOR FINAL              ');
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('en pesos sin cotización guardada, el tipo de cambio es 0001000000', async () => {
+  it('en pesos sin cotización guardada, el tipo de cambio es 0001000000', async () => {
     const withoutRate = { ...storedRecord({ numero: 1, tipo: 1 }) };
     delete withoutRate.cotizacion;
     const result = await linesOf(withoutRate);
@@ -199,16 +186,14 @@ describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no
     expect(field(result.cbte, 229, 241)).toBe('PES0001000000');
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('una moneda numérica de WSFE va con sus tres dígitos (060, euros)', async () => {
+  it('una moneda numérica de WSFE va con sus tres dígitos (060, euros)', async () => {
     // [S] del diseño: la tabla del Libro dice 60; se supone la misma tabla con ceros a la izquierda.
     const result = await linesOf(storedRecord({ cotizacion: '1650.250000', moneda: '060', numero: 1, tipo: 1 }));
 
     expect(field(result.cbte, 229, 241)).toBe('0601650250000');
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('la nota de crédito E va con su tipo 021, el código X y en positivo', async () => {
+  it('la nota de crédito E va con su tipo 021, el código X y en positivo', async () => {
     const result = await linesOf(storedExportRecord({ numero: 3, tipo: 21, totalCentavos: 50_000 }));
 
     expect(field(result.cbte, 9, 11)).toBe('021');
@@ -216,8 +201,7 @@ describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no
     expect(field(result.cbte, 243, 243)).toBe('X');
   });
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('el número de comprobante usa los 20 dígitos, también el más alto de ARCA', async () => {
+  it('el número de comprobante usa los 20 dígitos, también el más alto de ARCA', async () => {
     const result = await linesOf(storedRecord({ numero: 99_999_999, puntoVenta: 9997, tipo: 1 }));
 
     // Punto de venta, número y número hasta.
@@ -270,8 +254,7 @@ describe('vatBookRecord: lo que no entra se dice, no se corrige', () => {
     ],
   ];
 
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails.each(cases)('%s', async (_name, record, reason) => {
+  it.each(cases)('%s', async (_name, record, reason) => {
     expect(await reasonFor(record)).toBe(reason);
   });
 });

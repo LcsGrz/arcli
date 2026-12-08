@@ -2,9 +2,9 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
+import { vatBookFiles } from '../vat-book.records';
 
 import { storedExportRecord, storedRecord } from './fixtures/vat-book-records';
-import { loadVatBookRecords } from './vat-book.pending';
 
 /*
  * Para cualquier mes que entra en el libro: cada línea mide 266 o 62 bytes antes del CRLF (un nombre con cualquier
@@ -111,10 +111,7 @@ const exportRecord = fc
   .map((fields) => storedExportRecord(fields));
 
 describe('vatBookFiles: propiedades', () => {
-  // Tests primero (Libro IVA, PR 2): pasa a it() al implementarlo.
-  it.fails('266 y 62 bytes por línea antes del CRLF, y tantas alícuotas como suma el campo 19', async () => {
-    const { vatBookFiles } = await loadVatBookRecords();
-
+  it('266 y 62 bytes por línea antes del CRLF, y tantas alícuotas como suma el campo 19', async () => {
     fc.assert(
       fc.property(fc.array(fc.oneof(abRecord, exportRecord), { maxLength: 12, minLength: 1 }), (records) => {
         const result = vatBookFiles(records);
