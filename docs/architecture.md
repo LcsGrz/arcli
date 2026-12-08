@@ -126,7 +126,7 @@ Desde ARQ-12 ARCLI puede guardar lo que emite en bases SQLite de la carpeta de d
 
 ## El plugin de PDF
 
-`@arcasdk/pdf` renderiza con Puppeteer y descarga un navegador, así que **no es dependencia de ARCLI**. Se instala con `npm install --ignore-scripts` en `<carpeta de config>/plugins/pdf` y se carga con `createRequire` (`src/services/pdf/pdf-plugin.ts`). ARCLI fija una versión del plugin; si cambia, `arcli pdf` lo avisa. Comportamiento para usuarios: [PDF de comprobantes](pdf.md).
+`@arcasdk/pdf` renderiza con Puppeteer y descarga un navegador, así que **no es dependencia de ARCLI**. ARCLI trae su `package.json` y su `package-lock.json` en `assets/plugin-pdf/`: `arcli pdf instalar` los copia a `<carpeta de config>/plugins/pdf`, instala con `npm ci --ignore-scripts` y se carga con `createRequire` (`src/services/pdf/pdf-plugin.ts`). Así fija la versión del plugin y la de cada dependencia (puppeteer, jsdom, handlebars), que se cargan en el mismo proceso que lee la clave privada: una versión nueva de una dependencia no entra sin una versión nueva de ARCLI. Una instalación con otra versión o con otro lockfile (como las que hacían las versiones anteriores de ARCLI con `npm install`) no se carga: `arcli pdf` lo avisa y `arcli pdf instalar` la rehace. Para subir el plugin, ver [Desarrollo](development.md#plugin-de-pdf). Comportamiento para usuarios: [PDF de comprobantes](pdf.md).
 
 ## Cómo extender
 

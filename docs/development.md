@@ -45,28 +45,30 @@ Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno)
 
 ## Scripts
 
-| Script                     | Qué hace                                                                                       |
-| -------------------------- | ---------------------------------------------------------------------------------------------- |
-| `yarn dev`                 | Corre el CLI desde el código fuente, con la [config de desarrollo](#config-de-desarrollo)      |
-| `yarn dev:prod`            | Lo mismo, con tu configuración real de ARCLI                                                   |
-| `yarn datos:ejemplo`       | Siembra datos de ejemplo (solo testing); sin `ARCLI_CONFIG_DIR`, en tu carpeta de datos real   |
-| `yarn build`               | Compila TypeScript a `dist/`                                                                   |
-| `yarn typecheck`           | Chequeo de tipos de código y tests                                                             |
-| `yarn test`                | Suite de Vitest                                                                                |
-| `yarn test:coverage`       | Suite con cobertura (falla si baja de los pisos configurados)                                  |
-| `yarn test:e2e`            | Tests de punta a punta sobre el `dist/` compilado (antes, `yarn build`)                        |
-| `yarn test:arca`           | Tests contra ARCA testing con tu config; solo local (antes, `yarn build`)                      |
-| `yarn lint`                | ESLint, Prettier y los guardarraíles (`lint:eslint`, `lint:prettier`, `lint:guardrails`)       |
-| `yarn lint:guardrails`     | Código muerto, duplicación, ciclos, lockfile y licencias (ver [Guardarraíles](#guardarraíles)) |
-| `yarn check:repo`          | Los tests del formato del CHANGELOG y de las docs al día con el código                         |
-| `yarn lint:eslint:fix`     | Corrige lo que ESLint puede arreglar solo                                                      |
-| `yarn lint:prettier:fix`   | Formatea con Prettier                                                                          |
-| `yarn docs:comprobantes`   | Escribe `docs/comprobantes/` desde `scripts/docs/comprobantes.ts`                              |
-| `yarn docs:readme-iconos`  | Escribe `docs/assets/iconos/` desde `site/src/icons.ts` y los títulos del README               |
-| `yarn contrato:actualizar` | Regenera la lista del contrato público (`src/cli/__tests__/public-contract.txt`)               |
-| `yarn monotributo:tabla`   | Actualiza la tabla de categorías incluida desde la página de ARCA (ver abajo)                  |
-| `yarn pack:check`          | Empaqueta `dist`, lo instala en una carpeta temporal y corre `arcli --version` y `--ayuda`     |
-| `yarn open-source:check`   | `typecheck`, `test:coverage`, `build`, publint, `test:e2e` y `pack:check`                      |
+| Script                     | Qué hace                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `yarn dev`                 | Corre el CLI desde el código fuente, con la [config de desarrollo](#config-de-desarrollo)              |
+| `yarn dev:prod`            | Lo mismo, con tu configuración real de ARCLI                                                           |
+| `yarn datos:ejemplo`       | Siembra datos de ejemplo (solo testing); sin `ARCLI_CONFIG_DIR`, en tu carpeta de datos real           |
+| `yarn build`               | Compila TypeScript a `dist/`                                                                           |
+| `yarn typecheck`           | Chequeo de tipos de código y tests                                                                     |
+| `yarn test`                | Suite de Vitest                                                                                        |
+| `yarn test:coverage`       | Suite con cobertura (falla si baja de los pisos configurados)                                          |
+| `yarn test:e2e`            | Tests de punta a punta sobre el `dist/` compilado (antes, `yarn build`)                                |
+| `yarn test:arca`           | Tests contra ARCA testing con tu config; solo local (antes, `yarn build`)                              |
+| `yarn lint`                | ESLint, Prettier y los guardarraíles (`lint:eslint`, `lint:prettier`, `lint:guardrails`)               |
+| `yarn lint:guardrails`     | Código muerto, duplicación, ciclos, lockfile y licencias (ver [Guardarraíles](#guardarraíles))         |
+| `yarn check:repo`          | Los tests del formato del CHANGELOG y de las docs al día con el código                                 |
+| `yarn lint:eslint:fix`     | Corrige lo que ESLint puede arreglar solo                                                              |
+| `yarn lint:prettier:fix`   | Formatea con Prettier                                                                                  |
+| `yarn docs:comprobantes`   | Escribe `docs/comprobantes/` desde `scripts/docs/comprobantes.ts`                                      |
+| `yarn docs:readme-iconos`  | Escribe `docs/assets/iconos/` desde `site/src/icons.ts` y los títulos del README                       |
+| `yarn contrato:actualizar` | Regenera la lista del contrato público (`src/cli/__tests__/public-contract.txt`)                       |
+| `yarn monotributo:tabla`   | Actualiza la tabla de categorías incluida desde la página de ARCA (ver abajo)                          |
+| `yarn pdf:lockfile`        | Regenera el lockfile del plugin de PDF (ver [Plugin de PDF](#plugin-de-pdf))                           |
+| `yarn pdf:probar`          | Instala el plugin de PDF en una config vacía y genera un PDF de ejemplo (con red; antes, `yarn build`) |
+| `yarn pack:check`          | Empaqueta `dist`, lo instala en una carpeta temporal y corre `arcli --version` y `--ayuda`             |
+| `yarn open-source:check`   | `typecheck`, `test:coverage`, `build`, publint, `test:e2e` y `pack:check`                              |
 
 `tsconfig.json` tiene `noUncheckedIndexedAccess` (ARQ-15): leer `lista[i]` o `registro[clave]` da `T | undefined`, también en los tests. En los tests, `at`, `first` y `entry` de `src/testing/indices.ts` devuelven el elemento o fallan con un mensaje claro; no se tapa el `undefined` con `!` ni con `as`.
 
@@ -211,7 +213,7 @@ Como `main` es la default, GitHub y `gh pr create` proponen `main` como base: lo
 
 Hay tres workflows en `.github/workflows/`:
 
-- **CI** (`ci.yml`): en cada push a `main` o `dev` y en cada pull request instala sin scripts de dependencias (`--ignore-scripts`) y corre lint, typecheck, tests con cobertura, build, los tests de punta a punta y `pack:check`. En Linux con Node 22 (el mínimo de `engines`), 24 y 26; en Windows y macOS con Node 24.
+- **CI** (`ci.yml`): en cada push a `main` o `dev` y en cada pull request instala sin scripts de dependencias (`--ignore-scripts`) y corre lint, typecheck, tests con cobertura, build, los tests de punta a punta y `pack:check` (en Windows, también `pdf:probar`). En Linux con Node 22 (el mínimo de `engines`), 24 y 26; en Windows y macOS con Node 24.
 - **Release** (`release.yml`): se dispara al publicar una release de GitHub y publica en npm lo que apunta su tag. Falla si el tag no coincide con la versión de `package.json` o no está en `main`. Tiene tres jobs: `build` valida, empaqueta y prueba el `.tgz` sin permiso para publicar y arma el SBOM; `sbom` adjunta el SBOM a la release de GitHub; `publish` solo baja el `.tgz` y lo publica. No usa cache y no corre scripts de dependencias.
 
   `publish` corre en el environment `npm`, que solo acepta tags `v*` y espera tu aprobación en Actions ("Review deployments"). Los tags `v*` están protegidos por un ruleset ("Tags de release"): solo un admin del repo los puede crear, mover o borrar.
@@ -238,6 +240,19 @@ El SBOM (`arcli-sbom.cdx.json`, CycloneDX) lista las dependencias de producción
 7. Abrir el PR `main` → `dev` y mergearlo con merge commit (ver [Ramas](#ramas)).
 
 Versionado: cambios que rompen el contrato del CLI → mayor; flags, comandos o claves nuevas y validaciones que adelantan rechazos de ARCA → menor; correcciones sin cambio de contrato → patch.
+
+### Plugin de PDF
+
+ARCLI fija la versión de `@arcasdk/pdf` en `PDF_PLUGIN_VERSION` (`src/services/pdf/pdf-plugin.ts`) y la de todas sus dependencias en `assets/plugin-pdf/package-lock.json`, que viaja en el paquete de npm (`assets` está en `files`; `pack:check` lo verifica). `arcli pdf instalar` copia ese lockfile y su `package.json` a la carpeta del plugin y corre `npm ci --ignore-scripts`.
+
+Para subir el plugin, o para tomar un arreglo de seguridad de una de sus dependencias:
+
+1. Si cambia el plugin, subí `PDF_PLUGIN_VERSION`.
+2. Corré `yarn pdf:lockfile`: arma el `package.json` con esa versión y regenera el lockfile contra el registro de npm, sin instalar nada.
+3. Revisá el diff del lockfile: cada versión nueva entra al proceso que lee la clave privada.
+4. Probalo: `yarn build && yarn pdf:probar` corre `arcli pdf instalar` en una carpeta de config vacía y genera un PDF de ejemplo, sin ARCA. El CI lo corre en Windows.
+
+`pdf-plugin-lock.test.ts` falla si la versión del lockfile no es `PDF_PLUGIN_VERSION` o si una dependencia no sale del registro de npm con su integridad. Quien tenía el plugin instalado con otro lockfile lo ve en `arcli pdf` y lo reinstala con `arcli pdf instalar`.
 
 ## Trabajar con agentes
 

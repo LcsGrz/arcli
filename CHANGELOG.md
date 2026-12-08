@@ -47,6 +47,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** si la base pierde una parte, guardar la recrea y avisa: lo de ARCA vuelve al consultar; lo demás, desde una copia (#383).
 - **Datos locales:** guardar aparta y repone desde una copia una base que perdió la lista de comprobantes, en vez de fallar con `inesperado` (#383).
 
+### 🔒 Seguridad
+
+- **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts.
+
+<details><summary>Detalle</summary>
+
+**Dependencias del plugin de PDF fijas.** ARCLI ya fijaba la versión de `@arcasdk/pdf`, pero no la de sus dependencias (puppeteer, jsdom, handlebars y otras), que se cargan en el mismo proceso que lee tu clave privada: cada instalación podía traer versiones nuevas. Ahora ARCLI trae el lockfile del plugin y `arcli pdf instalar` instala exactamente esas versiones, verificadas por su hash, con `npm ci --ignore-scripts`: una versión nueva de una dependencia llega solo con una versión nueva de ARCLI. Si ya tenías el plugin instalado, `arcli pdf` lo muestra como no instalado, con "instalada con otra versión de ARCLI", y `config revisar` lo avisa; para generar PDFs, volvé a correr `arcli pdf instalar` (en una terminal, al pedir un PDF ARCLI ofrece hacerlo). Los comandos, flags y campos de `--json` son los mismos: `instalado` es `false` hasta reinstalarlo.
+
+</details>
+
 ## [2.7.0] - 2026-12-06 · Clientes y datos locales
 
 Lo que emitís queda guardado en esta computadora, con una agenda de clientes para facturarles sin escribir su CUIT y `arcli constatar` para verificar lo que te entregan. También un asistente que corrige solo lo que marcás y elige el punto de venta de la lista de ARCA.
