@@ -7,7 +7,7 @@ import {
 import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
 import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
 import { fetchRangeCommand } from '../vouchers/voucher-fetch-command';
-import type { VoucherNumber } from '../vouchers/voucher-record-store';
+import type { LastNumber, PeriodBoundary, VoucherNumber, VoucherPeriod } from '../vouchers/voucher-record-store';
 
 import { isVatBookVoucherType, lacksFullDetail, vatBookShortcut } from './vat-book.voucher-types';
 
@@ -16,39 +16,6 @@ import { isVatBookVoucherType, lacksFullDetail, vatBookShortcut } from './vat-bo
  * consecutividad" de las operaciones (página de IVA Simple) y ARCLI no sabe todo lo emitido, pero sí qué no sabe. Pura: entra lo leído de la base y sale cada
  * problema con el comando que lo arregla. Los comandos no llevan el entorno (`--testing`): lo agrega quien los muestra.
  */
-
-/*
- * `PeriodBoundary` y `LastNumber` son, campo por campo, los del puerto `VoucherRecordStore` (`findPeriodBoundaries` y
- * `lastNumbers`), que todavía no está en esta rama: cuando esté, se importan de ahí y se borran estos.
- */
-
-/** Un vecino del período: un comprobante guardado fuera del mes. */
-interface PeriodNeighbor {
-  readonly fecha: string;
-  readonly numero: number;
-}
-
-/**
- * Un tipo y punto de venta con algún comprobante vigente guardado, y sus vecinos fuera de un período. Cada vecino está
- * solo si lo hay.
- */
-export interface PeriodBoundary {
-  readonly puntoVenta: number;
-  readonly tipo: number;
-  /** El vigente de número más alto con fecha anterior al período. */
-  readonly previous?: PeriodNeighbor;
-  /** El vigente de número más bajo con fecha posterior al período. */
-  readonly next?: PeriodNeighbor;
-}
-
-/** Una fila de `ultimos_numeros`: el último número que informó ARCA y cuándo se le preguntó (ISO UTC). */
-export interface LastNumber {
-  readonly consultadoEl: string;
-  /** 0 es "todavía ninguno". */
-  readonly numero: number;
-  readonly puntoVenta: number;
-  readonly tipo: number;
-}
 
 /** El mes, del primero al último día, en `YYYY-MM-DD`. */
 interface VatBookPeriod {
@@ -62,17 +29,19 @@ interface VoucherSeries {
   readonly tipo: number;
 }
 
-/** Un comprobante vigente del mes (lo que hace falta de `findByPeriod`). */
+/** Un comprobante vigente del mes (lo que hace falta de `readPeriod`). */
 export interface PeriodVoucher extends VoucherNumber {
   readonly detalleCompleto?: boolean;
   readonly fecha: string;
 }
 
-export interface VatBookCompletenessInput {
-  readonly bordes: readonly PeriodBoundary[];
-  readonly comprobantes: readonly PeriodVoucher[];
+/**
+ * Lo que devuelve `readPeriod` (`VoucherPeriod`) y el mes que se leyó: `{ ...await store.readPeriod(desde, hasta),
+ * periodo: { desde, hasta } }`. De cada comprobante alcanza con el número, la fecha y si tiene el detalle.
+ */
+export interface VatBookCompletenessInput extends Omit<VoucherPeriod, 'records'> {
   readonly periodo: VatBookPeriod;
-  readonly ultimosNumeros: readonly LastNumber[];
+  readonly records: readonly PeriodVoucher[];
 }
 
 /** Cada problema trae el comando que lo arregla (`arcli consultar fb 121 --pv 3`), uno por grupo. */
@@ -135,7 +104,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
 
   const huecos = series.flatMap(gapsOf);
   const bordes = series.flatMap((facts) => edgesOf(facts, isAfterLastEmission));
-  const sinDetalle = input.comprobantes
+  const sinDetalle = input.records
     .filter((voucher) => isVatBookVoucherType(voucher.tipo) && lacksFullDetail(voucher))
     .toSorted(byNumber)
     .map(({ numero, puntoVenta, tipo }) => ({
@@ -163,10 +132,10 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
 }
 
 /** Cada tipo y punto de venta conocido, por punto de venta y tipo, con sus números del mes ordenados y sin repetir. */
-function collectSeries({ bordes, comprobantes, ultimosNumeros }: VatBookCompletenessInput): SeriesFacts[] {
+function collectSeries({ boundaries, lastNumbers, records }: VatBookCompletenessInput): SeriesFacts[] {
   const key = ({ puntoVenta, tipo }: VoucherSeries) => `${puntoVenta}-${tipo}`;
   const known = new Map(
-    [...comprobantes, ...bordes, ...ultimosNumeros].map(({ puntoVenta, tipo }) => [
+    [...records, ...boundaries, ...lastNumbers].map(({ puntoVenta, tipo }) => [
       key({ puntoVenta, tipo }),
       { puntoVenta, tipo },
     ]),
@@ -177,10 +146,10 @@ function collectSeries({ bordes, comprobantes, ultimosNumeros }: VatBookComplete
     .toSorted(bySeries)
     .map((series) => ({
       ...series,
-      boundary: bordes.find((boundary) => key(boundary) === key(series)),
-      lastNumber: ultimosNumeros.find((lastNumber) => key(lastNumber) === key(series)),
+      boundary: boundaries.find((boundary) => key(boundary) === key(series)),
+      lastNumber: lastNumbers.find((lastNumber) => key(lastNumber) === key(series)),
       numbers: [
-        ...new Set(comprobantes.filter((voucher) => key(voucher) === key(series)).map(({ numero }) => numero)),
+        ...new Set(records.filter((voucher) => key(voucher) === key(series)).map(({ numero }) => numero)),
       ].toSorted((left, right) => left - right),
     }));
 }
