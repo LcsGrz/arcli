@@ -44,8 +44,12 @@ export function resolveExportRuleDate(value: string, today: string | undefined):
   return today ? date : undefined;
 }
 
-/** Cuantos dias antes y despues de la fecha de envio acepta ARCA la fecha de la E (1500, WSFEX v3.1.0). */
-const EXPORT_DATE_WINDOW_DAYS = 5;
+/**
+ * Cuantos dias antes y despues de la fecha de envio acepta ARCA la fecha de la E (1500, WSFEX v3.1.0).
+ *
+ * @internal Lo usa la completitud del Libro IVA, que todavia no tiene comando.
+ */
+export const EXPORT_DATE_WINDOW_DAYS = 5;
 
 /**
  * La fecha mas temprana que ARCA acepta para la factura o la nota E (1500, WSFEX v3.1.0), la misma ventana que

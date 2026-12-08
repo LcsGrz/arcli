@@ -50,20 +50,39 @@ interface BillingDateWindow {
   readonly sameMonthWhenFuture: boolean;
 }
 
-/** Ventana de CbteFch respecto de hoy segun ARCA: 10016 el rango y 10152 el mes (WSFEv1 v4.7). */
+/** Ventanas de CbteFch respecto de hoy segun ARCA: 10016 el rango y 10152 el mes (WSFEv1 v4.7). */
+const ELECTRONIC_CREDIT_DATE_WINDOW: BillingDateWindow = {
+  maxDaysAfter: 1,
+  maxDaysBefore: 5,
+  sameMonthWhenFuture: true,
+};
+const PRODUCTS_DATE_WINDOW: BillingDateWindow = { maxDaysAfter: 5, maxDaysBefore: 5, sameMonthWhenFuture: true };
+const SERVICES_DATE_WINDOW: BillingDateWindow = { maxDaysAfter: 10, maxDaysBefore: 10, sameMonthWhenFuture: false };
+
+/**
+ * Lo mas que ARCA deja fechar un comprobante de WSFEv1 antes del dia en que se emite (10016, WSFEv1 v4.7): hasta ese
+ * dia despues del fin de un mes todavia se pueden emitir comprobantes con fecha de ese mes.
+ *
+ * @internal Lo usa la completitud del Libro IVA, que todavia no tiene comando.
+ */
+export const LONGEST_BILLING_DAYS_BEFORE = Math.max(
+  ...[ELECTRONIC_CREDIT_DATE_WINDOW, PRODUCTS_DATE_WINDOW, SERVICES_DATE_WINDOW].map((window) => window.maxDaysBefore),
+);
+
+/** La ventana de CbteFch de un comprobante, segun su tipo y concepto. */
 function resolveBillingDateWindow(
   concept: BillingCommandInput['concept'] | undefined,
   voucherKind: VoucherKindDefinition,
 ): BillingDateWindow {
   if (voucherKind.isElectronicCredit) {
-    return { maxDaysAfter: 1, maxDaysBefore: 5, sameMonthWhenFuture: true };
+    return ELECTRONIC_CREDIT_DATE_WINDOW;
   }
 
   if (concept === 'productos') {
-    return { maxDaysAfter: 5, maxDaysBefore: 5, sameMonthWhenFuture: true };
+    return PRODUCTS_DATE_WINDOW;
   }
 
-  return { maxDaysAfter: 10, maxDaysBefore: 10, sameMonthWhenFuture: false };
+  return SERVICES_DATE_WINDOW;
 }
 
 /**

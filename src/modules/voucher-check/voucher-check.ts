@@ -15,7 +15,8 @@ import type { VoucherKindDefinition } from '../billing/billing.types';
 import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
 import { formatVoucherSubject } from '../billing/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { getExportVoucherKindByArcaType, getExportVoucherKindByShortcut } from '../export/export.kinds';
+import { getExportVoucherKindByShortcut } from '../export/export.kinds';
+import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 
 /*
  * `arcli constatar` (SDK-10): constatar en WSCDC un comprobante que emitió otro. Los límites salen del manual del
@@ -143,7 +144,7 @@ function fromArcaType(voucherType: number): ResolvedType {
 
   return {
     kind,
-    shortcut: kind?.shortcut ?? getExportVoucherKindByArcaType(voucherType)?.shortcut ?? null,
+    shortcut: voucherShortcutByArcaType(voucherType) ?? null,
     voucherType,
   };
 }
