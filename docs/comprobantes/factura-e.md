@@ -36,7 +36,7 @@ Ej.: `-m 15000`
 
 ### Cliente del exterior
 
-Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.
+Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo, y sus valores habituales (descripción, moneda, tipo, idioma, incoterm y forma de pago) en lo que no escribas. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |

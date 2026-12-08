@@ -92,6 +92,7 @@ Con `--cliente` en la línea de comandos, el mismo cliente vale para todo el lot
 ### Resultado esperado
 
 - cada comprobante con el documento, la condición de IVA, el nombre y el domicilio de su cliente; lo que el comprobante escribe (`receptorDomicilio`, `ivaReceptor`…) gana a lo guardado
+- cada comprobante con los valores habituales de su cliente (concepto, descripción, alícuota, moneda, condición de venta) en lo que no escribe, por encima de la config; un `codigoMoneda` del comprobante descarta la moneda habitual, y una `cotizacionMoneda` sin `codigoMoneda` no va con una moneda habitual distinta de la de la config (va la oficial)
 - en JSON, cada resultado con `clienteGuardado: { id, alias }`
 
 ### Errores comunes
