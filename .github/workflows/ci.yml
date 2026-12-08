@@ -75,6 +75,13 @@ jobs:
       - name: El paquete se instala y arranca
         run: yarn pack:check
 
+      # Con red: `arcli pdf instalar` con el lockfile del plugin (npm.cmd ci) y un PDF de ejemplo con el Chrome del
+      # runner. Solo en Windows: es donde el spawn de npm difiere; en macOS y Linux se prueba a mano al subir el lockfile.
+      - name: Plugin de PDF de punta a punta
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        run: yarn pdf:probar
+
   # Los datos locales en SQLite (ARQ-12): node:sqlite cambia entre versiones de Node (el aviso de 22, `defensive`,
   # `undefined` en 26) y el bloqueo de archivos entre sistemas, asi que van en los 3 SO x 4 Node. 22.22.1 es el minimo
   # de "engines"; check-latest para no quedarse con un Node del cache del runner.

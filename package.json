@@ -53,7 +53,7 @@
     "lint:eslint:fix": "eslint --fix 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
     "lint:prettier": "prettier --check 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
     "lint:prettier:fix": "prettier --write 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
-    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && lockfile-lint --path yarn.lock --type yarn --allowed-hosts npm yarn --validate-https && node ./scripts/licenses/check-licenses.mjs",
+    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && lockfile-lint --path yarn.lock --type yarn --allowed-hosts npm yarn --validate-https && lockfile-lint --path assets/plugin-pdf/package-lock.json --type npm --allowed-hosts npm --validate-https --validate-integrity --validate-package-names && node ./scripts/licenses/check-licenses.mjs",
     "open-source:check": "yarn typecheck && yarn test:coverage && yarn build && publint --strict --pack npm && yarn test:e2e && yarn pack:check",
     "prepack": "yarn build",
     "pack:check": "node ./scripts/check-package.mjs",
@@ -67,7 +67,9 @@
     "docs:comprobantes": "tsx scripts/docs/generar-comprobantes.ts",
     "docs:readme-iconos": "tsx scripts/docs/generar-readme-iconos.ts",
     "contrato:actualizar": "node ./scripts/update-contract.mjs",
-    "monotributo:tabla": "tsx scripts/monotributo/actualizar-tabla.ts"
+    "monotributo:tabla": "tsx scripts/monotributo/actualizar-tabla.ts",
+    "pdf:lockfile": "node ./scripts/pdf/regenerar-lockfile.mjs",
+    "pdf:probar": "node --import tsx scripts/pdf/probar-plugin.ts"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx}": [

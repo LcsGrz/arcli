@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -12,7 +12,7 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
-import { PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
+import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
 import { at } from '../../../testing/indices';
 
 /**
@@ -156,6 +156,9 @@ function fakeArca([method, call]: RunOptions['hold']): string {
  */
 function writePdfPlugin([step, call]: RunOptions['hold']): void {
   const modules = join(directory, 'plugins', 'pdf', 'node_modules');
+
+  // Como lo deja `arcli pdf instalar`: sin el lockfile de arcli al lado, no se carga.
+  cpSync(PDF_PLUGIN_LOCK_FOLDER, join(directory, 'plugins', 'pdf'), { recursive: true });
   const write = (name: string, version: string, source: string): void => {
     mkdirSync(join(modules, name), { recursive: true });
     writeFileSync(join(modules, name, 'package.json'), JSON.stringify({ main: 'index.js', name, version }));

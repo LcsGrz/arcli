@@ -1010,14 +1010,14 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 }
 ```
 
-| Campo              | Tipo             | Descripción                                                                                  |
-| ------------------ | ---------------- | -------------------------------------------------------------------------------------------- |
-| `instalado`        | `boolean`        | El plugin está instalado                                                                     |
-| `navegador`        | `string \| null` | Navegador que usa para el PDF; `null` si no encontró ninguno                                 |
-| `origenNavegador`  | `string \| null` | `config` (`pdfNavegador`), `entorno` (`PUPPETEER_EXECUTABLE_PATH`), `sistema` o `descargado` |
-| `ruta`             | `string`         | Carpeta del plugin                                                                           |
-| `version`          | `string`         | Versión del plugin que usa esta versión de ARCLI                                             |
-| `versionInstalada` | `string \| null` | Versión instalada; `null` si no está instalado                                               |
+| Campo              | Tipo             | Descripción                                                                                                                                                                                                                                                |
+| ------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `instalado`        | `boolean`        | El plugin está listo para generar PDFs: la versión y el lockfile de esta versión de ARCLI, y un navegador. Si es `false` con `versionInstalada` igual a `version`, se instaló con otra versión de ARCLI (o falta el navegador): corré `arcli pdf instalar` |
+| `navegador`        | `string \| null` | Navegador que usa para el PDF; `null` si no encontró ninguno                                                                                                                                                                                               |
+| `origenNavegador`  | `string \| null` | `config` (`pdfNavegador`), `entorno` (`PUPPETEER_EXECUTABLE_PATH`), `sistema` o `descargado`                                                                                                                                                               |
+| `ruta`             | `string`         | Carpeta del plugin                                                                                                                                                                                                                                         |
+| `version`          | `string`         | Versión del plugin que usa esta versión de ARCLI                                                                                                                                                                                                           |
+| `versionInstalada` | `string \| null` | Versión del plugin que hay en la carpeta, aunque no sea la que usa ARCLI o se haya instalado con otra versión de ARCLI; `null` si no hay ninguna o si la instalación de esta versión quedó a medias                                                        |
 
 `arcli pdf desinstalar --json` devuelve `{ "desinstalado": true, "ruta": "..." }`.
 

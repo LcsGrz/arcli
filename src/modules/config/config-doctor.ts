@@ -45,6 +45,8 @@ export interface ConfigDoctorPdfPlugin {
   readonly browser?: string;
   /** Version instalada, aunque no sea la que espera arcli; sin definir, no esta instalado. */
   readonly installedVersion?: string;
+  /** La version es la esperada, pero no se instalo con el lockfile de esta version de arcli. */
+  readonly staleInstall?: boolean;
   readonly version: string;
 }
 
@@ -120,6 +122,12 @@ function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport[
   if (plugin.installedVersion !== plugin.version) {
     return warning(
       `Está instalada la versión ${plugin.installedVersion} y ARCLI usa la ${plugin.version}. Actualizalo con \`arcli pdf instalar\`.`,
+    );
+  }
+
+  if (plugin.staleInstall) {
+    return warning(
+      'Se instaló con otra versión de ARCLI, sin las versiones de sus dependencias que fija esta. Reinstalalo con `arcli pdf instalar`.',
     );
   }
 
