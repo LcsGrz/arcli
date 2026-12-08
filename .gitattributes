@@ -5,3 +5,7 @@
 *.mp4 binary
 *.png binary
 *.pdf binary
+
+# Los archivos esperados del Libro IVA Digital van byte a byte: Latin-1 y CRLF, como los pide ARCA. Sin conversión de
+# fin de línea ni de codificación en ningún SO.
+src/modules/vat-book/__tests__/fixtures/*.txt -text diff
