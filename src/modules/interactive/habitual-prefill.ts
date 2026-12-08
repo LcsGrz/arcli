@@ -3,10 +3,10 @@ import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput, BillingConcept, BillingIvaRate } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { toIsoCurrencyCode } from '../billing/currency-codes';
-import { billingHabitualFor } from '../clients/client-habitual';
+import { type BillingHabitual, billingHabitualFor } from '../clients/client-habitual';
 import type { ArcliConfig } from '../config/config.schemas';
 
-import { type AdvancedOptions, configExchangeRateFor } from './billing-optionals';
+import { type AdvancedOptions, type BillingOptionalsContext, configExchangeRateFor } from './billing-optionals';
 import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 
 /*
@@ -43,9 +43,9 @@ function currencyOptions(
 }
 
 /**
- * Los opcionales con la moneda y la alícuota habituales del cliente que sirven para el comprobante
- * (`billingHabitualFor`): la moneda arranca como la tomaría el CLI sin `--cm` y la alícuota, marcada. Sin valores
- * habituales, los mismos opcionales.
+ * Los opcionales con los valores habituales del cliente que sirven para el comprobante (`billingHabitualFor`): la
+ * moneda arranca como la tomaría el CLI sin `--cm`, la alícuota marcada, y la descripción y la condición de venta en
+ * "Descripción y condición de venta del PDF". Sin valores habituales, los mismos opcionales.
  */
 export function advancedWithHabitual(
   advanced: AdvancedOptions,
@@ -61,9 +61,43 @@ export function advancedWithHabitual(
   const withCurrency =
     values.codigoMoneda === undefined ? advanced : { ...advanced, ...currencyOptions(config, values.codigoMoneda) };
 
-  return values.alicuotaIva === undefined
-    ? withCurrency
-    : { ...withCurrency, ivaRate: values.alicuotaIva as BillingIvaRate };
+  return {
+    ...withCurrency,
+    ...(values.alicuotaIva === undefined ? {} : { ivaRate: values.alicuotaIva as BillingIvaRate }),
+    ...(values.descripcion === undefined ? {} : { pdfDescription: values.descripcion }),
+    ...(values.condicionVenta === undefined ? {} : { saleCondition: values.condicionVenta }),
+  };
+}
+
+/**
+ * Los valores habituales del cliente que sigue siendo el receptor y sirven para el comprobante: los pasos que los
+ * precargan dependen de esto (`HABITUAL_DEPENDENCY`), así otro cliente vuelve a precargar con los suyos o con la config.
+ */
+export function habitualOfReceiver(
+  state: Parameters<typeof activeSavedClient>[0],
+  voucherKind: Pick<VoucherKindDefinition, 'letter'> | undefined,
+): BillingHabitual | undefined {
+  const client = activeSavedClient(state);
+  const values = client && billingHabitualFor(client.habitual, voucherKind).values;
+
+  return values && Object.keys(values).length > 0 ? values : undefined;
+}
+
+/**
+ * Con qué arranca "Descripción y condición de venta del PDF": solo con un cliente que tiene alguna de las dos (si no,
+ * ese opcional no se ofrece). La condición de la config es la que va si el cliente no tiene una.
+ */
+export function savedClientPdfOf(
+  state: Parameters<typeof activeSavedClient>[0],
+  voucherKind: Pick<VoucherKindDefinition, 'letter'> | undefined,
+  config: Pick<ArcliConfig, 'condicionVenta'>,
+): BillingOptionalsContext['savedClientPdf'] {
+  const client = activeSavedClient(state);
+  const values = client && billingHabitualFor(client.habitual, voucherKind).values;
+
+  return client && (values?.descripcion !== undefined || values?.condicionVenta !== undefined)
+    ? { client: client.link.id, configSaleCondition: config.condicionVenta }
+    : undefined;
 }
 
 /** El concepto habitual del cliente que sigue siendo el receptor, para marcarlo en "¿Qué estás facturando?". */
@@ -82,27 +116,30 @@ export function habitualIvaRate(
 }
 
 /**
- * Lo que la entrada toma de los valores habituales además de lo que se pregunta: la descripción y la condición de venta
- * (arrancan escritas en las preguntas del PDF) y la alícuota que no sirve para el comprobante, para el aviso de la
- * vista previa (`ignoredHabitualWarnings`). Solo mientras el cliente sea el receptor.
+ * Lo que la entrada toma de los valores habituales además de los opcionales: qué datos del PDF son los suyos sin cambiar
+ * (no los escribió quien factura) y la alícuota que no sirve para el comprobante, para el aviso de la vista previa
+ * (`ignoredHabitualWarnings`). Solo mientras el cliente sea el receptor.
  */
 export function habitualInputFields(
   client: SavedClientChoice | undefined,
   voucherKind: Pick<VoucherKindDefinition, 'letter'> | undefined,
-): Pick<BillingCommandInput, 'fromSavedClient' | 'pdfDescription' | 'saleCondition' | 'savedClientIgnored'> {
+  pdf: Pick<AdvancedOptions, 'pdfDescription' | 'saleCondition'>,
+): Pick<BillingCommandInput, 'fromSavedClient' | 'savedClientIgnored'> {
   if (!client) {
     return {};
   }
 
   const { ignored, values } = billingHabitualFor(client.habitual, voucherKind);
   const fromSavedClient = [
-    ...(values.descripcion === undefined ? [] : (['pdfDescription'] as const)),
-    ...(values.condicionVenta === undefined ? [] : (['saleCondition'] as const)),
+    ...(values.descripcion !== undefined && values.descripcion === pdf.pdfDescription
+      ? (['pdfDescription'] as const)
+      : []),
+    ...(values.condicionVenta !== undefined && values.condicionVenta === pdf.saleCondition
+      ? (['saleCondition'] as const)
+      : []),
   ];
 
   return {
-    ...(values.descripcion === undefined ? {} : { pdfDescription: values.descripcion }),
-    ...(values.condicionVenta === undefined ? {} : { saleCondition: values.condicionVenta }),
     ...(fromSavedClient.length > 0 ? { fromSavedClient } : {}),
     ...(ignored.length > 0 ? { savedClientIgnored: [...ignored] } : {}),
   };

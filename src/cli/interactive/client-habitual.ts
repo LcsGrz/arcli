@@ -12,6 +12,7 @@ import { EXPORT_LANGUAGES } from '../../modules/export/export.types';
 import { conceptChoices, currencyChoices, exportTypeChoices, ivaRateChoices } from '../../modules/interactive/choices';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 
+import { validateExportText } from './export-options';
 import type { FilterListRow } from './filter-list';
 import { askTextStep, type Choice, chooseManyStep, chooseOrTypeStep, chooseStep } from './prompts';
 
@@ -21,18 +22,37 @@ import { askTextStep, type Choice, chooseManyStep, chooseOrTypeStep, chooseStep 
  * `parseHabitualInput`, la validación del comando. Al facturarle, llegan precargados y se cambian antes de emitir.
  */
 
-/** Las claves de la familia del cliente, en el orden de la ficha. */
-export const habitualKeysOf = (family: HabitualFamily): readonly HabitualKey[] => HABITUAL_KEYS[family];
+/**
+ * Las claves que el asistente ofrece para la familia del cliente, en el orden de la ficha. En la E, sin la descripción:
+ * la E del asistente siempre lleva ítems, y con ítems no se usa (en `arcli fe` sin `--item`, sí: se carga con
+ * `arcli clientes editar … --descripcion`).
+ */
+export const habitualKeysOf = (family: HabitualFamily): readonly HabitualKey[] =>
+  family === 'e' ? HABITUAL_KEYS.e.filter((key) => key !== 'descripcion') : HABITUAL_KEYS.abc;
 
 /** Las filas de "¿Qué valores habituales cargás?". */
 function habitualKeyChoices(family: HabitualFamily): Array<Choice<HabitualKey>> {
   return habitualKeysOf(family).map((key) => ({ name: HABITUAL_LABELS[key], value: key }));
 }
 
-/** La validación del comando, como texto para la pregunta. */
+/** El largo de la descripción del PDF en A, B y C (`pdfDescription` de `billingCommandSchema`). */
+const PDF_DESCRIPTION_MAX = 200;
+
+/**
+ * La validación del comando, como texto para la pregunta: el mensaje nombra el valor, no el flag. También los largos con
+ * que se usan al facturar: la descripción del PDF y la forma de pago de la E (`Forma_pago`, WSFEX).
+ */
 function validateHabitual(key: HabitualKey, value: string): string | true {
   try {
-    parseHabitualInput({ values: { [key]: value } });
+    parseHabitualInput({ values: { [key]: value } }, { named: true });
+
+    if (key === 'formaPago') {
+      return validateExportText('paymentTerms')(value);
+    }
+
+    if (key === 'descripcion' && value.trim().length > PDF_DESCRIPTION_MAX) {
+      return `La descripción puede tener hasta ${PDF_DESCRIPTION_MAX} caracteres.`;
+    }
 
     return true;
   } catch (error) {
@@ -116,7 +136,8 @@ export async function askHabitualValue(
       parse: (text) => text.trim(),
       // Texto libre (la condición de venta, la forma de pago); en la moneda, Enter elige la que coincide.
       preferTyped: key !== 'codigoMoneda',
-      previous: current,
+      // Una moneda guardada con el código de ARCA (DOL) marca su fila (la de USD).
+      previous: rows.find((row) => row.keywords?.split(' ').includes(current?.toUpperCase() ?? ''))?.value ?? current,
       validate: (text) => validateHabitual(key, text),
     });
 

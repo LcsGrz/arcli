@@ -83,7 +83,7 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
 
   return {
     ...advanced,
-    ...habitualInputFields(savedClient, voucherKind),
+    ...habitualInputFields(savedClient, voucherKind, state.advanced),
     cbu,
     // Como en el CLI: el alias de la config va solo con su CBU.
     cbuAlias: fce ? (state.cbuAlias ?? savedCbuAlias(defaults, cbu)) : undefined,

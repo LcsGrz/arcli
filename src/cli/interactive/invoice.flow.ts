@@ -14,7 +14,7 @@ import {
   receiverChoices,
   reciboChoices,
 } from '../../modules/interactive/choices';
-import { advancedWithHabitual, habitualConcept } from '../../modules/interactive/habitual-prefill';
+import { advancedWithHabitual, habitualConcept, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
 import {
   billingRuleEnv,
   buildInvoiceInput,
@@ -64,7 +64,13 @@ import { emissionStep, type InteractiveSession, previewAndEmit } from './session
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
-import { receiverIvaStep, receiverSteps, withHabitualAdvanced } from './steps/receiver';
+import {
+  habitualDependency,
+  habitualReceiverStep,
+  receiverIvaStep,
+  receiverSteps,
+  withHabitualAdvanced,
+} from './steps/receiver';
 
 const ivaConditionFromQueryFits = (state: InvoiceState): boolean =>
   Boolean(
@@ -145,6 +151,7 @@ export function invoiceSteps(
       defaultIvaRate: defaultIvaRate(config),
       exchangeRateSuggestion,
       rules: rules(state),
+      savedClientPdf: savedClientPdfOf(state, state.voucherKind, config),
       voucherKind: requireStepValue(state.voucherKind, 'voucherKind'),
     }),
     name: 'avanzadas',
@@ -228,7 +235,10 @@ export function invoiceSteps(
       }),
       ivaConditionEdit(),
     ),
+    habitualReceiverStep<InvoiceState>((state) => state.voucherKind),
     {
+      // Otro cliente guardado (u otro receptor) vuelve a precargar el concepto.
+      dependsOn: [habitualDependency('concepto')],
       edit: conceptEdit(),
       name: 'concepto',
       run: async (state, { previous }) => {

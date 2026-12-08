@@ -350,33 +350,42 @@ export async function addClientFlow(
   });
 
   if (more) {
-    const fields = await chooseManyStep(
-      '¿Qué datos agregás?',
-      EXTRA_FIELDS.filter((field) => document.kind !== 'exterior' || field.id !== 'condicionIva').map((field) => ({
+    const choices = EXTRA_FIELDS.filter((field) => document.kind !== 'exterior' || field.id !== 'condicionIva').map(
+      (field) => ({
         ...(field.description ? { description: field.description } : {}),
         name: field.label,
         value: field.id,
-      })),
+      }),
     );
-    const extra =
-      fields === BACK
-        ? input
-        : await askExtras(
-            fields,
-            input,
-            {
-              condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
-              domicilio: lookup?.taxpayer?.address ?? undefined,
-            },
-            // Los de la E para uno del exterior, como `addClient` (`habitualFamilyOf`).
-            document.kind === 'exterior' ? 'e' : 'abc',
-          );
+    let marked: readonly ExtraField[] = [];
 
-    if (extra === BACK) {
-      return 'seguir';
+    // Esc en una pregunta de los datos (o en "¿Qué valores habituales cargás?") vuelve a "¿Qué datos agregás?", con lo
+    // marcado; Esc acá lo guarda con lo que ya tiene.
+    for (;;) {
+      const fields = await chooseManyStep('¿Qué datos agregás?', choices, marked);
+
+      if (fields === BACK) {
+        break;
+      }
+
+      const extra = await askExtras(
+        fields,
+        input,
+        {
+          condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
+          domicilio: lookup?.taxpayer?.address ?? undefined,
+        },
+        // Los de la E para uno del exterior, como `addClient` (`habitualFamilyOf`).
+        document.kind === 'exterior' ? 'e' : 'abc',
+      );
+
+      if (extra !== BACK) {
+        input = extra;
+        break;
+      }
+
+      marked = fields;
     }
-
-    input = extra;
   }
 
   const result = await addClient(store, input, {

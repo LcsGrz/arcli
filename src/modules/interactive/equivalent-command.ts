@@ -8,6 +8,9 @@ import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
 
 import type { SavedClientChoice } from './saved-client-choice';
 
+/** Lo que dice el PDF sin `--descripcion` (`pdf-data.mapper.ts`). */
+const PDF_DEFAULT_DESCRIPTION = 'Según detalle';
+
 const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
   productos: '--cp',
   'productos-servicios': '--csp',
@@ -44,6 +47,27 @@ function savedClientFlags(input: BillingCommandInput, client: SavedClientChoice)
   return input.ivaCondition === 'consumidor-final'
     ? ['--cliente', client.ref, '--ir-cf']
     : ['--cliente', client.ref, '--ir', input.ivaCondition];
+}
+
+/**
+ * La descripción y la condición de venta del PDF, que el asistente pregunta antes de emitir solo con un cliente guardado
+ * que tiene alguna: solo si no son las suyas, porque `--cliente` las pone. Sin descripción, la del PDF ("Según
+ * detalle") va escrita: sin el flag, `--cliente` pondría la habitual.
+ */
+function habitualPdfFlags(input: BillingCommandInput, client: SavedClientChoice): string[] {
+  const { condicionVenta, descripcion } = client.habitual;
+  const flags: string[] = [];
+
+  if (input.pdfDescription !== descripcion)
+    flags.push('--descripcion', input.pdfDescription ?? PDF_DEFAULT_DESCRIPTION);
+
+  if (input.saleCondition === null) {
+    flags.push('--sin-condicion-venta');
+  } else if (input.saleCondition && input.saleCondition !== condicionVenta) {
+    flags.push('--condicion-venta', input.saleCondition);
+  }
+
+  return flags;
 }
 
 /**
@@ -150,6 +174,7 @@ export function buildEquivalentCommand(
   for (const { amount, rate } of input.ivaRateAmounts ?? []) {
     parts.push('--alicuota', `${rate}:${formatArgentineAmountInput(amount)}`);
   }
+  if (client) parts.push(...habitualPdfFlags(input, client));
   if (input.exemptAmount) parts.push('--exento', formatArgentineAmountInput(input.exemptAmount));
   if (input.untaxedAmount) parts.push('--nogravado', formatArgentineAmountInput(input.untaxedAmount));
   if (input.serviceStartDate) parts.push('--sd', input.serviceStartDate);

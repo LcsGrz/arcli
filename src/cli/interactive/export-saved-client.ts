@@ -34,6 +34,14 @@ export const savedInCountry = (state: ExportFlowState, answered: unknown): Saved
 /** Si cambia el cliente guardado elegido, lo que se cargó de él se vuelve a tomar del nuevo. */
 export const CLIENT_DEPENDENCY = { fields: ['savedClient'], step: 'cliente' } as const;
 
+/**
+ * Si cambia un valor habitual del cliente elegido (otro cliente guardado, o uno escrito), el paso que lo precarga
+ * (tipo, moneda, incoterm o forma de pago) olvida su respuesta y vuelve a precargar con el del nuevo. Otra moneda
+ * habitual también vuelve a pedir los ítems, como cualquier cambio de moneda que olvida la respuesta.
+ */
+export const habitualDependency = (...keys: ReadonlyArray<keyof ExportHabitual>) =>
+  ({ fields: keys.map((key) => `savedClientHabitual.${key}`), step: 'cliente' }) as const;
+
 /** Si el destino deja de ser (o vuelve a ser) el país del cliente guardado, su CUIT del país y su ID se rehacen. */
 export const SAVED_COUNTRY_DEPENDENCY = { fields: ['savedCountry'], step: 'pais' } as const;
 

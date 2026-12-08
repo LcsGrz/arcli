@@ -238,7 +238,10 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
 
   return {
     ...noteCurrency(state, advanced),
-    ...habitualInputFields(savedClient, noteKind),
+    ...habitualInputFields(savedClient, noteKind, advanced),
+    // La descripción y la condición de venta del cliente guardado (solo en una nota por período).
+    pdfDescription: period ? advanced.pdfDescription : undefined,
+    saleCondition: period ? advanced.saleCondition : undefined,
     associatedPeriod: period ? { desde: state.periodFrom, hasta: state.periodTo } : undefined,
     associatedVoucher: state.otherSystemInvoice
       ? {

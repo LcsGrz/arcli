@@ -14,8 +14,9 @@ import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 /*
  * CLIENTES-1 en el storybook (escena Clientes): la lista con y sin búsqueda, la ficha de una empresa con sus últimos
- * comprobantes y sus valores habituales, la de un cliente del exterior con el nombre del país y los suyos de la E, lo que se ve al agregar (con y sin nombre, y el
- * aviso del padrón), antes de eliminar y después, y el error con parecidos. Todo ficticio.
+ * comprobantes y sus valores habituales, la de un cliente del exterior con el nombre del país y los suyos de la E, lo
+ * que se ve al agregar (con y sin nombre, y el aviso del padrón), antes de eliminar y después, y el error con
+ * parecidos. Todo ficticio.
  */
 
 const stored = (partial: Partial<StoredClient> & Pick<StoredClient, 'id'>): StoredClient => ({
@@ -38,7 +39,7 @@ const COMPANY = stored({
   numeroDocumento: '30711111111',
   telefono: '11 4444-5555',
   tipoDocumento: 80,
-  // Sus valores habituales: la ficha los muestra aparte, y al facturarle con `--cliente` o en el asistente llegan solos.
+  // Sus valores habituales: la ficha los muestra aparte, y con `--cliente` o en el asistente llegan solos.
   valoresPorDefecto: {
     abc: { alicuotaIva: '10.5', concepto: 'servicios', condicionVenta: 'contado', descripcion: 'Soporte mensual' },
   },

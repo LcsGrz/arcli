@@ -6,6 +6,7 @@ import type { BillingRuleContext } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
+import { formatSaleCondition } from '../billing/sale-condition';
 import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 
@@ -30,7 +31,9 @@ export type AdvancedOptions = Pick<
   | 'exemptAmount'
   | 'ivaRate'
   | 'paymentDueDate'
+  | 'pdfDescription'
   | 'sameCurrency'
+  | 'saleCondition'
   | 'serviceEndDate'
   | 'serviceStartDate'
   | 'transferMode'
@@ -39,7 +42,7 @@ export type AdvancedOptions = Pick<
   ConsumerIdentity;
 
 export type AdvancedOptionKey =
-  'alicuota' | 'consumidor' | 'divisas' | 'exento' | 'fecha' | 'servicio' | 'transferencia' | 'vencimiento';
+  'alicuota' | 'consumidor' | 'divisas' | 'exento' | 'fecha' | 'pdf' | 'servicio' | 'transferencia' | 'vencimiento';
 
 /** Las reglas de A, B y C desde una pregunta: la entrada que se arma con lo respondido y su contexto. */
 export type BillingRuleScope = RuleScope<BillingCommandInput, BillingRuleContext>;
@@ -77,6 +80,11 @@ export interface BillingOptionalsContext {
   readonly exchangeRateSuggestion?: (currencyCode: string) => Promise<ExchangeRateSuggestion | undefined>;
   /** Opciones que no se ofrecen: en las notas, la alicuota (tiene su paso) o la moneda (la de la factura). */
   readonly hidden?: readonly AdvancedOptionKey[];
+  /**
+   * El cliente guardado con una descripcion o una condicion de venta habituales: solo con el se ofrecen (arrancan con
+   * las suyas y se cambian antes de emitir). `configSaleCondition` es la que va si el cliente no tiene una.
+   */
+  readonly savedClientPdf?: { readonly client: string; readonly configSaleCondition?: string };
   /** Opciones que arrancan marcadas, por ejemplo la alicuota al repetir una factura de la que no se deduce. */
   readonly preselected?: readonly AdvancedOptionKey[];
   readonly voucherKind: VoucherKindDefinition;
@@ -178,6 +186,16 @@ export function describeServicePeriod(options: AdvancedOptions): string {
     : (options.billingDate ?? 'hoy');
 }
 
+/** "Mantenimiento mensual, Contado"; sin descripcion, la del PDF ("Según detalle"). */
+function describePdfData(options: AdvancedOptions, context: BillingOptionalsContext): string {
+  const condition =
+    options.saleCondition === null
+      ? undefined
+      : formatSaleCondition(options.saleCondition ?? context.savedClientPdf?.configSaleCondition);
+
+  return `${options.pdfDescription ?? 'Según detalle'}, ${condition ?? 'sin condición de venta'}`;
+}
+
 const copiedFrom = (context: BillingOptionalsContext): string => context.copiedFrom ?? '';
 const withIva = (context: BillingOptionalsContext): boolean => discriminatesIva(context.voucherKind.letter);
 const usesService = (context: BillingOptionalsContext): boolean => context.concept !== 'productos';
@@ -262,6 +280,16 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       label: 'Modalidad de transferencia',
       owns: ['transferMode'],
       steps: questions.transferencia,
+    },
+    {
+      // Solo con un cliente guardado que las tiene: arrancan con las suyas. Con otro cliente, lo respondido se olvida.
+      available: (context) => context.savedClientPdf !== undefined,
+      describe: describePdfData,
+      key: 'pdf',
+      label: 'Descripción y condición de venta del PDF',
+      owns: ['pdfDescription', 'saleCondition'],
+      resetWhen: (context) => context.savedClientPdf?.client ?? '',
+      steps: questions.pdf,
     },
   ];
 

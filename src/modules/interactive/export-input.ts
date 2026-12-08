@@ -38,6 +38,8 @@ export interface ExportFlowState {
   readonly sameCurrency?: boolean;
   /** El cliente del exterior elegido de la lista (CLIENTES-1 PR 4); escribir otro nombre lo saca. */
   readonly savedClient?: SavedExportClientChoice;
+  /** Sus valores habituales, si tiene: de esto dependen los pasos que los precargan. */
+  readonly savedClientHabitual?: ExportHabitual;
   /**
    * Con un cliente guardado, si el destino es su país: con otro, su CUIT del país y su ID impositivo no van (la regla
    * de `--cliente` con otro `--pais-destino`) y se vuelven a preguntar. Sin cliente guardado, no hay.

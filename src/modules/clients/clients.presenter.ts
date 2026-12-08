@@ -24,7 +24,7 @@ import {
   ivaConditionFromCode,
   ivaConditionLabel,
 } from '../billing/arca-codes';
-import { formatMoneyLabel } from '../billing/billing.labels';
+import { formatCurrencyLabel, formatMoneyLabel } from '../billing/billing.labels';
 import type { BillingConcept } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { formatSaleCondition } from '../billing/sale-condition';
@@ -349,6 +349,8 @@ export function formatHabitualValue(key: HabitualKey, value: number | string): s
     case 'tipoExpo':
       return `${EXPORT_TYPES[value as keyof typeof EXPORT_TYPES]} (${value})`;
     case 'codigoMoneda':
+      // Como la vista previa: "Dólares estadounidenses (USD)"; una que no está en la tabla, con su código.
+      return formatCurrencyLabel(String(value)) ?? String(value);
     case 'descripcion':
     case 'formaPago':
     case 'incoterm':

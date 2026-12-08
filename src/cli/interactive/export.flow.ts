@@ -76,6 +76,7 @@ import {
 import {
   askClientName,
   CLIENT_DEPENDENCY,
+  habitualDependency,
   habitualOf,
   SAVED_COUNTRY_DEPENDENCY,
   savedDestination,
@@ -183,10 +184,18 @@ function exportSteps(
       run: async (state, { previous }) => {
         const answer = await askClientName(clients, tables, previous);
 
-        // El idioma habitual del cliente elegido va a los opcionales.
-        return answer === BACK || !answer.savedClient
-          ? answer
-          : { ...answer, options: withHabitualLanguage(state.options, answer.savedClient) };
+        if (answer === BACK) {
+          return BACK;
+        }
+
+        // Lo que precarga el cliente: los pasos que lo usan dependen de esto (`habitualDependency`). El idioma va a
+        // los opcionales.
+        const habitual = answer.savedClient?.habitual;
+        const savedClientHabitual = habitual && Object.keys(habitual).length > 0 ? habitual : undefined;
+
+        return answer.savedClient
+          ? { ...answer, options: withHabitualLanguage(state.options, answer.savedClient), savedClientHabitual }
+          : { ...answer, savedClientHabitual };
       },
       // "Emitir una factura a este cliente" del menú Clientes ya lo trae.
       skip: (state) => state.savedClient?.fromMenu === true,
@@ -300,6 +309,8 @@ function exportSteps(
       },
     },
     {
+      // Otro cliente guardado (u otro escrito) vuelve a precargar el tipo y, fuera de bienes, el incoterm.
+      dependsOn: [habitualDependency('tipoExpo', 'incoterm')],
       edit: exportTypeEdit(),
       name: 'tipo',
       run: async (state, { previous }) => {
@@ -324,6 +335,7 @@ function exportSteps(
     // escribir.
     {
       ...currencyStep,
+      dependsOn: [habitualDependency('codigoMoneda')],
       edit: exportCurrencyEdit(currencyOf),
       // Otra moneda descarta como pagan; en pesos no se pregunta.
       run: async (state, options) => {
@@ -375,6 +387,7 @@ function exportSteps(
       exportItemsEdit(currencyOf),
     ),
     {
+      dependsOn: [habitualDependency('incoterm')],
       edit: incotermEdit(),
       name: 'incoterm',
       run: async (state, { previous }) => {
@@ -422,6 +435,7 @@ function exportSteps(
       skip: (state) => state.exportType !== BILLS_EXPORT_TYPE,
     },
     {
+      dependsOn: [habitualDependency('formaPago')],
       edit: paymentTermsEdit(),
       name: 'forma-pago',
       run: async (state, { previous }) => {

@@ -136,9 +136,12 @@ async function askPdfAnswers(
     return false;
   }
 
-  // La habitual del cliente guardado arranca escrita, como el nombre y el domicilio.
+  // La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle".
   const description = input.pdfDescription
-    ? await askText('Descripción del comprobante:', { defaultValue: input.pdfDescription })
+    ? await askText('Descripción del comprobante:', {
+        hint: '(vacío, "Según detalle")',
+        previousAnswer: input.pdfDescription,
+      })
     : await askText('Descripción del comprobante (Enter para "Según detalle")');
   // Lo que trajo el padron se propone: Enter lo deja, en lugar de borrarlo.
   const receiverName = await askText('Nombre o razón social del receptor:', {

@@ -72,11 +72,38 @@ function invalid(key: HabitualKey, message: string, suggestion?: string): InputV
   return new InputValidationError(message, { campo: key }, suggestion);
 }
 
-function text(key: HabitualKey, raw: string): string {
+/**
+ * Cómo se nombra cada valor en un mensaje del asistente, que no muestra flags (`parseHabitualInput` con `named`), y si
+ * el nombre es femenino, para la concordancia.
+ */
+const HABITUAL_NAMES: Readonly<Record<HabitualKey, readonly [name: string, feminine: boolean]>> = {
+  alicuotaIva: ['La alícuota', true],
+  codigoMoneda: ['La moneda', true],
+  concepto: ['El concepto', false],
+  condicionVenta: ['La condición de venta', true],
+  descripcion: ['La descripción', true],
+  formaPago: ['La forma de pago', true],
+  idioma: ['El idioma', false],
+  incoterm: ['El incoterm', false],
+  tipoExpo: ['El tipo de exportación', false],
+};
+
+/** El sujeto de un mensaje: el flag entre backticks (el comando) o el nombre del valor (el asistente). */
+interface Naming {
+  readonly named: boolean;
+}
+
+const subjectOf = (key: HabitualKey, naming: Naming) =>
+  naming.named ? HABITUAL_NAMES[key][0] : `\`${HABITUAL_FLAGS[key]}\``;
+
+/** `vacío` con el flag, como siempre; con el nombre, el que concuerda (`La descripción no puede estar vacía`). */
+const emptyWord = (key: HabitualKey, naming: Naming) => (naming.named && HABITUAL_NAMES[key][1] ? 'vacía' : 'vacío');
+
+function text(key: HabitualKey, raw: string, naming: Naming): string {
   const trimmed = raw.trim();
 
   if (trimmed === '') {
-    throw invalid(key, `\`${HABITUAL_FLAGS[key]}\` no puede estar vacío.`);
+    throw invalid(key, `${subjectOf(key, naming)} no puede estar ${emptyWord(key, naming)}.`);
   }
 
   return trimmed;
@@ -86,24 +113,26 @@ function text(key: HabitualKey, raw: string): string {
  * Un valor escrito como lo guarda el cliente: con las mismas reglas que al facturar (concepto, alícuota y condición de
  * venta de `billingCommandSchema`; la moneda, como la de la config: un código de 3 caracteres), ya normalizado.
  */
-function parseHabitualValue(key: HabitualKey, raw: string): number | string {
+function parseHabitualValue(key: HabitualKey, raw: string, naming: Naming = { named: false }): number | string {
+  const subject = subjectOf(key, naming);
+
   switch (key) {
     case 'alicuotaIva': {
       const parsed = billingIvaRateSchema.safeParse(raw);
 
       if (!parsed.success) {
-        throw invalid(key, `\`--alicuota\` "${raw.trim()}" no es válida.`, `Usá ${IVA_RATE_HINT}.`);
+        throw invalid(key, `${subject} "${raw.trim()}" no es válida.`, `Usá ${IVA_RATE_HINT}.`);
       }
 
       return parsed.data;
     }
     case 'codigoMoneda': {
-      const code = text(key, raw).toUpperCase();
+      const code = text(key, raw, naming).toUpperCase();
 
       if (code.length !== 3) {
         throw invalid(
           key,
-          `\`--moneda\` "${raw.trim()}" no es válida: tiene que ser un código de 3 caracteres, como PES, DOL o USD.`,
+          `${subject} "${raw.trim()}" no es válida: tiene que ser un código de 3 caracteres, como PES, DOL o USD.`,
           'Los ves con `arcli parametros monedas`.',
         );
       }
@@ -114,11 +143,7 @@ function parseHabitualValue(key: HabitualKey, raw: string): number | string {
       const parsed = billingCommandSchema.shape.concept.safeParse(raw);
 
       if (!parsed.success) {
-        throw invalid(
-          key,
-          `\`--concepto\` "${raw.trim()}" no existe.`,
-          'Usá productos, servicios o productos-servicios.',
-        );
+        throw invalid(key, `${subject} "${raw.trim()}" no existe.`, 'Usá productos, servicios o productos-servicios.');
       }
 
       return parsed.data;
@@ -129,9 +154,7 @@ function parseHabitualValue(key: HabitualKey, raw: string): number | string {
       if (!parsed.success) {
         throw invalid(
           key,
-          raw.trim() === ''
-            ? '`--condicion-venta` no puede estar vacía.'
-            : '`--condicion-venta` no puede tener más de 100 caracteres.',
+          raw.trim() === '' ? `${subject} no puede estar vacía.` : `${subject} no puede tener más de 100 caracteres.`,
         );
       }
 
@@ -143,7 +166,7 @@ function parseHabitualValue(key: HabitualKey, raw: string): number | string {
       if (parsed === undefined || parsed <= 0) {
         throw invalid(
           key,
-          `\`--idioma\` "${raw.trim()}" no es válido.`,
+          `${subject} "${raw.trim()}" no es válido.`,
           `Usá el código de ARCA: ${EXPORT_LANGUAGE_HINT}.`,
         );
       }
@@ -151,19 +174,19 @@ function parseHabitualValue(key: HabitualKey, raw: string): number | string {
       return parsed;
     }
     case 'incoterm':
-      return text(key, raw).toUpperCase();
+      return text(key, raw, naming).toUpperCase();
     case 'tipoExpo': {
       const parsed = parseStrictInteger(raw.trim());
 
       if (parsed === undefined || !(EXPORT_TYPE_VALUES as readonly number[]).includes(parsed)) {
-        throw invalid(key, `\`--tipo-expo\` "${raw.trim()}" no es válido: usá 1 (bienes), 2 (servicios) o 4 (otros).`);
+        throw invalid(key, `${subject} "${raw.trim()}" no es válido: usá 1 (bienes), 2 (servicios) o 4 (otros).`);
       }
 
       return parsed;
     }
     case 'descripcion':
     case 'formaPago':
-      return text(key, raw);
+      return text(key, raw, naming);
   }
 }
 
@@ -179,12 +202,15 @@ export interface HabitualChanges {
   readonly values: Partial<Readonly<Record<HabitualKey, number | string>>>;
 }
 
-/** Valida lo escrito sin red. Un valor que se pasa y se vacía a la vez es un error, como los demás datos. */
-export function parseHabitualInput(input: HabitualInput): HabitualChanges {
+/**
+ * Valida lo escrito sin red. Un valor que se pasa y se vacía a la vez es un error, como los demás datos. Con `named`
+ * (el asistente), los mensajes nombran el valor ("La moneda") en lugar del flag.
+ */
+export function parseHabitualInput(input: HabitualInput, naming: Naming = { named: false }): HabitualChanges {
   const clear = input.clear ?? [];
   const values = Object.fromEntries(
     Object.entries(input.values ?? {}).flatMap(([key, raw]) =>
-      raw === undefined ? [] : [[key, parseHabitualValue(key as HabitualKey, raw)]],
+      raw === undefined ? [] : [[key, parseHabitualValue(key as HabitualKey, raw, naming)]],
     ),
   ) as HabitualChanges['values'];
   const both = clear.find((key) => values[key] !== undefined);

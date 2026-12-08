@@ -21,7 +21,7 @@ import {
 } from '../../modules/interactive/billing-optionals';
 import { conceptChoices, initialVoucherKind, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
-import { habitualConcept, habitualIvaRate } from '../../modules/interactive/habitual-prefill';
+import { habitualConcept, habitualIvaRate, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
 import {
   copyInvoiceAmounts,
   copyInvoiceReceiver,
@@ -92,7 +92,13 @@ import { emissionStep, type InteractiveSession, previewAndEmit } from './session
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
-import { receiverIvaStep, receiverSteps, withHabitualAdvanced } from './steps/receiver';
+import {
+  habitualDependency,
+  habitualReceiverStep,
+  receiverIvaStep,
+  receiverSteps,
+  withHabitualAdvanced,
+} from './steps/receiver';
 
 const isOverNote = (state: NoteState): boolean => isNote(state.invoiceKind);
 
@@ -313,6 +319,14 @@ export function noteSteps(
       hidden: hiddenNoteOptions(state),
       exchangeRateSuggestion,
       rules: rules(state),
+      // El cliente guardado solo en una nota por período.
+      savedClientPdf: isPeriodNote(state)
+        ? savedClientPdfOf(
+            state,
+            noteKindChoices(state.kind ?? 'credito', requireStepValue(state.invoiceKind, 'invoiceKind')),
+            config,
+          )
+        : undefined,
       voucherKind: noteKindChoices(state.kind ?? 'credito', requireStepValue(state.invoiceKind, 'invoiceKind')),
     }),
     name: 'avanzadas',
@@ -530,7 +544,12 @@ export function noteSteps(
         receiverEdit(),
       ),
     ),
+    habitualReceiverStep<NoteState>(
+      (state) => state.invoiceKind && noteKindChoices(state.kind ?? 'credito', state.invoiceKind),
+    ),
     {
+      // Otro cliente guardado (u otro receptor) vuelve a precargar el concepto.
+      dependsOn: [habitualDependency('concepto')],
       edit: conceptEdit(),
       name: 'concepto',
       run: async (state, { previous }) => {
@@ -588,7 +607,7 @@ export function noteSteps(
     ),
     {
       // La deducida de la factura es la que arranca marcada; el texto cambia si la nota es de periodo.
-      dependsOn: ['tipo-factura', 'asociacion', 'factura'],
+      dependsOn: ['tipo-factura', 'asociacion', 'factura', habitualDependency('alicuotaIva')],
       name: 'alicuota',
       run: async (state, { previous }) => {
         const ivaRate = await chooseStep(
