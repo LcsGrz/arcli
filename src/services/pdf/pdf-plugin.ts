@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { errorText, withFilePath } from '../../lib/files/file-error';
 import { PDF_INSTALL_SUGGESTION, PdfError } from '../../modules/pdf/pdf.errors';
@@ -17,6 +18,18 @@ const PDF_PLUGIN_PACKAGE = '@arcasdk/pdf';
  */
 export const PDF_PLUGIN_VERSION = '0.2.1';
 
+/**
+ * `package.json` y `package-lock.json` del plugin, que viajan en el paquete de arcli (`assets` en `files`). Se copian a
+ * la carpeta del plugin y se instala con `npm ci`: las dependencias de `@arcasdk/pdf` (puppeteer, jsdom, handlebars)
+ * usan caret, y sin el lockfile cada instalacion podria traer versiones nuevas al proceso que lee la clave privada.
+ * Al subir `PDF_PLUGIN_VERSION`, `yarn pdf:lockfile` los regenera.
+ *
+ * @internal Exportado para los tests.
+ */
+export const PDF_PLUGIN_LOCK_FOLDER = fileURLToPath(new URL('../../../assets/plugin-pdf/', import.meta.url));
+/** @internal Exportado para los tests. */
+export const PDF_PLUGIN_LOCK_FILES = ['package.json', 'package-lock.json'] as const;
+
 export type PdfBrowserSource = 'config' | 'descargado' | 'entorno' | 'sistema';
 
 export interface PdfPluginStatus {
@@ -26,6 +39,11 @@ export interface PdfPluginStatus {
   /** Version instalada, aunque no sea la que espera arcli. */
   readonly installedVersion?: string;
   readonly path: string;
+  /**
+   * Esta la version que espera arcli, pero sus dependencias no salen del lockfile de esta version de arcli (se instalo
+   * con `npm install`, antes de que hubiera lockfile, o con el de otra version): no se usa hasta reinstalarlo.
+   */
+  readonly staleInstall?: boolean;
   readonly version: string;
 }
 
@@ -154,6 +172,25 @@ export class PdfPlugin {
     return existsSync(incompleteMark(target));
   }
 
+  /** Los archivos de la carpeta del plugin son, byte a byte, los que trae esta version de arcli. */
+  private matchesBundledLock(): boolean {
+    return PDF_PLUGIN_LOCK_FILES.every((name) => {
+      const installed = join(this.options.path, name);
+
+      return (
+        existsSync(installed) &&
+        readFileSync(installed).equals(
+          withFilePath(join(PDF_PLUGIN_LOCK_FOLDER, name), () => readFileSync(join(PDF_PLUGIN_LOCK_FOLDER, name))),
+        )
+      );
+    });
+  }
+
+  /** La version esperada, instalada con el lockfile de arcli: lo unico que se carga. */
+  private isReady(installedVersion: string | undefined): boolean {
+    return installedVersion === PDF_PLUGIN_VERSION && this.matchesBundledLock();
+  }
+
   /**
    * Deja `target` marcado hasta que `run` termina bien: cortado a la mitad (una señal, el plazo, la luz) no pasa por
    * instalado, y la proxima vez empieza de cero.
@@ -233,13 +270,15 @@ export class PdfPlugin {
   public getStatus(): PdfPluginStatus {
     const installedVersion = this.readInstalledVersion();
     const browser = this.resolveBrowser();
+    const ready = this.isReady(installedVersion);
 
     return {
       browser: browser?.path,
       browserSource: browser?.source,
-      installed: installedVersion === PDF_PLUGIN_VERSION && Boolean(browser),
+      installed: ready && Boolean(browser),
       installedVersion,
       path: this.options.path,
+      ...(installedVersion === PDF_PLUGIN_VERSION && !ready ? { staleInstall: true } : {}),
       version: PDF_PLUGIN_VERSION,
     };
   }
@@ -251,32 +290,26 @@ export class PdfPlugin {
   ): Promise<PdfPluginStatus> {
     mkdirSync(this.options.path, { recursive: true });
 
-    const manifest = join(this.options.path, 'package.json');
-
-    if (!existsSync(manifest)) {
-      writeFileSync(manifest, `${JSON.stringify({ description: 'Plugin de PDF de arcli', private: true }, null, 2)}\n`);
-    }
-
-    if (this.readInstalledVersion() !== PDF_PLUGIN_VERSION) {
+    if (!this.isReady(this.readInstalledVersion())) {
       onStep(`Descargando ${PDF_PLUGIN_PACKAGE}@${PDF_PLUGIN_VERSION}...`);
 
+      // `npm ci` instala exactamente el lockfile (y borra antes `node_modules`, asi una instalacion vieja con
+      // `npm install` no deja nada). Los archivos se copian dentro de `fill`: cortado a la mitad, queda la marca.
       // --ignore-scripts: npm 12 ya los bloquea; asi se comporta igual con cualquier version y el navegador lo
       // resolvemos nosotros.
-      const result = await this.fill(this.modulesPath, () =>
-        this.runProcess(
+      const result = await this.fill(this.modulesPath, () => {
+        for (const name of PDF_PLUGIN_LOCK_FILES) {
+          withFilePath(join(PDF_PLUGIN_LOCK_FOLDER, name), () =>
+            copyFileSync(join(PDF_PLUGIN_LOCK_FOLDER, name), join(this.options.path, name)),
+          );
+        }
+
+        return this.runProcess(
           process.platform === 'win32' ? 'npm.cmd' : 'npm',
-          [
-            'install',
-            `${PDF_PLUGIN_PACKAGE}@${PDF_PLUGIN_VERSION}`,
-            '--omit=dev',
-            '--ignore-scripts',
-            '--no-audit',
-            '--no-fund',
-            '--save-exact',
-          ],
+          ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
           { cwd: this.options.path, env: this.env, signal, timeoutMs: NPM_INSTALL_TIMEOUT_MS },
-        ),
-      );
+        );
+      });
 
       if (result.code !== 0) {
         const message = result.timedOut
@@ -326,6 +359,14 @@ export class PdfPlugin {
 
   public load(): PdfRenderer {
     const installedVersion = this.readInstalledVersion();
+
+    if (installedVersion === PDF_PLUGIN_VERSION && !this.matchesBundledLock()) {
+      throw new PdfError(
+        'PDF_PLUGIN_MISSING',
+        'El plugin de PDF se instaló con otra versión de ARCLI y hay que reinstalarlo para usar las versiones que ARCLI fija.',
+        { suggestion: PDF_INSTALL_SUGGESTION },
+      );
+    }
 
     if (installedVersion !== PDF_PLUGIN_VERSION) {
       throw new PdfError(

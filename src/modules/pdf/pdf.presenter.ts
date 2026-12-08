@@ -27,6 +27,7 @@ export interface PdfPluginStatusView {
   readonly installed: boolean;
   readonly installedVersion?: string;
   readonly path: string;
+  readonly staleInstall?: boolean;
   readonly version: string;
 }
 
@@ -51,14 +52,21 @@ export function serializePdfPluginStatus(status: PdfPluginStatusView) {
 export function formatPdfPluginStatusAsText(status: PdfPluginStatusView, title = 'Plugin de PDF'): string {
   const rows: Array<readonly [string, string]> = [
     ['Estado', status.installed ? 'instalado' : 'no instalado'],
-    ['Versión', status.installedVersion ?? `no instalada (ARCLI usa la ${status.version})`],
+    [
+      'Versión',
+      status.staleInstall
+        ? `${status.installedVersion ?? status.version} (instalada con otra versión de ARCLI)`
+        : (status.installedVersion ?? `no instalada (ARCLI usa la ${status.version})`),
+    ],
     [
       'Navegador',
       status.browser ? `${status.browser} (${BROWSER_SOURCE_LABELS[status.browserSource ?? 'sistema']})` : 'ninguno',
     ],
     ['Carpeta', pathLink(status.path)],
   ];
-  const footer = status.installed ? 'Listo para generar PDFs' : 'Instalalo con `arcli pdf instalar`.';
+  const footer = status.installed
+    ? 'Listo para generar PDFs'
+    : `${status.staleInstall ? 'Reinstalalo' : 'Instalalo'} con \`arcli pdf instalar\`.`;
 
   return sheetPanel(title, renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }), {
     footer,

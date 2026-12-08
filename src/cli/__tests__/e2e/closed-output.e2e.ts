@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   closeSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -22,7 +23,7 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
-import { PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
+import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
 
 /**
  * ARQ-16: quien lee la salida la corta (`arcli ayuda | head`). El `arcli` compilado, con el extremo de lectura ya
@@ -177,6 +178,9 @@ function fakeArca({ failsAt = 0, result = 'A' }: { failsAt?: number; result?: 'A
 /** Un plugin de PDF que tarda: cuando termina, el comprobante ya se escribio en stdout. */
 function fakePdfPlugin(): void {
   const folder = join(directory, 'plugins', 'pdf', 'node_modules', '@arcasdk', 'pdf');
+
+  // Como lo deja `arcli pdf instalar`: sin el lockfile de arcli al lado, no se carga.
+  cpSync(PDF_PLUGIN_LOCK_FOLDER, join(directory, 'plugins', 'pdf'), { recursive: true });
 
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'package.json'), JSON.stringify({ main: 'index.js', version: PDF_PLUGIN_VERSION }));

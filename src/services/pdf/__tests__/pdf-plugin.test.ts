@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -22,6 +23,8 @@ import { createPdfFileExporter } from '../pdf-file-exporter';
 import {
   BROWSER_DOWNLOAD_TIMEOUT_MS,
   NPM_INSTALL_TIMEOUT_MS,
+  PDF_PLUGIN_LOCK_FILES,
+  PDF_PLUGIN_LOCK_FOLDER,
   PDF_PLUGIN_VERSION,
   PdfPlugin,
   type ProcessRunner,
@@ -45,8 +48,23 @@ afterEach(() => {
   }
 });
 
-/** Simula lo que deja `npm install` en la carpeta del plugin. */
+/** Lo que copia `install` antes de `npm ci`: el package.json y el lockfile que trae arcli. */
+function copyBundledLock(root: string): void {
+  mkdirSync(root, { recursive: true });
+
+  for (const name of PDF_PLUGIN_LOCK_FILES) {
+    copyFileSync(join(PDF_PLUGIN_LOCK_FOLDER, name), join(root, name));
+  }
+}
+
+/** Simula lo que deja `install` en la carpeta del plugin: el lockfile de arcli y `node_modules` de `npm ci`. */
 function fakeNpmInstall(root: string, version = PDF_PLUGIN_VERSION): void {
+  copyBundledLock(root);
+  fakeNodeModules(root, version);
+}
+
+/** Simula `node_modules` sin el lockfile de arcli: lo que dejaba `npm install` antes de que hubiera uno. */
+function fakeNodeModules(root: string, version = PDF_PLUGIN_VERSION): void {
   const sdk = join(root, 'node_modules', '@arcasdk', 'pdf');
   const puppeteer = join(root, 'node_modules', 'puppeteer');
 
@@ -81,10 +99,15 @@ describe('PdfPlugin', () => {
     expect(() => plugin.load()).toThrow(/No se encontró un navegador/);
   });
 
-  it('installs with npm ignoring scripts and skips the browser download when the system has one', async () => {
+  it('installs the bundled lockfile with npm ci, ignoring scripts, and skips the browser when the system has one', async () => {
     const path = join(createTempDir(), 'pdf');
+    const filesAtNpm: Record<string, string> = {};
     const runProcess = vi.fn<ProcessRunner>(async (_command, _args, options) => {
-      fakeNpmInstall(options.cwd);
+      for (const name of PDF_PLUGIN_LOCK_FILES) {
+        filesAtNpm[name] = readFileSync(join(options.cwd, name), 'utf8');
+      }
+
+      fakeNodeModules(options.cwd);
 
       return { code: 0, output: '' };
     });
@@ -93,18 +116,83 @@ describe('PdfPlugin', () => {
     const status = await plugin.install();
 
     expect(runProcess).toHaveBeenCalledTimes(1);
-    expect(at(runProcess.mock.calls, 0)[1]).toEqual(
-      expect.arrayContaining(['--ignore-scripts', `@arcasdk/pdf@${PDF_PLUGIN_VERSION}`]),
-    );
-    expect(JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))).toMatchObject({ private: true });
+    expect(at(runProcess.mock.calls, 0)[0]).toBe(process.platform === 'win32' ? 'npm.cmd' : 'npm');
+    expect(at(runProcess.mock.calls, 0)[1]).toEqual([
+      'ci',
+      '--omit=dev',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+    ]);
+    // npm ci necesita el package.json al lado del lockfile, y los dos tienen que ser los que trae arcli.
+    for (const name of PDF_PLUGIN_LOCK_FILES) {
+      expect(filesAtNpm[name]).toBe(readFileSync(join(PDF_PLUGIN_LOCK_FOLDER, name), 'utf8'));
+    }
     expect(status).toMatchObject({ browser: '/Applications/Chrome', browserSource: 'sistema', installed: true });
+    expect(status).not.toHaveProperty('staleInstall');
+  });
+
+  it('a previous install without the bundled lockfile is not used and install redoes it with npm ci', async () => {
+    const path = join(createTempDir(), 'pdf');
+
+    // Lo que dejaba `npm install @arcasdk/pdf@<version>` antes: la misma version, con otro package.json y lockfile.
+    fakeNodeModules(path);
+    writeFileSync(join(path, 'package.json'), JSON.stringify({ dependencies: { '@arcasdk/pdf': PDF_PLUGIN_VERSION } }));
+    writeFileSync(join(path, 'package-lock.json'), '{"lockfileVersion":3}');
+
+    const runProcess = vi.fn<ProcessRunner>(async (_command, _args, options) => {
+      fakeNodeModules(options.cwd);
+
+      return { code: 0, output: '' };
+    });
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => '/chrome', path, runProcess });
+
+    expect(plugin.getStatus()).toMatchObject({
+      installed: false,
+      installedVersion: PDF_PLUGIN_VERSION,
+      staleInstall: true,
+    });
+    expect(() => plugin.load()).toThrow(/otra versión de ARCLI/);
+
+    await expect(plugin.install()).resolves.toMatchObject({ installed: true });
+    expect(at(runProcess.mock.calls, 0)[1]).toContain('ci');
+    expect(() => plugin.load()).not.toThrow();
+  });
+
+  it('a lockfile from another arcli version also counts as stale', () => {
+    const path = join(createTempDir(), 'pdf');
+
+    fakeNpmInstall(path);
+    writeFileSync(join(path, 'package-lock.json'), `${readFileSync(join(path, 'package-lock.json'), 'utf8')} `);
+
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => '/chrome', path });
+
+    expect(plugin.getStatus()).toMatchObject({ installed: false, staleInstall: true });
+  });
+
+  it('an npm ci cut halfway leaves the plugin incomplete even though the lockfile is already copied', async () => {
+    const path = join(createTempDir(), 'pdf');
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => '/chrome',
+      path,
+      runProcess: async (_command, _args, options) => {
+        fakeNodeModules(options.cwd);
+
+        return { code: null, output: '', timedOut: true };
+      },
+    });
+
+    await expect(plugin.install()).rejects.toMatchObject({ code: 'PDF_PLUGIN_INSTALL_ERROR' });
+    expect(plugin.getStatus()).toMatchObject({ installed: false });
+    expect(plugin.getStatus().installedVersion).toBeUndefined();
   });
 
   it('downloads chrome-headless-shell into the plugin folder when there is no browser', async () => {
     const path = join(createTempDir(), 'pdf');
     const runProcess = vi.fn<ProcessRunner>(async (_command, args, options) => {
-      if (args[0] === 'install') {
-        fakeNpmInstall(options.cwd);
+      if (args[0] === 'ci') {
+        fakeNodeModules(options.cwd);
       } else {
         fakeBrowserDownload(options.env.PUPPETEER_CACHE_DIR ?? '');
       }
@@ -140,8 +228,8 @@ describe('PdfPlugin', () => {
   it('limits npm and the browser download and explains a timeout', async () => {
     const path = join(createTempDir(), 'pdf');
     const runProcess = vi.fn<ProcessRunner>(async (_command, args, options) => {
-      if (args[0] === 'install') {
-        fakeNpmInstall(options.cwd);
+      if (args[0] === 'ci') {
+        fakeNodeModules(options.cwd);
 
         return { code: 0, output: '' };
       }
@@ -672,7 +760,7 @@ describe('al cortar', () => {
       findSystemBrowser: () => undefined,
       path,
       runProcess: async (_command, args, options) => {
-        if (args[0] === 'install') {
+        if (args[0] === 'ci') {
           fakeNpmInstall(path);
 
           return { code: 0, output: '' };
