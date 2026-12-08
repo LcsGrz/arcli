@@ -624,7 +624,7 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
       [/^Concepto habitual/, 'Servicios'],
       [/^Alícuota habitual/, '10,5%'],
       // La misma validación que `--moneda`: un código de 3 caracteres.
-      [/^Moneda habitual/, rejecting('(USD)', ['ABCD', /código de 3 caracteres/])],
+      [/^Moneda habitual/, rejecting('(USD)', ['ABCD', /^La moneda "ABCD" no es válida: .*código de 3 caracteres/])],
       [/^Condición de venta habitual/, 'Contado'],
       ...toMenu,
     ]);
@@ -632,6 +632,29 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
     expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
       abc: { alicuotaIva: '10.5', codigoMoneda: 'USD', concepto: 'servicios', condicionVenta: 'contado' },
     });
+  });
+
+  it('Esc en "¿Qué valores habituales cargás?" vuelve a "¿Qué datos agregás?", con lo marcado', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, BACK],
+      [/^¿Qué datos agregás\?/, ['Teléfono']],
+      [/^Teléfono/, '11 4444-5555'],
+      ...toMenu,
+    ]);
+
+    const lists = script.chooseManyStep.mock.calls.filter(([message]) => /Qué datos agregás/.test(message));
+
+    expect(lists[1]?.[2]).toEqual(['habitual']);
+    expect(await savedClient('acme')).toMatchObject({ nombre: 'ACME S.A.', telefono: '11 4444-5555' });
+    expect((await savedClient('acme'))?.valoresPorDefecto).toBeUndefined();
   });
 
   it('Agregar uno del exterior ofrece los de la E', async () => {
@@ -657,9 +680,9 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
     const choices = script.chooseManyStep.mock.calls.find(([message]) => /valores habituales/.test(message))?.[1];
 
     // En el orden de la ficha (`HABITUAL_KEYS.e`): el tipo primero, como el concepto en A, B y C.
+    // Sin la descripción: la E del asistente siempre lleva ítems, y con ítems no se usa.
     expect(choices?.map((choice) => choice.name)).toEqual([
       'Tipo de exportación',
-      'Descripción',
       'Moneda',
       'Idioma',
       'Incoterm',
@@ -700,7 +723,8 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
     expect(lists[0]).toEqual(
       expect.arrayContaining([
         'Concepto — Productos',
-        'Moneda — DOL',
+        // La moneda con su nombre, como la vista previa.
+        'Moneda — Dólares estadounidenses (USD)',
         'Descripción — Soporte',
         'Alícuota — sin cargar',
       ]),

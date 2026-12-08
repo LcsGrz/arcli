@@ -8,6 +8,7 @@ import { BillingService } from '../../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData } from '../../../modules/clients/client-store';
+import { BACK } from '../../../modules/interactive/wizard';
 import { systemClock } from '../../../services/time/system-clock';
 import { stripAnsi } from '../../../ui';
 import { clientStore } from '../../__tests__/clients-seed.fixture';
@@ -122,6 +123,16 @@ const ACME_HABITUAL: ClientData = {
       descripcion: 'Mantenimiento mensual',
     },
   },
+};
+
+/** Otro responsable inscripto, con otros valores habituales: servicios, 21% y una descripción. */
+const LORO: ClientData = {
+  alias: 'loro',
+  condicionIva: 1,
+  nombre: 'Loro Servicios SRL',
+  numeroDocumento: '30546689979',
+  tipoDocumento: 80,
+  valoresPorDefecto: { abc: { alicuotaIva: '21', concepto: 'servicios', descripcion: 'Desarrollo a medida' } },
 };
 
 /** Juan, consumidor final con DNI, con una alícuota habitual que en la C no sirve. */
@@ -311,7 +322,7 @@ describe('los valores habituales del cliente llegan precargados en la factura', 
   it('"No, editar datos" con otro receptor a mano: los habituales se van con el cliente', async () => {
     await seedClients(ACME_HABITUAL);
 
-    const session = approvingSession();
+    const session = approvingSession({ conceptoPorDefecto: 'servicios' });
     const requests = await walk(
       [
         ...acmeInvoiceA,
@@ -321,6 +332,8 @@ describe('los valores habituales del cliente llegan precargados en la factura', 
         [/A quién/, 'Con CUIT'],
         [/CUIT del receptor/, '20-20179706-4'],
         [/Condición frente al IVA/, 'Responsable inscripto'],
+        // El concepto vuelve a preguntarse, con el de la config.
+        [/Qué estás facturando/, 'Servicios'],
         // Sin el cliente, pesos: el monto se vuelve a escribir.
         [/Monto total/, '1.210'],
         NO_EMIT,
@@ -328,9 +341,161 @@ describe('los valores habituales del cliente llegan precargados en la factura', 
       invoice(session),
     );
 
-    expect(requests.at(-1)).toMatchObject({ DocNro: 20201797064, MonId: 'PES' });
+    expect(markedAt(/Qué estás facturando/)).toEqual(['productos', 'servicios']);
+    expect(requests.at(-1)).toMatchObject({ Concepto: 2, DocNro: 20201797064, ImpIVA: 210, MonId: 'PES' });
     expect(shown.at(-1)?.line).not.toContain('--cliente');
     expect((await pasted(session)).request).toEqual(requests.at(-1));
+  });
+});
+
+describe('otro cliente vuelve a precargar con los suyos (revisión de #386)', () => {
+  it('"Volver" hasta el receptor y otro cliente: el concepto y los opcionales son los del nuevo', async () => {
+    await seedClients(ACME_HABITUAL, LORO);
+
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        ...acmeInvoiceA.slice(0, -1),
+        [/Monto total en USD/, BACK],
+        [/Qué estás facturando/, BACK],
+        // La condición del cliente se cargó sin preguntar; volviendo, se pregunta con ella marcada.
+        [/Condición frente al IVA/, BACK],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Loro Servicios SRL'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      invoice(session),
+    );
+
+    expect(markedAt(/Qué estás facturando/).at(-1)).toBe('servicios');
+    expect(requests.at(-1)).toMatchObject({ Concepto: 2, DocNro: 30546689979, Iva: [{ Id: 5 }], MonId: 'PES' });
+    expect((await pasted(session)).request).toEqual(requests.at(-1));
+  });
+
+  it('"No, editar datos" con otro cliente: la descripción y la condición de venta son las del nuevo', async () => {
+    await seedClients(ACME_HABITUAL, LORO);
+    await walk(
+      [
+        ...acmeInvoiceA,
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Receptor']],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Loro Servicios SRL'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        EMIT,
+      ],
+      invoice(approvingSession()),
+    );
+
+    expect(vi.mocked(offerPdf).mock.calls[0]?.[1]).toMatchObject({ pdfDescription: 'Desarrollo a medida' });
+    expect(vi.mocked(offerPdf).mock.calls[0]?.[1].saleCondition).toBeUndefined();
+  });
+
+  it('otro comprobante con el mismo receptor a mano no olvida el concepto respondido', async () => {
+    await walk(
+      [
+        [/comprobante/, 'Factura C'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Productos'],
+        [/Monto total/, BACK],
+        [/Qué estás facturando/, BACK],
+        [/A quién/, BACK],
+        [/comprobante/, 'Factura B'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, ''],
+        [/Monto total/, '1.000'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      invoice(approvingSession()),
+    );
+
+    expect(markedAt(/Qué estás facturando/).at(-1)).toBe('productos');
+  });
+});
+
+describe('el cliente elegido por su documento ("Es tu cliente…")', () => {
+  it('trae los mismos valores habituales que de la lista, y el comando pegado arma lo mismo', async () => {
+    await seedClients(ACME_HABITUAL);
+
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-71222222-7'],
+        [/^Es tu cliente ACME S\.A\.\s+¿Usamos sus datos\?/, 'Sí, usar sus datos'],
+        [/Qué estás facturando/, 'Productos'],
+        [/Monto total en USD/, '1.105'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      invoice(session),
+    );
+
+    expect(markedAt(/Qué estás facturando/)).toEqual(['productos']);
+    expect(requests.at(-1)).toMatchObject({ Iva: [{ Id: 4 }], MonId: 'DOL' });
+    expect((await pasted(session)).line).toMatch(/ --cliente acme /);
+    expect((await pasted(session)).request).toEqual(requests.at(-1));
+  });
+});
+
+describe('la descripción y la condición de venta, antes de emitir', () => {
+  const PDF_OPTIONAL = 'Descripción y condición de venta del PDF';
+
+  it('están en "¿Agregamos algún opcional?" con las del cliente, y se cambian: vacía es "Según detalle"', async () => {
+    await seedClients(ACME_HABITUAL);
+
+    const session = approvingSession();
+
+    await walk(
+      [
+        ...acmeInvoiceA,
+        [/Agregamos/, [PDF_OPTIONAL]],
+        [/^Descripción del comprobante/, ''],
+        [/^Condición de venta/, 'Sin condición de venta'],
+        EMIT,
+      ],
+      invoice(session),
+    );
+
+    const optionals = screens.script.chooseManyStep.mock.calls.find(([message]) => /Agregamos/.test(message));
+
+    expect((optionals?.[1] ?? []).map((choice) => stripAnsi(`${choice.name} — ${choice.description ?? ''}`))).toContain(
+      `${PDF_OPTIONAL} — Mantenimiento mensual, Contado`,
+    );
+    expect(vi.mocked(offerPdf).mock.calls[0]?.[1]).toMatchObject({ pdfDescription: undefined, saleCondition: null });
+
+    const paste = await pasted(session);
+
+    // `--cliente` pondría las del cliente: el comando dice lo que va.
+    expect(paste.line).toMatch(/ --descripcion 'Según detalle' --sin-condicion-venta /);
+    expect(paste.input).toMatchObject({ pdfDescription: 'Según detalle', saleCondition: null });
+  });
+
+  it('sin un cliente con descripción o condición de venta, ese opcional no está', async () => {
+    await seedClients(JUAN_HABITUAL);
+    await walk(
+      [
+        [/comprobante/, 'Factura C'],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Juan Pérez'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.000'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      invoice(approvingSession()),
+    );
+
+    const optionals = screens.script.chooseManyStep.mock.calls.find(([message]) => /Agregamos/.test(message));
+
+    expect((optionals?.[1] ?? []).map((choice) => stripAnsi(choice.name))).not.toContain(PDF_OPTIONAL);
   });
 });
 

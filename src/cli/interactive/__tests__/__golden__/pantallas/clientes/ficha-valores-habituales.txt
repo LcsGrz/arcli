@@ -26,7 +26,7 @@
 │    Concepto                    Servicios                                                 │
 │    Descripción                 Mantenimiento mensual del sistema de gestión              │
 │    Alícuota                    10,5%                                                     │
-│    Moneda                      DOL                                                       │
+│    Moneda                      Dólares estadounidenses (USD)                             │
 │    Condición de venta          Contado                                                   │
 │                                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────┘

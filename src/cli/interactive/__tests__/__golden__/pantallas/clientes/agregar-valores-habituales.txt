@@ -139,7 +139,7 @@
 │  Valores habituales                                                                      │
 │    Concepto                    Productos                                                 │
 │    Alícuota                    10,5%                                                     │
-│    Moneda                      USD                                                       │
+│    Moneda                      Dólares estadounidenses (USD)                             │
 │    Condición de venta          Contado                                                   │
 │                                                                                          │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤

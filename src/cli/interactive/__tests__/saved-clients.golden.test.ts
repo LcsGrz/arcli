@@ -354,6 +354,10 @@ describe('golden de pantallas: los valores habituales de un cliente', () => {
       const panels = [...sheet, ...panelLines()];
 
       expect(panels.join('\n')).toContain('Valores habituales');
+      // Con NO_COLOR (el beforeEach de este archivo), sin códigos de color en lo escrito.
+      expect(process.env.NO_COLOR).toBe('1');
+      // eslint-disable-next-line no-control-regex
+      expect(screens.transcript()).not.toMatch(/\u001B\[/);
       // El comando equivalente no se parte, para copiarlo entero.
       expect(panels.filter((line) => line.length > 40 && !line.startsWith('| arcli '))).toEqual([]);
       // eslint-disable-next-line no-control-regex

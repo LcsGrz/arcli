@@ -39,6 +39,7 @@
   [ ] Importe exento o no gravado — sin exento ni no gravado
   [ ] Período del servicio — hoy
   [ ] Vencimiento del pago — por defecto
+  [ ] Descripción y condición de venta del PDF — Mantenimiento mensual del sistema de gestión, Contado
   = (nada marcado)
 
 == pantalla ==

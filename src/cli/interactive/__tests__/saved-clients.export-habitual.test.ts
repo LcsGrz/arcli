@@ -167,6 +167,21 @@ const ACME_US_HABITUAL: ClientData = {
   },
 };
 
+/** ACME LLC con servicios e incoterm FOB: el incoterm va aunque no se pregunte (como `--cliente`). */
+const ACME_US_SERVICES: ClientData = {
+  ...ACME_US,
+  valoresPorDefecto: { e: { incoterm: 'FOB', tipoExpo: 2 } },
+};
+
+/** Otro cliente del exterior, sin valores habituales. */
+const GLOBEX: ClientData = {
+  alias: 'globex',
+  domicilio: '9 Elm St, Springfield',
+  idImpositivo: '98-7654321',
+  nombre: 'Globex Corp.',
+  pais: 212,
+};
+
 type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
 
 const EMIT: Steps = [
@@ -320,6 +335,37 @@ describe('la E con los valores habituales del cliente del exterior', () => {
     expect(line).toMatch(/ --moneda DOL /);
     expect(await pastedPayload(line)).toEqual(payloads.at(-1));
     expect((await savedClient('acme-us'))?.valoresPorDefecto).toEqual(before?.valoresPorDefecto);
+  });
+
+  it('"No, editar datos" con otro cliente: el incoterm y el tipo del anterior no quedan (revisión de #386)', async () => {
+    await seedClients(ACME_US_SERVICES, GLOBEX);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
+      ...singleExportItem('1.500', 'Consultoría'),
+      [/Forma de pago/, 'Transferencia Internacional'],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos la factura de exportación E en testing/, 'No, editar datos'],
+      [/^¿Qué datos cambiamos\?/, ['Cliente']],
+      [/cliente del exterior/, 'Globex Corp.'],
+      // Otro tipo e incoterm habituales: "¿Qué exportás?" se vuelve a preguntar (y cómo te pagan, que depende de él).
+      // La moneda y la forma de pago, que no cambian, y los ítems quedan.
+      [/Qué exportás/, 'Servicios'],
+      [/Cómo te pagan/, 'En dólares'],
+      ...EMIT,
+    ]);
+
+    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+
+    expect(payloads[0]).toMatchObject({ Cliente: 'ACME LLC', Incoterms: 'FOB' });
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Cliente: 'Globex Corp.', Incoterms: '' }));
+    expect(lastCommand()).toMatch(/--cliente globex /);
+    expect(lastCommand()).not.toContain('--incoterm');
+    expect(await pastedPayload(lastCommand())).toEqual(payloads.at(-1));
   });
 
   it('"Emitir una factura a este cliente" del menú Clientes arranca con lo mismo', async () => {

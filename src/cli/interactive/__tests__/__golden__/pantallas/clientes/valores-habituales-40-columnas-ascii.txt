@@ -35,7 +35,7 @@
 |    Alícuota                          |
 |      10,5%                           |
 |    Moneda                            |
-|      DOL                             |
+|      Dólares estadounidenses (USD)   |
 |    Condición de venta                |
 |      Contado                         |
 |                                      |

@@ -41,6 +41,7 @@
   [ ] Moneda extranjera — dólares, cotización oficial de ARCA
   [ ] Período del servicio — hoy
   [ ] Vencimiento del pago — por defecto
+  [ ] Descripción y condición de venta del PDF — Mantenimiento mensual del sistema de gestión, Contado
   = (nada marcado)
 
 == pantalla ==
