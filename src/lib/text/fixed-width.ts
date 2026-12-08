@@ -71,7 +71,8 @@ export function rate(cotizacion: string): string {
 
 /**
  * Lo que no está en Latin-1 y tiene un equivalente claro. El resto se prueba sin las tildes (NFKD: `ő` → `o`) y, si
- * tampoco entra, se saca.
+ * tampoco entra, se saca. [S] Las Especificaciones del Libro IVA Digital solo piden ISO 8859-1 o Windows-1252: cada
+ * equivalente (`€` → `EUR`, comillas y rayas) es una elección de ARCLI, no de la fuente.
  */
 const LATIN1_EQUIVALENTS: Readonly<Record<string, string>> = {
   '\u0152': 'OE',

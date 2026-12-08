@@ -70,7 +70,23 @@ const aliquots = fc
 const number = { numero: fc.integer({ max: 99_999_999, min: 1 }), puntoVenta: fc.integer({ max: 9997, min: 1 }) };
 const day = fc.integer({ max: 30, min: 1 }).map((value) => `2026-11-${String(value).padStart(2, '0')}`);
 
-/** Una A, B, FCE A/B o recibo, con el total igual a la suma de sus partes. */
+/**
+ * Si el código de operación sale de la fuente: hay IVA gravado, o solo 0 % sin neto y con exento o no gravado. Una
+ * fila del 0 % con neto, o nada, no tiene código y no se escribe (`sin-codigo-de-operacion`).
+ */
+const hasOperationCode = ({
+  alicuotasIva,
+  exentoCentavos,
+  noGravadoCentavos,
+}: {
+  alicuotasIva: readonly { alicuotaId: number; baseCentavos: number }[];
+  exentoCentavos: number;
+  noGravadoCentavos: number;
+}) =>
+  alicuotasIva.some((row) => row.alicuotaId !== 3) ||
+  (alicuotasIva.every((row) => row.baseCentavos === 0) && exentoCentavos + noGravadoCentavos > 0);
+
+/** Una A, B, FCE A/B o recibo, con el total igual a la suma de sus partes y un código de operación. */
 const abRecord = fc
   .record({
     alicuotasIva: aliquots,
@@ -82,6 +98,7 @@ const abRecord = fc
     tipo: fc.constantFrom(...AB_TYPES),
     ...number,
   })
+  .filter(hasOperationCode)
   .map(({ alicuotasIva, currency: money, receiver: buyer, ...rest }): StoredVoucherRecord => {
     const netoCentavos = alicuotasIva.reduce((sum, row) => sum + row.baseCentavos, 0);
     const ivaCentavos = alicuotasIva.reduce((sum, row) => sum + row.importeCentavos, 0);

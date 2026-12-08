@@ -14,11 +14,11 @@ Todo es ficticio: CUITs de prueba, DNIs y nombres inventados.
 - **Fin de línea:** CRLF después de cada línea, también la última. **[S]** La fuente no lo dice; se confirma en la prueba manual en el Portal.
 - **Numéricos** (tipo 2): ceros a la izquierda. **Alfanuméricos** (tipo 3) y **alfabéticos** (tipo 1): blancos a la derecha (Especificaciones, consideraciones generales 2).
 - **Importes:** 15 posiciones, 13 enteros y 2 decimales, sin coma ni punto, en positivo, también en las notas de crédito (consideraciones generales 1).
-- **Moneda:** los importes van en la moneda original del comprobante (P7 del diseño); al importar se elige "Los importes están expresados en la Moneda Original del Comprobante".
+- **Moneda:** los importes van en la moneda original del comprobante, la que autorizó ARCA, sin redondeos de ARCLI; al importar se elige "Los importes están expresados en la Moneda Original del Comprobante".
 - **Tipo de cambio** (campo 18): 4 enteros y 6 decimales sin separador, también con `PES` (`0001000000`).
-- **Campos 11, 13, 14, 15, 16 y 21** (percepciones, impuestos internos y otros tributos): siempre `000000000000000`. ARCLI no informa tributos y un comprobante con tributos no entra (P9).
+- **Campos 11, 13, 14, 15, 16 y 21** (percepciones, impuestos internos y otros tributos): siempre `000000000000000`. ARCLI no informa tributos y un comprobante con tributos no entra: la fuente no dice a cuál de estos campos va cada tipo de tributo.
 - **Campo 20** (código de operación): en blanco si hay IVA gravado ("en caso contrario se informará en blanco o cero"; se eligió el blanco).
-- **Campo 22** (fecha de vencimiento o pago): siempre `00000000` (P10: obligatorio solo para los tipos 017 y 018).
+- **Campo 22** (fecha de vencimiento o pago): siempre `00000000` (Especificaciones, campo 22: obligatorio solo para los tipos 017 y 018, de servicios públicos, que ARCLI no emite).
 - **Campo 5** (número hasta): igual al campo 4 ("en el resto de los casos se consignará el dato registrado en el campo 4").
 
 En las tablas, `0…0` es un importe de 15 ceros.
@@ -66,12 +66,12 @@ De dónde sale cada valor:
 3. **Factura B a un DNI.** Documento `96` (DNI). El nombre va como está guardado; la `ñ` es el byte `0xF1` y la `í` y la `é`, `0xED` y `0xE9` (Latin-1).
 4. **Nota de crédito A.** Tipo `003`; importes en positivo (consideraciones generales 1: el `-` es solo para campos que "resultaran negativos").
 5. **Factura A en dólares.** Moneda `DOL` (tabla de monedas); tipo de cambio `1452.123456` → `1452123456`. Los importes, en dólares (moneda original).
-6. **Factura A exenta.** Todo en el campo 12 (exentas). La base no tiene filas de alícuota: el campo 19 pide `1` como mínimo, así que va una alícuota `0003` en cero (P6), y el código de operación `E` ("si la alícuota de IVA es igual a cero … E - Operaciones exentas").
-7. **FCE A.** Tipo `201` (tabla de comprobantes). Tiene vencimiento de pago en la base (17/12/2026), pero el campo 22 va en `00000000` (P10).
+6. **Factura A exenta.** Todo en el campo 12 (exentas). La base no tiene filas de alícuota: el campo 19 pide `1` como mínimo, así que va una alícuota `0003` en cero, y el código de operación `E` ("si la alícuota de IVA es igual a cero … E - Operaciones exentas").
+7. **FCE A.** Tipo `201` (tabla de comprobantes). Tiene vencimiento de pago en la base (17/12/2026), pero el campo 22 va en `00000000` (ver el campo 22 arriba).
 8. **Recibo B.** Tipo `009` (tabla de comprobantes: RECIBOS B).
 9. **Factura E en dólares.** Tipo `019`; documento `80` con la CUIT del país en el campo 7 (Especificaciones, campo 7: "código 80 y … tabla CUIT PAIS"); código de operación `X` (Exportación al exterior). **[S]** El total va como neto gravado de una alícuota `0003` (ver abajo) y no en no gravado; y siempre `X`, porque la base no distingue la zona franca (`Z`).
 10. **Nombre de 60 caracteres.** `Compañía Industrial y Comercial del Litoral Sociedad Anónima` se corta a los primeros 30: `Compañía Industrial y Comercia` (30 bytes en Latin-1).
-11. **Nombre con `€`.** `Café € Norte`: el `€` no está en ISO 8859-1 y se escribe `EUR` (P15); queda `Café EUR Norte`.
+11. **Nombre con `€`.** `Café € Norte`: el `€` no está en ISO 8859-1 y se escribe `EUR` **[S]**; queda `Café EUR Norte`.
 
 ## `LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt`
 
@@ -93,12 +93,14 @@ Un registro por fila de alícuota, en el orden de los comprobantes ("si el archi
 | 12    | FB 3-203        | `006`  | `00003` | `…0203`  | `000000000020000` | `0005`     | `000000000004200` |
 
 - **B con sus alícuotas:** "aún tratándose de compradores consumidores finales, sujetos exentos y monotributistas igualmente deberá consignarse el IVA contenido" (Especificaciones, alícuotas, campo 6). Ver la contradicción anotada abajo.
-- **E:** **[S]** una alícuota `0003` con el neto igual al total y el impuesto en 0. La alternativa es el neto en 0 y el total en "no gravado" (campo 10): lo define la prueba manual con una E, o un contador (P3).
+- **E:** **[S]** una alícuota `0003` con el neto igual al total y el impuesto en 0. La alternativa es el neto en 0 y el total en "no gravado" (campo 10): lo define la prueba manual con una E, o un contador.
 
 ## Sin confirmar en la fuente oficial
 
 - **CRLF** y CRLF al final del archivo: la fuente solo dice "formato ANSI".
-- **Una alícuota `0003` en cero** para una A solo exenta (P6): el campo 19 pide `1` como mínimo, pero no dice qué va en el registro de alícuotas.
+- **Una alícuota `0003` en cero** para una A solo exenta: el campo 19 pide `1` como mínimo, pero no dice qué va en el registro de alícuotas.
 - **La E:** cómo va el importe (neto `0003` o no gravado) y `X` contra `Z`.
-- **Contradicción:** las Especificaciones, en "Consideraciones particulares", dicen "Para los comprobantes B o C, se debe informar en el campo 'CANTIDAD DE ALÍCUOTAS' el valor 0", sin aclarar si es para compras o para ventas. Para ventas, el campo 6 de alícuotas pide el IVA contenido también con consumidor final, y el diseño aprobado manda las B con sus alícuotas. Estos archivos siguen el diseño; la prueba manual con una B lo confirma.
-- **`€` → `EUR`:** el diseño dice "su equivalente ASCII"; `EUR` es una elección de estos tests.
+- **Contradicción:** las Especificaciones, en "Consideraciones particulares", dicen "Para los comprobantes B o C, se debe informar en el campo 'CANTIDAD DE ALÍCUOTAS' el valor 0", sin aclarar si es para compras o para ventas. Para ventas, el campo 6 de alícuotas pide el IVA contenido también con consumidor final, y ARCLI manda las B con sus alícuotas. Estos archivos siguen ese criterio; la prueba manual con una B lo confirma.
+- **`€` → `EUR`:** la fuente solo pide ISO 8859-1 o Windows-1252; el equivalente es una elección de ARCLI.
+- **`CONSUMIDOR FINAL` con todo documento 99:** la fuente pide la leyenda para el consumidor final sin identificar; no dice qué hacer con un 99 que tiene nombre guardado. ARCLI escribe siempre la leyenda.
+- **Alícuota `0003` con neto y sin exento ni no gravado:** el campo 20 pide un código cuando la alícuota es cero, pero no encontré en la fuente cuál corresponde a un neto al 0 % que no es exento ni no gravado. ARCLI no lo escribe (`sin-codigo-de-operacion`) hasta tener la respuesta de un contador.

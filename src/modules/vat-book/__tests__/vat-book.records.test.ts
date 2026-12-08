@@ -25,7 +25,7 @@ const EXPECTED_ALICUOTAS = fixture('LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt');
 /** Las líneas de un archivo, sin el CRLF. */
 const lines = (file: Buffer) => file.toString('latin1').split('\r\n').slice(0, -1);
 
-/** Un campo de la línea de comprobante, por sus posiciones del diseño (desde 1, inclusive). */
+/** Un campo de la línea de comprobante, por sus posiciones del diseño de registro (desde 1, inclusive). */
 const field = (line: string, from: number, to: number) => line.slice(from - 1, to);
 
 async function linesOf(record: StoredVoucherRecord): Promise<VatBookLines> {
@@ -187,7 +187,7 @@ describe('vatBookRecord: cada campo, en los bordes que los archivos esperados no
   });
 
   it('una moneda numérica de WSFE va con sus tres dígitos (060, euros)', async () => {
-    // [S] del diseño: la tabla del Libro dice 60; se supone la misma tabla con ceros a la izquierda.
+    // [S]: la tabla de monedas del Libro dice 60; se supone la misma tabla con ceros a la izquierda.
     const result = await linesOf(storedRecord({ cotizacion: '1650.250000', moneda: '060', numero: 1, tipo: 1 }));
 
     expect(field(result.cbte, 229, 241)).toBe('0601650250000');
@@ -256,5 +256,105 @@ describe('vatBookRecord: lo que no entra se dice, no se corrige', () => {
 
   it.each(cases)('%s', async (_name, record, reason) => {
     expect(await reasonFor(record)).toBe(reason);
+  });
+});
+
+/** El comprobante sin un dato guardado (como si la columna estuviera en NULL). */
+function without(record: StoredVoucherRecord, key: keyof StoredVoucherRecord): StoredVoucherRecord {
+  const copy = { ...record };
+  delete copy[key];
+
+  return copy;
+}
+
+const iva21 = (baseCentavos: number) => ({ alicuotaId: 5, baseCentavos, importeCentavos: baseCentavos * 0.21 });
+
+describe('vatBookRecord: lo que haría tirar a un campo de ancho fijo da un motivo, no un error', () => {
+  const cases: readonly [string, StoredVoucherRecord, string][] = [
+    ['una fecha que no existe', storedRecord({ fecha: '2026-11-31' }), 'fecha-invalida'],
+    ['una fecha sin guiones', storedRecord({ fecha: '20261130' }), 'fecha-invalida'],
+    ['el número 0', storedRecord({ numero: 0 }), 'numero-invalido'],
+    ['un documento con guiones', storedRecord({ receptorNumeroDocumento: '30-71111111-1' }), 'documento-invalido'],
+    ['un documento de 21 dígitos', storedRecord({ receptorNumeroDocumento: '1'.repeat(21) }), 'documento-invalido'],
+    ['una CUIT sin número', without(storedRecord({}), 'receptorNumeroDocumento'), 'documento-invalido'],
+    ['una CUIT en cero', storedRecord({ receptorNumeroDocumento: '0' }), 'documento-invalido'],
+    ['una CUIT del país con letras', storedExportRecord({ receptorCuitPais: '55-000002126' }), 'documento-invalido'],
+    [
+      'un pasaporte, sin el código confirmado en la tabla del Libro',
+      storedRecord({ receptorTipoDocumento: 94 }),
+      'documento-fuera-de-tabla',
+    ],
+    [
+      'una alícuota de más de 4 dígitos',
+      storedRecord({ alicuotasIva: [{ alicuotaId: 12_345, baseCentavos: 1_000_000, importeCentavos: 210_000 }] }),
+      'alicuota-fuera-de-tabla',
+    ],
+    [
+      'una alícuota que no está en la tabla (7)',
+      storedRecord({ alicuotasIva: [{ alicuotaId: 7, baseCentavos: 1_000_000, importeCentavos: 210_000 }] }),
+      'alicuota-fuera-de-tabla',
+    ],
+    [
+      'la misma alícuota dos veces',
+      storedRecord({ alicuotasIva: [iva21(500_000), iva21(500_000)] }),
+      'alicuota-repetida',
+    ],
+    [
+      'más de 9 alícuotas (el campo 19 es de un dígito)',
+      storedRecord({ alicuotasIva: Array.from({ length: 10 }, () => iva21(100_000)) }),
+      'alicuota-repetida',
+    ],
+    ['un exento negativo', storedRecord({ exentoCentavos: -10_000, totalCentavos: 1_200_000 }), 'importe-negativo'],
+    [
+      'un total negativo',
+      storedRecord({
+        alicuotasIva: [{ alicuotaId: 5, baseCentavos: -1_000_000, importeCentavos: -210_000 }],
+        totalCentavos: -1_210_000,
+      }),
+      'importe-negativo',
+    ],
+    ['sin la moneda', without(storedRecord({}), 'moneda'), 'sin-dato-de-cabecera'],
+    ['en dólares sin cotización', without(storedRecord({ moneda: 'DOL' }), 'cotizacion'), 'sin-dato-de-cabecera'],
+    ['sin el tipo de documento', without(storedRecord({}), 'receptorTipoDocumento'), 'sin-dato-de-cabecera'],
+  ];
+
+  it.each(cases)('%s', (_name, record, reason) => {
+    expect(vatBookRecord(record)).toEqual({ kind: 'unrepresentable', motivo: reason });
+  });
+
+  it('vatBookFiles los lista a todos, con los que sí entran, sin tirar', () => {
+    const result = vatBookFiles([
+      storedRecord({ cae: '86000000000020', numero: 1 }),
+      storedRecord({ cae: '86000000000021', numero: 2, receptorNumeroDocumento: 'ABC' }),
+      storedRecord({ alicuotasIva: [iva21(500_000), iva21(500_000)], cae: '86000000000022', numero: 3 }),
+      storedRecord({ cae: '86000000000023', fecha: '2026-02-30', numero: 4 }),
+    ]);
+
+    expect(result).toEqual({
+      kind: 'unrepresentable',
+      noRepresentables: [
+        { motivo: 'documento-invalido', numero: 2, puntoVenta: 3, tipo: 1 },
+        { motivo: 'alicuota-repetida', numero: 3, puntoVenta: 3, tipo: 1 },
+        { motivo: 'fecha-invalida', numero: 4, puntoVenta: 3, tipo: 1 },
+      ],
+    });
+  });
+});
+
+describe('vatBookRecord: el código de operación con alícuotas del 0 %', () => {
+  it('una A con una alícuota 0003 con neto, sin exento ni no gravado, no tiene un código que salga de la fuente', () => {
+    const record = storedRecord({
+      alicuotasIva: [{ alicuotaId: 3, baseCentavos: 1_000_000, importeCentavos: 0 }],
+      ivaCentavos: 0,
+      totalCentavos: 1_000_000,
+    });
+
+    expect(vatBookRecord(record)).toEqual({ kind: 'unrepresentable', motivo: 'sin-codigo-de-operacion' });
+  });
+
+  it('una A sin nada (total 0) tampoco', () => {
+    const record = storedRecord({ alicuotasIva: [], ivaCentavos: 0, netoCentavos: 0, totalCentavos: 0 });
+
+    expect(vatBookRecord(record)).toEqual({ kind: 'unrepresentable', motivo: 'sin-codigo-de-operacion' });
   });
 });
