@@ -76,10 +76,12 @@ import {
 import {
   askClientName,
   CLIENT_DEPENDENCY,
+  habitualOf,
   SAVED_COUNTRY_DEPENDENCY,
   savedDestination,
   savedFor,
   savedInCountry,
+  withHabitualLanguage,
 } from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
@@ -161,6 +163,7 @@ function exportSteps(
   const currencyStep = exportCurrencyStep<ExportFlowState>({
     currencies: loaders.currencies,
     currency: fieldLens('currencyCode'),
+    initial: (state) => habitualOf(state).codigoMoneda,
   });
   const currencyOf = (state: ExportFlowState) => state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
   // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el tipo de comprobante y el punto de venta, que no son
@@ -177,7 +180,14 @@ function exportSteps(
     {
       edit: textEdit('cliente', 'Cliente', (state) => state.clientName),
       name: 'cliente',
-      run: (_state, { previous }) => askClientName(clients, tables, previous),
+      run: async (state, { previous }) => {
+        const answer = await askClientName(clients, tables, previous);
+
+        // El idioma habitual del cliente elegido va a los opcionales.
+        return answer === BACK || !answer.savedClient
+          ? answer
+          : { ...answer, options: withHabitualLanguage(state.options, answer.savedClient) };
+      },
       // "Emitir una factura a este cliente" del menú Clientes ya lo trae.
       skip: (state) => state.savedClient?.fromMenu === true,
     },
@@ -292,15 +302,22 @@ function exportSteps(
     {
       edit: exportTypeEdit(),
       name: 'tipo',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
         const exportType = await chooseStep<ExportType>(
           '¿Qué exportás?',
           exportTypeChoices(),
-          previous?.exportType ?? DEFAULT_EXPORT_TYPE,
+          previous?.exportType ?? habitualOf(state).tipoExpo ?? DEFAULT_EXPORT_TYPE,
         );
 
-        // La fecha de pago solo va en servicios y otros: si se vuelve y se elige bienes, no queda la anterior.
-        return exportType === BACK ? BACK : { exportType, incoterm: undefined, paymentDate: undefined };
+        // La fecha de pago solo va en servicios y otros: si se vuelve y se elige bienes, no queda la anterior. Fuera de
+        // bienes no se pregunta el incoterm: el habitual va igual, como con `--cliente` (vaciarlo lo desvincularía).
+        return exportType === BACK
+          ? BACK
+          : {
+              exportType,
+              incoterm: exportType === BILLS_EXPORT_TYPE ? undefined : habitualOf(state).incoterm,
+              paymentDate: undefined,
+            };
       },
     },
     // La moneda antes del monto: la pregunta del monto la nombra (REV-74, #12) y, si cambia, el monto se vuelve a
@@ -360,7 +377,8 @@ function exportSteps(
     {
       edit: incotermEdit(),
       name: 'incoterm',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
+        const marked = previous?.incoterm ?? habitualOf(state).incoterm;
         const list = await waitForArca('Consultando incoterms...', loaders.incoterms);
 
         // ARCA devolvio la tabla vacia: la lista sin filas es una pregunta de texto, y va sin validar contra la tabla,
@@ -368,7 +386,7 @@ function exportSteps(
         if (list.length === 0) {
           const typed = await chooseOrTypeStep<string>('Incoterm (ARCA no devolvió la lista), por ejemplo FOB:', [], {
             parse: (value) => value.trim().toUpperCase(),
-            previous: previous?.incoterm,
+            previous: marked,
             validate: (value) => (value.trim() ? true : 'El incoterm es obligatorio en la factura E de bienes.'),
           });
 
@@ -385,7 +403,7 @@ function exportSteps(
             name: entry.code,
             value: entry.code,
           })),
-          previous?.incoterm,
+          list.find((entry) => entry.code.trim().toUpperCase() === marked?.toUpperCase())?.code,
         );
 
         return incoterm === BACK
@@ -406,7 +424,7 @@ function exportSteps(
     {
       edit: paymentTermsEdit(),
       name: 'forma-pago',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
         // Sugerencias de una lista donde tambien se escribe (TUI-26): ARCA la toma como texto libre. Arranca en la de
         // por defecto, que el comando equivalente no lleva (`--forma-pago` solo si es otra).
         const answer = await chooseOrTypeStep<string>(
@@ -417,7 +435,7 @@ function exportSteps(
             parse: (text) => text,
             // Texto libre: "Transferencia" va tal cual, no como "Transferencia Internacional".
             preferTyped: true,
-            previous: previous?.paymentTerms,
+            previous: previous?.paymentTerms ?? habitualOf(state).formaPago,
             validate: validateExportText('paymentTerms', 'La forma de pago'),
           },
         );
@@ -640,7 +658,11 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
       ),
     ),
     fromMenu
-      ? { clientName: fromMenu.name ?? fromMenu.ref, options: {}, savedClient: { ...fromMenu, fromMenu: true } }
+      ? {
+          clientName: fromMenu.name ?? fromMenu.ref,
+          options: withHabitualLanguage({}, fromMenu),
+          savedClient: { ...fromMenu, fromMenu: true },
+        }
       : { options: {} },
     undefined,
     {

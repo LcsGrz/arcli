@@ -2,6 +2,7 @@ import { ivaConditionCode } from '../../modules/billing/arca-codes';
 import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
 import type { BillingIvaCondition } from '../../modules/billing/billing.schemas';
 import { addClient } from '../../modules/clients/client-actions';
+import type { HabitualFamily } from '../../modules/clients/client-habitual';
 import type { ClientInput } from '../../modules/clients/client-input';
 import { clientDisplayName, normalizeClientAlias, proposeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientStore, StoredClient } from '../../modules/clients/client-store';
@@ -14,6 +15,7 @@ import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
 import { waitForArca } from './arca-wait';
+import { askNewHabitual } from './client-habitual';
 import {
   type ClientsContext,
   type ClientsOutcome,
@@ -143,27 +145,42 @@ export async function askAlias(
 }
 
 /** Los datos de "¿Agregás más datos?", en el orden en que se preguntan. */
-type ExtraField = 'condicionIva' | 'contacto' | 'domicilio' | 'emails' | 'nombreFantasia' | 'notas' | 'telefono';
+type ExtraField =
+  'condicionIva' | 'contacto' | 'domicilio' | 'emails' | 'habitual' | 'nombreFantasia' | 'notas' | 'telefono';
 
-const EXTRA_FIELDS: ReadonlyArray<{ readonly id: ExtraField; readonly label: string }> = [
-  { id: 'nombreFantasia', label: 'Nombre de fantasía' },
-  { id: 'condicionIva', label: 'Condición frente al IVA' },
-  { id: 'domicilio', label: 'Domicilio' },
-  { id: 'emails', label: 'Emails' },
-  { id: 'telefono', label: 'Teléfono' },
-  { id: 'contacto', label: 'Persona de contacto' },
-  { id: 'notas', label: 'Notas' },
-];
+const EXTRA_FIELDS: ReadonlyArray<{ readonly description?: string; readonly id: ExtraField; readonly label: string }> =
+  [
+    { id: 'nombreFantasia', label: 'Nombre de fantasía' },
+    { id: 'condicionIva', label: 'Condición frente al IVA' },
+    { id: 'domicilio', label: 'Domicilio' },
+    { id: 'emails', label: 'Emails' },
+    { id: 'telefono', label: 'Teléfono' },
+    { id: 'contacto', label: 'Persona de contacto' },
+    { id: 'notas', label: 'Notas' },
+    { description: 'Lo que casi siempre le facturás', id: 'habitual', label: 'Valores habituales' },
+  ];
 
 /** Lo que pide cada dato extra: el texto o la condición. Vacío, no se carga. */
 async function askExtras(
   fields: readonly ExtraField[],
   input: ClientInput,
   defaults: { readonly condicionIva?: BillingIvaCondition; readonly domicilio?: string },
+  family: HabitualFamily,
 ): Promise<Back | ClientInput> {
   let extra: ClientInput = input;
 
   for (const field of fields) {
+    if (field === 'habitual') {
+      const habitual = await askNewHabitual(family);
+
+      if (habitual === BACK) {
+        return BACK;
+      }
+
+      extra = Object.keys(habitual).length > 0 ? { ...extra, habitual } : extra;
+      continue;
+    }
+
     if (field === 'condicionIva') {
       const condition = await chooseStep('Condición frente al IVA:', ivaConditionChoices(), defaults.condicionIva);
 
@@ -336,6 +353,7 @@ export async function addClientFlow(
     const fields = await chooseManyStep(
       '¿Qué datos agregás?',
       EXTRA_FIELDS.filter((field) => document.kind !== 'exterior' || field.id !== 'condicionIva').map((field) => ({
+        ...(field.description ? { description: field.description } : {}),
         name: field.label,
         value: field.id,
       })),
@@ -343,10 +361,16 @@ export async function addClientFlow(
     const extra =
       fields === BACK
         ? input
-        : await askExtras(fields, input, {
-            condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
-            domicilio: lookup?.taxpayer?.address ?? undefined,
-          });
+        : await askExtras(
+            fields,
+            input,
+            {
+              condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
+              domicilio: lookup?.taxpayer?.address ?? undefined,
+            },
+            // Los de la E para uno del exterior, como `addClient` (`habitualFamilyOf`).
+            document.kind === 'exterior' ? 'e' : 'abc',
+          );
 
     if (extra === BACK) {
       return 'seguir';

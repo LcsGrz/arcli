@@ -7,6 +7,13 @@ import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
 import type { BillingIvaCondition } from '../../modules/billing/billing.schemas';
 import { editClient } from '../../modules/clients/client-actions';
 import {
+  billingHabitualOf,
+  exportHabitualOf,
+  habitualFamilyOf,
+  type HabitualKey,
+  parseHabitualInput,
+} from '../../modules/clients/client-habitual';
+import {
   CLEARABLE_CLIENT_FIELDS,
   type ClearableClientField,
   type ClientEditInput,
@@ -15,10 +22,12 @@ import {
 import { padronCuitOf } from '../../modules/clients/client-padron';
 import { normalizeClientAlias } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
+import { formatHabitualValue, HABITUAL_LABELS } from '../../modules/clients/clients.presenter';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { bold, colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
 import { actionChoice } from './action-choice';
+import { askHabitualValue, habitualKeysOf } from './client-habitual';
 import {
   type ClientsContext,
   countriesOf,
@@ -96,10 +105,33 @@ const EDIT_FIELDS: readonly EditFieldDef[] = [
 const isClearable = (field: EditField): field is ClearableClientField =>
   (CLEARABLE_CLIENT_FIELDS as readonly string[]).includes(field);
 
-/** Lo que se va a guardar con "Listo": el valor nuevo de cada dato (vacío, borrarlo) y si se refresca del padrón. */
+/**
+ * Lo que se va a guardar con "Listo": el valor nuevo de cada dato (vacío, borrarlo), el de cada valor habitual (`null`,
+ * borrarlo) y si se refresca del padrón.
+ */
 interface EditDraft {
   readonly changes: Partial<Record<EditField, string>>;
+  readonly habitual: Partial<Record<HabitualKey, null | string>>;
   readonly padron: boolean;
+}
+
+/** El valor de una fila de valor habitual en la lista: `habitual:concepto`. */
+const HABITUAL_PREFIX = 'habitual:';
+
+/** Los valores habituales guardados del cliente, de su familia, como texto para las preguntas. */
+function storedHabitual(client: StoredClient): Partial<Record<HabitualKey, string>> {
+  const family = habitualFamilyOf(client);
+  const values: Readonly<Partial<Record<HabitualKey, number | string>>> =
+    family === 'e' ? exportHabitualOf(client) : billingHabitualOf(client);
+
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]));
+}
+
+/** Un valor habitual como se ve en la lista: normalizado como lo guarda `editClient` ("dol" es DOL). */
+function describeHabitual(key: HabitualKey, value: string): string {
+  const parsed = parseHabitualInput({ values: { [key]: value } }).values[key];
+
+  return formatHabitualValue(key, parsed ?? value);
 }
 
 const DONE = 'listo';
@@ -138,6 +170,9 @@ async function askEditedValue(field: EditFieldDef, current: string | undefined):
 
 /** Lo cambiado, como lo recibe `editClient`: lo vacío de un dato que se puede vaciar, en `clear`. */
 function editInputOf(draft: EditDraft): ClientEditInput {
+  const habitualEntries = Object.entries(draft.habitual) as Array<[HabitualKey, null | string]>;
+  const habitual = Object.fromEntries(habitualEntries.filter(([, value]) => value !== null));
+  const clearHabitual = habitualEntries.filter(([, value]) => value === null).map(([key]) => key);
   const clear: ClearableClientField[] = [];
   const input: Record<string, unknown> = {};
 
@@ -153,7 +188,12 @@ function editInputOf(draft: EditDraft): ClientEditInput {
     }
   }
 
-  return { ...(input as ClientInput), ...(clear.length > 0 ? { clear } : {}) };
+  return {
+    ...(input as ClientInput),
+    ...(clear.length > 0 ? { clear } : {}),
+    ...(Object.keys(habitual).length > 0 ? { habitual } : {}),
+    ...(clearHabitual.length > 0 ? { clearHabitual } : {}),
+  };
 }
 
 /**
@@ -164,7 +204,10 @@ function editInputOf(draft: EditDraft): ClientEditInput {
 export async function editClientFlow(context: ClientsContext, client: StoredClient): Promise<void> {
   const fields = EDIT_FIELDS.filter((field) => !field.foreign || client.pais !== undefined);
   const canRefresh = context.runtime.environment === 'produccion' && padronCuitOf(client) !== undefined;
-  let draft: EditDraft = { changes: {}, padron: false };
+  // Los valores habituales de su familia, como `clientes editar` (`--concepto`… o, del exterior, `--incoterm`…).
+  const habitualKeys = habitualKeysOf(habitualFamilyOf(client));
+  const saved = storedHabitual(client);
+  let draft: EditDraft = { changes: {}, habitual: {}, padron: false };
   let last: string | undefined;
 
   for (;;) {
@@ -185,6 +228,18 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
         short: field.label,
         value: field.id,
       })),
+      // Aparte, con su título, como en la ficha.
+      new Separator(' '),
+      new Separator(bold('Valores habituales')),
+      ...habitualKeys.map((key) => {
+        const value = key in draft.habitual ? draft.habitual[key] : saved[key];
+
+        return {
+          name: `${HABITUAL_LABELS[key]} ${uiSymbol('dash')} ${value ? describeHabitual(key, value) : colorize('sin cargar', 'muted')}`,
+          short: HABITUAL_LABELS[key],
+          value: `${HABITUAL_PREFIX}${key}`,
+        };
+      }),
       ...(canRefresh
         ? [
             {
@@ -219,6 +274,18 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
       return;
     }
 
+    if (answer.startsWith(HABITUAL_PREFIX)) {
+      const key = answer.slice(HABITUAL_PREFIX.length) as HabitualKey;
+      const current = key in draft.habitual ? (draft.habitual[key] ?? undefined) : saved[key];
+      const value = await askHabitualValue(key, current, current !== undefined);
+
+      if (value !== BACK) {
+        draft = { ...draft, habitual: { ...draft.habitual, [key]: value } };
+      }
+
+      continue;
+    }
+
     const field = fields.find((entry) => entry.id === answer);
 
     if (!field) {
@@ -238,7 +305,7 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
 
 /** "Listo": guarda lo cambiado, o avisa que otro ARCLI lo cambió. Sin cambios, nada. */
 async function saveEdit(context: ClientsContext, client: StoredClient, draft: EditDraft): Promise<void> {
-  if (Object.keys(draft.changes).length === 0 && !draft.padron) {
+  if (Object.keys(draft.changes).length === 0 && Object.keys(draft.habitual).length === 0 && !draft.padron) {
     return;
   }
 

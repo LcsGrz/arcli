@@ -41,7 +41,7 @@ export interface ExportHabitual {
 export type HabitualKey = keyof BillingHabitual | keyof ExportHabitual;
 
 /** Las claves de cada familia, en el orden en que se muestran. */
-const HABITUAL_KEYS = {
+export const HABITUAL_KEYS = {
   abc: ['concepto', 'descripcion', 'alicuotaIva', 'codigoMoneda', 'condicionVenta'],
   e: ['descripcion', 'codigoMoneda', 'tipoExpo', 'idioma', 'incoterm', 'formaPago'],
 } as const satisfies Record<HabitualFamily, readonly HabitualKey[]>;

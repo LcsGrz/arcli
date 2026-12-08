@@ -3,6 +3,7 @@ import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { isReceipt } from '../../modules/billing/voucher-kind-map';
 import type { StoredClient } from '../../modules/clients/client-store';
+import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {
@@ -13,6 +14,7 @@ import {
   receiverChoices,
   reciboChoices,
 } from '../../modules/interactive/choices';
+import { advancedWithHabitual, habitualConcept } from '../../modules/interactive/habitual-prefill';
 import {
   billingRuleEnv,
   buildInvoiceInput,
@@ -62,7 +64,7 @@ import { emissionStep, type InteractiveSession, previewAndEmit } from './session
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
-import { receiverIvaStep, receiverSteps } from './steps/receiver';
+import { receiverIvaStep, receiverSteps, withHabitualAdvanced } from './steps/receiver';
 
 const ivaConditionFromQueryFits = (state: InvoiceState): boolean =>
   Boolean(
@@ -205,7 +207,17 @@ export function invoiceSteps(
       rules,
       savedClients: { clients, voucherKind: (state) => state.voucherKind },
       skip: (state) => Boolean(state.receiverFromQuery),
-    }).map((step) => editable(step, receiverEdit())),
+    }).map((step) =>
+      editable(
+        // Un cliente guardado trae su moneda y su alícuota habituales a los opcionales.
+        withHabitualAdvanced(step, {
+          config,
+          read: (state) => state.advanced,
+          voucherKind: (state) => state.voucherKind,
+        }),
+        receiverEdit(),
+      ),
+    ),
     // Las opciones son las de la letra, y la marcada sale del padron con el CUIT.
     editable(
       receiverIvaStep<InvoiceState>({
@@ -223,7 +235,8 @@ export function invoiceSteps(
         const concept = await chooseStep(
           isReceipt(state.voucherKind) ? '¿Qué estás cobrando?' : '¿Qué estás facturando?',
           conceptChoices(),
-          previous?.concept ?? config.conceptoPorDefecto,
+          // El habitual del cliente guardado le gana al de la config, como con `--cliente`.
+          previous?.concept ?? habitualConcept(state) ?? config.conceptoPorDefecto,
         );
 
         return concept === BACK ? BACK : { concept };
@@ -286,10 +299,12 @@ export function invoiceStateForReceiver(receiver: ReceiverFromPadron): Partial<I
  * El cliente guardado ya cargado: "Emitir una factura a este cliente" del menu Clientes (CLIENTES-1 PR 4). Como con un
  * CUIT del padron, no se pregunta a quien se factura, y la condicion guardada solo se pregunta si falta.
  */
-function invoiceStateForSavedClient(client: StoredClient): Partial<InvoiceState> {
+function invoiceStateForSavedClient(client: StoredClient, config: ArcliConfig): Partial<InvoiceState> {
   const choice = savedClientChoice(client, 'menu');
 
   return {
+    // Sus valores habituales, como `--cliente`: la letra todavía no se eligió (en la C, la alícuota no se usa).
+    advanced: advancedWithHabitual(initialAdvancedOptions(config), choice, undefined, config),
     documentNumber: choice.documentNumber,
     documentType: choice.documentType,
     // Sin documento, consumidor final: solo admite esa condición, y uno con otra guardada no llega acá (la ficha lo frena
@@ -330,7 +345,7 @@ export async function runInvoiceFlow(
       advanced: initialAdvancedOptions(session.runtime.config),
       receipt,
       ...(receiver ? invoiceStateForReceiver(receiver) : {}),
-      ...(savedClient ? invoiceStateForSavedClient(savedClient) : {}),
+      ...(savedClient ? invoiceStateForSavedClient(savedClient, session.runtime.config) : {}),
     },
     undefined,
     {

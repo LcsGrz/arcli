@@ -38,7 +38,13 @@ import { fromCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 import { clientCountryName } from './client-country';
-import { type BillingHabitual, billingHabitualOf, type ExportHabitual, exportHabitualOf } from './client-habitual';
+import {
+  type BillingHabitual,
+  billingHabitualOf,
+  type ExportHabitual,
+  exportHabitualOf,
+  type HabitualKey,
+} from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
 import type { StoredClient } from './client-store';
 
@@ -316,26 +322,63 @@ const IDIOMAS: Readonly<Record<number, string>> = { 1: 'Español', 2: 'Inglés',
 /** `Inglés (2)`; un código que no es de los tres de ARCA, solo. */
 const formatLanguage = (code: number) => (IDIOMAS[code] ? `${IDIOMAS[code]} (${code})` : String(code));
 
+/** El nombre de cada valor habitual, en la ficha y en "Editar" del asistente. */
+export const HABITUAL_LABELS: Readonly<Record<HabitualKey, string>> = {
+  alicuotaIva: 'Alícuota',
+  codigoMoneda: 'Moneda',
+  concepto: 'Concepto',
+  condicionVenta: 'Condición de venta',
+  descripcion: 'Descripción',
+  formaPago: 'Forma de pago',
+  idioma: 'Idioma',
+  incoterm: 'Incoterm',
+  tipoExpo: 'Tipo de exportación',
+};
+
+/** Un valor habitual como se lee: el concepto, la condición de venta, el tipo y el idioma con su nombre, la alícuota con coma. */
+export function formatHabitualValue(key: HabitualKey, value: number | string): string {
+  switch (key) {
+    case 'alicuotaIva':
+      return `${String(value).replace('.', ',')}%`;
+    case 'concepto':
+      return conceptLabel(conceptCode(value as BillingConcept));
+    case 'condicionVenta':
+      return formatSaleCondition(String(value)) ?? String(value);
+    case 'idioma':
+      return formatLanguage(Number(value));
+    case 'tipoExpo':
+      return `${EXPORT_TYPES[value as keyof typeof EXPORT_TYPES]} (${value})`;
+    case 'codigoMoneda':
+    case 'descripcion':
+    case 'formaPago':
+    case 'incoterm':
+      return String(value);
+  }
+}
+
 /** Las filas de los valores habituales: los de A, B y C y los de la E, cada uno con su etiqueta. */
 function habitualRows(client: StoredClient): ClientRow[] {
-  const abc = billingHabitualOf(client);
-  const e = exportHabitualOf(client);
+  type Values = Readonly<Partial<Record<HabitualKey, number | string>>>;
+  const abc: Values = billingHabitualOf(client);
+  const e: Values = exportHabitualOf(client);
   const both = Object.keys(abc).length > 0 && Object.keys(e).length > 0;
   // Con las dos familias (un cliente que pasó a ser del exterior), las de la E dicen de qué son.
-  const ofE = (label: string) => (both ? `${label} (E)` : label);
+  const row = (values: typeof abc, key: HabitualKey, ofE = false): ClientRow => {
+    const value = values[key];
+
+    return [
+      ofE && both ? `${HABITUAL_LABELS[key]} (E)` : HABITUAL_LABELS[key],
+      value === undefined ? undefined : formatHabitualValue(key, value),
+    ];
+  };
 
   return [
-    ['Concepto', abc.concepto && conceptLabel(conceptCode(abc.concepto as BillingConcept))],
-    ['Descripción', abc.descripcion],
-    ['Alícuota', abc.alicuotaIva && `${abc.alicuotaIva.replace('.', ',')}%`],
-    ['Moneda', abc.codigoMoneda],
-    ['Condición de venta', formatSaleCondition(abc.condicionVenta)],
-    [ofE('Tipo de exportación'), e.tipoExpo && `${EXPORT_TYPES[e.tipoExpo]} (${e.tipoExpo})`],
-    [ofE('Descripción'), e.descripcion],
-    [ofE('Moneda'), e.codigoMoneda],
-    [ofE('Idioma'), e.idioma && formatLanguage(e.idioma)],
-    [ofE('Incoterm'), e.incoterm],
-    [ofE('Forma de pago'), e.formaPago],
+    ...(['concepto', 'descripcion', 'alicuotaIva', 'codigoMoneda', 'condicionVenta'] as const).map((key) =>
+      row(abc, key),
+    ),
+    ...(['tipoExpo', 'descripcion', 'codigoMoneda', 'idioma', 'incoterm', 'formaPago'] as const).map((key) =>
+      row(e, key, true),
+    ),
   ];
 }
 

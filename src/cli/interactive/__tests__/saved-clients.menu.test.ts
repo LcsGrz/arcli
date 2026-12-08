@@ -539,7 +539,10 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect(stripAnsi(last.name)).toBe('✓ Listo');
     expect(last.short).toBe('Listo');
     expect(Separator.isSeparator(choices.at(-2))).toBe(true);
-    expect(choices.filter((choice) => Separator.isSeparator(choice))).toHaveLength(1);
+    // Las otras dos: la línea en blanco y el título de los valores habituales, que son datos como los de arriba.
+    expect(
+      choices.filter((choice) => Separator.isSeparator(choice)).map((choice) => stripAnsi(choice.separator).trim()),
+    ).toEqual(['', 'Valores habituales', '']);
   });
 
   // Revisión de #375: con los datos del exterior son 12 filas, más la línea en blanco y "✓ Listo".

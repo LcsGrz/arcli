@@ -8,10 +8,11 @@ import type { ArcliConfig } from '../config/config.schemas';
 
 import type { AdvancedOptions, BillingRuleScope } from './billing-optionals';
 import { resolveReceiverIdentity } from './consumer-identification';
+import { habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize } from './rule-validator';
-import type { SavedClientChoice } from './saved-client-choice';
+import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -76,9 +77,13 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
   const receiver = resolveReceiverIdentity(state, { consumerDocumentNumber, consumerDocumentType });
   const fce = isFceInvoiceState(state);
   const cbu = fce ? (state.cbu ?? defaults.defaultCbu) : undefined;
+  const receiverFields = receiverInputFields(state, receiver);
+  // Los valores habituales, solo si la entrada sigue siendo del cliente (`--cliente` en el comando equivalente).
+  const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
 
   return {
     ...advanced,
+    ...habitualInputFields(savedClient, voucherKind),
     cbu,
     // Como en el CLI: el alias de la config va solo con su CBU.
     cbuAlias: fce ? (state.cbuAlias ?? savedCbuAlias(defaults, cbu)) : undefined,
@@ -86,8 +91,9 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
     documentNumber: receiver.documentNumber,
     documentType: receiver.documentType,
     ivaCondition: receiver.ivaCondition,
-    ...receiverInputFields(state, receiver),
-    ivaRate: explicitIvaRate(ivaRate, config),
+    ...receiverFields,
+    // Con una alícuota habitual, el 21% va escrito: sin `--alicuota`, `--cliente` pondría la del cliente.
+    ivaRate: hasHabitualIvaRate(savedClient, voucherKind) ? ivaRate : explicitIvaRate(ivaRate, config),
     shortcut: voucherKind.shortcut,
     totalAmount: state.totalAmount,
     transferMode: fce ? state.advanced.transferMode : undefined,

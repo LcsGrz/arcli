@@ -55,6 +55,13 @@
   · Persona de contacto — sin cargar
   · Notas — sin cargar
     ---
+    --- Valores habituales
+  · Concepto — sin cargar
+  · Descripción — sin cargar
+  · Alícuota — sin cargar
+  · Moneda — sin cargar
+  · Condición de venta — sin cargar
+    ---
   · ✓ Listo — Guardar los cambios
   = Teléfono — 11 4444-5555
 
@@ -74,6 +81,13 @@
   > Teléfono — 11 5555-6666
   · Persona de contacto — sin cargar
   · Notas — sin cargar
+    ---
+    --- Valores habituales
+  · Concepto — sin cargar
+  · Descripción — sin cargar
+  · Alícuota — sin cargar
+  · Moneda — sin cargar
+  · Condición de venta — sin cargar
     ---
   · ✓ Listo — Guardar los cambios
   = ✓ Listo

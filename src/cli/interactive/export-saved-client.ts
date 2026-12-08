@@ -1,3 +1,4 @@
+import type { ExportHabitual } from '../../modules/clients/client-habitual';
 import type { StoredClient } from '../../modules/clients/client-store';
 import { isForeignClient } from '../../modules/clients/saved-client';
 import {
@@ -35,6 +36,24 @@ export const CLIENT_DEPENDENCY = { fields: ['savedClient'], step: 'cliente' } as
 
 /** Si el destino deja de ser (o vuelve a ser) el país del cliente guardado, su CUIT del país y su ID se rehacen. */
 export const SAVED_COUNTRY_DEPENDENCY = { fields: ['savedCountry'], step: 'pais' } as const;
+
+/**
+ * Los valores habituales de la E del cliente guardado elegido, como los usa `--cliente`: la moneda, el tipo, el incoterm
+ * y la forma de pago arrancan marcados en sus preguntas, y el idioma va a los opcionales. Se cambian antes de emitir
+ * sin tocar lo guardado.
+ */
+export const habitualOf = (state: Pick<ExportFlowState, 'savedClient'>): ExportHabitual =>
+  state.savedClient?.habitual ?? {};
+
+/** Los opcionales con el idioma habitual del cliente guardado elegido; sin él, los mismos. */
+export function withHabitualLanguage(
+  options: ExportFlowState['options'],
+  savedClient: SavedExportClientChoice | undefined,
+): ExportFlowState['options'] {
+  const language = savedClient?.habitual.idioma;
+
+  return language === undefined ? options : { ...options, language };
+}
 
 /**
  * El destino del cliente guardado, si está en la tabla de WSFEX. Si no está, lo avisa (una vez por pregunta) y el

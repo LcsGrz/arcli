@@ -4,8 +4,9 @@ import type { VoucherKindDefinition, VoucherLetter } from '../../../modules/bill
 import { clientDisplayName } from '../../../modules/clients/client-rules';
 import type { StoredClient } from '../../../modules/clients/client-store';
 import { clientDocumentType } from '../../../modules/clients/saved-client';
-import type { BillingRuleScope } from '../../../modules/interactive/billing-optionals';
+import type { AdvancedOptions, BillingRuleScope } from '../../../modules/interactive/billing-optionals';
 import { availableChoice, type InteractiveChoice, receiverChoices } from '../../../modules/interactive/choices';
+import { advancedWithHabitual } from '../../../modules/interactive/habitual-prefill';
 import type { ReceiverFromPadron } from '../../../modules/interactive/receiver-document';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
 import {
@@ -17,7 +18,13 @@ import {
   savedIvaConditionFor,
 } from '../../../modules/interactive/saved-client-choice';
 import { normalizeDocumentNumber } from '../../../modules/interactive/validators';
-import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
+import {
+  BACK,
+  type Back,
+  NOT_ASKED,
+  type WizardDependency,
+  type WizardStep,
+} from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { SAVED_CLIENTS_HELP, savedClientRows } from '../client-rows';
 import { chooseFromFilterList, chooseStep, confirm } from '../prompts';
@@ -260,6 +267,42 @@ export function receiverSteps<S extends ReceiverStepState>(
       writes: ['documentNumber'],
     },
   ];
+}
+
+/**
+ * Un paso del receptor que, si elige un cliente guardado (de la lista o por su documento), carga en los opcionales su
+ * moneda y su alícuota habituales, como `--cliente`. Parte de los opcionales que llegan al paso (los de la config): otro
+ * receptor no se lleva los del cliente anterior, y lo que se marque después en "¿Agregamos algo más?" les gana.
+ */
+export function withHabitualAdvanced<S extends ReceiverStepState>(
+  step: WizardStep<S>,
+  options: {
+    readonly config: Parameters<typeof advancedWithHabitual>[3];
+    readonly read: (state: S) => AdvancedOptions;
+    readonly voucherKind: (state: S) => VoucherKindDefinition | undefined;
+  },
+): WizardStep<S> {
+  return {
+    ...step,
+    run: async (state, runOptions) => {
+      const answer = await step.run(state, runOptions);
+
+      if (answer === BACK || answer === NOT_ASKED) {
+        return answer;
+      }
+
+      const chosen = activeSavedClient({ ...state, ...answer });
+
+      if (!chosen || chosen.link.id === activeSavedClient(state)?.link.id) {
+        return answer;
+      }
+
+      return {
+        ...answer,
+        advanced: advancedWithHabitual(options.read(state), chosen, options.voucherKind(state), options.config),
+      };
+    },
+  };
 }
 
 interface ReceiverIvaState extends ReceiverStepState {

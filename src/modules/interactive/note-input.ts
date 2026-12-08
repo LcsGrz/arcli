@@ -11,12 +11,13 @@ import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { type AdvancedOptions, type BillingRuleScope, initialAdvancedOptions } from './billing-optionals';
 import { noteKindChoices } from './choices';
 import { resolveReceiverIdentity } from './consumer-identification';
+import { habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { copyInvoiceAmounts, copyInvoiceReceiver } from './invoice-copy';
 import { explicitIvaRate } from './iva-rate';
 import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize, ruleValidator } from './rule-validator';
-import type { SavedClientChoice } from './saved-client-choice';
+import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
 import { requireStepValue, type WizardFinalize } from './wizard';
 
@@ -231,9 +232,13 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
   const advanced = state.advanced ?? initialAdvancedOptions(env.config);
   const receiver = resolveReceiverIdentity(state, advanced);
   const cuit = String(env.issuerCuit);
+  // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
+  const receiverFields = receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver);
+  const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
 
   return {
     ...noteCurrency(state, advanced),
+    ...habitualInputFields(savedClient, noteKind),
     associatedPeriod: period ? { desde: state.periodFrom, hasta: state.periodTo } : undefined,
     associatedVoucher: state.otherSystemInvoice
       ? {
@@ -259,9 +264,9 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
     documentType: receiver.documentType,
     exemptAmount: state.annulsTotal ? copy?.exemptAmount : advanced.exemptAmount,
     ivaCondition: receiver.ivaCondition,
-    // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
-    ...receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver),
-    ivaRate: explicitIvaRate(state.ivaRate, env.config),
+    ...receiverFields,
+    // Con una alícuota habitual, el 21% va escrito: sin `--alicuota`, `--cliente` pondría la del cliente.
+    ivaRate: hasHabitualIvaRate(savedClient, noteKind) ? state.ivaRate : explicitIvaRate(state.ivaRate, env.config),
     shortcut: noteKind.shortcut,
     paymentDueDate: advanced.paymentDueDate,
     serviceEndDate: advanced.serviceEndDate,
