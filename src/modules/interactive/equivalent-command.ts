@@ -3,7 +3,7 @@ import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput } from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency, resolveBillingCurrencyCode } from '../billing/currency-codes';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
 
 import type { SavedClientChoice } from './saved-client-choice';
@@ -120,8 +120,18 @@ export function buildEquivalentCommand(
   }
   if (input.pointOfSale) parts.push('--pv', String(input.pointOfSale));
   if (input.billingDate) parts.push('-f', input.billingDate);
+  const habitual = client?.habitual;
+  const writtenRate = Boolean(input.exchangeRate && !input.exchangeRateSource);
+
   if (isForeignCurrency(input)) {
-    parts.push('--moneda', input.currencyCode.toUpperCase());
+    // La moneda habitual del cliente la pone `--cliente`: solo si es otra (o va con cómo te pagan).
+    const fromClient =
+      habitual?.codigoMoneda !== undefined &&
+      isSameCurrency(habitual.codigoMoneda, input.currencyCode) &&
+      !input.sameCurrency &&
+      !writtenRate;
+
+    if (!fromClient) parts.push('--moneda', input.currencyCode.toUpperCase());
 
     if (input.sameCurrency) {
       parts.push('--misma-moneda');
@@ -134,7 +144,8 @@ export function buildEquivalentCommand(
     // En pesos, si la config o la moneda habitual del cliente (que `--cliente` usaría) es otra.
     parts.push('--moneda', DEFAULT_CURRENCY_CODE);
   }
-  if (input.ivaRate) parts.push('--alicuota', input.ivaRate);
+  // La alícuota habitual también: solo si es otra.
+  if (input.ivaRate && input.ivaRate !== habitual?.alicuotaIva) parts.push('--alicuota', input.ivaRate);
 
   for (const { amount, rate } of input.ivaRateAmounts ?? []) {
     parts.push('--alicuota', `${rate}:${formatArgentineAmountInput(amount)}`);
