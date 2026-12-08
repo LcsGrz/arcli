@@ -147,6 +147,15 @@ export function validateLastNumber(tipo: number, puntoVenta: number, numero: num
   parseAtBoundary(lastNumberSchema, { numero, puntoVenta, tipo }, 'El último número a guardar');
 }
 
+/** Un período de fechas del comprobante (`YYYY-MM-DD`, los dos días incluidos): `desde` no puede ser posterior. */
+const periodSchema = z
+  .object({ desde: isoDate, hasta: isoDate })
+  .refine(({ desde, hasta }) => desde <= hasta, { message: 'no puede ser anterior a desde', path: ['hasta'] });
+
+export function validatePeriod(desde: string, hasta: string): void {
+  parseAtBoundary(periodSchema, { desde, hasta }, 'El período a leer');
+}
+
 const clientLinkSchema = z.object({
   cae: digits,
   clienteId: z.string().trim().min(1, 'vacío'),

@@ -18,8 +18,10 @@ import { inImmediateTransaction, latestVersion, type MigrationContext, type Sqli
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
 import { markIncompleteAfterLostTables } from './voucher-record-lost-tables';
-import { completeRecord, decodeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
-import { validateClientLink, validateLastNumber, validateRecord } from './voucher-record-validation';
+import { readLastNumbers, readPeriod, readPeriodBoundaries, readPeriodRecords } from './voucher-record-period';
+import { decodeRecord } from './voucher-record-read';
+import { completeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
+import { validateClientLink, validateLastNumber, validatePeriod, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
@@ -347,6 +349,34 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       );
 
       return found ?? [];
+    },
+
+    async findByPeriod(desde, hasta) {
+      validatePeriod(desde, hasta);
+
+      return (await read((connection) => readPeriodRecords(connection, desde, hasta))) ?? [];
+    },
+
+    async findPeriodBoundaries(desde, hasta) {
+      validatePeriod(desde, hasta);
+
+      return (await read((connection) => readPeriodBoundaries(connection, desde, hasta))) ?? [];
+    },
+
+    async lastNumbers() {
+      return (await read(readLastNumbers)) ?? [];
+    },
+
+    async readPeriod(desde, hasta) {
+      validatePeriod(desde, hasta);
+
+      return (
+        (await read((connection) => readPeriod(connection, desde, hasta))) ?? {
+          boundaries: [],
+          lastNumbers: [],
+          records: [],
+        }
+      );
     },
 
     async linkClient(cae, clienteId) {
