@@ -2,6 +2,7 @@ import { ivaConditionCode } from '../../modules/billing/arca-codes';
 import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
 import type { BillingIvaCondition } from '../../modules/billing/billing.schemas';
 import { addClient } from '../../modules/clients/client-actions';
+import type { HabitualFamily } from '../../modules/clients/client-habitual';
 import type { ClientInput } from '../../modules/clients/client-input';
 import { clientDisplayName, normalizeClientAlias, proposeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientStore, StoredClient } from '../../modules/clients/client-store';
@@ -14,6 +15,7 @@ import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
 import { waitForArca } from './arca-wait';
+import { askNewHabitual } from './client-habitual';
 import {
   type ClientsContext,
   type ClientsOutcome,
@@ -143,55 +145,97 @@ export async function askAlias(
 }
 
 /** Los datos de "¿Agregás más datos?", en el orden en que se preguntan. */
-type ExtraField = 'condicionIva' | 'contacto' | 'domicilio' | 'emails' | 'nombreFantasia' | 'notas' | 'telefono';
+type ExtraField =
+  'condicionIva' | 'contacto' | 'domicilio' | 'emails' | 'habitual' | 'nombreFantasia' | 'notas' | 'telefono';
 
-const EXTRA_FIELDS: ReadonlyArray<{ readonly id: ExtraField; readonly label: string }> = [
-  { id: 'nombreFantasia', label: 'Nombre de fantasía' },
-  { id: 'condicionIva', label: 'Condición frente al IVA' },
-  { id: 'domicilio', label: 'Domicilio' },
-  { id: 'emails', label: 'Emails' },
-  { id: 'telefono', label: 'Teléfono' },
-  { id: 'contacto', label: 'Persona de contacto' },
-  { id: 'notas', label: 'Notas' },
-];
+const EXTRA_FIELDS: ReadonlyArray<{ readonly description?: string; readonly id: ExtraField; readonly label: string }> =
+  [
+    { id: 'nombreFantasia', label: 'Nombre de fantasía' },
+    { id: 'condicionIva', label: 'Condición frente al IVA' },
+    { id: 'domicilio', label: 'Domicilio' },
+    { id: 'emails', label: 'Emails' },
+    { id: 'telefono', label: 'Teléfono' },
+    { id: 'contacto', label: 'Persona de contacto' },
+    { id: 'notas', label: 'Notas' },
+    { description: 'Lo que casi siempre le facturás', id: 'habitual', label: 'Valores habituales' },
+  ];
 
-/** Lo que pide cada dato extra: el texto o la condición. Vacío, no se carga. */
+/** Lo respondido en "¿Agregás más datos?", por dato: vuelve escrito si se vuelve a la lista y se marca otra vez. */
+type ExtraAnswers = Partial<Pick<ClientInput, ExtraField>>;
+
+interface ExtraDefaults {
+  readonly condicionIva?: BillingIvaCondition;
+  readonly domicilio?: string;
+}
+
+/** La pregunta de un dato extra, con lo respondido antes (o lo del padrón) escrito. Vacío, no se carga. */
+async function askExtra(
+  field: ExtraField,
+  answers: ExtraAnswers,
+  defaults: ExtraDefaults,
+  family: HabitualFamily,
+): Promise<Back | ExtraAnswers> {
+  if (field === 'habitual') {
+    const habitual = await askNewHabitual(family, answers.habitual);
+
+    return habitual === BACK ? BACK : { habitual: Object.keys(habitual).length > 0 ? habitual : undefined };
+  }
+
+  if (field === 'condicionIva') {
+    const condition = await chooseStep(
+      'Condición frente al IVA:',
+      ivaConditionChoices(),
+      answers.condicionIva ?? defaults.condicionIva,
+    );
+
+    return condition === BACK ? BACK : { condicionIva: condition };
+  }
+
+  const label = EXTRA_FIELDS.find((entry) => entry.id === field)?.label ?? field;
+  const answered = field === 'emails' ? answers.emails?.join(', ') : answers[field];
+  const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : label}:`, {
+    hint: SKIP_HINT,
+    previousAnswer: answered ?? (field === 'domicilio' ? defaults.domicilio : undefined),
+    validate: field === 'emails' ? validateEmails : undefined,
+  });
+
+  if (answer === BACK) {
+    return BACK;
+  }
+
+  if (field === 'emails') {
+    return { emails: answer.trim() ? splitEmails(answer) : undefined };
+  }
+
+  return { [field]: answer.trim() || undefined };
+}
+
+/**
+ * Los datos marcados, de a uno: Esc vuelve al anterior y, desde el primero, a "¿Qué datos agregás?" (`back`). Lo
+ * respondido vuelve en `answers` en los dos casos, para no escribirlo de nuevo.
+ */
 async function askExtras(
   fields: readonly ExtraField[],
-  input: ClientInput,
-  defaults: { readonly condicionIva?: BillingIvaCondition; readonly domicilio?: string },
-): Promise<Back | ClientInput> {
-  let extra: ClientInput = input;
+  answers: ExtraAnswers,
+  defaults: ExtraDefaults,
+  family: HabitualFamily,
+): Promise<{ readonly answers: ExtraAnswers; readonly back: boolean }> {
+  let current = answers;
+  let index = 0;
 
-  for (const field of fields) {
-    if (field === 'condicionIva') {
-      const condition = await chooseStep('Condición frente al IVA:', ivaConditionChoices(), defaults.condicionIva);
+  while (index >= 0 && index < fields.length) {
+    const answer = await askExtra(fields[index] as ExtraField, current, defaults, family);
 
-      if (condition === BACK) {
-        return BACK;
-      }
-
-      extra = { ...extra, condicionIva: condition };
+    if (answer === BACK) {
+      index -= 1;
       continue;
     }
 
-    const label = EXTRA_FIELDS.find((entry) => entry.id === field)?.label ?? field;
-    const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : label}:`, {
-      hint: SKIP_HINT,
-      previousAnswer: field === 'domicilio' ? defaults.domicilio : undefined,
-      validate: field === 'emails' ? validateEmails : undefined,
-    });
-
-    if (answer === BACK) {
-      return BACK;
-    }
-
-    if (answer.trim()) {
-      extra = field === 'emails' ? { ...extra, emails: splitEmails(answer) } : { ...extra, [field]: answer.trim() };
-    }
+    current = { ...current, ...answer };
+    index += 1;
   }
 
-  return extra;
+  return { answers: current, back: index < 0 };
 }
 
 /** El documento y su número, o los datos de uno del exterior. BACK vuelve a la pregunta anterior. */
@@ -333,26 +377,50 @@ export async function addClientFlow(
   });
 
   if (more) {
-    const fields = await chooseManyStep(
-      '¿Qué datos agregás?',
-      EXTRA_FIELDS.filter((field) => document.kind !== 'exterior' || field.id !== 'condicionIva').map((field) => ({
+    const choices = EXTRA_FIELDS.filter((field) => document.kind !== 'exterior' || field.id !== 'condicionIva').map(
+      (field) => ({
+        ...(field.description ? { description: field.description } : {}),
         name: field.label,
         value: field.id,
-      })),
+      }),
     );
-    const extra =
-      fields === BACK
-        ? input
-        : await askExtras(fields, input, {
-            condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
-            domicilio: lookup?.taxpayer?.address ?? undefined,
-          });
+    let marked: readonly ExtraField[] = [];
+    let answers: ExtraAnswers = {};
 
-    if (extra === BACK) {
-      return 'seguir';
+    // Esc en la primera pregunta de los datos vuelve a "¿Qué datos agregás?", con lo marcado y lo respondido; Esc acá
+    // lo guarda con lo que ya tiene.
+    for (;;) {
+      const fields = await chooseManyStep('¿Qué datos agregás?', choices, marked);
+
+      if (fields === BACK) {
+        break;
+      }
+
+      const result = await askExtras(
+        fields,
+        answers,
+        {
+          condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
+          domicilio: lookup?.taxpayer?.address ?? undefined,
+        },
+        // Los de la E para uno del exterior, como `addClient` (`habitualFamilyOf`).
+        document.kind === 'exterior' ? 'e' : 'abc',
+      );
+
+      answers = result.answers;
+
+      if (!result.back) {
+        // Solo lo marcado en esta vuelta, y lo que no quedó vacío.
+        const chosen = Object.fromEntries(
+          fields.flatMap((field) => (answers[field] === undefined ? [] : [[field, answers[field]]])),
+        ) as ExtraAnswers;
+
+        input = { ...input, ...chosen };
+        break;
+      }
+
+      marked = fields;
     }
-
-    input = extra;
   }
 
   const result = await addClient(store, input, {

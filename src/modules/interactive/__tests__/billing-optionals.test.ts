@@ -22,6 +22,7 @@ const OPTIONALS = billingOptionals({
   divisas: answering('divisas'),
   exento: answering('exento'),
   fecha: answering('fecha'),
+  pdf: answering('pdf'),
   servicio: answering('servicio'),
   transferencia: answering('transferencia'),
   vencimiento: answering('vencimiento'),
@@ -79,13 +80,21 @@ describe('billingOptionals', () => {
         ]),
       );
 
-    expect(keys({ copiedFrom: 'fa:3:14' })).toEqual({ alicuota: 'fa:3:14', consumidor: '', exento: 'fa:3:14|' });
+    expect(keys({ copiedFrom: 'fa:3:14' })).toEqual({
+      alicuota: 'fa:3:14',
+      consumidor: '',
+      exento: 'fa:3:14|',
+      pdf: '',
+    });
     expect(keys({ copiedFrom: 'fa:3:14', exemptFrom: 'preguntado' })).toEqual({
       alicuota: 'fa:3:14',
       consumidor: '',
       exento: 'fa:3:14|preguntado',
+      pdf: '',
     });
-    expect(keys()).toEqual({ alicuota: '', consumidor: '', exento: '|' });
+    expect(keys()).toEqual({ alicuota: '', consumidor: '', exento: '|', pdf: '' });
+    // La descripción y la condición de venta son del cliente guardado: con otro, lo respondido se olvida.
+    expect(keys({ savedClientPdf: { client: 'acme' } }).pdf).toBe('acme');
     // Los datos del consumidor final son del receptor: con otro, lo escrito se olvida.
     expect(keys({ consumer: { offered: true, receiver: 'fa:3:14', required: false } }).consumidor).toBe('fa:3:14');
   });

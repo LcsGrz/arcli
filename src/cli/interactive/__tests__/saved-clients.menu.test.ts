@@ -539,7 +539,10 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect(stripAnsi(last.name)).toBe('✓ Listo');
     expect(last.short).toBe('Listo');
     expect(Separator.isSeparator(choices.at(-2))).toBe(true);
-    expect(choices.filter((choice) => Separator.isSeparator(choice))).toHaveLength(1);
+    // Las otras dos: la línea en blanco y el título de los valores habituales, que son datos como los de arriba.
+    expect(
+      choices.filter((choice) => Separator.isSeparator(choice)).map((choice) => stripAnsi(choice.separator).trim()),
+    ).toEqual(['', 'Valores habituales', '']);
   });
 
   // Revisión de #375: con los datos del exterior son 12 filas, más la línea en blanco y "✓ Listo".
@@ -593,5 +596,211 @@ describe('la base de clientes que no se puede leer, en el menú (CLIENTES-1 PR 4
     expect(occurrences(written, UNREADABLE_CLIENTS)).toBe(1);
     expect(written).toContain('arcli datos restaurar ultima --clientes');
     expect(written).toContain('¡Hasta la próxima!');
+  });
+});
+
+/*
+ * Los valores habituales en Clientes: Agregar los carga desde "¿Agregás más datos?" y Editar los cambia o los borra,
+ * con los mismos valores y la misma validación que `clientes agregar` y `editar` (`--concepto`, `--alicuota`…).
+ */
+describe('los valores habituales de un cliente, en Agregar y Editar', () => {
+  const toMenu: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [[CLIENTS_MENU, BACK], SALIR];
+
+  /** Con qué opción arrancó marcada cada pregunta de lista que coincide. */
+  const markedOf = (question: RegExp): unknown[] =>
+    script.chooseStep.mock.calls.filter(([message]) => question.test(stripAnsi(message))).map((call) => call[2]);
+
+  it('Agregar: "Valores habituales" pregunta cuáles cargar y cada uno, y los guarda como `clientes agregar`', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto', 'Alícuota', 'Moneda', 'Condición de venta']],
+      [/^Concepto habitual/, 'Servicios'],
+      [/^Alícuota habitual/, '10,5%'],
+      // La misma validación que `--moneda`: un código de 3 caracteres.
+      [/^Moneda habitual/, rejecting('(USD)', ['ABCD', /^La moneda "ABCD" no es válida: .*código de 3 caracteres/])],
+      [/^Condición de venta habitual/, 'Contado'],
+      ...toMenu,
+    ]);
+
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
+      abc: { alicuotaIva: '10.5', codigoMoneda: 'USD', concepto: 'servicios', condicionVenta: 'contado' },
+    });
+  });
+
+  it('Esc en "¿Qué valores habituales cargás?" vuelve a "¿Qué datos agregás?", con lo marcado', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, BACK],
+      [/^¿Qué datos agregás\?/, ['Teléfono']],
+      [/^Teléfono/, '11 4444-5555'],
+      ...toMenu,
+    ]);
+
+    const lists = script.chooseManyStep.mock.calls.filter(([message]) => /Qué datos agregás/.test(message));
+
+    expect(lists[1]?.[2]).toEqual(['habitual']);
+    expect(await savedClient('acme')).toMatchObject({ nombre: 'ACME S.A.', telefono: '11 4444-5555' });
+    expect((await savedClient('acme'))?.valoresPorDefecto).toBeUndefined();
+  });
+
+  it('Esc entre los datos vuelve al anterior y, desde el primero, a la lista: lo respondido arranca escrito', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Teléfono', 'Notas', 'Valores habituales']],
+      [/^Teléfono/, '11 4444-5555'],
+      [/^Notas/, 'Paga a 30 días'],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto']],
+      [/^Concepto habitual/, BACK],
+      // Esc en la lista de valores habituales: a Notas, a Teléfono y, desde ahí, a "¿Qué datos agregás?".
+      [/^¿Qué valores habituales cargás\?/, BACK],
+      [/^Notas/, BACK],
+      [/^Teléfono/, BACK],
+      [/^¿Qué datos agregás\?/, ['Teléfono', 'Valores habituales']],
+      [/^Teléfono/, '11 4444-5555'],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto']],
+      [/^Concepto habitual/, 'Servicios'],
+      ...toMenu,
+    ]);
+
+    const typed = (question: RegExp) =>
+      script.askTextStep.mock.calls
+        .filter(([message]) => question.test(message))
+        .map(([, options]) => options?.previousAnswer);
+    const lists = script.chooseManyStep.mock.calls.filter(([message]) => /Qué datos agregás/.test(message));
+
+    expect(typed(/^Teléfono/)).toEqual([undefined, '11 4444-5555', '11 4444-5555']);
+    expect(typed(/^Notas/)).toEqual([undefined, 'Paga a 30 días']);
+    expect(lists[1]?.[2]).toEqual(['telefono', 'notas', 'habitual']);
+    // Notas quedó desmarcada en la segunda vuelta: lo escrito no se guarda.
+    expect(await savedClient('acme')).toMatchObject({
+      telefono: '11 4444-5555',
+      valoresPorDefecto: { abc: { concepto: 'servicios' } },
+    });
+    expect((await savedClient('acme'))?.notas).toBeUndefined();
+  });
+
+  it('Editar de un cliente del exterior muestra la descripción que ya tiene, para cambiarla o borrarla', async () => {
+    await seedClients({ ...ACME_US, valoresPorDefecto: { e: { descripcion: 'Consultoría', incoterm: 'FOB' } } });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME LLC'],
+      [/^¿Qué hacemos con ACME LLC\?/, 'Editar'],
+      [EDIT_LIST, 'Descripción'],
+      [/^Descripción habitual/, ''],
+      [EDIT_LIST, 'Listo'],
+      [/^¿Qué hacemos con ACME LLC\?/, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    expect(optionsOf(EDIT_LIST)[0]).toEqual(expect.arrayContaining(['Descripción — Consultoría', 'Incoterm — FOB']));
+    expect((await savedClient('acme-us'))?.valoresPorDefecto).toEqual({ e: { incoterm: 'FOB' } });
+  });
+
+  it('Agregar uno del exterior ofrece los de la E', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'Del exterior'],
+      [/^Nombre o razón social del cliente del exterior/, 'Globex Corp.'],
+      [/^País/, '212'],
+      [/^CUIT del país/, ''],
+      [/^ID impositivo/, '98-7654321'],
+      [/alias/i, 'globex'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, ['Tipo de exportación', 'Idioma', 'Incoterm', 'Forma de pago']],
+      [/^Tipo de exportación habitual/, 'Bienes'],
+      [/^Idioma habitual/, 'Inglés'],
+      [/^Incoterm habitual/, 'fob'],
+      [/^Forma de pago habitual/, 'Carta de crédito'],
+      ...toMenu,
+    ]);
+
+    const choices = script.chooseManyStep.mock.calls.find(([message]) => /valores habituales/.test(message))?.[1];
+
+    // En el orden de la ficha (`HABITUAL_KEYS.e`): el tipo primero, como el concepto en A, B y C.
+    // Sin la descripción: la E del asistente siempre lleva ítems, y con ítems no se usa.
+    expect(choices?.map((choice) => choice.name)).toEqual([
+      'Tipo de exportación',
+      'Moneda',
+      'Idioma',
+      'Incoterm',
+      'Forma de pago',
+    ]);
+    expect((await savedClient('globex'))?.valoresPorDefecto).toEqual({
+      e: { formaPago: 'Carta de crédito', idioma: 2, incoterm: 'FOB', tipoExpo: 1 },
+    });
+  });
+
+  it('Editar: los muestra con su valor, cambia uno, borra otros y guarda con "Listo"', async () => {
+    await seedClients({
+      ...ACME,
+      valoresPorDefecto: { abc: { codigoMoneda: 'DOL', concepto: 'productos', descripcion: 'Soporte' } },
+    });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Concepto'],
+      [/^Concepto habitual/, 'Servicios'],
+      [EDIT_LIST, 'Moneda'],
+      [/^Moneda habitual/, 'Borrar (queda sin cargar)'],
+      [EDIT_LIST, 'Descripción'],
+      // Vacío lo borra, como los datos que se pueden vaciar.
+      [/^Descripción habitual/, ''],
+      [EDIT_LIST, 'Alícuota'],
+      [/^Alícuota habitual/, '21%'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    const lists = optionsOf(EDIT_LIST);
+
+    expect(lists[0]).toEqual(
+      expect.arrayContaining([
+        'Concepto — Productos',
+        // La moneda con su nombre, como la vista previa.
+        'Moneda — Dólares estadounidenses (USD)',
+        'Descripción — Soporte',
+        'Alícuota — sin cargar',
+      ]),
+    );
+    expect(lists.at(-1)).toEqual(
+      expect.arrayContaining([
+        'Concepto — Servicios',
+        'Moneda — sin cargar',
+        'Descripción — sin cargar',
+        'Alícuota — 21%',
+      ]),
+    );
+    expect(markedOf(/^Concepto habitual/)).toEqual(['productos']);
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
+      abc: { alicuotaIva: '21', concepto: 'servicios' },
+    });
   });
 });

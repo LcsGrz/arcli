@@ -11,6 +11,7 @@ import {
 } from '../../lib/numbers/argentine-amount';
 
 import { DEFAULT_CURRENCY_CODE } from './billing.constants';
+import { PDF_DESCRIPTION_MAX } from './pdf-description';
 import { saleConditionSchema } from './sale-condition';
 
 const BILLING_CONCEPT_ALIASES = {
@@ -237,7 +238,7 @@ export const billingCommandSchema = z.object({
   /** `true` con --exportar-pdf, `false` con --sin-pdf; sin definir, decide la config. */
   pdf: z.boolean().optional(),
   /** Solo para el PDF: ARCA no guarda descripcion ni datos del receptor. */
-  pdfDescription: z.string().trim().min(1).max(200).optional(),
+  pdfDescription: z.string().trim().min(1).max(PDF_DESCRIPTION_MAX).optional(),
   pointOfSale: z
     .number()
     .int()
@@ -251,6 +252,15 @@ export const billingCommandSchema = z.object({
   fromFile: z
     .array(z.enum(['dueDay', 'exchangeRate', 'pdfDescription', 'receiverAddress', 'receiverName', 'saleCondition']))
     .optional(),
+  /**
+   * Datos que completaron los valores habituales del cliente guardado: no los escribió quien factura (el aviso de lo
+   * que solo va en el PDF no los nombra).
+   */
+  fromSavedClient: z
+    .array(z.enum(['concept', 'currencyCode', 'ivaRate', 'pdfDescription', 'saleCondition']))
+    .optional(),
+  /** Valores habituales del cliente guardado que no sirven para este comprobante y no se usaron: se avisan. */
+  savedClientIgnored: z.array(z.enum(['alicuotaIva'])).optional(),
   /** Que datos del receptor completo el padron (no los paso quien factura). */
   receiverFromPadron: z.array(z.enum(['address', 'name'])).optional(),
   receiverName: z.string().trim().min(1).max(200).optional(),

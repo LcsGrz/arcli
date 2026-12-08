@@ -5,7 +5,12 @@ import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { parseExportItemArgument } from '../../modules/export/export.items';
 import { type ExportVoucherKind, isExportNote } from '../../modules/export/export.kinds';
-import type { ExportItemInput, ExportType } from '../../modules/export/export.types';
+import {
+  DEFAULT_EXPORT_LANGUAGE,
+  EXPORT_LANGUAGE_HINT,
+  type ExportItemInput,
+  type ExportType,
+} from '../../modules/export/export.types';
 import { amountOption, cuitOption, integerOption } from '../option-parsers';
 
 function exportTypeOption(value: string): ExportType {
@@ -83,7 +88,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   { description: 'código de incoterm, por ejemplo FOB', flags: '--incoterm <codigo>' },
   { description: 'descripción del incoterm; por defecto la de la tabla de ARCA', flags: '--incoterms-desc <texto>' },
   {
-    description: 'código de idioma del comprobante: 1 español (por defecto), 2 inglés, 3 portugués',
+    description: `código de idioma del comprobante: ${EXPORT_LANGUAGE_HINT} (por defecto, ${DEFAULT_EXPORT_LANGUAGE})`,
     flags: '--idioma <codigo>',
     parser: integerOption('--idioma'),
   },

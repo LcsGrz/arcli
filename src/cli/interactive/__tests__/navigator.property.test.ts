@@ -12,6 +12,7 @@ import { BILLING_RULES } from '../../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import { DEFAULT_PDF_DESCRIPTION } from '../../../modules/billing/pdf-description';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData, ClientStore } from '../../../modules/clients/client-store';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
@@ -244,7 +245,7 @@ vi.mock('../../../services/data', async (original) => {
 /**
  * Los clientes guardados de los flujos con clientes: uno inscripto y uno exento con los CUIT que escribe el asistente
  * (el documento ya guardado, P4 b, y la regla de la condición), uno con el DNI que escribe y dos del exterior (con y
- * sin CUIT del país).
+ * sin CUIT del país). El inscripto y el primero del exterior, con valores habituales.
  */
 const NAV_CLIENTS: readonly ClientData[] = [
   {
@@ -254,10 +255,28 @@ const NAV_CLIENTS: readonly ClientData[] = [
     nombre: 'ACME S.A.',
     numeroDocumento: '30709965812',
     tipoDocumento: 80,
+    // Con los cinco valores habituales: el paso `valores-habituales`, el opcional del PDF ("Según detalle" y "Sin
+    // condición de venta") y el comando equivalente que solo suma lo cambiado.
+    valoresPorDefecto: {
+      abc: {
+        alicuotaIva: '10.5',
+        codigoMoneda: 'DOL',
+        concepto: 'productos',
+        condicionVenta: 'contado',
+        descripcion: 'Mantenimiento mensual',
+      },
+    },
   },
   { alias: 'coop', condicionIva: 4, nombre: 'Cooperativa Exenta', numeroDocumento: '20201797064', tipoDocumento: 80 },
   { alias: 'juan', condicionIva: 5, nombre: 'Juan Pérez', numeroDocumento: '30123456', tipoDocumento: 96 },
-  { alias: 'acme-us', domicilio: '123 Main St', idImpositivo: '12-3456789', nombre: 'ACME LLC', pais: 212 },
+  {
+    alias: 'acme-us',
+    domicilio: '123 Main St',
+    idImpositivo: '12-3456789',
+    nombre: 'ACME LLC',
+    pais: 212,
+    valoresPorDefecto: { e: { codigoMoneda: 'DOL', formaPago: 'Carta de crédito', incoterm: 'FOB', tipoExpo: 1 } },
+  },
   { alias: 'brasil', cuitPais: '50000000016', domicilio: 'Rua 1', nombre: 'Empresa do Brasil', pais: 203 },
   // Revisión de #367: sin documento (con el DNI del consumidor final, el equivalente va expandido), solo con nombre de
   // fantasía, y del exterior con un país que la tabla no tiene (se pregunta, sin perder el vínculo).
@@ -311,6 +330,8 @@ const ANSWERS: TextAnswers = [
   // La fecha de un asociado de otro sistema ("Fecha de la nota de crédito C 00003-00000007:"), como `--afecha`.
   [/^Fecha (de la|del) .+ \d{5}-\d{8}:/, dateNearToday],
   [/^Cotización de/, fc.constantFrom('1.000', '1.180', '1.420,50')],
+  // La descripción del PDF del cliente guardado (el opcional `pdf`): vacía es "Según detalle", que el comando escribe.
+  [/^Descripción del comprobante/, fc.constantFrom('', 'Soporte técnico', 'Mantenimiento mensual')],
   // El CUIT emisor de la sesion de prueba: la pregunta lo rechaza (10069) y el asistente reintenta con otro (REV-75).
   [/^CUIT del receptor/, fc.constantFrom('30-70996581-2', '20-20179706-4', '20-11111111-2')],
   [/^DNI /, fc.constant('30.123.456')],
@@ -558,8 +579,13 @@ async function assertEquivalentRoundtrip(run: Walk): Promise<void> {
       );
       const parsed = plan.inputs[0] as BillingCommandInput;
 
-      expect(comparableInput(parsed, issuerCuit), `${line}${context(run)}`).toEqual(
-        comparableInput(shown.billing.input, issuerCuit),
+      // Sin descripción, el comando escribe la del PDF (`--descripcion 'Según detalle'`) para que `--cliente` no ponga la
+      // habitual: el PDF sale igual y la entrada solo difiere en eso (pendiente de decidir si el asistente la guarda así).
+      const withoutDefaultDescription = (input: BillingCommandInput) =>
+        input.pdfDescription === DEFAULT_PDF_DESCRIPTION ? { ...input, pdfDescription: undefined } : input;
+
+      expect(comparableInput(withoutDefaultDescription(parsed), issuerCuit), `${line}${context(run)}`).toEqual(
+        comparableInput(withoutDefaultDescription(shown.billing.input), issuerCuit),
       );
 
       const service = new BillingService({ clock: systemClock });
@@ -625,6 +651,7 @@ const TYPED_FIELDS: Record<Flow['family'], ReadonlyArray<readonly [RegExp, strin
     [/^(Monto total|Monto de la nota)/, 'totalAmount', asAmount],
     [/^Período desde/, 'associatedPeriod.desde', asDate],
     [/^Período hasta/, 'associatedPeriod.hasta', asDate],
+    [/^Descripción del comprobante/, 'pdfDescription', asText],
   ],
   export: [
     [/cliente del exterior/, 'clientName', asClientName],

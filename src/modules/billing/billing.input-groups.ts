@@ -14,10 +14,16 @@ import type { VoucherShortcut } from './billing.types';
 import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
 
 /**
- * Los niveles de los que sale un comprobante: los flags ganan al archivo de `--cargar` y el archivo, a la config. Cada
- * función de acá resuelve un grupo de datos relacionados; los valores los valida después `billingCommandSchema`.
+ * Los niveles de los que sale un comprobante: los flags ganan al archivo de `--cargar`, el archivo a los valores
+ * habituales del cliente guardado y estos, a la config. Cada función de acá resuelve un grupo de datos relacionados;
+ * los valores los valida después `billingCommandSchema`.
  */
 export interface BillingInputLayers {
+  /**
+   * Los valores habituales del cliente de `--cliente` que sirven para este comprobante y no se escribieron
+   * (`billingHabitualLayer`): solo concepto, descripción, alícuota, moneda y condición de venta.
+   */
+  readonly client?: BillingJsonInput;
   readonly defaults: BillingDefaults;
   readonly file: BillingJsonInput;
   readonly flags: BillingJsonInput;
@@ -26,12 +32,15 @@ export interface BillingInputLayers {
   readonly shortcut: VoucherShortcut;
 }
 
-/** El valor de una clave que no se relaciona con otras: el del flag o, si no, el del archivo. */
+/**
+ * El valor de una clave que no se relaciona con otras: el del flag o, si no, el del archivo o, si no, el habitual del
+ * cliente guardado (que solo tiene las claves de `HABITUAL_KEYS.abc`).
+ */
 export function written<K extends keyof BillingJsonInput>(
-  { file, flags }: BillingInputLayers,
+  { client, file, flags }: BillingInputLayers,
   key: K,
 ): BillingJsonInput[K] {
-  return flags[key] ?? file[key];
+  return flags[key] ?? file[key] ?? client?.[key];
 }
 
 /**

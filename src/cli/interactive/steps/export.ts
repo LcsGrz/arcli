@@ -236,6 +236,8 @@ export interface ExportCurrencyStepDef<S> {
   readonly currency: Lens<S, string>;
   /** La tabla de WSFEX (`currenciesLoader`): se consulta al preguntar. */
   readonly currencies: () => Promise<readonly ExportCurrency[]>;
+  /** Con que moneda arranca sin respuesta anterior (la habitual del cliente guardado); sin ella, dolares. */
+  readonly initial?: (state: S) => string | undefined;
 }
 
 /**
@@ -246,7 +248,12 @@ export function exportCurrencyStep<S>(def: ExportCurrencyStepDef<S>): WizardStep
   return {
     name: 'moneda',
     run: async (state, { previous }) => {
-      const typed = previous ? def.currency.get(previous as S) : undefined;
+      const habitual = def.initial?.(state);
+      const typed = previous
+        ? def.currency.get(previous as S)
+        : habitual === undefined
+          ? undefined
+          : toArcaCurrencyCode(habitual);
       const table = await def.currencies();
       const choices = exportCurrencyChoices(table);
       const message = 'Moneda del comprobante:';

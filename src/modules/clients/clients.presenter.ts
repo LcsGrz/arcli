@@ -17,22 +17,35 @@ import {
   visibleWidth,
 } from '../../ui/primitives';
 import {
+  conceptCode,
+  conceptLabel,
   documentTypeFromCode,
   documentTypeLabel,
   ivaConditionFromCode,
   ivaConditionLabel,
 } from '../billing/arca-codes';
-import { formatMoneyLabel } from '../billing/billing.labels';
+import { formatCurrencyLabel, formatMoneyLabel } from '../billing/billing.labels';
+import type { BillingConcept } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { formatSaleCondition } from '../billing/sale-condition';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../export/export.types';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 import { clientCountryName } from './client-country';
+import {
+  type BillingHabitual,
+  billingHabitualOf,
+  type ExportHabitual,
+  exportHabitualOf,
+  HABITUAL_KEYS,
+  type HabitualKey,
+} from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
 import type { StoredClient } from './client-store';
 
@@ -77,8 +90,13 @@ function documentKindOf(client: StoredClient): ClientDocumentKind | undefined {
   return kind === 'cuit' || kind === 'cuil' || kind === 'dni' ? kind : undefined;
 }
 
+/** Una familia de los valores habituales: sus claves de `--cargar`, o `null` sin ninguna. */
+const habitualOrNull = (values: BillingHabitual | ExportHabitual) =>
+  Object.keys(values).length === 0 ? null : { ...values };
+
 /**
- * El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`.
+ * El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`. `valoresHabituales`
+ * tiene siempre `abc` y `e`, cada una con las claves de `--cargar` de su familia o en `null`.
  *
  * @internal Exportado para los tests.
  */
@@ -111,6 +129,7 @@ export function serializeClient(client: StoredClient) {
     padronConsultadoEl: orNull(client.padronConsultadoEl),
     telefono: orNull(client.telefono),
     ultimoUsoEl: orNull(client.lastUsedAt),
+    valoresHabituales: { abc: habitualOrNull(billingHabitualOf(client)), e: habitualOrNull(exportHabitualOf(client)) },
   };
 }
 
@@ -299,9 +318,68 @@ type ClientRow = KeyValueRow;
 
 const hasValue = ([, value]: ClientRow) => value !== undefined && value !== null && value !== '';
 
+/** `Inglés (2)`; un código que no es de los de `EXPORT_LANGUAGES`, solo. */
+const formatLanguage = (code: number) =>
+  EXPORT_LANGUAGES[code] ? `${EXPORT_LANGUAGES[code]} (${code})` : String(code);
+
+/** El nombre de cada valor habitual, en la ficha y en "Editar" del asistente. */
+export const HABITUAL_LABELS: Readonly<Record<HabitualKey, string>> = {
+  alicuotaIva: 'Alícuota',
+  codigoMoneda: 'Moneda',
+  concepto: 'Concepto',
+  condicionVenta: 'Condición de venta',
+  descripcion: 'Descripción',
+  formaPago: 'Forma de pago',
+  idioma: 'Idioma',
+  incoterm: 'Incoterm',
+  tipoExpo: 'Tipo de exportación',
+};
+
+/** Un valor habitual como se lee: el concepto, la condición de venta, el tipo y el idioma con su nombre, la alícuota con coma. */
+export function formatHabitualValue(key: HabitualKey, value: number | string): string {
+  switch (key) {
+    case 'alicuotaIva':
+      return `${String(value).replace('.', ',')}%`;
+    case 'concepto':
+      return conceptLabel(conceptCode(value as BillingConcept));
+    case 'condicionVenta':
+      return formatSaleCondition(String(value)) ?? String(value);
+    case 'idioma':
+      return formatLanguage(Number(value));
+    case 'tipoExpo':
+      return `${EXPORT_TYPES[value as keyof typeof EXPORT_TYPES]} (${value})`;
+    case 'codigoMoneda':
+      // Como la vista previa: "Dólares estadounidenses (USD)"; una que no está en la tabla, con su código.
+      return formatCurrencyLabel(String(value)) ?? String(value);
+    case 'descripcion':
+    case 'formaPago':
+    case 'incoterm':
+      return String(value);
+  }
+}
+
+/** Las filas de los valores habituales: los de A, B y C y los de la E, cada uno con su etiqueta. */
+function habitualRows(client: StoredClient): ClientRow[] {
+  type Values = Readonly<Partial<Record<HabitualKey, number | string>>>;
+  const abc: Values = billingHabitualOf(client);
+  const e: Values = exportHabitualOf(client);
+  const both = Object.keys(abc).length > 0 && Object.keys(e).length > 0;
+  // Con las dos familias (un cliente que pasó a ser del exterior), las de la E dicen de qué son.
+  const row = (values: typeof abc, key: HabitualKey, ofE = false): ClientRow => {
+    const value = values[key];
+
+    return [
+      ofE && both ? `${HABITUAL_LABELS[key]} (E)` : HABITUAL_LABELS[key],
+      value === undefined ? undefined : formatHabitualValue(key, value),
+    ];
+  };
+
+  return [...HABITUAL_KEYS.abc.map((key) => row(abc, key)), ...HABITUAL_KEYS.e.map((key) => row(e, key, true))];
+}
+
 /**
  * La ficha por partes (decidido el 4/12 en la galería de la 2.7): Identificación, Exterior (país con su nombre, CUIT
- * del país e ID impositivo) y Contacto, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
+ * del país e ID impositivo), Contacto y Valores habituales, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
  * título (un cliente sin nombre se titula con su alias o su documento): en su lugar, que no tiene nombre.
  */
 function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly ClientRow[]> {
@@ -339,6 +417,7 @@ function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly Cl
       ],
       title: 'Contacto',
     },
+    { rows: habitualRows(client), title: 'Valores habituales' },
     [
       ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
       // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.

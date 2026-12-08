@@ -39,6 +39,7 @@
   [ ] Teléfono
   [ ] Persona de contacto
   [ ] Notas
+  [ ] Valores habituales — Lo que casi siempre le facturás
   = Teléfono
 
 ? [texto] Teléfono:

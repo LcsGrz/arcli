@@ -4,8 +4,10 @@ import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
+import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
 
+import { currencyFromSavedClient } from './habitual-prefill';
 import type { SavedClientChoice } from './saved-client-choice';
 
 const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
@@ -13,6 +15,10 @@ const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
   'productos-servicios': '--csp',
   servicios: '--cs',
 };
+
+/** Una moneda escrita que no es pesos. */
+const isForeign = (currency: string | undefined): boolean =>
+  Boolean(currency) && resolveBillingCurrencyCode(currency as string) !== ARCA_LOCAL_CURRENCY_CODE;
 
 function identityFlags(input: BillingCommandInput): string[] {
   if (input.documentType === 'consumidor-final') {
@@ -40,6 +46,27 @@ function savedClientFlags(input: BillingCommandInput, client: SavedClientChoice)
   return input.ivaCondition === 'consumidor-final'
     ? ['--cliente', client.ref, '--ir-cf']
     : ['--cliente', client.ref, '--ir', input.ivaCondition];
+}
+
+/**
+ * La descripción y la condición de venta del PDF, que el asistente pregunta antes de emitir solo con un cliente guardado
+ * que tiene alguna: solo si no son las suyas, porque `--cliente` las pone. Sin descripción, la del PDF ("Según
+ * detalle") va escrita: sin el flag, `--cliente` pondría la habitual.
+ */
+function habitualPdfFlags(input: BillingCommandInput, client: SavedClientChoice): string[] {
+  const { condicionVenta, descripcion } = client.habitual;
+  const flags: string[] = [];
+
+  if (input.pdfDescription !== descripcion)
+    flags.push('--descripcion', input.pdfDescription ?? DEFAULT_PDF_DESCRIPTION);
+
+  if (input.saleCondition === null) {
+    flags.push('--sin-condicion-venta');
+  } else if (input.saleCondition && input.saleCondition !== condicionVenta) {
+    flags.push('--condicion-venta', input.saleCondition);
+  }
+
+  return flags;
 }
 
 /**
@@ -116,8 +143,13 @@ export function buildEquivalentCommand(
   }
   if (input.pointOfSale) parts.push('--pv', String(input.pointOfSale));
   if (input.billingDate) parts.push('-f', input.billingDate);
+  const habitual = client?.habitual;
+  // La moneda habitual del cliente la pone `--cliente` (también le gana a la de la config): solo si es otra, o va con
+  // cómo te pagan.
+  const fromClient = currencyFromSavedClient(input, habitual);
+
   if (isForeignCurrency(input)) {
-    parts.push('--moneda', input.currencyCode.toUpperCase());
+    if (!fromClient) parts.push('--moneda', input.currencyCode.toUpperCase());
 
     if (input.sameCurrency) {
       parts.push('--misma-moneda');
@@ -126,17 +158,17 @@ export function buildEquivalentCommand(
       // comando pegado otro dia emita con una cotizacion vieja (REV-72).
       parts.push('--cm', formatArgentineAmountInput(input.exchangeRate));
     }
-  } else if (
-    options.defaultCurrency &&
-    resolveBillingCurrencyCode(options.defaultCurrency) !== ARCA_LOCAL_CURRENCY_CODE
-  ) {
+  } else if (!fromClient && (isForeign(options.defaultCurrency) || isForeign(habitual?.codigoMoneda))) {
+    // En pesos, si la config o la moneda habitual del cliente (que `--cliente` usaría) es otra.
     parts.push('--moneda', DEFAULT_CURRENCY_CODE);
   }
-  if (input.ivaRate) parts.push('--alicuota', input.ivaRate);
+  // La alícuota habitual también: solo si es otra.
+  if (input.ivaRate && input.ivaRate !== habitual?.alicuotaIva) parts.push('--alicuota', input.ivaRate);
 
   for (const { amount, rate } of input.ivaRateAmounts ?? []) {
     parts.push('--alicuota', `${rate}:${formatArgentineAmountInput(amount)}`);
   }
+  if (client) parts.push(...habitualPdfFlags(input, client));
   if (input.exemptAmount) parts.push('--exento', formatArgentineAmountInput(input.exemptAmount));
   if (input.untaxedAmount) parts.push('--nogravado', formatArgentineAmountInput(input.untaxedAmount));
   if (input.serviceStartDate) parts.push('--sd', input.serviceStartDate);

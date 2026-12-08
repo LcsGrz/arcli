@@ -183,14 +183,18 @@ export async function askText(
     readonly defaultValue?: string;
     /** Ver `TextStepOptions.hint`. */
     readonly hint?: string;
+    /** Ver `TextStepOptions.previousAnswer`: arranca escrito y se puede borrar. */
+    readonly previousAnswer?: string;
     readonly validate?: (value: string) => string | true;
   } = {},
 ): Promise<string> {
+  const previousAnswer = options.previousAnswer?.trim() || undefined;
   const answer = await openPrompt((signal) =>
     input(
       {
-        default: options.defaultValue,
+        default: previousAnswer ?? options.defaultValue,
         message: withHint(message, options.hint),
+        ...(previousAnswer === undefined ? {} : { prefill: 'editable' as const }),
         theme: TEXT_THEME,
         validate: options.validate,
       },

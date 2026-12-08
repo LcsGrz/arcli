@@ -26,7 +26,7 @@ arcli
 | Clientes                  | Tu agenda de [clientes](../clientes.md): buscar, agregar, editar y eliminar     |
 | Configuración             | Guiada, certificados, PDF, datos locales y acceso directo                       |
 
-Al facturar, **Cliente guardado…** carga los datos de uno de tu agenda sin volver a escribirlos, y después de emitir a alguien nuevo el asistente te ofrece guardarlo.
+Al facturar, **Cliente guardado…** carga los datos de uno de tu agenda sin volver a escribirlos, con lo que casi siempre le facturás (sus [valores habituales](../clientes.md#agregar)) ya cargado y fácil de cambiar antes de emitir. Después de emitir a alguien nuevo, el asistente te ofrece guardarlo.
 
 ## Cómo te movés
 

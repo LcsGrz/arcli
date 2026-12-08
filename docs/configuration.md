@@ -53,7 +53,7 @@ Los arma `arcli certificado`: casi nunca hace falta tocarlas.
 
 ### Al facturar
 
-Valores por defecto, para no repetir flags.
+Valores por defecto, para no repetir flags. Al facturarle a un cliente guardado con `--cliente`, sus valores habituales (concepto, alícuota, moneda, condición de venta) le ganan a estos (ver [Clientes](clientes.md#agregar)).
 
 | Clave             | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                                                                                                                |
 | ----------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

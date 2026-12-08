@@ -7,6 +7,7 @@ import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import { ARGENTINA_COUNTRY_CODE, resolveExportDestinationCountry } from '../export/export.catalogs';
 import type { ExportCountry } from '../export/export.types';
 
+import { type HabitualChanges, type HabitualKey, parseHabitualInput } from './client-habitual';
 import { normalizeClientAlias, normalizeClientEmail } from './client-rules';
 import type { ClientChanges, ClientData } from './client-store';
 
@@ -28,6 +29,11 @@ export interface ClientInput {
   readonly domicilio?: string;
   /** En el orden en que se pasaron. En `editar`, reemplazan la lista entera. */
   readonly emails?: readonly string[];
+  /**
+   * Los valores habituales, como texto y con las claves de `--cargar` (`--alicuota` es `alicuotaIva`): van a la familia
+   * del cliente (`habitualFamilyOf`).
+   */
+  readonly habitual?: Partial<Readonly<Record<HabitualKey, string>>>;
   readonly idImpositivo?: string;
   /** La razón social. */
   readonly nombre?: string;
@@ -54,6 +60,8 @@ export type ClearableClientField = (typeof CLEARABLE_CLIENT_FIELDS)[number];
 /** Lo de `editar`: los datos que cambian y los que se vacían. */
 export interface ClientEditInput extends ClientInput {
   readonly clear?: readonly ClearableClientField[];
+  /** Los valores habituales que se vacían (`--sin-moneda`…). */
+  readonly clearHabitual?: readonly HabitualKey[];
 }
 
 /** De dónde sacar la tabla de países de ARCA, para un `paisDestino` escrito por nombre. Sin ella, solo el código. */
@@ -307,6 +315,8 @@ function parseClientFields(input: ClientInput): ClientData {
 export interface ParsedClient<T> {
   readonly countryName?: string;
   readonly data: T;
+  /** Los valores habituales validados: se aplican con la familia del cliente (`applyHabitualChanges`). */
+  readonly habitual: HabitualChanges;
 }
 
 /**
@@ -316,6 +326,7 @@ export interface ParsedClient<T> {
 export function parseClientInput(input: ClientInput): ParsedClient<ClientData> {
   const data = parseClientFields(input);
   const countryName = countryNameOf(input.paisDestino);
+  const habitual = parseHabitualInput({ values: input.habitual });
 
   if ((data.cuitPais !== undefined || data.idImpositivo !== undefined) && input.paisDestino === undefined) {
     throw invalid(
@@ -325,7 +336,7 @@ export function parseClientInput(input: ClientInput): ParsedClient<ClientData> {
     );
   }
 
-  return countryName === undefined ? { data } : { countryName, data };
+  return countryName === undefined ? { data, habitual } : { countryName, data, habitual };
 }
 
 /**
@@ -359,8 +370,9 @@ export function assertClientCanBeSaved(data: ClientData): void {
  * lista. Un dato que se pasa y se vacía a la vez es un error. Sin nada que cambiar, `{}` (y sin `countryName`).
  */
 export function parseClientEditInput(input: ClientEditInput): ParsedClient<ClientChanges> {
-  const { clear = [], ...given } = input;
+  const { clear = [], clearHabitual, ...given } = input;
   const data = parseClientFields(given);
+  const habitual = parseHabitualInput({ clear: clearHabitual, values: given.habitual });
   const countryName = countryNameOf(given.paisDestino);
   const both = clear.find((field) => data[field] !== undefined);
 
@@ -370,7 +382,7 @@ export function parseClientEditInput(input: ClientEditInput): ParsedClient<Clien
 
   const changes = { ...data, ...Object.fromEntries(clear.map((field) => [field, null])) };
 
-  return countryName === undefined ? { data: changes } : { countryName, data: changes };
+  return countryName === undefined ? { data: changes, habitual } : { countryName, data: changes, habitual };
 }
 
 /**

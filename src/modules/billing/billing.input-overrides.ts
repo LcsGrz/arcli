@@ -4,6 +4,8 @@ import type { BillingJsonInput } from './billing.json-input';
 import { isSameCurrency } from './currency-codes';
 
 interface Levels {
+  /** Los valores habituales del cliente guardado que no se escribieron (`billingHabitualLayer`). */
+  readonly client?: BillingJsonInput;
   readonly defaults: BillingDefaults;
   readonly file: BillingJsonInput;
   readonly flags: BillingJsonInput;
@@ -24,20 +26,23 @@ function changesReceiver({ file, flags }: Levels): boolean {
 
 /**
  * La cotizacion del archivo es de su moneda: la que dice o, si no, la extranjera de la config. Sin ninguna, nada la
- * contradice. Con `mismaMoneda` no se toca (con cotizacion es un error) y una moneda vacia no elige nada.
+ * contradice. Con `mismaMoneda` no se toca (con cotizacion es un error) y una moneda vacia no elige nada. La moneda
+ * habitual del cliente guardado (solo esta en `client` si nadie escribio otra) cuenta como un flag: el archivo sin
+ * moneda con la cotizacion de la de la config no va con otra moneda.
  */
-function changesRateCurrency({ defaults, file, flags }: Levels): boolean {
+function changesRateCurrency({ client, defaults, file, flags }: Levels): boolean {
   const configCurrency = isForeignCurrency({ currencyCode: defaults.defaultCurrencyCode })
     ? defaults.defaultCurrencyCode
     : undefined;
   const fileCurrency = file.codigoMoneda || configCurrency;
+  const currency = flags.codigoMoneda?.trim() ? flags.codigoMoneda : client?.codigoMoneda;
 
   return (
     file.cotizacionMoneda !== undefined &&
     (flags.mismaMoneda ?? file.mismaMoneda) !== true &&
-    Boolean(flags.codigoMoneda?.trim()) &&
+    Boolean(currency?.trim()) &&
     fileCurrency !== undefined &&
-    !isSameCurrency(flags.codigoMoneda ?? '', fileCurrency)
+    !isSameCurrency(currency ?? '', fileCurrency)
   );
 }
 

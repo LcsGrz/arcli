@@ -8,9 +8,20 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### ✨ Agregado
+
+- **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm), para `--cliente` y el asistente (#386).
+
+<details><summary>Detalle</summary>
+
+**Valores habituales por cliente.** `arcli clientes agregar` y `editar` suman `--concepto`, `--descripcion`, `--alicuota`, `--moneda` y `--condicion-venta` para un cliente de acá, y `--descripcion`, `--moneda`, `--tipo-expo`, `--idioma`, `--incoterm` y `--forma-pago` para uno del exterior, con los valores de facturar; `editar` los saca con `--sin-<flag>` (`--sin-moneda`). Un flag de la otra familia es `INPUT_VALIDATION_ERROR` con `detalles.campo`. Se ven en la ficha y en el `--json` del cliente, en el campo nuevo `valoresHabituales: { abc, e }`, con las claves de `--cargar` o `null`. Al facturar con `--cliente` (o la clave `cliente` de `--cargar`), cada uno va si no lo dicen un flag ni el archivo, y le gana a la config: `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota. En una C, la alícuota habitual no va a ARCA y sale un aviso, porque la C no discrimina IVA. Con una moneda habitual, una `cotizacionMoneda` de `--cargar` sin `codigoMoneda` (que era de la moneda de la config o del dólar en la E) no va con otra moneda: va la oficial. En la E, la descripción y la forma de pago se guardan con los largos de WSFEX. En el asistente, Clientes los carga desde "¿Agregás más datos?" y los cambia o los borra en Editar; al elegir el cliente para facturarle llegan precargados (el concepto marcado; la moneda, la alícuota, la descripción y la condición de venta en los opcionales; en la E, el tipo, la moneda, el incoterm, la forma de pago y el idioma) y se cambian antes de emitir sin tocar lo guardado; con otro cliente se vuelven a precargar. La descripción de la E no se ofrece en el asistente, que siempre lleva ítems. El comando equivalente usa `--cliente` y suma solo el flag de lo que se cambió (como `--moneda ARS` o `--sin-condicion-venta`). Sin valores habituales, facturar con `--cliente` hace lo mismo que antes; los demás campos del `--json` de clientes no cambian.
+
+</details>
+
 ### 🔧 Cambiado
 
 - **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).
+- **Asistente:** en Clientes > Agregar, Esc en una pregunta de "¿Agregás más datos?" vuelve a la anterior, con lo escrito, en vez de descartar el cliente (#386).
 
 <details><summary>Detalle</summary>
 

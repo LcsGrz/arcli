@@ -1,0 +1,155 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  = Agregar un cliente
+
+? [lista] ¿Qué documento tiene?
+  arranca en: (ninguna)
+  · CUIT
+  · DNI
+  · CUIL
+  · Del exterior, sin documento — Para la factura E
+  = CUIT
+
+? [texto] CUIT del cliente:
+  = "20-20179706-4"
+
+? [texto] Razón social o nombre:
+  aclara al preguntar: (Enter para omitirlo)
+  sin validacion
+  = "Empresa de Ejemplo SRL"
+
+? [texto] Alias para encontrarlo:
+  aclara al preguntar: (vacío, sin alias)
+  arranca escrito: "empresa-de-ejemplo-srl"
+  = ""
+
+? [lista] ¿Agregás más datos?
+  arranca en: No, guardarlo así
+  · Sí, agregar más datos
+  > No, guardarlo así
+  = Sí, agregar más datos
+
+? [seleccion multiple] ¿Qué datos agregás?
+  [ ] Nombre de fantasía
+  [ ] Condición frente al IVA
+  [ ] Domicilio
+  [ ] Emails
+  [ ] Teléfono
+  [ ] Persona de contacto
+  [ ] Notas
+  [ ] Valores habituales — Lo que casi siempre le facturás
+  = Valores habituales
+
+? [seleccion multiple] ¿Qué valores habituales cargás?
+  [ ] Concepto
+  [ ] Descripción
+  [ ] Alícuota
+  [ ] Moneda
+  [ ] Condición de venta
+  = Concepto, Alícuota, Moneda, Condición de venta
+
+? [lista] Concepto habitual:
+  arranca en: (ninguna)
+  · Servicios
+  · Productos
+  · Productos y servicios
+  = Productos
+
+? [lista] Alícuota habitual:
+  arranca en: (ninguna)
+  · 21%
+  · 10,5%
+  · 27%
+  · 5%
+  · 2,5%
+  · 0%
+  = 10,5%
+
+? [lista o texto] Moneda habitual:
+  arranca en: Pesos
+  > Pesos (busca tambien: PES ARS)
+  · Dólares estadounidenses (USD) (busca tambien: DOL USD)
+  · Euros (EUR) (busca tambien: 060 EUR)
+  · Reales (BRL) (busca tambien: 012 BRL)
+  · Pesos uruguayos (UYU) (busca tambien: 011 UYU)
+  · Pesos chilenos (CLP) (busca tambien: 033 CLP)
+  · Guaraníes (PYG) (busca tambien: 029 PYG)
+  · Pesos bolivianos (BOB) (busca tambien: 031 BOB)
+  · Pesos colombianos (COP) (busca tambien: 032 COP)
+  · Soles peruanos (PEN) (busca tambien: 035 PEN)
+  · Pesos mexicanos (MXN) (busca tambien: 010 MXN)
+  · Libras esterlinas (GBP) (busca tambien: 021 GBP)
+  · Francos suizos (CHF) (busca tambien: 009 CHF)
+  · Yenes (JPY) (busca tambien: 019 JPY)
+  · Yuanes (CNY) (busca tambien: 064 CNY)
+  · Dólares canadienses (CAD) (busca tambien: 018 CAD)
+  · Dólares australianos (AUD) (busca tambien: 026 AUD)
+  · Dólares neozelandeses (NZD) (busca tambien: NZD NZD)
+  · Rublos (RUB) (busca tambien: RUB RUB)
+  · Coronas danesas (DKK) (busca tambien: 014 DKK)
+  · Coronas noruegas (NOK) (busca tambien: 015 NOK)
+  · Coronas suecas (SEK) (busca tambien: 016 SEK)
+  · Coronas checas (CZK) (busca tambien: 024 CZK)
+  · Dinares serbios (RSD) (busca tambien: 025 RSD)
+  · Leus rumanos (RON) (busca tambien: 040 RON)
+  · Forints (HUF) (busca tambien: 056 HUF)
+  · Zlotys (PLN) (busca tambien: 061 PLN)
+  · Bolívares venezolanos (VES) (busca tambien: 023 VES)
+  · Florines antillanos (ANG) (busca tambien: 028 ANG)
+  · Pesos dominicanos (DOP) (busca tambien: 042 DOP)
+  · Balboas panameños (PAB) (busca tambien: 043 PAB)
+  · Córdobas nicaragüenses (NIO) (busca tambien: 044 NIO)
+  · Dólares jamaiquinos (JMD) (busca tambien: 053 JMD)
+  · Quetzales (GTQ) (busca tambien: 055 GTQ)
+  · Lempiras (HNL) (busca tambien: 063 HNL)
+  · Shekels (ILS) (busca tambien: 030 ILS)
+  · Rands (ZAR) (busca tambien: 034 ZAR)
+  · Dirhams marroquíes (MAD) (busca tambien: 045 MAD)
+  · Libras egipcias (EGP) (busca tambien: 046 EGP)
+  · Riyales saudíes (SAR) (busca tambien: 047 SAR)
+  · Dinares kuwaitíes (KWD) (busca tambien: 059 KWD)
+  · Rupias (INR) (busca tambien: 062 INR)
+  · Dólares de Hong Kong (HKD) (busca tambien: 051 HKD)
+  · Dólares de Singapur (SGD) (busca tambien: 052 SGD)
+  · Dólares taiwaneses (TWD) (busca tambien: 054 TWD)
+  · Bahts (THB) (busca tambien: 057 THB)
+  · Derechos Especiales de Giro (XDR) (busca tambien: 041 XDR)
+  = Dólares estadounidenses (USD)
+
+? [lista o texto] Condición de venta habitual:
+  arranca en: Contado
+  > Contado (busca tambien: contado)
+  · Tarjeta de Débito (busca tambien: tarjeta-debito)
+  · Tarjeta de Crédito (busca tambien: tarjeta-credito)
+  · Cuenta Corriente (busca tambien: cuenta-corriente)
+  · Cheque (busca tambien: cheque)
+  · Transferencia Bancaria (busca tambien: transferencia)
+  · Otros medios de pago electrónico (busca tambien: otros-medios-electronicos)
+  · Otra (busca tambien: otra)
+  = Contado
+
+== pantalla ==
+┌ EMPRESA DE EJEMPLO SRL ──────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Identificación                                                                          │
+│    CUIT                        20-20179706-4                                             │
+│                                                                                          │
+│  Valores habituales                                                                      │
+│    Concepto                    Productos                                                 │
+│    Alícuota                    10,5%                                                     │
+│    Moneda                      Dólares estadounidenses (USD)                             │
+│    Condición de venta          Contado                                                   │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                         GUARDADO                                         │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Agregar un cliente
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  > Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  = ← Volver

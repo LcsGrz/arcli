@@ -1,8 +1,15 @@
+import { type ExportHabitual, exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
 import type { ExportRuleContext } from '../export/export.rule-types';
 import { EXPORT_RULES } from '../export/export.rules';
-import type { ExportCountry, ExportItemInput, ExportType, ExportVoucherInput } from '../export/export.types';
+import {
+  BILLS_EXPORT_TYPE,
+  type ExportCountry,
+  type ExportItemInput,
+  type ExportType,
+  type ExportVoucherInput,
+} from '../export/export.types';
 
 import { exportItemsEntry } from './export-items';
 import type { ExportOptions, ExportRuleScope } from './export-optionals';
@@ -37,6 +44,8 @@ export interface ExportFlowState {
   readonly sameCurrency?: boolean;
   /** El cliente del exterior elegido de la lista (CLIENTES-1 PR 4); escribir otro nombre lo saca. */
   readonly savedClient?: SavedExportClientChoice;
+  /** Sus valores habituales, si tiene: de esto dependen los pasos que los precargan. */
+  readonly savedClientHabitual?: ExportHabitual;
   /**
    * Con un cliente guardado, si el destino es su país: con otro, su CUIT del país y su ID impositivo no van (la regla
    * de `--cliente` con otro `--pais-destino`) y se vuelven a preguntar. Sin cliente guardado, no hay.
@@ -57,6 +66,8 @@ export interface SavedExportClientChoice {
   readonly countryCuit?: number;
   /** Vino de "Emitir una factura a este cliente" del menú Clientes: no se pregunta el nombre. */
   readonly fromMenu?: boolean;
+  /** Sus valores habituales de la E, como los ve `--cliente`: para precargarlos y para el comando equivalente. */
+  readonly habitual: ExportHabitual;
   readonly link: SavedClientLink;
   readonly name?: string;
   /** Su alias o su id: un cliente del exterior no tiene documento. */
@@ -70,6 +81,7 @@ export function savedExportClientChoice(client: StoredClient, country?: ExportCo
     country,
     countryCode: client.pais,
     countryCuit: client.cuitPais === undefined ? undefined : Number(client.cuitPais),
+    habitual: exportHabitualOf(client),
     link: savedClientLink(client),
     name: client.nombre ?? client.nombreFantasia,
     ref: client.alias ?? client.id,
@@ -90,8 +102,8 @@ export const isSavedClientCountry = (state: ExportFlowState): boolean =>
  * El cliente del exterior guardado, mientras `--cliente` pueda repetir lo que se emite (decidido en la revisión de
  * #367): cambiar el domicilio, el país, el CUIT del país o el ID impositivo desde "No, editar datos" lo mantiene, y el
  * comando equivalente suma esos flags (otro país descarta el CUIT del país y el ID guardados, como `--cliente` con otro
- * `--pais-destino`). Lo desvincula vaciar un dato guardado, que `--cliente` no puede expresar; un nombre propio ya lo
- * sacó la pregunta del cliente.
+ * `--pais-destino`). Lo desvincula vaciar un dato guardado, que `--cliente` no puede expresar (también el incoterm
+ * habitual); un nombre propio ya lo sacó la pregunta del cliente.
  */
 export function activeSavedExportClient(state: ExportFlowState): SavedExportClientChoice | undefined {
   const saved = state.savedClient;
@@ -103,10 +115,23 @@ export function activeSavedExportClient(state: ExportFlowState): SavedExportClie
   const sameCountry = isSavedClientCountry(state);
   const emptied =
     (saved.address !== undefined && !state.clientAddress?.trim()) ||
+    // Sin incoterm en bienes, `--cliente` pondría el habitual: no hay flag que lo saque. Fuera de bienes no se pregunta y
+    // va el habitual (`incotermOf`).
+    (saved.habitual.incoterm !== undefined && state.exportType === BILLS_EXPORT_TYPE && !state.incoterm?.trim()) ||
     (sameCountry && saved.taxId !== undefined && !state.clientTaxId?.trim()) ||
     (sameCountry && saved.countryCuit !== undefined && state.options.clientCountryCuit === undefined);
 
   return emptied ? undefined : saved;
+}
+
+/**
+ * El incoterm de la entrada: en bienes, el elegido; fuera de bienes no se pregunta, y con el cliente guardado va su
+ * incoterm habitual, como con `--cliente` (que lo manda con cualquier tipo).
+ */
+function incotermOf(state: ExportFlowState): string | undefined {
+  return state.exportType === BILLS_EXPORT_TYPE
+    ? state.incoterm
+    : (state.incoterm ?? activeSavedExportClient(state)?.habitual.incoterm);
 }
 
 /**
@@ -135,7 +160,7 @@ export function buildExportInput(state: ExportFlowState, env: ExportInputEnv): E
     emit: false,
     exchangeRate: state.exchangeRate,
     exportType: state.exportType,
-    incoterm: state.incoterm,
+    incoterm: incotermOf(state),
     paymentDate: state.paymentDate,
     paymentTerms: state.paymentTerms,
     permits: state.permits,

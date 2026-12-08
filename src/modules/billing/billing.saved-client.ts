@@ -1,4 +1,10 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import {
+  type BillingHabitual,
+  billingHabitualFor,
+  billingHabitualOf,
+  type IgnoredHabitualKey,
+} from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import {
   clientDocumentType,
@@ -13,6 +19,7 @@ import {
 import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
 import type { BillingInputLayers } from './billing.input-groups';
 import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
+import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition, VoucherShortcut } from './billing.types';
 import { getVoucherKindByFamilyAndLetter, getVoucherKindByShortcut, isFceInvoice, isNote } from './voucher-kind-map';
@@ -152,6 +159,69 @@ function assertSavedClientFits(
       `Agregale el CUIT con \`arcli clientes editar ${ref} --cuit <numero>\`, o usá una factura B o C.`,
     );
   }
+}
+
+/** Lo que el cliente guardado suma como capa: sus valores habituales que van, y los que no sirven (para avisar). */
+export interface BillingHabitualLayer {
+  readonly client: BillingJsonInput;
+  readonly ignored: readonly IgnoredHabitualKey[];
+}
+
+/** Lo escrito (flag o archivo) que pisa cada valor habitual. `alicuotas` también pisa la alícuota. */
+const OVERRIDDEN_BY: Readonly<Record<keyof BillingHabitual, ReadonlyArray<keyof BillingJsonInput>>> = {
+  alicuotaIva: ['alicuotaIva', 'alicuotas'],
+  codigoMoneda: ['codigoMoneda'],
+  concepto: ['concepto'],
+  // `null` (`--sin-condicion-venta`) también está escrito: dice que no va.
+  condicionVenta: ['condicionVenta'],
+  descripcion: ['descripcion'],
+};
+
+/**
+ * Los valores habituales del cliente guardado de esta entrada, como capa entre el archivo y la config: solo lo que no
+ * se escribió (en un flag o en el archivo) y sirve para el comprobante (`billingHabitualFor`: la alícuota en la C no).
+ * Sin cliente, o con uno que no está (el error lo da después `resolveSavedClient`), nada. No valida ni corta: los dos
+ * receptores y la letra los mira `resolveSavedClient`.
+ */
+export function billingHabitualLayer(
+  layers: Pick<BillingInputLayers, 'file' | 'flags' | 'shortcut'>,
+  savedClients: SavedClients | undefined,
+): BillingHabitualLayer {
+  const ref = savedClientRefOf(layers);
+  const found = ref && savedClients?.byRef.get(ref.ref);
+
+  if (!found || found instanceof Error) {
+    return { client: {}, ignored: [] };
+  }
+
+  const isWritten = (key: keyof BillingJsonInput) => layers.flags[key] !== undefined || layers.file[key] !== undefined;
+  const habitual = billingHabitualOf(found);
+  const notWritten = Object.fromEntries(
+    Object.entries(habitual).filter(([key]) => !OVERRIDDEN_BY[key as keyof BillingHabitual].some(isWritten)),
+  ) as BillingHabitual;
+  const { ignored, values } = billingHabitualFor(notWritten, getVoucherKindByShortcut(layers.shortcut));
+
+  return { client: values, ignored };
+}
+
+/**
+ * El aviso de los valores habituales que no se usaron porque no sirven para el comprobante (decidido en el plan: se
+ * ignoran con aviso, como la alícuota de la config en la C, y no cortan la factura).
+ */
+export function ignoredHabitualWarnings(
+  input: Pick<BillingCommandInput, 'savedClient' | 'savedClientIgnored' | 'shortcut'>,
+): string[] {
+  const voucherKind = getVoucherKindByShortcut(input.shortcut);
+
+  if (!input.savedClientIgnored?.includes('alicuotaIva') || !voucherKind) {
+    return [];
+  }
+
+  const ref = input.savedClient?.alias ?? input.savedClient?.id;
+  const client = ref === undefined ? 'del cliente' : `del cliente "${ref}"`;
+
+  // La C no informa IVA (WSFEv1 v4.7, 10071).
+  return [`La alícuota habitual ${client} no se usa: ${formatVoucherWithArticle(voucherKind)} no discrimina IVA.`];
 }
 
 /** Los datos del receptor que completa el cliente: los de `resolveReceiver`, más el vínculo. */

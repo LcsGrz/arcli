@@ -56,6 +56,17 @@ export const DEFAULT_EXPORT_UNIT_CODE = 7;
 /** Idioma por defecto del comprobante. 1 = Espanol. */
 export const DEFAULT_EXPORT_LANGUAGE = 1;
 
+/**
+ * Los idiomas del comprobante E por codigo, en el orden de la tabla de ARCA (`FEXGetPARAM_Idiomas`): la ficha, el
+ * asistente y la ayuda los nombran de aca. La E igual los valida contra la tabla al emitir.
+ */
+export const EXPORT_LANGUAGES: Readonly<Record<number, string>> = { 1: 'Español', 2: 'Inglés', 3: 'Portugués' };
+
+/** `1 español, 2 inglés, 3 portugués`, para la ayuda y las sugerencias. */
+export const EXPORT_LANGUAGE_HINT = Object.entries(EXPORT_LANGUAGES)
+  .map(([code, name]) => `${code} ${name.toLowerCase()}`)
+  .join(', ');
+
 /** Tope del numero de comprobante: de 1 a 99.999.999 (1520, WSFEX v3.1.0). */
 export const MAX_EXPORT_VOUCHER_NUMBER = 99_999_999;
 

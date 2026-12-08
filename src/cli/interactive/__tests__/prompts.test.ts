@@ -106,6 +106,20 @@ describe('prompts', () => {
     expect(await askText('Texto:')).toBe('hola');
   });
 
+  it('askText: lo escrito antes arranca escrito y editable (se puede borrar); sin eso, el valor por defecto', async () => {
+    inputMock.mockResolvedValue('' as never);
+
+    expect(await askText('Descripción:', { previousAnswer: 'Soporte mensual' })).toBe('');
+    await askText('Descripción:', { defaultValue: 'ACME', previousAnswer: '  ' });
+    await askText('Descripción:', { defaultValue: 'ACME' });
+
+    expect(inputMock.mock.calls[0]?.[0]).toMatchObject({ default: 'Soporte mensual', prefill: 'editable' });
+    expect(inputMock.mock.calls[1]?.[0]).toMatchObject({ default: 'ACME' });
+    expect(inputMock.mock.calls[1]?.[0]).not.toHaveProperty('prefill');
+    expect(inputMock.mock.calls[2]?.[0]).not.toHaveProperty('prefill');
+    inputMock.mockReset();
+  });
+
   it('askTextStep: "<" vuelve atras y lo demas pasa por la validacion', async () => {
     const validate = vi.fn((value: string) => (value === 'ok' ? true : 'mal'));
 

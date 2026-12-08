@@ -257,7 +257,7 @@ export const OPTIONS = {
       ['', '--receptor-domicilio <texto>', 'Domicilio en el exterior'],
       ['', '--guardar-cliente [alias]', 'Con CAE, guardar el receptor en `arcli clientes`'],
     ],
-    text: 'Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.',
+    text: 'Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo, y sus valores habituales (descripción, moneda, tipo, idioma, incoterm y forma de pago) en lo que no escribas. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.',
   },
   pais: {
     ej: '--pais-destino Brasil',

@@ -1,11 +1,13 @@
 import { BILLING_RULES } from '../../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import type { VoucherKindDefinition, VoucherLetter } from '../../../modules/billing/billing.types';
+import type { BillingHabitual } from '../../../modules/clients/client-habitual';
 import { clientDisplayName } from '../../../modules/clients/client-rules';
 import type { StoredClient } from '../../../modules/clients/client-store';
 import { clientDocumentType } from '../../../modules/clients/saved-client';
-import type { BillingRuleScope } from '../../../modules/interactive/billing-optionals';
+import type { AdvancedOptions, BillingRuleScope } from '../../../modules/interactive/billing-optionals';
 import { availableChoice, type InteractiveChoice, receiverChoices } from '../../../modules/interactive/choices';
+import { advancedWithHabitual, habitualOfReceiver } from '../../../modules/interactive/habitual-prefill';
 import type { ReceiverFromPadron } from '../../../modules/interactive/receiver-document';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
 import {
@@ -17,7 +19,13 @@ import {
   savedIvaConditionFor,
 } from '../../../modules/interactive/saved-client-choice';
 import { normalizeDocumentNumber } from '../../../modules/interactive/validators';
-import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
+import {
+  BACK,
+  type Back,
+  NOT_ASKED,
+  type WizardDependency,
+  type WizardStep,
+} from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { SAVED_CLIENTS_HELP, savedClientRows } from '../client-rows';
 import { chooseFromFilterList, chooseStep, confirm } from '../prompts';
@@ -31,6 +39,8 @@ interface ReceiverStepState {
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
   /** El cliente guardado elegido (CLIENTES-1 PR 4): vale mientras sea el receptor (`activeSavedClient`). */
   readonly savedClient?: SavedClientChoice;
+  /** Sus valores habituales que sirven para el comprobante (`withHabitualAdvanced`), para `HABITUAL_DEPENDENCIES`. */
+  readonly savedClientHabitual?: BillingHabitual;
 }
 
 /** Los clientes guardados en el receptor (CLIENTES-1 PR 4): "Cliente guardado…" y el documento ya guardado (P4 b). */
@@ -260,6 +270,70 @@ export function receiverSteps<S extends ReceiverStepState>(
       writes: ['documentNumber'],
     },
   ];
+}
+
+const HABITUAL_STEP = 'valores-habituales';
+
+/**
+ * Los pasos que precargan un valor habitual del cliente guardado (el concepto, la alícuota de la nota): si cambia ese
+ * valor habitual del receptor (otro cliente, o ninguno), olvidan su respuesta y vuelven a precargar con los del
+ * nuevo o con la config. Lo que se respondió a mano se conserva si el cambio no los toca (otro comprobante, el mismo
+ * cliente u otro receptor sin valores habituales).
+ */
+export const habitualDependency = (key: keyof BillingHabitual): WizardDependency => ({
+  fields: [`savedClientHabitual.${key}`],
+  step: HABITUAL_STEP,
+});
+
+/**
+ * Los valores habituales del receptor, sin preguntar nada: va después de los pasos del receptor. Si cambian, olvidan su
+ * respuesta los pasos con `habitualDependency`. No depende del receptor: que este se vuelva a preguntar (por otro
+ * comprobante) no los hace olvidar si el cliente es el mismo.
+ */
+export function habitualReceiverStep<S extends ReceiverStepState>(
+  voucherKind: (state: S) => VoucherKindDefinition | undefined,
+): WizardStep<S> {
+  return {
+    auto: (state) => ({ savedClientHabitual: habitualOfReceiver(state, voucherKind(state)) }) as Partial<S>,
+    name: HABITUAL_STEP,
+    run: async () => NOT_ASKED as Partial<S>,
+  };
+}
+
+/**
+ * Un paso del receptor que, si elige un cliente guardado (de la lista o por su documento), carga en los opcionales su
+ * moneda y su alícuota habituales, como `--cliente`. Parte de los opcionales que llegan al paso (los de la config): otro
+ * receptor no se lleva los del cliente anterior, y lo que se marque después en "¿Agregamos algo más?" les gana.
+ */
+export function withHabitualAdvanced<S extends ReceiverStepState>(
+  step: WizardStep<S>,
+  options: {
+    readonly config: Parameters<typeof advancedWithHabitual>[3];
+    readonly read: (state: S) => AdvancedOptions;
+    readonly voucherKind: (state: S) => VoucherKindDefinition | undefined;
+  },
+): WizardStep<S> {
+  return {
+    ...step,
+    run: async (state, runOptions) => {
+      const answer = await step.run(state, runOptions);
+
+      if (answer === BACK || answer === NOT_ASKED) {
+        return answer;
+      }
+
+      const chosen = activeSavedClient({ ...state, ...answer });
+
+      if (!chosen || chosen.link.id === activeSavedClient(state)?.link.id) {
+        return answer;
+      }
+
+      return {
+        ...answer,
+        advanced: advancedWithHabitual(options.read(state), chosen, options.voucherKind(state), options.config),
+      } as Partial<S>;
+    },
+  };
 }
 
 interface ReceiverIvaState extends ReceiverStepState {
