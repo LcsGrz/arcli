@@ -159,8 +159,8 @@ export function resolveExportInput({
   savedClient,
   voucherKind = EXPORT_VOUCHER_KIND,
 }: ExportInputOptions): ExportInputPlan {
-  const layers: ExportInputLayers = discardExportOverridden({ file, flags, voucherKind });
   const client = habitualLayer(savedClient);
+  const layers: ExportInputLayers = discardExportOverridden({ client, file, flags, voucherKind });
   // Lo escrito gana; si no, el valor habitual del cliente guardado.
   const habitual = <K extends keyof ExportJsonInput>(key: K): ExportJsonInput[K] => written(layers, key) ?? client[key];
   // Las fechas relativas (`hoy`, `+10`...) se resuelven aca, para flags y `--cargar`. En la E todas son de un dia.

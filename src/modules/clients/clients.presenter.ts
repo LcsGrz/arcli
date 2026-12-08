@@ -31,7 +31,7 @@ import { formatSaleCondition } from '../billing/sale-condition';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
-import { EXPORT_TYPES } from '../export/export.types';
+import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../export/export.types';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
@@ -43,6 +43,7 @@ import {
   billingHabitualOf,
   type ExportHabitual,
   exportHabitualOf,
+  HABITUAL_KEYS,
   type HabitualKey,
 } from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
@@ -317,10 +318,9 @@ type ClientRow = KeyValueRow;
 
 const hasValue = ([, value]: ClientRow) => value !== undefined && value !== null && value !== '';
 
-const IDIOMAS: Readonly<Record<number, string>> = { 1: 'Español', 2: 'Inglés', 3: 'Portugués' };
-
-/** `Inglés (2)`; un código que no es de los tres de ARCA, solo. */
-const formatLanguage = (code: number) => (IDIOMAS[code] ? `${IDIOMAS[code]} (${code})` : String(code));
+/** `Inglés (2)`; un código que no es de los de `EXPORT_LANGUAGES`, solo. */
+const formatLanguage = (code: number) =>
+  EXPORT_LANGUAGES[code] ? `${EXPORT_LANGUAGES[code]} (${code})` : String(code);
 
 /** El nombre de cada valor habitual, en la ficha y en "Editar" del asistente. */
 export const HABITUAL_LABELS: Readonly<Record<HabitualKey, string>> = {
@@ -372,14 +372,7 @@ function habitualRows(client: StoredClient): ClientRow[] {
     ];
   };
 
-  return [
-    ...(['concepto', 'descripcion', 'alicuotaIva', 'codigoMoneda', 'condicionVenta'] as const).map((key) =>
-      row(abc, key),
-    ),
-    ...(['tipoExpo', 'descripcion', 'codigoMoneda', 'idioma', 'incoterm', 'formaPago'] as const).map((key) =>
-      row(e, key, true),
-    ),
-  ];
+  return [...HABITUAL_KEYS.abc.map((key) => row(abc, key)), ...HABITUAL_KEYS.e.map((key) => row(e, key, true))];
 }
 
 /**

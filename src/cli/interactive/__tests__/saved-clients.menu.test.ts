@@ -656,10 +656,11 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
 
     const choices = script.chooseManyStep.mock.calls.find(([message]) => /valores habituales/.test(message))?.[1];
 
+    // En el orden de la ficha (`HABITUAL_KEYS.e`): el tipo primero, como el concepto en A, B y C.
     expect(choices?.map((choice) => choice.name)).toEqual([
+      'Tipo de exportación',
       'Descripción',
       'Moneda',
-      'Tipo de exportación',
       'Idioma',
       'Incoterm',
       'Forma de pago',

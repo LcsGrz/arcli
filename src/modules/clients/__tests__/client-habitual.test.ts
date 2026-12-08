@@ -100,6 +100,24 @@ describe('applyHabitualChanges', () => {
     ).toBe('`--alicuota` es un valor habitual de A, B y C, y este cliente es del exterior: se le factura con la E.');
   });
 
+  it('en la E, la forma de pago y la descripción con los largos de WSFEX (C50 y 1770)', () => {
+    const error = errorOf(() =>
+      applyHabitualChanges(undefined, 'e', { clear: [], values: { formaPago: 'y'.repeat(51) } }),
+    );
+
+    expect(error.message).toBe(
+      'La forma de pago no puede tener más de 50 caracteres y tiene 51: ARCA lo rechaza. Acortá `--forma-pago`.',
+    );
+    expect(error.details).toEqual({ campo: 'formaPago' });
+    expect(
+      errorOf(() => applyHabitualChanges(undefined, 'e', { clear: [], values: { descripcion: 'x'.repeat(4001) } }))
+        .details,
+    ).toEqual({ campo: 'descripcion' });
+    expect(applyHabitualChanges(undefined, 'e', { clear: [], values: { formaPago: 'y'.repeat(50) } })).toEqual({
+      e: { formaPago: 'y'.repeat(50) },
+    });
+  });
+
   it('cambia sobre lo que tenía y vacía en las dos familias; sin ninguno queda undefined', () => {
     const current = { abc: { codigoMoneda: 'DOL', concepto: 'servicios' }, e: { codigoMoneda: 'DOL' } };
 
@@ -120,6 +138,26 @@ describe('lo guardado al facturar', () => {
     });
 
     expect(billingHabitualOf(client)).toEqual({ codigoMoneda: 'DOL', concepto: 'servicios' });
+    expect(exportHabitualOf(client)).toEqual({ incoterm: 'FOB' });
+  });
+
+  it('solo texto, o número en el idioma y el tipo: un objeto, una lista o un booleano no se usan', () => {
+    const client = companyClient({
+      valoresPorDefecto: {
+        abc: { alicuotaIva: 21, codigoMoneda: ['DOL'], concepto: { a: 1 }, condicionVenta: true, descripcion: 'Abono' },
+        e: { formaPago: 7, idioma: '2', incoterm: ['FOB'], tipoExpo: 1 },
+      },
+    });
+
+    expect(billingHabitualOf(client)).toEqual({ descripcion: 'Abono' });
+    expect(exportHabitualOf(client)).toEqual({ tipoExpo: 1 });
+  });
+
+  it('un texto de la E más largo que lo que acepta WSFEX no se usa', () => {
+    const client = foreignClient({
+      valoresPorDefecto: { e: { descripcion: 'x'.repeat(4001), formaPago: 'y'.repeat(51), incoterm: 'FOB' } },
+    });
+
     expect(exportHabitualOf(client)).toEqual({ incoterm: 'FOB' });
   });
 

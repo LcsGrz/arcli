@@ -12,6 +12,7 @@ export function createClientsHelp(): string {
       compactList([
         'Guardar tus clientes en esta computadora: documento, razón social, condición de IVA, domicilio, emails y notas.',
         'Encontrarlos por alias, documento o parte del nombre. Funciona sin certificado ni conexión.',
+        'Guardar lo que casi siempre les facturás (valores habituales): --cliente lo usa si no escribís otra cosa.',
       ]),
     ),
     '',
@@ -48,6 +49,7 @@ export function createClientsAddHelp(): string {
         'La razón social (--nombre) o el documento (--cuit, --cuil o --dni). Lo demás es opcional.',
         'Uno del exterior va sin documento, con --pais-destino y, si los tenés, --cuit-pais y --id-impositivo.',
         '--pais-destino acepta el código de ARCA (212) o el nombre; con el nombre consulta la tabla de países en ARCA, con el certificado.',
+        'Valores habituales: a uno de acá, --concepto, --descripcion, --alicuota, --moneda y --condicion-venta; a uno del exterior, --descripcion, --moneda, --tipo-expo, --idioma, --incoterm y --forma-pago. Uno de la otra familia es un error.',
       ]),
     ),
     '',

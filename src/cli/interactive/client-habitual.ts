@@ -8,6 +8,7 @@ import {
 } from '../../modules/clients/client-habitual';
 import { HABITUAL_LABELS } from '../../modules/clients/clients.presenter';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
+import { EXPORT_LANGUAGES } from '../../modules/export/export.types';
 import { conceptChoices, currencyChoices, exportTypeChoices, ivaRateChoices } from '../../modules/interactive/choices';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 
@@ -44,11 +45,10 @@ const CLEAR_LABEL = 'Borrar (queda sin cargar)';
 /** No es un valor que se pueda guardar (ninguno de las listas tiene guiones así). */
 const CLEAR = '--borrar--';
 
-const LANGUAGE_CHOICES: ReadonlyArray<Choice<string>> = [
-  { name: 'Español', value: '1' },
-  { name: 'Inglés', value: '2' },
-  { name: 'Portugués', value: '3' },
-];
+const LANGUAGE_CHOICES: ReadonlyArray<Choice<string>> = Object.entries(EXPORT_LANGUAGES).map(([value, name]) => ({
+  name,
+  value,
+}));
 
 /** Las opciones fijas de cada valor habitual que se elige de una lista. */
 function fixedChoices(key: HabitualKey): ReadonlyArray<Choice<string>> | undefined {

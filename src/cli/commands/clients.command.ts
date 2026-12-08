@@ -26,6 +26,7 @@ import {
 } from '../../modules/clients/clients.presenter';
 import { resolveEnvironment } from '../../modules/config/arca-profile';
 import { type ArcliConfig, type ArcliEnvironment, isPadronLookupEnabled } from '../../modules/config/config.schemas';
+import { EXPORT_LANGUAGE_HINT } from '../../modules/export/export.types';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -126,7 +127,7 @@ const HABITUAL_OPTIONS: Readonly<Record<HabitualKey, { readonly description: str
   condicionVenta: { description: 'valor habitual en A, B y C: la condición de venta del PDF', value: '<texto>' },
   descripcion: { description: 'valor habitual: la descripción del comprobante', value: '<texto>' },
   formaPago: { description: 'valor habitual en la E: la forma de pago', value: '<texto>' },
-  idioma: { description: 'valor habitual en la E: el idioma (1 español, 2 inglés, 3 portugués)', value: '<codigo>' },
+  idioma: { description: `valor habitual en la E: el idioma (${EXPORT_LANGUAGE_HINT})`, value: '<codigo>' },
   incoterm: { description: 'valor habitual en la E: el incoterm (FOB…)', value: '<codigo>' },
   tipoExpo: {
     description: 'valor habitual en la E: el tipo de exportación (1 bienes, 2 servicios, 4 otros)',

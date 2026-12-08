@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
 import { memoryClientStore } from '../../../testing/client-stores';
@@ -64,6 +64,30 @@ describe('clientes agregar con valores habituales', () => {
       addClient(store, { cuit: CLIENT_CUIT, habitual: { incoterm: 'FOB' }, nombre: 'Loro SA' }, OPTIONS),
     ).rejects.toThrow(InputValidationError);
     expect(await store.list()).toEqual([]);
+  });
+
+  it('un valor de la otra familia corta antes de la tabla de países y del padrón', async () => {
+    const countries = vi.fn(async () => []);
+    const gateway = vi.fn(() => {
+      throw new Error('no se consulta el padrón');
+    });
+
+    await expect(
+      addClient(
+        memoryClientStore(),
+        { habitual: { concepto: 'servicios' }, nombre: 'Acme Inc.', paisDestino: 'Estados Unidos' },
+        { countries, padron: { ...NO_PADRON, enabled: true, environment: 'produccion', gateway } },
+      ),
+    ).rejects.toThrow('`--concepto` es un valor habitual de A, B y C');
+    await expect(
+      addClient(
+        memoryClientStore(),
+        { cuit: CLIENT_CUIT, habitual: { incoterm: 'FOB' } },
+        { padron: { ...NO_PADRON, enabled: true, environment: 'produccion', gateway } },
+      ),
+    ).rejects.toThrow('`--incoterm` es un valor habitual de la factura E');
+    expect(countries).not.toHaveBeenCalled();
+    expect(gateway).not.toHaveBeenCalled();
   });
 
   it('sin valores habituales, no guarda la clave', async () => {

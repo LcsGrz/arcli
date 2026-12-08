@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { companyClient, foreignClient } from '../../../modules/clients/__tests__/client-store.fixtures';
+import {
+  CLIENT_DNI,
+  companyClient,
+  foreignClient,
+  personClient,
+} from '../../../modules/clients/__tests__/client-store.fixtures';
 
-import { json, useSavedClientFixture, wsfeSent, wsfexSent } from './saved-client.fixture';
+import { capturePdfData, CBU, json, useSavedClientFixture, wsfeSent, wsfexSent } from './saved-client.fixture';
 
 /**
  * Los valores habituales del cliente guardado al facturar con `--cliente`: lo que recibe ARCA y lo que ve quien usa el
@@ -64,6 +69,50 @@ describe('A, B y C con --cliente y valores habituales', () => {
     const result = json<{ avisos: string[] }>(await run('fc', '-m', '1000', '--cliente', 'loro', '--sin-pdf', ...EMIT));
 
     expect(result.avisos.join('\n')).not.toMatch(/solo se usan? en el PDF/);
+  });
+});
+
+describe('los habituales en las demás familias de A, B y C', () => {
+  const MONTH = ['--periodo-desde', '01/10/2026', '--periodo-hasta', '31/10/2026'];
+
+  it.each([
+    ['fcea', ['fcea', '-m', '5000000', '--cbu', CBU]],
+    ['ra (recibo)', ['ra', '-m', '1105']],
+    ['nca por período', ['nca', '-m', '1105', ...MONTH]],
+  ])('%s: ARCA recibe el concepto y la alícuota habituales', async (_name, args) => {
+    await seed(LORO);
+    json(await run(...args, '--cliente', 'loro', ...EMIT));
+
+    expect(wsfeSent()).toEqual([expect.objectContaining({ Concepto: 1, Iva: [expect.objectContaining({ Id: 4 })] })]);
+  });
+
+  it('fb a una persona: concepto y alícuota habituales', async () => {
+    await seed(personClient({ valoresPorDefecto: { abc: { alicuotaIva: '10.5', concepto: 'productos' } } }));
+    json(await run('fb', '-m', '1105', '--cliente', CLIENT_DNI, ...EMIT));
+
+    expect(wsfeSent()).toEqual([expect.objectContaining({ Concepto: 1, Iva: [expect.objectContaining({ Id: 4 })] })]);
+  });
+});
+
+describe('la condición de venta habitual en el PDF', () => {
+  const WITH_SALE = companyClient({ valoresPorDefecto: { abc: { concepto: 'servicios', condicionVenta: 'Contado' } } });
+
+  it('va al PDF por encima de la de la config', async () => {
+    const pdfs = capturePdfData(fixture, { condicionVenta: 'Cuenta corriente' });
+
+    await seed(WITH_SALE);
+    json(await run('fc', '-m', '1000', '--cliente', 'loro', ...EMIT));
+
+    expect(pdfs().map(({ condicionVenta }) => condicionVenta)).toEqual(['Contado']);
+  });
+
+  it('--sin-condicion-venta la saca (y tampoco va la de la config)', async () => {
+    const pdfs = capturePdfData(fixture, { condicionVenta: 'Cuenta corriente' });
+
+    await seed(WITH_SALE);
+    json(await run('fc', '-m', '1000', '--cliente', 'loro', '--sin-condicion-venta', ...EMIT));
+
+    expect(pdfs().map(({ condicionVenta }) => condicionVenta)).toEqual([undefined]);
   });
 });
 

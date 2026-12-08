@@ -218,6 +218,13 @@ export function savedVoucherRows(file: string): SavedVoucherRow[] {
  * config con los datos del emisor y la carpeta de PDFs en la del test.
  */
 export function capturePdfReceivers(fixture: SavedClientFixture, extra: Json = {}): () => InvoicePdfData['receptor'][] {
+  const rendered = capturePdfData(fixture, extra);
+
+  return () => rendered().map(({ receptor }) => receptor);
+}
+
+/** Como `capturePdfReceivers`, con todo lo que recibe el render de cada PDF. */
+export function capturePdfData(fixture: SavedClientFixture, extra: Json = {}): () => InvoicePdfData[] {
   const rendered: InvoicePdfData[] = [];
 
   fixture.configure({ ...ISSUER, pdf: 'siempre', pdfCarpeta: join(fixture.profile.configDirectory, 'pdfs'), ...extra });
@@ -234,5 +241,5 @@ export function capturePdfReceivers(fixture: SavedClientFixture, extra: Json = {
     },
   } as never);
 
-  return () => rendered.map(({ receptor }) => receptor);
+  return () => [...rendered];
 }

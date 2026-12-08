@@ -4,7 +4,8 @@ import { billingCommandSchema, billingIvaRateSchema, IVA_RATE_HINT } from '../bi
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { saleConditionSchema } from '../billing/sale-condition';
 import { discriminatesIva } from '../billing/voucher-kind-map';
-import { EXPORT_TYPE_VALUES, type ExportType } from '../export/export.types';
+import { type ExportTextField, exportTextFieldError } from '../export/export.text-fields';
+import { EXPORT_LANGUAGE_HINT, EXPORT_TYPE_VALUES, type ExportType } from '../export/export.types';
 
 import type { ClientData } from './client-store';
 import { isForeignClient } from './saved-client';
@@ -43,7 +44,7 @@ export type HabitualKey = keyof BillingHabitual | keyof ExportHabitual;
 /** Las claves de cada familia, en el orden en que se muestran. */
 export const HABITUAL_KEYS = {
   abc: ['concepto', 'descripcion', 'alicuotaIva', 'codigoMoneda', 'condicionVenta'],
-  e: ['descripcion', 'codigoMoneda', 'tipoExpo', 'idioma', 'incoterm', 'formaPago'],
+  e: ['tipoExpo', 'descripcion', 'codigoMoneda', 'idioma', 'incoterm', 'formaPago'],
 } as const satisfies Record<HabitualFamily, readonly HabitualKey[]>;
 
 /** Todas, sin repetir: las que `clientes editar` puede vaciar (`--sin-<flag>`). */
@@ -143,7 +144,7 @@ function parseHabitualValue(key: HabitualKey, raw: string): number | string {
         throw invalid(
           key,
           `\`--idioma\` "${raw.trim()}" no es válido.`,
-          'Usá el código de ARCA: 1 español, 2 inglés, 3 portugués.',
+          `Usá el código de ARCA: ${EXPORT_LANGUAGE_HINT}.`,
         );
       }
 
@@ -201,6 +202,22 @@ export function parseHabitualInput(input: HabitualInput): HabitualChanges {
 export const hasHabitualChanges = (changes: HabitualChanges): boolean =>
   changes.clear.length > 0 || Object.keys(changes.values).length > 0;
 
+/**
+ * Los textos de la E con su largo de WSFEX (`EXPORT_TEXT_LIMITS`: la descripción es el `Pro_ds`, 1770; la forma de
+ * pago, `Forma_pago` C50); los de A, B y C solo van al PDF y su largo lo controla `billingCommandSchema`.
+ */
+const EXPORT_TEXT_FIELDS: Partial<Readonly<Record<HabitualKey, ExportTextField>>> = {
+  descripcion: 'description',
+  formaPago: 'paymentTerms',
+};
+
+/** El error de largo de un valor de la E, con las reglas de `fe`; `undefined` si entra o no es de la E. */
+function familyLengthError(family: HabitualFamily, key: HabitualKey, value: number | string): string | undefined {
+  const field = family === 'e' ? EXPORT_TEXT_FIELDS[key] : undefined;
+
+  return field === undefined || typeof value !== 'string' ? undefined : exportTextFieldError(field, value);
+}
+
 const FAMILY_LABEL: Readonly<Record<HabitualFamily, string>> = {
   abc: 'de A, B y C',
   e: 'de la factura E',
@@ -230,12 +247,22 @@ export function applyHabitualChanges(
     );
   }
 
+  // Solo `abc` y `e`: el adaptador valida `valoresPorDefecto` con `z.strictObject({ abc, e })` (client-validation.ts),
+  // así que no hay otra clave de primer nivel que conservar.
   const without = (values: Readonly<Record<string, unknown>> | undefined) =>
     Object.fromEntries(Object.entries(values ?? {}).filter(([key]) => !changes.clear.includes(key as HabitualKey)));
   const next = {
     abc: without(current?.abc),
     e: without(current?.e),
   };
+
+  for (const [key, value] of Object.entries(changes.values)) {
+    const error = familyLengthError(family, key as HabitualKey, value);
+
+    if (error) {
+      throw invalid(key as HabitualKey, `${error} Acortá \`${HABITUAL_FLAGS[key as HabitualKey]}\`.`);
+    }
+  }
 
   next[family] = { ...next[family], ...changes.values };
 
@@ -258,13 +285,18 @@ function storedHabitual(client: Pick<ClientData, 'valoresPorDefecto'>, family: H
   return Object.fromEntries(
     (HABITUAL_KEYS[family] as readonly HabitualKey[]).flatMap((key) => {
       const value = stored[key];
+      // Como se guardan: el idioma y el tipo, números; lo demás, texto. Otro tipo (un objeto, una lista, un booleano)
+      // no se convierte a texto: no se usa.
+      const expected = key === 'idioma' || key === 'tipoExpo' ? 'number' : 'string';
 
-      if (value === undefined || value === null) {
+      if (typeof value !== expected) {
         return [];
       }
 
       try {
-        return [[key, parseHabitualValue(key, String(value))]];
+        const parsed = parseHabitualValue(key, String(value));
+
+        return familyLengthError(family, key, parsed) === undefined ? [[key, parsed]] : [];
       } catch {
         return [];
       }

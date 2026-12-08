@@ -7,6 +7,7 @@ import { findClient } from '../../clients/client-actions';
 import type { ClientData } from '../../clients/client-store';
 import { billingPdfVoucher } from '../../pdf/pdf-generation';
 import { DEFAULT_CURRENCY_CODE } from '../billing.constants';
+import { isForeignCurrency } from '../billing.currency';
 import type { BillingDefaults } from '../billing.defaults';
 import type { BillingFlags } from '../billing.input';
 import { resolveBillingInputPlan } from '../billing.input-plan';
@@ -14,6 +15,7 @@ import type { BillingJsonInput } from '../billing.json-input';
 import { ignoredHabitualWarnings, lookupBillingSavedClients } from '../billing.saved-client';
 import type { VoucherShortcut } from '../billing.types';
 import type { BillingExecutionResult } from '../billing.types.internal';
+import { isSameCurrency } from '../currency-codes';
 
 /**
  * Los valores habituales del cliente guardado como capa: flags > `--cargar` > cliente > config, clave por clave, para
@@ -136,6 +138,40 @@ describe('valores habituales del cliente guardado: precedencia (propiedades)', (
       ),
       { numRuns: 300 },
     );
+  });
+});
+
+describe('la cotización del archivo sin moneda y la moneda habitual (propiedades)', () => {
+  it('la moneda habitual cuenta como un flag: si no es la de la config, la cotización del archivo no va', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom('PES', 'DOL', '060'),
+        maybe(fc.constantFrom('PES', 'DOL', 'USD', '060')),
+        async (config, habitual) => {
+          const { inputs } = await inputOf({
+            client: { abc: defined({ codigoMoneda: habitual, concepto: 'servicios' }) },
+            defaults: { defaultCurrencyCode: config },
+            file: { cotizacionMoneda: 1000 },
+          });
+          const discarded =
+            habitual !== undefined && isForeignCurrency({ currencyCode: config }) && !isSameCurrency(habitual, config);
+
+          expect(inputs[0]?.currencyCode).toBe(habitual ?? config);
+          expect(inputs[0]?.exchangeRate).toBe(discarded ? undefined : 1000);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it('config en dólares, cliente en euros y el archivo con la cotización del dólar: va la oficial del euro', async () => {
+    const { inputs } = await inputOf({
+      client: { abc: { codigoMoneda: '060', concepto: 'servicios' } },
+      defaults: { defaultCurrencyCode: 'DOL', defaultExchangeRate: 900 },
+      file: { cotizacionMoneda: 1000 },
+    });
+
+    expect(inputs[0]).toMatchObject({ currencyCode: '060', exchangeRate: undefined });
   });
 });
 

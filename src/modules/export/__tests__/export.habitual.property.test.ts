@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
+import { isSameCurrency } from '../../billing/currency-codes';
 import { companyClient, foreignClient } from '../../clients/__tests__/client-store.fixtures';
 import type { ClientData, StoredClient } from '../../clients/client-store';
 import { resolveExportInput } from '../export.input';
@@ -56,6 +57,45 @@ describe('valores habituales en la E (propiedades)', () => {
       }),
       { numRuns: 300 },
     );
+  });
+});
+
+describe('la cotización del archivo y la moneda habitual en la E (propiedades)', () => {
+  it('la moneda habitual cuenta como un flag: el archivo sin moneda trae la del dólar y con otra no va', () => {
+    fc.assert(
+      fc.property(
+        maybe(fc.constantFrom('DOL', 'USD', 'EUR', '060')),
+        maybe(fc.constantFrom('DOL', 'EUR')),
+        maybe(fc.constantFrom('DOL', '060')),
+        (habitual, fileCurrency, flagCurrency) => {
+          const { input } = resolveExportInput({
+            file: defined({ codigoMoneda: fileCurrency, cotizacionMoneda: 1000 }),
+            flags: defined({ cliente: 'acme-us', codigoMoneda: flagCurrency }),
+            now: NOW,
+            savedClient: saved(
+              foreignClient({ valoresPorDefecto: defined({ e: habitual && { codigoMoneda: habitual } }) }),
+            ),
+          });
+          const currency = flagCurrency ?? (fileCurrency === undefined ? habitual : undefined);
+          const discarded = currency !== undefined && !isSameCurrency(currency, fileCurrency ?? 'DOL');
+
+          expect(input.currencyCode).toBe(flagCurrency ?? fileCurrency ?? habitual);
+          expect(input.exchangeRate).toBe(discarded ? undefined : 1000);
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
+
+  it('`fe --cargar f.json --cliente globex` con euros habituales y la cotización sola: va la oficial del euro', () => {
+    const { input } = resolveExportInput({
+      file: { cotizacionMoneda: 1000 },
+      flags: { cliente: 'acme-us' },
+      now: NOW,
+      savedClient: saved(foreignClient({ valoresPorDefecto: { e: { codigoMoneda: 'EUR' } } })),
+    });
+
+    expect(input).toMatchObject({ currencyCode: 'EUR', exchangeRate: undefined });
   });
 });
 
