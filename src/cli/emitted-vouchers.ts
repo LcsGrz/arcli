@@ -1,7 +1,7 @@
 import type { BillingExecutionResult } from '../modules/billing/billing.types.internal';
 import type { ExportExecutionResult } from '../modules/export/export.types';
 import type { PdfOutcome } from '../modules/pdf/pdf.types';
-import { MAX_RECENT_VOUCHERS } from '../modules/vouchers/voucher-history';
+import { fetchRangeCommand } from '../modules/vouchers/voucher-fetch-command';
 
 /** Lo que alcanza para nombrar un comprobante con CAE y volver a encontrarlo. */
 interface EmittedVoucher {
@@ -148,13 +148,7 @@ function formatGroupNumbers(group: VoucherGroup): string {
 function formatEmittedGroup(group: VoucherGroup): string {
   const { environment, pointOfSale, shortcut } = group[0];
   const numbers = group.map(({ number }) => number);
-  // Uno mas: el que corto el lote puede haberse emitido despues y correr la lista.
-  const quantity = Math.max(...numbers) - Math.min(...numbers) + 2;
-  const scope = `--pv ${pointOfSale}`;
-  const command =
-    quantity <= MAX_RECENT_VOUCHERS
-      ? `arcli ultimos ${shortcut} ${scope} --cantidad ${quantity} --${environment}`
-      : `arcli consultar ${shortcut} <número> ${scope} --${environment}`;
+  const command = `${fetchRangeCommand({ from: Math.min(...numbers), latest: Math.max(...numbers), pointOfSale, shortcut })} --${environment}`;
 
   const [emitted, verify] = numbers.length === 1 ? ['Se emitió', 'Verificalo'] : ['Se emitieron', 'Verificalos'];
 
