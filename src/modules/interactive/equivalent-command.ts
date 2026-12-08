@@ -14,6 +14,10 @@ const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
   servicios: '--cs',
 };
 
+/** Una moneda escrita que no es pesos. */
+const isForeign = (currency: string | undefined): boolean =>
+  Boolean(currency) && resolveBillingCurrencyCode(currency as string) !== ARCA_LOCAL_CURRENCY_CODE;
+
 function identityFlags(input: BillingCommandInput): string[] {
   if (input.documentType === 'consumidor-final') {
     // `--consumidor-final` ya implica ese IVA receptor (y le gana al de la config): `--ir` solo si es otro.
@@ -126,10 +130,8 @@ export function buildEquivalentCommand(
       // comando pegado otro dia emita con una cotizacion vieja (REV-72).
       parts.push('--cm', formatArgentineAmountInput(input.exchangeRate));
     }
-  } else if (
-    options.defaultCurrency &&
-    resolveBillingCurrencyCode(options.defaultCurrency) !== ARCA_LOCAL_CURRENCY_CODE
-  ) {
+  } else if (isForeign(options.defaultCurrency) || isForeign(client?.habitual.codigoMoneda)) {
+    // En pesos, si la config o la moneda habitual del cliente (que `--cliente` usaría) es otra.
     parts.push('--moneda', DEFAULT_CURRENCY_CODE);
   }
   if (input.ivaRate) parts.push('--alicuota', input.ivaRate);

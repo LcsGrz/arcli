@@ -20,7 +20,7 @@ import {
 import { discardOverridden } from './billing.input-overrides';
 import type { BillingJsonInput } from './billing.json-input';
 import { checkBillingSaveClient, resolveBillingSaveClientRequest } from './billing.save-client';
-import { resolveSavedClient, savedClientReceiverFields } from './billing.saved-client';
+import { billingHabitualLayer, resolveSavedClient, savedClientReceiverFields } from './billing.saved-client';
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { parseZodInput } from './billing.zod-errors';
@@ -66,6 +66,24 @@ export interface BillingInputOptions {
   readonly shortcut: VoucherShortcut;
 }
 
+/** Qué completó el cliente guardado (para no avisarlo como escrito) y qué de lo suyo no sirvió (para avisarlo). */
+function habitualFields({ client, ignored }: ReturnType<typeof billingHabitualLayer>) {
+  const fromSavedClient = HABITUAL_INPUT_FIELDS.filter(([key]) => client[key] !== undefined).map(([, field]) => field);
+
+  return {
+    fromSavedClient: fromSavedClient.length > 0 ? fromSavedClient : undefined,
+    savedClientIgnored: ignored.length > 0 ? [...ignored] : undefined,
+  };
+}
+
+const HABITUAL_INPUT_FIELDS = [
+  ['alicuotaIva', 'ivaRate'],
+  ['codigoMoneda', 'currencyCode'],
+  ['concepto', 'concept'],
+  ['condicionVenta', 'saleCondition'],
+  ['descripcion', 'pdfDescription'],
+] as const satisfies ReadonlyArray<readonly [keyof BillingJsonInput, keyof BillingCommandInput]>;
+
 export interface ResolvedBillingInput {
   readonly input: BillingCommandInput;
   readonly modeSource: EmitDecisionSource;
@@ -83,7 +101,10 @@ export function resolveBillingInput({
   savedClients,
   ...context
 }: BillingInputOptions): ResolvedBillingInput {
-  const layers: BillingInputLayers = discardOverridden({ ...context, file, flags });
+  const fromWritten = discardOverridden({ ...context, file, flags });
+  // Los valores habituales del cliente guardado, entre el archivo y la config (flags > `--cargar` > cliente > config).
+  const habitual = billingHabitualLayer(fromWritten, savedClients);
+  const layers: BillingInputLayers = { ...fromWritten, client: habitual.client };
   const assertFlags = (group: BillingFlagGroup): void => {
     const error = flags.errors?.[group];
 
@@ -151,8 +172,14 @@ export function resolveBillingInput({
     pdf: written(layers, 'pdf'),
     pdfDescription: written(layers, 'descripcion'),
     pointOfSale: written(layers, 'puntoVenta'),
-    // En los flags, `null` es que no va: no pasa al archivo.
-    saleCondition: flags.condicionVenta === undefined ? file.condicionVenta : flags.condicionVenta,
+    // En los flags, `null` es que no va: no pasa al archivo (ni al habitual del cliente).
+    saleCondition:
+      flags.condicionVenta !== undefined
+        ? flags.condicionVenta
+        : file.condicionVenta !== undefined
+          ? file.condicionVenta
+          : layers.client?.condicionVenta,
+    ...habitualFields(habitual),
     ...saveClient,
     savedClient: saved?.link,
     serviceEndDate,

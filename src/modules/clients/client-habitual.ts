@@ -1,0 +1,301 @@
+import { InputValidationError } from '../../lib/errors/app-error';
+import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { billingCommandSchema, billingIvaRateSchema, IVA_RATE_HINT } from '../billing/billing.schemas';
+import type { VoucherKindDefinition } from '../billing/billing.types';
+import { saleConditionSchema } from '../billing/sale-condition';
+import { discriminatesIva } from '../billing/voucher-kind-map';
+import { EXPORT_TYPE_VALUES, type ExportType } from '../export/export.types';
+
+import type { ClientData } from './client-store';
+import { isForeignClient } from './saved-client';
+
+/**
+ * Los valores habituales de un cliente guardado: lo que casi siempre se le factura, con las claves del JSON de
+ * `--cargar` de su familia (`{ "abc": {…}, "e": {…} }` en `valores_por_defecto`). Al facturarle con `--cliente` entran
+ * como una capa entre el archivo de `--cargar` y la config: flags > `--cargar` > cliente > config, clave por clave.
+ * Reglas propias de ARCLI salvo las que nombran su fuente.
+ */
+
+/** A, B y C (también FCE, recibos y notas) o la E: un cliente del exterior se factura con la E. */
+export type HabitualFamily = 'abc' | 'e';
+
+/** Lo que guarda un cliente para A, B y C, con las claves de `--cargar`. */
+export interface BillingHabitual {
+  readonly alicuotaIva?: string;
+  readonly codigoMoneda?: string;
+  readonly concepto?: string;
+  readonly condicionVenta?: string;
+  readonly descripcion?: string;
+}
+
+/** Lo que guarda un cliente del exterior para la E, con las claves de `--cargar` de la E. */
+export interface ExportHabitual {
+  readonly codigoMoneda?: string;
+  readonly descripcion?: string;
+  readonly formaPago?: string;
+  readonly idioma?: number;
+  readonly incoterm?: string;
+  readonly tipoExpo?: ExportType;
+}
+
+export type HabitualKey = keyof BillingHabitual | keyof ExportHabitual;
+
+/** Las claves de cada familia, en el orden en que se muestran. */
+export const HABITUAL_KEYS = {
+  abc: ['concepto', 'descripcion', 'alicuotaIva', 'codigoMoneda', 'condicionVenta'],
+  e: ['descripcion', 'codigoMoneda', 'tipoExpo', 'idioma', 'incoterm', 'formaPago'],
+} as const satisfies Record<HabitualFamily, readonly HabitualKey[]>;
+
+/** Todas, sin repetir: las que `clientes editar` puede vaciar (`--sin-<flag>`). */
+export const ALL_HABITUAL_KEYS: readonly HabitualKey[] = [...new Set([...HABITUAL_KEYS.abc, ...HABITUAL_KEYS.e])];
+
+/** El flag de `clientes agregar` y `editar` de cada clave: el mismo nombre que al facturar. */
+export const HABITUAL_FLAGS: Readonly<Record<HabitualKey, string>> = {
+  alicuotaIva: '--alicuota',
+  codigoMoneda: '--moneda',
+  concepto: '--concepto',
+  condicionVenta: '--condicion-venta',
+  descripcion: '--descripcion',
+  formaPago: '--forma-pago',
+  idioma: '--idioma',
+  incoterm: '--incoterm',
+  tipoExpo: '--tipo-expo',
+};
+
+/** De qué familia son los valores habituales de un cliente: del exterior sin documento argentino, la E. */
+export function habitualFamilyOf(client: Pick<ClientData, 'numeroDocumento' | 'pais'>): HabitualFamily {
+  return isForeignClient(client) ? 'e' : 'abc';
+}
+
+function invalid(key: HabitualKey, message: string, suggestion?: string): InputValidationError {
+  return new InputValidationError(message, { campo: key }, suggestion);
+}
+
+function text(key: HabitualKey, raw: string): string {
+  const trimmed = raw.trim();
+
+  if (trimmed === '') {
+    throw invalid(key, `\`${HABITUAL_FLAGS[key]}\` no puede estar vacío.`);
+  }
+
+  return trimmed;
+}
+
+/**
+ * Un valor escrito como lo guarda el cliente: con las mismas reglas que al facturar (concepto, alícuota y condición de
+ * venta de `billingCommandSchema`; la moneda, como la de la config: un código de 3 caracteres), ya normalizado.
+ */
+function parseHabitualValue(key: HabitualKey, raw: string): number | string {
+  switch (key) {
+    case 'alicuotaIva': {
+      const parsed = billingIvaRateSchema.safeParse(raw);
+
+      if (!parsed.success) {
+        throw invalid(key, `\`--alicuota\` "${raw.trim()}" no es válida.`, `Usá ${IVA_RATE_HINT}.`);
+      }
+
+      return parsed.data;
+    }
+    case 'codigoMoneda': {
+      const code = text(key, raw).toUpperCase();
+
+      if (code.length !== 3) {
+        throw invalid(
+          key,
+          `\`--moneda\` "${raw.trim()}" no es válida: tiene que ser un código de 3 caracteres, como PES, DOL o USD.`,
+          'Los ves con `arcli parametros monedas`.',
+        );
+      }
+
+      return code;
+    }
+    case 'concepto': {
+      const parsed = billingCommandSchema.shape.concept.safeParse(raw);
+
+      if (!parsed.success) {
+        throw invalid(
+          key,
+          `\`--concepto\` "${raw.trim()}" no existe.`,
+          'Usá productos, servicios o productos-servicios.',
+        );
+      }
+
+      return parsed.data;
+    }
+    case 'condicionVenta': {
+      const parsed = saleConditionSchema.safeParse(raw);
+
+      if (!parsed.success) {
+        throw invalid(
+          key,
+          raw.trim() === ''
+            ? '`--condicion-venta` no puede estar vacía.'
+            : '`--condicion-venta` no puede tener más de 100 caracteres.',
+        );
+      }
+
+      return parsed.data;
+    }
+    case 'idioma': {
+      const parsed = parseStrictInteger(raw.trim());
+
+      if (parsed === undefined || parsed <= 0) {
+        throw invalid(
+          key,
+          `\`--idioma\` "${raw.trim()}" no es válido.`,
+          'Usá el código de ARCA: 1 español, 2 inglés, 3 portugués.',
+        );
+      }
+
+      return parsed;
+    }
+    case 'incoterm':
+      return text(key, raw).toUpperCase();
+    case 'tipoExpo': {
+      const parsed = parseStrictInteger(raw.trim());
+
+      if (parsed === undefined || !(EXPORT_TYPE_VALUES as readonly number[]).includes(parsed)) {
+        throw invalid(key, `\`--tipo-expo\` "${raw.trim()}" no es válido: usá 1 (bienes), 2 (servicios) o 4 (otros).`);
+      }
+
+      return parsed;
+    }
+    case 'descripcion':
+    case 'formaPago':
+      return text(key, raw);
+  }
+}
+
+/** Lo que se escribió para los valores habituales: los valores nuevos, como texto, y los que se vacían. */
+export interface HabitualInput {
+  readonly clear?: readonly HabitualKey[];
+  readonly values?: Partial<Readonly<Record<HabitualKey, string>>>;
+}
+
+/** Los valores habituales ya validados, sin la familia todavía (al editar sale del cliente con los cambios). */
+export interface HabitualChanges {
+  readonly clear: readonly HabitualKey[];
+  readonly values: Partial<Readonly<Record<HabitualKey, number | string>>>;
+}
+
+/** Valida lo escrito sin red. Un valor que se pasa y se vacía a la vez es un error, como los demás datos. */
+export function parseHabitualInput(input: HabitualInput): HabitualChanges {
+  const clear = input.clear ?? [];
+  const values = Object.fromEntries(
+    Object.entries(input.values ?? {}).flatMap(([key, raw]) =>
+      raw === undefined ? [] : [[key, parseHabitualValue(key as HabitualKey, raw)]],
+    ),
+  ) as HabitualChanges['values'];
+  const both = clear.find((key) => values[key] !== undefined);
+
+  if (both !== undefined) {
+    const flag = HABITUAL_FLAGS[both];
+
+    throw invalid(both, `\`--sin-${flag.slice(2)}\` y \`${flag}\` juntos no: o se cambia o se vacía.`);
+  }
+
+  return { clear, values };
+}
+
+/** Si hay algo para cambiar. */
+export const hasHabitualChanges = (changes: HabitualChanges): boolean =>
+  changes.clear.length > 0 || Object.keys(changes.values).length > 0;
+
+const FAMILY_LABEL: Readonly<Record<HabitualFamily, string>> = {
+  abc: 'de A, B y C',
+  e: 'de la factura E',
+};
+
+/**
+ * Los valores habituales que quedan: los nuevos en la familia del cliente sobre los que tenía, y los vaciados fuera de
+ * las dos familias (un cliente que pasó a ser del exterior puede tener los de A, B y C). Un valor que no es de su
+ * familia (`--incoterm` a un cliente de acá) es un error. Sin ninguno, `undefined`.
+ */
+export function applyHabitualChanges(
+  current: ClientData['valoresPorDefecto'],
+  family: HabitualFamily,
+  changes: HabitualChanges,
+): ClientData['valoresPorDefecto'] {
+  const keys: readonly HabitualKey[] = HABITUAL_KEYS[family];
+  const other = Object.keys(changes.values).find((key) => !keys.includes(key as HabitualKey)) as
+    HabitualKey | undefined;
+
+  if (other !== undefined) {
+    const otherFamily: HabitualFamily = family === 'abc' ? 'e' : 'abc';
+
+    throw invalid(
+      other,
+      `\`${HABITUAL_FLAGS[other]}\` es un valor habitual ${FAMILY_LABEL[otherFamily]}, y este cliente ${family === 'e' ? 'es del exterior: se le factura con la E' : 'no es del exterior'}.`,
+      `Para este cliente van ${keys.map((key) => `\`${HABITUAL_FLAGS[key]}\``).join(', ')}.`,
+    );
+  }
+
+  const without = (values: Readonly<Record<string, unknown>> | undefined) =>
+    Object.fromEntries(Object.entries(values ?? {}).filter(([key]) => !changes.clear.includes(key as HabitualKey)));
+  const next = {
+    abc: without(current?.abc),
+    e: without(current?.e),
+  };
+
+  next[family] = { ...next[family], ...changes.values };
+
+  const result = Object.fromEntries(
+    (Object.entries(next) as Array<[HabitualFamily, Record<string, unknown>]>).filter(
+      ([, values]) => Object.keys(values).length > 0,
+    ),
+  );
+
+  return Object.keys(result).length === 0 ? undefined : (result as ClientData['valoresPorDefecto']);
+}
+
+/**
+ * Lo guardado de una familia, solo con las claves que esta versión conoce y con valores válidos: una clave que sumó
+ * una versión más nueva, o un valor que no se puede leer, no se usa (no corta la factura).
+ */
+function storedHabitual(client: Pick<ClientData, 'valoresPorDefecto'>, family: HabitualFamily) {
+  const stored = client.valoresPorDefecto?.[family] ?? {};
+
+  return Object.fromEntries(
+    (HABITUAL_KEYS[family] as readonly HabitualKey[]).flatMap((key) => {
+      const value = stored[key];
+
+      if (value === undefined || value === null) {
+        return [];
+      }
+
+      try {
+        return [[key, parseHabitualValue(key, String(value))]];
+      } catch {
+        return [];
+      }
+    }),
+  );
+}
+
+export function billingHabitualOf(client: Pick<ClientData, 'valoresPorDefecto'>): BillingHabitual {
+  return storedHabitual(client, 'abc') as BillingHabitual;
+}
+
+export function exportHabitualOf(client: Pick<ClientData, 'valoresPorDefecto'>): ExportHabitual {
+  return storedHabitual(client, 'e') as ExportHabitual;
+}
+
+/** Lo habitual que no sirve para un comprobante: no se usa y se avisa. */
+export type IgnoredHabitualKey = 'alicuotaIva';
+
+/**
+ * Los valores habituales de A, B y C que sirven para este comprobante. La C no informa IVA (WSFEv1 v4.7, 10071): su
+ * alícuota no se usa, como la de la config, y queda en `ignored` para avisarlo.
+ */
+export function billingHabitualFor(
+  habitual: BillingHabitual,
+  voucherKind: Pick<VoucherKindDefinition, 'letter'> | null | undefined,
+): { readonly ignored: readonly IgnoredHabitualKey[]; readonly values: BillingHabitual } {
+  if (habitual.alicuotaIva === undefined || !voucherKind || discriminatesIva(voucherKind.letter)) {
+    return { ignored: [], values: habitual };
+  }
+
+  const values = Object.fromEntries(Object.entries(habitual).filter(([key]) => key !== 'alicuotaIva'));
+
+  return { ignored: ['alicuotaIva'], values };
+}

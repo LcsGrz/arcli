@@ -2,6 +2,7 @@ import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { type AppError, InputValidationError } from '../../lib/errors/app-error';
 import { resolveEmitDecision } from '../billing/billing.emit-decision';
 import { formatVoucherWithArticle } from '../billing/voucher-names';
+import { exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
@@ -69,6 +70,17 @@ interface ExportInputLayers {
 /** El valor de una clave: el del flag o, si no, el del archivo. */
 function written<K extends keyof ExportJsonInput>({ file, flags }: ExportInputLayers, key: K): ExportJsonInput[K] {
   return flags[key] ?? file[key];
+}
+
+/**
+ * Los valores habituales del cliente guardado del exterior (descripción, moneda, tipo, idioma, incoterm y forma de
+ * pago), entre el archivo y lo que completa `ExportService` por defecto: flags > `--cargar` > cliente > defaults. Un
+ * guardado con documento argentino no es de la E: el error lo da `resolveExportReceiver`.
+ */
+function habitualLayer(savedClient: ExportSavedClient | undefined): ExportJsonInput {
+  return savedClient?.kind === 'saved' && savedClient.client.numeroDocumento === undefined
+    ? exportHabitualOf(savedClient.client)
+    : {};
 }
 
 /** En la factura, los flags del asociado no se usan y el del archivo es un error. */
@@ -148,6 +160,9 @@ export function resolveExportInput({
   voucherKind = EXPORT_VOUCHER_KIND,
 }: ExportInputOptions): ExportInputPlan {
   const layers: ExportInputLayers = discardExportOverridden({ file, flags, voucherKind });
+  const client = habitualLayer(savedClient);
+  // Lo escrito gana; si no, el valor habitual del cliente guardado.
+  const habitual = <K extends keyof ExportJsonInput>(key: K): ExportJsonInput[K] => written(layers, key) ?? client[key];
   // Las fechas relativas (`hoy`, `+10`...) se resuelven aca, para flags y `--cargar`. En la E todas son de un dia.
   const day = (value: string | undefined) => resolveRelativeDateInput(value, 'day', now);
   const { emit, source: modeSource } = resolveEmitDecision({
@@ -194,20 +209,21 @@ export function resolveExportInput({
       clientName: receiver.clientName,
       clientTaxId: receiver.clientTaxId,
       commercialObservations: written(layers, 'observacionesComerciales'),
-      currencyCode: written(layers, 'codigoMoneda'),
-      description: written(layers, 'descripcion'),
+      currencyCode: habitual('codigoMoneda'),
+      // Con ítems la descripción no se usa: la habitual no va (lo escrito sí, con su aviso).
+      description: written(layers, 'items')?.length ? written(layers, 'descripcion') : habitual('descripcion'),
       destinationCountry: receiver.destinationCountry,
       emit,
       exchangeRate: written(layers, 'cotizacionMoneda'),
-      exportType: written(layers, 'tipoExpo'),
-      incoterm: written(layers, 'incoterm'),
+      exportType: habitual('tipoExpo'),
+      incoterm: habitual('incoterm'),
       incotermDescription: written(layers, 'descripcionIncoterm'),
       items: mapExportJsonItems(written(layers, 'items')),
-      language: written(layers, 'idioma'),
+      language: habitual('idioma'),
       modeSource,
       observations: written(layers, 'observaciones'),
       paymentDate: day(written(layers, 'fechaPago')),
-      paymentTerms: written(layers, 'formaPago'),
+      paymentTerms: habitual('formaPago'),
       pdf: written(layers, 'pdf'),
       permits: written(layers, 'permisos')?.slice(),
       permitsExisting: written(layers, 'permisoExistente'),

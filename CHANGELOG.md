@@ -8,6 +8,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### ✨ Agregado
+
+- **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm) y `--cliente` los usa.
+
+<details><summary>Detalle</summary>
+
+**Valores habituales por cliente.** `arcli clientes agregar` y `editar` suman `--concepto`, `--descripcion`, `--alicuota`, `--moneda` y `--condicion-venta` para un cliente de acá, y `--descripcion`, `--moneda`, `--tipo-expo`, `--idioma`, `--incoterm` y `--forma-pago` para uno del exterior, con los valores de facturar; `editar` los saca con `--sin-<flag>` (`--sin-moneda`). Un flag de la otra familia es `INPUT_VALIDATION_ERROR` con `detalles.campo`. Se ven en la ficha y en el `--json` del cliente, en el campo nuevo `valoresHabituales: { abc, e }`, con las claves de `--cargar` o `null`. Al facturar con `--cliente` (o la clave `cliente` de `--cargar`), cada uno va si no lo dicen un flag ni el archivo, y le gana a la config: `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota. En una C, la alícuota habitual no va a ARCA y sale un aviso, porque la C no discrimina IVA. El comando equivalente del asistente suma el flag de un valor habitual que se cambió (como `--moneda ARS`). Sin valores habituales, facturar con `--cliente` hace lo mismo que antes; los demás campos del `--json` de clientes no cambian.
+
+</details>
+
 ### 🔧 Cambiado
 
 - **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).

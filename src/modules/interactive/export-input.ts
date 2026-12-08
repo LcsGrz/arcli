@@ -1,3 +1,4 @@
+import { type ExportHabitual, exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
 import type { ExportRuleContext } from '../export/export.rule-types';
@@ -57,6 +58,8 @@ export interface SavedExportClientChoice {
   readonly countryCuit?: number;
   /** Vino de "Emitir una factura a este cliente" del menú Clientes: no se pregunta el nombre. */
   readonly fromMenu?: boolean;
+  /** Sus valores habituales de la E, como los ve `--cliente`: para precargarlos y para el comando equivalente. */
+  readonly habitual: ExportHabitual;
   readonly link: SavedClientLink;
   readonly name?: string;
   /** Su alias o su id: un cliente del exterior no tiene documento. */
@@ -70,6 +73,7 @@ export function savedExportClientChoice(client: StoredClient, country?: ExportCo
     country,
     countryCode: client.pais,
     countryCuit: client.cuitPais === undefined ? undefined : Number(client.cuitPais),
+    habitual: exportHabitualOf(client),
     link: savedClientLink(client),
     name: client.nombre ?? client.nombreFantasia,
     ref: client.alias ?? client.id,
@@ -90,8 +94,8 @@ export const isSavedClientCountry = (state: ExportFlowState): boolean =>
  * El cliente del exterior guardado, mientras `--cliente` pueda repetir lo que se emite (decidido en la revisión de
  * #367): cambiar el domicilio, el país, el CUIT del país o el ID impositivo desde "No, editar datos" lo mantiene, y el
  * comando equivalente suma esos flags (otro país descarta el CUIT del país y el ID guardados, como `--cliente` con otro
- * `--pais-destino`). Lo desvincula vaciar un dato guardado, que `--cliente` no puede expresar; un nombre propio ya lo
- * sacó la pregunta del cliente.
+ * `--pais-destino`). Lo desvincula vaciar un dato guardado, que `--cliente` no puede expresar (también el incoterm
+ * habitual); un nombre propio ya lo sacó la pregunta del cliente.
  */
 export function activeSavedExportClient(state: ExportFlowState): SavedExportClientChoice | undefined {
   const saved = state.savedClient;
@@ -103,6 +107,8 @@ export function activeSavedExportClient(state: ExportFlowState): SavedExportClie
   const sameCountry = isSavedClientCountry(state);
   const emptied =
     (saved.address !== undefined && !state.clientAddress?.trim()) ||
+    // Sin incoterm, `--cliente` pondría el habitual: no hay flag que lo saque.
+    (saved.habitual.incoterm !== undefined && !state.incoterm?.trim()) ||
     (sameCountry && saved.taxId !== undefined && !state.clientTaxId?.trim()) ||
     (sameCountry && saved.countryCuit !== undefined && state.options.clientCountryCuit === undefined);
 

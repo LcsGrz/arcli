@@ -4,6 +4,7 @@ import { savedConditionDoesNotFit } from '../billing/billing.saved-client';
 import type { BillingCommandInput, BillingIvaCondition } from '../billing/billing.schemas';
 import type { VoucherKindDefinition, VoucherLetter } from '../billing/billing.types';
 import { formatVoucherSubject } from '../billing/voucher-names';
+import { type BillingHabitual, billingHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { clientDocumentType, isForeignClient, type SavedClientLink, savedClientLink } from '../clients/saved-client';
 
@@ -28,6 +29,11 @@ export interface SavedClientChoice {
   /** Sin documento argentino, consumidor final. */
   readonly documentType: BillingCommandInput['documentType'];
   readonly from: SavedClientOrigin;
+  /**
+   * Sus valores habituales de A, B y C, como los ve `--cliente`: para precargarlos (`billingHabitualFor` dice cuáles
+   * sirven para el comprobante) y para que el comando equivalente pise los que se cambiaron.
+   */
+  readonly habitual: BillingHabitual;
   /** La condición guardada; sin ella, se pregunta. */
   readonly ivaCondition?: BillingIvaCondition;
   readonly link: SavedClientLink;
@@ -44,6 +50,7 @@ export function savedClientChoice(client: StoredClient, from: SavedClientOrigin)
     documentNumber: client.numeroDocumento === undefined ? undefined : Number(client.numeroDocumento),
     documentType,
     from,
+    habitual: billingHabitualOf(client),
     ivaCondition: ivaConditionFromCode(client.condicionIva),
     link: savedClientLink(client),
     name: client.nombre ?? client.nombreFantasia,

@@ -1,8 +1,11 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { isSameCurrency } from '../billing/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../export/export.kinds';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
 import {
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  DEFAULT_EXPORT_LANGUAGE,
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
   type ExportItemInput,
@@ -82,8 +85,12 @@ export function buildExportEquivalentCommand(
 
   if (countryCuit !== undefined) parts.push('--cuit-pais', String(countryCuit));
 
-  if (input.exportType !== undefined && input.exportType !== DEFAULT_EXPORT_TYPE) {
-    parts.push('--tipo-expo', String(input.exportType));
+  // Lo que el comando dejaría por defecto va explícito si `--cliente` pondría otro valor habitual.
+  const habitual = client?.habitual ?? {};
+  const exportType = input.exportType ?? DEFAULT_EXPORT_TYPE;
+
+  if (exportType !== DEFAULT_EXPORT_TYPE || (habitual.tipoExpo !== undefined && habitual.tipoExpo !== exportType)) {
+    parts.push('--tipo-expo', String(exportType));
   }
 
   if (options.activity !== undefined) parts.push('--actividad', String(options.activity));
@@ -94,17 +101,31 @@ export function buildExportEquivalentCommand(
 
   text('--descripcion', input.description);
   for (const item of input.items ?? []) text('--item', itemArgument(item));
-  text('--moneda', input.currencyCode);
+  text(
+    '--moneda',
+    input.currencyCode ??
+      (habitual.codigoMoneda !== undefined && !isSameCurrency(habitual.codigoMoneda, DEFAULT_EXPORT_CURRENCY_CODE)
+        ? DEFAULT_EXPORT_CURRENCY_CODE
+        : undefined),
+  );
   if (input.exchangeRate !== undefined) parts.push('--cm', formatArgentineAmountInput(input.exchangeRate));
   if (input.sameCurrency) parts.push('--misma-moneda');
   text('--incoterm', input.incoterm);
   text('--incoterms-desc', input.incotermDescription);
   // Siempre que se eligio: en una nota, sin el flag se hereda el idioma del asociado.
   if (input.language !== undefined) parts.push('--idioma', String(input.language));
+  else if (habitual.idioma !== undefined && habitual.idioma !== DEFAULT_EXPORT_LANGUAGE && !isExportNote(kind)) {
+    parts.push('--idioma', String(DEFAULT_EXPORT_LANGUAGE));
+  }
   for (const permit of input.permits ?? []) text('--permiso', permit);
   if (input.permitsExisting) parts.push('--permiso-existente');
-  if (input.paymentTerms?.trim() && input.paymentTerms.trim() !== DEFAULT_EXPORT_PAYMENT_TERMS) {
-    text('--forma-pago', input.paymentTerms);
+  const paymentTerms = input.paymentTerms?.trim() || DEFAULT_EXPORT_PAYMENT_TERMS;
+
+  if (
+    paymentTerms !== DEFAULT_EXPORT_PAYMENT_TERMS ||
+    (habitual.formaPago !== undefined && habitual.formaPago !== paymentTerms)
+  ) {
+    text('--forma-pago', paymentTerms);
   }
   text('--fecha-pago', input.paymentDate);
   text('--observaciones', input.observations);

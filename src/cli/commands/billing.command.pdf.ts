@@ -103,11 +103,19 @@ const PDF_ONLY_FIELDS: ReadonlyArray<{ readonly field: PdfOnlyField; readonly fl
   { field: 'receiverAddress', flag: '--receptor-domicilio', key: 'receptorDomicilio' },
 ];
 
-/** Datos que solo van en el PDF y pasó quien factura; lo que completó el padrón no cuenta. */
+/**
+ * Datos que solo van en el PDF y pasó quien factura; lo que completó el padrón o un valor habitual del cliente guardado
+ * no cuenta.
+ */
 function pdfOnlyFields(input: BillingCommandInput | undefined): PdfOnlyField[] {
   const fromPadron = input?.receiverFromPadron ?? [];
+  const fromSavedClient: readonly string[] = input?.fromSavedClient ?? [];
 
   return PDF_ONLY_FIELDS.flatMap(({ field }) => {
+    if (fromSavedClient.includes(field)) {
+      return [];
+    }
+
     const passed =
       field === 'receiverName'
         ? Boolean(input?.receiverName) && !fromPadron.includes('name')

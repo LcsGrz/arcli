@@ -47,6 +47,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
             notas: 'Factura a 30 días',
             padronConsultadoEl: '2026-11-19T15:00:00.000Z',
             telefono: '11 4444-5555',
+            valoresPorDefecto: { abc: { alicuotaIva: '21', codigoMoneda: 'DOL', concepto: 'servicios' } },
           }),
           lastUsedAt: '2026-11-28T15:00:00.000Z',
         }),
@@ -68,6 +69,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
       padronConsultadoEl: '2026-11-19T15:00:00.000Z',
       telefono: '11 4444-5555',
       ultimoUsoEl: '2026-11-28T15:00:00.000Z',
+      valoresHabituales: { abc: { alicuotaIva: '21', codigoMoneda: 'DOL', concepto: 'servicios' }, e: null },
     });
   });
 
@@ -92,6 +94,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
         padronConsultadoEl: null,
         telefono: null,
         ultimoUsoEl: null,
+        valoresHabituales: { abc: null, e: null },
       },
     );
   });

@@ -251,6 +251,15 @@ export const billingCommandSchema = z.object({
   fromFile: z
     .array(z.enum(['dueDay', 'exchangeRate', 'pdfDescription', 'receiverAddress', 'receiverName', 'saleCondition']))
     .optional(),
+  /**
+   * Datos que completaron los valores habituales del cliente guardado: no los escribió quien factura (el aviso de lo
+   * que solo va en el PDF no los nombra).
+   */
+  fromSavedClient: z
+    .array(z.enum(['concept', 'currencyCode', 'ivaRate', 'pdfDescription', 'saleCondition']))
+    .optional(),
+  /** Valores habituales del cliente guardado que no sirven para este comprobante y no se usaron: se avisan. */
+  savedClientIgnored: z.array(z.enum(['alicuotaIva'])).optional(),
   /** Que datos del receptor completo el padron (no los paso quien factura). */
   receiverFromPadron: z.array(z.enum(['address', 'name'])).optional(),
   receiverName: z.string().trim().min(1).max(200).optional(),

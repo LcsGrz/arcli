@@ -4,6 +4,7 @@ import type { Ora } from 'ora';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { addClient, editClient, findClient, removeClient, showClient } from '../../modules/clients/client-actions';
 import { clientDeleteConfirmationError } from '../../modules/clients/client-errors';
+import { ALL_HABITUAL_KEYS, HABITUAL_FLAGS, type HabitualKey } from '../../modules/clients/client-habitual';
 import {
   CLEARABLE_CLIENT_FIELDS,
   type ClearableClientField,
@@ -114,6 +115,51 @@ const CLEAR_DESCRIPTIONS: Readonly<Record<ClearableClientField, string>> = {
   telefono: 'vaciar el teléfono',
 };
 
+/**
+ * Los valores habituales: lo que se usa al facturarle con `--cliente` si no se escribe otra cosa. Con los nombres de
+ * facturar; van a la familia del cliente (uno del exterior, a la E).
+ */
+const HABITUAL_OPTIONS: Readonly<Record<HabitualKey, { readonly description: string; readonly value: string }>> = {
+  alicuotaIva: { description: 'valor habitual en A y B: la alícuota de IVA (21, 10.5, general…)', value: '<tasa>' },
+  codigoMoneda: { description: 'valor habitual: la moneda (PES, DOL, USD…)', value: '<codigo>' },
+  concepto: { description: 'valor habitual en A, B y C: productos, servicios o productos-servicios', value: '<tipo>' },
+  condicionVenta: { description: 'valor habitual en A, B y C: la condición de venta del PDF', value: '<texto>' },
+  descripcion: { description: 'valor habitual: la descripción del comprobante', value: '<texto>' },
+  formaPago: { description: 'valor habitual en la E: la forma de pago', value: '<texto>' },
+  idioma: { description: 'valor habitual en la E: el idioma (1 español, 2 inglés, 3 portugués)', value: '<codigo>' },
+  incoterm: { description: 'valor habitual en la E: el incoterm (FOB…)', value: '<codigo>' },
+  tipoExpo: {
+    description: 'valor habitual en la E: el tipo de exportación (1 bienes, 2 servicios, 4 otros)',
+    value: '<1|2|4>',
+  },
+};
+
+/** La clave de commander de un flag: `--condicion-venta` es `condicionVenta`; con `sin`, `sinCondicionVenta`. */
+function optionKey(flag: string, prefix = ''): string {
+  const camel = flag.slice(2).replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
+
+  return prefix ? `${prefix}${camel.charAt(0).toUpperCase()}${camel.slice(1)}` : camel;
+}
+
+function registerHabitualOptions(command: Command): Command {
+  for (const key of ALL_HABITUAL_KEYS) {
+    command.option(`${HABITUAL_FLAGS[key]} ${HABITUAL_OPTIONS[key].value}`, HABITUAL_OPTIONS[key].description);
+  }
+
+  return command;
+}
+
+/** Los valores habituales escritos, con las claves de `--cargar`; sin ninguno, nada. */
+function readHabitual(options: OptionValues): ClientInput['habitual'] {
+  const entries = ALL_HABITUAL_KEYS.flatMap((key) => {
+    const value = pickString(options[optionKey(HABITUAL_FLAGS[key])]);
+
+    return value === undefined ? [] : [[key, value] as const];
+  });
+
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
+}
+
 /** Los flags de los datos del cliente: los de `agregar`, que `editar` repite. */
 function registerClientDataOptions(command: Command, verb: 'agregar' | 'editar'): Command {
   const replaces = verb === 'editar' ? '; reemplaza la lista' : '';
@@ -132,18 +178,20 @@ function registerClientDataOptions(command: Command, verb: 'agregar' | 'editar')
     'condición de IVA, con los valores de facturar (alias: --ir)',
   );
 
-  return command
-    .option('--domicilio <texto>', 'domicilio')
-    .option('--email <direccion>', `email; repetilo para varios${replaces}`, collect)
-    .option('--telefono <texto>', 'teléfono')
-    .option('--contacto <texto>', 'persona de contacto')
-    .option('--notas <texto>', 'notas propias')
-    .option(
-      '--pais-destino <pais>',
-      'cliente del exterior: el código de ARCA del país (212) o su nombre (con nombre, consulta la tabla de ARCA)',
-    )
-    .option('--cuit-pais <numero>', 'cliente del exterior: el CUIT del país')
-    .option('--id-impositivo <texto>', 'cliente del exterior: su ID impositivo');
+  return registerHabitualOptions(
+    command
+      .option('--domicilio <texto>', 'domicilio')
+      .option('--email <direccion>', `email; repetilo para varios${replaces}`, collect)
+      .option('--telefono <texto>', 'teléfono')
+      .option('--contacto <texto>', 'persona de contacto')
+      .option('--notas <texto>', 'notas propias')
+      .option(
+        '--pais-destino <pais>',
+        'cliente del exterior: el código de ARCA del país (212) o su nombre (con nombre, consulta la tabla de ARCA)',
+      )
+      .option('--cuit-pais <numero>', 'cliente del exterior: el CUIT del país')
+      .option('--id-impositivo <texto>', 'cliente del exterior: su ID impositivo'),
+  );
 }
 
 /**
@@ -180,6 +228,7 @@ function readClientInput(options: OptionValues): ClientInput {
     notas: pickString(options.notas),
     paisDestino: pickString(options.paisDestino),
     telefono: pickString(options.telefono),
+    habitual: readHabitual(options),
   };
 
   return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as ClientInput;
@@ -187,8 +236,13 @@ function readClientInput(options: OptionValues): ClientInput {
 
 function readClientEditInput(options: OptionValues): ClientEditInput {
   const clear = CLEARABLE_CLIENT_FIELDS.filter((field) => options[clearOptionKey(field)] === true);
+  const clearHabitual = ALL_HABITUAL_KEYS.filter((key) => options[optionKey(HABITUAL_FLAGS[key], 'sin')] === true);
 
-  return { ...readClientInput(options), ...(clear.length > 0 ? { clear } : {}) };
+  return {
+    ...readClientInput(options),
+    ...(clear.length > 0 ? { clear } : {}),
+    ...(clearHabitual.length > 0 ? { clearHabitual } : {}),
+  };
 }
 
 /**
@@ -439,6 +493,10 @@ export function registerClientsCommand(program: Command): void {
 
   for (const field of CLEARABLE_CLIENT_FIELDS) {
     editCommand.option(`--sin-${clearFlagWord(field)}`, CLEAR_DESCRIPTIONS[field]);
+  }
+
+  for (const key of ALL_HABITUAL_KEYS) {
+    editCommand.option(`--sin-${HABITUAL_FLAGS[key].slice(2)}`, `sacarle el valor habitual de ${HABITUAL_FLAGS[key]}`);
   }
 
   registerJsonOption(registerEnvironmentOptions(editCommand))

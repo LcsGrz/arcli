@@ -174,6 +174,28 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     expect(failure(result)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
     expect((await before()).documento).toEqual({ numero: CLIENT_CUIT, tipo: 'cuit' });
   });
+
+  it('valores habituales: cambia uno, vacía otro con --sin-<flag> y los muestra en --json', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { codigoMoneda: 'DOL', concepto: 'servicios' } } })]);
+
+    const edited = json<Cliente>(
+      await run('clientes', 'editar', 'loro', '--alicuota', '10,5', '--sin-moneda', '--json'),
+    );
+
+    expect(edited.valoresHabituales).toEqual({ abc: { alicuotaIva: '10.5', concepto: 'servicios' }, e: null });
+    expect(json<Cliente>(await run('clientes', 'ver', 'loro', '--json')).valoresHabituales).toEqual(
+      edited.valoresHabituales,
+    );
+  });
+
+  it('un valor habitual de la E a un cliente de acá: INPUT_VALIDATION_ERROR con su campo', async () => {
+    await seedClients([companyClient()]);
+
+    expect(failure(await run('clientes', 'editar', 'loro', '--incoterm', 'FOB', '--json'))).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      detalles: { campo: 'incoterm' },
+    });
+  });
 });
 
 describe('arcli clientes eliminar (CLIENTES-1 PR 2)', () => {

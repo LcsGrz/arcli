@@ -17,22 +17,28 @@ import {
   visibleWidth,
 } from '../../ui/primitives';
 import {
+  conceptCode,
+  conceptLabel,
   documentTypeFromCode,
   documentTypeLabel,
   ivaConditionFromCode,
   ivaConditionLabel,
 } from '../billing/arca-codes';
 import { formatMoneyLabel } from '../billing/billing.labels';
+import type { BillingConcept } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { formatSaleCondition } from '../billing/sale-condition';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { EXPORT_TYPES } from '../export/export.types';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 import { clientCountryName } from './client-country';
+import { type BillingHabitual, billingHabitualOf, type ExportHabitual, exportHabitualOf } from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
 import type { StoredClient } from './client-store';
 
@@ -77,8 +83,13 @@ function documentKindOf(client: StoredClient): ClientDocumentKind | undefined {
   return kind === 'cuit' || kind === 'cuil' || kind === 'dni' ? kind : undefined;
 }
 
+/** Una familia de los valores habituales: sus claves de `--cargar`, o `null` sin ninguna. */
+const habitualOrNull = (values: BillingHabitual | ExportHabitual) =>
+  Object.keys(values).length === 0 ? null : { ...values };
+
 /**
- * El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`.
+ * El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`. `valoresHabituales`
+ * tiene siempre `abc` y `e`, cada una con las claves de `--cargar` de su familia o en `null`.
  *
  * @internal Exportado para los tests.
  */
@@ -111,6 +122,7 @@ export function serializeClient(client: StoredClient) {
     padronConsultadoEl: orNull(client.padronConsultadoEl),
     telefono: orNull(client.telefono),
     ultimoUsoEl: orNull(client.lastUsedAt),
+    valoresHabituales: { abc: habitualOrNull(billingHabitualOf(client)), e: habitualOrNull(exportHabitualOf(client)) },
   };
 }
 
@@ -299,9 +311,37 @@ type ClientRow = KeyValueRow;
 
 const hasValue = ([, value]: ClientRow) => value !== undefined && value !== null && value !== '';
 
+const IDIOMAS: Readonly<Record<number, string>> = { 1: 'Español', 2: 'Inglés', 3: 'Portugués' };
+
+/** `Inglés (2)`; un código que no es de los tres de ARCA, solo. */
+const formatLanguage = (code: number) => (IDIOMAS[code] ? `${IDIOMAS[code]} (${code})` : String(code));
+
+/** Las filas de los valores habituales: los de A, B y C y los de la E, cada uno con su etiqueta. */
+function habitualRows(client: StoredClient): ClientRow[] {
+  const abc = billingHabitualOf(client);
+  const e = exportHabitualOf(client);
+  const both = Object.keys(abc).length > 0 && Object.keys(e).length > 0;
+  // Con las dos familias (un cliente que pasó a ser del exterior), las de la E dicen de qué son.
+  const ofE = (label: string) => (both ? `${label} (E)` : label);
+
+  return [
+    ['Concepto', abc.concepto && conceptLabel(conceptCode(abc.concepto as BillingConcept))],
+    ['Descripción', abc.descripcion],
+    ['Alícuota', abc.alicuotaIva && `${abc.alicuotaIva.replace('.', ',')}%`],
+    ['Moneda', abc.codigoMoneda],
+    ['Condición de venta', formatSaleCondition(abc.condicionVenta)],
+    [ofE('Tipo de exportación'), e.tipoExpo && `${EXPORT_TYPES[e.tipoExpo]} (${e.tipoExpo})`],
+    [ofE('Descripción'), e.descripcion],
+    [ofE('Moneda'), e.codigoMoneda],
+    [ofE('Idioma'), e.idioma && formatLanguage(e.idioma)],
+    [ofE('Incoterm'), e.incoterm],
+    [ofE('Forma de pago'), e.formaPago],
+  ];
+}
+
 /**
  * La ficha por partes (decidido el 4/12 en la galería de la 2.7): Identificación, Exterior (país con su nombre, CUIT
- * del país e ID impositivo) y Contacto, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
+ * del país e ID impositivo), Contacto y Valores habituales, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
  * título (un cliente sin nombre se titula con su alias o su documento): en su lugar, que no tiene nombre.
  */
 function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly ClientRow[]> {
@@ -339,6 +379,7 @@ function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly Cl
       ],
       title: 'Contacto',
     },
+    { rows: habitualRows(client), title: 'Valores habituales' },
     [
       ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
       // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.

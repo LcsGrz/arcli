@@ -4,6 +4,7 @@ import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/vouche
 
 import { extrasWithCountry, resolveNamedClientCountry } from './client-country';
 import { clientAlreadyExistsError, clientNotFoundError, type SimilarClient } from './client-errors';
+import { applyHabitualChanges, habitualFamilyOf, hasHabitualChanges } from './client-habitual';
 import {
   assertClientCanBeSaved,
   type ClientCountries,
@@ -127,11 +128,14 @@ export async function addClient(
   await assertNotSaved(store, parsed.data);
 
   const written = await withCountry(parsed, options.countries);
-  const { data, warnings } = await completeClientFromPadron(written, options.padron);
+  const completed = await completeClientFromPadron(written, options.padron);
+  // Los valores habituales van a la familia del cliente ya completo (un cliente del exterior, a la E).
+  const habitual = applyHabitualChanges(undefined, habitualFamilyOf(completed.data), parsed.habitual);
+  const data = habitual === undefined ? completed.data : { ...completed.data, valoresPorDefecto: habitual };
 
   assertClientCanBeSaved(data);
 
-  return { client: await store.create(data), warnings };
+  return { client: await store.create(data), warnings: completed.warnings };
 }
 
 /**
@@ -179,7 +183,12 @@ export async function editClient(
 ): Promise<ClientResult> {
   const parsed = parseClientEditInput(input);
 
-  if (Object.keys(parsed.data).length === 0 && parsed.countryName === undefined && !options.refreshFromPadron) {
+  if (
+    Object.keys(parsed.data).length === 0 &&
+    parsed.countryName === undefined &&
+    !hasHabitualChanges(parsed.habitual) &&
+    !options.refreshFromPadron
+  ) {
     throw new InputValidationError(
       'No hay nada para cambiar.',
       { campo: 'cambios' },
@@ -211,7 +220,7 @@ export async function editClient(
     fromPadron = await padronChangesFor(cuit, options.padron);
   }
 
-  const all = { ...fromPadron.changes, ...changes };
+  const all = { ...fromPadron.changes, ...changes, ...habitualChangesOf(client, changes, parsed.habitual) };
 
   // `--padron` en testing, solo: no hay nada que guardar.
   if (Object.keys(all).length === 0) {
@@ -223,6 +232,30 @@ export async function editClient(
   });
 
   return { client: updated, warnings: fromPadron.warnings };
+}
+
+/**
+ * Los valores habituales de `editar`, en la familia del cliente como queda con los cambios: con un documento nuevo, un
+ * cliente del exterior pasa a A, B y C. Sin nada que cambiar en ellos, nada (no pisa lo guardado).
+ */
+function habitualChangesOf(
+  client: StoredClient,
+  changes: ClientChanges,
+  habitual: ParsedClient<ClientChanges>['habitual'],
+): Pick<ClientChanges, 'valoresPorDefecto'> {
+  if (!hasHabitualChanges(habitual)) {
+    return {};
+  }
+
+  const after = {
+    numeroDocumento:
+      changes.numeroDocumento === undefined ? client.numeroDocumento : (changes.numeroDocumento ?? undefined),
+    pais: changes.pais === undefined ? client.pais : (changes.pais ?? undefined),
+  };
+
+  return {
+    valoresPorDefecto: applyHabitualChanges(client.valoresPorDefecto, habitualFamilyOf(after), habitual) ?? null,
+  };
 }
 
 /**

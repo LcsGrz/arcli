@@ -29,6 +29,18 @@ arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212
 arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino "Estados Unidos"
 ```
 
+**Valores habituales.** Lo que casi siempre le facturás, para no repetirlo: con `--cliente` se usa si no escribís otra cosa. Van con los mismos valores que al facturar:
+
+- A un cliente de acá: `--concepto`, `--descripcion`, `--alicuota`, `--moneda` y `--condicion-venta`.
+- A uno del exterior: `--descripcion`, `--moneda`, `--tipo-expo`, `--idioma`, `--incoterm` y `--forma-pago`.
+
+```bash
+arcli clientes agregar --cuit 30-54668997-9 --nombre "ACME S.A." --alias acme --ir-ri --concepto servicios --alicuota 21 --condicion-venta Contado
+arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212 --moneda DOL --idioma 2 --incoterm FOB
+```
+
+Se ven en la ficha (`clientes ver`), en "Valores habituales". Un valor de la otra familia (`--incoterm` a un cliente de acá) es un error.
+
 **El padrón.** Con `--cuit`, en producción y con `consultarPadron` prendido (ver [Configuración](configuration.md#al-facturar)), completa la razón social, la condición de IVA y el domicilio que no escribiste: lo que escribiste gana. Si el padrón no contesta o el certificado no tiene el servicio, lo guarda igual y te avisa. En testing no se consulta, porque sus datos son de prueba y la agenda es la misma para los dos entornos. `--sin-padron` lo saltea.
 
 No puede haber dos clientes con el mismo documento ni con el mismo alias: el segundo da `CLIENT_ALREADY_EXISTS`.
@@ -52,6 +64,7 @@ arcli fc --cliente acme -m 15000 --cs
 
 - **Dónde:** `fa`, `fb`, `fc` (y `factura a|b|c`), FCE, recibos, notas por período, `fe` y `nce`/`nde` sin asociado. En una nota sobre un comprobante asociado no va: el receptor sale de ese comprobante.
 - **Lo escrito gana:** flags > `--cargar` > cliente guardado > config. `arcli fc --cliente acme --receptor-domicilio "Otra 123"` usa ese domicilio y lo demás de `acme`. Con `--cuit`, `--cuil`, `--dni` o `--consumidor-final` son dos receptores: error.
+- **Sus valores habituales:** también por debajo de lo escrito y por encima de la config. `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota; `arcli fa --cliente acme -m 1210 --alicuota 10.5`, esa alícuota y su concepto. En una C la alícuota habitual no se usa y te avisa: la C no discrimina IVA.
 - **El padrón:** manda lo guardado y no se consulta. Solo si falta la condición de IVA o no sirve para la letra (un consumidor final en una A), en producción y con `consultarPadron`, la trae del padrón. Si falta y el padrón no la trae (o no se consulta: en testing o con `consultarPadron` apagado), va la de la config. Si no sirve para la letra y el padrón no trae una, nunca se reemplaza por la de la config: es un error que dice con qué comprobante va (`arcli fa --cliente acme`) o que pases la condición con `--ir-*`.
 - **La E:** con un cliente del exterior, `arcli fe --cliente globex` completa nombre, domicilio, país, CUIT del país e ID impositivo (otro `--pais-destino` descarta el CUIT del país y el ID impositivo). Un cliente con documento argentino se factura con `fa`, `fb` o `fc`, y uno del exterior no va en `fa`, `fb` ni `fc`.
 - **En un lote:** la clave `cliente` de cada comprobante de `--cargar`, o `--cliente` para todos (ver [Lotes y JSON](lotes-y-json.md)). Si uno no está, no se emite ninguno.
@@ -82,6 +95,7 @@ Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, n
 
 - `--email` reemplaza la lista entera.
 - `--sin-alias`, `--sin-nombre-fantasia`, `--sin-domicilio`, `--sin-email`, `--sin-telefono`, `--sin-contacto` y `--sin-notas` vacían ese dato.
+- `--sin-concepto`, `--sin-descripcion`, `--sin-alicuota`, `--sin-moneda`, `--sin-condicion-venta`, `--sin-tipo-expo`, `--sin-idioma`, `--sin-incoterm` y `--sin-forma-pago` le sacan ese valor habitual.
 - `--padron` vuelve a traer del padrón la razón social, la condición de IVA y el domicilio, y pisa lo guardado. Si el padrón falla, no cambia nada.
 
 ```bash
@@ -110,7 +124,7 @@ Se vacían sus datos y deja de aparecer en la lista. Lo emitido no cambia.
 
 Al facturar (A, B, C, FCE, recibos y notas por período), **Cliente guardado…** aparece arriba de "¿A quién le facturás?" si hay alguno que sirva para la letra (en la A y la FCE, los que tienen CUIT; los del exterior, nunca). Elegir uno carga su documento, su condición de IVA, su nombre y su domicilio, y no pregunta el número ni la condición; todo se cambia desde "No, editar datos". Si su condición no va en esa letra, lo dice con la misma regla que `--cliente` y volvés a la lista. Si escribís a mano un documento que ya está guardado, pregunta "Es tu cliente ACME S.A. ¿Usamos sus datos?". En la E, la pregunta del cliente lista los del exterior: elegir uno carga domicilio, país, CUIT del país e ID impositivo.
 
-El comando equivalente usa `--cliente` y solo lo que cambiaste a mano: `arcli fa -m 1210 --cs --cliente acme --ir responsable-monotributo …`. Pegado en otra computadora hace falta la misma agenda. Lo emitido queda vinculado y anota el último uso, como con el flag. Si cambiás el receptor por otro CUIT, ya no es ese cliente: el comando vuelve a los datos escritos; lo mismo con uno sin documento al que le cargás el DNI del consumidor final (`--cliente` y `--dni` son dos receptores). En la E, otro domicilio, país, CUIT del país o ID impositivo sigue siendo el cliente, con esos flags sumados (otro país descarta su CUIT del país y su ID, que se vuelven a preguntar); vaciar un dato guardado, en cambio, lo desvincula, porque `--cliente` no lo puede vaciar. Si su país guardado no está en la tabla de ARCA, lo avisa y lo preguntás. En Consultas, "Datos de un CUIT" ofrece **Guardarlo como cliente** con lo que trajo el padrón o, si ya está, **Ver el cliente**.
+El comando equivalente usa `--cliente` y solo lo que cambiaste a mano (también un valor habitual que cambiaste, como `--moneda ARS` si el cliente factura en dólares): `arcli fa -m 1210 --cs --cliente acme --ir responsable-monotributo …`. Pegado en otra computadora hace falta la misma agenda. Lo emitido queda vinculado y anota el último uso, como con el flag. Si cambiás el receptor por otro CUIT, ya no es ese cliente: el comando vuelve a los datos escritos; lo mismo con uno sin documento al que le cargás el DNI del consumidor final (`--cliente` y `--dni` son dos receptores). En la E, otro domicilio, país, CUIT del país o ID impositivo sigue siendo el cliente, con esos flags sumados (otro país descarta su CUIT del país y su ID, que se vuelven a preguntar); vaciar un dato guardado, en cambio, lo desvincula, porque `--cliente` no lo puede vaciar. Si su país guardado no está en la tabla de ARCA, lo avisa y lo preguntás. En Consultas, "Datos de un CUIT" ofrece **Guardarlo como cliente** con lo que trajo el padrón o, si ya está, **Ver el cliente**.
 
 Después de emitir a un receptor escrito a mano, el asistente ofrece guardarlo (ver [Guardar el receptor al facturar](#guardar-el-receptor-al-facturar)).
 

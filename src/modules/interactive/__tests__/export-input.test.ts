@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildExportInput, type ExportFlowState } from '../export-input';
+import { foreignClient } from '../../clients/__tests__/client-store.fixtures';
+import {
+  activeSavedExportClient,
+  buildExportInput,
+  type ExportFlowState,
+  savedExportClientChoice,
+} from '../export-input';
 
 const ITEMS = [
   { description: 'Consultoría', quantity: 10, unit: 7, unitPrice: 100.005 },
@@ -79,5 +85,32 @@ describe('buildExportInput', () => {
       language: 2,
       voucherDate: '17/11/2026',
     });
+  });
+});
+
+describe('activeSavedExportClient con un incoterm habitual', () => {
+  const acme = savedExportClientChoice({
+    ...foreignClient({ valoresPorDefecto: { e: { incoterm: 'FOB' } } }),
+    createdAt: '2026-12-07T15:00:00.000Z',
+    id: 'id-acme',
+    updatedAt: '2026-12-07T15:00:00.000Z',
+  });
+  const state: ExportFlowState = {
+    clientAddress: acme.address,
+    clientName: acme.name,
+    incoterm: 'FOB',
+    items: ITEMS,
+    options: {},
+    savedClient: acme,
+  };
+
+  it('con el incoterm (el habitual u otro), sigue vinculado: `--cliente` lo puede repetir', () => {
+    expect(activeSavedExportClient(state)).toBe(acme);
+    expect(activeSavedExportClient({ ...state, incoterm: 'CIF' })).toBe(acme);
+  });
+
+  it('sin incoterm se desvincula: `--cliente` pondría el habitual y no hay flag que lo saque', () => {
+    expect(activeSavedExportClient({ ...state, incoterm: undefined })).toBeUndefined();
+    expect(buildExportInput({ ...state, incoterm: undefined }, {}).savedClient).toBeUndefined();
   });
 });

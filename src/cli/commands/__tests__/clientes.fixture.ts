@@ -124,6 +124,10 @@ export interface Cliente {
   readonly padronConsultadoEl: string | null;
   readonly telefono: string | null;
   readonly ultimoUsoEl: string | null;
+  readonly valoresHabituales: {
+    readonly abc: Readonly<Record<string, number | string>> | null;
+    readonly e: Readonly<Record<string, number | string>> | null;
+  };
   readonly ultimosComprobantes?: ReadonlyArray<Record<string, unknown>>;
 }
 
@@ -145,6 +149,7 @@ export const CLIENT_KEYS = [
   'padronConsultadoEl',
   'telefono',
   'ultimoUsoEl',
+  'valoresHabituales',
 ];
 
 export const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
