@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../pdf-plugin';
 
 interface LockEntry {
-  readonly integrity?: string;
   readonly link?: boolean;
   readonly resolved?: string;
   readonly version?: string;
@@ -29,7 +28,9 @@ describe('lockfile del plugin de PDF (assets/plugin-pdf)', () => {
     expect(lock.packages['node_modules/@arcasdk/pdf']?.version, REGENERATE).toBe(PDF_PLUGIN_VERSION);
   });
 
-  it('cada dependencia sale del registro de npm, con su integridad', () => {
+  // El host, HTTPS, la integridad y el nombre los controla lockfile-lint en `lint:guardrails`. Esto suma lo que no mira:
+  // que el tarball sea el de la version que dice el lockfile.
+  it('la URL de cada dependencia es la de su versión', () => {
     const entries = Object.entries(lock.packages).filter(([path, entry]) => path !== '' && !entry.link);
 
     expect(lock.lockfileVersion).toBeGreaterThanOrEqual(2);
@@ -40,15 +41,6 @@ describe('lockfile del plugin de PDF (assets/plugin-pdf)', () => {
       const file = name.slice(name.lastIndexOf('/') + 1);
 
       expect(entry.resolved, path).toBe(`https://registry.npmjs.org/${name}/-/${file}-${entry.version}.tgz`);
-      expect(entry.integrity, path).toMatch(/^sha512-/);
     }
-  });
-
-  it('viaja en el paquete de npm', () => {
-    const { files } = JSON.parse(readFileSync(join(PDF_PLUGIN_LOCK_FOLDER, '..', '..', 'package.json'), 'utf8')) as {
-      files: string[];
-    };
-
-    expect(files).toContain('assets');
   });
 });

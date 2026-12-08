@@ -79,6 +79,7 @@ jobs:
       # runner. Solo en Windows: es donde el spawn de npm difiere; en macOS y Linux se prueba a mano al subir el lockfile.
       - name: Plugin de PDF de punta a punta
         if: runner.os == 'Windows'
+        timeout-minutes: 10
         run: yarn pdf:probar
 
   # Los datos locales en SQLite (ARQ-12): node:sqlite cambia entre versiones de Node (el aviso de 22, `defensive`,
