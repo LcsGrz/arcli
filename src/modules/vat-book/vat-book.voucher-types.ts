@@ -1,10 +1,11 @@
 import { discriminatesIva, getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 
 /**
- * Lo que entra en el Libro IVA Digital de ventas (diseño del Libro IVA Digital, 3): A y B (facturas, notas, recibos y
- * FCE) y la E con sus notas. La C no: un monotributista no presenta (RG 4597, art. 2 inc. d) y un exento usa otro
- * diseño. Los códigos de WSFE y WSFEX son los mismos de la tabla de comprobantes del Libro (Tablas del Sistema).
+ * Lo que entra en el Libro IVA Digital de ventas: A y B (facturas, notas, recibos y FCE) y la E con sus notas. Los
+ * códigos de WSFE y WSFEX son los de la tabla de comprobantes del Libro (Tablas del Sistema, 26/02/2025). La C no: el
+ * monotributista está exceptuado (RG 4597, art. 2 inc. d) y el exento usa otro diseño de registro.
  */
 export function isVatBookVoucherType(tipo: number): boolean {
   const kind = getVoucherKindByArcaType(tipo);
@@ -17,7 +18,15 @@ export function isExportVoucherType(tipo: number): boolean {
   return getExportVoucherKindByArcaType(tipo) !== undefined;
 }
 
-/** El atajo de `consultar` y `ultimos` (`fa`, `ncb`, `fe`); el código de ARCA si no tiene. */
-export function voucherShortcut(tipo: number): string {
-  return getVoucherKindByArcaType(tipo)?.shortcut ?? getExportVoucherKindByArcaType(tipo)?.shortcut ?? String(tipo);
+/**
+ * Si el comprobante tiene sus listas (alícuotas, tributos) enteras. Sin indicar es "no se sabe", como lo guardado antes
+ * del detalle: `consultar --arca` lo completa. La misma regla para no escribirlo y para pedir que se complete.
+ */
+export function lacksFullDetail(voucher: { readonly detalleCompleto?: boolean }): boolean {
+  return voucher.detalleCompleto !== true;
+}
+
+/** El atajo para los comandos sugeridos (`fa`, `ncb`, `fe`); el código de ARCA si no tiene. */
+export function vatBookShortcut(tipo: number): string {
+  return voucherShortcutByArcaType(tipo) ?? String(tipo);
 }

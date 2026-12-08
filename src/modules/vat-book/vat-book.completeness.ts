@@ -1,12 +1,19 @@
-import { formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
-import { MAX_RECENT_VOUCHERS } from '../vouchers/voucher-history';
+import {
+  addDaysToArcaDate,
+  arcaDateToIsoDate,
+  formatDateAsArcaDate,
+  isoDateToArcaDate,
+} from '../../lib/dates/arca-date';
+import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
+import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
+import { fetchRangeCommand } from '../vouchers/voucher-fetch-command';
 import type { VoucherNumber } from '../vouchers/voucher-record-store';
 
-import { isVatBookVoucherType, voucherShortcut } from './vat-book.voucher-types';
+import { isVatBookVoucherType, lacksFullDetail, vatBookShortcut } from './vat-book.voucher-types';
 
 /*
- * Qué falta para que el mes esté entero (diseño del Libro IVA Digital, 4): ARCA pide "integridad, correlatividad y
- * consecutividad" y ARCLI no sabe todo lo emitido, pero sí qué no sabe. Pura: entra lo leído de la base y sale cada
+ * Qué falta para que el mes esté entero: ARCA pide "integridad, correlatividad y
+ * consecutividad" de las operaciones (página de IVA Simple) y ARCLI no sabe todo lo emitido, pero sí qué no sabe. Pura: entra lo leído de la base y sale cada
  * problema con el comando que lo arregla. Los comandos no llevan el entorno (`--testing`): lo agrega quien los muestra.
  */
 
@@ -93,6 +100,11 @@ export type VatBookCompleteness =
       readonly huecos: readonly VatBookGap[];
       readonly revisado: readonly VoucherSeries[];
       readonly sinDetalle: readonly VatBookMissingDetail[];
+      /**
+       * Con un borde `fin` o `mes`: el último día en que todavía se pudo emitir un comprobante con fecha del mes
+       * (`YYYY-MM-DD`). Un `arcli ultimos` lo confirma si se corre desde el día siguiente; antes, no alcanza.
+       */
+      readonly ultimosDespuesDel?: string;
     };
 
 /** Lo que se sabe de un tipo y punto de venta. */
@@ -103,19 +115,28 @@ interface SeriesFacts extends VoucherSeries {
 }
 
 /**
- * Pura: qué falta para que el mes esté entero (diseño §4). `revisado`, los tipos y puntos de venta que miró: los que
+ * ARCA deja fechar un comprobante unos días antes del día en que se emite: después del fin del mes todavía pueden
+ * aparecer comprobantes con fecha del mes. Hasta 10 días en WSFEv1 (servicios; 5 en productos y FCE, error 10016) y 5
+ * en WSFEX (error 1500). Se usa la mayor para todos: la base no siempre sabe el concepto.
+ */
+const LATE_EMISSION_DAYS = Math.max(LONGEST_BILLING_DAYS_BEFORE, EXPORT_DATE_WINDOW_DAYS);
+
+/**
+ * Pura: qué falta para que el mes esté entero. `revisado`, los tipos y puntos de venta que miró: los que
  * aparecen en lo guardado o en los últimos números y entran en el libro (una C vieja de cuando era monotributista no
  * frena el libro de un inscripto).
  */
 export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBookCompleteness {
   const series = collectSeries(input);
-  const monthEnd = isoDateToArcaDate(input.periodo.hasta);
-  const isAfterMonth = (lastNumber: LastNumber) => formatDateAsArcaDate(new Date(lastNumber.consultadoEl)) > monthEnd;
+  const lastEmissionDay = addDaysToArcaDate(isoDateToArcaDate(input.periodo.hasta), LATE_EMISSION_DAYS);
+  // El día en la Argentina en que se consultó: ARCA fecha con el día argentino.
+  const isAfterLastEmission = (lastNumber: LastNumber) =>
+    formatDateAsArcaDate(new Date(lastNumber.consultadoEl)) > lastEmissionDay;
 
   const huecos = series.flatMap(gapsOf);
-  const bordes = series.flatMap((facts) => edgesOf(facts, isAfterMonth));
+  const bordes = series.flatMap((facts) => edgesOf(facts, isAfterLastEmission));
   const sinDetalle = input.comprobantes
-    .filter((voucher) => isVatBookVoucherType(voucher.tipo) && voucher.detalleCompleto !== true)
+    .filter((voucher) => isVatBookVoucherType(voucher.tipo) && lacksFullDetail(voucher))
     .toSorted(byNumber)
     .map(({ numero, puntoVenta, tipo }) => ({
       comando: `${consultCommand(tipo, numero, puntoVenta)} --arca`,
@@ -129,7 +150,16 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
     return { completo: true, revisado };
   }
 
-  return { bordes, completo: false, huecos, revisado, sinDetalle };
+  const needsRecent = bordes.some(({ lado }) => lado !== 'inicio');
+
+  return {
+    bordes,
+    completo: false,
+    huecos,
+    revisado,
+    sinDetalle,
+    ...(needsRecent ? { ultimosDespuesDel: arcaDateToIsoDate(lastEmissionDay) } : {}),
+  };
 }
 
 /** Cada tipo y punto de venta conocido, por punto de venta y tipo, con sus números del mes ordenados y sin repetir. */
@@ -180,19 +210,19 @@ function gapsOf(facts: SeriesFacts): VatBookGap[] {
 }
 
 /**
- * Los bordes del mes (§4.2). La numeración de un tipo y punto de venta es correlativa y las fechas no bajan [S: error
+ * Los bordes del mes. La numeración de un tipo y punto de venta es correlativa y las fechas no bajan [S: error
  * 10016 del manual WSFEv1, "la fecha … no puede ser anterior a la del último comprobante"; falta confirmarlo en WSFEX].
  * Entonces: el anterior al primero del mes guardado antes del mes (o el primero es el 1), y el siguiente al último
- * guardado después del mes o ARCA, consultada después del fin del mes, diciendo que el último es ese.
+ * guardado después del mes, o ARCA diciendo que el último es ese cuando ya no se podía emitir con fecha del mes.
  */
-function edgesOf(facts: SeriesFacts, isAfterMonth: (lastNumber: LastNumber) => boolean): VatBookEdge[] {
+function edgesOf(facts: SeriesFacts, isAfterLastEmission: (lastNumber: LastNumber) => boolean): VatBookEdge[] {
   const { boundary, lastNumber, numbers, puntoVenta, tipo } = facts;
   const series = { puntoVenta, tipo };
   const first = numbers[0];
   const last = numbers.at(-1);
   const lastConfirmed = (numero: number) =>
     boundary?.next?.numero === numero + 1 ||
-    (lastNumber !== undefined && isAfterMonth(lastNumber) && lastNumber.numero === numero);
+    (lastNumber !== undefined && isAfterLastEmission(lastNumber) && lastNumber.numero === numero);
 
   if (first === undefined || last === undefined) {
     // Sin comprobantes en el mes: el último guardado antes del mes tiene que seguir siendo el último al fin del mes.
@@ -214,29 +244,29 @@ function edgesOf(facts: SeriesFacts, isAfterMonth: (lastNumber: LastNumber) => b
   return edges;
 }
 
-/**
- * Uno solo se consulta; varios seguidos, con `ultimos` si ARCA dijo un último que los alcanza dentro del máximo de
- * `--cantidad` (uno más, por si se emitió otro después), y si no, de a uno.
- */
+/** Uno solo se consulta; varios seguidos, con la misma regla que después de emitir un lote. */
 function gapCommand(facts: SeriesFacts, desde: number, hasta: number): string {
   if (desde === hasta) {
     return consultCommand(facts.tipo, desde, facts.puntoVenta);
   }
 
-  const last = facts.lastNumber?.numero;
-  const quantity = last !== undefined && last >= hasta ? last - desde + 2 : undefined;
+  const latest = facts.lastNumber?.numero;
 
-  return quantity !== undefined && quantity <= MAX_RECENT_VOUCHERS
-    ? `${recentCommand(facts)} --cantidad ${quantity}`
-    : `arcli consultar ${voucherShortcut(facts.tipo)} <número> --pv ${facts.puntoVenta}`;
+  return fetchRangeCommand({
+    from: desde,
+    // Un último anterior al hueco no sirve: `ultimos` lista desde el último de verdad, que es otro.
+    ...(latest !== undefined && latest >= hasta ? { latest } : {}),
+    pointOfSale: facts.puntoVenta,
+    shortcut: vatBookShortcut(facts.tipo),
+  });
 }
 
 function consultCommand(tipo: number, numero: number, puntoVenta: number): string {
-  return `arcli consultar ${voucherShortcut(tipo)} ${numero} --pv ${puntoVenta}`;
+  return `arcli consultar ${vatBookShortcut(tipo)} ${numero} --pv ${puntoVenta}`;
 }
 
 function recentCommand({ puntoVenta, tipo }: VoucherSeries): string {
-  return `arcli ultimos ${voucherShortcut(tipo)} --pv ${puntoVenta}`;
+  return `arcli ultimos ${vatBookShortcut(tipo)} --pv ${puntoVenta}`;
 }
 
 function bySeries(left: VoucherSeries, right: VoucherSeries): number {

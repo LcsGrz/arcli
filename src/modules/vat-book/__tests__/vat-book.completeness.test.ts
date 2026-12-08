@@ -11,7 +11,7 @@ import {
 } from '../vat-book.completeness';
 
 /*
- * Qué falta para que noviembre esté entero (diseño §4, la parte pura): huecos, bordes del mes sin confirmar y
+ * Qué falta para que noviembre esté entero (la parte pura): huecos, bordes del mes sin confirmar y
  * comprobantes sin el detalle. Que los reemplazados no cuenten lo hace la lectura (`findByPeriod`, PR 1) y el nombre que
  * falta, `vatBookRecord` (`sin-nombre`); acá entran los vigentes. Los comandos se comparan por el comienzo: después
  * puede ir el entorno (`--testing`).
@@ -118,6 +118,25 @@ describe('checkVatBookCompleteness: huecos', () => {
     expect(first(result.huecos).comando).toMatch(/^arcli \S+ fa\b.*--pv 3\b/);
   });
 
+  it('un rango usa ultimos si ARCA dijo un último que lo alcanza; si no, consultar de a uno', async () => {
+    const withLast = (numero: number) =>
+      missing({
+        bordes: [bordesA(100, 111)],
+        comprobantes: facturasA(101, 105, 110),
+        ultimosNumeros: [ultimoA(numero, '2026-12-20T12:00:00.000Z')],
+      });
+
+    // Del 102 al 120 (el último que dijo ARCA) son 19, y uno más por si se emitió otro después.
+    expect(first((await withLast(120)).huecos).comando).toBe('arcli ultimos fa --pv 3 --cantidad 20');
+    expect(first((await withLast(200)).huecos).comando).toBe('arcli consultar fa <número> --pv 3');
+  });
+
+  it('sin bordes de fin ni de mes no dice desde cuándo correr ultimos', async () => {
+    const result = await missing({ bordes: [bordesA(undefined, 105)], comprobantes: facturasA(101, 102, 103, 104) });
+
+    expect(result.ultimosDespuesDel).toBeUndefined();
+  });
+
   it('en una E el comando usa el atajo fe', async () => {
     const result = await missing({
       bordes: [
@@ -162,11 +181,12 @@ describe('checkVatBookCompleteness: los bordes del mes', () => {
     ]);
   });
 
-  it('sin el siguiente alcanza con que ARCA haya dicho, después del mes, que el último era ese', async () => {
+  it('sin el siguiente alcanza con que ARCA haya dicho, pasada la ventana de fechas, que el último era ese', async () => {
+    // ARCA acepta fechas de hasta 10 días antes de la emisión: el 11/12 ya no se puede emitir con fecha de noviembre.
     const result = await check({
       bordes: [bordesA(100)],
       comprobantes: facturasA(101, 102, 103, 104),
-      ultimosNumeros: [ultimoA(104, '2026-12-02T15:00:00.000Z')],
+      ultimosNumeros: [ultimoA(104, '2026-12-11T15:00:00.000Z')],
     });
 
     expect(result).toEqual({ completo: true, revisado: [{ puntoVenta: 3, tipo: 1 }] });
@@ -182,7 +202,21 @@ describe('checkVatBookCompleteness: los bordes del mes', () => {
     expect(result.bordes.map(({ lado }) => lado)).toEqual(['fin']);
   });
 
-  it('el fin del mes es el de la Argentina: 02:30 UTC del 1 todavía es noviembre', async () => {
+  it('un último consultado dentro de la ventana de fechas no alcanza: todavía se pudo emitir con fecha del mes', async () => {
+    // El 1/12 ARCA dice 104; el 5/12 se puede emitir la 105 con fecha 30/11 (servicios: hasta 10 días antes).
+    const result = await missing({
+      bordes: [bordesA(100)],
+      comprobantes: facturasA(101, 102, 103, 104),
+      ultimosNumeros: [ultimoA(104, '2026-12-01T15:00:00.000Z')],
+    });
+
+    expect(result.bordes).toEqual([
+      { comando: expect.stringMatching(/^arcli ultimos fa --pv 3\b/), lado: 'fin', puntoVenta: 3, tipo: 1 },
+    ]);
+    expect(result.ultimosDespuesDel).toBe('2026-12-10');
+  });
+
+  it('la ventana termina el 10/12 de la Argentina: 02:30 UTC del 11 todavía es el 10', async () => {
     const at = (consultadoEl: string) =>
       check({
         bordes: [bordesA(100)],
@@ -190,9 +224,11 @@ describe('checkVatBookCompleteness: los bordes del mes', () => {
         ultimosNumeros: [ultimoA(102, consultadoEl)],
       });
 
-    // 23:30 del 30/11 en la Argentina (UTC−3): el mes no terminó. 00:30 del 1/12: sí.
-    expect((await at('2026-12-01T02:30:00.000Z')).completo).toBe(false);
-    expect((await at('2026-12-01T03:30:00.000Z')).completo).toBe(true);
+    // Al terminar el mes todavía se puede emitir con fecha del 30/11 (antes de este arreglo, esto daba completo).
+    expect((await at('2026-12-01T03:30:00.000Z')).completo).toBe(false);
+    // 23:30 del 10/12 en la Argentina (UTC−3): todavía se puede. 00:30 del 11/12: ya no.
+    expect((await at('2026-12-11T02:30:00.000Z')).completo).toBe(false);
+    expect((await at('2026-12-11T03:30:00.000Z')).completo).toBe(true);
   });
 
   it('si ARCA dijo un último mayor, faltan los del medio aunque lo haya dicho después del mes', async () => {
@@ -227,13 +263,23 @@ describe('checkVatBookCompleteness: tipos y puntos de venta sin comprobantes en 
     expect(await check({ bordes: [notasB(41)] })).toEqual({ completo: true, revisado: [{ puntoVenta: 3, tipo: 8 }] });
   });
 
-  it('ARCA dijo después del mes que el último sigue siendo el de octubre: no hubo en noviembre', async () => {
+  it('ARCA dijo, pasada la ventana de fechas, que el último sigue siendo el de octubre: no hubo en noviembre', async () => {
     const result = await check({
+      bordes: [notasB()],
+      ultimosNumeros: [{ consultadoEl: '2026-12-15T12:00:00.000Z', numero: 40, puntoVenta: 3, tipo: 8 }],
+    });
+
+    expect(result).toEqual({ completo: true, revisado: [{ puntoVenta: 3, tipo: 8 }] });
+  });
+
+  it('si ARCA lo dijo dentro de la ventana de fechas, todavía no se sabe', async () => {
+    const result = await missing({
       bordes: [notasB()],
       ultimosNumeros: [{ consultadoEl: '2026-12-05T12:00:00.000Z', numero: 40, puntoVenta: 3, tipo: 8 }],
     });
 
-    expect(result).toEqual({ completo: true, revisado: [{ puntoVenta: 3, tipo: 8 }] });
+    expect(result.bordes.map(({ lado }) => lado)).toEqual(['mes']);
+    expect(result.ultimosDespuesDel).toBe('2026-12-10');
   });
 });
 
