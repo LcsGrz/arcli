@@ -3,7 +3,13 @@ import type { StoredClient } from '../clients/client-store';
 import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
 import type { ExportRuleContext } from '../export/export.rule-types';
 import { EXPORT_RULES } from '../export/export.rules';
-import type { ExportCountry, ExportItemInput, ExportType, ExportVoucherInput } from '../export/export.types';
+import {
+  BILLS_EXPORT_TYPE,
+  type ExportCountry,
+  type ExportItemInput,
+  type ExportType,
+  type ExportVoucherInput,
+} from '../export/export.types';
 
 import { exportItemsEntry } from './export-items';
 import type { ExportOptions, ExportRuleScope } from './export-optionals';
@@ -109,12 +115,23 @@ export function activeSavedExportClient(state: ExportFlowState): SavedExportClie
   const sameCountry = isSavedClientCountry(state);
   const emptied =
     (saved.address !== undefined && !state.clientAddress?.trim()) ||
-    // Sin incoterm, `--cliente` pondría el habitual: no hay flag que lo saque.
-    (saved.habitual.incoterm !== undefined && !state.incoterm?.trim()) ||
+    // Sin incoterm en bienes, `--cliente` pondría el habitual: no hay flag que lo saque. Fuera de bienes no se pregunta y
+    // va el habitual (`incotermOf`).
+    (saved.habitual.incoterm !== undefined && state.exportType === BILLS_EXPORT_TYPE && !state.incoterm?.trim()) ||
     (sameCountry && saved.taxId !== undefined && !state.clientTaxId?.trim()) ||
     (sameCountry && saved.countryCuit !== undefined && state.options.clientCountryCuit === undefined);
 
   return emptied ? undefined : saved;
+}
+
+/**
+ * El incoterm de la entrada: en bienes, el elegido; fuera de bienes no se pregunta, y con el cliente guardado va su
+ * incoterm habitual, como con `--cliente` (que lo manda con cualquier tipo).
+ */
+function incotermOf(state: ExportFlowState): string | undefined {
+  return state.exportType === BILLS_EXPORT_TYPE
+    ? state.incoterm
+    : (state.incoterm ?? activeSavedExportClient(state)?.habitual.incoterm);
 }
 
 /**
@@ -143,7 +160,7 @@ export function buildExportInput(state: ExportFlowState, env: ExportInputEnv): E
     emit: false,
     exchangeRate: state.exchangeRate,
     exportType: state.exportType,
-    incoterm: state.incoterm,
+    incoterm: incotermOf(state),
     paymentDate: state.paymentDate,
     paymentTerms: state.paymentTerms,
     permits: state.permits,

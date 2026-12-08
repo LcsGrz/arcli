@@ -1,5 +1,6 @@
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import { pdfDescriptionError } from '../../modules/billing/pdf-description';
 import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS, saleConditionSchema } from '../../modules/billing/sale-condition';
 import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import {
@@ -23,9 +24,7 @@ import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
 import { type BillingOptionalsGroup, consumerQuestions } from './steps/consumer';
 import { currencySteps } from './steps/currency';
 import { dateStep, servicePeriodSteps } from './steps/date';
-
-/** El largo de `--descripcion` (`pdfDescription` en `billingCommandSchema`). */
-const PDF_DESCRIPTION_MAX = 200;
+import { PDF_DESCRIPTION_HINT } from './text-hints';
 
 /** El validador de una pregunta de un opcional: el formato (`validate`) y las reglas que leen `field`. */
 function billingRule(
@@ -137,16 +136,15 @@ const QUESTIONS: BillingOptionalQuestions = {
     ),
   ],
   // La descripcion y la condicion de venta del cliente guardado, antes de emitir: vacia, "Según detalle".
-  pdf: () => [
+  pdf: (context) => [
     {
       name: 'pdf-descripcion',
       writes: ['pdfDescription'],
       run: async (current, { previous }) => {
         const description = await askTextStep('Descripción del comprobante:', {
-          hint: '(vacío, "Según detalle")',
+          hint: PDF_DESCRIPTION_HINT,
           previousAnswer: previous ? previous.pdfDescription : current.pdfDescription,
-          validate: (value) =>
-            value.trim().length > PDF_DESCRIPTION_MAX ? `Hasta ${PDF_DESCRIPTION_MAX} caracteres.` : true,
+          validate: (value) => pdfDescriptionError(value) ?? true,
         });
 
         return description === BACK ? BACK : { pdfDescription: description.trim() || undefined };
@@ -156,7 +154,9 @@ const QUESTIONS: BillingOptionalQuestions = {
       name: 'pdf-condicion-venta',
       writes: ['saleCondition'],
       run: async (current, { previous }) => {
-        const saved = previous ? previous.saleCondition : current.saleCondition;
+        // Sin una del cliente, la de la config, como las preguntas del PDF: Enter no la saca.
+        const answered = previous ? previous.saleCondition : current.saleCondition;
+        const saved = answered === undefined ? context.savedClientPdf?.configSaleCondition : answered;
         const condition = await chooseOrTypeStep<string>(
           'Condición de venta:',
           SALE_CONDITION_KEYS.map((key) => ({ keywords: key, label: SALE_CONDITION_LABELS[key], value: key })),

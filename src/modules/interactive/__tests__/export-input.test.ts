@@ -98,6 +98,7 @@ describe('activeSavedExportClient con un incoterm habitual', () => {
   const state: ExportFlowState = {
     clientAddress: acme.address,
     clientName: acme.name,
+    exportType: 1,
     incoterm: 'FOB',
     items: ITEMS,
     options: {},
@@ -109,8 +110,15 @@ describe('activeSavedExportClient con un incoterm habitual', () => {
     expect(activeSavedExportClient({ ...state, incoterm: 'CIF' })).toBe(acme);
   });
 
-  it('sin incoterm se desvincula: `--cliente` pondría el habitual y no hay flag que lo saque', () => {
+  it('en bienes, sin incoterm se desvincula: `--cliente` pondría el habitual y no hay flag que lo saque', () => {
     expect(activeSavedExportClient({ ...state, incoterm: undefined })).toBeUndefined();
     expect(buildExportInput({ ...state, incoterm: undefined }, {}).savedClient).toBeUndefined();
+  });
+
+  it('fuera de bienes no se pregunta: sigue vinculado y la entrada lleva el habitual, como `--cliente`', () => {
+    const services = { ...state, exportType: 2 as const, incoterm: undefined };
+
+    expect(activeSavedExportClient(services)).toBe(acme);
+    expect(buildExportInput(services, {})).toMatchObject({ incoterm: 'FOB', savedClient: acme.link });
   });
 });

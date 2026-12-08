@@ -3,13 +3,12 @@ import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput } from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency, resolveBillingCurrencyCode } from '../billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
+import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
 
+import { currencyFromSavedClient } from './habitual-prefill';
 import type { SavedClientChoice } from './saved-client-choice';
-
-/** Lo que dice el PDF sin `--descripcion` (`pdf-data.mapper.ts`). */
-const PDF_DEFAULT_DESCRIPTION = 'Según detalle';
 
 const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
   productos: '--cp',
@@ -59,7 +58,7 @@ function habitualPdfFlags(input: BillingCommandInput, client: SavedClientChoice)
   const flags: string[] = [];
 
   if (input.pdfDescription !== descripcion)
-    flags.push('--descripcion', input.pdfDescription ?? PDF_DEFAULT_DESCRIPTION);
+    flags.push('--descripcion', input.pdfDescription ?? DEFAULT_PDF_DESCRIPTION);
 
   if (input.saleCondition === null) {
     flags.push('--sin-condicion-venta');
@@ -145,16 +144,11 @@ export function buildEquivalentCommand(
   if (input.pointOfSale) parts.push('--pv', String(input.pointOfSale));
   if (input.billingDate) parts.push('-f', input.billingDate);
   const habitual = client?.habitual;
-  const writtenRate = Boolean(input.exchangeRate && !input.exchangeRateSource);
+  // La moneda habitual del cliente la pone `--cliente` (también le gana a la de la config): solo si es otra, o va con
+  // cómo te pagan.
+  const fromClient = currencyFromSavedClient(input, habitual);
 
   if (isForeignCurrency(input)) {
-    // La moneda habitual del cliente la pone `--cliente`: solo si es otra (o va con cómo te pagan).
-    const fromClient =
-      habitual?.codigoMoneda !== undefined &&
-      isSameCurrency(habitual.codigoMoneda, input.currencyCode) &&
-      !input.sameCurrency &&
-      !writtenRate;
-
     if (!fromClient) parts.push('--moneda', input.currencyCode.toUpperCase());
 
     if (input.sameCurrency) {
@@ -164,7 +158,7 @@ export function buildEquivalentCommand(
       // comando pegado otro dia emita con una cotizacion vieja (REV-72).
       parts.push('--cm', formatArgentineAmountInput(input.exchangeRate));
     }
-  } else if (isForeign(options.defaultCurrency) || isForeign(client?.habitual.codigoMoneda)) {
+  } else if (!fromClient && (isForeign(options.defaultCurrency) || isForeign(habitual?.codigoMoneda))) {
     // En pesos, si la config o la moneda habitual del cliente (que `--cliente` usaría) es otra.
     parts.push('--moneda', DEFAULT_CURRENCY_CODE);
   }

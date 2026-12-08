@@ -160,55 +160,82 @@ const EXTRA_FIELDS: ReadonlyArray<{ readonly description?: string; readonly id: 
     { description: 'Lo que casi siempre le facturás', id: 'habitual', label: 'Valores habituales' },
   ];
 
-/** Lo que pide cada dato extra: el texto o la condición. Vacío, no se carga. */
-async function askExtras(
-  fields: readonly ExtraField[],
-  input: ClientInput,
-  defaults: { readonly condicionIva?: BillingIvaCondition; readonly domicilio?: string },
+/** Lo respondido en "¿Agregás más datos?", por dato: vuelve escrito si se vuelve a la lista y se marca otra vez. */
+type ExtraAnswers = Partial<Pick<ClientInput, ExtraField>>;
+
+interface ExtraDefaults {
+  readonly condicionIva?: BillingIvaCondition;
+  readonly domicilio?: string;
+}
+
+/** La pregunta de un dato extra, con lo respondido antes (o lo del padrón) escrito. Vacío, no se carga. */
+async function askExtra(
+  field: ExtraField,
+  answers: ExtraAnswers,
+  defaults: ExtraDefaults,
   family: HabitualFamily,
-): Promise<Back | ClientInput> {
-  let extra: ClientInput = input;
+): Promise<Back | ExtraAnswers> {
+  if (field === 'habitual') {
+    const habitual = await askNewHabitual(family, answers.habitual);
 
-  for (const field of fields) {
-    if (field === 'habitual') {
-      const habitual = await askNewHabitual(family);
-
-      if (habitual === BACK) {
-        return BACK;
-      }
-
-      extra = Object.keys(habitual).length > 0 ? { ...extra, habitual } : extra;
-      continue;
-    }
-
-    if (field === 'condicionIva') {
-      const condition = await chooseStep('Condición frente al IVA:', ivaConditionChoices(), defaults.condicionIva);
-
-      if (condition === BACK) {
-        return BACK;
-      }
-
-      extra = { ...extra, condicionIva: condition };
-      continue;
-    }
-
-    const label = EXTRA_FIELDS.find((entry) => entry.id === field)?.label ?? field;
-    const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : label}:`, {
-      hint: SKIP_HINT,
-      previousAnswer: field === 'domicilio' ? defaults.domicilio : undefined,
-      validate: field === 'emails' ? validateEmails : undefined,
-    });
-
-    if (answer === BACK) {
-      return BACK;
-    }
-
-    if (answer.trim()) {
-      extra = field === 'emails' ? { ...extra, emails: splitEmails(answer) } : { ...extra, [field]: answer.trim() };
-    }
+    return habitual === BACK ? BACK : { habitual: Object.keys(habitual).length > 0 ? habitual : undefined };
   }
 
-  return extra;
+  if (field === 'condicionIva') {
+    const condition = await chooseStep(
+      'Condición frente al IVA:',
+      ivaConditionChoices(),
+      answers.condicionIva ?? defaults.condicionIva,
+    );
+
+    return condition === BACK ? BACK : { condicionIva: condition };
+  }
+
+  const label = EXTRA_FIELDS.find((entry) => entry.id === field)?.label ?? field;
+  const answered = field === 'emails' ? answers.emails?.join(', ') : answers[field];
+  const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : label}:`, {
+    hint: SKIP_HINT,
+    previousAnswer: answered ?? (field === 'domicilio' ? defaults.domicilio : undefined),
+    validate: field === 'emails' ? validateEmails : undefined,
+  });
+
+  if (answer === BACK) {
+    return BACK;
+  }
+
+  if (field === 'emails') {
+    return { emails: answer.trim() ? splitEmails(answer) : undefined };
+  }
+
+  return { [field]: answer.trim() || undefined };
+}
+
+/**
+ * Los datos marcados, de a uno: Esc vuelve al anterior y, desde el primero, a "¿Qué datos agregás?" (`back`). Lo
+ * respondido vuelve en `answers` en los dos casos, para no escribirlo de nuevo.
+ */
+async function askExtras(
+  fields: readonly ExtraField[],
+  answers: ExtraAnswers,
+  defaults: ExtraDefaults,
+  family: HabitualFamily,
+): Promise<{ readonly answers: ExtraAnswers; readonly back: boolean }> {
+  let current = answers;
+  let index = 0;
+
+  while (index >= 0 && index < fields.length) {
+    const answer = await askExtra(fields[index] as ExtraField, current, defaults, family);
+
+    if (answer === BACK) {
+      index -= 1;
+      continue;
+    }
+
+    current = { ...current, ...answer };
+    index += 1;
+  }
+
+  return { answers: current, back: index < 0 };
 }
 
 /** El documento y su número, o los datos de uno del exterior. BACK vuelve a la pregunta anterior. */
@@ -358,9 +385,10 @@ export async function addClientFlow(
       }),
     );
     let marked: readonly ExtraField[] = [];
+    let answers: ExtraAnswers = {};
 
-    // Esc en una pregunta de los datos (o en "¿Qué valores habituales cargás?") vuelve a "¿Qué datos agregás?", con lo
-    // marcado; Esc acá lo guarda con lo que ya tiene.
+    // Esc en la primera pregunta de los datos vuelve a "¿Qué datos agregás?", con lo marcado y lo respondido; Esc acá
+    // lo guarda con lo que ya tiene.
     for (;;) {
       const fields = await chooseManyStep('¿Qué datos agregás?', choices, marked);
 
@@ -368,9 +396,9 @@ export async function addClientFlow(
         break;
       }
 
-      const extra = await askExtras(
+      const result = await askExtras(
         fields,
-        input,
+        answers,
         {
           condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
           domicilio: lookup?.taxpayer?.address ?? undefined,
@@ -379,8 +407,15 @@ export async function addClientFlow(
         document.kind === 'exterior' ? 'e' : 'abc',
       );
 
-      if (extra !== BACK) {
-        input = extra;
+      answers = result.answers;
+
+      if (!result.back) {
+        // Solo lo marcado en esta vuelta, y lo que no quedó vacío.
+        const chosen = Object.fromEntries(
+          fields.flatMap((field) => (answers[field] === undefined ? [] : [[field, answers[field]]])),
+        ) as ExtraAnswers;
+
+        input = { ...input, ...chosen };
         break;
       }
 

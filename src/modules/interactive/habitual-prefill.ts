@@ -2,7 +2,7 @@ import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput, BillingConcept, BillingIvaRate } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
-import { toIsoCurrencyCode } from '../billing/currency-codes';
+import { isSameCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
 import { type BillingHabitual, billingHabitualFor } from '../clients/client-habitual';
 import type { ArcliConfig } from '../config/config.schemas';
 
@@ -116,27 +116,59 @@ export function habitualIvaRate(
 }
 
 /**
- * Lo que la entrada toma de los valores habituales además de los opcionales: qué datos del PDF son los suyos sin cambiar
- * (no los escribió quien factura) y la alícuota que no sirve para el comprobante, para el aviso de la vista previa
- * (`ignoredHabitualWarnings`). Solo mientras el cliente sea el receptor.
+ * Si la moneda de la entrada es la habitual del cliente tal como la pone `--cliente`: la misma, sin `--misma-moneda` ni
+ * una cotización escrita. Entonces el comando equivalente no lleva `--moneda` y el CLI la marca como del cliente.
+ */
+export function currencyFromSavedClient(
+  input: Partial<Pick<BillingCommandInput, 'currencyCode' | 'exchangeRate' | 'exchangeRateSource' | 'sameCurrency'>>,
+  habitual: Pick<BillingHabitual, 'codigoMoneda'> | undefined,
+): boolean {
+  return (
+    habitual?.codigoMoneda !== undefined &&
+    input.currencyCode !== undefined &&
+    isSameCurrency(habitual.codigoMoneda, input.currencyCode) &&
+    !input.sameCurrency &&
+    !(input.exchangeRate && !input.exchangeRateSource)
+  );
+}
+
+/** La entrada del asistente que mira `habitualInputFields`: lo que puede venir del cliente. */
+type HabitualInputSource = Partial<
+  Pick<
+    BillingCommandInput,
+    | 'currencyCode'
+    | 'exchangeRate'
+    | 'exchangeRateSource'
+    | 'ivaRate'
+    | 'pdfDescription'
+    | 'saleCondition'
+    | 'sameCurrency'
+  >
+>;
+
+/**
+ * Lo que la entrada toma de los valores habituales: qué datos son los del cliente sin cambiar (los que el comando
+ * equivalente no escribe, así pegado marca lo mismo) y la alícuota que no sirve para el comprobante, para el aviso de
+ * la vista previa (`ignoredHabitualWarnings`). Solo mientras el cliente sea el receptor.
  */
 export function habitualInputFields(
   client: SavedClientChoice | undefined,
   voucherKind: Pick<VoucherKindDefinition, 'letter'> | undefined,
-  pdf: Pick<AdvancedOptions, 'pdfDescription' | 'saleCondition'>,
+  input: HabitualInputSource,
 ): Pick<BillingCommandInput, 'fromSavedClient' | 'savedClientIgnored'> {
   if (!client) {
     return {};
   }
 
   const { ignored, values } = billingHabitualFor(client.habitual, voucherKind);
+  const same = (value: unknown, current: unknown) => value !== undefined && value === current;
+  // En el orden del comando (`HABITUAL_INPUT_FIELDS` de billing.input.ts), así la entrada es la misma que pegada. El
+  // concepto no: el comando siempre lo escribe.
   const fromSavedClient = [
-    ...(values.descripcion !== undefined && values.descripcion === pdf.pdfDescription
-      ? (['pdfDescription'] as const)
-      : []),
-    ...(values.condicionVenta !== undefined && values.condicionVenta === pdf.saleCondition
-      ? (['saleCondition'] as const)
-      : []),
+    ...(same(values.alicuotaIva, input.ivaRate) ? (['ivaRate'] as const) : []),
+    ...(currencyFromSavedClient(input, values) ? (['currencyCode'] as const) : []),
+    ...(same(values.condicionVenta, input.saleCondition) ? (['saleCondition'] as const) : []),
+    ...(same(values.descripcion, input.pdfDescription) ? (['pdfDescription'] as const) : []),
   ];
 
   return {

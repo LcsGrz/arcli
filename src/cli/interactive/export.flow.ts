@@ -309,8 +309,8 @@ function exportSteps(
       },
     },
     {
-      // Otro cliente guardado (u otro escrito) vuelve a precargar el tipo y, fuera de bienes, el incoterm.
-      dependsOn: [habitualDependency('tipoExpo', 'incoterm')],
+      // Otro cliente guardado (u otro escrito) con otro tipo habitual vuelve a precargarlo.
+      dependsOn: [habitualDependency('tipoExpo')],
       edit: exportTypeEdit(),
       name: 'tipo',
       run: async (state, { previous }) => {
@@ -321,14 +321,8 @@ function exportSteps(
         );
 
         // La fecha de pago solo va en servicios y otros: si se vuelve y se elige bienes, no queda la anterior. Fuera de
-        // bienes no se pregunta el incoterm: el habitual va igual, como con `--cliente` (vaciarlo lo desvincularía).
-        return exportType === BACK
-          ? BACK
-          : {
-              exportType,
-              incoterm: exportType === BILLS_EXPORT_TYPE ? undefined : habitualOf(state).incoterm,
-              paymentDate: undefined,
-            };
+        // bienes no se pregunta el incoterm: el habitual lo pone la entrada (`buildExportInput`), como `--cliente`.
+        return exportType === BACK ? BACK : { exportType, incoterm: undefined, paymentDate: undefined };
       },
     },
     // La moneda antes del monto: la pregunta del monto la nombra (REV-74, #12) y, si cambia, el monto se vuelve a
@@ -374,13 +368,14 @@ function exportSteps(
     ),
     // Sin "Monto total": el total es la suma de los items, que ARCA exige (NAV-10). Los precios van en la moneda: si
     // cambia, los items se conservan y el paso avisa que hay que revisar los importes. Otra moneda olvida la respuesta
-    // pero no la lista, que guarda en el memo de la moneda: al editar solo "Moneda" tambien se vuelve aca (HE3).
+    // pero no la lista, que guarda en el memo del cliente (un paso que nunca se olvida): al editar solo "Moneda" tambien
+    // se vuelve aca (HE3), y otro cliente con otra moneda habitual, que olvida la moneda, tampoco la pierde.
     editable(
       exportItemsStep<ExportFlowState>({
         currency: currencyOf,
         dependsOn: [{ fields: ['currencyCode'], step: 'moneda' }],
         items: fieldLens('items'),
-        memoOf: 'moneda',
+        memoOf: 'cliente',
         units: loaders.units,
         voucher: formatVoucherWithArticle(EXPORT_VOUCHER_KIND),
       }),

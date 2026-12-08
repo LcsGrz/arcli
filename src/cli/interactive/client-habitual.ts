@@ -1,4 +1,5 @@
 import { errorText } from '../../lib/files/file-error';
+import { pdfDescriptionError } from '../../modules/billing/pdf-description';
 import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../../modules/billing/sale-condition';
 import {
   HABITUAL_KEYS,
@@ -27,16 +28,26 @@ import { askTextStep, type Choice, chooseManyStep, chooseOrTypeStep, chooseStep 
  * la E del asistente siempre lleva ítems, y con ítems no se usa (en `arcli fe` sin `--item`, sí: se carga con
  * `arcli clientes editar … --descripcion`).
  */
-export const habitualKeysOf = (family: HabitualFamily): readonly HabitualKey[] =>
+const habitualKeysOf = (family: HabitualFamily): readonly HabitualKey[] =>
   family === 'e' ? HABITUAL_KEYS.e.filter((key) => key !== 'descripcion') : HABITUAL_KEYS.abc;
+
+/**
+ * Las de Editar: las que ofrece el asistente y, además, las que el cliente ya tiene (la descripción de la E cargada con
+ * el comando), para poder cambiarlas o borrarlas.
+ */
+export function editableHabitualKeys(
+  family: HabitualFamily,
+  saved: Partial<Readonly<Record<HabitualKey, string>>>,
+): readonly HabitualKey[] {
+  const offered = habitualKeysOf(family);
+
+  return HABITUAL_KEYS[family].filter((key) => offered.includes(key) || saved[key] !== undefined);
+}
 
 /** Las filas de "¿Qué valores habituales cargás?". */
 function habitualKeyChoices(family: HabitualFamily): Array<Choice<HabitualKey>> {
   return habitualKeysOf(family).map((key) => ({ name: HABITUAL_LABELS[key], value: key }));
 }
-
-/** El largo de la descripción del PDF en A, B y C (`pdfDescription` de `billingCommandSchema`). */
-const PDF_DESCRIPTION_MAX = 200;
 
 /**
  * La validación del comando, como texto para la pregunta: el mensaje nombra el valor, no el flag. También los largos con
@@ -50,8 +61,8 @@ function validateHabitual(key: HabitualKey, value: string): string | true {
       return validateExportText('paymentTerms')(value);
     }
 
-    if (key === 'descripcion' && value.trim().length > PDF_DESCRIPTION_MAX) {
-      return `La descripción puede tener hasta ${PDF_DESCRIPTION_MAX} caracteres.`;
+    if (key === 'descripcion') {
+      return pdfDescriptionError(value) ?? true;
     }
 
     return true;
@@ -158,20 +169,31 @@ export async function askHabitualValue(
 }
 
 /**
- * "Valores habituales" de Agregar: cuáles cargar y la pregunta de cada uno. Sin ninguno marcado, nada; Esc en una
- * pregunta vuelve a la anterior, y en la lista, a "¿Qué datos agregás?".
+ * "Valores habituales" de Agregar: cuáles cargar y la pregunta de cada uno, con lo respondido en una vuelta anterior
+ * (`previous`) marcado y escrito. Sin ninguno marcado, nada; Esc en una pregunta vuelve a la anterior, y en la lista, a
+ * "¿Qué datos agregás?".
  */
 export async function askNewHabitual(
   family: HabitualFamily,
+  previous: Partial<Readonly<Record<HabitualKey, string>>> = {},
 ): Promise<Back | Partial<Readonly<Record<HabitualKey, string>>>> {
+  // Lo respondido en una vuelta anterior: marcado en la lista y escrito en cada pregunta.
+  let answered = previous;
+
   for (;;) {
-    const keys = await chooseManyStep('¿Qué valores habituales cargás?', habitualKeyChoices(family));
+    const keys = await chooseManyStep(
+      '¿Qué valores habituales cargás?',
+      habitualKeyChoices(family),
+      Object.keys(answered) as HabitualKey[],
+    );
 
     if (keys === BACK) {
       return BACK;
     }
 
-    const values: Partial<Record<HabitualKey, string>> = {};
+    const values: Partial<Record<HabitualKey, string>> = Object.fromEntries(
+      keys.flatMap((key) => (answered[key] === undefined ? [] : [[key, answered[key]]])),
+    );
     let index = 0;
 
     while (index >= 0 && index < keys.length) {
@@ -193,5 +215,7 @@ export async function askNewHabitual(
     if (index >= 0) {
       return values;
     }
+
+    answered = values;
   }
 }

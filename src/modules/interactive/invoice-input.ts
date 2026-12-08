@@ -81,9 +81,8 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
   // Los valores habituales, solo si la entrada sigue siendo del cliente (`--cliente` en el comando equivalente).
   const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
 
-  return {
+  const fields = {
     ...advanced,
-    ...habitualInputFields(savedClient, voucherKind, state.advanced),
     cbu,
     // Como en el CLI: el alias de la config va solo con su CBU.
     cbuAlias: fce ? (state.cbuAlias ?? savedCbuAlias(defaults, cbu)) : undefined,
@@ -98,6 +97,8 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
     totalAmount: state.totalAmount,
     transferMode: fce ? state.advanced.transferMode : undefined,
   };
+
+  return { ...fields, ...habitualInputFields(savedClient, voucherKind, fields) };
 }
 
 /** Lo que las reglas necesitan del emisor ademas de la entrada: su CUIT y hoy (yyyymmdd). */

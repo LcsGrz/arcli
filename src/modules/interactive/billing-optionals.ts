@@ -6,6 +6,7 @@ import type { BillingRuleContext } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
+import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { formatSaleCondition } from '../billing/sale-condition';
 import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
@@ -193,7 +194,7 @@ function describePdfData(options: AdvancedOptions, context: BillingOptionalsCont
       ? undefined
       : formatSaleCondition(options.saleCondition ?? context.savedClientPdf?.configSaleCondition);
 
-  return `${options.pdfDescription ?? 'Según detalle'}, ${condition ?? 'sin condición de venta'}`;
+  return `${options.pdfDescription ?? DEFAULT_PDF_DESCRIPTION}, ${condition ?? 'sin condición de venta'}`;
 }
 
 const copiedFrom = (context: BillingOptionalsContext): string => context.copiedFrom ?? '';

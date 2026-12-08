@@ -11,6 +11,7 @@ import {
 } from '../../lib/numbers/argentine-amount';
 
 import { DEFAULT_CURRENCY_CODE } from './billing.constants';
+import { PDF_DESCRIPTION_MAX } from './pdf-description';
 import { saleConditionSchema } from './sale-condition';
 
 const BILLING_CONCEPT_ALIASES = {
@@ -237,7 +238,7 @@ export const billingCommandSchema = z.object({
   /** `true` con --exportar-pdf, `false` con --sin-pdf; sin definir, decide la config. */
   pdf: z.boolean().optional(),
   /** Solo para el PDF: ARCA no guarda descripcion ni datos del receptor. */
-  pdfDescription: z.string().trim().min(1).max(200).optional(),
+  pdfDescription: z.string().trim().min(1).max(PDF_DESCRIPTION_MAX).optional(),
   pointOfSale: z
     .number()
     .int()

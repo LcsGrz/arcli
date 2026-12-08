@@ -657,6 +657,67 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
     expect((await savedClient('acme'))?.valoresPorDefecto).toBeUndefined();
   });
 
+  it('Esc entre los datos vuelve al anterior y, desde el primero, a la lista: lo respondido arranca escrito', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Teléfono', 'Notas', 'Valores habituales']],
+      [/^Teléfono/, '11 4444-5555'],
+      [/^Notas/, 'Paga a 30 días'],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto']],
+      [/^Concepto habitual/, BACK],
+      // Esc en la lista de valores habituales: a Notas, a Teléfono y, desde ahí, a "¿Qué datos agregás?".
+      [/^¿Qué valores habituales cargás\?/, BACK],
+      [/^Notas/, BACK],
+      [/^Teléfono/, BACK],
+      [/^¿Qué datos agregás\?/, ['Teléfono', 'Valores habituales']],
+      [/^Teléfono/, '11 4444-5555'],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto']],
+      [/^Concepto habitual/, 'Servicios'],
+      ...toMenu,
+    ]);
+
+    const typed = (question: RegExp) =>
+      script.askTextStep.mock.calls
+        .filter(([message]) => question.test(message))
+        .map(([, options]) => options?.previousAnswer);
+    const lists = script.chooseManyStep.mock.calls.filter(([message]) => /Qué datos agregás/.test(message));
+
+    expect(typed(/^Teléfono/)).toEqual([undefined, '11 4444-5555', '11 4444-5555']);
+    expect(typed(/^Notas/)).toEqual([undefined, 'Paga a 30 días']);
+    expect(lists[1]?.[2]).toEqual(['telefono', 'notas', 'habitual']);
+    // Notas quedó desmarcada en la segunda vuelta: lo escrito no se guarda.
+    expect(await savedClient('acme')).toMatchObject({
+      telefono: '11 4444-5555',
+      valoresPorDefecto: { abc: { concepto: 'servicios' } },
+    });
+    expect((await savedClient('acme'))?.notas).toBeUndefined();
+  });
+
+  it('Editar de un cliente del exterior muestra la descripción que ya tiene, para cambiarla o borrarla', async () => {
+    await seedClients({ ...ACME_US, valoresPorDefecto: { e: { descripcion: 'Consultoría', incoterm: 'FOB' } } });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME LLC'],
+      [/^¿Qué hacemos con ACME LLC\?/, 'Editar'],
+      [EDIT_LIST, 'Descripción'],
+      [/^Descripción habitual/, ''],
+      [EDIT_LIST, 'Listo'],
+      [/^¿Qué hacemos con ACME LLC\?/, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    expect(optionsOf(EDIT_LIST)[0]).toEqual(expect.arrayContaining(['Descripción — Consultoría', 'Incoterm — FOB']));
+    expect((await savedClient('acme-us'))?.valoresPorDefecto).toEqual({ e: { incoterm: 'FOB' } });
+  });
+
   it('Agregar uno del exterior ofrece los de la E', async () => {
     await walk([
       [MAIN, 'Clientes'],

@@ -1,6 +1,7 @@
 import { errorText } from '../../lib/files/file-error';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
+import { DEFAULT_PDF_DESCRIPTION } from '../../modules/billing/pdf-description';
 import {
   SALE_CONDITION_KEYS,
   SALE_CONDITION_LABELS,
@@ -22,7 +23,7 @@ import type { DeliveryInterruption } from '../interruption';
 
 import type { WrittenReceiver } from './emission-closing';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
-import { SKIP_HINT } from './text-hints';
+import { PDF_DESCRIPTION_HINT, SKIP_HINT } from './text-hints';
 
 type IssuerKey = 'cuit' | 'emisor.domicilio' | 'emisor.inicioActividades' | 'emisor.razonSocial';
 
@@ -139,10 +140,10 @@ async function askPdfAnswers(
   // La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle".
   const description = input.pdfDescription
     ? await askText('Descripción del comprobante:', {
-        hint: '(vacío, "Según detalle")',
+        hint: PDF_DESCRIPTION_HINT,
         previousAnswer: input.pdfDescription,
       })
-    : await askText('Descripción del comprobante (Enter para "Según detalle")');
+    : await askText(`Descripción del comprobante (Enter para "${DEFAULT_PDF_DESCRIPTION}")`);
   // Lo que trajo el padron se propone: Enter lo deja, en lugar de borrarlo.
   const receiverName = await askText('Nombre o razón social del receptor:', {
     defaultValue: input.receiverName,

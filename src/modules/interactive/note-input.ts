@@ -236,9 +236,8 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
   const receiverFields = receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver);
   const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
 
-  return {
+  const fields = {
     ...noteCurrency(state, advanced),
-    ...habitualInputFields(savedClient, noteKind, advanced),
     // La descripción y la condición de venta del cliente guardado (solo en una nota por período).
     pdfDescription: period ? advanced.pdfDescription : undefined,
     saleCondition: period ? advanced.saleCondition : undefined,
@@ -277,6 +276,8 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
     totalAmount: state.totalAmount,
     untaxedAmount: state.annulsTotal ? copy?.untaxedAmount : advanced.untaxedAmount,
   };
+
+  return { ...fields, ...habitualInputFields(savedClient, noteKind, fields) };
 }
 
 /**

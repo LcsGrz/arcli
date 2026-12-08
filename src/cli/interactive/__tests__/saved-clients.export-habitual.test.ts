@@ -8,6 +8,7 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
 import { ExportService } from '../../../modules/export/export.service';
 import type { ExportVoucherPayload, ResolvedExportVoucher } from '../../../modules/export/export.types';
+import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
@@ -22,7 +23,7 @@ import type { InteractiveSession } from '../session';
 
 import { captured, parseWithProgram } from './equivalent-command.parse';
 import { ACME_US, ISSUER_CUIT, removeLocalData, savedClient, seedClients } from './saved-clients.fixture';
-import { createScript, type ScriptedAnswer, singleExportItem } from './script';
+import { createScript, KEEP_EXPORT_ITEMS, type ScriptedAnswer, singleExportItem } from './script';
 
 /*
  * Los valores habituales de la E de un cliente del exterior guardado: la moneda, el tipo, el incoterm y la forma de
@@ -181,6 +182,33 @@ const GLOBEX: ClientData = {
   nombre: 'Globex Corp.',
   pais: 212,
 };
+
+/** Servicios en dólares con su forma de pago, y otro en euros con otra: para cambiar de uno a otro. */
+const DOLLAR_CLIENT: ClientData = {
+  ...ACME_US,
+  valoresPorDefecto: { e: { codigoMoneda: 'DOL', formaPago: 'Carta de crédito', tipoExpo: 2 } },
+};
+const EURO_CLIENT: ClientData = {
+  ...GLOBEX,
+  valoresPorDefecto: { e: { codigoMoneda: 'EUR', formaPago: 'Cobranza documentaria', tipoExpo: 2 } },
+};
+/** "Otros" (tipo 4) con incoterm FOB, y otro igual con CIF: entre ellos solo cambia el incoterm, que no se pregunta. */
+const FOB_OTHERS: ClientData = { ...ACME_US, valoresPorDefecto: { e: { incoterm: 'FOB', tipoExpo: 4 } } };
+const CIF_OTHERS: ClientData = { ...GLOBEX, valoresPorDefecto: { e: { incoterm: 'CIF', tipoExpo: 4 } } };
+
+/** Dos ítems en la moneda del comprobante. */
+const TWO_ITEMS: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
+  [/^Descripción del ítem 1:/, 'Consultoría'],
+  [/^Cantidad:/, ''],
+  [/^Unidad:/, 'unidades'],
+  [/^(?:Importe|Precio unitario)/, '1.000'],
+  [/^Descripción del ítem 2 \(Enter para terminar\):/, 'Soporte'],
+  [/^Cantidad:/, '1'],
+  [/^Unidad:/, 'unidades'],
+  [/^(?:Importe|Precio unitario)/, '500'],
+  [/^Descripción del ítem 3 \(Enter para terminar\):/, ''],
+  [/^Importe total/, 'Confirmar'],
+];
 
 type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
 
@@ -365,6 +393,110 @@ describe('la E con los valores habituales del cliente del exterior', () => {
     expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Cliente: 'Globex Corp.', Incoterms: '' }));
     expect(lastCommand()).toMatch(/--cliente globex /);
     expect(lastCommand()).not.toContain('--incoterm');
+    expect(await pastedPayload(lastCommand())).toEqual(payloads.at(-1));
+  });
+
+  it('otro cliente con otra moneda y otra forma de pago: se vuelven a preguntar con las suyas y los ítems quedan', async () => {
+    await seedClients(DOLLAR_CLIENT, EURO_CLIENT);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
+      ...TWO_ITEMS,
+      [/Forma de pago/, 'Carta de crédito'],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos la factura de exportación E en testing/, 'No, editar datos'],
+      [/^¿Qué datos cambiamos\?/, ['Cliente']],
+      [/cliente del exterior/, 'Globex Corp.'],
+      [/Moneda del comprobante/, 'EUR'],
+      [/Cómo te pagan/, 'En euros'],
+      // Los ítems arrancan con los de antes, como con otra moneda elegida a mano: se revisan los importes.
+      ...KEEP_EXPORT_ITEMS,
+      [/Forma de pago/, 'Cobranza documentaria'],
+      ...EMIT,
+    ]);
+
+    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+
+    expect(markedAt(/Moneda del comprobante/)).toEqual(['DOL', '060']);
+    expect(typedAt(/Forma de pago/)).toEqual(['Carta de crédito', 'Cobranza documentaria']);
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        Cliente: 'Globex Corp.',
+        Forma_pago: 'Cobranza documentaria',
+        Items: {
+          Item: [expect.objectContaining({ Pro_ds: 'Consultoría' }), expect.objectContaining({ Pro_ds: 'Soporte' })],
+        },
+        Moneda_Id: '060',
+      }),
+    );
+    expect(await pastedPayload(lastCommand())).toEqual(payloads.at(-1));
+  });
+
+  it('otro cliente que solo cambia el incoterm (fuera de bienes): no se vuelve a preguntar nada y la cotización escrita queda', async () => {
+    await seedClients(FOB_OTHERS, CIF_OTHERS);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Qué exportás/, 'Otros'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En pesos'],
+      [/^Cotización de USD/, '1.300'],
+      ...singleExportItem('1.500', 'Consultoría'),
+      [/Forma de pago/, 'Transferencia Internacional'],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos la factura de exportación E en testing/, 'No, editar datos'],
+      [/^¿Qué datos cambiamos\?/, ['Cliente']],
+      [/cliente del exterior/, 'Globex Corp.'],
+      ...EMIT,
+    ]);
+
+    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+
+    expect(payloads[0]).toMatchObject({ Incoterms: 'FOB', Moneda_ctz: 1300 });
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ Cliente: 'Globex Corp.', Incoterms: 'CIF', Moneda_ctz: 1300 }),
+    );
+    expect(await pastedPayload(lastCommand())).toEqual(payloads.at(-1));
+  });
+
+  it('"Volver" hasta el cliente y otro: lo que precargaba el anterior se vuelve a preguntar con lo del nuevo', async () => {
+    await seedClients(DOLLAR_CLIENT, EURO_CLIENT);
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, BACK],
+      [/Moneda del comprobante/, BACK],
+      [/Qué exportás/, BACK],
+      // Lo que cargó el cliente sin preguntar se pregunta al volver, con lo suyo escrito.
+      [/^ID impositivo/, BACK],
+      [/^País de destino/, BACK],
+      [/^Domicilio/, BACK],
+      [/cliente del exterior/, 'Globex Corp.'],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'EUR'],
+      [/Cómo te pagan/, 'En euros'],
+      ...singleExportItem('1.500', 'Consultoría'),
+      [/Forma de pago/, 'Cobranza documentaria'],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      ...EMIT,
+    ]);
+
+    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+
+    // Al volver, la elegida (DOL); con el otro cliente, la suya.
+    expect(markedAt(/Moneda del comprobante/)).toEqual(['DOL', 'DOL', '060']);
+    expect(typedAt(/Forma de pago/)).toEqual(['Cobranza documentaria']);
+    expect(gateway.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ Cliente: 'Globex Corp.', Forma_pago: 'Cobranza documentaria', Moneda_Id: '060' }),
+    );
     expect(await pastedPayload(lastCommand())).toEqual(payloads.at(-1));
   });
 

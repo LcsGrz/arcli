@@ -27,7 +27,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { bold, colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
 import { actionChoice } from './action-choice';
-import { askHabitualValue, habitualKeysOf } from './client-habitual';
+import { askHabitualValue, editableHabitualKeys } from './client-habitual';
 import {
   type ClientsContext,
   countriesOf,
@@ -205,8 +205,8 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
   const fields = EDIT_FIELDS.filter((field) => !field.foreign || client.pais !== undefined);
   const canRefresh = context.runtime.environment === 'produccion' && padronCuitOf(client) !== undefined;
   // Los valores habituales de su familia, como `clientes editar` (`--concepto`… o, del exterior, `--incoterm`…).
-  const habitualKeys = habitualKeysOf(habitualFamilyOf(client));
   const saved = storedHabitual(client);
+  const habitualKeys = editableHabitualKeys(habitualFamilyOf(client), saved);
   let draft: EditDraft = { changes: {}, habitual: {}, padron: false };
   let last: string | undefined;
 

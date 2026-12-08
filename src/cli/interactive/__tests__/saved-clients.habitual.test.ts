@@ -478,6 +478,34 @@ describe('la descripción y la condición de venta, antes de emitir', () => {
     expect(paste.input).toMatchObject({ pdfDescription: 'Según detalle', saleCondition: null });
   });
 
+  it('un cliente con descripción y sin condición de venta: arranca en la de la config, y Enter la deja', async () => {
+    await seedClients(LORO);
+
+    const session = approvingSession({ condicionVenta: 'contado' });
+
+    await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Loro Servicios SRL'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1.210'],
+        [/Agregamos/, [PDF_OPTIONAL]],
+        [/^Descripción del comprobante/, 'Desarrollo a medida'],
+        [/^Condición de venta/, ''],
+        EMIT,
+      ],
+      invoice(session),
+    );
+
+    const condition = screens.script.chooseOrTypeStep.mock.calls.find(([message]) =>
+      /^Condición de venta/.test(message),
+    );
+
+    expect(condition?.[2]).toMatchObject({ previous: 'contado' });
+    expect(vi.mocked(offerPdf).mock.calls[0]?.[1]).toMatchObject({ saleCondition: 'contado' });
+  });
+
   it('sin un cliente con descripción o condición de venta, ese opcional no está', async () => {
     await seedClients(JUAN_HABITUAL);
     await walk(
@@ -496,6 +524,77 @@ describe('la descripción y la condición de venta, antes de emitir', () => {
     const optionals = screens.script.chooseManyStep.mock.calls.find(([message]) => /Agregamos/.test(message));
 
     expect((optionals?.[1] ?? []).map((choice) => stripAnsi(choice.name))).not.toContain(PDF_OPTIONAL);
+  });
+});
+
+describe('otro cliente en el recibo y en la nota por período (revisión de #386)', () => {
+  it('recibo A: "No, editar datos" con otro cliente vuelve a preguntar el concepto, con el del nuevo', async () => {
+    await seedClients(ACME_HABITUAL, LORO);
+
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        [/recibo querés/, 'Recibo A'],
+        [/A quién le hacés el recibo/, SAVED_CLIENT],
+        [CLIENT_LIST, 'ACME S.A.'],
+        [/Qué estás cobrando/, 'Productos'],
+        [/Monto total en USD/, '1.105'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Receptor']],
+        [/A quién le hacés el recibo/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Loro Servicios SRL'],
+        [/Qué estás cobrando/, 'Servicios'],
+        // Otra moneda (la de la config): el monto se vuelve a escribir.
+        [/Monto total/, '1.210'],
+        NO_EMIT,
+      ],
+      () => runInvoiceFlow(session, true),
+    );
+
+    expect(markedAt(/Qué estás cobrando/)).toEqual(['productos', 'servicios']);
+    expect(requests.at(-1)).toMatchObject({ Concepto: 2, Iva: [{ Id: 5 }], MonId: 'PES' });
+    expect((await pasted(session)).request).toEqual(requests.at(-1));
+  });
+
+  it('nota por período: "Volver" hasta el receptor y otro cliente marca su concepto y su alícuota', async () => {
+    await seedClients(ACME_HABITUAL, LORO);
+
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura A'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/10/2026'],
+        [/Período hasta/, '31/10/2026'],
+        [/A quién va la nota/, SAVED_CLIENT],
+        [CLIENT_LIST, 'ACME S.A.'],
+        [/Qué concepto ajusta la nota/, 'Productos'],
+        [/Monto de la nota de crédito en USD/, '1.105'],
+        [/Alícuota de IVA/, BACK],
+        // La condición del cliente se cargó sin preguntar; volviendo, se pregunta con ella marcada.
+        [/Condición frente al IVA/, BACK],
+        [/Monto de la nota de crédito en USD/, BACK],
+        [/Qué concepto ajusta la nota/, BACK],
+        [/A quién va la nota/, SAVED_CLIENT],
+        [CLIENT_LIST, 'Loro Servicios SRL'],
+        [/Qué concepto ajusta la nota/, 'Servicios'],
+        // El monto escrito antes, en dólares: arranca con él y, como la moneda cambió, se vuelve a pedir en pesos.
+        [/Monto de la nota de crédito en USD/, '1.105'],
+        [/Alícuota de IVA/, '21%'],
+        [/Agregamos/, []],
+        [/^Monto de la nota de crédito:/, '1.210'],
+        NO_EMIT,
+      ],
+      () => runNoteFlow(session, 'credito'),
+    );
+
+    // El del medio es al volver (lo respondido); al final, el del nuevo cliente.
+    expect(markedAt(/Qué concepto ajusta la nota/)).toEqual(['productos', 'productos', 'servicios']);
+    expect(markedAt(/Alícuota de IVA/)).toEqual(['10.5', '21']);
+    expect(requests.at(-1)).toMatchObject({ Concepto: 2, Iva: [{ Id: 5 }], MonId: 'PES' });
+    expect((await pasted(session)).request).toEqual(requests.at(-1));
   });
 });
 
