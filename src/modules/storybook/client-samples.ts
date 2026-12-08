@@ -14,7 +14,7 @@ import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 /*
  * CLIENTES-1 en el storybook (escena Clientes): la lista con y sin búsqueda, la ficha de una empresa con sus últimos
- * comprobantes, la de un cliente del exterior con el nombre del país, lo que se ve al agregar (con y sin nombre, y el
+ * comprobantes y sus valores habituales, la de un cliente del exterior con el nombre del país y los suyos de la E, lo que se ve al agregar (con y sin nombre, y el
  * aviso del padrón), antes de eliminar y después, y el error con parecidos. Todo ficticio.
  */
 
@@ -38,6 +38,10 @@ const COMPANY = stored({
   numeroDocumento: '30711111111',
   telefono: '11 4444-5555',
   tipoDocumento: 80,
+  // Sus valores habituales: la ficha los muestra aparte, y al facturarle con `--cliente` o en el asistente llegan solos.
+  valoresPorDefecto: {
+    abc: { alicuotaIva: '10.5', concepto: 'servicios', condicionVenta: 'contado', descripcion: 'Soporte mensual' },
+  },
 });
 
 const PERSON = stored({
@@ -61,6 +65,7 @@ const FOREIGN = stored({
   lastUsedAt: '2026-11-15T16:45:00.000Z',
   nombre: 'Acme Inc.',
   pais: 212,
+  valoresPorDefecto: { e: { codigoMoneda: 'DOL', idioma: 2, incoterm: 'FOB', tipoExpo: 1 } },
 });
 
 /** Del exterior, cargado por código sin red: sin el nombre del país. */

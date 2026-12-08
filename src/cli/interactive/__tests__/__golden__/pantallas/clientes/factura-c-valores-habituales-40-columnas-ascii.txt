@@ -1,0 +1,148 @@
+? [lista] ¿Qué comprobante querés emitir?
+  arranca en: Factura C
+  · Factura A — Entre responsables inscriptos, o de RI a monotributista
+  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  > Factura C — La emiten monotributistas y exentos
+  · Factura de crédito electrónica A — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de exportación E — A un cliente del exterior: servicios o bienes
+  = Factura C
+
+? [lista] ¿A quién le facturás?
+  arranca en: (ninguna)
+  · Cliente guardado… — Uno de tus clientes, con sus datos
+  · Consumidor final
+  · Con CUIT
+  · Con DNI
+  · Con CUIL
+  = Cliente guardado…
+
+? [lista con filtro] ¿A qué cliente?
+  arranca en: (ninguna)
+  · acme  ACME S.A. - CUIT 30-71222222-7 (busca tambien: acme Acme 30712222227 compras@acme.example)
+  · coop  Cooperativa Exenta Ltda - CUIT 30-70996581-2 (busca tambien: coop 30709965812)
+  · juan  Juan Pérez - DNI 12.345.678 (busca tambien: juan 12345678 juan@example.com)
+  · loro  Loro Servicios SRL - CUIT 30-54668997-9 (busca tambien: loro 30546689979)
+  = loro  Loro Servicios SRL - CUIT 30-54668997-9
+
+? [lista] ¿Qué estás facturando?
+  arranca en: Servicios
+  > Servicios
+  · Productos
+  · Productos y servicios
+  = Servicios
+
+? [texto] Monto total en USD:
+  = "1.000"
+
+? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
+  [ ] Fecha del comprobante — hoy
+  [ ] Moneda extranjera — dólares, cotización oficial de ARCA
+  [ ] Período del servicio — hoy
+  [ ] Vencimiento del pago — por defecto
+  = (nada marcado)
+
+== pantalla ==
++--------------------------------------+
+|                                      |
+|        Estás en TESTING: los         |
+|      comprobantes son de prueba      |
+|     y no tienen validez fiscal.      |
+|                                      |
++--------------------------------------+
+
++--------------- AVISOS ---------------+
+|                                      |
+|  - La alícuota habitual del cliente  |
+|    "loro" no se usa: la factura C    |
+|    no discrimina IVA.                |
+|  - Sin `--cm` se usa la cotización   |
+|    oficial de ARCA para USD          |
+|    (1.450). Para usar otra,          |
+|    `--cotizacion-moneda`.            |
+|                                      |
++--------------------------------------+
+
++------------- FACTURA C --------------+
+|                                      |
+|  Concepto                            |
+|    Servicios                         |
+|  Punto de venta                      |
+|    3                                 |
+|  Fecha del comprobante               |
+|    18/11/2026                        |
+|  Tipo de documento                   |
+|    CUIT                              |
+|  Número de documento                 |
+|    30-54668997-9                     |
+|  Receptor                            |
+|    Loro Servicios SRL                |
+|  IVA receptor                        |
+|    Responsable inscripto             |
+|  Moneda                              |
+|    Dólares estadounidenses (USD)     |
+|  Cotización                          |
+|    1.450                             |
+|  Importe neto                        |
+|    1.000 USD                         |
+|  Importe total                       |
+|    1.000 USD                         |
+|  Servicio desde                      |
+|    18/11/2026                        |
+|  Servicio hasta                      |
+|    18/11/2026                        |
+|  Vencimiento del pago                |
+|    18/11/2026                        |
+|                                      |
++--------------------------------------+
+|                                      |
+|              SIN EMITIR              |
+|                                      |
++--------------------------------------+
+
+== comando equivalente ==
+arcli fc -m 1000 --cs --cliente loro --testing --emitir
+
+== pantalla ==
+| Esto equivale a:
+| arcli fc -m 1000 --cs --cliente loro --testing --emitir
+
+? [lista] ¿Emitimos la factura C en testing?
+  arranca en: v Sí, emitir ahora
+  > v Sí, emitir ahora
+  · v Sí, emitir y generar el PDF
+  · ~ No, editar datos
+  · x No, dejar sin emitir
+  = x No, dejar sin emitir
+
+== pantalla ==
++--------------------------------------+
+|                                      |
+|          No se emitió nada.          |
+|                                      |
++--------------------------------------+
+
+== solicitud a ARCA (FECAESolicitar, sin el numero) ==
+{
+  "CanMisMonExt": "N",
+  "CantReg": 1,
+  "CbteFch": "20261118",
+  "CbteTipo": 11,
+  "Concepto": 2,
+  "CondicionIVAReceptorId": 1,
+  "DocNro": 30546689979,
+  "DocTipo": 80,
+  "FchServDesde": "20261118",
+  "FchServHasta": "20261118",
+  "FchVtoPago": "20261118",
+  "ImpIVA": 0,
+  "ImpNeto": 1000,
+  "ImpOpEx": 0,
+  "ImpTotal": 1000,
+  "ImpTotConc": 0,
+  "ImpTrib": 0,
+  "MonCotiz": 1450,
+  "MonId": "DOL",
+  "PtoVta": 3
+}

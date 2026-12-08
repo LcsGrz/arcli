@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ClientData } from '../../../modules/clients/client-store';
 import { BACK } from '../../../modules/interactive/wizard';
 import { runClientsMenu } from '../clients.flow';
 import { runInvoiceFlow } from '../invoice.flow';
@@ -242,5 +243,123 @@ describe('golden de pantallas: clientes guardados en el asistente (CLIENTES-1 PR
     expect(panels.filter((line) => line.length > 40)).toEqual([]);
     // eslint-disable-next-line no-control-regex
     expect(panels.join('\n').match(/[^\u0000-\u007F¿¡áéíóúüñÁÉÍÓÚÜÑ]/g)).toBeNull();
+  });
+});
+
+/** Con valores habituales de A, B y C: servicios, 10,5%, dólares, una descripción y contado. */
+const LORO: ClientData = {
+  alias: 'loro',
+  condicionIva: 1,
+  domicilio: 'Corrientes 1234, CABA',
+  nombre: 'Loro Servicios SRL',
+  numeroDocumento: '30546689979',
+  tipoDocumento: 80,
+  valoresPorDefecto: {
+    abc: {
+      alicuotaIva: '10.5',
+      codigoMoneda: 'DOL',
+      concepto: 'servicios',
+      condicionVenta: 'contado',
+      descripcion: 'Mantenimiento mensual del sistema de gestión',
+    },
+  },
+};
+
+const LORO_ACTIONS = /^¿Qué hacemos con Loro Servicios SRL\?/;
+
+/** Buscar a Loro, ver su ficha con los valores habituales y volver. */
+const SEARCH_LORO: Steps = [
+  [MENU, 'Buscar'],
+  [LIST, 'Loro Servicios SRL'],
+  [LORO_ACTIONS, BACK],
+  [LIST, BACK],
+];
+
+/** La Factura C a Loro: la alícuota habitual no va y la vista previa lo avisa. */
+const LORO_INVOICE_C: Steps = [
+  [/comprobante/, 'Factura C'],
+  [/A quién/, 'Cliente guardado'],
+  [/^¿A qué cliente\?/, 'Loro Servicios SRL'],
+  [/Qué estás facturando/, 'Servicios'],
+  [/Monto total en USD/, '1.000'],
+  [/Agregamos/, []],
+  [/Emitimos/, 'No, dejar sin emitir'],
+];
+
+describe('golden de pantallas: los valores habituales de un cliente', () => {
+  beforeEach(async () => {
+    await seedClients(LORO);
+  });
+
+  it('la ficha con los valores habituales', () => golden('clientes/ficha-valores-habituales', SEARCH_LORO));
+
+  it('agregar: "Valores habituales", cuáles cargar y cada pregunta', () =>
+    golden('clientes/agregar-valores-habituales', [
+      [MENU, 'Agregar'],
+      [/documento/, 'CUIT'],
+      [/^CUIT del cliente/, '20-20179706-4'],
+      [/^Razón social/, 'Empresa de Ejemplo SRL'],
+      [/^Alias/, ''],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto', 'Alícuota', 'Moneda', 'Condición de venta']],
+      [/^Concepto habitual/, 'Productos'],
+      [/^Alícuota habitual/, '10,5%'],
+      [/^Moneda habitual/, '(USD)'],
+      [/^Condición de venta habitual/, 'Contado'],
+    ]));
+
+  it('editar: los valores habituales aparte, con su valor, y "Borrar (queda sin cargar)"', () =>
+    golden('clientes/editar-valores-habituales', [
+      [MENU, 'Buscar'],
+      [LIST, 'Loro Servicios SRL'],
+      [LORO_ACTIONS, 'Editar'],
+      [/^¿Qué querés modificar\?/, 'Moneda'],
+      [/^Moneda habitual/, 'Borrar (queda sin cargar)'],
+      [/^¿Qué querés modificar\?/, 'Alícuota'],
+      [/^Alícuota habitual/, '21%'],
+      [/^¿Qué querés modificar\?/, 'Listo'],
+      [LORO_ACTIONS, BACK],
+      [LIST, BACK],
+    ]));
+
+  it('la factura A arranca con sus valores habituales y el comando equivalente usa --cliente', () =>
+    golden(
+      'clientes/factura-valores-habituales',
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Cliente guardado'],
+        [/^¿A qué cliente\?/, 'Loro Servicios SRL'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total en USD/, '1.105'],
+        [/Agregamos/, []],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ],
+      () => runInvoiceFlow(createBillingSession()),
+    ));
+
+  it('a 40 columnas, sin color y en ASCII: la ficha y el aviso de la alícuota en la C', async () => {
+    vi.stubEnv('ARCLI_ASCII', '1');
+    process.stdout.columns = 40;
+
+    try {
+      await golden('clientes/valores-habituales-40-columnas-ascii', SEARCH_LORO);
+
+      const sheet = panelLines();
+
+      await golden('clientes/factura-c-valores-habituales-40-columnas-ascii', LORO_INVOICE_C, () =>
+        runInvoiceFlow(createBillingSession()),
+      );
+
+      const panels = [...sheet, ...panelLines()];
+
+      expect(panels.join('\n')).toContain('Valores habituales');
+      // El comando equivalente no se parte, para copiarlo entero.
+      expect(panels.filter((line) => line.length > 40 && !line.startsWith('| arcli '))).toEqual([]);
+      // eslint-disable-next-line no-control-regex
+      expect(panels.join('\n').match(/[^\u0000-\u007F¿¡áéíóúüñÁÉÍÓÚÜÑ]/g)).toBeNull();
+    } finally {
+      process.stdout.columns = undefined as never;
+    }
   });
 });

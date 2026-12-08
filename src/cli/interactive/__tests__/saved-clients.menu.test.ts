@@ -598,3 +598,123 @@ describe('la base de clientes que no se puede leer, en el menú (CLIENTES-1 PR 4
     expect(written).toContain('¡Hasta la próxima!');
   });
 });
+
+/*
+ * Los valores habituales en Clientes: Agregar los carga desde "¿Agregás más datos?" y Editar los cambia o los borra,
+ * con los mismos valores y la misma validación que `clientes agregar` y `editar` (`--concepto`, `--alicuota`…).
+ */
+describe('los valores habituales de un cliente, en Agregar y Editar', () => {
+  const toMenu: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [[CLIENTS_MENU, BACK], SALIR];
+
+  /** Con qué opción arrancó marcada cada pregunta de lista que coincide. */
+  const markedOf = (question: RegExp): unknown[] =>
+    script.chooseStep.mock.calls.filter(([message]) => question.test(stripAnsi(message))).map((call) => call[2]);
+
+  it('Agregar: "Valores habituales" pregunta cuáles cargar y cada uno, y los guarda como `clientes agregar`', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto', 'Alícuota', 'Moneda', 'Condición de venta']],
+      [/^Concepto habitual/, 'Servicios'],
+      [/^Alícuota habitual/, '10,5%'],
+      // La misma validación que `--moneda`: un código de 3 caracteres.
+      [/^Moneda habitual/, rejecting('(USD)', ['ABCD', /código de 3 caracteres/])],
+      [/^Condición de venta habitual/, 'Contado'],
+      ...toMenu,
+    ]);
+
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
+      abc: { alicuotaIva: '10.5', codigoMoneda: 'USD', concepto: 'servicios', condicionVenta: 'contado' },
+    });
+  });
+
+  it('Agregar uno del exterior ofrece los de la E', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'Del exterior'],
+      [/^Nombre o razón social del cliente del exterior/, 'Globex Corp.'],
+      [/^País/, '212'],
+      [/^CUIT del país/, ''],
+      [/^ID impositivo/, '98-7654321'],
+      [/alias/i, 'globex'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, ['Tipo de exportación', 'Idioma', 'Incoterm', 'Forma de pago']],
+      [/^Tipo de exportación habitual/, 'Bienes'],
+      [/^Idioma habitual/, 'Inglés'],
+      [/^Incoterm habitual/, 'fob'],
+      [/^Forma de pago habitual/, 'Carta de crédito'],
+      ...toMenu,
+    ]);
+
+    const choices = script.chooseManyStep.mock.calls.find(([message]) => /valores habituales/.test(message))?.[1];
+
+    expect(choices?.map((choice) => choice.name)).toEqual([
+      'Descripción',
+      'Moneda',
+      'Tipo de exportación',
+      'Idioma',
+      'Incoterm',
+      'Forma de pago',
+    ]);
+    expect((await savedClient('globex'))?.valoresPorDefecto).toEqual({
+      e: { formaPago: 'Carta de crédito', idioma: 2, incoterm: 'FOB', tipoExpo: 1 },
+    });
+  });
+
+  it('Editar: los muestra con su valor, cambia uno, borra otros y guarda con "Listo"', async () => {
+    await seedClients({
+      ...ACME,
+      valoresPorDefecto: { abc: { codigoMoneda: 'DOL', concepto: 'productos', descripcion: 'Soporte' } },
+    });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Concepto'],
+      [/^Concepto habitual/, 'Servicios'],
+      [EDIT_LIST, 'Moneda'],
+      [/^Moneda habitual/, 'Borrar (queda sin cargar)'],
+      [EDIT_LIST, 'Descripción'],
+      // Vacío lo borra, como los datos que se pueden vaciar.
+      [/^Descripción habitual/, ''],
+      [EDIT_LIST, 'Alícuota'],
+      [/^Alícuota habitual/, '21%'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    const lists = optionsOf(EDIT_LIST);
+
+    expect(lists[0]).toEqual(
+      expect.arrayContaining([
+        'Concepto — Productos',
+        'Moneda — DOL',
+        'Descripción — Soporte',
+        'Alícuota — sin cargar',
+      ]),
+    );
+    expect(lists.at(-1)).toEqual(
+      expect.arrayContaining([
+        'Concepto — Servicios',
+        'Moneda — sin cargar',
+        'Descripción — sin cargar',
+        'Alícuota — 21%',
+      ]),
+    );
+    expect(markedOf(/^Concepto habitual/)).toEqual(['productos']);
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
+      abc: { alicuotaIva: '21', concepto: 'servicios' },
+    });
+  });
+});
