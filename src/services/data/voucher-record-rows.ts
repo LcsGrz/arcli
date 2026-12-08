@@ -213,8 +213,11 @@ function damaged(what: string): LocalDataError {
   return new LocalDataError('damaged', `${what} no tiene la forma esperada.`);
 }
 
-/** Lee una columna; un tipo que no es el de la columna es una base dañada. NULL es `undefined`. */
-function decode(row: Readonly<Record<string, unknown>>, column: string, kind: ColumnKind): unknown {
+/**
+ * Lee una columna; un tipo que no es el de la columna es una base dañada. NULL es `undefined`. @internal Exportada para
+ * voucher-record-period.ts.
+ */
+export function decode(row: Readonly<Record<string, unknown>>, column: string, kind: ColumnKind): unknown {
   const value = row[column];
 
   if (value === null || value === undefined) {

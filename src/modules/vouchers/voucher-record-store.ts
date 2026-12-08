@@ -237,6 +237,34 @@ export interface LocalDataRecovery {
   readonly restoredFrom?: string;
 }
 
+/** Un vecino de un período: un comprobante vigente fuera del período, por su número y su fecha (`YYYY-MM-DD`). */
+interface PeriodNeighbor {
+  readonly fecha: string;
+  readonly numero: number;
+}
+
+/**
+ * Un tipo y punto de venta con algún comprobante vigente guardado, y sus vecinos fuera de un período, para controlar
+ * los bordes del Libro IVA (diseño del Libro IVA Digital, 4.2). Cada vecino está solo si lo hay.
+ */
+export interface PeriodBoundary {
+  readonly puntoVenta: number;
+  readonly tipo: number;
+  /** El vigente de número más alto con fecha anterior al período. */
+  readonly previous?: PeriodNeighbor;
+  /** El vigente de número más bajo con fecha posterior al período. */
+  readonly next?: PeriodNeighbor;
+}
+
+/** Una fila de `ultimos_numeros`: el último número que informó ARCA y cuándo se le preguntó (ISO UTC). */
+export interface LastNumber {
+  readonly consultadoEl: string;
+  /** 0 es "todavía ninguno". */
+  readonly numero: number;
+  readonly puntoVenta: number;
+  readonly tipo: number;
+}
+
 /** Los errores de la base son `LocalDataError` (src/modules/local-data/local-data-error.ts). */
 export interface VoucherRecordStore {
   save(record: VoucherRecord): Promise<SaveOutcome>;
@@ -262,6 +290,19 @@ export interface VoucherRecordStore {
     limit: number,
     clienteId?: string,
   ): Promise<readonly StoredVoucherRecord[]>;
+  /**
+   * Los vigentes con fecha entre `desde` y `hasta` (`YYYY-MM-DD`, los dos incluidos), con su detalle, por tipo, punto
+   * de venta y número (el Libro IVA Digital de un mes). Vienen todos, también los que no tienen el detalle completo.
+   * Un período inválido o al revés es un error de entrada.
+   */
+  findByPeriod(desde: string, hasta: string): Promise<readonly StoredVoucherRecord[]>;
+  /**
+   * Una sola lectura: cada tipo y punto de venta con algún vigente guardado, por tipo y punto de venta, con el último
+   * antes de `desde` y el primero después de `hasta` (diseño del Libro IVA Digital, 4.2). Los del período no son vecinos.
+   */
+  findPeriodBoundaries(desde: string, hasta: string): Promise<readonly PeriodBoundary[]>;
+  /** Lo que se anotó con `recordLastNumber`, por tipo y punto de venta. */
+  lastNumbers(): Promise<readonly LastNumber[]>;
   /**
    * Vincula un comprobante ya guardado con un cliente guardado después de emitir (`cliente_id`, CLIENTES-1 PR 5: el
    * asistente guarda el receptor después del PDF). Solo si no tenía cliente: uno ya vinculado no se pisa. `linked` dice

@@ -1,5 +1,7 @@
 import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
 import type {
+  LastNumber,
+  PeriodBoundary,
   SaveOutcome,
   StoredVoucherRecord,
   VoucherRecord,
@@ -33,6 +35,8 @@ export function fakeVoucherRecordStore(
     findByCae: notWhileEmitting,
     findByNumber: notWhileEmitting,
     findByNumbers: notWhileEmitting,
+    findByPeriod: notWhileEmitting,
+    findPeriodBoundaries: notWhileEmitting,
     findByReceiver: notWhileEmitting,
     // Como el adaptador: solo un CAE que se mandó a guardar y que todavía no tiene cliente.
     async linkClient(cae, clienteId) {
@@ -46,6 +50,7 @@ export function fakeVoucherRecordStore(
 
       return { linked: true };
     },
+    lastNumbers: notWhileEmitting,
     links,
     recordLastNumber: notWhileEmitting,
     async save(record) {
@@ -75,6 +80,7 @@ export interface MemoryVoucherRecordStore extends VoucherRecordStore {
 export function memoryVoucherRecordStore(
   records: readonly StoredVoucherRecord[] = [],
   faults: Partial<Record<keyof VoucherRecordStore, Error>> = {},
+  lastNumbers: readonly LastNumber[] = [],
 ): MemoryVoucherRecordStore {
   const calls: string[] = [];
   const saved: VoucherRecord[] = [];
@@ -105,6 +111,14 @@ export function memoryVoucherRecordStore(
           (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
         ),
       ),
+    // Como el adaptador, salvo que acá no hay reemplazados ni se valida el período.
+    findByPeriod: (desde, hasta) =>
+      run('findByPeriod', () =>
+        records
+          .filter((record) => record.fecha >= desde && record.fecha <= hasta)
+          .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta || a.numero - b.numero),
+      ),
+    findPeriodBoundaries: (desde, hasta) => run('findPeriodBoundaries', () => periodBoundaries(records, desde, hasta)),
     findByReceiver: (numeroDocumento, limit, clienteId) =>
       run('findByReceiver', () =>
         records
@@ -129,6 +143,8 @@ export function memoryVoucherRecordStore(
 
         return { linked: true };
       }),
+    // `recordLastNumber` no anota nada: lo que haya en `ultimos_numeros` lo pasa el test.
+    lastNumbers: () => run('lastNumbers', () => lastNumbers),
     links,
     recordLastNumber: () => run('recordLastNumber', () => ({})),
     save: (record) =>
@@ -145,6 +161,25 @@ export function memoryVoucherRecordStore(
       }),
     saved,
   };
+}
+
+/** Los vecinos de `findPeriodBoundaries`, como el adaptador: uno por tipo y punto de venta, ordenados. */
+function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string, hasta: string): PeriodBoundary[] {
+  const groups = Map.groupBy(records, (record) => `${record.tipo}-${record.puntoVenta}`);
+
+  return [...groups.values()]
+    .map((group): PeriodBoundary => {
+      const [{ puntoVenta, tipo }] = group as [StoredVoucherRecord];
+      const neighbor = (found: StoredVoucherRecord | undefined) =>
+        found === undefined ? undefined : { fecha: found.fecha, numero: found.numero };
+      const previous = neighbor(
+        group.filter((record) => record.fecha < desde).toSorted((a, b) => b.numero - a.numero)[0],
+      );
+      const next = neighbor(group.filter((record) => record.fecha > hasta).toSorted((a, b) => a.numero - b.numero)[0]);
+
+      return { puntoVenta, tipo, ...(previous && { previous }), ...(next && { next }) };
+    })
+    .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta);
 }
 
 /** Lo guardado de un registro (de `recordFromIssuedVoucher` o de la E), como lo devuelve la base. */
