@@ -1,0 +1,8 @@
+{
+  "name": "arcli-plugin-pdf",
+  "description": "Plugin de PDF de arcli",
+  "private": true,
+  "dependencies": {
+    "@arcasdk/pdf": "0.2.1"
+  }
+}
