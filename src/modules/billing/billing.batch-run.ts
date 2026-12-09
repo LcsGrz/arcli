@@ -11,6 +11,11 @@ import {
 export interface BatchScope {
   /** Entro un array: se trata como lote aunque tenga un solo item. */
   readonly isBatch: boolean;
+  /**
+   * Los lugares del lote, desde 1, que se sacaron antes de emitir (la vista del lote en la terminal). No van en `items`
+   * de `emitBatch`: si el lote se corta, no quedan sin procesar ni cuentan en "Procesados: N de M".
+   */
+  readonly excluded?: readonly number[];
   readonly total: number;
 }
 
@@ -152,6 +157,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
         error: new BatchEmissionError({
           cause: error,
           emitted: results.length,
+          excluded: scope.excluded,
           failedIndex: item.index,
           stopped:
             hasGivenUp || error instanceof EmissionStoppedError

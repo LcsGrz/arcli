@@ -6,15 +6,23 @@ import {
   planEmissionConfirmation,
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
-import { writeTerminalOutput } from '../../ui';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
-import { formatEmissionQuestion } from '../emission-texts';
+import { EmissionCancelledError } from '../emission-cancelled';
+import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
+import { reviewBatch } from '../interactive/batch-review';
+import { isPromptCancellation } from '../prompt-cancellation';
 
 import { formatBillingOutputs } from './billing.command.output';
 import { confirmEmissionOrNotify } from './confirm-emission';
 
 export interface InteractiveBillingPreviewOutcome {
   readonly confirmedInteractively: boolean;
+  /**
+   * Los lugares del lote, desde 1, que se sacaron en la vista del lote: no estan en `items`. Vacio si no se saco
+   * ninguno.
+   */
+  readonly excluded: readonly number[];
   /** Los mismos, con lo que se respondio: los confirmados se emiten como los mostro la vista previa (ARQ-21). */
   readonly items: readonly BillingDecidedItem[];
   readonly previewShown: boolean;
@@ -52,12 +60,56 @@ export async function runInteractiveBillingPreview(options: {
   if (!shouldPromptForEmit) {
     return {
       confirmedInteractively: false,
+      excluded: [],
       items: options.items,
       previewShown: false,
       proceed: true,
     };
   }
 
+  const inBatchView = options.items.length > 1;
+  const chosen = inBatchView ? await chooseFromBatch(options) : showPreview(options);
+  // La vista del lote se borra al cerrarse: el resultado tiene que volver a mostrar el banner, los avisos y el recuadro
+  // de cada uno. Con un comprobante solo, la vista previa quedo en pantalla.
+  const previewShown = !inBatchView;
+
+  if (!chosen) {
+    return { confirmedInteractively: false, excluded: [], items: options.items, previewShown, proceed: false };
+  }
+
+  const excluded = options.items.filter((item) => !chosen.includes(item)).map(({ index }) => index);
+  const count = chosen.length;
+  const choice = await confirmEmissionOrNotify(
+    formatEmissionQuestion(count > 1 ? `los ${count} comprobantes` : options.voucherLabel, options.runtime.environment),
+    planEmissionConfirmation({ flags: chosen.map(({ input }) => input.pdf), mode: options.runtime.config.pdf }),
+  );
+
+  if (!choice) {
+    return {
+      confirmedInteractively: false,
+      excluded,
+      items: chosen,
+      previewShown,
+      proceed: false,
+    };
+  }
+
+  return {
+    confirmedInteractively: true,
+    excluded,
+    items: applyEmitDecision(chosen, choice),
+    previewShown,
+    proceed: true,
+  };
+}
+
+/** Un comprobante solo (o un array de uno): su vista previa, como siempre. */
+function showPreview(options: {
+  readonly batch?: boolean;
+  readonly items: readonly BillingPreviewItem[];
+  readonly runtime: CliArcaRuntime;
+  readonly useRaw: boolean;
+}): readonly BillingPreviewItem[] {
   writeTerminalOutput(
     formatBillingOutputs(
       options.items.map(({ preview }) => preview),
@@ -65,25 +117,35 @@ export async function runInteractiveBillingPreview(options: {
     ),
   );
 
-  const count = options.items.length;
-  const choice = await confirmEmissionOrNotify(
-    formatEmissionQuestion(count > 1 ? `los ${count} comprobantes` : options.voucherLabel, options.runtime.environment),
-    planEmissionConfirmation({ flags: options.items.map(({ input }) => input.pdf), mode: options.runtime.config.pdf }),
-  );
+  return options.items;
+}
 
-  if (!choice) {
-    return {
-      confirmedInteractively: false,
+/**
+ * Un lote: la vista del lote, un comprobante por vez, donde se sacan los que no se emiten. Esc no emite nada, como
+ * "No" en "¿Emitimos?", y Ctrl+C corta igual.
+ */
+async function chooseFromBatch(options: {
+  readonly items: readonly BillingPreviewItem[];
+  readonly runtime: CliArcaRuntime;
+  readonly useRaw: boolean;
+}): Promise<readonly BillingPreviewItem[] | undefined> {
+  let indexes: readonly number[] | false;
+
+  try {
+    indexes = await reviewBatch({
+      environment: options.runtime.environment,
       items: options.items,
-      previewShown: true,
-      proceed: false,
-    };
+      raw: options.useRaw,
+    });
+  } catch (error) {
+    throw isPromptCancellation(error) ? new EmissionCancelledError() : error;
   }
 
-  return {
-    confirmedInteractively: true,
-    items: applyEmitDecision(options.items, choice),
-    previewShown: true,
-    proceed: true,
-  };
+  if (!indexes) {
+    writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
+
+    return undefined;
+  }
+
+  return options.items.filter(({ index }) => indexes.includes(index));
 }

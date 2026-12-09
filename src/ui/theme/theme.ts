@@ -69,6 +69,10 @@ export type UiColorToken =
 export type UiSymbolName =
   | 'arrow'
   | 'back'
+  | 'batchCurrent'
+  | 'batchCurrentSkipped'
+  | 'batchKept'
+  | 'batchSkipped'
   | 'bullet'
   | 'check'
   | 'cross'
@@ -338,6 +342,10 @@ export const UI_THEME: UiTheme = {
   symbols: {
     arrow: { ascii: '->', unicode: '→' },
     back: { ascii: '<', unicode: '←' },
+    batchCurrent: { ascii: '[*]', unicode: '◉' },
+    batchCurrentSkipped: { ascii: '[-]', unicode: '◎' },
+    batchKept: { ascii: '*', unicode: '●' },
+    batchSkipped: { ascii: '-', unicode: '○' },
     bullet: { ascii: '-', unicode: '•' },
     check: { ascii: 'v', unicode: '✓' },
     cross: { ascii: 'x', unicode: '✕' },

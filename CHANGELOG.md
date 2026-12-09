@@ -29,6 +29,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** Configuración → Cuentas bancarias, para ver, agregar, eliminar y elegir la predeterminada (#401).
 - **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm), para `--cliente` y el asistente (#386).
 - **Asistente:** Clientes suma "Agregar desde tus comprobantes": elegís entre quienes ya les emitiste y se guardan con los datos de su último comprobante (#393).
+- **Facturas:** un lote de `--cargar` en la terminal se revisa de a un comprobante, y podés sacar los que no querés emitir (#402).
 
 <details><summary>Detalle</summary>
 
@@ -44,6 +45,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Cuentas bancarias en el asistente.** Configuración suma **Cuentas bancarias**: la lista con la predeterminada marcada, **Agregar una cuenta** (CBU, alias y un nombre corto, con el automático propuesto; con otras guardadas, pregunta si pasa a ser la predeterminada), y en cada una **Usar como predeterminada**, **Cambiar el alias** y **Eliminar**, con confirmación. "Cuenta bancaria" en Modificar configuración abre la misma pantalla; antes pedía el CBU y el alias y pisaba la única cuenta.
 
+**Vista del lote.** Antes, un lote de `--cargar` en la terminal mostraba todas las vistas previas seguidas y preguntaba por todos. Ahora, con más de un comprobante (sin `--json`, `--emitir` ni `--previsualizar`), se ve uno por vez, con una tira abajo que dice cuál es (el actual, en color) y cuáles se emiten (`● ● ◉ ○  3 de 4 · 3 se emiten`). `←` y `→` pasan de uno a otro, `espacio` saca el actual o lo vuelve a sumar (se ve atenuado y la tira dice `no se emite`), `enter` sigue y `esc` sale sin emitir. Después pregunta por los que quedaron (`¿Emitimos los 3 comprobantes en testing?`) y emite solo esos, en orden; el resultado y el PDF de cada uno llevan su lugar en el archivo (`Factura C · 4 de 4`). Si el lote se corta, los sacados no quedan en `Sin procesar` ni en `detalles.sinProcesar`: una línea aparte los nombra. Sin terminal, con `--json`, `--emitir`, `--previsualizar` o un solo comprobante, todo sigue igual; `--json` no cambia.
 </details>
 
 ### 🔧 Cambiado
@@ -94,6 +96,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
+- **Salida:** en un lote cortado, cada procesado lleva su lugar sobre el total del archivo (`Factura C · 1 de 4`), no sobre los procesados (#402).
 
 <details><summary>Detalle</summary>
 
