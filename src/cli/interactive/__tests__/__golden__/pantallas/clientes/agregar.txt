@@ -2,6 +2,7 @@
   arranca en: (ninguna)
   · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
   · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
   = Agregar un cliente
 
 ? [lista] ¿Qué documento tiene?
@@ -66,4 +67,5 @@
   arranca en: Agregar un cliente
   · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
   > Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
   = ← Volver

@@ -22,6 +22,7 @@ import type { GlobalCliOptions } from '../types';
 
 import { addClientFlow, type ClientPreset } from './client-add.flow';
 import { editClientFlow } from './client-edit.flow';
+import { addClientsFromVouchersFlow } from './client-from-vouchers.flow';
 import { SAVED_CLIENTS_HELP, savedClientRows } from './client-rows';
 import {
   type ClientsContext,
@@ -32,6 +33,7 @@ import {
 } from './clients-shared';
 import { runExportFlow } from './export.flow';
 import { runInvoiceFlow } from './invoice.flow';
+import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { BACK_CHOICE, chooseFromFilterList, chooseOne, chooseStep, confirm, isPromptCancellation } from './prompts';
 import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
@@ -305,11 +307,23 @@ export function saveQueriedClient(context: ClientsContext, preset: ClientPreset)
   return withReadableBase(() => addClientFlow(context, (client) => clientSheet(context, client), preset));
 }
 
-type ClientsOption = 'agregar' | 'buscar';
+type ClientsOption = 'agregar' | 'buscar' | 'desde-comprobantes';
+
+/** Lo que abre cada opción del menú. */
+function runClientsOption(context: ClientsContext, option: ClientsOption): Promise<ClientsOutcome> {
+  switch (option) {
+    case 'buscar':
+      return searchClients(context);
+    case 'agregar':
+      return addClientFlow(context, (client) => clientSheet(context, client));
+    case 'desde-comprobantes':
+      return addClientsFromVouchersFlow(context);
+  }
+}
 
 /**
- * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir) y agregar, como `arcli clientes`. Un error se
- * muestra y vuelve a este menú; Ctrl+C vuelve al principal.
+ * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir) y agregar, como `arcli clientes`, y agregar
+ * desde los receptores de tus comprobantes. Un error se muestra y vuelve a este menú; Ctrl+C vuelve al principal.
  */
 export async function runClientsMenu(
   options: GlobalCliOptions,
@@ -336,6 +350,14 @@ export async function runClientsMenu(
           value: 'buscar',
         },
         { description: 'Con su CUIT, DNI o CUIL, o uno del exterior', name: 'Agregar un cliente', value: 'agregar' },
+        markIfNew(
+          {
+            description: 'A quienes ya les emitiste y todavía no guardaste',
+            name: 'Agregar desde tus comprobantes',
+            value: 'desde-comprobantes',
+          },
+          'clientes-desde-comprobantes',
+        ),
       ],
       last,
       { back: { label: BACK_CHOICE.name, value: BACK }, escapeValue: BACK },
@@ -348,9 +370,7 @@ export async function runClientsMenu(
     last = option;
 
     try {
-      const outcome = await withReadableBase(() =>
-        option === 'buscar' ? searchClients(context) : addClientFlow(context, (client) => clientSheet(context, client)),
-      );
+      const outcome = await withReadableBase(() => runClientsOption(context, option));
 
       if (outcome === 'menu') {
         return;

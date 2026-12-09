@@ -46,6 +46,7 @@ export const OPERATIONS = [
   'clientes-agregar',
   'clientes-editar',
   'clientes-eliminar',
+  'clientes-desde-comprobantes',
 ] as const;
 
 /** @internal Lo lee el test de paridad. */

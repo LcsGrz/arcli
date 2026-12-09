@@ -25,7 +25,7 @@ const RECEIVER_FIELDS = [
 /**
  * Quién es cada receptor (`receptor`): su número de documento o, sin documento, su país con su ID impositivo (sin
  * espacios ni guiones, en mayúsculas) o con su nombre (en minúsculas) y su CUIT del país. El consumidor final sin
- * identificar (tipo 99 o número 0) y uno sin documento que no se puede reconocer no entran. `ultimos` elige el último
+ * identificar (tipo 99 o número 0) y uno sin documento que no se puede reconocer no entran. `recientes` elige el último
  * de cada uno como `findByReceiver` ordena.
  */
 /** Lo que se lee del último de cada receptor. */
@@ -55,18 +55,18 @@ grupos AS (
   FROM receptores
   GROUP BY receptor
 ),
-ultimos AS (
+recientes AS (
   SELECT ${LAST_COLUMNS}, receptor, row_number() OVER (
     PARTITION BY receptor ORDER BY fecha DESC, numero DESC, punto_venta DESC, tipo_arca DESC
   ) AS orden
   FROM receptores
 )
 SELECT ${LAST_COLUMNS.split(', ')
-  .map((column) => `ultimos.${column}`)
+  .map((column) => `recientes.${column}`)
   .join(', ')}, grupos.cantidad, grupos.clientes
-FROM ultimos JOIN grupos ON grupos.receptor = ultimos.receptor
-WHERE ultimos.orden = 1
-ORDER BY grupos.cantidad DESC, ultimos.fecha DESC, ultimos.numero DESC, ultimos.receptor`;
+FROM recientes JOIN grupos ON grupos.receptor = recientes.receptor
+WHERE recientes.orden = 1
+ORDER BY grupos.cantidad DESC, recientes.fecha DESC, recientes.numero DESC, recientes.receptor`;
 
 const WHAT = 'Un receptor de los comprobantes guardados';
 

@@ -14,8 +14,6 @@ import type { ClientData, ClientStore, StoredClient } from './client-store';
 
 /**
  * Un receptor de lo guardado que todavía no es cliente, con lo que se guardaría.
- *
- * @internal Hasta que lo use la pantalla del asistente (Clientes, "Agregar desde tus comprobantes").
  */
 export interface ClientCandidate {
   /** Cuántos comprobantes vigentes tiene en esta computadora (facturas, notas y recibos). */
@@ -33,8 +31,6 @@ export interface ClientCandidate {
  * - `all-saved`: hay receptores, pero todos ya son clientes;
  * - `none`: no hay comprobantes guardados con un receptor que se pueda guardar (sin comprobantes, o solo a consumidor
  *   final sin identificar o con un documento que la base de clientes no acepta).
- *
- * @internal Hasta que lo use la pantalla del asistente (Clientes, "Agregar desde tus comprobantes").
  */
 export type ClientCandidates =
   | { readonly candidates: readonly ClientCandidate[]; readonly kind: 'found' }
@@ -43,8 +39,6 @@ export type ClientCandidates =
 
 /**
  * Qué pasó con cada elegido, en el orden en que se eligieron.
- *
- * @internal Hasta que lo use la pantalla del asistente (Clientes, "Agregar desde tus comprobantes").
  */
 export type ClientFromVoucherResult =
   | {
@@ -77,7 +71,7 @@ function documentFieldOf(tipo: number | undefined): ClientDocumentField | undefi
  * la tabla de ARCLI), la razón social y el domicilio que tenga. Sin documento (la E): el país, el CUIT del país, el ID
  * impositivo, el nombre y el domicilio. `undefined` si no hay a quién guardar.
  *
- * @internal Hasta que lo use la pantalla del asistente (Clientes, "Agregar desde tus comprobantes").
+ * @internal Exportado para los tests.
  */
 export function clientDataFromReceiver(ultimo: ReceiverVoucher): ClientData | undefined {
   const common: ClientData = {
@@ -136,8 +130,6 @@ function isAlreadyClient(receiver: VoucherReceiver, data: ClientData, clients: r
 /**
  * Los receptores de los comprobantes guardados que todavía no son clientes (`ClientCandidates`). Lee cada base una
  * sola vez; si una no se puede leer, corta con su error (`LocalDataError`).
- *
- * @internal Hasta que lo use la pantalla del asistente (Clientes, "Agregar desde tus comprobantes").
  */
 export async function findClientCandidates(ports: {
   readonly clients: Pick<ClientStore, 'list'>;
@@ -182,8 +174,6 @@ function clientInputOf(data: ClientData): ClientInput {
  * documento y completa desde el padrón lo que falta si `options.padron` lo permite). Uno que falla (ya guardado por
  * otro ARCLI en el medio, un documento inválido, la base) no corta los demás: vuelve como `failed` con su error. Lo
  * que no se eligió no se toca.
- *
- * @internal Hasta que lo use la pantalla del asistente (Clientes, "Agregar desde tus comprobantes").
  */
 export async function addClientsFromVouchers(
   store: ClientStore,

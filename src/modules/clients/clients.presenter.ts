@@ -152,7 +152,7 @@ function totalInPesos(record: StoredVoucherRecord): number | null {
 }
 
 /** `Factura C`, `Factura de exportación E`; un tipo que ARCLI no emite, con su código. */
-function voucherName(tipo: number): string {
+export function clientVoucherName(tipo: number): string {
   return (
     getVoucherKindByArcaType(tipo)?.displayName ??
     getExportVoucherKindByArcaType(tipo)?.displayName ??
@@ -164,7 +164,7 @@ function voucherName(tipo: number): string {
 export function serializeClientVoucher(record: StoredVoucherRecord): SerializedClientVoucher {
   return {
     cae: record.cae,
-    comprobante: voucherName(record.tipo),
+    comprobante: clientVoucherName(record.tipo),
     fecha: record.fecha,
     numero: record.numero,
     puntoVenta: record.puntoVenta,
@@ -453,7 +453,7 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
 
     return {
       date: formatArcaDateAsArgentineDate(isoDateToArcaDate(record.fecha)),
-      detail: voucherName(record.tipo),
+      detail: clientVoucherName(record.tipo),
       number: formatVoucherNumber(record.puntoVenta, record.numero),
       // Sin cotización, en su moneda: `1.500 USD`.
       total:
