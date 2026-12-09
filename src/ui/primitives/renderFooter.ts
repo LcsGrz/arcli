@@ -1,4 +1,4 @@
-import { centerText, colorize, type UiTextColor } from './text';
+import { centerText, codeSpans, colorize, type UiTextColor } from './text';
 
 export interface RenderFooterProps {
   readonly text: string;
@@ -9,5 +9,5 @@ export interface RenderFooterProps {
 export function renderFooter(props: RenderFooterProps): string {
   const color = props.textColor ?? 'neutral';
 
-  return centerText(colorize(props.text, color), props.width);
+  return centerText(codeSpans(colorize(props.text, color)), props.width);
 }

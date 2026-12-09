@@ -10,6 +10,7 @@ import { fitToTerminal, resolveTerminalColumns } from './terminalWidth';
 import {
   bold,
   centerLines,
+  codeSpans,
   colorize,
   flattenVisibleLines,
   maxVisibleWidth,
@@ -78,6 +79,13 @@ function alignLines(lines: readonly string[], width: number, align: PanelAlignme
 
   return centerLines(lines, width);
 }
+
+/**
+ * Paneles cuyo contenido se muestra tal cual, sin pintar lo que va entre backticks (`codeSpans`): el JSON y la
+ * respuesta cruda, el comprobante y los listados (datos que cargo la persona o trajo ARCA, como la descripcion de un
+ * item) y el bloque de comandos para copiar.
+ */
+const PLAIN_CONTENT_BORDERS: ReadonlySet<UiBorderType> = new Set(['command', 'data', 'listing', 'ticket']);
 
 // Ancho minimo del panel aunque la terminal sea mas angosta: por debajo de esto el contenido no entra.
 const MIN_PANEL_WIDTH = 24;
@@ -169,7 +177,10 @@ export function renderPanel(props: RenderPanelProps): string {
   const presetMaximumWidth =
     configuredMaxWidth === null ? Number.POSITIVE_INFINITY : Math.max(minimumWidth, configuredMaxWidth);
   const maximumWidth = terminalLimit === null ? presetMaximumWidth : Math.min(presetMaximumWidth, terminalLimit);
-  const contentLines = typeof props.content === 'string' ? props.content.split('\n') : [...props.content];
+  const rawContentLines = typeof props.content === 'string' ? props.content.split('\n') : [...props.content];
+  const contentLines = PLAIN_CONTENT_BORDERS.has(borderType)
+    ? rawContentLines
+    : rawContentLines.map((line) => codeSpans(line));
   const calculatedWidth = maxVisibleWidth(contentLines) + paddingLeft + paddingRight + 2;
   const panelWidth = Math.min(maximumWidth, Math.max(minimumWidth, calculatedWidth));
   const innerWidth = Math.max(0, panelWidth - paddingLeft - paddingRight - 2);

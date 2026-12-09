@@ -1,5 +1,5 @@
 import { panelContentWidth, renderPanel } from '../primitives/renderPanel';
-import { toneText, type UiTextColor, wrapBalancedText } from '../primitives/text';
+import { codeSpans, toneText, type UiTextColor, wrapBalancedText } from '../primitives/text';
 import type { UiBorderType } from '../theme/theme';
 
 /**
@@ -14,7 +14,8 @@ export function noticePanel(
 ): string {
   return renderPanel({
     borderType,
-    content: toneText(wrapBalancedText(message, panelContentWidth('compact')).join('\n'), color),
+    // Pintado antes de partir: las lineas se emparejan con el ancho sin los backticks de los comandos.
+    content: wrapBalancedText(codeSpans(toneText(message, color)), panelContentWidth('compact')).join('\n'),
     contentAlign: 'center',
     title,
     titleColor: color,

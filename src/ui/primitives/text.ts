@@ -2,6 +2,8 @@ import stringWidth from 'string-width';
 
 import { UI_THEME, type UiColorToken } from '../theme/theme';
 
+import { usesAsciiBorders } from './symbols';
+
 const BOLD = '\u001B[1m';
 // Cierres puntuales (no un reset total) para no cortar un color ambiental en
 // el que este texto quede anidado, por ejemplo un titulo dentro del borde
@@ -299,6 +301,62 @@ function applySgr(active: Map<string, string>, sequence: string, params: string)
       active.delete(open);
     }
   }
+}
+
+// Un comando o una opcion entre backticks, en una sola linea: `arcli config revisar`.
+const CODE_SPAN = /`([^`\n]+)`/g;
+
+/**
+ * Si los comandos entre backticks van pintados: con color, sin ARCLI_ASCII y solo en una terminal real. `FORCE_COLOR`
+ * no alcanza: lo que va a un pipe o a un archivo sale como hoy, con los backticks.
+ */
+function showsCodeSpans(target: OutputTarget): boolean {
+  const stream = target === 'stderr' ? process.stderr : process.stdout;
+
+  return stream.isTTY === true && shouldUseColor(target) && !usesAsciiBorders();
+}
+
+/**
+ * Los comandos y opciones entre backticks de un texto (`` `arcli datos copias` ``), con el color `code` y sin los
+ * backticks, asi se distinguen del texto que los rodea. Va sobre el texto ya pintado (con `toneText` o `colorize`):
+ * al cerrar el comando vuelve el color de alrededor, y si alrededor esta atenuado, el comando no. Va antes de partir
+ * las lineas, para que el ancho se mida sin los backticks. Sin color, con ARCLI_ASCII o fuera de una terminal, el
+ * texto tal cual.
+ */
+export function codeSpans(value: string, target: OutputTarget = defaultTarget): string {
+  if (!value.includes('`') || !showsCodeSpans(target)) {
+    return value;
+  }
+
+  const open = resolveTextColor('code');
+  const active = new Map<string, string>();
+  const track = (text: string) => {
+    for (const match of text.matchAll(SGR_ALL)) {
+      applySgr(active, match[0], match[1] ?? '');
+    }
+  };
+  let result = '';
+  let last = 0;
+
+  for (const match of value.matchAll(CODE_SPAN)) {
+    const before = value.slice(last, match.index);
+
+    track(before);
+
+    const dimmed = active.has('dim');
+    const reopen = [
+      active.get('foreground'),
+      dimmed ? active.get('dim') : undefined,
+      dimmed ? active.get('intense') : undefined,
+    ]
+      .filter((code) => code !== undefined)
+      .join('');
+
+    result += `${before}${dimmed ? BOLD_OFF : ''}${open}${match[1] ?? ''}${COLOR_OFF}${reopen}`;
+    last = match.index + match[0].length;
+  }
+
+  return `${result}${value.slice(last)}`;
 }
 
 /**

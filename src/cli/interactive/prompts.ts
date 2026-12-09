@@ -7,6 +7,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import {
   type ActionIcon,
   bold,
+  codeSpans,
   colorize,
   type RowActionsListRow,
   uiSymbol,
@@ -78,7 +79,8 @@ const ASCII_THEME = usesAsciiBorders()
  */
 function listStyle(extraKeys: readonly HelpKey[]) {
   return {
-    description: (text: string) => `${colorize(text, 'info')}\n`,
+    // Un comando entre backticks de la descripcion (como `arcli datos`), con su color: se distingue del texto.
+    description: (text: string) => `${codeSpans(colorize(text, 'info'))}\n`,
     keysHelpTip: keysHelpTip(extraKeys),
     message: (text: string, status: string) => (status === 'done' ? bold(text) : `${bold(text)}\n`),
   };

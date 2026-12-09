@@ -23,6 +23,7 @@ import {
 import { formatAppError } from '../../ui/presenters';
 import {
   badge,
+  codeSpans,
   colorize,
   highlightJsonValues,
   renderJson,
@@ -240,6 +241,7 @@ function buildColorsScene(): string {
     `${badge('WARN', 'warning')} ${toneText('Observaciones o sugerencias', 'warning')}`,
     `${badge('ERROR', 'danger')} ${toneText('Errores o bloqueos', 'danger')}`,
     `${badge('DEBUG', 'debug')} ${toneText('Storybook y debug visual', 'debug')}`,
+    `${badge('CODE', 'code')} ${codeSpans(toneText('Comandos en un texto, como `arcli config revisar`', 'neutral'))}`,
   ].join('\n\n');
 }
 
@@ -255,7 +257,7 @@ const BORDER_SAMPLES: ReadonlyArray<
   ['ticket', 'Factura', 'Comprobantes: vista previa y resultado', 'success', 'RESULTADO'],
   ['error', 'Error', 'Errores del CLI o de ARCA', 'danger'],
   ['attention', 'Observaciones', 'Observaciones de ARCA y avisos del régimen FCE', 'warning'],
-  ['tip', 'Sugerencias', 'Sugerencias para resolver un problema', 'warning'],
+  ['tip', 'Sugerencias', 'Sugerencias para resolver un problema, como `arcli config revisar`', 'warning'],
   ['sheet', 'Configuración', 'Fichas de consulta: configuración y régimen FCE', 'info'],
   ['checklist', 'Revisión', 'Revisión de configuración', 'success', 'VEREDICTO'],
   ['listing', 'Últimos comprobantes', 'Listados en tabla, como los últimos comprobantes', 'info'],
