@@ -72,7 +72,7 @@ Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno)
 
 `tsconfig.json` tiene `noUncheckedIndexedAccess` (ARQ-15): leer `lista[i]` o `registro[clave]` da `T | undefined`, también en los tests. En los tests, `at`, `first` y `entry` de `src/testing/indices.ts` devuelven el elemento o fallan con un mensaje claro; no se tapa el `undefined` con `!` ni con `as`.
 
-Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado, con 30 s por test y por `beforeEach` (miran qué hacen los tests; con la máquina cargada, uno de 1 s pasaba los 5 s de vitest y frenaba el commit de quien no lo tocó). Antes de cada push corre `lint:guardrails` y `check:repo` (unos 10 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
+Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado, con 30 s por test y por hook (`beforeEach`, `beforeAll` y los demás), de `vitest.related.config.ts`: miran qué hacen los tests, y con la máquina cargada uno de 1 s pasaba los 5 s de vitest y frenaba el commit de quien no lo tocó. Antes de cada push corre `lint:guardrails` y `check:repo` (unos 10 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
 
 ### Guardarraíles
 
@@ -105,7 +105,7 @@ yarn test
 
 Lo que los tests abren por `dataDirectory()` no toca la config real: `src/__tests__/setup.ts` fija carpetas temporales y falla si la de datos queda afuera, y sin `ARCLI_CONFIG_DIR` (un test que la vacía) `dataDirectory()` falla en vez de resolver la de siempre. Un test que abre la config o un caché dice la carpeta (`new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(cwd) })`, con los adaptadores de `src/services/files`; sin disco, `MemoryConfigStore` de `src/testing`) o usa la de la app (`openConfigService`, que toma `ARCLI_CONFIG_DIR`); sin carpeta no compila y, si se saltean los tipos, falla. En `src` (sin los tests) y en los `.ts` y `.mts` de `scripts`, lo controla la regla `arcli/data-directory` (`scripts/lint`), que no ve un alias local ni un `createRequire`.
 
-Las bases SQLite de los tests unitarios no esperan al disco: el mismo setup cambia, en `node:sqlite` y debajo del driver, `synchronous = FULL` y `fullfsync = 1` por `OFF` y `0`, y fuera de `src/services/data` el `-journal` va a memoria. En carpetas temporales eso no prueba nada, y con varios agentes o el CI escribiendo a la vez cada COMMIT esperaba al disco y los tests que guardan muchos comprobantes se pasaban del tiempo. Los tests que miran los pragmas siguen viendo los que manda ARCLI, y lo que pasa si un proceso muere a mitad de una escritura lo prueban los e2e de `src/services/data`, sin este setup.
+Las bases SQLite de los tests unitarios no esperan al disco: el mismo setup cambia, en `node:sqlite` y debajo del driver, `synchronous = FULL` y `fullfsync = 1` por `OFF` y `0`, y fuera de `src/services/data` el `-journal` va a memoria (`src/__tests__/sqlite-without-disk-flush.ts`). Un test fuera de esa carpeta que dependa de que el `-journal` se cree en disco tiene que empezar con la línea `// arcli-tests: journal en disco`: si no, pasa en el test y falla en producción. Por ejemplo, una carpeta de solo lectura con la base ya creada (`SQLITE_READONLY_DIRECTORY`, que da `read-only`), los permisos del `-journal` o un `-journal` que quedó suelto (ver `src/cli/__tests__/sqlite-journal-on-disk.test.ts`). En carpetas temporales eso no prueba nada, y con varios agentes o el CI escribiendo a la vez cada COMMIT esperaba al disco y los tests que guardan muchos comprobantes se pasaban del tiempo. Los tests que miran los pragmas siguen viendo los que manda ARCLI, y lo que pasa si un proceso muere a mitad de una escritura lo prueban los e2e de `src/services/data`, sin este setup.
 
 Para cambios de empaquetado o publicación, `yarn open-source:check`.
 
@@ -265,7 +265,7 @@ Las instrucciones para agentes están en [AGENTS.md](../AGENTS.md) y la referenc
 `scripts/agent/stop-check.mjs` corre cada vez que Claude termina una respuesta:
 
 - Si `src/` no cambió desde la última verificación verde de la sesión, sale enseguida (~0,1 s).
-- Si cambió, corre `eslint --fix` y `vitest related` (con 30 s por test, como el pre-commit) sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
+- Si cambió, corre `eslint --fix` y `vitest related` (con `vitest.related.config.ts`, como el pre-commit) sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
 - Nunca bloquea dos veces por el mismo diff: si Claude vuelve a terminar sin cambiar nada, solo te muestra un aviso.
 - Si cambió `src/cli/` o `src/modules/` (salvo tests, `storybook/` y `*.internal.ts`) y en la rama no se tocó ningún doc (`docs/`, `README.md`, `llms.txt`, `CHANGELOG.md`), le recuerda a Claude la [tabla de documentación](../CONTRIBUTING.md#documentación). Una vez por sesión.
 

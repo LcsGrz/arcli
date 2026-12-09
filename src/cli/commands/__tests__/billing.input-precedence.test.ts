@@ -9,9 +9,11 @@ import { BILLING_BASE, BILLING_FIELDS, CBU_A, CBU_B, CUIT_A } from './billing-fi
 import { billingInput, billingPlan, describePrecedence, type Json, mergeJson } from './input-precedence.fixtures';
 
 // La propiedad lee su `--cargar` de memoria (`inMemory`); los demás, del disco.
-vi.mock('../../../services/files/read-json-file', async (importOriginal) =>
-  (await import('./input-precedence.memory')).readJsonFileWithMemory(importOriginal),
-);
+vi.mock('../../../services/files/read-json-file', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../services/files/read-json-file')>();
+
+  return { ...actual, readJsonFile: vi.fn(actual.readJsonFile) };
+});
 
 /** REV-52, tanda 1: la precedencia de cada dato de A, B, C, FCE, recibos y notas, para la mudanza a `modules`. */
 

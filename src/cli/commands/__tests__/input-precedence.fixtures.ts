@@ -2,17 +2,16 @@ import { Command } from 'commander';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 
 import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defaults';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
+import { readJsonFile } from '../../../services/files/read-json-file';
 import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
 import { registerExportOptions } from '../export.command.options';
 import { parseExportCommandPlan } from '../export.command.parser';
-
-import { IN_MEMORY_PATH, jsonInMemory } from './input-precedence.memory';
 
 /**
  * El arnés de la red de REV-52: del comando (flags por commander, `--cargar` desde el disco y config) al plan que se
@@ -35,25 +34,25 @@ export interface Written {
   /** Un objeto es un comprobante y un array, un lote. Sin él no hay `--cargar`. */
   readonly json?: unknown;
   /**
-   * El `--cargar` sin escribirlo en el disco (`input-precedence.memory.ts`): para las propiedades, que lo arman cientos
-   * de veces. El archivo de tests tiene que mockear `read-json-file` con `readJsonFileWithMemory`.
+   * El `--cargar` sin escribirlo en el disco: para las propiedades, que lo arman cientos de veces. Con el disco ocupado
+   * por otros procesos cada escritura llegó a 25 ms (7,4 s de 7,7 s, 8/12). El archivo de tests mockea `readJsonFile`
+   * con `vi.fn(actual.readJsonFile)`; sin ese mock, falla. Leer `--cargar` de verdad lo prueban los tests de ejemplo.
    */
   readonly inMemory?: boolean;
 }
 
 function parseArgs(command: Command, { args = [], inMemory = false, json }: Written): Command {
-  const path = inMemory ? IN_MEMORY_PATH : inputPath;
-
   if (json !== undefined) {
     if (inMemory) {
-      jsonInMemory.set(path, JSON.stringify(json));
+      // Lo que daría leerlo: un JSON nuevo, sin lo que JSON.stringify descarta.
+      vi.mocked(readJsonFile).mockReturnValueOnce(JSON.parse(JSON.stringify(json)));
     } else {
-      writeFileSync(path, JSON.stringify(json), 'utf8');
+      writeFileSync(inputPath, JSON.stringify(json), 'utf8');
     }
   }
 
   command.exitOverride().configureOutput({ writeErr: () => undefined, writeOut: () => undefined });
-  command.parse(['node', 'test', ...args, ...(json === undefined ? [] : ['--cargar', path])], { from: 'node' });
+  command.parse(['node', 'test', ...args, ...(json === undefined ? [] : ['--cargar', inputPath])], { from: 'node' });
 
   return command;
 }
