@@ -21,8 +21,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### ✨ Agregado
 
 - **Consultas:** `arcli libro-iva` arma los archivos de ventas del Libro IVA Digital de un mes con tus comprobantes guardados, sin ir a ARCA (#389).
-- **Config:** varias cuentas bancarias para la FCE, con nombre y una predeterminada: `config agregar cuenta`, `establecer cuenta <nombre>` y `eliminar cuenta <nombre>` (#PR).
-- **Asistente:** Configuración → Cuentas bancarias, para ver, agregar, eliminar y elegir la predeterminada (#PR).
+- **Config:** varias cuentas bancarias para la FCE, con nombre y una predeterminada: `config agregar cuenta`, `establecer cuenta <nombre>` y `eliminar cuenta <nombre>` (#401).
+- **Asistente:** Configuración → Cuentas bancarias, para ver, agregar, eliminar y elegir la predeterminada (#401).
 - **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm), para `--cliente` y el asistente (#386).
 
 <details><summary>Detalle</summary>
