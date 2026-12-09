@@ -36,9 +36,9 @@ import {
 } from './libro-iva.fixture';
 
 /**
- * Tests primero de `arcli libro-iva` (Libro IVA Digital de ventas, PR 3): lo que ve quien lo corre cuando el mes está
+ * Tests de `arcli libro-iva` (Libro IVA Digital de ventas): lo que ve quien lo corre cuando el mes está
  * entero, el período, la carpeta, monotributo, testing y el `--json` de cada caso. Lo que pasa cuando falta algo está
- * en libro-iva.incompleto.test.ts. Los archivos escritos se comparan con los esperados del PR del formato (escritos a
+ * en libro-iva.incompleto.test.ts. Los archivos escritos se comparan con los esperados (escritos a
  * mano desde el diseño de registro de ARCA).
  */
 
@@ -64,7 +64,6 @@ const sorted = (lines: readonly string[]) => [...lines].sort();
 const cbteKey = (line: string) => line.slice(8, 36);
 
 describe('arcli libro-iva: el mes entero', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('escribe los dos TXT en libro-iva-<CUIT>-<AAAAMM>/, con las mismas líneas que los archivos esperados', async () => {
     await seedCompleteNovember();
 
@@ -86,7 +85,6 @@ describe('arcli libro-iva: el mes entero', () => {
     expect(alicuotas.subarray(-2).toString('latin1')).toBe('\r\n');
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('las alícuotas siguen el orden de los comprobantes (Especificaciones: el orden de ALICUOTAS es el de CBTE)', async () => {
     await seedCompleteNovember();
 
@@ -100,8 +98,7 @@ describe('arcli libro-iva: el mes entero', () => {
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
-  it('la B va con sus alícuotas reales, una línea por alícuota con el IVA contenido (decisión del 8/12)', async () => {
+  it('la B va con sus alícuotas reales, una línea por alícuota con el IVA contenido', async () => {
     await seedCompleteNovember();
 
     expect((await libroIva('--periodo', '11/2026')).code).toBe(0);
@@ -114,7 +111,6 @@ describe('arcli libro-iva: el mes entero', () => {
     expect(bLines.some((line) => line.slice(47) === '000000000210000')).toBe(true);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('en texto: cuántos comprobantes, dónde quedaron, qué se revisó y que se importa en "Moneda Original del Comprobante"', async () => {
     await seedCompleteNovember();
 
@@ -125,13 +121,12 @@ describe('arcli libro-iva: el mes entero', () => {
     expect(text).toContain('Moneda Original del Comprobante');
     expect(text).toContain(bookFolderName());
     expect(text).toMatch(/\b11 comprobantes\b/);
-    // Decisión del 8/12: dice qué tipos y puntos de venta revisó y que lo emitido con otros hay que traerlo antes.
+    // dice qué tipos y puntos de venta revisó y que lo emitido con otros hay que traerlo antes.
     expect(text).toMatch(/(punto de venta|pv) 4\b/);
     expect(text).toMatch(/otro tipo o punto de venta/i);
     expect(text).toContain('arcli ultimos');
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('--json: periodo, carpeta, archivos, comprobantes, lo revisado y el aviso de los tipos y puntos de venta no vistos', async () => {
     await seedCompleteNovember();
 
@@ -169,7 +164,17 @@ describe('arcli libro-iva: el mes entero', () => {
     ).toBe(true);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
+  it('--json: los totales cierran como el archivo (la E suma al neto, como su alícuota del 0 %)', async () => {
+    await seedCompleteNovember();
+
+    const { totales } = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));
+    const centavos = (pesos: number) => Math.round(pesos * 100);
+
+    expect(
+      centavos(totales.neto) + centavos(totales.iva) + centavos(totales.exento) + centavos(totales.noGravado),
+    ).toBe(centavos(totales.total));
+  });
+
   it('--json: los totales en pesos, con las notas de crédito restando', async () => {
     await seed([
       // fa 1: $ 10.000 + 21 % = $ 12.100; nca 1: $ 1.000 + 21 % = $ 1.210; fa 2 exenta de $ 500.
@@ -202,7 +207,6 @@ describe('arcli libro-iva: el mes entero', () => {
     expect(book.totales).toEqual({ exento: 500, iva: 1890, neto: 9000, noGravado: 0, total: 11_390 });
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it.skipIf(process.platform === 'win32')(
     'los archivos quedan solo para el dueño (0600), como la base: tienen datos de clientes',
     async () => {
@@ -216,7 +220,6 @@ describe('arcli libro-iva: el mes entero', () => {
     },
   );
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('no va a ARCA ni necesita certificado: la config no tiene ninguno', async () => {
     await seedCompleteNovember();
 
@@ -229,7 +232,6 @@ describe('arcli libro-iva: el mes entero', () => {
 });
 
 describe('arcli libro-iva: el período', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('sin --periodo es el mes anterior (con el reloj en el 15/12/2026, noviembre)', async () => {
     await seedCompleteNovember();
 
@@ -239,7 +241,6 @@ describe('arcli libro-iva: el período', () => {
     expect(writtenEntries()).toEqual([bookFolderName('202611')]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('el mes anterior se cuenta en la Argentina: a las 02:00 UTC del 1/12 todavía es 30/11, y el anterior es octubre', async () => {
     vi.setSystemTime(new Date('2026-12-01T02:00:00Z'));
 
@@ -248,7 +249,6 @@ describe('arcli libro-iva: el período', () => {
     expect(book.periodo).toBe('2026-10');
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it.each(['11/2026', '2026-11', '202611'])('--periodo %s es noviembre de 2026', async (periodo) => {
     await seedCompleteNovember();
 
@@ -258,7 +258,6 @@ describe('arcli libro-iva: el período', () => {
     expect(writtenEntries()).toEqual([bookFolderName('202611')]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it.each(['13/2026', '2026-13', '202600', 'noviembre'])(
     '--periodo %s es un error de entrada y no escribe nada',
     async (periodo) => {
@@ -270,7 +269,6 @@ describe('arcli libro-iva: el período', () => {
     },
   );
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('el período se valida antes de abrir la base: con la base dañada, el error es el del período', async () => {
     mkdirSync(join(vouchersFile(), '..'), { recursive: true });
     writeFileSync(vouchersFile(), 'esto no es una base de SQLite, es basura de prueba');
@@ -283,7 +281,6 @@ describe('arcli libro-iva: el período', () => {
     expect(hashOf(vouchersFile())).toBe(before);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it.each([
     ['el mes en curso', '12/2026', /diciembre/i],
     ['un mes que viene', '01/2027', /enero/i],
@@ -297,7 +294,6 @@ describe('arcli libro-iva: el período', () => {
     expect(writtenEntries()).toEqual([]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('noviembre no terminó si en la Argentina todavía es 30/11 (02:00 UTC del 1/12)', async () => {
     vi.setSystemTime(new Date('2026-12-01T02:00:00Z'));
 
@@ -309,7 +305,6 @@ describe('arcli libro-iva: el período', () => {
 });
 
 describe('arcli libro-iva: la carpeta', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('sin --carpeta, en la carpeta actual', async () => {
     await seedCompleteNovember();
     const previous = process.cwd();
@@ -325,7 +320,6 @@ describe('arcli libro-iva: la carpeta', () => {
     expect(writtenEntries()).toEqual([bookFolderName()]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('una carpeta del libro que ya existe vacía se usa', async () => {
     await seedCompleteNovember();
     mkdirSync(bookFolder());
@@ -334,7 +328,6 @@ describe('arcli libro-iva: la carpeta', () => {
     expect(linesOf(writtenFile(CBTE_FILE))).toHaveLength(11);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('con los archivos ya escritos y sin --reemplazar: VAT_BOOK_REPLACE_CONFIRMATION y no los toca', async () => {
     await seedCompleteNovember();
     mkdirSync(bookFolder());
@@ -349,7 +342,6 @@ describe('arcli libro-iva: la carpeta', () => {
     expect([hashOf(join(bookFolder(), CBTE_FILE)), hashOf(join(bookFolder(), ALICUOTAS_FILE))]).toEqual(before);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('con --reemplazar los vuelve a escribir', async () => {
     await seedCompleteNovember();
     mkdirSync(bookFolder());
@@ -363,7 +355,6 @@ describe('arcli libro-iva: la carpeta', () => {
 });
 
 describe('arcli libro-iva: para quién', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('monotributo (emisor.condicionIva): VAT_BOOK_NOT_APPLICABLE, con la RG 4597 y arcli monotributo, sin escribir', async () => {
     await seedCompleteNovember();
     expect((await runCli('config', 'establecer', 'emisor.condicionIva', 'responsable-monotributo')).code).toBe(0);
@@ -377,7 +368,6 @@ describe('arcli libro-iva: para quién', () => {
     expect(writtenEntries()).toEqual([]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('sin emisor.condicionIva y solo con comprobantes C en el mes: la misma negativa, y dice cómo configurarlo si es exento', async () => {
     await seed([
       voucher({
@@ -397,7 +387,20 @@ describe('arcli libro-iva: para quién', () => {
     expect(writtenEntries()).toEqual([]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
+  it('inscripto con solo comprobantes C en el mes: no es "sin movimiento", y dice que las C no van al libro', async () => {
+    await seed([
+      voucher({ alicuotasIva: [], fecha: '2026-11-05', ivaCentavos: 0, netoCentavos: 1_210_000, numero: 8, tipo: 11 }),
+    ]);
+    expect((await runCli('config', 'establecer', 'emisor.condicionIva', 'responsable-inscripto')).code).toBe(0);
+
+    const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));
+
+    expect(book.archivos).toEqual([]);
+    expect(book.avisos.some((aviso) => /sin movimiento/i.test(aviso))).toBe(false);
+    expect(book.avisos).toContainEqual(expect.stringContaining('solo hay 1 comprobante C'));
+    expect(writtenEntries()).toEqual([]);
+  });
+
   it('sin emisor.condicionIva y con A o B, es inscripto: genera', async () => {
     await seed([...facturasA(5), ...neighbors({ desde: 5, hasta: 5, puntoVenta: 3, tipo: 1 })]);
 
@@ -407,7 +410,6 @@ describe('arcli libro-iva: para quién', () => {
 });
 
 describe('arcli libro-iva: testing', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('--testing lee la base de testing, avisa que son de prueba y la carpeta termina en -testing', async () => {
     // Producción tiene la fa 5; testing, la fa 7: el libro de testing tiene que ser el de la 7.
     await seed([...facturasA(5), ...neighbors({ desde: 5, hasta: 5, puntoVenta: 3, tipo: 1 })]);
@@ -423,7 +425,6 @@ describe('arcli libro-iva: testing', () => {
     ]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('en texto, el aviso de testing también se ve', async () => {
     await seed([...facturasA(7), ...neighbors({ desde: 7, hasta: 7, puntoVenta: 3, tipo: 1 })], 'testing');
 
@@ -435,7 +436,6 @@ describe('arcli libro-iva: testing', () => {
 });
 
 describe('arcli libro-iva: un período sin comprobantes', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('sin nada guardado: no escribe nada y dice que en el Portal se informa "Sin movimiento"', async () => {
     const result = await libroIva('--periodo', '11/2026');
 
@@ -444,7 +444,6 @@ describe('arcli libro-iva: un período sin comprobantes', () => {
     expect(writtenEntries()).toEqual([]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('--json: sin archivos, cantidad 0 y el aviso de "Sin movimiento"', async () => {
     const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));
 
@@ -454,7 +453,6 @@ describe('arcli libro-iva: un período sin comprobantes', () => {
     expect(writtenEntries()).toEqual([]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('una serie conocida sin comprobantes en el mes, confirmada por el siguiente de diciembre: sin movimiento', async () => {
     await seed([
       voucher({ fecha: '2026-10-20', numero: 40, tipo: 1 }),
@@ -470,7 +468,6 @@ describe('arcli libro-iva: un período sin comprobantes', () => {
 });
 
 describe('arcli libro-iva: a 40 columnas, sin color y en ASCII', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('lo que escribe entra en 40 columnas y sin caracteres de dibujo', async () => {
     vi.stubEnv('NO_COLOR', '1');
     vi.stubEnv('ARCLI_ASCII', '1');

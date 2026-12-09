@@ -103,7 +103,7 @@ exit: 0
   "totales": {
     "exento": 50000,
     "iva": 755598.47,
-    "neto": 3623087.92,
+    "neto": 7249337.91,
     "noGravado": 0,
     "total": 8054936.38
   }

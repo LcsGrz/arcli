@@ -9,7 +9,7 @@ import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
 import { fetchRangeCommand } from '../vouchers/voucher-fetch-command';
 import type { LastNumber, PeriodBoundary, VoucherNumber, VoucherPeriod } from '../vouchers/voucher-record-store';
 
-import { isVatBookVoucherType, lacksFullDetail, vatBookShortcut } from './vat-book.voucher-types';
+import { isExportVoucherType, isVatBookVoucherType, lacksFullDetail, vatBookShortcut } from './vat-book.voucher-types';
 
 /*
  * Qué falta para que el mes esté entero: ARCA pide "integridad, correlatividad y
@@ -66,13 +66,28 @@ interface VatBookMissingDetail extends VoucherNumber {
   readonly comando: string;
 }
 
+/** Un comprobante guardado, por su número y su fecha (`YYYY-MM-DD`). */
+interface DatedNumber {
+  readonly fecha: string;
+  readonly numero: number;
+}
+
+/**
+ * Una serie con la numeración que no sigue las fechas, con un par que lo muestra: `fuera`, uno de otro mes con un
+ * número del rango del mes (o el vecino que lo cruza), y `dentro`, el del mes de al lado.
+ */
+export interface OutOfOrderSeries extends VoucherSeries {
+  readonly dentro: DatedNumber;
+  readonly fuera: DatedNumber;
+}
+
 /**
  * Las series con la numeración que no sigue las fechas (un anterior al mes con número mayor que el primero del mes, o
- * un siguiente con número menor que el último): solo están si hay alguna. Sus huecos se miran contra lo guardado fuera
- * del mes (`outOfPeriod`), no se leen por las fechas.
+ * un siguiente con número menor que el último): solo están si hay alguna. En la E, sus huecos se miran contra lo
+ * guardado fuera del mes (`outOfPeriod`).
  */
 interface OutOfOrder {
-  readonly desordenadas?: readonly VoucherSeries[];
+  readonly desordenadas?: readonly OutOfOrderSeries[];
 }
 
 export type VatBookCompleteness =
@@ -93,10 +108,19 @@ export type VatBookCompleteness =
 /** Lo que se sabe de un tipo y punto de venta. */
 interface SeriesFacts extends VoucherSeries {
   readonly boundary?: PeriodBoundary;
+  /** Los números del mes con su fecha. */
+  readonly inMonth: ReadonlyMap<number, string>;
+  /** La E (WSFEX): sus fechas pueden bajar con el número. */
+  readonly isExport: boolean;
   readonly lastNumber?: LastNumber;
   readonly numbers: readonly number[];
-  /** Los números de la serie guardados fuera del mes (de `outOfPeriod`), con su fecha. */
+  /** En la E, los números de la serie guardados fuera del mes (de `outOfPeriod`), con su fecha. */
   readonly outside: ReadonlyMap<number, string>;
+  /**
+   * De `outside`, los que pueden ser de un número del mes: a una distancia que WSFEX deja cruzar. Uno más lejos (una
+   * homologación reiniciada en testing) no tapa un hueco.
+   */
+  readonly fillers: ReadonlySet<number>;
 }
 
 /** Hasta cuántos números de una serie desordenada se buscan fuera del mes; los de más quedan como huecos. */
@@ -108,6 +132,15 @@ const MAX_OUT_OF_ORDER_LOOKUPS = 1000;
  * en WSFEX (error 1500). Se usa la mayor para todos: la base no siempre sabe el concepto.
  */
 const LATE_EMISSION_DAYS = Math.max(LONGEST_BILLING_DAYS_BEFORE, EXPORT_DATE_WINDOW_DAYS);
+
+/**
+ * Hasta dónde puede cruzar el mes la fecha de una E. WSFEX acepta la fecha hasta 5 días antes o después del día en que
+ * se envía (error 1500), así que entre dos E seguidas las fechas pueden bajar. Un vecino confirma el borde solo si
+ * ningún comprobante enviado antes (inicio) o después (fin) pudo quedar con fecha del mes: el vecino se envió a 5 días
+ * o menos de su fecha, y el otro, con 5 días o menos de diferencia con su envío, así que hacen falta las dos ventanas.
+ * [S] Falta confirmarlo en el manual de WSFEX: que la ventana es respecto del envío y no del comprobante anterior.
+ */
+const EXPORT_CROSSING_DAYS = 2 * EXPORT_DATE_WINDOW_DAYS;
 
 /**
  * Pura: qué falta para que el mes esté entero. `revisado`, los tipos y puntos de venta que miró: los que
@@ -122,7 +155,8 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
     formatDateAsArcaDate(new Date(lastNumber.consultadoEl)) > lastEmissionDay;
 
   const huecos = series.flatMap(gapsOf);
-  const bordes = series.flatMap((facts) => edgesOf(facts, input.periodo, isAfterLastEmission));
+  const reach = exportReach(input.periodo);
+  const bordes = series.flatMap((facts) => edgesOf(facts, reach, isAfterLastEmission));
   const sinDetalle = input.records
     .filter((voucher) => isVatBookVoucherType(voucher.tipo) && lacksFullDetail(voucher))
     .toSorted(byNumber)
@@ -133,7 +167,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
       tipo,
     }));
   const revisado = series.map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo }));
-  const outOfOrder = series.filter(isOutOfOrder).map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo }));
+  const outOfOrder = series.flatMap(outOfOrderExample);
   const desordenadas = outOfOrder.length > 0 ? { desordenadas: outOfOrder } : {};
 
   if (huecos.length === 0 && bordes.length === 0 && sinDetalle.length === 0) {
@@ -161,17 +195,53 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
 export function outOfOrderLookups(
   input: Omit<VatBookCompletenessInput, 'outOfPeriod'>,
 ): ReadonlyArray<VoucherSeries & { readonly numeros: readonly number[] }> {
-  return collectSeries(input)
-    .filter(isOutOfOrder)
-    .map((facts) => ({
-      numeros: [
-        ...(facts.numbers[0] !== undefined && facts.numbers[0] > 1 ? [facts.numbers[0] - 1] : []),
-        ...missingNumbers(facts.numbers),
-      ].slice(0, MAX_OUT_OF_ORDER_LOOKUPS),
+  return (
+    collectSeries(input)
+      // Solo la E: en WSFEv1 las fechas no bajan (error 10016), y una serie así es una homologación reiniciada en
+      // testing, donde un número viejo de otro mes no tapa un hueco del mes.
+      .filter((facts) => facts.isExport && isOutOfOrder(facts))
+      .map((facts) => ({
+        numeros: [
+          ...(facts.numbers[0] !== undefined && facts.numbers[0] > 1 ? [facts.numbers[0] - 1] : []),
+          ...missingNumbers(facts.numbers),
+        ].slice(0, MAX_OUT_OF_ORDER_LOOKUPS),
+        puntoVenta: facts.puntoVenta,
+        tipo: facts.tipo,
+      }))
+      .filter(({ numeros }) => numeros.length > 0)
+  );
+}
+
+/** Un par que muestra que la numeración no sigue las fechas; nada si la sigue. */
+function outOfOrderExample(facts: SeriesFacts): OutOfOrderSeries[] {
+  if (!isOutOfOrder(facts)) {
+    return [];
+  }
+
+  const first = facts.numbers[0] ?? 0;
+  const last = facts.numbers.at(-1) ?? 0;
+  const { next, previous } = facts.boundary ?? {};
+  const filled = [...facts.outside.entries()]
+    .filter(([numero]) => facts.fillers.has(numero) && numero > first && numero < last)
+    .map(([numero, fecha]) => ({ fecha, numero }));
+  const fuera =
+    filled[0] ?? (previous && previous.numero >= first ? previous : next && next.numero <= last ? next : undefined);
+
+  if (!fuera) {
+    return [];
+  }
+
+  const below = facts.numbers.filter((numero) => numero < fuera.numero).at(-1);
+  const near = below ?? facts.numbers.find((numero) => numero > fuera.numero) ?? first;
+
+  return [
+    {
+      dentro: { fecha: facts.inMonth.get(near) ?? '', numero: near },
+      fuera: { fecha: fuera.fecha, numero: fuera.numero },
       puntoVenta: facts.puntoVenta,
       tipo: facts.tipo,
-    }))
-    .filter(({ numeros }) => numeros.length > 0);
+    },
+  ];
 }
 
 /**
@@ -216,6 +286,10 @@ function collectSeries({
   records,
 }: Omit<VatBookCompletenessInput, 'outOfPeriod'> & Pick<VatBookCompletenessInput, 'outOfPeriod'>): SeriesFacts[] {
   const key = ({ puntoVenta, tipo }: VoucherSeries) => `${puntoVenta}-${tipo}`;
+  const outsideOf = (series: VoucherSeries) =>
+    isExportVoucherType(series.tipo)
+      ? outOfPeriod.filter((voucher) => key(voucher) === key(series) && !isInPeriod(voucher.fecha, periodo))
+      : [];
   const known = new Map(
     [...records, ...boundaries, ...lastNumbers].map(({ puntoVenta, tipo }) => [
       key({ puntoVenta, tipo }),
@@ -230,16 +304,38 @@ function collectSeries({
       ...series,
       boundary: boundaries.find((boundary) => key(boundary) === key(series)),
       lastNumber: lastNumbers.find((lastNumber) => key(lastNumber) === key(series)),
+      inMonth: new Map(
+        records.filter((voucher) => key(voucher) === key(series)).map(({ fecha, numero }) => [numero, fecha]),
+      ),
+      isExport: isExportVoucherType(series.tipo),
       numbers: [
         ...new Set(records.filter((voucher) => key(voucher) === key(series)).map(({ numero }) => numero)),
       ].toSorted((left, right) => left - right),
-      // Solo lo que de verdad está fuera del mes: uno del mes guardado entre las dos lecturas no cuenta.
-      outside: new Map(
-        outOfPeriod
-          .filter((voucher) => key(voucher) === key(series) && !isInPeriod(voucher.fecha, periodo))
-          .map(({ fecha, numero }) => [numero, fecha]),
+      // Solo lo que de verdad está fuera del mes (uno del mes guardado entre las dos lecturas no cuenta), y solo en la
+      // E: en WSFEv1 las fechas no bajan.
+      outside: new Map(outsideOf(series).map(({ fecha, numero }) => [numero, fecha])),
+      fillers: new Set(
+        outsideOf(series)
+          .filter(({ fecha }) => isWithinExportReach(fecha, exportReach(periodo)))
+          .map(({ numero }) => numero),
       ),
     }));
+}
+
+/** Las fechas de una E que todavía pueden cruzarse con el mes, de `desde` a `hasta` (`YYYY-MM-DD`, incluidas). */
+interface ExportReach {
+  readonly desde: string;
+  readonly hasta: string;
+}
+
+function exportReach(periodo: VatBookPeriod): ExportReach {
+  const shift = (iso: string, days: number) => arcaDateToIsoDate(addDaysToArcaDate(isoDateToArcaDate(iso), days));
+
+  return { desde: shift(periodo.desde, -EXPORT_CROSSING_DAYS), hasta: shift(periodo.hasta, EXPORT_CROSSING_DAYS) };
+}
+
+function isWithinExportReach(fecha: string, reach: ExportReach): boolean {
+  return fecha >= reach.desde && fecha <= reach.hasta;
 }
 
 function isInPeriod(fecha: string, { desde, hasta }: VatBookPeriod): boolean {
@@ -252,7 +348,7 @@ function isInPeriod(fecha: string, { desde, hasta }: VatBookPeriod): boolean {
  */
 function gapsOf(facts: SeriesFacts): VatBookGap[] {
   const gaps: VatBookGap[] = [];
-  const known = [...facts.numbers, ...facts.outside.keys()].toSorted((left, right) => left - right);
+  const known = [...facts.numbers, ...facts.fillers].toSorted((left, right) => left - right);
   const inRange = [...new Set(known)].filter(
     (numero) => numero >= (facts.numbers[0] ?? 0) && numero <= (facts.numbers.at(-1) ?? 0),
   );
@@ -285,15 +381,18 @@ function gapsOf(facts: SeriesFacts): VatBookGap[] {
  */
 function edgesOf(
   facts: SeriesFacts,
-  periodo: VatBookPeriod,
+  reach: ExportReach,
   isAfterLastEmission: (lastNumber: LastNumber) => boolean,
 ): VatBookEdge[] {
-  const { boundary, lastNumber, numbers, outside, puntoVenta, tipo } = facts;
+  const { boundary, isExport, lastNumber, numbers, outside, puntoVenta, tipo } = facts;
   const series = { puntoVenta, tipo };
   const first = numbers[0];
   const last = numbers.at(-1);
+  // En la E, el vecino tiene que estar más allá de lo que WSFEX deja cruzar; en WSFEv1 alcanza con que sea de otro mes.
+  const isAfter = (fecha: string) => !isExport || fecha > reach.hasta;
+  const isBefore = (fecha: string) => !isExport || fecha < reach.desde;
   const lastConfirmed = (numero: number) =>
-    boundary?.next?.numero === numero + 1 ||
+    (boundary?.next?.numero === numero + 1 && isAfter(boundary.next.fecha)) ||
     (lastNumber !== undefined && isAfterLastEmission(lastNumber) && lastNumber.numero === numero);
 
   if (first === undefined || last === undefined) {
@@ -304,15 +403,18 @@ function edgesOf(
   }
 
   const edges: VatBookEdge[] = [];
-
-  // En una serie desordenada, el anterior puede no ser el de número más alto antes del mes: alcanza con que esté
-  // guardado antes del mes.
+  // En una E desordenada, el anterior puede no ser el de número más alto antes del mes: alcanza con que esté guardado
+  // antes de lo que WSFEX deja cruzar.
   const storedBefore = outside.get(first - 1);
   const previousBefore =
-    boundary?.previous?.numero === first - 1 || (storedBefore !== undefined && storedBefore < periodo.desde);
+    (boundary?.previous?.numero === first - 1 && isBefore(boundary.previous.fecha)) ||
+    (storedBefore !== undefined && storedBefore < reach.desde);
 
-  if (first !== 1 && !previousBefore) {
-    edges.push({ ...series, comando: consultCommand(tipo, first - 1, puntoVenta), lado: 'inicio' });
+  // Lo que hay que traer: el anterior al primero o, si ese ya está guardado (una E cerca del mes), el de antes.
+  const toFetch = boundary?.previous?.numero === first - 1 || storedBefore !== undefined ? first - 2 : first - 1;
+
+  if (toFetch >= 1 && !previousBefore) {
+    edges.push({ ...series, comando: consultCommand(tipo, toFetch, puntoVenta), lado: 'inicio' });
   }
 
   if (!lastConfirmed(last)) {

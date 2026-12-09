@@ -33,7 +33,7 @@ exit: 0
 |                                      |
 |  Totales en pesos                    |
 |    Neto gravado                      |
-|      $ 3.623.087,92                  |
+|      $ 7.249.337,91                  |
 |    IVA                               |
 |      $ 755.598,47                    |
 |    Exento                            |

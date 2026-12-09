@@ -4,7 +4,9 @@ import {
   formatArcaPeriodAsArgentinePeriod,
   isoDateToArcaDate,
 } from '../../lib/dates/arca-date';
+import { MONTH_NAMES } from '../../lib/dates/periods';
 import { AppError } from '../../lib/errors/app-error';
+import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
@@ -91,7 +93,7 @@ function joinWithAnd(items: readonly string[], lastSeparator = ' y '): string {
 
 const FETCH_BEFORE = 'traelo antes con `arcli ultimos <atajo> --pv <punto de venta>`';
 
-/** Qué tipos y puntos de venta se revisaron, y que lo de otros no se ve (decisión del 8/12: avisa, no frena). */
+/** Qué tipos y puntos de venta se revisaron, y que lo de otros no se ve: avisa, no frena. */
 export function reviewedNotice(revisado: readonly VatBookSeries[]): string {
   return revisado.length === 0
     ? `ARCLI no tiene comprobantes guardados para revisar. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${FETCH_BEFORE}.`
@@ -100,9 +102,21 @@ export function reviewedNotice(revisado: readonly VatBookSeries[]): string {
 
 export const TESTING_NOTICE = 'Son comprobantes de prueba (testing): no los subas al Portal IVA.';
 
-/** Sin comprobantes en el mes: no hay archivos, y en el Portal se declara "sin movimiento". */
-export function noMovementNotice(periodo: string): string {
-  return `Sin comprobantes en ${formatPeriod(periodo)}: no hay archivos para importar. Cuenta solo lo emitido o consultado con ARCLI; si no emitiste nada más, en el Portal IVA declaralo "sin movimiento".`;
+/**
+ * Sin comprobantes para el libro: no hay archivos. Si no hubo ninguno, en el Portal se declara "sin movimiento"; si
+ * solo hubo comprobantes C (que el libro de un inscripto no lleva), no: eso no es un mes sin movimiento.
+ */
+export function noMovementNotice({ afuera, periodo }: Pick<VatBookSummary, 'afuera' | 'periodo'>): string {
+  const month = formatPeriod(periodo);
+
+  return afuera > 0
+    ? `En ${month} solo hay ${afuera === 1 ? '1 comprobante C' : `${afuera} comprobantes C`}, que no van en el libro de ventas de un responsable inscripto: no hay archivos para importar. Revisá tu condición frente al IVA (\`emisor.condicionIva\`).`
+    : `Sin comprobantes en ${month}: no hay archivos para importar. Cuenta solo lo emitido o consultado con ARCLI; si no emitiste nada más, en el Portal IVA declaralo "sin movimiento".`;
+}
+
+/** El mes de una fecha (`YYYY-MM-DD`): `octubre`. */
+function monthOf(fecha: string): string {
+  return MONTH_NAMES[Number(fecha.slice(5, 7)) - 1] ?? fecha;
 }
 
 /** `2026-11` como lo muestra ARCLI: `11/2026`. */
@@ -114,7 +128,7 @@ export function formatPeriod(periodo: string): string {
 function vatBookNotices({ entorno, summary }: Pick<VatBookOutput, 'entorno' | 'summary'>): string[] {
   return [
     ...(entorno === 'testing' ? [TESTING_NOTICE] : []),
-    ...(summary.cantidad === 0 ? [noMovementNotice(summary.periodo)] : []),
+    ...(summary.cantidad === 0 ? [noMovementNotice(summary)] : []),
     ...vatBookWarnings(summary),
     reviewedNotice(summary.revisado),
   ];
@@ -123,12 +137,12 @@ function vatBookNotices({ entorno, summary }: Pick<VatBookOutput, 'entorno' | 's
 /** Lo que hay que mirar antes de presentar: numeración desordenada, comprobantes C afuera y nombres cambiados. */
 export function vatBookWarnings(summary: VatBookSummary): string[] {
   return [
-    ...(summary.desordenadas.length > 0
-      ? [
-          `En ${seriesList(summary.desordenadas)} la numeración no sigue a las fechas: los números que faltan en el mes están guardados con fecha de otro mes. Revisalas antes de presentar.`,
-        ]
-      : []),
-    ...(summary.afuera > 0
+    ...summary.desordenadas.map(
+      ({ dentro, fuera, puntoVenta, tipo }) =>
+        `En ${seriesList([{ puntoVenta, tipo }])} la numeración no sigue a las fechas: la ${fuera.numero} tiene fecha de ${monthOf(fuera.fecha)} y la ${dentro.numero} de ${monthOf(dentro.fecha)}. Revisalas antes de presentar.`,
+    ),
+    // Sin ninguno en el libro, lo dice el aviso principal.
+    ...(summary.afuera > 0 && summary.cantidad > 0
       ? [
           `Quedaron afuera ${summary.afuera === 1 ? '1 comprobante C' : `${summary.afuera} comprobantes C`}: el libro de ventas de un responsable inscripto no los lleva.`,
         ]
@@ -215,7 +229,7 @@ function edgeText(lado: 'fin' | 'inicio' | 'mes', command: string, ultimosDespue
   }
 }
 
-/** El título del grupo de bordes: el del boceto cuando todos son del fin del mes. */
+/** El título del grupo de bordes: cuando todos son del fin del mes. */
 function edgesTitle(details: VatBookIncompleteDetails): string {
   return details.bordes.every(({ lado }) => lado === 'fin')
     ? 'Fin de mes sin confirmar'
@@ -228,8 +242,26 @@ function recentFrom(ultimosDespuesDel: string): string {
 }
 
 /** Cómo se vuelve a generar: el mismo mes y, si no es el de la config, el entorno. */
-function rerunCommand(periodo: string, commandEnvironment: ArcliEnvironment | undefined): string {
-  return `arcli libro-iva --periodo ${formatPeriod(periodo)}${commandEnvironment ? ` --${commandEnvironment}` : ''}`;
+function rerunCommand(periodo: string, rerun: VatBookRerun): string {
+  return formatShellCommand(
+    [
+      'arcli',
+      'libro-iva',
+      '--periodo',
+      formatPeriod(periodo),
+      ...(rerun.carpeta === undefined ? [] : ['--carpeta', rerun.carpeta]),
+      ...(rerun.commandEnvironment === undefined ? [] : [`--${rerun.commandEnvironment}`]),
+    ],
+    rerun.platform,
+  );
+}
+
+/** Lo que hace falta para volver a correr el mismo libro: la carpeta escrita, el entorno si no es el de la config. */
+export interface VatBookRerun {
+  readonly carpeta?: string;
+  readonly commandEnvironment?: ArcliEnvironment;
+  /** Para qué shell van las comillas de la carpeta. */
+  readonly platform: NodeJS.Platform;
 }
 
 /**
@@ -237,10 +269,7 @@ function rerunCommand(periodo: string, commandEnvironment: ArcliEnvironment | un
  * tienen la misma lista. No se escribió nada. La lista va numerada de punta a punta: se lee igual en ASCII, y el
  * mensaje es también el `error` del `--json`.
  */
-export function vatBookIncompleteError(
-  details: VatBookIncompleteDetails,
-  { commandEnvironment }: { readonly commandEnvironment?: ArcliEnvironment } = {},
-): AppError {
+export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun: VatBookRerun): AppError {
   const gaps = details.huecos.map(({ comando, desde, hasta, puntoVenta, tipo }) =>
     desde === hasta
       ? `${voucherLabel(tipo, puntoVenta, desde)}: \`${comando}\``
@@ -273,7 +302,7 @@ export function vatBookIncompleteError(
   return new AppError(lines.join('\n'), {
     code: 'VAT_BOOK_INCOMPLETE',
     details: { ...details },
-    suggestion: `Corré esos comandos y volvé a \`${rerunCommand(details.periodo, commandEnvironment)}\`.`,
+    suggestion: `Corré esos comandos y volvé a \`${rerunCommand(details.periodo, rerun)}\`.`,
   });
 }
 

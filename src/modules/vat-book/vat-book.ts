@@ -1,12 +1,18 @@
 import { AppError } from '../../lib/errors/app-error';
 import { isMonotributoIvaCondition } from '../billing/arca-codes';
 import type { BillingIvaCondition } from '../billing/billing.schemas';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { checkVatBookCompleteness, outOfOrderLookups, type PeriodVoucher } from './vat-book.completeness';
+import {
+  checkVatBookCompleteness,
+  outOfOrderLookups,
+  type OutOfOrderSeries,
+  type PeriodVoucher,
+} from './vat-book.completeness';
 import type { VatBookPeriod } from './vat-book.period';
-import { vatBookFiles, type VatBookUnrepresentableReason } from './vat-book.records';
+import { vatBookAmounts, vatBookFiles, type VatBookUnrepresentableReason } from './vat-book.records';
 import { isCreditNoteType, isVatBookVoucherType, vatBookShortcut } from './vat-book.voucher-types';
 
 /*
@@ -59,14 +65,12 @@ export interface VatBookSummary {
   /** Un texto que se escribió distinto de como estaba guardado (Latin-1 o cortado a 30). */
   readonly cambiados: ReadonlyArray<VoucherNumber & { readonly escrito: string; readonly original: string }>;
   readonly cantidad: number;
-  /** Las series con la numeración que no sigue las fechas: entran, con un aviso. */
-  readonly desordenadas: readonly VatBookSeries[];
+  /** Las series con la numeración que no sigue las fechas: entran, con un aviso que muestra un par. */
+  readonly desordenadas: readonly OutOfOrderSeries[];
   readonly periodo: string;
   readonly porTipo: ReadonlyArray<
     VatBookSeries & { readonly cantidad: number; readonly desde: number; readonly hasta: number }
   >;
-  /** Las líneas del archivo de alícuotas. */
-  readonly registrosAlicuotas: number;
   readonly revisado: readonly VatBookSeries[];
   readonly totales: VatBookTotals;
 }
@@ -86,8 +90,11 @@ export interface BuildVatBookInput {
    * la misma base que el libro. Sin indicar, sin el flag.
    */
   readonly commandEnvironment?: ArcliEnvironment;
-  /** El nombre de un cliente guardado por su documento (clientes.db), para los que se guardaron sin nombre. */
-  readonly findClientName: (numeroDocumento: string) => Promise<string | undefined>;
+  /**
+   * El cliente guardado con ese documento (clientes.db), para los comprobantes guardados sin nombre: su nombre, o que
+   * existe sin nombre (entonces se sugiere `clientes editar` y no `agregar`).
+   */
+  readonly findClient: (numeroDocumento: string) => Promise<{ readonly nombre?: string } | undefined>;
   /** `emisor.condicionIva` de la config, si está. */
   readonly issuerIvaCondition?: BillingIvaCondition;
   readonly period: VatBookPeriod;
@@ -154,7 +161,8 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   const range = { desde, hasta };
   const outOfPeriod = await readOutOfPeriod(input.store, { ...read, periodo: range });
   const completeness = checkVatBookCompleteness({ ...read, outOfPeriod, periodo: range });
-  const named = await Promise.all(inBook.map((record) => withClientName(record, input.findClientName)));
+  const savedWithoutName = new Set<string>();
+  const named = await Promise.all(inBook.map((record) => withClientName(record, input.findClient, savedWithoutName)));
   const files = vatBookFiles(named);
   const suffix = input.commandEnvironment === undefined ? '' : ` --${input.commandEnvironment}`;
   // Las claves en orden alfabético, como el resto del `--json`.
@@ -165,7 +173,7 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
       ? files.noRepresentables
           // Los que no tienen el detalle ya están en `sinDetalle`, con su comando.
           .filter(({ motivo }) => motivo !== 'sin-detalle')
-          .map((entry) => sortKeys(unrepresentableEntry(entry, named, suffix)))
+          .map((entry) => sortKeys(unrepresentableEntry(entry, named, suffix, savedWithoutName)))
       : [];
 
   if (!completeness.completo || noRepresentables.length > 0) {
@@ -201,7 +209,6 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
     desordenadas: completeness.desordenadas ?? [],
     periodo,
     porTipo: countBySeries(named),
-    registrosAlicuotas: files.kind === 'files' ? countLines(files.alicuotas) : 0,
     revisado: completeness.revisado,
     totales: totalsOf(named),
   };
@@ -232,16 +239,27 @@ async function readOutOfPeriod(
 /** Los guardados sin nombre (lo traído de ARCA en A y B no lo trae), con el de clientes.db si está. */
 async function withClientName(
   record: StoredVoucherRecord,
-  findClientName: BuildVatBookInput['findClientName'],
+  findClient: BuildVatBookInput['findClient'],
+  savedWithoutName: Set<string>,
 ): Promise<StoredVoucherRecord> {
-  if (record.receptorNombre?.trim() || !record.receptorNumeroDocumento || /^0*$/.test(record.receptorNumeroDocumento)) {
+  const document = record.receptorNumeroDocumento;
+
+  if (record.receptorNombre?.trim() || !document || /^0*$/.test(document)) {
     return record;
   }
 
-  const name = await findClientName(record.receptorNumeroDocumento);
+  const client = await findClient(document);
+  const name = client?.nombre?.trim();
+
+  if (client && !name) {
+    savedWithoutName.add(document);
+  }
 
   return name ? { ...record, receptorNombre: name } : record;
 }
+
+/** Lo que hay que reemplazar en los comandos sugeridos: el nombre no lo sabe ARCLI. */
+const NAME_PLACEHOLDER = '"<nombre>"';
 
 /** El flag de `arcli clientes agregar` para cada tipo de documento (códigos de WSFE: 80 CUIT, 86 CUIL, 96 DNI). */
 const CLIENT_DOCUMENT_FLAGS: ReadonlyMap<number, string> = new Map([
@@ -255,6 +273,7 @@ function unrepresentableEntry(
   entry: VoucherNumber & { readonly motivo: VatBookUnrepresentableReason },
   records: readonly StoredVoucherRecord[],
   suffix: string,
+  savedWithoutName: ReadonlySet<string>,
 ): VatBookUnrepresentableEntry {
   const record = records.find(
     ({ numero, puntoVenta, tipo }) => numero === entry.numero && puntoVenta === entry.puntoVenta && tipo === entry.tipo,
@@ -262,9 +281,15 @@ function unrepresentableEntry(
   const document = record?.receptorNumeroDocumento;
   const flag = CLIENT_DOCUMENT_FLAGS.get(record?.receptorTipoDocumento ?? 0);
 
+  // clientes.db es la misma para los dos entornos: los comandos de clientes no llevan `--testing`. Sin `--nombre`,
+  // `clientes agregar` lo guardaría sin nombre (fuera de producción no lo completa del padrón) y el libro lo volvería
+  // a pedir.
+  if (entry.motivo === 'sin-nombre' && document && savedWithoutName.has(document)) {
+    return { ...entry, comando: `arcli clientes editar ${document} --nombre ${NAME_PLACEHOLDER}` };
+  }
+
   if (entry.motivo === 'sin-nombre' && document && flag) {
-    // clientes.db es la misma para los dos entornos: el comando no lleva `--testing`.
-    return { ...entry, comando: `arcli clientes agregar ${flag} ${document}` };
+    return { ...entry, comando: `arcli clientes agregar ${flag} ${document} --nombre ${NAME_PLACEHOLDER}` };
   }
 
   if (entry.motivo === 'sin-dato-de-cabecera') {
@@ -300,28 +325,30 @@ function countBySeries(records: readonly StoredVoucherRecord[]): VatBookSummary[
     }));
 }
 
-/** El archivo termina cada línea con CRLF, también la última. */
-function countLines(file: Buffer): number {
-  return file.toString('latin1').split('\r\n').length - 1;
-}
-
 /**
- * Los totales en pesos: cada importe por la cotización del comprobante, redondeado al centavo por comprobante. Las
- * notas de crédito restan, como en `ultimos` (en el archivo van en positivo: el tipo dice que es nota).
+ * Los totales en pesos, con los importes como quedan en el archivo (`vatBookAmounts`: la E suma al neto, como en el
+ * Portal). Cada comprobante se pasa a pesos por su cotización y se redondea al centavo; lo que el redondeo deja de
+ * diferencia con el total va al neto, así neto + IVA + exento + no gravado da el total, comprobante por comprobante.
+ * Las notas de crédito restan, como en `ultimos` (en el archivo van en positivo: el tipo dice que es nota).
  */
 function totalsOf(records: readonly StoredVoucherRecord[]): VatBookTotals {
   const totals = { exento: 0, iva: 0, neto: 0, noGravado: 0, total: 0 };
 
   for (const record of records) {
-    const rate = Number(record.cotizacion ?? '1');
+    const rate = Number(record.moneda === ARCA_LOCAL_CURRENCY_CODE ? '1' : (record.cotizacion ?? '1'));
     const sign = isCreditNoteType(record.tipo) ? -1 : 1;
-    const inPesos = (centavos: number | undefined) => sign * Math.round((centavos ?? 0) * rate);
+    const amounts = vatBookAmounts(record);
+    const inPesos = (centavos: number) => Math.round(centavos * rate);
+    const exento = inPesos(amounts.exento);
+    const iva = inPesos(amounts.iva);
+    const noGravado = inPesos(amounts.noGravado);
+    const total = inPesos(amounts.total);
 
-    totals.exento += inPesos(record.exentoCentavos);
-    totals.iva += inPesos(record.ivaCentavos);
-    totals.neto += inPesos(record.netoCentavos);
-    totals.noGravado += inPesos(record.noGravadoCentavos);
-    totals.total += inPesos(record.totalCentavos);
+    totals.exento += sign * exento;
+    totals.iva += sign * iva;
+    totals.noGravado += sign * noGravado;
+    totals.neto += sign * (total - exento - iva - noGravado);
+    totals.total += sign * total;
   }
 
   return totals;

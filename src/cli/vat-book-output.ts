@@ -25,7 +25,7 @@ import {
 } from '../ui';
 
 /*
- * Lo que ve quien corre `arcli libro-iva` (boceto aprobado el 8/12): el libro escrito en una ficha con los archivos,
+ * Lo que ve quien corre `arcli libro-iva`: el libro escrito en una ficha con los archivos,
  * los comprobantes por tipo y los totales en pesos, y debajo la opción que hay que elegir al importar y lo que se
  * revisó; lo que hay que mirar antes de presentar, en un panel de avisos. Sin movimiento, un aviso solo. En testing,
  * arriba de todo, que son de prueba.
@@ -62,9 +62,7 @@ export function formatVatBookAsText(output: VatBookOutput): string {
         ];
 
   if (summary.cantidad === 0) {
-    return [...testing, withLegend(noticePanel(noMovementNotice(summary.periodo)), [reviewed]), ...warningsPanel].join(
-      '\n\n',
-    );
+    return [...testing, withLegend(noticePanel(noMovementNotice(summary)), [reviewed]), ...warningsPanel].join('\n\n');
   }
 
   const [cbte, alicuotas] = output.archivos;

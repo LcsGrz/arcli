@@ -309,6 +309,29 @@ function isUnidentified(record: StoredVoucherRecord, isExport: boolean): boolean
 }
 
 /**
+ * Los importes como quedan en el archivo, en centavos de la moneda del comprobante: el neto y el IVA son los de las
+ * filas de alícuotas (en la E, el total como neto al 0 %), así los totales que muestra ARCLI cierran como en el Portal.
+ * Solo para un comprobante que entra (después de `vatBookRecord`).
+ */
+export function vatBookAmounts(record: StoredVoucherRecord): {
+  readonly exento: number;
+  readonly iva: number;
+  readonly neto: number;
+  readonly noGravado: number;
+  readonly total: number;
+} {
+  const rows = aliquotRows(record);
+
+  return {
+    exento: record.exentoCentavos ?? 0,
+    iva: rows.reduce((sum, row) => sum + row.importeCentavos, 0),
+    neto: rows.reduce((sum, row) => sum + row.baseCentavos, 0),
+    noGravado: record.noGravadoCentavos ?? 0,
+    total: record.totalCentavos,
+  };
+}
+
+/**
  * Campo 9: "deberá ser igual a la suma de todos los importes que componen el comprobante". Se suma lo que se escribe:
  * el neto y el impuesto de las filas de alícuotas, el no gravado, el exento y los tributos.
  */

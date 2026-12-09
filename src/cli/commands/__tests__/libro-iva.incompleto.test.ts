@@ -27,7 +27,7 @@ import {
 } from './libro-iva.fixture';
 
 /**
- * Tests primero de `arcli libro-iva` (Libro IVA Digital de ventas, PR 3) cuando el mes no está entero: no escribe nada
+ * Tests de `arcli libro-iva` (Libro IVA Digital de ventas) cuando el mes no está entero: no escribe nada
  * (se mira la carpeta) y dice todo lo que falta junto, cada grupo con el comando que lo completa, en el texto y en
  * `detalles` de `VAT_BOOK_INCOMPLETE`. Contra SQLite de verdad: los reemplazados y `consultadoEl` (UTC) pasan por el
  * adaptador. La parte pura (cada regla de bordes y huecos) está en vat-book.completeness.test.ts.
@@ -62,7 +62,6 @@ async function incomplete(...args: string[]) {
 }
 
 describe('arcli libro-iva: huecos', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('un número que falta en el medio: no escribe y dice el comando que lo trae', async () => {
     await seed([...facturasA(101, 103), ...neighbors(FA_101_A_103)]);
 
@@ -85,7 +84,14 @@ describe('arcli libro-iva: huecos', () => {
     });
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
+  it('la sugerencia vuelve a correr el mismo libro: el mes, la carpeta y el entorno si no es el de la config', async () => {
+    await seed([...facturasA(101, 103), ...neighbors(FA_101_A_103)], 'testing');
+
+    const error = jsonError(await libroIva('--periodo', '11/2026', '--testing', '--json'));
+
+    expect(error.sugerencia).toContain(`arcli libro-iva --periodo 11/2026 --carpeta ${outFolder()} --testing`);
+  });
+
   it('en texto: exit 1, el comando a la vista y ningún archivo', async () => {
     await seed([...facturasA(101, 103), ...neighbors(FA_101_A_103)]);
 
@@ -96,7 +102,6 @@ describe('arcli libro-iva: huecos', () => {
     expect(writtenEntries()).toEqual([]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('el comando sugerido va al entorno del libro: con --testing y la config en producción, lleva --testing', async () => {
     await seed([...facturasA(101, 103), ...neighbors(FA_101_A_103)], 'testing');
 
@@ -107,7 +112,6 @@ describe('arcli libro-iva: huecos', () => {
 });
 
 describe('arcli libro-iva: los bordes del mes', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('falta el anterior al primero: puede haber del mes antes, con el consultar del anterior', async () => {
     await seed([...facturasA(101, 102), ...neighbors({ ...FA_101_A_103, hasta: 102 }, 'anterior')]);
 
@@ -123,7 +127,6 @@ describe('arcli libro-iva: los bordes del mes', () => {
     ]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('falta el siguiente al último y no hay últimos números: arcli ultimos, y desde cuándo sirve (después del 10/12)', async () => {
     await seed([...facturasA(101, 102), ...neighbors({ ...FA_101_A_103, hasta: 102 }, 'siguiente')]);
 
@@ -135,7 +138,6 @@ describe('arcli libro-iva: los bordes del mes', () => {
     expect(detalles.ultimosDespuesDel).toBe('2026-12-10');
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('en texto, el borde sin confirmar dice desde qué día sirve correr arcli ultimos', async () => {
     await seed([...facturasA(101, 102), ...neighbors({ ...FA_101_A_103, hasta: 102 }, 'siguiente')]);
 
@@ -146,7 +148,6 @@ describe('arcli libro-iva: los bordes del mes', () => {
     expect(seen(result)).toMatch(/1[01]\/12(\/2026)?/);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('ARCA dijo el último (arcli ultimos) pasada la ventana de fechas: el fin está confirmado y escribe', async () => {
     await seed([...facturasA(101, 102), ...neighbors({ ...FA_101_A_103, hasta: 102 }, 'siguiente')]);
     await seedLastNumber({ numero: 102, puntoVenta: 3, tipo: 1 }, '2026-12-11T15:00:00.000Z');
@@ -157,7 +158,6 @@ describe('arcli libro-iva: los bordes del mes', () => {
     expect(linesOf(writtenFile(CBTE_FILE))).toHaveLength(2);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('consultadoEl es UTC: a las 02:00Z del 11/12 en la Argentina es todavía 10/12, dentro de la ventana, y no alcanza', async () => {
     await seed([...facturasA(101, 102), ...neighbors({ ...FA_101_A_103, hasta: 102 }, 'siguiente')]);
     await seedLastNumber({ numero: 102, puntoVenta: 3, tipo: 1 }, '2026-12-11T02:00:00.000Z');
@@ -167,7 +167,6 @@ describe('arcli libro-iva: los bordes del mes', () => {
     expect(detalles.bordes).toEqual([expect.objectContaining({ lado: 'fin', puntoVenta: 3, tipo: 1 })]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('un tipo y punto de venta conocido sin comprobantes en el mes y sin nada que lo confirme: "mes", con arcli ultimos', async () => {
     await seed([voucher({ fecha: '2026-10-20', numero: 50, tipo: 6 })]);
 
@@ -183,7 +182,6 @@ describe('arcli libro-iva: los bordes del mes', () => {
     ]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('numeración que no sigue las fechas (una E fechada antes que la anterior): no es un hueco del mes', async () => {
     // fe 21 se emitió el 2/11 con fecha 30/10 (WSFEX deja fechar hasta 5 días antes): es de octubre, no falta en
     // noviembre. Con el anterior del mes mayor que el primero, el borde no se puede leer como siempre.
@@ -201,29 +199,23 @@ describe('arcli libro-iva: los bordes del mes', () => {
     // El 21 está guardado (en octubre): pedir que se consulte no lo arregla nunca.
     expect(text).not.toMatch(/arcli consultar fe 21\b/);
 
-    if (result.code === 0) {
-      // Si lo da por entero, entran la 20 y la 22, y nada más.
-      expect(linesOf(writtenFile(CBTE_FILE)).map((line) => line.slice(8, 36))).toEqual([
-        `01900004${'20'.padStart(20, '0')}`,
-        `01900004${'22'.padStart(20, '0')}`,
-      ]);
-    } else {
-      const detalles = jsonError<VatBookIncompleteDetails>(result).detalles;
+    // No es un hueco. Los bordes sí faltan: la 19 (28/10) y la 23 (2/12) están a menos de lo que WSFEX deja cruzar.
+    const detalles = jsonError<VatBookIncompleteDetails>(result).detalles;
 
-      expect(detalles.huecos.filter(({ tipo }) => tipo === 19)).toEqual([]);
-      expect(detalles.revisado).toEqual([{ puntoVenta: 4, tipo: 19 }]);
-    }
+    expect(detalles.huecos).toEqual([]);
+    expect(detalles.bordes.map(({ lado }) => lado)).toEqual(['inicio', 'fin']);
+    expect(detalles.revisado).toEqual([{ puntoVenta: 4, tipo: 19 }]);
   });
 
-  // Decisión del PM del 8/12 (a confirmar con Lucas): la numeración desordenada no es un hueco ni frena el libro; sale
-  // con un aviso que nombra la serie.
+  // La numeración desordenada de la E no es un hueco ni frena el libro: sale con un aviso que nombra la serie.
   it('numeración que no sigue las fechas: escribe el libro con un aviso que nombra la serie', async () => {
+    // Los vecinos, lejos del mes: la 19 del 15/10 y la 23 del 12/12 confirman los bordes.
     await seed([
-      exportVoucher({ fecha: '2026-10-28', numero: 19, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-15', numero: 19, puntoVenta: 4, tipo: 19 }),
       exportVoucher({ fecha: '2026-11-01', numero: 20, puntoVenta: 4, tipo: 19 }),
       exportVoucher({ fecha: '2026-10-30', numero: 21, puntoVenta: 4, tipo: 19 }),
       exportVoucher({ fecha: '2026-11-05', numero: 22, puntoVenta: 4, tipo: 19 }),
-      exportVoucher({ fecha: '2026-12-02', numero: 23, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-12', numero: 23, puntoVenta: 4, tipo: 19 }),
     ]);
 
     const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));
@@ -235,15 +227,55 @@ describe('arcli libro-iva: los bordes del mes', () => {
     expect(seen(await libroIva('--periodo', '11/2026', '--reemplazar'))).toMatch(/no sigue a las fechas/);
   });
 
+  it('la E: el siguiente con fecha cerca del fin del mes no confirma el fin (WSFEX deja fechar antes que el anterior)', async () => {
+    // fe 31 (28/11) y fe 32 (2/12) guardadas; una fe 33 enviada después de la 32 pudo quedar con fecha del 30/11.
+    await seed([
+      exportVoucher({ fecha: '2026-10-10', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-28', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-02', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual([
+      expect.objectContaining({ comando: 'arcli ultimos fe --pv 4', lado: 'fin', puntoVenta: 4, tipo: 19 }),
+    ]);
+  });
+
+  it('la E: el anterior con fecha cerca del comienzo del mes no confirma el inicio', async () => {
+    // fe 30 (29/10) y fe 31 (3/11); una fe 29 enviada antes de la 30 pudo quedar con fecha del 1/11.
+    await seed([
+      exportVoucher({ fecha: '2026-10-29', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-15', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual([
+      expect.objectContaining({ comando: 'arcli consultar fe 29 --pv 4', lado: 'inicio', puntoVenta: 4, tipo: 19 }),
+    ]);
+  });
+
+  it('la E: con los vecinos lejos del mes, los bordes están confirmados', async () => {
+    await seed([
+      exportVoucher({ fecha: '2026-10-20', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-11', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    expect(json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json')).comprobantes.cantidad).toBe(1);
+  });
+
   it('numeración desordenada con un número que de verdad falta: ese sigue siendo un hueco', async () => {
     // fe 21 es de octubre, pero la 23 no está en ningún lado.
     await seed([
-      exportVoucher({ fecha: '2026-10-28', numero: 19, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-15', numero: 19, puntoVenta: 4, tipo: 19 }),
       exportVoucher({ fecha: '2026-11-01', numero: 20, puntoVenta: 4, tipo: 19 }),
       exportVoucher({ fecha: '2026-10-30', numero: 21, puntoVenta: 4, tipo: 19 }),
       exportVoucher({ fecha: '2026-11-05', numero: 22, puntoVenta: 4, tipo: 19 }),
       exportVoucher({ fecha: '2026-11-09', numero: 24, puntoVenta: 4, tipo: 19 }),
-      exportVoucher({ fecha: '2026-12-02', numero: 25, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-12', numero: 25, puntoVenta: 4, tipo: 19 }),
     ]);
 
     const detalles = await incomplete();
@@ -254,7 +286,6 @@ describe('arcli libro-iva: los bordes del mes', () => {
 });
 
 describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('sin el detalle completo: el consultar --arca que lo completa', async () => {
     await seed([
       voucher({ fecha: '2026-11-02', numero: 101, tipo: 1 }),
@@ -275,8 +306,7 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
     ]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
-  it('un documento del receptor fuera de 80/86/96/99 queda afuera con su motivo, y no escribe (decisión del 8/12)', async () => {
+  it('un documento del receptor fuera de 80/86/96/99 queda afuera con su motivo, y no escribe', async () => {
     await seed([
       // CDI (87): todavía no se probó en el Portal.
       voucher({
@@ -297,8 +327,7 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
     ]);
   });
 
-  // Tests primero (Libro IVA, PR 3). La aserción del comando se corrigió con el ok del PM (9/12): `clientes agregar`
-  // no tiene argumentos, el documento va con `--cuit` (`--cuil` o `--dni` en el test de abajo).
+  // `clientes agregar` no tiene argumentos: el documento va con `--cuit` (`--cuil` o `--dni` en el test de abajo).
   it('sin el nombre del receptor ni el cliente en clientes.db: no se puede escribir, y sugiere arcli clientes agregar', async () => {
     const withoutName = without(
       voucher({
@@ -321,13 +350,13 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
     expect(error.detalles.noRepresentables).toEqual([
       expect.objectContaining({ motivo: 'sin-nombre', numero: 101, puntoVenta: 3, tipo: 1 }),
     ]);
-    expect(result.stderr).toContain(`arcli clientes agregar --cuit ${CLIENT_CUIT}`);
+    expect(result.stderr).toContain(`arcli clientes agregar --cuit ${CLIENT_CUIT} --nombre \\"<nombre>\\"`);
     expect(writtenEntries()).toEqual([]);
   });
 
   it.each([
-    [86, '20111111112', 'arcli clientes agregar --cuil 20111111112'],
-    [96, '12345678', 'arcli clientes agregar --dni 12345678'],
+    [86, '20111111112', 'arcli clientes agregar --cuil 20111111112 --nombre "<nombre>"'],
+    [96, '12345678', 'arcli clientes agregar --dni 12345678 --nombre "<nombre>"'],
   ])(
     'sin el nombre del receptor (documento %i): el comando de clientes agregar que se puede pegar, en el texto y en detalles',
     async (receptorTipoDocumento, receptorNumeroDocumento, command) => {
@@ -347,7 +376,35 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
     },
   );
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
+  it('sin el nombre del receptor y con el cliente guardado sin nombre: sugiere clientes editar', async () => {
+    const withoutName = without(
+      voucher({
+        fecha: '2026-11-03',
+        fuente: 'arca',
+        numero: 101,
+        receptorNumeroDocumento: CLIENT_CUIT,
+        receptorTipoDocumento: 80,
+        tipo: 1,
+      }),
+      'receptorNombre',
+    );
+
+    await seed([withoutName, ...neighbors({ desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 })]);
+    await seedClient(without(companyClient(), 'nombre'));
+
+    const detalles = await incomplete();
+
+    expect(detalles.noRepresentables).toEqual([
+      {
+        comando: `arcli clientes editar ${CLIENT_CUIT} --nombre "<nombre>"`,
+        motivo: 'sin-nombre',
+        numero: 101,
+        puntoVenta: 3,
+        tipo: 1,
+      },
+    ]);
+  });
+
   it('sin el nombre del receptor pero con el cliente en clientes.db: lo toma de ahí y escribe', async () => {
     const withoutName = without(
       voucher({
@@ -373,8 +430,7 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
   });
 });
 
-describe('arcli libro-iva: lo que se revisó y lo que no se ve (decisión del 8/12)', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
+describe('arcli libro-iva: lo que se revisó y lo que no se ve', () => {
   it('con un tipo y punto de venta solo, genera igual y avisa que lo de otros tipos o puntos de venta hay que traerlo antes', async () => {
     await seed([...facturasA(101, 102, 103), ...neighbors(FA_101_A_103)]);
 
@@ -386,7 +442,6 @@ describe('arcli libro-iva: lo que se revisó y lo que no se ve (decisión del 8/
     ).toBe(true);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('el error también dice qué se revisó, y el texto avisa lo que no se ve', async () => {
     await seed([
       ...facturasA(101, 102, 103),
@@ -411,7 +466,6 @@ describe('arcli libro-iva: lo que se revisó y lo que no se ve (decisión del 8/
 });
 
 describe('arcli libro-iva: los reemplazados (SQLite)', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('un número que ARCA reusó (homologación reiniciada): entra solo el vigente', async () => {
     await seed([
       voucher({ cae: '86000000000101', fecha: '2026-11-02', numero: 101, receptorNombre: 'Viejo SA', tipo: 1 }),
@@ -429,7 +483,6 @@ describe('arcli libro-iva: los reemplazados (SQLite)', () => {
 });
 
 describe('arcli libro-iva: todo junto', () => {
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('dice todos los problemas de una vez, agrupados, no el primero', async () => {
     await seed([
       // fa 101 y 103 (falta la 102), sin el anterior; fb 201 sin el detalle; nca 15 con un CDI.
@@ -451,7 +504,6 @@ describe('arcli libro-iva: todo junto', () => {
     ]);
   });
 
-  // Tests primero (Libro IVA, PR 3): pasa a it() al implementarlo.
   it('a 40 columnas, sin color y en ASCII: la lista entra y sin caracteres de dibujo', async () => {
     vi.stubEnv('NO_COLOR', '1');
     vi.stubEnv('ARCLI_ASCII', '1');

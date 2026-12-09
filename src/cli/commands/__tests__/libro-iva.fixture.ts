@@ -26,7 +26,7 @@ import { reportCliError, shouldPrintErrorAsJson } from '../../error-output';
 import { createProgram } from '../../program';
 
 /**
- * Lo común de los tests de `arcli libro-iva` (Libro IVA Digital de ventas, PR 3): el programa entero (`createProgram`),
+ * Lo común de los tests de `arcli libro-iva` (Libro IVA Digital de ventas): el programa entero (`createProgram`),
  * la carpeta de config del test (`ARCLI_CONFIG_DIR`), bases de SQLite de verdad sembradas con datos ficticios, el reloj
  * fijo y una carpeta de salida temporal por test. No hay ARCA ni certificado: el archivo de test reemplaza la fábrica
  * del cliente de ARCA por una que falla si se la llama (`arcaCalls`).
@@ -74,7 +74,7 @@ export const linesOf = (file: Buffer) => file.toString('latin1').split('\r\n').s
 const expectedFixture = (name: string) =>
   readFileSync(new URL(`../../../modules/vat-book/__tests__/fixtures/${name}`, import.meta.url));
 
-/** Los archivos esperados del PR del formato, escritos a mano desde el diseño de registro. */
+/** Los archivos esperados, escritos a mano desde el diseño de registro. */
 export const EXPECTED_CBTE = expectedFixture(CBTE_FILE);
 export const EXPECTED_ALICUOTAS = expectedFixture(ALICUOTAS_FILE);
 
@@ -230,21 +230,25 @@ export const facturasA = (...numeros: number[]) =>
   numeros.map((numero, index) => voucher({ fecha: `2026-11-${String(index + 2).padStart(2, '0')}`, numero, tipo: 1 }));
 
 /**
- * El anterior (31/10) y el siguiente (1/12) de cada tipo y punto de venta, guardados fuera del mes: con ellos, los
- * bordes de noviembre están confirmados. `omit` saca uno (`'anterior'` o `'siguiente'`).
+ * El anterior (31/10; en la E, 15/10) y el siguiente (1/12; en la E, 12/12) de cada tipo y punto de venta, guardados
+ * fuera del mes: con ellos, los bordes de noviembre están confirmados. `omit` saca uno (`'anterior'` o `'siguiente'`).
  */
 export function neighbors(
   series: { readonly desde: number; readonly hasta: number; readonly puntoVenta: number; readonly tipo: number },
   omit?: 'anterior' | 'siguiente',
 ): VoucherRecord[] {
-  const make = series.tipo === 19 || series.tipo === 20 || series.tipo === 21 ? exportVoucher : voucher;
+  const isExport = series.tipo === 19 || series.tipo === 20 || series.tipo === 21;
+  const make = isExport ? exportVoucher : voucher;
   const { puntoVenta, tipo } = series;
+  // La E puede fecharse hasta 5 días antes o después de enviarse (WSFEX): sus vecinos confirman el mes si están a más
+  // de 10 días de él.
+  const [before, after] = isExport ? ['2026-10-15', '2026-12-12'] : ['2026-10-31', '2026-12-01'];
 
   return [
     ...(omit === 'anterior' || series.desde === 1
       ? []
-      : [make({ fecha: '2026-10-31', numero: series.desde - 1, puntoVenta, tipo })]),
-    ...(omit === 'siguiente' ? [] : [make({ fecha: '2026-12-01', numero: series.hasta + 1, puntoVenta, tipo })]),
+      : [make({ fecha: before, numero: series.desde - 1, puntoVenta, tipo })]),
+    ...(omit === 'siguiente' ? [] : [make({ fecha: after, numero: series.hasta + 1, puntoVenta, tipo })]),
   ];
 }
 

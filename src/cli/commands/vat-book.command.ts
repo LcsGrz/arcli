@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { join, resolve } from 'node:path';
 
+import { countLatin1Lines } from '../../lib/text/fixed-width';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { buildVatBook } from '../../modules/vat-book/vat-book';
 import { parseVatBookPeriod } from '../../modules/vat-book/vat-book.period';
@@ -54,14 +55,18 @@ export function registerVatBookCommand(program: Command): void {
       runtime.environment === runtime.config.entornoPorDefecto ? undefined : runtime.environment;
     const result = await buildVatBook({
       ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
-      findClientName: async (document) => (await clients.store.findByDocument(document))?.nombre,
+      findClient: (document) => clients.store.findByDocument(document),
       issuerIvaCondition: runtime.config.emisor.condicionIva,
       period,
       store: openLocalVoucherRecords({ ...runtime, cuit }),
     });
 
     if (result.kind === 'incomplete') {
-      throw vatBookIncompleteError(result.details, { commandEnvironment });
+      throw vatBookIncompleteError(result.details, {
+        ...(options.carpeta === undefined ? {} : { carpeta: options.carpeta }),
+        ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
+        platform: process.platform,
+      });
     }
 
     const folder = join(
@@ -101,8 +106,7 @@ function writeBook(
   return entries.map(({ data, name }, index) => ({
     bytes: data.length,
     nombre: name,
-    // Cada línea termina con CRLF, también la última.
-    registros: data.toString('latin1').split('\r\n').length - 1,
+    registros: countLatin1Lines(data),
     ruta: written.paths[index] ?? join(folder, name),
   }));
 }
