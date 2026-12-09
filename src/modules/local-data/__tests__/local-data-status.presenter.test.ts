@@ -97,17 +97,18 @@ describe('el panel de arcli datos (DATOS-1)', () => {
     expect(text()).toMatch(/Comprobantes · testing Base Todavía no hay: se crea al emitir o consultar/);
   });
 
-  // Decidido el 9/12/2026: sin la base, sin `.db` ni paréntesis; una `danada-…` vieja se muestra como `rota-…`.
-  it('las apartadas, con cuántas y su nombre corto (nunca se borran)', () => {
+  // Decidido el 9/12/2026: sin la base ni `.db`, y con una sola, sin cantidad; una `danada-…` vieja se ve `rota-…`.
+  it('una apartada, con su nombre corto y sin cantidad (nunca se borran)', () => {
     const shown = text();
 
-    expect(shown).toContain('Apartadas 1 · rota-2026-11-28-100200');
+    expect(shown).toContain('Apartadas rota-2026-11-28-100200');
+    expect(shown).not.toContain('Apartadas (');
     expect(shown).not.toContain('clientes.danada');
     expect(shown).not.toContain('(rota');
   });
 
   // A 40 columnas el más largo no se parte: antes iba entre paréntesis y con la base (41 a 47 caracteres).
-  it('a 40 columnas, el nombre de la apartada más largo va entero', () => {
+  it('a 40 columnas, el nombre de la apartada más largo va entero en una línea', () => {
     const clients = STATUS.databases[2] as LocalDatabaseStatus;
     const setAside = [join(FOLDER, 'clientes.reemplazada-2026-11-28-100200.db')];
 
@@ -119,16 +120,17 @@ describe('el panel de arcli datos (DATOS-1)', () => {
       ).split('\n');
 
       expect(lines.filter((line) => line.length > 40)).toEqual([]);
-      expect(lines.some((line) => line.includes('reemplazada-2026-11-28-100200'))).toBe(true);
+      expect(lines).toContain('│      reemplazada-2026-11-28-100200   │');
     } finally {
       process.stdout.columns = undefined as never;
     }
   });
 
-  // Hasta tres se nombran todas; con más, la cuenta y la más nueva (la última de la lista), así la fila no se alarga.
+  // Con más de una, la cantidad en la etiqueta. Hasta tres se nombran todas; con más, la más nueva (la última).
   it.each([
-    [3, 'Apartadas 3 · rota-2026-11-21-100000, rota-2026-11-22-100000, reemplazada-2026-11-23-100000'],
-    [4, 'Apartadas 4 · la más nueva: reemplazada-2026-11-24-100000 Las copias diarias'],
+    [2, 'Apartadas (2) rota-2026-11-21-100000, reemplazada-2026-11-22-100000'],
+    [3, 'Apartadas (3) rota-2026-11-21-100000, rota-2026-11-22-100000, reemplazada-2026-11-23-100000'],
+    [4, 'Apartadas (4) la más nueva: reemplazada-2026-11-24-100000 Las copias diarias'],
   ])('con %i apartadas: %s', (count, expected) => {
     const clients = STATUS.databases[2] as LocalDatabaseStatus;
     const setAside = Array.from({ length: count }, (_, index) =>

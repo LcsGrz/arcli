@@ -90,7 +90,6 @@
 |      27/11/2026 12:00 - diaria -     |
 |      140 KB                          |
 |    Apartadas                         |
-|      1 -                             |
 |      reemplazada-2026-12-02-100000   |
 |                                      |
 |  Clientes (ambos entornos)           |

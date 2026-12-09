@@ -155,7 +155,9 @@ describe('golden de pantallas: Configuración > Datos locales (DATOS-1)', () => 
     expect(
       transcript.filter((line) => line.includes('comprobantes-2026-11-26-120000.db') && line.startsWith('|')),
     ).toEqual(['|   comprobantes-2026-11-26-120000.db  |', '|   comprobantes-2026-11-26-120000.db  |']);
-    // La apartada, sin la base, `.db` ni paréntesis: antes `(comprobantes.reemplazada-` y `2026-12-02-100000.db)`.
+    // La apartada en una sola línea, sin la base, `.db` ni cantidad: antes `(comprobantes.reemplazada-` y
+    // `2026-12-02-100000.db)`.
+    expect(transcript).toContain('|    Apartadas                         |');
     expect(transcript).toContain('|      reemplazada-2026-12-02-100000   |');
   });
 });

@@ -71,18 +71,15 @@ const NOT_CREATED: Readonly<Record<LocalDatabaseName, string>> = {
 const NAMED_SET_ASIDE = 3;
 
 /**
- * `1 · rota-2026-11-28-100200`: cuántas y sus nombres cortos (sin la base ni `.db`, `setAsideLabel`), sin paréntesis,
- * así el más largo (`1 · reemplazada-2026-11-28-100200`) no se parte a 40 columnas. El nombre entero, en el `--json`.
+ * La fila de las apartadas (decidido el 9/12/2026): la cantidad en la etiqueta y solo con más de una (`Apartadas (2)`),
+ * y en el valor sus nombres cortos (sin la base ni `.db`, `setAsideLabel`), así `reemplazada-2026-11-28-100200` entra en
+ * una línea a 40 columnas. Con más de `NAMED_SET_ASIDE`, solo la más nueva. El nombre entero, en el `--json`.
  */
-function setAsideText(setAside: readonly string[]): string {
+function setAsideRow(setAside: readonly string[]): readonly [string, string] {
   const names = setAside.map((path) => setAsideLabel(basename(path)));
-  const count = `${names.length} ${uiSymbol('separator')} `;
+  const label = names.length === 1 ? 'Apartadas' : `Apartadas (${names.length})`;
 
-  if (names.length <= NAMED_SET_ASIDE) {
-    return `${count}${names.join(', ')}`;
-  }
-
-  return `${count}la más nueva: ${names.at(-1) ?? ''}`;
+  return [label, names.length <= NAMED_SET_ASIDE ? names.join(', ') : `la más nueva: ${names.at(-1) ?? ''}`];
 }
 
 /** La base de una fila del estado, para armar sus comandos. */
@@ -128,7 +125,7 @@ function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, st
       ? [['Última copia', colorize('Todavía no hay', 'muted')]]
       : [];
   const setAside: Array<readonly [string, string]> =
-    database.setAside.length > 0 ? [['Apartadas', setAsideText(database.setAside)]] : [];
+    database.setAside.length > 0 ? [setAsideRow(database.setAside)] : [];
 
   return [...baseRows(database), ...lastBackup, ...setAside];
 }
