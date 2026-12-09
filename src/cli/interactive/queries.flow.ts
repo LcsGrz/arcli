@@ -54,9 +54,11 @@ import {
 } from './prompts';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
+import { runVatBookQuery } from './vat-book.flow';
 import { runVoucherCheckQuery } from './voucher-check.flow';
 
-type QueryOption = 'comprobantes' | 'constatar' | 'cotizacion' | 'cuit' | 'fce' | 'monotributo' | 'tablas';
+type QueryOption =
+  'comprobantes' | 'constatar' | 'cotizacion' | 'cuit' | 'fce' | 'libro-iva' | 'monotributo' | 'tablas';
 
 /** Lo que pasa despues de una consulta: seguir en el submenu, o volver al menu principal (se emitio una factura). */
 type QueryOutcome = 'menu' | 'seguir';
@@ -295,6 +297,9 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
     case 'fce':
       await runFceObligationQuery(session);
       return 'seguir';
+    case 'libro-iva':
+      await runVatBookQuery(session);
+      return 'seguir';
     case 'cotizacion':
       await runQuotationQuery(session);
       return 'seguir';
@@ -308,8 +313,8 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
 }
 
 /**
- * Submenu "Consultas": los comprobantes emitidos y lo que el CLI consulta con `padron`, `constatar`, `fce-obligado`,
- * `monotributo` y `parametros`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
+ * Submenu "Consultas": los comprobantes emitidos, el Libro IVA y lo que el CLI consulta con `padron`, `constatar`,
+ * `fce-obligado`, `monotributo` y `parametros`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
  */
 export async function runQueriesMenu(session: InteractiveSession): Promise<void> {
   let last: QueryOption | undefined;
@@ -323,6 +328,14 @@ export async function runQueriesMenu(session: InteractiveSession): Promise<void>
           name: 'Mis comprobantes',
           value: 'comprobantes',
         },
+        markIfNew(
+          {
+            description: 'Los archivos de ventas de un mes, para importar en el Portal IVA',
+            name: 'Libro IVA',
+            value: 'libro-iva',
+          },
+          'libro-iva',
+        ),
         markIfNew(
           { description: 'Nombre, domicilio y condición frente al IVA', name: 'Datos de un CUIT', value: 'cuit' },
           'consultas',

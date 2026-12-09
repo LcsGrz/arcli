@@ -197,8 +197,7 @@ afterEach(() => {
 });
 
 describe('asistente, Consultas > Libro IVA: la opción y las preguntas', () => {
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('Consultas muestra "Libro IVA (nuevo)"', async () => {
+  it('Consultas muestra "Libro IVA (nuevo)"', async () => {
     await runAssistant([[MENU, BACK]]);
 
     const { names } = listAsked(MENU);
@@ -206,8 +205,7 @@ describe('asistente, Consultas > Libro IVA: la opción y las preguntas', () => {
     expect(names).toContain('Libro IVA (nuevo)');
   });
 
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('pide el mes con el anterior marcado (el 15/12/2026, noviembre) y sin el mes en curso', async () => {
+  it('pide el mes con el anterior marcado (el 15/12/2026, noviembre) y sin el mes en curso', async () => {
     await runAssistant([
       [MENU, 'Libro IVA'],
       [MONTH, BACK],
@@ -220,8 +218,7 @@ describe('asistente, Consultas > Libro IVA: la opción y las preguntas', () => {
     expect(names.some((name) => /diciembre de 2026/i.test(name))).toBe(false);
   });
 
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('después del mes pide la carpeta, con la del comando (la actual) por defecto', async () => {
+  it('después del mes pide la carpeta, con la del comando (la actual) por defecto', async () => {
     await runAssistant([
       [MENU, 'Libro IVA'],
       [MONTH, NOVEMBER],
@@ -238,8 +235,7 @@ describe('asistente, Consultas > Libro IVA: la opción y las preguntas', () => {
     expect(resolve(initial ?? '')).toBe(process.cwd());
   });
 
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('volver desde el mes vuelve a Consultas sin escribir nada', async () => {
+  it('volver desde el mes vuelve a Consultas sin escribir nada', async () => {
     await seedCompleteNovember();
 
     const result = await runAssistant([
@@ -254,8 +250,7 @@ describe('asistente, Consultas > Libro IVA: la opción y las preguntas', () => {
 });
 
 describe('asistente, Consultas > Libro IVA: el mes entero', () => {
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('escribe los dos TXT con los mismos bytes que el comando y muestra el mismo resumen', async () => {
+  it('escribe los dos TXT con los mismos bytes que el comando y muestra el mismo resumen', async () => {
     await seedCompleteNovember();
 
     const command = await libroIva('--periodo', '11/2026');
@@ -278,38 +273,33 @@ describe('asistente, Consultas > Libro IVA: el mes entero', () => {
 });
 
 describe('asistente, Consultas > Libro IVA: si falta algo', () => {
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails(
-    'con un hueco y uno sin detalle no escribe nada, lista lo que falta con sus comandos y vuelve a Consultas',
-    async () => {
-      await seed([
-        // fa 101 y 103: falta la 102. fb 201 sin el detalle completo.
-        ...facturasA(101, 103),
-        ...neighbors({ desde: 101, hasta: 103, puntoVenta: 3, tipo: 1 }),
-        voucher({ detalleCompleto: false, fecha: '2026-11-05', numero: 201, tipo: 6 }),
-        ...neighbors({ desde: 201, hasta: 201, puntoVenta: 3, tipo: 6 }),
-      ]);
+  it('con un hueco y uno sin detalle no escribe nada, lista lo que falta con sus comandos y vuelve a Consultas', async () => {
+    await seed([
+      // fa 101 y 103: falta la 102. fb 201 sin el detalle completo.
+      ...facturasA(101, 103),
+      ...neighbors({ desde: 101, hasta: 103, puntoVenta: 3, tipo: 1 }),
+      voucher({ detalleCompleto: false, fecha: '2026-11-05', numero: 201, tipo: 6 }),
+      ...neighbors({ desde: 201, hasta: 201, puntoVenta: 3, tipo: 6 }),
+    ]);
 
-      const command = await libroIva('--periodo', '11/2026');
+    const command = await libroIva('--periodo', '11/2026');
 
-      // Lo que dice el comando, para comparar: los dos comandos que completan el mes.
-      expect(command.code).toBe(1);
-      expect(seen(command)).toContain('arcli consultar fa 102 --pv 3');
-      expect(seen(command)).toContain('arcli consultar fb 201 --pv 3 --arca');
+    // Lo que dice el comando, para comparar: los dos comandos que completan el mes.
+    expect(command.code).toBe(1);
+    expect(seen(command)).toContain('arcli consultar fa 102 --pv 3');
+    expect(seen(command)).toContain('arcli consultar fb 201 --pv 3 --arca');
 
-      const result = await runAssistant([...OPEN_BOOK(), [MENU, BACK]]);
+    const result = await runAssistant([...OPEN_BOOK(), [MENU, BACK]]);
 
-      expect(result.error).toBeUndefined();
-      expect(seen(result)).toContain('arcli consultar fa 102 --pv 3');
-      expect(seen(result)).toContain('arcli consultar fb 201 --pv 3 --arca');
-      expect(writtenEntries()).toEqual([]);
-    },
-  );
+    expect(result.error).toBeUndefined();
+    expect(seen(result)).toContain('arcli consultar fa 102 --pv 3');
+    expect(seen(result)).toContain('arcli consultar fb 201 --pv 3 --arca');
+    expect(writtenEntries()).toEqual([]);
+  });
 });
 
 describe('asistente, Consultas > Libro IVA: monotributo', () => {
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('se niega con la explicación del comando (RG 4597 y arcli monotributo), sin escribir', async () => {
+  it('se niega antes de preguntar el mes, con la explicación del comando (RG 4597 y arcli monotributo)', async () => {
     await seedCompleteNovember();
     expect((await runCli('config', 'establecer', 'emisor.condicionIva', 'responsable-monotributo')).code).toBe(0);
 
@@ -317,7 +307,11 @@ describe('asistente, Consultas > Libro IVA: monotributo', () => {
 
     expect(seen(command)).toContain('RG 4597');
 
-    const result = await runAssistant([...OPEN_BOOK(), [MENU, BACK]]);
+    // Con la condición en la config, se niega apenas se elige: no pregunta el mes ni la carpeta.
+    const result = await runAssistant([
+      [MENU, 'Libro IVA'],
+      [MENU, BACK],
+    ]);
 
     expect(result.error).toBeUndefined();
     expect(seen(result)).toContain('RG 4597');
@@ -336,8 +330,7 @@ describe('asistente, Consultas > Libro IVA: el libro ya escrito', () => {
     return [hashOf(join(bookFolder(), CBTE_FILE)), hashOf(join(bookFolder(), ALICUOTAS_FILE))];
   }
 
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('pregunta si reemplazarlo, arranca en No y, con No, no lo toca y vuelve a Consultas', async () => {
+  it('pregunta si reemplazarlo, arranca en No y, con No, no lo toca y vuelve a Consultas', async () => {
     await seedCompleteNovember();
     const before = writeOldBook();
 
@@ -348,8 +341,7 @@ describe('asistente, Consultas > Libro IVA: el libro ya escrito', () => {
     expect([hashOf(join(bookFolder(), CBTE_FILE)), hashOf(join(bookFolder(), ALICUOTAS_FILE))]).toEqual(before);
   });
 
-  // Tests primero (libro IVA en el asistente): pasa a it() al implementarlo.
-  it.fails('con Reemplazar lo vuelve a escribir, como el comando con --reemplazar', async () => {
+  it('con Reemplazar lo vuelve a escribir, como el comando con --reemplazar', async () => {
     await seedCompleteNovember();
     writeOldBook();
 

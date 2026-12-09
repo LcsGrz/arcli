@@ -150,11 +150,11 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
     markIfNew(
       {
         // En una línea de 80 columnas: así el menú entero entra en una terminal de 80x24 con la barra viva (TUI-49).
-        description: 'Tus comprobantes, constatar recibidos, CUITs, cotizaciones, monotributo y tablas',
+        description: 'Tus comprobantes, Libro IVA, constatar recibidos, CUITs, cotizaciones y más',
         name: 'Consultas',
         value: 'consultas',
       },
-      ['consultas', 'monotributo', 'constatar'],
+      ['consultas', 'monotributo', 'constatar', 'libro-iva'],
     ),
     markIfNew(
       {

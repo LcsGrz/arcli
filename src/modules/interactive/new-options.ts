@@ -14,6 +14,7 @@ const NEW_OPTION_SINCE = {
   'datos-consumidor-final': '2.6.0',
   'datos-locales': '2.7.0',
   'factura-e': '2.2.0',
+  'libro-iva': '2.8.0',
   monotributo: '2.6.0',
   'notas-e': '2.5.0',
   'notas-sobre-notas': '2.6.0',

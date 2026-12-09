@@ -143,10 +143,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: ['Emitir nota de débito'] },
   'emitir-recibo': { en: ['Emitir recibo'] },
   'estado-arca': { en: ['Estado de ARCA'] },
-  'exportar-libro-iva': {
-    en: [],
-    excepcion: 'docs/consultas.md: El Libro IVA todavía no está en el asistente',
-  },
+  'exportar-libro-iva': { en: ['Consultas > Libro IVA'] },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
