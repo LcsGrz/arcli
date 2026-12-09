@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { quoteShellArgument } from '../../../lib/shell/shell-argument';
 import { CLIENT_CUIT, companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { VatBookIncompleteDetails } from '../../../modules/vat-book/vat-book';
 import type { VatBookJson } from '../../../modules/vat-book/vat-book.presenter';
@@ -51,6 +52,12 @@ useVatBookCommand();
 
 const FA_101_A_103 = { desde: 101, hasta: 103, puntoVenta: 3, tipo: 1 } as const;
 
+/**
+ * La carpeta del test como va en el comando sugerido, en la shell de esta plataforma: en Windows (PowerShell), una ruta
+ * con `\\` va entre comillas simples; en macOS y Linux, una de `/tmp/…` va tal cual.
+ */
+const pastedFolder = () => quoteShellArgument(outFolder(), process.platform);
+
 /** El error de un mes incompleto, con stdout vacío y nada escrito en la carpeta. */
 async function incomplete(...args: string[]) {
   const error = jsonError<VatBookIncompleteDetails>(await libroIva('--periodo', '11/2026', '--json', ...args));
@@ -89,7 +96,7 @@ describe('arcli libro-iva: huecos', () => {
 
     const error = jsonError(await libroIva('--periodo', '11/2026', '--testing', '--json'));
 
-    expect(error.sugerencia).toContain(`arcli libro-iva --periodo 11/2026 --carpeta ${outFolder()} --testing`);
+    expect(error.sugerencia).toContain(`arcli libro-iva --periodo 11/2026 --carpeta ${pastedFolder()} --testing`);
   });
 
   it('la sugerencia conserva --reemplazar y lleva la carpeta como ruta absoluta', async () => {
@@ -103,7 +110,7 @@ describe('arcli libro-iva: huecos', () => {
         await run(['libro-iva', '--carpeta', '.', '--periodo', '11/2026', '--reemplazar', '--json']),
       );
 
-      expect(error.sugerencia).toContain(`arcli libro-iva --periodo 11/2026 --carpeta ${outFolder()} --reemplazar`);
+      expect(error.sugerencia).toContain(`arcli libro-iva --periodo 11/2026 --carpeta ${pastedFolder()} --reemplazar`);
     } finally {
       process.chdir(previous);
     }

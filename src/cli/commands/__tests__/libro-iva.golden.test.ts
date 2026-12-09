@@ -40,13 +40,17 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** La carpeta temporal del test, también escapada dentro de un JSON en Windows. */
+/**
+ * La carpeta temporal del test, también escapada dentro de un JSON en Windows. En el comando sugerido, PowerShell la
+ * lleva entre comillas simples (tiene `\\`): en el archivo dorado se ve igual en todas las plataformas.
+ */
 function normalize(text: string): string {
   const folder = outFolder();
 
   return [folder.replaceAll('\\', '\\\\'), folder]
     .reduce((result, path) => result.split(path).join('<carpeta>'), text)
-    .replace(/<carpeta>(?:\\{1,2}[\w.-]+)+/g, (match) => match.replace(/\\{1,2}/g, '/'));
+    .replace(/<carpeta>(?:\\{1,2}[\w.-]+)+/g, (match) => match.replace(/\\{1,2}/g, '/'))
+    .replaceAll("'<carpeta>'", '<carpeta>');
 }
 
 async function golden(name: string, args: readonly string[], { text = false } = {}): Promise<void> {
