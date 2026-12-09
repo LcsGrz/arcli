@@ -39,6 +39,11 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['certificado generar'] },
   'certificado-importar': { en: ['certificado importar'] },
   'clientes-agregar': { en: ['clientes agregar'] },
+  'clientes-desde-comprobantes': {
+    en: [],
+    excepcion:
+      'docs/modo-interactivo.md: Agregar desde tus comprobantes está solo en el asistente, porque es elegir de una lista',
+  },
   'clientes-editar': { en: ['clientes editar'] },
   'clientes-eliminar': { en: ['clientes eliminar'] },
   'clientes-listar': { en: ['clientes'] },
@@ -99,6 +104,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-importar': { en: ['Configuración > Certificados de ARCA'] },
   'clientes-agregar': { en: ['Clientes > Agregar un cliente'] },
+  'clientes-desde-comprobantes': { en: ['Clientes > Agregar desde tus comprobantes'] },
   'clientes-editar': { en: CLIENTS_SEARCH },
   'clientes-eliminar': { en: CLIENTS_SEARCH },
   'clientes-listar': { en: CLIENTS_SEARCH },

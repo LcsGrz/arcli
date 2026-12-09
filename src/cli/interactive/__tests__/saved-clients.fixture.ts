@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 
 import type { ClientData, StoredClient } from '../../../modules/clients/client-store';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
-import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import type { StoredVoucherRecord, VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore } from '../../../services/data';
 import { systemClock } from '../../../services/time/system-clock';
 import { stripAnsi } from '../../../ui';
@@ -108,6 +108,11 @@ export async function savedClient(alias: string): Promise<StoredClient | undefin
   return clientStore(dataDirectory(), ISSUER_CUIT).findByAlias(alias);
 }
 
+/** Los clientes vigentes, como los ve otro proceso. */
+export async function savedClients(): Promise<readonly StoredClient[]> {
+  return clientStore(dataDirectory(), ISSUER_CUIT).list();
+}
+
 /** El cliente vigente con ese documento. */
 export async function savedClientByDocument(numeroDocumento: string): Promise<StoredClient | undefined> {
   return clientStore(dataDirectory(), ISSUER_CUIT).findByDocument(numeroDocumento);
@@ -137,6 +142,48 @@ export function damageClientsBase(): void {
 /** Sin bases: cada test arranca con la carpeta de datos vacía. */
 export function removeLocalData(): void {
   rmSync(join(dataDirectory(), 'datos'), { force: true, recursive: true });
+}
+
+let seededNumber = 0;
+
+/**
+ * Comprobantes guardados en la base de testing del emisor de prueba ("Agregar desde tus comprobantes"): cada uno con su
+ * propio CAE y número, una Factura C del 10/11/2026 salvo lo que se pase.
+ */
+export function seedVoucherRecords(...records: ReadonlyArray<Partial<VoucherRecord>>): Promise<void> {
+  return seedVoucherRecordsIn('testing', ...records);
+}
+
+/** Como `seedVoucherRecords`, en la base de ese entorno. */
+export async function seedVoucherRecordsIn(
+  environment: ArcliEnvironment,
+  ...records: ReadonlyArray<Partial<VoucherRecord>>
+): Promise<void> {
+  const store = openSqliteVoucherRecordStore({
+    clock: systemClock,
+    cuit: ISSUER_CUIT,
+    dataDirectory: dataDirectory(),
+    environment,
+    version: '0.0.0-test',
+  });
+
+  await store.saveAll(
+    records.map((record) => {
+      seededNumber += 1;
+
+      return {
+        cae: String(76_500_000_000_000 + seededNumber),
+        fecha: '2026-11-10',
+        fuente: 'emitido',
+        numero: seededNumber,
+        puntoVenta: 3,
+        servicio: 'wsfe',
+        tipo: 11,
+        totalCentavos: 100_000,
+        ...record,
+      };
+    }),
+  );
 }
 
 /** El comprobante guardado al emitir, por su CAE, en la base del entorno. */
