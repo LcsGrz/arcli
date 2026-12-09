@@ -35,13 +35,22 @@ function readAccounts() {
   return withAccounts((service) => listBankAccounts(service.getConfig()));
 }
 
-/** Lo que el cambio hizo además (la nueva predeterminada, la que sigue guardada), como en `arcli config`. */
-function showChange(done: string, { warnings = [] }: ConfigChange): void {
-  writeTerminalOutput(noticePanel(done, 'success'));
+/**
+ * Cómo quedó la predeterminada después de un cambio. Los avisos del comando nombran comandos (`arcli config establecer
+ * cuenta …`): acá se dice lo mismo en términos de esta pantalla.
+ */
+function defaultNotice({ config }: ConfigChange): string {
+  const { accounts, predeterminada } = listBankAccounts(config);
 
-  for (const warning of warnings) {
-    writeTerminalOutput(noticePanel(warning, 'warning'));
+  if (predeterminada) {
+    return `La predeterminada es ${predeterminada.nombre}.`;
   }
+
+  return accounts.length === 0 ? 'No quedan cuentas guardadas.' : 'No hay una predeterminada: elegila en la lista.';
+}
+
+function showChange(done: string, change: ConfigChange): void {
+  writeTerminalOutput(noticePanel(`${done} ${defaultNotice(change)}`, 'success'));
 }
 
 /** La fila de la lista: la predeterminada lo dice al lado. */
@@ -132,14 +141,9 @@ async function addAccount(): Promise<void> {
   }
 
   const { alias, cbu, nombre } = answer;
-  const change = withAccounts((service) => service.addAccount(cbu, alias, { nombre }));
-  const { predeterminada } = listBankAccounts(change.config);
-
   showChange(
-    predeterminada?.cbu === cbu
-      ? 'Cuenta guardada. Es la predeterminada.'
-      : `Cuenta guardada. ${predeterminada ? `La predeterminada sigue siendo ${predeterminada.nombre}.` : 'No hay una predeterminada: elegila en la lista.'}`,
-    change,
+    'Cuenta guardada.',
+    withAccounts((service) => service.addAccount(cbu, alias, { nombre })),
   );
 }
 
@@ -164,7 +168,7 @@ async function accountActions(account: BankAccount, isDefault: boolean): Promise
 
   if (action === 'predeterminada') {
     showChange(
-      `${account.nombre} es la predeterminada.`,
+      'Listo.',
       withAccounts((service) => service.repairValue('cuenta', account.nombre)),
     );
 

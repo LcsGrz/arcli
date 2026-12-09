@@ -155,7 +155,8 @@ describe('Configuración > Cuentas bancarias', () => {
         { cbu: OTHER_CBU, nombre: 'nacion' },
       ],
     });
-    expect(shown()).toContain('Cuenta guardada. La predeterminada sigue siendo cuenta-5678.');
+    expect(shown()).toContain('Cuenta guardada. La predeterminada es cuenta-5678.');
+    expect(shown()).not.toContain('arcli config');
     // Al volver de agregar, la lista ya la trae.
     expect(lists[1]).toContain(`nacion: ${OTHER_CBU}`);
   });
@@ -212,7 +213,8 @@ describe('Configuración > Cuentas bancarias', () => {
     await runConfigMenu();
 
     expect(saved()).toMatchObject({ aliasCbu: 'otro.alias', cbu: OTHER_CBU });
-    expect(shown()).toContain('nacion es la predeterminada.');
+    expect(shown()).toContain('Listo. La predeterminada es nacion.');
+    expect(shown()).not.toContain('sigue guardada');
     expect(lists[1]?.[1]).toBe(`nacion: ${OTHER_CBU} (otro.alias) • predeterminada`);
   });
 
@@ -234,8 +236,7 @@ describe('Configuración > Cuentas bancarias', () => {
     await runConfigMenu();
 
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU, cuentas: [{ cbu: OTHER_CBU, nombre: 'nacion' }] });
-    expect(shown()).toContain('Cuenta eliminada.');
-    expect(shown()).toContain('La predeterminada ahora es nacion.');
+    expect(shown()).toContain('Cuenta eliminada. La predeterminada es nacion.');
   });
 
   it('eliminar pide confirmación: "No" la deja', async () => {
@@ -269,7 +270,7 @@ describe('Configuración > Cuentas bancarias', () => {
     await runConfigMenu();
 
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU, cuentas: undefined });
-    expect(shown()).toContain('Cuenta guardada. Es la predeterminada.');
+    expect(shown()).toContain('Cuenta guardada. La predeterminada es cuenta-7370.');
   });
 });
 

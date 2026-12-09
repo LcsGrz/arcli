@@ -391,7 +391,7 @@ const CONFIG_PATHS: Partial<
 const DEFAULT_MARK = 'predeterminada';
 
 /**
- * Con dos cuentas o más, una fila por cuenta (`galicia: 0070… (alias) · predeterminada`), bajo la misma etiqueta. Con
+ * Con dos cuentas o más, una fila por cuenta (`galicia: 0070… (alias) • predeterminada`), bajo la misma etiqueta. Con
  * una o ninguna, la fila de siempre (`0070… (alias)`), como en la 2.7.
  */
 function bankAccountRows(
@@ -409,7 +409,7 @@ function bankAccountRows(
       [
         index === 0 ? 'Cuentas bancarias' : '',
         account === predeterminada
-          ? `${formatBankAccount(account)} · ${bold(DEFAULT_MARK)}`
+          ? `${formatBankAccount(account)} ${uiSymbol('bullet')} ${bold(DEFAULT_MARK)}`
           : formatBankAccount(account),
       ] as const,
   );

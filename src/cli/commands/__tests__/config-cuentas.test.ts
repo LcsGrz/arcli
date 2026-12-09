@@ -291,7 +291,7 @@ describe('arcli config con varias cuentas', () => {
     await run();
 
     expect(flat(stdout)).toContain(
-      `Cuentas bancarias nacion: ${NACION} (${ALIAS}) · predeterminada otro: ${OTRO} Verificar`,
+      `Cuentas bancarias nacion: ${NACION} (${ALIAS}) • predeterminada otro: ${OTRO} Verificar`,
     );
   });
 
