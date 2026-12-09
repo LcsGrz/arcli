@@ -6,9 +6,9 @@
   = Agregar desde tus comprobantes (nuevo)
 
 ? [seleccion multiple] ¿A cuáles agregamos como clientes?
-  [ ] Panadería La Espiga SRL (3) — 3 comprobantes; el último, Factura A del 01/12/2026 · CUIT 30-70000000-8
-  [ ] Globex Corp. (2) — 2 comprobantes; el último, Factura de exportación E del 28/11/2026 · Exterior · Estados Unidos (212)
-  [ ] María López (1) — 1 comprobante; el último, Factura B del 25/11/2026 · DNI 23.456.789
+  [ ] Panadería La Espiga SRL (3) — El último, Factura A del 01/12/2026 · CUIT 30-70000000-8
+  [ ] Globex Corp. (2) — El último, Factura de exportación E del 28/11/2026 · Exterior · país 212
+  [ ] María López (1) — El último, Factura B del 25/11/2026 · DNI 23.456.789
   ayuda: Se guardan con los datos de su último comprobante.
   = Panadería La Espiga SRL (3), Globex Corp. (2)
 

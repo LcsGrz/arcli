@@ -611,11 +611,11 @@ describe('golden de pantallas: agregar desde tus comprobantes en producción, co
     configOverrides.value = { consultarPadron: true, entornoPorDefecto: 'produccion' };
   });
 
-  it('un padrón que falla se consulta una vez: los tres se guardan y el aviso sale una vez, sin flags', async () => {
+  it('un padrón que no responde se reintenta una vez y se apaga: los tres se guardan y el aviso sale una vez, sin flags', async () => {
     getTaxpayer.mockRejectedValue(
-      new AppError('El certificado no está autorizado para consultar el padrón de ARCA.', {
-        code: 'PADRON_SERVICE_NOT_AUTHORIZED',
-        suggestion: 'Autorizalo en ARCA, o usá `--sin-padron`.',
+      new AppError('ARCA no respondió a tiempo.', {
+        code: 'ARCA_UNAVAILABLE',
+        suggestion: 'Probá de nuevo en unos minutos, o usá `--sin-padron`.',
       }),
     );
     await seedThreeCuits();
@@ -623,7 +623,7 @@ describe('golden de pantallas: agregar desde tus comprobantes en producción, co
 
     const errors = stderrText();
 
-    expect(getTaxpayer).toHaveBeenCalledTimes(1);
+    expect(getTaxpayer).toHaveBeenCalledTimes(2);
 
     for (const [cuit] of THREE_CUITS) {
       expect(await savedClientByDocument(cuit)).toBeDefined();
@@ -635,17 +635,19 @@ describe('golden de pantallas: agregar desde tus comprobantes en producción, co
     expect(errors).not.toContain('arcli ');
   });
 
-  it('Ctrl+C mientras se consulta el padrón corta la serie: no guarda ninguno', async () => {
+  it('Ctrl+C a mitad del padrón: muestra los ya guardados y vuelve al menú principal', async () => {
     promptCancellation.error = new Error('Ctrl+C');
-    getTaxpayer.mockRejectedValue(promptCancellation.error);
+    getTaxpayer.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockRejectedValueOnce(promptCancellation.error);
     await seedThreeCuits();
     screens = createScreens(CHOOSE_THREE);
 
     await expect(recordFlow(screens, clientsMenu)).rejects.toBe(promptCancellation.error);
-    expect(getTaxpayer).toHaveBeenCalledTimes(1);
+    screens.section('stderr', stderrText().trimEnd());
+    await expectScreens(screens, 'clientes/desde-comprobantes-ctrl-c');
 
-    for (const [cuit] of THREE_CUITS) {
-      expect(await savedClientByDocument(cuit)).toBeUndefined();
-    }
+    expect(getTaxpayer).toHaveBeenCalledTimes(3);
+    expect(
+      (await savedClients()).filter((client) => THREE_CUITS.some(([cuit]) => cuit === client.numeroDocumento)),
+    ).toHaveLength(2);
   });
 });

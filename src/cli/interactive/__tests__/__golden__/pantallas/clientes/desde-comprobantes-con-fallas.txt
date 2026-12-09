@@ -6,11 +6,11 @@
   = Agregar desde tus comprobantes (nuevo)
 
 ? [seleccion multiple] ¿A cuáles agregamos como clientes?
-  [ ] Mal Cargado SA (5) — 5 comprobantes; el último, Factura C del 10/11/2026 · CUIT 30-70000000-9
-  [ ] Panadería La Espiga SRL (3) — 3 comprobantes; el último, Factura A del 01/12/2026 · CUIT 30-70000000-8
-  [ ] Globex Corp. (2) — 2 comprobantes; el último, Factura de exportación E del 28/11/2026 · Exterior · Estados Unidos (212)
-  [ ] María López (1) — 1 comprobante; el último, Factura B del 25/11/2026 · DNI 23.456.789
-  [ ] Empresa de Ejemplo SRL (1) — 1 comprobante; el último, Factura C del 10/11/2026 · CUIT 20-20179706-4
+  [ ] Mal Cargado SA (5) — El último, Factura C del 10/11/2026 · CUIT 30-70000000-9
+  [ ] Panadería La Espiga SRL (3) — El último, Factura A del 01/12/2026 · CUIT 30-70000000-8
+  [ ] Globex Corp. (2) — El último, Factura de exportación E del 28/11/2026 · Exterior · país 212
+  [ ] María López (1) — El último, Factura B del 25/11/2026 · DNI 23.456.789
+  [ ] Empresa de Ejemplo SRL (1) — El último, Factura C del 10/11/2026 · CUIT 20-20179706-4
   ayuda: Se guardan con los datos de su último comprobante.
   = Mal Cargado SA (5), Panadería La Espiga SRL (3), Empresa de Ejemplo SRL (1)
 
@@ -59,7 +59,7 @@
 
 ╭───────────────────────────────────────── PADRÓN ─────────────────────────────────────────╮
 ╏                                                                                          │
-╏  En testing no se consulta el padrón: sus datos son de prueba y los clientes son los     │
-╏  mismos en los dos entornos. Se guardó con lo escrito.                                   │
+╏  En testing no se consulta el padrón: sus datos son de prueba. Los que tienen CUIT se    │
+╏  guardaron con los datos de su comprobante.                                              │
 ╏                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯

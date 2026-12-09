@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { memoryClientStore } from '../../../testing/client-stores';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { LocalDataError } from '../../local-data/local-data-error';
@@ -347,7 +348,7 @@ describe('revisión: guardar los elegidos', () => {
     expect(store.created).toHaveLength(1);
   });
 
-  it('en producción, un padrón que falla se consulta una vez: los demás se guardan sin consultarlo', async () => {
+  it('en producción, un padrón que no responde dos veces seguidas se apaga: los demás se guardan sin consultarlo', async () => {
     const getTaxpayer = vi.fn(async () => {
       throw new Error('ARCA no responde');
     });
@@ -357,40 +358,117 @@ describe('revisión: guardar los elegidos', () => {
       padron: PRODUCTION_PADRON(getTaxpayer),
     });
 
-    expect(getTaxpayer).toHaveBeenCalledTimes(1);
+    // La primera consulta y su reintento; después, ninguna.
+    expect(getTaxpayer).toHaveBeenCalledTimes(2);
     expect(outcome.padronFailure).toEqual(new Error('ARCA no responde'));
-    expect(outcome.results.map((result) => [result.kind, result.kind === 'created' ? result.warnings : []])).toEqual([
-      ['created', []],
-      ['created', []],
-      ['created', []],
+    expect(outcome.results.map((result) => [result.kind, result.kind === 'created' ? result.padron : 'x'])).toEqual([
+      ['created', undefined],
+      ['created', undefined],
+      ['created', undefined],
     ]);
   });
 
-  it('en producción, lo que trae el padrón completa lo que falta y queda anotado', async () => {
-    const getTaxpayer = vi.fn(async () => ({ address: 'Calle 1', ivaCondition: 'responsable-inscripto', name: 'X' }));
-    const store = memoryClientStore();
-    const [first] = await threeCandidates();
+  it('en producción, el servicio sin autorizar apaga el padrón a la primera, sin reintentar', async () => {
+    const getTaxpayer = vi.fn(async () => {
+      throw new AppError('Sin autorizar.', { code: 'PADRON_SERVICE_NOT_AUTHORIZED' });
+    });
 
-    await addClientsFromVouchers(store, [first!], { padron: PRODUCTION_PADRON(getTaxpayer as never) });
+    const outcome = await addClientsFromVouchers(memoryClientStore(), await threeCandidates(), {
+      padron: PRODUCTION_PADRON(getTaxpayer),
+    });
 
     expect(getTaxpayer).toHaveBeenCalledTimes(1);
-    expect(store.created[0]).toMatchObject({ condicionIva: 1, domicilio: 'Calle 1', nombre: first?.data.nombre });
-    expect(store.created[0]?.padronConsultadoEl).toBeDefined();
+    expect(outcome.padronFailure).toMatchObject({ code: 'PADRON_SERVICE_NOT_AUTHORIZED' });
   });
 
-  it('Ctrl+C mientras se consulta el padrón corta la serie: no guarda ese ni los que siguen', async () => {
-    const interruption = new Error('Ctrl+C');
+  it('en producción, un padrón que falla una vez se reintenta: los tres quedan completados', async () => {
+    const getTaxpayer = vi
+      .fn<PadronGateway['getTaxpayer']>()
+      .mockRejectedValueOnce(new Error('ARCA no responde'))
+      .mockResolvedValue({ address: 'Calle 1', ivaCondition: 'responsable-inscripto', name: 'X' } as never);
     const store = memoryClientStore();
 
-    await expect(
-      addClientsFromVouchers(store, await threeCandidates(), {
-        isInterruption: (error) => error === interruption,
-        padron: PRODUCTION_PADRON(async () => {
-          throw interruption;
-        }),
-      }),
-    ).rejects.toBe(interruption);
-    expect(store.created).toEqual([]);
+    const outcome = await addClientsFromVouchers(store, await threeCandidates(), {
+      padron: PRODUCTION_PADRON(getTaxpayer),
+    });
+
+    expect(outcome.padronFailure).toBeUndefined();
+    expect(store.created.map((data) => data.padronConsultadoEl !== undefined)).toEqual([true, true, true]);
+    expect(outcome.results.map((result) => (result.kind === 'created' ? result.padron : 'x'))).toEqual([
+      'completed',
+      'completed',
+      'completed',
+    ]);
+  });
+
+  it('un CUIT que no figura no apaga el padrón: cada uno queda como no encontrado', async () => {
+    const getTaxpayer = vi.fn(async () => null);
+
+    const outcome = await addClientsFromVouchers(memoryClientStore(), await threeCandidates(), {
+      padron: PRODUCTION_PADRON(getTaxpayer),
+    });
+
+    expect(getTaxpayer).toHaveBeenCalledTimes(3);
+    expect(outcome.padronFailure).toBeUndefined();
+    expect(outcome.results.map((result) => (result.kind === 'created' ? result.padron : 'x'))).toEqual([
+      'not-found',
+      'not-found',
+      'not-found',
+    ]);
+  });
+
+  it('un documento inválido o ya guardado falla antes de consultar el padrón', async () => {
+    const getTaxpayer = vi.fn(async () => null);
+    const [invalid] = await found([
+      stored({ receptorNombre: 'Mal', receptorNumeroDocumento: '30700000009', receptorTipoDocumento: 80 }),
+    ]);
+    const [company] = await found([toCompany({ receptorNombre: 'Ya guardado' })]);
+    // El primero, con el dígito verificador mal; el segundo lo guardó otro ARCLI después de ofrecerlo.
+    const store = memoryClientStore([companyClient()]);
+
+    const { results } = await addClientsFromVouchers(store, [invalid!, company!], {
+      padron: PRODUCTION_PADRON(getTaxpayer),
+    });
+
+    expect(results[0]).toMatchObject({
+      error: expect.objectContaining({ code: 'INPUT_VALIDATION_ERROR' }),
+      kind: 'failed',
+    });
+    expect(results[1]).toMatchObject({
+      error: expect.objectContaining({ code: 'CLIENT_ALREADY_EXISTS' }),
+      kind: 'failed',
+    });
+    expect(getTaxpayer).not.toHaveBeenCalled();
+  });
+
+  it('en testing no se consulta el padrón y lo dice una vez para la serie', async () => {
+    const getTaxpayer = vi.fn(async () => null);
+
+    const outcome = await addClientsFromVouchers(memoryClientStore(), await threeCandidates(), {
+      padron: { ...PRODUCTION_PADRON(getTaxpayer), environment: 'testing' },
+    });
+
+    expect(getTaxpayer).not.toHaveBeenCalled();
+    expect(outcome.padronInTesting).toBe(true);
+  });
+
+  it('Ctrl+C mientras se consulta el padrón termina la serie: lo ya guardado queda y vuelve con el corte', async () => {
+    const interruption = new Error('Ctrl+C');
+    const getTaxpayer = vi
+      .fn<PadronGateway['getTaxpayer']>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(interruption);
+    const store = memoryClientStore();
+
+    const outcome = await addClientsFromVouchers(store, await threeCandidates(), {
+      isInterruption: (error) => error === interruption,
+      padron: PRODUCTION_PADRON(getTaxpayer),
+    });
+
+    expect(outcome.interrupted).toBe(interruption);
+    expect(outcome.results.map(({ kind }) => kind)).toEqual(['created', 'created']);
+    expect(store.created).toHaveLength(2);
   });
 
   it('la base de clientes tomada corta la serie: ese falla y los demás quedan sin intentar', async () => {
@@ -404,18 +482,20 @@ describe('revisión: guardar los elegidos', () => {
     expect(outcome.results.map(({ kind }) => kind)).toEqual(['failed', 'skipped', 'skipped']);
   });
 
-  it('con la tabla de países, uno del exterior se ve y se guarda con el nombre del país', async () => {
+  it('con la tabla de países, uno del exterior se guarda por el código de su comprobante y con el nombre', async () => {
     const candidates = withCountryNames(
       await found([exported({ receptorIdImpositivo: 'US-1', receptorNombre: 'Acme Inc.' })]),
       [{ code: 212, name: 'ESTADOS UNIDOS' }],
     );
     const store = memoryClientStore();
-    const countries = vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]);
+    // No hace falta la tabla para guardar: el país va por su código.
+    const countries = vi.fn(async () => []);
 
     expect(candidates[0]?.data.extras).toEqual({ 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } });
 
     await addClientsFromVouchers(store, candidates, { countries, padron: NO_PADRON });
 
+    expect(countries).not.toHaveBeenCalled();
     expect(store.created).toEqual([
       {
         extras: { 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } },
@@ -423,6 +503,41 @@ describe('revisión: guardar los elegidos', () => {
         nombre: 'Acme Inc.',
         pais: 212,
       },
+    ]);
+  });
+});
+
+describe('revisión 2: el mismo del exterior, en los dos sentidos y sin juntar de más', () => {
+  it('un cliente sin CUIT del país es el receptor con CUIT del país: no se ofrece', async () => {
+    const clients = memoryClientStore([
+      foreignClient({
+        alias: 'globex',
+        cuitPais: undefined,
+        domicilio: undefined,
+        idImpositivo: undefined,
+        nombre: 'Globex',
+        pais: 203,
+      }),
+    ]);
+
+    const result = await candidatesOf(
+      [exported({ receptorCuitPais: '55000002206', receptorNombre: 'Globex', receptorPais: 203 })],
+      clients,
+    );
+
+    expect(result).toEqual({ kind: 'all-saved' });
+  });
+
+  it('X sin CUIT del país, Y y Z con dos distintos: X va con Y, y Z queda aparte', async () => {
+    const candidates = await found([
+      exported({ fecha: '2026-11-30', receptorNombre: 'Globex', receptorPais: 203 }),
+      exported({ fecha: '2026-11-20', receptorCuitPais: '55000002206', receptorNombre: 'Globex', receptorPais: 203 }),
+      exported({ fecha: '2026-11-10', receptorCuitPais: '55000002214', receptorNombre: 'Globex', receptorPais: 203 }),
+    ]);
+
+    expect(candidates.map(({ cantidad, data }) => [cantidad, data.cuitPais])).toEqual([
+      [2, undefined],
+      [1, '55000002214'],
     ]);
   });
 });

@@ -1,5 +1,5 @@
-import { documentTypeCode } from '../modules/billing/arca-codes';
 import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
+import { newestVoucherFirst, RECEIVER_DOCUMENT_TYPES } from '../modules/vouchers/voucher-receivers';
 import type {
   LastNumber,
   PeriodBoundary,
@@ -202,8 +202,7 @@ function receivers(records: readonly StoredVoucherRecord[]): VoucherReceiver[] {
     records.filter((record) => receiverKey(record) !== undefined),
     (record) => receiverKey(record) as string,
   );
-  const newestFirst = (a: StoredVoucherRecord, b: StoredVoucherRecord) =>
-    b.fecha.localeCompare(a.fecha) || b.numero - a.numero || b.puntoVenta - a.puntoVenta || b.tipo - a.tipo;
+  const newestFirst = newestVoucherFirst;
 
   return [...groups.entries()]
     .map(([key, group]) => {
@@ -247,12 +246,8 @@ const RECEIVER_VOUCHER_FIELDS = [
   'tipo',
 ] as const satisfies ReadonlyArray<keyof ReceiverVoucher>;
 
-/** Los tipos de documento que acepta la base de clientes, como `RECEIVERS_SQL`: CUIT, CUIL y DNI. */
-const CLIENT_DOCUMENT_TYPES: ReadonlySet<number> = new Set([
-  documentTypeCode('cuit'),
-  documentTypeCode('cuil'),
-  documentTypeCode('dni'),
-]);
+/** Los tipos de documento que acepta la base de clientes, como `RECEIVERS_SQL`. */
+const CLIENT_DOCUMENT_TYPES: ReadonlySet<number> = new Set(RECEIVER_DOCUMENT_TYPES);
 
 /** Quién es el receptor, como `RECEIVERS_SQL` del adaptador (`lower`, `upper` y `trim` de SQLite: solo ASCII y espacios). */
 function receiverKey(record: StoredVoucherRecord): string | undefined {

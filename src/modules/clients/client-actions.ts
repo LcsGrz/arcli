@@ -110,6 +110,11 @@ export async function showClient(
 export interface ClientWriteOptions {
   /** La tabla de países de ARCA, para `paisDestino` por nombre; sin ella, solo el código. */
   readonly countries?: ClientCountries;
+  /**
+   * Al agregar, lo que va en `extras` además de lo que arma `addClient` (el nombre del país que ya se conoce, para uno
+   * cargado por código: "Agregar desde tus comprobantes").
+   */
+  readonly extras?: ClientData['extras'];
   readonly padron: ClientPadronOptions;
 }
 
@@ -133,7 +138,11 @@ export async function addClient(
 
   const written = await withCountry(parsed, options.countries);
   const completed = await completeClientFromPadron(written, options.padron);
-  const data = habitual === undefined ? completed.data : { ...completed.data, valoresPorDefecto: habitual };
+  const withExtras =
+    options.extras === undefined
+      ? completed.data
+      : { ...completed.data, extras: { ...completed.data.extras, ...options.extras } };
+  const data = habitual === undefined ? withExtras : { ...withExtras, valoresPorDefecto: habitual };
 
   assertClientCanBeSaved(data);
 

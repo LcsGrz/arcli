@@ -1,11 +1,18 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { addClientsFromVouchers, type ClientCandidate } from '../../../modules/clients/client-from-vouchers';
 import type { ClientData } from '../../../modules/clients/client-store';
+import { LocalDataError } from '../../../modules/local-data/local-data-error';
 import { memoryClientStore } from '../../../testing/client-stores';
 import { stripAnsi, uiSymbol, visibleWidth } from '../../../ui';
-import { clientCandidateChoice, failureReason } from '../client-from-vouchers.presenter';
+import {
+  clientCandidateChoice,
+  clientsFromVouchersPadronWarnings,
+  failureReason,
+  formatClientsFailedFromVouchers,
+} from '../client-from-vouchers.presenter';
 import { multiSelect } from '../multi-select';
 
 /*
@@ -38,7 +45,6 @@ const REJECTED: readonly ClientData[] = [
   { domicilio: '   ', nombre: 'Domicilio vacío', numeroDocumento: '20111111112', tipoDocumento: 80 },
   { cuitPais: '123', nombre: 'CUIT del país mal', pais: 212 },
   { idImpositivo: '   ', nombre: 'ID vacío', pais: 203 },
-  { extras: { 'arcli.pais': { codigo: 250, nombre: 'ATLANTIDA' } }, nombre: 'País por nombre', pais: 250 },
 ];
 
 describe('lo que no se guardó, sin flags', () => {
@@ -100,5 +106,41 @@ describe('las filas de la lista', () => {
 
     expect(rows).toHaveLength(names.length);
     expect(rows.filter((row) => visibleWidth(row.trimEnd()) > 40)).toEqual([]);
+  });
+});
+
+describe('los textos de lo que pasó', () => {
+  it('con el padrón sin autorizar no manda a "Actualizar desde el padrón"; si no respondió, sí', () => {
+    const notAuthorized = clientsFromVouchersPadronWarnings({
+      padronFailure: new AppError('El certificado no está autorizado.', { code: 'PADRON_SERVICE_NOT_AUTHORIZED' }),
+      results: [],
+    });
+    const unavailable = clientsFromVouchersPadronWarnings({
+      padronFailure: new AppError('ARCA no respondió.', { code: 'ARCA_UNAVAILABLE' }),
+      results: [],
+    });
+
+    expect(notAuthorized.join('')).not.toContain('Actualizar desde el padrón');
+    expect(unavailable.join('')).toContain('desde la ficha de cada cliente');
+    expect(unavailable.join('')).toContain('reemplaza');
+  });
+
+  it('la base que no deja guardar el último no dice "No se siguió con los demás"', () => {
+    const error = new LocalDataError('locked', 'database is locked');
+    const last = stripAnsi(
+      formatClientsFailedFromVouchers({
+        baseFailure: error,
+        results: [
+          {
+            candidate: candidate({ nombre: 'Solo', numeroDocumento: '20111111112', tipoDocumento: 80 }),
+            error,
+            kind: 'failed',
+          },
+        ],
+      }) ?? '',
+    );
+
+    expect(last).toContain('No se pudo guardar en tus clientes');
+    expect(last).not.toContain('No se siguió');
   });
 });

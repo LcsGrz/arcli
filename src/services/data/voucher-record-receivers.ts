@@ -1,4 +1,4 @@
-import { documentTypeCode } from '../../modules/billing/arca-codes';
+import { RECEIVER_DOCUMENT_TYPES } from '../../modules/vouchers/voucher-receivers';
 import type { ReceiverVoucher, VoucherReceiver } from '../../modules/vouchers/voucher-record-store';
 
 import type { SqliteConnection } from './sqlite-driver';
@@ -28,15 +28,15 @@ const LAST_COLUMNS = ['cae', 'fecha', 'numero', 'punto_venta', 'tipo_arca', 'ser
   .concat(RECEIVER_FIELDS.map(([, column]) => column))
   .join(', ');
 
-/** Los tipos de documento que acepta la base de clientes: CUIT, CUIL y DNI. */
-const CLIENT_DOCUMENT_TYPES = [documentTypeCode('cuit'), documentTypeCode('cuil'), documentTypeCode('dni')].join(', ');
+/** Los tipos de documento que acepta la base de clientes (`RECEIVER_DOCUMENT_TYPES`), para el `IN` del SQL. */
+const CLIENT_DOCUMENT_TYPES = RECEIVER_DOCUMENT_TYPES.join(', ');
 
 /**
  * Quién es cada receptor (`receptor`): su número de documento o, sin documento, su país con su ID impositivo (sin
  * espacios ni guiones, en mayúsculas) o con su nombre (en minúsculas) y su CUIT del país. Solo cuentan los que se
  * pueden guardar como cliente: con CUIT, CUIL o DNI (no el consumidor final sin identificar, ni CDI o pasaporte) o, sin
  * documento, con país y nombre. `recientes` elige el último de cada uno como `findByReceiver` ordena, y el orden de los
- * receptores desempata como el de `findByReceiver`: fecha, número, punto de venta y tipo.
+ * receptores desempata como `newestVoucherFirst`: fecha, número, punto de venta y tipo.
  */
 const RECEIVERS_SQL = `WITH receptores AS (
   SELECT ${LAST_COLUMNS}, cliente_id,

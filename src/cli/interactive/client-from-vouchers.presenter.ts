@@ -1,5 +1,5 @@
 import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
-import { InputIssuesError } from '../../lib/errors/app-error';
+import { AppError, InputIssuesError } from '../../lib/errors/app-error';
 import type {
   ClientCandidate,
   ClientFromVoucherResult,
@@ -19,8 +19,6 @@ import { type AttentionNotice, attentionNoticesPanel, sheetPanel, uiSymbol } fro
  */
 
 const separator = () => ` ${uiSymbol('separator')} `;
-
-const vouchersCount = (count: number) => (count === 1 ? '1 comprobante' : `${count} comprobantes`);
 
 /** Con qué se nombra al receptor: la razón social o el nombre que quedó en su último comprobante, o su documento. */
 export function clientCandidateName(candidate: ClientCandidate): string {
@@ -42,9 +40,9 @@ function withIdentity(data: ClientData): string {
 
 /**
  * Una fila de la lista: corta, para que entre en una terminal de 40 columnas con el cursor y la marca (el nombre y,
- * entre paréntesis, cuántos comprobantes tiene). La descripción, debajo de la lista para la fila marcada, dice cuántos,
- * el último (de donde salen los datos) y el documento o el país: `3 comprobantes; el último, Factura A del 01/12/2026
- * · CUIT 30-71222222-7`. `short` es lo que queda escrito al elegirlo: solo el nombre.
+ * entre paréntesis, cuántos comprobantes tiene). La descripción, debajo de la lista para la fila marcada, dice el
+ * último (de donde salen los datos) y el documento o el país: `El último, Factura A del 01/12/2026 · CUIT
+ * 30-71222222-7`. `short` es lo que queda escrito al elegirlo: solo el nombre.
  */
 export function clientCandidateChoice(candidate: ClientCandidate): {
   readonly description: string;
@@ -54,7 +52,7 @@ export function clientCandidateChoice(candidate: ClientCandidate): {
   const name = clientCandidateName(candidate);
   const identity = identityOf(candidate.data);
   const { fecha, tipo } = candidate.ultimo;
-  const latest = `${vouchersCount(candidate.cantidad)}; el último, ${clientVoucherName(tipo)} del ${formatArcaDateAsArgentineDate(isoDateToArcaDate(fecha))}`;
+  const latest = `El último, ${clientVoucherName(tipo)} del ${formatArcaDateAsArgentineDate(isoDateToArcaDate(fecha))}`;
 
   return {
     description: [latest, identity === name ? undefined : identity]
@@ -165,7 +163,11 @@ export function formatClientsFailedFromVouchers(outcome: ClientsFromVouchersOutc
       ? []
       : [
           {
-            text: `No se pudo guardar en tus clientes: ${failureReason(baseFailure)}. No se siguió con los demás: ${listNames(cut)} ${cut.length === 1 ? 'quedó' : 'quedaron'} sin guardar.`,
+            text: `No se pudo guardar en tus clientes: ${failureReason(baseFailure)}.${
+              results.some((result) => result.kind === 'skipped')
+                ? ` No se siguió con los demás: ${listNames(cut)} ${cut.length === 1 ? 'quedó' : 'quedaron'} sin guardar.`
+                : ''
+            }`,
           },
         ]),
   ];
@@ -177,21 +179,36 @@ export function formatClientsFailedFromVouchers(outcome: ClientsFromVouchersOutc
   return attentionNoticesPanel(items.length + cut.length === 1 ? 'No se guardó' : 'No se guardaron', notices);
 }
 
+/** Lo que hace "Actualizar desde el padrón" de la ficha, para decirlo antes de mandar ahí. */
+const UPDATE_FROM_PADRON =
+  'Cuando ARCA responda, podés completarlos desde la ficha de cada cliente (en "Buscar un cliente…", "Editar" y "Actualizar desde el padrón"), que reemplaza la razón social, la condición de IVA y el domicilio por los del padrón.';
+
 /**
- * Los avisos del padrón, cada uno una sola vez: el de testing ("no se consulta el padrón") es el mismo para todos. Si
- * el padrón falló en producción, un solo aviso con el motivo y qué hacer, en palabras del asistente: desde ahí no se
- * consultó más.
+ * Los avisos del padrón, sin repetir: en testing, uno para la serie (no se consulta); en producción, uno por cada CUIT
+ * que no figura y, si el padrón falló, uno solo con el motivo y qué hacer en palabras del asistente. Con el servicio
+ * sin autorizar no se manda a "Actualizar desde el padrón": fallaría igual.
  */
 export function clientsFromVouchersPadronWarnings(outcome: ClientsFromVouchersOutcome): readonly string[] {
+  const { padronFailure } = outcome;
+  const testing = outcome.padronInTesting
+    ? [
+        'En testing no se consulta el padrón: sus datos son de prueba. Los que tienen CUIT se guardaron con los datos de su comprobante.',
+      ]
+    : [];
+  const notFound = outcome.results.flatMap((result) =>
+    result.kind === 'created' && result.padron === 'not-found'
+      ? [
+          `${formatClientDocument(result.client) ?? clientDisplayName(result.client)} no figura en el padrón de ARCA: se guardó con los datos de su comprobante.`,
+        ]
+      : [],
+  );
+  const notAuthorized = padronFailure instanceof AppError && padronFailure.code === 'PADRON_SERVICE_NOT_AUTHORIZED';
   const failure =
-    outcome.padronFailure === undefined
+    padronFailure === undefined
       ? []
       : [
-          `No se pudo consultar el padrón de ARCA: ${padronFailureParts(outcome.padronFailure).reason}. No se volvió a consultar: desde ahí, los que tienen CUIT se guardaron con los datos de su comprobante, sin completar. Completalos después desde la ficha de cada uno, con "Editar" y "Actualizar desde el padrón".`,
+          `No se pudo consultar el padrón de ARCA: ${padronFailureParts(padronFailure).reason}. No se volvió a consultar: desde ahí, los que tienen CUIT se guardaron con los datos de su comprobante.${notAuthorized ? '' : ` ${UPDATE_FROM_PADRON}`}`,
         ];
 
-  return [
-    ...failure,
-    ...new Set(outcome.results.flatMap((result) => (result.kind === 'created' ? result.warnings : []))),
-  ];
+  return [...testing, ...failure, ...notFound];
 }

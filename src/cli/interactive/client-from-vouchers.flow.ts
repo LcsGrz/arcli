@@ -149,7 +149,8 @@ async function readReceivers(context: ClientsContext): Promise<readonly VoucherR
  * La opción del menú. Sin comprobantes con un receptor que se pueda guardar, o con todos ya como clientes, lo dice y
  * vuelve. Si no, la lista para elegir, la confirmación y qué se guardó y qué no (con su motivo). El padrón, como en
  * "Agregar un cliente" (con CUIT, en producción y con `consultarPadron`): un aviso que se repite sale una vez, y si
- * falla no se consulta más. Ctrl+C mientras se espera a ARCA corta la serie y vuelve al menú principal.
+ * falla no se consulta más. Ctrl+C mientras se espera a ARCA corta la serie: muestra lo que ya se guardó y vuelve al
+ * menú principal.
  */
 export async function addClientsFromVouchersFlow(context: ClientsContext): Promise<ClientsOutcome> {
   const { runtime } = context;
@@ -170,23 +171,24 @@ export async function addClientsFromVouchersFlow(context: ClientsContext): Promi
     return 'seguir';
   }
 
-  const countries = onceCountries(context);
-  const foreign = found.candidates.some(({ data }) => data.numeroDocumento === undefined);
-  const table = foreign ? await countries.load() : undefined;
-  const chosen = await chooseCandidates(
-    context,
-    table === undefined ? found.candidates : withCountryNames(found.candidates, table),
-  );
+  const chosen = await chooseCandidates(context, found.candidates);
 
   if (chosen === undefined) {
     return 'seguir';
   }
 
-  const outcome = await addClientsFromVouchers(context.clients.store, chosen, {
-    countries: countries.countries,
-    isInterruption,
-    padron: padronOptions(context, undefined, isPadronLookupEnabled(runtime.config)),
-  });
+  // La tabla de países, solo si hay alguno del exterior entre los elegidos: para guardar el nombre del país.
+  const countries = onceCountries(context);
+  const table = chosen.some(({ data }) => data.numeroDocumento === undefined) ? await countries.load() : undefined;
+  const outcome = await addClientsFromVouchers(
+    context.clients.store,
+    table === undefined ? chosen : withCountryNames(chosen, table),
+    {
+      countries: countries.countries,
+      isInterruption,
+      padron: padronOptions(context, undefined, isPadronLookupEnabled(runtime.config)),
+    },
+  );
   const saved = formatClientsSavedFromVouchers(outcome.results);
 
   if (saved !== undefined) {
@@ -199,6 +201,11 @@ export async function addClientsFromVouchersFlow(context: ClientsContext): Promi
 
   writeClientWarnings(PADRON_WARNINGS, clientsFromVouchersPadronWarnings(outcome));
   writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+
+  // Ctrl+C a mitad: lo guardado hasta ahí ya se mostró; el corte sigue como siempre (al menú principal).
+  if (outcome.interrupted !== undefined) {
+    throw outcome.interrupted;
+  }
 
   return 'seguir';
 }
