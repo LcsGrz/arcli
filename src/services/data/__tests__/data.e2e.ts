@@ -321,7 +321,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
 });
 
 /** Los nombres de la carpeta de la base que son una dañada apartada. */
-const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('danada'));
+const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('.rota-'));
 
 /** Una base v1 con 3 comprobantes, cortada (a 100 bytes o a la mitad) y con fecha vieja: nadie la está creando. */
 async function damagedBaseWith(cut: 'mitad' | '100 bytes'): Promise<{ dataDirectory: string; file: string }> {
