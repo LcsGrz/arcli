@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { memoryVoucherRecordStore, storedRecord } from '../../../testing/voucher-record-stores';
 
 import { NOW, openStore, temporaryDataDirectory, voucherRecord } from './local-data.fixtures';
@@ -57,5 +58,40 @@ describe('memoryVoucherRecordStore: las lecturas del Libro IVA como el adaptador
     const lastNumbers = [{ consultadoEl: NOW, numero: 12, puntoVenta: 3, tipo: 6 }];
 
     await expect(memoryVoucherRecordStore([], {}, lastNumbers).lastNumbers()).resolves.toEqual(lastNumbers);
+  });
+});
+
+describe('memoryVoucherRecordStore: listReceivers como el adaptador', () => {
+  const local = (cae: number, fecha: string, receptorNumeroDocumento: string, receptorTipoDocumento: number) =>
+    voucherRecord({ cae: String(cae), fecha, numero: cae % 100, receptorNumeroDocumento, receptorTipoDocumento });
+  const exported = (cae: number, fecha: string, receptor: Partial<VoucherRecord>) =>
+    voucherRecord({ cae: String(cae), fecha, numero: cae % 100, servicio: 'wsfex', tipo: 19, ...receptor });
+
+  const RECEIVERS = [
+    local(76_500_000_000_001, '2026-11-01', '30711111111', 80),
+    { ...local(76_500_000_000_002, '2026-11-03', '30711111111', 86), receptorNombre: 'ACME' },
+    local(76_500_000_000_003, '2026-11-03', '20222222223', 96),
+    local(76_500_000_000_004, '2026-11-04', '0', 99),
+    exported(76_500_000_000_005, '2026-11-05', {
+      clienteId: 'cliente-1',
+      receptorIdImpositivo: 'us-1',
+      receptorPais: 212,
+    }),
+    exported(76_500_000_000_006, '2026-11-06', { receptorIdImpositivo: 'US 1', receptorPais: 212 }),
+    exported(76_500_000_000_007, '2026-11-07', { receptorNombre: 'Globex', receptorPais: 203 }),
+    exported(76_500_000_000_008, '2026-11-08', { receptorNombre: 'globex', receptorPais: 203 }),
+    exported(76_500_000_000_009, '2026-11-09', { receptorDomicilio: 'Sin nombre', receptorPais: 203 }),
+  ];
+
+  it.fails('trae los mismos receptores, en el mismo orden y con el mismo último', async () => {
+    const sqlite = openStore(temporaryDataDirectory());
+
+    await sqlite.saveAll(RECEIVERS);
+
+    const memory = memoryVoucherRecordStore(RECEIVERS.map((record) => storedRecord(record, NOW)));
+    const expected = await sqlite.listReceivers();
+
+    expect(await memory.listReceivers()).toEqual(expected);
+    expect(expected.map(({ cantidad }) => cantidad)).toEqual([2, 2, 2, 1]);
   });
 });

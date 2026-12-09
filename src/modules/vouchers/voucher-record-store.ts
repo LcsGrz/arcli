@@ -272,6 +272,38 @@ export interface VoucherPeriod {
   readonly records: readonly StoredVoucherRecord[];
 }
 
+/**
+ * Lo que se sabe del receptor de un comprobante guardado, y cuál es ese comprobante: los datos del receptor como
+ * quedaron en él.
+ */
+export type ReceiverVoucher = Pick<
+  StoredVoucherRecord,
+  | 'cae'
+  | 'fecha'
+  | 'numero'
+  | 'puntoVenta'
+  | 'receptorCondicionIva'
+  | 'receptorCuitPais'
+  | 'receptorDomicilio'
+  | 'receptorIdImpositivo'
+  | 'receptorNombre'
+  | 'receptorNumeroDocumento'
+  | 'receptorPais'
+  | 'receptorTipoDocumento'
+  | 'servicio'
+  | 'tipo'
+>;
+
+/** Un receptor de lo guardado (`listReceivers`): cuántos vigentes tiene y su último. */
+export interface VoucherReceiver {
+  /** Cuántos vigentes tiene, de cualquier tipo (facturas, notas, recibos). */
+  readonly cantidad: number;
+  /** Los clientes guardados con que se le facturó (`cliente_id`), sin repetir y en ningún orden fijo. */
+  readonly clienteIds: readonly string[];
+  /** El vigente más nuevo por fecha del comprobante y, en la misma fecha, por número. */
+  readonly ultimo: ReceiverVoucher;
+}
+
 /** Los errores de la base son `LocalDataError` (src/modules/local-data/local-data-error.ts). */
 export interface VoucherRecordStore {
   save(record: VoucherRecord): Promise<SaveOutcome>;
@@ -297,6 +329,16 @@ export interface VoucherRecordStore {
     limit: number,
     clienteId?: string,
   ): Promise<readonly StoredVoucherRecord[]>;
+  /**
+   * Una sola lectura: los receptores de los vigentes, con cuántos tiene cada uno y su último (para "Agregar desde tus
+   * comprobantes" de Clientes). Uno de A, B o C es su número de documento, sin mirar el tipo (como `findByReceiver` y
+   * como clientes.db: un CUIT y un CUIL con el mismo número son el mismo). Uno sin documento (la E) es su país y su ID
+   * impositivo (sin espacios ni guiones y en mayúsculas, como `findSameForeignClient`) o, sin ID, su país, su nombre
+   * (en minúsculas) y su CUIT del país. Un consumidor final sin identificar (tipo 99 o número 0) no es un receptor, ni
+   * uno sin documento que no tiene país o no tiene ni ID impositivo ni nombre. Del que tiene más al que tiene menos y,
+   * con la misma cantidad, del último más nuevo al más viejo. Sin base, `[]`.
+   */
+  listReceivers(): Promise<readonly VoucherReceiver[]>;
   /**
    * Los vigentes con fecha entre `desde` y `hasta` (`YYYY-MM-DD`, los dos incluidos), con su detalle, por tipo, punto
    * de venta y número (el Libro IVA Digital de un mes). Vienen todos, también los que no tienen el detalle completo.

@@ -4,6 +4,7 @@ import type {
   PeriodBoundary,
   SaveOutcome,
   StoredVoucherRecord,
+  VoucherReceiver,
   VoucherRecord,
   VoucherRecordStore,
 } from '../modules/vouchers/voucher-record-store';
@@ -38,6 +39,7 @@ export function fakeVoucherRecordStore(
     findByPeriod: notWhileEmitting,
     findPeriodBoundaries: notWhileEmitting,
     findByReceiver: notWhileEmitting,
+    listReceivers: notWhileEmitting,
     // Como el adaptador: solo un CAE que se mandó a guardar y que todavía no tiene cliente.
     async linkClient(cae, clienteId) {
       const stored = saved.find((record) => record.cae === cae);
@@ -126,6 +128,7 @@ export function memoryVoucherRecordStore(
           .toSorted((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero)
           .slice(0, limit),
       ),
+    listReceivers: () => run('listReceivers', () => receivers(records)),
     // Como el adaptador: solo si ese CAE está y todavía no tiene cliente. Lo vinculado se anota en `links`.
     linkClient: (cae, clienteId) =>
       run('linkClient', () => {
@@ -189,6 +192,11 @@ function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string
       return { puntoVenta, tipo, ...(previous && { previous }), ...(next && { next }) };
     })
     .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta);
+}
+
+/** Los de `listReceivers`, como el adaptador. */
+function receivers(_records: readonly StoredVoucherRecord[]): VoucherReceiver[] {
+  throw new Error('Todavía no: tests primero.');
 }
 
 /** Lo guardado de un registro (de `recordFromIssuedVoucher` o de la E), como lo devuelve la base. */

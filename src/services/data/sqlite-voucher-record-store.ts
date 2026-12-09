@@ -351,6 +351,10 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       return found ?? [];
     },
 
+    async listReceivers() {
+      throw new Error('Todavía no: tests primero.');
+    },
+
     async findByPeriod(desde, hasta) {
       validatePeriod(desde, hasta);
 
