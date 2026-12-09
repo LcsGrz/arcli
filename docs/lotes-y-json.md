@@ -69,16 +69,16 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `--previsualizar`, la vista previa muestra un comprobante por vez:
 
 ```text
-● ● ◉ ○ ● ● ●  3 de 7 · 6 se emiten
-
 (el recuadro de la vista previa, "Factura C · 3 de 7")
+
+● ● ◉ ○ ● ● ●  3 de 7 · 6 se emiten
 
 ←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir
 ```
 
 - `←` y `→` pasan de un comprobante a otro (no pasan del primero ni del último).
 - `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la tira dice `no se emite`.
-- Las marcas de la tira:
+- Las marcas de la tira, debajo del recuadro (con color, la del actual va en cian para encontrarla en un lote largo):
 
   | Marca | `ARCLI_ASCII=1` | Qué es              |
   | ----- | --------------- | ------------------- |

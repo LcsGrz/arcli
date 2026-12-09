@@ -66,7 +66,8 @@ function positionText(current: number, kept: Kept): string {
 
 function mark(index: number, current: number, kept: Kept): string {
   if (index === current) {
-    return bold(uiSymbol(kept[index] ? 'batchCurrent' : 'batchCurrentSkipped'));
+    // En color, para encontrarlo de un vistazo en una tira larga; sin color, la forma distinta alcanza.
+    return colorize(bold(uiSymbol(kept[index] ? 'batchCurrent' : 'batchCurrentSkipped')), 'info');
   }
 
   return kept[index] ? uiSymbol('batchKept') : colorize(uiSymbol('batchSkipped'), 'muted');
@@ -99,7 +100,7 @@ function marksThatFit(total: number, width: number): number {
 }
 
 /**
- * La tira de arriba: una marca por comprobante (el actual, los que se emiten y los sacados) y la posicion. Si no entra
+ * La tira de abajo del recuadro: una marca por comprobante (el actual, los que se emiten y los sacados) y la posicion. Si no entra
  * junta, la posicion va en otra linea; si las marcas no entran a lo ancho, se ven las de alrededor del actual.
  */
 function formatBatchStrip(current: number, kept: Kept, columns: number): string[] {
@@ -151,7 +152,7 @@ function panelLines(panel: string, kept: boolean): string[] {
 }
 
 interface Layout {
-  /** Las lineas en blanco de arriba, debajo de la tira y debajo del recuadro: lo primero que se saca si no entra. */
+  /** Las lineas en blanco de arriba, debajo del recuadro y debajo de la tira: lo primero que se saca si no entra. */
   readonly blanks: boolean;
   readonly errorLine: string;
   /** La linea de teclas; vacia si ni la ventana mas chica del recuadro entra con ella. */
@@ -279,8 +280,8 @@ const isEscape = (key: KeypressEvent) => key.name === 'escape';
 type Status = 'cancelled' | 'done' | 'idle';
 
 /**
- * El lote de `--cargar` en la terminal, un comprobante por vez: arriba una tira con la posicion y cuales se emiten,
- * el recuadro del actual y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo),
+ * El lote de `--cargar` en la terminal, un comprobante por vez: el recuadro del actual, abajo una tira con la posicion
+ * y cuales se emiten, y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo),
  * espacio saca el actual o lo vuelve a sumar, Enter sigue con los marcados y Esc sale sin ninguno (`false`).
  * Devuelve el lugar en el archivo (desde 1) de los que se emiten. Ctrl+C lo corta como a cualquier pregunta. Se abre
  * con `reviewBatchPanels` de `prompts`, como toda pregunta.
@@ -347,9 +348,9 @@ export const batchReviewPrompt = createPrompt(
     return (
       [
         ...blank,
-        ...screen.strip,
-        ...blank,
         ...visiblePanel(screen, offset),
+        ...blank,
+        ...screen.strip,
         ...blank,
         ...(screen.errorLine ? [screen.errorLine] : []),
         ...(screen.help ? [screen.help] : []),
