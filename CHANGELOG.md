@@ -37,7 +37,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Asistente:** en las preguntas de texto, la ayuda de qué escribir va atenuada dentro del campo y desaparece al escribir, como en un formulario.
+- **Asistente:** en las preguntas de texto, la ayuda de qué escribir va atenuada dentro del campo y desaparece al escribir, como en un formulario (#398).
 
 <details><summary>Detalle</summary>
 
