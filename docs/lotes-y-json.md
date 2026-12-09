@@ -56,12 +56,33 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 ### Resultado esperado
 
 - en texto: un recuadro por ítem, con su lugar en el título (`Factura C · 3 de 7`), en la vista previa y en la emisión; el PDF y los avisos de cada uno llevan el mismo rótulo
+- en una terminal, sin `--json`, `--emitir` ni `--previsualizar` y con más de un ítem: la [vista del lote](#la-vista-del-lote-en-la-terminal), un comprobante por vez, donde sacás los que no querés emitir antes de `¿Emitimos?`
 - en JSON: un array de resultados con `indice`, `comprobante` y `atajo` (también con un solo elemento); con `--bruto`, cada uno suma `respuesta`
 
 ### Errores comunes
 
 - un ítem inválido hace fallar el lote completo
 - asumir que hay resultados parciales cuando la validación corta antes
+
+### La vista del lote en la terminal
+
+Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `--previsualizar`, la vista previa muestra un comprobante por vez:
+
+```text
+● ● ◉ ○ ● ● ●  3 de 7 · 6 se emiten
+
+(el recuadro de la vista previa, "Factura C · 3 de 7")
+
+←/→ otro comprobante · espacio no emitir · enter seguir · esc salir
+```
+
+- `←` y `→` pasan de un comprobante a otro (no pasan del primero ni del último).
+- `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la tira lo marca con `○` y dice `no se emite` (con `ARCLI_ASCII=1`, `-` y `[-]` el actual; el actual que se emite es `[*]`).
+- `enter` sigue con los marcados: pregunta `¿Emitimos los 2 comprobantes en testing?` (con uno solo, por ese comprobante) y emite solo esos, en el orden del archivo. Sin ninguno marcado no sigue: dice `Marcá al menos uno para emitir.`
+- `esc` sale sin emitir nada, como `No` en `¿Emitimos?`; `Ctrl+C` corta igual que ahí.
+- Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren.
+
+El resultado y el PDF de cada uno llevan su lugar en el archivo (`Factura C · 3 de 7`), aunque hayas sacado otros. Si el lote se corta, los sacados no quedan en `Sin procesar`: una línea aparte dice cuáles sacaste (ver [Validación y errores del lote](input-output.md#validación-y-errores-del-lote)). Sin terminal, con `--json`, `--emitir` o `--previsualizar` no hay vista: el lote sale entero, como siempre.
 
 ## Lote a clientes guardados
 
