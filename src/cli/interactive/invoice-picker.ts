@@ -469,11 +469,14 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   const scope = { environment, pointOfSale, shortcut: voucherKind.shortcut };
   // Lo de cada tanda de "cargar mas" se guarda despues de mostrarla (page-saves.ts). Su base, aparte y sin cambiarle
   // el texto a ningun spinner: con la base tomada, cada intento bloquea a lo sumo unos 50 ms (`responsive`).
-  const saves = pageSaves(scope);
-  const pageOptions: VoucherLookupOptions = {
-    ...lookup.options,
-    records: lookup.options.records && openLocalVoucherRecords(session.runtime, { responsive: true }),
-  };
+  const saves = pageSaves(
+    { ...scope, fetched: voucherKind },
+    {
+      key: `${session.runtime.cuit}-${environment}`,
+      open: (singleAttempt) => openLocalVoucherRecords(session.runtime, { responsive: true, singleAttempt }),
+    },
+  );
+  const pageOptions: VoucherLookupOptions = { ...lookup.options, records: saves.records };
   // Desde el ultimo numero (la primera tanda, tambien al reintentarla) registra el ultimo; las demas son paginas.
   const listFrom = async (fromNumber: number): Promise<T[]> => {
     const request = { environment, limit: pageSize, pointOfSale };

@@ -103,4 +103,34 @@ describe('"Cargar más" con la base tomada por otro proceso', () => {
       expect((await records.findByNumbers(11, 3, [7, 8, 9])).map((record) => record.numero).sort()).toEqual([7, 8, 9]);
     },
   );
+
+  // La página siguiente a una que ya dio `locked` (page-saves.ts): un solo intento, y si sigue tomada, `locked` sin
+  // esperar los 30 s de reintentos.
+  it(
+    'con singleAttempt, la base tomada da locked enseguida, sin esperar a que el otro suelte',
+    { timeout: 60_000 },
+    async () => {
+      const dataDirectory = temporaryDataDirectory();
+
+      await openStore(dataDirectory, { environment: 'produccion' }).recordLastNumber(11, 3, 10);
+
+      const records = openStore(dataDirectory, { environment: 'produccion', responsive: true, singleAttempt: true });
+      const other = await holdInWorker(
+        vouchersFile(dataDirectory, undefined, 'produccion'),
+        'BEGIN IMMEDIATE',
+        HOLD_MS,
+      );
+      const gateway = { getLastNumber: async () => 10, getVoucher: async (number: number) => issued(number) };
+      const source = { ...resolveQueryableVoucher('fc'), gateway } as VoucherSource;
+      const page = await lookupVoucherPage(
+        source,
+        { environment: 'produccion', fromNumber: 9, limit: 3, pointOfSale: 3 },
+        { arcaOnly: false, records },
+      );
+
+      expect(await page.save()).toEqual({ local: { saveFailed: 'locked' }, savedFromArca: 0 });
+      expect(other.held()).toBe(true);
+      await other.done;
+    },
+  );
 });

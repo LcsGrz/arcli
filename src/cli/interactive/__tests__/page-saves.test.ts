@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
 import type { LookedUpVoucherPage, SavedFromArca } from '../../../modules/vouchers/voucher-lookup';
+import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { finishPageSaves, pageSaves, showUndeliveredPageSaves } from '../page-saves';
 
 /*
@@ -22,7 +24,27 @@ vi.mock('../../local-records', async (original) => ({
 
 const noticeText = () => JSON.stringify(notices);
 
-const SCOPE = { environment: 'produccion', pointOfSale: 3, shortcut: 'fc' } as const;
+const FC = getVoucherKindByShortcut('fc')!;
+const SCOPE = { environment: 'produccion', fetched: FC, pointOfSale: 3, shortcut: 'fc' } as const;
+
+/** Una base por clave (CUIT y entorno): anota en `opened` cómo se abrió cada una y cuál recibió cada `saveAll`. */
+function base(key = '20111111112-produccion') {
+  const used: string[] = [];
+  const open = (singleAttempt: boolean) => {
+    const kind = singleAttempt ? 'un intento' : 'con reintentos';
+
+    return {
+      ...memoryVoucherRecordStore(),
+      saveAll: async () => {
+        used.push(kind);
+
+        return [];
+      },
+    };
+  };
+
+  return { key, open, used };
+}
 const SAVED_ONE: SavedFromArca = { local: {}, savedFromArca: 1 };
 const FAILED: SavedFromArca = { local: { saveFailed: 'locked' }, savedFromArca: 0 };
 
@@ -58,7 +80,7 @@ afterEach(async () => {
 describe('pageSaves', () => {
   it('dos guardados pendientes van de a uno y en orden', async () => {
     const log: string[] = [];
-    const saves = pageSaves(SCOPE);
+    const saves = pageSaves(SCOPE, base());
     const first = deferredPage(log, '1');
     const second = deferredPage(log, '2');
 
@@ -81,7 +103,7 @@ describe('pageSaves', () => {
 
   it('uno que falla (no debería: save nunca falla) no traba al siguiente y avisa', async () => {
     const log: string[] = [];
-    const saves = pageSaves(SCOPE);
+    const saves = pageSaves(SCOPE, base());
     const first = deferredPage(log, '1');
     const second = deferredPage(log, '2');
 
@@ -95,12 +117,12 @@ describe('pageSaves', () => {
 
     expect(log).toEqual(['empieza 1', 'empieza 2', 'termina 2']);
     expect(saves.showFinished()).toBe(1);
-    expect(noticeText()).toContain('no se pudo guardar');
+    expect(noticeText()).toContain('no se pudieron guardar');
   });
 
   it('lo terminado con el selector cerrado (tanda descartada o se volvió) se avisa en la próxima pantalla', async () => {
     const log: string[] = [];
-    const saves = pageSaves(SCOPE);
+    const saves = pageSaves(SCOPE, base());
     const discarded = deferredPage(log, 'descartada');
 
     saves.later(discarded.page);
@@ -113,12 +135,12 @@ describe('pageSaves', () => {
 
     showUndeliveredPageSaves();
 
-    expect(noticeText()).toContain('no se pudo guardar');
+    expect(noticeText()).toContain('no se pudieron guardar');
   });
 
   it('una página que llega después de cerrar (la carrera al salir) también se guarda y se avisa', async () => {
     const log: string[] = [];
-    const saves = pageSaves(SCOPE);
+    const saves = pageSaves(SCOPE, base());
     const late = deferredPage(log, 'tarde');
 
     saves.close();
@@ -128,12 +150,12 @@ describe('pageSaves', () => {
     await finishPageSaves();
 
     expect(log).toEqual(['empieza tarde', 'termina tarde']);
-    expect(noticeText()).toContain('no se pudo guardar');
+    expect(noticeText()).toContain('no se pudieron guardar');
   });
 
   it('al cerrar ARCLI espera lo pendiente y lo avisa', async () => {
     const log: string[] = [];
-    const saves = pageSaves(SCOPE);
+    const saves = pageSaves(SCOPE, base());
     const pending = deferredPage(log, '1');
 
     saves.later(pending.page);
@@ -142,6 +164,65 @@ describe('pageSaves', () => {
     await finishPageSaves();
 
     expect(log).toEqual(['empieza 1', 'termina 1']);
-    expect(noticeText()).toContain('no se pudo guardar');
+    expect(noticeText()).toContain('no se pudieron guardar');
+  });
+
+  it('dos bases (otro entorno u otro CUIT) no se esperan entre sí', async () => {
+    const log: string[] = [];
+    const production = pageSaves(SCOPE, base('20111111112-produccion'));
+    const testing = pageSaves({ ...SCOPE, environment: 'testing' }, base('20111111112-testing'));
+    const slow = deferredPage(log, 'producción');
+    const fast = deferredPage(log, 'testing');
+
+    production.later(slow.page);
+    testing.later(fast.page);
+    await settle();
+
+    expect(log).toEqual(['empieza producción', 'empieza testing']);
+
+    fast.finish(SAVED_ONE);
+    slow.finish(SAVED_ONE);
+    await settle();
+  });
+
+  it('si el último guardado de la base dio locked, el siguiente intenta una vez; si guardó, vuelve a reintentar', async () => {
+    const log: string[] = [];
+    const where = base();
+    const saves = pageSaves(SCOPE, where);
+    const locked = deferredPage(log, '1');
+
+    await saves.records.saveAll([]);
+    saves.later(locked.page);
+    await settle();
+    locked.finish(FAILED);
+    await settle();
+    await saves.records.saveAll([]);
+
+    const saved = deferredPage(log, '2');
+
+    saves.later(saved.page);
+    await settle();
+    saved.finish(SAVED_ONE);
+    await settle();
+    await saves.records.saveAll([]);
+
+    expect(where.used).toEqual(['con reintentos', 'un intento', 'con reintentos']);
+  });
+
+  it('el aviso nombra lo que no se guardó: tipo, punto de venta y entorno', async () => {
+    const log: string[] = [];
+    const saves = pageSaves(SCOPE, base());
+    const failed = deferredPage(log, '1');
+
+    saves.later(failed.page);
+    saves.close();
+    await settle();
+    failed.finish(FAILED);
+    await settle();
+    showUndeliveredPageSaves();
+
+    expect(noticeText()).toContain(
+      'Las facturas C del punto de venta 3 (producción) que trajo ARCA no se pudieron guardar en esta computadora',
+    );
   });
 });

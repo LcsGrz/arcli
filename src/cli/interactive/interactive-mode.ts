@@ -235,12 +235,18 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
 
   try {
     await runAssistant(options, updateQuery, openHeader);
+  } catch (error) {
+    // Con la segunda señal no se escribe nada más. Con otro error, primero el error (lo escribe quien llama, apenas
+    // esto rechaza) y después la espera de lo que sigue guardándose, que igual deja el proceso vivo hasta terminar.
+    if (!(error instanceof ResentSignalError)) {
+      void finishPageSaves();
+    }
+
+    throw error;
   } finally {
     // Sin esto, una consulta colgada deja el proceso vivo hasta que vence su plazo.
     updateQuery.cancel();
     headers.forEach((header) => header.cancel());
-    // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de cerrar.
-    await finishPageSaves();
   }
 }
 
@@ -350,6 +356,8 @@ async function runAssistant(
         const chosen = updateQuery.value();
 
         if (chosen && (await runUpdateFlow(chosen))) {
+          await finishPageSaves();
+
           return;
         }
       } else if (option === 'config') {
@@ -381,6 +389,8 @@ async function runAssistant(
     headerIsLive = await prepareHeader(header, choices);
   }
 
+  // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de la despedida.
+  await finishPageSaves();
   writeTerminalOutput(colorize(`¡Hasta la próxima! Guías y ayuda: ${DOCS_SITE_URL}`, 'muted'));
 }
 

@@ -66,7 +66,7 @@ const terminal = useTerminalCapture();
 
 const TODAY = new Date('2026-11-18T15:00:00Z');
 const INITIAL: RepeatState = { advanced: { currencyCode: 'ARS', sameCurrency: false } };
-const PAGE_SAVE_FAILED = 'Lo que trajo ARCA no se pudo guardar en esta computadora';
+const PAGE_SAVE_FAILED = 'Las facturas C del punto de venta 3 (producción) que trajo ARCA no se pudieron guardar';
 
 type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
 

@@ -50,6 +50,12 @@ export interface SqliteVoucherRecordStoreOptions {
    */
   readonly responsive?: boolean;
   /**
+   * Un solo intento por operación: si la base sigue tomada, `locked` enseguida, sin los reintentos de hasta
+   * `WRITE_RETRY_BUDGET_MS`. Para el guardado de una página de "Cargar más" cuando el anterior de esta base ya dio
+   * `locked`: no vuelve a esperar 30 s por algo que se avisa igual.
+   */
+  readonly singleAttempt?: boolean;
+  /**
    * @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms (por defecto 5000).
    * El driver la hace de a vueltas cortas (`BUSY_SLICE_MS`).
    */
@@ -238,7 +244,11 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     version: options.version,
   });
 
-  const retry: WriteRetryOptions = { ...options.writeRetry, onRetry: options.onWaiting ?? options.writeRetry?.onRetry };
+  const retry: WriteRetryOptions = {
+    ...options.writeRetry,
+    onRetry: options.onWaiting ?? options.writeRetry?.onRetry,
+    ...(options.singleAttempt ? { budgetMs: 0 } : {}),
+  };
 
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
     readExistingDatabase(spec(), context, query, retry);

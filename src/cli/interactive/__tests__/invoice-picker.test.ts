@@ -10,12 +10,15 @@ import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import { at } from '../../../testing/indices';
+import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { formatCliError, serializeCliError } from '../../error-output';
 import { missingNonWebServiceInvoiceNotice, pickExportVoucher, pickInvoice, pickNoteInvoice } from '../invoice-picker';
+import { finishPageSaves } from '../page-saves';
 import type { InteractiveSession } from '../session';
 
+import { localData } from './local-first.fixture';
 import { createScript, onlyChoices } from './script';
 
 let script = createScript([]);
@@ -915,5 +918,65 @@ describe('el selector, si ARCA contesta sin el último número (ARQ-24)', () => 
 
     expect(error).toMatchObject({ code: 'ARCA_EXPORT_ERROR', details: { errores: [] } });
     expect(stripAnsi(output)).not.toContain('No hay');
+  });
+});
+
+/*
+ * Solo las páginas de "Cargar más" usan la base con intentos cortos (`responsive`), que no cambia el texto del spinner:
+ * la primera tanda, "Volver a cargar" y el número a mano siguen con la de siempre.
+ */
+describe('qué base usa cada búsqueda del selector', () => {
+  afterEach(async () => {
+    localData.store = undefined;
+    await finishPageSaves();
+  });
+
+  it('las páginas, la de intentos cortos; la primera tanda, "Volver a cargar" y a mano, la de siempre', async () => {
+    const calls: string[] = [];
+    const store = memoryVoucherRecordStore();
+
+    // Cada base anota sus escrituras con cómo se abrió.
+    localData.store = (storeOptions) => {
+      const kind = storeOptions.responsive ? 'página' : 'base';
+
+      return {
+        ...store,
+        recordLastNumber: async (...args) => {
+          calls.push(`${kind}: recordLastNumber`);
+
+          return store.recordLastNumber(...args);
+        },
+        save: async (record) => {
+          calls.push(`${kind}: save`);
+
+          return store.save(record);
+        },
+        saveAll: async (list) => {
+          calls.push(`${kind}: saveAll`);
+
+          return store.saveAll(list);
+        },
+      };
+    };
+
+    const session = createSession(
+      [1, 2, 3, 4, 5].map((number) => ({
+        ...invoice(number),
+        cae: `8640094083469${number}`,
+        emissionType: 'CAE' as const,
+      })),
+    );
+
+    failQueryOf(session, 4, { once: true });
+    script = createScript([
+      [/Cuál/, 'Volver a cargar'],
+      [/Cuál/, 'Cargar más'],
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '1'],
+    ]);
+
+    expect(await pickInvoice(session, options)).toMatchObject({ invoice: { number: 1 } });
+    expect(calls).toEqual(['base: recordLastNumber', 'base: saveAll', 'página: saveAll', 'base: save']);
   });
 });

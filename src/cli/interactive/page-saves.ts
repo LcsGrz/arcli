@@ -1,11 +1,11 @@
 import type { Separator } from '@inquirer/core';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { createTaskQueue } from '../../lib/concurrency/task-queue';
-import type { ArcliEnvironment } from '../../modules/config/config.schemas';
+import { createTaskQueue, type TaskQueue } from '../../lib/concurrency/task-queue';
 import type { Back } from '../../modules/interactive/wizard';
-import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
+import { describeLocalLookup, type LocalLookupScope } from '../../modules/local-data/local-save.presenter';
 import type { LookedUpVoucherPage, SavedFromArca } from '../../modules/vouchers/voucher-lookup';
+import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalDataNotices } from '../local-records';
 
 import { waitForLocalSaves } from './arca-wait';
@@ -13,10 +13,12 @@ import { type Choice, chooseStepWhileLoading, type ListStepOptions, type Loading
 
 /*
  * Lo que trae "Cargar más" del selector de comprobantes se guarda después de mostrarlo: con la base tomada por otro
- * ARCLI guardar puede tardar hasta unos 35 s y la lista no lo espera. Los guardados van de a uno y en orden, para todo
- * el asistente. Salir del selector (también con Ctrl+C) no los espera ni los corta: siguen mientras ARCLI esté abierto,
- * y lo que pasó con la base se avisa en la próxima pantalla que lo puede mostrar (el mismo selector si sigue abierto,
- * otro selector o el menú) y, al cerrar ARCLI, después de esperarlos.
+ * ARCLI guardar puede tardar hasta unos 35 s y la lista no lo espera. Los guardados de una misma base (un CUIT y
+ * entorno) van de a uno y en orden; los de bases distintas no se esperan entre sí. Si el último de una base dio
+ * `locked`, el siguiente intenta una sola vez: si sigue tomada, avisa enseguida en vez de esperar otros 30 s. Salir del
+ * selector (también con Ctrl+C) no los espera ni los corta: siguen mientras ARCLI esté abierto, y lo que pasó con la
+ * base se avisa en la próxima pantalla que lo puede mostrar (el mismo selector si sigue abierto, otro selector o el
+ * menú) y, al cerrar ARCLI, después de esperarlos, antes de la despedida.
  */
 
 /**
@@ -27,14 +29,16 @@ import { type Choice, chooseStepWhileLoading, type ListStepOptions, type Loading
  */
 const SAVE_GRACE_MS = 50;
 
-/** El tipo y punto de venta del selector, para el texto de los avisos. */
-interface NoticeScope {
-  readonly environment: ArcliEnvironment;
-  readonly pointOfSale: number;
-  readonly shortcut: string;
+/** El tipo, punto de venta y entorno del selector, para el texto de los avisos (nombra lo que no se pudo guardar). */
+type NoticeScope = LocalLookupScope & { readonly fetched: NonNullable<LocalLookupScope['fetched']> };
+
+/** Por base: la cola de sus guardados y si el último dio `locked`. */
+interface BaseSaves {
+  readonly queue: TaskQueue;
+  locked: boolean;
 }
 
-const queue = createTaskQueue(1);
+const bases = new Map<string, BaseSaves>();
 /** Los guardados que todavía no terminaron, de todos los selectores. */
 const inFlight = new Set<Promise<void>>();
 /** Lo que terminó cuando su selector ya estaba cerrado: se avisa en la próxima pantalla. */
@@ -66,6 +70,11 @@ export async function finishPageSaves(): Promise<void> {
 
 /** Lo que el selector usa de cada tanda de "cargar más" que se guarda después de mostrarla. */
 interface PageSaves {
+  /**
+   * La base para las páginas (`lookupVoucherPage`): con la que abrió `open(false)` y, si el último guardado de esta base
+   * dio `locked`, `saveAll` con la de `open(true)` (un solo intento).
+   */
+  readonly records: VoucherRecordStore;
   /** Guarda lo de `page` detrás de los anteriores. También después de `close`: avisa en la próxima pantalla. */
   later(page: LookedUpVoucherPage): void;
   /** Espera los guardados de este selector a lo sumo `SAVE_GRACE_MS`. */
@@ -90,7 +99,20 @@ interface PageSaves {
   close(): void;
 }
 
-export function pageSaves(scope: NoticeScope): PageSaves {
+/**
+ * Los guardados de las páginas de un selector. `base` identifica el archivo de la base (CUIT y entorno); `open` la
+ * abre, con un solo intento o con los reintentos de siempre.
+ */
+export function pageSaves(
+  scope: NoticeScope,
+  base: { readonly key: string; readonly open: (singleAttempt: boolean) => VoucherRecordStore },
+): PageSaves {
+  const state = bases.get(base.key) ?? { locked: false, queue: createTaskQueue(1) };
+  const patient = base.open(false);
+  const once = base.open(true);
+
+  bases.set(base.key, state);
+
   const pending = new Set<Promise<void>>();
   const finished: SavedFromArca[] = [];
   let open = true;
@@ -112,7 +134,7 @@ export function pageSaves(scope: NoticeScope): PageSaves {
       finished.splice(0).forEach((report) => warn(report, scope));
     },
     later(page) {
-      const saved = queue
+      const saved = state.queue
         .add(async () => {
           // Que quien llama arranque antes su espera (`briefly`): el primer intento con la base tomada bloquea un poco.
           await new Promise((resolve) => setImmediate(resolve));
@@ -122,6 +144,7 @@ export function pageSaves(scope: NoticeScope): PageSaves {
         // `save` no falla; si algo lo hiciera, que no trabe la cola ni se pierda el aviso.
         .catch((): SavedFromArca => ({ local: { saveFailed: 'unexpected' }, savedFromArca: 0 }));
       const done: Promise<void> = saved.then((report) => {
+        state.locked = report.local.saveFailed === 'locked';
         pending.delete(done);
         inFlight.delete(done);
 
@@ -135,6 +158,7 @@ export function pageSaves(scope: NoticeScope): PageSaves {
       pending.add(done);
       inFlight.add(done);
     },
+    records: { ...patient, saveAll: (records) => (state.locked ? once : patient).saveAll(records) },
     showFinished() {
       showUndeliveredPageSaves();
 

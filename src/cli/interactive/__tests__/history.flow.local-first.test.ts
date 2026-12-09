@@ -633,7 +633,7 @@ describe('"Cargar más" no espera el guardado de lo traído', () => {
     }
   }
 
-  const PAGE_SAVE_FAILED = 'Lo que trajo ARCA no se pudo guardar en esta computadora';
+  const PAGE_SAVE_FAILED = 'Las facturas C del punto de venta 3 (producción) que trajo ARCA no se pudieron guardar';
 
   /**
    * La base de `SAVED` cuyo guardado de "Cargar más" (el segundo `saveAll`) espera a `release` y, con `failure`, falla.
