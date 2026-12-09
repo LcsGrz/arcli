@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openSqliteVoucherRecordStore } from '../../../services/data';
+import type { ExportIssuedVoucher } from '../../export/export.types';
 import { describeLocalSave } from '../../local-data/local-save.presenter';
 import { lookupVoucher } from '../voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../voucher-query';
@@ -53,11 +54,11 @@ async function without(table: string): Promise<void> {
   }
 }
 
-/** Consulta FIRST con un ARCA falso que contesta lo que se emitió (sin permisos: FEXGetCMP de ARCLI no los lee). */
-async function lookupFirst() {
+/** Consulta FIRST con un ARCA falso que contesta lo que se emitió, o `fromArca`. */
+async function lookupFirst(fromArca: ExportIssuedVoucher = exportIssuedVoucherFromRecord(FIRST)) {
   const gateway = {
     getLastVoucherNumber: vi.fn(),
-    getVoucher: vi.fn(async () => exportIssuedVoucherFromRecord(FIRST)),
+    getVoucher: vi.fn(async () => fromArca),
   };
   const queryArca = vi.fn();
   const query = async <T>(run: (source: VoucherSource) => Promise<T>): Promise<T> => {
@@ -102,6 +103,40 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
 
     expect(queryArca).toHaveBeenCalledOnce();
     expect(result.origin).toEqual({ kind: 'arca' });
+  });
+
+  /** Lo que contesta FEXGetCMP de FIRST, leído por services/arca: con sus permisos. */
+  const firstFromArca = (): ExportIssuedVoucher => ({
+    ...exportIssuedVoucherFromRecord({ ...FIRST, permisos: undefined }),
+    permits: [{ destination: 212, permit: '26001EC01000001A' }],
+  });
+
+  // FEXGetCMP trae los permisos; antes ARCLI no los leía, y la consulta volvía sin ellos y no los guardaba.
+  it('consultar uno guardado antes recupera sus permisos de ARCA, los muestra y los vuelve a guardar', async () => {
+    await without('permisos');
+    await records().save(SECOND);
+
+    const { result } = await lookupFirst(firstFromArca());
+
+    expect(result.origin).toEqual({ kind: 'arca' });
+    expect(result.voucher).toMatchObject({ permits: [{ destination: 212, permit: '26001EC01000001A' }] });
+    await expect(records().findByCae(FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
+  });
+
+  /*
+   * Pendiente: completar desde ARCA no vuelve a marcar el detalle completo si otra tabla del comprobante ya tenía filas
+   * (en la E, siempre: `exportacion` e `items`), porque completeRecord no pisa filas. Los permisos quedan guardados,
+   * pero cada consulta sigue yendo a ARCA. Cuando se resuelva, este test pasa a `it`.
+   */
+  it.fails('después de recuperarlos, la próxima consulta contesta desde la base con los permisos', async () => {
+    await without('permisos');
+    await records().save(SECOND);
+    await lookupFirst(firstFromArca());
+
+    const again = await lookupFirst(firstFromArca());
+
+    expect(again.queryArca).not.toHaveBeenCalled();
+    expect(again.result.voucher).toMatchObject({ permits: [{ destination: 212, permit: '26001EC01000001A' }] });
   });
 
   // Lo que sí trae la consulta a ARCA (acá los ítems de la E) vuelve a quedar guardado.

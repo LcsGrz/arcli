@@ -161,6 +161,7 @@ describe('ArcaExportGateway.getVoucher', () => {
       language: 1,
       number: 1,
       paymentTerms: 'Transferencia Internacional',
+      permits: [],
       pointOfSale: 4,
       result: 'A',
       total: 200,
@@ -202,6 +203,50 @@ describe('ArcaExportGateway.getVoucher', () => {
       { code: '001', description: 'Consultoría', discount: 0, quantity: 2, total: 1000, unit: 7, unitPrice: 500 },
       { code: undefined, description: 'Soporte', discount: 0, quantity: 1, total: 0, unit: 7, unitPrice: 500 },
     ]);
+  });
+
+  // Tests primero: FEXGetCMP trae los permisos de embarque y ARCLI no los leía (consultar los mostraba vacíos).
+  describe('los permisos de embarque', () => {
+    const goods = (permits: unknown) => ({
+      FEXGetCMPResult: {
+        ...EMPTY_RESULT,
+        FEXResultGet: { ...DEBIT_NOTE, Cbte_tipo: 19, Permiso_existente: 'S', Permisos: permits, Tipo_expo: 1 },
+      },
+    });
+    const permitsOf = async (permits: unknown) =>
+      (
+        await createGateway({ getCmp: vi.fn(async () => goods(permits)) }).getVoucher({
+          arcaType: 19,
+          number: 1,
+          pointOfSale: 4,
+        })
+      )?.permits;
+
+    it('los lee con su destino, en el orden de ARCA', async () => {
+      await expect(
+        permitsOf({
+          Permiso: [
+            { Dst_merc: 212, Id_permiso: '26001EC01000001A' },
+            { Dst_merc: 203, Id_permiso: '26001EC01000002B' },
+          ],
+        }),
+      ).resolves.toEqual([
+        { destination: 212, permit: '26001EC01000001A' },
+        { destination: 203, permit: '26001EC01000002B' },
+      ]);
+    });
+
+    it('lee uno solo, que llega sin array, y descarta uno sin ID', async () => {
+      await expect(permitsOf({ Permiso: { Dst_merc: 212, Id_permiso: '26001EC01000001A' } })).resolves.toEqual([
+        { destination: 212, permit: '26001EC01000001A' },
+      ]);
+      await expect(permitsOf({ Permiso: [{ Dst_merc: 212, Id_permiso: '  ' }] })).resolves.toEqual([]);
+    });
+
+    it('sin Permisos es una lista vacía: no tiene', async () => {
+      await expect(permitsOf(undefined)).resolves.toEqual([]);
+      await expect(permitsOf(null)).resolves.toEqual([]);
+    });
   });
 
   // TEST-23: los huecos de Stryker de la 2.6 en la lectura de FEXGetCMP.

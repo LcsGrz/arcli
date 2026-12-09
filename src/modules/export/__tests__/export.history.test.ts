@@ -116,6 +116,47 @@ describe('salida de ultimos y consultar con la E', () => {
   });
 });
 
+// Tests primero: FEXGetCMP trae los permisos de embarque; `consultar` y `ultimos` los mostraban vacíos.
+describe('los permisos de embarque de una E consultada', () => {
+  const report = { environment: 'testing' as const, pointOfSale: 4, voucherKind: EXPORT_VOUCHER_KIND };
+  const GOODS: ExportIssuedVoucher = {
+    ...NOTE,
+    arcaType: 19,
+    associatedVoucher: undefined,
+    exportType: 1,
+    permits: [
+      { destination: 212, permit: '26001EC01000001A' },
+      { destination: 212, permit: '26001EC01000002B' },
+    ],
+  };
+
+  it('el detalle los muestra en una fila', () => {
+    const text = stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher: GOODS }));
+
+    expect(text).toMatch(/Permisos de embarque\s+26001EC01000001A, 26001EC01000002B/);
+  });
+
+  it('el JSON los trae con las claves del JSON al emitir', () => {
+    const expected = [
+      { Dst_merc: 212, Id_permiso: '26001EC01000001A' },
+      { Dst_merc: 212, Id_permiso: '26001EC01000002B' },
+    ];
+
+    expect(serializeExportVoucherDetail({ ...report, voucher: GOODS }).permisos).toEqual(expected);
+    expect(serializeExportVoucherList({ ...report, vouchers: [GOODS] }).comprobantes[0]).toMatchObject({
+      permisos: expected,
+    });
+  });
+
+  it('sin permisos, ni la fila ni nada en la lista del JSON', () => {
+    const text = stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher: { ...GOODS, permits: [] } }));
+
+    expect(text).not.toContain('Permisos de embarque');
+    expect(serializeExportVoucherDetail({ ...report, voucher: { ...GOODS, permits: [] } }).permisos).toEqual([]);
+    expect(serializeExportVoucherDetail({ ...report, voucher: { ...GOODS, permits: undefined } }).permisos).toEqual([]);
+  });
+});
+
 describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
   const report = { environment: 'produccion' as const, pointOfSale: 4, voucherKind: EXPORT_VOUCHER_KIND };
   /** Una factura en pesos, sin asociado, CAE, ID impositivo, CUIT de país ni resultado. */
