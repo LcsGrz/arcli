@@ -22,8 +22,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).
 - **Asistente:** en Clientes > Agregar, Esc en una pregunta de "¿Agregás más datos?" vuelve a la anterior, con lo escrito, en vez de descartar el cliente (#386).
-- **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks.
-- **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2.
+- **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks (#399).
+- **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2 (#399).
 
 <details><summary>Detalle</summary>
 
