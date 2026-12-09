@@ -12,6 +12,7 @@ import { multiSelect } from '../multi-select';
 import { withOutputGuard } from '../output-guard';
 import * as prompts from '../prompts';
 import { rowActionsList } from '../row-actions-list';
+import { textInput } from '../text-input';
 
 vi.mock('@inquirer/input', () => ({ default: vi.fn(async () => 'x') }));
 vi.mock('../list-select', () => ({ listSelect: vi.fn(async () => 'a') }));
@@ -19,8 +20,9 @@ vi.mock('../row-actions-list', () => ({ rowActionsList: vi.fn(async () => ({ add
 vi.mock('../multi-select', () => ({ multiSelect: vi.fn(async () => []) }));
 vi.mock('../filter-list', () => ({ filterList: vi.fn(async () => 'a') }));
 vi.mock('../block-pager', () => ({ blockPager: vi.fn(async () => 'a') }));
+vi.mock('../text-input', () => ({ textInput: vi.fn(async () => 'x') }));
 
-const COMPONENTS = [input, listSelect, rowActionsList, multiSelect, filterList, blockPager];
+const COMPONENTS = [input, listSelect, rowActionsList, multiSelect, filterList, blockPager, textInput];
 const choices = [{ name: 'A', value: 'a' }];
 const rows = [{ label: 'A', value: 'a' }];
 const parse = (text: string) => text;

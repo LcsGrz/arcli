@@ -1,0 +1,119 @@
+import {
+  createPrompt,
+  isBackspaceKey,
+  isEnterKey,
+  isTabKey,
+  makeTheme,
+  useEffect,
+  useKeypress,
+  usePrefix,
+  useState,
+} from '@inquirer/core';
+
+import { colorize, shouldUseColor, usesAsciiBorders } from '../../ui';
+
+export interface TextInputConfig {
+  /** Se acepta con Enter sin escribir nada (o se escribe con Tab) y se ve como "enter: …"; Backspace lo descarta. */
+  readonly default?: string;
+  /** Una linea atenuada debajo del campo, como "[esc] para volver". */
+  readonly help?: string;
+  readonly message: string;
+  /**
+   * Lo que se puede escribir, como "como 3-1234 o 00003-00001234": atenuado dentro del campo vacio, y sin color entre
+   * parentesis. Desaparece al escribir, no se muestra con un valor por defecto y Enter no lo acepta: no es un valor.
+   */
+  readonly placeholder?: string;
+  /** `editable`: el valor por defecto arranca escrito (una respuesta anterior); `tab`, se escribe con Tab. */
+  readonly prefill?: 'editable' | 'tab';
+  readonly theme: {
+    readonly icon?: { readonly cursor: string };
+    readonly prefix?: { readonly done: string; readonly idle: string };
+    readonly spinner?: { readonly frames: string[]; readonly interval: number };
+    readonly style?: { readonly defaultAnswer?: (text: string) => string };
+  };
+  readonly validate?: (value: string) => string | true;
+}
+
+/**
+ * La ayuda dentro del campo vacio. Sin color no se distingue de lo escrito: va entre parentesis. Con ARCLI_ASCII
+ * tambien, porque esas terminales suelen no tener el atenuado.
+ */
+export function placeholderText(placeholder: string): string {
+  return shouldUseColor() && !usesAsciiBorders() ? colorize(placeholder, 'muted') : `(${placeholder})`;
+}
+
+/**
+ * Pregunta de texto con placeholder. @inquirer/input no tiene placeholder: su `default` es un valor que Enter acepta.
+ * Se arma sobre @inquirer/core, como `filterList`, con lo mismo de @inquirer/input (valor por defecto, Tab, `prefill`
+ * y la validacion con el error debajo) y el placeholder. Limite: el cursor queda despues del placeholder, porque
+ * @inquirer/core lo deja al final de la linea dibujada; al escribir el placeholder desaparece y el cursor queda en su
+ * lugar.
+ */
+export const textInput = createPrompt((config: TextInputConfig, done: (value: string) => void) => {
+  const theme = makeTheme(config.theme);
+  const [status, setStatus] = useState<'done' | 'idle'>('idle');
+  const [defaultValue, setDefaultValue] = useState(config.default ?? '');
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [value, setValue] = useState('');
+  const prefix = usePrefix({ status, theme });
+
+  useKeypress((key, rl) => {
+    if (status !== 'idle') {
+      return;
+    }
+
+    if (isEnterKey(key)) {
+      // El placeholder no cuenta: vacio y sin valor por defecto, la respuesta es vacia y se valida asi.
+      const answer = value || defaultValue;
+      const valid = config.validate?.(answer) ?? true;
+
+      if (valid === true) {
+        setError(undefined);
+        setValue(answer);
+        setStatus('done');
+        done(answer);
+      } else {
+        // Readline ya vacio la linea con el Enter: lo escrito vuelve para corregirlo.
+        rl.write(value);
+        setError(valid);
+      }
+    } else if (isBackspaceKey(key) && !value) {
+      setDefaultValue('');
+    } else if (isTabKey(key) && !value) {
+      setDefaultValue('');
+      // Saca el tab que escribio readline.
+      rl.clearLine(0);
+      rl.write(defaultValue);
+      setValue(defaultValue);
+    } else {
+      setValue(rl.line);
+      setError(undefined);
+    }
+  });
+
+  // Una respuesta anterior arranca escrita, para editarla.
+  useEffect((rl) => {
+    if (config.prefill === 'editable' && defaultValue) {
+      rl.write(defaultValue);
+      setValue(defaultValue);
+    }
+  }, []);
+
+  const message = theme.style.message(config.message, status);
+
+  if (status === 'done') {
+    return [prefix, message, theme.style.answer(value)].filter(Boolean).join(' ');
+  }
+
+  const field = value
+    ? value
+    : defaultValue
+      ? theme.style.defaultAnswer(defaultValue)
+      : config.placeholder
+        ? placeholderText(config.placeholder)
+        : '';
+  const below = [error ? theme.style.error(error) : '', config.help ? colorize(config.help, 'muted') : ''];
+
+  // El espacio despues de la pregunta va siempre: lo escrito empieza ahi.
+  return [`${[prefix, message].filter(Boolean).join(' ')} ${field}`, below.filter(Boolean).join('\n')];
+});

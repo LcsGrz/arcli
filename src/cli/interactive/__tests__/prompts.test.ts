@@ -15,12 +15,15 @@ import {
   isPromptCancellation,
 } from '../prompts';
 import { SKIP_HINT } from '../text-hints';
+import { textInput } from '../text-input';
 
 vi.mock('../list-select', () => ({ listSelect: vi.fn() }));
 vi.mock('@inquirer/input', () => ({ default: vi.fn() }));
+vi.mock('../text-input', () => ({ textInput: vi.fn() }));
 
 const selectMock = vi.mocked(listSelect);
 const inputMock = vi.mocked(input);
+const textInputMock = vi.mocked(textInput);
 
 describe('prompts', () => {
   // Las respuestas dejan su linea "✔ pregunta respuesta" en stdout: se captura para mirarla y no ensuciar la salida.
@@ -123,30 +126,35 @@ describe('prompts', () => {
   it('askTextStep: "<" vuelve atras y lo demas pasa por la validacion', async () => {
     const validate = vi.fn((value: string) => (value === 'ok' ? true : 'mal'));
 
-    inputMock.mockResolvedValueOnce('<' as never);
+    textInputMock.mockResolvedValueOnce('<' as never);
     expect(await askTextStep('Monto:', { validate })).toBe(BACK);
 
-    const options = inputMock.mock.calls[0]?.[0] as { message: string; validate: (value: string) => string | true };
+    const options = textInputMock.mock.calls[0]?.[0] as {
+      help: string;
+      message: string;
+      validate: (value: string) => string | true;
+    };
 
-    expect(options.message).toContain('([esc] para volver)');
+    expect(options.message).toBe('Monto:');
+    expect(options.help).toBe('[esc] para volver');
     expect(options.validate('<')).toBe(true);
     expect(options.validate('x')).toBe('mal');
 
-    inputMock.mockResolvedValueOnce('ok' as never);
+    textInputMock.mockResolvedValueOnce('ok' as never);
     expect(await askTextStep('Monto:', { validate })).toBe('ok');
   });
 
   it('askTextStep: lo escrito antes arranca escrito y editable; sin eso, el valor por defecto con tab', async () => {
-    inputMock.mockResolvedValue('1' as never);
+    textInputMock.mockResolvedValue('1' as never);
 
     await askTextStep('Monto:', { defaultValue: '4', previousAnswer: '1.500' });
     await askTextStep('Monto:', { defaultValue: '4', previousAnswer: '  ' });
     await askTextStep('Monto:');
 
-    expect(inputMock.mock.calls[0]?.[0]).toMatchObject({ default: '1.500', prefill: 'editable' });
-    expect(inputMock.mock.calls[1]?.[0]).toMatchObject({ default: '4', prefill: 'tab' });
-    expect(inputMock.mock.calls[2]?.[0]).toMatchObject({ default: undefined, prefill: 'tab' });
-    inputMock.mockReset();
+    expect(textInputMock.mock.calls[0]?.[0]).toMatchObject({ default: '1.500', prefill: 'editable' });
+    expect(textInputMock.mock.calls[1]?.[0]).toMatchObject({ default: '4', prefill: 'tab' });
+    expect(textInputMock.mock.calls[2]?.[0]).toMatchObject({ default: undefined, prefill: 'tab' });
+    textInputMock.mockReset();
   });
 
   it('Esc vuelve al paso anterior en texto y en listas, sin dejar la pregunta en pantalla', async () => {
@@ -157,7 +165,7 @@ describe('prompts', () => {
         );
       }) as never;
 
-    inputMock.mockImplementationOnce(waitForAbort);
+    textInputMock.mockImplementationOnce(waitForAbort);
     selectMock.mockImplementationOnce(waitForAbort);
 
     const text = askTextStep('Monto:');
@@ -169,12 +177,12 @@ describe('prompts', () => {
 
     process.stdin.emit('keypress', '', { name: 'escape' });
     expect(await list).toBe(BACK);
-    expect(inputMock.mock.calls[0]?.[1]).toMatchObject({ clearPromptOnDone: true });
+    expect(textInputMock.mock.calls[0]?.[1]).toMatchObject({ clearPromptOnDone: true });
     expect(write).not.toHaveBeenCalled();
   });
 
   it('al responder deja la linea "✔ pregunta respuesta" sin la ayuda de Esc', async () => {
-    inputMock.mockResolvedValueOnce('150' as never);
+    textInputMock.mockResolvedValueOnce('150' as never);
     await askTextStep('Monto:');
 
     const line = stripAnsi(String(write.mock.calls[0]?.[0]));
@@ -183,42 +191,47 @@ describe('prompts', () => {
   });
 
   it('la aclaracion "(Enter para omitirlo)" se ve al preguntar, y un Enter vacio deja la respuesta vacia (TUI-19)', async () => {
-    inputMock.mockResolvedValueOnce('' as never).mockResolvedValueOnce('' as never);
+    textInputMock.mockResolvedValueOnce('' as never);
+    inputMock.mockResolvedValueOnce('' as never);
     await askTextStep('Alias del CBU:', { hint: SKIP_HINT });
     await askText('Domicilio del receptor:', { hint: SKIP_HINT });
 
-    const options = inputMock.mock.calls.map((call) => stripAnsi((call[0] as { message: string }).message));
+    const message = (call: unknown[] | undefined) => stripAnsi((call?.[0] as { message: string }).message);
 
-    expect(options[0]).toBe('Alias del CBU (Enter para omitirlo): ([esc] para volver)');
-    expect(options[1]).toBe('Domicilio del receptor (Enter para omitirlo):');
-    expect(inputMock.mock.calls[1]?.[1]).toMatchObject({ clearPromptOnDone: true });
+    expect(message(textInputMock.mock.calls[0])).toBe('Alias del CBU (Enter para omitirlo):');
+    expect(message(inputMock.mock.calls[0])).toBe('Domicilio del receptor (Enter para omitirlo):');
+    expect(inputMock.mock.calls[0]?.[1]).toMatchObject({ clearPromptOnDone: true });
     expect(write.mock.calls.map((call) => stripAnsi(String(call[0])))).toEqual([
       '✔ Alias del CBU: \n',
       '✔ Domicilio del receptor: \n',
     ]);
   });
 
-  // TUI-18, tests primero: la ayuda va junto a la de Esc y la linea de respuesta puede mostrar lo resuelto.
-  it('askTextStep: la ayuda va con la de Esc y la linea muestra la respuesta resuelta', async () => {
-    inputMock.mockResolvedValueOnce('-1' as never);
+  // La ayuda de lo que se puede escribir va como placeholder dentro del campo (`textInput`), no en la pregunta, y la
+  // linea de respuesta puede mostrar lo resuelto (TUI-18).
+  it('askTextStep: la ayuda va como placeholder y la linea muestra la respuesta resuelta', async () => {
+    textInputMock.mockResolvedValueOnce('-1' as never);
     await askTextStep('Fecha:', { answered: () => '17/11/2026', inputHelp: 'hoy, ayer, +N o -N' });
 
-    const options = inputMock.mock.calls[0]?.[0] as { message: string };
-
-    expect(stripAnsi(options.message)).toBe('Fecha: (hoy, ayer, +N o -N • [esc] para volver)');
+    expect(textInputMock.mock.calls[0]?.[0]).toMatchObject({
+      help: '[esc] para volver',
+      message: 'Fecha:',
+      placeholder: 'hoy, ayer, +N o -N',
+    });
     expect(stripAnsi(String(write.mock.calls[0]?.[0]))).toBe('✔ Fecha: 17/11/2026\n');
 
-    // Con las dos: la aclaracion antes de los dos puntos y lo que se puede escribir junto a la ayuda de Esc.
-    inputMock.mockResolvedValueOnce('' as never);
+    // Con las dos: la aclaracion antes de los dos puntos y lo que se puede escribir como placeholder.
+    textInputMock.mockResolvedValueOnce('' as never);
     await askTextStep('Fecha de pago:', { hint: SKIP_HINT, inputHelp: 'hoy, ayer, +N o -N' });
-    expect(stripAnsi((inputMock.mock.calls[1]?.[0] as { message: string }).message)).toBe(
-      'Fecha de pago (Enter para omitirlo): (hoy, ayer, +N o -N • [esc] para volver)',
-    );
+    expect(textInputMock.mock.calls[1]?.[0]).toMatchObject({
+      message: 'Fecha de pago (Enter para omitirlo):',
+      placeholder: 'hoy, ayer, +N o -N',
+    });
   });
 
   // `completeDateInput` tira con "<": la linea de respuesta no lo pasa por `answered`.
   it('askTextStep: "<" con `answered` de fecha vuelve atras sin tirar', async () => {
-    inputMock.mockResolvedValueOnce('<' as never);
+    textInputMock.mockResolvedValueOnce('<' as never);
 
     expect(await askTextStep('Fecha:', { answered: (value) => completeDateInput(value, new Date()) })).toBe(BACK);
   });
