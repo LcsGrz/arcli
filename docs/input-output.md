@@ -1000,6 +1000,7 @@ Si falta algo, el error es `VAT_BOOK_INCOMPLETE` y no se escribe nada. `detalles
       { "puntoVenta": 3, "tipo": 6 }
     ],
     "sinDetalle": [{ "comando": "arcli consultar fb 201 --pv 3 --arca", "numero": 201, "puntoVenta": 3, "tipo": 6 }],
+    "sinRevisar": [],
     "ultimosDespuesDel": "2026-12-10"
   },
   "error": "El libro de 11/2026 no está completo: no escribí ningún archivo. …",
@@ -1010,6 +1011,7 @@ Si falta algo, el error es `VAT_BOOK_INCOMPLETE` y no se escribe nada. `detalles
 - `huecos`: números que faltan entre el primero y el último del mes (`desde` a `hasta`).
 - `bordes`: `inicio` (puede haber del mes antes del primero guardado), `fin` (después del último) o `mes` (un tipo y punto de venta conocido sin ninguno del mes, y no se sabe si emitiste). Con `fin` o `mes`, `ultimosDespuesDel`: `arcli ultimos` lo confirma si se corre desde el día siguiente (antes, todavía se podía emitir con fecha del mes).
 - `sinDetalle`: guardados sin el detalle completo; `consultar … --arca` lo completa.
+- `sinRevisar`: series de la E con demasiados comprobantes seguidos cerca del mes para revisarlas desde ARCLI, con `motivo: "demasiados-comprobantes"`: hay que revisarlas en el Portal.
 - `noRepresentables`: los que no se pueden escribir como pide ARCA, con `motivo`: `sin-nombre` (con `comando`: `arcli clientes agregar --cuit … --nombre "<nombre>"`, o `arcli clientes editar … --nombre "<nombre>"` si el cliente ya está guardado sin nombre), `documento-fuera-de-tabla`, `con-tributos`, `moneda-fuera-de-tabla`, `sin-codigo-de-operacion`, `total-no-cuadra`, `sin-dato-de-cabecera` (con `comando`), `sin-cuit-pais`, `alicuota-fuera-de-tabla`, `alicuota-repetida`, `importe-negativo`, `importe-fuera-de-rango`, `cotizacion-fuera-de-rango`, `punto-de-venta-fuera-de-rango`, `documento-invalido`, `fecha-invalida` o `numero-invalido`.
 
 ## Configuración (`config` y `config revisar`)

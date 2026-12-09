@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+
+import { AppError } from '../../lib/errors/app-error';
+import { describeFileError, errorText } from '../../lib/files/file-error';
 
 /** Un archivo para escribir: el nombre adentro de la carpeta y lo que lleva. */
 export interface OwnerOnlyFile {
@@ -121,13 +124,30 @@ function rollBack(targets: readonly Target[]): string[] {
   return stranded;
 }
 
-/** El error de la escritura, con dónde quedaron los anteriores que no se pudieron devolver. */
+/**
+ * El error de la escritura. Si además quedó un anterior sin devolver, un `AppError` propio que dice dónde (en el texto
+ * y en `detalles.ruta`) y cómo recuperarlo: el error de Node lo traduce `describeFileError`, que no tiene lugar para eso.
+ */
 function withStranded(error: unknown, stranded: readonly string[]): unknown {
-  if (stranded.length > 0 && error instanceof Error) {
-    error.message = `${error.message} El archivo anterior quedó en ${stranded.join(' y ')}: renombralo para recuperarlo.`;
+  const [first] = stranded;
+
+  if (first === undefined) {
+    return error;
   }
 
-  return error;
+  const reason = describeFileError(error);
+  const original = (path: string) => basename(path).replace(/\.anterior-[0-9a-f]+$/, '');
+
+  return new AppError(
+    `${reason?.message ?? errorText(error)} No se pudo volver al archivo anterior: quedó en ${stranded.join(' y ')}.`,
+    {
+      cause: error,
+      code: 'UNEXPECTED_ERROR',
+      details: { path: first },
+      suggestion:
+        `Para recuperarlo, renombralo a ${stranded.map(original).join(' y ')}. ${reason?.suggestion ?? ''}`.trim(),
+    },
+  );
 }
 
 /** Si se pudo. Lo que no se pudo deshacer queda como está; el error que se informa es el de la escritura. */

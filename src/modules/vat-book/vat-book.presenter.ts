@@ -223,18 +223,24 @@ const UNREPRESENTABLE_TEXTS: Readonly<Record<VatBookUnrepresentableReason, strin
   'total-no-cuadra': 'el total no es la suma de sus importes',
 };
 
-/** Qué no se sabe de un borde y el comando que lo confirma, con el día desde el que sirve si hace falta. */
-function edgeText(lado: 'fin' | 'inicio' | 'mes', command: string, ultimosDespuesDel: string | undefined): string {
-  const from = ultimosDespuesDel ? `, desde el ${recentFrom(ultimosDespuesDel)}` : '';
+/**
+ * Qué no se sabe de un borde y el comando que lo confirma. El día desde el que sirve va solo con `arcli ultimos`, que es
+ * el que depende de cuándo se corre. Sin comprobantes del mes, "no hay ninguno guardado del mes" va una vez por serie
+ * (`intro`), y cada borde dice lo suyo.
+ */
+function edgeText(
+  { comando, lado }: Pick<VatBookIncompleteDetails['bordes'][number], 'comando' | 'lado'>,
+  ultimosDespuesDel: string | undefined,
+  intro: boolean,
+): string {
+  const recent = comando.startsWith('arcli ultimos ');
+  const from = recent && ultimosDespuesDel ? `, desde el ${recentFrom(ultimosDespuesDel)}` : '';
+  const before = 'no sé si hubo del mes antes de lo guardado';
+  const after = 'no sé si hubo después de lo guardado';
+  const what = lado === 'inicio' || (lado === 'mes' && !recent) ? before : after;
+  const prefix = lado === 'mes' && intro ? 'no hay ninguno guardado del mes y ' : '';
 
-  switch (lado) {
-    case 'inicio':
-      return `no sé si hubo del mes antes del primero guardado. \`${command}\``;
-    case 'fin':
-      return `no sé si hubo después del último guardado. \`${command}\`${from}`;
-    case 'mes':
-      return `no hay ninguno guardado del mes y no sé si emitiste. \`${command}\`${from}`;
-  }
+  return `${prefix}${what}. \`${comando}\`${from}`;
 }
 
 /** El título del grupo de bordes: cuando todos son del fin del mes. */
@@ -290,9 +296,18 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
       ? `${voucherLabel(tipo, puntoVenta, desde)}: \`${comando}\``
       : `${formatVoucherPlural(kindOf(tipo))} ${desde} a ${hasta} del pv ${puntoVenta}: \`${comando}\``,
   );
-  const edges = details.bordes.map(
-    ({ comando, lado, puntoVenta, tipo }) =>
-      `${formatVoucherPlural(kindOf(tipo))} del pv ${puntoVenta}: ${edgeText(lado, comando, details.ultimosDespuesDel)}`,
+  const introduced = new Set<string>();
+  const edges = details.bordes.map((edge) => {
+    const series = `${edge.puntoVenta}-${edge.tipo}`;
+    const intro = !introduced.has(series);
+
+    introduced.add(series);
+
+    return `${formatVoucherPlural(kindOf(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro)}`;
+  });
+  const unreviewed = details.sinRevisar.map(
+    ({ puntoVenta, tipo }) =>
+      `${formatVoucherPlural(kindOf(tipo))} del pv ${puntoVenta}: hay demasiados comprobantes seguidos cerca del mes para revisarlos desde ARCLI. Revisalos en el Portal IVA.`,
   );
   const missingDetail = details.sinDetalle.map(
     ({ comando, numero, puntoVenta, tipo }) => `${voucherLabel(tipo, puntoVenta, numero)}: \`${comando}\``,
@@ -310,6 +325,7 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
     ...numbered(edgesTitle(details), edges),
     ...numbered('Sin el detalle completo', missingDetail),
     ...numbered('No se pueden pasar al libro', unrepresentable),
+    ...numbered('No se pudieron revisar', unreviewed),
     '',
     reviewedNotice(details.revisado),
   ];

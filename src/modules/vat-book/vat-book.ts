@@ -46,6 +46,11 @@ export interface VatBookIncompleteDetails {
   /** Qué tipos y puntos de venta se revisaron (también en el error). */
   readonly revisado: readonly VatBookSeries[];
   readonly sinDetalle: ReadonlyArray<VatBookSeries & { readonly comando: string; readonly numero: number }>;
+  /**
+   * Las series de la E que no se pudieron revisar: demasiados comprobantes seguidos cerca del mes para seguir la cadena.
+   * El motivo es un código, como el de `noRepresentables`.
+   */
+  readonly sinRevisar: ReadonlyArray<VatBookSeries & { readonly motivo: 'demasiados-comprobantes' }>;
   /** Con un borde `fin` o `mes`: desde el día siguiente a este (`YYYY-MM-DD`), `arcli ultimos` lo confirma. */
   readonly ultimosDespuesDel?: string;
 }
@@ -186,6 +191,13 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
         periodo,
         revisado: completeness.revisado,
         sinDetalle: completeness.completo ? [] : completeness.sinDetalle.map(withEnvironment),
+        sinRevisar: completeness.completo
+          ? []
+          : completeness.sinRevisar.map(({ puntoVenta, tipo }) => ({
+              motivo: 'demasiados-comprobantes' as const,
+              puntoVenta,
+              tipo,
+            })),
         ...(!completeness.completo && completeness.ultimosDespuesDel
           ? { ultimosDespuesDel: completeness.ultimosDespuesDel }
           : {}),
@@ -221,7 +233,10 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   return { files: { alicuotas: files.alicuotas, cbte: files.cbte }, kind: 'book', summary };
 }
 
-/** Cuántas vueltas de búsqueda fuera del mes como mucho (de a 50 números por cadena): lo que no llega, se pide. */
+/**
+ * Cuántas vueltas de búsqueda fuera del mes como mucho (de a 1000 números por cadena): una serie que no se terminó de
+ * revisar va a `sinRevisar`.
+ */
 const MAX_LOOKUP_ROUNDS = 20;
 
 /**
@@ -233,15 +248,24 @@ const MAX_LOOKUP_ROUNDS = 20;
 async function readOutOfPeriod(
   store: Pick<VoucherRecordStore, 'findByNumbers'>,
   input: VatBookCompletenessInput,
-): Promise<Pick<VatBookCompletenessInput, 'buscados' | 'outOfPeriod'>> {
+): Promise<Pick<VatBookCompletenessInput, 'buscados' | 'outOfPeriod' | 'sinTerminar'>> {
   const outOfPeriod: PeriodVoucher[] = [];
   const buscados: VoucherNumber[] = [];
 
-  for (let round = 0; round < MAX_LOOKUP_ROUNDS; round += 1) {
+  for (let round = 0; ; round += 1) {
     const lookups = exportLookups({ ...input, buscados, outOfPeriod });
 
     if (lookups.length === 0) {
-      break;
+      return { buscados, outOfPeriod };
+    }
+
+    if (round === MAX_LOOKUP_ROUNDS) {
+      // Lo que todavía pedía no se pudo revisar: se dice así, no se pide un número que tal vez está guardado.
+      return {
+        buscados,
+        outOfPeriod,
+        sinTerminar: lookups.map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo })),
+      };
     }
 
     const found = await Promise.all(
@@ -253,8 +277,6 @@ async function readOutOfPeriod(
       ...lookups.flatMap(({ numeros, puntoVenta, tipo }) => numeros.map((numero) => ({ numero, puntoVenta, tipo }))),
     );
   }
-
-  return { buscados, outOfPeriod };
 }
 
 /** Los guardados sin nombre (lo traído de ARCA en A y B no lo trae), con el de clientes.db si está. */

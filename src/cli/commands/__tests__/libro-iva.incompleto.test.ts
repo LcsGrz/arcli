@@ -363,6 +363,66 @@ describe('arcli libro-iva: los bordes del mes', () => {
     ]);
   });
 
+  it('la E: ARCA dijo un último menor que lo guardado (homologación reiniciada): pide arcli ultimos', async () => {
+    await seed([
+      exportVoucher({ fecha: '2026-10-10', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-28', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-02', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+    await seedLastNumber({ numero: 5, puntoVenta: 4, tipo: 19 }, '2026-12-15T15:00:00.000Z');
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual([
+      expect.objectContaining({ comando: 'arcli ultimos fe --pv 4', lado: 'fin', puntoVenta: 4, tipo: 19 }),
+    ]);
+  });
+
+  it('la E: un último de ARCA consultado dentro de la ventana no corta la búsqueda de los siguientes guardados', async () => {
+    // ARCA dijo la 32 el 1/12 (todavía se podía fechar en noviembre); la 33 (15/12) está guardada y cierra el fin.
+    await seed([
+      exportVoucher({ fecha: '2026-10-10', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-28', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-02', numero: 32, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-15', numero: 33, puntoVenta: 4, tipo: 19 }),
+    ]);
+    await seedLastNumber({ numero: 32, puntoVenta: 4, tipo: 19 }, '2026-12-01T15:00:00.000Z');
+
+    expect(json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json')).comprobantes.cantidad).toBe(1);
+  });
+
+  it('la E: un número viejo de antes del reinicio de la homologación no cierra el inicio', async () => {
+    // La 1 y la 2 son de marzo de 2025; la 500 (1/10) muestra que la numeración volvió a empezar.
+    await seed([
+      exportVoucher({ fecha: '2025-03-10', numero: 1, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2025-03-12', numero: 2, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-01', numero: 500, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-20', numero: 3, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-22', numero: 4, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ comando: 'arcli consultar fe 2 --pv 4', lado: 'inicio', puntoVenta: 4, tipo: 19 }),
+      ]),
+    );
+  });
+
+  it('en texto, "desde el …" va solo con arcli ultimos, no con un consultar', async () => {
+    await seed([
+      exportVoucher({ fecha: '2026-10-15', numero: 28, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-29', numero: 30, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    const text = seen(await libroIva('--periodo', '11/2026'));
+
+    expect(text).toContain('arcli consultar fe 29 --pv 4');
+    expect(text).not.toMatch(/arcli consultar fe 29 --pv 4`, desde el/);
+    expect(text.match(/no hay ninguno guardado del mes/g)).toHaveLength(1);
+  });
+
   it('la E sin comprobantes en el mes, con la cadena entera lejos del mes: sin movimiento', async () => {
     await seed([
       exportVoucher({ fecha: '2026-10-15', numero: 28, puntoVenta: 4, tipo: 19 }),

@@ -494,3 +494,16 @@ describe('checkVatBookCompleteness: los bordes de la E (WSFEX deja fechar 5 día
     ).toEqual({ completo: true, revisado: [{ puntoVenta: 4, tipo: 19 }] });
   });
 });
+
+describe('checkVatBookCompleteness: una serie de la E que no se terminó de revisar', () => {
+  it('va en sinRevisar, sin pedir un número que tal vez ya está guardado', async () => {
+    const result = await missing({
+      boundaries: [{ previous: { fecha: '2026-10-29', numero: 30 }, puntoVenta: 4, tipo: 19 }],
+      records: [{ detalleCompleto: true, fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }],
+      sinTerminar: [{ puntoVenta: 4, tipo: 19 }],
+    });
+
+    expect(result.sinRevisar).toEqual([{ puntoVenta: 4, tipo: 19 }]);
+    expect(result.bordes).toEqual([]);
+  });
+});

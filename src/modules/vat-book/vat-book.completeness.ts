@@ -10,20 +10,22 @@ import { fetchRangeCommand } from '../vouchers/voucher-fetch-command';
 import type { LastNumber, PeriodBoundary, VoucherNumber, VoucherPeriod } from '../vouchers/voucher-record-store';
 
 import {
+  chainCandidates,
   type ChainEnd,
   chainLookup,
   type ExportReach,
   exportReach,
   isWithinExportReach,
+  missingNumbers,
   walkBack,
   walkForward,
 } from './vat-book.export-chain';
 import { isExportVoucherType, isVatBookVoucherType, lacksFullDetail, vatBookShortcut } from './vat-book.voucher-types';
 
 /*
- * Qué falta para que el mes esté entero: ARCA pide "integridad, correlatividad y
- * consecutividad" de las operaciones (página de IVA Simple) y ARCLI no sabe todo lo emitido, pero sí qué no sabe. Pura: entra lo leído de la base y sale cada
- * problema con el comando que lo arregla. Los comandos no llevan el entorno (`--testing`): lo agrega quien los muestra.
+ * Qué falta para que el mes esté entero: ARCA pide "integridad, correlatividad y consecutividad" de las operaciones
+ * (página de IVA Simple), y ARCLI no sabe todo lo emitido, pero sí qué no sabe. Pura: entra lo leído de la base y sale
+ * cada problema con el comando que lo arregla. Los comandos no llevan el entorno: lo agrega quien los muestra.
  */
 
 /** El mes, del primero al último día, en `YYYY-MM-DD`. */
@@ -54,6 +56,11 @@ export interface VatBookCompletenessInput extends Omit<VoucherPeriod, 'records'>
    * indicar, ninguno.
    */
   readonly buscados?: readonly VoucherNumber[];
+  /**
+   * En la E, las series en las que se dejó de buscar fuera del mes sin terminar la cadena (demasiados comprobantes cerca
+   * del mes): no se pueden revisar, y no se pide un número que tal vez ya está guardado.
+   */
+  readonly sinTerminar?: readonly VoucherSeries[];
   /**
    * Lo guardado fuera del mes con los números que pide `exportLookups`: en la E, la cadena de los anteriores y los
    * siguientes del mes, y en una serie cuya numeración no sigue las fechas, los que faltan en el mes.
@@ -112,6 +119,8 @@ export type VatBookCompleteness =
       readonly huecos: readonly VatBookGap[];
       readonly revisado: readonly VoucherSeries[];
       readonly sinDetalle: readonly VatBookMissingDetail[];
+      /** Las series de la E que no se pudieron revisar: demasiados comprobantes seguidos cerca del mes. */
+      readonly sinRevisar: readonly VoucherSeries[];
       /**
        * Con un borde `fin` o `mes`: el último día en que todavía se pudo emitir un comprobante con fecha del mes
        * (`YYYY-MM-DD`). Un `arcli ultimos` lo confirma si se corre desde el día siguiente; antes, no alcanza.
@@ -157,15 +166,20 @@ const LATE_EMISSION_DAYS = Math.max(LONGEST_BILLING_DAYS_BEFORE, EXPORT_DATE_WIN
  * frena el libro de un inscripto).
  */
 export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBookCompleteness {
+  const unfinished = new Set((input.sinTerminar ?? []).map(seriesKey));
+  const sinRevisar = collectSeries(input)
+    .filter((facts) => unfinished.has(seriesKey(facts)))
+    .map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo }));
   const series = collectSeries(input);
-  const lastEmissionDay = addDaysToArcaDate(isoDateToArcaDate(input.periodo.hasta), LATE_EMISSION_DAYS);
-  // El día en la Argentina en que se consultó: ARCA fecha con el día argentino.
-  const isAfterLastEmission = (lastNumber: LastNumber) =>
-    formatDateAsArcaDate(new Date(lastNumber.consultadoEl)) > lastEmissionDay;
+  const lastEmissionDay = lastEmissionDayOf(input.periodo);
+  const isAfterLastEmission = afterLastEmission(input.periodo);
 
   const huecos = series.flatMap(gapsOf);
   const reach = exportReach(input.periodo);
-  const bordes = series.flatMap((facts) => edgesOf(facts, reach, isAfterLastEmission));
+  // Una serie sin terminar de revisar no pide bordes: el número que pediría puede estar guardado.
+  const bordes = series
+    .filter((facts) => !unfinished.has(seriesKey(facts)))
+    .flatMap((facts) => edgesOf(facts, reach, isAfterLastEmission));
   const sinDetalle = input.records
     .filter((voucher) => isVatBookVoucherType(voucher.tipo) && lacksFullDetail(voucher))
     .toSorted(byNumber)
@@ -179,7 +193,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
   const outOfOrder = series.flatMap(outOfOrderExample);
   const desordenadas = outOfOrder.length > 0 ? { desordenadas: outOfOrder } : {};
 
-  if (huecos.length === 0 && bordes.length === 0 && sinDetalle.length === 0) {
+  if (huecos.length === 0 && bordes.length === 0 && sinDetalle.length === 0 && sinRevisar.length === 0) {
     return { completo: true, ...desordenadas, revisado };
   }
 
@@ -192,8 +206,25 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
     huecos,
     revisado,
     sinDetalle,
+    sinRevisar,
     ...(needsRecent ? { ultimosDespuesDel: arcaDateToIsoDate(lastEmissionDay) } : {}),
   };
+}
+
+function seriesKey({ puntoVenta, tipo }: VoucherSeries): string {
+  return `${puntoVenta}-${tipo}`;
+}
+
+/** El último día en que todavía se pudo emitir un comprobante con fecha del mes (yyyymmdd). */
+function lastEmissionDayOf(periodo: VatBookPeriod): string {
+  return addDaysToArcaDate(isoDateToArcaDate(periodo.hasta), LATE_EMISSION_DAYS);
+}
+
+/** Si ARCA dijo el último cuando ya no se podía fechar en el mes: el día en la Argentina, como fecha ARCA. */
+function afterLastEmission(periodo: VatBookPeriod): (lastNumber: LastNumber) => boolean {
+  const lastEmissionDay = lastEmissionDayOf(periodo);
+
+  return (lastNumber) => formatDateAsArcaDate(new Date(lastNumber.consultadoEl)) > lastEmissionDay;
 }
 
 /**
@@ -207,21 +238,28 @@ export function exportLookups(
   input: VatBookCompletenessInput,
 ): ReadonlyArray<VoucherSeries & { readonly numeros: readonly number[] }> {
   const reach = exportReach(input.periodo);
+  const isAfterLastEmission = afterLastEmission(input.periodo);
 
   return collectSeries(input)
     .filter((facts) => facts.isExport)
     .map((facts) => {
       const gaps = isOutOfOrder(facts)
-        ? missingNumbers(facts.numbers).filter((numero) => !facts.searched.has(numero))
+        ? missingNumbers(facts.numbers, MAX_OUT_OF_ORDER_LOOKUPS)
+            .filter((numero) => !facts.searched.has(numero))
+            .slice(0, MAX_OUT_OF_ORDER_LOOKUPS)
         : [];
       const chains = exportChains(facts, reach);
+      // Hacia adelante, no más allá del último de ARCA, si lo dijo cuando ya no se podía fechar en el mes: uno de antes
+      // pudo quedar viejo.
+      const latest =
+        facts.lastNumber !== undefined && isAfterLastEmission(facts.lastNumber) ? facts.lastNumber.numero : undefined;
       const numeros = [
         ...new Set([
           ...gaps,
           ...(chains.back ? chainLookup(chains.back, 'back', facts.searched) : []),
-          ...(chains.forward ? chainLookup(chains.forward, 'forward', facts.searched, facts.lastNumber?.numero) : []),
+          ...(chains.forward ? chainLookup(chains.forward, 'forward', facts.searched, latest) : []),
         ]),
-      ].slice(0, MAX_OUT_OF_ORDER_LOOKUPS);
+      ];
 
       return { numeros, puntoVenta: facts.puntoVenta, tipo: facts.tipo };
     })
@@ -307,20 +345,6 @@ function isOutOfOrder({ boundary, numbers }: SeriesFacts): boolean {
   );
 }
 
-/** Los números entre el menor y el mayor que no están, de a uno. */
-function missingNumbers(numbers: readonly number[]): number[] {
-  return numbers.flatMap((numero, index) => {
-    const previous = numbers[index - 1];
-
-    return previous === undefined || numero - previous <= 1
-      ? []
-      : Array.from(
-          { length: Math.min(numero - previous - 1, MAX_OUT_OF_ORDER_LOOKUPS) },
-          (_, step) => previous + 1 + step,
-        );
-  });
-}
-
 /** Cada tipo y punto de venta conocido, por punto de venta y tipo, con sus números del mes ordenados y sin repetir. */
 function collectSeries({
   boundaries,
@@ -335,6 +359,8 @@ function collectSeries({
     isExportVoucherType(series.tipo)
       ? outOfPeriod.filter((voucher) => key(voucher) === key(series) && !isInPeriod(voucher.fecha, periodo))
       : [];
+  const numbersOf = (series: VoucherSeries) =>
+    records.filter((voucher) => key(voucher) === key(series)).map(({ numero }) => numero);
   const neighborsOf = (series: VoucherSeries) => {
     const boundary = boundaries.find((candidate) => key(candidate) === key(series));
 
@@ -366,7 +392,11 @@ function collectSeries({
       outside: new Map(outsideOf(series).map(({ fecha, numero }) => [numero, fecha])),
       stored: new Map(
         isExportVoucherType(series.tipo)
-          ? [...neighborsOf(series), ...outsideOf(series)].map(({ fecha, numero }) => [numero, fecha] as const)
+          ? chainCandidates(
+              [...neighborsOf(series), ...outsideOf(series)],
+              numbersOf(series),
+              exportReach(periodo),
+            ).map(({ fecha, numero }) => [numero, fecha] as const)
           : [],
       ),
       searched: new Set(buscados.filter((voucher) => key(voucher) === key(series)).map(({ numero }) => numero)),
@@ -491,7 +521,9 @@ function exportEdgesOf(
   const forward = chains.forward;
   const lado = hasMonth ? 'fin' : 'mes';
 
-  if (forward?.kind === 'missing' && latest === undefined) {
+  // Lo guardado llega hasta forward.numero - 1: ARCA tiene que decir justo ese. Uno menor (una homologación reiniciada
+  // en testing) no confirma nada, y sin uno, hay que preguntarlo.
+  if (forward?.kind === 'missing' && (latest === undefined || latest < forward.numero - 1)) {
     edges.push({ ...series, comando: recentCommand(series), lado });
   } else if (forward?.kind === 'missing' && latest !== undefined && latest >= forward.numero) {
     // ARCA dijo un último más allá de lo guardado: hay que traer de ahí en adelante.

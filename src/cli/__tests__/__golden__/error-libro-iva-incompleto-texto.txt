@@ -16,9 +16,9 @@ exit: 1
 |                                      |
 |  Fin de mes sin confirmar            |
 |  2. facturas A del pv 3: no sé si    |
-|     hubo después del último          |
-|     guardado. `arcli ultimos fa      |
-|     --pv 3`, desde el 11/12/2026     |
+|     hubo después de lo guardado.     |
+|     `arcli ultimos fa --pv 3`,       |
+|     desde el 11/12/2026              |
 |                                      |
 |  Revisé facturas A del pv 3. Si      |
 |  emitiste con otro tipo o punto de   |

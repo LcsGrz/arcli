@@ -17,8 +17,8 @@ import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
  */
 const EXPORT_CROSSING_DAYS = 2 * EXPORT_DATE_WINDOW_DAYS;
 
-/** De a cuántos números se buscan los de la cadena que no se leyeron. */
-const EXPORT_CHAIN_BATCH = 50;
+/** De a cuántos números se buscan los de la cadena que no se leyeron (`findByNumbers` los parte en consultas). */
+const EXPORT_CHAIN_BATCH = 1000;
 
 /** Las fechas de una E que todavía pueden cruzarse con el mes, de `desde` a `hasta` (`YYYY-MM-DD`, incluidas). */
 export interface ExportReach {
@@ -87,4 +87,39 @@ export function chainLookup(
         );
 
   return numbers.filter((numero) => !searched.has(numero));
+}
+
+/**
+ * Lo guardado fuera del mes que puede ser parte de una cadena de la E. Si la numeración volvió a empezar (uno de antes
+ * del mes con un número del mes o mayor, o uno de después con uno menor, con la fecha lejos del mes: no puede pasar con
+ * la ventana de WSFEX, sí cuando ARCA reinicia la homologación en testing), un número viejo no es de esta numeración:
+ * solo cuentan los que están a una distancia que WSFEX deja cruzar.
+ */
+export function chainCandidates(
+  stored: readonly { readonly fecha: string; readonly numero: number }[],
+  numbers: readonly number[],
+  reach: ExportReach,
+): readonly { readonly fecha: string; readonly numero: number }[] {
+  if (numbers.length === 0) {
+    return stored;
+  }
+
+  const first = Math.min(...numbers);
+  const last = Math.max(...numbers);
+  const restarted = stored.some(
+    ({ fecha, numero }) => (numero >= first && fecha < reach.desde) || (numero <= last && fecha > reach.hasta),
+  );
+
+  return restarted ? stored.filter(({ fecha }) => isWithinExportReach(fecha, reach)) : stored;
+}
+
+/** Los números entre el menor y el mayor que no están, de a uno. */
+export function missingNumbers(numbers: readonly number[], max: number): number[] {
+  return numbers.flatMap((numero, index) => {
+    const previous = numbers[index - 1];
+
+    return previous === undefined || numero - previous <= 1
+      ? []
+      : Array.from({ length: Math.min(numero - previous - 1, max) }, (_, step) => previous + 1 + step);
+  });
 }
