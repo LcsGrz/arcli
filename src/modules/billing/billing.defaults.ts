@@ -1,3 +1,5 @@
+import { isSameCbu } from '../../lib/identity/cbu';
+import { type BankAccount, listBankAccounts } from '../config/bank-accounts';
 import { type ArcliConfig, isPadronLookupEnabled } from '../config/config.schemas';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
@@ -8,6 +10,8 @@ export interface BillingDefaults {
   readonly defaultIvaRate?: BillingCommandInput['ivaRate'];
   readonly defaultCbu?: string;
   readonly defaultCbuAlias?: string;
+  /** Las cuentas guardadas cuando ninguna es la predeterminada: el error de una FCE sin CBU las nombra. */
+  readonly bankAccountsWithoutDefault?: readonly BankAccount[];
   readonly defaultConcept?: BillingCommandInput['concept'];
   readonly defaultCurrencyCode?: string;
   readonly defaultEmit?: boolean;
@@ -21,11 +25,6 @@ export interface BillingDefaults {
   readonly lookupIvaConditionInPadron?: boolean;
 }
 
-/** El mismo CBU, como lo lee el schema (sin espacios). */
-export function isSameCbu(left: string | undefined, right: string | undefined): boolean {
-  return left?.trim() === right?.trim();
-}
-
 /** El alias guardado, si es del CBU que va en el comprobante: con otro CBU seria el alias de otra cuenta. */
 export function savedCbuAlias(
   defaults: Pick<BillingDefaults, 'defaultCbu' | 'defaultCbuAlias'>,
@@ -36,12 +35,15 @@ export function savedCbuAlias(
 
 type BillingVoucherConfig = Pick<
   ArcliConfig,
-  'aliasCbu' | 'alicuotaPorDefecto' | 'cbu' | 'cotizacionPorDefecto' | 'monedaPorDefecto'
+  'aliasCbu' | 'alicuotaPorDefecto' | 'cbu' | 'cotizacionPorDefecto' | 'cuentas' | 'monedaPorDefecto'
 >;
 
 /** La parte de `billingDefaultsFromConfig` que usa el asistente: alícuota, CBU, alias y moneda. */
 export function billingVoucherDefaults(config: BillingVoucherConfig) {
+  const { accounts, predeterminada } = listBankAccounts(config);
+
   return {
+    bankAccountsWithoutDefault: predeterminada || accounts.length === 0 ? undefined : accounts,
     defaultCbu: config.cbu,
     defaultCbuAlias: config.aliasCbu,
     defaultCurrencyCode: config.monedaPorDefecto,

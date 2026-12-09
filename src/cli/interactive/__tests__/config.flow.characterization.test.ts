@@ -57,7 +57,21 @@ async function describeMenu(): Promise<string[]> {
     return Promise.resolve(BACK);
   };
 
-  vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+  let menus = 0;
+
+  // "Cuenta bancaria" abre la pantalla de cuentas: se anota su lista y se vuelve.
+  vi.mocked(chooseOne).mockImplementation(async (message, choices, _default, options) => {
+    if (message !== 'Configuración') {
+      return ask(
+        `    elige: ${message}`,
+        ...choices.map((choice) => (Separator.isSeparator(choice) ? '      ---' : `      ${stripAnsi(choice.name)}`)),
+      ).then(() => options?.back?.value as never);
+    }
+
+    menus += 1;
+
+    return (menus === 1 ? 'cambiar' : 'volver') as never;
+  });
   vi.mocked(askTextStep).mockImplementation((message, options) =>
     ask(`    escribe: ${message}`, `      propone ${shown(options?.defaultValue)}`),
   );

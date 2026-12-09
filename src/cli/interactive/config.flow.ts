@@ -5,7 +5,6 @@ import { AppError } from '../../lib/errors/app-error';
 import { errorText, isFileSystemError } from '../../lib/files/file-error';
 import { DOCS_SITE_URL } from '../../lib/links';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
-import { isSameCbu } from '../../modules/billing/billing.defaults';
 import {
   formatCompletionResultAsText,
   formatCompletionStateAsText,
@@ -18,7 +17,6 @@ import {
   uninstallCompletion,
 } from '../../modules/completion/installer';
 import { COMPLETION_SHELLS, type CompletionShell } from '../../modules/completion/shell-scripts';
-import { accountAliasRemovedWarning, cbuRemovalWarning } from '../../modules/config/cbu-alias-change';
 import {
   configDefaultText,
   type ConfigPathSnapshot,
@@ -41,7 +39,6 @@ import {
 } from '../../modules/interactive/config-fields';
 import { changesArcaAccess } from '../../modules/interactive/config-lists';
 import { inspectProductionCredentials } from '../../modules/interactive/production-credentials';
-import { validateCbu, validateOptionalCbuAlias } from '../../modules/interactive/validators';
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
@@ -52,13 +49,13 @@ import { type Synchronous, withConfigService } from '../config-service';
 import { startSpinner } from '../spinner';
 import type { GlobalCliOptions } from '../types';
 
+import { runBankAccountsMenu } from './bank-accounts.flow';
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
 import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
 import { askTextStep, type Choice, chooseOne, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
 import { showAssistantError } from './show-assistant-error';
-import { SKIP_HINT, skipAndRemoveHint } from './text-hints';
 
 /** `--produccion` o `--testing` de `arcli interactivo`: la configuracion guiada pide el certificado de ese entorno. */
 type EnvironmentFlags = Pick<GlobalCliOptions, 'produccion' | 'testing'>;
@@ -265,93 +262,6 @@ async function askField(
   return 'guardado';
 }
 
-interface AccountState {
-  readonly alias?: string;
-  /** Vacio, se deja como esta; "-" borra la cuenta, si hay algo guardado. */
-  readonly cbu?: string;
-}
-
-/**
- * La cuenta, en dos pasos: el CBU y su alias, con los guardados propuestos. Con otro CBU, Enter en el alias lo omite y
- * borra el guardado, como `config establecer cuenta <CBU>`. Se guardan juntos al final: Esc no deja nada a medias.
- */
-async function askAccount(config: ArcliConfig): Promise<'borrado' | 'guardado' | 'sin-cambios' | typeof BACK> {
-  const { aliasCbu, cbu: savedCbu } = config;
-  const canClear = Boolean(savedCbu ?? aliasCbu);
-  const isClear = (text: string | undefined) => canClear && text?.trim() === '-';
-  // El alias guardado es de este CBU: se propone. Con otro, se borra.
-  const keptAlias = (cbu: string | undefined) => (isSameCbu(cbu, savedCbu) ? aliasCbu : undefined);
-  const steps: Array<WizardStep<AccountState>> = [
-    {
-      name: 'cbu',
-      run: async (_state, { previous }) => {
-        const cbu = await askTextStep(`CBU (22 dígitos${canClear ? ', "-" para borrar la cuenta' : ''}):`, {
-          defaultValue: savedCbu,
-          previousAnswer: previous?.cbu,
-          validate: (text) => (!text.trim() || isClear(text) ? true : validateCbu(text)),
-        });
-
-        return cbu === BACK ? BACK : { cbu: cbu.trim() };
-      },
-    },
-    {
-      name: 'alias',
-      dependsOn: ['cbu'],
-      run: async ({ cbu }, { previous }) => {
-        const kept = keptAlias(cbu);
-        const alias = await askTextStep(`Alias del CBU${kept ? ' ("-" para borrar)' : ''}:`, {
-          defaultValue: kept,
-          hint: kept ? undefined : aliasCbu ? skipAndRemoveHint(aliasCbu) : SKIP_HINT,
-          previousAnswer: previous?.alias,
-          validate: (text) => (kept && text.trim() === '-' ? true : validateOptionalCbuAlias(text)),
-        });
-
-        return alias === BACK ? BACK : { alias: alias.trim() === '-' ? undefined : alias.trim() || kept };
-      },
-      skip: ({ cbu }) => !cbu || isClear(cbu),
-    },
-  ];
-  const answer = await runWizard(steps, {});
-
-  if (!answer) {
-    return BACK;
-  }
-
-  const { alias, cbu } = answer;
-
-  if (isClear(cbu)) {
-    withInitializedConfig((service) => service.unsetValue('cuenta'));
-
-    const removed = cbuRemovalWarning(config);
-
-    if (removed) {
-      writeTerminalOutput(noticePanel(removed, 'warning'));
-    }
-
-    return 'borrado';
-  }
-
-  const isSame = isSameCbu(cbu, savedCbu);
-
-  if (!cbu || (isSame && alias === aliasCbu)) {
-    return 'sin-cambios';
-  }
-
-  withInitializedConfig((service) => service.setValue('cuenta', cbu, alias));
-
-  if (isSame && !alias) {
-    return 'borrado';
-  }
-
-  const warning = alias ? undefined : accountAliasRemovedWarning(config);
-
-  if (warning) {
-    writeTerminalOutput(noticePanel(warning, 'warning'));
-  }
-
-  return 'guardado';
-}
-
 interface GuidedState {
   /** El certificado se saco desde el paso: la clave ya quedo configurada (o pendiente), no se pide. */
   readonly certificateFromArca?: boolean;
@@ -513,7 +423,13 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
 
     lastField = field;
 
-    const result = field.key === 'cuenta' ? await askAccount(config) : await askField(field, config, { lists });
+    // Las cuentas bancarias son una lista: su pantalla, la misma que "Cuentas bancarias" de Configuración.
+    if (field.key === 'cuenta') {
+      await runBankAccountsMenu();
+      continue;
+    }
+
+    const result = await askField(field, config, { lists });
 
     if ((result === 'guardado' || result === 'borrado') && changesArcaAccess(field.key)) {
       lists.reset();
@@ -634,6 +550,7 @@ type ConfigOption =
   | 'cambiar'
   | 'certificados'
   | 'completado'
+  | 'cuentas'
   | 'datos'
   | 'guiada'
   | 'pdf'
@@ -694,6 +611,14 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
           },
           'certificados',
         ),
+        markIfNew(
+          {
+            description: 'CBU y alias de la FCE: agregar, eliminar y elegir la predeterminada',
+            name: 'Cuentas bancarias',
+            value: 'cuentas',
+          },
+          'cuentas-bancarias',
+        ),
         { description: 'Estado, instalar o desinstalar', name: 'Plugin de PDF', value: 'pdf' },
         markIfNew(
           {
@@ -743,6 +668,7 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
     if (option === 'guiada') await runGuidedSetup(flags);
     if (option === 'cambiar') await runChangeField(flags);
     if (option === 'certificados') await runCertificateMenu();
+    if (option === 'cuentas') await runBankAccountsMenu();
     if (option === 'pdf') await runPdfPluginMenu();
     if (option === 'datos') await runLocalDataMenu(flags);
     if (option === 'completado') await runCompletionMenu();

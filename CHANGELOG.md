@@ -8,9 +8,23 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+> [!WARNING]
+> **Puede afectar scripts**
+>
+> - `config establecer cuenta <CBU>` (y `config establecer cbu`) con otro CBU ya no borra la cuenta anterior ni su alias: queda guardada en `cuentas` y `avisos` lo dice.
+> - `config establecer cuenta <texto>` que no son números busca una cuenta guardada con ese nombre: el error es "No hay una cuenta guardada…", antes "El CBU no es válido", con el mismo `INPUT_VALIDATION_ERROR`. Con un alias, un CBU con una letra da "El alias va con el CBU, no con el nombre de la cuenta…".
+> - Una factura FCE sin `--cbu`, con cuentas guardadas y ninguna predeterminada, sigue siendo `INPUT_VALIDATION_ERROR`, con otro texto: nombra las cuentas y cómo elegir una.
+> - Volver a una versión anterior y cambiar la config con ella pierde las cuentas guardadas, salvo la predeterminada (`cbu` y `aliasCbu`).
+>
+> `cbu` y `aliasCbu` siguen en el archivo y en `config --json`, como la cuenta predeterminada; no se saca ni se renombra ningún comando, flag ni clave.
+
+---
+
 ### ✨ Agregado
 
 - **Consultas:** `arcli libro-iva` arma los archivos de ventas del Libro IVA Digital de un mes con tus comprobantes guardados, sin ir a ARCA (#389).
+- **Config:** varias cuentas bancarias para la FCE, con nombre y una predeterminada: `config agregar cuenta`, `establecer cuenta <nombre>` y `eliminar cuenta <nombre>` (#401).
+- **Asistente:** Configuración → Cuentas bancarias, para ver, agregar, eliminar y elegir la predeterminada (#401).
 - **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm), para `--cliente` y el asistente (#386).
 - **Asistente:** Clientes suma "Agregar desde tus comprobantes": elegís entre quienes ya les emitiste y se guardan con los datos de su último comprobante (#393).
 
@@ -21,6 +35,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Valores habituales por cliente.** `arcli clientes agregar` y `editar` suman `--concepto`, `--descripcion`, `--alicuota`, `--moneda` y `--condicion-venta` para un cliente de acá, y `--descripcion`, `--moneda`, `--tipo-expo`, `--idioma`, `--incoterm` y `--forma-pago` para uno del exterior, con los valores de facturar; `editar` los saca con `--sin-<flag>` (`--sin-moneda`). Un flag de la otra familia es `INPUT_VALIDATION_ERROR` con `detalles.campo`. Se ven en la ficha y en el `--json` del cliente, en el campo nuevo `valoresHabituales: { abc, e }`, con las claves de `--cargar` o `null`. Al facturar con `--cliente` (o la clave `cliente` de `--cargar`), cada uno va si no lo dicen un flag ni el archivo, y le gana a la config: `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota. En una C, la alícuota habitual no va a ARCA y sale un aviso, porque la C no discrimina IVA. Con una moneda habitual, una `cotizacionMoneda` de `--cargar` sin `codigoMoneda` (que era de la moneda de la config o del dólar en la E) no va con otra moneda: va la oficial. En la E, la descripción y la forma de pago se guardan con los largos de WSFEX. En el asistente, Clientes los carga desde "¿Agregás más datos?" y los cambia o los borra en Editar; al elegir el cliente para facturarle llegan precargados (el concepto marcado; la moneda, la alícuota, la descripción y la condición de venta en los opcionales; en la E, el tipo, la moneda, el incoterm, la forma de pago y el idioma) y se cambian antes de emitir sin tocar lo guardado; con otro cliente se vuelven a precargar. La descripción de la E no se ofrece en el asistente, que siempre lleva ítems. El comando equivalente usa `--cliente` y suma solo el flag de lo que se cambió (como `--moneda ARS` o `--sin-condicion-venta`). Sin valores habituales, facturar con `--cliente` hace lo mismo que antes; los demás campos del `--json` de clientes no cambian.
 
 **Agregar desde tus comprobantes.** En el asistente, Clientes ofrece los receptores de los comprobantes guardados del entorno que todavía no son clientes, del que tiene más comprobantes al que tiene menos, con su documento y su último comprobante. Solo aparecen los que se pueden guardar: con CUIT, CUIL o DNI, o una E con el nombre del cliente; dos de una E que son el mismo cliente van juntos. Marcás uno o varios y se guardan con el documento, la condición de IVA, la razón social y el domicilio de su último comprobante (en la E, país con su nombre, CUIT del país e ID impositivo); lo que no marcás no se guarda, y uno que falla no corta a los demás. En producción, si el padrón no responde dos veces o no está autorizado, lo dice una vez y guarda los demás con los datos de su comprobante; `Ctrl+C` a mitad deja guardados los anteriores. Sin comprobantes, o con todos ya como clientes, lo dice. No hay un comando nuevo: `arcli clientes agregar` sigue igual, y lo emitido antes no se vincula al cliente nuevo.
+
+**Varias cuentas bancarias.** Antes la config guardaba un solo CBU con su alias, y guardar otro borraba el anterior. Ahora `arcli config agregar cuenta <CBU> [ALIAS]` suma una cuenta sin tocar las guardadas, con `--nombre` (sin él, `cuenta-` y los últimos 4 dígitos) y `--predeterminada`; la primera que se guarda es la predeterminada, la que va en una FCE sin `--cbu`. `arcli config establecer cuenta <nombre>` usa por defecto una guardada, y `arcli config establecer cuenta <CBU> [ALIAS]` la deja predeterminada como antes, pero la anterior sigue guardada. `arcli config eliminar cuenta <nombre|CBU>` borra una: si era la predeterminada y queda otra, esa pasa a serlo; si quedan varias, ninguna, y `config revisar` lo avisa. Sin cuál, con una sola guardada, la borra como antes; con varias es error con la lista. `arcli config` muestra una fila por cuenta, con la predeterminada marcada, y `config --json` suma `cuentas` (`nombre`, `cbu`, `alias`, `predeterminada`). En el archivo, `cbu` y `aliasCbu` siguen siendo la predeterminada y la lista va en `cuentas`, que no se escribe mientras haya una sola con nombre automático. Elegir la cuenta al emitir llega en otra versión; hoy va la predeterminada o `--cbu`.
+
+**Cuentas bancarias en el asistente.** Configuración suma **Cuentas bancarias**: la lista con la predeterminada marcada, **Agregar una cuenta** (CBU, alias y un nombre corto, con el automático propuesto; con otras guardadas, pregunta si pasa a ser la predeterminada), y en cada una **Usar como predeterminada**, **Cambiar el alias** y **Eliminar**, con confirmación. "Cuenta bancaria" en Modificar configuración abre la misma pantalla; antes pedía el CBU y el alias y pisaba la única cuenta.
 
 </details>
 

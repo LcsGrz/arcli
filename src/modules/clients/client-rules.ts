@@ -22,9 +22,10 @@ export type ClientAliasResult =
  * El alias como se guarda y se busca: sin espacios a los costados ni repetidos, en minúsculas y sin tildes (el índice
  * único de la base distingue mayúsculas: "ACME" y "acme" serían dos clientes). Rechaza vacío, uno que se leería como
  * un documento (solo dígitos, también con guiones o puntos) y uno con forma de UUID (se leería como un id). `reason` es
- * un complemento, para que cada superficie ponga su verbo.
+ * un complemento, para que cada superficie ponga su verbo. El nombre de una cuenta bancaria sigue las mismas reglas
+ * (`bank-accounts.ts`): ahí lo que se confundiría con números es un CBU (`numbersLookLike`).
  */
-export function normalizeClientAlias(raw: string): ClientAliasResult {
+export function normalizeClientAlias(raw: string, numbersLookLike = 'un documento'): ClientAliasResult {
   const value = normalizeSearchText(raw).trim().replace(/\s+/g, ' ');
 
   if (value === '') {
@@ -32,7 +33,7 @@ export function normalizeClientAlias(raw: string): ClientAliasResult {
   }
 
   if (DOCUMENT_LIKE.test(value)) {
-    return { ok: false, reason: 'no puede ser solo números: se confundiría con un documento' };
+    return { ok: false, reason: `no puede ser solo números: se confundiría con ${numbersLookLike}` };
   }
 
   if (UUID.test(value)) {

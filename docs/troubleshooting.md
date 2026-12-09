@@ -277,6 +277,7 @@ arcli fc ayuda
 - **Síntoma:** `La factura de crédito electrónica ... requiere el CBU del emisor.`
 - **Causa:** ARCA exige el CBU del emisor en toda factura FCE (10168).
 - **Solución:** pasar `--cbu <22 dígitos>` o configurarlo una vez con `arcli config establecer cuenta <CBU> [ALIAS]`.
+- **Con cuentas guardadas:** si ninguna es la predeterminada (por ejemplo, después de eliminar la predeterminada con varias guardadas), el error lo dice y nombra las cuentas. Elegí una con `arcli config establecer cuenta <nombre>`, que conserva su alias, o desde Configuración → Cuentas bancarias en el asistente.
 - **Documentación relacionada:** [Crédito electrónico (FCE)](validation-rules.md#crédito-electrónico-fce)
 
 ### CBU con el dígito verificador mal

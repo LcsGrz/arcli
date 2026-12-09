@@ -391,10 +391,10 @@ cbu
     - 	}
     + 	},
     + 	"cbu": "0110599520000012345678"
-    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU> [ALIAS]`.
+    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <nombre>` para usar una guardada, o `arcli config establecer cuenta <CBU> [ALIAS]` para una nueva.
   eliminar
     igual
-    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta`.
+    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`.
 comprobantesPorLista
   establecer
     línea 12
