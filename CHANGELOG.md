@@ -39,6 +39,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
+- **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
+
+<details><summary>Detalle</summary>
+
+**Cargar más sin esperar a la base.** En Mis comprobantes, Repetir y las notas, si otro ARCLI tenía la base tomada (por ejemplo, emitiendo un lote), **Cargar más…** dejaba la pantalla quieta hasta 5 segundos por intento mientras guardaba lo traído de ARCA, sin responder al teclado. Ahora la tanda nueva se ve apenas llega y la lista responde mientras se guarda: cuando termina, la leyenda suma lo guardado y, si no se pudo guardar, aparece el aviso de siempre. Si salís de la lista antes de que termine, un spinner dice que espera a la base (hasta unos 35 s) y después avisa si no se pudo; con Ctrl+C dejás de esperar. Los comandos no cambian.
+
+</details>
+
 - **Salida:** en una terminal de 40 columnas, el nombre de una copia ya no se parte en "Restaurar una copia" ni en "Copia restaurada" (#384).
 
 <details><summary>Detalle</summary>
