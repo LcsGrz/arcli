@@ -35,7 +35,11 @@ export interface TextInputConfig {
   readonly validate?: (value: string) => string | true;
 }
 
-/** Si `validate` rechaza sin mensaje (`''`), como el "You must provide a valid value" de @inquirer/input. */
+/**
+ * Si `validate` rechaza sin mensaje (`''`), como el "You must provide a valid value" de @inquirer/input.
+ *
+ * @internal Exportado para los tests.
+ */
 export const INVALID_ANSWER = 'Lo escrito no es válido: revisalo.';
 
 /**
