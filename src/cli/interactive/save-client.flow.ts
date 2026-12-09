@@ -7,7 +7,7 @@ import { type ClientOffer, clientOfferOffNotice, clientToSave } from '../../modu
 import { BACK } from '../../modules/interactive/wizard';
 import type { LocalSaveNotice } from '../../modules/local-data/local-save.presenter';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
-import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { literal, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { withConfigService } from '../config-service';
 import { openLocalClients } from '../local-clients';
@@ -158,7 +158,7 @@ async function askClientToSave(
 /** Guarda, vincula lo emitido por su CAE y anota el último uso; "Guardado: …" en una línea y los avisos aparte. */
 async function saveAndReport(runtime: SaveClientRuntime, clients: ClientStore, data: ClientData, cae: string) {
   const save = await saveEmittedClient({ clients, vouchers: linkableVouchers(runtime) }, data, cae);
-  const { saved, warnings } = describeEmittedClientSave(save);
+  const { saved, warnings } = describeEmittedClientSave(save, literal);
 
   if (saved) {
     writeTerminalOutput(noticePanel(saved, 'success'));

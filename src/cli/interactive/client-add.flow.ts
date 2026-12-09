@@ -12,7 +12,7 @@ import { validateCuil, validateCuit, validateDni } from '../../modules/interacti
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import type { Taxpayer } from '../../modules/padron/padron';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
-import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { literal, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
 import { waitForArca } from './arca-wait';
 import { askNewHabitual } from './client-habitual';
@@ -71,12 +71,13 @@ function taxpayerInput(taxpayer: Taxpayer): ClientInput {
 }
 
 /** Lo que trajo el padrón, en una línea: así se ve qué se va a guardar. */
-function describeTaxpayer(taxpayer: Taxpayer): string {
+/** @internal Exportado para los tests. */
+export function describeTaxpayer(taxpayer: Taxpayer): string {
   const separator = ` ${uiSymbol('separator')} `;
   const parts = [
-    taxpayer.name ?? undefined,
+    taxpayer.name ? literal(taxpayer.name) : undefined,
     taxpayer.ivaCondition ? formatIvaConditionLabel(ivaConditionCode(taxpayer.ivaCondition)) : undefined,
-    taxpayer.address ?? undefined,
+    taxpayer.address ? literal(taxpayer.address) : undefined,
   ].filter((part) => part !== undefined);
 
   return `Del padrón de ARCA: ${parts.join(separator)}.`;
@@ -138,7 +139,10 @@ export async function askAlias(
     }
 
     writeTerminalOutput(
-      noticePanel(`El alias "${answer.trim()}" ya es de ${clientDisplayName(taken)}: elegí otro.`, 'warning'),
+      noticePanel(
+        `El alias "${literal(answer.trim())}" ya es de ${literal(clientDisplayName(taken))}: elegí otro.`,
+        'warning',
+      ),
     );
     proposed = answer.trim();
   }
@@ -334,7 +338,7 @@ export async function addClientFlow(
     const saved = await store.findByDocument(document.number);
 
     if (saved) {
-      writeTerminalOutput(noticePanel(`Ya está guardado como ${clientDisplayName(saved)}.`, 'info'));
+      writeTerminalOutput(noticePanel(`Ya está guardado como ${literal(clientDisplayName(saved))}.`, 'info'));
       return openSheet(saved);
     }
 

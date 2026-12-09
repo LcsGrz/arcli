@@ -46,7 +46,7 @@ import { BACK, type Back, runWizard, type WizardStep } from '../../modules/inter
 import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import { bold, literal, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
 import { type Synchronous, withConfigService } from '../config-service';
 import { startSpinner } from '../spinner';
@@ -470,8 +470,15 @@ export async function runGuidedSetup(flags: EnvironmentFlags = {}): Promise<void
   );
 }
 
-/** Los datos agrupados por seccion, en el mismo orden que `arcli config`, con un titulo arriba de cada una. */
-function fieldChoicesBySection(config: ArcliConfig, paths: ConfigPathSnapshot): Array<Choice<ConfigField> | Separator> {
+/**
+ * Los datos agrupados por seccion, en el mismo orden que `arcli config`, con un titulo arriba de cada una.
+ *
+ * @internal Exportado para los tests.
+ */
+export function fieldChoicesBySection(
+  config: ArcliConfig,
+  paths: ConfigPathSnapshot,
+): Array<Choice<ConfigField> | Separator> {
   const sections = CONFIG_SECTIONS.map((section) => ({
     fields: section.keys.flatMap((key) => CONFIG_FIELDS.filter((field) => field.key === key)),
     label: section.label,
@@ -481,7 +488,7 @@ function fieldChoicesBySection(config: ArcliConfig, paths: ConfigPathSnapshot): 
     ...(index > 0 ? [new Separator(' ')] : []),
     new Separator(bold(section.label)),
     ...section.fields.map((field) => ({
-      description: formatConfigValue(field.key, config, paths),
+      description: literal(formatConfigValue(field.key, config, paths)),
       name: field.label,
       value: field,
     })),

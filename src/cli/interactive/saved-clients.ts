@@ -3,6 +3,7 @@ import type { ClientStore, StoredClient } from '../../modules/clients/client-sto
 import { describeSavedClientUses, describeUnreadableClients } from '../../modules/clients/client-warnings.presenter';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
+import { literal } from '../../ui';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import { writeLocalDataNotices } from '../local-records';
 
@@ -39,7 +40,7 @@ export function writeSavedClientUseNotices(
   clients: LocalClients | undefined,
 ): void {
   writeLocalDataNotices([
-    ...describeSavedClientUses(results),
+    ...describeSavedClientUses(results, { mark: literal }),
     ...(clients?.backupWarnings() ?? []).map((text) => ({ text })),
   ]);
 }

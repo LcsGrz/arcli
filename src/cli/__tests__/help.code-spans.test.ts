@@ -11,18 +11,21 @@ import { configureSpanishHelp } from '../help';
 
 const CODE = UI_THEME.colors.code;
 let stdoutTTY: boolean | undefined;
+let stderrTTY: boolean | undefined;
 
-function help(hasColors: boolean): string {
+function help(hasColors: boolean, error = false): string {
   const command = new Command('datos').option('--clientes', 'la de clientes (con `ultima`, la más nueva)');
 
   configureSpanishHelp(command);
-  command.configureOutput({ getOutHasColors: () => hasColors });
+  command.configureOutput({ getErrHasColors: () => hasColors, getOutHasColors: () => hasColors });
 
-  return command.helpInformation();
+  return command.helpInformation({ error });
 }
 
 beforeEach(() => {
   stdoutTTY = process.stdout.isTTY;
+  stderrTTY = process.stderr.isTTY;
+  Object.defineProperty(process.stderr, 'isTTY', { configurable: true, value: true });
   Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: true });
   vi.stubEnv('NO_COLOR', '');
   vi.stubEnv('FORCE_COLOR', '');
@@ -33,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: stdoutTTY });
+  Object.defineProperty(process.stderr, 'isTTY', { configurable: true, value: stderrTTY });
 });
 
 describe('ayuda con comandos entre backticks', () => {
@@ -56,5 +60,16 @@ describe('ayuda con comandos entre backticks', () => {
     Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: false });
 
     expect(help(true)).toContain('(con `ultima`, la más nueva)');
+  });
+
+  it('por stderr (tras un error) mira stderr: en la terminal, pintado; redirigido, con los backticks', () => {
+    Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: false });
+
+    expect(help(true, true)).toContain(`(con ${CODE}ultima\u001B[39m, la más nueva)`);
+
+    Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: true });
+    Object.defineProperty(process.stderr, 'isTTY', { configurable: true, value: false });
+
+    expect(help(true, true)).toContain('(con `ultima`, la más nueva)');
   });
 });

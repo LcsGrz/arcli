@@ -1,6 +1,13 @@
 import { renderPanel } from '../primitives/renderPanel';
 import { uiSymbol } from '../primitives/symbols';
-import { centerText, codeSpans, colorize, type UiTextColor, visibleWidth, wrapBalancedText } from '../primitives/text';
+import {
+  centerText,
+  colorize,
+  paintAndWrap,
+  type UiTextColor,
+  visibleWidth,
+  wrapBalancedText,
+} from '../primitives/text';
 import type { UiBorderType, UiWidthPreset } from '../theme/theme';
 
 // Un panel por rol (docs/design-system.md, "Paneles"): cada uno fija su borde, ancho y color, asi el mismo
@@ -77,7 +84,11 @@ function renderLegend(legend: readonly string[], width: number): string[] {
   return legend.flatMap((item) =>
     item === ''
       ? ['']
-      : wrapBalancedText(codeSpans(colorize(item, 'muted')), width).map((line) => centerText(line, width)),
+      : paintAndWrap(
+          item,
+          (text) => colorize(text, 'muted'),
+          (text) => wrapBalancedText(text, width),
+        ).map((line) => centerText(line, width)),
   );
 }
 

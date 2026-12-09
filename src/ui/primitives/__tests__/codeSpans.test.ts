@@ -2,12 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorPanel } from '../../components/errorPanel';
 import { noticePanel } from '../../components/noticePanel';
-import { dataPanel, listingPanel, tipPanel } from '../../components/rolePanels';
+import { dataPanel, listingPanel, sheetPanel, tipPanel } from '../../components/rolePanels';
 import { formatTerminalOutput } from '../../stream/terminal-stream';
 import { UI_THEME } from '../../theme/theme';
 import { renderJson } from '../renderJson';
 import { panelContentWidth, renderPanel } from '../renderPanel';
-import { codeSpans, colorize, renderForTarget, stripAnsi, toneText, visibleWidth } from '../text';
+import {
+  bold,
+  codeSpans,
+  colorize,
+  literal,
+  renderForTarget,
+  stripAnsi,
+  toneText,
+  visibleWidth,
+  wrapBalancedText,
+  wrapPlainText,
+} from '../text';
 
 /**
  * Los comandos entre backticks de un texto se ven como comandos: con color, el color `code` y sin los backticks; sin
@@ -196,5 +207,75 @@ describe('--json', () => {
 
     expect(stripAnsi(output)).toContain('"sugerencia": "Corré `arcli config revisar`."');
     expect(output).not.toContain(CODE);
+  });
+});
+
+describe('datos marcados con literal', () => {
+  it('quedan tal cual y no se emparejan con un comando del mismo texto', () => {
+    const result = codeSpans(`Nada coincide con "${literal('o`b')}". Mirá todos con \`arcli clientes\`.`);
+
+    expect(result).toBe(`Nada coincide con "o\`b". Mirá todos con ${CODE}arcli clientes${COLOR_OFF}.`);
+  });
+
+  it('sin color, literal devuelve el mismo texto, byte por byte', () => {
+    vi.stubEnv('NO_COLOR', '1');
+
+    expect(literal('El `Sol`')).toBe('El `Sol`');
+  });
+
+  it('las marcas no llegan al JSON', () => {
+    expect(renderJson({ aviso: `Ya es tu cliente ${literal('A`B')}.` })).toBe(
+      '{\n  "aviso": "Ya es tu cliente A`B."\n}',
+    );
+  });
+
+  it('un dato de varias líneas en un panel, entero tal cual', () => {
+    const panel = tipPanel('Sugerencias', `Domicilio: ${literal('Calle `A`\nPiso `2`')} y \`arcli config\``);
+
+    expect(stripAnsi(panel)).toContain('Calle `A`');
+    expect(stripAnsi(panel)).toContain('Piso `2`');
+    expect(stripAnsi(panel)).toContain('y arcli config');
+  });
+
+  it('las fichas muestran su contenido tal cual', () => {
+    const panel = sheetPanel('Cliente', 'Domicilio  Barrio `El Sol`');
+
+    expect(stripAnsi(panel)).toContain('Barrio `El Sol`');
+    expect(panel).not.toContain(CODE);
+  });
+});
+
+describe('estilos alrededor y adentro del comando', () => {
+  it('un comando partido en dos líneas sigue en code y después vuelve el color de alrededor', () => {
+    const warning = UI_THEME.colors.warning;
+    const lines = wrapPlainText(codeSpans(colorize('Corré `arcli config establecer cuit` ahora', 'warning')), 24);
+
+    expect(lines).toHaveLength(2);
+    expect(lines[1]?.startsWith(`${warning}${CODE}`) || lines[1]?.startsWith(`${CODE}`)).toBe(true);
+    expect(lines[1]).toContain(`${COLOR_OFF}${warning} ahora`);
+  });
+
+  it('si el comando trae sus estilos, después se vuelve a lo de alrededor', () => {
+    const result = codeSpans(bold('a `x\u001B[22my` b'));
+
+    expect(result).toBe(`\u001B[1ma ${CODE}x\u001B[22my${COLOR_OFF}\u001B[1m b\u001B[22m`);
+  });
+});
+
+describe('sin terminal, igual que antes', () => {
+  it('un aviso partido con FORCE_COLOR a un pipe sale byte por byte como antes', () => {
+    setTTY(false);
+    vi.stubEnv('FORCE_COLOR', '1');
+
+    const message = 'Para volver a la copia de ayer corré `arcli datos restaurar ultima --testing` cuando quieras.';
+    const before = renderPanel({
+      borderType: 'note',
+      content: toneText(wrapBalancedText(message, panelContentWidth('compact')).join('\n'), 'info'),
+      contentAlign: 'center',
+      titleColor: 'info',
+      width: 'compact',
+    });
+
+    expect(noticePanel(message)).toBe(before);
   });
 });

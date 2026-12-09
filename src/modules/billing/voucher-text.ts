@@ -1,5 +1,12 @@
 import { attentionPanel, dataPanel, errorListPanel, testingBanner, ticketPanel, tipPanel } from '../../ui/components';
-import { renderKeyValueRows, renderObject, resolveKeyValueLabelWidth, toneText, uiSymbol } from '../../ui/primitives';
+import {
+  literal,
+  renderKeyValueRows,
+  renderObject,
+  resolveKeyValueLabelWidth,
+  toneText,
+  uiSymbol,
+} from '../../ui/primitives';
 
 import { formatArcaMessages, formatResponseCountRows } from './billing.labels';
 
@@ -65,10 +72,10 @@ function resultPanel(parts: VoucherTextParts): string {
 function responsePanels(response: VoucherTextParts['response']): string[] {
   return [
     ...(response.observaciones.length > 0
-      ? [attentionPanel('Observaciones', numberedList(response.observaciones))]
+      ? [attentionPanel('Observaciones', numberedList(response.observaciones.map((item) => literal(item))))]
       : []),
     ...(response.events.length > 0 ? [dataPanel('Eventos', formatArcaMessages(response.events))] : []),
-    ...(response.errors.length > 0 ? [errorListPanel('Errores', formatArcaMessages(response.errors))] : []),
+    ...(response.errors.length > 0 ? [errorListPanel('Errores', formatArcaMessages(response.errors, literal))] : []),
     ...(response.suggestions.length > 0 ? [tipPanel('Sugerencias', bulletList(response.suggestions))] : []),
   ];
 }

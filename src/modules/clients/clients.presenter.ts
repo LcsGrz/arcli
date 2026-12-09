@@ -10,6 +10,7 @@ import {
   colorize,
   type KeyValueRow,
   type KeyValueSection,
+  literal,
   padEndVisible,
   panelContentWidth,
   renderKeyValueSections,
@@ -304,7 +305,7 @@ export function formatClientListAsText(clients: readonly StoredClient[], filter?
     return noticePanel(
       searched === undefined
         ? 'Todavía no guardaste clientes. Agregá uno con `arcli clientes agregar --cuit …`.'
-        : `Ningún cliente guardado coincide con "${searched}". Mirá todos con \`arcli clientes\`.`,
+        : `Ningún cliente guardado coincide con "${literal(searched)}". Mirá todos con \`arcli clientes\`.`,
       'info',
     );
   }
@@ -504,12 +505,12 @@ export function formatClientRemovalAsText(client: StoredClient): string {
     formatClientAsText(client),
     attentionPanel(
       'Eliminar cliente',
-      `Se elimina ${clientDisplayName(client)} de esta computadora. ${CLIENT_REMOVAL_NOTE}`,
+      `Se elimina ${literal(clientDisplayName(client))} de esta computadora. ${CLIENT_REMOVAL_NOTE}`,
     ),
   ].join('\n\n');
 }
 
 /** Después de eliminar, en texto. */
 export function formatClientRemovedText(client: StoredClient): string {
-  return noticePanel(`Se eliminó ${clientDisplayName(client)}.`, 'success');
+  return noticePanel(`Se eliminó ${literal(clientDisplayName(client))}.`, 'success');
 }

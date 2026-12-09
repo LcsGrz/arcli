@@ -2,7 +2,7 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, errorListPanel, sheetPanel } from '../../ui/components';
-import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
+import { literal, renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
 import { documentTypeFromCode, documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
 import { formatArcaMessages, formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
@@ -77,7 +77,10 @@ function formatProcessedAt(value: string | null): string | undefined {
 }
 
 function messageRows(messages: readonly ArcaMessage[]): string {
-  return formatArcaMessages(messages.map(({ code, message }) => ({ Code: code, Msg: message })));
+  return formatArcaMessages(
+    messages.map(({ code, message }) => ({ Code: code, Msg: message })),
+    literal,
+  );
 }
 
 /** La ficha, con el veredicto al pie, y debajo lo que dijo ARCA: el motivo del rechazo o el aviso del constatado. */
