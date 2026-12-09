@@ -4,13 +4,16 @@ import { type BillingIvaCondition, billingIvaConditionSchema } from '../../modul
 import type { ClientCountries } from '../../modules/clients/client-input';
 import type { ClientPadronOptions } from '../../modules/clients/client-padron';
 import { normalizeClientEmail } from '../../modules/clients/client-rules';
+import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { Taxpayer } from '../../modules/padron/padron';
+import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
 import { attentionPanel, writeTerminalError } from '../../ui';
 import type { CliLocalRuntime } from '../arca-runtime';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { LocalClients } from '../local-clients';
+import { openLocalVoucherRecords } from '../local-records';
 
 import { waitForArca } from './arca-wait';
 import type { Choice } from './prompts';
@@ -45,6 +48,31 @@ export interface ClientsContext {
   readonly clients: LocalClients;
   readonly runtime: ClientsRuntime;
   readonly session: () => InteractiveSession;
+}
+
+/**
+ * La base de comprobantes del entorno, para el menú Clientes: los últimos de la ficha (`findByReceiver`) y los
+ * receptores de "Agregar desde tus comprobantes" (`listReceivers`). Un error de la base sale como `LOCAL_DATA_ERROR` de
+ * la base de comprobantes (no de la de clientes). Sin CUIT en la config no hay base: ninguno.
+ */
+export function localVoucherRecords(
+  runtime: ClientsRuntime,
+): Pick<VoucherRecordStore, 'findByReceiver' | 'listReceivers'> {
+  const { cuit } = runtime;
+  const store = cuit === undefined ? undefined : openLocalVoucherRecords({ ...runtime, cuit });
+  const read = async <T>(run: (opened: VoucherRecordStore) => Promise<T>, none: T): Promise<T> => {
+    try {
+      return store ? await run(store) : none;
+    } catch (error) {
+      throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: runtime.environment });
+    }
+  };
+
+  return {
+    findByReceiver: (numeroDocumento, limit, clienteId) =>
+      read((opened) => opened.findByReceiver(numeroDocumento, limit, clienteId), []),
+    listReceivers: () => read((opened) => opened.listReceivers(), []),
+  };
 }
 
 /** El padrón al agregar: lo que ya se consultó (en el asistente o en Consultas) se reusa, sin otra consulta. */

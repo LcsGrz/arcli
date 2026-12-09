@@ -150,7 +150,7 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     const file = vouchersFile(dataDirectory);
 
     await openStore(dataDirectory).save(FIRST);
-    inspect(file, (database) => database.exec('DROP TABLE permisos; PRAGMA user_version = 1001'));
+    inspect(file, (database) => database.exec('DROP TABLE permisos; PRAGMA user_version = 1002'));
 
     await expect(openStore(dataDirectory).save(SECOND)).rejects.toThrow(/no such table: permisos/);
     expect(tables(file)).not.toContain('permisos');

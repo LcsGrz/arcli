@@ -13,6 +13,7 @@ import {
   type ExportCurrency,
   type ExportIncoterm,
   type ExportIssuedItem,
+  type ExportIssuedPermit,
   type ExportIssuedVoucher,
   type ExportLanguage,
   type ExportQuotation,
@@ -119,6 +120,16 @@ function mapIssuedItem(row: Record<string, unknown>): ExportIssuedItem[] {
   ];
 }
 
+/**
+ * Un renglon de `Permisos.Permiso`: `Id_permiso` y `Dst_merc` (tipo `Permiso` del WSDL de WSFEX). Sin ID no es un
+ * permiso y se descarta.
+ */
+function mapIssuedPermit(row: Record<string, unknown>): ExportIssuedPermit[] {
+  const permit = readText(row.Id_permiso);
+
+  return permit ? [{ destination: readNumber(row.Dst_merc), permit }] : [];
+}
+
 function readSameCurrency(value: unknown): boolean | undefined {
   const text = readText(value).toUpperCase();
 
@@ -159,6 +170,8 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
     language: readNumber(row.Idioma_cbte),
     number,
     paymentTerms: readOptionalText(row.Forma_pago),
+    // Como los items: sin `Permisos`, no tiene (ARCA devuelve el comprobante entero).
+    permits: readRows(row.Permisos, 'Permiso').flatMap(mapIssuedPermit),
     pointOfSale: readNumber(row.Punto_vta) ?? 0,
     result: readOptionalText(row.Resultado),
     sameCurrency: readSameCurrency(row.CanMisMonExt),

@@ -53,20 +53,58 @@ beforeEach(() => {
 });
 
 describe('formatBillingOutputs', () => {
-  it('renders a single result without a batch label', () => {
-    const output = formatBillingOutputs([createResult()], { environment: 'produccion', raw: false });
+  it('un comprobante solo no lleva su lugar en el titulo', () => {
+    const output = stripAnsi(formatBillingOutputs([createResult()], { environment: 'produccion', raw: false }));
 
+    expect(output).toContain('FACTURA A');
+    expect(output).not.toContain(' DE 1');
     expect(output).not.toContain('Lote');
   });
 
-  it('labels each result with its position when there is more than one', () => {
-    const output = formatBillingOutputs([createResult(), createResult()], {
-      environment: 'produccion',
-      raw: false,
-    });
+  it('en un lote, la emision lleva "· N de M" en el titulo de cada recuadro, sin linea suelta', () => {
+    const output = stripAnsi(
+      formatBillingOutputs([createResult(), createResult()], {
+        environment: 'produccion',
+        raw: false,
+      }),
+    );
 
-    expect(output).toContain('Lote 1/2');
-    expect(output).toContain('Lote 2/2');
+    expect(output).toContain('FACTURA A · 1 DE 2');
+    expect(output).toContain('FACTURA A · 2 DE 2');
+    expect(output).not.toContain('Lote');
+    // El titulo va en el borde (el recuadro del comprobante lo pasa a mayusculas): cada linea con el numero es parte de un recuadro, no una linea suelta.
+    for (const line of output.split('\n').filter((text) => text.includes(' DE 2'))) {
+      expect(line.trimStart()).toMatch(/^[╒╭┌┏+]/);
+    }
+  });
+
+  it('en un lote, la vista previa lleva el mismo titulo que la emision', () => {
+    const output = stripAnsi(
+      formatBillingOutputs(
+        [
+          createResult({ dryRun: true, response: { ...createResult().response, status: 'previsualizacion' } }),
+          createResult({ dryRun: true, response: { ...createResult().response, status: 'previsualizacion' } }),
+          createResult({ dryRun: true, response: { ...createResult().response, status: 'previsualizacion' } }),
+        ],
+        { environment: 'produccion', raw: false },
+      ),
+    );
+
+    expect(output).toContain('FACTURA A · 1 DE 3');
+    expect(output).toContain('FACTURA A · 3 DE 3');
+    expect(output).not.toContain('Lote');
+  });
+
+  it('con la vista previa ya mostrada, el recuadro del resultado lleva el numero', () => {
+    const output = stripAnsi(
+      formatBillingOutputs([createResult(), createResult()], {
+        environment: 'produccion',
+        previewShown: true,
+        raw: false,
+      }),
+    );
+
+    expect(output.match(/FACTURA A · \d DE 2/g)).toEqual(['FACTURA A · 1 DE 2', 'FACTURA A · 2 DE 2']);
   });
 });
 
@@ -120,10 +158,13 @@ describe('writeBillingCommandResults', () => {
 });
 
 describe('formatBillingOutputs con un lote de uno', () => {
-  it('rotula el resultado como lote aunque sea uno solo, si entro un array en `--cargar`', () => {
-    expect(formatBillingOutputs([createResult()], { batch: true, environment: 'produccion', raw: false })).toMatch(
-      /^Lote 1\/1\n/,
+  it('lleva "· 1 de 1" aunque sea uno solo, si entro un array en `--cargar`', () => {
+    const output = stripAnsi(
+      formatBillingOutputs([createResult()], { batch: true, environment: 'produccion', raw: false }),
     );
+
+    expect(output).toContain('FACTURA A · 1 DE 1');
+    expect(output).not.toContain('Lote');
   });
 });
 
@@ -136,7 +177,7 @@ describe('writeBillingCommandResults en texto', () => {
       raw: false,
     });
 
-    expect(String(vi.mocked(writeTerminalOutput).mock.calls[0]?.[0])).toContain('Lote 1/1');
+    expect(stripAnsi(String(vi.mocked(writeTerminalOutput).mock.calls[0]?.[0]))).toContain('FACTURA A · 1 DE 1');
   });
 });
 
@@ -170,7 +211,7 @@ describe('writePdfOutcomes', () => {
     expect(printed()).not.toContain('Lote');
   });
 
-  it('en un lote rotula cada PDF y cada aviso con su posicion, tambien si el PDF fallo', () => {
+  it('en un lote rotula cada PDF y cada aviso con el comprobante y su lugar, tambien si el PDF fallo', () => {
     writePdfOutcomes(
       [createResult(), createResult()],
       [
@@ -182,10 +223,10 @@ describe('writePdfOutcomes', () => {
       ],
     );
 
-    expect(printed()).toContain('Lote 1/2: PDF guardado en /tmp/fa-3-1.pdf');
-    expect(printed()).toMatch(/Lote 2\/2: PDF no generado/i);
+    expect(printed()).toContain('Factura A · 1 de 2: PDF guardado en /tmp/fa-3-1.pdf');
+    expect(printed()).toMatch(/Factura A · 2 de 2: PDF no generado/i);
     expect(printed()).toContain('Falta el plugin.');
-    expect(printed()).toContain('Lote 2/2: Sin logo');
+    expect(printed()).toContain('Factura A · 2 de 2: Sin logo');
   });
 
   it('si antes no habia resultado para esa posicion, todos sus avisos son nuevos', () => {

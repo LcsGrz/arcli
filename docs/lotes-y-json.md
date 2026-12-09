@@ -55,7 +55,7 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 
 ### Resultado esperado
 
-- en texto: un bloque por ítem
+- en texto: un recuadro por ítem, con su lugar en el título (`Factura C · 3 de 7`), en la vista previa y en la emisión; el PDF y los avisos de cada uno llevan el mismo rótulo
 - en JSON: un array de resultados con `indice`, `comprobante` y `atajo` (también con un solo elemento); con `--bruto`, cada uno suma `respuesta`
 
 ### Errores comunes

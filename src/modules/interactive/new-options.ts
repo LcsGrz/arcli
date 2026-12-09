@@ -7,6 +7,7 @@ const NEW_OPTION_SINCE = {
   autocompletado: '2.2.0',
   certificados: '2.3.0',
   clientes: '2.7.0',
+  'clientes-desde-comprobantes': '2.8.0',
   consultas: '2.5.0',
   constatar: '2.7.0',
   'cuentas-bancarias': '2.8.0',

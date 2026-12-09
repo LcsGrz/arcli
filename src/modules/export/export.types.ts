@@ -267,6 +267,13 @@ export interface ExportIssuedItem {
   readonly unitPrice: number;
 }
 
+/** Un permiso de embarque de un comprobante E ya autorizado (`Id_permiso` y `Dst_merc` de `FEXGetCMP`). */
+export interface ExportIssuedPermit {
+  /** `Dst_merc`: el país de destino de la mercadería. */
+  readonly destination?: number;
+  readonly permit: string;
+}
+
 /**
  * Un comprobante E ya autorizado, como lo devuelve `FEXGetCMP`. La nota toma de aca los datos del cliente, el
  * destino y la moneda, y ARCA compara varios contra los del asociado (errores 2049 a 2053).
@@ -298,6 +305,11 @@ export interface ExportIssuedVoucher {
   readonly language?: number;
   readonly number: number;
   readonly paymentTerms?: string;
+  /**
+   * Los permisos de embarque (`Permisos.Permiso`): vacío si no tiene. Sin indicar, no se sabe (un guardado sin el
+   * detalle).
+   */
+  readonly permits?: readonly ExportIssuedPermit[];
   readonly pointOfSale: number;
   /** `A` aprobado, `R` rechazado. */
   readonly result?: string;
