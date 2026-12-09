@@ -1,5 +1,6 @@
 import stringWidth from 'string-width';
 
+import { DOCUMENTED_ENV_VARS } from '../../lib/env-vars';
 import { UI_THEME, type UiColorToken } from '../theme/theme';
 
 import { usesAsciiBorders } from './symbols';
@@ -303,15 +304,6 @@ function applySgr(active: Map<string, string>, sequence: string, params: string)
   }
 }
 
-// Un comando o una opcion entre backticks, en una sola linea: `arcli config revisar`.
-const CODE_SPAN = /`([^`\n]+)`/g;
-// Marcas de `literal`: caracteres de control que no ocupan columnas y que `sanitizeTerminalText` saca si alguno
-// llega a la terminal sin pasar por `codeSpans`.
-const LITERAL_OPEN = '\u0002';
-const LITERAL_CLOSE = '\u0003';
-// eslint-disable-next-line no-control-regex
-const LITERAL_MARKS = /[\u0002\u0003]/g;
-
 /**
  * Si los comandos entre backticks van pintados: con color, sin ARCLI_ASCII y solo en una terminal real. `FORCE_COLOR`
  * no alcanza: lo que va a un pipe o a un archivo sale como hoy, con los backticks.
@@ -322,25 +314,41 @@ function showsCodeSpans(target: OutputTarget): boolean {
   return stream.isTTY === true && shouldUseColor(target) && !usesAsciiBorders();
 }
 
+// Una opcion, con o sin valor: `--monto`, `--monto 1000`, `--ir=cf`, `-m 300`. Un numero negativo (`-5`) no.
+const OPTION_SPAN = /^(?:--[a-z][a-z0-9-]*|-[a-z])(?:[ =].*)?$/i;
+const ENV_VAR_SPANS: ReadonlySet<string> = new Set(DOCUMENTED_ENV_VARS);
+let configKeySpans: ReadonlySet<string> = new Set();
+
 /**
- * Un dato de la persona o de ARCA (un nombre, un domicilio, una observacion, lo buscado) para meter en un texto que
- * pasa por `codeSpans`: sus backticks quedan como estan y no se emparejan con los del texto. Solo marca si tiene
- * backticks y `codeSpans` puede pintar en stdout o en stderr (el texto todavia no sabe adonde va); si no, devuelve el
- * mismo texto, byte por byte. Las marcas no ocupan columnas y no llegan a la salida: las sacan `codeSpans`, los paneles
- * que muestran todo tal cual, `renderJson` y `sanitizeTerminalText`.
+ * Las claves de config que se pintan entre backticks (`puntoVenta`): las registra la app de la terminal al arrancar,
+ * porque la UI no conoce el dominio.
  */
-export function literal(value: string): string {
-  return value.includes('`') && (showsCodeSpans('stdout') || showsCodeSpans('stderr'))
-    ? `${LITERAL_OPEN}${value}${LITERAL_CLOSE}`
-    : value;
+export function registerConfigKeySpans(keys: Iterable<string>): void {
+  configKeySpans = new Set(keys);
 }
 
-/** El texto sin las marcas de `literal`: para lo que se muestra tal cual, sin pasar por `codeSpans`. */
-export function dropLiteralMarks(value: string): string {
-  return value.includes(LITERAL_OPEN) ? value.replace(LITERAL_MARKS, '') : value;
+/**
+ * Si lo que va entre backticks es claramente de ARCLI: `arcli` o un comando que empieza con `arcli `, una opcion, una
+ * clave de config registrada o una variable de entorno documentada (sola o con su valor: `NO_COLOR=1`). Lo demas (un
+ * valor como `ultima` o `true`, o un dato que trae backticks) queda con sus backticks.
+ */
+function isArcliSpan(span: string): boolean {
+  const text = stripAnsi(span);
+
+  if (text === '' || text !== text.trim()) {
+    return false;
+  }
+
+  return (
+    text === 'arcli' ||
+    text.startsWith('arcli ') ||
+    OPTION_SPAN.test(text) ||
+    configKeySpans.has(text) ||
+    ENV_VAR_SPANS.has(text.split('=')[0] ?? '')
+  );
 }
 
-/** Si `codeSpans` cambiaria algo de `value`: para elegir entre pintar y partir o partir y pintar (ver `paintAndWrap`). */
+/** Si `codeSpans` podria cambiar algo de `value`: para elegir entre pintar y partir o partir y pintar (`paintAndWrap`). */
 function hasCodeSpans(value: string, target: OutputTarget): boolean {
   return value.includes('`') && showsCodeSpans(target);
 }
@@ -375,60 +383,55 @@ function paintCodeSpan(code: string, active: ReadonlyMap<string, string>): strin
 }
 
 /**
- * Los comandos y opciones entre backticks de un texto (`` `arcli datos copias` ``), con el color `code` y sin los
- * backticks, asi se distinguen del texto que los rodea. Va sobre el texto ya pintado (con `toneText` o `colorize`):
- * al cerrar el comando vuelve el color de alrededor, y si alrededor esta atenuado, el comando no. Va antes de partir
- * las lineas, para que el ancho se mida sin los backticks. Lo marcado con `literal` (datos de la persona o de ARCA)
- * queda tal cual, con sus backticks. Sin color, con ARCLI_ASCII o fuera de una terminal, el texto tal cual.
+ * Los comandos, opciones, claves de config y variables de entorno entre backticks de un texto
+ * (`` `arcli datos copias` ``, `` `--monto` ``), con el color `code` y sin los backticks, asi se distinguen del texto
+ * que los rodea. Solo lo que es claramente de ARCLI (`isArcliSpan`): un dato de la persona o de ARCA con backticks
+ * queda como esta. Si un par no es de ARCLI, su segundo backtick puede abrir el siguiente: el backtick suelto de un
+ * dato (`U`SD`) no se come el que abre un comando despues.
+ *
+ * Va sobre el texto ya pintado (con `toneText` o `colorize`): al cerrar el comando vuelve lo de alrededor, y si
+ * alrededor esta atenuado, el comando no. Va antes de partir las lineas, para que el ancho se mida sin los backticks.
+ * Sin color, con ARCLI_ASCII o fuera de una terminal, el texto tal cual.
  */
 export function codeSpans(value: string, target: OutputTarget = defaultTarget): string {
   if (!hasCodeSpans(value, target)) {
-    return dropLiteralMarks(value);
+    return value;
   }
 
   const active = new Map<string, string>();
   let result = '';
-  let rest = value;
+  let done = 0;
+  let from = 0;
 
-  while (rest.length > 0) {
-    const literalStart = rest.indexOf(LITERAL_OPEN);
-    const own = literalStart === -1 ? rest : rest.slice(0, literalStart);
-    let last = 0;
+  for (let open = value.indexOf('`', from); open !== -1; open = value.indexOf('`', from)) {
+    const close = value.indexOf('`', open + 1);
 
-    // Lo del texto: los comandos se pintan, sin cruzar a un dato.
-    for (const match of own.matchAll(CODE_SPAN)) {
-      const before = own.slice(last, match.index);
-
-      trackSgr(active, before);
-      result += `${before}${paintCodeSpan(match[1] ?? '', active)}`;
-      last = match.index + match[0].length;
-    }
-
-    const tail = own.slice(last);
-
-    trackSgr(active, tail);
-    result += dropLiteralMarks(tail);
-
-    if (literalStart === -1) {
+    if (close === -1) {
       break;
     }
 
-    // El dato, tal cual: hasta su cierre o, si falta, hasta el final.
-    const data = rest.slice(literalStart + 1);
-    const literalEnd = data.indexOf(LITERAL_CLOSE);
-    const literalText = literalEnd === -1 ? data : data.slice(0, literalEnd);
+    const span = value.slice(open + 1, close);
 
-    trackSgr(active, literalText);
-    result += dropLiteralMarks(literalText);
-    rest = literalEnd === -1 ? '' : data.slice(literalEnd + 1);
+    // Un par que no es de ARCLI (o que cruza un salto de linea) no se toca: se sigue desde su segundo backtick.
+    if (span.includes('\n') || !isArcliSpan(span)) {
+      from = open + 1;
+      continue;
+    }
+
+    const before = value.slice(done, open);
+
+    trackSgr(active, before);
+    result += `${before}${paintCodeSpan(span, active)}`;
+    done = close + 1;
+    from = done;
   }
 
-  return result;
+  return `${result}${value.slice(done)}`;
 }
 
 /**
- * `value` pintado con `paint` y partido con `wrap`, con sus comandos (`codeSpans`). Si hay comandos que pintar, primero
- * pinta y despues parte, para medir el ancho sin los backticks; si no, parte y pinta cada linea, como siempre.
+ * `value` pintado con `paint` y partido con `wrap`, con sus comandos (`codeSpans`). Si hay backticks que pintar,
+ * primero pinta y despues parte, para medir el ancho sin los backticks; si no, parte y pinta cada linea, como siempre.
  */
 export function paintAndWrap(
   value: string,
@@ -437,7 +440,7 @@ export function paintAndWrap(
   target: OutputTarget = defaultTarget,
 ): string[] {
   if (!hasCodeSpans(value, target)) {
-    return wrap(dropLiteralMarks(value)).map(paint);
+    return wrap(value).map(paint);
   }
 
   return wrap(codeSpans(paint(value), target));

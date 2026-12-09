@@ -52,14 +52,6 @@ interface SavedClientOutcome {
 }
 
 /**
- * Cómo se interpola un dato de la persona (el nombre de un cliente) en un aviso: la app de la terminal pasa `literal`,
- * para que sus backticks no se pinten como un comando. Por defecto, tal cual.
- */
-export type DataMark = (text: string) => string;
-
-const AS_IS: DataMark = (text) => text;
-
-/**
  * Después del CAE, lo de los clientes guardados que no corta (CLIENTES-1 PR 3 y 5), para el panel de stderr: el último
  * uso que no se pudo anotar, el receptor que no se guardó o ya estaba, el vínculo que no quedó, y los comprobantes de un
  * lote que se saltearon. Lo emitido no cambia. Sin nada que avisar, ninguno.
@@ -72,8 +64,6 @@ export function describeSavedClientUses(
      * humana los `avisos` se ven en el comprobante, así que no se repiten (`false`). Por defecto, sí.
      */
     readonly skipped?: boolean;
-    /** Ver `DataMark`. */
-    readonly mark?: DataMark;
   } = {},
 ): LocalSaveNotice[] {
   const notices = results.flatMap((outcome): LocalSaveNotice[] => {
@@ -84,7 +74,7 @@ export function describeSavedClientUses(
       savedClientSkipped === undefined || options.skipped === false
         ? []
         : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
-    const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave, options.mark);
+    const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave);
     const name = savedClient?.alias ?? savedClient?.id;
     const notice = (failure: unknown, what: string): string[] => {
       if (failure === undefined || name === undefined) {
@@ -140,11 +130,13 @@ export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
 }
 
 /** P1: el receptor ya era un cliente guardado; no se cambian sus datos. */
-function alreadySavedText(client: StoredClient, mark: DataMark): string {
+function alreadySavedText(client: StoredClient): string {
   const name = client.alias ?? clientDisplayName(client);
-  const ref = client.alias ?? client.numeroDocumento ?? client.id;
+  // Un alias con backtick cortaria el comando entre backticks: va el documento o, si no hay, el id.
+  const alias = client.alias?.includes('`') ? undefined : client.alias;
+  const ref = alias ?? client.numeroDocumento ?? client.id;
 
-  return `Ya es tu cliente ${mark(name)}: no se guardó de nuevo. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
+  return `Ya es tu cliente ${name}: no se guardó de nuevo. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
 }
 
 /**
@@ -156,7 +148,7 @@ function alreadySavedText(client: StoredClient, mark: DataMark): string {
  *
  * @internal Exportado para los tests: lo usan `describeSavedClientUses` y `describeEmittedClientSave`.
  */
-export function describeClientSaveReport(save: EmittedClientSave, mark: DataMark = AS_IS): string[] {
+export function describeClientSaveReport(save: EmittedClientSave): string[] {
   const { result } = save;
 
   switch (result.kind) {
@@ -189,7 +181,7 @@ export function describeClientSaveReport(save: EmittedClientSave, mark: DataMark
   const link = save.link;
 
   return [
-    ...(result.kind === 'already-saved' && !save.repeated ? [alreadySavedText(result.client, mark)] : []),
+    ...(result.kind === 'already-saved' && !save.repeated ? [alreadySavedText(result.client)] : []),
     ...after(save.linkFailed, 'vincular el comprobante con el cliente'),
     ...(link && !link.linked
       ? [
@@ -206,15 +198,12 @@ export function describeClientSaveReport(save: EmittedClientSave, mark: DataMark
  * "Sí, guardarlo" en el asistente (CLIENTES-1 PR 5, criterios 12 y 16): la línea de lo guardado ("Guardado: ACME S.A.
  * (acme-sa)") y los avisos de `describeClientSaveReport`. Lo emitido no cambia.
  */
-export function describeEmittedClientSave(
-  save: EmittedClientSave,
-  mark: DataMark = AS_IS,
-): {
+export function describeEmittedClientSave(save: EmittedClientSave): {
   readonly saved?: string;
   readonly warnings: readonly string[];
 } {
   const { result } = save;
-  const warnings = describeClientSaveReport(save, mark);
+  const warnings = describeClientSaveReport(save);
 
   if (result.kind !== 'created') {
     return { warnings };

@@ -14,7 +14,6 @@ import {
 } from '../modules/local-data/local-save.presenter';
 import { openSqliteClientStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
-import { literal } from '../ui';
 
 import { dataDirectory } from './data-directory';
 import { LOCAL_RECORDS_BUSY_TEXT, writeLocalDataNotices, writeLocalDataNoticesAfterJson } from './local-records';
@@ -121,7 +120,7 @@ export async function writeSavedClientNotices(
   json: boolean,
 ): Promise<void> {
   // Sin `--json`, el comprobante salteado de un lote ya lo dice en sus avisos: no se repite en el panel.
-  const notices = [...describeSavedClientUses(results, { mark: literal, skipped: json }), ...access.notices()];
+  const notices = [...describeSavedClientUses(results, { skipped: json }), ...access.notices()];
 
   if (json) {
     await writeLocalDataNoticesAfterJson(notices);

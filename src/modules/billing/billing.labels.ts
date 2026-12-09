@@ -45,8 +45,7 @@ export function formatMoneyLabel(value: number | undefined, currency?: string): 
 }
 
 /** Los mensajes de ARCA (`Code`/`Msg` en A, B y C; `code`/`message` en E) como lista; lo que no tiene esa forma, en JSON. */
-/** `mark`: cómo va el texto de ARCA; la terminal pasa `literal`, para que sus backticks no se pinten como un comando. */
-export function formatArcaMessages(items: readonly unknown[], mark: (text: string) => string = (text) => text): string {
+export function formatArcaMessages(items: readonly unknown[]): string {
   return items
     .map((item, index) => {
       const { Code, Msg, code, mensaje, message } = (item ?? {}) as Record<string, unknown>;
@@ -59,7 +58,7 @@ export function formatArcaMessages(items: readonly unknown[], mark: (text: strin
 
       const number = Code ?? code;
 
-      return `${prefix}${number === undefined ? '' : `${String(number)}: `}${mark(text)}`;
+      return `${prefix}${number === undefined ? '' : `${String(number)}: `}${text}`;
     })
     .join('\n');
 }

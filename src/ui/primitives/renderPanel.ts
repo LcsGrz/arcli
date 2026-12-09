@@ -12,7 +12,6 @@ import {
   centerLines,
   codeSpans,
   colorize,
-  dropLiteralMarks,
   flattenVisibleLines,
   maxVisibleWidth,
   stripAnsi,
@@ -95,14 +94,10 @@ function resolveContentLines(props: RenderPanelProps, borderType: UiBorderType):
   const lines = typeof props.content === 'string' ? props.content.split('\n') : [...props.content];
 
   if (props.codeSpansApplied || PLAIN_CONTENT_BORDERS.has(borderType)) {
-    return lines.map(dropLiteralMarks);
+    return lines;
   }
 
-  // Todo junto: un dato marcado con `literal` puede ocupar varias lineas.
-  const joined = lines.join('\n');
-  const coded = codeSpans(joined);
-
-  return coded === joined ? lines : coded.split('\n');
+  return lines.map((line) => codeSpans(line));
 }
 
 // Ancho minimo del panel aunque la terminal sea mas angosta: por debajo de esto el contenido no entra.

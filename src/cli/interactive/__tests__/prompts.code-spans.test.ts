@@ -1,12 +1,16 @@
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi, UI_THEME } from '../../../ui';
 import { listSelect } from '../list-select';
-import { chooseOne } from '../prompts';
+import { multiSelect } from '../multi-select';
+import { chooseManyStep, chooseOne } from '../prompts';
 
 vi.mock('../list-select', () => ({ listSelect: vi.fn() }));
+vi.mock('../multi-select', () => ({ multiSelect: vi.fn() }));
 
 const selectMock = vi.mocked(listSelect);
+const multiMock = vi.mocked(multiSelect);
 const DESCRIPTION = 'Las copias de este entorno, como `arcli datos copias`';
 let stdoutTTY: boolean | undefined;
 
@@ -51,5 +55,32 @@ describe('descripción de una opción del asistente', () => {
     vi.stubEnv('NO_COLOR', '1');
 
     expect(await renderedDescription()).toBe(`${DESCRIPTION}\n`);
+  });
+
+  it('en los opcionales (multiSelect de verdad), un dato con backticks queda tal cual y el comando se pinta', async () => {
+    const { multiSelect: realMultiSelect } = await vi.importActual<typeof import('../multi-select')>('../multi-select');
+
+    multiMock.mockResolvedValueOnce([] as never);
+    await chooseManyStep('¿Agregamos algún opcional?', [
+      { description: 'Para ACME `SA`, como `--descripcion`', name: 'Descripción', value: 'descripcion' },
+    ]);
+
+    const config = multiMock.mock.calls.at(-1)?.[0] as Parameters<typeof realMultiSelect>[0];
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let screen = '';
+
+    output.on('data', (chunk: Buffer) => {
+      screen += chunk.toString();
+    });
+
+    const answer = realMultiSelect(config, { input, output });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    input.write('\r');
+    await answer;
+
+    expect(stripAnsi(screen)).toContain('Para ACME `SA`, como --descripcion');
+    expect(screen).toContain(`${UI_THEME.colors.code}--descripcion\u001B[39m`);
   });
 });

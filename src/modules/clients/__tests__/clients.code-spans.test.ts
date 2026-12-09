@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorListPanel, noticePanel } from '../../../ui/components';
-import { literal, stripAnsi } from '../../../ui/primitives';
+import { stripAnsi } from '../../../ui/primitives';
 import { UI_THEME } from '../../../ui/theme';
 import { formatArcaMessages } from '../../billing/billing.labels';
 import type { VoucherCheckReport } from '../../voucher-check/voucher-check';
@@ -62,23 +62,26 @@ describe('datos con backticks', () => {
   });
 
   it('"ya es tu cliente" con un backtick en el nombre: el comando sigue pintado', () => {
-    const { warnings } = describeEmittedClientSave(
-      {
-        result: { client: { ...stored('Uno ` Dos'), alias: undefined }, kind: 'already-saved' },
-      },
-      literal,
-    );
+    const { warnings } = describeEmittedClientSave({
+      result: { client: { ...stored('Uno ` Dos'), alias: undefined }, kind: 'already-saved' },
+    });
     const panel = noticePanel(warnings.join('\n'), 'warning');
 
     expect(stripAnsi(panel)).toContain('Uno ` Dos');
     expect(panel).toContain(`${CODE}arcli clientes editar`);
   });
 
+  it('"ya es tu cliente" con un backtick en el alias: el comando usa el documento', () => {
+    const { warnings } = describeEmittedClientSave({
+      result: { client: { ...stored('ACME'), alias: 'ac`me' }, kind: 'already-saved' },
+    });
+
+    expect(warnings[0]).toContain('Ya es tu cliente ac`me');
+    expect(warnings[0]).toContain('`arcli clientes editar 30711111111`');
+  });
+
   it('los mensajes de ARCA (errores del comprobante), tal cual', () => {
-    const panel = errorListPanel(
-      'Errores',
-      formatArcaMessages([{ Code: 10016, Msg: 'Campo `CbteFch` inválido' }], literal),
-    );
+    const panel = errorListPanel('Errores', formatArcaMessages([{ Code: 10016, Msg: 'Campo `CbteFch` inválido' }]));
 
     expect(stripAnsi(panel)).toContain('10016: Campo `CbteFch` inválido');
     expect(panel).not.toContain(CODE);

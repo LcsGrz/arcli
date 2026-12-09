@@ -31,7 +31,7 @@ import { BACK, requireStepValue, runWizard, type WizardStep } from '../../module
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import { saveArcaExportVoucher } from '../../modules/vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
-import { literal, noticePanel, writeTerminalOutput } from '../../ui';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
@@ -65,15 +65,11 @@ function associatedName(kind: ExportVoucherKind | undefined): string {
   return ASSOCIATED_NAMES[(kind ?? EXPORT_VOUCHER_KIND).shortcut];
 }
 
-/**
- * "Factura de exportación E 00004-00000001 del 30/10/2026 a ACME LLC, por 1.500 USD".
- *
- * @internal Exportado para los tests.
- */
-export function describeInvoice(invoice: ExportIssuedVoucher): string {
+/** "Factura de exportación E 00004-00000001 del 30/10/2026 a ACME LLC, por 1.500 USD". */
+function describeInvoice(invoice: ExportIssuedVoucher): string {
   const kind = getExportVoucherKindByArcaType(invoice.arcaType) ?? EXPORT_VOUCHER_KIND;
 
-  return `${kind.displayName} ${formatVoucherNumber(invoice.pointOfSale, invoice.number)} del ${formatArcaDateAsArgentineDate(invoice.date)} a ${literal(invoice.clientName)}, por ${formatMoneyLabel(invoice.total, invoice.currencyCode)}.`;
+  return `${kind.displayName} ${formatVoucherNumber(invoice.pointOfSale, invoice.number)} del ${formatArcaDateAsArgentineDate(invoice.date)} a ${invoice.clientName}, por ${formatMoneyLabel(invoice.total, invoice.currencyCode)}.`;
 }
 
 /**

@@ -11,7 +11,7 @@ import {
   bold,
   codeSpans,
   colorize,
-  literal,
+  registerConfigKeySpans,
   renderForTarget,
   stripAnsi,
   toneText,
@@ -154,13 +154,13 @@ describe('paneles', () => {
 
     const width = panelContentWidth('wide');
     // Sin los backticks ocupa width - 1 columnas; con ellos, width + 1.
-    const line = `${'a'.repeat(width - 4)} \`ab\``;
+    const line = `${'a'.repeat(width - 4)} \`-a\``;
     const body = stripAnsi(tipPanel('Sugerencias', line))
       .split('\n')
       .filter((row) => row.includes('a'.repeat(5)));
 
     expect(body).toHaveLength(1);
-    expect(body[0]).toContain(`${'a'.repeat(width - 4)} ab`);
+    expect(body[0]).toContain(`${'a'.repeat(width - 4)} -a`);
   });
 
   it('el subtítulo y el pie también', () => {
@@ -210,37 +210,66 @@ describe('--json', () => {
   });
 });
 
-describe('datos marcados con literal', () => {
-  it('quedan tal cual y no se emparejan con un comando del mismo texto', () => {
-    const result = codeSpans(`Nada coincide con "${literal('o`b')}". Mirá todos con \`arcli clientes\`.`);
-
-    expect(result).toBe(`Nada coincide con "o\`b". Mirá todos con ${CODE}arcli clientes${COLOR_OFF}.`);
+describe('solo lo que es de ARCLI', () => {
+  beforeEach(() => {
+    registerConfigKeySpans(['monedaPorDefecto', 'puntoVenta']);
   });
 
-  it('sin color, literal devuelve el mismo texto, byte por byte', () => {
-    vi.stubEnv('NO_COLOR', '1');
-
-    expect(literal('El `Sol`')).toBe('El `Sol`');
+  afterEach(() => {
+    registerConfigKeySpans([]);
   });
 
-  it('las marcas no llegan al JSON', () => {
-    expect(renderJson({ aviso: `Ya es tu cliente ${literal('A`B')}.` })).toBe(
-      '{\n  "aviso": "Ya es tu cliente A`B."\n}',
+  it('comandos, opciones con o sin valor, claves de config y variables de entorno', () => {
+    for (const span of [
+      'arcli',
+      'arcli config',
+      '--monto',
+      '--monto 1000',
+      '--ir=cf',
+      '-m 300',
+      'puntoVenta',
+      'NO_COLOR',
+      'ARCLI_ASCII=1',
+    ]) {
+      expect(codeSpans(`a \`${span}\` b`)).toBe(`a ${CODE}${span}${COLOR_OFF} b`);
+    }
+  });
+
+  it('lo demás queda con sus backticks: valores, números negativos y palabras sueltas', () => {
+    for (const span of ['ultima', 'true', '-5', 'arcli-x', ' arcli', 'SA']) {
+      expect(codeSpans(`a \`${span}\` b`)).toBe(`a \`${span}\` b`);
+    }
+  });
+
+  it('un dato con un solo backtick antes de un comando no se come el que lo abre', () => {
+    const text = 'La moneda "U`SD" no existe: corré `arcli parametros monedas` o cambiá `monedaPorDefecto`.';
+
+    expect(codeSpans(text)).toBe(
+      `La moneda "U\`SD" no existe: corré ${CODE}arcli parametros monedas${COLOR_OFF} o cambiá ${CODE}monedaPorDefecto${COLOR_OFF}.`,
     );
   });
 
-  it('un dato de varias líneas en un panel, entero tal cual', () => {
-    const panel = tipPanel('Sugerencias', `Domicilio: ${literal('Calle `A`\nPiso `2`')} y \`arcli config\``);
+  it('un dato con dos backticks queda tal cual en un aviso, un error y una sugerencia', () => {
+    const panels = [
+      noticePanel('Se eliminó ACME `SA`. Mirá todos con `arcli clientes`.'),
+      errorPanel('Error', 'El cliente ACME `SA` no tiene documento.', [], 'Editalo con `arcli clientes editar acme`.'),
+      tipPanel('Sugerencias', 'ACME `SA` ya está guardado.'),
+    ];
 
-    expect(stripAnsi(panel)).toContain('Calle `A`');
-    expect(stripAnsi(panel)).toContain('Piso `2`');
-    expect(stripAnsi(panel)).toContain('y arcli config');
+    for (const panel of panels) {
+      expect(stripAnsi(panel)).toContain('ACME `SA`');
+    }
+
+    expect(panels[0]).toContain(`${CODE}arcli clientes${COLOR_OFF}`);
+    expect(panels[1]).toContain(`${CODE}arcli clientes editar acme${COLOR_OFF}`);
+    expect(panels[2]).not.toContain(CODE);
   });
 
-  it('las fichas muestran su contenido tal cual', () => {
-    const panel = sheetPanel('Cliente', 'Domicilio  Barrio `El Sol`');
+  it('las fichas muestran su contenido tal cual, aunque haya un comando', () => {
+    const panel = sheetPanel('Cliente', ['Domicilio  Barrio `El Sol`', 'Editar     `arcli clientes editar acme`']);
 
     expect(stripAnsi(panel)).toContain('Barrio `El Sol`');
+    expect(stripAnsi(panel)).toContain('`arcli clientes editar acme`');
     expect(panel).not.toContain(CODE);
   });
 });
@@ -256,9 +285,9 @@ describe('estilos alrededor y adentro del comando', () => {
   });
 
   it('si el comando trae sus estilos, después se vuelve a lo de alrededor', () => {
-    const result = codeSpans(bold('a `x\u001B[22my` b'));
+    const result = codeSpans(bold('a `--x\u001B[22my` b'));
 
-    expect(result).toBe(`\u001B[1ma ${CODE}x\u001B[22my${COLOR_OFF}\u001B[1m b\u001B[22m`);
+    expect(result).toBe(`\u001B[1ma ${CODE}--x\u001B[22my${COLOR_OFF}\u001B[1m b\u001B[22m`);
   });
 });
 
