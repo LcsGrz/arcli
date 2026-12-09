@@ -35,7 +35,7 @@ import {
   permissions,
   type Recovery,
   recoveryOf,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   vouchersFile,
   withPermissions,
@@ -71,7 +71,7 @@ describe('una base dañada se aparta y se repone (ARQ-12 PR 4b)', () => {
     expect(dirname(recovered.setAside)).toBe(dirname(file));
     expect(basename(recovered.setAside)).toMatch(DAMAGED_NAME);
     expect(fingerprint(recovered.setAside)).toMatchObject({ hash: before.hash, size: before.size });
-    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
     expect(caes(file)).toEqual([NEXT.cae]);
     expect(restoredEvents(file)).toEqual([{ cae: null, datos: expect.stringContaining(basename(recovered.setAside)) }]);
     await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });

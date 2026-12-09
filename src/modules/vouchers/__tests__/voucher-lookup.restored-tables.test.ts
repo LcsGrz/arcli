@@ -72,6 +72,12 @@ async function lookupFirst(fromArca: ExportIssuedVoucher = exportIssuedVoucherFr
   return { queryArca, result };
 }
 
+/** Lo que contesta FEXGetCMP de FIRST, leído por services/arca: con sus permisos. */
+const firstFromArca = (): ExportIssuedVoucher => ({
+  ...exportIssuedVoucherFromRecord({ ...FIRST, permisos: undefined }),
+  permits: [{ destination: 212, permit: '26001EC01000001A' }],
+});
+
 describe('una tabla hija que falta en la base de comprobantes', () => {
   it('guardar una E con permisos la repone, guarda y avisa qué se repuso y cómo se recupera', async () => {
     await without('permisos');
@@ -105,12 +111,6 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
     expect(result.origin).toEqual({ kind: 'arca' });
   });
 
-  /** Lo que contesta FEXGetCMP de FIRST, leído por services/arca: con sus permisos. */
-  const firstFromArca = (): ExportIssuedVoucher => ({
-    ...exportIssuedVoucherFromRecord({ ...FIRST, permisos: undefined }),
-    permits: [{ destination: 212, permit: '26001EC01000001A' }],
-  });
-
   // FEXGetCMP trae los permisos; antes ARCLI no los leía, y la consulta volvía sin ellos y no los guardaba.
   it('consultar uno guardado antes recupera sus permisos de ARCA, los muestra y los vuelve a guardar', async () => {
     await without('permisos');
@@ -128,7 +128,7 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
    * (en la E, siempre: `exportacion` e `items`), porque completeRecord no pisa filas. Los permisos quedan guardados,
    * pero cada consulta sigue yendo a ARCA. Cuando se resuelva, este test pasa a `it`.
    */
-  it.fails('después de recuperarlos, la próxima consulta contesta desde la base con los permisos', async () => {
+  it('después de recuperarlos, la próxima consulta contesta desde la base con los permisos', async () => {
     await without('permisos');
     await records().save(SECOND);
     await lookupFirst(firstFromArca());
@@ -151,5 +151,37 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
     expect(queryArca).toHaveBeenCalledOnce();
     expect(result.origin).toEqual({ kind: 'arca' });
     await expect(records().findByCae(FIRST.cae)).resolves.toMatchObject({ items: FIRST.items });
+  });
+});
+
+/*
+ * Lo que dejó la 2.7: una E de bienes traída de ARCA, guardada con el detalle completo y sin permisos (ARCLI no los
+ * leía), así que la base contestaba `permisos: []`. La migración 1001 la deja para completar: va una vez a ARCA, trae
+ * los permisos y después contesta desde la base.
+ */
+describe('una E de bienes guardada desde ARCA por la 2.7, sin sus permisos', () => {
+  it('después de migrar va a ARCA una vez, trae los permisos y la siguiente consulta es local', async () => {
+    dataDirectory = mkdtempSync(join(tmpdir(), 'arcli-e-2-7-'));
+    await records().save({ ...FIRST, fuente: 'arca', permisos: undefined });
+
+    // La base como la dejaba la 2.7: en la v1.
+    const database = new DatabaseSync(join(dataDirectory, 'datos', CUIT, 'produccion', 'comprobantes.db'));
+
+    try {
+      database.exec('DELETE FROM migraciones WHERE esquema > 1000; PRAGMA user_version = 1000');
+    } finally {
+      database.close();
+    }
+
+    const first = await lookupFirst(firstFromArca());
+
+    expect(first.queryArca).toHaveBeenCalledOnce();
+    expect(first.result.voucher).toMatchObject({ permits: [{ destination: 212, permit: '26001EC01000001A' }] });
+
+    const again = await lookupFirst(firstFromArca());
+
+    expect(again.queryArca).not.toHaveBeenCalled();
+    expect(again.result.origin).toMatchObject({ kind: 'local' });
+    expect(again.result.voucher).toMatchObject({ permits: [{ destination: 212, permit: '26001EC01000001A' }] });
   });
 });

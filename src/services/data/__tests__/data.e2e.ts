@@ -17,7 +17,7 @@ import {
   makeOld,
   openStore,
   scalar,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   voucherRecord,
   vouchersFile,
@@ -160,7 +160,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
     const file = vouchersFile(dataDirectory);
 
     expect(count(file)).toBe(processes * each);
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
   });
 
   // Otro proceso tiene la base más que la espera de SQLite (bajada a 300 ms): el guardado se reintenta y entra.
@@ -200,7 +200,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
         errors: [],
         outcomes: { saved: 1 },
       });
-      expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+      expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
       expect(inspect(file, (database) => scalar(database, "SELECT count(*) FROM eventos WHERE tipo = 'victima'"))).toBe(
         0,
       );
@@ -226,7 +226,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
 
     expect(announced.length).toBeGreaterThanOrEqual(20);
     expect(missing).toEqual([]);
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
   });
 
   // Cuatro que guardan por primera vez a la vez: uno crea la base y los demás la abren; nadie pisa a nadie.
@@ -241,7 +241,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
     const file = vouchersFile(dataDirectory);
 
     expect(count(file)).toBe(40);
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
     expect(readdirSync(dirname(file)).filter((name) => name !== 'copias')).toEqual(['comprobantes.db']);
     expect(readdirSync(dirname(dirname(file)))).toEqual(['testing']);
   });
@@ -255,14 +255,14 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
     await untilSays(victim, 'medio');
     await kill(victim);
 
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
     expect(count(file)).toBe(3);
 
     const retry = start(['migrar', dataDirectory, 'no', 51]);
 
     expect(await result(retry)).toEqual({ outcome: { kind: 'saved' } });
     expect(retry.output.stderr).not.toContain('duplicate column');
-    expect(health(file)).toEqual({ integrity: 'ok', version: 1001 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: 1002 });
     expect(count(file)).toBe(4);
   });
 
@@ -282,19 +282,19 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
         expect(await result(child)).toEqual({ outcome: { kind: 'saved' } });
       }
 
-      expect(health(file)).toEqual({ integrity: 'ok', version: 1001 });
+      expect(health(file)).toEqual({ integrity: 'ok', version: 1002 });
       expect(count(file)).toBe(3 + processes);
 
       // Cada copia de antes de migrar es de antes (v1) y la anotada en migraciones está.
-      const copies = backupNames(dataDirectory).filter((name) => name.includes('-antes-de-1001'));
+      const copies = backupNames(dataDirectory).filter((name) => name.includes('-antes-de-1002'));
       const recorded = inspect(file, (database) =>
-        scalar(database, 'SELECT copia FROM migraciones WHERE esquema = 1001'),
+        scalar(database, 'SELECT copia FROM migraciones WHERE esquema = 1002'),
       );
 
       expect(copies).toContain(String(recorded));
 
       for (const name of copies) {
-        expect(health(join(backupsFolder(dataDirectory), name)).version).toBe(SCHEMA_V1);
+        expect(health(join(backupsFolder(dataDirectory), name)).version).toBe(SCHEMA_LATEST);
       }
     },
   );
@@ -360,11 +360,11 @@ describe('copias y base dañada con procesos reales (ARQ-12 PR 4b)', () => {
     for (const name of names) {
       const copy = join(backupsFolder(dataDirectory), name);
 
-      expect(health(copy)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+      expect(health(copy)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
       expect(count(copy)).toBeGreaterThanOrEqual(50);
     }
 
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
   });
 
   // Los dos la ven dañada; uno la aparta y repone, y el otro no aparta la nueva (que está sana): abre esa y guarda.
@@ -384,7 +384,7 @@ describe('copias y base dañada con procesos reales (ARQ-12 PR 4b)', () => {
       ]);
       expect(results.filter(({ outcome }) => (outcome as { recovered?: unknown }).recovered)).toHaveLength(1);
       expect(setAsideNames(file)).toHaveLength(1);
-      expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+      expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
       expect(count(file)).toBe(2);
     },
   );
@@ -399,7 +399,7 @@ describe('copias y base dañada con procesos reales (ARQ-12 PR 4b)', () => {
     expect(results).toEqual(Array.from({ length: 4 }, () => ({ outcome: expect.objectContaining({ kind: 'saved' }) })));
     expect(results.filter(({ outcome }) => (outcome as { recovered?: unknown }).recovered)).toHaveLength(1);
     expect(setAsideNames(file)).toHaveLength(1);
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
     expect(count(file)).toBe(4);
   });
 
@@ -475,7 +475,7 @@ describe('el turno de la base con procesos reales (ARQ-12 PR 4b, revisión de #3
     expect(saved).toMatchObject({ outcome: { kind: 'saved', recovered: { setAside: aside } } });
     expect(existsSync(journal)).toBe(false);
     expect(fingerprint(`${aside}-journal`).hash).toBe(hot.hash);
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
     expect(count(file)).toBe(1);
   });
 
@@ -494,7 +494,7 @@ describe('el turno de la base con procesos reales (ARQ-12 PR 4b, revisión de #3
 
     expect(await result(start(['guardar-uno', dataDirectory, 101]))).toEqual({ outcome: { kind: 'saved' } });
     expect(existsSync(journal)).toBe(false);
-    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ integrity: 'ok', version: SCHEMA_LATEST });
     expect(count(file)).toBe(1);
 
     const [aside = ''] = readdirSync(dirname(file)).filter((name) => name.endsWith('.db-journal'));

@@ -6,7 +6,16 @@ import type { SqliteConnection } from './sqlite-driver';
  */
 export interface SqliteMigration {
   readonly version: number;
-  up(exec: (sql: string) => void): void;
+  /**
+   * `hasTable` dice si la base ya tiene esa tabla: un paso que cambia datos no puede leer una que se perdió (se repone
+   * después de migrar, schema-repair.ts). Sin él, se supone que están todas.
+   */
+  up(exec: (sql: string) => void, hasTable?: (name: string) => boolean): void;
+}
+
+/** Si la base tiene la tabla `name`, para `SqliteMigration.up`. */
+function tableExists(connection: SqliteConnection, name: string): boolean {
+  return connection.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = :name", { name }) !== undefined;
 }
 
 /** Quién migra y cuándo: va a la tabla `migraciones`. */
@@ -91,7 +100,10 @@ export function applyMigrations(
       continue;
     }
 
-    migration.up((sql) => connection.exec(sql));
+    migration.up(
+      (sql) => connection.exec(sql),
+      (name) => tableExists(connection, name),
+    );
     connection.run(
       'INSERT INTO migraciones (esquema, aplicada_el, version_arcli, copia) VALUES (:esquema, :aplicada_el, :version_arcli, :copia)',
       { aplicada_el: context.now, copia: copy, esquema: migration.version, version_arcli: context.version },

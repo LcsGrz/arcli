@@ -188,6 +188,56 @@ describe('completar: bordes (LIBRO-1)', () => {
     expect(campos).not.toContain('detalle_completo');
   });
 
+  // Lo de una tabla repuesta o de la migración 1001: las otras tablas ya tenían todo, y lo que trae ARCA dice lo mismo.
+  it('una hija con filas que dicen lo mismo que ARCA no impide marcar el detalle completo', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const store = openStore(dataDirectory);
+    const minimal = voucherRecord({ cae: CAE, numero: 1, puntoVenta: 2, tipo: 1, totalCentavos: 1_245_000 });
+    const full = detailedRecord({ fuente: 'arca' });
+
+    await store.save({ ...minimal, alicuotasIva: full.alicuotasIva });
+    await store.save(full);
+
+    expect(rows(dataDirectory, 'SELECT detalle_completo FROM comprobantes')).toEqual([{ detalle_completo: 1 }]);
+
+    const [event] = rows(dataDirectory, "SELECT datos FROM eventos WHERE tipo = 'completado'");
+    const campos = (JSON.parse(String(event?.datos)) as { campos: string[] }).campos;
+
+    expect(campos).toContain('detalle_completo');
+    expect(campos).not.toContain('alicuotas_iva');
+  });
+
+  // Lo que solo guarda ARCLI (el ID de la solicitud, el permiso existente) no lo trae ARCA: no cuenta como distinto.
+  it('una E con exportación e ítems guardados y la misma respuesta de ARCA queda completa', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const store = openStore(dataDirectory);
+    const emitted = detailedExportRecord({
+      detalleCompleto: undefined,
+      exportacion: { ...detailedExportRecord().exportacion, idSolicitud: 41 },
+    });
+
+    await store.save(emitted);
+    await store.save(
+      detailedExportRecord({
+        exportacion: { ...detailedExportRecord().exportacion, permisoExistente: undefined },
+        fuente: 'arca',
+      }),
+    );
+
+    expect(rows(dataDirectory, 'SELECT detalle_completo FROM comprobantes')).toEqual([{ detalle_completo: 1 }]);
+  });
+
+  it('un ítem distinto del de ARCA deja el detalle incompleto', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const store = openStore(dataDirectory);
+    const [item] = detailedExportRecord().items ?? [];
+
+    await store.save(detailedExportRecord({ detalleCompleto: undefined }));
+    await store.save(detailedExportRecord({ fuente: 'arca', items: item ? [{ ...item, cantidad: '3.000000' }] : [] }));
+
+    expect(rows(dataDirectory, 'SELECT detalle_completo FROM comprobantes')).toEqual([{ detalle_completo: 0 }]);
+  });
+
   it('un CAE reemplazado que vuelve con más detalle y otro importe no se completa', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openStore(dataDirectory);
