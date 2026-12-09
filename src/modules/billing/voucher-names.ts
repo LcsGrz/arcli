@@ -32,7 +32,7 @@ export function formatVoucherSubject(voucherKind: NamedVoucher): string {
 }
 
 /** `facturas de crédito electrónica A`, `notas de crédito B`, `recibos C`: el plural va en la primera palabra. */
-function formatVoucherPlural(voucherKind: NamedVoucher): string {
+export function formatVoucherPlural(voucherKind: NamedVoucher): string {
   return formatVoucherLabel(voucherKind).replace(/^\p{L}+/u, '$&s');
 }
 
