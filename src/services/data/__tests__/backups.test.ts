@@ -529,7 +529,7 @@ describe('restaurar una base desde una copia, para DATOS-1 (ARQ-12 PR 4b)', () =
 
     const journals = readdirSync(dirname(file)).filter((name) => name.endsWith('-journal'));
 
-    expect(journals).toEqual([expect.stringMatching(/^comprobantes\.danada-.*\.db-journal$/)]);
+    expect(journals).toEqual([expect.stringMatching(/^comprobantes\.rota-.*\.db-journal$/)]);
     expect(readFileSync(join(dirname(file), journals[0] ?? ''), 'utf8')).toBe('journal suelto');
     expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
   });

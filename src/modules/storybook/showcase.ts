@@ -750,7 +750,7 @@ function localSavePanels(): string[] {
         recovered: {
           // Con la hora como en los nombres reales: HHMMSS.
           restoredFrom: 'datos/20111111112/testing/copias/comprobantes-2026-11-17-093000.db',
-          setAside: 'datos/20111111112/testing/comprobantes.danada-2026-11-18-150000.db',
+          setAside: 'datos/20111111112/testing/comprobantes.rota-2026-11-18-150000.db',
         },
       }),
     ],

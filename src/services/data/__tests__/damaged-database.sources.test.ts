@@ -96,7 +96,7 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
 
     const journals = readdirSync(folder).filter((name) => name.endsWith('-journal'));
 
-    expect(journals).toEqual([expect.stringMatching(/^comprobantes\.danada-.*\.db-journal$/)]);
+    expect(journals).toEqual([expect.stringMatching(/^comprobantes\.rota-.*\.db-journal$/)]);
     expect(readFileSync(join(folder, journals[0] ?? ''), 'utf8')).toBe('journal huérfano');
     expect(readdirSync(folder).filter((name) => name.includes('danada') && name.endsWith('.db'))).toEqual([]);
   });
@@ -104,7 +104,7 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
   it('si la apartada ya tiene su -journal, el huérfano queda aparte y ninguno se pisa', async () => {
     const dataDirectory = temporaryDataDirectory();
     const folder = folderOf(dataDirectory);
-    const aside = join(folder, 'comprobantes.danada-2026-11-26-120000.db');
+    const aside = join(folder, 'comprobantes.rota-2026-11-26-120000.db');
 
     mkdirSync(folder, { recursive: true });
     writeFileSync(aside, 'dañada');
@@ -115,7 +115,7 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
 
     expect(outcome).toMatchObject({ recovered: { setAside: aside } });
     expect(readFileSync(`${aside}-journal`, 'utf8')).toBe('el suyo');
-    expect(readFileSync(join(folder, 'comprobantes.danada-2026-11-26-120000-2.db-journal'), 'utf8')).toBe('huérfano');
+    expect(readFileSync(join(folder, 'comprobantes.rota-2026-11-26-120000-2.db-journal'), 'utf8')).toBe('huérfano');
     expect(existsSync(join(folder, 'comprobantes.db-journal'))).toBe(false);
     expect(restoredEvents(vouchersFile(dataDirectory))).toHaveLength(1);
   });
@@ -125,7 +125,7 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
     const folder = folderOf(dataDirectory);
-    const taken = join(folder, 'comprobantes.danada-2026-11-26-120000.db-journal');
+    const taken = join(folder, 'comprobantes.rota-2026-11-26-120000.db-journal');
 
     await openStore(dataDirectory, { backups: OFF }).save(record(1));
     writeFileSync(file, 'x'.repeat(600));
@@ -134,8 +134,8 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(basename(String(outcome.recovered?.setAside))).toBe('comprobantes.danada-2026-11-26-120000-2.db');
+    expect(basename(String(outcome.recovered?.setAside))).toBe('comprobantes.rota-2026-11-26-120000-2.db');
     expect(readFileSync(taken, 'utf8')).toBe('de otro');
-    expect(existsSync(join(folder, 'comprobantes.danada-2026-11-26-120000.db'))).toBe(false);
+    expect(existsSync(join(folder, 'comprobantes.rota-2026-11-26-120000.db'))).toBe(false);
   });
 });

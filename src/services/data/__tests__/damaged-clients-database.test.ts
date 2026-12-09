@@ -38,8 +38,8 @@ describe('reponer una clientes.db dañada sin copias (DATOS-1)', () => {
       connection.close();
     }
 
-    expect(recovered).toMatchObject({ setAside: expect.stringMatching(/clientes\.danada-.*\.db$/) });
+    expect(recovered).toMatchObject({ setAside: expect.stringMatching(/clientes\.rota-.*\.db$/) });
     expect(recovered).not.toHaveProperty('restoredFrom');
-    expect(readdirSync(dirname(file)).some((name) => name.startsWith('clientes.danada-'))).toBe(true);
+    expect(readdirSync(dirname(file)).some((name) => name.startsWith('clientes.rota-'))).toBe(true);
   });
 });

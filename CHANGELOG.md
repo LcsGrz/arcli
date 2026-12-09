@@ -29,6 +29,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Datos locales:** `arcli datos` muestra las apartadas cortas, como `1 · rota-2026-11-28-100200`, y una base dañada nueva se aparta como `….rota-…`.
+
+<details><summary>Detalle</summary>
+
+**Apartadas más cortas.** En la fila "Apartadas" de `arcli datos` (y de Configuración > Datos locales en el asistente) cada apartada va sin el nombre de la base, sin `.db` y sin paréntesis: antes era `1 (clientes.danada-2026-11-28-100200.db)`. Así, en una terminal de 40 columnas el nombre ya no se parte. Las bases dañadas que se aparten desde ahora se llaman `<base>.rota-<día>-<hora>.db` en vez de `<base>.danada-…`; las `danada-…` que ya tenés no se renombran, se siguen listando y se muestran como `rota-…`. El nombre entero del archivo sigue en `apartadas` del `--json` y en el aviso de base repuesta. Los campos de `--json` y el motivo `danada` de `LOCAL_DATA_ERROR` y `guardadoLocal` no cambian.
+
+</details>
+
 - **Factura E:** en el asistente, un error de token, de WSAA o desconocido (un 503) en las monedas corta al preguntar, no después (#382).
 
 <details><summary>Detalle</summary>

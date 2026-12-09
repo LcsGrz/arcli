@@ -47,7 +47,7 @@ afterEach(() => {
 
 const OFF = { enabled: false } as const;
 const NEXT = record(50);
-const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('danada'));
+const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('.rota-'));
 
 describe('en Windows, una dañada abierta por otro (ARQ-12 PR 4b)', () => {
   it.each(['EBUSY', 'EPERM'])(
@@ -75,7 +75,7 @@ describe('en Windows, una dañada abierta por otro (ARQ-12 PR 4b)', () => {
 
       const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-      expect(recoveryOf(outcome)?.setAside).toMatch(/danada/);
+      expect(recoveryOf(outcome)?.setAside).toMatch(/rota/);
       expect(setAsideNames(file)).toHaveLength(1);
     },
   );
@@ -218,7 +218,7 @@ describe('una base que otro proceso movió entre mirarla y abrirla (ARQ-12 PR 4b
   // comparar y salía `unavailable`; es la base movida por otro: se vuelve a mirar y, sin base, se espera el turno.
   it('save: si otro la aparta entre que se la ve y se toma su identidad, espera el turno y guarda', async () => {
     const { dataDirectory, file } = await damagedBase((path) => cutFile(path, (size) => Math.floor(size / 2)));
-    const aside = join(dirname(file), 'comprobantes.danada-2026-11-26-120000.db');
+    const aside = join(dirname(file), 'comprobantes.rota-2026-11-26-120000.db');
     let moved = false;
 
     vi.mocked(fs.statSync).mockImplementation(((path: fs.PathLike, options?: fs.StatSyncOptions) => {
@@ -294,7 +294,7 @@ describe('una base cortada que SQLite lee sin cabecera (ARQ-12 PR 4b)', () => {
       return save();
     });
 
-    expect(recoveryOf(outcome)?.setAside).toMatch(/danada/);
+    expect(recoveryOf(outcome)?.setAside).toMatch(/rota/);
     expect(setAsideNames(file)).toHaveLength(1);
   });
 });
@@ -472,7 +472,7 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
 
     expect(other).toBeDefined();
     await other;
-    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
+    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/rota/) } });
     // Guardó en la que puso el otro, no en la que apartó.
     await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });
   });
@@ -516,7 +516,7 @@ describe('una base que otro cambia con el turno mientras esta la abre (ARQ-34)',
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
     expect(busy).toBe(true);
-    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
+    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/rota/) } });
   });
 });
 

@@ -17,6 +17,7 @@ import type {
   LocalDataStatus,
 } from './local-data-status';
 import { serializeLocalDataReason } from './local-save.presenter';
+import { setAsideLabel } from './set-aside-name';
 
 /*
  * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Comandos" y "JSON"): el panel y el JSON de `arcli datos` (también
@@ -69,14 +70,19 @@ const NOT_CREATED: Readonly<Record<LocalDatabaseName, string>> = {
 /** Hasta cuántas apartadas se nombran; con más, la cuenta y la más nueva. */
 const NAMED_SET_ASIDE = 3;
 
+/**
+ * `1 · rota-2026-11-28-100200`: cuántas y sus nombres cortos (sin la base ni `.db`, `setAsideLabel`), sin paréntesis,
+ * así el más largo (`1 · reemplazada-2026-11-28-100200`) no se parte a 40 columnas. El nombre entero, en el `--json`.
+ */
 function setAsideText(setAside: readonly string[]): string {
-  const names = setAside.map((path) => basename(path));
+  const names = setAside.map((path) => setAsideLabel(basename(path)));
+  const count = `${names.length} ${uiSymbol('separator')} `;
 
   if (names.length <= NAMED_SET_ASIDE) {
-    return `${names.length} (${names.join(', ')})`;
+    return `${count}${names.join(', ')}`;
   }
 
-  return `${names.length} (la más nueva: ${names.at(-1) ?? ''})`;
+  return `${count}la más nueva: ${names.at(-1) ?? ''}`;
 }
 
 /** La base de una fila del estado, para armar sus comandos. */

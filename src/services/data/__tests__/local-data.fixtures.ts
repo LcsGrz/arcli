@@ -200,7 +200,7 @@ export async function expectLocalDataError(promise: Promise<unknown>, reason: st
 
 /** Lo que `save` devuelve además cuando tuvo que apartar una base dañada y reponerla (ARQ-12 PR 4b). */
 export interface Recovery {
-  /** Donde quedó la dañada: `comprobantes.danada-<fecha>.db`, en la carpeta de la base. */
+  /** Donde quedó la dañada: `comprobantes.rota-<fecha>.db`, en la carpeta de la base. */
   readonly setAside: string;
   /** La copia desde la que se repuso; sin copia sana, `undefined` (base vacía v1). */
   readonly restoredFrom?: string;

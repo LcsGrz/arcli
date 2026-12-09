@@ -81,7 +81,7 @@ describe('apartar no pisa nada (revisión de #318)', () => {
   // Otro archivo aparece en el nombre elegido entre que se mira si está libre y se mueve la base.
   it('si en el nombre de la apartada aparece otro archivo, usa el siguiente y ese queda', async () => {
     const { dataDirectory, file } = await damagedBase((path) => truncateSync(path, 100));
-    const taken = join(dirname(file), 'comprobantes.danada-2026-11-26-120000.db');
+    const taken = join(dirname(file), 'comprobantes.rota-2026-11-26-120000.db');
 
     writeFileSync(taken, 'de otro');
     vi.mocked(fs.existsSync).mockImplementation((path) => (String(path) === taken ? false : actualFs.existsSync(path)));
@@ -89,7 +89,7 @@ describe('apartar no pisa nada (revisión de #318)', () => {
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
     expect(actualFs.readFileSync(taken, 'utf8')).toBe('de otro');
-    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toBe('comprobantes.danada-2026-11-26-120000-2.db');
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toBe('comprobantes.rota-2026-11-26-120000-2.db');
   });
 });
 
@@ -114,7 +114,7 @@ describe('segunda pasada de #318', () => {
     await expectLocalDataError(openStore(dataDirectory, { backups: OFF }).save(NEXT), 'unavailable');
     expect(actualFs.readFileSync(file, 'utf8')).toBe('de otro');
 
-    const [aside = ''] = namesWith(file, 'danada').filter((name) => name.endsWith('.db'));
+    const [aside = ''] = namesWith(file, '.rota-').filter((name) => name.endsWith('.db'));
 
     // El -journal sigue con la apartada: al lado del intruso lo rompería.
     expect(actualFs.readFileSync(join(dirname(file), `${aside}-journal`))).toEqual(journal);
@@ -125,7 +125,7 @@ describe('segunda pasada de #318', () => {
   it('si la base desaparece entre mirarla y abrirla, con copias, se repone desde la copia', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
-    const aside = join(dirname(file), 'comprobantes.danada-2026-11-26-120000.db');
+    const aside = join(dirname(file), 'comprobantes.rota-2026-11-26-120000.db');
     let moved = false;
 
     await openStore(dataDirectory, { backups: { enabled: true } }).save(record(1));
@@ -170,7 +170,7 @@ describe('si poner la base nueva falla, la apartada vuelve (revisión de #318)',
     await expectLocalDataError(openStore(dataDirectory, { backups: OFF }).save(NEXT), 'disk-full');
 
     expect({ base: fingerprint(file).hash, journal: fingerprint(journal).hash }).toEqual(before);
-    expect(namesWith(file, 'danada')).toEqual([]);
+    expect(namesWith(file, '.rota-')).toEqual([]);
 
     vi.mocked(fs.linkSync).mockImplementation(actualFs.linkSync);
 
@@ -257,7 +257,7 @@ describe('la base nueva se arma antes de apartar (revisión de #318)', () => {
 
     await expectLocalDataError(openStore(dataDirectory, { backups: OFF }).save(NEXT), 'disk-full');
     expect(fingerprint(file)).toEqual(before);
-    expect(namesWith(file, 'danada')).toEqual([]);
+    expect(namesWith(file, '.rota-')).toEqual([]);
     expect(namesWith(file, '.nueva-')).toEqual([]);
 
     vi.mocked(loadSqliteDriver).mockImplementation(actualDriver.loadSqliteDriver);

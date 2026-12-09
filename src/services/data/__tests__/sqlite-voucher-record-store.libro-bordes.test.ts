@@ -77,7 +77,7 @@ describe('los efectos de la base no se pierden (LIBRO-1)', () => {
     const dataDirectory = await damagedWithBackup();
 
     await expect(openStore(dataDirectory).recordLastNumber(11, 2, 5)).resolves.toMatchObject({
-      recovered: { restoredFrom: expect.any(String), setAside: expect.stringMatching(/danada/) },
+      recovered: { restoredFrom: expect.any(String), setAside: expect.stringMatching(/rota/) },
     });
   });
 
@@ -89,7 +89,7 @@ describe('los efectos de la base no se pierden (LIBRO-1)', () => {
     ]);
 
     expect(outcomes).toHaveLength(2);
-    expect(outcomes[0]?.recovered).toEqual(expect.objectContaining({ setAside: expect.stringMatching(/danada/) }));
+    expect(outcomes[0]?.recovered).toEqual(expect.objectContaining({ setAside: expect.stringMatching(/rota/) }));
     expect(outcomes[1]?.recovered).toEqual(outcomes[0]?.recovered);
   });
 });
