@@ -115,11 +115,22 @@ function formatCount(indexes: readonly number[], labels: readonly string[]): str
   return labels.length < indexes.length ? ` (${indexes.length})` : '';
 }
 
-/** Los que quedaron sin procesar, que son siempre los ultimos. */
+/** Los que quedaron sin procesar: los ultimos del lote, salvo los que se sacaron. */
 function describePending(pending: readonly number[]): string[] {
   const labels = formatIndexRuns(pending);
 
   return labels.length > 0 ? [`Sin procesar: ${labels.join(', ')}${formatCount(pending, labels)}.`] : [];
+}
+
+/** Los que se sacaron del lote antes de emitir: no se emiten ni quedan pendientes. */
+function describeExcluded(excluded: readonly number[]): string[] {
+  const labels = formatIndexRuns(excluded);
+
+  return labels.length > 0
+    ? [
+        `No se ${excluded.length === 1 ? 'emite porque lo' : 'emiten porque los'} sacaste: ${joinWithAnd(labels)}${formatCount(excluded, labels)}.`,
+      ]
+    : [];
 }
 
 /** Los que tienen CAE, en un lote que corto quien lo corrio. */
@@ -167,6 +178,8 @@ export class BatchEmissionError extends AppError {
   public constructor(options: {
     readonly cause: unknown;
     readonly emitted: number;
+    /** Los lugares del lote que se sacaron antes de emitir: no cuentan en el total ni quedan sin procesar. */
+    readonly excluded?: readonly number[];
     readonly failedIndex: number;
     /** Lo corto quien lo corrio y no un fallo: como se dice y los indices que tienen CAE. */
     readonly stopped?: { readonly issued: readonly number[]; readonly message: string };
@@ -176,7 +189,13 @@ export class BatchEmissionError extends AppError {
     const uncertain = options.cause instanceof EmissionUncertainError ? options.cause : undefined;
     // Si el fallo fue antes de la llamada que emite (login, ultimo numero), ese comprobante tampoco se proceso.
     const firstPending = uncertain ? options.failedIndex + 1 : options.failedIndex;
-    const pending = Array.from({ length: options.total - firstPending + 1 }, (_, offset) => firstPending + offset);
+    const excluded = new Set(options.excluded);
+    const pending = Array.from(
+      { length: options.total - firstPending + 1 },
+      (_, offset) => firstPending + offset,
+    ).filter((index) => !excluded.has(index));
+    // `detalles.total` sigue siendo el del archivo: con sacados no hay `--json` (la vista es solo en la terminal).
+    const emitting = options.total - excluded.size;
 
     super(
       [
@@ -185,8 +204,9 @@ export class BatchEmissionError extends AppError {
           : [
               `El lote se interrumpió en el comprobante #${options.failedIndex}: ${describeBatchItemError(options.cause)}`,
             ]),
-        `Procesados: ${options.emitted} de ${options.total}.`,
+        `Procesados: ${options.emitted} de ${emitting}.`,
         ...describePending(pending),
+        ...describeExcluded([...excluded].sort((left, right) => left - right)),
         ...(uncertain
           ? [
               `El #${options.failedIndex} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`,

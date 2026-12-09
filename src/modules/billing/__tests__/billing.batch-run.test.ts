@@ -234,8 +234,7 @@ describe('emitBatch, con comprobantes sacados del lote', () => {
   const linesNaming = (message: string, index: number) =>
     message.split('\n').filter((line) => new RegExp(`#${index}\\b`).test(line) && !line.startsWith('Sin procesar'));
 
-  // Tests primero (lote navegable): pasa a it() al implementarlo.
-  it.fails('sacado el #2 y cortado en el #3: el #2 no queda sin procesar ni cuenta en el total', async () => {
+  it('sacado el #2 y cortado en el #3: el #2 no queda sin procesar ni cuenta en el total', async () => {
     const scope = { excluded: [2], isBatch: true, total: 3 };
     const outcome = await emitBatch({
       emit: failingAt('c', new Error('Transacción Activa')),
@@ -254,8 +253,7 @@ describe('emitBatch, con comprobantes sacados del lote', () => {
     expect(outcome.results).toEqual(['CAE-a']);
   });
 
-  // Tests primero (lote navegable): pasa a it() al implementarlo.
-  it.fails('sacado uno de los que siguen al que falló: tampoco queda sin procesar', async () => {
+  it('sacado uno de los que siguen al que falló: tampoco queda sin procesar', async () => {
     const scope = { excluded: [3], isBatch: true, total: 4 };
     const outcome = await emitBatch({
       emit: failingAt('b', new Error('Transacción Activa')),
@@ -273,8 +271,7 @@ describe('emitBatch, con comprobantes sacados del lote', () => {
     expect(error.details).toMatchObject({ fallo: 2, procesados: 1, sinProcesar: [2, 4] });
   });
 
-  // Tests primero (lote navegable): pasa a it() al implementarlo.
-  it.fails('sin confirmar el anterior al sacado: pendientes son solo los que se iban a emitir', async () => {
+  it('sin confirmar el anterior al sacado: pendientes son solo los que se iban a emitir', async () => {
     const scope = { excluded: [2], isBatch: true, total: 3 };
     const cause = new EmissionUncertainError({
       arcaType: 11,
@@ -296,6 +293,36 @@ describe('emitBatch, con comprobantes sacados del lote', () => {
 
     expect(error.message).toContain('Procesados: 0 de 2.\nSin procesar: #3.');
     expect(error.details).toMatchObject({ fallo: 1, sinConfirmar: 1, sinProcesar: [3] });
+  });
+
+  it('nombra a los sacados en su propia línea, con el formato de los rangos', async () => {
+    const outcome = await emitBatch({
+      emit: failingAt('a', new Error('Transacción Activa')),
+      items: [
+        { index: 1, input: 'a' },
+        { index: 6, input: 'f' },
+      ],
+      scope: { excluded: [5, 2, 3, 4], isBatch: true, total: 6 },
+    });
+
+    expect(batchError(outcome).message).toBe(
+      [
+        'El lote se interrumpió en el comprobante #1: Transacción Activa',
+        'Procesados: 0 de 2.',
+        'Sin procesar: #1, #6.',
+        'No se emiten porque los sacaste: #2 a #5 (4).',
+      ].join('\n'),
+    );
+  });
+
+  it('con un solo sacado, en singular', async () => {
+    const outcome = await emitBatch({
+      emit: failingAt('a', new Error('Transacción Activa')),
+      items: [{ index: 1, input: 'a' }],
+      scope: { excluded: [2], isBatch: true, total: 2 },
+    });
+
+    expect(batchError(outcome).message).toContain('No se emite porque lo sacaste: #2.');
   });
 
   it('sin sacados, todo sigue igual que hoy', async () => {
