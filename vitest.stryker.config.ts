@@ -14,6 +14,9 @@ export default mergeConfig(
       // public-contract busca los códigos de error como texto en src/, y en el código instrumentado no están literales.
       exclude: [...configDefaults.exclude, '.claude/worktrees/**', '.stryker-tmp/**', 'src/cli/__tests__/public-contract.test.ts'],
       pool: 'forks',
+      // El código instrumentado es más lento: en la corrida inicial, las propiedades de precedencia (fast-check) pasaban
+      // los 5 s de siempre y Stryker cortaba antes de mutar.
+      testTimeout: 30_000,
     },
   }),
 );
