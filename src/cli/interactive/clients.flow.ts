@@ -10,14 +10,11 @@ import { isForeignClient } from '../../modules/clients/saved-client';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
-import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { attentionPanel, colorize, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { CANCELLED_NOTICE } from '../emission-texts';
 import { ResentSignalError } from '../interruption';
 import { type LocalClients, openLocalClients } from '../local-clients';
-import { openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { addClientFlow, type ClientPreset } from './client-add.flow';
@@ -29,6 +26,7 @@ import {
   type ClientsOutcome,
   type ClientsRuntime,
   LOCAL_DATA_WARNINGS,
+  localVoucherRecords,
   writeClientWarnings,
 } from './clients-shared';
 import { runExportFlow } from './export.flow';
@@ -86,25 +84,6 @@ async function withReadableBase(run: () => Promise<ClientsOutcome>): Promise<Cli
   }
 }
 
-/**
- * La base de comprobantes del entorno, para los últimos de la ficha: si no se puede leer, la ficha sale sin ellos.
- * Sin CUIT en la config no hay base (tampoco de clientes).
- */
-function voucherRecordsOf(runtime: ClientsRuntime): Pick<VoucherRecordStore, 'findByReceiver'> {
-  const { cuit } = runtime;
-  const store = cuit === undefined ? undefined : openLocalVoucherRecords({ ...runtime, cuit });
-
-  return {
-    async findByReceiver(numeroDocumento, limit, clienteId) {
-      try {
-        return store ? await store.findByReceiver(numeroDocumento, limit, clienteId) : [];
-      } catch (error) {
-        throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: runtime.environment });
-      }
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // La ficha
 // ---------------------------------------------------------------------------------------------------------------
@@ -114,7 +93,10 @@ type SheetAction = 'editar' | 'eliminar' | 'emitir';
 /** La ficha de `clientes ver`, con sus últimos comprobantes del entorno. */
 async function writeSheet(context: ClientsContext, client: StoredClient): Promise<StoredClient> {
   const { runtime } = context;
-  const detail = await showClient({ clients: context.clients.store, vouchers: voucherRecordsOf(runtime) }, client.id);
+  const detail = await showClient(
+    { clients: context.clients.store, vouchers: localVoucherRecords(runtime) },
+    client.id,
+  );
 
   writeTerminalOutput(
     formatClientAsText(detail.client, { latest: { environment: runtime.environment, vouchers: detail.vouchers } }),

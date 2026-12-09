@@ -331,12 +331,13 @@ export interface VoucherRecordStore {
   ): Promise<readonly StoredVoucherRecord[]>;
   /**
    * Una sola lectura: los receptores de los vigentes, con cuántos tiene cada uno y su último (para "Agregar desde tus
-   * comprobantes" de Clientes). Uno de A, B o C es su número de documento, sin mirar el tipo (como `findByReceiver` y
-   * como clientes.db: un CUIT y un CUIL con el mismo número son el mismo). Uno sin documento (la E) es su país y su ID
-   * impositivo (sin espacios ni guiones y en mayúsculas, como `findSameForeignClient`) o, sin ID, su país, su nombre
-   * (en minúsculas) y su CUIT del país. Un consumidor final sin identificar (tipo 99 o número 0) no es un receptor, ni
-   * uno sin documento que no tiene país o no tiene ni ID impositivo ni nombre. Del que tiene más al que tiene menos y,
-   * con la misma cantidad, del último más nuevo al más viejo. Sin base, `[]`.
+   * comprobantes" de Clientes): solo los que se pueden guardar como cliente. Uno de A, B o C es su número de
+   * documento, sin mirar si es CUIT, CUIL o DNI (como `findByReceiver` y como clientes.db: un CUIT y un CUIL con el
+   * mismo número son el mismo); los comprobantes con otro documento (CDI, pasaporte) o a consumidor final sin
+   * identificar (tipo 99 o número 0) no cuentan. Uno sin documento (la E) tiene que tener país y nombre: es su país y su
+   * ID impositivo (sin espacios ni guiones y en mayúsculas) o, sin ID, su país, su nombre (en minúsculas) y su CUIT del
+   * país; quien lo usa junta los que son el mismo según `findSameForeignClient`. Del que tiene más al que tiene menos
+   * y, con la misma cantidad, del último más nuevo al más viejo (fecha, número, punto de venta y tipo). Sin base, `[]`.
    */
   listReceivers(): Promise<readonly VoucherReceiver[]>;
   /**

@@ -1,16 +1,21 @@
 import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { InputIssuesError } from '../../lib/errors/app-error';
-import type { ClientCandidate, ClientFromVoucherResult } from '../../modules/clients/client-from-vouchers';
+import type {
+  ClientCandidate,
+  ClientFromVoucherResult,
+  ClientsFromVouchersOutcome,
+} from '../../modules/clients/client-from-vouchers';
 import { clientDisplayName, formatClientDocument } from '../../modules/clients/client-rules';
 import type { ClientData } from '../../modules/clients/client-store';
-import { clientVoucherName } from '../../modules/clients/clients.presenter';
+import { clientVoucherName, formatForeign } from '../../modules/clients/clients.presenter';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../../modules/config/config.schemas';
-import { attentionNoticesPanel, sheetPanel, uiSymbol } from '../../ui';
+import { padronFailureParts } from '../../modules/padron/padron';
+import { type AttentionNotice, attentionNoticesPanel, sheetPanel, uiSymbol } from '../../ui';
 
 /*
  * Lo que se ve en "Agregar desde tus comprobantes" (Clientes en el asistente): cada receptor en la lista para elegir,
  * lo que dice si no hay a quién agregar, y qué se guardó y qué no. En texto y con paneles de `ui`, sin preguntar nada:
- * las preguntas son del asistente (`client-from-vouchers.flow.ts`).
+ * las preguntas son del asistente (`client-from-vouchers.flow.ts`). Sin nombrar flags: es el asistente.
  */
 
 const separator = () => ` ${uiSymbol('separator')} `;
@@ -22,21 +27,24 @@ export function clientCandidateName(candidate: ClientCandidate): string {
   return clientDisplayName(candidate.data);
 }
 
-/** `CUIT 30-71222222-7`, o `Exterior · país 212` para uno sin documento (la E). */
-function identityOf(data: Pick<ClientData, 'numeroDocumento' | 'pais' | 'tipoDocumento'>): string | undefined {
-  const document = formatClientDocument(data);
+/** `CUIT 30-71222222-7`, o `Exterior · Estados Unidos (212)` (`formatForeign`) para uno sin documento (la E). */
+function identityOf(data: ClientData): string | undefined {
+  return formatClientDocument(data) ?? formatForeign(data);
+}
 
-  if (document !== undefined) {
-    return document;
-  }
+/** `Nombre · CUIT 30-71222222-7`, o solo el nombre si es el documento o no hay. */
+function withIdentity(data: ClientData): string {
+  const name = clientDisplayName(data);
+  const identity = identityOf(data);
 
-  return data.pais === undefined ? undefined : `Exterior${separator()}país ${data.pais}`;
+  return identity === undefined || identity === name ? name : `${name}${separator()}${identity}`;
 }
 
 /**
- * Una fila de la lista: el nombre y cuántos comprobantes tiene (`ACME S.A. · 5 comprobantes`) y, debajo, su documento
- * (si no es ya el nombre) y su último comprobante, de donde salen los datos (`CUIT 30-71222222-7 · Último: Factura A
- * del 01/12/2026`). `short` es lo que queda escrito al elegirlo: solo el nombre.
+ * Una fila de la lista: corta, para que entre en una terminal de 40 columnas con el cursor y la marca (el nombre y,
+ * entre paréntesis, cuántos comprobantes tiene). La descripción, debajo de la lista para la fila marcada, dice cuántos,
+ * el último (de donde salen los datos) y el documento o el país: `3 comprobantes; el último, Factura A del 01/12/2026
+ * · CUIT 30-71222222-7`. `short` es lo que queda escrito al elegirlo: solo el nombre.
  */
 export function clientCandidateChoice(candidate: ClientCandidate): {
   readonly description: string;
@@ -46,13 +54,13 @@ export function clientCandidateChoice(candidate: ClientCandidate): {
   const name = clientCandidateName(candidate);
   const identity = identityOf(candidate.data);
   const { fecha, tipo } = candidate.ultimo;
-  const latest = `Último: ${clientVoucherName(tipo)} del ${formatArcaDateAsArgentineDate(isoDateToArcaDate(fecha))}`;
+  const latest = `${vouchersCount(candidate.cantidad)}; el último, ${clientVoucherName(tipo)} del ${formatArcaDateAsArgentineDate(isoDateToArcaDate(fecha))}`;
 
   return {
-    description: [identity === name ? undefined : identity, latest]
+    description: [latest, identity === name ? undefined : identity]
       .filter((part) => part !== undefined)
       .join(separator()),
-    name: `${name}${separator()}${vouchersCount(candidate.cantidad)}`,
+    name: `${name} (${candidate.cantidad})`,
     short: name,
   };
 }
@@ -66,8 +74,11 @@ export function clientCandidatesEmptyText(kind: 'all-saved' | 'none', environmen
 
   return kind === 'all-saved'
     ? `Los receptores de ${where} ya son todos clientes.`
-    : `No hay a quién agregar desde ${where}: no hay ninguno guardado en esta computadora, o son a consumidor final sin identificar.`;
+    : `No hay a quién agregar desde ${where}: ninguno de los guardados en esta computadora es a un receptor con CUIT, CUIL o DNI, ni una factura E con el nombre del cliente.`;
 }
+
+/** En testing, antes de guardar: la agenda no es de prueba. */
+export const TESTING_CLIENTS_NOTICE = 'Se guardan en tus clientes, que son los mismos en testing y en producción.';
 
 /** Los datos de un cliente como los nombra el asistente, en lugar del flag de `clientes agregar` que nombra el error. */
 const FIELD_NAMES: Readonly<Record<string, string>> = {
@@ -84,10 +95,12 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
 
 /**
  * Por qué no se guardó uno: el mensaje del error (o cada problema, si es de la entrada) sin la sugerencia, que habla de
- * comandos. Un flag de `clientes agregar` en el mensaje se dice como el dato (`` `--cuit` `` es "el CUIT"): en el
- * asistente no se nombran flags.
+ * comandos. Los errores de `addClient` son los de `clientes agregar` y nombran su flag (`` `--cuit` ``): acá se dice el
+ * dato ("el CUIT"). El test de este archivo pasa por los errores que puede dar `addClient` y falla si queda un flag.
+ *
+ * @internal Exportado para los tests.
  */
-function failureReason(error: unknown): string {
+export function failureReason(error: unknown): string {
   const message =
     error instanceof InputIssuesError && error.issues.length > 0
       ? error.issues.map((issue) => `${issue.label}: ${issue.mensaje}`).join('; ')
@@ -95,7 +108,6 @@ function failureReason(error: unknown): string {
         ? error.message.trim()
         : String(error);
   const named = message.replace(/`--([a-z-]+)`/g, (_flag, name: string) => FIELD_NAMES[name] ?? 'un dato');
-
   // Después del nombre y dos puntos, en minúscula; una sigla (`CUIT …`) queda como está.
   const lower = /^\p{Lu}\p{Ll}/u.test(named) ? `${named.charAt(0).toLowerCase()}${named.slice(1)}` : named;
 
@@ -103,8 +115,8 @@ function failureReason(error: unknown): string {
 }
 
 /**
- * Los que quedaron guardados, en un panel con el pie "Guardado": el nombre y el documento de cada uno. Sin ninguno,
- * `undefined`.
+ * Los que quedaron guardados, en un panel con el pie "Guardado": el nombre y el documento (o el país) de cada uno. Sin
+ * ninguno, `undefined`.
  */
 export function formatClientsSavedFromVouchers(results: readonly ClientFromVoucherResult[]): string | undefined {
   const created = results.flatMap((result) => (result.kind === 'created' ? [result.client] : []));
@@ -113,39 +125,73 @@ export function formatClientsSavedFromVouchers(results: readonly ClientFromVouch
     return undefined;
   }
 
-  const lines = created.map((client) => {
-    const name = clientDisplayName(client);
-    const identity = identityOf(client);
+  return sheetPanel(
+    created.length === 1 ? 'Cliente agregado' : `${created.length} clientes agregados`,
+    created.map((client) => `${uiSymbol('bullet')} ${withIdentity(client)}`),
+    { footer: created.length === 1 ? 'GUARDADO' : 'GUARDADOS', footerTone: 'success' },
+  );
+}
 
-    return `${uiSymbol('bullet')} ${identity === undefined || identity === name ? name : `${name}${separator()}${identity}`}`;
-  });
-
-  return sheetPanel(created.length === 1 ? 'Cliente agregado' : `${created.length} clientes agregados`, lines, {
-    footer: created.length === 1 ? 'GUARDADO' : 'GUARDADOS',
-    footerTone: 'success',
-  });
+/** `A`, `A y B`, `A, B y C`. */
+function listNames(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`;
 }
 
 /**
- * Los que no se pudieron guardar (ya guardado por otro ARCLI en el medio, un dato inválido, la base), en un panel de
- * atención, cada uno con su motivo. Sin ninguno, `undefined`.
+ * Lo que no se guardó, en un panel de atención: cada uno con su motivo (también el del exterior que ya estaba) y, si la
+ * base de clientes cortó la serie, un solo aviso con su motivo y cuáles quedaron sin guardar. Sin nada, `undefined`.
  */
-export function formatClientsFailedFromVouchers(results: readonly ClientFromVoucherResult[]): string | undefined {
-  const failed = results.flatMap((result) => (result.kind === 'failed' ? [result] : []));
+export function formatClientsFailedFromVouchers(outcome: ClientsFromVouchersOutcome): string | undefined {
+  const { baseFailure, results } = outcome;
+  const items = results.flatMap((result) => {
+    if (result.kind === 'already-saved') {
+      return [`${clientCandidateName(result.candidate)}: ya está guardado como ${clientDisplayName(result.client)}.`];
+    }
 
-  if (failed.length === 0) {
+    return result.kind === 'failed' && result.error !== baseFailure
+      ? [`${clientCandidateName(result.candidate)}: ${failureReason(result.error)}.`]
+      : [];
+  });
+  const cut = results.flatMap((result) =>
+    result.kind === 'skipped' || (result.kind === 'failed' && result.error === baseFailure)
+      ? [clientCandidateName(result.candidate)]
+      : [],
+  );
+  const notices: AttentionNotice[] = [
+    ...(items.length === 0
+      ? []
+      : [{ items, text: items.length === 1 ? 'Este quedó sin guardar:' : 'Estos quedaron sin guardar:' }]),
+    ...(baseFailure === undefined
+      ? []
+      : [
+          {
+            text: `No se pudo guardar en tus clientes: ${failureReason(baseFailure)}. No se siguió con los demás: ${listNames(cut)} ${cut.length === 1 ? 'quedó' : 'quedaron'} sin guardar.`,
+          },
+        ]),
+  ];
+
+  if (notices.length === 0) {
     return undefined;
   }
 
-  return attentionNoticesPanel(failed.length === 1 ? 'No se guardó' : 'No se guardaron', [
-    {
-      items: failed.map(({ candidate, error }) => `${clientCandidateName(candidate)}: ${failureReason(error)}.`),
-      text: failed.length === 1 ? 'Este quedó sin guardar:' : 'Estos quedaron sin guardar:',
-    },
-  ]);
+  return attentionNoticesPanel(items.length + cut.length === 1 ? 'No se guardó' : 'No se guardaron', notices);
 }
 
-/** Los avisos del padrón de los guardados, cada uno una sola vez: en testing, "no se consulta el padrón" es de todos. */
-export function clientsFromVouchersPadronWarnings(results: readonly ClientFromVoucherResult[]): readonly string[] {
-  return [...new Set(results.flatMap((result) => (result.kind === 'created' ? result.warnings : [])))];
+/**
+ * Los avisos del padrón, cada uno una sola vez: el de testing ("no se consulta el padrón") es el mismo para todos. Si
+ * el padrón falló en producción, un solo aviso con el motivo y qué hacer, en palabras del asistente: desde ahí no se
+ * consultó más.
+ */
+export function clientsFromVouchersPadronWarnings(outcome: ClientsFromVouchersOutcome): readonly string[] {
+  const failure =
+    outcome.padronFailure === undefined
+      ? []
+      : [
+          `No se pudo consultar el padrón de ARCA: ${padronFailureParts(outcome.padronFailure).reason}. No se volvió a consultar: desde ahí, los que tienen CUIT se guardaron con los datos de su comprobante, sin completar. Completalos después desde la ficha de cada uno, con "Editar" y "Actualizar desde el padrón".`,
+        ];
+
+  return [
+    ...failure,
+    ...new Set(outcome.results.flatMap((result) => (result.kind === 'created' ? result.warnings : []))),
+  ];
 }

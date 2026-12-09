@@ -75,12 +75,25 @@ describe('memoryVoucherRecordStore: listReceivers como el adaptador', () => {
     exported(76_500_000_000_005, '2026-11-05', {
       clienteId: 'cliente-1',
       receptorIdImpositivo: 'us-1',
+      receptorNombre: 'Acme',
       receptorPais: 212,
     }),
-    exported(76_500_000_000_006, '2026-11-06', { receptorIdImpositivo: 'US 1', receptorPais: 212 }),
+    exported(76_500_000_000_006, '2026-11-06', {
+      receptorIdImpositivo: 'US 1',
+      receptorNombre: 'ACME Inc',
+      receptorPais: 212,
+    }),
     exported(76_500_000_000_007, '2026-11-07', { receptorNombre: 'Globex', receptorPais: 203 }),
     exported(76_500_000_000_008, '2026-11-08', { receptorNombre: 'globex', receptorPais: 203 }),
     exported(76_500_000_000_009, '2026-11-09', { receptorDomicilio: 'Sin nombre', receptorPais: 203 }),
+    // Con ID y sin nombre: no se puede guardar, no cuenta.
+    exported(76_500_000_000_010, '2026-11-10', { receptorIdImpositivo: 'SIN-NOMBRE', receptorPais: 203 }),
+    // CDI y pasaporte: la base de clientes no los acepta, no cuentan (tampoco en el grupo de su número).
+    local(76_500_000_000_011, '2026-11-11', '30711111111', 87),
+    local(76_500_000_000_012, '2026-11-12', '55555555', 94),
+    // El mismo día y el mismo número, Factura A y B a receptores distintos: desempata el tipo, igual en las dos.
+    { ...local(76_500_000_000_013, '2026-11-13', '20333333334', 80), numero: 5, tipo: 1 },
+    { ...local(76_500_000_000_014, '2026-11-13', '27444444445', 80), numero: 5, tipo: 6 },
   ];
 
   it('trae los mismos receptores, en el mismo orden y con el mismo último', async () => {
@@ -92,6 +105,7 @@ describe('memoryVoucherRecordStore: listReceivers como el adaptador', () => {
     const expected = await sqlite.listReceivers();
 
     expect(await memory.listReceivers()).toEqual(expected);
-    expect(expected.map(({ cantidad }) => cantidad)).toEqual([2, 2, 2, 1]);
+    expect(expected.map(({ cantidad }) => cantidad)).toEqual([2, 2, 2, 1, 1, 1]);
+    expect(expected.slice(3, 5).map(({ ultimo }) => ultimo.tipo)).toEqual([6, 1]);
   });
 });

@@ -6,11 +6,18 @@
   = Agregar desde tus comprobantes (nuevo)
 
 ? [seleccion multiple] ¿A cuáles agregamos como clientes?
-  [ ] Panadería La Espiga SRL · 3 comprobantes — CUIT 30-70000000-8 · Último: Factura A del 01/12/2026
-  [ ] Globex Corp. · 2 comprobantes — Exterior · país 203 · Último: Factura de exportación E del 28/11/2026
-  [ ] María López · 1 comprobante — DNI 23.456.789 · Último: Factura B del 25/11/2026
+  [ ] Panadería La Espiga SRL (3) — 3 comprobantes; el último, Factura A del 01/12/2026 · CUIT 30-70000000-8
+  [ ] Globex Corp. (2) — 2 comprobantes; el último, Factura de exportación E del 28/11/2026 · Exterior · Estados Unidos (212)
+  [ ] María López (1) — 1 comprobante; el último, Factura B del 25/11/2026 · DNI 23.456.789
   ayuda: Se guardan con los datos de su último comprobante.
-  = María López · 1 comprobante
+  = María López (1)
+
+== pantalla ==
+┌                                                                                          ┐
+
+         Se guardan en tus clientes, que son los mismos en testing y en producción.
+
+└                                                                                          ┘
 
 ? [lista] ¿Guardamos a María López como cliente?
   arranca en: (ninguna)
@@ -19,9 +26,9 @@
   = No, volver a la lista
 
 ? [seleccion multiple] ¿A cuáles agregamos como clientes?
-  [ ] Panadería La Espiga SRL · 3 comprobantes — CUIT 30-70000000-8 · Último: Factura A del 01/12/2026
-  [ ] Globex Corp. · 2 comprobantes — Exterior · país 203 · Último: Factura de exportación E del 28/11/2026
-  [x] María López · 1 comprobante — DNI 23.456.789 · Último: Factura B del 25/11/2026
+  [ ] Panadería La Espiga SRL (3) — 3 comprobantes; el último, Factura A del 01/12/2026 · CUIT 30-70000000-8
+  [ ] Globex Corp. (2) — 2 comprobantes; el último, Factura de exportación E del 28/11/2026 · Exterior · Estados Unidos (212)
+  [x] María López (1) — 1 comprobante; el último, Factura B del 25/11/2026 · DNI 23.456.789
   ayuda: Se guardan con los datos de su último comprobante.
   = (nada marcado)
 

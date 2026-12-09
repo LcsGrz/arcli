@@ -8,8 +8,9 @@
 == pantalla ==
 ┌                                                                                          ┐
 
-    No hay a quién agregar desde tus comprobantes de testing: no hay ninguno guardado en
-                esta computadora, o son a consumidor final sin identificar.
+             No hay a quién agregar desde tus comprobantes de testing: ninguno
+              de los guardados en esta computadora es a un receptor con CUIT,
+                  CUIL o DNI, ni una factura E con el nombre del cliente.
 
 └                                                                                          ┘
 

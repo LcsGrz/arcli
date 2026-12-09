@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import type { ClientData } from '../../../modules/clients/client-store';
 import { BACK } from '../../../modules/interactive/wizard';
 import { runClientsMenu } from '../clients.flow';
@@ -14,8 +15,10 @@ import {
   COOP,
   JUAN,
   savedClientByDocument,
+  savedClients,
   seedClients,
   seedVoucherRecords,
+  seedVoucherRecordsIn,
 } from './saved-clients.fixture';
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
 import { createBillingSession, NOW } from './screens.fixtures';
@@ -76,7 +79,7 @@ vi.mock('../prompts', async (importOriginal) => ({
   editRowsStep: (...args: Parameters<typeof screens.prompts.editRowsStep>) => screens.prompts.editRowsStep(...args),
   eraseLastAnswer: () => undefined,
   fitPageSize: () => 12,
-  isPromptCancellation: () => false,
+  isPromptCancellation: (error: unknown) => error !== undefined && error === promptCancellation.error,
 }));
 
 /** Lo que cambia de la config de prueba en un test (por ejemplo, `consultarPadron`). */
@@ -90,6 +93,25 @@ vi.mock('../../../modules/config/config.service', () => ({
       return createBillingSession(configOverrides.value).runtime.config;
     }
   },
+}));
+
+/** El error que cuenta como Ctrl+C en un test (sin él, ninguno). */
+const promptCancellation = vi.hoisted(() => ({ error: undefined as unknown }));
+
+/** El padrón de ARCA de los tests en producción. */
+const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null>>());
+
+vi.mock('../../../services/arca/arca-padron.gateway', () => ({
+  ArcaPadronGateway: class {
+    public getTaxpayer = getTaxpayer;
+  },
+}));
+
+/** La tabla de países de WSFEX, para el nombre del país de los del exterior. */
+vi.mock('../../export-voucher-gateway', () => ({
+  createExportVoucherGateway: () => ({
+    getDestinationCountries: async () => [{ code: 212, name: 'ESTADOS UNIDOS' }],
+  }),
 }));
 
 vi.mock('../session', async (importOriginal) => ({
@@ -111,6 +133,20 @@ const clientsMenu = () => runClientsMenu({});
 async function golden(name: string, steps: Steps, run: () => Promise<unknown> = clientsMenu): Promise<void> {
   screens = createScreens(run === clientsMenu ? [...steps, [MENU, BACK]] : steps);
   await recordFlow(screens, run);
+  await expectScreens(screens, name);
+}
+
+/** Como `golden`, con lo que fue a stderr (lo que no se guardó, los avisos) al final, en "== stderr ==". */
+async function goldenWithErrors(name: string, steps: Steps): Promise<void> {
+  screens = createScreens([...steps, [MENU, BACK]]);
+  await recordFlow(screens, clientsMenu);
+
+  const errors = stderrText();
+
+  if (errors.trim() !== '') {
+    screens.section('stderr', errors.trimEnd());
+  }
+
   await expectScreens(screens, name);
 }
 
@@ -142,6 +178,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   configOverrides.value = {};
+  promptCancellation.error = undefined;
+  getTaxpayer.mockReset();
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -419,7 +457,7 @@ async function seedReceivers(): Promise<void> {
       receptorDomicilio: 'Av. Principal 1, Ciudad',
       receptorIdImpositivo: 'GX-1',
       receptorNombre: 'Globex Corp.',
-      receptorPais: 203,
+      receptorPais: 212,
       servicio: 'wsfex',
       tipo: 19,
     })),
@@ -438,7 +476,7 @@ function stderrText(): string {
 describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
   it('la lista por cantidad, sin los que ya son clientes; guarda solo los elegidos con los datos del último', async () => {
     await seedReceivers();
-    await golden('clientes/desde-comprobantes', [
+    await goldenWithErrors('clientes/desde-comprobantes', [
       [MENU, FROM_VOUCHERS],
       [CANDIDATES, ['Panadería La Espiga SRL', 'Globex Corp.']],
       [/^¿Guardamos a los 2 como clientes\?/, 'Sí, guardarlos'],
@@ -451,12 +489,17 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
       tipoDocumento: 80,
     });
     expect(await savedClientByDocument('23456789')).toBeUndefined();
+    // El del exterior, con el nombre del país: la ficha no dice "212 (código de ARCA)".
+    expect((await savedClients()).find((client) => client.nombre === 'Globex Corp.')).toMatchObject({
+      extras: { 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } },
+      pais: 212,
+    });
     expect(stderrText()).toBe('');
   });
 
   it('"No, volver a la lista" vuelve con lo marcado; sin elegir ninguno, no se guarda nada', async () => {
     await seedReceivers();
-    await golden('clientes/desde-comprobantes-ninguno', [
+    await goldenWithErrors('clientes/desde-comprobantes-ninguno', [
       [MENU, FROM_VOUCHERS],
       [CANDIDATES, ['María López']],
       [/^¿Guardamos a María López como cliente\?/, 'No, volver a la lista'],
@@ -470,7 +513,7 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
 
   it('sin comprobantes guardados, lo dice en lugar de una lista vacía', async () => {
     await seedVoucherRecords({ receptorCondicionIva: 5, receptorNumeroDocumento: '0', receptorTipoDocumento: 99 });
-    await golden('clientes/desde-comprobantes-sin-comprobantes', [[MENU, FROM_VOUCHERS]]);
+    await goldenWithErrors('clientes/desde-comprobantes-sin-comprobantes', [[MENU, FROM_VOUCHERS]]);
 
     expect(screens.transcript()).not.toContain('¿A cuáles agregamos');
   });
@@ -480,7 +523,7 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
       { receptorNumeroDocumento: ACME.numeroDocumento, receptorTipoDocumento: 80 },
       { receptorNumeroDocumento: JUAN.numeroDocumento, receptorTipoDocumento: 96 },
     );
-    await golden('clientes/desde-comprobantes-todos-guardados', [[MENU, FROM_VOUCHERS]]);
+    await goldenWithErrors('clientes/desde-comprobantes-todos-guardados', [[MENU, FROM_VOUCHERS]]);
 
     expect(screens.transcript()).not.toContain('¿A cuáles agregamos');
   });
@@ -498,7 +541,7 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
       })),
       { receptorNombre: 'Empresa de Ejemplo SRL', receptorNumeroDocumento: '20201797064', receptorTipoDocumento: 80 },
     );
-    await golden('clientes/desde-comprobantes-con-fallas', [
+    await goldenWithErrors('clientes/desde-comprobantes-con-fallas', [
       [MENU, FROM_VOUCHERS],
       [CANDIDATES, ['Mal Cargado SA', 'Panadería La Espiga SRL', 'Empresa de Ejemplo SRL']],
       [/^¿Guardamos a los 3 como clientes\?/, 'Sí, guardarlos'],
@@ -521,7 +564,7 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
     await seedReceivers();
 
     try {
-      await golden('clientes/desde-comprobantes-40-columnas-ascii', [
+      await goldenWithErrors('clientes/desde-comprobantes-40-columnas-ascii', [
         [MENU, FROM_VOUCHERS],
         [CANDIDATES, ['Panadería La Espiga SRL', 'Globex Corp.']],
         [/^¿Guardamos a los 2 como clientes\?/, 'Sí, guardarlos'],
@@ -536,5 +579,73 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
     expect(panels.filter((line) => line.length > 40)).toEqual([]);
     // eslint-disable-next-line no-control-regex
     expect(panels.join('\n').match(/[^\u0000-\u007F¿¡áéíóúüñÁÉÍÓÚÜÑ]/g)).toBeNull();
+  });
+});
+
+/** Tres receptores con CUIT que todavía no son clientes, uno por empresa. */
+const THREE_CUITS = [
+  ['30700000008', 'Panadería La Espiga SRL'],
+  ['20201797064', 'Empresa de Ejemplo SRL'],
+  ['20111111112', 'Estudio Contable Uno'],
+] as const;
+
+async function seedThreeCuits(): Promise<void> {
+  await seedVoucherRecordsIn(
+    'produccion',
+    ...THREE_CUITS.map(([receptorNumeroDocumento, receptorNombre]) => ({
+      receptorNombre,
+      receptorNumeroDocumento,
+      receptorTipoDocumento: 80,
+    })),
+  );
+}
+
+const CHOOSE_THREE: Steps = [
+  [MENU, FROM_VOUCHERS],
+  [CANDIDATES, THREE_CUITS.map(([, name]) => name)],
+  [/^¿Guardamos a los 3 como clientes\?/, 'Sí, guardarlos'],
+];
+
+describe('golden de pantallas: agregar desde tus comprobantes en producción, con el padrón', () => {
+  beforeEach(() => {
+    configOverrides.value = { consultarPadron: true, entornoPorDefecto: 'produccion' };
+  });
+
+  it('un padrón que falla se consulta una vez: los tres se guardan y el aviso sale una vez, sin flags', async () => {
+    getTaxpayer.mockRejectedValue(
+      new AppError('El certificado no está autorizado para consultar el padrón de ARCA.', {
+        code: 'PADRON_SERVICE_NOT_AUTHORIZED',
+        suggestion: 'Autorizalo en ARCA, o usá `--sin-padron`.',
+      }),
+    );
+    await seedThreeCuits();
+    await goldenWithErrors('clientes/desde-comprobantes-padron-falla', CHOOSE_THREE);
+
+    const errors = stderrText();
+
+    expect(getTaxpayer).toHaveBeenCalledTimes(1);
+
+    for (const [cuit] of THREE_CUITS) {
+      expect(await savedClientByDocument(cuit)).toBeDefined();
+    }
+
+    expect(errors.split('No se pudo consultar el padrón de ARCA').length - 1).toBe(1);
+    expect(errors).toContain('"Actualizar desde el padrón"');
+    expect(errors).not.toContain('--');
+    expect(errors).not.toContain('arcli ');
+  });
+
+  it('Ctrl+C mientras se consulta el padrón corta la serie: no guarda ninguno', async () => {
+    promptCancellation.error = new Error('Ctrl+C');
+    getTaxpayer.mockRejectedValue(promptCancellation.error);
+    await seedThreeCuits();
+    screens = createScreens(CHOOSE_THREE);
+
+    await expect(recordFlow(screens, clientsMenu)).rejects.toBe(promptCancellation.error);
+    expect(getTaxpayer).toHaveBeenCalledTimes(1);
+
+    for (const [cuit] of THREE_CUITS) {
+      expect(await savedClientByDocument(cuit)).toBeUndefined();
+    }
   });
 });

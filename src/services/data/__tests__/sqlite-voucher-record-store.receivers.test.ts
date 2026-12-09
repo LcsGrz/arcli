@@ -121,14 +121,15 @@ describe('listReceivers', () => {
       exported('2026-11-01', { receptorIdImpositivo: 'ab-12 3', receptorNombre: 'Acme Inc' }),
       exported('2026-11-03', { receptorIdImpositivo: 'AB123', receptorNombre: 'Acme Inc.' }),
       // Otro país con el mismo ID: otro receptor.
-      exported('2026-11-02', { receptorIdImpositivo: 'AB123', receptorPais: 203 }),
+      exported('2026-11-02', { receptorIdImpositivo: 'AB123', receptorNombre: 'Acme SA', receptorPais: 203 }),
       exported('2026-11-04', { receptorCuitPais: '55000002206', receptorNombre: 'Globex' }),
       exported('2026-11-05', { receptorCuitPais: '55000002206', receptorNombre: 'GLOBEX' }),
       // Otro CUIT del país: otro receptor con el mismo nombre.
       exported('2026-11-06', { receptorCuitPais: '55000002214', receptorNombre: 'Globex' }),
-      // Sin país, o sin ID ni nombre: no se sabe quién es.
+      // Sin país, o sin nombre (aunque tenga ID): no se puede guardar como cliente.
       exported('2026-11-07', { receptorNombre: 'Sin país', receptorPais: undefined }),
       exported('2026-11-08', { receptorDomicilio: 'Solo domicilio' }),
+      exported('2026-11-09', { receptorIdImpositivo: 'SOLO-ID' }),
     ]);
 
     const receivers = await store.listReceivers();
@@ -151,10 +152,10 @@ describe('listReceivers', () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll([
-      exported('2026-11-01', { clienteId: 'cliente-1', receptorIdImpositivo: 'X1' }),
-      exported('2026-11-02', { clienteId: 'cliente-1', receptorIdImpositivo: 'X1' }),
-      exported('2026-11-03', { clienteId: 'cliente-2', receptorIdImpositivo: 'X1' }),
-      exported('2026-11-04', { receptorIdImpositivo: 'X1' }),
+      exported('2026-11-01', { clienteId: 'cliente-1', receptorIdImpositivo: 'X1', receptorNombre: 'X' }),
+      exported('2026-11-02', { clienteId: 'cliente-1', receptorIdImpositivo: 'X1', receptorNombre: 'X' }),
+      exported('2026-11-03', { clienteId: 'cliente-2', receptorIdImpositivo: 'X1', receptorNombre: 'X' }),
+      exported('2026-11-04', { receptorIdImpositivo: 'X1', receptorNombre: 'X' }),
     ]);
 
     const [receiver] = await store.listReceivers();

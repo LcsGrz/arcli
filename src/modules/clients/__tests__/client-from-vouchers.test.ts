@@ -10,6 +10,7 @@ import {
   type ClientCandidate,
   clientDataFromReceiver,
   findClientCandidates,
+  withCountryNames,
 } from '../client-from-vouchers';
 import type { ClientPadronOptions } from '../client-padron';
 
@@ -165,7 +166,10 @@ describe('findClientCandidates', () => {
 
     await clients.remove(acme!.id);
 
-    const candidates = await found([exported({ clienteId: acme!.id, receptorIdImpositivo: 'US-1' })], clients);
+    const candidates = await found(
+      [exported({ clienteId: acme!.id, receptorIdImpositivo: 'US-1', receptorNombre: 'Acme' })],
+      clients,
+    );
 
     expect(candidates.map(({ data }) => data.idImpositivo)).toEqual(['US-1']);
   });
@@ -232,7 +236,7 @@ describe('addClientsFromVouchers', () => {
     const store = memoryClientStore();
     const chosen = all.filter(({ data }) => data.numeroDocumento !== OTHER_CLIENT_CUIT);
 
-    const results = await addClientsFromVouchers(store, chosen, { padron: NO_PADRON });
+    const { results } = await addClientsFromVouchers(store, chosen, { padron: NO_PADRON });
 
     expect(results.map(({ kind }) => kind)).toEqual(['created', 'created']);
     expect(store.created).toEqual([
@@ -250,7 +254,7 @@ describe('addClientsFromVouchers', () => {
   it('sin elegir ninguno, no guarda nada', async () => {
     const store = memoryClientStore();
 
-    await expect(addClientsFromVouchers(store, [], { padron: NO_PADRON })).resolves.toEqual([]);
+    await expect(addClientsFromVouchers(store, [], { padron: NO_PADRON })).resolves.toEqual({ results: [] });
     expect(store.calls).toEqual([]);
   });
 
@@ -261,7 +265,7 @@ describe('addClientsFromVouchers', () => {
     // Otro ARCLI lo guardó mientras se elegía.
     const store = memoryClientStore([companyClient()]);
 
-    const results = await addClientsFromVouchers(store, [company!, other!], { padron: NO_PADRON });
+    const { results } = await addClientsFromVouchers(store, [company!, other!], { padron: NO_PADRON });
 
     expect(results[0]).toMatchObject({
       candidate: company,
@@ -275,9 +279,150 @@ describe('addClientsFromVouchers', () => {
     const [acme] = await candidates([exported({ receptorIdImpositivo: 'US-1', receptorNombre: 'Acme Inc.' })]);
     const store = memoryClientStore();
 
-    const [result] = await addClientsFromVouchers(store, [acme!] as ClientCandidate[], { padron: NO_PADRON });
+    const {
+      results: [result],
+    } = await addClientsFromVouchers(store, [acme!] as ClientCandidate[], { padron: NO_PADRON });
 
     expect(result?.kind).toBe('created');
     expect(store.created).toEqual([{ idImpositivo: 'US-1', nombre: 'Acme Inc.', pais: 212 }]);
+  });
+});
+
+/*
+ * Revisión de #393: la E sin nombre, los del exterior que son el mismo, el padrón que falla en producción, Ctrl+C, la
+ * base que no deja guardar y el nombre del país.
+ */
+
+const PRODUCTION_PADRON = (getTaxpayer: PadronGateway['getTaxpayer']): ClientPadronOptions => ({
+  ...NO_PADRON,
+  enabled: true,
+  environment: 'produccion',
+  gateway: () => ({ getTaxpayer }) as PadronGateway,
+});
+
+/** Tres receptores con CUIT, uno detrás del otro. */
+const THREE_CUITS = ['20201797064', '30712222227', '30709965812'];
+
+async function threeCandidates() {
+  return found(
+    THREE_CUITS.map((cuit, index) =>
+      stored({ receptorNombre: `Empresa ${index + 1}`, receptorNumeroDocumento: cuit, receptorTipoDocumento: 80 }),
+    ),
+  );
+}
+
+describe('revisión: candidatos', () => {
+  it('una E con ID impositivo y sin nombre no se ofrece: no se puede guardar', () => {
+    expect(clientDataFromReceiver(exported({ receptorIdImpositivo: 'US-1' }))).toBeUndefined();
+  });
+
+  it('los del exterior que son el mismo (tildes, mayúsculas, sin CUIT del país) van juntos, con el último', async () => {
+    const candidates = await found([
+      exported({ fecha: '2026-11-01', receptorNombre: 'Société Générale', receptorPais: 203 }),
+      exported({
+        fecha: '2026-11-05',
+        receptorCuitPais: '55000002206',
+        receptorNombre: 'SOCIÉTÉ  GÉNÉRALE ',
+        receptorPais: 203,
+      }),
+      toCompany(),
+    ]);
+
+    expect(candidates.map(({ cantidad, data }) => [cantidad, data.nombre ?? data.numeroDocumento])).toEqual([
+      [2, 'SOCIÉTÉ  GÉNÉRALE '],
+      [1, CLIENT_CUIT],
+    ]);
+  });
+});
+
+describe('revisión: guardar los elegidos', () => {
+  it('dos del exterior que son el mismo: uno se crea y el otro ya está guardado', async () => {
+    const [first] = await found([exported({ receptorNombre: 'Société Générale', receptorPais: 203 })]);
+    const [second] = await found([exported({ receptorNombre: 'SOCIÉTÉ GÉNÉRALE', receptorPais: 203 })]);
+    const store = memoryClientStore();
+
+    const { results } = await addClientsFromVouchers(store, [first!, second!], { padron: NO_PADRON });
+
+    expect(results.map(({ kind }) => kind)).toEqual(['created', 'already-saved']);
+    expect(store.created).toHaveLength(1);
+  });
+
+  it('en producción, un padrón que falla se consulta una vez: los demás se guardan sin consultarlo', async () => {
+    const getTaxpayer = vi.fn(async () => {
+      throw new Error('ARCA no responde');
+    });
+    const store = memoryClientStore();
+
+    const outcome = await addClientsFromVouchers(store, await threeCandidates(), {
+      padron: PRODUCTION_PADRON(getTaxpayer),
+    });
+
+    expect(getTaxpayer).toHaveBeenCalledTimes(1);
+    expect(outcome.padronFailure).toEqual(new Error('ARCA no responde'));
+    expect(outcome.results.map((result) => [result.kind, result.kind === 'created' ? result.warnings : []])).toEqual([
+      ['created', []],
+      ['created', []],
+      ['created', []],
+    ]);
+  });
+
+  it('en producción, lo que trae el padrón completa lo que falta y queda anotado', async () => {
+    const getTaxpayer = vi.fn(async () => ({ address: 'Calle 1', ivaCondition: 'responsable-inscripto', name: 'X' }));
+    const store = memoryClientStore();
+    const [first] = await threeCandidates();
+
+    await addClientsFromVouchers(store, [first!], { padron: PRODUCTION_PADRON(getTaxpayer as never) });
+
+    expect(getTaxpayer).toHaveBeenCalledTimes(1);
+    expect(store.created[0]).toMatchObject({ condicionIva: 1, domicilio: 'Calle 1', nombre: first?.data.nombre });
+    expect(store.created[0]?.padronConsultadoEl).toBeDefined();
+  });
+
+  it('Ctrl+C mientras se consulta el padrón corta la serie: no guarda ese ni los que siguen', async () => {
+    const interruption = new Error('Ctrl+C');
+    const store = memoryClientStore();
+
+    await expect(
+      addClientsFromVouchers(store, await threeCandidates(), {
+        isInterruption: (error) => error === interruption,
+        padron: PRODUCTION_PADRON(async () => {
+          throw interruption;
+        }),
+      }),
+    ).rejects.toBe(interruption);
+    expect(store.created).toEqual([]);
+  });
+
+  it('la base de clientes tomada corta la serie: ese falla y los demás quedan sin intentar', async () => {
+    const store = memoryClientStore();
+    const create = vi.spyOn(store, 'create').mockRejectedValue(new LocalDataError('locked', 'database is locked'));
+
+    const outcome = await addClientsFromVouchers(store, await threeCandidates(), { padron: NO_PADRON });
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(outcome.baseFailure).toBeInstanceOf(LocalDataError);
+    expect(outcome.results.map(({ kind }) => kind)).toEqual(['failed', 'skipped', 'skipped']);
+  });
+
+  it('con la tabla de países, uno del exterior se ve y se guarda con el nombre del país', async () => {
+    const candidates = withCountryNames(
+      await found([exported({ receptorIdImpositivo: 'US-1', receptorNombre: 'Acme Inc.' })]),
+      [{ code: 212, name: 'ESTADOS UNIDOS' }],
+    );
+    const store = memoryClientStore();
+    const countries = vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]);
+
+    expect(candidates[0]?.data.extras).toEqual({ 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } });
+
+    await addClientsFromVouchers(store, candidates, { countries, padron: NO_PADRON });
+
+    expect(store.created).toEqual([
+      {
+        extras: { 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } },
+        idImpositivo: 'US-1',
+        nombre: 'Acme Inc.',
+        pais: 212,
+      },
+    ]);
   });
 });

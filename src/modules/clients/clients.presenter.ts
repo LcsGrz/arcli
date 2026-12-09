@@ -47,7 +47,7 @@ import {
   type HabitualKey,
 } from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
-import type { StoredClient } from './client-store';
+import type { ClientData, StoredClient } from './client-store';
 
 /**
  * Cómo se ven los clientes guardados (CLIENTES-1 PR 2): el `Cliente` del `--json` y los textos de `arcli clientes`,
@@ -208,7 +208,10 @@ function formatDay(iso: string): string {
  * `Estados Unidos (212)`, con el nombre guardado de la tabla de ARCA. Cargado por código sin red no hay nombre: el
  * código solo, o con `fallback` (`212 (código de ARCA)` en la ficha).
  */
-function formatCountry(client: StoredClient, fallback: (code: number) => string): string | undefined {
+function formatCountry(
+  client: Pick<ClientData, 'extras' | 'pais'>,
+  fallback: (code: number) => string,
+): string | undefined {
   if (client.pais === undefined) {
     return undefined;
   }
@@ -218,8 +221,11 @@ function formatCountry(client: StoredClient, fallback: (code: number) => string)
   return name === undefined ? fallback(client.pais) : `${titleCaseName(name)} (${client.pais})`;
 }
 
-/** `Exterior · Estados Unidos (212)`, o `Exterior · país 212` sin el nombre. */
-function formatForeign(client: StoredClient): string | undefined {
+/**
+ * `Exterior · Estados Unidos (212)`, o `Exterior · país 212` sin el nombre: la lista de clientes y "Agregar desde tus
+ * comprobantes" del asistente.
+ */
+export function formatForeign(client: Pick<ClientData, 'extras' | 'pais'>): string | undefined {
   const country = formatCountry(client, (code) => `país ${code}`);
 
   return country === undefined ? undefined : `Exterior ${uiSymbol('separator')} ${country}`;

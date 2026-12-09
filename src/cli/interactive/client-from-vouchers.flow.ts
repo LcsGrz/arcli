@@ -2,13 +2,15 @@ import {
   addClientsFromVouchers,
   type ClientCandidate,
   findClientCandidates,
+  withCountryNames,
 } from '../../modules/clients/client-from-vouchers';
+import type { ClientCountries } from '../../modules/clients/client-input';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
+import type { ExportCountry } from '../../modules/export/export.types';
 import { BACK } from '../../modules/interactive/wizard';
-import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
-import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
+import type { VoucherReceiver } from '../../modules/vouchers/voucher-record-store';
 import { colorize, noticePanel, writeTerminalError, writeTerminalOutput } from '../../ui';
-import { openLocalVoucherRecords } from '../local-records';
+import { ResentSignalError } from '../interruption';
 
 import {
   clientCandidateChoice,
@@ -17,17 +19,19 @@ import {
   clientsFromVouchersPadronWarnings,
   formatClientsFailedFromVouchers,
   formatClientsSavedFromVouchers,
+  TESTING_CLIENTS_NOTICE,
 } from './client-from-vouchers.presenter';
 import {
   type ClientsContext,
   type ClientsOutcome,
   countriesOf,
   LOCAL_DATA_WARNINGS,
+  localVoucherRecords,
   PADRON_WARNINGS,
   padronOptions,
   writeClientWarnings,
 } from './clients-shared';
-import { chooseManyStep, confirm } from './prompts';
+import { chooseManyStep, confirm, isPromptCancellation } from './prompts';
 import { showAssistantError } from './show-assistant-error';
 
 /*
@@ -40,41 +44,41 @@ import { showAssistantError } from './show-assistant-error';
 /** Lo que dice al elegir ninguno: se vuelve al menú sin guardar. */
 const NONE_CHOSEN_NOTICE = 'No elegiste ninguno: no se guardó nada.';
 
+/** Ctrl+C (o la segunda señal) mientras se espera a ARCA: corta la serie entera. */
+const isInterruption = (error: unknown) => isPromptCancellation(error) || error instanceof ResentSignalError;
+
 /**
- * Los receptores de la base de comprobantes del entorno. Sin CUIT en la config no hay base: lo dice la de clientes, con
- * el mismo error que "Buscar un cliente…". Si la base de comprobantes no se puede leer, su error queda en `failure`
- * (con el nombre de esa base), para no confundirlo con el de la agenda.
+ * La tabla de países de ARCA, una sola vez por serie, para ver y guardar el nombre del país de los del exterior. Si no
+ * se puede traer (sin certificado, ARCA que no responde), se sigue con el código; Ctrl+C corta.
  */
-function receiversOf(context: ClientsContext): {
-  readonly failure: () => unknown;
-  readonly port: Pick<VoucherRecordStore, 'listReceivers'>;
+function onceCountries(context: ClientsContext): {
+  readonly countries: ClientCountries;
+  readonly load: () => Promise<readonly ExportCountry[] | undefined>;
 } {
-  const { runtime } = context;
-  let failure: unknown;
+  let table: Promise<readonly ExportCountry[]> | undefined;
+  const countries: ClientCountries = () => (table ??= countriesOf(context)());
 
   return {
-    failure: () => failure,
-    port: {
-      async listReceivers() {
-        if (runtime.cuit === undefined) {
-          await context.clients.store.list();
-
-          return [];
+    countries,
+    async load() {
+      try {
+        return await countries();
+      } catch (error) {
+        if (isInterruption(error)) {
+          throw error;
         }
 
-        try {
-          return await openLocalVoucherRecords({ ...runtime, cuit: runtime.cuit }).listReceivers();
-        } catch (error) {
-          failure = toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: runtime.environment });
-          throw failure;
-        }
-      },
+        table = undefined;
+
+        return undefined;
+      }
     },
   };
 }
 
 /** Los elegidos, o `undefined` si volvió (Esc o "Volver") o no eligió ninguno. "No" en la confirmación vuelve a la lista. */
 async function chooseCandidates(
+  context: ClientsContext,
   candidates: readonly ClientCandidate[],
 ): Promise<readonly ClientCandidate[] | undefined> {
   const choices = candidates.map((candidate) => ({ ...clientCandidateChoice(candidate), value: candidate }));
@@ -95,6 +99,11 @@ async function chooseCandidates(
       return undefined;
     }
 
+    // En testing, la agenda igual es la de producción: se dice antes de guardar.
+    if (context.runtime.environment === 'testing') {
+      writeTerminalOutput(noticePanel(TESTING_CLIENTS_NOTICE, 'warning'));
+    }
+
     const single = chosen.length === 1 ? clientCandidateName(chosen[0] as ClientCandidate) : undefined;
 
     // Guarda: ✓ en el "Sí". El "No" vuelve a la lista con lo marcado, sin ícono (abre otra pantalla).
@@ -106,7 +115,7 @@ async function chooseCandidates(
         single === undefined ? 'Sí, guardarlos' : 'Sí, guardarlo',
         'No, volver a la lista',
         undefined,
-        { icons: { no: null, yes: 'check' } },
+        { compactTop: context.runtime.environment === 'testing', icons: { no: null, yes: 'check' } },
       )
     ) {
       return chosen;
@@ -117,27 +126,43 @@ async function chooseCandidates(
 }
 
 /**
+ * Los receptores de la base de comprobantes, o `undefined` si no se pudo leer (lo dice, con el nombre de esa base, y
+ * vuelve al menú). Sin CUIT en la config, el error es el de la agenda, como en "Buscar un cliente…".
+ */
+async function readReceivers(context: ClientsContext): Promise<readonly VoucherReceiver[] | undefined> {
+  if (context.runtime.cuit === undefined) {
+    await context.clients.store.list();
+
+    return [];
+  }
+
+  try {
+    return await localVoucherRecords(context.runtime).listReceivers();
+  } catch (error) {
+    await showAssistantError(error);
+
+    return undefined;
+  }
+}
+
+/**
  * La opción del menú. Sin comprobantes con un receptor que se pueda guardar, o con todos ya como clientes, lo dice y
  * vuelve. Si no, la lista para elegir, la confirmación y qué se guardó y qué no (con su motivo). El padrón, como en
- * "Agregar un cliente": con CUIT, en producción y con `consultarPadron`; un aviso que se repite sale una vez.
+ * "Agregar un cliente" (con CUIT, en producción y con `consultarPadron`): un aviso que se repite sale una vez, y si
+ * falla no se consulta más. Ctrl+C mientras se espera a ARCA corta la serie y vuelve al menú principal.
  */
 export async function addClientsFromVouchersFlow(context: ClientsContext): Promise<ClientsOutcome> {
   const { runtime } = context;
-  const receivers = receiversOf(context);
-  let found: Awaited<ReturnType<typeof findClientCandidates>>;
+  const receivers = await readReceivers(context);
 
-  try {
-    found = await findClientCandidates({ clients: context.clients.store, vouchers: receivers.port });
-  } catch (error) {
-    // La de clientes la avisa el menú (`withReadableBase`); la de comprobantes, acá, con su nombre.
-    if (error !== receivers.failure()) {
-      throw error;
-    }
-
-    await showAssistantError(error);
-
+  if (receivers === undefined) {
     return 'seguir';
   }
+
+  const found = await findClientCandidates({
+    clients: context.clients.store,
+    vouchers: { listReceivers: async () => receivers },
+  });
 
   if (found.kind !== 'found') {
     writeTerminalOutput(noticePanel(clientCandidatesEmptyText(found.kind, runtime.environment), 'info'));
@@ -145,27 +170,34 @@ export async function addClientsFromVouchersFlow(context: ClientsContext): Promi
     return 'seguir';
   }
 
-  const chosen = await chooseCandidates(found.candidates);
+  const countries = onceCountries(context);
+  const foreign = found.candidates.some(({ data }) => data.numeroDocumento === undefined);
+  const table = foreign ? await countries.load() : undefined;
+  const chosen = await chooseCandidates(
+    context,
+    table === undefined ? found.candidates : withCountryNames(found.candidates, table),
+  );
 
   if (chosen === undefined) {
     return 'seguir';
   }
 
-  const results = await addClientsFromVouchers(context.clients.store, chosen, {
-    countries: countriesOf(context),
+  const outcome = await addClientsFromVouchers(context.clients.store, chosen, {
+    countries: countries.countries,
+    isInterruption,
     padron: padronOptions(context, undefined, isPadronLookupEnabled(runtime.config)),
   });
-  const saved = formatClientsSavedFromVouchers(results);
+  const saved = formatClientsSavedFromVouchers(outcome.results);
 
   if (saved !== undefined) {
     writeTerminalOutput(saved);
   }
 
-  if (results.some((result) => result.kind === 'failed')) {
-    writeTerminalError(() => formatClientsFailedFromVouchers(results) ?? '');
+  if (formatClientsFailedFromVouchers(outcome) !== undefined) {
+    writeTerminalError(() => formatClientsFailedFromVouchers(outcome) ?? '');
   }
 
-  writeClientWarnings(PADRON_WARNINGS, clientsFromVouchersPadronWarnings(results));
+  writeClientWarnings(PADRON_WARNINGS, clientsFromVouchersPadronWarnings(outcome));
   writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
 
   return 'seguir';

@@ -108,6 +108,11 @@ export async function savedClient(alias: string): Promise<StoredClient | undefin
   return clientStore(dataDirectory(), ISSUER_CUIT).findByAlias(alias);
 }
 
+/** Los clientes vigentes, como los ve otro proceso. */
+export async function savedClients(): Promise<readonly StoredClient[]> {
+  return clientStore(dataDirectory(), ISSUER_CUIT).list();
+}
+
 /** El cliente vigente con ese documento. */
 export async function savedClientByDocument(numeroDocumento: string): Promise<StoredClient | undefined> {
   return clientStore(dataDirectory(), ISSUER_CUIT).findByDocument(numeroDocumento);
@@ -145,12 +150,20 @@ let seededNumber = 0;
  * Comprobantes guardados en la base de testing del emisor de prueba ("Agregar desde tus comprobantes"): cada uno con su
  * propio CAE y número, una Factura C del 10/11/2026 salvo lo que se pase.
  */
-export async function seedVoucherRecords(...records: ReadonlyArray<Partial<VoucherRecord>>): Promise<void> {
+export function seedVoucherRecords(...records: ReadonlyArray<Partial<VoucherRecord>>): Promise<void> {
+  return seedVoucherRecordsIn('testing', ...records);
+}
+
+/** Como `seedVoucherRecords`, en la base de ese entorno. */
+export async function seedVoucherRecordsIn(
+  environment: ArcliEnvironment,
+  ...records: ReadonlyArray<Partial<VoucherRecord>>
+): Promise<void> {
   const store = openSqliteVoucherRecordStore({
     clock: systemClock,
     cuit: ISSUER_CUIT,
     dataDirectory: dataDirectory(),
-    environment: 'testing',
+    environment,
     version: '0.0.0-test',
   });
 

@@ -1,3 +1,4 @@
+import { documentTypeCode } from '../modules/billing/arca-codes';
 import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
 import type {
   LastNumber,
@@ -246,15 +247,24 @@ const RECEIVER_VOUCHER_FIELDS = [
   'tipo',
 ] as const satisfies ReadonlyArray<keyof ReceiverVoucher>;
 
+/** Los tipos de documento que acepta la base de clientes, como `RECEIVERS_SQL`: CUIT, CUIL y DNI. */
+const CLIENT_DOCUMENT_TYPES: ReadonlySet<number> = new Set([
+  documentTypeCode('cuit'),
+  documentTypeCode('cuil'),
+  documentTypeCode('dni'),
+]);
+
 /** Quién es el receptor, como `RECEIVERS_SQL` del adaptador (`lower`, `upper` y `trim` de SQLite: solo ASCII y espacios). */
 function receiverKey(record: StoredVoucherRecord): string | undefined {
   const document = record.receptorNumeroDocumento;
 
   if (document !== undefined) {
-    return document === '0' || record.receptorTipoDocumento === 99 ? undefined : `documento:${document}`;
+    return document === '0' || !CLIENT_DOCUMENT_TYPES.has(record.receptorTipoDocumento ?? 0)
+      ? undefined
+      : `documento:${document}`;
   }
 
-  if (record.receptorPais === undefined) {
+  if (record.receptorPais === undefined || record.receptorNombre === undefined) {
     return undefined;
   }
 
@@ -262,10 +272,6 @@ function receiverKey(record: StoredVoucherRecord): string | undefined {
     const id = record.receptorIdImpositivo.replace(/[ -]/g, '').replace(/[a-z]/g, (letter) => letter.toUpperCase());
 
     return `exterior:${record.receptorPais}:id:${id}`;
-  }
-
-  if (record.receptorNombre === undefined) {
-    return undefined;
   }
 
   const name = record.receptorNombre.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (letter) => letter.toLowerCase());

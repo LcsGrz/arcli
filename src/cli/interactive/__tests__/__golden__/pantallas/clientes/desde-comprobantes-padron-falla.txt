@@ -1,0 +1,50 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = Agregar desde tus comprobantes (nuevo)
+
+? [seleccion multiple] ¿A cuáles agregamos como clientes?
+  [ ] Estudio Contable Uno (1) — 1 comprobante; el último, Factura C del 10/11/2026 · CUIT 20-11111111-2
+  [ ] Empresa de Ejemplo SRL (1) — 1 comprobante; el último, Factura C del 10/11/2026 · CUIT 20-20179706-4
+  [ ] Panadería La Espiga SRL (1) — 1 comprobante; el último, Factura C del 10/11/2026 · CUIT 30-70000000-8
+  ayuda: Se guardan con los datos de su último comprobante.
+  = Estudio Contable Uno (1), Empresa de Ejemplo SRL (1), Panadería La Espiga SRL (1)
+
+? [lista] ¿Guardamos a los 3 como clientes?
+  arranca en: (ninguna)
+  · Sí, guardarlos
+  · No, volver a la lista
+  = Sí, guardarlos
+
+== pantalla ==
+┌ 3 CLIENTES AGREGADOS ────────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  • Estudio Contable Uno · CUIT 20-11111111-2                                             │
+│  • Empresa de Ejemplo SRL · CUIT 20-20179706-4                                           │
+│  • Panadería La Espiga SRL · CUIT 30-70000000-8                                          │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                        GUARDADOS                                         │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Agregar desde tus comprobantes (nuevo)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  > Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = ← Volver
+
+== stderr ==
+
+╭───────────────────────────────────────── PADRÓN ─────────────────────────────────────────╮
+╏                                                                                          │
+╏  No se pudo consultar el padrón de ARCA: el certificado no está autorizado para          │
+╏  consultar el padrón de ARCA. No se volvió a consultar: desde ahí, los que tienen CUIT   │
+╏  se guardaron con los datos de su comprobante, sin completar. Completalos después desde  │
+╏  la ficha de cada uno, con "Editar" y "Actualizar desde el padrón".                      │
+╏                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯

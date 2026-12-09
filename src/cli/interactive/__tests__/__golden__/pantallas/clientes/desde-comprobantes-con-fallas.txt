@@ -6,13 +6,20 @@
   = Agregar desde tus comprobantes (nuevo)
 
 ? [seleccion multiple] ¿A cuáles agregamos como clientes?
-  [ ] Mal Cargado SA · 5 comprobantes — CUIT 30-70000000-9 · Último: Factura C del 10/11/2026
-  [ ] Panadería La Espiga SRL · 3 comprobantes — CUIT 30-70000000-8 · Último: Factura A del 01/12/2026
-  [ ] Globex Corp. · 2 comprobantes — Exterior · país 203 · Último: Factura de exportación E del 28/11/2026
-  [ ] María López · 1 comprobante — DNI 23.456.789 · Último: Factura B del 25/11/2026
-  [ ] Empresa de Ejemplo SRL · 1 comprobante — CUIT 20-20179706-4 · Último: Factura C del 10/11/2026
+  [ ] Mal Cargado SA (5) — 5 comprobantes; el último, Factura C del 10/11/2026 · CUIT 30-70000000-9
+  [ ] Panadería La Espiga SRL (3) — 3 comprobantes; el último, Factura A del 01/12/2026 · CUIT 30-70000000-8
+  [ ] Globex Corp. (2) — 2 comprobantes; el último, Factura de exportación E del 28/11/2026 · Exterior · Estados Unidos (212)
+  [ ] María López (1) — 1 comprobante; el último, Factura B del 25/11/2026 · DNI 23.456.789
+  [ ] Empresa de Ejemplo SRL (1) — 1 comprobante; el último, Factura C del 10/11/2026 · CUIT 20-20179706-4
   ayuda: Se guardan con los datos de su último comprobante.
-  = Mal Cargado SA · 5 comprobantes, Panadería La Espiga SRL · 3 comprobantes, Empresa de Ejemplo SRL · 1 comprobante
+  = Mal Cargado SA (5), Panadería La Espiga SRL (3), Empresa de Ejemplo SRL (1)
+
+== pantalla ==
+┌                                                                                          ┐
+
+         Se guardan en tus clientes, que son los mismos en testing y en producción.
+
+└                                                                                          ┘
 
 ? [lista] ¿Guardamos a los 3 como clientes?
   arranca en: (ninguna)
@@ -38,3 +45,21 @@
   · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
   > Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
   = ← Volver
+
+== stderr ==
+
+╭────────────────────────────────────── NO SE GUARDÓ ──────────────────────────────────────╮
+╏                                                                                          │
+╏  Este quedó sin guardar:                                                                 │
+╏  • Mal Cargado SA: el CUIT 30700000009 no es válido: el dígito verificador no coincide;  │
+╏    revisá que esté bien escrito.                                                         │
+╏                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+╭───────────────────────────────────────── PADRÓN ─────────────────────────────────────────╮
+╏                                                                                          │
+╏  En testing no se consulta el padrón: sus datos son de prueba y los clientes son los     │
+╏  mismos en los dos entornos. Se guardó con lo escrito.                                   │
+╏                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯

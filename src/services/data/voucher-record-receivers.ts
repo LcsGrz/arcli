@@ -1,3 +1,4 @@
+import { documentTypeCode } from '../../modules/billing/arca-codes';
 import type { ReceiverVoucher, VoucherReceiver } from '../../modules/vouchers/voucher-record-store';
 
 import type { SqliteConnection } from './sqlite-driver';
@@ -22,17 +23,21 @@ const RECEIVER_FIELDS = [
   ['receptorTipoDocumento', 'receptor_tipo_documento', 'int'],
 ] as const;
 
-/**
- * Quién es cada receptor (`receptor`): su número de documento o, sin documento, su país con su ID impositivo (sin
- * espacios ni guiones, en mayúsculas) o con su nombre (en minúsculas) y su CUIT del país. El consumidor final sin
- * identificar (tipo 99 o número 0) y uno sin documento que no se puede reconocer no entran. `recientes` elige el último
- * de cada uno como `findByReceiver` ordena.
- */
 /** Lo que se lee del último de cada receptor. */
 const LAST_COLUMNS = ['cae', 'fecha', 'numero', 'punto_venta', 'tipo_arca', 'servicio']
   .concat(RECEIVER_FIELDS.map(([, column]) => column))
   .join(', ');
 
+/** Los tipos de documento que acepta la base de clientes: CUIT, CUIL y DNI. */
+const CLIENT_DOCUMENT_TYPES = [documentTypeCode('cuit'), documentTypeCode('cuil'), documentTypeCode('dni')].join(', ');
+
+/**
+ * Quién es cada receptor (`receptor`): su número de documento o, sin documento, su país con su ID impositivo (sin
+ * espacios ni guiones, en mayúsculas) o con su nombre (en minúsculas) y su CUIT del país. Solo cuentan los que se
+ * pueden guardar como cliente: con CUIT, CUIL o DNI (no el consumidor final sin identificar, ni CDI o pasaporte) o, sin
+ * documento, con país y nombre. `recientes` elige el último de cada uno como `findByReceiver` ordena, y el orden de los
+ * receptores desempata como el de `findByReceiver`: fecha, número, punto de venta y tipo.
+ */
 const RECEIVERS_SQL = `WITH receptores AS (
   SELECT ${LAST_COLUMNS}, cliente_id,
     CASE
@@ -45,9 +50,8 @@ const RECEIVERS_SQL = `WITH receptores AS (
   FROM comprobantes
   WHERE reemplazado_por IS NULL AND (
     (receptor_numero_documento IS NOT NULL AND receptor_numero_documento <> '0'
-      AND coalesce(receptor_tipo_documento, 0) <> 99)
-    OR (receptor_numero_documento IS NULL AND receptor_pais IS NOT NULL
-      AND (receptor_id_impositivo IS NOT NULL OR receptor_nombre IS NOT NULL))
+      AND receptor_tipo_documento IN (${CLIENT_DOCUMENT_TYPES}))
+    OR (receptor_numero_documento IS NULL AND receptor_pais IS NOT NULL AND receptor_nombre IS NOT NULL)
   )
 ),
 grupos AS (
@@ -66,7 +70,8 @@ SELECT ${LAST_COLUMNS.split(', ')
   .join(', ')}, grupos.cantidad, grupos.clientes
 FROM recientes JOIN grupos ON grupos.receptor = recientes.receptor
 WHERE recientes.orden = 1
-ORDER BY grupos.cantidad DESC, recientes.fecha DESC, recientes.numero DESC, recientes.receptor`;
+ORDER BY grupos.cantidad DESC, recientes.fecha DESC, recientes.numero DESC, recientes.punto_venta DESC,
+  recientes.tipo_arca DESC, recientes.receptor`;
 
 const WHAT = 'Un receptor de los comprobantes guardados';
 
