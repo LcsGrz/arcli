@@ -136,6 +136,17 @@ describe('los permisos de embarque de una E consultada', () => {
     expect(text).toMatch(/Permisos de embarque\s+26001EC01000001A, 26001EC01000002B/);
   });
 
+  it('un permiso sin destino sale con Dst_merc en null; el texto lo muestra igual', () => {
+    const voucher = { ...GOODS, permits: [{ permit: '26001EC01000001A' }] };
+
+    expect(serializeExportVoucherDetail({ ...report, voucher }).permisos).toEqual([
+      { Dst_merc: null, Id_permiso: '26001EC01000001A' },
+    ]);
+    expect(stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher }))).toMatch(
+      /Permisos de embarque\s+26001EC01000001A/,
+    );
+  });
+
   it('el JSON los trae con las claves del JSON al emitir', () => {
     const expected = [
       { Dst_merc: 212, Id_permiso: '26001EC01000001A' },

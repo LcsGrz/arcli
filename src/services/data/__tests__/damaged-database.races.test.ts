@@ -384,7 +384,7 @@ describe('varios migrando a la vez (revisión de #318)', () => {
   });
 
   // ARQ-29: si la transacción de la migración lanza, se deshace y nadie anota la copia: se descarta y el error sale.
-  it('un paso que falla: el error sale como vino, sigue en v1 y no queda la copia sin anotar', async () => {
+  it('un paso que falla: el error sale como vino, sigue en la versión de antes y no queda la copia sin anotar', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
     const broken = new Error('paso roto');

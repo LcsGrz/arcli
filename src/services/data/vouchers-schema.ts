@@ -87,24 +87,32 @@ CREATE TABLE ultimos_numeros (tipo_arca INTEGER NOT NULL, punto_venta INTEGER NO
  * bienes (`tipo_expo = 1`, también las notas, que pueden llevarlos) traídas de ARCA y sin permisos quedan sin el
  * detalle completo: la próxima consulta va a ARCA una vez y los completa. Las emitidas con ARCLI (`fuente = 'emitido'`)
  * se guardaron con los permisos de la solicitud y no se tocan; servicios y otros (2 y 4) no llevan permisos (error
- * 1550). Sin `exportacion` o `permisos` (una tabla perdida, que se repone después de migrar) no hay nada que mirar: al
- * reponerla, la E ya queda sin el detalle completo (voucher-record-lost-tables.ts). Un ARCLI de la v1 la sigue leyendo
+ * 1550). Un reemplazado es historial y no se completa: no se toca. Si falta una tabla o columna que lee (una base que
+ * perdió una parte) no cambia nada y pasa igual: sin `comprobantes` la base es `damaged` y se repone como antes, y al
+ * reponer `exportacion` o `permisos` la E ya queda sin el detalle completo (voucher-record-lost-tables.ts). Un ARCLI de la v1 la sigue leyendo
  * y escribiendo.
  */
 const VOUCHERS_1001_ARCA_EXPORTS_WITHOUT_PERMITS = `
 UPDATE comprobantes SET detalle_completo = 0
-WHERE servicio = 'wsfex' AND fuente = 'arca' AND detalle_completo = 1
+WHERE servicio = 'wsfex' AND fuente = 'arca' AND detalle_completo = 1 AND reemplazado_por IS NULL
   AND cae IN (SELECT cae FROM exportacion WHERE tipo_expo = 1)
   AND cae NOT IN (SELECT cae FROM permisos);
 `;
+
+/** Lo que lee el paso 1001: si falta algo (una base que perdió una parte), no cambia nada y la base sigue su camino. */
+const VOUCHERS_1001_READS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['comprobantes', ['cae', 'servicio', 'fuente', 'detalle_completo', 'reemplazado_por']],
+  ['exportacion', ['cae', 'tipo_expo']],
+  ['permisos', ['cae']],
+];
 
 /** Los pasos de comprobantes.db, en orden. */
 export const VOUCHERS_MIGRATIONS: readonly SqliteMigration[] = [
   { version: 1000, up: (exec) => exec(VOUCHERS_V1_DDL) },
   {
     version: 1001,
-    up: (exec, hasTable = () => true) => {
-      if (hasTable('exportacion') && hasTable('permisos')) {
+    up: (exec, schema) => {
+      if (!schema || VOUCHERS_1001_READS.every(([table, columns]) => schema.hasColumns(table, columns))) {
         exec(VOUCHERS_1001_ARCA_EXPORTS_WITHOUT_PERMITS);
       }
     },

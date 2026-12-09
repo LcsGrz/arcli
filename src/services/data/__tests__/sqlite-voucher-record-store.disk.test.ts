@@ -20,7 +20,7 @@ import {
 } from './local-data.fixtures';
 
 describe('SqliteVoucherRecordStore: el primer save crea la base (ARQ-12)', () => {
-  it('crea datos/<CUIT>/<entorno>/comprobantes.db en v1, sana y sin acompañantes al terminar', async () => {
+  it('crea datos/<CUIT>/<entorno>/comprobantes.db en la última versión, sana y sin acompañantes al terminar', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await openStore(dataDirectory).save(voucherRecord());

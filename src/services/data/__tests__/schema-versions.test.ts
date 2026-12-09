@@ -23,7 +23,7 @@ import {
 const NUMBER = { numero: 1, puntoVenta: 2, tipo: 11 };
 const NEXT = voucherRecord({ cae: '76999999999999', numero: 2 });
 
-/** Una carpeta de datos con una base v1 creada por el adaptador y un comprobante guardado. */
+/** Una carpeta de datos con una base en la última versión creada por el adaptador y un comprobante guardado. */
 async function savedBase(): Promise<{ dataDirectory: string; file: string }> {
   const dataDirectory = temporaryDataDirectory();
 
@@ -96,7 +96,7 @@ describe('versión del esquema: menor desconocida (ARQ-12)', () => {
 });
 
 describe('migraciones (ARQ-12, con una menor de prueba)', () => {
-  it('una base v1 con datos pasa a 1002 al abrirla, con los datos', async () => {
+  it('una base en la última versión con datos pasa a 1002 al abrirla, con los datos', async () => {
     const { dataDirectory, file } = await savedBase();
     const store = openStore(dataDirectory, { extraMigrations: [addColumn(1002)] });
 

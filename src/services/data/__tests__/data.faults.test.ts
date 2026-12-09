@@ -259,7 +259,7 @@ describe('mientras se repone, lo que no es daño no se aparta (ARQ-12 PR 4b)', (
   });
 
   // La copia de antes de migrar con la base tomada: se reintenta como tomada y no se migra sin copia.
-  it('si la copia de antes de migrar encuentra la base tomada, da locked y queda en v1', async () => {
+  it('si la copia de antes de migrar encuentra la base tomada, da locked y queda en la versión de antes', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
 

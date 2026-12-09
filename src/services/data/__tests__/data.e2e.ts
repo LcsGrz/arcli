@@ -115,7 +115,7 @@ async function together(argsList: readonly (readonly (number | string)[])[]): Pr
   return children;
 }
 
-/** Una base v1 con `count` comprobantes (números 1 a `count`), creada por el adaptador. */
+/** Una base en la última versión con `count` comprobantes (números 1 a `count`), creada por el adaptador. */
 async function baseWith(count: number): Promise<{ dataDirectory: string; file: string }> {
   const dataDirectory = temporaryDataDirectory('arcli-e2e-datos-');
 
@@ -246,9 +246,9 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
     expect(readdirSync(dirname(dirname(file)))).toEqual(['testing']);
   });
 
-  // La migración va en una transacción con la versión adentro: matarla a la mitad deja la v1 entera, y el reintento
+  // La migración va en una transacción con la versión adentro: matarla a la mitad deja entera la versión de antes, y el reintento
   // no encuentra la columna a medias ("duplicate column name").
-  it('SIGKILL durante una migración: queda en v1 con sus datos y el reintento migra', async () => {
+  it('SIGKILL durante una migración: queda en la versión de antes con sus datos y el reintento migra', async () => {
     const { dataDirectory, file } = await baseWith(3);
     const victim = start(['migrar', dataDirectory, 'si', 50]);
 
@@ -285,7 +285,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
       expect(health(file)).toEqual({ integrity: 'ok', version: 1002 });
       expect(count(file)).toBe(3 + processes);
 
-      // Cada copia de antes de migrar es de antes (v1) y la anotada en migraciones está.
+      // Cada copia de antes de migrar es de antes (la última versión real) y la anotada en migraciones está.
       const copies = backupNames(dataDirectory).filter((name) => name.includes('-antes-de-1002'));
       const recorded = inspect(file, (database) =>
         scalar(database, 'SELECT copia FROM migraciones WHERE esquema = 1002'),
@@ -323,7 +323,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
 /** Los nombres de la carpeta de la base que son una dañada apartada. */
 const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('danada'));
 
-/** Una base v1 con 3 comprobantes, cortada (a 100 bytes o a la mitad) y con fecha vieja: nadie la está creando. */
+/** Una base en la última versión con 3 comprobantes, cortada (a 100 bytes o a la mitad) y con fecha vieja: nadie la está creando. */
 async function damagedBaseWith(cut: 'mitad' | '100 bytes'): Promise<{ dataDirectory: string; file: string }> {
   const base = await baseWith(3);
 

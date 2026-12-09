@@ -69,7 +69,7 @@ const RETENTION_TIMEOUT_MS = 30_000;
 const ON = { enabled: true } as const;
 const OFF = { enabled: false } as const;
 
-/** Una base v1 con los números dados, sin copias. */
+/** Una base en la última versión con los números dados, sin copias. */
 async function baseWith(numeros: readonly number[]): Promise<{ dataDirectory: string; file: string }> {
   const dataDirectory = temporaryDataDirectory();
 
@@ -117,7 +117,7 @@ describe('copia antes de migrar (ARQ-12 PR 4b)', () => {
 
     const copy = copyOf(dataDirectory, names[0] ?? '');
 
-    // La de antes: v1, sin la columna nueva, con los dos que había y sin el que se guardó después.
+    // La de antes: en la última versión real, sin la columna nueva, con los dos que había y sin el que se guardó después.
     expect(health(copy)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
     expect(columns(copy)).not.toContain('prueba_1002');
     expect(caes(copy)).toEqual([cae(1), cae(2)]);
@@ -138,7 +138,7 @@ describe('copia antes de migrar (ARQ-12 PR 4b)', () => {
   });
 
   // Sin copia no se migra: queda la versión anterior entera y el guardado no entra.
-  it('si la copia falla, no migra: queda v1 con sus datos y save da unavailable', async () => {
+  it('si la copia falla, no migra: queda en la versión de antes con sus datos y save da unavailable', async () => {
     const { dataDirectory, file } = await baseWith([1, 2]);
 
     // `copias` es un archivo: no se puede hacer la copia adentro.

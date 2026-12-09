@@ -123,11 +123,7 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
     await expect(records().findByCae(FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
   });
 
-  /*
-   * Pendiente: completar desde ARCA no vuelve a marcar el detalle completo si otra tabla del comprobante ya tenía filas
-   * (en la E, siempre: `exportacion` e `items`), porque completeRecord no pisa filas. Los permisos quedan guardados,
-   * pero cada consulta sigue yendo a ARCA. Cuando se resuelva, este test pasa a `it`.
-   */
+  // Completar desde ARCA vuelve a marcar el detalle completo: las otras tablas (exportación, ítems) dicen lo mismo.
   it('después de recuperarlos, la próxima consulta contesta desde la base con los permisos', async () => {
     await without('permisos');
     await records().save(SECOND);

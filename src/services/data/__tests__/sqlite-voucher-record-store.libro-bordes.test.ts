@@ -238,6 +238,30 @@ describe('completar: bordes (LIBRO-1)', () => {
     expect(rows(dataDirectory, 'SELECT detalle_completo FROM comprobantes')).toEqual([{ detalle_completo: 0 }]);
   });
 
+  /** Guarda `stored` sin el detalle completo y después `fromArca`: lo que queda en `detalle_completo`. */
+  async function completenessAfter(stored: Partial<VoucherRecord>, fromArca: Partial<VoucherRecord>) {
+    const dataDirectory = temporaryDataDirectory();
+    const store = openStore(dataDirectory);
+
+    await store.save(detailedExportRecord({ ...stored, detalleCompleto: undefined }));
+    await store.save(detailedExportRecord({ ...fromArca, fuente: 'arca' }));
+
+    return rows(dataDirectory, 'SELECT detalle_completo FROM comprobantes')[0]?.detalle_completo;
+  }
+
+  const ITEM = (detailedExportRecord().items ?? [])[0] as NonNullable<VoucherRecord['items']>[number];
+  const OTHER_ITEM = { ...ITEM, codigo: 'P-2', descripcion: 'Otro producto' };
+
+  // Lo que dice "lo mismo" es estricto: ante la duda, sigue incompleto y va a ARCA (nunca completo algo que no lo es).
+  it.each<[string, Partial<VoucherRecord>, Partial<VoucherRecord>]>([
+    ['las mismas filas en otro orden', { items: [ITEM, OTHER_ITEM] }, { items: [OTHER_ITEM, ITEM] }],
+    ['menos filas guardadas que las de ARCA', { items: [ITEM] }, { items: [ITEM, OTHER_ITEM] }],
+    ['más filas guardadas que las de ARCA', { items: [ITEM, OTHER_ITEM] }, { items: [ITEM] }],
+    ['un dato guardado en NULL que ARCA informa', { items: [{ ...ITEM, codigo: undefined }] }, { items: [ITEM] }],
+  ])('%s deja el detalle incompleto', async (_name, stored, fromArca) => {
+    await expect(completenessAfter(stored, fromArca)).resolves.toBe(0);
+  });
+
   it('un CAE reemplazado que vuelve con más detalle y otro importe no se completa', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openStore(dataDirectory);

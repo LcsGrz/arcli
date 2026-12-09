@@ -43,7 +43,7 @@ import {
 
 /**
  * Una base dañada (ARQ-12 PR 4b): `save` aparta el original como `comprobantes.danada-<fecha>.db`, byte a byte y con
- * su `-journal`, repone la base desde la última copia sana (o vacía v1), anota `base-repuesta`, guarda y devuelve el
+ * su `-journal`, repone la base desde la última copia sana (o vacía, en la última versión), anota `base-repuesta`, guarda y devuelve el
  * dato de la recuperación. Nunca se borra nada. Lo que no es daño no se aparta. Lo de varios procesos y Windows con la
  * base abierta está en data.e2e.ts; un rename que falla, en damaged-database.faults.test.ts.
  */
@@ -57,25 +57,30 @@ const settle = (promise: Promise<SaveOutcome>): Promise<unknown> => promise.catc
 const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('danada'));
 
 describe('una base dañada se aparta y se repone (ARQ-12 PR 4b)', () => {
-  it.each(DAMAGES)('%s, sin copias: queda apartada igual y save guarda en una v1 vacía', async (_name, damage) => {
-    const { dataDirectory, file } = await damagedBase(damage);
-    const before = fingerprint(file);
+  it.each(DAMAGES)(
+    '%s, sin copias: queda apartada igual y save guarda en una base vacía en la última versión',
+    async (_name, damage) => {
+      const { dataDirectory, file } = await damagedBase(damage);
+      const before = fingerprint(file);
 
-    const outcome = await settle(openStore(dataDirectory, { backups: OFF }).save(NEXT));
+      const outcome = await settle(openStore(dataDirectory, { backups: OFF }).save(NEXT));
 
-    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
+      expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
 
-    const recovered = recoveryOf(outcome as SaveOutcome) as Recovery;
+      const recovered = recoveryOf(outcome as SaveOutcome) as Recovery;
 
-    expect(recovered.restoredFrom).toBeUndefined();
-    expect(dirname(recovered.setAside)).toBe(dirname(file));
-    expect(basename(recovered.setAside)).toMatch(DAMAGED_NAME);
-    expect(fingerprint(recovered.setAside)).toMatchObject({ hash: before.hash, size: before.size });
-    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
-    expect(caes(file)).toEqual([NEXT.cae]);
-    expect(restoredEvents(file)).toEqual([{ cae: null, datos: expect.stringContaining(basename(recovered.setAside)) }]);
-    await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });
-  });
+      expect(recovered.restoredFrom).toBeUndefined();
+      expect(dirname(recovered.setAside)).toBe(dirname(file));
+      expect(basename(recovered.setAside)).toMatch(DAMAGED_NAME);
+      expect(fingerprint(recovered.setAside)).toMatchObject({ hash: before.hash, size: before.size });
+      expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
+      expect(caes(file)).toEqual([NEXT.cae]);
+      expect(restoredEvents(file)).toEqual([
+        { cae: null, datos: expect.stringContaining(basename(recovered.setAside)) },
+      ]);
+      await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });
+    },
+  );
 
   it.runIf(withPermissions)('la base repuesta queda 0600', async () => {
     const { dataDirectory, file } = await damagedBase((path) => truncateSync(path, 100));
