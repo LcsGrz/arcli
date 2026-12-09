@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   licenciaDeComponente,
@@ -220,6 +220,20 @@ describe('sbomDeProduccion', () => {
 
 describe('el script sobre un proyecto instalado', () => {
   let carpeta;
+
+  // El primer `npm sbom` carga npm desde el disco frío (y en Windows, con el antivirus mirando cada archivo): en el CI
+  // de Windows del 8/12 el primer test de acá tardó 40,8 s y los otros 9, menos de 2 s cada uno. Lo paga este
+  // beforeAll, con su propio límite, y no el test que toque primero.
+  beforeAll(() => {
+    const vacio = mkdtempSync(join(tmpdir(), 'arcli-licencias-'));
+
+    try {
+      writeFileSync(join(vacio, 'package.json'), JSON.stringify({ name: 'prueba', version: '1.0.0', license: 'MIT' }));
+      spawnSync(process.execPath, [script, vacio], { encoding: 'utf8' });
+    } finally {
+      rmSync(vacio, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   afterEach(() => {
     if (carpeta) rmSync(carpeta, { recursive: true, force: true });
