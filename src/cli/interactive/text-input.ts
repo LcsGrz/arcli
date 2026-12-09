@@ -31,8 +31,12 @@ export interface TextInputConfig {
     readonly spinner?: { readonly frames: string[]; readonly interval: number };
     readonly style?: { readonly defaultAnswer?: (text: string) => string };
   };
+  /** Sincrona: a diferencia de @inquirer/input, no espera una promesa (ninguna pregunta del asistente la usa). */
   readonly validate?: (value: string) => string | true;
 }
+
+/** Si `validate` rechaza sin mensaje (`''`), como el "You must provide a valid value" de @inquirer/input. */
+export const INVALID_ANSWER = 'Lo escrito no es válido: revisalo.';
 
 /**
  * La ayuda dentro del campo vacio. Sin color no se distingue de lo escrito: va entre parentesis. Con ARCLI_ASCII
@@ -47,7 +51,8 @@ function placeholderText(placeholder: string): string {
  * Se arma sobre @inquirer/core, como `filterList`, con lo mismo de @inquirer/input (valor por defecto, Tab, `prefill`
  * y la validacion con el error debajo) y el placeholder. Limite: el cursor queda despues del placeholder, porque
  * @inquirer/core lo deja al final de la linea dibujada; al escribir el placeholder desaparece y el cursor queda en su
- * lugar.
+ * lugar. Otro limite: la validacion es sincrona, sin el estado "cargando" de @inquirer/input; una validacion async
+ * habria que sumarla con ese estado y con el `rl.clearLine` de las teclas que llegan mientras valida.
  */
 export const textInput = createPrompt((config: TextInputConfig, done: (value: string) => void) => {
   const theme = makeTheme(config.theme);
@@ -75,7 +80,8 @@ export const textInput = createPrompt((config: TextInputConfig, done: (value: st
       } else {
         // Readline ya vacio la linea con el Enter: lo escrito vuelve para corregirlo.
         rl.write(value);
-        setError(valid);
+        // Un validador que rechaza sin decir por que no deja Enter trabado en silencio.
+        setError(valid || INVALID_ANSWER);
       }
     } else if (isBackspaceKey(key) && !value) {
       setDefaultValue('');

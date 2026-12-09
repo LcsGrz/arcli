@@ -2,13 +2,14 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { colorize } from '../../../ui';
-import { textInput, type TextInputConfig } from '../text-input';
+import { INVALID_ANSWER, textInput, type TextInputConfig } from '../text-input';
 
 import { VirtualTerminal } from './virtual-terminal';
 
 const ENTER = '\r';
 const BACKSPACE = '\u007F';
 const TAB = '\t';
+const CTRL_C = '\u0003';
 const PLACEHOLDER = 'como 3-1234 o 00003-00001234';
 const THEME = { style: { defaultAnswer: (text: string) => `enter: ${text}` } };
 
@@ -18,10 +19,11 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
  * Corre la pregunta de verdad: las teclas entran por `input` y lo dibujado va a una terminal virtual. Devuelve la
  * respuesta, lo que se veia antes de cada tecla y lo escrito crudo, con los colores.
  */
-async function run(keys: readonly string[], config: Partial<TextInputConfig> = {}) {
+async function run(keys: readonly string[], config: Partial<TextInputConfig> = {}, columns = 80) {
   const input = new PassThrough();
-  const output = new PassThrough();
-  const terminal = new VirtualTerminal(80, 24);
+  // @inquirer/core parte las lineas al ancho de la salida.
+  const output = Object.assign(new PassThrough(), { columns });
+  const terminal = new VirtualTerminal(columns, 24);
   const frames: string[][] = [];
   let raw = '';
 
@@ -47,7 +49,23 @@ async function run(keys: readonly string[], config: Partial<TextInputConfig> = {
     input.write(key);
   }
 
-  return { answer: await answer, frames, raw };
+  return { answer: await answer, frames, raw, terminal };
+}
+
+/** Abre la pregunta sin teclas, para cerrarla desde afuera (Esc, Ctrl+C). */
+function open(context: { readonly clearPromptOnDone?: boolean; readonly signal?: AbortSignal } = {}) {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const terminal = new VirtualTerminal(80, 24);
+
+  output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
+
+  const answer = textInput(
+    { help: '[esc] para volver', message: 'CAE:', placeholder: '14 dígitos', theme: THEME },
+    { input, output, ...context },
+  );
+
+  return { answer, input, terminal };
 }
 
 /** Con color, como en una terminal; el hook de pre-commit corre con NO_COLOR, que gana sobre FORCE_COLOR. */
@@ -166,5 +184,111 @@ describe('textInput', () => {
     await answer;
 
     expect(terminal.screen().filter(Boolean)).toEqual(['✔ CAE: 7']);
+  });
+
+  it('lo escrito vuelve despues de una validacion rechazada, para seguir escribiendo', async () => {
+    withColor();
+
+    const { answer, frames } = await run(['a', 'b', 'c', ENTER, 'd', ENTER], {
+      validate: (value) => value === 'abcd' || 'mal',
+    });
+
+    expect(frames[4]).toEqual(['? Punto de venta y número: abc', '> mal', '[esc] para volver']);
+    expect(answer).toBe('abcd');
+  });
+
+  it('un rechazo sin mensaje muestra uno generico, en vez de dejar Enter trabado en silencio', async () => {
+    withColor();
+
+    const { answer, frames } = await run(['x', ENTER, BACKSPACE, 'y', ENTER], {
+      validate: (value) => (value === 'y' ? true : ''),
+    });
+
+    expect(frames[2]).toContain(`> ${INVALID_ANSWER}`);
+    expect(answer).toBe('y');
+  });
+
+  it('Esc (el signal) con clearPromptOnDone borra la pregunta y la linea de Esc', async () => {
+    withColor();
+
+    const controller = new AbortController();
+    const { answer, terminal } = open({ clearPromptOnDone: true, signal: controller.signal });
+
+    await tick();
+    expect(terminal.screen().filter(Boolean)).toEqual(['? CAE: 14 dígitos', '[esc] para volver']);
+    controller.abort('esc');
+    await expect(answer).rejects.toMatchObject({ name: 'AbortPromptError' });
+    expect(terminal.screen().filter(Boolean)).toEqual([]);
+  });
+
+  it('Ctrl+C cierra la pregunta como en el resto del asistente', async () => {
+    withColor();
+
+    const { answer, input } = open();
+
+    await tick();
+    input.write(CTRL_C);
+    await expect(answer).rejects.toMatchObject({ name: 'ExitPromptError' });
+  });
+
+  it('en 40 columnas, el placeholder partido en dos lineas se borra entero con la primera letra', async () => {
+    withColor();
+
+    const help = 'empieza con https://www.arca.gob.ar/fe/qr/';
+    const { answer, frames, terminal } = await run(
+      ['h', 't', ENTER],
+      { message: 'URL del QR:', placeholder: help },
+      40,
+    );
+
+    // Partido: no entra en 40 columnas.
+    expect(frames[0]).toEqual(['? URL del QR: empieza con https://www.ar', 'ca.gob.ar/fe/qr/', '[esc] para volver']);
+    expect(frames[1]).toEqual(['? URL del QR: h', '[esc] para volver']);
+    expect(answer).toBe('ht');
+    expect(terminal.screen().filter(Boolean)).toEqual(['✔ URL del QR: ht']);
+  });
+
+  it('en 40 columnas, el cursor queda despues de la primera letra y no del placeholder', async () => {
+    withColor();
+
+    const input = new PassThrough();
+    const output = Object.assign(new PassThrough(), { columns: 40 });
+    const terminal = new VirtualTerminal(40, 24);
+
+    output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
+
+    const answer = textInput(
+      {
+        help: '[esc] para volver',
+        message: 'URL del QR:',
+        placeholder: 'empieza con https://www.arca.gob.ar/fe/qr/',
+        theme: THEME,
+      },
+      { input, output },
+    );
+
+    await tick();
+    input.write('h');
+    await tick();
+
+    const row = terminal.screen().indexOf('? URL del QR: h');
+
+    expect(terminal.cursor()).toEqual({ column: '? URL del QR: h'.length, row });
+    input.write(ENTER);
+    await answer;
+  });
+
+  it('acepta letras de mas de un byte y un pegado de varias letras', async () => {
+    withColor();
+
+    const { answer, frames } = await run(['ñ', 'á', ENTER]);
+
+    expect(frames[2]?.[0]).toBe('? Punto de venta y número: ñá');
+    expect(answer).toBe('ñá');
+
+    const pasted = await run(['3-1234', ENTER]);
+
+    expect(pasted.frames[1]?.[0]).toBe('? Punto de venta y número: 3-1234');
+    expect(pasted.answer).toBe('3-1234');
   });
 });
