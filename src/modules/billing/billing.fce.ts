@@ -33,15 +33,17 @@ export function missingFceCbuError(subject: string, savedAccounts: readonly Bank
     : new InputValidationError(
         `${subject} requiere el CBU del emisor, y ninguna de las cuentas guardadas es la predeterminada.`,
         undefined,
-        `Usá \`--cbu\` o elegí la predeterminada con \`arcli config establecer cuenta <nombre>\`. Las guardadas: ${describeBankAccounts(savedAccounts)}.`,
+        `Elegí una con \`--cuenta <nombre>\`, o la predeterminada con \`arcli config establecer cuenta <nombre>\`. Las guardadas: ${describeBankAccounts(savedAccounts)}.`,
       );
 }
 
-type FceInput = Pick<BillingCommandInput, 'cancellation' | 'cbu' | 'cbuAlias' | 'transferMode'>;
+type FceInput = Pick<BillingCommandInput, 'bankAccount' | 'cancellation' | 'cbu' | 'cbuAlias' | 'transferMode'>;
 
 function listInvoiceOnlyFlags(input: FceInput): string[] {
   return [
     input.cbu ? '--cbu' : undefined,
+    // La cuenta guardada (`--cuenta` o la clave `cuenta`) es un CBU y su alias: no va donde no van ellos (10169, 10172).
+    input.bankAccount === undefined ? undefined : '--cuenta',
     input.cbuAlias ? '--alias' : undefined,
     input.transferMode ? '--transferencia' : undefined,
   ].filter((flag): flag is string => Boolean(flag));

@@ -101,36 +101,31 @@ function sentAccounts(): Array<{ alias?: string; cbu?: string }> {
 }
 
 describe('--cuenta en una factura FCE', () => {
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('por nombre: va el CBU y el alias de esa cuenta, no los de la predeterminada', async () => {
+  it('por nombre: va el CBU y el alias de esa cuenta, no los de la predeterminada', async () => {
     await emit(['fcea', ...FCE, '--cuenta', 'galicia']);
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('por nombre, escrito con mayúsculas: se busca como se guarda', async () => {
-    await emit(['fceb', ...FCE, '--cuenta', 'Galicia']);
+  it('por nombre, escrito con mayúsculas: se busca como se guarda', async () => {
+    await emit(['fcea', ...FCE, '--cuenta', 'Galicia']);
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('por CBU guardado, con espacios: va ese CBU y su alias', async () => {
+  it('por CBU guardado, con espacios: va ese CBU y su alias', async () => {
     await emit(['fcec', ...FCE, '--cuenta', ` ${GALICIA} `]);
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('una cuenta sin alias: no va el alias de la predeterminada', async () => {
+  it('una cuenta sin alias: no va el alias de la predeterminada', async () => {
     await emit(['fcea', ...FCE, '--cuenta', 'sinalias']);
 
     expect(sentAccounts()).toEqual([{ cbu: SIN_ALIAS }]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('sin predeterminada, elegir una alcanza', async () => {
+  it('sin predeterminada, elegir una alcanza', async () => {
     useConfig(WITHOUT_DEFAULT);
     await emit(['fcea', ...FCE, '--cuenta', 'galicia']);
 
@@ -157,8 +152,7 @@ describe('sin elegir cuenta', () => {
 });
 
 describe('--cuenta mal usada', () => {
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['--cbu', ['--cbu', GALICIA]],
     ['--alias', ['--alias', 'otro.alias']],
   ])('con %s es un error que nombra los dos flags, y no se emite', async (flag, extra) => {
@@ -170,8 +164,7 @@ describe('--cuenta mal usada', () => {
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('un nombre que no está guardado: error con la lista de cuentas', async () => {
+  it('un nombre que no está guardado: error con la lista de cuentas', async () => {
     const error = await runError(['fcea', ...FCE, '--cuenta', 'bna', '--emitir']);
 
     expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
@@ -180,8 +173,7 @@ describe('--cuenta mal usada', () => {
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('un CBU que no está guardado: error, no se usa como `--cbu`', async () => {
+  it('un CBU que no está guardado: error, no se usa como `--cbu`', async () => {
     const error = await runError(['fcea', ...FCE, '--cuenta', AJENO, '--emitir']);
 
     expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
@@ -190,8 +182,7 @@ describe('--cuenta mal usada', () => {
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('sin cuentas guardadas: el error lo dice', async () => {
+  it('sin cuentas guardadas: el error lo dice', async () => {
     useConfig({});
 
     const error = await runError(['fcea', ...FCE, '--cuenta', 'galicia', '--emitir']);
@@ -203,15 +194,13 @@ describe('--cuenta mal usada', () => {
 });
 
 describe('"cuenta" en --cargar', () => {
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('un comprobante: va la cuenta del archivo', async () => {
+  it('un comprobante: va la cuenta del archivo', async () => {
     await emit(['fcea', ...cargar({ ...ITEM, cuenta: 'galicia' })]);
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('un lote: cada comprobante con la suya, y sin "cuenta" la predeterminada', async () => {
+  it('un lote: cada comprobante con la suya, y sin "cuenta" la predeterminada', async () => {
     sdk.wsfe.getLastVoucher.mockResolvedValueOnce({ cbteNro: 41 }).mockResolvedValueOnce({ cbteNro: 42 });
     await emit(['fcea', ...cargar([{ ...ITEM, cuenta: 'galicia' }, ITEM, { ...ITEM, cuenta: SIN_ALIAS }])]);
 
@@ -222,8 +211,7 @@ describe('"cuenta" en --cargar', () => {
     ]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('`--cuenta` en un lote vale para todos los comprobantes', async () => {
+  it('`--cuenta` en un lote vale para todos los comprobantes', async () => {
     await emit(['fcea', '--cuenta', 'galicia', ...cargar([ITEM, { ...ITEM, cuenta: 'sinalias' }])]);
 
     expect(sentAccounts()).toEqual([
@@ -232,8 +220,7 @@ describe('"cuenta" en --cargar', () => {
     ]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['cbu', { cbu: GALICIA }],
     ['aliasCbu', { aliasCbu: 'otro.alias' }],
   ])('"cuenta" con "%s" en el mismo comprobante: BATCH_VALIDATION_ERROR con su índice', async (key, extra) => {
@@ -248,32 +235,27 @@ describe('"cuenta" en --cargar', () => {
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails(
-    'una "cuenta" que no está guardada en un lote: BATCH_VALIDATION_ERROR con su índice y la lista',
-    async () => {
-      const error = await runError(['fcea', ...cargar([ITEM, ITEM, { ...ITEM, cuenta: 'bna' }]), '--emitir']);
+  it('una "cuenta" que no está guardada en un lote: BATCH_VALIDATION_ERROR con su índice y la lista', async () => {
+    const error = await runError(['fcea', ...cargar([ITEM, ITEM, { ...ITEM, cuenta: 'bna' }]), '--emitir']);
 
-      expect(error).toMatchObject({
-        codigo: 'BATCH_VALIDATION_ERROR',
-        detalles: {
-          comprobantes: [
-            {
-              codigo: 'INPUT_VALIDATION_ERROR',
-              error: 'No hay una cuenta guardada con el nombre bna.',
-              indice: 3,
-            },
-          ],
-        },
-      });
-      expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
-    },
-  );
+    expect(error).toMatchObject({
+      codigo: 'BATCH_VALIDATION_ERROR',
+      detalles: {
+        comprobantes: [
+          {
+            codigo: 'INPUT_VALIDATION_ERROR',
+            error: 'No hay una cuenta guardada con el nombre bna.',
+            indice: 3,
+          },
+        ],
+      },
+    });
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
 });
 
 describe('el flag gana al archivo', () => {
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['"cuenta"', { cuenta: 'sinalias' }],
     ['"cbu" y "aliasCbu"', { aliasCbu: 'alias.archivo', cbu: AJENO }],
     ['"cbu" sin alias', { cbu: SIN_ALIAS }],
@@ -283,16 +265,20 @@ describe('el flag gana al archivo', () => {
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('`--cbu` descarta la "cuenta" del archivo: va el CBU del flag, con su alias guardado', async () => {
+  it('`--alias` solo no descarta la "cuenta" del archivo: va su CBU, con el alias del flag', async () => {
+    await emit(['fcea', '--alias', 'otro.alias', ...cargar({ ...ITEM, cuenta: 'galicia' })]);
+
+    expect(sentAccounts()).toEqual([{ alias: 'otro.alias', cbu: GALICIA }]);
+  });
+
+  it('`--cbu` descarta la "cuenta" del archivo: va el CBU del flag, con su alias guardado', async () => {
     await emit(['fcea', '--cbu', GALICIA, ...cargar({ ...ITEM, cuenta: 'sinalias' })]);
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
 });
 
-// Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-it.fails('"Datos del JSON que un flag descarta" nombra `--cuenta` y lo que descarta', () => {
+it('"Datos del JSON que un flag descarta" nombra `--cuenta` y lo que descarta', () => {
   const rules = readFileSync(new URL('../../../docs/validation-rules.md', import.meta.url), 'utf8');
   const section = rules.split('### Datos del JSON que un flag descarta')[1]?.split('\n### ')[0] ?? '';
   const row = section.split(/\r?\n/).find((line) => /^\|[^|]*`--cuenta`/.test(line)) ?? '';
@@ -303,15 +289,13 @@ it.fails('"Datos del JSON que un flag descarta" nombra `--cuenta` y lo que desca
 });
 
 describe('--cbu de una cuenta guardada', () => {
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('sin --alias va el alias guardado de esa cuenta, aunque no sea la predeterminada', async () => {
+  it('sin --alias va el alias guardado de esa cuenta, aunque no sea la predeterminada', async () => {
     await emit(['fcea', ...FCE, '--cbu', GALICIA]);
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('lo mismo con "cbu" en --cargar, sin "aliasCbu"', async () => {
+  it('lo mismo con "cbu" en --cargar, sin "aliasCbu"', async () => {
     await emit(['fcea', ...cargar({ ...ITEM, cbu: GALICIA })]);
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
@@ -346,8 +330,7 @@ describe('--cuenta donde no va una cuenta: el mismo error que --cbu', () => {
     return { ...error, error: String(error.error).replaceAll('`--cbu`', '`--cuenta`') };
   }
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['nota de crédito FCE', ['ncea', ...FCE, ...associated('fcea')]],
     ['nota de débito FCE', ['ndea', ...FCE, ...associated('fcea')]],
     ['factura A', ['fa', ...FCE]],
@@ -361,8 +344,18 @@ describe('--cuenta donde no va una cuenta: el mismo error que --cbu', () => {
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  // Tests primero (cuenta al emitir): pasa a it() al implementarlo.
-  it.fails('`factura e` la saltea con el mismo aviso que `--cbu`', async () => {
+  it.each([
+    ['nota de crédito FCE', ['ncea', ...FCE, ...associated('fcea')]],
+    ['factura A', ['fa', ...FCE]],
+  ])('%s, con una cuenta que no está guardada: primero, que no la lleva', async (_name, args) => {
+    const error = await runError([...args, '--cuenta', 'bna', '--emitir']);
+
+    expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
+    expect(error.error).toContain('`--cuenta`');
+    expect(error.error).not.toContain('No hay una cuenta guardada');
+  });
+
+  it('`factura e` la saltea con el mismo aviso que `--cbu`', async () => {
     const args = ['factura', 'e', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'];
     const withItem = [...args, '--pais-destino', '212', '-m', '1500', '--item', '001|Servicios|1|1500|unidad'];
     const warnings = async (flag: readonly string[]) => {

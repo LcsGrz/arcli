@@ -4,6 +4,7 @@ import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
+import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { resolveConfigExchangeRate } from './billing.currency';
@@ -276,12 +277,49 @@ export function resolveAmounts(layers: BillingInputLayers) {
   };
 }
 
+/**
+ * `"cuenta"` con `"cbu"` o `"aliasCbu"` en el mismo comprobante: la cuenta ya trae los dos (en los flags lo controla
+ * quien los lee).
+ */
+function assertSingleFileAccount(file: BillingJsonInput): void {
+  const others = [file.cbu === undefined ? undefined : 'cbu', file.aliasCbu === undefined ? undefined : 'aliasCbu']
+    .filter((key): key is string => key !== undefined)
+    .map((key) => `\`"${key}"\``);
+
+  if (file.cuenta !== undefined && others.length > 0) {
+    throw new InputValidationError(
+      `Usá \`"cuenta"\` o ${others.join(' y ')} en el JSON de \`--cargar\`, pero no los dos: la cuenta guardada ya trae su CBU y su alias.`,
+    );
+  }
+}
+
+/** La cuenta guardada que se eligió, en una factura FCE: un nombre o CBU que no está es error, con la lista. */
+function chosenBankAccount(ref: string, accounts: readonly BankAccount[]): BankAccount {
+  if (!ref.trim()) {
+    throw new InputValidationError(
+      'La cuenta está vacía: decí el nombre o el CBU de una cuenta guardada.',
+      undefined,
+      accounts.length === 0 ? undefined : `Las guardadas: ${describeBankAccounts(accounts)}.`,
+    );
+  }
+
+  return requireBankAccount(accounts, ref);
+}
+
 export function resolveFceFields(layers: BillingInputLayers) {
   const { defaults, file, flags, shortcut } = layers;
   // El CBU de la config solo aplica a facturas FCE: ARCA rechaza esos opcionales en otros comprobantes (10169).
   const voucherKind = getVoucherKindByShortcut(shortcut);
   const fceDefaults = isFceInvoice(voucherKind) ? defaults : undefined;
-  const cbu = written(layers, 'cbu') ?? fceDefaults?.defaultCbu;
+
+  assertSingleFileAccount(file);
+
+  // Una cuenta elegida (flag > archivo; cada una descarta del otro nivel lo que choca: `discardOverridden`). En otro
+  // comprobante no se busca: la validación dice que no la lleva, aunque no esté guardada.
+  const accountRef = written(layers, 'cuenta');
+  const account =
+    fceDefaults && accountRef !== undefined ? chosenBankAccount(accountRef, defaults.bankAccounts ?? []) : undefined;
+  const cbu = account?.cbu ?? written(layers, 'cbu') ?? fceDefaults?.defaultCbu;
   const savedAccounts = fceDefaults?.bankAccountsWithoutDefault;
 
   // Sin CBU y con cuentas guardadas sin predeterminada, el error las nombra: lo demás lo controla `billing.fce`.
@@ -293,8 +331,10 @@ export function resolveFceFields(layers: BillingInputLayers) {
   const fileAlias = file.cbu === undefined || isSameCbu(file.cbu, cbu) ? file.aliasCbu : undefined;
 
   return {
+    bankAccount: account?.nombre ?? (fceDefaults ? undefined : accountRef),
     cancellation: written(layers, 'anulacion') === true,
     cbu,
+    // Clave por clave: `--alias` gana también a la cuenta elegida en el archivo. Un CBU guardado va con su alias.
     cbuAlias: flags.aliasCbu ?? fileAlias ?? (fceDefaults && savedCbuAlias(fceDefaults, cbu)),
     transferMode: written(layers, 'transferencia'),
   };

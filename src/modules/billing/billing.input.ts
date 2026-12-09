@@ -26,7 +26,8 @@ import type { VoucherShortcut } from './billing.types';
 import { parseZodInput } from './billing.zod-errors';
 
 /** Los grupos de flags que pueden ser incompatibles entre sí, en el orden en que se informan. */
-export type BillingFlagGroup = 'asociado' | 'identificacion' | 'moneda' | 'alicuota' | 'condicionVenta' | 'pdf';
+export type BillingFlagGroup =
+  'asociado' | 'identificacion' | 'moneda' | 'alicuota' | 'condicionVenta' | 'pdf' | 'cuenta';
 
 /**
  * Lo escrito en los flags, con la forma del JSON de `--cargar`: `--sin-condicion-venta` es `condicionVenta: null` y
@@ -154,11 +155,15 @@ export function resolveBillingInput({
   const serviceEndDate = writtenDate(layers, 'servicioHasta', 'to');
   const serviceStartDate = writtenDate(layers, 'servicioDesde', 'from');
 
+  assertFlags('cuenta');
+
+  const fce = resolveFceFields(layers);
+
   const input = parseZodInput(billingCommandSchema, {
     ...receiver,
     ...currency,
     ...amounts,
-    ...resolveFceFields(layers),
+    ...fce,
     associatedPeriod,
     associatedVoucher,
     billingDate,

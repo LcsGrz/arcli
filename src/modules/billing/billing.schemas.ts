@@ -202,6 +202,11 @@ export const cbuAliasSchema = z.string().transform((value, context) => {
 export const billingCommandSchema = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
+  /**
+   * La cuenta guardada que se eligió con `--cuenta` o la clave `cuenta`: en la factura FCE, su nombre (el CBU y el alias
+   * ya están en `cbu` y `cbuAlias`); en otro comprobante, lo escrito, para que la validación diga que no la lleva.
+   */
+  bankAccount: z.string().optional(),
   billingDate: z.string().trim().optional(),
   cancellation: z.boolean().default(false),
   cbu: cbuSchema.optional(),

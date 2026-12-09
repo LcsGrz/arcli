@@ -211,7 +211,8 @@ function notFoundError(ref: string, accounts: readonly BankAccount[]): InputVali
   );
 }
 
-function requireBankAccount(accounts: readonly BankAccount[], ref: string): BankAccount {
+/** La cuenta por nombre o CBU; si no está, el error con la lista de las guardadas. */
+export function requireBankAccount(accounts: readonly BankAccount[], ref: string): BankAccount {
   const account = findBankAccount(accounts, ref);
 
   if (!account) {

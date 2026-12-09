@@ -138,6 +138,23 @@ function readSaleCondition(options: OptionValues): BillingJsonInput {
   return { condicionVenta: null };
 }
 
+/** `--cuenta` elige una cuenta guardada, con su CBU y su alias: no va con `--cbu` ni con `--alias`. */
+function readBankAccount(options: OptionValues): BillingJsonInput {
+  const cuenta = pickString(options.cuenta);
+  const others = [
+    pickString(options.cbu) === undefined ? undefined : '`--cbu`',
+    pickString(options.alias) === undefined ? undefined : '`--alias`',
+  ].filter((flag): flag is string => flag !== undefined);
+
+  if (cuenta !== undefined && others.length > 0) {
+    throw new InputValidationError(
+      `Usá \`--cuenta\` o ${others.join(' y ')}, pero no los dos: la cuenta guardada ya trae su CBU y su alias.`,
+    );
+  }
+
+  return { cuenta };
+}
+
 function readPdf(options: OptionValues): BillingJsonInput {
   return {
     pdf: resolvePdfFlag({
@@ -151,6 +168,7 @@ const FLAG_GROUPS: Readonly<Record<BillingFlagGroup, (options: OptionValues) => 
   alicuota: readIvaRates,
   asociado: readAssociatedVoucher,
   condicionVenta: readSaleCondition,
+  cuenta: readBankAccount,
   identificacion: readIdentification,
   moneda: readCurrency,
   pdf: readPdf,

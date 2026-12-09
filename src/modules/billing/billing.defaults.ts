@@ -12,6 +12,8 @@ export interface BillingDefaults {
   readonly defaultCbuAlias?: string;
   /** Las cuentas guardadas cuando ninguna es la predeterminada: el error de una FCE sin CBU las nombra. */
   readonly bankAccountsWithoutDefault?: readonly BankAccount[];
+  /** Las cuentas guardadas: `--cuenta` y la clave `cuenta` eligen una, y dan el alias de un CBU guardado. */
+  readonly bankAccounts?: readonly BankAccount[];
   readonly defaultConcept?: BillingCommandInput['concept'];
   readonly defaultCurrencyCode?: string;
   readonly defaultEmit?: boolean;
@@ -25,11 +27,20 @@ export interface BillingDefaults {
   readonly lookupIvaConditionInPadron?: boolean;
 }
 
-/** El alias guardado, si es del CBU que va en el comprobante: con otro CBU seria el alias de otra cuenta. */
+/**
+ * El alias guardado del CBU que va en el comprobante: el de su cuenta, aunque no sea la predeterminada. Una cuenta sin
+ * alias va sin alias, y un CBU que no está guardado, también: el de otra cuenta no es suyo.
+ */
 export function savedCbuAlias(
-  defaults: Pick<BillingDefaults, 'defaultCbu' | 'defaultCbuAlias'>,
+  defaults: Pick<BillingDefaults, 'bankAccounts' | 'defaultCbu' | 'defaultCbuAlias'>,
   cbu: string | undefined,
 ): string | undefined {
+  const account = cbu === undefined ? undefined : defaults.bankAccounts?.find((saved) => isSameCbu(saved.cbu, cbu));
+
+  if (account) {
+    return account.alias;
+  }
+
   return isSameCbu(defaults.defaultCbu, cbu) ? defaults.defaultCbuAlias : undefined;
 }
 
@@ -43,6 +54,7 @@ export function billingVoucherDefaults(config: BillingVoucherConfig) {
   const { accounts, predeterminada } = listBankAccounts(config);
 
   return {
+    bankAccounts: accounts.length === 0 ? undefined : accounts,
     bankAccountsWithoutDefault: predeterminada || accounts.length === 0 ? undefined : accounts,
     defaultCbu: config.cbu,
     defaultCbuAlias: config.aliasCbu,

@@ -136,6 +136,10 @@ export function registerBillingOptions(command: Command): void {
     )
     .option('--cbu <cbu>', 'CBU del emisor para facturas FCE (22 dígitos)')
     .option('--alias <alias>', 'alias del CBU del emisor para facturas FCE')
+    .option(
+      '--cuenta <nombre|CBU>',
+      'cuenta guardada (arcli config agregar cuenta) para facturas FCE: va su CBU y su alias; sin ella, la predeterminada',
+    )
     .option('--transferencia <modalidad>', 'modalidad de transferencia FCE: sca o adc (por defecto sca)')
     .option('--anulacion', 'NC/ND FCE de anulación (la factura asociada fue rechazada por el comprador)')
     .option('--exportar-pdf', 'generar el PDF del comprobante emitido, aunque la config diga otra cosa (alias: --pdf)')
@@ -185,6 +189,7 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>>
   '--periodo-hasta': (scope) => scope.isNote && !scope.isElectronicCredit,
   '--cbu': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--alias': (scope) => scope.isElectronicCredit && !scope.isNote,
+  '--cuenta': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--transferencia': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--anulacion': (scope) => scope.isElectronicCredit && scope.isNote,
   // Las notas FCE siempre van sobre un asociado, que trae el receptor.

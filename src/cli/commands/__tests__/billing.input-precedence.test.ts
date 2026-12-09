@@ -270,7 +270,12 @@ const OPPOSITE = ['cotización', 'misma moneda'];
  * Lo que vale o no según el receptor y el comprobante (CLIENTES-1 PR 5: no a un consumidor final sin documento ni en una
  * nota con asociado), así que no entra en las combinaciones al azar: su precedencia está en la tabla.
  */
-const OUT_OF_PROPERTY = new Set(['guardar el receptor como cliente']);
+const OUT_OF_PROPERTY = new Set([
+  'guardar el receptor como cliente',
+  // La cuenta no va con `cbu` ni `aliasCbu` en el mismo nivel, y fuera de la factura FCE no se busca: su precedencia
+  // está en la tabla y en fce-cuenta-al-emitir.test.ts.
+  'cuenta guardada',
+]);
 
 /** Qué forma de cada nivel se escribe de cada dato (o ninguna). */
 const selection = fc.tuple(

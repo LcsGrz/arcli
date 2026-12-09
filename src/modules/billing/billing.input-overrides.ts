@@ -61,6 +61,10 @@ const DISCARDS: ReadonlyArray<readonly [when: (levels: Levels) => boolean, keys:
   // Son opuestos: un flag elige uno y el otro del archivo no va.
   [({ flags }) => identifiesAssociated(flags), ['periodoAsociado']],
   [({ flags }) => flags.periodoAsociado !== undefined, ['comprobanteAsociado']],
+  // La cuenta del flag trae su CBU y su alias; `--cbu` elige otra cuenta. `--alias` solo no: la cuenta del archivo va
+  // con el alias del flag.
+  [({ flags }) => flags.cuenta !== undefined, ['aliasCbu', 'cbu', 'cuenta']],
+  [({ flags }) => flags.cbu !== undefined, ['cuenta']],
   // Vacio no elige nada.
   [({ flags }) => Boolean(flags.vencimientoPago), ['dia']],
   [({ flags }) => flags.dia !== undefined, ['vencimientoPago']],

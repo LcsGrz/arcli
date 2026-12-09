@@ -44,6 +44,8 @@ export const billingJsonInputSchema = z
     concepto: z.string().optional(),
     condicionVenta: z.string().nullable().optional(),
     cotizacionMoneda: z.number().optional(),
+    /** Una cuenta guardada (nombre o CBU): su CBU y su alias van en la factura FCE. */
+    cuenta: z.string().optional(),
     descripcion: z.string().optional(),
     dia: z.number().optional(),
     emitir: z.boolean().optional(),
@@ -92,6 +94,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   concepto: 'concept',
   condicionVenta: 'saleCondition',
   cotizacionMoneda: 'exchangeRate',
+  cuenta: 'bankAccount',
   descripcion: 'pdfDescription',
   dia: 'dueDay',
   emitir: null,
