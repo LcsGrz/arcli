@@ -6,6 +6,7 @@ import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores
 import { toLocalDataAppError } from '../../local-data/local-data-app-errors';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
+import { findSameForeignClient } from '../client-country';
 import { clientAlreadyExistsError } from '../client-errors';
 import type { ClientData, StoredClient } from '../client-store';
 import {
@@ -103,6 +104,41 @@ describe('los errores nombran de dónde vino el pedido, con su sugerencia', () =
         sugerencia: 'Usá otro alias, o `--guardar-cliente` sin alias.',
       },
     );
+  });
+});
+
+describe('findSameForeignClient: cuándo un receptor del exterior no es el guardado', () => {
+  const stored = (data: ClientData) => ({ ...data, createdAt: '', id: 'g', updatedAt: '' }) as StoredClient;
+  const Y_LTD = stored({ cuitPais: '55000002126', domicilio: '1 Main St', nombre: 'Y Ltd', pais: 212 });
+
+  it('sin ID impositivo, otro nombre del mismo país no es el mismo', () => {
+    expect(findSameForeignClient([Y_LTD], { nombre: 'Z Ltd', pais: 212 })).toBeUndefined();
+  });
+
+  it('sin ID impositivo, el mismo nombre con espacios de más es el mismo', () => {
+    expect(findSameForeignClient([Y_LTD], { nombre: '  y ltd ', pais: 212 })).toBe(Y_LTD);
+  });
+
+  it('el receptor sin CUIT del país, o el guardado sin domicilio, no impiden reconocerlo', () => {
+    const noAddress = stored({ nombre: 'Y Ltd', pais: 212 });
+
+    expect(findSameForeignClient([Y_LTD], { domicilio: '1 Main St', nombre: 'Y Ltd', pais: 212 })).toBe(Y_LTD);
+    expect(findSameForeignClient([noAddress], { domicilio: '9 Other Rd', nombre: 'Y Ltd', pais: 212 })).toBe(noAddress);
+  });
+
+  it('con ID impositivo, uno guardado sin ID impositivo no es el mismo (y no se rompe)', () => {
+    expect(findSameForeignClient([Y_LTD], { idImpositivo: 'US-1', nombre: 'Y Ltd', pais: 212 })).toBeUndefined();
+  });
+
+  it('sin país ni nombre del receptor, ninguno (y no se rompe con un guardado que tiene el nombre de su país)', () => {
+    const named = stored({
+      extras: { 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } },
+      nombre: 'Y Ltd',
+      pais: 212,
+    });
+
+    expect(findSameForeignClient([named], { nombre: 'Y Ltd' })).toBeUndefined();
+    expect(findSameForeignClient([named], { pais: 212 })).toBeUndefined();
   });
 });
 
