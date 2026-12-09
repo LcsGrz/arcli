@@ -55,10 +55,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Factura E:** en el asistente, un error de token, de WSAA o desconocido (un 503) en las monedas corta al preguntar, no después (#382).
+- **Asistente:** la ayuda de qué escribir va atenuada dentro del campo de texto y se va al escribir; el cursor queda después de ella (#398).
 
 <details><summary>Detalle</summary>
 
 **Monedas de la `E` en el asistente.** Antes, cualquier falla de la tabla de monedas de WSFEX (también una de WSAA, de token o un 503) dejaba escribir el código y cortaba recién en la vista previa, después de responder todo. Ahora sigue con los mismos errores que la vista previa y que la tabla de actividades: un error que devuelve WSFEX (salvo el de token, `ValidacionDeToken`) o uno de red deja escribir el código; uno de token, de WSAA o desconocido corta al preguntar la moneda. El comando `arcli fe` no cambia.
+
+**La ayuda como placeholder.** Antes la ayuda iba en la pregunta, junto a la de Esc: `Punto de venta y número: (como 3-1234 o 00003-00001234 • [esc] para volver)`. Ahora se ve atenuada dentro del campo vacío y se va con la primera letra, en Constatar (la URL del QR, el código, el punto de venta y número, el monto y el CAE) y en todas las fechas. Es solo una ayuda: Enter con el campo vacío no la toma, y no aparece si la pregunta trae un valor por defecto o lo que habías respondido. Sin color (`NO_COLOR`) o con `ARCLI_ASCII`, va entre paréntesis. El cursor queda después de la ayuda hasta la primera letra. `[esc] para volver` pasa a una línea atenuada debajo de cada pregunta de texto. Las respuestas, el comando equivalente y `--cargar` no cambian.
 
 </details>
 

@@ -23,6 +23,11 @@ export class VirtualTerminal {
     );
   }
 
+  /** Donde esta el cursor, contado dentro de lo que se ve (`screen`). */
+  public cursor(): { readonly column: number; readonly row: number } {
+    return { column: this.column, row: this.row - Math.max(0, this.lines.length - this.rows) };
+  }
+
   /** Lo que se ve: las ultimas `rows` lineas. */
   public screen(): string[] {
     return this.history().slice(-this.rows);

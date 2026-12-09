@@ -23,6 +23,7 @@ import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
 import { rowActionsList } from './row-actions-list';
 import { SKIP_HINT, SKIP_ROW } from './text-hints';
+import { textInput } from './text-input';
 
 export interface Choice<T> {
   readonly description?: string;
@@ -289,6 +290,8 @@ export const BACK_CHOICE = { name: withIcon('back', 'Volver'), value: BACK } as 
 // Alternativa a Esc, por si la terminal no la manda.
 const BACK_TEXT = '<';
 const ESCAPE_REASON = 'esc';
+/** La linea atenuada debajo de una pregunta de texto de un paso. */
+const ESCAPE_HELP = '[esc] para volver';
 
 /** La misma linea que deja @inquirer al responder; hace falta cuando el prompt se borra al cerrarse. */
 function writeAnsweredLine(message: string, answer: string): void {
@@ -466,21 +469,29 @@ export interface TextStepOptions {
    */
   readonly previousAnswer?: string;
   readonly validate?: (value: string) => string | true;
-  /** Lo que se puede escribir, corto y apagado al lado de la ayuda de Esc. No queda en la linea de respuesta. */
+  /**
+   * Lo que se puede escribir, corto: atenuado dentro del campo vacio (`textInput`), sin color entre parentesis. No se
+   * ve con un valor por defecto ni con algo escrito, Enter no lo acepta y no queda en la linea de respuesta.
+   */
   readonly inputHelp?: string;
   /** Lo que muestra la linea "✔ pregunta respuesta" para una respuesta valida: por ejemplo, la fecha resuelta. */
   readonly answered?: (answer: string) => string;
 }
 
-/** Como askText, pero Esc (o escribir "<") vuelve al paso anterior. */
+/**
+ * Como askText, pero Esc (o escribir "<") vuelve al paso anterior, con la ayuda de Esc en una linea debajo y
+ * `inputHelp` como placeholder (`textInput`).
+ */
 export async function askTextStep(message: string, options: TextStepOptions = {}): Promise<Back | string> {
   const previousAnswer = options.previousAnswer?.trim() || undefined;
   const result = await runStepPrompt(
     (context) =>
-      input(
+      textInput(
         {
           default: previousAnswer ?? options.defaultValue,
-          message: `${withHint(message, options.hint)} ${colorize(`(${options.inputHelp ? `${options.inputHelp} ${uiSymbol('bullet')} ` : ''}[esc] para volver)`, 'muted')}`,
+          help: ESCAPE_HELP,
+          message: withHint(message, options.hint),
+          placeholder: options.inputHelp,
           prefill: previousAnswer === undefined ? 'tab' : 'editable',
           theme: TEXT_THEME,
           validate: (value) => (value.trim() === BACK_TEXT ? true : (options.validate?.(value) ?? true)),
