@@ -38,7 +38,7 @@ export interface TextInputConfig {
  * La ayuda dentro del campo vacio. Sin color no se distingue de lo escrito: va entre parentesis. Con ARCLI_ASCII
  * tambien, porque esas terminales suelen no tener el atenuado.
  */
-export function placeholderText(placeholder: string): string {
+function placeholderText(placeholder: string): string {
   return shouldUseColor() && !usesAsciiBorders() ? colorize(placeholder, 'muted') : `(${placeholder})`;
 }
 
