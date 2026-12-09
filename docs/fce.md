@@ -50,5 +50,6 @@ Antes de emitir, la vista previa consulta el estado del asociado en el Registro 
 
 - falta el CBU en la factura
 - la nota de crédito supera el total de la factura: ARCLI lo frena desde la vista previa
-- pasar `--cbu` o `--transferencia` en una nota FCE: solo van en la factura
+- pasar `--cbu`, `--cuenta` o `--transferencia` en una nota FCE: solo van en la factura
+- `--cuenta` con un nombre o CBU que no está guardado: el error lista las cuentas guardadas (para un CBU sin guardar está `--cbu`)
 - emitir la nota de anulación antes de que el comprador rechace el asociado: ARCA la rechaza con `10154`

@@ -79,7 +79,7 @@ Solo si emitís Factura de Crédito Electrónica.
 
 #### Cuenta bancaria
 
-`cuenta` guarda el CBU y su alias juntos. Es la única clave con dos valores: el alias es opcional. Se pueden guardar varias cuentas, cada una con un nombre corto; una es la **predeterminada**, la que va en una factura FCE sin `--cbu`.
+`cuenta` guarda el CBU y su alias juntos. Es la única clave con dos valores: el alias es opcional. Se pueden guardar varias cuentas, cada una con un nombre corto; una es la **predeterminada**, la que va en una factura FCE sin `--cbu` ni `--cuenta`. Para facturar con otra, `--cuenta <nombre|CBU>` o la clave `cuenta` de `--cargar` (ver [Facturas de crédito electrónica](fce.md)).
 
 ```bash
 arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu

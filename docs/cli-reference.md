@@ -360,12 +360,13 @@ Dicho más directo: **no aplican a `factura`, `factura-credito-electronica`, `re
 
 Estos flags solo aplican a comprobantes de crédito electrónica. En cualquier otro comprobante dan error, porque ARCA los rechaza (10169).
 
-| Flag                          | Alias   | Tipo             | Valor por defecto | Aplica a    | Descripción                                                                 |
-| ----------------------------- | ------- | ---------------- | ----------------- | ----------- | --------------------------------------------------------------------------- |
-| `--cbu <cbu>`                 | ninguno | `string(22)`     | `config.cbu`      | Factura FCE | CBU del emisor (obligatorio)                                                |
-| `--alias <alias>`             | ninguno | `string(6..20)`  | `config.aliasCbu` | Factura FCE | Alias del CBU (opcional). El de la config va solo si el CBU es `config.cbu` |
-| `--transferencia <modalidad>` | ninguno | `'sca' \| 'adc'` | `sca`             | Factura FCE | Modalidad de transferencia                                                  |
-| `--anulacion`                 | ninguno | `boolean`        | `false`           | NC/ND FCE   | La nota anula una factura rechazada                                         |
+| Flag                          | Alias   | Tipo             | Valor por defecto | Aplica a    | Descripción                                                                                                               |
+| ----------------------------- | ------- | ---------------- | ----------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `--cbu <cbu>`                 | ninguno | `string(22)`     | `config.cbu`      | Factura FCE | CBU del emisor (obligatorio)                                                                                              |
+| `--alias <alias>`             | ninguno | `string(6..20)`  | `config.aliasCbu` | Factura FCE | Alias del CBU (opcional). Sin él, va el de la cuenta guardada con ese CBU, si la hay                                      |
+| `--cuenta <nombre\|CBU>`      | ninguno | `string`         | la predeterminada | Factura FCE | Una cuenta guardada: van su CBU y su alias. No va con `--cbu` ni `--alias`; un nombre o CBU que no está guardado es error |
+| `--transferencia <modalidad>` | ninguno | `'sca' \| 'adc'` | `sca`             | Factura FCE | Modalidad de transferencia                                                                                                |
+| `--anulacion`                 | ninguno | `boolean`        | `false`           | NC/ND FCE   | La nota anula una factura rechazada                                                                                       |
 
 ### PDF
 
@@ -579,7 +580,7 @@ La base es la de una factura común, más los datos de cobro que exige el régim
 **Obligatorio**
 
 - lo mismo que en una factura común
-- CBU: `--cbu`, o configurado una vez con su alias: `arcli config establecer cuenta <CBU> [ALIAS]`. Sin alias, si ese CBU ya estaba guardado le borra el alias y lo avisa. Se pueden guardar varias cuentas (`arcli config agregar cuenta`): sin `--cbu` va la predeterminada. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria)
+- CBU: `--cbu`, o configurado una vez con su alias: `arcli config establecer cuenta <CBU> [ALIAS]`. Sin alias, si ese CBU ya estaba guardado le borra el alias y lo avisa. Se pueden guardar varias cuentas (`arcli config agregar cuenta`) y elegir una con `--cuenta <nombre|CBU>`: sin `--cbu` ni `--cuenta` va la predeterminada. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria)
 
 **Opcional**
 
@@ -752,7 +753,7 @@ Estos flags de facturación no existen en `fe`, que los rechaza como opción des
 - identidad del receptor (`--cuit`, `--cuil`, `--dni`, `--consumidor-final`) e `--iva-receptor`
 - IVA y alícuotas (`--alicuota`, `--exento`, `--nogravado`; tampoco `alicuotas` en el JSON)
 - comprobante asociado (`--ac`, `--at`, `--apv`, `--ar`, `--acuit`, `--afecha`, `--anulacion`, `--periodo-desde`, `--periodo-hasta`)
-- datos de cobro FCE (`--cbu`, `--alias`, `--transferencia`); el régimen FCE (`verificarFce` en la config) tampoco se consulta
+- datos de cobro FCE (`--cbu`, `--cuenta`, `--alias`, `--transferencia`); el régimen FCE (`verificarFce` en la config) tampoco se consulta
 
 Los defaults de config de esos campos (concepto, IVA receptor, alícuota, CBU) no se usan al emitir una `E`.
 

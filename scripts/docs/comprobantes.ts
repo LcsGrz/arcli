@@ -196,8 +196,11 @@ export const OPTIONS = {
   cbu: {
     ej: '--cbu 0110599520000012345678',
     name: 'CBU',
-    rows: [['', '--cbu <22 dígitos>', 'Tu CBU']],
-    text: 'Donde te pagan. Una vez guardado en la config, no hace falta.',
+    rows: [
+      ['', '--cbu <22 dígitos>', 'Tu CBU'],
+      ['', '--cuenta <nombre|CBU>', 'Una cuenta guardada: va su CBU con su alias'],
+    ],
+    text: 'Donde te pagan. Una vez guardado en la config, no hace falta; con varias cuentas guardadas, `--cuenta` elige otra que la predeterminada.',
   },
   cobro: {
     ej: '--transferencia adc',
