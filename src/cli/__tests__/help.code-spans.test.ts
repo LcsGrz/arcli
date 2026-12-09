@@ -1,7 +1,6 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { codeSpans, UI_THEME } from '../../ui';
 import { configureSpanishHelp } from '../help';
 import { createProgram } from '../program';
@@ -75,10 +74,11 @@ describe('ayuda con comandos entre backticks', () => {
     expect(help(true, true)).toContain('(`--testing` o `ultima`)');
   });
 
-  it('el programa registra las claves de config: `puntoVenta` se pinta y `ultima` no', () => {
+  it('el programa registra las claves públicas de config: `puntoVenta` y `json` se pintan, `ultima` no', () => {
     createProgram();
 
-    expect(CONFIG_FIELDS.some((field) => field.key === 'puntoVenta')).toBe(true);
-    expect(codeSpans('Guardá `puntoVenta` o usá `ultima`')).toBe(`Guardá ${CODE}puntoVenta\u001B[39m o usá \`ultima\``);
+    expect(codeSpans('Guardá `puntoVenta` o `json`, o usá `ultima`')).toBe(
+      `Guardá ${CODE}puntoVenta\u001B[39m o ${CODE}json\u001B[39m, o usá \`ultima\``,
+    );
   });
 });

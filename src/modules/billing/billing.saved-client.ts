@@ -5,6 +5,7 @@ import {
   billingHabitualOf,
   type IgnoredHabitualKey,
 } from '../clients/client-habitual';
+import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import {
   clientDocumentType,
@@ -148,7 +149,7 @@ function assertSavedClientFits(
     throw new InputValidationError(
       `El cliente "${ref}" es del exterior: se le factura con una factura E.`,
       { campo: 'cliente' },
-      `Usá \`arcli fe --cliente ${ref}\`.`,
+      `Usá \`arcli fe --cliente ${clientCommandRef(client)}\`.`,
     );
   }
 
@@ -156,7 +157,7 @@ function assertSavedClientFits(
     throw new InputValidationError(
       `El cliente "${ref}" no tiene CUIT, y ${formatVoucherWithArticle(voucherKind)} solo se emite a un CUIT.`,
       { campo: 'cliente' },
-      `Agregale el CUIT con \`arcli clientes editar ${ref} --cuit <numero>\`, o usá una factura B o C.`,
+      `Agregale el CUIT con \`arcli clientes editar ${clientCommandRef(client)} --cuit <numero>\`, o usá una factura B o C.`,
     );
   }
 }
@@ -275,7 +276,7 @@ export function savedConditionDoesNotFit(
     .filter((letter) => letter !== voucherKind?.letter && saved !== undefined && isIvaConditionAllowed(letter, saved))
     .map((letter) => voucherKind && getVoucherKindByFamilyAndLetter(voucherKind.family, letter))
     .find((kind) => kind !== null && kind !== undefined);
-  const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientRef(client)}\`, o pasá` : 'Pasá';
+  const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientCommandRef(client)}\`, o pasá` : 'Pasá';
 
   return {
     error: `${name} es ${condition.charAt(0).toLowerCase()}${condition.slice(1)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,

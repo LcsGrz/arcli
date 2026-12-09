@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 
-import { CONFIG_FIELDS } from '../modules/interactive/config-fields';
+import { configPublicKeySchema } from '../modules/config/config-key-table';
 import { registerConfigKeySpans } from '../ui/primitives';
 
 import { registerBillingFamilyCommands } from './commands/billing-family.command';
@@ -32,7 +32,7 @@ export function createProgram(): Command {
   const program = new Command();
 
   // Una clave de config entre backticks (`puntoVenta`) se ve como comando: la UI no conoce las claves.
-  registerConfigKeySpans(CONFIG_FIELDS.map((field) => field.key));
+  registerConfigKeySpans(configPublicKeySchema.options);
 
   configureUsageErrors(program);
 

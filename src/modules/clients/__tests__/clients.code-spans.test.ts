@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { errorListPanel, noticePanel } from '../../../ui/components';
+import { dataPanel, noticePanel } from '../../../ui/components';
 import { stripAnsi } from '../../../ui/primitives';
 import { UI_THEME } from '../../../ui/theme';
 import { formatArcaMessages } from '../../billing/billing.labels';
+import { savedConditionDoesNotFit } from '../../billing/billing.saved-client';
 import type { VoucherCheckReport } from '../../voucher-check/voucher-check';
 import { formatVoucherCheckAsText } from '../../voucher-check/voucher-check.presenter';
+import { clientCommandRef } from '../client-rules';
 import type { StoredClient } from '../client-store';
 import { describeEmittedClientSave } from '../client-warnings.presenter';
 import { formatClientListAsText, formatClientRemovalAsText, formatClientRemovedText } from '../clients.presenter';
@@ -80,14 +82,14 @@ describe('datos con backticks', () => {
     expect(warnings[0]).toContain('`arcli clientes editar 30711111111`');
   });
 
-  it('los mensajes de ARCA (errores del comprobante), tal cual', () => {
-    const panel = errorListPanel('Errores', formatArcaMessages([{ Code: 10016, Msg: 'Campo `CbteFch` inválido' }]));
+  it('los eventos de ARCA, tal cual aunque parezcan de ARCLI (el panel de datos no se pinta)', () => {
+    const panel = dataPanel('Eventos', formatArcaMessages([{ Code: 10016, Msg: 'Usá `--x` o `arcli algo`' }]));
 
-    expect(stripAnsi(panel)).toContain('10016: Campo `CbteFch` inválido');
+    expect(stripAnsi(panel)).toContain('10016: Usá `--x` o `arcli algo`');
     expect(panel).not.toContain(CODE);
   });
 
-  it('la constatación: el motivo de ARCA tal cual', () => {
+  it('la constatación: la ficha tal cual aunque un dato parezca de ARCLI', () => {
     const report = {
       answer: {
         errors: [],
@@ -98,7 +100,7 @@ describe('datos con backticks', () => {
       },
       environment: 'testing',
       request: {
-        authorizationCode: '76463926585341',
+        authorizationCode: '`arcli algo`',
         currency: null,
         date: '20261110',
         issuerCuit: '30709965812',
@@ -113,7 +115,19 @@ describe('datos con backticks', () => {
     } as VoucherCheckReport;
     const text = formatVoucherCheckAsText(report);
 
+    const sheet = text.split('\n\n')[0] ?? '';
+
+    expect(stripAnsi(sheet)).toContain('`arcli algo`');
+    expect(sheet).not.toContain(CODE);
     expect(stripAnsi(text)).toContain('El `CAE` informado no existe.');
-    expect(text).not.toContain(CODE);
+  });
+
+  it('un alias con backtick no va en un comando sugerido: va el documento, o el id', () => {
+    const client = { ...stored('ACME'), alias: 'ac`me', condicionIva: 5 };
+
+    expect(clientCommandRef(client)).toBe('30711111111');
+    expect(clientCommandRef({ ...client, numeroDocumento: undefined })).toBe('c1');
+    expect(clientCommandRef({ ...client, alias: 'acme' })).toBe('acme');
+    expect(savedConditionDoesNotFit(client, 'fa').suggestion).toContain('`arcli fb --cliente 30711111111`');
   });
 });

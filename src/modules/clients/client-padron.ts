@@ -5,6 +5,7 @@ import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { padronFailureParts, type PadronGateway, type Taxpayer, taxpayerNotFoundError } from '../padron/padron';
 
+import { commandSafeAlias } from './client-rules';
 import type { ClientData } from './client-store';
 
 /**
@@ -70,7 +71,7 @@ function lookupFailedWarning(error: unknown, data: ClientData, cuit: string): st
   const hint = failureHint(error);
   const later = hint
     ? hint
-    : ` Después, completalo con \`arcli clientes editar ${data.alias ?? formatCuit(cuit)} --padron\`.`;
+    : ` Después, completalo con \`arcli clientes editar ${commandSafeAlias(data.alias) ?? formatCuit(cuit)} --padron\`.`;
 
   return `No se pudo consultar el padrón de ARCA: ${reason}. Se guardó con lo escrito.${rest ? ` ${rest}` : ''}${suggestion}${later}`;
 }

@@ -2,7 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
 import { describeBackupFailure, type LocalSaveNotice, recoveryText } from '../local-data/local-save.presenter';
 
-import { clientDisplayName } from './client-rules';
+import { clientCommandRef, clientDisplayName } from './client-rules';
 import type { StoredClient } from './client-store';
 import type { EmittedClientSave, SaveClientSkipReason } from './client-to-save';
 import type { SavedClientLink } from './saved-client';
@@ -132,9 +132,7 @@ export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
 /** P1: el receptor ya era un cliente guardado; no se cambian sus datos. */
 function alreadySavedText(client: StoredClient): string {
   const name = client.alias ?? clientDisplayName(client);
-  // Un alias con backtick cortaria el comando entre backticks: va el documento o, si no hay, el id.
-  const alias = client.alias?.includes('`') ? undefined : client.alias;
-  const ref = alias ?? client.numeroDocumento ?? client.id;
+  const ref = clientCommandRef(client);
 
   return `Ya es tu cliente ${name}: no se guardó de nuevo. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
 }

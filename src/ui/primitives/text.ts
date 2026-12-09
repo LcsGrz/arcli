@@ -314,8 +314,9 @@ function showsCodeSpans(target: OutputTarget): boolean {
   return stream.isTTY === true && shouldUseColor(target) && !usesAsciiBorders();
 }
 
-// Una opcion, con o sin valor: `--monto`, `--monto 1000`, `--ir=cf`, `-m 300`. Un numero negativo (`-5`) no.
-const OPTION_SPAN = /^(?:--[a-z][a-z0-9-]*|-[a-z])(?:[ =].*)?$/i;
+// Una opcion, con o sin valor: `--monto`, `--monto 1000`, `--ir=cf`, `-m 300`, y `-V`. El atajo de una letra va en
+// minuscula: `-N` (en "`+N` y `-N` dias") o un numero negativo (`-5`) no son opciones.
+const OPTION_SPAN = /^(?:--[a-z][a-z0-9-]*|-[a-z]|-V)(?:[ =].*)?$/;
 const ENV_VAR_SPANS: ReadonlySet<string> = new Set(DOCUMENTED_ENV_VARS);
 let configKeySpans: ReadonlySet<string> = new Set();
 

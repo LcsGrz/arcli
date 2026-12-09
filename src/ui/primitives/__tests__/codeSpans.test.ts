@@ -227,6 +227,7 @@ describe('solo lo que es de ARCLI', () => {
       '--monto 1000',
       '--ir=cf',
       '-m 300',
+      '-V',
       'puntoVenta',
       'NO_COLOR',
       'ARCLI_ASCII=1',
@@ -236,7 +237,7 @@ describe('solo lo que es de ARCLI', () => {
   });
 
   it('lo demás queda con sus backticks: valores, números negativos y palabras sueltas', () => {
-    for (const span of ['ultima', 'true', '-5', 'arcli-x', ' arcli', 'SA']) {
+    for (const span of ['ultima', 'true', '-5', '-N', '+N', 'arcli-x', ' arcli', 'SA']) {
       expect(codeSpans(`a \`${span}\` b`)).toBe(`a \`${span}\` b`);
     }
   });
