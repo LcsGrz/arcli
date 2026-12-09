@@ -8,6 +8,10 @@ import type { CliArcaRuntime } from '../../arca-runtime';
 import { runInteractiveBillingPreview } from '../billing.command.interactive-preview';
 
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
+// La vista del lote: por defecto, se emiten todos.
+vi.mock('../../interactive/batch-review', () => ({
+  reviewBatch: vi.fn(async ({ items }: { items: ReadonlyArray<{ index: number }> }) => items.map(({ index }) => index)),
+}));
 
 // La pregunta real, espiada: para ver con que Esc la arma el comando.
 vi.mock('../../interactive/prompts', async (importOriginal) => {
@@ -28,6 +32,7 @@ vi.mock('../../../ui', async (importOriginal) => {
 });
 
 import { writeTerminalOutput } from '../../../ui';
+import { reviewBatch } from '../../interactive/batch-review';
 import { listSelect as select } from '../../interactive/list-select';
 import { chooseOne } from '../../interactive/prompts';
 
@@ -120,6 +125,7 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(outcome).toEqual({
       confirmedInteractively: false,
+      excluded: [],
       items: itemsOf([createInput()]),
       previewShown: false,
       proceed: true,
@@ -190,6 +196,7 @@ describe('runInteractiveBillingPreview', () => {
     expect(writeTerminalOutput).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
       confirmedInteractively: true,
+      excluded: [],
       items: [
         expect.objectContaining({
           // Lo que se mostró, para emitirlo sin armarlo de nuevo (ARQ-21).
@@ -278,6 +285,7 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(outcome).toEqual({
       confirmedInteractively: false,
+      excluded: [],
       items: itemsOf([createInput()]),
       previewShown: true,
       proceed: false,
@@ -351,5 +359,66 @@ describe('runInteractiveBillingPreview', () => {
     process.stdin.emit('keypress', '', { name: 'escape' });
 
     expect(await run).toMatchObject({ confirmedInteractively: false, previewShown: true, proceed: false });
+  });
+
+  describe('un lote, en la vista del lote', () => {
+    it('le pasa las vistas previas y no imprime los recuadros antes', async () => {
+      setTty(true);
+      vi.mocked(select).mockResolvedValue('emitir');
+
+      await runInteractiveBillingPreview({
+        batch: true,
+        modeSource: 'default',
+        runtime: createRuntime(),
+        items: itemsOf([createInput(), createInput({ totalAmount: 2000 }), createInput({ totalAmount: 3000 })]),
+        useRaw: false,
+        voucherLabel: 'la factura B',
+      });
+
+      const [config] = vi.mocked(reviewBatch).mock.lastCall ?? [];
+
+      expect(config?.items.map(({ index }) => index)).toEqual([1, 2, 3]);
+      expect(config?.environment).toBe('testing');
+      expect(writeTerminalOutput).not.toHaveBeenCalled();
+    });
+
+    it('con Esc avisa que no se emitió nada, no pregunta y no sigue', async () => {
+      setTty(true);
+      vi.mocked(reviewBatch).mockResolvedValueOnce(false);
+
+      const outcome = await runInteractiveBillingPreview({
+        modeSource: 'default',
+        runtime: createRuntime(),
+        items: itemsOf([createInput(), createInput()]),
+        useRaw: false,
+        voucherLabel: 'la factura B',
+      });
+
+      expect(outcome).toMatchObject({ confirmedInteractively: false, previewShown: false, proceed: false });
+      expect(select).not.toHaveBeenCalled();
+      expect(vi.mocked(writeTerminalOutput).mock.lastCall?.[0]).toContain('No se emitió nada.');
+    });
+
+    it('con uno solo elegido, pregunta por ese comprobante y devuelve los sacados', async () => {
+      setTty(true);
+      vi.mocked(reviewBatch).mockResolvedValueOnce([2]);
+      vi.mocked(select).mockResolvedValue('emitir');
+
+      const outcome = await runInteractiveBillingPreview({
+        modeSource: 'default',
+        runtime: createRuntime(),
+        items: itemsOf([createInput(), createInput({ totalAmount: 2000 }), createInput()]),
+        useRaw: false,
+        voucherLabel: 'la factura B',
+      });
+
+      expect(vi.mocked(select).mock.lastCall?.[0].message).toContain('¿Emitimos la factura B en testing?');
+      expect(outcome.excluded).toEqual([1, 3]);
+      // La vista se borra al cerrarse: el resultado vuelve a mostrar el recuadro y los avisos.
+      expect(outcome.previewShown).toBe(false);
+      expect(outcome.items.map(({ index, input }) => [index, input.totalAmount, input.emit])).toEqual([
+        [2, 2000, true],
+      ]);
+    });
   });
 });
