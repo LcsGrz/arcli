@@ -394,9 +394,9 @@ describe('lookupVoucherPage (LIBRO-1 PR 3b)', () => {
     expect(result).toMatchObject({ ...SCOPE, ...FC });
     expect(result.vouchers.map((voucher) => voucher.number)).toEqual([3, 2]);
     expect(result.origins).toEqual([{ kind: 'local', savedAt: SAVED_AT }, { kind: 'arca' }]);
+    expect(await result.save()).toEqual({ local: {}, savedFromArca: 1 });
     expect(records.calls).toEqual(['findByNumbers', 'saveAll']);
     expect(records.saved.map((record) => record.numero)).toEqual([2]);
-    expect(result.savedFromArca).toBe(1);
   });
 
   it('no baja de 1', async () => {
@@ -418,6 +418,7 @@ describe('lookupVoucherPage (LIBRO-1 PR 3b)', () => {
 
     expect(gateway.getVoucher.mock.calls.map(([number]) => number)).toEqual([3, 2]);
     expect(result.origins.map((origin) => origin.kind)).toEqual(['arca', 'arca']);
+    await result.save();
     expect(records.calls).toEqual(['saveAll']);
   });
 
@@ -427,7 +428,35 @@ describe('lookupVoucherPage (LIBRO-1 PR 3b)', () => {
 
     expect(result.local).toEqual({ readFailed: 'locked' });
     expect(result.origins.map((origin) => origin.kind)).toEqual(['arca', 'arca']);
+    // `save` no escribe ni repite lo de la lectura.
+    expect(await result.save()).toEqual({ local: {}, savedFromArca: 0 });
     expect(records.calls).toEqual(['findByNumbers']);
+  });
+
+  // Tests primero: "Cargar más" redibuja sin esperar el guardado (con la base tomada por otro, guardar espera).
+  it('devuelve la página sin guardar: lo traído se guarda recién con save()', async () => {
+    const records = store([stored(3)]);
+    const page = await lookupVoucherPage(wsfe().source, request, { arcaOnly: false, records });
+
+    expect(records.calls).toEqual(['findByNumbers']);
+    expect(page.savedFromArca).toBe(0);
+    expect(page.vouchers.map((voucher) => voucher.number)).toEqual([3, 2]);
+
+    const saved = await page.save();
+
+    expect(records.calls).toEqual(['findByNumbers', 'saveAll']);
+    expect(records.saved.map((record) => record.numero)).toEqual([2]);
+    expect(saved).toEqual({ local: {}, savedFromArca: 1 });
+    // Una sola vez, aunque se pida de nuevo.
+    expect(await page.save()).toBe(saved);
+    expect(records.calls).toEqual(['findByNumbers', 'saveAll']);
+  });
+
+  it('si guardar falla, save() lo dice sin repetir lo de la lectura', async () => {
+    const records = store([], { saveAll: fault('locked') });
+    const page = await lookupVoucherPage(wsfe().source, request, { arcaOnly: false, records });
+
+    expect(await page.save()).toEqual({ local: { saveFailed: 'locked' }, savedFromArca: 0 });
   });
 
   it('por wsfex, tampoco pide el último número', async () => {
