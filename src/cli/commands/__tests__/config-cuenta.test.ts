@@ -251,7 +251,7 @@ describe('config eliminar', () => {
     expect(json().avisos).toEqual([ALSO_REMOVED]);
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: undefined });
     expect(stripAnsi(stderr).trim()).toBe(
-      'La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta`.',
+      'La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`.',
     );
   });
 
@@ -287,16 +287,21 @@ describe('config eliminar', () => {
 
 describe('las claves deprecadas cbu y aliasCbu', () => {
   it.each([
-    ['cbu', OTHER_CBU, { aliasCbu: undefined, cbu: OTHER_CBU }],
-    ['aliasCbu', OTHER_ALIAS, { aliasCbu: OTHER_ALIAS, cbu: CBU }],
-  ])('establecer %s guarda como antes y muestra el comando nuevo', async (key, value, expected) => {
+    [
+      'cbu',
+      OTHER_CBU,
+      { aliasCbu: undefined, cbu: OTHER_CBU },
+      '`arcli config establecer cuenta <nombre>` para usar una guardada, o `arcli config establecer cuenta <CBU> [ALIAS]` para una nueva',
+    ],
+    ['aliasCbu', OTHER_ALIAS, { aliasCbu: OTHER_ALIAS, cbu: CBU }, '`arcli config establecer cuenta <CBU> [ALIAS]`'],
+  ])('establecer %s guarda como antes y muestra el comando nuevo', async (key, value, expected, use) => {
     save(ACCOUNT);
 
     await run('establecer', key, value, '--json');
 
     expect(saved()).toEqual(expected);
-    expect(stripAnsi(stderr).trim()).toBe(
-      `La clave "${key}" está deprecada y se va a sacar en la 3.0.0: usá \`arcli config establecer cuenta <CBU> [ALIAS]\`.`,
+    expect(stripAnsi(stderr).replace(/\s+/g, ' ').trim()).toBe(
+      `La clave "${key}" está deprecada y se va a sacar en la 3.0.0: usá ${use}.`,
     );
   });
 

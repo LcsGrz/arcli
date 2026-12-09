@@ -53,7 +53,12 @@ export type BankAccountNameResult =
  * para no tener dos formas de escribir un nombre corto (diseño, "Forma de la config").
  */
 export function parseBankAccountName(raw: string): BankAccountNameResult {
-  return normalizeClientAlias(raw, 'un CBU');
+  const result = normalizeClientAlias(raw, 'un CBU');
+
+  // Solo signos (`-`, `.`) también se leería como un CBU en `establecer cuenta <nombre|CBU>`.
+  return result.ok && looksLikeCbu(result.value)
+    ? { ok: false, reason: 'no puede ser solo números o signos: se confundiría con un CBU' }
+    : result;
 }
 
 /** El mensaje de un nombre inválido, el mismo en el comando, la config guardada y el asistente. */
@@ -220,6 +225,22 @@ function replaceAccount(accounts: readonly BankAccount[], updated: BankAccount):
   return accounts.map((account) => (isSameCbu(account.cbu, updated.cbu) ? updated : account));
 }
 
+/**
+ * Un `aliasCbu` sin CBU guardado (suelto) o que no se puede leer se pisa al guardar otra predeterminada: si la nueva no
+ * trae alias, se avisa que se borró (podría ser de otra cuenta).
+ */
+function looseAliasWarning(
+  saved: SavedBankAccounts,
+  predeterminada: BankAccount | undefined,
+  alias: string | undefined,
+): string[] {
+  const loose = predeterminada ? undefined : saved.aliasCbu;
+
+  return alias === undefined && (loose !== undefined || saved.brokenAliasCbu === true)
+    ? [accountAliasRemovedWarning(loose)]
+    : [];
+}
+
 /** El aviso de cambiar de predeterminada: la anterior no se borra (diseño, "Transición y contrato"). */
 function defaultChangedWarning(previous: BankAccount | undefined, next: BankAccount): string[] {
   return previous && !isSameCbu(previous.cbu, next.cbu)
@@ -271,7 +292,10 @@ export function addBankAccount(saved: SavedBankAccounts, added: NewBankAccount):
     ? {
         accounts: [...accounts, account],
         predeterminada: account,
-        warnings: defaultChangedWarning(predeterminada, account),
+        warnings: [
+          ...looseAliasWarning(saved, predeterminada, added.alias),
+          ...defaultChangedWarning(predeterminada, account),
+        ],
       }
     : { accounts: [...accounts, account], keepsDefault: true, predeterminada, warnings: [] };
 }
@@ -285,12 +309,11 @@ export function saveBankAccount(saved: SavedBankAccounts, cbu: string, alias: st
   const { accounts, predeterminada } = listBankAccounts(saved);
   const existing = accounts.find((account) => isSameCbu(account.cbu, cbu));
   // Un alias sin CBU guardado (o con uno inválido) se borra igual: podría ser de otra cuenta.
-  const orphanAlias = predeterminada ? undefined : saved.aliasCbu;
-  const removedAlias = existing?.alias ?? orphanAlias;
-  const removed =
-    alias === undefined && (removedAlias !== undefined || saved.brokenAliasCbu)
-      ? [accountAliasRemovedWarning(removedAlias)]
-      : [];
+  const removed = existing?.alias === undefined ? looseAliasWarning(saved, predeterminada, alias) : [];
+
+  if (alias === undefined && existing?.alias !== undefined) {
+    removed.push(accountAliasRemovedWarning(existing.alias));
+  }
 
   if (existing) {
     const updated = withAlias(existing, alias);
@@ -317,6 +340,26 @@ export function saveBankAccount(saved: SavedBankAccounts, cbu: string, alias: st
     accounts: [...accounts, account],
     predeterminada: account,
     warnings: [...removed, ...defaultChangedWarning(predeterminada, account)],
+  };
+}
+
+/**
+ * El alias de una cuenta guardada, sin cambiar cuál es la predeterminada (el asistente, "Cambiar el alias"). Sin alias,
+ * lo borra.
+ */
+export function changeBankAccountAlias(
+  saved: SavedBankAccounts,
+  ref: string,
+  alias: string | undefined,
+): BankAccountsChange {
+  const { accounts, predeterminada } = listBankAccounts(saved);
+  const updated = withAlias(requireBankAccount(accounts, ref), alias);
+  const isDefault = predeterminada !== undefined && isSameCbu(predeterminada.cbu, updated.cbu);
+
+  return {
+    accounts: replaceAccount(accounts, updated),
+    ...(isDefault ? { predeterminada: updated } : { keepsDefault: true, predeterminada }),
+    warnings: [],
   };
 }
 
@@ -394,16 +437,19 @@ export function saveDefaultCbu(saved: SavedBankAccounts, cbu: string): BankAccou
   const { accounts, predeterminada } = listBankAccounts(saved);
   const existing = accounts.find((account) => isSameCbu(account.cbu, cbu));
 
-  // Como en la 2.7: un alias ilegible no se borra al guardar el CBU si la cuenta no trae uno; sigue avisado como dato
-  // inválido.
-  const keepsBrokenAlias = (account: BankAccount) => saved.brokenAliasCbu === true && account.alias === undefined;
+  // Como en la 2.7, un alias ilegible: sin CBU guardado o con el mismo, queda (sigue avisado como dato inválido); con
+  // otro CBU guardado se borra, porque era del anterior, y se avisa.
+  const broken = saved.brokenAliasCbu === true;
+  const isOtherCbu = predeterminada !== undefined && !isSameCbu(predeterminada.cbu, cbu);
+  const keepsBrokenAlias = (account: BankAccount) => broken && !isOtherCbu && account.alias === undefined;
+  const brokenRemoved = broken && isOtherCbu ? [BROKEN_PREVIOUS_ALIAS_REMOVED] : [];
 
   if (existing) {
     return {
       accounts,
       keepsDefaultAlias: keepsBrokenAlias(existing),
       predeterminada: existing,
-      warnings: defaultChangedWarning(predeterminada, existing),
+      warnings: [...brokenRemoved, ...defaultChangedWarning(predeterminada, existing)],
     };
   }
 
@@ -425,7 +471,7 @@ export function saveDefaultCbu(saved: SavedBankAccounts, cbu: string): BankAccou
     predeterminada: account,
     warnings:
       orphanAlias === undefined
-        ? defaultChangedWarning(predeterminada, account)
+        ? [...brokenRemoved, ...defaultChangedWarning(predeterminada, account)]
         : [
             `El alias guardado (${orphanAlias}) se va a usar con este CBU. Si es de otro, guardá la cuenta de nuevo con \`arcli config establecer cuenta <CBU> [ALIAS]\`: sin alias, borra el guardado.`,
           ],
@@ -465,6 +511,10 @@ export function removeDefaultBankAccount(saved: SavedBankAccounts): BankAccounts
     ? change
     : { ...change, warnings: [cbuRemovalWarning(predeterminada.alias), ...change.warnings] };
 }
+
+/** `establecer cbu` con otro CBU y un alias ilegible: el texto de la 2.7, sin nombrarlo. */
+const BROKEN_PREVIOUS_ALIAS_REMOVED =
+  'Se borró el alias de la config, que era del CBU anterior. Si el nuevo tiene alias, guardá los dos con `arcli config establecer cuenta <CBU> <ALIAS>`.';
 
 /** Un alias que no se puede leer se borra igual, sin nombrarlo. */
 function aliasLabel(alias: string | undefined): string {

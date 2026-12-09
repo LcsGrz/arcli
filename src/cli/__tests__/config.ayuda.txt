@@ -114,8 +114,8 @@ Argumentos:
   clave    clave pública de configuración
   valor    valor a guardar; en `cuenta`, el CBU o el nombre de una guardada para
            usarla por defecto
-  alias    solo en `cuenta` con un CBU: el alias del CBU; sin él, se borra el
-           guardado
+  alias    solo en `cuenta` con un CBU: el alias del CBU; sin él, si ese CBU ya
+           estaba guardado, se le borra el alias
 
 Opciones:
   --json   imprimir salida JSON

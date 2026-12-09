@@ -196,7 +196,10 @@ export function registerConfigCommand(program: Command): void {
     .description('guardar un valor de configuración')
     .argument('<clave>', 'clave pública de configuración')
     .argument('<valor>', 'valor a guardar; en `cuenta`, el CBU o el nombre de una guardada para usarla por defecto')
-    .argument('[alias]', 'solo en `cuenta` con un CBU: el alias del CBU; sin él, se borra el guardado')
+    .argument(
+      '[alias]',
+      'solo en `cuenta` con un CBU: el alias del CBU; sin él, si ese CBU ya estaba guardado, se le borra el alias',
+    )
     .allowExcessArguments()
     .addHelpText('after', createConfigSetHelp())
     .action((key: string, value: string, alias: string | undefined, _options: unknown, command: Command) => {

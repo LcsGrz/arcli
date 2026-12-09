@@ -8,11 +8,13 @@ import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associa
 
 import { resolveConfigExchangeRate } from './billing.currency';
 import { type BillingDefaults, savedCbuAlias } from './billing.defaults';
+import { missingFceCbuError } from './billing.fce';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingJsonInput } from './billing.json-input';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
+import { formatVoucherSubject } from './voucher-names';
 
 /**
  * Los niveles de los que sale un comprobante: los flags ganan al archivo de `--cargar`, el archivo a los valores
@@ -277,8 +279,16 @@ export function resolveAmounts(layers: BillingInputLayers) {
 export function resolveFceFields(layers: BillingInputLayers) {
   const { defaults, file, flags, shortcut } = layers;
   // El CBU de la config solo aplica a facturas FCE: ARCA rechaza esos opcionales en otros comprobantes (10169).
-  const fceDefaults = isFceInvoice(getVoucherKindByShortcut(shortcut)) ? defaults : undefined;
+  const voucherKind = getVoucherKindByShortcut(shortcut);
+  const fceDefaults = isFceInvoice(voucherKind) ? defaults : undefined;
   const cbu = written(layers, 'cbu') ?? fceDefaults?.defaultCbu;
+  const savedAccounts = fceDefaults?.bankAccountsWithoutDefault;
+
+  // Sin CBU y con cuentas guardadas sin predeterminada, el error las nombra: lo demás lo controla `billing.fce`.
+  if (voucherKind && cbu === undefined && savedAccounts) {
+    throw missingFceCbuError(formatVoucherSubject(voucherKind), savedAccounts);
+  }
+
   // El alias del archivo es del CBU que trae, si trae uno.
   const fileAlias = file.cbu === undefined || isSameCbu(file.cbu, cbu) ? file.aliasCbu : undefined;
 

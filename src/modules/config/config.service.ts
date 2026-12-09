@@ -12,6 +12,7 @@ import { describeZodIssues, parseZodInput } from '../billing/billing.zod-errors'
 import {
   addBankAccount,
   aliasWithNameError,
+  changeBankAccountAlias,
   chooseDefaultBankAccount,
   looksLikeCbu,
   removeBankAccount,
@@ -321,6 +322,16 @@ export class ConfigService {
         addBankAccount(saved, { alias, cbu, nombre, predeterminada: options.predeterminada }),
       ),
     );
+  }
+
+  /** El alias de una cuenta guardada (`<nombre|CBU>`), sin cambiar la predeterminada; sin alias, lo borra. */
+  public changeAccountAlias(ref: string, rawAlias: string | undefined): ConfigChange {
+    const alias =
+      rawAlias === undefined
+        ? undefined
+        : String(withConfigHelp(() => parseConfigValue('aliasCbu', rawAlias, this.files, 'cuenta')));
+
+    return this.saveIfNotWorse(planBankAccounts(this.store.path, (saved) => changeBankAccountAlias(saved, ref, alias)));
   }
 
   private planSet(rawKey: string, rawValue: string, alias?: string): PlannedChange {

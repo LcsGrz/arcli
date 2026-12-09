@@ -7,10 +7,11 @@ import {
   listBankAccounts,
   parseBankAccountName,
 } from '../../modules/config/bank-accounts';
+import { formatBankAccountLine } from '../../modules/config/config.presenter';
 import type { ConfigChange, ConfigService } from '../../modules/config/config.service';
 import { validateCbu, validateOptionalCbuAlias } from '../../modules/interactive/validators';
 import { BACK, runWizard, type WizardStep } from '../../modules/interactive/wizard';
-import { attentionPanel, bold, noticePanel, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import { attentionPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
 import { type Synchronous, withConfigService } from '../config-service';
 
 import { askTextStep, type Choice, chooseOne, chooseStep, confirm } from './prompts';
@@ -59,9 +60,7 @@ function accountChoice(account: BankAccount, predeterminada: BankAccount | undef
 
   return {
     description: isDefault ? 'Va en las FCE si no elegís otra' : undefined,
-    name: isDefault
-      ? `${formatBankAccount(account)} ${uiSymbol('bullet')} ${bold('predeterminada')}`
-      : formatBankAccount(account),
+    name: formatBankAccountLine(account, isDefault),
     value: account,
   };
 }
@@ -141,15 +140,49 @@ async function addAccount(): Promise<void> {
   }
 
   const { alias, cbu, nombre } = answer;
+  // La primera ya es la predeterminada; con otras, se pregunta (como `--predeterminada`).
+  const predeterminada =
+    accounts.length > 0 &&
+    (await confirm('¿La usamos como predeterminada?', 'Sí, usarla por defecto', 'No, dejar la de ahora', undefined, {
+      defaultAnswer: false,
+      icons: { no: null, yes: null },
+    }));
+
   showChange(
     'Cuenta guardada.',
-    withAccounts((service) => service.addAccount(cbu, alias, { nombre })),
+    withAccounts((service) => service.addAccount(cbu, alias, { nombre, predeterminada })),
   );
 }
 
-/** Usarla por defecto o eliminarla (con confirmación). */
+/** El alias de una guardada, con el actual propuesto: Enter lo deja, y vacío o "-" lo borra. */
+async function changeAlias(account: BankAccount): Promise<void> {
+  const answer = await askTextStep(`Alias del CBU${account.alias ? ' ("-" para borrarlo)' : ''}:`, {
+    defaultValue: account.alias,
+    hint: account.alias ? undefined : SKIP_HINT,
+    validate: (text) => (text.trim() === '-' ? true : validateOptionalCbuAlias(text)),
+  });
+
+  if (answer === BACK) {
+    return;
+  }
+
+  const alias = answer.trim() === '-' ? undefined : answer.trim() || undefined;
+
+  if (alias === account.alias) {
+    writeTerminalOutput(noticePanel('Sin cambios.', 'muted'));
+
+    return;
+  }
+
+  showChange(
+    alias === undefined ? 'Alias borrado.' : 'Alias guardado.',
+    withAccounts((service) => service.changeAccountAlias(account.cbu, alias)),
+  );
+}
+
+/** Usarla por defecto, cambiarle el alias o eliminarla (con confirmación). */
 async function accountActions(account: BankAccount, isDefault: boolean): Promise<void> {
-  const action = await chooseStep<'eliminar' | 'predeterminada'>(`¿Qué hacemos con ${account.nombre}?`, [
+  const action = await chooseStep<'alias' | 'eliminar' | 'predeterminada'>(`¿Qué hacemos con ${account.nombre}?`, [
     ...(isDefault
       ? []
       : [
@@ -159,10 +192,21 @@ async function accountActions(account: BankAccount, isDefault: boolean): Promise
             value: 'predeterminada' as const,
           },
         ]),
+    {
+      description: account.alias ? `Ahora: ${account.alias}` : 'Ahora no tiene',
+      name: 'Cambiar el alias',
+      value: 'alias',
+    },
     { description: 'Lo emitido no cambia', name: 'Eliminar', value: 'eliminar' },
   ]);
 
   if (action === BACK) {
+    return;
+  }
+
+  if (action === 'alias') {
+    await changeAlias(account);
+
     return;
   }
 

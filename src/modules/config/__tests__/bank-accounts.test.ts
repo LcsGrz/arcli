@@ -4,6 +4,7 @@ import {
   addBankAccount,
   automaticBankAccountName,
   type BankAccount,
+  changeBankAccountAlias,
   chooseDefaultBankAccount,
   findBankAccount,
   listBankAccounts,
@@ -246,5 +247,58 @@ describe('storedBankAccounts: lo que va en `cuentas` del archivo', () => {
     expect(storedBankAccounts({ accounts: [nacion], predeterminada: nacion })).toEqual([nacion]);
     expect(storedBankAccounts(listBankAccounts(TWO))).toEqual([galicia, nacion]);
     expect(storedBankAccounts({ accounts: [{ cbu: NACION, nombre: 'cuenta-5678' }] })).toHaveLength(1);
+  });
+});
+
+describe('revisión del PR 1', () => {
+  it('un nombre de solo signos se rechaza: se leería como un CBU', () => {
+    for (const name of ['-', '.', '- .', '1.2-3']) {
+      expect(looksLikeCbu(name)).toBe(true);
+      expect(parseBankAccountName(name)).toEqual({
+        ok: false,
+        reason: expect.stringMatching(/se confundiría con un CBU/),
+      });
+    }
+  });
+
+  it('cambiar el alias de una que no es la predeterminada no la cambia; vacío lo borra', () => {
+    const otro = changeBankAccountAlias(TWO, 'nacion', 'nacion.alias');
+
+    expect(otro).toMatchObject({
+      accounts: [galicia, { alias: 'nacion.alias', cbu: NACION, nombre: 'nacion' }],
+      keepsDefault: true,
+      predeterminada: galicia,
+    });
+
+    const own = changeBankAccountAlias(TWO, 'galicia', undefined);
+
+    expect(own.predeterminada).toEqual({ cbu: GALICIA, nombre: 'galicia' });
+    expect(own.keepsDefault).toBeUndefined();
+    expect(() => changeBankAccountAlias(TWO, 'santander', undefined)).toThrow(/No hay una cuenta guardada/);
+  });
+
+  it('agregar la primera sin alias avisa que borra un alias suelto o ilegible, como `establecer cuenta`', () => {
+    const removed = 'Se borró el alias mi.alias.cbu de la config: la cuenta quedó sin alias.';
+
+    expect(addBankAccount({ aliasCbu: ALIAS }, { cbu: NACION }).warnings).toEqual([expect.stringContaining(removed)]);
+    expect(addBankAccount({ brokenAliasCbu: true }, { cbu: NACION }).warnings).toEqual([
+      expect.stringContaining('Se borró el alias de la config'),
+    ]);
+    // Con su alias, el suelto se reemplaza sin aviso.
+    expect(addBankAccount({ aliasCbu: ALIAS }, { alias: 'otro.alias', cbu: NACION }).warnings).toEqual([]);
+  });
+
+  it('`establecer cbu` con otro CBU guardado borra un alias ilegible y lo avisa (como la 2.7); con el mismo, queda', () => {
+    const other = saveDefaultCbu({ brokenAliasCbu: true, cbu: NACION }, OTRO);
+
+    expect(other.keepsDefaultAlias).toBe(false);
+    expect(other.warnings[0]).toBe(
+      'Se borró el alias de la config, que era del CBU anterior. Si el nuevo tiene alias, guardá los dos con `arcli config establecer cuenta <CBU> <ALIAS>`.',
+    );
+    expect(saveDefaultCbu({ brokenAliasCbu: true, cbu: NACION }, NACION)).toMatchObject({
+      keepsDefaultAlias: true,
+      warnings: [],
+    });
+    expect(saveDefaultCbu({ brokenAliasCbu: true }, NACION).keepsDefaultAlias).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { type BankAccount, describeBankAccounts } from '../config/bank-accounts';
 
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
@@ -19,6 +20,22 @@ export const FCE_OPTIONAL_IDS = {
 } as const;
 
 const DEFAULT_FCE_TRANSFER_MODE = 'sca';
+
+/**
+ * Una factura FCE sin CBU (10168). Con cuentas guardadas y ninguna predeterminada, lleva a elegir una por nombre: con
+ * un CBU, `establecer cuenta` le borraría el alias.
+ */
+export function missingFceCbuError(subject: string, savedAccounts: readonly BankAccount[] = []): InputValidationError {
+  return savedAccounts.length === 0
+    ? new InputValidationError(
+        `${subject} requiere el CBU del emisor. Usá \`--cbu\` o configuralo con \`arcli config establecer cuenta <CBU> [ALIAS]\`.`,
+      )
+    : new InputValidationError(
+        `${subject} requiere el CBU del emisor, y ninguna de las cuentas guardadas es la predeterminada.`,
+        undefined,
+        `Usá \`--cbu\` o elegí la predeterminada con \`arcli config establecer cuenta <nombre>\`. Las guardadas: ${describeBankAccounts(savedAccounts)}.`,
+      );
+}
 
 type FceInput = Pick<BillingCommandInput, 'cancellation' | 'cbu' | 'cbuAlias' | 'transferMode'>;
 
@@ -70,9 +87,7 @@ export function resolveElectronicCreditOptionals(
   }
 
   if (!input.cbu) {
-    throw new InputValidationError(
-      `${subject} requiere el CBU del emisor. Usá \`--cbu\` o configuralo con \`arcli config establecer cuenta <CBU> [ALIAS]\`.`,
-    );
+    throw missingFceCbuError(subject);
   }
 
   const optionals: VoucherRequestOptional[] = [{ Id: FCE_OPTIONAL_IDS.cbu, Valor: input.cbu }];

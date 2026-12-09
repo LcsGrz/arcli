@@ -12,7 +12,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > **Puede afectar scripts**
 >
 > - `config establecer cuenta <CBU>` (y `config establecer cbu`) con otro CBU ya no borra la cuenta anterior ni su alias: queda guardada en `cuentas` y `avisos` lo dice.
-> - `config establecer cuenta <texto>` que no son números busca una cuenta guardada con ese nombre: el error es "No hay una cuenta guardada…", antes "El CBU no es válido", con el mismo `INPUT_VALIDATION_ERROR`.
+> - `config establecer cuenta <texto>` que no son números busca una cuenta guardada con ese nombre: el error es "No hay una cuenta guardada…", antes "El CBU no es válido", con el mismo `INPUT_VALIDATION_ERROR`. Con un alias, un CBU con una letra da "El alias va con el CBU, no con el nombre de la cuenta…".
+> - Una factura FCE sin `--cbu`, con cuentas guardadas y ninguna predeterminada, sigue siendo `INPUT_VALIDATION_ERROR`, con otro texto: nombra las cuentas y cómo elegir una.
+> - Volver a una versión anterior y cambiar la config con ella pierde las cuentas guardadas, salvo la predeterminada (`cbu` y `aliasCbu`).
 >
 > `cbu` y `aliasCbu` siguen en el archivo y en `config --json`, como la cuenta predeterminada; no se saca ni se renombra ningún comando, flag ni clave.
 
@@ -33,7 +35,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Varias cuentas bancarias.** Antes la config guardaba un solo CBU con su alias, y guardar otro borraba el anterior. Ahora `arcli config agregar cuenta <CBU> [ALIAS]` suma una cuenta sin tocar las guardadas, con `--nombre` (sin él, `cuenta-` y los últimos 4 dígitos) y `--predeterminada`; la primera que se guarda es la predeterminada, la que va en una FCE sin `--cbu`. `arcli config establecer cuenta <nombre>` usa por defecto una guardada, y `arcli config establecer cuenta <CBU> [ALIAS]` la deja predeterminada como antes, pero la anterior sigue guardada. `arcli config eliminar cuenta <nombre|CBU>` borra una: si era la predeterminada y queda otra, esa pasa a serlo; si quedan varias, ninguna, y `config revisar` lo avisa. Sin cuál, con una sola guardada, la borra como antes; con varias es error con la lista. `arcli config` muestra una fila por cuenta, con la predeterminada marcada, y `config --json` suma `cuentas` (`nombre`, `cbu`, `alias`, `predeterminada`). En el archivo, `cbu` y `aliasCbu` siguen siendo la predeterminada y la lista va en `cuentas`, que no se escribe mientras haya una sola con nombre automático. Elegir la cuenta al emitir llega en otra versión; hoy va la predeterminada o `--cbu`.
 
-**Cuentas bancarias en el asistente.** Configuración suma **Cuentas bancarias**: la lista con la predeterminada marcada, **Agregar una cuenta** (CBU, alias y un nombre corto, con el automático propuesto), y en cada una **Usar como predeterminada** y **Eliminar**, con confirmación. "Cuenta bancaria" en Modificar configuración abre la misma pantalla; antes pedía el CBU y el alias y pisaba la única cuenta.
+**Cuentas bancarias en el asistente.** Configuración suma **Cuentas bancarias**: la lista con la predeterminada marcada, **Agregar una cuenta** (CBU, alias y un nombre corto, con el automático propuesto; con otras guardadas, pregunta si pasa a ser la predeterminada), y en cada una **Usar como predeterminada**, **Cambiar el alias** y **Eliminar**, con confirmación. "Cuenta bancaria" en Modificar configuración abre la misma pantalla; antes pedía el CBU y el alias y pisaba la única cuenta.
 
 </details>
 

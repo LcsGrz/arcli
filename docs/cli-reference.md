@@ -579,7 +579,7 @@ La base es la de una factura común, más los datos de cobro que exige el régim
 **Obligatorio**
 
 - lo mismo que en una factura común
-- CBU: `--cbu`, o configurado una vez con su alias: `arcli config establecer cuenta <CBU> [ALIAS]`. Sin alias, borra el guardado y lo avisa. Se pueden guardar varias cuentas (`arcli config agregar cuenta`): sin `--cbu` va la predeterminada. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria)
+- CBU: `--cbu`, o configurado una vez con su alias: `arcli config establecer cuenta <CBU> [ALIAS]`. Sin alias, si ese CBU ya estaba guardado le borra el alias y lo avisa. Se pueden guardar varias cuentas (`arcli config agregar cuenta`): sin `--cbu` va la predeterminada. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria)
 
 **Opcional**
 
