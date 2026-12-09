@@ -36,10 +36,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).
 - **Asistente:** en Clientes > Agregar, Esc en una pregunta de "¿Agregás más datos?" vuelve a la anterior, con lo escrito, en vez de descartar el cliente (#386).
+- **Salida:** en un lote de `--cargar`, el lugar de cada comprobante va en el título de su recuadro ("Factura C · 3 de 7") (#397).
 
 <details><summary>Detalle</summary>
 
 **El aviso del padrón al facturar.** Antes llevaba el error entero entre paréntesis, con lo que hay que hacer adentro: "No se pudo consultar el padrón de ARCA (El certificado no está autorizado… Autorizalo igual que wsfe…)". Ahora dice el motivo después de dos puntos, qué IVA receptor se usa y, al final, qué hacer, igual que al agregar un cliente. Sin `ivaReceptor` en la config, el error "Falta IVA receptor" cambia igual. Cambia solo el texto de `avisos` y de `error` en `--json`: los campos, el código de error y la salida de los comandos son los mismos.
+
+**El número de cada comprobante de un lote.** Antes, en texto, cada comprobante de un array de `--cargar` salía con una línea "Lote 3/7" arriba del recuadro. Ahora el lugar va en el título del recuadro, en la vista previa y en la emisión ("Factura C · 3 de 7"), y el PDF y los avisos de después de emitir empiezan igual ("Factura C · 3 de 7: PDF guardado en …"). Un comprobante solo no lo lleva. Los errores de `BATCH_VALIDATION_ERROR` y `BATCH_EMISSION_ERROR` siguen con `#3: …` y el `indice` de `--json` no cambia.
 
 </details>
 

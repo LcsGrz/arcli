@@ -3,7 +3,15 @@ import { renderKeyValueRows, renderObject, resolveKeyValueLabelWidth, toneText, 
 
 import { formatArcaMessages, formatResponseCountRows } from './billing.labels';
 
+/** El lugar del comprobante en un lote de `--cargar`: va en el título del recuadro ("Factura A · 3 de 7"). */
+export interface BatchPosition {
+  /** Desde 1. */
+  readonly index: number;
+  readonly total: number;
+}
+
 export interface VoucherTextOptions {
+  readonly batchPosition?: BatchPosition;
   readonly environment?: 'produccion' | 'testing';
   readonly previewShown?: boolean;
   readonly raw?: boolean;
@@ -45,11 +53,20 @@ function numberedList(items: readonly string[]): string {
   return items.map((item, index) => `${index + 1}. ${item}`).join('\n');
 }
 
-function previewPanel(parts: VoucherTextParts): string {
-  return ticketPanel(parts.title, parts.preview, parts.dryRun ? { footer: toneText('SIN EMITIR', 'warning') } : {});
+/** "Factura A · 3 de 7": el título con el lugar en el lote, el mismo en la vista previa y en la emisión. */
+export function formatBatchTitle(title: string, position?: BatchPosition): string {
+  return position ? `${title} ${uiSymbol('separator')} ${position.index} de ${position.total}` : title;
 }
 
-function resultPanel(parts: VoucherTextParts): string {
+function previewPanel(parts: VoucherTextParts, options: VoucherTextOptions): string {
+  return ticketPanel(
+    formatBatchTitle(parts.title, options.batchPosition),
+    parts.preview,
+    parts.dryRun ? { footer: toneText('SIN EMITIR', 'warning') } : {},
+  );
+}
+
+function resultPanel(parts: VoucherTextParts, options: VoucherTextOptions): string {
   const countRows = formatResponseCountRows(parts.response);
   const labelWidth = resolveKeyValueLabelWidth('ticket', [...parts.summary, ...countRows]);
   const rows = [
@@ -58,7 +75,10 @@ function resultPanel(parts: VoucherTextParts): string {
   ];
   const status = STATUS_FOOTERS[parts.response.status];
 
-  return ticketPanel(parts.title, rows, { footer: toneText(status.label, status.tone), tone: status.tone });
+  return ticketPanel(formatBatchTitle(parts.title, options.batchPosition), rows, {
+    footer: toneText(status.label, status.tone),
+    tone: status.tone,
+  });
 }
 
 /** Lo que ARCA devolvió además del resultado: observaciones, eventos, errores y sugerencias. */
@@ -85,14 +105,14 @@ export function formatVoucherText(parts: VoucherTextParts, options: VoucherTextO
       ];
 
   if (parts.dryRun) {
-    return [...lines, previewPanel(parts)].join('\n\n');
+    return [...lines, previewPanel(parts, options)].join('\n\n');
   }
 
   if (!options.previewShown) {
-    lines.push(previewPanel(parts));
+    lines.push(previewPanel(parts, options));
   }
 
-  lines.push(resultPanel(parts), ...responsePanels(parts.response));
+  lines.push(resultPanel(parts, options), ...responsePanels(parts.response));
 
   // `--bruto` agrega la respuesta cruda al final; el resumen se muestra igual.
   if (options.raw) {
