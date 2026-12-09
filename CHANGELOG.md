@@ -49,11 +49,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Consultas:** `consultar` y `ultimos` de una `E` muestran sus permisos de embarque, también en `--json`, y la base los recupera de ARCA (#394).
+- **Consultas:** `consultar` de una `E` muestra sus permisos de embarque y el `--json` de `consultar` y `ultimos` los suma; las guardadas sin ellos se completan (#394).
 
 <details><summary>Detalle</summary>
 
-**Permisos de embarque de una `E` consultada.** ARCA los devuelve al consultar una `E` (`fe`, `nce`, `nde`), pero ARCLI no los leía: `consultar` no los mostraba y lo traído de ARCA se guardaba sin ellos. Ahora el texto suma la fila "Permisos de embarque" (solo si tiene) y el `--json` de `consultar` y de cada comprobante de `ultimos` suma `permisos`, con la misma forma que al emitir (`[{ "Dst_merc": 212, "Id_permiso": "26001EC01000001A" }]`, `[]` si no tiene). Si la base perdió su tabla de permisos, consultar una `E` guardada antes los trae de ARCA y los vuelve a guardar. Los demás campos del `--json` no cambian.
+**Permisos de embarque de una `E` consultada.** ARCA los devuelve al consultar una `E` (`fe`, `nce`, `nde`), pero ARCLI no los leía: `consultar` no los mostraba y lo traído de ARCA se guardaba sin ellos, así que lo guardado contestaba como si no tuviera. Ahora `consultar` suma la fila "Permisos de embarque" (solo si tiene; el texto de `ultimos` no cambia) y el `--json` de `consultar` y de cada comprobante de `ultimos` suma `permisos`, con la misma forma que al emitir (`[{ "Dst_merc": 212, "Id_permiso": "26001EC01000001A" }]`, con `Dst_merc` en `null` si ARCA no informa el destino, y `[]` si no tiene). Los demás campos del `--json` no cambian.
+
+**Las `E` ya guardadas.** Al abrir la base de comprobantes, ARCLI la pasa a la versión 1001, con su copia de antes como en cada cambio de versión: las `E` de bienes (también las notas) que se guardaron al consultarlas en ARCA y no tienen permisos se marcan para completar. La próxima consulta de cada una va una vez a ARCA, trae sus permisos y después contesta desde lo guardado. Las emitidas con ARCLI ya tenían sus permisos y no cambian. Un ARCLI anterior sigue leyendo y escribiendo la base.
+
+**Lo que se completa desde ARCA queda completo.** Un comprobante guardado sin todo su detalle (por ejemplo, después de que la base perdió una tabla y guardar la recreó) se completaba desde ARCA, pero no volvía a quedar completo si sus otras listas ya tenían filas, y cada consulta seguía yendo a ARCA. Ahora, si lo que trae ARCA dice lo mismo que esas filas, queda completo y la próxima consulta contesta desde lo guardado; si dice otra cosa, lo guardado no se pisa y sigue yendo a ARCA, como antes.
 
 </details>
 
