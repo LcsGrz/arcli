@@ -31,7 +31,10 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 | `production` | El entorno de producción                              |
 | `logo`       | El celeste de la bandera, solo en el logo             |
 | `mark`       | Fondo de la fila resaltada, como tu categoría         |
+| `code`       | Un comando u opción dentro de un texto                |
 | `debug`      | Solo storybook                                        |
+
+**Comandos en un texto.** Un comando, una opción o un argumento va entre backticks en el texto (ver [Textos](#textos)) y `codeSpans` lo pinta con `code` y saca los backticks, así se distingue de lo que lo rodea. Va sobre el texto ya pintado: al terminar el comando vuelve el color de alrededor, y en un texto `muted` el comando no queda atenuado. Ya lo hacen los paneles (contenido, subtítulo y pie, salvo `data`, `ticket`, `listing` y `command`, que muestran datos o comandos para copiar tal cual), `noticePanel`, la leyenda de un listado, la descripción de una opción del asistente y las descripciones de `--ayuda`; un texto que se parte se pinta antes de partirlo, para medir el ancho sin los backticks. Solo en una terminal con color: con `NO_COLOR`, `TERM=dumb`, `ARCLI_ASCII=1` o la salida redirigida (aunque `FORCE_COLOR` fuerce los colores), el texto sale con los backticks, y `--json` nunca cambia.
 
 ## Paneles
 
@@ -158,7 +161,7 @@ Nunca `N/D`: no dice si falta, no aplica o falló. `renderKeyValueRows` no muest
 - **Voseo y tildes:** `Revisá`, `Usá`, `¿Emitimos?`. Sí/no con tilde: `sí`.
 - **Letra del comprobante en mayúscula:** `factura C`. Los atajos van en minúscula: `fc`.
 - **ARCLI en mayúscula cuando se nombra el programa:** `Cerrar ARCLI`. En minúscula solo como comando, entre backticks: `` `arcli config revisar` ``.
-- **Comandos, opciones y argumentos entre backticks:** `` `arcli config revisar` ``, `` `--monto` ``, no entre comillas.
+- **Comandos, opciones y argumentos entre backticks:** `` `arcli config revisar` ``, `` `--monto` ``, no entre comillas. En una terminal con color se ven con el color `code` y sin los backticks ([Comandos en un texto](#color)).
 - **El programa es ARCLI; el comando, `arcli`:** `ARCLI usa la versión…`, pero `` `arcli config` ``. Paquete, rutas, variables y `--json` no cambian.
 - **Monto al pedir, importe al mostrar.** "Comprobante" donde también puede ser un recibo.
 - **Un error dice qué pasó y qué hacer,** sin repetir: lo que va en la sugerencia no va en el mensaje.
@@ -185,3 +188,4 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 
 - Los colores `production`, `testing` y `highlight` se leen mal sobre fondo claro, y el banner de testing usa `warning`.
 - Al storybook le faltan los prompts, que son interactivos.
+- Las secciones fijas de `--ayuda` (como "Errores frecuentes" de `arcli config --ayuda`) no pintan los comandos: se arman antes de saber adónde va la ayuda. Las descripciones de opciones, argumentos y subcomandos sí.

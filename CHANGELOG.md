@@ -22,10 +22,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).
 - **Asistente:** en Clientes > Agregar, Esc en una pregunta de "¿Agregás más datos?" vuelve a la anterior, con lo escrito, en vez de descartar el cliente (#386).
+- **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks.
+- **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2.
 
 <details><summary>Detalle</summary>
 
 **El aviso del padrón al facturar.** Antes llevaba el error entero entre paréntesis, con lo que hay que hacer adentro: "No se pudo consultar el padrón de ARCA (El certificado no está autorizado… Autorizalo igual que wsfe…)". Ahora dice el motivo después de dos puntos, qué IVA receptor se usa y, al final, qué hacer, igual que al agregar un cliente. Sin `ivaReceptor` en la config, el error "Falta IVA receptor" cambia igual. Cambia solo el texto de `avisos` y de `error` en `--json`: los campos, el código de error y la salida de los comandos son los mismos.
+
+**Comandos con color propio.** Un comando o una opción dentro de un texto, como `arcli config revisar` en una sugerencia, se escribía entre backticks, igual que el resto del texto. Ahora, en una terminal con color, va en magenta y sin los backticks: en los paneles (avisos, errores, sugerencias, fichas y revisiones), en la leyenda de un listado, en la descripción de la opción marcada del asistente y en las descripciones de opciones de `--ayuda`. Sin color (`NO_COLOR`, `TERM=dumb`), con `ARCLI_ASCII=1` o con la salida redirigida, aunque `FORCE_COLOR` fuerce los colores, sale como antes, con los backticks. El comprobante, los listados, el JSON y el comando equivalente quedan tal cual, y `--json` no cambia.
 
 </details>
 
