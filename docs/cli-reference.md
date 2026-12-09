@@ -579,7 +579,7 @@ La base es la de una factura común, más los datos de cobro que exige el régim
 **Obligatorio**
 
 - lo mismo que en una factura común
-- CBU: `--cbu`, o configurado una vez con su alias: `arcli config establecer cuenta <CBU> [ALIAS]`. Sin alias, borra el guardado y lo avisa. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria)
+- CBU: `--cbu`, o configurado una vez con su alias: `arcli config establecer cuenta <CBU> [ALIAS]`. Sin alias, borra el guardado y lo avisa. Se pueden guardar varias cuentas (`arcli config agregar cuenta`): sin `--cbu` va la predeterminada. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria)
 
 **Opcional**
 
@@ -1162,6 +1162,8 @@ arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 ## Configuración
 
 Comandos `config` y claves disponibles: [Configuración](configuration.md).
+
+`arcli config agregar cuenta <CBU> [ALIAS]` guarda otra cuenta bancaria para la FCE sin borrar las guardadas: `--nombre <nombre>` le pone un nombre corto (sin él, `cuenta-` y los últimos 4 dígitos) y `--predeterminada` la usa por defecto (la primera ya lo es). Acepta `--json`. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria).
 
 ## Estabilidad
 

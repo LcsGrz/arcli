@@ -12,7 +12,7 @@ Cuando vendés a una empresa grande dentro del régimen FCE MiPyMEs y el comprob
 
 ### Requisitos
 
-- CBU del emisor, por flag o configurado una vez, con su alias si lo tiene
+- CBU del emisor, por flag o configurado una vez, con su alias si lo tiene. Si cobrás en más de una cuenta, guardalas con `arcli config agregar cuenta` y elegí la predeterminada ([Cuenta bancaria](configuration.md#cuenta-bancaria))
 - receptor identificado con CUIT y IVA receptor válido para la letra
 
 ### Comando

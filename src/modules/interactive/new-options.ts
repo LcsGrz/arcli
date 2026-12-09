@@ -9,6 +9,7 @@ const NEW_OPTION_SINCE = {
   clientes: '2.7.0',
   consultas: '2.5.0',
   constatar: '2.7.0',
+  'cuentas-bancarias': '2.8.0',
   'datos-consumidor-final': '2.6.0',
   'datos-locales': '2.7.0',
   'factura-e': '2.2.0',
@@ -28,6 +29,7 @@ export const CONFIG_MENU_NEW_OPTIONS: readonly NewOption[] = [
   'autocompletado',
   'acceso-directo',
   'datos-locales',
+  'cuentas-bancarias',
 ];
 
 const NEW_FOR_MINOR_VERSIONS = 2;

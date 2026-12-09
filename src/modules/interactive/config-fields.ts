@@ -2,7 +2,7 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { ivaConditionCode, ivaConditionLabel } from '../billing/arca-codes';
 import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../billing/sale-condition';
-import { formatSavedAccount } from '../config/cbu-alias-change';
+import { formatSavedAccount } from '../config/bank-accounts';
 import {
   type ArcliConfig,
   arcliDefaultConceptSchema,
@@ -130,7 +130,7 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     key: 'filasPorLista',
     read: (c) => resolveConfiguredRowsPerList(c)?.toString(),
   },
-  // El asistente la pregunta en dos pasos (`askAccount`).
+  // El asistente la cambia en "Cuentas bancarias" (`runBankAccountsMenu`): es una lista.
   { hint: 'CBU de 22 dígitos y alias opcional', key: 'cuenta', read: formatSavedAccount },
   {
     choiceLabels: YES_NO_LABELS,

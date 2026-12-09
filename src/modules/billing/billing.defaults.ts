@@ -1,3 +1,4 @@
+import { isSameCbu } from '../../lib/identity/cbu';
 import { type ArcliConfig, isPadronLookupEnabled } from '../config/config.schemas';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
@@ -19,11 +20,6 @@ export interface BillingDefaults {
   readonly defaultIvaCondition?: BillingCommandInput['ivaCondition'];
   /** Con un CUIT y sin IVA receptor explicito, se va a consultar el padron: no hace falta un default. */
   readonly lookupIvaConditionInPadron?: boolean;
-}
-
-/** El mismo CBU, como lo lee el schema (sin espacios). */
-export function isSameCbu(left: string | undefined, right: string | undefined): boolean {
-  return left?.trim() === right?.trim();
 }
 
 /** El alias guardado, si es del CBU que va en el comprobante: con otro CBU seria el alias de otra cuenta. */

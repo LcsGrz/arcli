@@ -44,7 +44,8 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'clientes-listar': { en: ['clientes'] },
   'clientes-ver': { en: ['clientes ver'] },
   'config-borrar': { en: ['config eliminar'] },
-  'config-cambiar': { en: ['config establecer'] },
+  // `config agregar cuenta` suma una cuenta bancaria; `config agregar` solo agrupa (hoy, solo cuentas).
+  'config-cambiar': { en: ['config establecer', 'config agregar', 'config agregar cuenta'] },
   'config-guiada': {
     en: [],
     excepcion: 'docs/architecture.md: la configuración guiada está solo en el asistente, porque son preguntas',
@@ -103,8 +104,9 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'clientes-eliminar': { en: CLIENTS_SEARCH },
   'clientes-listar': { en: CLIENTS_SEARCH },
   'clientes-ver': { en: CLIENTS_SEARCH },
-  'config-borrar': { en: ['Configuración > Modificar configuración'] },
-  'config-cambiar': { en: ['Configuración > Modificar configuración'] },
+  // Las cuentas bancarias son una lista: se agregan, se eligen y se borran en su pantalla.
+  'config-borrar': { en: ['Configuración > Modificar configuración', 'Configuración > Cuentas bancarias'] },
+  'config-cambiar': { en: ['Configuración > Modificar configuración', 'Configuración > Cuentas bancarias'] },
   'config-guiada': { en: ['Configuración > Configuración guiada'] },
   'config-revisar': { en: ['Configuración > Revisar configuración'] },
   'config-ruta': {

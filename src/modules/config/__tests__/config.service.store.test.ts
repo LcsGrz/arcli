@@ -127,18 +127,24 @@ describe('ConfigService sobre el puerto ConfigStore (ARQ-12 PR 3)', () => {
       saved.aliasCbu = OTHER_ALIAS;
     };
 
-    it('cambiar el CBU borra el alias que otro proceso guardó con el CBU anterior, y lo avisa', () => {
+    it('cambiar el CBU deja en la lista la cuenta que otro proceso guardó, con su alias, y lo avisa', () => {
       const { service, store } = openWithConcurrentWriter({ ...HEALTHY, cbu: CBU }, savesAccount);
       const change = service.repairValue('cbu', OTHER_CBU);
 
-      expect(change.warnings).toEqual([expect.stringContaining(`Se borró el alias ${OTHER_ALIAS}`)]);
-      expect(store.read()).toMatchObject({ cbu: OTHER_CBU });
+      expect(change.warnings).toEqual([expect.stringContaining('cuenta-5678 sigue guardada')]);
+      expect(store.read()).toMatchObject({
+        cbu: OTHER_CBU,
+        cuentas: [
+          { alias: OTHER_ALIAS, cbu: CBU, nombre: 'cuenta-5678' },
+          { cbu: OTHER_CBU, nombre: 'cuenta-7370' },
+        ],
+      });
       expect(store.read()).not.toHaveProperty('aliasCbu');
     });
 
-    it('guardar la cuenta sin alias avisa que borró el alias que otro proceso guardó', () => {
+    it('guardar el mismo CBU sin alias avisa que borró el alias que otro proceso guardó', () => {
       const { service, store } = openWithConcurrentWriter({ ...HEALTHY, cbu: CBU }, savesAccount);
-      const change = service.repairValue('cuenta', OTHER_CBU);
+      const change = service.repairValue('cuenta', CBU);
 
       expect(change.warnings).toEqual([expect.stringContaining(`Se borró el alias ${OTHER_ALIAS}`)]);
       expect(store.read()).not.toHaveProperty('aliasCbu');
@@ -153,14 +159,15 @@ describe('ConfigService sobre el puerto ConfigStore (ARQ-12 PR 3)', () => {
       expect(store.read()).not.toHaveProperty('aliasCbu');
     });
 
-    it('si otro proceso ya borró el alias, no avisa de un alias que no estaba', () => {
+    it('si otro proceso ya borró el alias, la cuenta anterior queda sin alias', () => {
       const { service, store } = openWithConcurrentWriter({ ...HEALTHY, aliasCbu: ALIAS, cbu: CBU }, (saved) => {
         delete saved.aliasCbu;
       });
-      const change = service.repairValue('cbu', OTHER_CBU);
 
-      expect(change.warnings).toBeUndefined();
-      expect(store.read()).toMatchObject({ cbu: OTHER_CBU });
+      service.repairValue('cbu', OTHER_CBU);
+
+      expect(store.read()).toMatchObject({ cbu: OTHER_CBU, cuentas: [{ cbu: CBU, nombre: 'cuenta-5678' }, {}] });
+      expect((store.read().cuentas as Array<Record<string, unknown>>)[0]).not.toHaveProperty('alias');
     });
   });
 

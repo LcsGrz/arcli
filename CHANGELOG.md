@@ -8,9 +8,21 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+> [!WARNING]
+> **Puede afectar scripts**
+>
+> - `config establecer cuenta <CBU>` (y `config establecer cbu`) con otro CBU ya no borra la cuenta anterior ni su alias: queda guardada en `cuentas` y `avisos` lo dice.
+> - `config establecer cuenta <texto>` que no son números busca una cuenta guardada con ese nombre: el error es "No hay una cuenta guardada…", antes "El CBU no es válido", con el mismo `INPUT_VALIDATION_ERROR`.
+>
+> `cbu` y `aliasCbu` siguen en el archivo y en `config --json`, como la cuenta predeterminada; no se saca ni se renombra ningún comando, flag ni clave.
+
+---
+
 ### ✨ Agregado
 
 - **Consultas:** `arcli libro-iva` arma los archivos de ventas del Libro IVA Digital de un mes con tus comprobantes guardados, sin ir a ARCA (#389).
+- **Config:** varias cuentas bancarias para la FCE, con nombre y una predeterminada: `config agregar cuenta`, `establecer cuenta <nombre>` y `eliminar cuenta <nombre>` (#PR).
+- **Asistente:** Configuración → Cuentas bancarias, para ver, agregar, eliminar y elegir la predeterminada (#PR).
 - **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm), para `--cliente` y el asistente (#386).
 
 <details><summary>Detalle</summary>
@@ -18,6 +30,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Libro IVA Digital.** `arcli libro-iva` escribe en `libro-iva-<CUIT>-<AAAAMM>/` los dos TXT de ventas (`LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt` y `LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt`) con el diseño de registro de ARCA, para subirlos en el Portal IVA eligiendo "Moneda Original del Comprobante". Por defecto es el mes anterior; `--periodo` acepta `MM/AAAA`, `AAAA-MM` y `AAAAMM`, y un mes que no terminó es `INPUT_VALIDATION_ERROR`. `--carpeta` elige dónde y `--reemplazar` vuelve a escribirlo. Entran A y B (facturas, notas, recibos y FCE) y la E con sus notas; los archivos quedan solo para tu usuario. No va a ARCA ni lee el certificado: si falta un número, el anterior o el siguiente del mes, el detalle de uno o uno no se puede escribir, no escribe nada y sale `VAT_BOOK_INCOMPLETE` con todo lo que falta y el comando que lo trae. Dice siempre qué tipos y puntos de venta revisó. Monotributo (o solo comprobantes C sin `emisor.condicionIva`) y sujeto exento: `VAT_BOOK_NOT_APPLICABLE`; los archivos ya escritos sin `--reemplazar`: `VAT_BOOK_REPLACE_CONFIRMATION`. Un mes sin comprobantes sale bien, sin archivos, con el aviso de informarlo como "Sin movimiento". En testing lo arma desde la base de testing, con `-testing` en la carpeta y un aviso. Todavía no arma compras, anulados, comprobantes con tributos ni el libro de exentos, y no está en el asistente. Nada de lo que ya existía cambia.
 
 **Valores habituales por cliente.** `arcli clientes agregar` y `editar` suman `--concepto`, `--descripcion`, `--alicuota`, `--moneda` y `--condicion-venta` para un cliente de acá, y `--descripcion`, `--moneda`, `--tipo-expo`, `--idioma`, `--incoterm` y `--forma-pago` para uno del exterior, con los valores de facturar; `editar` los saca con `--sin-<flag>` (`--sin-moneda`). Un flag de la otra familia es `INPUT_VALIDATION_ERROR` con `detalles.campo`. Se ven en la ficha y en el `--json` del cliente, en el campo nuevo `valoresHabituales: { abc, e }`, con las claves de `--cargar` o `null`. Al facturar con `--cliente` (o la clave `cliente` de `--cargar`), cada uno va si no lo dicen un flag ni el archivo, y le gana a la config: `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota. En una C, la alícuota habitual no va a ARCA y sale un aviso, porque la C no discrimina IVA. Con una moneda habitual, una `cotizacionMoneda` de `--cargar` sin `codigoMoneda` (que era de la moneda de la config o del dólar en la E) no va con otra moneda: va la oficial. En la E, la descripción y la forma de pago se guardan con los largos de WSFEX. En el asistente, Clientes los carga desde "¿Agregás más datos?" y los cambia o los borra en Editar; al elegir el cliente para facturarle llegan precargados (el concepto marcado; la moneda, la alícuota, la descripción y la condición de venta en los opcionales; en la E, el tipo, la moneda, el incoterm, la forma de pago y el idioma) y se cambian antes de emitir sin tocar lo guardado; con otro cliente se vuelven a precargar. La descripción de la E no se ofrece en el asistente, que siempre lleva ítems. El comando equivalente usa `--cliente` y suma solo el flag de lo que se cambió (como `--moneda ARS` o `--sin-condicion-venta`). Sin valores habituales, facturar con `--cliente` hace lo mismo que antes; los demás campos del `--json` de clientes no cambian.
+
+**Varias cuentas bancarias.** Antes la config guardaba un solo CBU con su alias, y guardar otro borraba el anterior. Ahora `arcli config agregar cuenta <CBU> [ALIAS]` suma una cuenta sin tocar las guardadas, con `--nombre` (sin él, `cuenta-` y los últimos 4 dígitos) y `--predeterminada`; la primera que se guarda es la predeterminada, la que va en una FCE sin `--cbu`. `arcli config establecer cuenta <nombre>` usa por defecto una guardada, y `arcli config establecer cuenta <CBU> [ALIAS]` la deja predeterminada como antes, pero la anterior sigue guardada. `arcli config eliminar cuenta <nombre|CBU>` borra una: si era la predeterminada y queda otra, esa pasa a serlo; si quedan varias, ninguna, y `config revisar` lo avisa. Sin cuál, con una sola guardada, la borra como antes; con varias es error con la lista. `arcli config` muestra una fila por cuenta, con la predeterminada marcada, y `config --json` suma `cuentas` (`nombre`, `cbu`, `alias`, `predeterminada`). En el archivo, `cbu` y `aliasCbu` siguen siendo la predeterminada y la lista va en `cuentas`, que no se escribe mientras haya una sola con nombre automático. Elegir la cuenta al emitir llega en otra versión; hoy va la predeterminada o `--cbu`.
+
+**Cuentas bancarias en el asistente.** Configuración suma **Cuentas bancarias**: la lista con la predeterminada marcada, **Agregar una cuenta** (CBU, alias y un nombre corto, con el automático propuesto), y en cada una **Usar como predeterminada** y **Eliminar**, con confirmación. "Cuenta bancaria" en Modificar configuración abre la misma pantalla; antes pedía el CBU y el alias y pisaba la única cuenta.
 
 </details>
 

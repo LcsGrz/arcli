@@ -20,7 +20,13 @@ import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { SALE_CONDITION_LABELS, type SaleConditionKey } from '../billing/sale-condition';
 import { RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
-import { formatSavedAccount } from './cbu-alias-change';
+import {
+  formatBankAccount,
+  formatSavedAccount,
+  listBankAccounts,
+  type PublicBankAccount,
+  serializeBankAccounts,
+} from './bank-accounts';
 import type { ArcliConfig } from './config.schemas';
 import {
   areBackupsEnabled,
@@ -56,6 +62,8 @@ interface PublicConfigSnapshot {
   readonly copias: boolean;
   readonly cotizacion?: number;
   readonly cuit?: string;
+  /** Solo si hay alguna cuenta bancaria (`serializeBankAccounts`). */
+  readonly cuentas?: readonly PublicBankAccount[];
   /** Solo si la respuesta trae una clave deprecada (`comprobantesPorLista`). */
   readonly deprecado?: readonly string[];
   readonly emisor: ArcliConfig['emisor'];
@@ -123,6 +131,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     copias: areBackupsEnabled(config),
     cotizacion: config.cotizacionPorDefecto,
     cuit: config.cuit,
+    cuentas: serializeBankAccounts(config),
     emisor: { ...config.emisor, logo: config.emisor.logo ? maskPath(config.emisor.logo) : undefined },
     emitir: config.output.emitirPorDefecto,
     entorno: config.entornoPorDefecto,
@@ -210,6 +219,7 @@ function isPending(key: ConfigPublicKey, config: ArcliConfig, pending: PendingCo
         key === name ||
         key.startsWith(`${name}.`) ||
         isPartOf(name, key) ||
+        (name === 'cuentas' && key === 'cuenta') ||
         (name === 'comprobantesPorLista' && key === 'filasPorLista' && config.filasPorLista === undefined),
     ) ?? false
   );
@@ -378,6 +388,33 @@ const CONFIG_PATHS: Partial<
   ticketPath: (_c, paths) => paths.ticketPath,
 };
 
+const DEFAULT_MARK = 'predeterminada';
+
+/**
+ * Con dos cuentas o más, una fila por cuenta (`galicia: 0070… (alias) · predeterminada`), bajo la misma etiqueta. Con
+ * una o ninguna, la fila de siempre (`0070… (alias)`), como en la 2.7.
+ */
+function bankAccountRows(
+  config: ArcliConfig,
+  row: readonly [string, string],
+): ReadonlyArray<readonly [string, string]> {
+  const { accounts, predeterminada } = listBankAccounts(config);
+
+  if (accounts.length < 2) {
+    return [row];
+  }
+
+  return accounts.map(
+    (account, index) =>
+      [
+        index === 0 ? 'Cuentas bancarias' : '',
+        account === predeterminada
+          ? `${formatBankAccount(account)} · ${bold(DEFAULT_MARK)}`
+          : formatBankAccount(account),
+      ] as const,
+  );
+}
+
 /**
  * La configuracion por secciones, en el mismo orden que "Modificar configuracion" del modo interactivo.
  * El peso esta en los valores: titulos en celeste, etiquetas y datos sin cargar atenuados.
@@ -391,18 +428,22 @@ export function formatConfigAsText(
   const sections = CONFIG_SECTIONS.map((section) => ({
     id: section.id,
     label: section.label,
-    rows: section.keys.map((key) => {
-      // Lo que se leyo no es lo guardado: con un default en su lugar, un `entorno` roto se leeria como testing.
-      if (isPending(key, config, pending)) {
-        return [CONFIG_LABELS[key], colorize(INVALID, 'warning')] as const;
-      }
+    rows: section.keys
+      .map((key) => {
+        // Lo que se leyo no es lo guardado: con un default en su lugar, un `entorno` roto se leeria como testing.
+        if (isPending(key, config, pending)) {
+          return [CONFIG_LABELS[key], colorize(INVALID, 'warning')] as const;
+        }
 
-      const { byDefault, text } = configValueText(key, safeConfig, config, paths);
-      const path = CONFIG_PATHS[key]?.(config, paths);
+        const { byDefault, text } = configValueText(key, safeConfig, config, paths);
+        const path = CONFIG_PATHS[key]?.(config, paths);
 
-      // Las rutas se abren con un clic; el texto es el mismo que sin link.
-      return [CONFIG_LABELS[key], withDefaultMark(path ? pathLink(path, text) : text, byDefault)] as const;
-    }),
+        // Las rutas se abren con un clic; el texto es el mismo que sin link.
+        return [CONFIG_LABELS[key], withDefaultMark(path ? pathLink(path, text) : text, byDefault)] as const;
+      })
+      .flatMap((row) =>
+        row[0] === CONFIG_LABELS.cuenta && !isPending('cuenta', config, pending) ? bankAccountRows(config, row) : [row],
+      ),
   }));
   // La carpeta de `arcli certificado` no es una clave de config: va al final de Certificados, como la de tickets.
   if (paths.certificatesFolder) {

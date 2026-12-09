@@ -19,6 +19,8 @@ const ACCOUNT = { aliasCbu: ALIAS, cbu: CBU };
 const REMOVED =
   'Se borró el alias mi.alias.cbu de la config: la cuenta quedó sin alias. Si lo tiene, guardá los dos con `arcli config establecer cuenta <CBU> <ALIAS>`.';
 const ALSO_REMOVED = 'Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.';
+const KEPT_PREVIOUS =
+  'La predeterminada ahora es cuenta-7370; cuenta-5678 sigue guardada. Para volver a usarla, `arcli config establecer cuenta cuenta-5678`.';
 
 let directory = '';
 let stdout = '';
@@ -75,7 +77,7 @@ afterEach(() => {
 
 describe('config establecer cuenta', () => {
   it('guarda el CBU y el alias, sin avisos ni deprecado', async () => {
-    save({ aliasCbu: OTHER_ALIAS, cbu: OTHER_CBU });
+    save({});
 
     await run('establecer', ' cuenta ', ` ${CBU} `, ` ${ALIAS} `, '--json');
 
@@ -113,8 +115,20 @@ describe('config establecer cuenta', () => {
     expect(saved()).toEqual(ACCOUNT);
   });
 
+  it('con otro CBU, la anterior sigue guardada con su alias y lo dice en `avisos`', async () => {
+    save(ACCOUNT);
+
+    await run('establecer', 'cuenta', OTHER_CBU, '--json');
+
+    expect(json().avisos).toEqual([KEPT_PREVIOUS]);
+    expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU });
+    expect(stored().cuentas).toEqual([
+      { alias: ALIAS, cbu: CBU, nombre: 'cuenta-5678' },
+      { cbu: OTHER_CBU, nombre: 'cuenta-7370' },
+    ]);
+  });
+
   it.each([
-    ['otro CBU', ACCOUNT],
     ['el mismo CBU', { aliasCbu: ALIAS, cbu: OTHER_CBU }],
     ['sin CBU guardado', { aliasCbu: ALIAS }],
   ])('sin alias, con %s, borra el guardado y lo dice en `avisos`', async (_name, config) => {
@@ -131,7 +145,7 @@ describe('config establecer cuenta', () => {
   it('sin --json, el aviso sale en stderr', async () => {
     save(ACCOUNT);
 
-    await run('establecer', 'cuenta', OTHER_CBU);
+    await run('establecer', 'cuenta', CBU);
 
     expect(flat(stderr)).toContain(REMOVED);
     expect(flat(stdout)).not.toContain('Se borró');
@@ -140,10 +154,10 @@ describe('config establecer cuenta', () => {
   it('sin alias y sin uno guardado no avisa', async () => {
     save({ cbu: CBU });
 
-    await run('establecer', 'cuenta', OTHER_CBU, '--json');
+    await run('establecer', 'cuenta', CBU, '--json');
 
     expect(json()).not.toHaveProperty('avisos');
-    expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU });
+    expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
   });
 
   it('un alias guardado que ni siquiera es un texto también se borra', async () => {
@@ -169,8 +183,15 @@ describe('config establecer cuenta', () => {
 
     await run('establecer', 'cuenta', OTHER_CBU, '--json');
 
-    expect(json().avisos).toEqual([REMOVED, expect.stringContaining('Sigue habiendo un dato inválido')]);
-    expect(stored()).toEqual({ cbu: OTHER_CBU, cuit: '123' });
+    expect(json().avisos).toEqual([KEPT_PREVIOUS, expect.stringContaining('Sigue habiendo un dato inválido')]);
+    expect(stored()).toEqual({
+      cbu: OTHER_CBU,
+      cuentas: [
+        { alias: ALIAS, cbu: CBU, nombre: 'cuenta-5678' },
+        { cbu: OTHER_CBU, nombre: 'cuenta-7370' },
+      ],
+      cuit: '123',
+    });
   });
 
   it.each([

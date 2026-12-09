@@ -3,10 +3,11 @@ import Big from 'big.js';
 import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { isSameCbu } from '../../lib/identity/cbu';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { resolveConfigExchangeRate } from './billing.currency';
-import { type BillingDefaults, isSameCbu, savedCbuAlias } from './billing.defaults';
+import { type BillingDefaults, savedCbuAlias } from './billing.defaults';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingJsonInput } from './billing.json-input';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';

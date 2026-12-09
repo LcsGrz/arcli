@@ -46,3 +46,8 @@ export function parseCbu(raw: string): CbuParseResult {
 export function describeInvalidCbu(reason: string, value?: string): string {
   return `El CBU${value === undefined ? '' : ` "${value}"`} no es válido: ${reason}. Revisá que esté bien escrito.`;
 }
+
+/** El mismo CBU, como lo lee el schema (sin espacios a los costados). */
+export function isSameCbu(left: string | undefined, right: string | undefined): boolean {
+  return left?.trim() === right?.trim();
+}

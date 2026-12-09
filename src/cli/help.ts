@@ -241,7 +241,11 @@ function createConfigKeysSection(): string {
 
   return section(
     'Claves',
-    [...lines, '  Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.'].join('\n'),
+    [
+      ...lines,
+      '  Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.',
+      '  Otra cuenta bancaria, sin borrar las guardadas: arcli config agregar cuenta <CBU> [ALIAS].',
+    ].join('\n'),
   );
 }
 
@@ -255,6 +259,30 @@ export function createConfigSetHelp(): string {
       [
         '  - arcli config establecer puntoVenta 3',
         '  - arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu',
+        '  - Usar por defecto otra cuenta guardada: arcli config establecer cuenta nacion',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createConfigAddAccountHelp(): string {
+  return [
+    '',
+    section(
+      'Cómo funciona',
+      [
+        '  - Suma la cuenta a las guardadas; la primera queda predeterminada, y otra, con --predeterminada.',
+        '  - El nombre sirve para elegirla: arcli config establecer cuenta <nombre> la usa por defecto.',
+        '  - Para borrar una: arcli config eliminar cuenta <nombre|CBU>.',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli config agregar cuenta 0110599520000012345678 mi.alias.cbu --nombre nacion',
+        '  - arcli config agregar cuenta 0170099220000067797370 --predeterminada',
       ].join('\n'),
     ),
     '',

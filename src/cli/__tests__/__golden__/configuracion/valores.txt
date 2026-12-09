@@ -1,6 +1,7 @@
 # Sobre la config de archivo-completo.txt; "guarda" es lo que cambia de ella
 Sugerencia 1: Mirá cada clave con sus valores válidos en `arcli config establecer --ayuda`, y la config actual con `arcli config`.
 Sugerencia 2: no trae
+Sugerencia 3: Las guardadas: cuenta-5678 (0110599520000012345678). Agregá una con `arcli config agregar cuenta <CBU> [ALIAS]`.
 
 alicuota
   "21"
@@ -147,8 +148,8 @@ cuenta
     INPUT_VALIDATION_ERROR, sugerencia 1: El CBU "123" no es válido: debe tener 22 dígitos. Revisá que esté bien escrito.
     asistente: lo mismo
   "x"
-    INPUT_VALIDATION_ERROR, sugerencia 1: El CBU "x" no es válido: debe tener 22 dígitos. Revisá que esté bien escrito.
-    asistente: lo mismo
+    INPUT_VALIDATION_ERROR, sugerencia 3: No hay una cuenta guardada con el nombre x.
+    asistente: El CBU "x" no es válido: debe tener 22 dígitos. Revisá que esté bien escrito.
   ""
     INPUT_VALIDATION_ERROR, sugerencia 1: El CBU "" no es válido: debe tener 22 dígitos. Revisá que esté bien escrito.
     asistente: lo mismo
@@ -941,7 +942,8 @@ copias
     asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
 cuenta
   "0170099220000067797370" "otro.alias"
-    guarda cbu = "0170099220000067797370"; aliasCbu = "otro.alias"
+    guarda cbu = "0170099220000067797370"; aliasCbu = "otro.alias"; cuentas.0.alias = "mi.alias.cbu"; cuentas.0.cbu = "0110599520000012345678"; cuentas.0.nombre = "cuenta-5678"; cuentas.1.alias = "otro.alias"; cuentas.1.cbu = "0170099220000067797370"; cuentas.1.nombre = "cuenta-7370"
+    aviso: La predeterminada ahora es cuenta-7370; cuenta-5678 sigue guardada. Para volver a usarla, `arcli config establecer cuenta cuenta-5678`.
 cuenta
   "0170099220000067797370" "x"
     INPUT_VALIDATION_ERROR, sugerencia 1: El alias "x" no es válido: debe tener entre 6 y 20 letras, números, puntos o guiones.
@@ -956,8 +958,8 @@ cbu
     guarda lo mismo
 cbu
   "0170099220000067797370"
-    guarda cbu = "0170099220000067797370"; borra aliasCbu
-    aviso: Se borró el alias mi.alias.cbu de la config, que era del CBU anterior. Si el nuevo tiene alias, guardá los dos con `arcli config establecer cuenta <CBU> <ALIAS>`.
+    guarda cbu = "0170099220000067797370"; borra aliasCbu; cuentas.0.alias = "mi.alias.cbu"; cuentas.0.cbu = "0110599520000012345678"; cuentas.0.nombre = "cuenta-5678"; cuentas.1.cbu = "0170099220000067797370"; cuentas.1.nombre = "cuenta-7370"
+    aviso: La predeterminada ahora es cuenta-7370; cuenta-5678 sigue guardada. Para volver a usarla, `arcli config establecer cuenta cuenta-5678`.
 cbu
   "123"
     INPUT_VALIDATION_ERROR, sugerencia 1: El CBU "123" no es válido: debe tener 22 dígitos. Revisá que esté bien escrito.
