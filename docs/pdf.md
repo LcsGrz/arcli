@@ -205,6 +205,8 @@ En la terminal, debajo del comprobante:
 PDF guardado en /Users/vos/arcli/comprobantes/20123456786/factura-c_0003-00000125.pdf
 ```
 
+En un lote, cada línea empieza con el comprobante y su lugar: `Factura C · 3 de 7: PDF guardado en …`.
+
 En JSON, el resultado suma la clave `pdf` **solo si se intentó generar** el PDF:
 
 ```json

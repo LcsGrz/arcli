@@ -19,6 +19,7 @@ import {
   openStore,
   permissions,
   scalar,
+  SCHEMA_LATEST,
   SCHEMA_V1,
   temporaryDataDirectory,
   VERSION,
@@ -78,8 +79,8 @@ function insertVoucher(database: DatabaseSync, overrides: Record<string, SQLInpu
   const row: Record<string, SQLInputValue> = {
     actualizado_el: NOW,
     cae: '76000000000001',
-    esquema_actualizado: SCHEMA_V1,
-    esquema_guardado: SCHEMA_V1,
+    esquema_actualizado: SCHEMA_LATEST,
+    esquema_guardado: SCHEMA_LATEST,
     fecha: '2026-11-26',
     fuente: 'emitido',
     guardado_el: NOW,
@@ -125,7 +126,7 @@ describe('comprobantes.db v1 (ARQ-12, esquema del 26/11)', () => {
 
     inspect(file, (database) => {
       expect(scalar(database, 'PRAGMA application_id')).toBe(APPLICATION_ID);
-      expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_V1);
+      expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_LATEST);
       expect(
         Object.fromEntries(
           database
@@ -153,8 +154,8 @@ describe('comprobantes.db v1 (ARQ-12, esquema del 26/11)', () => {
       cae: '76123456789012',
       cotizacion_fecha: null,
       detalle_completo: 0,
-      esquema_actualizado: SCHEMA_V1,
-      esquema_guardado: SCHEMA_V1,
+      esquema_actualizado: SCHEMA_LATEST,
+      esquema_guardado: SCHEMA_LATEST,
       extras: null,
       fecha: '2026-11-26',
       fuente: 'emitido',

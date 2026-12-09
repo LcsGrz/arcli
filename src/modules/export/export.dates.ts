@@ -45,9 +45,8 @@ export function resolveExportRuleDate(value: string, today: string | undefined):
 }
 
 /**
- * Cuantos dias antes y despues de la fecha de envio acepta ARCA la fecha de la E (1500, WSFEX v3.1.0).
- *
- * @internal Lo usa la completitud del Libro IVA, que todavia no tiene comando.
+ * Cuantos dias antes y despues de la fecha de envio acepta ARCA la fecha de la E (1500, WSFEX v3.1.0). La usa tambien
+ * la completitud del Libro IVA (`arcli libro-iva`).
  */
 export const EXPORT_DATE_WINDOW_DAYS = 5;
 

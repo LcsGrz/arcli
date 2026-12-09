@@ -22,6 +22,9 @@ const ERROR_TITLES: Readonly<Partial<Record<ErrorCode, string>>> = {
   PDF_ISSUER_INCOMPLETE: 'PDF no generado',
   PDF_PLUGIN_INSTALL_ERROR: 'Plugin de PDF no instalado',
   PDF_PLUGIN_MISSING: 'PDF no generado',
+  VAT_BOOK_INCOMPLETE: 'Libro IVA incompleto',
+  VAT_BOOK_NOT_APPLICABLE: 'Sin Libro IVA',
+  VAT_BOOK_REPLACE_CONFIRMATION: 'Libro IVA ya generado',
 };
 
 /** La sugerencia del panel para los errores que no traen la suya. */
@@ -70,6 +73,8 @@ const JSON_ONLY_DETAILS_BY_CODE: Readonly<Partial<Record<ErrorCode, ReadonlySet<
   EMISSION_UNCERTAIN: new Set(['entorno', 'numero', 'puntoVenta', 'tipoArca']),
   // El motivo (`danada`, `no-existe`) es para quien lee el JSON: el mensaje ya lo dice en castellano.
   LOCAL_DATA_ERROR: new Set(['motivo']),
+  // El mes y el día de `ultimos` ya están en el mensaje, en castellano.
+  VAT_BOOK_INCOMPLETE: new Set(['periodo', 'ultimosDespuesDel']),
 };
 
 /** Si el texto ya trae el valor, entero: un `7` no cuenta como dicho por un `17`. */

@@ -6,7 +6,30 @@ import type { SqliteConnection } from './sqlite-driver';
  */
 export interface SqliteMigration {
   readonly version: number;
-  up(exec: (sql: string) => void): void;
+  /**
+   * `schema` dice qué tiene la base: un paso que cambia datos no puede leer una tabla o columna que se perdió (las tablas
+   * se reponen después de migrar, schema-repair.ts, y sin la tabla principal la base es `damaged`). Sin él, se supone
+   * que está todo.
+   */
+  up(exec: (sql: string) => void, schema?: MigrationSchema): void;
+}
+
+/** Lo que un paso puede preguntar de la base antes de cambiar datos. */
+interface MigrationSchema {
+  /** Si la tabla existe y tiene todas esas columnas. */
+  hasColumns(table: string, columns: readonly string[]): boolean;
+}
+
+function connectionSchema(connection: SqliteConnection): MigrationSchema {
+  return {
+    hasColumns: (table, columns) => {
+      const present = new Set(
+        connection.all('SELECT name FROM pragma_table_info(:table)', { table }).map(({ name }) => String(name)),
+      );
+
+      return present.size > 0 && columns.every((column) => present.has(column));
+    },
+  };
 }
 
 /** Quién migra y cuándo: va a la tabla `migraciones`. */
@@ -91,7 +114,7 @@ export function applyMigrations(
       continue;
     }
 
-    migration.up((sql) => connection.exec(sql));
+    migration.up((sql) => connection.exec(sql), connectionSchema(connection));
     connection.run(
       'INSERT INTO migraciones (esquema, aplicada_el, version_arcli, copia) VALUES (:esquema, :aplicada_el, :version_arcli, :copia)',
       { aplicada_el: context.now, copia: copy, esquema: migration.version, version_arcli: context.version },

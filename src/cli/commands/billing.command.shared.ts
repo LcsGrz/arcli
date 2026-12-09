@@ -192,6 +192,7 @@ export async function executeBillingCommand(
     );
 
     const preview = await runInteractiveBillingPreview({
+      batch: plan.isBatch,
       items,
       modeSource: plan.modeSource,
       runtime,

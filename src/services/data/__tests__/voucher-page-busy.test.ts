@@ -33,9 +33,11 @@ const HOLD_MS = 2000;
  * cada pausa del driver dura al menos el tic del reloj (unos 15,6 ms) y una vuelta de `BUSY_SLICE_MS` puede llegar a
  * unos 60 ms (sqlite-driver.ts), así que un intento de 50 ms puede pasar de 100: ahí, el doble. A eso se le suma el
  * retraso que el timer ya tiene sin SQLite (`timerNoise`): con la máquina cargada (la suite en paralelo) el timer se
- * atrasa solo, y eso no es de la base.
+ * atrasa solo, y eso no es de la base. En los runners de Windows del CI, con dos suites a la vez, llegó a 825 ms sin que
+ * nada esperara a la base: ahí el límite es la mitad de lo que el otro la tiene tomada (`HOLD_MS`), que sigue atrapando
+ * lo que importa, que guardar espere a que el otro suelte.
  */
-const MAX_BLOCK_MS = process.platform === 'win32' ? 400 : 200;
+const MAX_BLOCK_MS = process.platform === 'win32' ? HOLD_MS / 2 : 200;
 
 /** El peor retraso del timer en 300 ms sin hacer nada: el ruido de la máquina. */
 const timerNoise = async () => (await worstBlock(() => new Promise((resolve) => setTimeout(resolve, 300)))).blockedMs;

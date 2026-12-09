@@ -378,13 +378,20 @@ function buildBillingScene(): string {
 
   const bruto = formatBillingResultAsText(createBillingResult(), { raw: true });
 
+  // Un lote de `--cargar`: el lugar va en el titulo del recuadro, en la vista previa y en la emision.
+  const batchItem = formatBillingResultAsText(createBillingResult(), {
+    batchPosition: { index: 3, total: 7 },
+    previewShown: true,
+  });
+
   return [
-    sceneTitle('Comprobantes', 'Preview, aprobado, observado, rechazado y bruto'),
+    sceneTitle('Comprobantes', 'Preview, aprobado, observado, rechazado, bruto y uno de un lote'),
     preview,
     approved,
     observed,
     rejected,
     bruto,
+    batchItem,
   ].join('\n\n');
 }
 
