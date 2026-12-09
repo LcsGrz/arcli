@@ -63,6 +63,7 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
   });
 
   // Las apartadas nunca se borran: se listan para que quien usa el CLI sepa que están.
+  // Las `danada-…` son de antes del 9/12/2026: se siguen listando junto a las `rota-…` nuevas.
   it('lista las bases apartadas de la carpeta, y no las copias', async () => {
     const dataDirectory = temporaryDataDirectory();
 
@@ -70,14 +71,16 @@ describe('describeVoucherDatabase (LIBRO-1, para DATOS-1)', () => {
 
     const file = vouchersFile(dataDirectory);
     const damaged = join(dirname(file), 'comprobantes.danada-2026-11-20-100000.db');
+    const broken = join(dirname(file), 'comprobantes.rota-2026-11-22-100000.db');
     const replaced = join(dirname(file), 'comprobantes.reemplazada-2026-11-21-110000.db');
 
     copyFileSync(file, damaged);
+    copyFileSync(file, broken);
     copyFileSync(file, replaced);
 
     const { setAside } = await describeVoucherDatabase(options(dataDirectory));
 
-    expect(setAside.map((path) => basename(path)).sort()).toEqual([basename(damaged), basename(replaced)]);
+    expect(setAside.map((path) => basename(path))).toEqual([basename(damaged), basename(replaced), basename(broken)]);
   });
 
   // Lo que queda solo en la apartada al restaurar una copia de ese momento.

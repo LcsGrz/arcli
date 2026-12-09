@@ -42,7 +42,7 @@ import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
  * base (database-lock.ts) y mirándola otra vez: si otro ya la repuso, se usa esa. Primero se arma la base nueva en un
  * temporal (desde la última copia sana, o la anterior si esa también está dañada, o vacía en la última versión, con el
  * evento `base-repuesta`); recién entonces se mueve el original, que nunca se borra ni se reescribe, a
- * `comprobantes.danada-<día>-<hora>.db` con su `-journal`, y se pone la nueva. Si algo falla después de moverlo, vuelve
+ * `comprobantes.rota-<día>-<hora>.db` con su `-journal`, y se pone la nueva. Si algo falla después de moverlo, vuelve
  * a su lugar. Lo que no es daño (carpeta en lugar del archivo, tomada, solo lectura, disco lleno) no llega acá.
  */
 
@@ -169,7 +169,7 @@ function needsRebuild(spec: DatabaseSpec): boolean {
 /**
  * Un `-journal` que quedó sin su base (la movió un proceso que murió antes de mover el journal) se reproduciría sobre
  * la base nueva: se aparta antes, al lado de la apartada que le corresponde o, si esa ya tiene el suyo, solo, con
- * nombre de dañada. Nunca se borra.
+ * nombre de rota. Nunca se borra.
  */
 export async function setAsideOrphanJournal(
   file: string,
@@ -193,7 +193,7 @@ export async function setAsideOrphanJournal(
     return;
   }
 
-  const reservation = reserve(file, 'danada', now);
+  const reservation = reserve(file, 'rota', now);
 
   try {
     await moveToReserved(journal, journalOf(reservation.aside), 'damaged');
@@ -309,7 +309,7 @@ async function recoverWithLock(
     }
   }
 
-  return withSetAside(spec.file, 'danada', new Date(context.now), 'damaged', async (aside) => {
+  return withSetAside(spec.file, 'rota', new Date(context.now), 'damaged', async (aside) => {
     const { restoredFrom, temporary } = buildReplacement(driver, spec, context, { apartada: basename(aside) });
 
     await swapIn(spec, aside, temporary, 'damaged');

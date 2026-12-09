@@ -16,8 +16,8 @@ import {
  * formato, una página del medio rota que solo ve `quick_check`. Lo compartido por damaged-database*.test.ts.
  */
 
-/** El nombre de la dañada apartada: `comprobantes.danada-<fecha>….db` (fecha del reloj fijo, NOW). */
-export const DAMAGED_NAME = /^comprobantes\.danada-2026-11-26.*\.db$/;
+/** El nombre de la dañada apartada: `comprobantes.rota-<fecha>….db` (fecha del reloj fijo, NOW). */
+export const DAMAGED_NAME = /^comprobantes\.rota-2026-11-26.*\.db$/;
 
 /** Un comprobante ficticio por número. */
 export const record = (numero: number) => voucherRecord({ cae: String(76_000_000_000_000 + numero), numero });

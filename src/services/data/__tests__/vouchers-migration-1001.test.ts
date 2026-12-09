@@ -143,7 +143,7 @@ describe('comprobantes.db 1001: las E de bienes traídas de ARCA sin permisos', 
     const outcome = await openStore(dataDirectory).save(voucherRecord());
 
     expect(outcome.kind).toBe('saved');
-    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.danada-/);
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
   });
 
   it('sin la columna tipo_expo, el paso no falla: la base pasa a la 1001 sin cambiar nada', async () => {

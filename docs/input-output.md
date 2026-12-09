@@ -1171,7 +1171,7 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
       "ultimaCopia": null
     },
     {
-      "apartadas": ["clientes.danada-2026-11-28-100200.db"],
+      "apartadas": ["clientes.rota-2026-11-28-100200.db"],
       "base": "clientes",
       "bytes": 57344,
       "entorno": null,
@@ -1199,7 +1199,7 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
 | `bases[].registros`   | `number \| null` | Comprobantes vigentes o clientes sin eliminar; `null` si la base no se pudo leer                                                                                           |
 | `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
 | `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay                                                                   |
-| `bases[].apartadas`   | `string[]`       | Los nombres de las bases apartadas (`….danada-…` y `….reemplazada-…`), de la más vieja a la más nueva. Nunca se borran                                                     |
+| `bases[].apartadas`   | `string[]`       | Los nombres de los archivos de las bases apartadas (`….rota-…`, `….reemplazada-…` y las `….danada-…` de antes de la 2.8), de la más vieja a la más nueva. Nunca se borran  |
 
 `arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`):
 

@@ -321,7 +321,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
 });
 
 /** Los nombres de la carpeta de la base que son una dañada apartada. */
-const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('danada'));
+const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('.rota-'));
 
 /** Una base en la última versión con 3 comprobantes, cortada (a 100 bytes o a la mitad) y con fecha vieja: nadie la está creando. */
 async function damagedBaseWith(cut: 'mitad' | '100 bytes'): Promise<{ dataDirectory: string; file: string }> {
@@ -421,7 +421,7 @@ describe('copias y base dañada con procesos reales (ARQ-12 PR 4b)', () => {
       await kill(holder);
 
       expect(await result(start(['guardar-uno', dataDirectory, 102]))).toMatchObject({
-        outcome: { kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } },
+        outcome: { kind: 'saved', recovered: { setAside: expect.stringMatching(/rota/) } },
       });
       expect(setAsideNames(file)).toHaveLength(1);
       expect(count(file)).toBe(1);
@@ -466,7 +466,7 @@ describe('el turno de la base con procesos reales (ARQ-12 PR 4b, revisión de #3
 
     const journal = `${file}-journal`;
     const hot = fingerprint(journal);
-    const aside = join(dirname(file), 'comprobantes.danada-2026-11-26-120000.db');
+    const aside = join(dirname(file), 'comprobantes.rota-2026-11-26-120000.db');
 
     renameSync(file, aside);
 
@@ -499,7 +499,7 @@ describe('el turno de la base con procesos reales (ARQ-12 PR 4b, revisión de #3
 
     const [aside = ''] = readdirSync(dirname(file)).filter((name) => name.endsWith('.db-journal'));
 
-    expect(aside).toMatch(/^comprobantes\.danada-.*\.db-journal$/);
+    expect(aside).toMatch(/^comprobantes\.rota-.*\.db-journal$/);
     expect(fingerprint(join(dirname(file), aside)).hash).toBe(hot.hash);
   });
 });

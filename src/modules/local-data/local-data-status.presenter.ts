@@ -17,6 +17,7 @@ import type {
   LocalDataStatus,
 } from './local-data-status';
 import { serializeLocalDataReason } from './local-save.presenter';
+import { setAsideLabel } from './set-aside-name';
 
 /*
  * DATOS-1 (docs/backlog/diseno-libro-1-4.md, "Comandos" y "JSON"): el panel y el JSON de `arcli datos` (también
@@ -69,14 +70,16 @@ const NOT_CREATED: Readonly<Record<LocalDatabaseName, string>> = {
 /** Hasta cuántas apartadas se nombran; con más, la cuenta y la más nueva. */
 const NAMED_SET_ASIDE = 3;
 
-function setAsideText(setAside: readonly string[]): string {
-  const names = setAside.map((path) => basename(path));
+/**
+ * La fila de las apartadas (decidido el 9/12/2026): la cantidad en la etiqueta y solo con más de una (`Apartadas (2)`),
+ * y en el valor sus nombres cortos (sin la base ni `.db`, `setAsideLabel`), así `reemplazada-2026-11-28-100200` entra en
+ * una línea a 40 columnas. Con más de `NAMED_SET_ASIDE`, solo la más nueva. El nombre entero, en el `--json`.
+ */
+function setAsideRow(setAside: readonly string[]): readonly [string, string] {
+  const names = setAside.map((path) => setAsideLabel(basename(path)));
+  const label = names.length === 1 ? 'Apartadas' : `Apartadas (${names.length})`;
 
-  if (names.length <= NAMED_SET_ASIDE) {
-    return `${names.length} (${names.join(', ')})`;
-  }
-
-  return `${names.length} (la más nueva: ${names.at(-1) ?? ''})`;
+  return [label, names.length <= NAMED_SET_ASIDE ? names.join(', ') : `la más nueva: ${names.at(-1) ?? ''}`];
 }
 
 /** La base de una fila del estado, para armar sus comandos. */
@@ -122,7 +125,7 @@ function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, st
       ? [['Última copia', colorize('Todavía no hay', 'muted')]]
       : [];
   const setAside: Array<readonly [string, string]> =
-    database.setAside.length > 0 ? [['Apartadas', setAsideText(database.setAside)]] : [];
+    database.setAside.length > 0 ? [setAsideRow(database.setAside)] : [];
 
   return [...baseRows(database), ...lastBackup, ...setAside];
 }

@@ -218,7 +218,7 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     const outcome = await openStore(dataDirectory).save(SECOND);
 
     expect(outcome.kind).toBe('saved');
-    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.danada-/);
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
     expect(tables(file)).toContain('comprobantes');
     expect(schemaEvents(file)).toEqual([]);
   });
