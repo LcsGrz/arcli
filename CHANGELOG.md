@@ -26,6 +26,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🔧 Cambiado
 
+- **Datos locales:** al actualizar, las `E` de bienes traídas de ARCA se consultan otra vez, una sola; la primera lectura migra y copia la base (#394).
+
+<details><summary>Detalle</summary>
+
+**La base de comprobantes pasa a la versión 1001.** La primera vez que ARCLI lee o guarda en la base de comprobantes después de actualizar, hace una copia de la base como estaba (en `copias/`, como en cada cambio de versión) y marca para completar las `E` de bienes (también las notas) que se guardaron al consultarlas en ARCA y no tienen permisos de embarque: hasta ahora se guardaban sin ellos. La próxima consulta de cada una va una vez a ARCA, trae sus permisos y después contesta desde lo guardado. Hasta esa consulta, el libro IVA las ve como sin el detalle, y su aviso ya sugiere `arcli consultar … --arca`, que las completa. Las emitidas con ARCLI ya tenían sus permisos y no cambian. Si la carpeta de datos es de solo lectura, no se puede migrar ni copiar: las consultas van a ARCA con el aviso de siempre. Un ARCLI anterior sigue leyendo y escribiendo la base, pero lo que guarde al consultar una `E` (abierto a la vez que este, o si volvés a esa versión) queda otra vez sin permisos, y la base ya no lo vuelve a marcar.
+
+</details>
+
 - **Facturas:** si el padrón no responde al facturar, el aviso dice "No se pudo consultar el padrón de ARCA:" y el motivo, como en clientes (#384).
 - **Asistente:** en Clientes > Agregar, Esc en una pregunta de "¿Agregás más datos?" vuelve a la anterior, con lo escrito, en vez de descartar el cliente (#386).
 
@@ -52,6 +60,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Cargar más sin esperar a la base.** En Mis comprobantes, Repetir y las notas, si otro ARCLI tenía la base tomada (por ejemplo, emitiendo un lote), **Cargar más…** dejaba la pantalla quieta hasta 5 segundos por intento mientras guardaba lo traído de ARCA, sin responder al teclado. Ahora la tanda nueva se ve apenas llega y la lista responde mientras se guarda: cuando termina, la leyenda suma lo guardado y, si no se pudo guardar, un aviso dice qué comprobantes no se guardaron ("Las facturas C del punto de venta 3 (producción) que trajo ARCA no se pudieron guardar…"). Si la base sigue tomada, la tanda siguiente lo intenta una vez y avisa enseguida, sin volver a esperar. Si elegís un comprobante o salís de la lista (también con Ctrl+C) antes de que termine, seguís enseguida con lo elegido: se sigue guardando mientras ARCLI esté abierto y, si no se pudo, el aviso sale en la próxima pantalla. Al cerrar ARCLI con un guardado pendiente, antes de la despedida un spinner dice que espera a la base (hasta unos 35 s) y después avisa si no se pudo; con Ctrl+C ARCLI se cierra sin guardarlo, y lo traído se vuelve a pedir a ARCA la próxima vez.
 
 **Un comprobante de ARCA que no se puede guardar.** En `consultar`, `ultimos` y el asistente, si ARCA devuelve un comprobante con un dato que ARCLI no puede pasar a la base (por ejemplo, una alícuota que no es un número), la consulta ya no termina con un error inesperado: se muestra igual, ese no se guarda, el aviso de no guardado dice "falló algo inesperado" (con `--json`, en stderr, como los demás avisos de la base) y los demás de la lista se guardan. El JSON y el exit code de una consulta que sale bien no cambian.
+
+</details>
+
+- **Consultas:** `consultar` de una `E` muestra sus permisos de embarque y el `--json` de `consultar` y `ultimos` los suma (#394).
+
+<details><summary>Detalle</summary>
+
+**Permisos de embarque de una `E` consultada.** ARCA los devuelve al consultar una `E` (`fe`, `nce`, `nde`), pero ARCLI no los leía: `consultar` no los mostraba y lo traído de ARCA se guardaba sin ellos, así que lo guardado contestaba como si no tuviera. Ahora `consultar` suma la fila "Permisos de embarque" (solo si tiene; el texto de `ultimos` no cambia) y el `--json` de `consultar` y de cada comprobante de `ultimos` suma `permisos`, con la misma forma que al emitir (`[{ "Dst_merc": 212, "Id_permiso": "26001EC01000001A" }]`, con `Dst_merc` en `null` si ARCA no informa el destino, y `[]` si no tiene). Los demás campos del `--json` no cambian.
+
+**Lo que se completa desde ARCA queda completo.** Un comprobante guardado sin todo su detalle (por ejemplo, después de que la base perdió una tabla y guardar la recreó) se completaba desde ARCA, pero no volvía a quedar completo si sus otras listas ya tenían filas, y cada consulta seguía yendo a ARCA. Ahora, si lo que trae ARCA dice lo mismo que esas filas, queda completo y la próxima consulta contesta desde lo guardado; si dice otra cosa, lo guardado no se pisa y sigue yendo a ARCA, como antes.
 
 </details>
 

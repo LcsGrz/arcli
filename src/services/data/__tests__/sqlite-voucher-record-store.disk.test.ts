@@ -12,7 +12,7 @@ import {
   openStore,
   permissions,
   scalar,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   voucherRecord,
   vouchersFile,
@@ -20,7 +20,7 @@ import {
 } from './local-data.fixtures';
 
 describe('SqliteVoucherRecordStore: el primer save crea la base (ARQ-12)', () => {
-  it('crea datos/<CUIT>/<entorno>/comprobantes.db en v1, sana y sin acompañantes al terminar', async () => {
+  it('crea datos/<CUIT>/<entorno>/comprobantes.db en la última versión, sana y sin acompañantes al terminar', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await openStore(dataDirectory).save(voucherRecord());
@@ -30,7 +30,7 @@ describe('SqliteVoucherRecordStore: el primer save crea la base (ARQ-12)', () =>
     expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
     expect(companions(file)).toEqual([]);
     inspect(file, (database) => {
-      expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_V1);
+      expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_LATEST);
       expect(scalar(database, 'PRAGMA application_id')).toBe(APPLICATION_ID);
       expect(scalar(database, 'PRAGMA quick_check')).toBe('ok');
       expect(scalar(database, 'PRAGMA journal_mode')).toBe('delete');

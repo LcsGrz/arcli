@@ -382,15 +382,16 @@ export function completeRecord(
   }
 
   if (stored.detalle_completo === 0) {
-    // Una tabla que ya tenía filas no se toca (no se borran filas): lo que llega para ella queda afuera, así que el
-    // detalle sigue incompleto.
+    // Una tabla que ya tenía filas no se toca (no se borran filas). Si lo que llega para ella dice lo mismo que esas
+    // filas, ya está entera (lo de una tabla repuesta o de la migración 1001, que perdió otra lista); si dice otra cosa,
+    // queda afuera y el detalle sigue incompleto.
     let skipped = false;
 
     for (const table of CHILD_TABLES) {
       const hasRows = connection.get(`SELECT cae FROM ${table.table} WHERE cae = :cae LIMIT 1`, { cae: record.cae });
 
       if (hasRows) {
-        skipped ||= record[table.field] !== undefined;
+        skipped ||= record[table.field] !== undefined && !matchesStoredRows(connection, table, record);
       } else if (insertChildren(connection, table, record)) {
         completed.push(table.table);
       }
@@ -424,6 +425,38 @@ export function completeRecord(
 }
 
 // --- Hijas ------------------------------------------------------------------------------------------------------
+
+/** Las filas de una tabla hija como se escriben (`encode`), en el orden de `orden`. */
+function encodedRows(table: ChildTable, record: VoucherRecord): Array<Record<string, Stored>> {
+  const value = record[table.field];
+  const rows = (table.single ? [value] : (value ?? [])) as ReadonlyArray<Readonly<Record<string, unknown>>>;
+
+  return rows.map((row) =>
+    Object.fromEntries(table.columns.map(([field, column, kind]) => [column, encode(row[field], kind)])),
+  );
+}
+
+/**
+ * Si lo que llega para una tabla que ya tiene filas dice lo mismo: las mismas filas, en el mismo orden, y en cada una lo
+ * que informa (no NULL) igual a lo guardado. Lo que no informa no cuenta: lo que solo guarda ARCLI (como el ID de la
+ * solicitud de la E) no lo trae ARCA.
+ */
+function matchesStoredRows(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): boolean {
+  const incoming = encodedRows(table, record);
+  const stored = connection.all(
+    `SELECT ${table.columns.map(([, column]) => column).join(', ')} FROM ${table.table} WHERE cae = :cae${
+      table.single ? '' : ' ORDER BY orden'
+    }`,
+    { cae: record.cae },
+  );
+
+  return (
+    incoming.length === stored.length &&
+    incoming.every((row, index) =>
+      Object.entries(row).every(([column, value]) => value === null || stored[index]?.[column] === value),
+    )
+  );
+}
 
 /** Escribe las filas de una tabla hija; `false` si el registro no trae nada para ella. */
 function insertChildren(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): boolean {

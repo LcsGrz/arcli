@@ -14,7 +14,7 @@ import {
   openStore,
   OTHER_CUIT,
   scalar,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   voucherRecord,
   vouchersFile,
@@ -23,7 +23,7 @@ import {
 const NUMBER = { numero: 1, puntoVenta: 2, tipo: 11 };
 const NEXT = voucherRecord({ cae: '76999999999999', numero: 2 });
 
-/** Una carpeta de datos con una base v1 creada por el adaptador y un comprobante guardado. */
+/** Una carpeta de datos con una base en la última versión creada por el adaptador y un comprobante guardado. */
 async function savedBase(): Promise<{ dataDirectory: string; file: string }> {
   const dataDirectory = temporaryDataDirectory();
 
@@ -76,12 +76,12 @@ describe('versión del esquema: mayor desconocida (ARQ-12)', () => {
 
 describe('versión del esquema: menor desconocida (ARQ-12)', () => {
   // Una menor solo suma (columna nullable, tabla, índice): el ARCLI que no la conoce lee y escribe igual, sin bajarla.
-  it('1001 con una columna y una tabla nuevas: lee, guarda y la deja en 1001', async () => {
+  it('1002 con una columna y una tabla nuevas: lee, guarda y la deja en 1002', async () => {
     const { dataDirectory, file } = await savedBase();
 
     inspect(file, (database) =>
       database.exec(
-        'BEGIN IMMEDIATE; ALTER TABLE comprobantes ADD COLUMN futura TEXT; CREATE TABLE futura (id INTEGER PRIMARY KEY) STRICT; PRAGMA user_version = 1001; COMMIT',
+        'BEGIN IMMEDIATE; ALTER TABLE comprobantes ADD COLUMN futura TEXT; CREATE TABLE futura (id INTEGER PRIMARY KEY) STRICT; PRAGMA user_version = 1002; COMMIT',
       ),
     );
 
@@ -90,35 +90,35 @@ describe('versión del esquema: menor desconocida (ARQ-12)', () => {
     await expect(store.findByCae('76123456789012')).resolves.toMatchObject({ numero: 1 });
     await expect(store.save(NEXT)).resolves.toEqual({ kind: 'saved' });
     await expect(store.findByNumber({ ...NUMBER, numero: 2 })).resolves.toMatchObject({ cae: NEXT.cae });
-    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1001);
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1002);
     expect(columns(file)).toContain('futura');
   });
 });
 
 describe('migraciones (ARQ-12, con una menor de prueba)', () => {
-  it('una base v1 con datos pasa a 1001 al abrirla, con los datos', async () => {
+  it('una base en la última versión con datos pasa a 1002 al abrirla, con los datos', async () => {
     const { dataDirectory, file } = await savedBase();
-    const store = openStore(dataDirectory, { extraMigrations: [addColumn(1001)] });
+    const store = openStore(dataDirectory, { extraMigrations: [addColumn(1002)] });
 
     await expect(store.save(NEXT)).resolves.toEqual({ kind: 'saved' });
     await expect(store.findByCae('76123456789012')).resolves.toMatchObject({ numero: 1 });
-    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1001);
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1002);
     expect(columns(file)).toContain('prueba');
   });
 
   it('una base nueva sale directo en la última versión', async () => {
     const dataDirectory = temporaryDataDirectory();
 
-    await openStore(dataDirectory, { extraMigrations: [addColumn(1001)] }).save(voucherRecord());
+    await openStore(dataDirectory, { extraMigrations: [addColumn(1002)] }).save(voucherRecord());
 
-    expect(inspect(vouchersFile(dataDirectory), (database) => scalar(database, 'PRAGMA user_version'))).toBe(1001);
+    expect(inspect(vouchersFile(dataDirectory), (database) => scalar(database, 'PRAGMA user_version'))).toBe(1002);
   });
 
   // La migración va entera en una transacción: si falla a la mitad, no queda la columna con la versión vieja.
-  it('si un paso falla, queda en v1 con sus datos y sin la mitad del cambio', async () => {
+  it('si un paso falla, queda en la versión de antes con sus datos y sin la mitad del cambio', async () => {
     const { dataDirectory, file } = await savedBase();
     const broken: SqliteMigration = {
-      version: 1001,
+      version: 1002,
       up(exec) {
         exec('ALTER TABLE comprobantes ADD COLUMN prueba TEXT');
         exec('ESTO NO ES SQL');
@@ -127,7 +127,7 @@ describe('migraciones (ARQ-12, con una menor de prueba)', () => {
 
     await expect(openStore(dataDirectory, { extraMigrations: [broken] }).save(NEXT)).rejects.toThrow();
 
-    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(SCHEMA_V1);
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(SCHEMA_LATEST);
     expect(columns(file)).not.toContain('prueba');
     await expect(openStore(dataDirectory).findByCae('76123456789012')).resolves.toMatchObject({ numero: 1 });
     await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toBeUndefined();
