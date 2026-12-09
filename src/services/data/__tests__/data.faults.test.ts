@@ -17,7 +17,7 @@ import {
   health,
   movableClock,
   openStore,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   VERSION,
   vouchersFile,
@@ -194,7 +194,7 @@ describe('otro archivo en el lugar de la base al ponerla no se pisa (ARQ-12 PR 4
 
     await expectLocalDataError(openStore(dataDirectory, { backups: OFF }).save(NEXT), 'unavailable');
     expect(actualFs.readFileSync(file, 'utf8')).toBe('de otro');
-    expect(readdirSync(dirname(file)).filter((name) => name.includes('danada') && name.endsWith('.db'))).toHaveLength(
+    expect(readdirSync(dirname(file)).filter((name) => name.includes('.rota-') && name.endsWith('.db'))).toHaveLength(
       1,
     );
   });
@@ -203,7 +203,7 @@ describe('otro archivo en el lugar de la base al ponerla no se pisa (ARQ-12 PR 4
   it('sin hard links, el -journal huérfano va igual con su apartada', async () => {
     const dataDirectory = temporaryDataDirectory();
     const folder = dirname(vouchersFile(dataDirectory));
-    const aside = join(folder, 'comprobantes.danada-2026-11-26-120000.db');
+    const aside = join(folder, 'comprobantes.rota-2026-11-26-120000.db');
 
     mkdirSync(folder, { recursive: true });
     writeFileSync(aside, 'dañada');
@@ -255,11 +255,11 @@ describe('mientras se repone, lo que no es daño no se aparta (ARQ-12 PR 4b)', (
 
     await expectLocalDataError(openStore(dataDirectory, { backups: OFF }).save(NEXT), 'newer-version');
     expect(fingerprint(file)).toEqual(before);
-    expect(readdirSync(dirname(file)).filter((name) => name.includes('danada'))).toEqual([]);
+    expect(readdirSync(dirname(file)).filter((name) => name.includes('.rota-'))).toEqual([]);
   });
 
   // La copia de antes de migrar con la base tomada: se reintenta como tomada y no se migra sin copia.
-  it('si la copia de antes de migrar encuentra la base tomada, da locked y queda en v1', async () => {
+  it('si la copia de antes de migrar encuentra la base tomada, da locked y queda en la versión de antes', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
 
@@ -270,14 +270,14 @@ describe('mientras se repone, lo que no es daño no se aparta (ARQ-12 PR 4b)', (
       openStore(dataDirectory, {
         backups: OFF,
         extraMigrations: [
-          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 },
+          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1002 TEXT'), version: 1002 },
         ],
         writeRetry: { budgetMs: 300 },
       }).save(NEXT),
       'locked',
     );
     vi.mocked(loadSqliteDriver).mockImplementation(actualDriver.loadSqliteDriver);
-    expect(health(file).version).toBe(SCHEMA_V1);
+    expect(health(file).version).toBe(SCHEMA_LATEST);
     expect(caes(file)).toEqual([cae(1)]);
   });
 });

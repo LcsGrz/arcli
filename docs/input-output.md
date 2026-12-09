@@ -668,7 +668,7 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
 | `opcionales`                     | `object[]`        | Datos opcionales con `id` y `valor`: en FCE, `2101` CBU, `2102` alias, `27` transferencia y `22` anulación (`S`/`N`)                                                |
 | `observaciones`                  | `string[]`        | Observaciones de ARCA al autorizarlo                                                                                                                                |
 
-De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` cuando ARCA no los informa. La `E` (`fe`, `nce`, `nde`) tiene su propio formato.
+De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` cuando ARCA no los informa. La `E` (`fe`, `nce`, `nde`) tiene su propio formato; sus permisos de embarque salen en `permisos`, con la misma forma que en `exportacion.permisos` al emitir (`[{ "Dst_merc": 212, "Id_permiso": "26001EC01000001A" }]`, con `Dst_merc` en `null` si ARCA no informa el destino), y `[]` si no tiene.
 
 **De dónde salió.** Cada comprobante (en `consultar`, en la raíz; en `ultimos`, en cada elemento de `comprobantes`) trae `origen`: `"local"` si salió de lo guardado en esta computadora o `"arca"` si se pidió a ARCA. Los locales traen además `guardadoEl`, cuándo se guardó (fecha y hora ISO, en UTC); los de ARCA no lo traen. El resto del JSON es el mismo venga de donde venga, también en la `E`. En testing y con `--arca` siempre es `"arca"`. Un `consultar` en producción de un comprobante guardado:
 
@@ -937,6 +937,83 @@ En testing, `puntos-venta` sale con `valores: []`: ARCA no informa puntos de ven
 
 Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo esa. Sin conexión o si la página no se pudo leer, no es un error: sale la tabla guardada o la incluida, con `fuente` y `avisos` que lo dicen. Una letra fuera de `A` a `K` en `--categoria` es `INPUT_VALIDATION_ERROR`.
 
+## Libro IVA Digital (`libro-iva`)
+
+`arcli libro-iva --json` dice qué escribió. Los importes de `totales` están en pesos (lo extranjero, por la cotización de cada comprobante), con 2 decimales y con las notas de crédito restando, para compararlos con el Portal; en los archivos van en la moneda original (`monedaDeLosImportes`).
+
+```json
+{
+  "archivos": [
+    {
+      "bytes": 2948,
+      "nombre": "LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt",
+      "registros": 11,
+      "ruta": "/Users/ana/libro-iva-20111111112-202611/LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt"
+    },
+    {
+      "bytes": 768,
+      "nombre": "LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt",
+      "registros": 12,
+      "ruta": "/Users/ana/libro-iva-20111111112-202611/LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt"
+    }
+  ],
+  "avisos": [
+    "Revisé facturas A y notas de crédito A del pv 3. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), traelo antes con `arcli ultimos <atajo> --pv <punto de venta>`."
+  ],
+  "carpeta": "/Users/ana/libro-iva-20111111112-202611",
+  "comprobantes": {
+    "cantidad": 11,
+    "porTipo": [
+      { "cantidad": 10, "desde": 101, "hasta": 110, "puntoVenta": 3, "tipo": 1 },
+      { "cantidad": 1, "desde": 15, "hasta": 15, "puntoVenta": 3, "tipo": 3 }
+    ]
+  },
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "monedaDeLosImportes": "original",
+  "periodo": "2026-11",
+  "revisado": [
+    { "puntoVenta": 3, "tipo": 1 },
+    { "puntoVenta": 3, "tipo": 3 }
+  ],
+  "totales": { "exento": 0, "iva": 18900, "neto": 90000, "noGravado": 0, "total": 108900 }
+}
+```
+
+- `revisado`: los tipos (código de ARCA) y puntos de venta que se controlaron. Lo emitido con otros no se ve: `avisos` lo dice siempre.
+- `avisos`: también el de testing ("Son comprobantes de prueba…"), el de un mes sin comprobantes ("sin movimiento"), el de una numeración que no sigue a las fechas y el de un nombre que se escribió distinto (cortado a 30 caracteres o con un carácter que no entra en Latin-1).
+- Sin comprobantes en el mes: exit 0, `archivos: []`, `comprobantes.cantidad: 0` y el aviso de informarlo como "Sin movimiento" en el Portal.
+
+Si falta algo, el error es `VAT_BOOK_INCOMPLETE` y no se escribe nada. `detalles` trae todo junto; cada `comando` lleva `--testing` o `--produccion` si el libro es de otro entorno que el de la config:
+
+```json
+{
+  "codigo": "VAT_BOOK_INCOMPLETE",
+  "detalles": {
+    "bordes": [{ "comando": "arcli ultimos fa --pv 3", "lado": "fin", "puntoVenta": 3, "tipo": 1 }],
+    "huecos": [{ "comando": "arcli consultar fa 102 --pv 3", "desde": 102, "hasta": 102, "puntoVenta": 3, "tipo": 1 }],
+    "noRepresentables": [{ "motivo": "documento-fuera-de-tabla", "numero": 15, "puntoVenta": 3, "tipo": 3 }],
+    "periodo": "2026-11",
+    "revisado": [
+      { "puntoVenta": 3, "tipo": 1 },
+      { "puntoVenta": 3, "tipo": 3 },
+      { "puntoVenta": 3, "tipo": 6 }
+    ],
+    "sinDetalle": [{ "comando": "arcli consultar fb 201 --pv 3 --arca", "numero": 201, "puntoVenta": 3, "tipo": 6 }],
+    "sinRevisar": [],
+    "ultimosDespuesDel": "2026-12-10"
+  },
+  "error": "El libro de 11/2026 no está completo: no escribí ningún archivo. …",
+  "sugerencia": "Corré esos comandos y volvé a `arcli libro-iva --periodo 11/2026 --carpeta /Users/ana`."
+}
+```
+
+- `huecos`: números que faltan entre el primero y el último del mes (`desde` a `hasta`).
+- `bordes`: `inicio` (puede haber del mes antes del primero guardado), `fin` (después del último) o `mes` (un tipo y punto de venta conocido sin ninguno del mes, y no se sabe si emitiste). Con `fin` o `mes`, `ultimosDespuesDel`: `arcli ultimos` lo confirma si se corre desde el día siguiente (antes, todavía se podía emitir con fecha del mes).
+- `sinDetalle`: guardados sin el detalle completo; `consultar … --arca` lo completa.
+- `sinRevisar`: series de la E con demasiados comprobantes seguidos cerca del mes para revisarlas desde ARCLI, con `motivo: "demasiados-comprobantes"`: hay que revisarlas en el Portal.
+- `noRepresentables`: los que no se pueden escribir como pide ARCA, con `motivo`: `sin-nombre` (con `comando`: `arcli clientes agregar --cuit … --nombre "<nombre>"`, o `arcli clientes editar … --nombre "<nombre>"` si el cliente ya está guardado sin nombre), `documento-fuera-de-tabla`, `con-tributos`, `moneda-fuera-de-tabla`, `sin-codigo-de-operacion`, `total-no-cuadra`, `sin-dato-de-cabecera` (con `comando`), `sin-cuit-pais`, `alicuota-fuera-de-tabla`, `alicuota-repetida`, `importe-negativo`, `importe-fuera-de-rango`, `cotizacion-fuera-de-rango`, `punto-de-venta-fuera-de-rango`, `documento-invalido`, `fecha-invalida` o `numero-invalido`.
+
 ## Configuración (`config` y `config revisar`)
 
 `arcli config --json` (y `config establecer` o `config eliminar` con `--json`, que devuelven la config resultante) muestra la config con las rutas enmascaradas. Las claves sin valor no aparecen:
@@ -966,11 +1043,11 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 }
 ```
 
-Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `asistente`, `copias`, `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `asistente` trae `comandoEquivalente` y `ofrecerGuardarCliente`, cada una `true` si no se configuró. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
+Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `asistente`, `copias`, `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `asistente` trae `comandoEquivalente` y `ofrecerGuardarCliente`, cada una `true` si no se configuró. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. `cuentas` sale solo si hay alguna cuenta bancaria guardada: una por cuenta, en el orden en que se agregaron, con `nombre`, `cbu`, `alias` (si tiene) y `predeterminada` (`true` en la que va por defecto, la misma que `cbu` y `aliasCbu`). Una config que solo tiene `cbu` trae esa, con su nombre automático: `[{ "nombre": "cuenta-5678", "cbu": "0110599520000012345678", "alias": "mi.alias.cbu", "predeterminada": true }]`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
 
 Si en el archivo hay otras claves inválidas, `config establecer` y `config eliminar` guardan igual el cambio pedido, sin tocar el resto, y salen con exit code `0`. El JSON no trae las claves rotas y suma `avisos` (`string[]`), con un texto por cada una que queda y cómo arreglarla; sin `--json`, el aviso sale en stderr. Si la rota es `json`, manda el flag. Un valor inválido, o un cambio que produce un problema nuevo, se rechaza y no se guarda nada. Los demás comandos siguen frenando hasta que no quede ninguna.
 
-`config establecer cuenta <CBU>`, sin alias, borra `aliasCbu` si había y lo dice en `avisos`; con alias no avisa. La respuesta trae `cbu` y `aliasCbu`, no `cuenta`. Con las claves deprecadas, que además avisan en stderr: `config establecer cbu` con otro CBU que el guardado borra `aliasCbu` y lo dice en `avisos`; sin CBU guardado, el alias queda y `avisos` dice que se va a usar con ese CBU; con el mismo CBU, o sin alias, no hay `avisos`. `config eliminar cuenta` y `config eliminar cbu` borran también `aliasCbu`, si había, y lo dicen en `avisos`. Sin `--json`, estos avisos salen en stderr.
+`config establecer cuenta <CBU>` con el CBU de una cuenta guardada y sin alias le borra el alias y lo dice en `avisos`; con alias no avisa. Con otro CBU, la cuenta anterior sigue guardada con su alias y `avisos` dice cuál es la predeterminada ahora; lo mismo `config establecer cuenta <nombre>` y `config agregar cuenta --predeterminada`. La respuesta trae `cbu` y `aliasCbu` (la predeterminada) y `cuentas`, no `cuenta`. Con las claves deprecadas, que además avisan en stderr: `config establecer cbu` cambia la predeterminada sin tocar el alias de una cuenta guardada (otro CBU va sin alias, y `avisos` dice que la anterior sigue guardada); sin CBU guardado, el alias queda y `avisos` dice que se va a usar con ese CBU. `config eliminar cuenta` (con una sola guardada) y `config eliminar cbu` borran también `aliasCbu`, si había, y lo dicen en `avisos`; si se borra la predeterminada y queda otra, `avisos` dice cuál pasa a serlo, o cómo elegir una si quedan varias. Sin `--json`, estos avisos salen en stderr. Un nombre o un CBU que no está, uno repetido en `config agregar cuenta` o `config eliminar cuenta` sin cuál con varias guardadas son `INPUT_VALIDATION_ERROR`, con las guardadas en `sugerencia`.
 
 `arcli config revisar --json`:
 
@@ -1094,7 +1171,7 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
       "ultimaCopia": null
     },
     {
-      "apartadas": ["clientes.danada-2026-11-28-100200.db"],
+      "apartadas": ["clientes.rota-2026-11-28-100200.db"],
       "base": "clientes",
       "bytes": 57344,
       "entorno": null,
@@ -1122,7 +1199,7 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
 | `bases[].registros`   | `number \| null` | Comprobantes vigentes o clientes sin eliminar; `null` si la base no se pudo leer                                                                                           |
 | `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
 | `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay                                                                   |
-| `bases[].apartadas`   | `string[]`       | Los nombres de las bases apartadas (`….danada-…` y `….reemplazada-…`), de la más vieja a la más nueva. Nunca se borran                                                     |
+| `bases[].apartadas`   | `string[]`       | Los nombres de los archivos de las bases apartadas (`….rota-…`, `….reemplazada-…` y las `….danada-…` de antes de la 2.8), de la más vieja a la más nueva. Nunca se borran  |
 
 `arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`):
 
@@ -1377,6 +1454,9 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
 | `CLIENT_DELETE_CONFIRMATION`          | `clientes eliminar`                                                                                                                        | Eliminar un cliente necesita confirmación y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                       | Sumá `--confirmar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                   |
 | `LOCAL_DATA_ERROR`                    | `datos`, `datos copias`, `datos restaurar`, `clientes` y facturación A, B y C con un cliente guardado (antes de ARCA)                      | No se pudo leer o restaurar una base de esta computadora; el motivo va en `detalles.motivo`: `danada`, `otra-base`, `version-nueva`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-disponible`, `ruta-larga` (el mismo vocabulario que `guardadoLocal.motivo` y `problema`) o `no-existe` (esa copia no está). Al restaurar, nada se toca                                                                                                                 | Lo que dice la sugerencia: elegir otra copia, actualizar ARCLI o cerrar los otros ARCLI                                                                                                                                                                                                                             |
 | `LOCAL_DATA_RESTORE_CONFIRMATION`     | `datos restaurar`                                                                                                                          | Restaurar reemplaza la base actual y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                              | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                  |
+| `VAT_BOOK_INCOMPLETE`                 | `libro-iva`                                                                                                                                | Falta algo del mes (un número, un borde, el detalle completo o uno que no se puede escribir); no se escribió nada. `detalles` trae cada lista con su comando ([detalle](#libro-iva-digital-libro-iva))                                                                                                                                                                                                                                                        | Corré los comandos de `detalles` y volvé a generar el libro                                                                                                                                                                                                                                                         |
+| `VAT_BOOK_NOT_APPLICABLE`             | `libro-iva`                                                                                                                                | No hay libro que armar: monotributo, sujeto exento, o solo comprobantes C sin `emisor.condicionIva`                                                                                                                                                                                                                                                                                                                                                           | Si la condición está mal, cambiala con `arcli config establecer emisor.condicionIva`                                                                                                                                                                                                                                |
+| `VAT_BOOK_REPLACE_CONFIRMATION`       | `libro-iva`                                                                                                                                | La carpeta del libro (`detalles.ruta`) ya tiene los archivos de ese mes; no se tocaron                                                                                                                                                                                                                                                                                                                                                                        | Sumá `--reemplazar` o elegí otra carpeta con `--carpeta`                                                                                                                                                                                                                                                            |
 | `PADRON_SERVICE_NOT_AUTHORIZED`       | `padron`                                                                                                                                   | El certificado no está autorizado para `ws_sr_constancia_inscripcion`                                                                                                                                                                                                                                                                                                                                                                                         | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Al facturar no corta: se usa `ivaReceptor` de la config con un aviso                                                                                                                                                                            |
 | `FCE_SERVICE_NOT_AUTHORIZED`          | `fce-obligado`                                                                                                                             | El certificado no está autorizado para `wsfecred`                                                                                                                                                                                                                                                                                                                                                                                                             | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Con `verificarFce` o en una nota FCE con `--anulacion` no corta: sale como aviso                                                                                                                                                                |
 | `WSFE_SERVICE_NOT_AUTHORIZED`         | facturación (A, B, C, FCE, recibo), `ultimos`, `consultar` y `parametros`                                                                  | El certificado no está autorizado a facturar (`wsfe`). Al facturar, ese comprobante no se emitió                                                                                                                                                                                                                                                                                                                                                              | Autorizalo en WSASS (testing) o en el Administrador de Relaciones (producción): [certificados](certificado-testing-completa.md#3-autorizar-el-servicio-web)                                                                                                                                                         |

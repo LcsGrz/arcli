@@ -24,7 +24,7 @@ import { writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../
 import { checkProfileFromConfig } from '../arca-runtime';
 import { openConfigService, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
-import { configureSpanishHelp, createConfigHelp, createConfigSetHelp } from '../help';
+import { configureSpanishHelp, createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from '../help';
 import { startSpinner } from '../spinner';
 import { UsageErrorWithSuggestion } from '../usage-error';
 
@@ -195,8 +195,11 @@ export function registerConfigCommand(program: Command): void {
     .command('establecer')
     .description('guardar un valor de configuración')
     .argument('<clave>', 'clave pública de configuración')
-    .argument('<valor>', 'valor a guardar; en `cuenta`, el CBU')
-    .argument('[alias]', 'solo en `cuenta`: el alias del CBU; sin él, se borra el guardado')
+    .argument('<valor>', 'valor a guardar; en `cuenta`, el CBU o el nombre de una guardada para usarla por defecto')
+    .argument(
+      '[alias]',
+      'solo en `cuenta` con un CBU: el alias del CBU; sin él, si ese CBU ya estaba guardado, se le borra el alias',
+    )
     .allowExcessArguments()
     .addHelpText('after', createConfigSetHelp())
     .action((key: string, value: string, alias: string | undefined, _options: unknown, command: Command) => {
@@ -222,10 +225,14 @@ export function registerConfigCommand(program: Command): void {
     .command('eliminar')
     .description('eliminar un valor de configuración')
     .argument('<clave>', 'clave pública de configuración')
-    .action((key: string, _options: unknown, command: Command) => {
+    .argument(
+      '[cuenta]',
+      'solo en `cuenta`: el nombre o el CBU de la que se borra; con una sola guardada, no hace falta',
+    )
+    .action((key: string, account: string | undefined, _options: unknown, command: Command) => {
       // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
       withConfigService((service) => {
-        const change = service.repairUnset(key);
+        const change = service.repairUnset(key, account);
 
         warnIfDeprecatedKey(key, 'eliminar');
         printConfigChange(service, change, command);
@@ -233,4 +240,31 @@ export function registerConfigCommand(program: Command): void {
     });
   registerJsonOption(eliminarCommand);
   configureSpanishHelp(eliminarCommand);
+
+  const agregarCommand = configCommand.command('agregar').description('sumar un valor a una lista de la configuración');
+
+  configureSpanishHelp(agregarCommand);
+
+  const agregarCuentaCommand = agregarCommand
+    .command('cuenta')
+    .description('guardar otra cuenta bancaria (CBU y alias) para la FCE, sin borrar las guardadas')
+    .argument('<cbu>', 'el CBU, de 22 dígitos')
+    .argument('[alias]', 'el alias del CBU, si lo tiene')
+    .option('--nombre <nombre>', 'un nombre corto para elegirla; sin él, cuenta-<últimos 4 dígitos>')
+    .option('--predeterminada', 'usarla por defecto; la primera que se guarda ya lo es')
+    .addHelpText('after', createConfigAddAccountHelp())
+    .action(
+      (
+        cbu: string,
+        alias: string | undefined,
+        options: { readonly nombre?: string; readonly predeterminada?: boolean },
+        command: Command,
+      ) => {
+        withConfigService((service) => {
+          printConfigChange(service, service.addAccount(cbu, alias, options), command);
+        });
+      },
+    );
+  registerJsonOption(agregarCuentaCommand);
+  configureSpanishHelp(agregarCuentaCommand);
 }

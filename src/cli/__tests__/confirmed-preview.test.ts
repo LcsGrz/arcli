@@ -284,8 +284,8 @@ describe('un lote confirmado pasada la medianoche', () => {
       })),
     );
 
-    // El de cada vista previa y después el de cada emitido.
-    const [, first, second, firstEmitted, secondEmitted] = stripAnsi(profile.stdout).split(/Lote [12]\/2\n/);
+    // El de cada vista previa y después el de cada emitido: cada recuadro lleva "· N DE 2" en el título.
+    const [, first, second, firstEmitted, secondEmitted] = stripAnsi(profile.stdout).split(/^.*· [12] DE 2.*$/m);
 
     expect(first).toMatch(/Fecha del comprobante\s+10\/11\/2026[^]*\$ 1\.000[^]*Vencimiento del pago\s+10\/11\/2026/);
     expect(second).toMatch(/Fecha del comprobante\s+09\/11\/2026[^]*\$ 2\.000[^]*Vencimiento del pago\s+15\/11\/2026/);

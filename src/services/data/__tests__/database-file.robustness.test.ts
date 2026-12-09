@@ -162,11 +162,11 @@ describe('versiones (ARQ-12)', () => {
       up: (exec) => exec(`ALTER TABLE comprobantes ADD COLUMN ${column} TEXT`),
     });
 
-    await openStore(dataDirectory, { extraMigrations: [step(1002, 'segunda'), step(1001, 'primera')] }).findByCae(
+    await openStore(dataDirectory, { extraMigrations: [step(1003, 'segunda'), step(1002, 'primera')] }).findByCae(
       '76123456789012',
     );
 
-    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1002);
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1003);
     expect(
       inspect(file, (database) =>
         database
@@ -174,7 +174,7 @@ describe('versiones (ARQ-12)', () => {
           .all()
           .map(({ esquema }) => esquema),
       ),
-    ).toEqual([1000, 1001, 1002]);
+    ).toEqual([1000, 1001, 1002, 1003]);
   });
 });
 

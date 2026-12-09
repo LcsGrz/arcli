@@ -4,6 +4,7 @@ import { isCertificateExpiringSoon, readCertificateExpiry } from '../../lib/secu
 import { readPemFile } from '../../lib/security/pem';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
+import { describeBankAccounts, listBankAccounts } from './bank-accounts';
 import { CERTIFICATE_EXPIRY_WARNING_DAYS, formatCertificateExpiryDate } from './certificate-expiry';
 import {
   type ArcliConfig,
@@ -222,6 +223,18 @@ export function buildConfigDoctorReport(
         ? { category: 'ok', detail: check.okDetail, label: check.label, section: check.section, value: check.value }
         : { category: 'warning', detail: check.warningDetail, label: check.label, section: check.section },
     );
+  }
+
+  // Sin cuentas no se avisa: la FCE es opcional. Con cuentas y sin predeterminada (P5), una FCE sin CBU no sale.
+  const bankAccounts = listBankAccounts(config);
+
+  if (bankAccounts.accounts.length > 0 && !bankAccounts.predeterminada) {
+    checks.push({
+      category: 'warning',
+      detail: `Hay cuentas bancarias guardadas pero ninguna es la predeterminada, y una FCE sin \`--cbu\` no tiene CBU. Elegila con \`arcli config establecer cuenta <nombre>\`: ${describeBankAccounts(bankAccounts.accounts)}.`,
+      label: 'Cuenta bancaria',
+      section: 'facturacion',
+    });
   }
 
   for (const [label, name, certPath, exportKey] of [

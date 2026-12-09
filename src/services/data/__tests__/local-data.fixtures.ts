@@ -21,7 +21,9 @@ import { afterEach, expect } from 'vitest';
 import type { Clock } from '../../../lib/time/clock';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
 import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import { latestVersion } from '../migrations';
 import { openSqliteVoucherRecordStore, type SqliteVoucherRecordStoreOptions } from '../sqlite-voucher-record-store';
+import { VOUCHERS_MIGRATIONS } from '../vouchers-schema';
 
 /**
  * Lo compartido por los tests de los datos locales (ARQ-12 PR 4a): carpetas temporales, un reloj fijo, comprobantes
@@ -36,6 +38,8 @@ export const NOW = '2026-11-26T15:00:00.000Z';
 /** `'arcl'`: el `application_id` de las bases de ARCLI. */
 export const APPLICATION_ID = 1634886508;
 export const SCHEMA_V1 = 1000;
+/** La última versión de comprobantes.db: la de una base recién creada (la v1 más sus menores). */
+export const SCHEMA_LATEST = latestVersion(VOUCHERS_MIGRATIONS);
 
 /** El sistema no aplica los permisos POSIX (Windows) o el usuario los saltea (root). */
 export const withPermissions = process.platform !== 'win32' && process.getuid?.() !== 0;
@@ -200,7 +204,7 @@ export async function expectLocalDataError(promise: Promise<unknown>, reason: st
 
 /** Lo que `save` devuelve además cuando tuvo que apartar una base dañada y reponerla (ARQ-12 PR 4b). */
 export interface Recovery {
-  /** Donde quedó la dañada: `comprobantes.danada-<fecha>.db`, en la carpeta de la base. */
+  /** Donde quedó la dañada: `comprobantes.rota-<fecha>.db`, en la carpeta de la base. */
   readonly setAside: string;
   /** La copia desde la que se repuso; sin copia sana, `undefined` (base vacía v1). */
   readonly restoredFrom?: string;

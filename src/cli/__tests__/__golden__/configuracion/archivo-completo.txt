@@ -207,7 +207,7 @@ cbu
     línea 32
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
-    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta`. AVISOS • Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
+    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. AVISOS • Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 comprobantesPorLista
     línea 54
     - 	"filasPorLista": 20,

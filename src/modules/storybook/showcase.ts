@@ -380,13 +380,20 @@ function buildBillingScene(): string {
 
   const bruto = formatBillingResultAsText(createBillingResult(), { raw: true });
 
+  // Un lote de `--cargar`: el lugar va en el titulo del recuadro, en la vista previa y en la emision.
+  const batchItem = formatBillingResultAsText(createBillingResult(), {
+    batchPosition: { index: 3, total: 7 },
+    previewShown: true,
+  });
+
   return [
-    sceneTitle('Comprobantes', 'Preview, aprobado, observado, rechazado y bruto'),
+    sceneTitle('Comprobantes', 'Preview, aprobado, observado, rechazado, bruto y uno de un lote'),
     preview,
     approved,
     observed,
     rejected,
     bruto,
+    batchItem,
   ].join('\n\n');
 }
 
@@ -752,7 +759,7 @@ function localSavePanels(): string[] {
         recovered: {
           // Con la hora como en los nombres reales: HHMMSS.
           restoredFrom: 'datos/20111111112/testing/copias/comprobantes-2026-11-17-093000.db',
-          setAside: 'datos/20111111112/testing/comprobantes.danada-2026-11-18-150000.db',
+          setAside: 'datos/20111111112/testing/comprobantes.rota-2026-11-18-150000.db',
         },
       }),
     ],

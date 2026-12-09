@@ -751,7 +751,7 @@ describe('con stderr que no se puede escribir', () => {
     expect(emitted()).toEqual(['42', '43', '44']);
     expect(pdfs()).toHaveLength(3);
     expect(result.code).toBe(1);
-    expect(plain(result.stdout)).toContain('Lote 3/3');
+    expect(plain(result.stdout)).toContain('FACTURA C · 3 DE 3');
     expect(plain(result.stdout)).toContain('Se emitieron: fc del punto de venta 3, del 42 al 44.');
   });
 

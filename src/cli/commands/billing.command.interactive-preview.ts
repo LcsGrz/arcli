@@ -34,6 +34,8 @@ function applyEmitDecision(items: readonly BillingPreviewItem[], choice: Emissio
 }
 
 export async function runInteractiveBillingPreview(options: {
+  /** Entro un array en `--cargar`: la vista previa lleva "· 1 de 1" igual que la emision. */
+  readonly batch?: boolean;
   readonly items: readonly BillingPreviewItem[];
   readonly modeSource: EmitDecisionSource;
   readonly runtime: CliArcaRuntime;
@@ -59,7 +61,7 @@ export async function runInteractiveBillingPreview(options: {
   writeTerminalOutput(
     formatBillingOutputs(
       options.items.map(({ preview }) => preview),
-      { environment: options.runtime.environment, raw: options.useRaw },
+      { batch: options.batch, environment: options.runtime.environment, raw: options.useRaw },
     ),
   );
 

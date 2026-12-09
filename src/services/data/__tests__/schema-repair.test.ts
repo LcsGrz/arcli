@@ -150,7 +150,7 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     const file = vouchersFile(dataDirectory);
 
     await openStore(dataDirectory).save(FIRST);
-    inspect(file, (database) => database.exec('DROP TABLE permisos; PRAGMA user_version = 1001'));
+    inspect(file, (database) => database.exec('DROP TABLE permisos; PRAGMA user_version = 1002'));
 
     await expect(openStore(dataDirectory).save(SECOND)).rejects.toThrow(/no such table: permisos/);
     expect(tables(file)).not.toContain('permisos');
@@ -218,7 +218,7 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     const outcome = await openStore(dataDirectory).save(SECOND);
 
     expect(outcome.kind).toBe('saved');
-    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.danada-/);
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
     expect(tables(file)).toContain('comprobantes');
     expect(schemaEvents(file)).toEqual([]);
   });

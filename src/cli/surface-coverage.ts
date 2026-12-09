@@ -39,12 +39,18 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['certificado generar'] },
   'certificado-importar': { en: ['certificado importar'] },
   'clientes-agregar': { en: ['clientes agregar'] },
+  'clientes-desde-comprobantes': {
+    en: [],
+    excepcion:
+      'docs/modo-interactivo.md: Agregar desde tus comprobantes está solo en el asistente, porque es elegir de una lista',
+  },
   'clientes-editar': { en: ['clientes editar'] },
   'clientes-eliminar': { en: ['clientes eliminar'] },
   'clientes-listar': { en: ['clientes'] },
   'clientes-ver': { en: ['clientes ver'] },
   'config-borrar': { en: ['config eliminar'] },
-  'config-cambiar': { en: ['config establecer'] },
+  // `config agregar cuenta` suma una cuenta bancaria; `config agregar` solo agrupa (hoy, solo cuentas).
+  'config-cambiar': { en: ['config establecer', 'config agregar', 'config agregar cuenta'] },
   'config-guiada': {
     en: [],
     excepcion: 'docs/architecture.md: la configuración guiada está solo en el asistente, porque son preguntas',
@@ -72,6 +78,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: withFlag(FCE_DEBIT_NOTES, '--emitir') },
   'emitir-recibo': { en: withFlag(RECEIPTS, '--emitir') },
   'estado-arca': { en: ['estado'] },
+  'exportar-libro-iva': { en: ['libro-iva'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
   'listar-ultimos': { en: ['ultimos'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
@@ -98,12 +105,14 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-importar': { en: ['Configuración > Certificados de ARCA'] },
   'clientes-agregar': { en: ['Clientes > Agregar un cliente'] },
+  'clientes-desde-comprobantes': { en: ['Clientes > Agregar desde tus comprobantes'] },
   'clientes-editar': { en: CLIENTS_SEARCH },
   'clientes-eliminar': { en: CLIENTS_SEARCH },
   'clientes-listar': { en: CLIENTS_SEARCH },
   'clientes-ver': { en: CLIENTS_SEARCH },
-  'config-borrar': { en: ['Configuración > Modificar configuración'] },
-  'config-cambiar': { en: ['Configuración > Modificar configuración'] },
+  // Las cuentas bancarias son una lista: se agregan, se eligen y se borran en su pantalla.
+  'config-borrar': { en: ['Configuración > Modificar configuración', 'Configuración > Cuentas bancarias'] },
+  'config-cambiar': { en: ['Configuración > Modificar configuración', 'Configuración > Cuentas bancarias'] },
   'config-guiada': { en: ['Configuración > Configuración guiada'] },
   'config-revisar': { en: ['Configuración > Revisar configuración'] },
   'config-ruta': {
@@ -134,6 +143,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: ['Emitir nota de débito'] },
   'emitir-recibo': { en: ['Emitir recibo'] },
   'estado-arca': { en: ['Estado de ARCA'] },
+  'exportar-libro-iva': {
+    en: [],
+    excepcion: 'docs/consultas.md: El Libro IVA todavía no está en el asistente',
+  },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },

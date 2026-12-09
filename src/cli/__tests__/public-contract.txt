@@ -57,6 +57,8 @@ comando arcli completado
 comando arcli completado desinstalar
 comando arcli completado instalar
 comando arcli config
+comando arcli config agregar
+comando arcli config agregar cuenta
 comando arcli config eliminar
 comando arcli config establecer
 comando arcli config revisar
@@ -79,6 +81,7 @@ comando arcli fceb
 comando arcli fcec
 comando arcli fe
 comando arcli interactivo
+comando arcli libro-iva
 comando arcli monotributo
 comando arcli nca
 comando arcli ncb
@@ -231,6 +234,9 @@ flag arcli completado --json
 flag arcli completado desinstalar --json
 flag arcli completado instalar --json
 flag arcli config --json
+flag arcli config agregar cuenta --json
+flag arcli config agregar cuenta --nombre
+flag arcli config agregar cuenta --predeterminada
 flag arcli config eliminar --json
 flag arcli config establecer --json
 flag arcli config revisar --json
@@ -963,6 +969,12 @@ flag arcli fe -f
 flag arcli fe -m
 flag arcli interactivo --produccion
 flag arcli interactivo --testing
+flag arcli libro-iva --carpeta
+flag arcli libro-iva --json
+flag arcli libro-iva --periodo
+flag arcli libro-iva --produccion
+flag arcli libro-iva --reemplazar
+flag arcli libro-iva --testing
 flag arcli monotributo --actualizar
 flag arcli monotributo --categoria
 flag arcli monotributo --completa

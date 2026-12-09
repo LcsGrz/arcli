@@ -117,6 +117,11 @@ export function toLatin1(text: string): { readonly replaced: boolean; readonly t
   return { replaced: result !== normalized, text: result };
 }
 
+/** Cuántas líneas tiene un archivo de `latin1Lines`: cada una termina con CRLF, también la última. */
+export function countLatin1Lines(file: Buffer): number {
+  return file.toString('latin1').split('\r\n').length - 1;
+}
+
 /** Cada línea con CRLF (también la última), en Latin-1. Tira con un carácter fuera de Latin-1: nunca escribe `?`. */
 export function latin1Lines(lines: readonly string[]): Buffer {
   return Buffer.concat(

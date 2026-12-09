@@ -30,11 +30,15 @@ export const DEPRECATED_CONFIG_KEYS: Readonly<
     storedAs: 'aliasCbu',
     warning: accountKeyDeprecationWarning('aliasCbu', '`arcli config establecer cuenta <CBU> [ALIAS]`'),
   },
+  // Lo que hacen ahora: `eliminar cbu` borra la predeterminada; `establecer cbu`, la elige o la suma sin alias.
   cbu: {
-    removeWarning: accountKeyDeprecationWarning('cbu', '`arcli config eliminar cuenta`'),
+    removeWarning: accountKeyDeprecationWarning('cbu', '`arcli config eliminar cuenta <nombre>`'),
     replacement: 'cuenta',
     storedAs: 'cbu',
-    warning: accountKeyDeprecationWarning('cbu', '`arcli config establecer cuenta <CBU> [ALIAS]`'),
+    warning: accountKeyDeprecationWarning(
+      'cbu',
+      '`arcli config establecer cuenta <nombre>` para usar una guardada, o `arcli config establecer cuenta <CBU> [ALIAS]` para una nueva',
+    ),
   },
   comprobantesPorLista: { replacement: 'filasPorLista', warning: ROWS_PER_LIST_DEPRECATION_WARNING },
 };

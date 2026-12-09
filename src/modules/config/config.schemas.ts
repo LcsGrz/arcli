@@ -11,6 +11,8 @@ import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { saleConditionSchema } from '../billing/sale-condition';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
+import { describeInvalidBankAccountName, parseBankAccountName } from './bank-accounts';
+
 export const arcliEnvironmentSchema = z.enum(['testing', 'produccion']);
 export const arcliDefaultConceptSchema = billingConceptValueSchema;
 export const arcliDefaultIvaConditionSchema = billingIvaConditionSchema;
@@ -30,6 +32,48 @@ const certificatePathsSchema = z.object({
 
 const rowsPerListSchema = (key: string) =>
   z.number().int().min(1).max(MAX_RECENT_VOUCHERS, `\`${key}\` debe ser ${MAX_RECENT_VOUCHERS} o menos.`).optional();
+
+const bankAccountNameSchema = z.string().transform((value, context) => {
+  const result = parseBankAccountName(value);
+
+  if (!result.ok) {
+    context.addIssue({ code: 'custom', message: describeInvalidBankAccountName(result.reason) });
+
+    return z.NEVER;
+  }
+
+  return result.value;
+});
+
+/** Una cuenta bancaria de la FCE (`bank-accounts.ts`): el CBU y el alias con las mismas reglas que `cbu` y `aliasCbu`. */
+const bankAccountSchema = z.object({
+  alias: cbuAliasSchema.optional(),
+  cbu: cbuSchema,
+  nombre: bankAccountNameSchema,
+});
+
+/** Nombre y CBU únicos: `<nombre|CBU>` tiene que encontrar una sola. */
+export const bankAccountListSchema = z.array(bankAccountSchema).superRefine((accounts, context) => {
+  accounts.forEach((account, index) => {
+    const previous = accounts.slice(0, index);
+
+    if (previous.some((other) => other.nombre === account.nombre)) {
+      context.addIssue({
+        code: 'custom',
+        message: `El nombre de la cuenta ${account.nombre} está repetido.`,
+        path: [index, 'nombre'],
+      });
+    }
+
+    if (previous.some((other) => other.cbu === account.cbu)) {
+      context.addIssue({
+        code: 'custom',
+        message: `El CBU ${account.cbu} está en dos cuentas.`,
+        path: [index, 'cbu'],
+      });
+    }
+  });
+});
 
 // Misma normalizacion que --alicuota ("10,5", "10.5%").
 export const arcliDefaultIvaRateSchema = billingIvaRateSchema;
@@ -54,6 +98,8 @@ export const arcliConfigSchema = z.object({
     .optional(),
   cbu: cbuSchema.optional(),
   aliasCbu: cbuAliasSchema.optional(),
+  /** Las cuentas bancarias de la FCE; la predeterminada es la del CBU de `cbu` (`bank-accounts.ts`). */
+  cuentas: bankAccountListSchema.optional(),
   conceptoPorDefecto: arcliDefaultConceptSchema.optional(),
   ivaReceptorPorDefecto: arcliDefaultIvaConditionSchema.optional(),
   monedaPorDefecto: arcliDefaultCurrencySchema.optional(),

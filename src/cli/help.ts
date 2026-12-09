@@ -241,7 +241,11 @@ function createConfigKeysSection(): string {
 
   return section(
     'Claves',
-    [...lines, '  Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.'].join('\n'),
+    [
+      ...lines,
+      '  Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.',
+      '  Otra cuenta bancaria, sin borrar las guardadas: arcli config agregar cuenta <CBU> [ALIAS].',
+    ].join('\n'),
   );
 }
 
@@ -255,6 +259,30 @@ export function createConfigSetHelp(): string {
       [
         '  - arcli config establecer puntoVenta 3',
         '  - arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu',
+        '  - Usar por defecto otra cuenta guardada: arcli config establecer cuenta nacion',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createConfigAddAccountHelp(): string {
+  return [
+    '',
+    section(
+      'Cómo funciona',
+      [
+        '  - Suma la cuenta a las guardadas; la primera queda predeterminada, y otra, con --predeterminada.',
+        '  - El nombre sirve para elegirla: arcli config establecer cuenta <nombre> la usa por defecto.',
+        '  - Para borrar una: arcli config eliminar cuenta <nombre|CBU>.',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli config agregar cuenta 0110599520000012345678 mi.alias.cbu --nombre nacion',
+        '  - arcli config agregar cuenta 0170099220000067797370 --predeterminada',
       ].join('\n'),
     ),
     '',
@@ -511,6 +539,39 @@ export function createMonotributoHelp(): string {
         'De la página de categorías de ARCA, sin certificado. ARCLI la guarda y la vuelve a leer con --actualizar.',
         'Sin conexión, o si la página cambió, usa la guardada o la tabla incluida en ARCLI.',
         'ARCA actualiza las categorías en febrero y agosto.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createVatBookHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Armar los dos archivos de ventas del Libro IVA Digital de un mes (comprobantes y alícuotas) con lo que ARCLI tiene guardado, sin ir a ARCA.',
+        'Se suben en el Portal IVA con "Importar archivos", eligiendo "Moneda Original del Comprobante".',
+        'Si falta algún comprobante del mes, no escribe nada y dice qué comando lo trae.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli libro-iva',
+        'arcli libro-iva --periodo 11/2026',
+        'arcli libro-iva --periodo 2026-11 --carpeta ~/Documentos',
+        'arcli libro-iva --periodo 11/2026 --reemplazar',
+        'arcli libro-iva --json',
+      ]),
+    ),
+    '',
+    section(
+      'Qué no hace',
+      compactList([
+        'Compras, comprobantes anulados, tributos ni el libro de los sujetos exentos. Los monotributistas no presentan el Libro IVA.',
       ]),
     ),
     '',

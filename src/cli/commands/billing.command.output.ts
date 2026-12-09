@@ -1,6 +1,7 @@
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import { serializeBillingOutput } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
+import { formatBatchTitle } from '../../modules/billing/voucher-text';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
@@ -8,27 +9,24 @@ import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } 
 export function formatBillingOutputs(
   results: BillingExecutionResult[],
   options: {
-    /** Entro un array en `--cargar`: se rotula como lote aunque tenga un solo resultado. */
+    /** Entro un array en `--cargar`: el titulo lleva "· 1 de 1" aunque tenga un solo resultado. */
     readonly batch?: boolean;
     readonly environment: 'produccion' | 'testing';
     readonly previewShown?: boolean;
     readonly raw: boolean;
   },
 ): string {
+  const inBatch = results.length > 1 || options.batch === true;
+
   return results
-    .map((result, index) => {
-      const output = formatBillingResultAsText(result, {
+    .map((result, index) =>
+      formatBillingResultAsText(result, {
+        batchPosition: inBatch ? { index: index + 1, total: results.length } : undefined,
         environment: options.environment,
         previewShown: options.previewShown,
         raw: options.raw,
-      });
-
-      if (results.length === 1 && !options.batch) {
-        return output;
-      }
-
-      return [`Lote ${index + 1}/${results.length}`, output].join('\n');
-    })
+      }),
+    )
     .join('\n\n');
 }
 
@@ -82,7 +80,10 @@ export function writePdfOutcomes(
   after: readonly BillingExecutionResult[],
 ): void {
   const blocks = after.flatMap((result, index) => {
-    const label = after.length > 1 ? `Lote ${index + 1}/${after.length}` : undefined;
+    const label =
+      after.length > 1
+        ? formatBatchTitle(result.voucherKind.displayName, { index: index + 1, total: after.length })
+        : undefined;
     const newWarnings = (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0);
 
     return [
