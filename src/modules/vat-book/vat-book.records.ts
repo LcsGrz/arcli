@@ -15,7 +15,7 @@ import { isExportVoucherType, isVatBookVoucherType, lacksFullDetail } from './va
  */
 
 /** Por qué un comprobante no entra en el archivo. Se lista con su tipo, punto de venta y número. */
-type VatBookUnrepresentableReason =
+export type VatBookUnrepresentableReason =
   /** Una alícuota que no está en la tabla de alícuotas del Libro (Tablas del Sistema; los mismos ids de WSFE). */
   | 'alicuota-fuera-de-tabla'
   /** La misma alícuota en dos filas: el archivo de alícuotas lleva una por alícuota (campos 4 a 6). */
@@ -62,7 +62,11 @@ interface VatBookNotice {
   readonly original: string;
 }
 
-/** Las líneas de un comprobante, sin el CRLF: una de 266 caracteres y una de 62 por alícuota, en Latin-1. */
+/**
+ * Las líneas de un comprobante, sin el CRLF: una de 266 caracteres y una de 62 por alícuota, en Latin-1.
+ *
+ * @internal Lo leen los tests.
+ */
 export interface VatBookLines {
   readonly alicuotas: readonly string[];
   readonly avisos: readonly VatBookNotice[];
@@ -134,7 +138,11 @@ const VAT_BOOK_CURRENCIES = new Set(
   ARCA_CURRENCIES.map(({ arca }) => arca).filter((code) => !NOT_IN_VAT_BOOK_CURRENCIES.has(code)),
 );
 
-/** Un comprobante a sus líneas, o el motivo por el que no entra. Pura: no lee nada y no tira. */
+/**
+ * Un comprobante a sus líneas, o el motivo por el que no entra. Pura: no lee nada y no tira.
+ *
+ * @internal Exportado para los tests; el comando usa `vatBookFiles`.
+ */
 export function vatBookRecord(record: StoredVoucherRecord): VatBookLines | VatBookUnrepresentable {
   const motivo = unrepresentableReason(record);
 

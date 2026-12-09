@@ -1,0 +1,332 @@
+import { AppError } from '../../lib/errors/app-error';
+import { isMonotributoIvaCondition } from '../billing/arca-codes';
+import type { BillingIvaCondition } from '../billing/billing.schemas';
+import type { ArcliEnvironment } from '../config/config.schemas';
+import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
+
+import { checkVatBookCompleteness, outOfOrderLookups, type PeriodVoucher } from './vat-book.completeness';
+import type { VatBookPeriod } from './vat-book.period';
+import { vatBookFiles, type VatBookUnrepresentableReason } from './vat-book.records';
+import { isCreditNoteType, isVatBookVoucherType, vatBookShortcut } from './vat-book.voucher-types';
+
+/*
+ * El caso de uso del Libro IVA Digital de ventas (`arcli libro-iva`): lee el mes de la base en una sola lectura,
+ * controla que esté entero, completa los nombres que faltan desde clientes.db y arma los dos archivos. No escribe nada
+ * ni va a ARCA: devuelve los archivos, lo que falta o que no hay movimiento, y quien lo llama decide qué hacer.
+ */
+
+/** Un tipo (código de ARCA) y punto de venta: lo que tiene numeración propia. */
+export interface VatBookSeries {
+  readonly puntoVenta: number;
+  readonly tipo: number;
+}
+
+/** Por qué un comprobante del mes no se puede escribir (`motivo` del `--json`), con el comando que lo arregla si hay. */
+interface VatBookUnrepresentableEntry extends VoucherNumber {
+  readonly comando?: string;
+  readonly motivo: VatBookUnrepresentableReason;
+}
+
+/** Los `detalles` de `VAT_BOOK_INCOMPLETE`: todo lo que falta junto, cada grupo con su comando. */
+export interface VatBookIncompleteDetails {
+  readonly bordes: ReadonlyArray<VatBookSeries & { readonly comando: string; readonly lado: 'fin' | 'inicio' | 'mes' }>;
+  readonly huecos: ReadonlyArray<
+    VatBookSeries & { readonly comando: string; readonly desde: number; readonly hasta: number }
+  >;
+  readonly noRepresentables: readonly VatBookUnrepresentableEntry[];
+  /** `AAAA-MM`. */
+  readonly periodo: string;
+  /** Qué tipos y puntos de venta se revisaron (también en el error). */
+  readonly revisado: readonly VatBookSeries[];
+  readonly sinDetalle: ReadonlyArray<VatBookSeries & { readonly comando: string; readonly numero: number }>;
+  /** Con un borde `fin` o `mes`: desde el día siguiente a este (`YYYY-MM-DD`), `arcli ultimos` lo confirma. */
+  readonly ultimosDespuesDel?: string;
+}
+
+/** Los importes del libro, en centavos de pesos (lo extranjero, por su cotización), con las notas de crédito restando. */
+interface VatBookTotals {
+  readonly exento: number;
+  readonly iva: number;
+  readonly neto: number;
+  readonly noGravado: number;
+  readonly total: number;
+}
+
+/** Lo que entró al libro (o que no hubo nada), para el texto y el `--json`. */
+export interface VatBookSummary {
+  /** Comprobantes C del mes que no entran (un inscripto no los emite): se avisa, no frena. */
+  readonly afuera: number;
+  /** Un texto que se escribió distinto de como estaba guardado (Latin-1 o cortado a 30). */
+  readonly cambiados: ReadonlyArray<VoucherNumber & { readonly escrito: string; readonly original: string }>;
+  readonly cantidad: number;
+  /** Las series con la numeración que no sigue las fechas: entran, con un aviso. */
+  readonly desordenadas: readonly VatBookSeries[];
+  readonly periodo: string;
+  readonly porTipo: ReadonlyArray<
+    VatBookSeries & { readonly cantidad: number; readonly desde: number; readonly hasta: number }
+  >;
+  /** Las líneas del archivo de alícuotas. */
+  readonly registrosAlicuotas: number;
+  readonly revisado: readonly VatBookSeries[];
+  readonly totales: VatBookTotals;
+}
+
+export type VatBookResult =
+  | {
+      readonly files: { readonly alicuotas: Buffer; readonly cbte: Buffer };
+      readonly kind: 'book';
+      readonly summary: VatBookSummary;
+    }
+  | { readonly kind: 'empty'; readonly summary: VatBookSummary }
+  | { readonly details: VatBookIncompleteDetails; readonly kind: 'incomplete' };
+
+export interface BuildVatBookInput {
+  /**
+   * El entorno que llevan los comandos sugeridos (`--testing`) cuando no es el de la config: así el comando pegado va a
+   * la misma base que el libro. Sin indicar, sin el flag.
+   */
+  readonly commandEnvironment?: ArcliEnvironment;
+  /** El nombre de un cliente guardado por su documento (clientes.db), para los que se guardaron sin nombre. */
+  readonly findClientName: (numeroDocumento: string) => Promise<string | undefined>;
+  /** `emisor.condicionIva` de la config, si está. */
+  readonly issuerIvaCondition?: BillingIvaCondition;
+  readonly period: VatBookPeriod;
+  readonly store: Pick<VoucherRecordStore, 'findByNumbers' | 'readPeriod'>;
+}
+
+/** Los monotributistas están exceptuados del Libro IVA (RG 4597, art. 2 inc. d, según RG 5707/2025). */
+const MONOTRIBUTO_LAW = 'RG 4597';
+
+/** Monotributo o exento: no hay libro que armar. Va antes de leer la base. */
+function notApplicableByCondition(condition: BillingIvaCondition | undefined): AppError | undefined {
+  if (condition !== undefined && isMonotributoIvaCondition(condition)) {
+    return new AppError(`Si sos monotributista no presentás el Libro IVA (${MONOTRIBUTO_LAW}).`, {
+      code: 'VAT_BOOK_NOT_APPLICABLE',
+      suggestion:
+        'Tu categoría y sus topes están en `arcli monotributo`. Si ya no sos monotributista, cambiá `emisor.condicionIva` con `arcli config establecer`.',
+    });
+  }
+
+  if (condition === 'sujeto-exento') {
+    return new AppError(
+      'ARCLI todavía no arma el Libro IVA de los sujetos exentos: va con otro diseño de registro, sin alícuotas.',
+      {
+        code: 'VAT_BOOK_NOT_APPLICABLE',
+        suggestion: 'En el Portal IVA, usá "Importar desde ARCA" para traer tus comprobantes electrónicos.',
+      },
+    );
+  }
+
+  return undefined;
+}
+
+/** Sin condición configurada y solo con comprobantes C en el mes: monotributista o exento, y en ninguno hay libro. */
+function onlyCVouchersError(): AppError {
+  return new AppError(
+    `En el mes solo hay comprobantes C: si sos monotributista no presentás el Libro IVA (${MONOTRIBUTO_LAW}), y el de los sujetos exentos ARCLI todavía no lo arma.`,
+    {
+      code: 'VAT_BOOK_NOT_APPLICABLE',
+      suggestion:
+        'Configurá tu condición frente al IVA con `arcli config establecer emisor.condicionIva <condición>`; tu categoría del monotributo está en `arcli monotributo`.',
+    },
+  );
+}
+
+/**
+ * El libro de un mes. Tira `VAT_BOOK_NOT_APPLICABLE` si no corresponde (monotributo, exento, o solo comprobantes C sin
+ * condición configurada); lo demás lo devuelve.
+ */
+export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookResult> {
+  const byCondition = notApplicableByCondition(input.issuerIvaCondition);
+
+  if (byCondition) {
+    throw byCondition;
+  }
+
+  const { desde, hasta, periodo } = input.period;
+  const read = await input.store.readPeriod(desde, hasta);
+  const inBook = read.records.filter((record) => isVatBookVoucherType(record.tipo));
+
+  if (input.issuerIvaCondition === undefined && read.records.length > 0 && inBook.length === 0) {
+    throw onlyCVouchersError();
+  }
+
+  const range = { desde, hasta };
+  const outOfPeriod = await readOutOfPeriod(input.store, { ...read, periodo: range });
+  const completeness = checkVatBookCompleteness({ ...read, outOfPeriod, periodo: range });
+  const named = await Promise.all(inBook.map((record) => withClientName(record, input.findClientName)));
+  const files = vatBookFiles(named);
+  const suffix = input.commandEnvironment === undefined ? '' : ` --${input.commandEnvironment}`;
+  // Las claves en orden alfabético, como el resto del `--json`.
+  const withEnvironment = <T extends { readonly comando: string }>(item: T): T =>
+    sortKeys({ ...item, comando: `${item.comando}${suffix}` });
+  const noRepresentables =
+    files.kind === 'unrepresentable'
+      ? files.noRepresentables
+          // Los que no tienen el detalle ya están en `sinDetalle`, con su comando.
+          .filter(({ motivo }) => motivo !== 'sin-detalle')
+          .map((entry) => sortKeys(unrepresentableEntry(entry, named, suffix)))
+      : [];
+
+  if (!completeness.completo || noRepresentables.length > 0) {
+    return {
+      details: {
+        bordes: completeness.completo ? [] : completeness.bordes.map(withEnvironment),
+        huecos: completeness.completo ? [] : completeness.huecos.map(withEnvironment),
+        noRepresentables,
+        periodo,
+        revisado: completeness.revisado,
+        sinDetalle: completeness.completo ? [] : completeness.sinDetalle.map(withEnvironment),
+        ...(!completeness.completo && completeness.ultimosDespuesDel
+          ? { ultimosDespuesDel: completeness.ultimosDespuesDel }
+          : {}),
+      },
+      kind: 'incomplete',
+    };
+  }
+
+  const summary: VatBookSummary = {
+    afuera: read.records.length - inBook.length,
+    cambiados:
+      files.kind === 'files'
+        ? files.avisos.map(({ escrito, numero, original, puntoVenta, tipo }) => ({
+            escrito,
+            numero,
+            original,
+            puntoVenta,
+            tipo,
+          }))
+        : [],
+    cantidad: named.length,
+    desordenadas: completeness.desordenadas ?? [],
+    periodo,
+    porTipo: countBySeries(named),
+    registrosAlicuotas: files.kind === 'files' ? countLines(files.alicuotas) : 0,
+    revisado: completeness.revisado,
+    totales: totalsOf(named),
+  };
+
+  if (named.length === 0 || files.kind !== 'files') {
+    return { kind: 'empty', summary };
+  }
+
+  return { files: { alicuotas: files.alicuotas, cbte: files.cbte }, kind: 'book', summary };
+}
+
+/**
+ * En las series cuya numeración no sigue las fechas, los números que faltan en el mes (y el anterior al primero),
+ * guardados fuera del mes. Es otra lectura después de `readPeriod`: si otro proceso guarda en el medio, uno del mes
+ * queda descartado por su fecha y sigue siendo un hueco, así que solo puede negar de más.
+ */
+async function readOutOfPeriod(
+  store: Pick<VoucherRecordStore, 'findByNumbers'>,
+  input: Parameters<typeof outOfOrderLookups>[0],
+): Promise<PeriodVoucher[]> {
+  const found = await Promise.all(
+    outOfOrderLookups(input).map(({ numeros, puntoVenta, tipo }) => store.findByNumbers(tipo, puntoVenta, numeros)),
+  );
+
+  return found.flat();
+}
+
+/** Los guardados sin nombre (lo traído de ARCA en A y B no lo trae), con el de clientes.db si está. */
+async function withClientName(
+  record: StoredVoucherRecord,
+  findClientName: BuildVatBookInput['findClientName'],
+): Promise<StoredVoucherRecord> {
+  if (record.receptorNombre?.trim() || !record.receptorNumeroDocumento || /^0*$/.test(record.receptorNumeroDocumento)) {
+    return record;
+  }
+
+  const name = await findClientName(record.receptorNumeroDocumento);
+
+  return name ? { ...record, receptorNombre: name } : record;
+}
+
+/** El flag de `arcli clientes agregar` para cada tipo de documento (códigos de WSFE: 80 CUIT, 86 CUIL, 96 DNI). */
+const CLIENT_DOCUMENT_FLAGS: ReadonlyMap<number, string> = new Map([
+  [80, '--cuit'],
+  [86, '--cuil'],
+  [96, '--dni'],
+]);
+
+/** Un no representable con su comando, si hay uno que lo arregle. */
+function unrepresentableEntry(
+  entry: VoucherNumber & { readonly motivo: VatBookUnrepresentableReason },
+  records: readonly StoredVoucherRecord[],
+  suffix: string,
+): VatBookUnrepresentableEntry {
+  const record = records.find(
+    ({ numero, puntoVenta, tipo }) => numero === entry.numero && puntoVenta === entry.puntoVenta && tipo === entry.tipo,
+  );
+  const document = record?.receptorNumeroDocumento;
+  const flag = CLIENT_DOCUMENT_FLAGS.get(record?.receptorTipoDocumento ?? 0);
+
+  if (entry.motivo === 'sin-nombre' && document && flag) {
+    // clientes.db es la misma para los dos entornos: el comando no lleva `--testing`.
+    return { ...entry, comando: `arcli clientes agregar ${flag} ${document}` };
+  }
+
+  if (entry.motivo === 'sin-dato-de-cabecera') {
+    return {
+      ...entry,
+      comando: `arcli consultar ${vatBookShortcut(entry.tipo)} ${entry.numero} --pv ${entry.puntoVenta} --arca${suffix}`,
+    };
+  }
+
+  return entry;
+}
+
+/** Cada tipo y punto de venta del libro, con su primero, su último y cuántos. */
+function countBySeries(records: readonly StoredVoucherRecord[]): VatBookSummary['porTipo'] {
+  const groups = new Map<string, { numbers: number[]; puntoVenta: number; tipo: number }>();
+
+  for (const { numero, puntoVenta, tipo } of records) {
+    const key = `${puntoVenta}-${tipo}`;
+    const group = groups.get(key) ?? { numbers: [], puntoVenta, tipo };
+
+    group.numbers.push(numero);
+    groups.set(key, group);
+  }
+
+  return [...groups.values()]
+    .toSorted((left, right) => left.puntoVenta - right.puntoVenta || left.tipo - right.tipo)
+    .map(({ numbers, puntoVenta, tipo }) => ({
+      cantidad: numbers.length,
+      desde: Math.min(...numbers),
+      hasta: Math.max(...numbers),
+      puntoVenta,
+      tipo,
+    }));
+}
+
+/** El archivo termina cada línea con CRLF, también la última. */
+function countLines(file: Buffer): number {
+  return file.toString('latin1').split('\r\n').length - 1;
+}
+
+/**
+ * Los totales en pesos: cada importe por la cotización del comprobante, redondeado al centavo por comprobante. Las
+ * notas de crédito restan, como en `ultimos` (en el archivo van en positivo: el tipo dice que es nota).
+ */
+function totalsOf(records: readonly StoredVoucherRecord[]): VatBookTotals {
+  const totals = { exento: 0, iva: 0, neto: 0, noGravado: 0, total: 0 };
+
+  for (const record of records) {
+    const rate = Number(record.cotizacion ?? '1');
+    const sign = isCreditNoteType(record.tipo) ? -1 : 1;
+    const inPesos = (centavos: number | undefined) => sign * Math.round((centavos ?? 0) * rate);
+
+    totals.exento += inPesos(record.exentoCentavos);
+    totals.iva += inPesos(record.ivaCentavos);
+    totals.neto += inPesos(record.netoCentavos);
+    totals.noGravado += inPesos(record.noGravadoCentavos);
+    totals.total += inPesos(record.totalCentavos);
+  }
+
+  return totals;
+}
+
+function sortKeys<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).toSorted(([left], [right]) => left.localeCompare(right))) as T;
+}

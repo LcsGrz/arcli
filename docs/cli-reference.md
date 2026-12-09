@@ -993,6 +993,36 @@ Antes de usar lo leído, ARCLI lo controla: 11 filas de la A a la K, topes que c
 
 En una terminal angosta, cada categoría ocupa dos líneas: el tope arriba y las dos cuotas abajo. El JSON está en [Entrada y salida](input-output.md#categorías-del-monotributo-monotributo).
 
+## Libro IVA Digital
+
+`arcli libro-iva` arma los dos archivos de ventas del Libro IVA Digital de un mes desde los comprobantes guardados en esta computadora, sin ir a ARCA ni leer el certificado. Cómo se usa y cómo se suben al Portal IVA: [Consultas](consultas.md#libro-iva-digital).
+
+```bash
+arcli libro-iva
+arcli libro-iva --periodo 11/2026
+arcli libro-iva --periodo 2026-11 --carpeta ~/Documentos
+arcli libro-iva --periodo 11/2026 --reemplazar
+arcli libro-iva --testing --json
+```
+
+| Flag                                  | Alias   | Descripción                                                                                     |
+| ------------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `--periodo <mes>`                     | ninguno | El mes: `MM/AAAA`, `AAAA-MM` o `AAAAMM`. Por defecto, el anterior al de hoy (hora de Argentina) |
+| `--carpeta <ruta>`                    | ninguno | Dónde crear la carpeta del libro. Por defecto, la actual                                        |
+| `--reemplazar`                        | ninguno | Vuelve a escribir los archivos si la carpeta del libro ya los tiene                             |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                  |
+
+- **Qué escribe:** `libro-iva-<CUIT>-<AAAAMM>/` (con `-testing` en testing) con `LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt` (266 caracteres por línea) y `LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt` (62), en Latin-1, con CRLF, los importes en centavos y en la moneda de cada comprobante, como pide el [diseño de registro](https://www.arca.gob.ar/iva/documentos/libro-iva-digital-diseno-registros.pdf). Los archivos quedan con permisos solo para tu usuario (`0600`).
+- **Qué entra:** los comprobantes vigentes con fecha del mes, de A y B (facturas, notas, recibos y FCE) y de la E con sus notas. Las notas de crédito van en positivo: el tipo dice que es nota. Un receptor sin nombre guardado (lo traído de ARCA en A y B no lo trae) lo toma de tus [clientes](clientes.md) por su documento.
+- **El período:** un mes que todavía no terminó en la Argentina, o uno mal escrito, es `INPUT_VALIDATION_ERROR`, y no se abre la base.
+- **Si falta algo** (un número, el anterior o el siguiente del mes, el detalle completo de uno, o uno que no se puede escribir), no escribe nada y sale con `VAT_BOOK_INCOMPLETE` (exit 1): todo lo que falta junto, con el comando que lo completa. Los comandos llevan `--testing` o `--produccion` si el libro es de otro entorno que el de la config. Para confirmar que no hubo más comprobantes después del último guardado, `arcli ultimos` sirve corrido después de que pasa el plazo para fechar en ese mes (10 días después del último día).
+- **Numeración desordenada:** si en un tipo y punto de venta hay un comprobante de otro mes con un número del medio (WSFEX deja fechar unos días antes que el anterior; en testing la homologación se reinicia), ese número no es un hueco: el libro sale con un aviso que nombra la serie.
+- **Ya existe:** con los archivos ya escritos en esa carpeta y sin `--reemplazar`, `VAT_BOOK_REPLACE_CONFIRMATION`, sin tocarlos.
+- **Monotributo:** con `emisor.condicionIva` de monotributo, o sin configurar y con solo comprobantes C en el mes, `VAT_BOOK_NOT_APPLICABLE` (los monotributistas no presentan el Libro IVA, RG 4597). Con `sujeto-exento`, también: el libro de los exentos todavía no está.
+- **Sin movimiento:** un mes sin comprobantes sale bien (exit 0), sin escribir archivos y con el aviso de informarlo como "Sin movimiento" en el Portal.
+- **Lo que revisó:** la salida dice siempre qué tipos y puntos de venta revisó; lo emitido con otros no lo ve.
+- El JSON está en [Entrada y salida](input-output.md#libro-iva-digital-libro-iva).
+
 ## Autocompletado
 
 Completa con Tab comandos, flags y valores en bash, zsh y fish: atajos (`arcli ultimos nc<Tab>`), flags (`arcli fc --ir-<Tab>`), valores de `--iva-receptor`, `--concepto`, `--alicuota`, `--moneda`, `--transferencia` y `--ac`, claves de config y sus valores (`arcli config establecer entorno <Tab>`), tablas de `parametros` y letras de las familias. Donde va una ruta (`--cargar`), completa archivos.

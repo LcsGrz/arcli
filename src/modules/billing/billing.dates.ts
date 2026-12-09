@@ -6,26 +6,12 @@ import {
   maxArcaDate,
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
+import { MONTH_NAMES } from '../../lib/dates/periods';
 import { InputValidationError } from '../../lib/errors/app-error';
 
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import { isFceInvoice } from './voucher-kind-map';
-
-const MONTH_NAMES = [
-  'enero',
-  'febrero',
-  'marzo',
-  'abril',
-  'mayo',
-  'junio',
-  'julio',
-  'agosto',
-  'septiembre',
-  'octubre',
-  'noviembre',
-  'diciembre',
-] as const;
 
 function arcaDateToCalendarDate(value: string): CalendarDate {
   return { day: Number(value.slice(6, 8)), month: Number(value.slice(4, 6)), year: Number(value.slice(0, 4)) };

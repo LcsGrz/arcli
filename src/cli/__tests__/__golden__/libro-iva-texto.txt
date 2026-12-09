@@ -1,0 +1,78 @@
+$ arcli libro-iva --periodo 11/2026
+exit: 0
+--- stdout ---
+
++--------- LIBRO IVA - VENTAS ---------+
+|                                      |
+|  Período                             |
+|    11/2026 - producción              |
+|  CUIT                                |
+|    20-11111111-2                     |
+|  Carpeta                             |
+|    ./libro-iva-20111111112-202611    |
+|                                      |
+|  Archivos                            |
+|    Comprobantes                      |
+|      11 registros - 2,9 KB           |
+|    Alícuotas                         |
+|      12 registros - 768 B            |
+|                                      |
+|  11 comprobantes                     |
+|    factura A                         |
+|      pv 3 - 101 a 104 - 4            |
+|    nota de crédito A                 |
+|      pv 3 - 15 - 1                   |
+|    factura B                         |
+|      pv 3 - 201 a 203 - 3            |
+|    recibo B                          |
+|      pv 3 - 9 - 1                    |
+|    factura de crédito electrónica A  |
+|      pv 3 - 7 - 1                    |
+|    factura de exportación E          |
+|      pv 4 - 31 - 1                   |
+|                                      |
+|  Totales en pesos                    |
+|    Neto gravado                      |
+|      $ 3.623.087,92                  |
+|    IVA                               |
+|      $ 755.598,47                    |
+|    Exento                            |
+|      $ 50.000                        |
+|    Total                             |
+|      $ 8.054.936,38                  |
+|                                      |
++--------------------------------------+
+|                                      |
+|         Listo para importar          |
+|                                      |
++--------------------------------------+
+
+  En el Portal IVA, al importar, elegí
+   "Moneda Original del Comprobante".
+ Revisé facturas A, notas de crédito A,
+  facturas B, recibos B y facturas de
+   crédito electrónica A del pv 3, y
+ facturas de exportación E del pv 4. Si
+emitiste con otro tipo o punto de venta
+  (por ejemplo, desde Comprobantes en
+línea), traelo antes con `arcli ultimos
+    <atajo> --pv <punto de venta>`.
+
++--------------- AVISOS ---------------+
+|                                      |
+|  En factura A 104 del pv 3, el       |
+|  nombre del receptor se escribió     |
+|  "Compañía Industrial y Comercia"    |
+|  (está guardado como "Compañía       |
+|  Industrial y Comercial del Litoral  |
+|  Sociedad Anónima").                 |
+|                                      |
+|  En factura B 203 del pv 3, el       |
+|  nombre del receptor se escribió     |
+|  "Café EUR Norte" (está guardado     |
+|  como "Café € Norte").               |
+|                                      |
++--------------------------------------+
+
+
+--- stderr ---

@@ -4,6 +4,7 @@ import { first } from '../../../testing/indices';
 import type { LastNumber, PeriodBoundary, VoucherPeriod } from '../../vouchers/voucher-record-store';
 import {
   checkVatBookCompleteness,
+  outOfOrderLookups,
   type PeriodVoucher,
   type VatBookCompleteness,
   type VatBookCompletenessInput,
@@ -332,5 +333,74 @@ describe('checkVatBookCompleteness: todo junto', () => {
     expect(result.bordes.map(({ lado }) => lado)).toEqual(['fin']);
     expect(result.sinDetalle.map(({ numero }) => numero)).toEqual([103]);
     expect(result.revisado).toEqual([{ puntoVenta: 3, tipo: 1 }]);
+  });
+});
+
+describe('checkVatBookCompleteness: numeración que no sigue las fechas', () => {
+  /** fa 20 y 22 en noviembre; la 21 guardada en octubre (el anterior del mes es mayor que el primero). */
+  const desordenada = {
+    boundaries: [
+      {
+        next: { fecha: '2026-12-02', numero: 23 },
+        previous: { fecha: '2026-10-30', numero: 21 },
+        puntoVenta: 3,
+        tipo: 1,
+      },
+    ],
+    records: [
+      { detalleCompleto: true, fecha: '2026-11-01', numero: 20, puntoVenta: 3, tipo: 1 },
+      { detalleCompleto: true, fecha: '2026-11-05', numero: 22, puntoVenta: 3, tipo: 1 },
+    ],
+  } satisfies Partial<VatBookCompletenessInput>;
+
+  it('pide buscar fuera del mes el anterior al primero y los que faltan; una serie en orden, nada', () => {
+    expect(outOfOrderLookups({ ...desordenada, lastNumbers: [], periodo: NOVEMBER })).toEqual([
+      { numeros: [19, 21], puntoVenta: 3, tipo: 1 },
+    ]);
+    expect(
+      outOfOrderLookups({
+        boundaries: [bordesA(100, 105)],
+        lastNumbers: [],
+        periodo: NOVEMBER,
+        records: facturasA(101, 104),
+      }),
+    ).toEqual([]);
+  });
+
+  it('con lo de fuera del mes, no es un hueco ni un borde, y la serie sale en desordenadas', async () => {
+    const result = await check({
+      ...desordenada,
+      outOfPeriod: [
+        { fecha: '2026-10-28', numero: 19, puntoVenta: 3, tipo: 1 },
+        { fecha: '2026-10-30', numero: 21, puntoVenta: 3, tipo: 1 },
+      ],
+    });
+
+    expect(result).toEqual({
+      completo: true,
+      desordenadas: [{ puntoVenta: 3, tipo: 1 }],
+      revisado: [{ puntoVenta: 3, tipo: 1 }],
+    });
+  });
+
+  it('sin buscarlo fuera del mes, el hueco y el borde siguen', async () => {
+    const result = await missing(desordenada);
+
+    expect(result.huecos.map(({ desde }) => desde)).toEqual([21]);
+    expect(result.bordes.map(({ lado }) => lado)).toEqual(['inicio']);
+    expect(result.desordenadas).toEqual([{ puntoVenta: 3, tipo: 1 }]);
+  });
+
+  it('uno con fecha del mes no cuenta como de afuera (guardado entre las dos lecturas): sigue siendo un hueco', async () => {
+    const result = await missing({
+      ...desordenada,
+      outOfPeriod: [
+        { fecha: '2026-10-28', numero: 19, puntoVenta: 3, tipo: 1 },
+        { fecha: '2026-11-03', numero: 21, puntoVenta: 3, tipo: 1 },
+      ],
+    });
+
+    expect(result.huecos.map(({ desde }) => desde)).toEqual([21]);
+    expect(result.bordes).toEqual([]);
   });
 });

@@ -1,0 +1,113 @@
+$ arcli libro-iva --carpeta <carpeta> --periodo 11/2026 --json
+exit: 0
+--- stdout ---
+
+{
+  "archivos": [
+    {
+      "bytes": 2948,
+      "nombre": "LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt",
+      "registros": 11,
+      "ruta": "<carpeta>/libro-iva-20111111112-202611/LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt"
+    },
+    {
+      "bytes": 768,
+      "nombre": "LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt",
+      "registros": 12,
+      "ruta": "<carpeta>/libro-iva-20111111112-202611/LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt"
+    }
+  ],
+  "avisos": [
+    "En factura A 104 del pv 3, el nombre del receptor se escribió \"Compañía Industrial y Comercia\" (está guardado como \"Compañía Industrial y Comercial del Litoral Sociedad Anónima\").",
+    "En factura B 203 del pv 3, el nombre del receptor se escribió \"Café EUR Norte\" (está guardado como \"Café € Norte\").",
+    "Revisé facturas A, notas de crédito A, facturas B, recibos B y facturas de crédito electrónica A del pv 3, y facturas de exportación E del pv 4. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), traelo antes con `arcli ultimos <atajo> --pv <punto de venta>`."
+  ],
+  "carpeta": "<carpeta>/libro-iva-20111111112-202611",
+  "comprobantes": {
+    "cantidad": 11,
+    "porTipo": [
+      {
+        "cantidad": 4,
+        "desde": 101,
+        "hasta": 104,
+        "puntoVenta": 3,
+        "tipo": 1
+      },
+      {
+        "cantidad": 1,
+        "desde": 15,
+        "hasta": 15,
+        "puntoVenta": 3,
+        "tipo": 3
+      },
+      {
+        "cantidad": 3,
+        "desde": 201,
+        "hasta": 203,
+        "puntoVenta": 3,
+        "tipo": 6
+      },
+      {
+        "cantidad": 1,
+        "desde": 9,
+        "hasta": 9,
+        "puntoVenta": 3,
+        "tipo": 9
+      },
+      {
+        "cantidad": 1,
+        "desde": 7,
+        "hasta": 7,
+        "puntoVenta": 3,
+        "tipo": 201
+      },
+      {
+        "cantidad": 1,
+        "desde": 31,
+        "hasta": 31,
+        "puntoVenta": 4,
+        "tipo": 19
+      }
+    ]
+  },
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "monedaDeLosImportes": "original",
+  "periodo": "2026-11",
+  "revisado": [
+    {
+      "puntoVenta": 3,
+      "tipo": 1
+    },
+    {
+      "puntoVenta": 3,
+      "tipo": 3
+    },
+    {
+      "puntoVenta": 3,
+      "tipo": 6
+    },
+    {
+      "puntoVenta": 3,
+      "tipo": 9
+    },
+    {
+      "puntoVenta": 3,
+      "tipo": 201
+    },
+    {
+      "puntoVenta": 4,
+      "tipo": 19
+    }
+  ],
+  "totales": {
+    "exento": 50000,
+    "iva": 755598.47,
+    "neto": 3623087.92,
+    "noGravado": 0,
+    "total": 8054936.38
+  }
+}
+
+
+--- stderr ---
