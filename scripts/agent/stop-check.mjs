@@ -46,10 +46,15 @@ if (stamp.failed === before) {
 const existing = changed.filter((file) => existsSync(join(root, file)));
 const lintable = existing.filter((file) => LINTABLE.test(file));
 const testable = existing.filter((file) => TESTABLE.test(file));
+// Como el pre-commit: 30 s por test. Acá se mira qué hacen los tests y no cuánto tardan, y con varios agentes corriendo
+// la suite a la vez uno que tarda 1 s solo pasaba los 5 s y frenaba a quien no lo tocó; el límite de siempre lo pone
+// `yarn test` y el CI.
+const RELATED_TIMEOUTS = ['--testTimeout=30000', '--hookTimeout=30000'];
 const failures = [
   lintable.length > 0 && check('ESLint', 'eslint', ['--fix', ...lintable]),
   check('typecheck', 'tsc', ['--project', 'tsconfig.typecheck.json', '--pretty', 'false']),
-  testable.length > 0 && check('tests relacionados', 'vitest', ['related', '--run', '--passWithNoTests', ...testable]),
+  testable.length > 0 &&
+    check('tests relacionados', 'vitest', ['related', '--run', '--passWithNoTests', ...RELATED_TIMEOUTS, ...testable]),
 ].filter(Boolean);
 
 // ESLint --fix puede haber reformateado: la huella que se guarda es la de después.
