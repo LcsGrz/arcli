@@ -49,6 +49,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Consultas:** `consultar` y `ultimos` de una `E` muestran sus permisos de embarque, también en `--json`, y la base los recupera de ARCA.
+
+<details><summary>Detalle</summary>
+
+**Permisos de embarque de una `E` consultada.** ARCA los devuelve al consultar una `E` (`fe`, `nce`, `nde`), pero ARCLI no los leía: `consultar` no los mostraba y lo traído de ARCA se guardaba sin ellos. Ahora el texto suma la fila "Permisos de embarque" (solo si tiene) y el `--json` de `consultar` y de cada comprobante de `ultimos` suma `permisos`, con la misma forma que al emitir (`[{ "Dst_merc": 212, "Id_permiso": "26001EC01000001A" }]`, `[]` si no tiene). Si la base perdió su tabla de permisos, consultar una `E` guardada antes los trae de ARCA y los vuelve a guardar. Los demás campos del `--json` no cambian.
+
+</details>
+
 - **Salida:** en una terminal de 40 columnas, el nombre de una copia ya no se parte en "Restaurar una copia" ni en "Copia restaurada" (#384).
 
 <details><summary>Detalle</summary>
