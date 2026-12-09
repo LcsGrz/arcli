@@ -29,7 +29,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Datos locales:** `arcli datos` muestra las apartadas cortas, como `1 · rota-2026-11-28-100200`, y una base dañada nueva se aparta como `….rota-…`.
+- **Datos locales:** `arcli datos` muestra las apartadas cortas, como `1 · rota-2026-11-28-100200`, y una base dañada nueva se aparta como `….rota-…` (#400).
 
 <details><summary>Detalle</summary>
 
