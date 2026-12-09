@@ -49,7 +49,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Consultas:** `consultar` y `ultimos` de una `E` muestran sus permisos de embarque, también en `--json`, y la base los recupera de ARCA.
+- **Consultas:** `consultar` y `ultimos` de una `E` muestran sus permisos de embarque, también en `--json`, y la base los recupera de ARCA (#394).
 
 <details><summary>Detalle</summary>
 
