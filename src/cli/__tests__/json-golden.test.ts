@@ -3560,6 +3560,30 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
 
   it('consultar una E', () => golden('consultar-fe', ['consultar', 'fe', '1', '--pv', '4', '--json']));
 
+  // FEXGetCMP trae los permisos de embarque de una E de bienes en `Permisos.Permiso` (`Id_permiso`, `Dst_merc`).
+  it('consultar una E de bienes con sus permisos de embarque', () => {
+    sdk.wsfex.getCmp.mockResolvedValue({
+      FEXGetCMPResult: {
+        ...NO_FEX_ERROR,
+        FEXResultGet: {
+          ...EXPORT_INVOICE.FEXGetCMPResult.FEXResultGet,
+          Incoterms: 'FOB',
+          Incoterms_Ds: 'Free on board',
+          Permiso_existente: 'S',
+          Permisos: {
+            Permiso: [
+              { Dst_merc: 212, Id_permiso: '26001EC01000001A' },
+              { Dst_merc: 212, Id_permiso: '26001EC01000002B' },
+            ],
+          },
+          Tipo_expo: 1,
+        },
+      },
+    });
+
+    return golden('consultar-fe-permisos', ['consultar', 'fe', '1', '--pv', '4', '--json']);
+  });
+
   it('consultar una nota E con su asociado', () => {
     sdk.wsfex.getCmp.mockResolvedValue({
       FEXGetCMPResult: {

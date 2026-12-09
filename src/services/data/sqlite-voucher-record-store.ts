@@ -20,6 +20,7 @@ import { dailyBackup, readExistingDatabase } from './store-operations';
 import { markIncompleteAfterLostTables } from './voucher-record-lost-tables';
 import { readLastNumbers, readPeriod, readPeriodBoundaries, readPeriodRecords } from './voucher-record-period';
 import { decodeRecord } from './voucher-record-read';
+import { readReceivers } from './voucher-record-receivers';
 import { completeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
 import { validateClientLink, validateLastNumber, validatePeriod, validateRecord } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
@@ -376,6 +377,10 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       );
 
       return found ?? [];
+    },
+
+    async listReceivers() {
+      return (await read(readReceivers)) ?? [];
     },
 
     async findByPeriod(desde, hasta) {

@@ -270,15 +270,15 @@ describe('la base nueva se arma antes de apartar (revisión de #318)', () => {
   });
 });
 
-/** Lo que haría otro ARCLI que migra a 1001 justo antes: el paso, su fila en `migraciones` y la versión. */
+/** Lo que haría otro ARCLI que migra a 1002 justo antes: el paso, su fila en `migraciones` y la versión. */
 function migrateAsOther(file: string): void {
   inspect(file, (database) => {
     database.exec('BEGIN IMMEDIATE');
-    database.exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT');
+    database.exec('ALTER TABLE comprobantes ADD COLUMN prueba_1002 TEXT');
     database.exec(
-      "INSERT INTO migraciones (esquema, aplicada_el, version_arcli, copia) VALUES (1001, '2026-11-26T15:00:00.000Z', 'otro', NULL)",
+      "INSERT INTO migraciones (esquema, aplicada_el, version_arcli, copia) VALUES (1002, '2026-11-26T15:00:00.000Z', 'otro', NULL)",
     );
-    database.exec('PRAGMA user_version = 1001');
+    database.exec('PRAGMA user_version = 1002');
     database.exec('COMMIT');
   });
 }
@@ -318,7 +318,7 @@ describe('varios migrando a la vez (revisión de #318)', () => {
       openStore(dataDirectory, {
         backups: OFF,
         extraMigrations: [
-          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 },
+          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1002 TEXT'), version: 1002 },
         ],
       }).save(record(2)),
     ).resolves.toEqual({ kind: 'saved' });
@@ -369,7 +369,7 @@ describe('varios migrando a la vez (revisión de #318)', () => {
       openStore(dataDirectory, {
         backups: OFF,
         extraMigrations: [
-          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 },
+          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1002 TEXT'), version: 1002 },
         ],
       }).save(record(2)),
     ).resolves.toEqual({ kind: 'saved' });
@@ -378,12 +378,13 @@ describe('varios migrando a la vez (revisión de #318)', () => {
     expect(backupNames(dataDirectory)).toEqual([]);
     expect(inspect(file, (database) => database.prepare('SELECT esquema, copia FROM migraciones').all())).toEqual([
       expect.objectContaining({ esquema: 1000 }),
-      { copia: null, esquema: 1001 },
+      expect.objectContaining({ esquema: 1001 }),
+      { copia: null, esquema: 1002 },
     ]);
   });
 
   // ARQ-29: si la transacción de la migración lanza, se deshace y nadie anota la copia: se descarta y el error sale.
-  it('un paso que falla: el error sale como vino, sigue en v1 y no queda la copia sin anotar', async () => {
+  it('un paso que falla: el error sale como vino, sigue en la versión de antes y no queda la copia sin anotar', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
     const broken = new Error('paso roto');
@@ -398,14 +399,14 @@ describe('varios migrando a la vez (revisión de #318)', () => {
             up() {
               throw broken;
             },
-            version: 1001,
+            version: 1002,
           },
         ],
       }).save(record(2)),
     ).rejects.toBe(broken);
 
     expect(backupNames(dataDirectory)).toEqual([]);
-    expect(inspect(file, (database) => database.prepare('PRAGMA user_version').get())).toEqual({ user_version: 1000 });
+    expect(inspect(file, (database) => database.prepare('PRAGMA user_version').get())).toEqual({ user_version: 1001 });
   });
 
   it('el COMMIT de la migración da locked: sale locked tras los reintentos y no queda ninguna copia sin anotar', async () => {
@@ -426,7 +427,7 @@ describe('varios migrando a la vez (revisión de #318)', () => {
           return {
             ...connection,
             exec(sql) {
-              migrating ||= sql.includes('prueba_1001');
+              migrating ||= sql.includes('prueba_1002');
 
               if (migrating && sql === 'COMMIT') {
                 migrating = false;
@@ -445,7 +446,7 @@ describe('varios migrando a la vez (revisión de #318)', () => {
       openStore(dataDirectory, {
         backups: OFF,
         extraMigrations: [
-          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 },
+          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1002 TEXT'), version: 1002 },
         ],
         writeRetry: tenSecondsPerPause(),
       }).save(record(2)),
@@ -456,7 +457,7 @@ describe('varios migrando a la vez (revisión de #318)', () => {
     // presupuesto y corta.
     expect(commits).toBe(4);
     expect(backupNames(dataDirectory)).toEqual([]);
-    expect(inspect(file, (database) => database.prepare('PRAGMA user_version').get())).toEqual({ user_version: 1000 });
+    expect(inspect(file, (database) => database.prepare('PRAGMA user_version').get())).toEqual({ user_version: 1001 });
   });
 
   // Revisión de #322: el COMMIT confirmó pero dio error (SQLITE_IOERR_DIR_FSYNC, 1290, después de borrar el -journal).
@@ -479,7 +480,7 @@ describe('varios migrando a la vez (revisión de #318)', () => {
           return {
             ...connection,
             exec(sql) {
-              migrating ||= sql.includes('prueba_1001');
+              migrating ||= sql.includes('prueba_1002');
               connection.exec(sql);
 
               if (migrating && sql === 'COMMIT') {
@@ -497,25 +498,25 @@ describe('varios migrando a la vez (revisión de #318)', () => {
       openStore(dataDirectory, {
         backups: OFF,
         extraMigrations: [
-          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 },
+          { up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1002 TEXT'), version: 1002 },
         ],
       }).save(record(2)),
       'unavailable',
     );
 
     const recorded = inspect(file, (database) =>
-      database.prepare('SELECT copia FROM migraciones WHERE esquema = 1001').get(),
+      database.prepare('SELECT copia FROM migraciones WHERE esquema = 1002').get(),
     );
 
     expect(failedAfterCommit).toBe(true);
-    expect(recorded?.copia).toMatch(/-antes-de-1001\.db$/);
+    expect(recorded?.copia).toMatch(/-antes-de-1002\.db$/);
     expect(backupNames(dataDirectory)).toEqual([recorded?.copia]);
   });
 
   // Sin hard links (FAT, exFAT) y con otro archivo que aparece en el nombre de la copia: no se pisa (segunda pasada).
   it('la copia no pisa un archivo que aparece en su nombre, tampoco sin hard links', async () => {
     const dataDirectory = temporaryDataDirectory();
-    const taken = join(backupsFolder(dataDirectory), 'comprobantes-2026-11-26-120000-antes-de-1001.db');
+    const taken = join(backupsFolder(dataDirectory), 'comprobantes-2026-11-26-120000-antes-de-1002.db');
 
     await openStore(dataDirectory, { backups: OFF }).save(record(1));
     actualFs.mkdirSync(backupsFolder(dataDirectory), { recursive: true });
@@ -527,10 +528,10 @@ describe('varios migrando a la vez (revisión de #318)', () => {
 
     await openStore(dataDirectory, {
       backups: OFF,
-      extraMigrations: [{ up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1001 TEXT'), version: 1001 }],
+      extraMigrations: [{ up: (exec) => exec('ALTER TABLE comprobantes ADD COLUMN prueba_1002 TEXT'), version: 1002 }],
     }).save(record(2));
 
     expect(actualFs.readFileSync(taken, 'utf8')).toBe('de otro');
-    expect(backupNames(dataDirectory)).toContain('comprobantes-2026-11-26-120000-antes-de-1001-2.db');
+    expect(backupNames(dataDirectory)).toContain('comprobantes-2026-11-26-120000-antes-de-1002-2.db');
   });
 });

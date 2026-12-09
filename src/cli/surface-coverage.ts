@@ -39,6 +39,11 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['certificado generar'] },
   'certificado-importar': { en: ['certificado importar'] },
   'clientes-agregar': { en: ['clientes agregar'] },
+  'clientes-desde-comprobantes': {
+    en: [],
+    excepcion:
+      'docs/modo-interactivo.md: Agregar desde tus comprobantes está solo en el asistente, porque es elegir de una lista',
+  },
   'clientes-editar': { en: ['clientes editar'] },
   'clientes-eliminar': { en: ['clientes eliminar'] },
   'clientes-listar': { en: ['clientes'] },
@@ -72,6 +77,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: withFlag(FCE_DEBIT_NOTES, '--emitir') },
   'emitir-recibo': { en: withFlag(RECEIPTS, '--emitir') },
   'estado-arca': { en: ['estado'] },
+  'exportar-libro-iva': { en: ['libro-iva'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
   'listar-ultimos': { en: ['ultimos'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
@@ -98,6 +104,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-importar': { en: ['Configuración > Certificados de ARCA'] },
   'clientes-agregar': { en: ['Clientes > Agregar un cliente'] },
+  'clientes-desde-comprobantes': { en: ['Clientes > Agregar desde tus comprobantes'] },
   'clientes-editar': { en: CLIENTS_SEARCH },
   'clientes-eliminar': { en: CLIENTS_SEARCH },
   'clientes-listar': { en: CLIENTS_SEARCH },
@@ -134,6 +141,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: ['Emitir nota de débito'] },
   'emitir-recibo': { en: ['Emitir recibo'] },
   'estado-arca': { en: ['Estado de ARCA'] },
+  'exportar-libro-iva': {
+    en: [],
+    excepcion: 'docs/consultas.md: El Libro IVA todavía no está en el asistente',
+  },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },

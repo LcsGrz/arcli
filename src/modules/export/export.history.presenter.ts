@@ -124,6 +124,9 @@ export function formatExportVoucherDetailAsText(
       : []),
     ['País de destino', String(voucher.destinationCountry)],
     ['Tipo de exportación', `${voucher.exportType} - ${EXPORT_TYPES[voucher.exportType]}`],
+    ...(voucher.permits && voucher.permits.length > 0
+      ? [['Permisos de embarque', voucher.permits.map(({ permit }) => permit).join(', ')] as const]
+      : []),
     ['Moneda', formatCurrencyRow(voucher)],
     ['Importe total', formatMoneyLabel(voucher.total, voucher.currencyCode)],
     ['CAE', voucher.cae || MISSING_CAE_TEXT],
@@ -173,6 +176,11 @@ function serializeVoucher(voucher: ExportIssuedVoucher): Record<string, unknown>
     idImpositivo: voucher.clientTaxId ?? null,
     moneda: voucher.currencyCode,
     numero: voucher.number,
+    // Aditivo, con la forma de `exportacion.permisos` al emitir; vacio si no tiene o no se sabe.
+    permisos: (voucher.permits ?? []).map((permit) => ({
+      Dst_merc: permit.destination ?? null,
+      Id_permiso: permit.permit,
+    })),
     resultado: voucher.result ?? null,
     tipoExpo: voucher.exportType,
     total: voucher.total,

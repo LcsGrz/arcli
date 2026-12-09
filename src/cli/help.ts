@@ -517,6 +517,39 @@ export function createMonotributoHelp(): string {
   ].join('\n');
 }
 
+export function createVatBookHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Armar los dos archivos de ventas del Libro IVA Digital de un mes (comprobantes y alícuotas) con lo que ARCLI tiene guardado, sin ir a ARCA.',
+        'Se suben en el Portal IVA con "Importar archivos", eligiendo "Moneda Original del Comprobante".',
+        'Si falta algún comprobante del mes, no escribe nada y dice qué comando lo trae.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli libro-iva',
+        'arcli libro-iva --periodo 11/2026',
+        'arcli libro-iva --periodo 2026-11 --carpeta ~/Documentos',
+        'arcli libro-iva --periodo 11/2026 --reemplazar',
+        'arcli libro-iva --json',
+      ]),
+    ),
+    '',
+    section(
+      'Qué no hace',
+      compactList([
+        'Compras, comprobantes anulados, tributos ni el libro de los sujetos exentos. Los monotributistas no presentan el Libro IVA.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createLocalDataHelp(): string {
   return [
     '',

@@ -35,7 +35,7 @@ import {
   OTHER_CUIT,
   permissions,
   scalar,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   VERSION,
   voucherRecord,
@@ -69,7 +69,7 @@ const RETENTION_TIMEOUT_MS = 30_000;
 const ON = { enabled: true } as const;
 const OFF = { enabled: false } as const;
 
-/** Una base v1 con los números dados, sin copias. */
+/** Una base en la última versión con los números dados, sin copias. */
 async function baseWith(numeros: readonly number[]): Promise<{ dataDirectory: string; file: string }> {
   const dataDirectory = temporaryDataDirectory();
 
@@ -106,7 +106,7 @@ describe('copia antes de migrar (ARQ-12 PR 4b)', () => {
     const { dataDirectory, file } = await baseWith([1, 2]);
 
     await expect(
-      openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1001)] }).save(record(3)),
+      openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1002)] }).save(record(3)),
     ).resolves.toEqual({ kind: 'saved' });
 
     const names = backupNames(dataDirectory);
@@ -117,18 +117,18 @@ describe('copia antes de migrar (ARQ-12 PR 4b)', () => {
 
     const copy = copyOf(dataDirectory, names[0] ?? '');
 
-    // La de antes: v1, sin la columna nueva, con los dos que había y sin el que se guardó después.
-    expect(health(copy)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
-    expect(columns(copy)).not.toContain('prueba_1001');
+    // La de antes: en la última versión real, sin la columna nueva, con los dos que había y sin el que se guardó después.
+    expect(health(copy)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
+    expect(columns(copy)).not.toContain('prueba_1002');
     expect(caes(copy)).toEqual([cae(1), cae(2)]);
-    expect(String(migrationCopyOf(file, 1001))).toContain(names[0]);
-    expect(health(file).version).toBe(1001);
+    expect(String(migrationCopyOf(file, 1002))).toContain(names[0]);
+    expect(health(file).version).toBe(1002);
   });
 
   it.runIf(withPermissions)('la copia y su carpeta quedan solo para el dueño', async () => {
     const { dataDirectory } = await baseWith([1]);
 
-    await openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1001)] }).save(record(2));
+    await openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1002)] }).save(record(2));
 
     const [name = ''] = backupNames(dataDirectory);
 
@@ -138,26 +138,26 @@ describe('copia antes de migrar (ARQ-12 PR 4b)', () => {
   });
 
   // Sin copia no se migra: queda la versión anterior entera y el guardado no entra.
-  it('si la copia falla, no migra: queda v1 con sus datos y save da unavailable', async () => {
+  it('si la copia falla, no migra: queda en la versión de antes con sus datos y save da unavailable', async () => {
     const { dataDirectory, file } = await baseWith([1, 2]);
 
     // `copias` es un archivo: no se puede hacer la copia adentro.
     writeFileSync(backupsFolder(dataDirectory), 'no es una carpeta');
 
     await expectLocalDataError(
-      openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1001)] }).save(record(3)),
+      openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1002)] }).save(record(3)),
       'unavailable',
     );
 
-    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
-    expect(columns(file)).not.toContain('prueba_1001');
+    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
+    expect(columns(file)).not.toContain('prueba_1002');
     expect(caes(file)).toEqual([cae(1), cae(2)]);
   });
 
   it('una base nueva sale en la última versión sin copia de migración', async () => {
     const dataDirectory = temporaryDataDirectory();
 
-    await openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1001)] }).save(record(1));
+    await openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1002)] }).save(record(1));
 
     expect(backupNames(dataDirectory)).toEqual([]);
   });
@@ -171,7 +171,7 @@ describe('copia antes de migrar (ARQ-12 PR 4b)', () => {
   // Se guardan las 2 últimas de migración; las diarias no cuentan ni se tocan.
   it('tres migraciones dejan las dos últimas copias de migración', async () => {
     const { dataDirectory, file } = await baseWith([1]);
-    const steps = [addColumn(1001), addColumn(1002), addColumn(1003)];
+    const steps = [addColumn(1002), addColumn(1003), addColumn(1004)];
 
     for (const [index] of steps.entries()) {
       await openStore(dataDirectory, { backups: OFF, extraMigrations: steps.slice(0, index + 1) }).save(
@@ -183,9 +183,9 @@ describe('copia antes de migrar (ARQ-12 PR 4b)', () => {
 
     expect(names.filter((name) => MIGRATION_BACKUP.test(name))).toHaveLength(2);
     expect(names).toHaveLength(2);
-    expect(names).toContain(basename(String(migrationCopyOf(file, 1002))));
     expect(names).toContain(basename(String(migrationCopyOf(file, 1003))));
-    expect(names).not.toContain(basename(String(migrationCopyOf(file, 1001))));
+    expect(names).toContain(basename(String(migrationCopyOf(file, 1004))));
+    expect(names).not.toContain(basename(String(migrationCopyOf(file, 1002))));
   });
 });
 
@@ -203,7 +203,7 @@ describe('copia diaria (ARQ-12 PR 4b)', () => {
 
     const copy = copyOf(dataDirectory, names[0] ?? '');
 
-    expect(health(copy)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
+    expect(health(copy)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
     // Después del COMMIT: el comprobante de esa escritura está en la copia.
     expect(caes(copy)).toEqual([cae(1)]);
   });
@@ -268,7 +268,7 @@ describe('copia diaria (ARQ-12 PR 4b)', () => {
   it('con enabled en false igual copia antes de migrar', async () => {
     const { dataDirectory } = await baseWith([1]);
 
-    await openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1001)] }).save(record(2));
+    await openStore(dataDirectory, { backups: OFF, extraMigrations: [addColumn(1002)] }).save(record(2));
 
     expect(backupNames(dataDirectory)).toEqual([expect.stringMatching(MIGRATION_BACKUP)]);
   });
@@ -342,11 +342,11 @@ describe('copia diaria (ARQ-12 PR 4b)', () => {
 
     await openStore(dataDirectory, { backups: ON, clock }).save(record(100));
     clock.set('2026-11-27T15:00:00.000Z');
-    await openStore(dataDirectory, { backups: ON, clock, extraMigrations: [addColumn(1001)] }).save(record(101));
+    await openStore(dataDirectory, { backups: ON, clock, extraMigrations: [addColumn(1002)] }).save(record(101));
 
     for (let day = 1; day <= 8; day += 1) {
       clock.set(`2026-12-${String(day).padStart(2, '0')}T15:00:00.000Z`);
-      await openStore(dataDirectory, { backups: ON, clock, extraMigrations: [addColumn(1001)] }).save(record(day));
+      await openStore(dataDirectory, { backups: ON, clock, extraMigrations: [addColumn(1002)] }).save(record(day));
     }
 
     const names = backupNames(dataDirectory);
@@ -390,7 +390,7 @@ describe('listar las copias, para DATOS-1 (ARQ-12 PR 4b)', () => {
 
     await openStore(dataDirectory, { backups: ON, clock }).save(record(1));
     clock.set('2026-11-27T15:00:00.000Z');
-    await openStore(dataDirectory, { backups: ON, clock, extraMigrations: [addColumn(1001)] }).save(record(2));
+    await openStore(dataDirectory, { backups: ON, clock, extraMigrations: [addColumn(1002)] }).save(record(2));
 
     const backups = await listVoucherBackups(backupOptions(dataDirectory));
     const names = backupNames(dataDirectory);
@@ -440,7 +440,7 @@ describe('restaurar una base desde una copia, para DATOS-1 (ARQ-12 PR 4b)', () =
     expect(fingerprint(restored.replaced ?? '').hash).toBe(current.hash);
     expect(fingerprint(copy)).toEqual(copyBefore);
     expect(caes(file)).toEqual([cae(1)]);
-    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
     await expect(openStore(dataDirectory, { backups: OFF }).save(record(3))).resolves.toEqual({ kind: 'saved' });
   });
 
@@ -531,7 +531,7 @@ describe('restaurar una base desde una copia, para DATOS-1 (ARQ-12 PR 4b)', () =
 
     expect(journals).toEqual([expect.stringMatching(/^comprobantes\.rota-.*\.db-journal$/)]);
     expect(readFileSync(join(dirname(file), journals[0] ?? ''), 'utf8')).toBe('journal suelto');
-    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
+    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
   });
 
   it('una copia dañada en una carpeta de datos nueva no crea nada', async () => {

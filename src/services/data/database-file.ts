@@ -19,7 +19,7 @@ import {
   schemaMajor,
   type SqliteMigration,
 } from './migrations';
-import { restoreMissingTables, type SchemaRepairSpec } from './schema-repair';
+import { assertParentTables, restoreMissingTables, type SchemaRepairSpec } from './schema-repair';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 import { classifySqliteError } from './sqlite-errors';
 
@@ -349,14 +349,13 @@ export function openVerified(
     checkVersionAndOwner(connection, spec);
     applyConnectionPragmas(connection, spec);
     checkHealthAndIdentity(connection, spec);
+    assertParentTables(driver, connection, spec);
     migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
 
-    if (options.restoreMissingTables) {
-      const restored = restoreMissingTables(driver, connection, spec, context);
+    const restored = options.restoreMissingTables ? restoreMissingTables(driver, connection, spec, context) : [];
 
-      if (restored.length > 0) {
-        options.onTablesRestored?.(restored);
-      }
+    if (restored.length > 0) {
+      options.onTablesRestored?.(restored);
     }
 
     return connection;

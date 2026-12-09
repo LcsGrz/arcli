@@ -110,6 +110,30 @@ function presentTables(connection: SqliteConnection): ReadonlySet<string> {
   return new Set(connection.all("SELECT name FROM sqlite_master WHERE type = 'table'").map(({ name }) => String(name)));
 }
 
+/**
+ * Sin una tabla de la que dependen otras (`comprobantes`, `clientes`), la base es `damaged`. Se mira antes de migrar:
+ * así no se copia como -antes-de (una copia sin esa tabla no serviría para reponerla) y sigue el camino de siempre
+ * (leer da `damaged`; guardar la aparta y la repone).
+ */
+export function assertParentTables(
+  driver: SqliteDriver,
+  connection: SqliteConnection,
+  spec: Pick<SchemaRepairSpec, 'file' | 'migrations'>,
+): void {
+  const present = presentTables(connection);
+
+  if (createdTableNames(spec.migrations).every((name) => present.has(name))) {
+    return;
+  }
+
+  const schema = expectedSchema(driver, spec.migrations);
+  const parent = schema.tables.find(({ name }) => schema.parents.has(name) && !present.has(name));
+
+  if (parent !== undefined) {
+    throw new LocalDataError('damaged', `${spec.file} está dañada: falta la tabla ${parent.name}.`);
+  }
+}
+
 /** Lo que `restoreMissingTables` necesita de la base. */
 export interface SchemaRepairSpec {
   readonly file: string;

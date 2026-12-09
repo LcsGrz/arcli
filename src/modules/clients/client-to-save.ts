@@ -280,7 +280,7 @@ function isDocumentTaken(error: unknown): boolean {
 }
 
 /** La razón de la base en un error (el `LocalDataError`, o el que lleva como causa el `LOCAL_DATA_ERROR` del CLI). */
-function localDataReasonOf(error: unknown): LocalDataError['reason'] | undefined {
+export function localDataReasonOf(error: unknown): LocalDataError['reason'] | undefined {
   for (let current = error, depth = 0; current instanceof Error && depth < 5; depth += 1) {
     if (current instanceof LocalDataError) {
       return current.reason;

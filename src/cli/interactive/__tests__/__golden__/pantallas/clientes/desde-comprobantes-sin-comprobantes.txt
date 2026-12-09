@@ -1,0 +1,22 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = Agregar desde tus comprobantes (nuevo)
+
+== pantalla ==
+┌                                                                                          ┐
+
+             No hay a quién agregar desde tus comprobantes de testing: ninguno
+              de los guardados en esta computadora es a un receptor con CUIT,
+                  CUIL o DNI, ni una factura E con el nombre del cliente.
+
+└                                                                                          ┘
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Agregar desde tus comprobantes (nuevo)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  > Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = ← Volver
