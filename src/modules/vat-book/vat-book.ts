@@ -7,9 +7,10 @@ import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../
 
 import {
   checkVatBookCompleteness,
-  outOfOrderLookups,
+  exportLookups,
   type OutOfOrderSeries,
   type PeriodVoucher,
+  type VatBookCompletenessInput,
 } from './vat-book.completeness';
 import type { VatBookPeriod } from './vat-book.period';
 import { vatBookAmounts, vatBookFiles, type VatBookUnrepresentableReason } from './vat-book.records';
@@ -159,8 +160,8 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   }
 
   const range = { desde, hasta };
-  const outOfPeriod = await readOutOfPeriod(input.store, { ...read, periodo: range });
-  const completeness = checkVatBookCompleteness({ ...read, outOfPeriod, periodo: range });
+  const searched = await readOutOfPeriod(input.store, { ...read, periodo: range });
+  const completeness = checkVatBookCompleteness({ ...read, ...searched, periodo: range });
   const savedWithoutName = new Set<string>();
   const named = await Promise.all(inBook.map((record) => withClientName(record, input.findClient, savedWithoutName)));
   const files = vatBookFiles(named);
@@ -220,20 +221,40 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   return { files: { alicuotas: files.alicuotas, cbte: files.cbte }, kind: 'book', summary };
 }
 
+/** Cuántas vueltas de búsqueda fuera del mes como mucho (de a 50 números por cadena): lo que no llega, se pide. */
+const MAX_LOOKUP_ROUNDS = 20;
+
 /**
- * En las series cuya numeración no sigue las fechas, los números que faltan en el mes (y el anterior al primero),
- * guardados fuera del mes. Es otra lectura después de `readPeriod`: si otro proceso guarda en el medio, uno del mes
- * queda descartado por su fecha y sigue siendo un hueco, así que solo puede negar de más.
+ * En la E, lo guardado fuera del mes que hace falta para cerrar el mes (`exportLookups`): las cadenas de anteriores y
+ * siguientes y, en una serie desordenada, los números que faltan en el mes. Se busca de a tandas hasta que no se pide
+ * nada más. Son lecturas después de `readPeriod`: si otro proceso guarda en el medio, uno con fecha del mes no cuenta
+ * como de afuera y uno nuevo solo puede alargar la cadena, así que a lo sumo se pide de más.
  */
 async function readOutOfPeriod(
   store: Pick<VoucherRecordStore, 'findByNumbers'>,
-  input: Parameters<typeof outOfOrderLookups>[0],
-): Promise<PeriodVoucher[]> {
-  const found = await Promise.all(
-    outOfOrderLookups(input).map(({ numeros, puntoVenta, tipo }) => store.findByNumbers(tipo, puntoVenta, numeros)),
-  );
+  input: VatBookCompletenessInput,
+): Promise<Pick<VatBookCompletenessInput, 'buscados' | 'outOfPeriod'>> {
+  const outOfPeriod: PeriodVoucher[] = [];
+  const buscados: VoucherNumber[] = [];
 
-  return found.flat();
+  for (let round = 0; round < MAX_LOOKUP_ROUNDS; round += 1) {
+    const lookups = exportLookups({ ...input, buscados, outOfPeriod });
+
+    if (lookups.length === 0) {
+      break;
+    }
+
+    const found = await Promise.all(
+      lookups.map(({ numeros, puntoVenta, tipo }) => store.findByNumbers(tipo, puntoVenta, numeros)),
+    );
+
+    outOfPeriod.push(...found.flat());
+    buscados.push(
+      ...lookups.flatMap(({ numeros, puntoVenta, tipo }) => numeros.map((numero) => ({ numero, puntoVenta, tipo }))),
+    );
+  }
+
+  return { buscados, outOfPeriod };
 }
 
 /** Los guardados sin nombre (lo traído de ARCA en A y B no lo trae), con el de clientes.db si está. */

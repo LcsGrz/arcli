@@ -44,6 +44,8 @@ export interface VatBookOutput {
   readonly carpeta: string;
   readonly cuit: number;
   readonly entorno: ArcliEnvironment;
+  /** Copias de un libro anterior que no se pudieron borrar después de escribir el nuevo. */
+  readonly restos?: readonly string[];
   readonly summary: VatBookSummary;
 }
 
@@ -125,13 +127,19 @@ export function formatPeriod(periodo: string): string {
 }
 
 /** Los avisos del libro, en el orden en que se leen: los mismos en el texto y en `avisos` del `--json`. */
-function vatBookNotices({ entorno, summary }: Pick<VatBookOutput, 'entorno' | 'summary'>): string[] {
+function vatBookNotices({ entorno, restos, summary }: Pick<VatBookOutput, 'entorno' | 'restos' | 'summary'>): string[] {
   return [
     ...(entorno === 'testing' ? [TESTING_NOTICE] : []),
     ...(summary.cantidad === 0 ? [noMovementNotice(summary)] : []),
     ...vatBookWarnings(summary),
+    ...leftoverNotices(restos),
     reviewedNotice(summary.revisado),
   ];
+}
+
+/** Las copias del libro anterior que quedaron: lo escrito está bien, pero sobran. */
+export function leftoverNotices(restos: readonly string[] = []): string[] {
+  return restos.map((path) => `Quedó una copia del libro anterior en ${path}: borrala cuando no la necesites.`);
 }
 
 /** Lo que hay que mirar antes de presentar: numeración desordenada, comprobantes C afuera y nombres cambiados. */
@@ -250,18 +258,25 @@ function rerunCommand(periodo: string, rerun: VatBookRerun): string {
       '--periodo',
       formatPeriod(periodo),
       ...(rerun.carpeta === undefined ? [] : ['--carpeta', rerun.carpeta]),
+      ...(rerun.reemplazar ? ['--reemplazar'] : []),
       ...(rerun.commandEnvironment === undefined ? [] : [`--${rerun.commandEnvironment}`]),
     ],
     rerun.platform,
   );
 }
 
-/** Lo que hace falta para volver a correr el mismo libro: la carpeta escrita, el entorno si no es el de la config. */
+/**
+ * Lo que hace falta para volver a correr el mismo libro: la carpeta, `--reemplazar` si se usó y el entorno si no es el
+ * de la config.
+ */
 export interface VatBookRerun {
+  /** Absoluta: el comando se puede pegar desde otra carpeta. */
   readonly carpeta?: string;
   readonly commandEnvironment?: ArcliEnvironment;
   /** Para qué shell van las comillas de la carpeta. */
   readonly platform: NodeJS.Platform;
+  /** Si se pidió `--reemplazar`, el comando lo conserva. */
+  readonly reemplazar?: boolean;
 }
 
 /**

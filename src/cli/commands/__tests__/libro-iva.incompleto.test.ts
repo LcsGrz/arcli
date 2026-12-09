@@ -92,6 +92,23 @@ describe('arcli libro-iva: huecos', () => {
     expect(error.sugerencia).toContain(`arcli libro-iva --periodo 11/2026 --carpeta ${outFolder()} --testing`);
   });
 
+  it('la sugerencia conserva --reemplazar y lleva la carpeta como ruta absoluta', async () => {
+    await seed([...facturasA(101, 103), ...neighbors(FA_101_A_103)]);
+    const previous = process.cwd();
+
+    process.chdir(outFolder());
+
+    try {
+      const error = jsonError(
+        await run(['libro-iva', '--carpeta', '.', '--periodo', '11/2026', '--reemplazar', '--json']),
+      );
+
+      expect(error.sugerencia).toContain(`arcli libro-iva --periodo 11/2026 --carpeta ${outFolder()} --reemplazar`);
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
   it('en texto: exit 1, el comando a la vista y ningún archivo', async () => {
     await seed([...facturasA(101, 103), ...neighbors(FA_101_A_103)]);
 
@@ -255,6 +272,107 @@ describe('arcli libro-iva: los bordes del mes', () => {
     expect(detalles.bordes).toEqual([
       expect.objectContaining({ comando: 'arcli consultar fe 29 --pv 4', lado: 'inicio', puntoVenta: 4, tipo: 19 }),
     ]);
+  });
+
+  it('la E: el inicio camina los anteriores guardados hasta uno lejos del mes', async () => {
+    // La 30 (29/10) está cerca del mes, pero la 29 (15/10) ya está guardada y lejos: no hay nada que pedir.
+    await seed([
+      exportVoucher({ fecha: '2026-10-15', numero: 29, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-29', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-15', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    expect(json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json')).comprobantes.cantidad).toBe(1);
+  });
+
+  it('la E: si en la cadena de anteriores falta uno, pide ese', async () => {
+    await seed([
+      exportVoucher({ fecha: '2026-10-01', numero: 27, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-25', numero: 29, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-29', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-15', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual([
+      expect.objectContaining({ comando: 'arcli consultar fe 28 --pv 4', lado: 'inicio', puntoVenta: 4, tipo: 19 }),
+    ]);
+  });
+
+  it('la E: el fin camina los siguientes guardados hasta uno lejos del mes', async () => {
+    // La 32 (2/12) está cerca, pero la 33 (15/12) ya está guardada: el fin está confirmado.
+    await seed([
+      exportVoucher({ fecha: '2026-11-28', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-02', numero: 32, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-15', numero: 33, puntoVenta: 4, tipo: 19 }),
+    ]);
+    await seedLastNumber({ numero: 33, puntoVenta: 4, tipo: 19 }, '2026-12-15T15:00:00.000Z');
+
+    const detalles = await incomplete();
+
+    // Falta el inicio (no hay anteriores guardados), no el fin.
+    expect(detalles.bordes.map(({ lado }) => lado)).toEqual(['inicio']);
+  });
+
+  it('la E: ARCA dijo un último mayor que el del mes, y del medio están todos guardados: el fin está confirmado', async () => {
+    await seed([
+      exportVoucher({ fecha: '2026-10-10', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-28', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-02', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+    await seedLastNumber({ numero: 32, puntoVenta: 4, tipo: 19 }, '2026-12-15T15:00:00.000Z');
+
+    expect(json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json')).comprobantes.cantidad).toBe(1);
+  });
+
+  it('la E: ARCA dijo un último más allá de lo guardado: pide traer los que faltan', async () => {
+    await seed([
+      exportVoucher({ fecha: '2026-10-10', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-11-28', numero: 31, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-02', numero: 32, puntoVenta: 4, tipo: 19 }),
+    ]);
+    await seedLastNumber({ numero: 35, puntoVenta: 4, tipo: 19 }, '2026-12-15T15:00:00.000Z');
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual([
+      expect.objectContaining({
+        comando: 'arcli ultimos fe --pv 4 --cantidad 4',
+        lado: 'fin',
+        puntoVenta: 4,
+        tipo: 19,
+      }),
+    ]);
+  });
+
+  it('la E sin comprobantes en el mes: también mira el inicio, y un número que falta lo pide', async () => {
+    // La 30 (29/10) está cerca del mes y falta la 29: pudo ser de noviembre aunque esté entre la 28 (15/10) y la 30.
+    await seed([
+      exportVoucher({ fecha: '2026-10-15', numero: 28, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-10-29', numero: 30, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-15', numero: 31, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual([
+      expect.objectContaining({ comando: 'arcli consultar fe 29 --pv 4', lado: 'mes', puntoVenta: 4, tipo: 19 }),
+    ]);
+  });
+
+  it('la E sin comprobantes en el mes, con la cadena entera lejos del mes: sin movimiento', async () => {
+    await seed([
+      exportVoucher({ fecha: '2026-10-15', numero: 28, puntoVenta: 4, tipo: 19 }),
+      exportVoucher({ fecha: '2026-12-15', numero: 29, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));
+
+    expect(book.archivos).toEqual([]);
+    expect(book.avisos.some((aviso) => /sin movimiento/i.test(aviso))).toBe(true);
   });
 
   it('la E: con los vecinos lejos del mes, los bordes están confirmados', async () => {

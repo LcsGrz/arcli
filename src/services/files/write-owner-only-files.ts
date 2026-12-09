@@ -10,7 +10,15 @@ export interface OwnerOnlyFile {
 
 export type OwnerOnlyFilesResult =
   | { readonly existing: readonly string[]; readonly kind: 'exists' }
-  | { readonly kind: 'written'; readonly paths: readonly string[] };
+  | {
+      readonly kind: 'written';
+      /**
+       * Los anteriores que no se pudieron borrar después de poner los nuevos (`….anterior-<hex>`): quedan de más, pero
+       * lo escrito está bien.
+       */
+      readonly leftovers: readonly string[];
+      readonly paths: readonly string[];
+    };
 
 interface Target {
   readonly data: Uint8Array;
@@ -67,41 +75,68 @@ export function writeOwnerOnlyFiles(
       target.placed = true;
     }
   } catch (error) {
-    rollBack(targets);
+    const stranded = rollBack(targets);
 
-    throw error;
+    throw withStranded(error, stranded);
   }
 
-  for (const { previous } of targets) {
-    if (previous) {
+  // Los nuevos ya están: un anterior que no se puede borrar no hace fallar la escritura.
+  const leftovers = targets.flatMap(({ previous }) => {
+    if (!previous) return [];
+
+    try {
       rmSync(previous, { force: true });
-    }
-  }
 
-  return { kind: 'written', paths: targets.map(({ path }) => path) };
+      return [];
+    } catch {
+      return [previous];
+    }
+  });
+
+  return { kind: 'written', leftovers, paths: targets.map(({ path }) => path) };
 }
 
-/** Deja todo como estaba: saca los nuevos puestos y los temporales, y devuelve los apartados. Lo que falle, sigue. */
-function rollBack(targets: readonly Target[]): void {
+/**
+ * Deja todo como estaba: devuelve cada apartado encima del nuevo (sin borrar antes, así nunca queda sin ninguno), saca
+ * los nuevos que no tenían anterior y los temporales. Lo que falle, sigue; devuelve los anteriores que no se pudieron
+ * devolver.
+ */
+function rollBack(targets: readonly Target[]): string[] {
+  const stranded: string[] = [];
+
   for (const target of targets) {
-    attempt(() => {
-      if (target.placed) {
-        rmSync(target.path, { force: true });
+    const { previous } = target;
+
+    if (previous && existsSync(previous)) {
+      if (!attempt(() => renameSync(previous, target.path))) {
+        stranded.push(previous);
       }
-    });
-    attempt(() => {
-      if (target.previous && existsSync(target.previous)) {
-        renameSync(target.previous, target.path);
-      }
-    });
+    } else if (target.placed) {
+      attempt(() => rmSync(target.path, { force: true }));
+    }
+
     attempt(() => rmSync(target.temporary, { force: true }));
   }
+
+  return stranded;
 }
 
-function attempt(action: () => void): void {
+/** El error de la escritura, con dónde quedaron los anteriores que no se pudieron devolver. */
+function withStranded(error: unknown, stranded: readonly string[]): unknown {
+  if (stranded.length > 0 && error instanceof Error) {
+    error.message = `${error.message} El archivo anterior quedó en ${stranded.join(' y ')}: renombralo para recuperarlo.`;
+  }
+
+  return error;
+}
+
+/** Si se pudo. Lo que no se pudo deshacer queda como está; el error que se informa es el de la escritura. */
+function attempt(action: () => void): boolean {
   try {
     action();
+
+    return true;
   } catch {
-    // Lo que no se pudo deshacer queda como está; el error que se informa es el de la escritura.
+    return false;
   }
 }

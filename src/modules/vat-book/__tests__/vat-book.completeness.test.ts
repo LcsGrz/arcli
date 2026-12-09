@@ -4,7 +4,7 @@ import { first } from '../../../testing/indices';
 import type { LastNumber, PeriodBoundary, VoucherPeriod } from '../../vouchers/voucher-record-store';
 import {
   checkVatBookCompleteness,
-  outOfOrderLookups,
+  exportLookups,
   type PeriodVoucher,
   type VatBookCompleteness,
   type VatBookCompletenessInput,
@@ -358,12 +358,22 @@ describe('checkVatBookCompleteness: numeración que no sigue las fechas', () => 
 
   const afuera = (numero: number, fecha: string) => ({ fecha, numero, puntoVenta: 4, tipo: 19 });
 
-  it('en la E, pide buscar fuera del mes el anterior al primero y los que faltan; una serie en orden, nada', () => {
-    expect(outOfOrderLookups({ ...desordenada, lastNumbers: [], periodo: NOVEMBER })).toEqual([
-      { numeros: [19, 21], puntoVenta: 4, tipo: 19 },
+  it('en la E, pide los que faltan en el mes y una tanda de anteriores desde el primero; en WSFEv1, nada', () => {
+    // La 21 falta en el mes; hacia atrás, de la 19 a la 1 (menos de una tanda de 50). El fin lo cierra la 23 (12/12).
+    expect(exportLookups({ ...desordenada, lastNumbers: [], periodo: NOVEMBER })).toEqual([
+      { numeros: [21, ...Array.from({ length: 19 }, (_, step) => 19 - step)], puntoVenta: 4, tipo: 19 },
     ]);
+    // Ya buscados, no los vuelve a pedir.
     expect(
-      outOfOrderLookups({
+      exportLookups({
+        ...desordenada,
+        buscados: [21, 19].map((numero) => ({ numero, puntoVenta: 4, tipo: 19 })),
+        lastNumbers: [],
+        periodo: NOVEMBER,
+      }),
+    ).toEqual([]);
+    expect(
+      exportLookups({
         boundaries: [bordesA(100, 105)],
         lastNumbers: [],
         periodo: NOVEMBER,
@@ -432,7 +442,7 @@ describe('checkVatBookCompleteness: numeración que no sigue las fechas', () => 
 
     expect(result.huecos.map(({ desde }) => desde)).toEqual([2]);
     expect(
-      outOfOrderLookups({
+      exportLookups({
         boundaries: [bordesA(50, 4)],
         lastNumbers: [],
         periodo: NOVEMBER,

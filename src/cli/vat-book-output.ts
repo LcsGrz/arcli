@@ -6,6 +6,7 @@ import { formatMoneyLabel } from '../modules/billing/billing.labels';
 import { formatEnvironmentLabel } from '../modules/config/config.schemas';
 import {
   formatPeriod,
+  leftoverNotices,
   noMovementNotice,
   ORIGINAL_CURRENCY_OPTION,
   reviewedNotice,
@@ -50,7 +51,7 @@ export function formatVatBookAsText(output: VatBookOutput): string {
   const separator = ` ${uiSymbol('separator')} `;
   const testing = output.entorno === 'testing' ? [noticePanel(TESTING_NOTICE, 'warning', 'warning')] : [];
   const reviewed = reviewedNotice(summary.revisado);
-  const warnings = vatBookWarnings(summary);
+  const warnings = [...vatBookWarnings(summary), ...leftoverNotices(output.restos)];
   const warningsPanel =
     warnings.length === 0
       ? []

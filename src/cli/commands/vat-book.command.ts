@@ -63,7 +63,8 @@ export function registerVatBookCommand(program: Command): void {
 
     if (result.kind === 'incomplete') {
       throw vatBookIncompleteError(result.details, {
-        ...(options.carpeta === undefined ? {} : { carpeta: options.carpeta }),
+        ...(options.carpeta === undefined ? {} : { carpeta: resolve(options.carpeta) }),
+        ...(options.reemplazar === true ? { reemplazar: true } : {}),
         ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
         platform: process.platform,
       });
@@ -73,10 +74,14 @@ export function registerVatBookCommand(program: Command): void {
       resolve(options.carpeta ?? process.cwd()),
       vatBookFolderName(cuit, period.periodo, runtime.environment),
     );
+    const written =
+      result.kind === 'book'
+        ? writeBook(folder, period.periodo, result.files, options.reemplazar === true)
+        : { archivos: [], restos: [] };
     const output: VatBookOutput = {
-      archivos:
-        result.kind === 'book' ? writeBook(folder, period.periodo, result.files, options.reemplazar === true) : [],
+      archivos: written.archivos,
       carpeta: folder,
+      ...(written.restos.length > 0 ? { restos: written.restos } : {}),
       cuit,
       entorno: runtime.environment,
       summary: result.summary,
@@ -92,7 +97,7 @@ function writeBook(
   periodo: string,
   files: { readonly alicuotas: Buffer; readonly cbte: Buffer },
   replace: boolean,
-): VatBookOutput['archivos'] {
+): { readonly archivos: VatBookOutput['archivos']; readonly restos: readonly string[] } {
   const entries = [
     { data: files.cbte, name: VAT_BOOK_FILE_NAMES.cbte },
     { data: files.alicuotas, name: VAT_BOOK_FILE_NAMES.alicuotas },
@@ -103,10 +108,13 @@ function writeBook(
     throw vatBookReplaceError(folder, periodo);
   }
 
-  return entries.map(({ data, name }, index) => ({
-    bytes: data.length,
-    nombre: name,
-    registros: countLatin1Lines(data),
-    ruta: written.paths[index] ?? join(folder, name),
-  }));
+  return {
+    archivos: entries.map(({ data, name }, index) => ({
+      bytes: data.length,
+      nombre: name,
+      registros: countLatin1Lines(data),
+      ruta: written.paths[index] ?? join(folder, name),
+    })),
+    restos: written.leftovers,
+  };
 }
