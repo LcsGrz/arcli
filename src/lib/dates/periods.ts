@@ -1,5 +1,21 @@
 import { calendarDateToArcaDate, formatArcaDateAsArgentineDate, toArgentineCalendarDate } from './arca-date';
 
+/** Los meses en castellano, en minúscula: `MONTH_NAMES[0]` es enero. */
+export const MONTH_NAMES = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+] as const;
+
 /** Un mes de punta a punta: `from` es el dia 1 y `to`, el ultimo dia. */
 export interface MonthPeriod {
   readonly from: string;

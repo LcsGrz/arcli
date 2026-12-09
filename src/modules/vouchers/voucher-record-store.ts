@@ -245,7 +245,7 @@ export interface PeriodNeighbor {
 
 /**
  * Un tipo y punto de venta con algún comprobante vigente guardado, y sus vecinos fuera de un período, para controlar
- * los bordes del Libro IVA (diseño del Libro IVA Digital, 4.2). Cada vecino está solo si lo hay.
+ * los bordes del Libro IVA Digital (`vat-book.completeness.ts`). Cada vecino está solo si lo hay.
  */
 export interface PeriodBoundary {
   readonly puntoVenta: number;
@@ -348,7 +348,7 @@ export interface VoucherRecordStore {
   findByPeriod(desde: string, hasta: string): Promise<readonly StoredVoucherRecord[]>;
   /**
    * Una sola lectura: cada tipo y punto de venta con algún vigente guardado, por tipo y punto de venta, con el último
-   * antes de `desde` y el primero después de `hasta` (diseño del Libro IVA Digital, 4.2). Los del período no son vecinos.
+   * antes de `desde` y el primero después de `hasta` (los bordes del Libro IVA Digital). Los del período no son vecinos.
    */
   findPeriodBoundaries(desde: string, hasta: string): Promise<readonly PeriodBoundary[]>;
   /** Lo que se anotó con `recordLastNumber`, por tipo y punto de venta. */

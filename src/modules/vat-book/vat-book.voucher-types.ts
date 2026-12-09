@@ -1,4 +1,4 @@
-import { discriminatesIva, getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { discriminatesIva, getVoucherKindByArcaType, noteSide } from '../billing/voucher-kind-map';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 
@@ -29,4 +29,14 @@ export function lacksFullDetail(voucher: { readonly detalleCompleto?: boolean })
 /** El atajo para los comandos sugeridos (`fa`, `ncb`, `fe`); el código de ARCA si no tiene. */
 export function vatBookShortcut(tipo: number): string {
   return voucherShortcutByArcaType(tipo) ?? String(tipo);
+}
+
+/** Una nota de crédito, común, FCE o E: en los totales que muestra ARCLI resta (en el archivo va en positivo). */
+export function isCreditNoteType(tipo: number): boolean {
+  return noteSide(vatBookVoucherKind(tipo)) === 'credito';
+}
+
+/** Qué es ese código: un comprobante de A/B/C o de la E, con su nombre; `undefined` si no es de ARCLI. */
+export function vatBookVoucherKind(tipo: number) {
+  return getVoucherKindByArcaType(tipo) ?? getExportVoucherKindByArcaType(tipo);
 }

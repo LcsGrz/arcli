@@ -79,6 +79,7 @@ comando arcli fceb
 comando arcli fcec
 comando arcli fe
 comando arcli interactivo
+comando arcli libro-iva
 comando arcli monotributo
 comando arcli nca
 comando arcli ncb
@@ -963,6 +964,12 @@ flag arcli fe -f
 flag arcli fe -m
 flag arcli interactivo --produccion
 flag arcli interactivo --testing
+flag arcli libro-iva --carpeta
+flag arcli libro-iva --json
+flag arcli libro-iva --periodo
+flag arcli libro-iva --produccion
+flag arcli libro-iva --reemplazar
+flag arcli libro-iva --testing
 flag arcli monotributo --actualizar
 flag arcli monotributo --categoria
 flag arcli monotributo --completa

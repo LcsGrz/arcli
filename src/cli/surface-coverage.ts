@@ -77,6 +77,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: withFlag(FCE_DEBIT_NOTES, '--emitir') },
   'emitir-recibo': { en: withFlag(RECEIPTS, '--emitir') },
   'estado-arca': { en: ['estado'] },
+  'exportar-libro-iva': { en: ['libro-iva'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
   'listar-ultimos': { en: ['ultimos'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
@@ -140,6 +141,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: ['Emitir nota de débito'] },
   'emitir-recibo': { en: ['Emitir recibo'] },
   'estado-arca': { en: ['Estado de ARCA'] },
+  'exportar-libro-iva': {
+    en: [],
+    excepcion: 'docs/consultas.md: El Libro IVA todavía no está en el asistente',
+  },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },

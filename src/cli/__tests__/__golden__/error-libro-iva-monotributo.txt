@@ -1,0 +1,13 @@
+$ arcli libro-iva --carpeta <carpeta> --periodo 11/2026 --json
+exit: 1
+--- stdout ---
+
+--- stderr ---
+
+{
+  "codigo": "VAT_BOOK_NOT_APPLICABLE",
+  "detalles": null,
+  "error": "Si sos monotributista no presentás el Libro IVA (RG 4597).",
+  "sugerencia": "Tu categoría y sus topes están en `arcli monotributo`. Si ya no sos monotributista, cambiá `emisor.condicionIva` con `arcli config establecer`."
+}
+

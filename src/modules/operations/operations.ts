@@ -25,6 +25,7 @@ export const OPERATIONS = [
   'consultar-parametros',
   'consultar-cotizacion',
   'consultar-monotributo',
+  'exportar-libro-iva',
   'estado-arca',
   'config-ver',
   'config-revisar',
