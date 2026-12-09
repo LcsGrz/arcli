@@ -67,10 +67,14 @@ export async function runInteractiveBillingPreview(options: {
     };
   }
 
-  const chosen = options.items.length > 1 ? await chooseFromBatch(options) : showPreview(options);
+  const inBatchView = options.items.length > 1;
+  const chosen = inBatchView ? await chooseFromBatch(options) : showPreview(options);
+  // La vista del lote se borra al cerrarse: el resultado tiene que volver a mostrar el banner, los avisos y el recuadro
+  // de cada uno. Con un comprobante solo, la vista previa quedo en pantalla.
+  const previewShown = !inBatchView;
 
   if (!chosen) {
-    return { confirmedInteractively: false, excluded: [], items: options.items, previewShown: true, proceed: false };
+    return { confirmedInteractively: false, excluded: [], items: options.items, previewShown, proceed: false };
   }
 
   const excluded = options.items.filter((item) => !chosen.includes(item)).map(({ index }) => index);
@@ -85,7 +89,7 @@ export async function runInteractiveBillingPreview(options: {
       confirmedInteractively: false,
       excluded,
       items: chosen,
-      previewShown: true,
+      previewShown,
       proceed: false,
     };
   }
@@ -94,7 +98,7 @@ export async function runInteractiveBillingPreview(options: {
     confirmedInteractively: true,
     excluded,
     items: applyEmitDecision(chosen, choice),
-    previewShown: true,
+    previewShown,
     proceed: true,
   };
 }

@@ -91,8 +91,8 @@ type BatchEmissionDetails = {
   readonly codigoCausa: ErrorCode;
 };
 
-/** Los seguidos juntos: de tres en adelante, el rango (`#3 a #5`). */
-function formatIndexRuns(indexes: readonly number[]): string[] {
+/** Los seguidos juntos: de tres en adelante, el rango (`#3 a #5`). Tambien la linea de la vista del lote. */
+export function formatIndexRuns(indexes: readonly number[]): string[] {
   const runs: number[][] = [];
 
   for (const index of indexes) {

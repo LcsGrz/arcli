@@ -73,16 +73,26 @@ Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `
 
 (el recuadro de la vista previa, "Factura C · 3 de 7")
 
-←/→ otro comprobante · espacio no emitir · enter seguir · esc salir
+←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir
 ```
 
 - `←` y `→` pasan de un comprobante a otro (no pasan del primero ni del último).
-- `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la tira lo marca con `○` y dice `no se emite` (con `ARCLI_ASCII=1`, `-` y `[-]` el actual; el actual que se emite es `[*]`).
-- `enter` sigue con los marcados: pregunta `¿Emitimos los 2 comprobantes en testing?` (con uno solo, por ese comprobante) y emite solo esos, en el orden del archivo. Sin ninguno marcado no sigue: dice `Marcá al menos uno para emitir.`
-- `esc` sale sin emitir nada, como `No` en `¿Emitimos?`; `Ctrl+C` corta igual que ahí.
-- Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren.
+- `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la tira dice `no se emite`.
+- Las marcas de la tira:
 
-El resultado y el PDF de cada uno llevan su lugar en el archivo (`Factura C · 3 de 7`), aunque hayas sacado otros. Si el lote se corta, los sacados no quedan en `Sin procesar`: una línea aparte dice cuáles sacaste (ver [Validación y errores del lote](input-output.md#validación-y-errores-del-lote)). Sin terminal, con `--json`, `--emitir` o `--previsualizar` no hay vista: el lote sale entero, como siempre.
+  | Marca | `ARCLI_ASCII=1` | Qué es              |
+  | ----- | --------------- | ------------------- |
+  | `●`   | `*`             | Se emite            |
+  | `○`   | `-`             | Sacado: no se emite |
+  | `◉`   | `[*]`           | El actual, se emite |
+  | `◎`   | `[-]`           | El actual, sacado   |
+
+- `⏎` (`enter`) sigue con los marcados: pregunta `¿Emitimos los 2 comprobantes en testing?` (con uno solo, por ese comprobante) y emite solo esos, en el orden del archivo. Sin ninguno marcado no sigue: dice `Marcá al menos uno para emitir.`
+- `esc` sale sin emitir nada, como `No` en `¿Emitimos?`; `Ctrl+C` corta igual que ahí.
+- Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren. En una terminal muy baja se dejan de ver las líneas en blanco y, si hace falta, la de teclas.
+- Al seguir, queda una línea con los elegidos, con rangos: `✔ Lote: se emiten 99 de 100: #1 a #49 y #51 a #100`. La vista se borra: el resultado vuelve a mostrar cada comprobante con sus avisos.
+
+El resultado y el PDF de cada uno llevan su lugar en el archivo (`Factura C · 3 de 7`), aunque hayas sacado otros o el lote se haya cortado. Si el lote se corta, los sacados no quedan en `Sin procesar`: una línea aparte dice cuáles sacaste (ver [Validación y errores del lote](input-output.md#validación-y-errores-del-lote)). Sin terminal, con `--json`, `--emitir` o `--previsualizar` no hay vista: el lote sale entero, como siempre.
 
 ## Lote a clientes guardados
 

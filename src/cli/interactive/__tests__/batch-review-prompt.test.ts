@@ -104,11 +104,11 @@ describe('la vista del lote', () => {
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
       'fila 2 del #1',
-      '←/→ otro comprobante · espacio no emitir · enter seguir · esc salir',
+      '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
     ]);
   });
 
-  it('←/→ cambian el comprobante y no pasan del primero ni del último', async () => {
+  it('←→ cambian el comprobante y no pasan del primero ni del último', async () => {
     withoutColor();
 
     const { frames, result } = await run([LEFT, RIGHT, RIGHT, RIGHT, LEFT, ENTER]);
@@ -145,7 +145,7 @@ describe('la vista del lote', () => {
     expect(frames[2]?.at(-1)).toContain('espacio emitir');
     // Enter sigue con los marcados: su lugar en el archivo.
     expect(result).toEqual({ value: [1, 3] });
-    expect(frames.at(-1)).toEqual(['✔ Lote: se emiten 2 de 3 (#1, #3)']);
+    expect(frames.at(-1)).toEqual(['✔ Lote: se emiten 2 de 3: #1 y #3']);
   });
 
   it('con color, el sacado se ve atenuado', async () => {
@@ -178,7 +178,7 @@ describe('la vista del lote', () => {
 
     expect(stripOf(frames[1])).toBe('* [*] *  2 de 3 - 3 se emiten');
     expect(stripOf(frames[2])).toBe('* [-] *  2 de 3 - no se emite - 2 se emiten');
-    expect(frames[1]?.at(-1)).toBe('</> otro comprobante - espacio no emitir - enter seguir - esc salir');
+    expect(frames[1]?.at(-1)).toBe('<> otro comprobante - espacio no emitir - enter seguir - esc salir');
   });
 });
 
@@ -241,7 +241,7 @@ describe('terminales chicas', () => {
     expect(frames[16]?.slice(0, 2)).toEqual(['… ● ● ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● ● …', '17 de 30 · 30 se emiten']);
   });
 
-  it('un recuadro más alto que la terminal se ve por una ventana que ↑/↓ recorren', async () => {
+  it('un recuadro más alto que la terminal se ve por una ventana que ↑↓ recorren', async () => {
     withoutColor();
 
     const { frames, terminal } = await run([DOWN, DOWN, UP, ...Array.from({ length: 30 }, () => DOWN), RIGHT, ENTER], {
@@ -254,17 +254,59 @@ describe('terminales chicas', () => {
       'FACTURA C · 1 DE 2',
       'fila 1 del #1',
       'fila 2 del #1',
-      '  ↓ 27 más',
-      '←/→ otro comprobante · ↑/↓ ver más · espacio no emitir · enter seguir',
-      'esc salir',
+      'fila 3 del #1',
+      '  ↓ 26 más',
+      '←→ otro comprobante · ↑↓ ver más · espacio no emitir · ⏎ seguir · esc salir',
     ]);
     expect(frames[2]?.slice(1, 3)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
     expect(frames[3]?.slice(1, 3)).toEqual(['  ↑ 1 más', 'fila 1 del #1']);
     // ↓ de más no pasa del final.
-    expect(frames[33]?.slice(1, 5)).toEqual(['  ↑ 27 más', 'fila 27 del #1', 'fila 28 del #1', 'fila 29 del #1']);
+    expect(frames[33]?.slice(1, 6)).toEqual([
+      '  ↑ 26 más',
+      'fila 26 del #1',
+      'fila 27 del #1',
+      'fila 28 del #1',
+      'fila 29 del #1',
+    ]);
     // Otro comprobante arranca desde arriba.
     expect(frames[34]?.[1]).toBe('FACTURA C · 2 DE 2');
     // Lo que se ve nunca pasa del alto: @inquirer puede borrarlo entero en cada tecla.
     expect(terminal.history().filter((line) => line.includes('FACTURA C · 1 DE 2'))).toHaveLength(0);
+  });
+
+  // Lo dibujado nunca pasa del alto, contando la línea del cursor: si pasara, cada tecla dejaría una copia arriba.
+  it.each([10, 12])('a %i filas, con el error de Enter sin ninguno, no deja copias arriba', async (rows) => {
+    withoutColor();
+
+    const { frames, terminal } = await run([SPACE, RIGHT, SPACE, DOWN, ENTER, DOWN, LEFT, SPACE, ENTER], {
+      config: { items: items(2, 30) },
+      rows,
+    });
+
+    expect(frames[5]).toContain(`> ${NOTHING_MARKED}`);
+    expect(terminal.history().length).toBeLessThanOrEqual(rows);
+    expect(terminal.history().filter((line) => line.includes('de 2 ·'))).toHaveLength(0);
+  });
+
+  it('a 30 columnas, la tira partida en dos filas cuenta las dos', async () => {
+    withoutColor();
+
+    const { terminal } = await run([SPACE, RIGHT, SPACE, LEFT, SPACE, ENTER], {
+      columns: 30,
+      config: { items: items(2, 30) },
+      rows: 12,
+    });
+
+    expect(terminal.history().length).toBeLessThanOrEqual(12);
+    expect(terminal.history().filter((line) => line.includes('de 2 ·'))).toHaveLength(0);
+  });
+
+  it('la línea final junta los seguidos en rangos, como "Sin procesar"', async () => {
+    withoutColor();
+
+    const keys = [...Array.from({ length: 49 }, () => RIGHT), SPACE, ENTER];
+    const { frames } = await run(keys, { config: { items: items(100) } });
+
+    expect(frames.at(-1)).toEqual(['✔ Lote: se emiten 99 de 100: #1 a #49 y #51 a #100']);
   });
 });

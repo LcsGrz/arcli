@@ -394,7 +394,7 @@ describe('runInteractiveBillingPreview', () => {
         voucherLabel: 'la factura B',
       });
 
-      expect(outcome).toMatchObject({ confirmedInteractively: false, previewShown: true, proceed: false });
+      expect(outcome).toMatchObject({ confirmedInteractively: false, previewShown: false, proceed: false });
       expect(select).not.toHaveBeenCalled();
       expect(vi.mocked(writeTerminalOutput).mock.lastCall?.[0]).toContain('No se emitió nada.');
     });
@@ -414,6 +414,8 @@ describe('runInteractiveBillingPreview', () => {
 
       expect(vi.mocked(select).mock.lastCall?.[0].message).toContain('¿Emitimos la factura B en testing?');
       expect(outcome.excluded).toEqual([1, 3]);
+      // La vista se borra al cerrarse: el resultado vuelve a mostrar el recuadro y los avisos.
+      expect(outcome.previewShown).toBe(false);
       expect(outcome.items.map(({ index, input }) => [index, input.totalAmount, input.emit])).toEqual([
         [2, 2000, true],
       ]);

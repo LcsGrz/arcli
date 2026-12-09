@@ -228,8 +228,9 @@ export async function executeBillingCommand(
         batch: plan.isBatch,
         environment: runtime.environment,
         outputJson: runtime.outputJson,
-        // Cada resultado con su lugar en el archivo: `results` sigue a `preview.items` uno a uno, tambien si se corta.
-        positions: excluded.length > 0 ? preview.items.map(({ index }) => ({ index, total: plan.total })) : undefined,
+        // Cada resultado con su lugar en el archivo, tambien en un lote cortado o con sacados: `results` sigue a
+        // `preview.items` uno a uno.
+        positions: plan.isBatch ? preview.items.map(({ index }) => ({ index, total: plan.total })) : undefined,
         previewShown,
         raw: useRaw,
       },

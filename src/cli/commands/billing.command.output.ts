@@ -100,7 +100,9 @@ export function writePdfOutcomes(
 ): void {
   const blocks = after.flatMap((result, index) => {
     const position = batchPositionOf(index, after.length, after.length > 1, positions);
-    const label = position ? formatBatchTitle(result.voucherKind.displayName, position) : undefined;
+    // Un array de uno no lleva rotulo en el PDF, como siempre; uno solo de un lote mas grande (cortado), si.
+    const label =
+      position && position.total > 1 ? formatBatchTitle(result.voucherKind.displayName, position) : undefined;
     const newWarnings = (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0);
 
     return [

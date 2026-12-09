@@ -9,6 +9,8 @@ import {
   useState,
 } from '@inquirer/core';
 
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { formatIndexRuns } from '../../modules/billing/billing.batch';
 import { bold, colorize, scrollHint, scrollWindow, shouldUseColor, stripAnsi, uiSymbol, visibleWidth } from '../../ui';
 
 /** Oculta el cursor de la terminal mientras se ve el lote; @inquirer lo vuelve a mostrar al cerrarlo. */
@@ -112,11 +114,12 @@ function formatBatchStrip(current: number, kept: Kept, columns: number): string[
 
 /** La linea de teclas; si no entra, se parte entre una tecla y otra, nunca en el medio de una. */
 function keysHelp(kept: boolean, scrolls: boolean, columns: number): string {
+  // Los simbolos de la ayuda de teclas del tema, como en "Ver todas las columnas" y la lista de filas.
   const keys: Array<readonly [string, string]> = [
-    [`${uiSymbol('moreLeft')}/${uiSymbol('moreRight')}`, 'otro comprobante'],
-    ...(scrolls ? [[`${uiSymbol('moreAbove')}/${uiSymbol('moreBelow')}`, 'ver más'] as const] : []),
+    [`${uiSymbol('moreLeft')}${uiSymbol('moreRight')}`, 'otro comprobante'],
+    ...(scrolls ? [[uiSymbol('keysMove'), 'ver más'] as const] : []),
     ['espacio', kept ? 'no emitir' : 'emitir'],
-    ['enter', 'seguir'],
+    [uiSymbol('keyEnter'), 'seguir'],
     ['esc', 'salir'],
   ];
 
@@ -148,8 +151,13 @@ function panelLines(panel: string, kept: boolean): string[] {
 }
 
 interface Layout {
+  /** Las lineas en blanco de arriba, debajo de la tira y debajo del recuadro: lo primero que se saca si no entra. */
+  readonly blanks: boolean;
   readonly errorLine: string;
+  /** La linea de teclas; vacia si ni la ventana mas chica del recuadro entra con ella. */
   readonly help: string;
+  /** Si la ventana lleva "↑ 3 más" y "↓ 12 más" (no, si no entran ni con una linea del recuadro). */
+  readonly hints: boolean;
   readonly lines: readonly string[];
   /** Hasta donde se puede bajar con ↓: 0 si el recuadro entra entero. */
   readonly maxOffset: number;
@@ -158,10 +166,31 @@ interface Layout {
   readonly strip: readonly string[];
 }
 
+/** Las lineas de "↑ más" y "↓ más" de la ventana. */
+const HINT_LINES = 2;
+/** Las tres lineas en blanco. */
+const BLANK_LINES = 3;
+
+interface Option {
+  readonly blanks: boolean;
+  readonly help: boolean;
+}
+
+/** Lo que se va sacando en una terminal baja, en orden: primero las lineas en blanco, despues la de teclas. */
+const OPTIONS: readonly Option[] = [
+  { blanks: true, help: true },
+  { blanks: false, help: true },
+  { blanks: false, help: false },
+];
+const LAST_OPTION: Option = { blanks: false, help: false };
+
 /**
- * Como se arma la pantalla. Si el recuadro es mas alto que la terminal, @inquirer no puede borrar lo que ya se
- * desplazo y cada tecla dejaria una copia arriba: se ve una ventana del recuadro, con "↑ 3 más" y "↓ 12 más", que se
- * recorre con ↑/↓.
+ * Como se arma la pantalla, sin pasar nunca del alto de la terminal (menos la linea del cursor): si lo dibujado pasara,
+ * @inquirer no podria borrar lo que ya se desplazo y cada tecla dejaria una copia arriba. Si el recuadro no entra, se
+ * ve una ventana, con "↑ 3 más" y "↓ 12 más", que se recorre con ↑/↓. En una terminal baja se sacan, en orden, las
+ * lineas en blanco y la de teclas, hasta que entre el recuadro entero o una ventana de 3 lineas; si ni asi, la ventana
+ * se achica hasta 1 linea y, al final, va sin los avisos de arriba y abajo. La tira y el error siempre se ven: en una
+ * terminal en la que ni eso entra (menos de unas 4 lineas), se pasa del alto.
  */
 function layout(
   config: BatchReviewConfig,
@@ -174,44 +203,71 @@ function layout(
   const strip = formatBatchStrip(current, kept, columns);
   const lines = panelLines(config.items[current]?.panel ?? '', isKept);
   const errorLine = error ? colorize(`> ${error}`, 'danger') : '';
-  // Lo que no es el recuadro: una linea en blanco arriba, la tira, una en blanco, otra debajo del recuadro, el error,
-  // las teclas (con la de ↑/↓, la mas larga) y la del cursor.
-  const fixed = 1 + strip.length + 1 + 1 + (errorLine ? 1 : 0) + heightOf(keysHelp(isKept, true, columns), columns) + 1;
-  const available = Math.max(MIN_PANEL_ROWS, rows - fixed);
-  const scrolls = lines.length > available;
-  // Con la ventana, dos lineas son las de "↑ más" y "↓ más".
-  const size = scrolls ? Math.max(MIN_PANEL_ROWS, available - 2) : lines.length;
-
-  return {
+  const always = heightOf(strip.join('\n'), columns) + (errorLine ? heightOf(errorLine, columns) : 0);
+  // Una linea queda para el cursor.
+  const room = rows - 1 - always;
+  const panelRoom = (option: Option, scrolls: boolean) =>
+    room -
+    (option.blanks ? BLANK_LINES : 0) -
+    (option.help ? heightOf(keysHelp(isKept, scrolls, columns), columns) : 0);
+  const whole = (option: Option): Layout => ({
+    ...option,
     errorLine,
-    help: keysHelp(isKept, scrolls, columns),
+    help: option.help ? keysHelp(isKept, false, columns) : '',
+    hints: false,
     lines,
-    maxOffset: scrolls ? lines.length - size : 0,
-    size,
+    maxOffset: 0,
+    size: lines.length,
     strip,
+  });
+  const windowed = (option: Option, hints: boolean): Layout => {
+    const size = Math.max(1, Math.min(lines.length, panelRoom(option, true) - (hints ? HINT_LINES : 0)));
+
+    return {
+      ...option,
+      errorLine,
+      help: option.help ? keysHelp(isKept, true, columns) : '',
+      hints,
+      lines,
+      maxOffset: lines.length - size,
+      size,
+      strip,
+    };
   };
+
+  for (const option of OPTIONS) {
+    if (lines.length <= panelRoom(option, false)) {
+      return whole(option);
+    }
+
+    if (panelRoom(option, true) >= MIN_PANEL_ROWS + HINT_LINES) {
+      return windowed(option, true);
+    }
+  }
+
+  const small = OPTIONS.find((option) => panelRoom(option, true) >= 1 + HINT_LINES);
+
+  return small ? windowed(small, true) : windowed(LAST_OPTION, false);
 }
 
-function visiblePanel({ lines, maxOffset, size }: Layout, offset: number): string[] {
+function visiblePanel({ hints, lines, maxOffset, size }: Layout, offset: number): string[] {
   if (maxOffset === 0) {
     return [...lines];
   }
 
   const start = Math.min(offset, maxOffset);
+  const window = lines.slice(start, start + size);
 
-  return [
-    scrollHint('above', start),
-    ...lines.slice(start, start + size),
-    scrollHint('below', lines.length - start - size),
-  ];
+  return hints ? [scrollHint('above', start), ...window, scrollHint('below', lines.length - start - size)] : window;
 }
 
 function doneLine(kept: Kept, items: readonly BatchReviewItem[]): string {
-  const chosen = items.filter((_, position) => kept[position]).map(({ index }) => `#${index}`);
+  const chosen = items.filter((_, position) => kept[position]).map(({ index }) => index);
+  // Con rangos, como "Sin procesar" del lote cortado: `#1 a #49 y #51 a #100`.
   const answer =
     chosen.length === items.length
       ? `se emiten los ${items.length}`
-      : `${chosen.length === 1 ? 'se emite' : 'se emiten'} ${chosen.length} de ${items.length} (${chosen.join(', ')})`;
+      : `${chosen.length === 1 ? 'se emite' : 'se emiten'} ${chosen.length} de ${items.length}: ${joinWithAnd(formatIndexRuns(chosen))}`;
 
   return `${colorize(uiSymbol('done'), 'success')} ${bold('Lote:')} ${colorize(answer, 'info')}`;
 }
@@ -286,14 +342,18 @@ export const batchReviewPrompt = createPrompt(
 
     const screen = layout(config, { current, error, kept });
 
-    return [
-      '',
-      ...screen.strip,
-      '',
-      ...visiblePanel(screen, offset),
-      '',
-      ...(screen.errorLine ? [screen.errorLine] : []),
-      `${screen.help}${CURSOR_HIDE}`,
-    ].join('\n');
+    const blank = screen.blanks ? [''] : [];
+
+    return (
+      [
+        ...blank,
+        ...screen.strip,
+        ...blank,
+        ...visiblePanel(screen, offset),
+        ...blank,
+        ...(screen.errorLine ? [screen.errorLine] : []),
+        ...(screen.help ? [screen.help] : []),
+      ].join('\n') + CURSOR_HIDE
+    );
   },
 );

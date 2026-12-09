@@ -4,6 +4,7 @@ import { stripAnsi } from '../../../ui';
 
 import {
   batch,
+  DO_NOT_EMIT,
   emissionCalls,
   EMIT,
   EMIT_WITH_PDF,
@@ -84,6 +85,61 @@ describe('se emiten solo los que quedaron en el lote', () => {
     expect(error).toContain('Procesados: 1 de 2.');
     expect(error).toContain('Sin procesar: #3.');
     expect(run.events.at(-1)).toBe('fin: exit 1');
+  });
+});
+
+describe('después de la vista del lote', () => {
+  it('el resultado trae los avisos de cada uno: la vista se borra al cerrarse', async () => {
+    reviewBatch.mockResolvedValue([1, 2, 3]);
+
+    // El #3 con una fecha futura: su aviso solo se vería en la vista, si el resultado no lo repitiera.
+    const path = batch(3, (position) => (position === 2 ? { fechaComprobante: '20/11/2026' } : {}));
+    const run = await runBilling(['--cargar', path], { ...TTY, answers: [EMIT] });
+    const output = plain(run.stdout);
+
+    expect(amounts(run)).toEqual([1000, 2000, 3000]);
+    expect(output).toContain('La fecha del comprobante (20/11/2026) es futura');
+    expect(output).toMatch(/FACTURA C · 3 DE 3 .*CAE/);
+  });
+
+  it('con "No" en "¿Emitimos?" no se emite ninguno y dice que no se emitió nada', async () => {
+    reviewBatch.mockResolvedValue([1, 3]);
+
+    const run = await runBilling(['--cargar', batch(3)], { ...TTY, answers: [DO_NOT_EMIT] });
+
+    expect(questions(run)).toEqual([expect.stringContaining('¿Emitimos los 2 comprobantes en testing?')]);
+    expect(run.sent).toEqual([]);
+    expect(emissionCalls(run)).toEqual([]);
+    expect(run.events).toContain('salida: no se emitió nada');
+    expect(run.events.at(-1)).toBe('fin: exit 0');
+  });
+});
+
+describe('un lote cortado sin sacados', () => {
+  it('cada procesado lleva su lugar sobre el total del archivo, no sobre los procesados', async () => {
+    // El #1 sale; el #2 falla antes de mandarlo.
+    const run = await runBilling(['--cargar', batch(3), '--emitir'], {
+      arca: ['A', 'sin numero'],
+      config: { pdf: 'siempre' },
+    });
+    const output = plain(run.stdout);
+
+    expect(amounts(run)).toEqual([1000]);
+    expect(output).toMatch(/FACTURA C · 1 DE 3 .*CAE/);
+    expect(output).toContain('Factura C · 1 de 3: PDF guardado');
+    expect(output).not.toMatch(/· 1 de 1\b/i);
+    expect(run.events.at(-1)).toBe('fin: exit 1');
+  });
+});
+
+describe('un array de uno', () => {
+  it('su PDF sale sin rótulo, como siempre', async () => {
+    const run = await runBilling(['--cargar', batch(1), '--emitir'], { config: { pdf: 'siempre' } });
+    const output = plain(run.stdout);
+
+    expect(output).toContain('FACTURA C · 1 DE 1');
+    expect(output).toContain('PDF guardado');
+    expect(output).not.toContain('1 de 1: PDF guardado');
   });
 });
 
