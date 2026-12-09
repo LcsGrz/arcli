@@ -52,6 +52,7 @@ export interface UiBorderStyle {
   readonly titleAlignment?: 'center' | 'left';
 }
 export type UiColorToken =
+  | 'code'
   | 'danger'
   | 'debug'
   | 'highlight'
@@ -300,6 +301,9 @@ export const UI_THEME: UiTheme = {
   },
   commandBar: { ascii: '| ', unicode: '▎ ' },
   colors: {
+    // Un comando o una opcion dentro de un texto (lo que va entre backticks), con `codeSpans`. Magenta de los 16
+    // colores: sigue el tema de la terminal y se lee en fondo claro y oscuro.
+    code: '\u001B[35m',
     danger: '\u001B[31m',
     debug: '\u001B[95m',
     // Naranja amarillento (paleta de 256 colores): para invitar a una accion, como actualizar arcli.

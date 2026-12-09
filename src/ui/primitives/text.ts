@@ -1,6 +1,9 @@
 import stringWidth from 'string-width';
 
+import { DOCUMENTED_ENV_VARS } from '../../lib/env-vars';
 import { UI_THEME, type UiColorToken } from '../theme/theme';
+
+import { usesAsciiBorders } from './symbols';
 
 const BOLD = '\u001B[1m';
 // Cierres puntuales (no un reset total) para no cortar un color ambiental en
@@ -299,6 +302,149 @@ function applySgr(active: Map<string, string>, sequence: string, params: string)
       active.delete(open);
     }
   }
+}
+
+/**
+ * Si los comandos entre backticks van pintados: con color, sin ARCLI_ASCII y solo en una terminal real. `FORCE_COLOR`
+ * no alcanza: lo que va a un pipe o a un archivo sale como hoy, con los backticks.
+ */
+function showsCodeSpans(target: OutputTarget): boolean {
+  const stream = target === 'stderr' ? process.stderr : process.stdout;
+
+  return stream.isTTY === true && shouldUseColor(target) && !usesAsciiBorders();
+}
+
+// Una opcion, con o sin valor: `--monto`, `--monto 1000`, `--ir=cf`, `-m 300`, y `-V`. El atajo de una letra va en
+// minuscula: `-N` (en "`+N` y `-N` dias") o un numero negativo (`-5`) no son opciones.
+const OPTION_SPAN = /^(?:--[a-z][a-z0-9-]*|-[a-z]|-V)(?:[ =].*)?$/;
+const ENV_VAR_SPANS: ReadonlySet<string> = new Set(DOCUMENTED_ENV_VARS);
+let configKeySpans: ReadonlySet<string> = new Set();
+
+/**
+ * Las claves de config que se pintan entre backticks (`puntoVenta`): las registra la app de la terminal al arrancar,
+ * porque la UI no conoce el dominio.
+ */
+export function registerConfigKeySpans(keys: Iterable<string>): void {
+  configKeySpans = new Set(keys);
+}
+
+/**
+ * Si lo que va entre backticks es claramente de ARCLI: `arcli` o un comando que empieza con `arcli `, una opcion, una
+ * clave de config registrada o una variable de entorno documentada (sola o con su valor: `NO_COLOR=1`). Lo demas (un
+ * valor como `ultima` o `true`, o un dato que trae backticks) queda con sus backticks.
+ */
+function isArcliSpan(span: string): boolean {
+  const text = stripAnsi(span);
+
+  if (text === '' || text !== text.trim()) {
+    return false;
+  }
+
+  return (
+    text === 'arcli' ||
+    text.startsWith('arcli ') ||
+    OPTION_SPAN.test(text) ||
+    configKeySpans.has(text) ||
+    ENV_VAR_SPANS.has(text.split('=')[0] ?? '')
+  );
+}
+
+/** Si `codeSpans` podria cambiar algo de `value`: para elegir entre pintar y partir o partir y pintar (`paintAndWrap`). */
+function hasCodeSpans(value: string, target: OutputTarget): boolean {
+  return value.includes('`') && showsCodeSpans(target);
+}
+
+/** Lo que queda prendido despues de `text`, a partir de `active`. */
+function trackSgr(active: Map<string, string>, text: string): void {
+  for (const match of text.matchAll(SGR_ALL)) {
+    applySgr(active, match[0], match[1] ?? '');
+  }
+}
+
+/**
+ * Un comando pintado con `code`. Antes, si alrededor esta atenuado, apaga el atenuado (si no, el comando tambien lo
+ * estaria); despues deja todo como estaba antes del comando, aunque el comando traiga sus propios estilos: cierra lo
+ * que abrio y vuelve a abrir lo que apago.
+ */
+function paintCodeSpan(code: string, active: ReadonlyMap<string, string>): string {
+  const lead = active.has('dim') ? BOLD_OFF : '';
+  const open = resolveTextColor('code');
+  const after = new Map(active);
+
+  trackSgr(after, `${lead}${open}${code}${COLOR_OFF}`);
+
+  const close = [...after.keys()]
+    .filter((kind) => !active.has(kind))
+    .map((kind) => `\u001B[${SGR_CLOSE[kind] ?? '0'}m`);
+  const reopen = [...active.entries()]
+    .filter(([kind, sequence]) => after.get(kind) !== sequence)
+    .map(([, sequence]) => sequence);
+
+  return `${lead}${open}${code}${COLOR_OFF}${[...new Set(close)].join('')}${reopen.join('')}`;
+}
+
+/**
+ * Los comandos, opciones, claves de config y variables de entorno entre backticks de un texto
+ * (`` `arcli datos copias` ``, `` `--monto` ``), con el color `code` y sin los backticks, asi se distinguen del texto
+ * que los rodea. Solo lo que es claramente de ARCLI (`isArcliSpan`): un dato de la persona o de ARCA con backticks
+ * queda como esta. Si un par no es de ARCLI, su segundo backtick puede abrir el siguiente: el backtick suelto de un
+ * dato (`U`SD`) no se come el que abre un comando despues.
+ *
+ * Va sobre el texto ya pintado (con `toneText` o `colorize`): al cerrar el comando vuelve lo de alrededor, y si
+ * alrededor esta atenuado, el comando no. Va antes de partir las lineas, para que el ancho se mida sin los backticks.
+ * Sin color, con ARCLI_ASCII o fuera de una terminal, el texto tal cual.
+ */
+export function codeSpans(value: string, target: OutputTarget = defaultTarget): string {
+  if (!hasCodeSpans(value, target)) {
+    return value;
+  }
+
+  const active = new Map<string, string>();
+  let result = '';
+  let done = 0;
+  let from = 0;
+
+  for (let open = value.indexOf('`', from); open !== -1; open = value.indexOf('`', from)) {
+    const close = value.indexOf('`', open + 1);
+
+    if (close === -1) {
+      break;
+    }
+
+    const span = value.slice(open + 1, close);
+
+    // Un par que no es de ARCLI (o que cruza un salto de linea) no se toca: se sigue desde su segundo backtick.
+    if (span.includes('\n') || !isArcliSpan(span)) {
+      from = open + 1;
+      continue;
+    }
+
+    const before = value.slice(done, open);
+
+    trackSgr(active, before);
+    result += `${before}${paintCodeSpan(span, active)}`;
+    done = close + 1;
+    from = done;
+  }
+
+  return `${result}${value.slice(done)}`;
+}
+
+/**
+ * `value` pintado con `paint` y partido con `wrap`, con sus comandos (`codeSpans`). Si hay backticks que pintar,
+ * primero pinta y despues parte, para medir el ancho sin los backticks; si no, parte y pinta cada linea, como siempre.
+ */
+export function paintAndWrap(
+  value: string,
+  paint: (text: string) => string,
+  wrap: (text: string) => string[],
+  target: OutputTarget = defaultTarget,
+): string[] {
+  if (!hasCodeSpans(value, target)) {
+    return wrap(value).map(paint);
+  }
+
+  return wrap(codeSpans(paint(value), target));
 }
 
 /**

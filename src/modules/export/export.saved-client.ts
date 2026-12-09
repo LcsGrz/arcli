@@ -1,4 +1,5 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { describeUnreadableClientsForName } from '../clients/client-warnings.presenter';
 import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
@@ -238,7 +239,7 @@ export function resolveExportReceiver(
     throw new InputValidationError(
       `El cliente "${ref}" tiene documento argentino: no es un cliente del exterior, y la E es para exportaciones.`,
       { campo: 'cliente' },
-      `Facturale con \`arcli fc --cliente ${ref}\` (o la letra que corresponda).`,
+      `Facturale con \`arcli fc --cliente ${clientCommandRef(client)}\` (o la letra que corresponda).`,
     );
   }
 

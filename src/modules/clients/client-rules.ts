@@ -15,6 +15,19 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 /** Dígitos con guiones, puntos o espacios (`30-71111111-1`, `12.345.678`): se lee como un documento. */
 const DOCUMENT_LIKE = /^[\d\s.-]*\d[\d\s.-]*$/;
 
+/**
+ * El alias para escribir en un comando sugerido entre backticks (`` `arcli clientes editar acme` ``): sin él si tiene
+ * un backtick, que cortaría el comando. Un alias así se puede seguir usando; solo no va adentro de un comando.
+ */
+export function commandSafeAlias(alias: string | undefined): string | undefined {
+  return alias?.includes('`') ? undefined : alias;
+}
+
+/** El cliente en un comando sugerido: el alias (ver `commandSafeAlias`) o, si no sirve, el documento o el id. */
+export function clientCommandRef(client: Pick<StoredClient, 'alias' | 'id' | 'numeroDocumento'>): string {
+  return commandSafeAlias(client.alias) ?? client.numeroDocumento ?? client.id;
+}
+
 export type ClientAliasResult =
   { readonly ok: false; readonly reason: string } | { readonly ok: true; readonly value: string };
 

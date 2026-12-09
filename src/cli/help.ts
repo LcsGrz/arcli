@@ -25,7 +25,7 @@ import {
 } from '../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../modules/interactive/config-fields';
 import { resolveUpdateCommand } from '../modules/update-check/package-manager';
-import { renderLogo, uiSymbol } from '../ui';
+import { codeSpans, renderLogo, uiSymbol } from '../ui';
 
 import { CLI_VERSION } from './version';
 import { familyScope, shortcutScope, type VoucherScope } from './voucher-scope';
@@ -754,8 +754,18 @@ function translateHelpTerms(text: string): string {
 const defaultHelp = new Help();
 
 export function configureSpanishHelp(command: Command): void {
+  // Si commander deja los colores de esta ayuda (los saca sin terminal o con NO_COLOR), y a donde va: stderr si se
+  // muestra por un error. Se decide en `prepareContext`, justo antes de armarla.
+  let output: { readonly colors: boolean; readonly target: 'stderr' | 'stdout' } = { colors: false, target: 'stdout' };
+
   command.configureHelp({
     commandUsage: (cmd) => translateHelpTerms(defaultHelp.commandUsage(cmd)),
+    prepareContext(context) {
+      defaultHelp.prepareContext.call(this, context);
+      output = { colors: context.outputHasColors === true, target: context.error === true ? 'stderr' : 'stdout' };
+    },
+    // Los comandos entre backticks de las descripciones (opciones, argumentos, subcomandos), con su color.
+    styleDescriptionText: (text) => (output.colors ? codeSpans(text, output.target) : text),
     styleTitle: (title) => HELP_TITLES[title] ?? title,
     subcommandTerm: (cmd) => translateHelpTerms(defaultHelp.subcommandTerm(cmd)),
   });

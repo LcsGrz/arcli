@@ -1,5 +1,8 @@
 import { Command } from 'commander';
 
+import { configPublicKeySchema } from '../modules/config/config-key-table';
+import { registerConfigKeySpans } from '../ui/primitives';
+
 import { registerBillingFamilyCommands } from './commands/billing-family.command';
 import { registerBillingShortcutCommands } from './commands/billing-shortcuts.command';
 import { registerCertificateCommand } from './commands/certificate.command';
@@ -28,6 +31,9 @@ import { CLI_VERSION } from './version';
 
 export function createProgram(): Command {
   const program = new Command();
+
+  // Una clave de config entre backticks (`puntoVenta`) se ve como comando: la UI no conoce las claves.
+  registerConfigKeySpans(configPublicKeySchema.options);
 
   configureUsageErrors(program);
 

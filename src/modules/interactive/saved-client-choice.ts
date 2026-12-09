@@ -5,6 +5,7 @@ import type { BillingCommandInput, BillingIvaCondition } from '../billing/billin
 import type { VoucherKindDefinition, VoucherLetter } from '../billing/billing.types';
 import { formatVoucherSubject } from '../billing/voucher-names';
 import { type BillingHabitual, billingHabitualOf } from '../clients/client-habitual';
+import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { clientDocumentType, isForeignClient, type SavedClientLink, savedClientLink } from '../clients/saved-client';
 
@@ -131,7 +132,7 @@ function withoutDocumentProblem(
 
   return {
     error: `El cliente "${ref}"${name ? ` (${name})` : ''} no tiene documento y es ${label.charAt(0).toLowerCase()}${label.slice(1)}: sin documento va como consumidor final, y ${subject} usa consumidor final solo con esa condición.`,
-    suggestion: `Agregale el documento con \`arcli clientes editar ${ref}\` y \`--cuit\`, \`--cuil\` o \`--dni\` o, para facturarle como consumidor final, usá \`--cliente ${ref} --ir-cf\`.`,
+    suggestion: `Agregale el documento con \`arcli clientes editar ${clientCommandRef(client)}\` y \`--cuit\`, \`--cuil\` o \`--dni\` o, para facturarle como consumidor final, usá \`--cliente ${clientCommandRef(client)} --ir-cf\`.`,
   };
 }
 

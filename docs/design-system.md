@@ -31,7 +31,10 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 | `production` | El entorno de producción                              |
 | `logo`       | El celeste de la bandera, solo en el logo             |
 | `mark`       | Fondo de la fila resaltada, como tu categoría         |
+| `code`       | Un comando u opción dentro de un texto                |
 | `debug`      | Solo storybook                                        |
+
+**Comandos en un texto.** Un comando, una opción o un argumento va entre backticks en el texto (ver [Textos](#textos)). `codeSpans` pinta con `code` y sin los backticks solo lo que es claramente de ARCLI: `arcli` o lo que empieza con `arcli `, una opción con o sin valor (`--monto`, `--monto 1000`, `-m 300`, `-V`; el atajo de una letra en minúscula, así `-N` no es opción), una clave pública de config de `configPublicKeySchema` (`puntoVenta`, `json`; las registra la app al arrancar, porque la UI no conoce el dominio) y una variable de entorno de `DOCUMENTED_ENV_VARS` (`NO_COLOR`, `ARCLI_ASCII=1`). Lo demás entre backticks (un valor como `ultima` o `true`, un nombre, un domicilio o un mensaje de ARCA con backticks) queda igual, con sus backticks. Si un par no es de ARCLI, su segundo backtick puede abrir el siguiente, así el backtick suelto de un dato no se come el que abre un comando. Va sobre el texto ya pintado: al terminar el comando vuelve todo lo de alrededor (color, negrita), aunque el comando traiga sus estilos, y en un texto `muted` el comando no queda atenuado. Se pinta en el contenido de los paneles `note`, `attention`, `tip`, `error`, `checklist`, `warning`, `info`, `common` y `debug` (también con `noticePanel`), el subtítulo y el pie de cualquier panel, la leyenda de un listado, la descripción de la opción marcada en una lista del asistente y las descripciones de opciones, argumentos y subcomandos de `--ayuda`. No se pinta el contenido de `sheet`, `ticket`, `listing`, `data` ni `command`. Un texto que se parte se pinta antes de partirlo (`paintAndWrap`), para medir el ancho sin los backticks; sin nada que pintar, se parte y se pinta como siempre. Solo en una terminal con color: con `NO_COLOR`, `TERM=dumb`, `ARCLI_ASCII=1` o la salida redirigida (aunque `FORCE_COLOR` fuerce los colores), el texto sale igual que antes, byte por byte, y `--json` nunca cambia.
 
 ## Paneles
 
@@ -159,7 +162,7 @@ Nunca `N/D`: no dice si falta, no aplica o falló. `renderKeyValueRows` no muest
 - **Voseo y tildes:** `Revisá`, `Usá`, `¿Emitimos?`. Sí/no con tilde: `sí`.
 - **Letra del comprobante en mayúscula:** `factura C`. Los atajos van en minúscula: `fc`.
 - **ARCLI en mayúscula cuando se nombra el programa:** `Cerrar ARCLI`. En minúscula solo como comando, entre backticks: `` `arcli config revisar` ``.
-- **Comandos, opciones y argumentos entre backticks:** `` `arcli config revisar` ``, `` `--monto` ``, no entre comillas.
+- **Comandos, opciones y argumentos entre backticks:** `` `arcli config revisar` ``, `` `--monto` ``, no entre comillas. En una terminal con color se ven con el color `code` y sin los backticks ([Comandos en un texto](#color)).
 - **El programa es ARCLI; el comando, `arcli`:** `ARCLI usa la versión…`, pero `` `arcli config` ``. Paquete, rutas, variables y `--json` no cambian.
 - **Monto al pedir, importe al mostrar.** "Comprobante" donde también puede ser un recibo.
 - **Un error dice qué pasó y qué hacer,** sin repetir: lo que va en la sugerencia no va en el mensaje.
@@ -186,3 +189,4 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 
 - Los colores `production`, `testing` y `highlight` se leen mal sobre fondo claro, y el banner de testing usa `warning`.
 - Al storybook le faltan los prompts, que son interactivos.
+- Las secciones fijas de `--ayuda` (como "Errores frecuentes" de `arcli config --ayuda`) no pintan los comandos: se arman antes de saber adónde va la ayuda. Las descripciones de opciones, argumentos y subcomandos sí.
