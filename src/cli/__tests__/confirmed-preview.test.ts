@@ -41,6 +41,10 @@ vi.mock('../spinner', () => ({
   withSpinner: (_text: unknown, run: () => unknown) => run(),
 }));
 vi.mock('../interactive/list-select', () => ({ listSelect: vi.fn() }));
+// La vista del lote en la terminal: muestra las vistas previas y sigue con todos (sus tests, en batch-selection).
+vi.mock('../interactive/batch-review', async () => ({
+  reviewBatch: (await import('../commands/__tests__/batch-review.fake')).keepWholeBatch,
+}));
 
 const profile = useClockFixture();
 const originalTty = [process.stdin.isTTY, process.stdout.isTTY] as const;
@@ -284,8 +288,9 @@ describe('un lote confirmado pasada la medianoche', () => {
       })),
     );
 
-    // El de cada vista previa y después el de cada emitido: cada recuadro lleva "· N DE 2" en el título.
-    const [, first, second, firstEmitted, secondEmitted] = stripAnsi(profile.stdout).split(/^.*· [12] DE 2.*$/m);
+    // La vista del lote se borra al cerrarse: el resultado de cada uno trae su vista previa y después lo emitido, y
+    // cada recuadro lleva "· N DE 2" en el título.
+    const [, first, firstEmitted, second, secondEmitted] = stripAnsi(profile.stdout).split(/^.*· [12] DE 2.*$/m);
 
     expect(first).toMatch(/Fecha del comprobante\s+10\/11\/2026[^]*\$ 1\.000[^]*Vencimiento del pago\s+10\/11\/2026/);
     expect(second).toMatch(/Fecha del comprobante\s+09\/11\/2026[^]*\$ 2\.000[^]*Vencimiento del pago\s+15\/11\/2026/);

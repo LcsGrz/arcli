@@ -1,10 +1,19 @@
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import { serializeBillingOutput } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
-import { formatBatchTitle } from '../../modules/billing/voucher-text';
+import { type BatchPosition, formatBatchTitle } from '../../modules/billing/voucher-text';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
+
+function batchPositionOf(
+  index: number,
+  count: number,
+  inBatch: boolean,
+  positions: readonly BatchPosition[] | undefined,
+): BatchPosition | undefined {
+  return positions?.[index] ?? (inBatch ? { index: index + 1, total: count } : undefined);
+}
 
 export function formatBillingOutputs(
   results: BillingExecutionResult[],
@@ -12,6 +21,11 @@ export function formatBillingOutputs(
     /** Entro un array en `--cargar`: el titulo lleva "· 1 de 1" aunque tenga un solo resultado. */
     readonly batch?: boolean;
     readonly environment: 'produccion' | 'testing';
+    /**
+     * El lugar en el archivo de cada resultado, alineado con `results`, cuando no es su orden: un lote del que se
+     * sacaron comprobantes en la terminal. Sin el, "· 1 de N" cuenta los resultados.
+     */
+    readonly positions?: readonly BatchPosition[];
     readonly previewShown?: boolean;
     readonly raw: boolean;
   },
@@ -21,7 +35,7 @@ export function formatBillingOutputs(
   return results
     .map((result, index) =>
       formatBillingResultAsText(result, {
-        batchPosition: inBatch ? { index: index + 1, total: results.length } : undefined,
+        batchPosition: batchPositionOf(index, results.length, inBatch, options.positions),
         environment: options.environment,
         previewShown: options.previewShown,
         raw: options.raw,
@@ -37,6 +51,8 @@ export function writeBillingCommandResults(
     readonly batch?: boolean;
     readonly environment: 'produccion' | 'testing';
     readonly outputJson: boolean;
+    /** Ver `formatBillingOutputs`: solo en texto, el `--json` no lleva el lugar. */
+    readonly positions?: readonly BatchPosition[];
     readonly previewShown?: boolean;
     readonly raw: boolean;
   },
@@ -51,6 +67,7 @@ export function writeBillingCommandResults(
     formatBillingOutputs(results, {
       batch: options.batch,
       environment: options.environment,
+      positions: options.positions,
       previewShown: options.previewShown,
       raw: options.raw,
     }),
@@ -78,12 +95,14 @@ export function writePartialResultsFailure(results: readonly BillingExecutionRes
 export function writePdfOutcomes(
   before: readonly BillingExecutionResult[],
   after: readonly BillingExecutionResult[],
+  /** El lugar en el archivo de cada uno, como en `formatBillingOutputs`. */
+  positions?: readonly BatchPosition[],
 ): void {
   const blocks = after.flatMap((result, index) => {
+    const position = batchPositionOf(index, after.length, after.length > 1, positions);
+    // Un array de uno no lleva rotulo en el PDF, como siempre; uno solo de un lote mas grande (cortado), si.
     const label =
-      after.length > 1
-        ? formatBatchTitle(result.voucherKind.displayName, { index: index + 1, total: after.length })
-        : undefined;
+      position && position.total > 1 ? formatBatchTitle(result.voucherKind.displayName, position) : undefined;
     const newWarnings = (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0);
 
     return [

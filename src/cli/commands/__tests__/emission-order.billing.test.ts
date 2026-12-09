@@ -18,6 +18,10 @@ import {
 /** El orden de `executeBillingCommand`: llamadas a ARCA, lo que se anota, salidas, preguntas y PDF (REV-50). */
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
+// La vista del lote en la terminal: muestra las vistas previas y sigue con todos (sus tests, en batch-selection).
+vi.mock('../../interactive/batch-review', async () => ({
+  reviewBatch: (await import('./batch-review.fake')).keepWholeBatch,
+}));
 
 useEmissionSequence();
 
@@ -275,11 +279,10 @@ describe('un lote', () => {
     ]);
   });
 
-  it('confirmado con PDF: todas las vistas previas y una sola pregunta', async () => {
+  it('confirmado con PDF: la vista del lote (que se borra al cerrarse) y una sola pregunta', async () => {
     const { events } = await runBilling(['--cargar', batch(2)], { answers: [EMIT_WITH_PDF], tty: true });
 
     expect(events).toEqual([
-      'salida: vista previa, vista previa',
       BATCH_QUESTION,
       ...FIRST,
       ...SECOND,
@@ -294,7 +297,6 @@ describe('un lote', () => {
 
   it('con "No" no se emite ninguno', async () => {
     expect((await runBilling(['--cargar', batch(2)], { answers: [DO_NOT_EMIT], tty: true })).events).toEqual([
-      'salida: vista previa, vista previa',
       BATCH_QUESTION,
       'salida: no se emitió nada',
       'fin: exit 0',
@@ -397,7 +399,6 @@ describe('un lote cortado en el medio', () => {
     });
 
     expect(events).toEqual([
-      'salida: vista previa, vista previa',
       BATCH_QUESTION,
       ...FIRST,
       'ARCA getNextVoucherNumber',
