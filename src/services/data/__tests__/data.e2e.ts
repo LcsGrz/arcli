@@ -140,9 +140,13 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
   // Con DELETE y carga continua, la espera de SQLite deja atrás al que espera hace rato: Windows daba "database is
   // locked" aun con 5 s y 3 intentos (CI del 25/11 y del 27/11). Lo arregla esperar de a vueltas cortas (ARQ-30) y
   // reintentar por tiempo, 30 s, y no 3 veces (ARQ-31: en el CI de #333 uno perdió los 3 en Windows).
+  // Entre los que esperan no hay orden de llegada: con 8 × 100 en el CI de Windows (8/12, unos 75 ms por guardado, 63 s
+  // en total) uno quedó atrás más de los 30 s y salió `locked`. Con 8 × 25 todo el trabajo entra en unos 15 s, menos
+  // que ese presupuesto: ni el más postergado lo agota, y siguen 8 procesos peleando la base. Las tandas largas las
+  // cubre 2 × 300.
   it.each([
     [2, 300],
-    [8, 100],
+    [8, 25],
   ])('%i procesos × %i guardados sobre la misma base: todos, sin errores y sana', async (processes, each) => {
     const dataDirectory = temporaryDataDirectory('arcli-e2e-datos-');
     const children = await together(

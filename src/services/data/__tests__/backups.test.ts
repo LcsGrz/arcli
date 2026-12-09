@@ -58,6 +58,14 @@ const addColumn = (version: number): SqliteMigration => ({
   up: (exec) => exec(`ALTER TABLE comprobantes ADD COLUMN prueba_${version} TEXT`),
 });
 
+/**
+ * Los tests de la retención guardan en 9 o 10 días seguidos, lo mínimo para pasar las 7 diarias que quedan, y cada
+ * guardado hace su copia con VACUUM INTO, que escribe la base entera y la sincroniza (no se puede aliviar desde el setup,
+ * como los COMMIT). Con el disco ocupado por otros procesos, cada copia llegó a 1 s (8/12, varios agentes con la suite):
+ * más que los 5 s de vitest por test. Con load 23 tardan 1,2 a 1,4 s cada uno.
+ */
+const RETENTION_TIMEOUT_MS = 30_000;
+
 const ON = { enabled: true } as const;
 const OFF = { enabled: false } as const;
 
@@ -280,32 +288,36 @@ describe('copia diaria (ARQ-12 PR 4b)', () => {
 
   // Revisión de #318: un archivo sin la hora en el nombre no es una copia de ARCLI, y una con fecha posterior a hoy
   // (el reloj volvió atrás) no cuenta: ninguno se borra.
-  it('la retención no cuenta ni borra un nombre sin hora ni una copia con fecha futura', async () => {
-    const dataDirectory = temporaryDataDirectory();
-    const clock = movableClock(NOW);
-    const store = openStore(dataDirectory, { backups: ON, clock });
-    const folder = backupsFolder(dataDirectory);
+  it(
+    'la retención no cuenta ni borra un nombre sin hora ni una copia con fecha futura',
+    { timeout: RETENTION_TIMEOUT_MS },
+    async () => {
+      const dataDirectory = temporaryDataDirectory();
+      const clock = movableClock(NOW);
+      const store = openStore(dataDirectory, { backups: ON, clock });
+      const folder = backupsFolder(dataDirectory);
 
-    await store.save(record(100));
-    writeFileSync(join(folder, 'comprobantes-2026-11-20.db'), 'de quien usa la carpeta');
-    copyFileSync(
-      copyOf(dataDirectory, backupNames(dataDirectory)[0] ?? ''),
-      join(folder, 'comprobantes-2027-06-01-120000.db'),
-    );
+      await store.save(record(100));
+      writeFileSync(join(folder, 'comprobantes-2026-11-20.db'), 'de quien usa la carpeta');
+      copyFileSync(
+        copyOf(dataDirectory, backupNames(dataDirectory)[0] ?? ''),
+        join(folder, 'comprobantes-2027-06-01-120000.db'),
+      );
 
-    for (let day = 1; day <= 9; day += 1) {
-      clock.set(`2026-12-${String(day).padStart(2, '0')}T15:00:00.000Z`);
-      await store.save(record(day));
-    }
+      for (let day = 1; day <= 9; day += 1) {
+        clock.set(`2026-12-${String(day).padStart(2, '0')}T15:00:00.000Z`);
+        await store.save(record(day));
+      }
 
-    const names = backupNames(dataDirectory);
+      const names = backupNames(dataDirectory);
 
-    expect(names).toContain('comprobantes-2026-11-20.db');
-    expect(names).toContain('comprobantes-2027-06-01-120000.db');
-    expect(names.filter((name) => name.startsWith('comprobantes-2026-12-'))).toHaveLength(7);
-  });
+      expect(names).toContain('comprobantes-2026-11-20.db');
+      expect(names).toContain('comprobantes-2027-06-01-120000.db');
+      expect(names.filter((name) => name.startsWith('comprobantes-2026-12-'))).toHaveLength(7);
+    },
+  );
 
-  it('quedan las 7 diarias más nuevas', async () => {
+  it('quedan las 7 diarias más nuevas', { timeout: RETENTION_TIMEOUT_MS }, async () => {
     const dataDirectory = temporaryDataDirectory();
     const clock = movableClock(NOW);
     const store = openStore(dataDirectory, { backups: ON, clock });
@@ -324,7 +336,7 @@ describe('copia diaria (ARQ-12 PR 4b)', () => {
     );
   });
 
-  it('la retención de las diarias no borra las de migración', async () => {
+  it('la retención de las diarias no borra las de migración', { timeout: RETENTION_TIMEOUT_MS }, async () => {
     const dataDirectory = temporaryDataDirectory();
     const clock = movableClock(NOW);
 

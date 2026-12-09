@@ -83,7 +83,7 @@
       "prettier --write"
     ],
     "src/**/*.{js,jsx,ts,tsx}": [
-      "vitest related --silent --passWithNoTests --run"
+      "vitest related --config vitest.related.config.ts --silent --passWithNoTests --run"
     ]
   },
   "dependencies": {
