@@ -7,11 +7,13 @@ import { checkArcaHealth } from '../../../modules/parameters/health';
 import { checkForUpdate } from '../../../modules/update-check/update-check.service';
 import { at } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui';
+import { ResentSignalError } from '../../interruption';
 import { CLI_VERSION } from '../../version';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
+import { finishPageSaves, showUndeliveredPageSaves } from '../page-saves';
 import { chooseOne, confirm } from '../prompts';
 import { runQueriesMenu } from '../queries.flow';
 import { runRepeatFlow } from '../repeat.flow';
@@ -53,6 +55,7 @@ vi.mock('../invoice.flow', () => ({ runInvoiceFlow: vi.fn() }));
 vi.mock('../note.flow', () => ({ runNoteFlow: vi.fn() }));
 vi.mock('../queries.flow', () => ({ runQueriesMenu: vi.fn() }));
 vi.mock('../update.flow', () => ({ runUpdateFlow: vi.fn() }));
+vi.mock('../page-saves', () => ({ finishPageSaves: vi.fn(async () => undefined), showUndeliveredPageSaves: vi.fn() }));
 vi.mock('../../../modules/parameters/health', () => ({ checkArcaHealth: vi.fn(async () => 'funcionando') }));
 vi.mock('../../../modules/update-check/update-check.service', () => ({ checkForUpdate: vi.fn(async () => null) }));
 const runtime = {
@@ -484,5 +487,51 @@ describe('runInteractiveMode: cada opcion, configuracion a medias y errores', ()
     chooseOneMock.mockRejectedValueOnce(new Error('terminal cerrada'));
 
     await expect(runInteractiveMode()).rejects.toThrow('terminal cerrada');
+  });
+  // Lo de "Cargar más" que sigue guardándose (page-saves.ts): el aviso en el menú y la espera al cerrar.
+  describe('guardados de "Cargar más" pendientes', () => {
+    it('antes de cada menú avisa lo que terminó de guardarse con su lista ya cerrada', async () => {
+      chooseOneMock.mockResolvedValueOnce('factura').mockResolvedValueOnce('salir');
+
+      await runInteractiveMode();
+
+      const shown = vi.mocked(showUndeliveredPageSaves).mock.invocationCallOrder;
+      const menus = chooseOneMock.mock.invocationCallOrder;
+
+      expect(shown).toHaveLength(2);
+      expect(at(shown, 0)).toBeLessThan(at(menus, 0));
+      expect(at(shown, 1)).toBeGreaterThan(at(menus, 0));
+      expect(at(shown, 1)).toBeLessThan(at(menus, 1));
+    });
+
+    it('al salir espera lo que sigue guardándose y lo avisa antes de la despedida', async () => {
+      vi.mocked(finishPageSaves).mockImplementationOnce(async () => {
+        process.stdout.write('AVISO DEL GUARDADO\n');
+      });
+      chooseOneMock.mockResolvedValueOnce('salir');
+
+      await runInteractiveMode();
+
+      expect(finishPageSaves).toHaveBeenCalledOnce();
+      expect(output.indexOf('AVISO DEL GUARDADO')).toBeGreaterThan(-1);
+      expect(output.indexOf('AVISO DEL GUARDADO')).toBeLessThan(output.indexOf('¡Hasta la próxima!'));
+    });
+
+    it('con la segunda señal no espera ni escribe nada más', async () => {
+      vi.mocked(runRepeatFlow).mockRejectedValueOnce(new ResentSignalError('SIGINT'));
+      chooseOneMock.mockResolvedValueOnce('repetir');
+
+      await expect(runInteractiveMode()).rejects.toBeInstanceOf(ResentSignalError);
+      expect(finishPageSaves).not.toHaveBeenCalled();
+    });
+
+    it('con un error inesperado, el error sale primero: no espera el guardado antes de rechazar', async () => {
+      // Un guardado que no termina: si se esperara, esto no rechazaría nunca.
+      vi.mocked(finishPageSaves).mockImplementationOnce(() => new Promise(() => undefined));
+      chooseOneMock.mockRejectedValueOnce(new Error('inesperado'));
+
+      await expect(runInteractiveMode()).rejects.toThrow('inesperado');
+      expect(finishPageSaves).toHaveBeenCalledOnce();
+    });
   });
 });

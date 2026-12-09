@@ -36,6 +36,11 @@ function formatVoucherPlural(voucherKind: NamedVoucher): string {
   return formatVoucherLabel(voucherKind).replace(/^\p{L}+/u, '$&s');
 }
 
+/** `las facturas B`, `los recibos C`. */
+export function formatVouchersWithArticle(voucherKind: NamedVoucher): string {
+  return `${isMasculineVoucher(voucherKind) ? 'los' : 'las'} ${formatVoucherPlural(voucherKind)}`;
+}
+
 /** `las próximas facturas B`, `los próximos recibos C`. */
 export function formatNextVouchers(voucherKind: NamedVoucher): string {
   return `${isMasculineVoucher(voucherKind) ? 'los próximos' : 'las próximas'} ${formatVoucherPlural(voucherKind)}`;

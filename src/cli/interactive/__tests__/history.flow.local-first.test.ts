@@ -6,8 +6,10 @@ import { LocalDataError, type LocalDataErrorReason } from '../../../modules/loca
 import type { SaveOutcome, VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { at } from '../../../testing/indices';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
-import { LOCAL_RECORDS_BUSY_TEXT } from '../../local-records';
+import { LOCAL_RECORDS_BUSY_TEXT, LOCAL_RECORDS_WAITING_TEXT } from '../../local-records';
+import { promptCancellation } from '../../prompt-cancellation';
 import { runHistoryFlow } from '../history.flow';
+import { finishPageSaves } from '../page-saves';
 
 import { resetSpinners, spinnerTexts } from './fake-ora';
 import {
@@ -603,5 +605,204 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
     );
 
     expect(store.calls.filter((call) => call === 'recordLastNumber')).toHaveLength(1);
+  });
+});
+
+/*
+ * "Cargar más" con la base tomada por otro ARCLI: la página nueva se ve sin esperar a que se guarde lo traído de ARCA;
+ * cuando el guardado termina, la lista se redibuja con la leyenda y, si falló, el aviso de siempre. Al salir del
+ * selector (también con Ctrl+C) no se lo espera: sigue guardando y lo que pasó se avisa en la próxima pantalla.
+ */
+describe('"Cargar más" no espera el guardado de lo traído', () => {
+  afterEach(async () => {
+    // Que un guardado pendiente no avise en el test siguiente.
+    await finishPageSaves();
+  });
+
+  /** Corre `run` en una terminal con ancho conocido, donde sale el spinner. */
+  async function withSpinners<T>(run: () => Promise<T>): Promise<T> {
+    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+
+    resetSpinners();
+    Object.assign(process.stdout, { columns: 100, isTTY: true });
+
+    try {
+      return await run();
+    } finally {
+      Object.assign(process.stdout, tty);
+    }
+  }
+
+  const PAGE_SAVE_FAILED = 'Las facturas C del punto de venta 3 (producción) que trajo ARCA no se pudieron guardar';
+
+  /**
+   * La base de `SAVED` cuyo guardado de "Cargar más" (el segundo `saveAll`) espera a `release` y, con `failure`, falla.
+   * Por las dudas se suelta solo a los 300 ms: sin el arreglo, la página espera al guardado y nadie la soltaría.
+   */
+  function gatedPageSave(failure?: Error) {
+    const records = memoryVoucherRecordStore(SAVED);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let saves = 0;
+    const store = {
+      ...records,
+      saveAll: async (list: readonly VoucherRecord[]) => {
+        saves += 1;
+
+        if (saves > 1) {
+          setTimeout(release, 300);
+          await gate;
+
+          if (failure) {
+            throw failure;
+          }
+        }
+
+        return records.saveAll(list);
+      },
+    };
+
+    return { records, release: () => release(), store };
+  }
+
+  it('la página nueva se ve antes de que termine de guardar; al terminar, la leyenda suma', async () => {
+    const { records, release, store } = gatedPageSave();
+    let drawnWhileSaving: string[] = [];
+    let savedWhileDrawn: number[] = [];
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+    script.chooseStepWhileLoading.mockImplementation(async (...args) => {
+      // La segunda vez es la lista con la página nueva, mientras se guarda.
+      if (script.chooseStepWhileLoading.mock.calls.length === 2) {
+        drawnWhileSaving = textsOf(args.slice(0, 2));
+        savedWhileDrawn = records.saved.map((record) => record.numero);
+        release();
+      }
+
+      return { loaded: await args[4] };
+    });
+
+    await runHistoryFlow(
+      createLocalFirstSession('produccion', arcaHistory(INVOICES), { config: { filasPorLista: 3 } }),
+    );
+
+    expect(drawnWhileSaving).toEqual(expect.arrayContaining(['00003-00000002', '00003-00000001']));
+    expect(drawnWhileSaving).toContainEqual(expect.stringContaining(legendFor(2)));
+    expect(savedWhileDrawn).toEqual([6, 4]);
+    expect(listTexts(2)).toContainEqual(expect.stringContaining(legendFor(4)));
+    expect(records.saved.map((record) => record.numero)).toEqual([6, 4, 2, 1]);
+  });
+
+  it('si guardar falla después de mostrar la página, el aviso de siempre y la leyenda no suma', async () => {
+    const { release, store } = gatedPageSave(new LocalDataError('locked', 'base falsa: locked'));
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+    script.chooseStepWhileLoading.mockImplementation(async (...args) => {
+      if (script.chooseStepWhileLoading.mock.calls.length === 2) {
+        release();
+      }
+
+      return { loaded: await args[4] };
+    });
+
+    await runHistoryFlow(
+      createLocalFirstSession('produccion', arcaHistory(INVOICES), { config: { filasPorLista: 3 } }),
+    );
+
+    expect(script.chooseStepWhileLoading).toHaveBeenCalledTimes(2);
+    expect(terminal.text()).toContain(PAGE_SAVE_FAILED);
+    expect(listTexts(2)).toContainEqual(expect.stringContaining(legendFor(2)));
+  });
+
+  it('volver con el guardado pendiente no lo espera: sigue guardando y avisa en la próxima pantalla', async () => {
+    const { release, store } = gatedPageSave(new LocalDataError('locked', 'base falsa: locked'));
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+    ]);
+    // Con la página nueva en pantalla y el guardado pendiente, se vuelve.
+    script.chooseStepWhileLoading.mockImplementation(async (...args) =>
+      script.chooseStepWhileLoading.mock.calls.length === 2 ? ({ answer: BACK } as never) : { loaded: await args[4] },
+    );
+
+    await withSpinners(() =>
+      runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES), { config: { filasPorLista: 3 } })),
+    );
+
+    // Volvió sin esperar ni avisar todavía.
+    expect(spinnerTexts()).not.toContain(LOCAL_RECORDS_WAITING_TEXT);
+    expect(terminal.text()).not.toContain(PAGE_SAVE_FAILED);
+
+    release();
+    await finishPageSaves();
+
+    expect(terminal.text()).toContain(PAGE_SAVE_FAILED);
+  });
+
+  it('Ctrl+C en la lista con el guardado pendiente vuelve enseguida, con un solo Ctrl+C, y avisa después', async () => {
+    const { release, store } = gatedPageSave(new LocalDataError('locked', 'base falsa: locked'));
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+    ]);
+    script.chooseStepWhileLoading.mockImplementation(async (...args) => {
+      if (script.chooseStepWhileLoading.mock.calls.length === 2) {
+        throw promptCancellation('Ctrl+C');
+      }
+
+      return { loaded: await args[4] };
+    });
+
+    await expect(
+      withSpinners(() =>
+        runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(INVOICES), { config: { filasPorLista: 3 } })),
+      ),
+    ).rejects.toThrow('Ctrl+C');
+    expect(spinnerTexts()).not.toContain(LOCAL_RECORDS_WAITING_TEXT);
+
+    // El guardado siguió: al terminar, el aviso sale en la próxima pantalla (acá, el menú: `showUndeliveredPageSaves`).
+    release();
+    await finishPageSaves();
+
+    expect(terminal.text()).toContain(PAGE_SAVE_FAILED);
+  });
+
+  it('un comprobante de ARCA que no se puede pasar a la base no traba el guardado de la próxima tanda', async () => {
+    // La 4 viene con una alícuota que no es un número: su registro no se puede armar.
+    const broken = INVOICES.map((invoice) =>
+      invoice.number === 4 ? { ...invoice, taxes: [{ amount: 1, base: 1, id: 99, rate: Number.NaN }] } : invoice,
+    );
+    const store = memoryVoucherRecordStore(SAVED);
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+      [/Qué factura C querés ver/, 'Cargar más'],
+      [/Qué factura C querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory(broken), { config: { filasPorLista: 2 } }));
+
+    // Primera tanda 6 y 5 (guarda la 6); "Cargar más" 4 y 3 (la 4 no se puede guardar); después 2 y 1, que se guardan.
+    expect(store.saved.map((record) => record.numero)).toEqual([6, 2, 1]);
+    expect(terminal.text()).toContain(PAGE_SAVE_FAILED);
+    expect(listTexts(3)).toContainEqual(expect.stringContaining(legendFor(3)));
   });
 });

@@ -44,6 +44,18 @@ export interface SqliteVoucherRecordStoreOptions {
    */
   readonly onWaiting?: () => void;
   /**
+   * Para el asistente, que sigue dibujando mientras guarda ("Cargar más"): con la base tomada por otro proceso, cada
+   * intento espera en SQLite a lo sumo `RESPONSIVE_BUSY_TIMEOUT_MS` y no 5 s. Los reintentos siguen igual, hasta
+   * `WRITE_RETRY_BUDGET_MS`, con pausas que no bloquean: el proceso no queda bloqueado más que un intento corto.
+   */
+  readonly responsive?: boolean;
+  /**
+   * Un solo intento por operación: si la base sigue tomada, `locked` enseguida, sin los reintentos de hasta
+   * `WRITE_RETRY_BUDGET_MS`. Para el guardado de una página de "Cargar más" cuando el anterior de esta base ya dio
+   * `locked`: no vuelve a esperar 30 s por algo que se avisa igual.
+   */
+  readonly singleAttempt?: boolean;
+  /**
    * @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms (por defecto 5000).
    * El driver la hace de a vueltas cortas (`BUSY_SLICE_MS`).
    */
@@ -56,6 +68,14 @@ export interface SqliteVoucherRecordStoreOptions {
   /** @internal Solo tests: pasos que se corren después del esquema v1 (una "menor" de prueba). */
   readonly extraMigrations?: readonly SqliteMigration[];
 }
+
+/**
+ * La espera de cada sentencia por intento con `responsive`, en ms: bastante menos que lo que se nota en una pantalla
+ * (unos 200 ms), la misma que el turno de database-lock.ts (`LOCK_BUSY_TIMEOUT_MS`). Medido el 8/12 en macOS con otro
+ * hilo teniendo la base 3 s y 8 s: con los 5 s de siempre el proceso quedaba bloqueado 3,1 s y 5 s; con 50 ms, a lo
+ * sumo 89 y 98 ms (con 100 ms, 131 y 159 ms), y lo traído se guardó apenas el otro soltó.
+ */
+const RESPONSIVE_BUSY_TIMEOUT_MS = 50;
 
 const sameNumber = (number: VoucherNumber, row: Readonly<Record<string, unknown>>) =>
   row.tipo_arca === number.tipo && row.punto_venta === number.puntoVenta && row.numero === number.numero;
@@ -183,7 +203,10 @@ function saveInTransaction(connection: SqliteConnection, record: VoucherRecord, 
 
 /** Lo que distingue a comprobantes.db de un CUIT y entorno: ruta, carpetas, dueño, pasos del esquema y copias. */
 export function vouchersDatabaseSpec(
-  options: Pick<SqliteVoucherRecordStoreOptions, 'busyTimeoutMs' | 'cuit' | 'dataDirectory' | 'environment'>,
+  options: Pick<
+    SqliteVoucherRecordStoreOptions,
+    'busyTimeoutMs' | 'cuit' | 'dataDirectory' | 'environment' | 'responsive'
+  >,
   migrations: readonly SqliteMigration[] = VOUCHERS_MIGRATIONS,
 ): DatabaseSpec {
   const files = resolveLocalDataFiles(options.dataDirectory, options.cuit, options.environment);
@@ -193,7 +216,7 @@ export function vouchersDatabaseSpec(
     afterTablesRestored: markIncompleteAfterLostTables,
     backups: { folder: files.backups, prefix: 'comprobantes' },
     lock: join(options.dataDirectory, 'datos', `.turno-${basename(cuitFolder)}-${options.environment}-comprobantes.db`),
-    busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
+    busyTimeoutMs: options.busyTimeoutMs ?? (options.responsive ? RESPONSIVE_BUSY_TIMEOUT_MS : DEFAULT_BUSY_TIMEOUT_MS),
     eventLog: true,
     file: files.vouchers,
     folders: [join(options.dataDirectory, 'datos'), cuitFolder, files.folder],
@@ -221,7 +244,11 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
     version: options.version,
   });
 
-  const retry: WriteRetryOptions = { ...options.writeRetry, onRetry: options.onWaiting ?? options.writeRetry?.onRetry };
+  const retry: WriteRetryOptions = {
+    ...options.writeRetry,
+    onRetry: options.onWaiting ?? options.writeRetry?.onRetry,
+    ...(options.singleAttempt ? { budgetMs: 0 } : {}),
+  };
 
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
     readExistingDatabase(spec(), context, query, retry);

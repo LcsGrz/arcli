@@ -4,8 +4,8 @@ import { upperFirst } from '../../lib/text/title-case';
 import type { AssociatedVerification } from '../billing/billing.associated-verify';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { formatVoucherWithArticle } from '../billing/voucher-names';
-import type { ArcliEnvironment } from '../config/config.schemas';
+import { formatVouchersWithArticle, formatVoucherWithArticle } from '../billing/voucher-names';
+import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
@@ -309,6 +309,18 @@ export interface LocalLookupScope {
   readonly pointOfSale: number;
   /** El atajo con el que se consultó (`fc`, `fe`). */
   readonly shortcut: string;
+  /**
+   * El tipo de lo traído, para nombrarlo si no se pudo guardar: el aviso de una tanda de "Cargar más" puede salir
+   * después, arriba de otra lista (`Las facturas C del punto de venta 3 (producción) que trajo ARCA…`).
+   */
+  readonly fetched?: Parameters<typeof formatVouchersWithArticle>[0];
+}
+
+/** Qué trajo ARCA y no se pudo guardar: lo de `scope.fetched`, o sin nombrarlo si se ve al lado de la consulta. */
+function unsavedSubject(scope: LocalLookupScope): string {
+  return scope.fetched
+    ? `${upperFirst(formatVouchersWithArticle(scope.fetched))} del punto de venta ${scope.pointOfSale} (${formatEnvironmentLabel(scope.environment)}) que trajo ARCA no se pudieron guardar`
+    : 'Lo que trajo ARCA no se pudo guardar';
 }
 
 /** Por qué no se pudo leer: dañada, sin decir que no se pudo reponer (leer no repone; guardar sí). */
@@ -331,7 +343,7 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
       : []),
     ...(report.saveFailed
       ? [
-          `Lo que trajo ARCA no se pudo guardar en esta computadora: ${failureText(report.saveFailed, [])}. ${
+          `${unsavedSubject(scope)} en esta computadora: ${failureText(report.saveFailed, [])}. ${
             isLasting(report.saveFailed)
               ? 'Cuando lo arregles, se guarda en la próxima consulta.'
               : 'Se vuelve a intentar en la próxima consulta.'
