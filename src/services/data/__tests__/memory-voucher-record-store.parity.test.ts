@@ -83,7 +83,7 @@ describe('memoryVoucherRecordStore: listReceivers como el adaptador', () => {
     exported(76_500_000_000_009, '2026-11-09', { receptorDomicilio: 'Sin nombre', receptorPais: 203 }),
   ];
 
-  it.fails('trae los mismos receptores, en el mismo orden y con el mismo último', async () => {
+  it('trae los mismos receptores, en el mismo orden y con el mismo último', async () => {
     const sqlite = openStore(temporaryDataDirectory());
 
     await sqlite.saveAll(RECEIVERS);

@@ -33,7 +33,7 @@ const exported = (fecha: string, overrides: Partial<VoucherRecord> = {}) =>
   issued({ fecha, receptorPais: 212, servicio: 'wsfex', tipo: 19, ...overrides });
 
 describe('listReceivers', () => {
-  it.fails('agrupa por documento, del que tiene más al que tiene menos, con los datos de su último', async () => {
+  it('agrupa por documento, del que tiene más al que tiene menos, con los datos de su último', async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll([
@@ -71,26 +71,23 @@ describe('listReceivers', () => {
     expect(receivers[0]?.clienteIds).toEqual([]);
   });
 
-  it.fails(
-    'con la misma cantidad, primero el del último más nuevo; en la misma fecha, el número más alto es el último',
-    async () => {
-      const store = openStore(temporaryDataDirectory());
+  it('con la misma cantidad, primero el del último más nuevo; en la misma fecha, el número más alto es el último', async () => {
+    const store = openStore(temporaryDataDirectory());
 
-      await store.saveAll([
-        toAcme('2026-11-05', { numero: 40, receptorNombre: 'ACME 40' }),
-        toAcme('2026-11-05', { numero: 41, receptorNombre: 'ACME 41' }),
-        toPerez('2026-11-09'),
-        toPerez('2026-11-01'),
-      ]);
+    await store.saveAll([
+      toAcme('2026-11-05', { numero: 40, receptorNombre: 'ACME 40' }),
+      toAcme('2026-11-05', { numero: 41, receptorNombre: 'ACME 41' }),
+      toPerez('2026-11-09'),
+      toPerez('2026-11-01'),
+    ]);
 
-      const receivers = await store.listReceivers();
+    const receivers = await store.listReceivers();
 
-      expect(receivers.map(({ ultimo }) => ultimo.receptorNumeroDocumento)).toEqual([PEREZ, ACME]);
-      expect(receivers[1]?.ultimo).toMatchObject({ numero: 41, receptorNombre: 'ACME 41' });
-    },
-  );
+    expect(receivers.map(({ ultimo }) => ultimo.receptorNumeroDocumento)).toEqual([PEREZ, ACME]);
+    expect(receivers[1]?.ultimo).toMatchObject({ numero: 41, receptorNombre: 'ACME 41' });
+  });
 
-  it.fails('los reemplazados no cuentan ni son el último', async () => {
+  it('los reemplazados no cuentan ni son el último', async () => {
     const store = openStore(temporaryDataDirectory());
     const first = toAcme('2026-11-20', { receptorNombre: 'Reemplazado' });
 
@@ -104,7 +101,7 @@ describe('listReceivers', () => {
     expect(acme).toMatchObject({ cantidad: 2, ultimo: { fecha: '2026-11-19', receptorNombre: 'Vigente' } });
   });
 
-  it.fails('el consumidor final sin identificar no es un receptor', async () => {
+  it('el consumidor final sin identificar no es un receptor', async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll([
@@ -117,43 +114,40 @@ describe('listReceivers', () => {
     expect((await store.listReceivers()).map(({ ultimo }) => ultimo.receptorNumeroDocumento)).toEqual([PEREZ]);
   });
 
-  it.fails(
-    'la E: por país e ID impositivo (sin espacios ni guiones, sin mayúsculas) o, sin ID, por país, nombre y CUIT del país',
-    async () => {
-      const store = openStore(temporaryDataDirectory());
+  it('la E: por país e ID impositivo (sin espacios ni guiones, sin mayúsculas) o, sin ID, por país, nombre y CUIT del país', async () => {
+    const store = openStore(temporaryDataDirectory());
 
-      await store.saveAll([
-        exported('2026-11-01', { receptorIdImpositivo: 'ab-12 3', receptorNombre: 'Acme Inc' }),
-        exported('2026-11-03', { receptorIdImpositivo: 'AB123', receptorNombre: 'Acme Inc.' }),
-        // Otro país con el mismo ID: otro receptor.
-        exported('2026-11-02', { receptorIdImpositivo: 'AB123', receptorPais: 203 }),
-        exported('2026-11-04', { receptorCuitPais: '55000002206', receptorNombre: 'Globex' }),
-        exported('2026-11-05', { receptorCuitPais: '55000002206', receptorNombre: 'GLOBEX' }),
-        // Otro CUIT del país: otro receptor con el mismo nombre.
-        exported('2026-11-06', { receptorCuitPais: '55000002214', receptorNombre: 'Globex' }),
-        // Sin país, o sin ID ni nombre: no se sabe quién es.
-        exported('2026-11-07', { receptorNombre: 'Sin país', receptorPais: undefined }),
-        exported('2026-11-08', { receptorDomicilio: 'Solo domicilio' }),
-      ]);
+    await store.saveAll([
+      exported('2026-11-01', { receptorIdImpositivo: 'ab-12 3', receptorNombre: 'Acme Inc' }),
+      exported('2026-11-03', { receptorIdImpositivo: 'AB123', receptorNombre: 'Acme Inc.' }),
+      // Otro país con el mismo ID: otro receptor.
+      exported('2026-11-02', { receptorIdImpositivo: 'AB123', receptorPais: 203 }),
+      exported('2026-11-04', { receptorCuitPais: '55000002206', receptorNombre: 'Globex' }),
+      exported('2026-11-05', { receptorCuitPais: '55000002206', receptorNombre: 'GLOBEX' }),
+      // Otro CUIT del país: otro receptor con el mismo nombre.
+      exported('2026-11-06', { receptorCuitPais: '55000002214', receptorNombre: 'Globex' }),
+      // Sin país, o sin ID ni nombre: no se sabe quién es.
+      exported('2026-11-07', { receptorNombre: 'Sin país', receptorPais: undefined }),
+      exported('2026-11-08', { receptorDomicilio: 'Solo domicilio' }),
+    ]);
 
-      const receivers = await store.listReceivers();
+    const receivers = await store.listReceivers();
 
-      expect(
-        receivers.map(({ cantidad, ultimo }) => [
-          cantidad,
-          ultimo.receptorPais,
-          ultimo.receptorIdImpositivo ?? ultimo.receptorNombre,
-        ]),
-      ).toEqual([
-        [2, 212, 'GLOBEX'],
-        [2, 212, 'AB123'],
-        [1, 212, 'Globex'],
-        [1, 203, 'AB123'],
-      ]);
-    },
-  );
+    expect(
+      receivers.map(({ cantidad, ultimo }) => [
+        cantidad,
+        ultimo.receptorPais,
+        ultimo.receptorIdImpositivo ?? ultimo.receptorNombre,
+      ]),
+    ).toEqual([
+      [2, 212, 'GLOBEX'],
+      [2, 212, 'AB123'],
+      [1, 212, 'Globex'],
+      [1, 203, 'AB123'],
+    ]);
+  });
 
-  it.fails('dice con qué clientes guardados se le facturó, cada uno una vez', async () => {
+  it('dice con qué clientes guardados se le facturó, cada uno una vez', async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll([
@@ -169,7 +163,7 @@ describe('listReceivers', () => {
     expect([...(receiver?.clienteIds ?? [])].sort()).toEqual(['cliente-1', 'cliente-2']);
   });
 
-  it.fails('sin base, ninguno, y no la crea', async () => {
+  it('sin base, ninguno, y no la crea', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await expect(openStore(dataDirectory).listReceivers()).resolves.toEqual([]);

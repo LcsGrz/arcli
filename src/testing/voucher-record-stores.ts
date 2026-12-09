@@ -2,6 +2,7 @@ import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data
 import type {
   LastNumber,
   PeriodBoundary,
+  ReceiverVoucher,
   SaveOutcome,
   StoredVoucherRecord,
   VoucherReceiver,
@@ -195,8 +196,81 @@ function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string
 }
 
 /** Los de `listReceivers`, como el adaptador. */
-function receivers(_records: readonly StoredVoucherRecord[]): VoucherReceiver[] {
-  throw new Error('Todavía no: tests primero.');
+function receivers(records: readonly StoredVoucherRecord[]): VoucherReceiver[] {
+  const groups = Map.groupBy(
+    records.filter((record) => receiverKey(record) !== undefined),
+    (record) => receiverKey(record) as string,
+  );
+  const newestFirst = (a: StoredVoucherRecord, b: StoredVoucherRecord) =>
+    b.fecha.localeCompare(a.fecha) || b.numero - a.numero || b.puntoVenta - a.puntoVenta || b.tipo - a.tipo;
+
+  return [...groups.entries()]
+    .map(([key, group]) => {
+      const [last] = group.toSorted(newestFirst) as [StoredVoucherRecord];
+      const ultimo: ReceiverVoucher = Object.fromEntries(
+        RECEIVER_VOUCHER_FIELDS.filter((field) => last[field] !== undefined).map((field) => [field, last[field]]),
+      ) as unknown as ReceiverVoucher;
+
+      return {
+        key,
+        receiver: {
+          cantidad: group.length,
+          clienteIds: [...new Set(group.flatMap((record) => (record.clienteId ? [record.clienteId] : [])))],
+          ultimo,
+        },
+      };
+    })
+    .toSorted(
+      (a, b) =>
+        b.receiver.cantidad - a.receiver.cantidad ||
+        newestFirst(a.receiver.ultimo as StoredVoucherRecord, b.receiver.ultimo as StoredVoucherRecord) ||
+        (a.key < b.key ? -1 : 1),
+    )
+    .map(({ receiver }) => receiver);
+}
+
+const RECEIVER_VOUCHER_FIELDS = [
+  'cae',
+  'fecha',
+  'numero',
+  'puntoVenta',
+  'receptorCondicionIva',
+  'receptorCuitPais',
+  'receptorDomicilio',
+  'receptorIdImpositivo',
+  'receptorNombre',
+  'receptorNumeroDocumento',
+  'receptorPais',
+  'receptorTipoDocumento',
+  'servicio',
+  'tipo',
+] as const satisfies ReadonlyArray<keyof ReceiverVoucher>;
+
+/** Quién es el receptor, como `RECEIVERS_SQL` del adaptador (`lower`, `upper` y `trim` de SQLite: solo ASCII y espacios). */
+function receiverKey(record: StoredVoucherRecord): string | undefined {
+  const document = record.receptorNumeroDocumento;
+
+  if (document !== undefined) {
+    return document === '0' || record.receptorTipoDocumento === 99 ? undefined : `documento:${document}`;
+  }
+
+  if (record.receptorPais === undefined) {
+    return undefined;
+  }
+
+  if (record.receptorIdImpositivo !== undefined) {
+    const id = record.receptorIdImpositivo.replace(/[ -]/g, '').replace(/[a-z]/g, (letter) => letter.toUpperCase());
+
+    return `exterior:${record.receptorPais}:id:${id}`;
+  }
+
+  if (record.receptorNombre === undefined) {
+    return undefined;
+  }
+
+  const name = record.receptorNombre.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+  return `exterior:${record.receptorPais}:nombre:${name}:${record.receptorCuitPais ?? ''}`;
 }
 
 /** Lo guardado de un registro (de `recordFromIssuedVoucher` o de la E), como lo devuelve la base. */

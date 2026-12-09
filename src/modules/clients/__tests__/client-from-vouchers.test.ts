@@ -76,7 +76,7 @@ async function found(records: readonly StoredVoucherRecord[], clients = memoryCl
 }
 
 describe('findClientCandidates', () => {
-  it.fails('los receptores que no son clientes, del que tiene más comprobantes al que tiene menos', async () => {
+  it('los receptores que no son clientes, del que tiene más comprobantes al que tiene menos', async () => {
     const clients = memoryClientStore([companyClient({ numeroDocumento: CLIENT_CUIT })]);
     const candidates = await found(
       [
@@ -100,7 +100,7 @@ describe('findClientCandidates', () => {
     ]);
   });
 
-  it.fails('con los datos de su último comprobante', async () => {
+  it('con los datos de su último comprobante', async () => {
     const [candidate] = await found([
       toCompany({ fecha: '2026-11-01', receptorDomicilio: 'Viejo 1', receptorNombre: 'Ñandú viejo' }),
       toCompany({
@@ -121,51 +121,45 @@ describe('findClientCandidates', () => {
     expect(candidate?.ultimo).toMatchObject({ fecha: '2026-11-20', tipo: 11 });
   });
 
-  it.fails(
-    'uno del exterior: país, CUIT del país, ID impositivo, nombre y domicilio; sin condición de IVA',
-    async () => {
-      const [candidate] = await found([
-        exported({
-          receptorCuitPais: '55000002126',
-          receptorDomicilio: '1 Main St',
-          receptorIdImpositivo: 'US-1',
-          receptorNombre: 'Acme Inc.',
-        }),
-      ]);
+  it('uno del exterior: país, CUIT del país, ID impositivo, nombre y domicilio; sin condición de IVA', async () => {
+    const [candidate] = await found([
+      exported({
+        receptorCuitPais: '55000002126',
+        receptorDomicilio: '1 Main St',
+        receptorIdImpositivo: 'US-1',
+        receptorNombre: 'Acme Inc.',
+      }),
+    ]);
 
-      expect(candidate?.data).toEqual({
-        cuitPais: '55000002126',
-        domicilio: '1 Main St',
-        idImpositivo: 'US-1',
-        nombre: 'Acme Inc.',
-        pais: 212,
-      });
-    },
-  );
+    expect(candidate?.data).toEqual({
+      cuitPais: '55000002126',
+      domicilio: '1 Main St',
+      idImpositivo: 'US-1',
+      nombre: 'Acme Inc.',
+      pais: 212,
+    });
+  });
 
-  it.fails(
-    'ya es cliente uno del exterior con el mismo país e ID impositivo, o uno al que se le facturó con --cliente',
-    async () => {
-      const clients = memoryClientStore([
-        foreignClient({ alias: 'acme', idImpositivo: 'US-000-TEST' }),
-        foreignClient({ alias: 'globex', idImpositivo: undefined, nombre: 'Globex' }),
-      ]);
-      const [globex] = await clients.list('globex');
+  it('ya es cliente uno del exterior con el mismo país e ID impositivo, o uno al que se le facturó con --cliente', async () => {
+    const clients = memoryClientStore([
+      foreignClient({ alias: 'acme', idImpositivo: 'US-000-TEST' }),
+      foreignClient({ alias: 'globex', idImpositivo: undefined, nombre: 'Globex' }),
+    ]);
+    const [globex] = await clients.list('globex');
 
-      const result = await candidatesOf(
-        [
-          exported({ receptorIdImpositivo: 'us 000 test', receptorNombre: 'ACME' }),
-          // El cliente se editó después (otro nombre), pero se le facturó con `--cliente`.
-          exported({ clienteId: globex?.id, receptorNombre: 'Globex Corporation' }),
-        ],
-        clients,
-      );
+    const result = await candidatesOf(
+      [
+        exported({ receptorIdImpositivo: 'us 000 test', receptorNombre: 'ACME' }),
+        // El cliente se editó después (otro nombre), pero se le facturó con `--cliente`.
+        exported({ clienteId: globex?.id, receptorNombre: 'Globex Corporation' }),
+      ],
+      clients,
+    );
 
-      expect(result).toEqual({ kind: 'all-saved' });
-    },
-  );
+    expect(result).toEqual({ kind: 'all-saved' });
+  });
 
-  it.fails('uno facturado a un cliente que después se eliminó vuelve a ofrecerse', async () => {
+  it('uno facturado a un cliente que después se eliminó vuelve a ofrecerse', async () => {
     const clients = memoryClientStore([foreignClient({ alias: 'acme', idImpositivo: 'US-1' })]);
     const [acme] = await clients.list();
 
@@ -176,12 +170,12 @@ describe('findClientCandidates', () => {
     expect(candidates.map(({ data }) => data.idImpositivo)).toEqual(['US-1']);
   });
 
-  it.fails('sin comprobantes, o solo a consumidor final sin identificar, lo dice', async () => {
+  it('sin comprobantes, o solo a consumidor final sin identificar, lo dice', async () => {
     await expect(candidatesOf([])).resolves.toEqual({ kind: 'none' });
     await expect(candidatesOf([consumer(), consumer()])).resolves.toEqual({ kind: 'none' });
   });
 
-  it.fails('con todos ya como clientes, lo dice', async () => {
+  it('con todos ya como clientes, lo dice', async () => {
     const clients = memoryClientStore([companyClient()]);
 
     await expect(candidatesOf([toCompany(), toCompany(), consumer()], clients)).resolves.toEqual({
@@ -189,7 +183,7 @@ describe('findClientCandidates', () => {
     });
   });
 
-  it.fails('la base de comprobantes que no se puede leer corta con su error', async () => {
+  it('la base de comprobantes que no se puede leer corta con su error', async () => {
     const failure = new LocalDataError('damaged', 'dañada');
 
     await expect(
@@ -202,7 +196,7 @@ describe('findClientCandidates', () => {
 });
 
 describe('clientDataFromReceiver', () => {
-  it.fails('solo CUIT, CUIL y DNI, lo que acepta la base de clientes', () => {
+  it('solo CUIT, CUIL y DNI, lo que acepta la base de clientes', () => {
     const receiver = (receptorTipoDocumento: number, receptorNumeroDocumento = CLIENT_CUIT) =>
       clientDataFromReceiver({ ...toCompany({ receptorNumeroDocumento, receptorTipoDocumento }) });
 
@@ -214,7 +208,7 @@ describe('clientDataFromReceiver', () => {
     expect(receiver(99, '0')).toBeUndefined();
   });
 
-  it.fails('una condición de IVA que no está en la tabla no pasa', () => {
+  it('una condición de IVA que no está en la tabla no pasa', () => {
     expect(clientDataFromReceiver(toCompany({ receptorCondicionIva: 77 }))).not.toHaveProperty('condicionIva');
   });
 });
@@ -224,11 +218,16 @@ describe('addClientsFromVouchers', () => {
     return found(records);
   }
 
-  it.fails('guarda solo los elegidos, con los datos de su último comprobante', async () => {
+  it('guarda solo los elegidos, con los datos de su último comprobante', async () => {
     const all = await candidates([
-      toCompany({ receptorCondicionIva: 1, receptorDomicilio: 'Calle Falsa 123', receptorNombre: 'Ñandú SRL' }),
-      toOther({ receptorNombre: 'Otro' }),
-      toPerson({ receptorCondicionIva: 5, receptorNombre: 'Juan Pérez' }),
+      toCompany({
+        fecha: '2026-11-20',
+        receptorCondicionIva: 1,
+        receptorDomicilio: 'Calle Falsa 123',
+        receptorNombre: 'Ñandú SRL',
+      }),
+      toOther({ fecha: '2026-11-15', receptorNombre: 'Otro' }),
+      toPerson({ fecha: '2026-11-10', receptorCondicionIva: 5, receptorNombre: 'Juan Pérez' }),
     ]);
     const store = memoryClientStore();
     const chosen = all.filter(({ data }) => data.numeroDocumento !== OTHER_CLIENT_CUIT);
@@ -248,15 +247,17 @@ describe('addClientsFromVouchers', () => {
     ]);
   });
 
-  it.fails('sin elegir ninguno, no guarda nada', async () => {
+  it('sin elegir ninguno, no guarda nada', async () => {
     const store = memoryClientStore();
 
     await expect(addClientsFromVouchers(store, [], { padron: NO_PADRON })).resolves.toEqual([]);
     expect(store.calls).toEqual([]);
   });
 
-  it.fails('uno que falla no corta los demás: vuelve con su error', async () => {
-    const [company, other] = await candidates([toCompany({ receptorNombre: 'Ñandú' }), toOther()]);
+  it('uno que falla no corta los demás: vuelve con su error', async () => {
+    const all = await candidates([toCompany({ receptorNombre: 'Ñandú' }), toOther()]);
+    const company = all.find(({ data }) => data.numeroDocumento === CLIENT_CUIT);
+    const other = all.find(({ data }) => data.numeroDocumento === OTHER_CLIENT_CUIT);
     // Otro ARCLI lo guardó mientras se elegía.
     const store = memoryClientStore([companyClient()]);
 
@@ -270,7 +271,7 @@ describe('addClientsFromVouchers', () => {
     expect(results[1]).toMatchObject({ candidate: other, kind: 'created' });
   });
 
-  it.fails('uno del exterior se guarda con su país', async () => {
+  it('uno del exterior se guarda con su país', async () => {
     const [acme] = await candidates([exported({ receptorIdImpositivo: 'US-1', receptorNombre: 'Acme Inc.' })]);
     const store = memoryClientStore();
 
