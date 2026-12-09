@@ -37,6 +37,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Asistente:** en las preguntas de texto, la ayuda de qué escribir va atenuada dentro del campo y desaparece al escribir, como en un formulario.
+
+<details><summary>Detalle</summary>
+
+**La ayuda como placeholder.** Antes la ayuda iba en la pregunta, junto a la de Esc: `Punto de venta y número: (como 3-1234 o 00003-00001234 • [esc] para volver)`. Ahora se ve atenuada dentro del campo vacío y se va con la primera letra, en Constatar (la URL del QR, el código, el punto de venta y número, el monto y el CAE) y en todas las fechas. Es solo una ayuda: Enter con el campo vacío no la toma, y no aparece si la pregunta trae un valor por defecto o lo que habías respondido. Sin color (`NO_COLOR` o `ARCLI_ASCII`) va entre paréntesis. `[esc] para volver` pasa a una línea atenuada debajo de cada pregunta de texto. Las respuestas, el comando equivalente y `--cargar` no cambian.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
