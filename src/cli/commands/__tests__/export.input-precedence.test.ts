@@ -20,6 +20,11 @@ import {
   mergeJson,
 } from './input-precedence.fixtures';
 
+// La propiedad lee su `--cargar` de memoria (`inMemory`); los demás, del disco.
+vi.mock('../../../services/files/read-json-file', async (importOriginal) =>
+  (await import('./input-precedence.memory')).readJsonFileWithMemory(importOriginal),
+);
+
 /** REV-52, tanda 1: la precedencia de cada dato de la factura E y de sus notas, para la mudanza a `modules`. */
 
 const ITEM = { code: undefined, description: 'Del archivo', quantity: 2, unit: undefined, unitPrice: 10 };
@@ -385,7 +390,10 @@ describe('precedencia en la E (propiedad)', () => {
             }
           });
 
-          const input = exportInput({ args, config: { output: { emitirPorDefecto } }, json: mergeJson(files) }, kind);
+          const input = exportInput(
+            { args, config: { output: { emitirPorDefecto } }, inMemory: true, json: mergeJson(files) },
+            kind,
+          );
 
           for (const [key, value] of expected) {
             expect(input[key], key).toEqual(

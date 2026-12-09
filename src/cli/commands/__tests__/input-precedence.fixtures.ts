@@ -12,6 +12,8 @@ import { parseBillingCommandPlan, registerBillingOptions } from '../billing.comm
 import { registerExportOptions } from '../export.command.options';
 import { parseExportCommandPlan } from '../export.command.parser';
 
+import { IN_MEMORY_PATH, jsonInMemory } from './input-precedence.memory';
+
 /**
  * El arnés de la red de REV-52: del comando (flags por commander, `--cargar` desde el disco y config) al plan que se
  * emite. Entra solo por `parseBillingCommandPlan` y `parseExportCommandPlan`, que no cambian de lugar con la mudanza.
@@ -32,15 +34,26 @@ export interface Written {
   readonly config?: Json;
   /** Un objeto es un comprobante y un array, un lote. Sin él no hay `--cargar`. */
   readonly json?: unknown;
+  /**
+   * El `--cargar` sin escribirlo en el disco (`input-precedence.memory.ts`): para las propiedades, que lo arman cientos
+   * de veces. El archivo de tests tiene que mockear `read-json-file` con `readJsonFileWithMemory`.
+   */
+  readonly inMemory?: boolean;
 }
 
-function parseArgs(command: Command, { args = [], json }: Written): Command {
+function parseArgs(command: Command, { args = [], inMemory = false, json }: Written): Command {
+  const path = inMemory ? IN_MEMORY_PATH : inputPath;
+
   if (json !== undefined) {
-    writeFileSync(inputPath, JSON.stringify(json), 'utf8');
+    if (inMemory) {
+      jsonInMemory.set(path, JSON.stringify(json));
+    } else {
+      writeFileSync(path, JSON.stringify(json), 'utf8');
+    }
   }
 
   command.exitOverride().configureOutput({ writeErr: () => undefined, writeOut: () => undefined });
-  command.parse(['node', 'test', ...args, ...(json === undefined ? [] : ['--cargar', inputPath])], { from: 'node' });
+  command.parse(['node', 'test', ...args, ...(json === undefined ? [] : ['--cargar', path])], { from: 'node' });
 
   return command;
 }
