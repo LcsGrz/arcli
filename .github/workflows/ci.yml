@@ -22,11 +22,13 @@ jobs:
         node-version: [22, 24, 26]
         # Windows y macOS solo con la version del release: alcanza para el codigo propio de cada SO (portapapeles,
         # navegador del PDF, spawn con shell, permisos de archivos).
-        include:
-          - os: windows-latest
-            node-version: 24
-          - os: macos-latest
-            node-version: 24
+        # macOS no corre en el push a dev: el PR ya lo corrio sobre el mismo codigo y GitHub suele dejar esos jobs sin
+        # maquina, que se cancelan a los 15 min y dejan la corrida en rojo (decidido el 8/12). Sigue en los PR y en el
+        # push a main. La lista nunca queda vacia: Windows va siempre.
+        include: >-
+          ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/dev'
+          && '[{"os":"windows-latest","node-version":24}]'
+          || '[{"os":"windows-latest","node-version":24},{"os":"macos-latest","node-version":24}]') }}
 
     steps:
       - name: Checkout
@@ -85,8 +87,10 @@ jobs:
   # Los datos locales en SQLite (ARQ-12): node:sqlite cambia entre versiones de Node (el aviso de 22, `defensive`,
   # `undefined` en 26) y el bloqueo de archivos entre sistemas, asi que van en los 3 SO x 4 Node. 22.22.1 es el minimo
   # de "engines"; check-latest para no quedarse con un Node del cache del runner.
-  # macOS solo en el PR a main (la release) y en los push: en los PR a dev GitHub suele dejar esos 4 jobs sin maquina y
-  # los cancela, y frenaban cada merge. En los PR a dev, macOS ya corre la suite completa en `test` (decidido el 4/12).
+  # macOS solo en lo que va a main (el PR a main, que es la release, y el push a main): en los PR a dev GitHub suele
+  # dejar esos 4 jobs sin maquina y los cancela, y frenaban cada merge (decidido el 4/12); en el push a dev tampoco,
+  # porque el PR ya corrio sobre el mismo codigo (decidido el 8/12). En los PR a dev, macOS corre la suite completa en
+  # `test`. En un pull_request, base_ref es la rama destino; en un push, ref es la rama.
   datos-locales:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -95,9 +99,9 @@ jobs:
       fail-fast: false
       matrix:
         os: >-
-          ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref != 'main'
-          && '["ubuntu-latest","windows-latest"]'
-          || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+          ${{ fromJSON((github.base_ref == 'main' || github.ref == 'refs/heads/main')
+          && '["ubuntu-latest","macos-latest","windows-latest"]'
+          || '["ubuntu-latest","windows-latest"]') }}
         node-version: ['22.22.1', '22', '24', '26']
 
     steps:

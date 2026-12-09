@@ -72,7 +72,7 @@ Con `ARCLI_CONFIG_DIR` definida, `yarn dev` usa esa carpeta (con el mismo freno)
 
 `tsconfig.json` tiene `noUncheckedIndexedAccess` (ARQ-15): leer `lista[i]` o `registro[clave]` da `T | undefined`, también en los tests. En los tests, `at`, `first` y `entry` de `src/testing/indices.ts` devuelven el elemento o fallan con un mensaje claro; no se tapa el `undefined` con `!` ni con `as`.
 
-Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado. Antes de cada push corre `lint:guardrails` y `check:repo` (unos 10 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
+Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado, con 30 s por test y por hook (`beforeEach`, `beforeAll` y los demás), de `vitest.related.config.ts`: miran qué hacen los tests, y con la máquina cargada uno de 1 s pasaba los 5 s de vitest y frenaba el commit de quien no lo tocó. Antes de cada push corre `lint:guardrails` y `check:repo` (unos 10 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
 
 ### Guardarraíles
 
@@ -105,6 +105,8 @@ yarn test
 
 Lo que los tests abren por `dataDirectory()` no toca la config real: `src/__tests__/setup.ts` fija carpetas temporales y falla si la de datos queda afuera, y sin `ARCLI_CONFIG_DIR` (un test que la vacía) `dataDirectory()` falla en vez de resolver la de siempre. Un test que abre la config o un caché dice la carpeta (`new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(cwd) })`, con los adaptadores de `src/services/files`; sin disco, `MemoryConfigStore` de `src/testing`) o usa la de la app (`openConfigService`, que toma `ARCLI_CONFIG_DIR`); sin carpeta no compila y, si se saltean los tipos, falla. En `src` (sin los tests) y en los `.ts` y `.mts` de `scripts`, lo controla la regla `arcli/data-directory` (`scripts/lint`), que no ve un alias local ni un `createRequire`.
 
+Las bases SQLite de los tests unitarios no esperan al disco: el mismo setup cambia, en `node:sqlite` y debajo del driver, `synchronous = FULL` y `fullfsync = 1` por `OFF` y `0`, y fuera de `src/services/data` el `-journal` va a memoria (`src/__tests__/sqlite-without-disk-flush.ts`). Un test fuera de esa carpeta que dependa de que el `-journal` se cree en disco tiene que empezar con la línea `// arcli-tests: journal en disco`: si no, pasa en el test y falla en producción. Por ejemplo, una carpeta de solo lectura con la base ya creada (`SQLITE_READONLY_DIRECTORY`, que da `read-only`), los permisos del `-journal` o un `-journal` que quedó suelto (ver `src/cli/__tests__/sqlite-journal-on-disk.test.ts`). En carpetas temporales eso no prueba nada, y con varios agentes o el CI escribiendo a la vez cada COMMIT esperaba al disco y los tests que guardan muchos comprobantes se pasaban del tiempo. Los tests que miran los pragmas siguen viendo los que manda ARCLI, y lo que pasa si un proceso muere a mitad de una escritura lo prueban los e2e de `src/services/data`, sin este setup.
+
 Para cambios de empaquetado o publicación, `yarn open-source:check`.
 
 ### Propiedades
@@ -119,7 +121,7 @@ Sirven para lo que los tests unitarios no ven: el empaquetado de ESM, los errore
 
 ### Datos locales
 
-Los datos locales en SQLite (ARQ-12) tienen su propio job en el CI, `datos-locales`: `node:sqlite` cambia entre versiones de Node y el bloqueo de archivos entre sistemas, así que corre en Linux, macOS y Windows con Node 22.22.1 (el mínimo de `engines`), 22, 24 y 26, con `check-latest`. Hace `yarn build`, los unitarios de `src/services/data` y `src/modules/local-data`, y `src/services/data/__tests__/data.e2e.ts`, que lanza procesos reales sobre `dist/` (fixtures/data-child.mjs): varios guardando a la vez, uno que muere con SIGKILL en medio de una escritura o de una migración, y el aviso de Node 22. En Windows esos unitarios, y los del job `test` (`yarn test:coverage`), corren con `--testTimeout=30000 --hookTimeout=30000`, porque el runner a veces se frena hasta unos 20 s y cortan tests y `beforeEach` (ARQ-23); en Linux y macOS el límite sigue siendo el de vitest, y los e2e tienen el suyo (`vitest.e2e.config.ts`). `validate` espera a este job y a `test`. En local:
+Los datos locales en SQLite (ARQ-12) tienen su propio job en el CI, `datos-locales`: `node:sqlite` cambia entre versiones de Node y el bloqueo de archivos entre sistemas, así que corre en Linux y Windows con Node 22.22.1 (el mínimo de `engines`), 22, 24 y 26, con `check-latest`, y también en macOS en lo que va a `main` (el PR a `main` y el push a `main`). Hace `yarn build`, los unitarios de `src/services/data` y `src/modules/local-data`, y `src/services/data/__tests__/data.e2e.ts`, que lanza procesos reales sobre `dist/` (fixtures/data-child.mjs): varios guardando a la vez, uno que muere con SIGKILL en medio de una escritura o de una migración, y el aviso de Node 22. En Windows esos unitarios, y los del job `test` (`yarn test:coverage`), corren con `--testTimeout=30000 --hookTimeout=30000`, porque el runner a veces se frena hasta unos 20 s y cortan tests y `beforeEach` (ARQ-23); en Linux y macOS el límite sigue siendo el de vitest, y los e2e tienen el suyo (`vitest.e2e.config.ts`). `validate` espera a este job y a `test`. En local:
 
 ```bash
 yarn build && yarn vitest run --config vitest.e2e.config.ts src/services/data
@@ -213,7 +215,7 @@ Como `main` es la default, GitHub y `gh pr create` proponen `main` como base: lo
 
 Hay tres workflows en `.github/workflows/`:
 
-- **CI** (`ci.yml`): en cada push a `main` o `dev` y en cada pull request instala sin scripts de dependencias (`--ignore-scripts`) y corre lint, typecheck, tests con cobertura, build, los tests de punta a punta y `pack:check` (en Windows, también `pdf:probar`). En Linux con Node 22 (el mínimo de `engines`), 24 y 26; en Windows y macOS con Node 24.
+- **CI** (`ci.yml`): en cada push a `main` o `dev` y en cada pull request instala sin scripts de dependencias (`--ignore-scripts`) y corre lint, typecheck, tests con cobertura, build, los tests de punta a punta y `pack:check` (en Windows, también `pdf:probar`). En Linux con Node 22 (el mínimo de `engines`), 24 y 26; en Windows y macOS con Node 24. El push a `dev` no corre macOS (ni en `test` ni en `datos-locales`): el PR ya lo corrió sobre el mismo código y GitHub suele dejar esos jobs sin máquina.
 - **Release** (`release.yml`): se dispara al publicar una release de GitHub y publica en npm lo que apunta su tag. Falla si el tag no coincide con la versión de `package.json` o no está en `main`. Tiene tres jobs: `build` valida, empaqueta y prueba el `.tgz` sin permiso para publicar y arma el SBOM; `sbom` adjunta el SBOM a la release de GitHub; `publish` solo baja el `.tgz` y lo publica. No usa cache y no corre scripts de dependencias.
 
   `publish` corre en el environment `npm`, que solo acepta tags `v*` y espera tu aprobación en Actions ("Review deployments"). Los tags `v*` están protegidos por un ruleset ("Tags de release"): solo un admin del repo los puede crear, mover o borrar.
@@ -263,7 +265,7 @@ Las instrucciones para agentes están en [AGENTS.md](../AGENTS.md) y la referenc
 `scripts/agent/stop-check.mjs` corre cada vez que Claude termina una respuesta:
 
 - Si `src/` no cambió desde la última verificación verde de la sesión, sale enseguida (~0,1 s).
-- Si cambió, corre `eslint --fix` y `vitest related` sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
+- Si cambió, corre `eslint --fix` y `vitest related` (con `vitest.related.config.ts`, como el pre-commit) sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
 - Nunca bloquea dos veces por el mismo diff: si Claude vuelve a terminar sin cambiar nada, solo te muestra un aviso.
 - Si cambió `src/cli/` o `src/modules/` (salvo tests, `storybook/` y `*.internal.ts`) y en la rama no se tocó ningún doc (`docs/`, `README.md`, `llms.txt`, `CHANGELOG.md`), le recuerda a Claude la [tabla de documentación](../CONTRIBUTING.md#documentación). Una vez por sesión.
 

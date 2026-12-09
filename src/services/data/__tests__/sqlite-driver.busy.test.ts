@@ -11,7 +11,7 @@ import {
 } from '../sqlite-driver';
 import { classifySqliteError } from '../sqlite-errors';
 
-import { loadSqlite, temporaryDataDirectory } from './local-data.fixtures';
+import { holdInWorker, loadSqlite, temporaryDataDirectory } from './local-data.fixtures';
 
 const sqliteError = (errcode: number, message = 'database is locked') =>
   Object.assign(new Error(message), { code: 'ERR_SQLITE_ERROR', errcode });
@@ -289,36 +289,6 @@ function countingSqlite() {
   }
 
   return { counted, driver: sqliteDriverOver({ DatabaseSync: Counting } as unknown as NativeSqliteModule) };
-}
-
-/**
- * Otro hilo abre `file` y corre `sql` (que toma la base), avisa con `taken` y suelta (`ROLLBACK`) a los `holdMs`.
- * Devuelve cuándo terminó.
- */
-async function holdInWorker(file: string, sql: string, holdMs: number): Promise<{ readonly done: Promise<unknown> }> {
-  const taken = new Int32Array(new SharedArrayBuffer(4));
-  const worker = new Worker(
-    `
-    const { workerData } = require('node:worker_threads');
-    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
-    const { file, sql, holdMs, taken } = workerData;
-    const database = new DatabaseSync(file, { timeout: 1000 });
-    database.exec(sql);
-    Atomics.store(taken, 0, 1);
-    Atomics.notify(taken, 0);
-    Atomics.wait(taken, 0, 1, holdMs);
-    database.exec('ROLLBACK');
-    database.close();
-    `,
-    { eval: true, workerData: { file, holdMs, sql, taken } },
-  );
-  const done = new Promise((resolve) => worker.once('exit', resolve));
-
-  while (Atomics.load(taken, 0) !== 1) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-
-  return { done };
 }
 
 describe('sqlite-driver: la espera con SQLite de verdad (ARQ-30)', () => {

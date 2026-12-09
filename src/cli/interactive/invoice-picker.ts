@@ -46,6 +46,7 @@ import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices
 
 import { type ArcaWaitOptions, waitForArca } from './arca-wait';
 import { PinnedSeparator } from './list-select';
+import { pageSaves } from './page-saves';
 import { askPointOfSale, type PointOfSaleList, pointOfSaleList, sessionSalesPointsGateway } from './point-of-sale';
 import {
   askTextStep,
@@ -465,14 +466,32 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   let savedFromArca = 0;
   let skippedAny = false;
   let lastNumber = 0;
+  const scope = { environment, pointOfSale, shortcut: voucherKind.shortcut };
+  // Lo de cada tanda de "cargar mas" se guarda despues de mostrarla (page-saves.ts). Su base, aparte y sin cambiarle
+  // el texto a ningun spinner: con la base tomada, cada intento bloquea a lo sumo unos 50 ms (`responsive`).
+  const saves = pageSaves(
+    { ...scope, fetched: voucherKind },
+    {
+      key: `${session.runtime.cuit}-${environment}`,
+      open: (singleAttempt) => openLocalVoucherRecords(session.runtime, { responsive: true, singleAttempt }),
+    },
+  );
+  const pageOptions: VoucherLookupOptions = { ...lookup.options, records: saves.records };
   // Desde el ultimo numero (la primera tanda, tambien al reintentarla) registra el ultimo; las demas son paginas.
   const listFrom = async (fromNumber: number): Promise<T[]> => {
     const request = { environment, limit: pageSize, pointOfSale };
-    const list = await asQuery(() =>
-      fromNumber === lastNumber
-        ? lookupVoucherList(source.lookup, { ...request, lastNumber }, lookup.options)
-        : lookupVoucherPage(source.lookup, { ...request, fromNumber }, lookup.options),
-    );
+    const list = await asQuery(async () => {
+      if (fromNumber === lastNumber) {
+        return lookupVoucherList(source.lookup, { ...request, lastNumber }, lookup.options);
+      }
+
+      // Tambien si la tanda se descarta porque se eligio otra cosa: igual se guarda.
+      const page = await lookupVoucherPage(source.lookup, { ...request, fromNumber }, pageOptions);
+
+      saves.later(page);
+
+      return page;
+    });
     const listed = source.vouchersOf(list);
     const batch: T[] = [];
 
@@ -501,7 +520,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       writeTerminalOutput(notice);
     }
 
-    warnLocalLookup(localIn.get(batch) ?? {}, { environment, pointOfSale, shortcut: voucherKind.shortcut });
+    warnLocalLookup(localIn.get(batch) ?? {}, scope);
   };
   const originsOnScreen = (): string[] => (showOrigins ? originsLegend(savedFromArca) : []);
 
@@ -551,6 +570,9 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
   try {
     for (;;) {
+      // Lo que termino de guardarse desde el ultimo redibujo: a la leyenda y, si algo paso con la base, el aviso.
+      savedFromArca += saves.showFinished();
+
       const choices: Array<Choice<PickerChoice<T>> | Separator> = [];
 
       // El listado y "cargar mas" van entre lineas punteadas; buscar a mano queda afuera.
@@ -617,6 +639,8 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
           nextNumber -= pageSize;
           warnBatch(result.loaded);
 
+          await saves.briefly();
+
           if (firstBatchPending) {
             // Como si la primera tanda llegara ahora.
             firstBatchPending = false;
@@ -639,7 +663,21 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         // Se eligio otra opcion antes de que terminara la carga: lo que llegue se descarta.
         answer = result.answer;
       } else {
-        answer = await chooseStep(message, choices, defaultChoice, pageSizeOnScreen, listOptions());
+        // Mientras se guarda una tanda, la lista queda en pantalla y se redibuja con la leyenda al terminar.
+        const result = (await saves.chooseWhileSaving(
+          message,
+          choices,
+          defaultChoice,
+          pageSizeOnScreen,
+          listOptions(),
+        )) ?? { answer: await chooseStep(message, choices, defaultChoice, pageSizeOnScreen, listOptions()) };
+
+        if ('loaded' in result) {
+          defaultChoice = markedValue() ?? defaultChoice;
+          continue;
+        }
+
+        answer = result.answer;
       }
 
       // Lo escrito sigue solo mientras la lista se redibuja por una carga.
@@ -694,5 +732,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
     }
   } finally {
     background.abort();
+    // No espera lo que sigue guardandose: lo elegido sigue enseguida y el aviso sale en la proxima pantalla.
+    saves.close();
   }
 }

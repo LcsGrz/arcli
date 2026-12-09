@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
 import { afterEach, expect } from 'vitest';
 
 import type { Clock } from '../../../lib/time/clock';
@@ -277,4 +278,40 @@ export function caes(file: string): string[] {
       .all()
       .map(({ cae }) => String(cae)),
   );
+}
+
+/**
+ * Otro hilo abre `file` y corre `sql` (que toma la base: `BEGIN IMMEDIATE`, o `BEGIN; SELECT …` para leer), y la suelta
+ * (`ROLLBACK`) a los `holdMs`. Vuelve cuando ya la tomó: `held` dice si todavía la tiene y `done`, cuándo terminó.
+ */
+export async function holdInWorker(
+  file: string,
+  sql: string,
+  holdMs: number,
+): Promise<{ readonly done: Promise<unknown>; readonly held: () => boolean }> {
+  // [0]: 1 tomada, 2 suelta.
+  const state = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(
+    `
+    const { workerData } = require('node:worker_threads');
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+    const { file, sql, holdMs, state } = workerData;
+    const database = new DatabaseSync(file, { timeout: 1000 });
+    database.exec(sql);
+    Atomics.store(state, 0, 1);
+    Atomics.notify(state, 0);
+    Atomics.wait(state, 0, 1, holdMs);
+    database.exec('ROLLBACK');
+    database.close();
+    Atomics.store(state, 0, 2);
+    `,
+    { eval: true, workerData: { file, holdMs, sql, state } },
+  );
+  const done = new Promise((resolve) => worker.once('exit', resolve));
+
+  while (Atomics.load(state, 0) === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  return { done, held: () => Atomics.load(state, 0) === 1 };
 }

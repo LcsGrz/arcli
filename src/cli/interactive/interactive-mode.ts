@@ -22,6 +22,7 @@ import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
 import { markIfNew } from './new-mark';
 import { runNoteFlow } from './note.flow';
+import { finishPageSaves, showUndeliveredPageSaves } from './page-saves';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
@@ -234,6 +235,14 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
 
   try {
     await runAssistant(options, updateQuery, openHeader);
+  } catch (error) {
+    // Con la segunda señal no se escribe nada más. Con otro error, primero el error (lo escribe quien llama, apenas
+    // esto rechaza) y después la espera de lo que sigue guardándose, que igual deja el proceso vivo hasta terminar.
+    if (!(error instanceof ResentSignalError)) {
+      void finishPageSaves();
+    }
+
+    throw error;
   } finally {
     // Sin esto, una consulta colgada deja el proceso vivo hasta que vence su plazo.
     updateQuery.cancel();
@@ -307,6 +316,10 @@ async function runAssistant(
 
   for (;;) {
     let option: MenuOption;
+
+    // Lo de "Cargar más" que terminó de guardarse con su lista ya cerrada, si algo pasó con la base.
+    showUndeliveredPageSaves();
+
     // La que ya se sabe es una opcion mas; la que llega despues aparece con el menu abierto, si entra.
     const update = updateQuery.value() ?? undefined;
     const updateIsLive = updateQuery.value() === undefined && liveListFits(choices, header.possibleTexts());
@@ -343,6 +356,8 @@ async function runAssistant(
         const chosen = updateQuery.value();
 
         if (chosen && (await runUpdateFlow(chosen))) {
+          await finishPageSaves();
+
           return;
         }
       } else if (option === 'config') {
@@ -374,6 +389,8 @@ async function runAssistant(
     headerIsLive = await prepareHeader(header, choices);
   }
 
+  // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de la despedida.
+  await finishPageSaves();
   writeTerminalOutput(colorize(`¡Hasta la próxima! Guías y ayuda: ${DOCS_SITE_URL}`, 'muted'));
 }
 
