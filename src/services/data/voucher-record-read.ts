@@ -54,7 +54,7 @@ function readChildRows(connection: SqliteConnection, where: string, parameters: 
   );
 }
 
-/** @internal Exportada para voucher-record-period.ts. Una columna que no puede faltar: NULL o de otro tipo es dañada. */
+/** @internal Exportada para voucher-record-period.ts y voucher-record-receivers.ts. Una columna que no puede faltar: NULL o de otro tipo es dañada. */
 export function decodeRequired<K extends ColumnKind>(
   row: Readonly<Record<string, unknown>>,
   column: string,

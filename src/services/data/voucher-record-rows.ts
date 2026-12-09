@@ -217,7 +217,7 @@ export function damaged(what: string): LocalDataError {
 }
 
 /**
- * @internal Exportada para voucher-record-period.ts y voucher-record-read.ts. Lee una columna; un tipo que no es el de la columna es una base
+ * @internal Exportada para voucher-record-period.ts, voucher-record-read.ts y voucher-record-receivers.ts. Lee una columna; un tipo que no es el de la columna es una base
  * dañada. NULL es `undefined`.
  */
 export function decode(row: Readonly<Record<string, unknown>>, column: string, kind: ColumnKind): unknown {

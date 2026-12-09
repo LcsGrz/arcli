@@ -1,0 +1,45 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = Agregar desde tus comprobantes (nuevo)
+
+? [seleccion multiple] ¿A cuáles agregamos como clientes?
+  [ ] Panadería La Espiga SRL (3) — El último, Factura A del 01/12/2026 · CUIT 30-70000000-8
+  [ ] Globex Corp. (2) — El último, Factura de exportación E del 28/11/2026 · Exterior · país 212
+  [ ] María López (1) — El último, Factura B del 25/11/2026 · DNI 23.456.789
+  ayuda: Se guardan con los datos de su último comprobante.
+  = Panadería La Espiga SRL (3), Globex Corp. (2)
+
+== pantalla ==
+┌                                                                                          ┐
+
+         Se guardan en tus clientes, que son los mismos en testing y en producción.
+
+└                                                                                          ┘
+
+? [lista] ¿Guardamos a los 2 como clientes?
+  arranca en: (ninguna)
+  · Sí, guardarlos
+  · No, volver a la lista
+  = Sí, guardarlos
+
+== pantalla ==
+┌ 2 CLIENTES AGREGADOS ────────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  • Panadería La Espiga SRL · CUIT 30-70000000-8                                          │
+│  • Globex Corp. · Exterior · Estados Unidos (212)                                        │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                        GUARDADOS                                         │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Agregar desde tus comprobantes (nuevo)
+  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  > Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = ← Volver
