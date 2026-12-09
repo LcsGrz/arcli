@@ -97,6 +97,15 @@ export function isArcaOnly(
 type Attempt<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: LocalSaveFailureReason };
 
+/** Como `attempt`, para algo síncrono: un mapeo de lo de ARCA a un registro. */
+function attemptNow<T>(run: () => T): Attempt<T> {
+  try {
+    return { ok: true, value: run() };
+  } catch (error) {
+    return { ok: false, reason: failureOf(error).reason };
+  }
+}
+
 async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
   try {
     return { ok: true, value: await run() };
@@ -242,12 +251,8 @@ async function lookupDetail<Missing>(
       return onMissing(local);
     }
 
-    const record = records && canWrite(local) ? recordOfDetail(detail) : undefined;
-
-    if (record && records) {
-      const saved = await attempt(() => records.save(record));
-
-      local = saved.ok ? withOutcomes(local, [record], [saved.value]) : { ...local, saveFailed: saved.reason };
+    if (records && canWrite(local)) {
+      local = { ...local, ...(await saveRecord(records, () => recordOfDetail(detail))) };
     }
 
     return { ...detail, local, origin: { kind: 'arca' } };
@@ -263,7 +268,9 @@ export async function saveArcaVoucher(
   voucher: IssuedVoucher,
   scope: { readonly arcaType: number; readonly pointOfSale: number },
 ): Promise<LocalLookupReport> {
-  return saveRecord(records, recordFromIssuedVoucher(voucher, { puntoVenta: scope.pointOfSale, tipo: scope.arcaType }));
+  return saveRecord(records, () =>
+    recordFromIssuedVoucher(voucher, { puntoVenta: scope.pointOfSale, tipo: scope.arcaType }),
+  );
 }
 
 /**
@@ -274,13 +281,27 @@ export async function saveArcaExportVoucher(
   records: VoucherRecordStore,
   voucher: ExportIssuedVoucher,
 ): Promise<LocalLookupReport> {
-  return saveRecord(
-    records,
+  return saveRecord(records, () =>
     recordFromExportIssuedVoucher(voucher, { puntoVenta: voucher.pointOfSale, tipo: voucher.arcaType }),
   );
 }
 
-async function saveRecord(records: VoucherRecordStore, record: VoucherRecord | undefined): Promise<LocalLookupReport> {
+/**
+ * Guarda lo que arma `build` (un mapeo de voucher-record.mapping.ts, que se corre adentro: si lanza, como un dato de
+ * ARCA que no se puede pasar a la base, es `unexpected`, como en `createLocalRecorder`). Nunca falla.
+ */
+async function saveRecord(
+  records: VoucherRecordStore,
+  build: () => VoucherRecord | undefined,
+): Promise<LocalLookupReport> {
+  const built = attemptNow(build);
+
+  if (!built.ok) {
+    return { saveFailed: built.reason };
+  }
+
+  const record = built.value;
+
   if (!record) {
     return {};
   }
@@ -428,11 +449,19 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
     }
   }
 
-  const toSave = fetched.flatMap((voucher) => {
-    const record = voucher.unreadable ? undefined : access.toRecord(voucher);
+  // El mapeo, adentro de `attempt`: uno que lanza (un dato de ARCA que no se puede pasar a la base) no se guarda y
+  // queda `unexpected`, pero los demás se guardan igual. Así `save` de una página nunca falla.
+  const toSave: VoucherRecord[] = [];
 
-    return record ? [record] : [];
-  });
+  for (const voucher of fetched) {
+    const built = attemptNow(() => (voucher.unreadable ? undefined : access.toRecord(voucher)));
+
+    if (!built.ok) {
+      local = { ...local, saveFailed: built.reason };
+    } else if (built.value) {
+      toSave.push(built.value);
+    }
+  }
 
   if (toSave.length === 0) {
     return { local, savedFromArca: 0 };

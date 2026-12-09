@@ -22,6 +22,7 @@ import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
 import { markIfNew } from './new-mark';
 import { runNoteFlow } from './note.flow';
+import { finishPageSaves, showUndeliveredPageSaves } from './page-saves';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
@@ -238,6 +239,8 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
     // Sin esto, una consulta colgada deja el proceso vivo hasta que vence su plazo.
     updateQuery.cancel();
     headers.forEach((header) => header.cancel());
+    // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de cerrar.
+    await finishPageSaves();
   }
 }
 
@@ -307,6 +310,10 @@ async function runAssistant(
 
   for (;;) {
     let option: MenuOption;
+
+    // Lo de "Cargar más" que terminó de guardarse con su lista ya cerrada, si algo pasó con la base.
+    showUndeliveredPageSaves();
+
     // La que ya se sabe es una opcion mas; la que llega despues aparece con el menu abierto, si entra.
     const update = updateQuery.value() ?? undefined;
     const updateIsLive = updateQuery.value() === undefined && liveListFits(choices, header.possibleTexts());

@@ -437,10 +437,8 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
     // Lo guardado primero, salvo en testing (decision 10); lo traido de ARCA se guarda igual (LIBRO-1 PR 3b).
     options: {
       arcaOnly: isArcaOnly({}, session.runtime),
-      // Con la base tomada, cada intento bloquea poco: lo de "cargar mas" se guarda con la lista en pantalla.
       records: openLocalVoucherRecords(session.runtime, {
         onWaiting: () => waiting.setText(LOCAL_RECORDS_BUSY_TEXT),
-        responsive: true,
       }),
     },
     search: (run, waitOptions) =>
@@ -468,15 +466,13 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   let savedFromArca = 0;
   let skippedAny = false;
   let lastNumber = 0;
-  // Lo de cada tanda de "cargar mas" se guarda despues de mostrarla: con la base tomada por otro ARCLI la lista no
-  // espera. Lo que termino se suma a la leyenda y se avisa en el proximo redibujo.
-  const saves = pageSaves();
   const scope = { environment, pointOfSale, shortcut: voucherKind.shortcut };
-  const showSaved = () => {
-    for (const { local, savedFromArca: count } of saves.take()) {
-      savedFromArca += count;
-      warnLocalLookup(local, scope);
-    }
+  // Lo de cada tanda de "cargar mas" se guarda despues de mostrarla (page-saves.ts). Su base, aparte y sin cambiarle
+  // el texto a ningun spinner: con la base tomada, cada intento bloquea a lo sumo unos 50 ms (`responsive`).
+  const saves = pageSaves(scope);
+  const pageOptions: VoucherLookupOptions = {
+    ...lookup.options,
+    records: lookup.options.records && openLocalVoucherRecords(session.runtime, { responsive: true }),
   };
   // Desde el ultimo numero (la primera tanda, tambien al reintentarla) registra el ultimo; las demas son paginas.
   const listFrom = async (fromNumber: number): Promise<T[]> => {
@@ -487,7 +483,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       }
 
       // Tambien si la tanda se descarta porque se eligio otra cosa: igual se guarda.
-      const page = await lookupVoucherPage(source.lookup, { ...request, fromNumber }, lookup.options);
+      const page = await lookupVoucherPage(source.lookup, { ...request, fromNumber }, pageOptions);
 
       saves.later(page);
 
@@ -569,12 +565,10 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   let loading: Promise<T[]> | undefined;
   const background = new AbortController();
 
-  let thrown = false;
-
   try {
     for (;;) {
       // Lo que termino de guardarse desde el ultimo redibujo: a la leyenda y, si algo paso con la base, el aviso.
-      showSaved();
+      savedFromArca += saves.showFinished();
 
       const choices: Array<Choice<PickerChoice<T>> | Separator> = [];
 
@@ -665,16 +659,15 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
         // Se eligio otra opcion antes de que terminara la carga: lo que llegue se descarta.
         answer = result.answer;
-      } else if (saves.pending()) {
-        // La lista queda en pantalla mientras se guarda la ultima tanda; al terminar se redibuja con la leyenda.
-        const result = await chooseStepWhileLoading(
+      } else {
+        // Mientras se guarda una tanda, la lista queda en pantalla y se redibuja con la leyenda al terminar.
+        const result = (await saves.chooseWhileSaving(
           message,
           choices,
           defaultChoice,
           pageSizeOnScreen,
-          saves.pending() ?? Promise.resolve(),
           listOptions(),
-        );
+        )) ?? { answer: await chooseStep(message, choices, defaultChoice, pageSizeOnScreen, listOptions()) };
 
         if ('loaded' in result) {
           defaultChoice = markedValue() ?? defaultChoice;
@@ -682,8 +675,6 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         }
 
         answer = result.answer;
-      } else {
-        answer = await chooseStep(message, choices, defaultChoice, pageSizeOnScreen, listOptions());
       }
 
       // Lo escrito sigue solo mientras la lista se redibuja por una carga.
@@ -736,26 +727,9 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       await onPick(picked);
       defaultChoice = answer;
     }
-  } catch (error) {
-    thrown = true;
-    throw error;
   } finally {
     background.abort();
-    await finishSaving(thrown);
-  }
-
-  /**
-   * Al salir del selector, lo de "cargar mas" que sigue guardandose se espera y se avisa si no se pudo (`finish`). Si
-   * ya se salia por un error, ese sigue aunque se corte la espera con Ctrl+C.
-   */
-  async function finishSaving(quiet: boolean): Promise<void> {
-    try {
-      await saves.finish();
-      showSaved();
-    } catch (error) {
-      if (!quiet) {
-        throw error;
-      }
-    }
+    // No espera lo que sigue guardandose: lo elegido sigue enseguida y el aviso sale en la proxima pantalla.
+    saves.close();
   }
 }

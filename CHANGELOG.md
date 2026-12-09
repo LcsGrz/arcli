@@ -43,7 +43,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 <details><summary>Detalle</summary>
 
-**Cargar más sin esperar a la base.** En Mis comprobantes, Repetir y las notas, si otro ARCLI tenía la base tomada (por ejemplo, emitiendo un lote), **Cargar más…** dejaba la pantalla quieta hasta 5 segundos por intento mientras guardaba lo traído de ARCA, sin responder al teclado. Ahora la tanda nueva se ve apenas llega y la lista responde mientras se guarda: cuando termina, la leyenda suma lo guardado y, si no se pudo guardar, aparece el aviso de siempre. Si salís de la lista antes de que termine, un spinner dice que espera a la base (hasta unos 35 s) y después avisa si no se pudo; con Ctrl+C dejás de esperar. Los comandos no cambian.
+**Cargar más sin esperar a la base.** En Mis comprobantes, Repetir y las notas, si otro ARCLI tenía la base tomada (por ejemplo, emitiendo un lote), **Cargar más…** dejaba la pantalla quieta hasta 5 segundos por intento mientras guardaba lo traído de ARCA, sin responder al teclado. Ahora la tanda nueva se ve apenas llega y la lista responde mientras se guarda: cuando termina, la leyenda suma lo guardado y, si no se pudo guardar, aparece el aviso de siempre. Si elegís un comprobante o salís de la lista (también con Ctrl+C) antes de que termine, seguís enseguida con lo elegido: se sigue guardando mientras ARCLI esté abierto y, si no se pudo, el aviso sale en la próxima pantalla. Al cerrar ARCLI con un guardado pendiente, un spinner dice que espera a la base (hasta unos 35 s); con Ctrl+C ARCLI se cierra sin guardarlo, y lo traído se vuelve a pedir a ARCA la próxima vez. Los comandos no cambian.
 
 </details>
 

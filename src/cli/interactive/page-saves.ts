@@ -1,72 +1,148 @@
+import type { Separator } from '@inquirer/core';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { createTaskQueue } from '../../lib/concurrency/task-queue';
+import type { ArcliEnvironment } from '../../modules/config/config.schemas';
+import type { Back } from '../../modules/interactive/wizard';
+import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { LookedUpVoucherPage, SavedFromArca } from '../../modules/vouchers/voucher-lookup';
-import { LOCAL_RECORDS_WAITING_TEXT } from '../local-records';
+import { LOCAL_RECORDS_WAITING_TEXT, writeLocalDataNotices } from '../local-records';
 
-import { waitForArca } from './arca-wait';
+import { waitForLocalSaves } from './arca-wait';
+import { type Choice, chooseStepWhileLoading, type ListStepOptions, type LoadingResult } from './prompts';
+
+/*
+ * Lo que trae "Cargar más" del selector de comprobantes se guarda después de mostrarlo: con la base tomada por otro
+ * ARCLI guardar puede tardar hasta unos 35 s y la lista no lo espera. Los guardados van de a uno y en orden, para todo
+ * el asistente. Salir del selector (también con Ctrl+C) no los espera ni los corta: siguen mientras ARCLI esté abierto,
+ * y lo que pasó con la base se avisa en la próxima pantalla que lo puede mostrar (el mismo selector si sigue abierto,
+ * otro selector o el menú) y, al cerrar ARCLI, después de esperarlos.
+ */
 
 /**
- * Cuanto se espera el guardado de una tanda de "cargar mas" antes de mostrarla, en ms. Con la base libre guardar tarda
- * unos ms: la tanda llega con la leyenda completa, como siempre. Con la base tomada por otro ARCLI se muestra igual y
- * la lista se redibuja cuando termina de guardar. Menos que lo que se nota (unos 200 ms), con el intento corto de la
- * base (`responsive`, unos 50 ms) adentro.
+ * Cuánto espera el selector el guardado de una tanda antes de redibujarla, en ms. El guardado arranca en esa espera:
+ * con la base libre tarda unos ms y la tanda llega con la leyenda completa, como siempre. Con la base tomada, el primer
+ * intento bloquea el proceso a lo sumo unos 50 ms (`responsive`) y la tanda se dibuja al vencer la espera; la lista se
+ * redibuja otra vez cuando termina de guardar. Todo, menos que lo que se nota (unos 200 ms).
  */
 const SAVE_GRACE_MS = 50;
 
-/**
- * Lo de cada tanda de "cargar mas" del selector, que se guarda despues de mostrarla (`LookedUpVoucherPage.save`): con
- * la base tomada por otro ARCLI, la lista no espera al guardado.
- */
-interface PageSaves {
-  /** Guarda lo de `page` despues del redibujo que la trae, detras de los anteriores: de a uno y en orden. */
-  later(page: LookedUpVoucherPage): void;
-  /** El guardado que sigue pendiente, si hay: para redibujar la lista cuando termina. */
-  pending(): Promise<void> | undefined;
-  /** Espera el pendiente a lo sumo `SAVE_GRACE_MS`. */
-  briefly(): Promise<void>;
-  /** Los que terminaron desde la ultima vez, en orden, para sumarlos a la leyenda y avisar. */
-  take(): SavedFromArca[];
-  /**
-   * Al salir del selector, espera el pendiente con su spinner: si no, saldria de ARCLI sin avisar si no se pudo guardar.
-   * Ctrl+C deja de esperarlo (sigue mientras ARCLI este abierto) y rechaza como un Ctrl+C en una pregunta.
-   */
-  finish(): Promise<void>;
+/** El tipo y punto de venta del selector, para el texto de los avisos. */
+interface NoticeScope {
+  readonly environment: ArcliEnvironment;
+  readonly pointOfSale: number;
+  readonly shortcut: string;
 }
 
-export function pageSaves(): PageSaves {
-  let saving: Promise<void> | undefined;
-  const saved: SavedFromArca[] = [];
+const queue = createTaskQueue(1);
+/** Los guardados que todavía no terminaron, de todos los selectores. */
+const inFlight = new Set<Promise<void>>();
+/** Lo que terminó cuando su selector ya estaba cerrado: se avisa en la próxima pantalla. */
+const undelivered: Array<{ readonly report: SavedFromArca; readonly scope: NoticeScope }> = [];
+
+function warn(report: SavedFromArca, scope: NoticeScope): void {
+  writeLocalDataNotices(describeLocalLookup(report.local, scope));
+}
+
+/** Los avisos de guardados que terminaron con su selector cerrado. Sin nada pendiente, no escribe nada. */
+export function showUndeliveredPageSaves(): void {
+  for (const { report, scope } of undelivered.splice(0)) {
+    warn(report, scope);
+  }
+}
+
+/**
+ * Al cerrar el asistente: espera lo que sigue guardándose (con su spinner, si tarda) y lo avisa. Ctrl+C acá corta
+ * ARCLI como siempre, sin un segundo Ctrl+C: el guardado en curso no se confirma y lo traído se vuelve a pedir a ARCA
+ * la próxima vez.
+ */
+export async function finishPageSaves(): Promise<void> {
+  if (inFlight.size > 0) {
+    await waitForLocalSaves(LOCAL_RECORDS_WAITING_TEXT, () => Promise.all([...inFlight]));
+  }
+
+  showUndeliveredPageSaves();
+}
+
+/** Lo que el selector usa de cada tanda de "cargar más" que se guarda después de mostrarla. */
+interface PageSaves {
+  /** Guarda lo de `page` detrás de los anteriores. También después de `close`: avisa en la próxima pantalla. */
+  later(page: LookedUpVoucherPage): void;
+  /** Espera los guardados de este selector a lo sumo `SAVE_GRACE_MS`. */
+  briefly(): Promise<void>;
+  /**
+   * Avisa lo que terminó de guardarse desde la última vez (también lo de selectores ya cerrados) y devuelve cuántos
+   * guardó de este selector, para la leyenda.
+   */
+  showFinished(): number;
+  /**
+   * Con un guardado de este selector pendiente, la lista en pantalla hasta que termina (`loaded`) o se elige algo
+   * (`answer`). Sin nada pendiente, `undefined`.
+   */
+  chooseWhileSaving<T>(
+    message: string,
+    choices: ReadonlyArray<Choice<T> | Separator>,
+    defaultValue: Back | T | undefined,
+    pageSize: number,
+    options: ListStepOptions<T>,
+  ): Promise<LoadingResult<T, void>> | undefined;
+  /** El selector se cierra: lo terminado y no avisado se avisa ya; lo pendiente, en la próxima pantalla. */
+  close(): void;
+}
+
+export function pageSaves(scope: NoticeScope): PageSaves {
+  const pending = new Set<Promise<void>>();
+  const finished: SavedFromArca[] = [];
+  let open = true;
+  const anyPending = () => (pending.size > 0 ? Promise.race(pending) : undefined);
 
   return {
     async briefly() {
-      if (saving) {
-        await Promise.race([saving, delay(SAVE_GRACE_MS)]);
+      if (pending.size > 0) {
+        await Promise.race([Promise.all(pending), delay(SAVE_GRACE_MS)]);
       }
     },
-    async finish() {
-      const pending = saving;
+    chooseWhileSaving(message, choices, defaultValue, pageSize, options) {
+      const saving = anyPending();
 
-      if (pending) {
-        await waitForArca(LOCAL_RECORDS_WAITING_TEXT, () => pending, { pending: true });
-      }
+      return saving && chooseStepWhileLoading(message, choices, defaultValue, pageSize, saving, options);
+    },
+    close() {
+      open = false;
+      finished.splice(0).forEach((report) => warn(report, scope));
     },
     later(page) {
-      const next = (saving ?? Promise.resolve())
-        // Despues del redibujo que trae la tanda: con la base tomada, el primer intento bloquea un poco.
-        .then(() => new Promise((resolve) => setImmediate(resolve)))
-        .then(async () => {
-          // `save` nunca falla: lo que paso con la base vuelve como dato.
-          saved.push(await page.save());
-        })
-        .finally(() => {
-          if (saving === next) {
-            saving = undefined;
-          }
-        });
+      const saved = queue
+        .add(async () => {
+          // Que quien llama arranque antes su espera (`briefly`): el primer intento con la base tomada bloquea un poco.
+          await new Promise((resolve) => setImmediate(resolve));
 
-      saving = next;
+          return page.save();
+        })
+        // `save` no falla; si algo lo hiciera, que no trabe la cola ni se pierda el aviso.
+        .catch((): SavedFromArca => ({ local: { saveFailed: 'unexpected' }, savedFromArca: 0 }));
+      const done: Promise<void> = saved.then((report) => {
+        pending.delete(done);
+        inFlight.delete(done);
+
+        if (open) {
+          finished.push(report);
+        } else {
+          undelivered.push({ report, scope });
+        }
+      });
+
+      pending.add(done);
+      inFlight.add(done);
     },
-    pending: () => saving,
-    take: () => saved.splice(0),
+    showFinished() {
+      showUndeliveredPageSaves();
+
+      return finished.splice(0).reduce((count, report) => {
+        warn(report, scope);
+
+        return count + report.savedFromArca;
+      }, 0);
+    },
   };
 }

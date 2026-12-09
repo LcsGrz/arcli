@@ -61,6 +61,14 @@ export function waitForArca<T>(
 }
 
 /**
+ * Espera algo de esta computadora que ya está en curso y no se corta (lo que sigue guardándose al cerrar el asistente),
+ * con un spinner que arranca solo si tarda. No es una espera a ARCA: Ctrl+C no se ataja y corta ARCLI como siempre.
+ */
+export function waitForLocalSaves<T>(text: string, run: () => Promise<T>): Promise<T> {
+  return withPendingSpinner(text, () => run());
+}
+
+/**
  * Emite como los comandos (`guardEmission`), con el spinner (`setSpinnerText` le cambia el texto: por ejemplo, si se
  * espera a la base de esta computadora para guardar): con algo enviado, Ctrl+C espera la respuesta y lo avisa;
  * con dos, deja de esperar y el proceso corta recien con el error escrito (que no se sabe si se emitio). Sin nada

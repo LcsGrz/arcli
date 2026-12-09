@@ -1,11 +1,10 @@
-import { Worker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { lookupVoucherPage } from '../../../modules/vouchers/voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../../../modules/vouchers/voucher-query';
 
-import { openStore, temporaryDataDirectory, vouchersFile } from './local-data.fixtures';
+import { holdInWorker, openStore, temporaryDataDirectory, vouchersFile } from './local-data.fixtures';
 
 /*
  * "Cargar más" con la base tomada por otro proceso, con SQLite de verdad: la página (lo leído y lo de ARCA) llega
@@ -27,38 +26,19 @@ const issued = (number: number): IssuedVoucher => ({
   total: 100,
 });
 
-/** Cuánto la tiene el otro. Bastante más que el bloqueo que se tolera, para que esperarlo no pase de casualidad. */
+/** Cuánto la tiene el otro: varias veces el bloqueo que se tolera, para que esperarlo no pase de casualidad. */
 const HOLD_MS = 2000;
-/** El peor bloqueo del event loop que se acepta: un intento corto, con margen para el CI de Windows. */
-const MAX_BLOCK_MS = 1000;
+/**
+ * El peor bloqueo del event loop que se acepta: el criterio, 200 ms (medido en macOS: a lo sumo unos 100). En Windows
+ * cada pausa del driver dura al menos el tic del reloj (unos 15,6 ms) y una vuelta de `BUSY_SLICE_MS` puede llegar a
+ * unos 60 ms (sqlite-driver.ts), así que un intento de 50 ms puede pasar de 100: ahí, el doble. A eso se le suma el
+ * retraso que el timer ya tiene sin SQLite (`timerNoise`): con la máquina cargada (la suite en paralelo) el timer se
+ * atrasa solo, y eso no es de la base.
+ */
+const MAX_BLOCK_MS = process.platform === 'win32' ? 400 : 200;
 
-/** Otro hilo toma la base con `BEGIN IMMEDIATE` y la suelta a los `holdMs`. `state[0]`: 1 tomada, 2 suelta. */
-async function holdInWorker(file: string, holdMs: number) {
-  const state = new Int32Array(new SharedArrayBuffer(4));
-  const worker = new Worker(
-    `
-    const { workerData } = require('node:worker_threads');
-    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
-    const { file, holdMs, state } = workerData;
-    const database = new DatabaseSync(file, { timeout: 1000 });
-    database.exec('BEGIN IMMEDIATE');
-    Atomics.store(state, 0, 1);
-    Atomics.notify(state, 0);
-    Atomics.wait(state, 0, 1, holdMs);
-    database.exec('ROLLBACK');
-    database.close();
-    Atomics.store(state, 0, 2);
-    `,
-    { eval: true, workerData: { file, holdMs, state } },
-  );
-  const done = new Promise((resolve) => worker.once('exit', resolve));
-
-  while (Atomics.load(state, 0) !== 1) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-
-  return { done, held: () => Atomics.load(state, 0) === 1 };
-}
+/** El peor retraso del timer en 300 ms sin hacer nada: el ruido de la máquina. */
+const timerNoise = async () => (await worstBlock(() => new Promise((resolve) => setTimeout(resolve, 300)))).blockedMs;
 
 /** El peor retraso de un timer de 10 ms mientras corre `run`: cuánto estuvo bloqueado el proceso. */
 async function worstBlock<T>(run: () => Promise<T>): Promise<{ readonly blockedMs: number; readonly value: T }> {
@@ -84,7 +64,6 @@ async function worstBlock<T>(run: () => Promise<T>): Promise<{ readonly blockedM
 }
 
 describe('"Cargar más" con la base tomada por otro proceso', () => {
-  // Tests primero.
   it(
     'la página llega con la base todavía tomada y guardar después no bloquea el proceso',
     { timeout: 60_000 },
@@ -98,8 +77,13 @@ describe('"Cargar más" con la base tomada por otro proceso', () => {
       const records = openStore(dataDirectory, { environment: 'produccion', responsive: true });
       const gateway = { getLastNumber: async () => 10, getVoucher: async (number: number) => issued(number) };
       const source = { ...resolveQueryableVoucher('fc'), gateway } as VoucherSource;
-      const other = await holdInWorker(vouchersFile(dataDirectory, undefined, 'produccion'), HOLD_MS);
+      const other = await holdInWorker(
+        vouchersFile(dataDirectory, undefined, 'produccion'),
+        'BEGIN IMMEDIATE',
+        HOLD_MS,
+      );
       const request = { environment: 'produccion', fromNumber: 9, limit: 3, pointOfSale: 3 } as const;
+      const limit = MAX_BLOCK_MS + (await timerNoise());
 
       const { blockedMs, value: page } = await worstBlock(() =>
         lookupVoucherPage(source, request, { arcaOnly: false, records }),
@@ -108,13 +92,13 @@ describe('"Cargar más" con la base tomada por otro proceso', () => {
       // La página no esperó a que el otro soltara.
       expect(other.held()).toBe(true);
       expect(page.vouchers.map((voucher) => voucher.number)).toEqual([9, 8, 7]);
-      expect(blockedMs).toBeLessThan(MAX_BLOCK_MS);
+      expect(blockedMs).toBeLessThan(limit);
 
       // El guardado espera al otro sin bloquear el proceso, y lo traído queda.
       const saved = await worstBlock(() => page.save());
 
       await other.done;
-      expect(saved.blockedMs).toBeLessThan(MAX_BLOCK_MS);
+      expect(saved.blockedMs).toBeLessThan(limit);
       expect(saved.value).toEqual({ local: {}, savedFromArca: 3 });
       expect((await records.findByNumbers(11, 3, [7, 8, 9])).map((record) => record.numero).sort()).toEqual([7, 8, 9]);
     },
