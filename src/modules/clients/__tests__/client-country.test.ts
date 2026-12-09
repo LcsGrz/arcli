@@ -108,3 +108,34 @@ describe('CLIENT_NOT_FOUND con parecidos: con qué encontrarlos (galería de la 
     );
   });
 });
+
+describe('el nombre del país: los bordes', () => {
+  it('agregar por nombre guarda el nombre de ese código en la tabla, sin espacios a los costados', async () => {
+    const table = vi.fn(async () => [
+      { code: 203, name: 'BRASIL' },
+      { code: 212, name: ' ESTADOS UNIDOS ' },
+    ]);
+    const { client } = await addClient(
+      memoryClientStore(),
+      { nombre: 'Globex', paisDestino: 'Estados Unidos' },
+      { countries: table, padron },
+    );
+
+    expect(client.extras).toEqual({ 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } });
+  });
+
+  it.each([
+    ['sin país', { extras: { 'arcli.pais': { nombre: 'BRASIL' } } }],
+    ['con el dato vacío', { extras: { 'arcli.pais': null }, pais: 203 }],
+    ['con un nombre que no es texto', { extras: { 'arcli.pais': { codigo: 203, nombre: 5 } }, pais: 203 }],
+    ['con un nombre en blanco', { extras: { 'arcli.pais': { codigo: 203, nombre: '  ' } }, pais: 203 }],
+  ])('%s: no hay nombre, se ve el código', (_name, client) => {
+    expect(clientCountryName(client)).toBeUndefined();
+  });
+
+  it('el nombre guardado sale sin espacios a los costados', () => {
+    expect(clientCountryName({ extras: { 'arcli.pais': { codigo: 203, nombre: ' BRASIL ' } }, pais: 203 })).toBe(
+      'BRASIL',
+    );
+  });
+});

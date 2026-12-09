@@ -4,6 +4,7 @@ import { first } from '../../../testing/indices';
 import type { LastNumber, PeriodBoundary, VoucherPeriod } from '../../vouchers/voucher-record-store';
 import {
   checkVatBookCompleteness,
+  exportLookups,
   type PeriodVoucher,
   type VatBookCompleteness,
   type VatBookCompletenessInput,
@@ -332,5 +333,177 @@ describe('checkVatBookCompleteness: todo junto', () => {
     expect(result.bordes.map(({ lado }) => lado)).toEqual(['fin']);
     expect(result.sinDetalle.map(({ numero }) => numero)).toEqual([103]);
     expect(result.revisado).toEqual([{ puntoVenta: 3, tipo: 1 }]);
+  });
+});
+
+describe('checkVatBookCompleteness: numeración que no sigue las fechas', () => {
+  /**
+   * fe 20 y 22 en noviembre (pv 4); la 21 guardada con fecha 30/10 (el anterior del mes es mayor que el primero). La 19
+   * y la 23, lejos del mes: confirman los bordes.
+   */
+  const desordenada = {
+    boundaries: [
+      {
+        next: { fecha: '2026-12-12', numero: 23 },
+        previous: { fecha: '2026-10-30', numero: 21 },
+        puntoVenta: 4,
+        tipo: 19,
+      },
+    ],
+    records: [
+      { detalleCompleto: true, fecha: '2026-11-01', numero: 20, puntoVenta: 4, tipo: 19 },
+      { detalleCompleto: true, fecha: '2026-11-05', numero: 22, puntoVenta: 4, tipo: 19 },
+    ],
+  } satisfies Partial<VatBookCompletenessInput>;
+
+  const afuera = (numero: number, fecha: string) => ({ fecha, numero, puntoVenta: 4, tipo: 19 });
+
+  it('en la E, pide los que faltan en el mes y una tanda de anteriores desde el primero; en WSFEv1, nada', () => {
+    // La 21 falta en el mes; hacia atrás, de la 19 a la 1 (menos de una tanda de 50). El fin lo cierra la 23 (12/12).
+    expect(exportLookups({ ...desordenada, lastNumbers: [], periodo: NOVEMBER })).toEqual([
+      { numeros: [21, ...Array.from({ length: 19 }, (_, step) => 19 - step)], puntoVenta: 4, tipo: 19 },
+    ]);
+    // Ya buscados, no los vuelve a pedir.
+    expect(
+      exportLookups({
+        ...desordenada,
+        buscados: [21, 19].map((numero) => ({ numero, puntoVenta: 4, tipo: 19 })),
+        lastNumbers: [],
+        periodo: NOVEMBER,
+      }),
+    ).toEqual([]);
+    expect(
+      exportLookups({
+        boundaries: [bordesA(100, 105)],
+        lastNumbers: [],
+        periodo: NOVEMBER,
+        records: facturasA(101, 104),
+      }),
+    ).toEqual([]);
+  });
+
+  it('con lo de fuera del mes, no es un hueco ni un borde, y la serie sale en desordenadas con un par', async () => {
+    const result = await check({
+      ...desordenada,
+      outOfPeriod: [afuera(19, '2026-10-15'), afuera(21, '2026-10-30')],
+    });
+
+    expect(result).toEqual({
+      completo: true,
+      desordenadas: [
+        {
+          dentro: { fecha: '2026-11-01', numero: 20 },
+          fuera: { fecha: '2026-10-30', numero: 21 },
+          puntoVenta: 4,
+          tipo: 19,
+        },
+      ],
+      revisado: [{ puntoVenta: 4, tipo: 19 }],
+    });
+  });
+
+  it('sin buscarlo fuera del mes, el hueco y el borde siguen', async () => {
+    const result = await missing(desordenada);
+
+    expect(result.huecos.map(({ desde }) => desde)).toEqual([21]);
+    expect(result.bordes.map(({ lado }) => lado)).toEqual(['inicio']);
+    expect(result.desordenadas).toEqual([expect.objectContaining({ puntoVenta: 4, tipo: 19 })]);
+  });
+
+  it('uno con fecha del mes no cuenta como de afuera (guardado entre las dos lecturas): sigue siendo un hueco', async () => {
+    const result = await missing({
+      ...desordenada,
+      outOfPeriod: [afuera(19, '2026-10-15'), afuera(21, '2026-11-03')],
+    });
+
+    expect(result.huecos.map(({ desde }) => desde)).toEqual([21]);
+    expect(result.bordes).toEqual([]);
+  });
+
+  it('uno de afuera más lejos de lo que WSFEX deja cruzar no tapa el hueco', async () => {
+    const result = await missing({
+      ...desordenada,
+      outOfPeriod: [afuera(19, '2026-10-15'), afuera(21, '2026-10-10')],
+    });
+
+    expect(result.huecos.map(({ desde }) => desde)).toEqual([21]);
+  });
+
+  it('en WSFEv1 (homologación reiniciada en testing), un número viejo de otro mes no tapa un hueco del mes', async () => {
+    // fa 1 y 3 de noviembre, después del reinicio; la fa 2 guardada es vieja (de octubre, antes del reinicio).
+    const result = await missing({
+      boundaries: [bordesA(50, 4)],
+      outOfPeriod: [{ fecha: '2026-10-10', numero: 2, puntoVenta: 3, tipo: 1 }],
+      records: [
+        { detalleCompleto: true, fecha: '2026-11-02', numero: 1, puntoVenta: 3, tipo: 1 },
+        { detalleCompleto: true, fecha: '2026-11-04', numero: 3, puntoVenta: 3, tipo: 1 },
+      ],
+    });
+
+    expect(result.huecos.map(({ desde }) => desde)).toEqual([2]);
+    expect(
+      exportLookups({
+        boundaries: [bordesA(50, 4)],
+        lastNumbers: [],
+        periodo: NOVEMBER,
+        records: facturasA(1, 3),
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('checkVatBookCompleteness: los bordes de la E (WSFEX deja fechar 5 días antes o después del envío)', () => {
+  const facturaE = (numero: number, fecha: string): PeriodVoucher => ({
+    detalleCompleto: true,
+    fecha,
+    numero,
+    puntoVenta: 4,
+    tipo: 19,
+  });
+  const bordesE = (previous: { fecha: string; numero: number }, next: { fecha: string; numero: number }) => ({
+    next,
+    previous,
+    puntoVenta: 4,
+    tipo: 19,
+  });
+
+  it('un siguiente a menos de 10 días del fin del mes no confirma el fin', async () => {
+    const result = await missing({
+      boundaries: [bordesE({ fecha: '2026-10-10', numero: 30 }, { fecha: '2026-12-02', numero: 32 })],
+      records: [facturaE(31, '2026-11-28')],
+    });
+
+    expect(result.bordes.map(({ lado }) => lado)).toEqual(['fin']);
+  });
+
+  it('un anterior a menos de 10 días del comienzo del mes no confirma el inicio', async () => {
+    const result = await missing({
+      boundaries: [bordesE({ fecha: '2026-10-29', numero: 30 }, { fecha: '2026-12-15', numero: 32 })],
+      records: [facturaE(31, '2026-11-03')],
+    });
+
+    expect(result.bordes.map(({ lado }) => lado)).toEqual(['inicio']);
+  });
+
+  it('los dos lejos del mes: completo', async () => {
+    expect(
+      await check({
+        boundaries: [bordesE({ fecha: '2026-10-21', numero: 30 }, { fecha: '2026-12-11', numero: 32 })],
+        records: [facturaE(31, '2026-11-03')],
+      }),
+    ).toEqual({ completo: true, revisado: [{ puntoVenta: 4, tipo: 19 }] });
+  });
+});
+
+describe('checkVatBookCompleteness: una serie de la E que no se terminó de revisar', () => {
+  it('va en sinRevisar, sin pedir un número que tal vez ya está guardado', async () => {
+    const result = await missing({
+      boundaries: [{ previous: { fecha: '2026-10-29', numero: 30 }, puntoVenta: 4, tipo: 19 }],
+      records: [{ detalleCompleto: true, fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }],
+      sinTerminar: [{ puntoVenta: 4, tipo: 19 }],
+    });
+
+    expect(result.sinRevisar).toEqual([{ puntoVenta: 4, tipo: 19 }]);
+    expect(result.bordes).toEqual([]);
   });
 });

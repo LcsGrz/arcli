@@ -1,0 +1,15 @@
+$ arcli libro-iva --carpeta <carpeta> --periodo 11/2026 --json
+exit: 1
+--- stdout ---
+
+--- stderr ---
+
+{
+  "codigo": "VAT_BOOK_REPLACE_CONFIRMATION",
+  "detalles": {
+    "ruta": "<carpeta>/libro-iva-20111111112-202611"
+  },
+  "error": "Ya hay un libro de 11/2026 en <carpeta>/libro-iva-20111111112-202611.",
+  "sugerencia": "Para pisarlo, sumá `--reemplazar`; para dejarlo, elegí otra carpeta con `--carpeta`."
+}
+

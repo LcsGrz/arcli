@@ -148,8 +148,9 @@ function strykerConfig(mutate, { concurrency, coverage, statics }) {
     $schema: './node_modules/@stryker-mutator/core/schema/stryker-schema.json',
     concurrency,
     disableTypeChecks: 'src/**/*.ts',
-    // La corrida inicial mide la cobertura por test de toda la suite: con ~8900 tests ya no entra en los 5 min de siempre.
-    dryRunTimeoutMinutes: 20,
+    // La corrida inicial mide la cobertura por test de toda la suite: con ~8900 tests ya no entraba en los 5 min de
+    // siempre, y con ~12500 (diciembre de 2026) tarda unos 18 min sin carga: 20 min cortaba con la máquina ocupada.
+    dryRunTimeoutMinutes: 45,
     ignoreStatic: !statics,
     // Lo que no hace falta copiar al sandbox (los worktrees y el sitio traen miles de archivos).
     ignorePatterns: ['.claude/worktrees', 'site', 'dist', 'coverage', 'reports'],
