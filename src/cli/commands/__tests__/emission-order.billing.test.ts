@@ -18,6 +18,10 @@ import {
 /** El orden de `executeBillingCommand`: llamadas a ARCA, lo que se anota, salidas, preguntas y PDF (REV-50). */
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
+// La vista del lote en la terminal: muestra las vistas previas y sigue con todos (sus tests, en batch-selection).
+vi.mock('../../interactive/batch-review', async () => ({
+  reviewBatch: (await import('./batch-review.fake')).keepWholeBatch,
+}));
 
 useEmissionSequence();
 

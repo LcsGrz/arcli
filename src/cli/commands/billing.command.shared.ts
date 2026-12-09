@@ -106,7 +106,7 @@ export async function writeResultsWithPdfs(
     writeBillingCommandResults(withPdfs, options.output);
     await writeLocalSaveNoticesAfterJson(saves);
   } else {
-    writePdfOutcomes(results, withPdfs);
+    writePdfOutcomes(results, withPdfs, options.output.positions);
   }
 }
 
@@ -204,7 +204,8 @@ export async function executeBillingCommand(
       return;
     }
 
-    const { previewShown } = preview;
+    const { excluded, previewShown } = preview;
+    // Con comprobantes sacados en la vista del lote, `preview.items` trae solo los que se emiten, en orden.
     const inputs = preview.items.map(({ input }) => input);
 
     const emitting = inputs.some((input) => input.emit);
@@ -227,6 +228,8 @@ export async function executeBillingCommand(
         batch: plan.isBatch,
         environment: runtime.environment,
         outputJson: runtime.outputJson,
+        // Cada resultado con su lugar en el archivo: `results` sigue a `preview.items` uno a uno, tambien si se corta.
+        positions: excluded.length > 0 ? preview.items.map(({ index }) => ({ index, total: plan.total })) : undefined,
         previewShown,
         raw: useRaw,
       },
@@ -256,7 +259,7 @@ export async function executeBillingCommand(
           },
           records,
           runtime,
-          scope: plan,
+          scope: { ...plan, excluded },
         }),
       async (outcome, interruption) => {
         const { results } = outcome;

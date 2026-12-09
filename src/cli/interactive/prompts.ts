@@ -17,6 +17,7 @@ import {
 } from '../../ui';
 
 import { actionChoice } from './action-choice';
+import { type BatchReviewItem, batchReviewPrompt } from './batch-review-prompt';
 import { blockPager, type BlockPagerViews } from './block-pager';
 import { filterList, type FilterListRow } from './filter-list';
 import { listSelect, type ListSelectState, type LiveList, topBlock } from './list-select';
@@ -735,6 +736,14 @@ export async function browseBlocks<B extends string, V = never>(
       ),
     () => undefined,
   );
+}
+
+/**
+ * La vista del lote de `--cargar`: un comprobante por vez, para sacar los que no se emiten. Devuelve el lugar en el
+ * archivo de los que quedan, o `false` con Esc.
+ */
+export async function reviewBatchPanels(items: readonly BatchReviewItem[]): Promise<readonly number[] | false> {
+  return openPrompt((signal) => (signal ? batchReviewPrompt({ items }, { signal }) : batchReviewPrompt({ items })));
 }
 
 export interface ChooseOrTypeStepOptions<T> {

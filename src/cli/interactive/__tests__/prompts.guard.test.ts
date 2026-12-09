@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { at } from '../../../testing/indices';
 import { outputState } from '../../closed-output';
+import { batchReviewPrompt } from '../batch-review-prompt';
 import { blockPager } from '../block-pager';
 import { filterList } from '../filter-list';
 import { listSelect } from '../list-select';
@@ -20,9 +21,19 @@ vi.mock('../row-actions-list', () => ({ rowActionsList: vi.fn(async () => ({ add
 vi.mock('../multi-select', () => ({ multiSelect: vi.fn(async () => []) }));
 vi.mock('../filter-list', () => ({ filterList: vi.fn(async () => 'a') }));
 vi.mock('../block-pager', () => ({ blockPager: vi.fn(async () => 'a') }));
+vi.mock('../batch-review-prompt', () => ({ batchReviewPrompt: vi.fn(async () => [1]) }));
 vi.mock('../text-input', () => ({ textInput: vi.fn(async () => 'x') }));
 
-const COMPONENTS = [input, listSelect, rowActionsList, multiSelect, filterList, blockPager, textInput];
+const COMPONENTS = [
+  input,
+  listSelect,
+  rowActionsList,
+  multiSelect,
+  filterList,
+  blockPager,
+  textInput,
+  batchReviewPrompt,
+];
 const choices = [{ name: 'A', value: 'a' }];
 const rows = [{ label: 'A', value: 'a' }];
 const parse = (text: string) => text;
@@ -50,6 +61,7 @@ const ASKING = {
   ],
   confirm: [() => prompts.confirm('¿?', 'Sí')],
   editRowsStep: [() => prompts.editRowsStep('¿?', [], editOptions)],
+  reviewBatchPanels: [() => prompts.reviewBatchPanels([{ index: 1, panel: '' }])],
 } satisfies Partial<Record<keyof typeof prompts, ReadonlyArray<() => Promise<unknown>>>>;
 /** Las que no preguntan. */
 const NOT_ASKING = ['eraseLastAnswer', 'fitPageSize', 'isPromptCancellation'];

@@ -42,8 +42,7 @@ const questions = ({ events }: Run) => events.filter((text) => text.startsWith('
 const amounts = ({ sent }: Run) => sent.map((payload) => payload.ImpTotal);
 
 describe('se emiten solo los que quedaron en el lote', () => {
-  // Tests primero (lote navegable): pasa a it() al implementarlo.
-  it.fails('con 2 de 3, pregunta por los 2 y ARCA recibe solo esos, en orden', async () => {
+  it('con 2 de 3, pregunta por los 2 y ARCA recibe solo esos, en orden', async () => {
     reviewBatch.mockResolvedValue([1, 3]);
 
     const run = await runBilling(['--cargar', batch(3)], { ...TTY, answers: [EMIT] });
@@ -54,8 +53,7 @@ describe('se emiten solo los que quedaron en el lote', () => {
     expect(run.events.at(-1)).toBe('fin: exit 0');
   });
 
-  // Tests primero (lote navegable): pasa a it() al implementarlo.
-  it.fails('el resultado y el PDF de cada uno llevan su lugar en el archivo, no en lo que se emitió', async () => {
+  it('el resultado y el PDF de cada uno llevan su lugar en el archivo, no en lo que se emitió', async () => {
     reviewBatch.mockResolvedValue([1, 3]);
 
     const run = await runBilling(['--cargar', batch(3)], {
@@ -74,8 +72,7 @@ describe('se emiten solo los que quedaron en el lote', () => {
     expect(output).not.toMatch(/· \d de 2\b|· 2 de 3/i);
   });
 
-  // Tests primero (lote navegable): pasa a it() al implementarlo.
-  it.fails('un lote cortado no da por pendiente el que se sacó', async () => {
+  it('un lote cortado no da por pendiente el que se sacó', async () => {
     reviewBatch.mockResolvedValue([1, 3]);
 
     // El #1 sale; el #3, el siguiente que se emite, falla antes de mandarlo.
@@ -91,24 +88,20 @@ describe('se emiten solo los que quedaron en el lote', () => {
 });
 
 describe('Ctrl+C en la vista del lote', () => {
-  // Tests primero (lote navegable): pasa a it() al implementarlo.
-  it.fails(
-    'corta como "¿Emitimos?": dice que no se emitió nada, sale con 1 y no llama a ARCA para emitir',
-    async () => {
-      reviewBatch.mockRejectedValue(
-        Object.assign(new Error('User force closed the prompt with SIGINT'), { name: 'ExitPromptError' }),
-      );
+  it('corta como "¿Emitimos?": dice que no se emitió nada, sale con 1 y no llama a ARCA para emitir', async () => {
+    reviewBatch.mockRejectedValue(
+      Object.assign(new Error('User force closed the prompt with SIGINT'), { name: 'ExitPromptError' }),
+    );
 
-      // Si la vista no estuviera, la pregunta de siempre emitiría los 3.
-      const run = await runBilling(['--cargar', batch(3)], { ...TTY, answers: [EMIT] });
+    // Si la vista no estuviera, la pregunta de siempre emitiría los 3.
+    const run = await runBilling(['--cargar', batch(3)], { ...TTY, answers: [EMIT] });
 
-      expect(reviewBatch).toHaveBeenCalledTimes(1);
-      expect(emissionCalls(run).filter((text) => text.startsWith('ARCA createVoucher'))).toEqual([]);
-      expect(questions(run)).toEqual([]);
-      expect(plain(run.stderr)).toContain('Cancelado. No se emitió nada.');
-      expect(run.events.at(-1)).toBe('fin: exit 1');
-    },
-  );
+    expect(reviewBatch).toHaveBeenCalledTimes(1);
+    expect(emissionCalls(run).filter((text) => text.startsWith('ARCA createVoucher'))).toEqual([]);
+    expect(questions(run)).toEqual([]);
+    expect(plain(run.stderr)).toContain('Cancelado. No se emitió nada.');
+    expect(run.events.at(-1)).toBe('fin: exit 1');
+  });
 });
 
 describe('fuera de la terminal o con la decisión tomada, el lote sale como siempre', () => {

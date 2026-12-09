@@ -41,6 +41,10 @@ vi.mock('../spinner', () => ({
   withSpinner: (_text: unknown, run: () => unknown) => run(),
 }));
 vi.mock('../interactive/list-select', () => ({ listSelect: vi.fn() }));
+// La vista del lote en la terminal: muestra las vistas previas y sigue con todos (sus tests, en batch-selection).
+vi.mock('../interactive/batch-review', async () => ({
+  reviewBatch: (await import('../commands/__tests__/batch-review.fake')).keepWholeBatch,
+}));
 
 const profile = useClockFixture();
 const originalTty = [process.stdin.isTTY, process.stdout.isTTY] as const;
