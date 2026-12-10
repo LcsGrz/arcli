@@ -13,7 +13,7 @@ import {
 } from '../../modules/export/export.types';
 import { amountOption, cuitOption, integerOption } from '../option-parsers';
 
-import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
+import { EXPORT_REVIEW_FLAG_DESCRIPTION, REVIEW_FLAG } from './review-flag';
 
 function exportTypeOption(value: string): ExportType {
   const parsed = parseStrictInteger(value);
@@ -203,7 +203,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   { description: 'alias de --exportar-pdf', flags: '--pdf', hidden: true },
   { description: 'no generar el PDF, aunque la config diga otra cosa', flags: '--sin-pdf' },
   { description: 'mostrar la solicitud sin emitir en ARCA', flags: '--previsualizar' },
-  { description: REVIEW_FLAG_DESCRIPTION, flags: REVIEW_FLAG },
+  { description: EXPORT_REVIEW_FLAG_DESCRIPTION, flags: REVIEW_FLAG },
   { description: 'emitir realmente en ARCA', flags: '--emitir' },
 ];
 

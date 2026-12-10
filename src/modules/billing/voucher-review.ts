@@ -1,5 +1,5 @@
-import { InputValidationError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
+import { causeCodeOf, summarizeError } from '../../lib/errors/error-summary';
 
 import type { BatchItemError } from './billing.batch';
 
@@ -20,6 +20,11 @@ export interface ReviewedVoucher {
 }
 
 export interface VoucherReview {
+  /**
+   * Los avisos que no son de un comprobante, como el del certificado por vencer: no cambian el estado de ninguno. En
+   * texto ya salen aparte, así que quien llama solo los pasa con `--json`.
+   */
+  readonly generalWarnings: readonly string[];
   /** En el orden del archivo. */
   readonly items: readonly ReviewedVoucher[];
   /** Los índices de cada estado, en orden: suman el total. */
@@ -32,6 +37,7 @@ export interface VoucherReview {
  */
 export function buildVoucherReview(options: {
   readonly errors: readonly BatchItemError[];
+  readonly generalWarnings?: readonly string[];
   readonly valid: ReadonlyArray<{ readonly index: number; readonly warnings: readonly string[] }>;
 }): VoucherReview {
   const errorsByIndex = new Map<number, BatchItemError[]>();
@@ -60,6 +66,7 @@ export function buildVoucherReview(options: {
     items.filter((item) => item.state === state).map(({ index }) => index);
 
   return {
+    generalWarnings: options.generalWarnings ?? [],
     items,
     summary: {
       'con-avisos': indexesOf('con-avisos'),
@@ -75,6 +82,8 @@ export function reviewHasErrors(review: VoucherReview): boolean {
 
 /** Las claves del `--json` de `--revisar`: son contrato (docs/input-output.md). */
 interface SerializedVoucherReview {
+  /** Solo si hay avisos que no son de un comprobante (el certificado por vencer). */
+  readonly avisos?: readonly string[];
   readonly comprobantes: ReadonlyArray<{
     readonly avisos: readonly string[];
     /** Las claves de un item de `BATCH_VALIDATION_ERROR`, sin `indice`: ya está afuera. */
@@ -108,30 +117,39 @@ export function serializeVoucherReview(review: VoucherReview): SerializedVoucher
       conErrores: review.summary['con-errores'].length,
       validos: review.summary.valido.length,
     },
+    ...(review.generalWarnings.length > 0 && { avisos: review.generalWarnings }),
   };
 }
 
+/** Los `codigo` que no dependen de un comprobante sino del entorno: la base local, la config, el certificado, ARCA. */
+const ENVIRONMENT_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  'ARCA_UNAVAILABLE',
+  'CANCELLED',
+  'CERTIFICATE_CUIT_MISMATCH',
+  'CERTIFICATE_ENVIRONMENT_UNKNOWN',
+  'CERTIFICATE_EXPIRED',
+  'CERTIFICATE_INVALID',
+  'CERTIFICATE_KEY_MISMATCH',
+  'CONFIGURATION_ERROR',
+  'FCE_SERVICE_NOT_AUTHORIZED',
+  'LOCAL_DATA_ERROR',
+  'PADRON_SERVICE_NOT_AUTHORIZED',
+  'TRANSIENT_ERROR',
+  'UNEXPECTED_ERROR',
+  'WSCDC_SERVICE_NOT_AUTHORIZED',
+  'WSFEX_SERVICE_NOT_AUTHORIZED',
+  'WSFE_SERVICE_NOT_AUTHORIZED',
+]);
+
 /**
- * Los flags que solo tienen sentido al emitir: con `--revisar`, que nunca emite, son un error de entrada y no se
- * ignoran. Como `--emitir` con `--previsualizar`, el mensaje nombra los dos.
+ * Si un error de `--revisar` es del entorno y no del comprobante: la base de clientes ilegible o tomada, el login con
+ * ARCA (WSAA), la red, un servicio no autorizado o el certificado. Esos cortan el comando con su error, como siempre;
+ * lo que depende de la entrada (la validación, el padrón o la cotización que no se pudo usar, el asociado, un cliente
+ * guardado que no existe) queda en el comprobante. Un error de entrada que vino de una consulta que falló por el
+ * entorno (su `codigoCausa`, como el padrón sin red) también corta: no hay nada que corregir en el comprobante.
  */
-const FLAGS_ONLY_FOR_EMISSION = [
-  '--emitir',
-  '--previsualizar',
-  '--exportar-pdf',
-  '--pdf',
-  '--guardar-cliente',
-] as const;
+export function isEnvironmentError(error: unknown): boolean {
+  const cause = causeCodeOf(error);
 
-export type EmissionOnlyFlag = (typeof FLAGS_ONLY_FOR_EMISSION)[number];
-
-/** `used` dice si quien corre el comando escribió ese flag. */
-export function assertReviewWithoutEmissionFlags(used: (flag: EmissionOnlyFlag) => boolean): void {
-  const flag = FLAGS_ONLY_FOR_EMISSION.find(used);
-
-  if (flag) {
-    throw new InputValidationError(
-      `Usá \`--revisar\` o \`${flag}\`, no los dos: \`--revisar\` revisa sin emitir nada.`,
-    );
-  }
+  return ENVIRONMENT_CODES.has(summarizeError(error).code) || (cause !== undefined && ENVIRONMENT_CODES.has(cause));
 }

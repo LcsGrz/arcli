@@ -13,6 +13,7 @@ JSON listos para probar ARCLI contra ARCA testing (homologación). Los datos son
 arcli fc --cargar ejemplos/lote-facturas.json --testing
 arcli fc --cargar ejemplos/lote-facturas-50.json --testing
 arcli fc --cargar ejemplos/lote-con-errores.json --testing
+arcli fc --cargar ejemplos/lote-con-errores.json --revisar --testing
 arcli fe --cargar ejemplos/factura-exportacion-e.json --testing
 ```
 
@@ -22,7 +23,7 @@ En una terminal, un lote de más de uno abre la [vista del lote](../docs/lotes-y
 
 ## Qué tiene mal `lote-con-errores.json`
 
-Da `BATCH_VALIDATION_ERROR`, con cada uno en `detalles.comprobantes` como `INPUT_VALIDATION_ERROR`, y no emite ninguno, tampoco los válidos (#1 y #5):
+Da `BATCH_VALIDATION_ERROR`, con cada uno en `detalles.comprobantes` como `INPUT_VALIDATION_ERROR`, y no emite ninguno, tampoco los válidos (#1 y #5). Con `--revisar` se ve lo mismo sin intentar emitir: el resumen (`2 de 10 son válidos.`) y cada error con su índice ([detalle](../docs/lotes-y-json.md#revisar-un-lote-antes-de-emitir)):
 
 | #   | Error                                                             |
 | --- | ----------------------------------------------------------------- |

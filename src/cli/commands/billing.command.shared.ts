@@ -272,13 +272,15 @@ export async function executeBillingCommand(
     };
 
     if (reviewing) {
-      // Nunca emite ni pregunta: ni con "emitir": true en el archivo ni con `emitirPorDefecto`.
+      // Nunca emite ni pregunta: ni con "emitir": true en el archivo ni con `emitirPorDefecto`. El aviso del
+      // certificado no es de ningún comprobante: va una vez arriba (en texto ya salió aparte).
       const { errors, items } = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
-        reviewBilling(previewOptions),
+        reviewBilling({ ...previewOptions, extraWarnings: options.extraWarnings ?? [] }),
       );
 
-      writeVoucherReview(buildVoucherReview({ errors, valid: items }), {
+      writeVoucherReview(buildVoucherReview({ errors, generalWarnings: certificateWarnings(runtime), valid: items }), {
         batch: plan.isBatch,
+        environment: runtime.environment,
         outputJson: runtime.outputJson,
       });
 

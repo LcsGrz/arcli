@@ -16,6 +16,7 @@ import { type BillingPreparationGateways, prepareBillingInput, resolveFceWarning
 import type { BillingCommandInput } from './billing.schemas';
 import { BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
+import { isEnvironmentError } from './voucher-review';
 
 /** Lo que consulta la vista previa. Ninguna de estas llamadas emite, y no hay con que emitir. */
 export interface BillingPreviewGateways extends BillingPreparationGateways {
@@ -128,13 +129,19 @@ export interface BillingReview {
 }
 
 /**
- * La revisión de `--revisar`: lo mismo que `previewBilling`, sin cortar en los errores. Cada comprobante, también uno
+ * La revisión de `--revisar`: lo mismo que `previewBilling`, sin cortar en los errores del comprobante. Cada comprobante, también uno
  * suelto, queda válido (con sus avisos, también los del régimen FCE) o con su error y su índice. Nunca emite.
  */
 export async function reviewBilling(options: PreviewBillingOptions): Promise<BillingReview> {
   const service = new BillingService({ clock: options.clock });
   const { errors, resolved } = await settleBatch({
     inputs: options.plan.inputs,
+    // Lo del entorno (WSAA, red, certificado, base local) corta la revisión con su error: no es del comprobante.
+    onError: (_index, error) => {
+      if (isEnvironmentError(error)) {
+        throw error;
+      }
+    },
     plan: options.plan,
     resolve: previewItemResolver(options, service),
   });

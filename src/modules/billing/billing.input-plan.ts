@@ -4,6 +4,7 @@ import { type BillingInputOptions, resolveBillingInput, type ResolvedBillingInpu
 import { parseBillingJsonInput, readBillingJsonItems } from './billing.json-input';
 import { batchSaveClientErrors } from './billing.save-client';
 import type { BillingCommandInput } from './billing.schemas';
+import { isEnvironmentError } from './voucher-review';
 
 export interface BillingInputPlan {
   /** Posicion en el lote (desde 1) de cada item de `inputs`. */
@@ -96,7 +97,8 @@ export function resolveBillingInputPlan({
 
     return { inputIndexes: [1], inputs: [input], invalidItems: [], isBatch: false, modeSource, total: 1 };
   } catch (error) {
-    if (!collectErrors) {
+    // Lo del entorno no es del comprobante: corta como siempre, también con `--revisar`.
+    if (!collectErrors || isEnvironmentError(error)) {
       throw error;
     }
 

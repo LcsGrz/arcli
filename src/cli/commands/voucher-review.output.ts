@@ -4,7 +4,15 @@ import {
   serializeVoucherReview,
   type VoucherReview,
 } from '../../modules/billing/voucher-review';
-import { checklistPanel, toneText, uiSymbol, type UiTextColor, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import {
+  checklistPanel,
+  testingBanner,
+  toneText,
+  uiSymbol,
+  type UiTextColor,
+  writeTerminalJson,
+  writeTerminalOutput,
+} from '../../ui';
 
 import { countLine, withBlankLines } from './billing.command.batch-result';
 
@@ -41,9 +49,13 @@ function describeItem(item: ReviewedVoucher, labelWidth: number): string[] {
 
 /**
  * La revisión en texto: arriba el resumen (válidos, con avisos, con errores, con su lugar en el archivo), después lo
- * de cada comprobante que no es válido y al pie el veredicto. Los válidos no se listan: ya los cuenta el resumen.
+ * de cada comprobante que no es válido y al pie el veredicto. Los válidos no se listan: ya los cuenta el resumen. Los
+ * avisos generales (el certificado por vencer) ya salieron aparte. También la muestra `arcli storybook comprobantes`.
  */
-function formatVoucherReviewAsText(review: VoucherReview, options: { readonly batch: boolean }): string {
+export function formatVoucherReviewAsText(
+  review: VoucherReview,
+  options: { readonly batch: boolean; readonly environment: 'produccion' | 'testing' },
+): string {
   const { summary } = review;
   const total = review.items.length;
   const valid = summary.valido.length;
@@ -68,13 +80,19 @@ function formatVoucherReviewAsText(review: VoucherReview, options: { readonly ba
     review.items.flatMap((item) => describeItem(item, labelWidth)),
   ]);
 
-  return checklistPanel(options.batch ? 'Revisión del lote' : 'Revisión del comprobante', lines, { footer, tone });
+  const panel = checklistPanel(options.batch ? 'Revisión del lote' : 'Revisión del comprobante', lines, {
+    footer,
+    tone,
+  });
+
+  // En testing, el banner arriba, como en la vista previa: lo que se revisó vale para ese entorno.
+  return options.environment === 'testing' ? [testingBanner(), panel].join('\n\n') : panel;
 }
 
 /** Escribe la revisión (en `--json`, un solo objeto en stdout, también con errores) y, si hay errores, sale con 1. */
 export function writeVoucherReview(
   review: VoucherReview,
-  options: { readonly batch: boolean; readonly outputJson: boolean },
+  options: { readonly batch: boolean; readonly environment: 'produccion' | 'testing'; readonly outputJson: boolean },
 ): void {
   if (options.outputJson) {
     writeTerminalJson(serializeVoucherReview(review));

@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import type { Clock } from '../../lib/time/clock';
+import { isEnvironmentError } from '../../modules/billing/voucher-review';
 import type { StoredClient } from '../../modules/clients/client-store';
 import {
   assertNotWithSavedClient,
@@ -115,7 +116,8 @@ export type ExportReviewPlan = { readonly error: unknown } | { readonly plan: Ex
 /**
  * Como `loadExportCommandPlan`, para `--revisar`: lo que falla en el comprobante (las claves del JSON, las reglas de la
  * E) vuelve como dato, como el error de un item de un lote de A, B o C. Lo que no es del comprobante corta como
- * siempre: el archivo que no se puede leer, un array (la E no acepta lotes) o un flag inválido.
+ * siempre: el archivo que no se puede leer, un array (la E no acepta lotes), un flag inválido, "cliente" con
+ * "guardarCliente" y lo del entorno (`isEnvironmentError`).
  */
 export async function loadExportReviewPlan(
   command: Command,
@@ -140,13 +142,16 @@ export async function loadExportReviewPlan(
   }
 
   const read = { file, flags: readExportFlags(command, options.voucherKind ?? EXPORT_VOUCHER_KIND) };
+  // Como en A, B y C, cortan con su error: "cliente" con "guardarCliente" y la base de clientes que no se puede leer.
+  const clients = await savedClientsOf(read, find, list);
 
   try {
-    // El cliente guardado también, como en un lote de A, B o C (`CLIENT_NOT_FOUND` va en el item).
-    const clients = await savedClientsOf(read, find, list);
-
     return { plan: planOf(read, options, clock, clients.savedClient, clients.clientsForSaving) };
   } catch (error) {
+    if (isEnvironmentError(error)) {
+      throw error;
+    }
+
     return { error };
   }
 }

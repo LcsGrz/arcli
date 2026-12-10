@@ -88,7 +88,10 @@ function expectRevisarFlag(name: string): void {
   expect(revisarOf(command), `\`arcli ${name}\` no tiene --revisar`).toBeDefined();
 }
 
-async function reviewBilling(args: readonly string[], options: RunOptions = {}): Promise<Run> {
+async function reviewBilling(
+  args: readonly string[],
+  options: NonNullable<Parameters<typeof runBilling>[1]> = {},
+): Promise<Run> {
   expectRevisarFlag('fc');
 
   return runBilling([...args, '--revisar'], options);
@@ -408,5 +411,163 @@ describe('docs/input-output.md', () => {
     );
 
     expect(missing).toEqual([]);
+  });
+});
+
+/** La E de `ejemplos/`, en pesos: el ARCA falso no informa la cotización del dólar. */
+const E_FILE = {
+  ...(JSON.parse(readFileSync(example('factura-exportacion-e.json'), 'utf8')) as Record<string, unknown>),
+  codigoMoneda: 'PES',
+  mismaMoneda: undefined,
+};
+
+describe('--revisar: avisos que no son de un comprobante', () => {
+  const CERTIFICATE = 'Tu certificado de testing vence en 5 días.';
+
+  it('el del certificado va una vez arriba, en `avisos`, y no cambia el estado de ninguno', async () => {
+    const run = await reviewBilling(['--cargar', example('lote-facturas.json')], {
+      certificateNotices: [CERTIFICATE],
+      json: true,
+    });
+
+    expect(reviewOf(run)).toEqual({
+      avisos: [CERTIFICATE],
+      comprobantes: [1, 2, 3].map((indice) => ({ indice, ...VALID })),
+      resumen: { conAvisos: 0, conErrores: 0, validos: 3 },
+    });
+  });
+
+  it('en la E, igual', async () => {
+    expectRevisarFlag('fe');
+
+    const review = reviewOf(await runExport([...FE, '--revisar'], { certificateNotices: [CERTIFICATE], json: true }));
+
+    expect(review.resumen).toEqual({ conAvisos: 0, conErrores: 0, validos: 1 });
+    expect((review as Review & { readonly avisos?: readonly string[] }).avisos).toHaveLength(1);
+  });
+});
+
+describe('--revisar: lo del entorno corta, lo del comprobante va en la revisión', () => {
+  const socketHangUp = (failing: string) => (method: string) => {
+    if (method === failing) {
+      throw new Error('socket hang up');
+    }
+  };
+
+  it('A, B y C: sin red, el error del comando en stderr y nada en stdout', async () => {
+    const run = await reviewBilling(['-m', '1000', '--cs', '--cuit', String(CLIENT_CUIT)], {
+      config: { consultarPadron: true },
+      json: true,
+      onArcaCall: socketHangUp('getTaxpayer'),
+      shortcut: 'fa',
+    });
+
+    expect(run.stdout).toBe('');
+    expect(JSON.parse(run.stderr)).toMatchObject({ codigo: expect.any(String) });
+    expect(exitOf(run)).toBe('fin: exit 1');
+    expect(emissionCalls(run)).toEqual([]);
+  });
+
+  it('la E: sin red, igual', async () => {
+    expectRevisarFlag('fe');
+
+    const run = await runExport([...FE, '--revisar'], {
+      json: true,
+      onArcaCall: socketHangUp('getDestinationCountries'),
+    });
+
+    expect(run.stdout).toBe('');
+    expect(JSON.parse(run.stderr)).toMatchObject({ codigo: 'UNEXPECTED_ERROR' });
+    expect(exitOf(run)).toBe('fin: exit 1');
+  });
+
+  it('con errores del comprobante, stderr queda vacío', async () => {
+    const run = await reviewBilling(['--cargar', example('lote-con-errores.json')], { json: true });
+
+    expect(run.stderr).toBe('');
+    expect(exitOf(run)).toBe('fin: exit 1');
+  });
+
+  it.each([
+    ['fc', (file: string) => reviewBilling(['--cargar', file], { json: true }), C_INVOICE],
+    ['fe', (file: string) => runExport(['--cargar', file, '--revisar'], { json: true }), E_FILE],
+  ] as const)(
+    '%s: "cliente" con "guardarCliente" en el archivo corta con su error, como al emitir',
+    async (_name, review, voucher) => {
+      const run = await review(writeInput({ ...voucher, cliente: 'acme', guardarCliente: true }));
+
+      expect(run.stdout).toBe('');
+      expect(JSON.parse(run.stderr)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+      expect(exitOf(run)).toBe('fin: exit 1');
+    },
+  );
+});
+
+describe('--revisar con el régimen FCE (verificarFce)', () => {
+  const FA = {
+    concepto: 'servicios',
+    ivaReceptor: 'responsable-inscripto',
+    montoTotal: 1000,
+    numeroDocumento: CLIENT_CUIT,
+    tipoDocumento: 'cuit',
+  };
+  const options = (extra: RunOptions = {}): RunOptions & { readonly shortcut: VoucherShortcut } => ({
+    config: { verificarFce: true },
+    fceObligated: true,
+    json: true,
+    shortcut: 'fa',
+    ...extra,
+  });
+
+  it('un receptor obligado a recibir FCE: con-avisos, y sale con 0', async () => {
+    const run = await reviewBilling(['--cargar', writeInput(FA)], options());
+
+    expect(reviewOf(run)).toEqual({
+      comprobantes: [{ avisos: [expect.any(String)], errores: [], estado: 'con-avisos', indice: 1 }],
+      resumen: { conAvisos: 1, conErrores: 0, validos: 0 },
+    });
+    expect(exitOf(run)).toBe('fin: exit 0');
+  });
+
+  it('en un lote con uno inválido, el válido sigue mostrando su aviso FCE', async () => {
+    const run = await reviewBilling(['--cargar', writeInput([{ ...FA, montoTotal: -1 }, FA])], options());
+
+    expect(reviewOf(run)).toMatchObject({
+      comprobantes: [
+        { estado: 'con-errores', indice: 1 },
+        { avisos: [expect.any(String)], estado: 'con-avisos', indice: 2 },
+      ],
+      resumen: { conAvisos: 1, conErrores: 1, validos: 0 },
+    });
+  });
+});
+
+describe('--revisar en la E', () => {
+  it('un array: la E no acepta lotes, error en stderr y nada en stdout', async () => {
+    const run = await runExport(['--cargar', writeInput([E_FILE]), '--revisar'], { json: true });
+
+    expect(run.stdout).toBe('');
+    expect(JSON.parse(run.stderr)).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(exitOf(run)).toBe('fin: exit 1');
+  });
+
+  it('nunca emite, aunque el archivo diga "emitir": true', async () => {
+    const run = await runExport(['--cargar', writeInput({ ...E_FILE, emitir: true }), '--revisar'], { json: true });
+
+    // Válido, quizás con avisos (la clave `cliente` con un nombre está deprecada).
+    expect(reviewOf(run).resumen).toMatchObject({ conErrores: 0 });
+    expect(arcaCalls(run).filter((call) => call.startsWith('ARCA authorize'))).toEqual([]);
+    expect(exitOf(run)).toBe('fin: exit 0');
+  });
+
+  it('en texto: el banner de testing y la revisión, sin preguntar', async () => {
+    const run = await runExport([...FE, '--revisar'], { tty: true });
+    const text = plain(run.stdout);
+
+    expect(text).toContain('TESTING');
+    expect(text).toContain('REVISIÓN DEL COMPROBANTE');
+    expect(text).toContain('1 de 1 es válido.');
+    expect(run.events.filter((event) => event.startsWith('pregunta'))).toEqual([]);
+    expect(exitOf(run)).toBe('fin: exit 0');
   });
 });

@@ -355,10 +355,15 @@ export const OPTIONS = {
   modo: {
     ej: '--emitir',
     name: 'Vista previa o emisión',
-    rows: [
+    rows: (letter) => [
       ['', '--previsualizar', 'Solo la vista previa: no emite'],
       ['', '--emitir', 'Emite sin preguntar'],
-      ['', '--revisar', 'Revisa el comprobante o el lote, sin emitir ni preguntar'],
+      // La E no acepta lotes.
+      [
+        '',
+        '--revisar',
+        `Revisa ${letter === 'e' ? 'el comprobante' : 'el comprobante o el lote'}, sin emitir ni preguntar`,
+      ],
     ],
     text: 'Sin ninguno, muestra la vista previa y pregunta antes de emitir.',
   },

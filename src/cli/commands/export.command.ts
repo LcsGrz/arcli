@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 
 import { toBatchItemError } from '../../modules/billing/billing.batch';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
-import { buildVoucherReview, type VoucherReview } from '../../modules/billing/voucher-review';
+import { buildVoucherReview, isEnvironmentError, type VoucherReview } from '../../modules/billing/voucher-review';
 import { emitExport, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
@@ -100,11 +100,15 @@ async function reviewExportCommand(
     savedClients.find,
     savedClients.list,
   );
-  // Como un item de un lote de A, B o C: cualquier fallo del comprobante o de su vista previa es su error.
-  const failed = (error: unknown) => buildVoucherReview({ errors: [toBatchItemError(1, error)], valid: [] });
+  // El aviso del certificado no es del comprobante: va una vez arriba (en texto ya salió aparte).
+  const generalWarnings = exportCertificateWarnings(runtime);
+  const output = { batch: false, environment: runtime.environment, outputJson: runtime.outputJson };
+  // Como un item de un lote de A, B o C: lo que falla del comprobante o de su vista previa es su error.
+  const failed = (error: unknown) =>
+    buildVoucherReview({ errors: [toBatchItemError(1, error)], generalWarnings, valid: [] });
 
   if ('error' in loaded) {
-    writeVoucherReview(failed(loaded.error), { batch: false, outputJson: runtime.outputJson });
+    writeVoucherReview(failed(loaded.error), output);
 
     return;
   }
@@ -115,20 +119,29 @@ async function reviewExportCommand(
   try {
     const { preview } = await previewExport({
       clock: systemClock,
-      extraWarnings: [...exportCertificateWarnings(runtime), ...loaded.plan.warnings, ...(options.extraWarnings ?? [])],
+      extraWarnings: [...loaded.plan.warnings, ...(options.extraWarnings ?? [])],
       gateway: options.createGateway(runtime),
       input: loaded.plan.input,
       runtime,
     });
 
-    review = buildVoucherReview({ errors: [], valid: [{ index: 1, warnings: preview.warnings ?? [] }] });
+    review = buildVoucherReview({
+      errors: [],
+      generalWarnings,
+      valid: [{ index: 1, warnings: preview.warnings ?? [] }],
+    });
   } catch (error) {
+    // Lo del entorno (WSAA, red, servicio no autorizado, certificado) corta con su error, como en A, B y C.
+    if (isEnvironmentError(error)) {
+      throw error;
+    }
+
     review = failed(error);
   } finally {
     spinner?.stop();
   }
 
-  writeVoucherReview(review, { batch: false, outputJson: runtime.outputJson });
+  writeVoucherReview(review, output);
 }
 
 /**
