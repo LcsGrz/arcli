@@ -78,7 +78,7 @@ Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `
 ←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir
 ```
 
-Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marca por comprobante, centrados en la terminal. Quedan siempre en el mismo lugar, aunque el recuadro de abajo cambie de alto. En una terminal angosta, la posición baja a otra línea entre una parte y otra, y si las marcas no entran se ven las de alrededor del actual, con `…` a los costados.
+Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marca por comprobante, centrados sobre el recuadro (en el ancho de las cajas de ARCLI, o en el de la terminal si es más angosta), con dos líneas en blanco hasta el recuadro. Quedan siempre en el mismo lugar, aunque el recuadro de abajo cambie de alto. En una terminal angosta, la posición baja a otra línea entre una parte y otra, y si las marcas no entran se ven las de alrededor del actual, con `…` a los costados.
 
 - `←` y `→` pasan de un comprobante a otro (no pasan del primero ni del último).
 - `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la posición dice `no se emite`.
@@ -134,12 +134,14 @@ RESULTADO DEL LOTE
 ←→ otro comprobante · ⏎ salir
 ```
 
-| Marca | `ARCLI_ASCII=1` | Qué es                              |
-| ----- | --------------- | ----------------------------------- |
-| `●`   | `*`             | Salió bien (puede tener avisos)     |
-| `✕`   | `x`             | Tuvo problemas (con color, en rojo) |
-| `◉`   | `[*]`           | El actual, salió bien               |
-| `⊗`   | `[x]`           | El actual, tuvo problemas           |
+| Marca | `ARCLI_ASCII=1` | Color                                       | Qué es                    |
+| ----- | --------------- | ------------------------------------------- | ------------------------- |
+| `●`   | `*`             | Verde; amarillo si tiene avisos             | Salió bien                |
+| `✕`   | `x`             | Rojo                                        | Tuvo problemas            |
+| `◉`   | `[*]`           | El de su estado (verde o amarillo), negrita | El actual, salió bien     |
+| `⊗`   | `[x]`           | Rojo, en negrita                            | El actual, tuvo problemas |
+
+Sin color, la posición del actual dice `tuvo problemas` o `tiene avisos`.
 
 `←` y `→` pasan de uno a otro, `↑` y `↓` recorren un recuadro alto y `⏎` (o `esc`) cierra la vista. Al cerrarla, los recuadros se borran y queda el resumen, con lo emitido. Sale todo seguido, el resumen y después cada comprobante con lo suyo debajo, si no pasaste por la vista previa del lote (sin terminal, con `--emitir`, con `"emitir": true` o con una config que emite sin preguntar) y si llegó `Ctrl+C` o `SIGTERM` mientras se emitía o se generaban los PDF, aunque no haya cortado nada (con el último en curso, por ejemplo): así no queda esperando una tecla. El banner de testing sale una sola vez por corrida: si ya salió arriba de la vista previa del lote, el resultado no lo repite. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
 
