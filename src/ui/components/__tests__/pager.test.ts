@@ -49,23 +49,25 @@ describe('pager', () => {
     expect(lines.every((line) => visibleWidth(line) <= 30)).toBe(true);
   });
 
-  it('con muchas marcas, las de alrededor del actual y `…` del lado en que quedan más', () => {
+  it('con muchas marcas, las de alrededor del actual y a cada costado cuántas quedan afuera, con su flecha', () => {
     const [, strip = ''] = pager(options(50, 25));
-    const visible = strip.trim().split(' ');
 
-    expect(visible[0]).toBe('…');
-    expect(visible.at(-1)).toBe('…');
-    expect(visible).toContain('o');
+    expect(strip.trim()).toBe(`← 18 ${'. '.repeat(7)}o${' .'.repeat(7)} 17 →`);
     expect(visibleWidth(strip)).toBeLessThanOrEqual(40);
   });
 
-  it('con ARCLI_ASCII, el `…` es `...` y tampoco pasa del ancho', () => {
+  it('en el primero, solo lo de la derecha', () => {
+    const [, strip = ''] = pager(options(50, 0));
+
+    expect(strip.trim()).toBe(`o${' .'.repeat(14)} 35 →`);
+  });
+
+  it('con ARCLI_ASCII, `<` y `>` con la cantidad, y tampoco pasa del ancho', () => {
     vi.stubEnv('ARCLI_ASCII', '1');
 
     const [, strip = ''] = pager(options(50, 0, { marks: Array.from({ length: 50 }, (_, i) => (i ? '*' : '[*]')) }));
 
-    expect(strip.trim().startsWith('[*] *')).toBe(true);
-    expect(strip.trim().endsWith('...')).toBe(true);
+    expect(strip.trim()).toBe(`[*]${' *'.repeat(13)} 36 >`);
     expect(visibleWidth(strip)).toBeLessThanOrEqual(40);
   });
 });

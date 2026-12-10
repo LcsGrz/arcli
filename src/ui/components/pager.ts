@@ -44,7 +44,15 @@ function positionLines(parts: readonly string[], width: number): string[] {
   return lines;
 }
 
-/** Cuántas marcas entran en `width`, con los `…` de los costados si no entran todas. */
+/** Lo que queda afuera de un lado: `← 12` o `25 →` (`< 12` y `25 >` en ASCII), atenuado. */
+function hiddenMark(side: 'left' | 'right', hidden: number): string {
+  return colorize(
+    side === 'left' ? `${uiSymbol('moreLeft')} ${hidden}` : `${hidden} ${uiSymbol('moreRight')}`,
+    'muted',
+  );
+}
+
+/** Cuántas marcas entran en `width`, con lo que queda afuera a los costados (`← 12`, `25 →`) si no entran todas. */
 function marksThatFit(marks: readonly string[], current: number, width: number): number {
   const currentWidth = visibleWidth(marks[current] ?? '');
   const markWidth = Math.max(0, ...marks.filter((_, index) => index !== current).map((mark) => visibleWidth(mark)));
@@ -54,15 +62,16 @@ function marksThatFit(marks: readonly string[], current: number, width: number):
     return marks.length;
   }
 
-  const ellipsis = visibleWidth(uiSymbol('ellipsis')) + 1;
+  // Con la cantidad más larga posible, para que no cambie cuántas entran al moverse.
+  const side = visibleWidth(hiddenMark('right', marks.length)) + 1;
 
-  return Math.max(1, Math.floor((width - 2 * ellipsis - currentWidth) / (markWidth + 1)) + 1);
+  return Math.max(1, Math.floor((width - 2 * side - currentWidth) / (markWidth + 1)) + 1);
 }
 
 /**
  * Un paginador de una lista que se ve de a uno: arriba, dónde se está ("3 de 7 · 6 se emiten"); debajo, una marca por
- * elemento, con el actual distinto. Si las marcas no entran a lo ancho, se ven las de alrededor del actual, con `…` del
- * lado en que quedan más. Cada línea va centrada en `width` (o a la izquierda), y ninguna pasa del ancho salvo una
+ * elemento, con el actual distinto. Si las marcas no entran a lo ancho, se ven las de alrededor del actual y a cada
+ * costado cuántas quedan afuera (`← 12`, `25 →`), como lo que queda afuera a los costados en el resto de ARCLI. Cada línea va centrada en `width` (o a la izquierda), y ninguna pasa del ancho salvo una
  * parte de la posición que sola ya no entra.
  *
  * Va arriba de lo que se pagina: así queda en el mismo lugar aunque lo de abajo cambie de alto.
@@ -72,11 +81,10 @@ export function pager(options: PagerOptions): string[] {
   const align = options.align ?? 'center';
   const fit = marksThatFit(marks, current, width);
   const range = scrollWindow(marks.length, current, fit);
-  const ellipsis = colorize(uiSymbol('ellipsis'), 'muted');
   const strip = [
-    ...(range.start > 0 ? [ellipsis] : []),
+    ...(range.start > 0 ? [hiddenMark('left', range.start)] : []),
     ...marks.slice(range.start, range.end),
-    ...(range.end < marks.length ? [ellipsis] : []),
+    ...(range.end < marks.length ? [hiddenMark('right', marks.length - range.end)] : []),
   ].join(' ');
 
   return [...positionLines(options.position, width), strip].map((line) => aligned(line, width, align));

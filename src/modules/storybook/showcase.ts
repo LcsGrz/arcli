@@ -889,7 +889,7 @@ function buildComponentsScene(): string {
 
 /**
  * El paginador (`pager`), como en la vista del lote: la posición y una marca por elemento, centrados. Uno corto, el
- * resultado con problemas y uno largo, con `…`.
+ * resultado con problemas y uno largo, con cuántos quedan afuera a cada costado.
  */
 function pagerDemo(): string {
   const width = 80;
@@ -914,7 +914,7 @@ function pagerDemo(): string {
 
   return [
     pager({ current: 2, marks: kept(7, 2, [5]), position: ['3 de 7', '6 se emiten'], width }),
-    pager({ current: 1, marks: result, position: ['2 de 6', 'tuvo problemas', '2 con problemas'], width }),
+    pager({ current: 1, marks: result, position: ['2 de 6'], width }),
     pager({ current: 40, marks: kept(120, 40), position: ['41 de 120', '120 se emiten'], width }),
   ]
     .map((lines) => lines.join('\n'))
