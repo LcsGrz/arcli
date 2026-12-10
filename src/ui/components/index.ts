@@ -1,3 +1,4 @@
+export * from './batchOutcome';
 export * from './certificateBanner';
 export * from './errorPanel';
 export * from './noticePanel';
