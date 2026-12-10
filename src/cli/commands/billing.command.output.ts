@@ -3,7 +3,7 @@ import { serializeBillingOutput } from '../../modules/billing/billing.serialize'
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { type BatchPosition, formatBatchTitle } from '../../modules/billing/voucher-text';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
-import { noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { noticePanel, testingBanner, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
 
 function batchPositionOf(
@@ -15,9 +15,14 @@ function batchPositionOf(
   return positions?.[index] ?? (inBatch ? { index: index + 1, total: count } : undefined);
 }
 
+/**
+ * Los recuadros de uno o varios resultados. En testing el banner va una sola vez, arriba de todos (no con la vista
+ * previa ya mostrada, ni con `banner: false`, cuando lo muestra quien llama).
+ */
 export function formatBillingOutputs(
   results: BillingExecutionResult[],
   options: {
+    readonly banner?: boolean;
     /** Entro un array en `--cargar`: el titulo lleva "· 1 de 1" aunque tenga un solo resultado. */
     readonly batch?: boolean;
     readonly environment: 'produccion' | 'testing';
@@ -31,17 +36,23 @@ export function formatBillingOutputs(
   },
 ): string {
   const inBatch = results.length > 1 || options.batch === true;
+  const banner =
+    options.banner !== false && options.environment === 'testing' && !options.previewShown && results.length > 0
+      ? [testingBanner()]
+      : [];
 
-  return results
-    .map((result, index) =>
+  return [
+    ...banner,
+    ...results.map((result, index) =>
       formatBillingResultAsText(result, {
+        banner: false,
         batchPosition: batchPositionOf(index, results.length, inBatch, options.positions),
         environment: options.environment,
         previewShown: options.previewShown,
         raw: options.raw,
       }),
-    )
-    .join('\n\n');
+    ),
+  ].join('\n\n');
 }
 
 export function writeBillingCommandResults(

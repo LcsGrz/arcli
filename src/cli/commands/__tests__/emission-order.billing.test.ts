@@ -270,12 +270,13 @@ describe('un lote', () => {
     expect(events).toEqual([
       ...FIRST,
       ...SECOND,
-      'salida: CAE, CAE',
+      // Primero los PDF: lo que pasó con cada uno va en el resumen y debajo de su recuadro.
       'pregunta: ¿Generamos los PDFs de los 2 comprobantes?',
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF guardado, PDF guardado',
+      'salida: resumen del lote',
+      'vista del resultado: CAE, PDF guardado | CAE, PDF guardado',
       'fin: exit 0',
     ]);
   });
@@ -287,11 +288,11 @@ describe('un lote', () => {
       BATCH_QUESTION,
       ...FIRST,
       ...SECOND,
-      'salida: CAE, CAE',
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF guardado, PDF guardado',
+      'salida: resumen del lote',
+      'vista del resultado: CAE, PDF guardado | CAE, PDF guardado',
       'fin: exit 0',
     ]);
   });
@@ -340,10 +341,9 @@ describe('un lote', () => {
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 42 por 1000',
       ...emitted(42, 2000),
-      'salida: rechazado, CAE',
       'PDF cargar',
       'PDF generar 42',
-      'salida: PDF guardado',
+      'salida: resumen del lote, rechazado, CAE, PDF guardado',
       'fin: exit 2',
     ]);
   });
@@ -364,10 +364,9 @@ describe('un lote cortado en el medio', () => {
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
       ...failing,
-      'salida: CAE, rechazado',
       'PDF cargar',
       'PDF generar 42',
-      'salida: PDF guardado',
+      'salida: resumen del lote, CAE, PDF guardado, rechazado',
       'error: BATCH_EMISSION_ERROR',
       'fin: exit 1',
     ]);
@@ -404,16 +403,16 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
-      'salida: CAE',
       'PDF cargar',
       'PDF generar 42',
-      'salida: PDF guardado',
+      'salida: resumen del lote',
+      'vista del resultado: CAE, PDF guardado',
       'error: BATCH_EMISSION_ERROR',
       'fin: exit 1',
     ]);
   });
 
-  it('si falla la pregunta del PDF de los procesados, el aviso va después de su CAE y antes del error', async () => {
+  it('si falla la pregunta del PDF de los procesados, el aviso con lo emitido va antes del error', async () => {
     const { events } = await runBilling(['--cargar', batch(2), '--emitir'], {
       answers: [new Error('falló la pregunta')],
       arca: ['A', 'incierta'],
@@ -425,7 +424,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
-      'salida: CAE',
+      // En un lote, el resultado sale después de los PDF: el aviso dice lo emitido.
       PDF_QUESTION,
       'stderr: no se pudieron mostrar',
       'error: BATCH_EMISSION_ERROR',

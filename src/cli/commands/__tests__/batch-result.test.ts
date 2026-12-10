@@ -149,26 +149,21 @@ function everything(run: Run): string {
 }
 
 describe('sin terminal, todo seguido', () => {
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails(
-    'arriba, el resumen: cuántos salieron bien, cuántos tuvieron problemas y cuántos tienen avisos',
-    async () => {
-      const run = await runBilling(['--cargar', mixedBatch(5), '--emitir'], MIXED);
-      const summary = beforeFirstVoucher(plain(run.stdout), 5);
+  it('arriba, el resumen: cuántos salieron bien, cuántos tuvieron problemas y cuántos tienen avisos', async () => {
+    const run = await runBilling(['--cargar', mixedBatch(5), '--emitir'], MIXED);
+    const summary = beforeFirstVoucher(plain(run.stdout), 5);
 
-      expect(summary).toContain('RESULTADO DEL LOTE');
-      expect(summary).toContain('2 de 5 salieron bien.');
-      expect(summary).toContain('3 tuvieron problemas: #2, #3 y #5.');
-      expect(summary).toContain('1 tiene avisos: #4.');
-      // Sin sacados (sin terminal no se puede sacar ninguno), no hay línea de sacados.
-      expect(summary).not.toMatch(/sac(ó|aron)/);
-      expect(reviewBatchResult).not.toHaveBeenCalled();
-      expect(run.events.at(-1)).toBe('fin: exit 2');
-    },
-  );
+    expect(summary).toContain('RESULTADO DEL LOTE');
+    expect(summary).toContain('2 de 5 salieron bien.');
+    expect(summary).toContain('3 tuvieron problemas: #2, #3 y #5.');
+    expect(summary).toContain('1 tiene avisos: #4.');
+    // Sin sacados (sin terminal no se puede sacar ninguno), no hay línea de sacados.
+    expect(summary).not.toMatch(/sac(ó|aron)/);
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(run.events.at(-1)).toBe('fin: exit 2');
+  });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails('con todos bien, el resumen solo dice eso', async () => {
+  it('con todos bien, el resumen solo dice eso', async () => {
     const run = await runBilling(['--cargar', batch(3), '--emitir'], { config: { pdf: 'siempre' } });
     const summary = beforeFirstVoucher(plain(run.stdout), 3);
 
@@ -177,8 +172,7 @@ describe('sin terminal, todo seguido', () => {
     expect(summary).not.toMatch(/problemas|avisos/);
   });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails('los avisos y problemas de cada uno van debajo de su recuadro, no juntos al final', async () => {
+  it('los avisos y problemas de cada uno van debajo de su recuadro, no juntos al final', async () => {
     const run = await runBilling(['--cargar', mixedBatch(5), '--emitir'], MIXED);
     const [one, two, three, four, five] = byVoucher(plain(run.stdout), 5);
 
@@ -195,71 +189,62 @@ describe('sin terminal, todo seguido', () => {
     expect([one, two, four, five].filter((text) => /PDF no generado/i.test(text ?? ''))).toEqual([]);
   });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails('el banner de TESTING sale una sola vez, arriba', async () => {
+  it('el banner de TESTING sale una sola vez, arriba', async () => {
     const run = await runBilling(['--cargar', mixedBatch(5), '--emitir'], MIXED);
 
     expect(count(everything(run), BANNER)).toBe(1);
     expect(beforeFirstVoucher(plain(run.stdout), 5)).toMatch(BANNER);
   });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails(
-    'un lote cortado: el resumen de los procesados arriba, y el error con Sin procesar como siempre',
-    async () => {
-      // El #1 sale, ARCA rechaza el #2 y el #3 falla antes de mandarlo.
-      const run = await runBilling(['--cargar', batch(4), '--emitir'], { arca: ['A', 'R', 'sin numero'] });
-      const output = plain(run.stdout);
-      const error = plain(run.stderr);
+  it('un lote cortado: el resumen de los procesados arriba, y el error con Sin procesar como siempre', async () => {
+    // El #1 sale, ARCA rechaza el #2 y el #3 falla antes de mandarlo.
+    const run = await runBilling(['--cargar', batch(4), '--emitir'], { arca: ['A', 'R', 'sin numero'] });
+    const output = plain(run.stdout);
+    const error = plain(run.stderr);
 
-      expect(beforeFirstVoucher(output, 4)).toContain('RESULTADO DEL LOTE');
-      expect(beforeFirstVoucher(output, 4)).toContain('1 de 2 salieron bien.');
-      expect(beforeFirstVoucher(output, 4)).toContain('1 tuvo problemas: #2.');
-      expect(
-        byVoucher(output, 4)
-          .slice(0, 2)
-          .map((text) => /CAE|RECHAZADO/.exec(text)?.[0]),
-      ).toEqual(['CAE', 'RECHAZADO']);
-      expect(error).toContain('El lote se interrumpió en el comprobante #3: LoginFault');
-      expect(error).toContain('Procesados: 2 de 4.');
-      expect(error).toContain('Sin procesar: #3, #4.');
-      expect(run.events.at(-1)).toBe('fin: exit 1');
-    },
-  );
+    expect(beforeFirstVoucher(output, 4)).toContain('RESULTADO DEL LOTE');
+    expect(beforeFirstVoucher(output, 4)).toContain('1 de 2 salieron bien.');
+    expect(beforeFirstVoucher(output, 4)).toContain('1 tuvo problemas: #2.');
+    expect(
+      byVoucher(output, 4)
+        .slice(0, 2)
+        // El estado al pie: el rechazado también tiene la fila "CAE: sin CAE".
+        .map((text) => /APROBADO|RECHAZADO/.exec(text)?.[0]),
+    ).toEqual(['APROBADO', 'RECHAZADO']);
+    expect(error).toContain('El lote se interrumpió en el comprobante #3: LoginFault');
+    expect(error).toContain('Procesados: 2 de 4.');
+    expect(error).toContain('Sin procesar: #3, #4.');
+    expect(run.events.at(-1)).toBe('fin: exit 1');
+  });
 });
 
 describe('en la terminal, uno por vez', () => {
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails(
-    'arriba, el resumen con los sacados; después, la vista del resultado con un recuadro por comprobante',
-    async () => {
-      reviewBatch.mockResolvedValue([1, 2, 3, 4, 5]);
+  it('arriba, el resumen con los sacados; después, la vista del resultado con un recuadro por comprobante', async () => {
+    reviewBatch.mockResolvedValue([1, 2, 3, 4, 5]);
 
-      const run = await runBilling(['--cargar', mixedBatch(6)], { ...MIXED, ...TTY, answers: [EMIT_WITH_PDF] });
+    const run = await runBilling(['--cargar', mixedBatch(6)], { ...MIXED, ...TTY, answers: [EMIT_WITH_PDF] });
 
-      expect(reviewBatchResult).toHaveBeenCalledTimes(1);
+    expect(reviewBatchResult).toHaveBeenCalledTimes(1);
 
-      const summary = plain(first(stdoutBeforeResult));
+    const summary = plain(first(stdoutBeforeResult));
 
-      expect(summary).toContain('RESULTADO DEL LOTE');
-      expect(summary).toContain('2 de 5 salieron bien.');
-      expect(summary).toContain('3 tuvieron problemas: #2, #3 y #5.');
-      expect(summary).toContain('1 tiene avisos: #4.');
-      expect(summary).toContain('1 se sacó del lote: #6.');
-      expect(resultView().map(({ index, problem }) => ({ index, problem }))).toEqual([
-        { index: 1, problem: false },
-        { index: 2, problem: true },
-        { index: 3, problem: true },
-        { index: 4, problem: false },
-        { index: 5, problem: true },
-      ]);
-      // Los recuadros van en la vista, no todos seguidos en la salida.
-      expect(plain(run.stdout)).not.toMatch(/FACTURA C · \d DE 6/i);
-    },
-  );
+    expect(summary).toContain('RESULTADO DEL LOTE');
+    expect(summary).toContain('2 de 5 salieron bien.');
+    expect(summary).toContain('3 tuvieron problemas: #2, #3 y #5.');
+    expect(summary).toContain('1 tiene avisos: #4.');
+    expect(summary).toContain('1 se sacó del lote: #6.');
+    expect(resultView().map(({ index, problem }) => ({ index, problem }))).toEqual([
+      { index: 1, problem: false },
+      { index: 2, problem: true },
+      { index: 3, problem: true },
+      { index: 4, problem: false },
+      { index: 5, problem: true },
+    ]);
+    // Los recuadros van en la vista, no todos seguidos en la salida.
+    expect(plain(run.stdout)).not.toMatch(/FACTURA C · \d DE 6/i);
+  });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails('los avisos y problemas de cada uno van en su recuadro de la vista, debajo del comprobante', async () => {
+  it('los avisos y problemas de cada uno van en su recuadro de la vista, debajo del comprobante', async () => {
     reviewBatch.mockResolvedValue([1, 2, 3, 4, 5]);
 
     const run = await runBilling(['--cargar', mixedBatch(6)], { ...MIXED, ...TTY, answers: [EMIT_WITH_PDF] });
@@ -276,8 +261,7 @@ describe('en la terminal, uno por vez', () => {
     expect(count(everything(run), CLIENT_NOT_SAVED)).toBe(1);
   });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails('el banner de TESTING sale una sola vez, no dentro de cada recuadro', async () => {
+  it('el banner de TESTING sale una sola vez, no dentro de cada recuadro', async () => {
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
     const run = await runBilling(['--cargar', batch(3)], { ...TTY, answers: [EMIT] });
@@ -287,39 +271,78 @@ describe('en la terminal, uno por vez', () => {
     expect(count(`${everything(run)}\n${JSON.stringify(reviewBatchResult.mock.lastCall)}`, BANNER)).toBe(1);
   });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails(
-    'con la pregunta del PDF después de emitir, cada recuadro de la vista trae lo que pasó con su PDF',
-    async () => {
-      const run = await runBilling(['--cargar', batch(3), '--emitir'], {
-        ...TTY,
-        answers: [MAKE_PDFS],
-        config: { pdf: 'preguntar' },
-      });
+  it('con la pregunta del PDF después de emitir, cada recuadro de la vista trae lo que pasó con su PDF', async () => {
+    const run = await runBilling(['--cargar', batch(3), '--emitir'], {
+      ...TTY,
+      answers: [MAKE_PDFS],
+      config: { pdf: 'preguntar' },
+    });
 
-      expect(run.events).toContain(PDFS_QUESTION);
-      expect(resultView().map(({ panel }) => panel.includes('PDF guardado'))).toEqual([true, true, true]);
-      expect(plain(run.stdout)).not.toContain('PDF guardado');
-    },
-  );
+    expect(run.events).toContain(PDFS_QUESTION);
+    expect(resultView().map(({ panel }) => panel.includes('PDF guardado'))).toEqual([true, true, true]);
+    expect(plain(run.stdout)).not.toContain('PDF guardado');
+  });
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails(
-    'un lote cortado: el resumen y la vista de los procesados, y el error con Sin procesar como siempre',
-    async () => {
-      reviewBatch.mockResolvedValue([1, 2, 3, 4]);
+  it('un lote cortado: el resumen y la vista de los procesados, y el error con Sin procesar como siempre', async () => {
+    reviewBatch.mockResolvedValue([1, 2, 3, 4]);
 
-      // El #1 y el #2 salen; el #3 falla antes de mandarlo.
-      const run = await runBilling(['--cargar', batch(4)], { ...TTY, answers: [EMIT], arca: ['A', 'A', 'sin numero'] });
-      const error = plain(run.stderr);
+    // El #1 y el #2 salen; el #3 falla antes de mandarlo.
+    const run = await runBilling(['--cargar', batch(4)], { ...TTY, answers: [EMIT], arca: ['A', 'A', 'sin numero'] });
+    const error = plain(run.stderr);
 
-      expect(resultView().map(({ index }) => index)).toEqual([1, 2]);
-      expect(plain(first(stdoutBeforeResult))).toContain('2 de 2 salieron bien.');
-      expect(error).toContain('Procesados: 2 de 4.');
-      expect(error).toContain('Sin procesar: #3, #4.');
-      expect(run.events.at(-1)).toBe('fin: exit 1');
-    },
-  );
+    expect(resultView().map(({ index }) => index)).toEqual([1, 2]);
+    expect(plain(first(stdoutBeforeResult))).toContain('2 de 2 salieron bien.');
+    expect(error).toContain('Procesados: 2 de 4.');
+    expect(error).toContain('Sin procesar: #3, #4.');
+    expect(run.events.at(-1)).toBe('fin: exit 1');
+  });
+});
+
+describe('qué cuenta como aviso', () => {
+  it('un receptor que `--guardar-cliente` saltea a propósito es un aviso, no un problema', async () => {
+    // Consumidores finales sin documento: se emiten igual y no se guardan como clientes.
+    const run = await runBilling(['--cargar', batch(2), '--emitir', '--guardar-cliente']);
+    const output = plain(run.stdout);
+    const [one, two] = byVoucher(output, 2);
+
+    expect(beforeFirstVoucher(output, 2)).toContain('2 de 2 salieron bien.');
+    expect(beforeFirstVoucher(output, 2)).toContain('2 tienen avisos: #1 y #2.');
+    expect(beforeFirstVoucher(output, 2)).not.toContain('problemas');
+    expect(one).toContain('es un consumidor final sin documento');
+    expect(two).toContain('es un consumidor final sin documento');
+    expect(run.events.at(-1)).toBe('fin: exit 0');
+  });
+});
+
+describe('lo mismo en recibos y notas', () => {
+  it('un lote de recibos C: el resumen arriba y cada uno con lo suyo debajo', async () => {
+    const run = await runBilling(['--cargar', batch(3), '--emitir'], {
+      arca: ['A', 'R', 'A'],
+      config: { pdf: 'siempre' },
+      shortcut: 'rc',
+    });
+    const output = plain(run.stdout);
+    const starts = [1, 2, 3].map((index) => output.indexOf(`RECIBO C · ${index} DE 3`));
+
+    expect(output.slice(0, starts[0])).toContain('RESULTADO DEL LOTE');
+    expect(output.slice(0, starts[0])).toContain('2 de 3 salieron bien.');
+    expect(output.slice(0, starts[0])).toContain('1 tuvo problemas: #2.');
+    expect(starts.every((start, position) => start > (starts[position - 1] ?? -1))).toBe(true);
+    expect(output.slice(starts[1], starts[2])).toContain('RECHAZADO');
+    expect(output.slice(starts[2])).toContain('PDF guardado');
+    expect(count(output, BANNER)).toBe(1);
+  });
+});
+
+describe('la vista previa de un lote, sin terminal', () => {
+  it('el banner de TESTING sale una sola vez, arriba de todos los recuadros', async () => {
+    const run = await runBilling(['--cargar', batch(3), '--previsualizar']);
+    const output = plain(run.stdout);
+
+    expect(count(output, BANNER)).toBe(1);
+    expect(beforeFirstVoucher(output, 3)).toMatch(BANNER);
+    expect(output).not.toContain('RESULTADO DEL LOTE');
+  });
 });
 
 describe('lo que no cambia', () => {

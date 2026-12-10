@@ -117,12 +117,12 @@ describe('un lote', () => {
   it('el PDF de uno falla: los demás salen igual', async () => {
     const result = await runBilling(['--cargar', batch(2), '--emitir'], { config: ALWAYS, pdfFailure: 'generar 42' });
 
-    expect(withoutNotes(result).slice(-6)).toEqual([
-      'salida: CAE, CAE',
+    // El resultado sale después de los PDF, con lo de cada uno debajo de su recuadro.
+    expect(withoutNotes(result).slice(-5)).toEqual([
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF no generado, PDF guardado',
+      'salida: resumen del lote, CAE, PDF no generado, CAE, PDF guardado',
       'fin: exit 0',
     ]);
   });
@@ -134,7 +134,7 @@ describe('un lote', () => {
       pdfFailure: 'generar',
     });
 
-    expect(events).toContain('salida: CAE, rechazado');
+    expect(events).toContain('salida: resumen del lote, CAE, PDF no generado, rechazado');
     expect(events.at(-1)).toBe('fin: exit 2');
   });
 

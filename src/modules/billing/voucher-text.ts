@@ -11,10 +11,20 @@ export interface BatchPosition {
 }
 
 export interface VoucherTextOptions {
+  /**
+   * `false`: sin el banner de testing, porque quien llama lo muestra una sola vez arriba de varios comprobantes (un
+   * lote). Por defecto, en testing va arriba del comprobante.
+   */
+  readonly banner?: boolean;
   readonly batchPosition?: BatchPosition;
   readonly environment?: 'produccion' | 'testing';
   readonly previewShown?: boolean;
   readonly raw?: boolean;
+  /**
+   * Los avisos van debajo del comprobante, no arriba: en el resultado de un lote, cada uno lleva lo suyo debajo de su
+   * recuadro.
+   */
+  readonly warningsBelow?: boolean;
 }
 
 /** Lo que muestra cualquier comprobante en la terminal: A, B, C, FCE, recibo y la factura E de exportación. */
@@ -97,22 +107,22 @@ export function formatVoucherText(parts: VoucherTextParts, options: VoucherTextO
   // Con la vista previa ya mostrada (el modo interactivo la muestra antes de preguntar), no se repiten el banner,
   // los avisos ni el comprobante.
   const environment = options.environment ?? parts.environment;
+  const warnings =
+    options.previewShown || parts.warnings.length === 0 ? [] : [attentionPanel('Avisos', bulletList(parts.warnings))];
+  const [above, below] = options.warningsBelow ? [[], warnings] : [warnings, []];
   const lines = options.previewShown
     ? []
-    : [
-        ...(environment === 'testing' ? [testingBanner()] : []),
-        ...(parts.warnings.length > 0 ? [attentionPanel('Avisos', bulletList(parts.warnings))] : []),
-      ];
+    : [...(environment === 'testing' && options.banner !== false ? [testingBanner()] : []), ...above];
 
   if (parts.dryRun) {
-    return [...lines, previewPanel(parts, options)].join('\n\n');
+    return [...lines, previewPanel(parts, options), ...below].join('\n\n');
   }
 
   if (!options.previewShown) {
     lines.push(previewPanel(parts, options));
   }
 
-  lines.push(resultPanel(parts, options), ...responsePanels(parts.response));
+  lines.push(resultPanel(parts, options), ...responsePanels(parts.response), ...below);
 
   // `--bruto` agrega la respuesta cruda al final; el resumen se muestra igual.
   if (options.raw) {

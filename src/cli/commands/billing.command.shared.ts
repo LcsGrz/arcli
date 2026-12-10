@@ -30,6 +30,7 @@ import {
 import { withPendingSpinner } from '../pending-spinner';
 import { startSpinner } from '../spinner';
 
+import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
 import { runInteractiveBillingPreview } from './billing.command.interactive-preview';
 import { writeBillingCommandResults, writePartialResultsFailure, writePdfOutcomes } from './billing.command.output';
 import { loadBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
@@ -61,7 +62,9 @@ export function registerBillingCommandOptions(command: Command): void {
 
 /**
  * Imprime los resultados con su PDF, segun la config `pdf` o `--exportar-pdf`. Se usa con el lote completo y
- * con los ya emitidos de un lote que se corto: esos tambien tienen CAE y merecen su PDF.
+ * con los ya emitidos de un lote que se corto: esos tambien tienen CAE y merecen su PDF. Un lote de texto de mas de
+ * uno sale con resumen arriba y lo de cada uno debajo de su recuadro (`writeBatchResult`). Devuelve si fue asi: los
+ * avisos de los clientes guardados de cada uno ya se vieron ahi.
  *
  * @internal Exportado para los tests.
  */
@@ -69,24 +72,39 @@ export async function writeResultsWithPdfs(
   results: BillingExecutionResult[],
   options: {
     readonly config: ArcliConfig;
+    /** Los lugares del lote que se sacaron en la vista del lote. */
+    readonly excluded?: readonly number[];
     /** Los del lote entero; se toman los primeros `results.length`. */
     readonly inputs: readonly BillingCommandInput[];
     readonly interactive: boolean;
     readonly interruption: DeliveryInterruption;
     readonly output: Parameters<typeof writeBillingCommandResults>[1];
   },
-): Promise<void> {
+): Promise<boolean> {
   const saves = results.map(localSaveOfBilling);
+  const { positions } = options.output;
+
+  if (!options.output.outputJson && positions && showsBatchResult(results, positions)) {
+    // Primero los PDF (y su pregunta): lo que pase con cada uno va en el resumen y debajo de su recuadro.
+    const withPdfs = await attachPdfsOf(results, options);
+
+    recordFailedPdfs(withPdfs);
+    await writeBatchResult(withPdfs, {
+      environment: options.output.environment,
+      excluded: options.excluded ?? [],
+      // Tras la segunda señal no se abre nada: sale todo seguido.
+      interactive: options.interactive && !isCutting(),
+      positions,
+      raw: options.output.raw,
+    });
+    writeLocalSaveNotices(saves);
+
+    return true;
+  }
   // En JSON, lo que pasó al guardar va también en `avisos` de cada uno.
   const shown = options.output.outputJson
     ? results.map((result, index) => withLocalSaveWarnings(result, saves[index]))
     : results;
-  const pdfOptions = {
-    config: options.config,
-    inputs: options.inputs.slice(0, results.length),
-    interactive: options.interactive,
-    results: shown,
-  };
 
   // En JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE (y si no se guardó, el aviso) y después
   // se pregunta.
@@ -95,10 +113,7 @@ export async function writeResultsWithPdfs(
     writeLocalSaveNotices(saves);
   }
 
-  // Tras la segunda señal no se espera ni se pregunta nada: solo se muestra lo que se sabe.
-  const withPdfs = isCutting()
-    ? await attachPdfs({ ...pdfOptions, interactive: false }, withoutGeneratingPdfs(defaultPdfStepDependencies))
-    : await attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption));
+  const withPdfs = await attachPdfsOf(shown, options);
 
   recordFailedPdfs(withPdfs);
 
@@ -108,6 +123,25 @@ export async function writeResultsWithPdfs(
   } else {
     writePdfOutcomes(results, withPdfs, options.output.positions);
   }
+
+  return false;
+}
+
+/** Los resultados con su PDF. Tras la segunda señal no se espera ni se pregunta nada: solo se muestra lo que se sabe. */
+async function attachPdfsOf(
+  results: BillingExecutionResult[],
+  options: Pick<Parameters<typeof writeResultsWithPdfs>[1], 'config' | 'inputs' | 'interactive' | 'interruption'>,
+): Promise<BillingExecutionResult[]> {
+  const pdfOptions = {
+    config: options.config,
+    inputs: options.inputs.slice(0, results.length),
+    interactive: options.interactive,
+    results,
+  };
+
+  return isCutting()
+    ? attachPdfs({ ...pdfOptions, interactive: false }, withoutGeneratingPdfs(defaultPdfStepDependencies))
+    : attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption));
 }
 
 /** Si tampoco se puede escribir el aviso, lo que importa es el error de emision. */
@@ -122,22 +156,25 @@ function warnPartialResultsFailure(results: readonly BillingExecutionResult[]): 
 /**
  * Lo ya procesado de un lote cortado, antes de su error: si no se mostrara, alguien volveria a correr el lote y
  * duplicaria comprobantes. Se espera a que termine (puede generar los PDFs), y si falla no tapa el error de emision.
+ * Devuelve lo de `writeResultsWithPdfs`.
  */
 async function writeInterruptedResults(
   results: BillingExecutionResult[],
   options: Parameters<typeof writeResultsWithPdfs>[1],
-): Promise<void> {
+): Promise<boolean> {
   if (results.length === 0) {
-    return;
+    return false;
   }
 
   try {
-    await writeResultsWithPdfs(results, options);
+    return await writeResultsWithPdfs(results, options);
   } catch {
     // Con --json no hay donde avisarlo sin cambiar la salida: `detalles.procesados` dice cuantos son.
     if (!options.output.outputJson) {
       warnPartialResultsFailure(results);
     }
+
+    return false;
   }
 }
 
@@ -222,6 +259,7 @@ export async function executeBillingCommand(
 
     const deliveryOptions = {
       config: runtime.config,
+      excluded,
       inputs,
       interactive: !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY),
       output: {
@@ -268,15 +306,18 @@ export async function executeBillingCommand(
         spinner?.stop();
 
         if ('error' in outcome) {
-          await writeInterruptedResults(results, { ...deliveryOptions, interruption });
-          await writeSavedClientNotices(results, savedClients, runtime.outputJson);
+          const perVoucherShown = await writeInterruptedResults(results, { ...deliveryOptions, interruption });
+
+          await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });
 
           throw outcome.error;
         }
 
         setExitCodeForResults(results);
-        await writeResultsWithPdfs(results, { ...deliveryOptions, interruption });
-        await writeSavedClientNotices(results, savedClients, runtime.outputJson);
+
+        const perVoucherShown = await writeResultsWithPdfs(results, { ...deliveryOptions, interruption });
+
+        await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });
       },
     );
   } catch (error) {

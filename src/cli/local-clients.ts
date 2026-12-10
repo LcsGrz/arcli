@@ -2,7 +2,7 @@ import type { Ora } from 'ora';
 
 import { findClient } from '../modules/clients/client-actions';
 import type { ClientStore, StoredClient } from '../modules/clients/client-store';
-import { describeSavedClientUses } from '../modules/clients/client-warnings.presenter';
+import { describeClientsNotTried, describeSavedClientUses } from '../modules/clients/client-warnings.presenter';
 import { resolveCuit } from '../modules/config/arca-profile';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
@@ -118,9 +118,19 @@ export async function writeSavedClientNotices(
   results: Parameters<typeof describeSavedClientUses>[0],
   access: SavedClientsAccess,
   json: boolean,
+  options: {
+    /**
+     * Lo de cada comprobante ya se vio debajo de su recuadro (el resultado de un lote de texto): queda lo que no es de
+     * uno solo.
+     */
+    readonly perVoucherShown?: boolean;
+  } = {},
 ): Promise<void> {
   // Sin `--json`, el comprobante salteado de un lote ya lo dice en sus avisos: no se repite en el panel.
-  const notices = [...describeSavedClientUses(results, { skipped: json }), ...access.notices()];
+  const perVoucher = options.perVoucherShown
+    ? describeClientsNotTried(results)
+    : describeSavedClientUses(results, { skipped: json });
+  const notices = [...perVoucher, ...access.notices()];
 
   if (json) {
     await writeLocalDataNoticesAfterJson(notices);

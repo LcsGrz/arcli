@@ -60,7 +60,13 @@ describe('reviewBatch', () => {
 
   /** Lo que la vista muestra: lo escrito antes de abrirla y lo que se le pasa (los recuadros y lo que vaya arriba). */
   async function shownBy(environment: 'produccion' | 'testing') {
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    // Lo escrito se guarda aparte: `mockRestore` borra las llamadas.
+    const chunks: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      chunks.push(String(chunk));
+
+      return true;
+    });
 
     try {
       await reviewBatch({
@@ -73,7 +79,7 @@ describe('reviewBatch', () => {
     }
 
     const [items] = vi.mocked(reviewBatchPanels).mock.lastCall ?? [];
-    const written = write.mock.calls.map(([chunk]) => String(chunk)).join('');
+    const written = chunks.join('');
 
     return {
       all: stripAnsi(`${written}\n${JSON.stringify(vi.mocked(reviewBatchPanels).mock.lastCall)}`),
@@ -83,8 +89,7 @@ describe('reviewBatch', () => {
 
   const BANNER = /Estás en TESTING/g;
 
-  // Tests primero (resultado del lote): pasa a it() al implementarlo.
-  it.fails('en testing, el banner va una sola vez arriba de la vista, no dentro de cada recuadro', async () => {
+  it('en testing, el banner va una sola vez arriba de la vista, no dentro de cada recuadro', async () => {
     const { all, panels } = await shownBy('testing');
 
     expect(panels.filter((panel) => panel.includes('Estás en TESTING'))).toEqual([]);

@@ -29,6 +29,8 @@ import {
 import { executeExportCommand } from '../export.command';
 import { registerExportOptions } from '../export.command.options';
 
+import { onBatchResult } from './batch-review.fake';
+
 /**
  * Una corrida de un comando de emisión como una sola secuencia de eventos: llamadas a ARCA, lo emitido que queda
  * anotado, salidas, preguntas, PDF y cómo terminó (REV-50). El spinner queda afuera.
@@ -108,6 +110,7 @@ export interface Run {
 
 /** Lo que se reconoce en una salida de texto, en el orden en que aparece. */
 const LABELS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/RESULTADO DEL LOTE/g, 'resumen del lote'],
   [/SIN EMITIR/g, 'vista previa'],
   [/75123456789012/g, 'CAE'],
   [/RECHAZADO/g, 'rechazado'],
@@ -486,6 +489,10 @@ export async function runSequence(execute: () => Promise<unknown>, options: RunO
   resetEmittedInThisRun();
   prepareAnswers(options.answers ?? []);
   preparePdf(options);
+  // La vista del resultado de un lote (la de `batch-review.fake`): lo de cada recuadro, separado por `|`.
+  onBatchResult(({ items }) =>
+    event(`vista del resultado: ${items.map(({ panel }) => describeText(stripAnsi(panel)) ?? 'nada').join(' | ')}`),
+  );
 
   try {
     await execute();
@@ -613,6 +620,7 @@ export function useEmissionSequence(): void {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.mocked(listSelect).mockReset();
+    onBatchResult(undefined);
     resetEmittedInThisRun();
     process.exitCode = undefined;
     [process.stdin.isTTY, process.stdout.isTTY] = originalTty;

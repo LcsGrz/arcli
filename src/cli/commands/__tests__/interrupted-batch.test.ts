@@ -16,6 +16,10 @@ import { executeBillingCommand, registerBillingCommandOptions } from '../billing
 /** Un lote cortado, por el comando real y con lo que se ve en la terminal (ERR-3 y ERR-14). */
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
+// La vista del resultado del lote, en la terminal: se cierra enseguida (sus tests, en batch-review-prompt).
+vi.mock('../../interactive/batch-review', async () => ({
+  reviewBatchResult: (await import('./batch-review.fake')).closeBatchResult,
+}));
 
 function authorization(result: 'A' | 'R') {
   return {

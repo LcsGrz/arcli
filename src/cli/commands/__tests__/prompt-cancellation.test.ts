@@ -27,6 +27,8 @@ import {
 import { executeExportCommand } from '../export.command';
 import { registerExportOptions } from '../export.command.options';
 
+import { onBatchResult } from './batch-review.fake';
+
 /**
  * Ctrl+C en una pregunta de un comando, por el comando real (ERR-2): antes de emitir dice que no se emitió nada; con el
  * comprobante ya emitido, nunca. Solo se reemplaza la lista que lee el teclado.
@@ -196,9 +198,15 @@ const EXPORT = [
 const originalTty = [process.stdin.isTTY, process.stdout.isTTY] as const;
 let stdout = '';
 let directory = '';
+/** Los recuadros de la vista del resultado de un lote: se ven en la terminal, no en stdout. */
+let resultView = '';
+
+onBatchResult(({ items }) => {
+  resultView += items.map(({ panel }) => panel).join('\n');
+});
 
 function printed(): string {
-  return stripAnsi(stdout).replace(/[│┃╏\s]+/g, ' ');
+  return stripAnsi(`${stdout}\n${resultView}`).replace(/[│┃╏\s]+/g, ' ');
 }
 
 function batchFile(): string {
@@ -218,6 +226,7 @@ function batchFile(): string {
 
 beforeEach(() => {
   stdout = '';
+  resultView = '';
   directory = mkdtempSync(join(tmpdir(), 'arcli-cancel-'));
   vi.stubEnv('ARCLI_CONFIG_DIR', directory);
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
