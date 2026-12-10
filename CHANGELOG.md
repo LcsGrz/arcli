@@ -102,12 +102,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
 - **Salida:** en un lote cortado, cada procesado lleva su lugar sobre el total del archivo (`Factura C · 1 de 4`), no sobre los procesados (#402).
+- **Datos locales:** los comandos que ARCLI sugiere con el alias de un cliente o el nombre de una cuenta con espacios lo llevan entre comillas.
 
 <details><summary>Detalle</summary>
 
 **Cargar más sin esperar a la base.** En Mis comprobantes, Repetir y las notas, si otro ARCLI tenía la base tomada (por ejemplo, emitiendo un lote), **Cargar más…** dejaba la pantalla quieta hasta 5 segundos por intento mientras guardaba lo traído de ARCA, sin responder al teclado. Ahora la tanda nueva se ve apenas llega y la lista responde mientras se guarda: cuando termina, la leyenda suma lo guardado y, si no se pudo guardar, un aviso dice qué comprobantes no se guardaron ("Las facturas C del punto de venta 3 (producción) que trajo ARCA no se pudieron guardar…"). Si la base sigue tomada, la tanda siguiente lo intenta una vez y avisa enseguida, sin volver a esperar. Si elegís un comprobante o salís de la lista (también con Ctrl+C) antes de que termine, seguís enseguida con lo elegido: se sigue guardando mientras ARCLI esté abierto y, si no se pudo, el aviso sale en la próxima pantalla. Al cerrar ARCLI con un guardado pendiente, antes de la despedida un spinner dice que espera a la base (hasta unos 35 s) y después avisa si no se pudo; con Ctrl+C ARCLI se cierra sin guardarlo, y lo traído se vuelve a pedir a ARCA la próxima vez.
 
 **Un comprobante de ARCA que no se puede guardar.** En `consultar`, `ultimos` y el asistente, si ARCA devuelve un comprobante con un dato que ARCLI no puede pasar a la base (por ejemplo, una alícuota que no es un número), la consulta ya no termina con un error inesperado: se muestra igual, ese no se guarda, el aviso de no guardado dice "falló algo inesperado" (con `--json`, en stderr, como los demás avisos de la base) y los demás de la lista se guardan. El JSON y el exit code de una consulta que sale bien no cambian.
+
+**Alias con espacios en los comandos sugeridos.** Un alias de cliente puede tener espacios (`panaderia centro`), y los comandos que ARCLI sugiere con él (`arcli clientes editar`, `--cliente` en avisos y errores, el aviso del padrón al agregar y el de Clientes en el asistente) salían sin comillas: copiados tal cual, la shell los partía. Ahora van entre comillas simples (`arcli clientes editar 'panaderia centro'`), que bash, zsh, fish y PowerShell leen igual, como ya hacía el comando equivalente del asistente. Lo mismo con el nombre de una cuenta bancaria en `arcli config establecer cuenta`. Un alias con una comilla simple, que cada shell escapa distinto, no va en el comando: va el documento del cliente o, en una cuenta, `<nombre>`. Sin espacios, los comandos no cambian; `--json` tampoco, salvo el texto de `sugerencia`.
 
 </details>
 

@@ -1,6 +1,6 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
-import { normalizeClientAlias } from '../clients/client-rules';
+import { commandSafeAlias, normalizeClientAlias } from '../clients/client-rules';
 
 import type { ArcliConfig } from './config.schemas';
 
@@ -259,11 +259,20 @@ function looseAliasWarning(
     : [];
 }
 
+/**
+ * `establecer cuenta <nombre>` con el nombre listo para copiar, con la regla del alias de un cliente
+ * (`commandSafeAlias`): entre comillas si tiene espacios. Uno que no va en un comando queda `<nombre>`: con el CBU,
+ * `establecer cuenta` le borraría el alias.
+ */
+function chooseAccountCommand(account: BankAccount): string {
+  return `\`arcli config establecer cuenta ${commandSafeAlias(account.nombre) ?? '<nombre>'}\``;
+}
+
 /** El aviso de cambiar de predeterminada: la anterior no se borra (diseño, "Transición y contrato"). */
 function defaultChangedWarning(previous: BankAccount | undefined, next: BankAccount): string[] {
   return previous && !isSameCbu(previous.cbu, next.cbu)
     ? [
-        `La predeterminada ahora es ${next.nombre}; ${previous.nombre} sigue guardada. Para volver a usarla, \`arcli config establecer cuenta ${previous.nombre}\`.`,
+        `La predeterminada ahora es ${next.nombre}; ${previous.nombre} sigue guardada. Para volver a usarla, ${chooseAccountCommand(previous)}.`,
       ]
     : [];
 }
@@ -288,7 +297,7 @@ export function addBankAccount(saved: SavedBankAccounts, added: NewBankAccount):
     throw new InputValidationError(
       `El CBU ${added.cbu} ya está guardado, en la cuenta ${repeated.nombre}.`,
       undefined,
-      `Para cambiarle el alias, \`arcli config establecer cuenta ${added.cbu} <ALIAS>\`; para usarla por defecto, \`arcli config establecer cuenta ${repeated.nombre}\`.`,
+      `Para cambiarle el alias, \`arcli config establecer cuenta ${added.cbu} <ALIAS>\`; para usarla por defecto, ${chooseAccountCommand(repeated)}.`,
     );
   }
 
