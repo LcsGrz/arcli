@@ -42,6 +42,10 @@ const savedConfig = vi.fn();
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
+    // Sin cuentas guardadas: la oferta de la cuenta escrita la suma.
+    public getConfig() {
+      return {};
+    }
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }

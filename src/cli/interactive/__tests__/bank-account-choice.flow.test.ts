@@ -8,6 +8,7 @@ import type { BillingCommandInput } from '../../../modules/billing/billing.schem
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import type { UnnumberedVoucherRequest } from '../../../modules/billing/voucher-request';
 import { resolveConfigLocation } from '../../../modules/config/config.service';
+import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { stripAnsi } from '../../../ui';
 import { parseBillingCommandPlan } from '../../commands/billing.command.parser';
@@ -551,6 +552,36 @@ describe('Repetir una FCE con dos o más cuentas guardadas (P8)', () => {
     await walk([...REPEAT_FCE_A, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], () => runRepeatFlow(session));
 
     expect(accountLists()[0]?.marked).toMatch(/^galicia — /);
+  });
+
+  it('si volvés y elegís otro comprobante, la lista arranca en la cuenta del nuevo, no en la elegida antes', async () => {
+    const session = approvingSession(
+      seedTwoAccounts(),
+      historyOf(201, [originalWith(NACION), { ...originalWith(TYPED), number: 15 }]),
+    );
+
+    await walk(
+      [
+        [/comprobante querés repetir/, 'Factura de crédito electrónica A'],
+        [/Cuál repetimos/, '00003-00000014'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Mismo monto/, 'Sí'],
+        [ACCOUNT_QUESTION, 'nacion'],
+        [/Agregamos/, BACK],
+        [ACCOUNT_QUESTION, BACK],
+        [/Mismo monto/, BACK],
+        [/Condición frente al IVA/, BACK],
+        [/Cuál repetimos/, '00003-00000015'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Mismo monto/, 'Sí'],
+        [ACCOUNT_QUESTION, 'galicia'],
+        NO_OPTIONALS,
+        NO_EMIT,
+      ],
+      () => runRepeatFlow(session),
+    );
+
+    expect(accountLists().map(({ marked }) => marked?.split(' ')[0])).toEqual(['nacion', 'nacion', 'galicia']);
   });
 });
 

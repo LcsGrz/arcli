@@ -2,7 +2,10 @@ import { isSameCbu } from '../../lib/identity/cbu';
 
 import { type BankAccount, type BankAccounts, findBankAccount } from './bank-accounts';
 
-/** Lo que se eligió en una FCE del asistente: una cuenta guardada por nombre, o un CBU escrito con su alias. */
+/**
+ * Lo que se eligió en una FCE (flags, `--cargar` o el asistente): una cuenta guardada por nombre o CBU, o un CBU escrito,
+ * y el alias escrito.
+ */
 export interface BankAccountChoice {
   readonly alias?: string;
   readonly cbu?: string;
@@ -20,9 +23,10 @@ export interface ChosenBankAccount {
 }
 
 /**
- * La cuenta de una FCE como la elige el asistente, con las mismas reglas que `--cuenta` y `--cbu`: por nombre, la
- * guardada; un CBU escrito que ya está guardado es esa cuenta, con su alias, salvo que se escriba otro alias (como
- * `--cbu` con `--alias`); sin elegir, la predeterminada.
+ * La cuenta de una FCE, una sola regla para `--cuenta`, `--cbu`, `--alias`, `--cargar` y el asistente: por nombre (o
+ * CBU, en `nombre`), la guardada; un CBU escrito que ya está guardado es esa cuenta, con su alias, salvo que se escriba
+ * otro alias (como `--cbu` con `--alias`); sin elegir, la predeterminada. El alias escrito gana siempre, clave por
+ * clave (`--alias` con la cuenta del archivo).
  */
 export function resolveBankAccountChoice(
   { accounts, predeterminada }: BankAccounts,
@@ -39,7 +43,7 @@ export function resolveBankAccountChoice(
 
   return {
     account,
-    alias: account.alias,
+    alias: choice.alias ?? account.alias,
     cbu: account.cbu,
     isDefault: predeterminada !== undefined && isSameCbu(predeterminada.cbu, account.cbu),
   };

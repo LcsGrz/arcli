@@ -13,6 +13,11 @@ export interface BankAccountOffer {
   readonly alias?: string;
   readonly cbu: string;
   readonly message: string;
+  /**
+   * Lo que se avisa despues de guardar, en terminos del asistente: sin cuentas y sin alias escrito, el `aliasCbu`
+   * suelto de la config (de otro CBU) se borra, y la pregunta ya lo dice.
+   */
+  readonly notice?: string;
 }
 
 /**
@@ -21,6 +26,7 @@ export interface BankAccountOffer {
  * no llego a ARCA no se guarda, porque el asistente no hace nada que el CLI no haga. Se suma a la lista con nombre
  * automatico, como `config agregar cuenta <CBU> [ALIAS]`: sin cuentas queda predeterminada; con otras, la predeterminada
  * sigue siendo la misma y no se toca ningun alias. Un CBU que ya esta guardado es esa cuenta: no hay nada que ofrecer.
+ * Sin cuentas, un `aliasCbu` suelto se borra al guardar: la pregunta lo dice, como antes.
  */
 export function bankAccountToSave(
   state: Pick<InvoiceState, 'bankAccount' | 'cbu' | 'cbuAlias' | 'voucherKind'>,
@@ -37,6 +43,15 @@ export function bankAccountToSave(
 
   if (findBankAccount(accounts, cbu)) {
     return undefined;
+  }
+
+  // Sin cuentas, guardar solo el CBU lo dejaria con un alias suelto que es de otra cuenta: se borra, y se dice antes.
+  if (accounts.length === 0 && !cbuAlias && saved.aliasCbu) {
+    return {
+      cbu,
+      message: `¿Guardamos el CBU en la config para la próxima y borramos el alias ${saved.aliasCbu}, que es de otro CBU?`,
+      notice: `CBU guardado. Se borró el alias ${saved.aliasCbu} de la config.`,
+    };
   }
 
   if (accounts.length === 0) {

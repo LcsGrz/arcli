@@ -335,6 +335,15 @@ describe('resolveBankAccountChoice (la cuenta elegida en el asistente)', () => {
     });
   });
 
+  it('el alias escrito gana, clave por clave: con la cuenta elegida por nombre o con la predeterminada (`--alias`)', () => {
+    expect(resolveBankAccountChoice(two, { alias: 'otro.alias', nombre: 'nacion' })).toMatchObject({
+      account: nacion,
+      alias: 'otro.alias',
+      cbu: NACION,
+    });
+    expect(resolveBankAccountChoice(two, { alias: 'otro.alias' })).toMatchObject({ alias: 'otro.alias', cbu: GALICIA });
+  });
+
   it('un CBU escrito que no está guardado va tal cual, sin cuenta', () => {
     expect(resolveBankAccountChoice(two, { cbu: OTRO })).toEqual({ alias: undefined, cbu: OTRO, isDefault: false });
   });

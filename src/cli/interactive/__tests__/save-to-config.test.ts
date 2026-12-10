@@ -21,7 +21,8 @@ vi.mock('../prompts', () => ({
 
 /**
  * REV-52, cruce 2: guardar el CBU escrito a mano con un alias suelto (sin CBU) en la config, hasta el archivo. Desde que
- * se guardan varias cuentas, la oferta suma la cuenta como `config agregar cuenta`, sin preguntar por el alias suelto.
+ * se guardan varias cuentas, la oferta suma la cuenta como `config agregar cuenta`; la pregunta y el aviso siguen
+ * diciendo, en términos del asistente, que el alias suelto se borra.
  */
 
 const CBU = '0110599520000012345678';
@@ -71,15 +72,36 @@ afterEach(() => {
 });
 
 describe('guardar el CBU con un alias de otra cuenta en la config', () => {
-  it('sin alias escrito, pregunta como sin alias suelto, guarda el CBU y avisa que el alias suelto se borró', async () => {
+  it('sin alias escrito, lo pregunta, guarda el CBU, borra el alias y lo dice en términos del asistente', async () => {
     vi.mocked(confirm).mockResolvedValueOnce(true);
 
     await offerSavingCbu(saved(), STATE, true);
 
-    // La pregunta ya no ofrece borrar el alias: la cuenta se suma como `config agregar cuenta`, que lo avisa.
-    expect(vi.mocked(confirm).mock.calls[0]?.[0]).toBe('¿Guardamos el CBU en la config para la próxima?');
+    expect(vi.mocked(confirm).mock.calls[0]?.[0]).toBe(
+      '¿Guardamos el CBU en la config para la próxima y borramos el alias otra.cuenta, que es de otro CBU?',
+    );
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
-    expect(stripAnsi(output).replace(/[\s│|]+/g, ' ')).toContain('Se borró el alias otra.cuenta de la config');
+
+    const shown = stripAnsi(output).replace(/[\s│|]+/g, ' ');
+
+    expect(shown).toContain('CBU guardado. Se borró el alias otra.cuenta de la config.');
+    // No el aviso de `config agregar cuenta`, que nombra comandos.
+    expect(shown).not.toContain('arcli config');
+  });
+
+  it('si otra terminal guardó el mismo CBU mientras tanto, queda guardado, sin error ni aviso', async () => {
+    const offered = saved();
+
+    vi.mocked(confirm).mockImplementationOnce(async () => {
+      withConfig((service) => service.addAccount(CBU, undefined, { nombre: 'nacion' }));
+
+      return true;
+    });
+
+    await expect(offerSavingCbu(offered, STATE, true)).resolves.toBeUndefined();
+    expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
+    expect(withConfig((service) => service.getConfig().cuentas)).toEqual([{ cbu: CBU, nombre: 'nacion' }]);
+    expect(stripAnsi(output)).toBe('');
   });
 
   it.each([

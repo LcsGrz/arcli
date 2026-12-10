@@ -4,11 +4,11 @@ import {
   listBankAccounts,
   type SavedBankAccounts,
 } from '../../../modules/config/bank-accounts';
+import { formatBankAccountLine, formatBankAccountOption } from '../../../modules/config/config.presenter';
 import { type InvoiceState, isFceInvoiceState } from '../../../modules/interactive/invoice-input';
 import { bankAccountToSave } from '../../../modules/interactive/steps/config-offer';
 import { validateCbu, validateOptionalCbuAlias } from '../../../modules/interactive/validators';
-import { BACK, type WizardStep } from '../../../modules/interactive/wizard';
-import { uiSymbol } from '../../../ui';
+import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { editable, type StepEdit } from '../editable-data';
 import { askTextStep, type Choice, chooseStep } from '../prompts';
 import { offerSavingBankAccount } from '../save-to-config';
@@ -18,16 +18,13 @@ import { SKIP_HINT } from '../text-hints';
 const OTHER = Symbol('otra cuenta');
 
 export interface CbuStepsOptions<S> {
+  /**
+   * Pasos de los que sale `startAt`: si cambia su respuesta, la lista olvida la cuenta elegida y vuelve a arrancar en
+   * la de `startAt` (en "Repetir", el comprobante que se repite).
+   */
+  readonly dependsOn?: readonly WizardDependency[];
   /** Un CBU con el que arranca la lista si está guardado: en "Repetir", el del original (P8). */
   readonly startAt?: (state: S) => string | undefined;
-}
-
-/** `galicia — 0170… (galicia.alias) · predeterminada`: una cuenta en la lista y en "¿Qué datos cambiamos?". */
-function describeAccount(account: BankAccount, isDefault: boolean): string {
-  const alias = account.alias ? ` (${account.alias})` : '';
-  const mark = isDefault ? ` ${uiSymbol('separator')} predeterminada` : '';
-
-  return `${account.nombre} ${uiSymbol('dash')} ${account.cbu}${alias}${mark}`;
 }
 
 /**
@@ -48,7 +45,10 @@ export function cbuSteps<S extends InvoiceState>(
   const asksCbu = (state: S): boolean =>
     isFceInvoiceState(state) && (accounts.length === 0 || state.bankAccount?.kind === 'otra');
   const choices: Array<Choice<string | typeof OTHER>> = [
-    ...accounts.map((account) => ({ name: describeAccount(account, isDefault(account)), value: account.nombre })),
+    ...accounts.map((account) => ({
+      name: formatBankAccountOption(account, isDefault(account)),
+      value: account.nombre,
+    })),
     { name: 'Otra cuenta (escribir el CBU)', value: OTHER },
   ];
   const marked = (state: S, previous: Partial<S> | undefined): string | typeof OTHER | undefined => {
@@ -73,14 +73,14 @@ export function cbuSteps<S extends InvoiceState>(
       const account = chosen === undefined ? undefined : findBankAccount(accounts, chosen);
 
       if (account) {
-        return describeAccount(account, isDefault(account));
+        return formatBankAccountLine(account, isDefault(account));
       }
 
       if (state.cbu) {
         return `${state.cbu}${state.cbuAlias ? ` (${state.cbuAlias})` : ''}`;
       }
 
-      return predeterminada ? describeAccount(predeterminada, true) : '';
+      return predeterminada ? formatBankAccountLine(predeterminada, true) : '';
     },
     id: 'cbu',
     label: accounts.length > 0 ? 'Cuenta bancaria' : 'CBU y alias',
@@ -89,6 +89,7 @@ export function cbuSteps<S extends InvoiceState>(
   const steps: Array<WizardStep<S>> = [
     {
       name: 'cuenta',
+      ...(options.dependsOn ? { dependsOn: options.dependsOn } : {}),
       onlyWhenEdited: () => !listed,
       run: async (state, { previous }) => {
         const choice = await chooseStep('¿En qué cuenta te pagan?', choices, marked(state, previous));

@@ -172,10 +172,17 @@ describe('lo que se ofrece guardar en la config (REV-74, #16)', () => {
     });
   });
 
-  it('un alias suelto en la config (sin CBU) ya no cambia la pregunta: lo resuelve `config agregar cuenta`', () => {
-    expect(bankAccountToSave(fce, { aliasCbu: 'otra.cuenta' }, true)?.message).toBe(
-      '¿Guardamos el CBU en la config para la próxima?',
-    );
+  it('sin cuentas y con un alias suelto de otro CBU, la pregunta dice que se borra; con uno escrito, lo reemplaza', () => {
+    expect(bankAccountToSave(fce, { aliasCbu: 'otra.cuenta' }, true)).toEqual({
+      cbu: '0170099220000067797370',
+      message: '¿Guardamos el CBU en la config para la próxima y borramos el alias otra.cuenta, que es de otro CBU?',
+      notice: 'CBU guardado. Se borró el alias otra.cuenta de la config.',
+    });
+    expect(bankAccountToSave({ ...fce, cbuAlias: 'mi.alias' }, { aliasCbu: 'otra.cuenta' }, true)).toEqual({
+      alias: 'mi.alias',
+      cbu: '0170099220000067797370',
+      message: '¿Guardamos el CBU y el alias mi.alias en la config para la próxima?',
+    });
   });
 
   it('con cuentas guardadas, ofrece sumarla y nombra la predeterminada, que sigue siendo la misma', () => {

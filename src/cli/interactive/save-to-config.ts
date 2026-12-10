@@ -1,3 +1,4 @@
+import { findBankAccount, listBankAccounts } from '../../modules/config/bank-accounts';
 import type { BankAccountOffer, ConfigOffer } from '../../modules/interactive/steps/config-offer';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
@@ -42,17 +43,25 @@ export async function offerConfig(offer: ConfigOffer | undefined): Promise<void>
 
 /**
  * La cuenta de la FCE escrita a mano (`bankAccountToSave`): "Sí" la suma a las guardadas como `arcli config agregar
- * cuenta <CBU> [ALIAS]`, con nombre automatico, sin tocar las otras. Lo que el cambio hizo ademas (un alias suelto que
- * se borra) sale en un aviso.
+ * cuenta <CBU> [ALIAS]`, con nombre automatico, sin tocar las otras. Lo que el cambio hizo ademas se dice en terminos
+ * del asistente (`offer.notice`), no con los comandos del aviso de `config`. Si mientras tanto otra terminal guardo el
+ * mismo CBU, ya esta guardado: no hay error despues de emitir.
  */
 export async function offerSavingBankAccount(offer: BankAccountOffer | undefined): Promise<void> {
   if (!offer || !(await confirmSaving(offer.message))) {
     return;
   }
 
-  const change = withConfigService((service) => service.addAccount(offer.cbu, offer.alias));
+  const change = withConfigService((service) =>
+    findBankAccount(listBankAccounts(service.getConfig()).accounts, offer.cbu)
+      ? undefined
+      : service.addAccount(offer.cbu, offer.alias),
+  );
 
-  for (const warning of change.warnings ?? []) {
-    writeTerminalOutput(noticePanel(warning, 'warning'));
+  if (change && offer.notice) {
+    writeTerminalOutput(noticePanel(offer.notice, 'success'));
+  } else if (change?.warnings?.length) {
+    // Un alias que no se podia leer: la pregunta no lo nombro.
+    writeTerminalOutput(noticePanel('CBU guardado. Se borró el alias de la config, que no se podía leer.', 'success'));
   }
 }

@@ -263,6 +263,19 @@ describe('billing.display: filas de la vista previa (TEST-18)', () => {
     expect(valueOf(factura, 'Transferencia')).toBe('SCA');
   });
 
+  it('FCE: con una cuenta guardada elegida, el CBU suma su nombre; el alias no', () => {
+    const optionals = [
+      { Id: '2101', Valor: '0110599520000012345678' },
+      { Id: '2102', Valor: 'mi.alias' },
+    ];
+    const elegida = createResult('fcea', { Opcionales: optionals }, { bankAccount: 'nacion' });
+
+    expect(valueOf(elegida, 'CBU')).toBe('0110599520000012345678 (nacion)');
+    expect(valueOf(elegida, 'Alias CBU')).toBe('mi.alias');
+    // Sin cuenta elegida (la predeterminada sin tocar), como siempre.
+    expect(valueOf(createResult('fcea', { Opcionales: optionals }), 'CBU')).toBe('0110599520000012345678');
+  });
+
   it('receptor del padrón: nombre y la marca (padrón) en el IVA', () => {
     const result = createResult(
       'fa',
