@@ -105,18 +105,18 @@ Al emitir un lote de más de un ítem, sin `--json`, arriba sale un resumen (en 
 
 ```text
 RESULTADO DEL LOTE
-2 de 5 salieron bien.
+✓ 2 de 5 salieron bien.
 
-1 tiene avisos: #4.
+! 1 tiene avisos: #4.
 
-3 tuvieron problemas: #2, #3 y #5.
-1 se sacó del lote: #6.
+✕ 3 tuvieron problemas: #2, #3 y #5.
+○ 1 se sacó del lote: #6.
 
 Se emitieron: Factura C del punto de venta 3, del 42 al 45.
 Verificalos con `arcli ultimos fc --pv 3 --cantidad 5 --testing`.
 ```
 
-- Cuenta los procesados: no los que sacaste en la vista del lote ni los que quedaron sin procesar en un lote cortado. Una línea en 0 no sale, ni la línea en blanco de antes. Con color, `avisos` va en amarillo y `problemas` en rojo, y el comando para verificar se ve como comando.
+- Cuenta los procesados: no los que sacaste en la vista del lote ni los que quedaron sin procesar en un lote cortado. Una línea en 0 no sale, ni la línea en blanco de antes. Cada línea empieza con el ícono de su estado, el mismo de las marcas del paginador (ver la tabla de abajo), así se lee también sin color. Con color, el ícono va en el color de su estado, `avisos` en amarillo y `problemas` en rojo, y el comando para verificar se ve como comando.
 - Debajo, lo que se emitió y el comando para verificarlo: es lo que queda en la terminal al cerrar la vista del resultado.
 - En un lote que mezcla ítems con `"emitir": true` y sin él, los que no se emitieron no cuentan: van en su línea (`1 quedó sin emitir: #2.`) y su vista previa sale en su lugar.
 - **Problemas:** ARCA lo rechazó, su PDF no se generó, o el receptor no se pudo guardar o vincular como cliente (`--guardar-cliente`). Lo que se emitió con CAE sigue emitido: no lo vuelvas a cargar.
@@ -130,21 +130,22 @@ RESULTADO DEL LOTE
 (el resumen, como arriba)
 
                              2 de 5
-                           ● ⊗ ✕ ● ✕
+                          ✓ [✕] ✕ ! ✕
 
 (el recuadro del resultado, "Factura C · 2 de 5", con sus avisos y problemas debajo)
 
 ←→ otro comprobante · ⏎ salir
 ```
 
-| Marca | `ARCLI_ASCII=1` | Color                                       | Qué es                    |
-| ----- | --------------- | ------------------------------------------- | ------------------------- |
-| `●`   | `*`             | Verde; amarillo si tiene avisos             | Salió bien                |
-| `✕`   | `x`             | Rojo                                        | Tuvo problemas            |
-| `◉`   | `[*]`           | El de su estado (verde o amarillo), negrita | El actual, salió bien     |
-| `⊗`   | `[x]`           | Rojo, en negrita                            | El actual, tuvo problemas |
+| Ícono | `ARCLI_ASCII=1` | Color    | Qué es                                |
+| ----- | --------------- | -------- | ------------------------------------- |
+| `✓`   | `v`             | Verde    | Salió bien                            |
+| `!`   | `!`             | Amarillo | Salió bien, con avisos                |
+| `✕`   | `x`             | Rojo     | Tuvo problemas                        |
+| `◌`   | `o`             | Atenuado | Quedó sin emitir (en un lote mixto)   |
+| `○`   | `-`             | Atenuado | Se sacó del lote (solo en el resumen) |
 
-La posición dice solo dónde estás (`2 de 5`): cuántos tuvieron problemas o avisos ya lo dicen el resumen y las marcas. Sin color, una marca con avisos se ve igual que una que salió bien: el resumen dice cuáles son.
+Los mismos íconos van adelante de cada línea del resumen. El actual lleva el ícono de su estado entre corchetes y en negrita (`[✓]`, `[!]`, `[✕]`, `[◌]`; `[v]`, `[!]`, `[x]`, `[o]` con `ARCLI_ASCII=1`). Los que sacaste no se recorren: no se emitieron. La posición dice solo dónde estás (`2 de 5`): sin color, cada estado se distingue por su ícono.
 
 `←` y `→` pasan de uno a otro, `↑` y `↓` recorren un recuadro alto y `⏎` (o `esc`) cierra la vista. Al cerrarla, los recuadros se borran y queda el resumen, con lo emitido. Sale todo seguido, el resumen y después cada comprobante con lo suyo debajo, si no pasaste por la vista previa del lote (sin terminal, con `--emitir`, con `"emitir": true` o con una config que emite sin preguntar) y si llegó `Ctrl+C` o `SIGTERM` mientras se emitía o se generaban los PDF, aunque no haya cortado nada (con el último en curso, por ejemplo): así no queda esperando una tecla. El banner de testing sale una sola vez por corrida: si ya salió arriba de la vista previa del lote, el resultado no lo repite. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
 

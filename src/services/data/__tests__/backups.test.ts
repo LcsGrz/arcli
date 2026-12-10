@@ -456,6 +456,21 @@ describe('restaurar una base desde una copia, para DATOS-1 (ARQ-12 PR 4b)', () =
     expect(backupNames(dataDirectory)).toHaveLength(1);
   });
 
+  // Una copia sin una columna repondría una base que guardar trata como dañada: no sirve para restaurar.
+  it('una copia sin una columna da damaged y no toca la base ni la copia', async () => {
+    const { copy, dataDirectory, file } = await withDailyCopy();
+
+    inspect(copy, (database) => database.exec('ALTER TABLE comprobantes DROP COLUMN condicion_venta'));
+
+    const before = fingerprint(file);
+    const copyBefore = fingerprint(copy);
+
+    await expectLocalDataError(restoreVoucherBackup(backupOptions(dataDirectory), copy), 'damaged');
+    expect(fingerprint(file)).toEqual(before);
+    expect(fingerprint(copy)).toEqual(copyBefore);
+    expect(caes(file)).toEqual([cae(1), cae(2)]);
+  });
+
   // Una copia de otro CUIT o entorno puesta en esta carpeta no reemplaza la base.
   it.each([
     [OTHER_CUIT, 'testing'],
