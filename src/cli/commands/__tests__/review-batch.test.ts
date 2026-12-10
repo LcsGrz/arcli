@@ -454,7 +454,7 @@ describe('--revisar: lo del entorno corta, lo del comprobante va en la revisión
     }
   };
 
-  it('A, B y C: sin red, el error del comando en stderr y nada en stdout', async () => {
+  it('A, B y C: el padrón sin red es un error de ese comprobante, con su codigoCausa, en stdout', async () => {
     const run = await reviewBilling(['-m', '1000', '--cs', '--cuit', String(CLIENT_CUIT)], {
       config: { consultarPadron: true },
       json: true,
@@ -462,13 +462,22 @@ describe('--revisar: lo del entorno corta, lo del comprobante va en la revisión
       shortcut: 'fa',
     });
 
-    expect(run.stdout).toBe('');
-    expect(JSON.parse(run.stderr)).toMatchObject({ codigo: expect.any(String) });
+    expect(reviewOf(run)).toMatchObject({
+      comprobantes: [
+        {
+          errores: [{ codigo: 'INPUT_VALIDATION_ERROR', codigoCausa: 'UNEXPECTED_ERROR' }],
+          estado: 'con-errores',
+          indice: 1,
+        },
+      ],
+      resumen: { conAvisos: 0, conErrores: 1, validos: 0 },
+    });
+    expect(run.stderr).toBe('');
     expect(exitOf(run)).toBe('fin: exit 1');
     expect(emissionCalls(run)).toEqual([]);
   });
 
-  it('la E: sin red, igual', async () => {
+  it('la E: sin red (el error del entorno en sí), el error del comando en stderr y nada en stdout', async () => {
     expectRevisarFlag('fe');
 
     const run = await runExport([...FE, '--revisar'], {

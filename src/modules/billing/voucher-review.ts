@@ -1,5 +1,5 @@
 import type { ErrorCode } from '../../lib/errors/error-codes';
-import { causeCodeOf, summarizeError } from '../../lib/errors/error-summary';
+import { summarizeError } from '../../lib/errors/error-summary';
 
 import type { BatchItemError } from './billing.batch';
 
@@ -145,11 +145,9 @@ const ENVIRONMENT_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
  * Si un error de `--revisar` es del entorno y no del comprobante: la base de clientes ilegible o tomada, el login con
  * ARCA (WSAA), la red, un servicio no autorizado o el certificado. Esos cortan el comando con su error, como siempre;
  * lo que depende de la entrada (la validación, el padrón o la cotización que no se pudo usar, el asociado, un cliente
- * guardado que no existe) queda en el comprobante. Un error de entrada que vino de una consulta que falló por el
- * entorno (su `codigoCausa`, como el padrón sin red) también corta: no hay nada que corregir en el comprobante.
+ * guardado que no existe) queda en el comprobante, también si vino de una consulta que falló por la red (su
+ * `codigoCausa`), como en el lote de emitir.
  */
 export function isEnvironmentError(error: unknown): boolean {
-  const cause = causeCodeOf(error);
-
-  return ENVIRONMENT_CODES.has(summarizeError(error).code) || (cause !== undefined && ENVIRONMENT_CODES.has(cause));
+  return ENVIRONMENT_CODES.has(summarizeError(error).code);
 }
