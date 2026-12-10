@@ -35,7 +35,7 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 
 Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)).
 
-**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
+**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
 
 **Listas largas.** Si una lista no entra en la pantalla, se desplaza con las flechas y avisa, en gris, cuántas opciones quedan arriba (`↑ 3 más`) y abajo (`↓ 12 más`). **← Volver** queda fijo debajo de la lista, separado por una línea en blanco: se llega bajando desde la última opción, y Esc hace lo mismo. Vale también para las listas que se filtran escribiendo, como la de monedas.
 
@@ -296,11 +296,12 @@ Un solo renglón por el total se repite como descripción (`--descripcion`) y va
 
 ## Consultas
 
-Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-obligado`, `monotributo` y `parametros`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
+Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-obligado`, `monotributo` y `parametros`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
 
 | Opción                            | Qué hace                                                                                                                                                                                                                |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Mis comprobantes                  | Los últimos emitidos de cada tipo, o uno por número ([abajo](#mis-comprobantes))                                                                                                                                        |
+| Libro IVA                         | Los dos archivos de ventas del Libro IVA Digital de un mes, como `arcli libro-iva` ([abajo](#libro-iva))                                                                                                                |
 | Datos de un CUIT                  | Pide el CUIT y muestra lo mismo que `arcli padron`. Después ofrece **Emitir una factura a este CUIT** y **Guardarlo como cliente** (o **Ver el cliente**, si ya está)                                                   |
 | Constatar un comprobante recibido | Si un comprobante que te dieron existe en ARCA y sus datos coinciden, como `arcli constatar` ([abajo](#constatar-un-comprobante-recibido))                                                                              |
 | Si un cliente recibe FCE          | Pide el CUIT y muestra lo mismo que `arcli fce-obligado`, con la fecha de hoy (para otra fecha, `arcli fce-obligado --fecha`)                                                                                           |
@@ -311,6 +312,14 @@ Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-o
 **Emitir una factura a este CUIT** arranca "Emitir factura" con el CUIT, el nombre, el domicilio y la condición frente al IVA del padrón ya cargados: no pregunta a quién le facturás y pasa directo al comprobante, el concepto y el monto. La condición IVA se pregunta solo si el padrón no la informa o no sirve para la letra elegida (por ejemplo, un responsable inscripto en una factura B). Volver desde el primer paso vuelve a la pregunta; al terminar, vuelve al menú principal.
 
 **Guardarlo como cliente** lo agrega a la agenda con lo que trajo el padrón (razón social, condición y domicilio, también en testing o con `consultarPadron` apagado), sin consultarlo de nuevo, y pregunta el alias y "¿Agregás más datos?", como [Agregar un cliente](#clientes). Después vuelve a la pregunta, que ya ofrece **Ver el cliente**.
+
+### Libro IVA
+
+Pregunta **¿De qué mes es el libro?**, con los doce últimos meses cerrados y el anterior marcado (el mes en curso no está: todavía no terminó), y **¿En qué carpeta lo guardamos?**, con la actual por defecto (Enter la usa; podés escribir otra o arrastrarla). Después muestra lo mismo que `arcli libro-iva --periodo <mes> --carpeta <carpeta>` ([Libro IVA Digital](consultas.md#libro-iva-digital)): la ficha con los archivos, los comprobantes y los totales. **Esc** en la carpeta vuelve al mes, y en el mes, a Consultas.
+
+- **Si falta algo**, no escribe nada y muestra la lista de lo que falta con el comando que completa cada cosa, como el comando. Después de correrlos, lo volvés a generar desde acá o con el comando que dice la sugerencia.
+- **Si el libro de ese mes ya está en la carpeta**, pregunta si reemplazarlo, con **No, dejar el que está** marcado. **Reemplazar** lo vuelve a escribir, como `--reemplazar`.
+- **Con la condición de monotributo o de sujeto exento** en `emisor.condicionIva`, se niega apenas lo elegís, con la misma explicación del comando, y seguís en Consultas.
 
 ### Constatar un comprobante recibido
 
