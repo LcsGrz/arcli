@@ -1,5 +1,5 @@
 import { removeClient, showClient } from '../../modules/clients/client-actions';
-import { clientDisplayName } from '../../modules/clients/client-rules';
+import { clientCommandRef, clientDisplayName } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
 import {
   CLIENT_REMOVAL_NOTE,
@@ -145,7 +145,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       if (blocked) {
         writeTerminalOutput(
           noticePanel(
-            `${blocked.error} Agregale el documento con "Editar" o, para facturarle como consumidor final, usá \`--cliente ${current.alias ?? current.id} --ir-cf\` en el comando.`,
+            `${blocked.error} Agregale el documento con "Editar" o, para facturarle como consumidor final, usá \`--cliente ${clientCommandRef(current)} --ir-cf\` en el comando.`,
             'warning',
           ),
         );

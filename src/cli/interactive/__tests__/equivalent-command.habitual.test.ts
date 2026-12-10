@@ -124,6 +124,28 @@ describe('comando equivalente con valores habituales (A, B y C)', () => {
 
     expect(pick(await billingFromCommand(line, LORO))).toEqual(pick(input));
   });
+
+  // Un alias puede tener espacios: el comando lo lleva entre comillas y, pegado, encuentra al mismo cliente.
+  it.each(['linux', 'win32'] as const)(
+    'un alias con espacios va entre comillas y se pega tal cual (%s)',
+    async (platform) => {
+      const client = { ...LORO, alias: 'panaderia centro' };
+      const input = invoiceInput({ savedClient: savedClientLink(client) });
+      const line = buildEquivalentCommand(input, {
+        ...options,
+        platform,
+        savedClient: savedClientChoice(client, 'lista'),
+      });
+      const { command, shortcut } = await parseWithProgram(line, platform);
+      const store = memoryClientStore([client]);
+      const find = async (ref: string) => ({ ...(await findClient(store, ref)), id: client.id });
+      const pasted = (await loadBillingCommandPlan(command, shortcut!, {}, { find, padron: false })).inputs[0]!;
+
+      expect(line).toContain("--cliente 'panaderia centro'");
+      expect(pick(pasted)).toEqual(pick(input));
+      expect(pasted.savedClient?.id).toBe(client.id);
+    },
+  );
 });
 
 const ACME = stored(
@@ -195,4 +217,25 @@ describe('comando equivalente con valores habituales (E)', () => {
     expect(line).toContain("--forma-pago 'Transferencia Internacional'");
     expect(effective(await exportFromCommand(line, ACME))).toEqual({ ...effective(input), currencyCode: 'DOL' });
   });
+
+  it.each(['linux', 'win32'] as const)(
+    'un alias con espacios va entre comillas y se pega tal cual (%s)',
+    async (platform) => {
+      const client = { ...ACME, alias: 'acme estados unidos' };
+      const input = exportInput({ savedClient: savedClientLink(client) });
+      const line = buildExportEquivalentCommand(input, {
+        ...options,
+        platform,
+        savedClient: savedExportClientChoice(client),
+      });
+      const { command, exportKind } = await parseWithProgram(line, platform);
+      const store = memoryClientStore([client]);
+      const find = async (ref: string) => ({ ...(await findClient(store, ref)), id: client.id });
+      const pasted = (await loadExportCommandPlan(command, { voucherKind: exportKind }, find)).input;
+
+      expect(line).toContain("--cliente 'acme estados unidos'");
+      expect(effective(pasted)).toEqual(effective(input));
+      expect(pasted.savedClient?.id).toBe(client.id);
+    },
+  );
 });

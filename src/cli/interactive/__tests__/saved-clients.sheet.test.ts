@@ -216,4 +216,19 @@ describe('"Emitir una factura a este cliente" desde la ficha (revisión de #367)
     expect(transcript).not.toContain('--cuit <numero>');
     expect(requests).toEqual([]);
   });
+
+  it('sin documento, con un alias con espacios: el `--cliente` sugerido lo lleva entre comillas', async () => {
+    await seedClients({ ...EXENTO_SIN_DOC, alias: 'asociacion exenta' });
+
+    await walk([
+      [MENU, 'Buscar'],
+      [LIST, 'Asociación Exenta'],
+      [/^¿Qué hacemos con Asociación Exenta\?/, 'Emitir una factura a este cliente'],
+      [/^¿Qué hacemos con Asociación Exenta\?/, BACK],
+      [LIST, BACK],
+      [MENU, BACK],
+    ]);
+
+    expect(stripAnsi(screens.transcript()).replace(/\s+/g, ' ')).toContain("`--cliente 'asociacion exenta' --ir-cf`");
+  });
 });
