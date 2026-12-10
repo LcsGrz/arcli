@@ -70,16 +70,19 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `--previsualizar`, la vista previa muestra un comprobante por vez:
 
 ```text
-(el recuadro de la vista previa, "Factura C · 3 de 7")
+                     3 de 7 · 6 se emiten
+                         ● ● ◉ ○ ● ● ●
 
-● ● ◉ ○ ● ● ●  3 de 7 · 6 se emiten
+(el recuadro de la vista previa, "Factura C · 3 de 7")
 
 ←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir
 ```
 
+Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marca por comprobante, centrados en la terminal. Quedan siempre en el mismo lugar, aunque el recuadro de abajo cambie de alto. En una terminal angosta, la posición baja a otra línea entre una parte y otra, y si las marcas no entran se ven las de alrededor del actual, con `…` a los costados.
+
 - `←` y `→` pasan de un comprobante a otro (no pasan del primero ni del último).
-- `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la tira dice `no se emite`.
-- Las marcas de la tira, debajo del recuadro (con color, la del actual va en cian para encontrarla en un lote largo):
+- `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la posición dice `no se emite`.
+- Las marcas del paginador, arriba del recuadro (con color, la del actual va en cian para encontrarla en un lote largo):
 
   | Marca | `ARCLI_ASCII=1` | Qué es              |
   | ----- | --------------- | ------------------- |
@@ -117,12 +120,16 @@ Se emitieron: fc del punto de venta 3, del 42 al 45. Verificalos con `arcli ulti
 - **Avisos:** los del comprobante (como una fecha futura), las observaciones de ARCA en uno aprobado, uno emitido que no se pudo guardar en esta computadora (el aviso con el motivo sale aparte, en stderr) y un receptor que `--guardar-cliente` saltea a propósito (un consumidor final sin documento, una nota sobre un comprobante asociado, uno con la clave `cliente`). Un rechazado es un problema, no también un aviso por sus observaciones.
 - Debajo del recuadro de cada comprobante van sus avisos, lo que pasó con su PDF y con su cliente, no todos juntos al final.
 
-Si en la terminal pasaste por la vista previa del lote, el resultado se recorre uno por vez, con la misma vista:
+Si en la terminal pasaste por la vista previa del lote, el resultado se recorre uno por vez, con la misma vista, debajo del resumen y con el paginador arriba:
 
 ```text
-(el recuadro del resultado, "Factura C · 2 de 5", con sus avisos y problemas debajo)
+RESULTADO DEL LOTE
+(el resumen, como arriba)
 
-● ⊗ ✕ ● ✕  2 de 5 · tuvo problemas · 3 con problemas
+            2 de 5 · tuvo problemas · 3 con problemas
+                           ● ⊗ ✕ ● ✕
+
+(el recuadro del resultado, "Factura C · 2 de 5", con sus avisos y problemas debajo)
 
 ←→ otro comprobante · ⏎ salir
 ```
