@@ -5,6 +5,7 @@ import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-d
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
 
 import { type BackupTarget, discardBackup, pruneMigrationBackups, writeBackup } from './backup-files';
+import { ARCLI_APPLICATION_ID, checkHealthAndIdentity, checkVersionAndOwner } from './database-checks';
 import { fileIdentity, SQLITE_MIN_SIZE, vanished, VANISHED_ATTEMPTS } from './database-identity';
 import { waitForTurn, withDatabaseLock } from './database-lock';
 import { createTemporaryFile, publishTemporary, removeStaleTemporaries, removeTemporary } from './database-temporary';
@@ -15,16 +16,17 @@ import {
   migrate,
   type MigrationBackup,
   type MigrationContext,
-  readUserVersion,
-  schemaMajor,
   type SqliteMigration,
 } from './migrations';
-import { assertParentTables, restoreMissingTables, type SchemaRepairSpec } from './schema-repair';
+import {
+  assertCopySchema,
+  assertParentTables,
+  assertWritableSchema,
+  restoreMissingTables,
+  type SchemaRepairSpec,
+} from './schema-repair';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 import { classifySqliteError } from './sqlite-errors';
-
-/** `'arcl'`: el `application_id` de las bases de ARCLI. Otro valor es la base de otro programa. */
-const ARCLI_APPLICATION_ID = 1634886508;
 
 /**
  * La espera de cada sentencia cuando otro proceso tiene la base, por intento (decidido el 26/11: 5 s). El driver la hace
@@ -194,87 +196,6 @@ export function openWritableConnection(driver: SqliteDriver, file: string, spec:
 }
 
 /**
- * El dueño y la versión, antes de escribir nada (ni un pragma). Primero el `application_id`: otro (o una versión de 0 a
- * 999) es la base de otro programa, `mismatch`, aunque su versión sea alta. Si es de ARCLI, una mayor desconocida es
- * `newer-version`. `metadatos` de otro CUIT o entorno se miran después (`checkHealthAndIdentity`).
- */
-/**
- * El `application_id` y `user_version` escritos en la cabecera del archivo (bytes 68 y 60, big-endian), leídos sin
- * SQLite. `undefined` si no se pueden leer.
- */
-function rawHeaderIdentity(file: string): { readonly applicationId: number; readonly userVersion: number } | undefined {
-  try {
-    const descriptor = openSync(file, 'r');
-
-    try {
-      const header = Buffer.alloc(100);
-
-      return readSync(descriptor, header, 0, header.length, 0) < header.length
-        ? undefined
-        : { applicationId: header.readUInt32BE(68), userVersion: header.readUInt32BE(60) };
-    } finally {
-      closeSync(descriptor);
-    }
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Lo que SQLite dice que no es de ARCLI, pero la cabecera del archivo sí: SQLite no la pudo leer entera (una base
- * cortada a la mitad dio `application_id` 0 en el CI de Linux con Node 22.22.1, PR #318), así que es `damaged`, no
- * `mismatch`. Una base de otro programa no tiene `'arcl'` en la cabecera y sigue siendo `mismatch`.
- */
-function notArcli(spec: Pick<DatabaseSpec, 'file'>, message: string): LocalDataError {
-  const raw = rawHeaderIdentity(spec.file);
-
-  return raw !== undefined && raw.applicationId === ARCLI_APPLICATION_ID && schemaMajor(raw.userVersion) >= 1
-    ? new LocalDataError('damaged', `${spec.file} está dañada: SQLite no lee su cabecera.`)
-    : new LocalDataError('mismatch', message);
-}
-
-function checkVersionAndOwner(connection: SqliteConnection, spec: Pick<DatabaseSpec, 'file' | 'migrations'>): void {
-  const applicationId = Number(connection.get('PRAGMA application_id')?.application_id ?? 0);
-  const userVersion = readUserVersion(connection);
-
-  if (applicationId !== ARCLI_APPLICATION_ID) {
-    throw notArcli(spec, `${spec.file} no es una base de ARCLI.`);
-  }
-
-  if (schemaMajor(userVersion) > schemaMajor(latestVersion(spec.migrations))) {
-    throw new LocalDataError(
-      'newer-version',
-      `${spec.file} es del esquema ${userVersion}: la escribió un ARCLI más nuevo y no se toca.`,
-    );
-  }
-
-  if (schemaMajor(userVersion) < 1) {
-    throw notArcli(spec, `${spec.file} tiene la versión ${userVersion}: no es una base de ARCLI.`);
-  }
-}
-
-function checkHealthAndIdentity(connection: SqliteConnection, spec: Pick<DatabaseSpec, 'file' | 'identity'>): void {
-  const check = connection.get('PRAGMA quick_check')?.quick_check;
-
-  if (check !== 'ok') {
-    throw new LocalDataError('damaged', `${spec.file} está dañada: ${String(check)}.`);
-  }
-
-  const hasMetadata = connection.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'metadatos'");
-  const stored = new Map(
-    (hasMetadata ? connection.all('SELECT clave, valor FROM metadatos') : []).map((row) => [row.clave, row.valor]),
-  );
-  const different = Object.entries(spec.identity).filter(([key, value]) => stored.get(key) !== value);
-
-  if (different.length > 0) {
-    throw new LocalDataError(
-      'mismatch',
-      `${spec.file} es de otra base (${different.map(([key]) => `${key}: ${String(stored.get(key) ?? 'sin dato')}`).join(', ')}).`,
-    );
-  }
-}
-
-/**
  * La copia de antes de migrar, con el nombre que va a `migraciones.copia`. Se hace siempre (no depende de las copias
  * diarias). Si falla, no se migra: `unavailable`, salvo la base tomada por otro (`locked`), que se reintenta.
  */
@@ -323,8 +244,9 @@ function migrationBackup(connection: SqliteConnection, spec: DatabaseSpec, conte
 /** Cómo se abre una base que existe. */
 export interface OpenVerifiedOptions {
   /**
-   * Para escribir: crea vacías las tablas que faltan, o da `damaged` si falta una de la que dependen otras
-   * (schema-repair.ts). Leer no cambia la base: una tabla que falta es `damaged` en la consulta (ARQ-38).
+   * Para escribir: crea vacías las tablas que faltan, o da `damaged` si falta una de la que dependen otras o una
+   * columna; en una menor más nueva, una tabla o columna que falta es `newer-version` (schema-repair.ts). Leer no
+   * cambia la base: una tabla o columna que falta es `damaged` en la consulta (ARQ-38).
    */
   readonly restoreMissingTables?: boolean;
   /** Con `restoreMissingTables`, las tablas que se crearon, si se creó alguna: para avisar. */
@@ -352,6 +274,10 @@ export function openVerified(
     assertParentTables(driver, connection, spec);
     migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
 
+    if (options.restoreMissingTables) {
+      assertWritableSchema(driver, connection, spec);
+    }
+
     const restored = options.restoreMissingTables ? restoreMissingTables(driver, connection, spec, context) : [];
 
     if (restored.length > 0) {
@@ -367,8 +293,8 @@ export function openVerified(
 
 /**
  * Una copia, para reponer o restaurar desde ella: se abre `readOnly` (no se toca nada del archivo, ni un `-journal`) y
- * tiene que ser una base entera y sana de la misma base, CUIT y entorno: si no, `damaged`, `mismatch` o
- * `newer-version`. Una que no está es `unavailable`.
+ * tiene que ser una base entera y sana de la misma base, CUIT y entorno, con las tablas y columnas de su versión
+ * (`assertCopySchema`): si no, `damaged`, `mismatch` o `newer-version`. Una que no está es `unavailable`.
  */
 export function openVerifiedCopy(driver: SqliteDriver, spec: DatabaseSpec, copy: string): SqliteConnection {
   if (!databaseExists(copy)) {
@@ -379,7 +305,8 @@ export function openVerifiedCopy(driver: SqliteDriver, spec: DatabaseSpec, copy:
 
   try {
     checkVersionAndOwner(connection, { file: copy, migrations: spec.migrations });
-    checkHealthAndIdentity(connection, { file: copy, identity: spec.identity });
+    checkHealthAndIdentity(connection, { file: copy, identity: spec.identity, migrations: spec.migrations });
+    assertCopySchema(driver, connection, { file: copy, migrations: spec.migrations });
 
     return connection;
   } catch (error) {

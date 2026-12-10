@@ -246,7 +246,8 @@ describe('una base que otro proceso movió entre mirarla y abrirla (ARQ-12 PR 4b
  * (ARQ-36, CI de #335 y #338).
  */
 function headerlessConnection(connection: SqliteConnection, path: string, ino: bigint): SqliteConnection {
-  const blind = actualFs.statSync(path, { bigint: true }).ino === ino;
+  // La base en memoria con el esquema de los pasos (schema-repair.ts) no es un archivo.
+  const blind = path !== ':memory:' && actualFs.statSync(path, { bigint: true }).ino === ino;
 
   return {
     ...connection,
