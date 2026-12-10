@@ -141,6 +141,8 @@ type HabitualInputSource = Partial<
     | 'exchangeRateSource'
     | 'ivaRate'
     | 'pdfDescription'
+    | 'receiverAddress'
+    | 'receiverName'
     | 'saleCondition'
     | 'sameCurrency'
   >
@@ -169,6 +171,9 @@ export function habitualInputFields(
     ...(currencyFromSavedClient(input, values) ? (['currencyCode'] as const) : []),
     ...(same(values.condicionVenta, input.saleCondition) ? (['saleCondition'] as const) : []),
     ...(same(values.descripcion, input.pdfDescription) ? (['pdfDescription'] as const) : []),
+    // El nombre y el domicilio, si son los del cliente: el comando equivalente no los escribe (`buildEquivalentCommand`).
+    ...(same(client.name, input.receiverName) ? (['receiverName'] as const) : []),
+    ...(same(client.address, input.receiverAddress) ? (['receiverAddress'] as const) : []),
   ];
 
   return {

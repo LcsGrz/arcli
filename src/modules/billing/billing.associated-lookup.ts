@@ -6,6 +6,7 @@ import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { FCE_REGISTRY_STATE_LABELS, type FceRegistryGateway, type FceRegistryState } from '../fce/fce-registry';
 import type { ParametersGateway } from '../parameters/parameters';
+import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 import { type IssuedVoucher, type VoucherHistoryGateway, VoucherQueryError } from '../vouchers/voucher-history';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { toCents, toSixDecimals } from '../vouchers/voucher-record.values';
@@ -161,15 +162,7 @@ function shouldLookUpAssociated(
     return false;
   }
 
-  return !isOtherCuitAssociated(associated, emitterCuit);
-}
-
-/** Si el asociado es de otro CUIT (`--acuit`). Llega normalizado: el schema lo deja en 11 digitos (`parseCuit`). */
-function isOtherCuitAssociated(
-  associated: NonNullable<BillingCommandInput['associatedVoucher']>,
-  emitterCuit: number,
-): boolean {
-  return associated.cuit !== undefined && associated.cuit !== String(emitterCuit);
+  return !isForeignAssociated(associated.cuit, emitterCuit);
 }
 
 /**
@@ -652,7 +645,7 @@ export async function checkFceCancellationInRegistry(options: {
     !input.cancellation ||
     !associated?.numero ||
     !associated.puntoVenta ||
-    isOtherCuitAssociated(associated, emitterCuit)
+    isForeignAssociated(associated.cuit, emitterCuit)
   ) {
     return [];
   }

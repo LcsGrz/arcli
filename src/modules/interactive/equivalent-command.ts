@@ -6,6 +6,7 @@ import type { BillingCommandInput } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
+import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 
 import { currencyFromSavedClient } from './habitual-prefill';
 import type { SavedClientChoice } from './saved-client-choice';
@@ -74,7 +75,7 @@ function habitualPdfFlags(input: BillingCommandInput, client: SavedClientChoice)
  * exige el CUIT (10151) y el comando lo muestra siempre.
  */
 function needsAssociatedCuit(input: BillingCommandInput, cuit: string, issuerCuit: number | undefined): boolean {
-  if (issuerCuit === undefined || cuit.replace(/\D/g, '') !== String(issuerCuit)) return true;
+  if (isForeignAssociated(cuit, issuerCuit)) return true;
 
   return getVoucherKindByShortcut(input.shortcut)?.isElectronicCredit ?? true;
 }

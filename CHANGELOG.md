@@ -103,6 +103,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
 - **Salida:** en un lote cortado, cada procesado lleva su lugar sobre el total del archivo (`Factura C · 1 de 4`), no sobre los procesados (#402).
+- **Facturas:** con `--cliente` y sin PDF, el nombre y el domicilio del cliente guardado ya no disparan el aviso de `--receptor-nombre` y `--receptor-domicilio` (#413).
 - **Datos locales:** los comandos que ARCLI sugiere con el alias de un cliente o el nombre de una cuenta con espacios lo llevan entre comillas (#410).
 
 <details><summary>Detalle</summary>

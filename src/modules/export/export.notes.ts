@@ -6,6 +6,7 @@ import { upperFirst } from '../../lib/text/title-case';
 import { creditNoteOverTotalError, isCreditNoteOverTotal } from '../billing/billing.associated-lookup';
 import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../billing/currency-codes';
 import { formatVoucherSubject, formatVoucherWithArticle } from '../billing/voucher-names';
+import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
@@ -146,7 +147,7 @@ export function resolveExportAssociatedQuery(options: {
 
   assertExportPointOfSaleRange(pointOfSale, 'El punto de venta del comprobante asociado');
 
-  if (input.cuit !== undefined && input.cuit.replace(/\D/g, '') !== String(emitterCuit)) {
+  if (isForeignAssociated(input.cuit, emitterCuit)) {
     throw new InputValidationError(
       `En las notas E el comprobante asociado tiene que ser tuyo (CUIT ${emitterCuit}): ARCA rechaza otro CUIT (error 2031). Sacá \`--acuit\`.`,
     );
