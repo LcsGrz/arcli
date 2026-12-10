@@ -1425,7 +1425,7 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
   "codigo": "OUTPUT_WRITE_ERROR",
   "detalles": null,
   "error": "No se pudo escribir toda la salida: no queda espacio en el disco.",
-  "sugerencia": "Se emitió: fc del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`."
+  "sugerencia": "Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`."
 }
 ```
 
