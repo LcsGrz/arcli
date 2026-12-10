@@ -1,6 +1,7 @@
 import {
   createPrompt,
   isEnterKey,
+  type KeypressEvent,
   makeTheme,
   Separator,
   useEffect,
@@ -77,6 +78,17 @@ interface ListSelectStyle {
   };
 }
 
+/**
+ * Una tecla propia de la lista, como "c copiar el comando": va en la ayuda de teclas y, al apretarla, lo que devuelve
+ * `run` queda debajo de la lista (por ejemplo, "Copiado.") hasta la proxima. No elige ni cierra la lista. Una letra
+ * que no use otra cosa de la misma lista: con el filtro, esa letra ya no filtra.
+ */
+export interface ListSelectKey {
+  readonly action: string;
+  readonly key: string;
+  readonly run: () => string;
+}
+
 export interface ListSelectConfig<T, B> {
   /** Boton fijo debajo de la lista ("← Volver"), separado por una linea en blanco: no se desplaza con las opciones. */
   readonly back?: { readonly label: string; readonly value: B };
@@ -86,6 +98,8 @@ export interface ListSelectConfig<T, B> {
   readonly filter?: boolean;
   /** Lo escrito con que arranca, al redibujar la misma lista (por ejemplo, cuando termina una carga). */
   readonly initialTerm?: string;
+  /** Teclas propias, ver `ListSelectKey`. */
+  readonly keys?: readonly ListSelectKey[];
   /** Lo que puede cambiar con la lista abierta. */
   readonly live?: LiveList<T>;
   readonly message: string;
@@ -98,6 +112,11 @@ export interface ListSelectConfig<T, B> {
     readonly spinner?: { readonly frames: string[]; readonly interval: number };
     readonly style: ListSelectStyle['style'] & { readonly message?: (text: string, status: string) => string };
   };
+}
+
+/** La tecla propia que se apreto, sin Ctrl ni Shift. */
+function ownKey(keys: readonly ListSelectKey[] | undefined, key: KeypressEvent): ListSelectKey | undefined {
+  return key.ctrl || key.shift ? undefined : keys?.find((own) => own.key === key.name);
 }
 
 /** La posicion de "Volver": despues de la ultima opcion. */
@@ -213,6 +232,8 @@ export const listSelect = createPrompt(
     const filterable = config.filter !== false;
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [term, setTerm] = useState(filterable ? (config.initialTerm ?? '') : '');
+    // Lo que dijo la ultima tecla propia (`ListSelectKey`).
+    const [keyNotice, setKeyNotice] = useState('');
     const prefix = usePrefix({ status, theme });
     // Un cambio de `live` se dibuja de una vez: las posiciones de las demas filas no dependen de el.
     const [, setLiveVersion] = useState(0);
@@ -268,6 +289,8 @@ export const listSelect = createPrompt(
     };
 
     useKeypress((key, rl) => {
+      const own = ownKey(config.keys, key);
+
       if (isEnterKey(key)) {
         if (active === BACK_ROW && config.back) {
           setStatus('done');
@@ -279,6 +302,11 @@ export const listSelect = createPrompt(
           // Enter sin nada que elegir: readline ya vacio la linea, y lo escrito tiene que seguir para editarlo.
           rl.write(term);
         }
+      } else if (own) {
+        // No se escribe: lo escrito queda como estaba.
+        rl.clearLine(0);
+        rl.write(term);
+        setKeyNotice(own.run());
       } else if (isCursorKey(key)) {
         // Las flechas no escriben: readline las tomaria como historial y borraria lo escrito.
         rl.clearLine(0);
@@ -364,6 +392,7 @@ export const listSelect = createPrompt(
     const help = theme.style.keysHelpTip([
       ['↑↓', 'navigate'],
       ['⏎', 'select'],
+      ...(config.keys ?? []).map(({ action, key }): HelpKey => [key, action]),
       ...(filterable ? [FILTER_HELP_KEY] : []),
     ]);
     const head = [prefix, message].filter(Boolean).join(' ');
@@ -377,6 +406,7 @@ export const listSelect = createPrompt(
       ...(page.scrolls ? [scrollHint('below', countOptions(page.end, shown.length))] : []),
       filterCountLine(term.trim(), navigable.length, items.filter(isOption).length),
       ...(config.back ? [' ', pointerRow(config.back.label, active === BACK_ROW, theme.style.highlight)] : []),
+      ...(keyNotice ? [' ', ` ${keyNotice}`] : []),
       ' ',
       activeItem?.description ? theme.style.description(activeItem.description) : '',
       help,

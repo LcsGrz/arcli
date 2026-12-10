@@ -20,7 +20,7 @@ import { actionChoice } from './action-choice';
 import { type BatchReviewItem, batchReviewPrompt } from './batch-review-prompt';
 import { blockPager, type BlockPagerViews } from './block-pager';
 import { filterList, type FilterListRow } from './filter-list';
-import { listSelect, type ListSelectState, type LiveList, topBlock } from './list-select';
+import { listSelect, type ListSelectKey, type ListSelectState, type LiveList, topBlock } from './list-select';
 import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
 import { rowActionsList } from './row-actions-list';
@@ -126,17 +126,20 @@ export async function chooseOne<T>(
     readonly escapeLabel?: string;
     readonly escapeValue?: T;
     readonly filter?: boolean;
+    /** Teclas propias de la lista, como "c copiar el comando" (`ListSelectKey`). */
+    readonly keys?: readonly ListSelectKey[];
     readonly live?: LiveChoices<T>;
     readonly pageSize?: number;
   } = {},
 ): Promise<T> {
-  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, live } = options;
+  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, keys, live } = options;
   const prefix = compactTop ? COMPACT_PROMPT_PREFIX : PROMPT_PREFIX;
   const config = {
     back,
     choices,
     default: defaultValue,
     filter,
+    keys,
     live,
     message,
     pageSize: options.pageSize ?? MIN_PAGE_SIZE,
@@ -382,7 +385,7 @@ export interface ListStepOptions<T> {
   readonly onChange?: (state: ListSelectState<Back | T>) => void;
 }
 
-export type { ListSelectState } from './list-select';
+export type { ListSelectKey, ListSelectState } from './list-select';
 
 async function selectStep<T>(
   message: string,

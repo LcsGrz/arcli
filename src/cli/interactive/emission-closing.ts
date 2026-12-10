@@ -22,7 +22,7 @@ import type { DeliveryInterruption } from '../interruption';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-records';
 
 import { emitWaitingForArca } from './arca-wait';
-import { askEmission, EDIT_DATA, type EditData } from './emission-prompt';
+import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
 import { assertOutputVisible } from './output-guard';
 import { chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
@@ -36,9 +36,9 @@ import { showAssistantError } from './show-assistant-error';
 async function confirmEmission(
   question: string,
   plan: EmissionConfirmationPlan,
-  editable: boolean,
+  options: EmissionPromptOptions,
 ): Promise<Back | EditData | EmissionChoice | false> {
-  const answer = await askEmission(question, plan, 'volver', { editable });
+  const answer = await askEmission(question, plan, 'volver', options);
 
   if (answer === false) {
     writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
@@ -96,6 +96,7 @@ async function decideEmission(
   plan: EmissionConfirmationPlan,
   context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
   onReopenReturn: () => void,
+  copyCommand: (() => string) | undefined,
 ): Promise<Back | EmissionChoice | false | { readonly edit: readonly string[] }> {
   let marking = context.reopen?.marked;
   let reopened = marking !== undefined;
@@ -114,7 +115,10 @@ async function decideEmission(
       }
     }
 
-    const choice = await confirmEmission(question, plan, context.editable.length > 0);
+    const choice = await confirmEmission(question, plan, {
+      ...(copyCommand ? { copyCommand } : {}),
+      editable: context.editable.length > 0,
+    });
 
     if (choice !== EDIT_DATA) {
       return choice;
@@ -367,6 +371,8 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     context,
     // Con la vista previa guardada, se vuelve a mostrar (sin consultar ARCA): lo ultimo en pantalla es lo que se emite.
     kept ? showPreview : () => undefined,
+    // Con el comando equivalente arriba, "¿Emitimos?" lo copia con la tecla c.
+    isEquivalentCommandShown(runtime.config) ? closing.equivalentCommand : undefined,
   );
 
   if (choice === BACK || typeof choice === 'object' || !choice) {

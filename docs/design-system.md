@@ -132,6 +132,8 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 
 La respuesta que queda escrita (`✔ ¿Emitimos? Sí, emitir ahora`) va sin el ícono: es el `short` de la opción.
 
+**Teclas propias de una lista.** Una acción que no elige ni cierra la pregunta, como copiar el comando equivalente en "¿Emitimos?", va con una letra en minúscula (`ListSelectKey`, por la opción `keys` de `chooseOne`): la ayuda de teclas la muestra como las demás (`c copiar el comando`), y lo que devuelve queda en una línea debajo de las opciones hasta la próxima tecla, con `✓` y `success` si salió bien o en `warning` si no, con un texto que diga qué hacer. La letra no puede ser otra tecla de la misma lista; si la lista filtra al escribir, esa letra deja de filtrar, así que una pregunta con teclas propias va con `filter: false`.
+
 ## Formatos
 
 Cada dato tiene su helper. Antes de escribir un formato, buscá si ya existe.

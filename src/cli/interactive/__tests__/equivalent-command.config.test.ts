@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { copyText } from '../../../services/clipboard/clipboard';
 import { stripAnsi } from '../../../ui';
 import { answerAssociated, CLIENT_CUIT, CLOCK_CONFIG } from '../../__tests__/clock.fixture';
 
@@ -26,7 +27,15 @@ import type { Steps } from './one-path.prompts';
  * TUI-47: con `asistente.comandoEquivalente` en no, el asistente no muestra "Esto equivale a:" antes de "¿Emitimos?",
  * en ninguna familia; en sí o sin guardar, lo muestra como siempre. Se contesta "No" a "¿Emitimos?": nada se emite.
  * La configuración por comando está en `src/cli/__tests__/config.comando-equivalente.test.ts`.
+ *
+ * Con el comando a la vista, "¿Emitimos?" tiene la tecla c para copiarlo: se aprieta en el guion (`pressCopy`) y el
+ * portapapeles es falso (`copyText`).
  */
+
+/** Lo que dijo la tecla c en cada "¿Emitimos?", o `undefined` si la pregunta no la tenia. */
+const pressed = vi.hoisted((): Array<string | undefined> => []);
+
+vi.mock('../../../services/clipboard/clipboard', () => ({ copyText: vi.fn(() => 'copiado') }));
 
 vi.mock('@arcasdk/core', async (original) =>
   (await import('../../__tests__/clock.fixture')).fakeArcaSdk(await original<Record<string, unknown>>()),
@@ -35,9 +44,21 @@ vi.mock('../../spinner', async (original) => ({
   ...(await original<typeof import('../../spinner')>()),
   startSpinner: () => null,
 }));
-vi.mock('../prompts', async (original) =>
-  (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
-);
+vi.mock('../prompts', async (original) => {
+  const scripted = (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>());
+
+  return {
+    ...scripted,
+    // En "¿Emitimos?", antes de contestar, aprieta la c si esta.
+    chooseOne: async (...args: Parameters<typeof scripted.chooseOne>) => {
+      if (args[0].includes('Emitimos')) {
+        pressed.push(args[3]?.keys?.find(({ key }) => key === 'c')?.run());
+      }
+
+      return scripted.chooseOne(...args);
+    },
+  };
+});
 
 const profile = useOnePathFixture();
 
@@ -127,11 +148,42 @@ async function shownBeforeEmitting({ flow, prepare, steps }: Family): Promise<st
   return stripAnsi(result.before.join(''));
 }
 
+/** El comando, sin los espacios en que el panel lo parte ni sus bordes. */
+const squeezed = (text: string): string => text.replace(/[\s│|]/g, '');
+
 describe.each(FAMILIES)('$name', (family) => {
+  beforeEach(() => {
+    pressed.length = 0;
+    vi.mocked(copyText).mockClear();
+  });
+
   it('sin la clave guardada, muestra el comando equivalente antes de "¿Emitimos?"', async () => {
     writeConfig();
 
     expect(await shownBeforeEmitting(family)).toContain('Esto equivale a:');
+  });
+
+  it('con el comando a la vista, la c de "¿Emitimos?" copia ese mismo comando y avisa "Copiado"', async () => {
+    writeConfig();
+
+    const shown = await shownBeforeEmitting(family);
+    const [command] = vi.mocked(copyText).mock.calls[0] ?? [];
+
+    expect(pressed.map((notice) => notice && stripAnsi(notice))).toEqual(['✓ Copiado.']);
+    expect(command).toMatch(/^arcli /);
+    expect(squeezed(shown.slice(shown.indexOf('Esto equivale a:')))).toContain(squeezed(command ?? ''));
+  });
+
+  it('si no se pudo copiar, lo avisa y el comando sigue en pantalla', async () => {
+    writeConfig();
+    vi.mocked(copyText).mockReturnValueOnce('fallo');
+
+    const shown = await shownBeforeEmitting(family);
+
+    expect(pressed.map((notice) => notice && stripAnsi(notice))).toEqual([
+      'No se pudo copiar: seleccioná el comando de arriba y copialo a mano.',
+    ]);
+    expect(shown).toContain('Esto equivale a:');
   });
 
   it('con `asistente.comandoEquivalente` en sí, lo muestra', async () => {
@@ -146,5 +198,7 @@ describe.each(FAMILIES)('$name', (family) => {
 
     expect(shown).not.toContain('Esto equivale a:');
     expect(shown).toContain('SIN EMITIR');
+    // Sin comando a la vista, no hay nada que copiar: la c no esta.
+    expect(pressed).toEqual([undefined]);
   });
 });

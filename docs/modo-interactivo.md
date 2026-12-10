@@ -2,7 +2,7 @@
 
 # Modo interactivo
 
-`arcli` sin argumentos abre un asistente que pregunta paso a paso qué querés emitir. Está pensado para quien factura de vez en cuando y no quiere recordar flags. Arma, valida y emite con el mismo código que los comandos con flags y muestra la misma vista previa. La diferencia es cuándo avisa: cada respuesta se valida en su paso, antes de seguir (por ejemplo, el monto de una nota de crédito que supera a su factura), en lugar de todo junto al final. Antes de emitir muestra el **comando equivalente**, así podés copiarlo y la próxima vez hacerlo directo. Si no lo querés ver, Configuración → Modificar configuración → Mostrar el comando equivalente → No (o `arcli config establecer asistente.comandoEquivalente no`).
+`arcli` sin argumentos abre un asistente que pregunta paso a paso qué querés emitir. Está pensado para quien factura de vez en cuando y no quiere recordar flags. Arma, valida y emite con el mismo código que los comandos con flags y muestra la misma vista previa. La diferencia es cuándo avisa: cada respuesta se valida en su paso, antes de seguir (por ejemplo, el monto de una nota de crédito que supera a su factura), en lugar de todo junto al final. Antes de emitir muestra el **comando equivalente**, así podés copiarlo (con la tecla **c** en "¿Emitimos?") y la próxima vez hacerlo directo. Si no lo querés ver, Configuración → Modificar configuración → Mostrar el comando equivalente → No (o `arcli config establecer asistente.comandoEquivalente no`).
 
 ```bash
 arcli               # en una terminal interactiva abre el asistente
@@ -88,6 +88,8 @@ Primero pregunta solo lo **requerido**:
 Después, **una sola pregunta con todos los opcionales** (ver abajo). Enter sin marcar nada sigue con los valores por defecto.
 
 Después muestra la vista previa (la misma de `--previsualizar`), el comando equivalente (salvo con `asistente.comandoEquivalente` en no) y pregunta si emitir, con los mismos botones que los comandos con flags: **Sí, emitir ahora**, **Sí, emitir y generar el PDF** (ver [PDF](#pdf)) o **No, dejar sin emitir**, más **No, editar datos**, que cambia solo los datos que marques y vuelve a la vista previa ([Editar datos antes de emitir](#volver-cancelar-y-salir)). En **producción** pregunta una sola vez, como el CLI con flags, y la pregunta lo dice: `¿Emitimos la factura C en PRODUCCIÓN?`. Al confirmar se emite lo que mostró la vista previa, con las mismas fechas aunque ya sea otro día; si ARCA ya no acepta la fecha, la rechaza y no se emite. Esc en "¿Emitimos…?" no es "no": vuelve a la última pregunta con todo lo respondido ([Volver desde la confirmación](#volver-cancelar-y-salir)).
+
+**Copiar el comando equivalente.** Con el comando equivalente en pantalla, la tecla **c** en "¿Emitimos?" lo pone en el portapapeles (la ayuda de teclas dice **c** copiar el comando) y, debajo de las opciones, avisa `✓ Copiado.`; la pregunta sigue abierta. Usa la herramienta del sistema: `pbcopy` en macOS, `clip.exe` en Windows y `wl-copy`, `xclip` o `xsel` en Linux. Si ninguna anda y estás por SSH, le pide a tu terminal que lo copie (OSC 52); como la terminal no contesta si pudo, en lugar de "Copiado" dice `Se lo pedimos a tu terminal: si al pegar no aparece, copialo de arriba.` Si no se pudo de ninguna forma, dice `No se pudo copiar: seleccioná el comando de arriba y copialo a mano.` y el comando sigue arriba. En esa pregunta escribir no filtra, así la **c** no se confunde con una búsqueda. Con `asistente.comandoEquivalente` en no, no hay comando ni tecla.
 
 ### Un cliente guardado
 

@@ -29,6 +29,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm), para `--cliente` y el asistente (#386).
 - **Asistente:** Clientes suma "Agregar desde tus comprobantes": elegís entre quienes ya les emitiste y se guardan con los datos de su último comprobante (#393).
 - **Facturas:** un lote de `--cargar` en la terminal se revisa de a un comprobante, y podés sacar los que no querés emitir (#402).
+- **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo.
 
 <details><summary>Detalle</summary>
 
@@ -45,6 +46,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Cuentas bancarias en el asistente.** Configuración suma **Cuentas bancarias**: la lista con la predeterminada marcada, **Agregar una cuenta** (CBU, alias y un nombre corto, con el automático propuesto; con otras guardadas, pregunta si pasa a ser la predeterminada), y en cada una **Usar como predeterminada**, **Cambiar el alias** y **Eliminar**, con confirmación. "Cuenta bancaria" en Modificar configuración abre la misma pantalla; antes pedía el CBU y el alias y pisaba la única cuenta.
 
 **Vista del lote.** Antes, un lote de `--cargar` en la terminal mostraba todas las vistas previas seguidas y preguntaba por todos. Ahora, con más de un comprobante (sin `--json`, `--emitir` ni `--previsualizar`), se ve uno por vez, con un paginador arriba, centrado y siempre en el mismo lugar: la posición (`3 de 4 · 3 se emiten`) y debajo una marca por comprobante que dice cuál es (el actual, en color) y cuáles se emiten (`● ● ◉ ○`). `←` y `→` pasan de uno a otro, `espacio` saca el actual o lo vuelve a sumar (el pie del recuadro pasa de `SE EMITIRÁ` a `NO SE EMITIRÁ` y se ve atenuado), `enter` sigue y `esc` sale sin emitir. Después pregunta por los que quedaron (`¿Emitimos los 3 comprobantes en testing?`) y emite solo esos, en orden; el resultado de cada uno lleva su lugar en el archivo (`Factura C · 4 de 4`). Si el lote se corta, los sacados no quedan en `Sin procesar` ni en `detalles.sinProcesar`: una línea aparte los nombra. Sin terminal, con `--json`, `--emitir`, `--previsualizar` o un solo comprobante, todo sigue igual; `--json` no cambia.
+**Copiar el comando equivalente.** Antes, para guardar el comando equivalente había que seleccionarlo con el mouse. Ahora, en el asistente, con el comando en pantalla, la tecla c de "¿Emitimos?" lo copia con `pbcopy` (macOS), `clip.exe` (Windows) o `wl-copy`, `xclip` o `xsel` (Linux) y avisa "Copiado."; si no se pudo, lo dice y el comando sigue arriba. Por SSH, si no hay herramienta, se lo pide a la terminal (OSC 52) y avisa que se lo pidió, porque la terminal no confirma. En esa pregunta escribir ya no filtra las opciones. Con `asistente.comandoEquivalente` en no, no hay tecla.
+
 </details>
 
 ### 🔧 Cambiado
