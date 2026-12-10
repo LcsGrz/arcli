@@ -139,8 +139,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Datos locales:** si la base pierde una parte, guardar la recrea y avisa: lo de ARCA vuelve al consultar; lo demás, desde una copia (#383).
 - **Datos locales:** guardar aparta y repone desde una copia una base que perdió la lista de comprobantes, en vez de fallar con `inesperado` (#383).
-- **Datos locales:** guardar en una base que perdió una columna la repone desde una copia, en vez de fallar siempre con `inesperado`.
-- **Datos locales:** con la tabla de versiones de la base borrada, actualizar ARCLI ya no hace fallar cada guardado ni deja una copia por intento.
+- **Datos locales:** guardar en una base que perdió una columna la repone desde una copia, en vez de fallar siempre con `inesperado` (#412).
+- **Datos locales:** con la tabla de versiones de la base borrada, actualizar ARCLI ya no hace fallar cada guardado ni deja una copia por intento (#412).
 
 <details><summary>Detalle</summary>
 
