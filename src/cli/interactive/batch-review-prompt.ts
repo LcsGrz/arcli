@@ -52,7 +52,7 @@ export interface BatchReviewItem {
  * `review`, la vista previa del lote: se sacan los que no se emiten. `result`, el resultado: solo se recorre, y la tira
  * marca los que tuvieron problemas.
  */
-export type BatchReviewMode = 'result' | 'review';
+type BatchReviewMode = 'result' | 'review';
 
 export interface BatchReviewConfig {
   readonly items: readonly BatchReviewItem[];

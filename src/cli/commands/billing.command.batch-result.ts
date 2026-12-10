@@ -14,7 +14,11 @@ import { reviewBatchResult } from '../interactive/batch-review';
  * todo seguido. El `--json` no pasa por acá.
  */
 
-/** Un comprobante del resultado: su recuadro con lo de debajo, y cómo cuenta en el resumen. */
+/**
+ * Un comprobante del resultado: su recuadro con lo de debajo, y cómo cuenta en el resumen.
+ *
+ * @internal Exportado para los tests.
+ */
 export interface BatchResultItem {
   /** Su lugar en el archivo, desde 1. */
   readonly index: number;
