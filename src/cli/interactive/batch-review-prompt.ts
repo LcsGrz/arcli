@@ -15,11 +15,13 @@ import {
   bold,
   colorize,
   pager,
+  panelAreaWidth,
   scrollHint,
   shouldUseColor,
   stripAnsi,
   uiSymbol,
   type UiSymbolName,
+  type UiTextColor,
   visibleWidth,
 } from '../../ui';
 
@@ -46,6 +48,8 @@ export interface BatchReviewItem {
   readonly panel: string;
   /** Solo en el resultado: tuvo problemas (rechazo, PDF que no se guardo, cliente que no se guardo). */
   readonly problem?: boolean;
+  /** Solo en el resultado: tiene avisos (salio bien, pero hay algo para leer debajo de su recuadro). */
+  readonly warning?: boolean;
 }
 
 /**
@@ -72,14 +76,19 @@ type Flags = readonly boolean[];
 interface ModeView {
   /** Las teclas propias del modo, despues de ←→ y ↑↓. */
   readonly keys: (flag: boolean) => ReadonlyArray<readonly [string, string]>;
-  readonly mark: (flag: boolean, isCurrent: boolean) => string;
+  /** `item`, el comprobante de la marca: en el resultado, su color sale de si tiene avisos. */
+  readonly mark: (flag: boolean, isCurrent: boolean, item: BatchReviewItem | undefined) => string;
   readonly panelLines: (panel: string, flag: boolean) => string[];
   /** Lo que sigue a "3 de 7" en la posicion. */
-  readonly position: (flag: boolean, flags: Flags) => readonly string[];
+  readonly position: (flag: boolean, flags: Flags, item: BatchReviewItem | undefined) => readonly string[];
 }
 
-/** El actual va en color, para encontrarlo de un vistazo en una tira larga; sin color, la forma distinta alcanza. */
-const currentMark = (symbol: UiSymbolName) => colorize(bold(uiSymbol(symbol)), 'info');
+/** El actual va en negrita y en color, para encontrarlo de un vistazo en una tira larga; sin color, la forma alcanza. */
+const currentMark = (symbol: UiSymbolName, color: UiTextColor = 'info') => colorize(bold(uiSymbol(symbol)), color);
+
+/** En el resultado, el color de cada uno por cómo salió: con problemas en rojo, con avisos en amarillo, bien en verde. */
+const resultColor = (problem: boolean, item: BatchReviewItem | undefined): UiTextColor =>
+  problem ? 'danger' : item?.warning ? 'warning' : 'success';
 
 function keptCountText(kept: Flags): string {
   const count = kept.filter(Boolean).length;
@@ -95,19 +104,24 @@ const MODES: Record<BatchReviewMode, ModeView> = {
   result: {
     // Lo emitido ya esta emitido: no hay nada que sacar. Esc tambien cierra, sin decirlo.
     keys: () => [[uiSymbol('keyEnter'), 'salir']],
-    mark: (problem, isCurrent) => {
+    // El actual toma el color de su estado, con su forma propia y en negrita.
+    mark: (problem, isCurrent, item) => {
+      const color = resultColor(problem, item);
+
       if (isCurrent) {
-        return currentMark(problem ? 'batchCurrentProblem' : 'batchCurrent');
+        return currentMark(problem ? 'batchCurrentProblem' : 'batchCurrent', color);
       }
 
-      return problem ? colorize(uiSymbol('batchProblem'), 'danger') : uiSymbol('batchKept');
+      return colorize(uiSymbol(problem ? 'batchProblem' : 'batchKept'), color);
     },
     panelLines: (panel) => panel.split('\n'),
-    // "2 de 3 · tuvo problemas · 1 con problemas": el actual con problemas lo dice, para que se lea sin color.
-    position: (problem, flags) => {
+    // "2 de 3 · tuvo problemas · 1 con problemas": el actual con problemas, o con avisos, lo dice, para que se lea sin
+    // color.
+    position: (problem, flags, item) => {
       const count = flags.filter(Boolean).length;
+      const state = problem ? ['tuvo problemas'] : item?.warning ? ['tiene avisos'] : [];
 
-      return [...(problem ? ['tuvo problemas'] : []), count === 0 ? 'ninguno con problemas' : `${count} con problemas`];
+      return [...state, count === 0 ? 'ninguno con problemas' : `${count} con problemas`];
     },
   },
   review: {
@@ -134,12 +148,13 @@ const MODES: Record<BatchReviewMode, ModeView> = {
  * El paginador de arriba del recuadro: la posicion ("3 de 7 · 6 se emiten") y debajo una marca por comprobante (el
  * actual, los que se emiten y los sacados, o los que tuvieron problemas), centrados.
  */
-function formatBatchPager(view: ModeView, current: number, flags: Flags, columns: number): string[] {
+function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], current: number, flags: Flags): string[] {
   return pager({
     current,
-    marks: flags.map((flag, position) => view.mark(flag, position === current)),
-    position: [`${current + 1} de ${flags.length}`, ...view.position(flags[current] === true, flags)],
-    width: columns,
+    marks: flags.map((flag, position) => view.mark(flag, position === current, items[position])),
+    position: [`${current + 1} de ${flags.length}`, ...view.position(flags[current] === true, flags, items[current])],
+    // Centrado sobre el recuadro, que va centrado en el ancho de las cajas de ARCLI, no sobre una terminal ancha.
+    width: panelAreaWidth(),
   });
 }
 
@@ -175,7 +190,10 @@ function heightOf(text: string, columns: number): number {
 }
 
 interface Layout {
-  /** Las lineas en blanco de arriba, debajo del paginador y debajo del recuadro: lo primero que se saca si no entra. */
+  /**
+   * Las lineas en blanco de arriba, las dos entre el paginador y el recuadro (el mismo aire que arriba, con lo que quedo
+   * escrito antes) y la de debajo del recuadro: lo primero que se saca si no entra.
+   */
   readonly blanks: boolean;
   readonly errorLine: string;
   /** La linea de teclas; vacia si ni la ventana mas chica del recuadro entra con ella. */
@@ -193,8 +211,8 @@ interface Layout {
 
 /** Las lineas de "↑ más" y "↓ más" de la ventana. */
 const HINT_LINES = 2;
-/** Las tres lineas en blanco. */
-const BLANK_LINES = 3;
+/** Las lineas en blanco: una arriba, dos debajo del paginador y una debajo del recuadro. */
+const BLANK_LINES = 4;
 
 interface Option {
   readonly blanks: boolean;
@@ -226,7 +244,7 @@ function layout(
   const columns = process.stdout.columns || DEFAULT_COLUMNS;
   const rows = config.rows ?? (process.stdout.rows || DEFAULT_ROWS);
   const flag = flags[current] === true;
-  const strip = formatBatchPager(view, current, flags, columns);
+  const strip = formatBatchPager(view, config.items, current, flags);
   const lines = view.panelLines(config.items[current]?.panel ?? '', flag);
   const errorLine = error ? colorize(`> ${error}`, 'danger') : '';
   const always = heightOf(strip.join('\n'), columns) + (errorLine ? heightOf(errorLine, columns) : 0);
@@ -385,6 +403,7 @@ export const batchReviewPrompt = createPrompt(
       [
         ...blank,
         ...screen.strip,
+        ...blank,
         ...blank,
         ...visiblePanel(screen, offset),
         ...blank,

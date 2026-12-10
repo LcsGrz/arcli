@@ -213,7 +213,9 @@ export async function writeBatchResult(
   // Como la pregunta del PDF: mientras está abierta, Ctrl+C es de la vista y otra señal corta como siempre.
   const opened = await options.interruption.whileAsking(
     async () => {
-      await reviewBatchResult({ items: items.map(({ index, panel, problem }) => ({ index, panel, problem })) });
+      await reviewBatchResult({
+        items: items.map(({ index, panel, problem, warning }) => ({ index, panel, problem, warning })),
+      });
 
       return true;
     },

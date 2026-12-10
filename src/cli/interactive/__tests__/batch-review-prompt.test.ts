@@ -1,6 +1,7 @@
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { bold, colorize, uiSymbol } from '../../../ui';
 import { type BatchReviewConfig, batchReviewPrompt, NOTHING_MARKED } from '../batch-review-prompt';
 
 import { VirtualTerminal } from './virtual-terminal';
@@ -66,6 +67,8 @@ async function run(
   const output = Object.assign(new PassThrough(), { columns, rows });
   const terminal = new VirtualTerminal(columns, rows);
   const frames: string[][] = [];
+  /** Lo mismo, con las lineas en blanco. */
+  const screens: string[][] = [];
   let raw = '';
 
   output.on('data', (chunk: Buffer) => {
@@ -81,15 +84,17 @@ async function run(
 
   await tick();
   frames.push(terminal.screen().filter(Boolean));
+  screens.push(terminal.screen());
 
   for (const key of keys) {
     input.write(key);
     // Esc solo: readline espera un rato por si es el comienzo de una secuencia.
     await tick(key === ESCAPE ? 600 : 5);
     frames.push(terminal.screen().filter(Boolean));
+    screens.push(terminal.screen());
   }
 
-  return { frames, raw, result: await settled, terminal };
+  return { frames, raw, result: await settled, screens, terminal };
 }
 
 /** `text` centrado en `width`, como el paginador: espacios a la izquierda. */
@@ -133,6 +138,31 @@ describe('la vista del lote', () => {
       '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
     ]);
     expect(frames[0]?.[0]).toBe(`${' '.repeat(30)}1 de 3 · 3 se emiten`);
+  });
+
+  it('el paginador tiene el mismo aire arriba y abajo: dos líneas en blanco hasta el recuadro', async () => {
+    withoutColor();
+
+    const { screens } = await run([ENTER]);
+    const screen = screens[0] ?? [];
+    const marks = screen.findIndex((line) => line.trim() === '◉ ● ●');
+
+    expect(screen.slice(marks - 2, marks + 4).map((line) => line.trim())).toEqual([
+      '',
+      '1 de 3 · 3 se emiten',
+      '◉ ● ●',
+      '',
+      '',
+      'FACTURA C · 1 DE 3',
+    ]);
+  });
+
+  it('en una terminal ancha, el paginador va centrado sobre el recuadro, en el ancho de las cajas de ARCLI', async () => {
+    withoutColor();
+
+    const { frames } = await run([ENTER], { columns: 160 });
+
+    expect(frames[0]?.slice(0, 2)).toEqual([centered('1 de 3 · 3 se emiten', 92), centered('◉ ● ●', 92)]);
   });
 
   it('el paginador queda en el mismo lugar aunque el recuadro cambie de alto', async () => {
@@ -343,13 +373,16 @@ describe('terminales chicas', () => {
       'FACTURA C · 1 DE 2',
       'fila 1 del #1',
       'fila 2 del #1',
-      '  ↓ 27 más',
+      'fila 3 del #1',
+      'fila 4 del #1',
+      'fila 5 del #1',
+      '  ↓ 24 más',
       '←→ otro comprobante · ↑↓ ver más · espacio no emitir · ⏎ seguir · esc salir',
     ]);
     expect(frames[2]?.slice(2, 4)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
     expect(frames[3]?.slice(2, 4)).toEqual(['  ↑ 1 más', 'fila 1 del #1']);
     // ↓ de más no pasa del final.
-    expect(frames[33]?.slice(2, 6)).toEqual(['  ↑ 27 más', 'fila 27 del #1', 'fila 28 del #1', 'fila 29 del #1']);
+    expect(frames[33]?.slice(2, 6)).toEqual(['  ↑ 24 más', 'fila 24 del #1', 'fila 25 del #1', 'fila 26 del #1']);
     // Otro comprobante arranca desde arriba.
     expect(frames[34]?.[2]).toBe('FACTURA C · 2 DE 2');
     // Lo que se ve nunca pasa del alto: @inquirer puede borrarlo entero en cada tecla.
@@ -469,6 +502,51 @@ describe('el resultado del lote', () => {
     const { raw } = await run([ENTER], { config: resultConfig([2]) });
 
     expect(raw).toMatch(new RegExp(`${RED}[^ ]*✕`));
+  });
+
+  /** Como `resultConfig`, y los de `withWarnings` tienen avisos. */
+  function withWarnings(withProblems: readonly number[], warnings: readonly number[]): Partial<BatchReviewConfig> {
+    const config = resultConfig(withProblems, 4);
+
+    return {
+      ...config,
+      items: (config.items ?? []).map((item) => ({ ...item, warning: warnings.includes(item.index) })),
+    } as Partial<BatchReviewConfig>;
+  }
+
+  it('con color, cada uno por cómo salió: con problemas en rojo, con avisos en amarillo y bien en verde', async () => {
+    withColor();
+
+    const { raw } = await run([ENTER], { config: withWarnings([2], [3]) });
+    const strip = [
+      colorize(bold(uiSymbol('batchCurrent')), 'success'),
+      colorize(uiSymbol('batchProblem'), 'danger'),
+      colorize(uiSymbol('batchKept'), 'warning'),
+      colorize(uiSymbol('batchKept'), 'success'),
+    ].join(' ');
+
+    expect(raw).toContain(strip);
+  });
+
+  it.each([
+    [2, 'batchCurrentProblem', 'danger'],
+    [3, 'batchCurrent', 'warning'],
+  ] as const)('el actual (#%i) toma el color de su estado, con su forma y en negrita', async (index, symbol, color) => {
+    withColor();
+
+    const { raw } = await run([...Array.from({ length: index - 1 }, () => RIGHT), ENTER], {
+      config: withWarnings([2], [3]),
+    });
+
+    expect(raw).toContain(colorize(bold(uiSymbol(symbol)), color));
+  });
+
+  it('sin color, la posición del actual con avisos lo dice', async () => {
+    withoutColor();
+
+    const { frames } = await run([RIGHT, RIGHT, ENTER], { config: withWarnings([2], [3]) });
+
+    expect(resultStrip(frames[2])).toBe('● ✕ ◉ ●  3 de 4 · tiene avisos · 1 con problemas');
   });
 
   it('con ARCLI_ASCII, la tira y las teclas van en ASCII', async () => {

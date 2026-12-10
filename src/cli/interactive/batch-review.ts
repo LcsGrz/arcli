@@ -40,7 +40,10 @@ export async function reviewBatch(options: ReviewBatchOptions): Promise<readonly
 }
 
 export interface ReviewBatchResultOptions {
-  /** Un item por comprobante procesado, en el orden del lote: su recuadro con lo de debajo y si tuvo problemas. */
+  /**
+   * Un item por comprobante procesado, en el orden del lote: su recuadro con lo de debajo, si tuvo problemas y si tiene
+   * avisos.
+   */
   readonly items: readonly BatchReviewItem[];
 }
 
