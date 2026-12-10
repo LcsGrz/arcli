@@ -48,7 +48,7 @@ describe('formatVoucherReviewAsText', () => {
     expect(plain).toContain('1 de 3 es válido.');
     expect(plain).toContain('1 tiene avisos: #2.');
     expect(plain).toContain('1 tiene errores: #10.');
-    expect(plain).toMatch(/#2 \* Aviso La fecha del comprobante/);
+    expect(plain).toMatch(/#2 ! Aviso La fecha del comprobante/);
     expect(plain).toMatch(/#10 x INPUT_VALIDATION_ERROR La factura C requiere documento/);
   });
 

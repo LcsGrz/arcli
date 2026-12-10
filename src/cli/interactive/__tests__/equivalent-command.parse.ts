@@ -26,7 +26,7 @@ const POWERSHELL_QUOTE = /['‘’‚‛]/;
  * Separa un comando como la shell: comillas simples de POSIX (`'\''`) o de PowerShell (adentro, dos comillas
  * seguidas son una).
  */
-function splitCommand(line: string, platform: 'linux' | 'win32'): string[] {
+export function splitCommand(line: string, platform: 'linux' | 'win32'): string[] {
   const words: string[] = [];
   let current: string | null = null;
 

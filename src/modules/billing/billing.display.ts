@@ -3,6 +3,7 @@ import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE, isTaxIdDocumentType } from './arca-codes';
 import { resolveIvaRateLabel } from './billing.amounts';
+import { FCE_OPTIONAL_IDS } from './billing.fce';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
@@ -151,7 +152,10 @@ function formatFriendlyPayloadRows(result: BillingExecutionResult): Row[] {
   for (const optional of payload.Opcionales ?? []) {
     const row = formatFceOptionalRow(optional.Id, optional.Valor);
 
-    if (row) {
+    if (row && optional.Id === FCE_OPTIONAL_IDS.cbu && result.bankAccount) {
+      // El nombre de la cuenta guardada elegida, al lado del CBU: `0110… (nacion)`.
+      rows.push([row[0], `${row[1]} (${result.bankAccount})`]);
+    } else if (row) {
       rows.push(row);
     }
   }

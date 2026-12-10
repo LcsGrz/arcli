@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
-import { codeSpans, colorize, stripAnsi, writeTerminalOutput } from '../../../ui';
+import { batchOutcomeMark, codeSpans, colorize, stripAnsi, writeTerminalOutput } from '../../../ui';
 import { reviewBatchResult } from '../../interactive/batch-review';
 import { type DeliveryInterruption, isCutting } from '../../interruption';
 import { type BatchResultItem, formatBatchResultSummary, writeBatchResult } from '../billing.command.batch-result';
@@ -68,22 +68,50 @@ describe('el resumen del resultado del lote', () => {
     );
 
     expect(lines).toEqual([
-      '2 de 3 salieron bien.',
+      '✓ 2 de 3 salieron bien.',
       '',
-      '1 tiene avisos: #2.',
+      '! 1 tiene avisos: #2.',
       '',
-      '1 tuvo problemas: #3.',
-      '1 quedó sin emitir: #4.',
-      '1 se sacó del lote: #5.',
+      '✕ 1 tuvo problemas: #3.',
+      '◌ 1 quedó sin emitir: #4.',
+      '○ 1 se sacó del lote: #5.',
       '',
       'Se emitieron: Factura C del punto de venta 3, 42 y 43.',
     ]);
   });
 
+  it.each([
+    ['NO_COLOR', '', ['✓', '!', '✕', '◌', '○']],
+    ['ARCLI_ASCII=1', '1', ['v', '!', 'x', 'o', '-']],
+  ])('sin color (%s), cada línea lleva el ícono de su estado, el mismo de las marcas', (_name, ascii, icons) => {
+    vi.stubEnv('NO_COLOR', '1');
+    vi.stubEnv('ARCLI_ASCII', ascii);
+
+    const text = formatBatchResultSummary(
+      [item(1), item(2, { warning: true }), item(3, { problem: true }), item(4, { pending: true })],
+      { emitted: [], excluded: [5] },
+    );
+    const lines = inside(
+      [item(1), item(2, { warning: true }), item(3, { problem: true }), item(4, { pending: true })],
+      [5],
+    ).filter(Boolean);
+
+    expect(text).toBe(stripAnsi(text));
+    expect(lines).toEqual(
+      [
+        '2 de 3 salieron bien.',
+        '1 tiene avisos: #2.',
+        '1 tuvo problemas: #3.',
+        '1 quedó sin emitir: #4.',
+        '1 se sacó del lote: #5.',
+      ].map((line, position) => `${icons[position]} ${line}`),
+    );
+  });
+
   it('sin avisos ni problemas, sin líneas en blanco de más', () => {
-    expect(inside([item(1), item(2)])).toEqual(['2 de 2 salieron bien.']);
+    expect(inside([item(1), item(2)])).toEqual(['✓ 2 de 2 salieron bien.']);
     expect(inside([item(1, { problem: true }), item(2, { problem: true })])).toEqual([
-      '2 tuvieron problemas: #1 y #2.',
+      '✕ 2 tuvieron problemas: #1 y #2.',
     ]);
   });
 
@@ -99,8 +127,9 @@ describe('el resumen del resultado del lote', () => {
       excluded: [],
     });
 
-    expect(text).toContain(`1 tiene ${colorize('avisos', 'warning')}: #1.`);
-    expect(text).toContain(`1 tuvo ${colorize('problemas', 'danger')}: #2.`);
+    expect(text).toContain(`${batchOutcomeMark('warning')} 1 tiene ${colorize('avisos', 'warning')}: #1.`);
+    expect(text).toContain(`${batchOutcomeMark('problem')} 1 tuvo ${colorize('problemas', 'danger')}: #2.`);
+    expect(batchOutcomeMark('problem')).toBe(colorize('✕', 'danger'));
     expect(text).toContain(codeSpans('`arcli ultimos fc`'));
     expect(stripAnsi(text)).not.toContain('`arcli');
   });

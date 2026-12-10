@@ -116,6 +116,9 @@ describe('valores habituales del cliente guardado: precedencia (propiedades)', (
             pdfDescription:
               flags.descripcion === undefined && file.descripcion === undefined && client.descripcion !== undefined,
             saleCondition: flagSale === undefined && fileSale === undefined && client.condicionVenta !== undefined,
+            // El nombre y el domicilio del cliente: acá nunca se escriben.
+            receiverAddress: true,
+            receiverName: true,
           };
 
           expect(input.concept).toBe(concepto);

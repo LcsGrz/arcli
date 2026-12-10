@@ -320,6 +320,21 @@ describe('--cbu de una cuenta guardada', () => {
 
     expect(sentAccounts()).toEqual([{ cbu: AJENO }]);
   });
+
+  // `--cbu` es un CBU: el nombre de una cuenta no lo elige (para eso está `--cuenta`), es un CBU inválido.
+  it.each([
+    ['`--cbu galicia`', () => ['fcea', ...FCE, '--cbu', 'galicia', '--emitir']],
+    ['`--cbu Galicia`', () => ['fcea', ...FCE, '--cbu', 'Galicia', '--emitir']],
+    ['"cbu": "galicia" en --cargar', () => ['fcea', ...cargar({ ...ITEM, cbu: 'galicia' }), '--emitir']],
+  ])('%s con una cuenta galicia guardada: el error del CBU inválido, no esa cuenta', async (_name, argv) => {
+    const error = await runError(argv());
+
+    expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
+    expect(error.detalles).toEqual([
+      { mensaje: 'El CBU no es válido: debe tener 22 dígitos. Revisá que esté bien escrito.', ruta: ['cbu'] },
+    ]);
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
 });
 
 describe('--cuenta donde no va una cuenta: el mismo error que --cbu', () => {

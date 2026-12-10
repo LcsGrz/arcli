@@ -7,6 +7,8 @@ import { describeSavedClientUse, hasSavedClientProblem } from '../../modules/cli
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import {
   attentionNoticesPanel,
+  type BatchOutcome,
+  batchOutcomeMark,
   codeSpans,
   colorize,
   sheetPanel,
@@ -145,10 +147,12 @@ function indexList(indexes: readonly number[]): string {
 }
 
 /**
- * `1 tuvo problemas: #2.` o `3 tuvieron problemas: #2, #3 y #5.`; sin ninguno, nada. Con `color`, la palabra de lo que
- * pasó (`problemas`, `avisos`) va en ese color. También la usa la revisión de `--revisar`.
+ * `✕ 1 tuvo problemas: #2.` o `✕ 3 tuvieron problemas: #2, #3 y #5.`, con el ícono de su estado adelante; sin ninguno,
+ * nada. Con `color`, la palabra de lo que pasó (`problemas`, `avisos`) va en ese color. También la usa la revisión
+ * de `--revisar`.
  */
 export function countLine(
+  outcome: BatchOutcome,
   indexes: readonly number[],
   [one, many]: readonly [string, string],
   what: string,
@@ -157,7 +161,9 @@ export function countLine(
   const painted = color ? colorize(what, color) : what;
 
   return indexes.length > 0
-    ? [`${indexes.length} ${indexes.length === 1 ? one : many} ${painted}: ${indexList(indexes)}.`]
+    ? [
+        `${batchOutcomeMark(outcome)} ${indexes.length} ${indexes.length === 1 ? one : many} ${painted}: ${indexList(indexes)}.`,
+      ]
     : [];
 }
 
@@ -168,7 +174,8 @@ export function withBlankLines(parts: ReadonlyArray<readonly string[]>): string[
 
 /**
  * El resumen de arriba: cuántos salieron bien, cuántos tuvieron problemas, cuántos tienen avisos, cuántos quedaron sin
- * emitir y cuántos se sacaron, con su lugar en el archivo, y después lo emitido con el comando para verificarlo, que
+ * emitir y cuántos se sacaron, cada línea con el ícono de su estado (el mismo de las marcas del paginador) y su lugar en
+ * el archivo, y después lo emitido con el comando para verificarlo, que
  * queda en pantalla al cerrar la vista. Las líneas en 0 no van.
  *
  * @internal Exportado para los tests.
@@ -186,16 +193,17 @@ export function formatBatchResultSummary(
   const warnings = processed.filter(({ warning }) => warning).map(({ index }) => index);
   // Lo que salió bien; los avisos; los problemas, con los que quedaron sin emitir y los sacados; lo emitido.
   const lines = withBlankLines([
-    ok > 0 ? [`${ok} de ${processed.length} salieron bien.`] : [],
-    countLine(warnings, ['tiene', 'tienen'], 'avisos', 'warning'),
+    ok > 0 ? [`${batchOutcomeMark('ok')} ${ok} de ${processed.length} salieron bien.`] : [],
+    countLine('warning', warnings, ['tiene', 'tienen'], 'avisos', 'warning'),
     [
-      ...countLine(problems, ['tuvo', 'tuvieron'], 'problemas', 'danger'),
+      ...countLine('problem', problems, ['tuvo', 'tuvieron'], 'problemas', 'danger'),
       ...countLine(
+        'pending',
         items.filter(({ pending }) => pending).map(({ index }) => index),
         ['quedó', 'quedaron'],
         'sin emitir',
       ),
-      ...countLine(options.excluded, ['se sacó', 'se sacaron'], 'del lote'),
+      ...countLine('excluded', options.excluded, ['se sacó', 'se sacaron'], 'del lote'),
     ],
     options.emitted,
   ]);
@@ -245,7 +253,13 @@ export async function writeBatchResult(
   const opened = await options.interruption.whileAsking(
     async () => {
       await reviewBatchResult({
-        items: items.map(({ index, panel, problem, warning }) => ({ index, panel, problem, warning })),
+        items: items.map(({ index, panel, pending, problem, warning }) => ({
+          index,
+          panel,
+          pending,
+          problem,
+          warning,
+        })),
       });
 
       return true;

@@ -5,10 +5,10 @@ import {
   type VoucherReview,
 } from '../../modules/billing/voucher-review';
 import {
+  batchOutcomeMark,
   checklistPanel,
   testingBanner,
   toneText,
-  uiSymbol,
   type UiTextColor,
   writeTerminalJson,
   writeTerminalOutput,
@@ -35,14 +35,14 @@ function describeItem(item: ReviewedVoucher, labelWidth: number): string[] {
 
   if (item.state === 'con-errores') {
     return item.errors.flatMap((error) => [
-      `${label}  ${toneText(uiSymbol('batchProblem'), 'danger')}  ${toneText(error.code, 'danger')}`,
+      `${label}  ${batchOutcomeMark('problem')}  ${toneText(error.code, 'danger')}`,
       indent(error.message),
       ...(error.suggestion ? [indent(`${toneText('Sugerencia:', 'warning')} ${error.suggestion}`)] : []),
     ]);
   }
 
   return [
-    `${label}  ${toneText(uiSymbol('batchKept'), 'warning')}  ${toneText(item.warnings.length === 1 ? 'Aviso' : 'Avisos', 'warning')}`,
+    `${label}  ${batchOutcomeMark('warning')}  ${toneText(item.warnings.length === 1 ? 'Aviso' : 'Avisos', 'warning')}`,
     ...item.warnings.map(indent),
   ];
 }
@@ -73,9 +73,11 @@ export function formatVoucherReviewAsText(
   );
   const lines = withBlankLines([
     [
-      ...(valid > 0 ? [`${valid} de ${total} ${valid === 1 ? 'es válido' : 'son válidos'}.`] : []),
-      ...countLine(summary['con-avisos'], ['tiene', 'tienen'], 'avisos', 'warning'),
-      ...countLine(summary['con-errores'], ['tiene', 'tienen'], 'errores', 'danger'),
+      ...(valid > 0
+        ? [`${batchOutcomeMark('ok')} ${valid} de ${total} ${valid === 1 ? 'es válido' : 'son válidos'}.`]
+        : []),
+      ...countLine('warning', summary['con-avisos'], ['tiene', 'tienen'], 'avisos', 'warning'),
+      ...countLine('problem', summary['con-errores'], ['tiene', 'tienen'], 'errores', 'danger'),
     ],
     review.items.flatMap((item) => describeItem(item, labelWidth)),
   ]);

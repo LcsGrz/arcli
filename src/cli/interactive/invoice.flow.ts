@@ -38,7 +38,6 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
 import {
   amountEdit,
-  cbuEdit,
   conceptEdit,
   consumerEdit,
   editable,
@@ -269,7 +268,7 @@ export function invoiceSteps(
     ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }).map((step) =>
       editable(step, consumer),
     ),
-    ...cbuSteps(config).map((step) => editable(step, cbuEdit())),
+    ...cbuSteps(config),
     editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // La moneda o la cotizacion se eligieron en los opcionales: recien ahi se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {

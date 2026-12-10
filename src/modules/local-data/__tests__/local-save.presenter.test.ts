@@ -263,6 +263,20 @@ describe('cuándo se guarda lo que no se pudo guardar al emitir', () => {
     },
   );
 
+  // Una base de una menor más nueva a la que le falta una tabla o columna (la abre para escribir schema-repair.ts): no
+  // se arregla consultando, así que no promete el próximo guardado; dice que actualice ARCLI.
+  it('newer-version dice que actualices ARCLI y no promete la próxima consulta', () => {
+    const [notice] = describeLocalSave(subject(42, { kind: 'failed', reason: 'newer-version' }));
+
+    expect(notice).toContain('la base la actualizó un ARCLI más nuevo (actualizá ARCLI para usarla)');
+    expect(notice).toContain('Cuando lo arregles, se guarda al consultarlo');
+    expect(notice).not.toContain('la próxima vez');
+    expect(serializeLocalSave({ kind: 'failed', reason: 'newer-version' })).toEqual({
+      guardado: false,
+      motivo: 'version-nueva',
+    });
+  });
+
   it('en un lote que no dura: se guardan la próxima vez que los consultes', () => {
     const [notice] = describeLocalSaves(
       [42, 43].map((number) => subject(number, { kind: 'failed', reason: 'damaged' })),
@@ -306,6 +320,12 @@ describe('describeLocalLookup (consultar y ultimos)', () => {
   it('guardar falló por algo que dura: cuando lo arregles', () => {
     expect(texts({ saveFailed: 'disk-full' })).toEqual([
       'Lo que trajo ARCA no se pudo guardar en esta computadora: no hay lugar en el disco. Cuando lo arregles, se guarda en la próxima consulta.',
+    ]);
+  });
+
+  it('guardar falló en una base de un ARCLI más nuevo: que lo actualice, sin prometer la próxima consulta', () => {
+    expect(texts({ saveFailed: 'newer-version' })).toEqual([
+      'Lo que trajo ARCA no se pudo guardar en esta computadora: la base la actualizó un ARCLI más nuevo (actualizá ARCLI para usarla). Cuando lo arregles, se guarda en la próxima consulta.',
     ]);
   });
 

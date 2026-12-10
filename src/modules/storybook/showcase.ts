@@ -4,6 +4,8 @@ import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
 import {
   attentionNoticesPanel,
   attentionPanel,
+  type BatchOutcome,
+  batchOutcomeMark,
   certificateBanner,
   dataPanel,
   errorListPanel,
@@ -894,7 +896,7 @@ function buildComponentsScene(): string {
 
 /**
  * El paginador (`pager`), como en la vista del lote: la posición y una marca por elemento, centrados. Uno corto, el
- * resultado con problemas y uno largo, con cuántos quedan afuera a cada costado.
+ * resultado con un ícono por estado y uno largo, con cuántos quedan afuera a cada costado.
  */
 function pagerDemo(): string {
   const width = 80;
@@ -908,14 +910,8 @@ function pagerDemo(): string {
 
       return isSkipped ? colorize(uiSymbol('batchSkipped'), 'muted') : uiSymbol('batchKept');
     });
-  const problems = [1, 4];
-  const result = Array.from({ length: 6 }, (_, index) => {
-    if (index === 1) {
-      return colorize(uiSymbol('batchCurrentProblem'), 'info');
-    }
-
-    return problems.includes(index) ? colorize(uiSymbol('batchProblem'), 'danger') : uiSymbol('batchKept');
-  });
+  const outcomes: readonly BatchOutcome[] = ['ok', 'problem', 'warning', 'ok', 'problem', 'pending'];
+  const result = outcomes.map((outcome, index) => batchOutcomeMark(outcome, { current: index === 1 }));
 
   return [
     pager({ current: 2, marks: kept(7, 2, [5]), position: ['3 de 7', '6 se emiten'], width }),

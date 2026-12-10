@@ -1,4 +1,5 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { containsSearchWords, normalizeSearchText } from '../../lib/text/search';
 import { documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
 import { formatNumericLabel } from '../billing/billing.labels';
@@ -16,11 +17,13 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const DOCUMENT_LIKE = /^[\d\s.-]*\d[\d\s.-]*$/;
 
 /**
- * El alias para escribir en un comando sugerido entre backticks (`` `arcli clientes editar acme` ``): sin él si tiene
- * un backtick, que cortaría el comando. Un alias así se puede seguir usando; solo no va adentro de un comando.
+ * El alias para escribir en un comando sugerido entre backticks (`` `arcli clientes editar acme` ``), listo para copiar:
+ * entre comillas si tiene espacios (`'panaderia centro'`, la regla del comando equivalente), y sin él si tiene un
+ * backtick, que cortaría el comando, o una comilla simple, que cada shell escapa distinto. Un alias así se puede seguir
+ * usando; solo no va adentro de un comando.
  */
 export function commandSafeAlias(alias: string | undefined): string | undefined {
-  return alias?.includes('`') ? undefined : alias;
+  return alias === undefined || alias.includes('`') ? undefined : portableShellArgument(alias);
 }
 
 /** El cliente en un comando sugerido: el alias (ver `commandSafeAlias`) o, si no sirve, el documento o el id. */

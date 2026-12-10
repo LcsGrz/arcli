@@ -284,6 +284,24 @@ export function savedConditionDoesNotFit(
   };
 }
 
+/**
+ * Qué del receptor puso el cliente guardado y no quien factura: el nombre y el domicilio que nadie escribió (ni flag ni
+ * `--cargar`). Así el aviso de lo que solo va en el PDF no los nombra como escritos, como con los valores habituales.
+ */
+export function savedClientReceiverOrigin(
+  { file, flags }: Pick<BillingInputLayers, 'file' | 'flags'>,
+  receiver: Pick<BillingCommandInput, 'receiverAddress' | 'receiverName'>,
+): Array<'receiverAddress' | 'receiverName'> {
+  return [
+    ...(receiver.receiverName !== undefined && (flags.receptorNombre ?? file.receptorNombre) === undefined
+      ? (['receiverName'] as const)
+      : []),
+    ...(receiver.receiverAddress !== undefined && (flags.receptorDomicilio ?? file.receptorDomicilio) === undefined
+      ? (['receiverAddress'] as const)
+      : []),
+  ];
+}
+
 type ReceiverFields = Pick<
   BillingCommandInput,
   | 'documentNumber'
