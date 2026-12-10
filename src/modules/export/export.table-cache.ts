@@ -4,7 +4,7 @@ import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
 import type { ExportGateway } from './export.gateway';
 
 /** El nombre de cada tabla, como lo dicen los avisos (`unreadExportTableWarnings`). */
-export type ExportTableName =
+type ExportTableName =
   | 'actividades'
   | 'CUIT de países'
   | 'idiomas'
