@@ -24,6 +24,11 @@ export interface BillingInputPlan {
 type BillingInputContext = Omit<BillingInputOptions, 'file'>;
 
 interface BillingInputPlanOptions extends BillingInputContext {
+  /**
+   * Con `--revisar`: el error de un comprobante suelto (un objeto o los flags) queda en `invalidItems` con el índice 1,
+   * como el de un item de un lote, en lugar de cortar.
+   */
+  readonly collectErrors?: boolean;
   /** El JSON de `--cargar` sin validar; `undefined` es que no hay archivo. */
   readonly source?: unknown;
 }
@@ -74,15 +79,34 @@ function resolveBatch(items: readonly unknown[], context: BillingInputContext): 
 }
 
 /** Los comprobantes de un comando: un lote, o uno solo (un objeto o los flags), que falla con su propio error. */
-export function resolveBillingInputPlan({ source, ...context }: BillingInputPlanOptions): BillingInputPlan {
+export function resolveBillingInputPlan({
+  collectErrors = false,
+  source,
+  ...context
+}: BillingInputPlanOptions): BillingInputPlan {
   const items = source === undefined ? [] : readBillingJsonItems(source);
 
   if (Array.isArray(source)) {
     return resolveBatch(items, context);
   }
 
-  const file = source === undefined ? undefined : parseBillingJsonInput(items[0]);
-  const { input, modeSource } = resolveBillingInput({ ...context, file });
+  try {
+    const file = source === undefined ? undefined : parseBillingJsonInput(items[0]);
+    const { input, modeSource } = resolveBillingInput({ ...context, file });
 
-  return { inputIndexes: [1], inputs: [input], invalidItems: [], isBatch: false, modeSource, total: 1 };
+    return { inputIndexes: [1], inputs: [input], invalidItems: [], isBatch: false, modeSource, total: 1 };
+  } catch (error) {
+    if (!collectErrors) {
+      throw error;
+    }
+
+    return {
+      inputIndexes: [],
+      inputs: [],
+      invalidItems: [toBatchItemError(1, error)],
+      isBatch: false,
+      modeSource: 'default',
+      total: 1,
+    };
+  }
 }

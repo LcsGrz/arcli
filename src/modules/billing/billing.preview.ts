@@ -10,7 +10,8 @@ import {
   checkFceCancellationInRegistry,
   type ReadAssociated,
 } from './billing.associated-lookup';
-import { type BatchPlan, prepareBatch } from './billing.batch-run';
+import type { BatchItemError } from './billing.batch';
+import { type BatchPlan, prepareBatch, settleBatch } from './billing.batch-run';
 import { type BillingPreparationGateways, prepareBillingInput, resolveFceWarningsInOrder } from './billing.prepare';
 import type { BillingCommandInput } from './billing.schemas';
 import { BillingService } from './billing.service';
@@ -51,47 +52,48 @@ export interface BillingPreviewItem {
   readonly warnings: readonly string[];
 }
 
-/**
- * La vista previa de A, B, C y FCE, de uno o de un lote: completa cada entrada, la valida, consulta el asociado de las
- * notas y, con el lote ya validado, el regimen FCE. Nunca emite. En un lote junta todos los errores en un
- * `BatchValidationError`; uno suelto falla con el suyo.
- */
-export async function previewBilling(options: PreviewBillingOptions): Promise<BillingPreviewItem[]> {
-  const { associated, clock, extraWarnings = [], gateways, plan, runtime } = options;
-  const service = new BillingService({ clock });
-  // En un lote, un fallo del padron o de la cotizacion sale con su indice, junto a los de validacion.
-  const prepared = await prepareBatch({
-    inputs: plan.inputs,
-    plan,
-    // El asociado de una nota se consulta aca, una vez: la vista previa ya muestra su fecha y el tope de la NC, y la
-    // emision usa la entrada completada sin volver a consultar.
-    resolve: async (input, index) => {
-      const entry = await prepareBillingInput(service, input, gateways, runtime);
-      const checked = await checkAssociatedInArca({
-        gateway: gateways.history,
-        input: entry.input,
-        read: associated,
-        runtime,
-        salesPoints: gateways.salesPoints,
-        service,
-      });
-      const registryWarnings = await checkFceCancellationInRegistry({
-        gateway: gateways.fceRegistry,
-        input: checked.input,
-        runtime,
-        service,
-      });
-      const warnings = [...extraWarnings, ...entry.warnings, ...checked.warnings, ...registryWarnings];
+/** Completa, valida y arma la vista previa de una entrada del plan: lo de cada item de `previewBilling`. */
+function previewItemResolver(options: PreviewBillingOptions, service: BillingService) {
+  const { associated, extraWarnings = [], gateways, runtime } = options;
 
-      // Armarla es validarla: una sola vez, con el mismo dia y con el indice del lote si falla.
-      return { index, input: checked.input, preview: service.preview({ input: checked.input, runtime, warnings }) };
-    },
-  });
-  const fceWarnings = runtime.config.verificarFce
+  // El asociado de una nota se consulta aca, una vez: la vista previa ya muestra su fecha y el tope de la NC, y la
+  // emision usa la entrada completada sin volver a consultar.
+  return async (input: BillingCommandInput, index: number) => {
+    const entry = await prepareBillingInput(service, input, gateways, runtime);
+    const checked = await checkAssociatedInArca({
+      gateway: gateways.history,
+      input: entry.input,
+      read: associated,
+      runtime,
+      salesPoints: gateways.salesPoints,
+      service,
+    });
+    const registryWarnings = await checkFceCancellationInRegistry({
+      gateway: gateways.fceRegistry,
+      input: checked.input,
+      runtime,
+      service,
+    });
+    const warnings = [...extraWarnings, ...entry.warnings, ...checked.warnings, ...registryWarnings];
+
+    // Armarla es validarla: una sola vez, con el mismo dia y con el indice del lote si falla.
+    return { index, input: checked.input, preview: service.preview({ input: checked.input, runtime, warnings }) };
+  };
+}
+
+type PreparedItem = Omit<BillingPreviewItem, 'warnings'>;
+
+/** Con el lote ya validado, los avisos del regimen FCE de cada uno, en orden. */
+async function withFceWarnings(
+  options: PreviewBillingOptions,
+  service: BillingService,
+  prepared: readonly PreparedItem[],
+): Promise<BillingPreviewItem[]> {
+  const fceWarnings = options.runtime.config.verificarFce
     ? await resolveFceWarningsInOrder(
         service,
         prepared.map(({ input }) => input),
-        gateways.fce,
+        options.gateways.fce,
       )
     : [];
 
@@ -100,4 +102,42 @@ export async function previewBilling(options: PreviewBillingOptions): Promise<Bi
 
     return { ...item, preview: { ...preview, warnings }, warnings };
   });
+}
+
+/**
+ * La vista previa de A, B, C y FCE, de uno o de un lote: completa cada entrada, la valida, consulta el asociado de las
+ * notas y, con el lote ya validado, el regimen FCE. Nunca emite. En un lote junta todos los errores en un
+ * `BatchValidationError`; uno suelto falla con el suyo.
+ */
+export async function previewBilling(options: PreviewBillingOptions): Promise<BillingPreviewItem[]> {
+  const service = new BillingService({ clock: options.clock });
+  // En un lote, un fallo del padron o de la cotizacion sale con su indice, junto a los de validacion.
+  const prepared = await prepareBatch({
+    inputs: options.plan.inputs,
+    plan: options.plan,
+    resolve: previewItemResolver(options, service),
+  });
+
+  return withFceWarnings(options, service, prepared);
+}
+
+/** Lo que dice `reviewBilling`: los que pasaron, con sus avisos, y los errores de los demás, con su índice. */
+export interface BillingReview {
+  readonly errors: readonly BatchItemError[];
+  readonly items: readonly BillingPreviewItem[];
+}
+
+/**
+ * La revisión de `--revisar`: lo mismo que `previewBilling`, sin cortar en los errores. Cada comprobante, también uno
+ * suelto, queda válido (con sus avisos, también los del régimen FCE) o con su error y su índice. Nunca emite.
+ */
+export async function reviewBilling(options: PreviewBillingOptions): Promise<BillingReview> {
+  const service = new BillingService({ clock: options.clock });
+  const { errors, resolved } = await settleBatch({
+    inputs: options.plan.inputs,
+    plan: options.plan,
+    resolve: previewItemResolver(options, service),
+  });
+
+  return { errors, items: await withFceWarnings(options, service, resolved) };
 }

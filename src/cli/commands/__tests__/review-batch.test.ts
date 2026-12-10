@@ -31,7 +31,7 @@ import {
  * `{ resumen: { validos, conAvisos, conErrores }, comprobantes: [{ indice, estado, avisos, errores }] }`. Sale con 0 si
  * no hay errores (los avisos no son errores) y, si los hay, con el exit code de un lote inválido (1).
  *
- * Lo que propone este archivo y falta decidir está marcado con `Propuesta:`.
+ * Lo marcado con `Propuesta:` lo aprobó quien mantiene el proyecto.
  */
 
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
@@ -133,41 +133,36 @@ const C_INVOICE = {
 const FUTURE_DATE = { fechaComprobante: '25/11/2026' };
 
 describe('--revisar con ejemplos/lote-con-errores.json', () => {
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails(
-    'con --json: el resumen y cada comprobante con su estado y sus errores, sin emitir, y sale con 1',
-    async () => {
-      const run = await reviewBilling(['--cargar', example('lote-con-errores.json')], { json: true });
-      const errors = new Map(EXPECTED_ERRORS);
+  it('con --json: el resumen y cada comprobante con su estado y sus errores, sin emitir, y sale con 1', async () => {
+    const run = await reviewBilling(['--cargar', example('lote-con-errores.json')], { json: true });
+    const errors = new Map(EXPECTED_ERRORS);
 
-      expect(reviewOf(run)).toEqual({
-        comprobantes: Array.from({ length: 10 }, (_, position) => {
-          const indice = position + 1;
-          const fragment = errors.get(indice);
+    expect(reviewOf(run)).toEqual({
+      comprobantes: Array.from({ length: 10 }, (_, position) => {
+        const indice = position + 1;
+        const fragment = errors.get(indice);
 
-          return fragment === undefined
-            ? { indice, ...VALID }
-            : {
-                avisos: [],
-                errores: [
-                  expect.objectContaining({
-                    codigo: 'INPUT_VALIDATION_ERROR',
-                    error: expect.stringContaining(fragment),
-                  }),
-                ],
-                estado: 'con-errores',
-                indice,
-              };
-        }),
-        resumen: { conAvisos: 0, conErrores: 8, validos: 2 },
-      });
-      expect(emissionCalls(run)).toEqual([]);
-      expect(exitOf(run)).toBe('fin: exit 1');
-    },
-  );
+        return fragment === undefined
+          ? { indice, ...VALID }
+          : {
+              avisos: [],
+              errores: [
+                expect.objectContaining({
+                  codigo: 'INPUT_VALIDATION_ERROR',
+                  error: expect.stringContaining(fragment),
+                }),
+              ],
+              estado: 'con-errores',
+              indice,
+            };
+      }),
+      resumen: { conAvisos: 0, conErrores: 8, validos: 2 },
+    });
+    expect(emissionCalls(run)).toEqual([]);
+    expect(exitOf(run)).toBe('fin: exit 1');
+  });
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('con --json: las claves son contrato (docs/input-output.md)', async () => {
+  it('con --json: las claves son contrato (docs/input-output.md)', async () => {
     const { comprobantes, ...rest } = reviewOf(
       await reviewBilling(['--cargar', example('lote-con-errores.json')], { json: true }),
     );
@@ -182,38 +177,33 @@ describe('--revisar con ejemplos/lote-con-errores.json', () => {
     );
   });
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails(
-    'en texto, en una terminal: arriba el resumen y después cada error con su índice, código y mensaje, sin preguntar ni emitir',
-    async () => {
-      const run = await reviewBilling(['--cargar', example('lote-con-errores.json')], { tty: true });
-      const text = plain(run.stdout);
-      // Propuesta: el resumen con las palabras del resultado del lote.
-      const summary = ['2 de 10 son válidos.', '8 tienen errores: #2 a #4 y #6 a #10.'];
+  it('en texto, en una terminal: arriba el resumen y después cada error con su índice, código y mensaje, sin preguntar ni emitir', async () => {
+    const run = await reviewBilling(['--cargar', example('lote-con-errores.json')], { tty: true });
+    const text = plain(run.stdout);
+    // Propuesta: el resumen con las palabras del resultado del lote.
+    const summary = ['2 de 10 son válidos.', '8 tienen errores: #2 a #4 y #6 a #10.'];
 
-      for (const line of summary) {
-        expect(text).toContain(line);
-      }
+    for (const line of summary) {
+      expect(text).toContain(line);
+    }
 
-      const details = text.slice(Math.max(...summary.map((line) => text.indexOf(line) + line.length)));
+    const details = text.slice(Math.max(...summary.map((line) => text.indexOf(line) + line.length)));
 
-      for (const [indice, fragment] of EXPECTED_ERRORS) {
-        // El índice, después el código y el mensaje, sin otro `#n` en el medio.
-        expect(details).toMatch(
-          new RegExp(`#${indice}\\b(?:(?!#\\d).)*?INPUT_VALIDATION_ERROR(?:(?!#\\d).)*?${escapeRegExp(fragment)}`),
-        );
-      }
+    for (const [indice, fragment] of EXPECTED_ERRORS) {
+      // El índice, después el código y el mensaje, sin otro `#n` en el medio.
+      expect(details).toMatch(
+        new RegExp(`#${indice}\\b(?:(?!#\\d).)*?INPUT_VALIDATION_ERROR(?:(?!#\\d).)*?${escapeRegExp(fragment)}`),
+      );
+    }
 
-      expect(emissionCalls(run)).toEqual([]);
-      expect(run.events.filter((text) => text.startsWith('pregunta'))).toEqual([]);
-      expect(exitOf(run)).toBe('fin: exit 1');
-    },
-  );
+    expect(emissionCalls(run)).toEqual([]);
+    expect(run.events.filter((text) => text.startsWith('pregunta'))).toEqual([]);
+    expect(exitOf(run)).toBe('fin: exit 1');
+  });
 });
 
 describe('--revisar con un lote sin errores', () => {
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('ejemplos/lote-facturas.json: los 3 válidos, sin emitir, y sale con 0', async () => {
+  it('ejemplos/lote-facturas.json: los 3 válidos, sin emitir, y sale con 0', async () => {
     const run = await reviewBilling(['--cargar', example('lote-facturas.json')], { json: true });
 
     expect(reviewOf(run)).toEqual({
@@ -224,8 +214,7 @@ describe('--revisar con un lote sin errores', () => {
     expect(exitOf(run)).toBe('fin: exit 0');
   });
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('un aviso no es un error: cuenta en conAvisos (no en validos) y sale con 0', async () => {
+  it('un aviso no es un error: cuenta en conAvisos (no en validos) y sale con 0', async () => {
     const file = writeInput([C_INVOICE, { ...C_INVOICE, ...FUTURE_DATE }, C_INVOICE]);
     const run = await reviewBilling(['--cargar', file], { json: true });
 
@@ -241,8 +230,7 @@ describe('--revisar con un lote sin errores', () => {
     expect(exitOf(run)).toBe('fin: exit 0');
   });
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('en texto: el resumen dice cuántos tienen avisos y el aviso sale con su índice', async () => {
+  it('en texto: el resumen dice cuántos tienen avisos y el aviso sale con su índice', async () => {
     const file = writeInput([C_INVOICE, { ...C_INVOICE, ...FUTURE_DATE }, C_INVOICE]);
     const text = plain((await reviewBilling(['--cargar', file], {})).stdout);
 
@@ -253,8 +241,7 @@ describe('--revisar con un lote sin errores', () => {
 });
 
 describe('--revisar nunca emite', () => {
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('aunque cada comprobante del archivo diga "emitir": true', async () => {
+  it('aunque cada comprobante del archivo diga "emitir": true', async () => {
     const file = writeInput([1, 2].map(() => ({ ...C_INVOICE, emitir: true })));
     const run = await reviewBilling(['--cargar', file], { json: true });
 
@@ -263,8 +250,7 @@ describe('--revisar nunca emite', () => {
     expect(exitOf(run)).toBe('fin: exit 0');
   });
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('con emitir por defecto en la config y en una terminal: no pregunta ni emite', async () => {
+  it('con emitir por defecto en la config y en una terminal: no pregunta ni emite', async () => {
     const run = await reviewBilling(['--cargar', example('lote-facturas.json')], {
       config: { output: { emitirPorDefecto: true } },
       tty: true,
@@ -278,8 +264,7 @@ describe('--revisar nunca emite', () => {
 });
 
 describe('--revisar con un solo comprobante (un objeto, no un array)', () => {
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('válido: la misma forma, con un comprobante en el índice 1, y sale con 0', async () => {
+  it('válido: la misma forma, con un comprobante en el índice 1, y sale con 0', async () => {
     const run = await reviewBilling(['--cargar', writeInput(C_INVOICE)], { json: true });
 
     // Propuesta: la misma forma que un lote, para que un script lea siempre lo mismo.
@@ -290,8 +275,7 @@ describe('--revisar con un solo comprobante (un objeto, no un array)', () => {
     expect(exitOf(run)).toBe('fin: exit 0');
   });
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('con un error: el error del comprobante en `errores`, no como error del comando, y sale con 1', async () => {
+  it('con un error: el error del comprobante en `errores`, no como error del comando, y sale con 1', async () => {
     const run = await reviewBilling(['--cargar', writeInput({ ...C_INVOICE, montoTotal: -500 })], { json: true });
 
     expect(reviewOf(run)).toEqual({
@@ -322,10 +306,16 @@ describe('--revisar con flags que no van juntos', () => {
     ['fc', '--previsualizar'],
     ['fe', '--emitir'],
     ['fe', '--previsualizar'],
+    // Los que solo sirven al emitir: tampoco se ignoran.
+    ['fc', '--exportar-pdf'],
+    ['fc', '--pdf'],
+    ['fc', '--guardar-cliente'],
+    ['fe', '--exportar-pdf'],
+    ['fe', '--pdf'],
+    ['fe', '--guardar-cliente'],
   ] as const;
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails.each(CONFLICTS)(
+  it.each(CONFLICTS)(
     '%s --revisar %s: error de entrada que nombra los dos, sin llamar a ARCA',
     async (shortcut, flag) => {
       expectRevisarFlag(shortcut);
@@ -348,8 +338,7 @@ describe('--revisar con flags que no van juntos', () => {
 });
 
 describe('paridad: cada comando de comprobante tiene --revisar', () => {
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('todo comando con --cargar muestra --revisar en su ayuda', () => {
+  it('todo comando con --cargar muestra --revisar en su ayuda', () => {
     expect(voucherCommands.length).toBeGreaterThan(10);
     expect(
       voucherCommands.filter((command) => revisarOf(command)?.hidden !== false).map((command) => command.name()),
@@ -382,8 +371,7 @@ describe('paridad: cada comando de comprobante tiene --revisar', () => {
   ];
 
   describe.each(FAMILIES)('$name', ({ name, run }) => {
-    // Tests primero (revisar un lote): pasa a it() al implementarlo.
-    it.fails('válido: un comprobante válido, sin emitir, y sale con 0', async () => {
+    it('válido: un comprobante válido, sin emitir, y sale con 0', async () => {
       expectRevisarFlag(name);
 
       const result = await run(['--revisar'], { json: true });
@@ -396,8 +384,7 @@ describe('paridad: cada comando de comprobante tiene --revisar', () => {
       expect(exitOf(result)).toBe('fin: exit 0');
     });
 
-    // Tests primero (revisar un lote): pasa a it() al implementarlo.
-    it.fails('con una fecha que ARCA no acepta: un comprobante con errores, sin emitir, y sale con 1', async () => {
+    it('con una fecha que ARCA no acepta: un comprobante con errores, sin emitir, y sale con 1', async () => {
       expectRevisarFlag(name);
 
       const result = await run(['--fecha', '01/01/2026', '--revisar'], { json: true });
@@ -415,8 +402,7 @@ describe('paridad: cada comando de comprobante tiene --revisar', () => {
 describe('docs/input-output.md', () => {
   const doc = readFileSync(new URL('../../../../docs/input-output.md', import.meta.url), 'utf8');
 
-  // Tests primero (revisar un lote): pasa a it() al implementarlo.
-  it.fails('documenta la salida --json de --revisar', () => {
+  it('documenta la salida --json de --revisar', () => {
     const missing = ['--revisar', 'resumen', 'validos', 'conAvisos', 'conErrores', 'con-avisos', 'con-errores'].filter(
       (word) => !new RegExp(`(?<![\\w-])${escapeRegExp(word)}(?![\\w-])`).test(doc),
     );

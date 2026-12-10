@@ -413,6 +413,44 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
 
 Con un solo comprobante (sin lote) los errores son los de siempre.
 
+### Revisar sin emitir
+
+`--revisar` corre la misma validación que antes de emitir (la de arriba, con las consultas a ARCA que se hacen antes de emitir) y **nunca emite**: ni con `"emitir": true` en el archivo, ni con `--emitir` en la config (`emitirPorDefecto`), ni pregunta. Está en todos los comandos de comprobante: con un lote de `--cargar`, con un objeto o con los flags. La E y sus notas no aceptan lotes: revisan un objeto o los flags.
+
+Con `--json` sale siempre un solo objeto en stdout, también si hay errores (no sale `BATCH_VALIDATION_ERROR` en stderr):
+
+```json
+{
+  "resumen": { "validos": 1, "conAvisos": 1, "conErrores": 1 },
+  "comprobantes": [
+    { "indice": 1, "estado": "valido", "avisos": [], "errores": [] },
+    {
+      "indice": 2,
+      "estado": "con-avisos",
+      "avisos": ["La fecha del comprobante (25/11/2026) es futura: ..."],
+      "errores": []
+    },
+    {
+      "indice": 3,
+      "estado": "con-errores",
+      "avisos": [],
+      "errores": [{ "codigo": "INPUT_VALIDATION_ERROR", "error": "El monto debe ser mayor a 0.", "sugerencia": null }]
+    }
+  ]
+}
+```
+
+| Campo                    | Qué es                                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resumen`                | Cuántos hay de cada `estado`: `validos`, `conAvisos` y `conErrores` no se pisan y suman el total                                                                                          |
+| `comprobantes`           | Uno por comprobante, en el orden del archivo. Un objeto o los flags son uno solo, con `indice` 1                                                                                          |
+| `comprobantes[].indice`  | Su lugar en el archivo, desde 1                                                                                                                                                           |
+| `comprobantes[].estado`  | `valido` (sin avisos ni errores), `con-avisos` (se puede emitir; leé los avisos) o `con-errores` (no se emitiría)                                                                         |
+| `comprobantes[].avisos`  | Los mismos avisos que muestra la vista previa. Un comprobante con errores no trae avisos: la validación corta en su primer error                                                          |
+| `comprobantes[].errores` | Lo mismo que un ítem de `BATCH_VALIDATION_ERROR` sin `indice`: `codigo`, `error`, `sugerencia` y, si falló una consulta a ARCA, `codigoCausa` ([detalle](#validación-y-errores-del-lote)) |
+
+Sale con 0 si ninguno tiene errores (los avisos no son errores) y con 1, el de un lote inválido, si alguno tiene. Un problema que no es de un comprobante (el archivo no existe o no es JSON, un array en la E, un flag inválido) sale como siempre, con su error en stderr. `--revisar` con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--pdf` o `--guardar-cliente`, que solo sirven al emitir, es `INPUT_VALIDATION_ERROR`.
+
 ## Output humano
 
 La salida humana está pensada para terminal y prioriza legibilidad.
