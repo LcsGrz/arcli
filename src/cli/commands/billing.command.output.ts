@@ -31,6 +31,8 @@ export function formatBillingOutputs(
      * sacaron comprobantes en la terminal. Sin el, "· 1 de N" cuenta los resultados.
      */
     readonly positions?: readonly BatchPosition[];
+    /** El pie de las vistas previas en lugar de "SIN EMITIR" (la vista del lote). */
+    readonly previewFooter?: string;
     readonly previewShown?: boolean;
     readonly raw: boolean;
   },
@@ -48,6 +50,7 @@ export function formatBillingOutputs(
         banner: false,
         batchPosition: batchPositionOf(index, results.length, inBatch, options.positions),
         environment: options.environment,
+        ...(options.previewFooter === undefined ? {} : { previewFooter: options.previewFooter }),
         previewShown: options.previewShown,
         raw: options.raw,
       }),

@@ -26,15 +26,21 @@ export async function reviewBatch(options: ReviewBatchOptions): Promise<readonly
     writeTerminalOutput(testingBanner());
   }
 
+  // Cada uno con dos pies: "SE EMITIRÁ" mientras está marcado y "NO SE EMITIRÁ" si se saca, que cambian con espacio.
+  const panelOf = (item: BillingPreviewItem, previewFooter: string) =>
+    formatBillingOutputs([item.preview], {
+      banner: false,
+      environment: options.environment,
+      positions: [{ index: item.index, total }],
+      previewFooter,
+      raw: options.raw,
+    });
+
   return reviewBatchPanels(
     options.items.map((item) => ({
       index: item.index,
-      panel: formatBillingOutputs([item.preview], {
-        banner: false,
-        environment: options.environment,
-        positions: [{ index: item.index, total }],
-        raw: options.raw,
-      }),
+      panel: panelOf(item, 'SE EMITIRÁ'),
+      skippedPanel: panelOf(item, 'NO SE EMITIRÁ'),
     })),
   );
 }

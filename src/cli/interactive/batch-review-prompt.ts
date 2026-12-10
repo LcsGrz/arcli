@@ -46,6 +46,8 @@ export interface BatchReviewItem {
   readonly index: number;
   /** El recuadro del comprobante, ya dibujado (`formatBillingOutputs`), con su "· 3 de 7" en el titulo. */
   readonly panel: string;
+  /** Solo en la vista previa: el recuadro si se saca ("NO SE EMITIRÁ"); sin el, el mismo `panel`. */
+  readonly skippedPanel?: string;
   /** Solo en el resultado: tuvo problemas (rechazo, PDF que no se guardo, cliente que no se guardo). */
   readonly problem?: boolean;
   /** Solo en el resultado: tiene avisos (salio bien, pero hay algo para leer debajo de su recuadro). */
@@ -78,7 +80,7 @@ interface ModeView {
   readonly keys: (flag: boolean) => ReadonlyArray<readonly [string, string]>;
   /** `item`, el comprobante de la marca: en el resultado, su color sale de si tiene avisos. */
   readonly mark: (flag: boolean, isCurrent: boolean, item: BatchReviewItem | undefined) => string;
-  readonly panelLines: (panel: string, flag: boolean) => string[];
+  readonly panelLines: (item: BatchReviewItem | undefined, flag: boolean) => string[];
   /** Lo que sigue a "3 de 7" en la posicion. */
   readonly position: (flag: boolean, flags: Flags, item: BatchReviewItem | undefined) => readonly string[];
 }
@@ -114,7 +116,7 @@ const MODES: Record<BatchReviewMode, ModeView> = {
 
       return colorize(uiSymbol(problem ? 'batchProblem' : 'batchKept'), color);
     },
-    panelLines: (panel) => panel.split('\n'),
+    panelLines: (item) => (item?.panel ?? '').split('\n'),
     // Solo "2 de 3": cuántos tuvieron problemas o avisos ya lo dicen el resumen de arriba y las marcas.
     position: () => [],
   },
@@ -132,9 +134,14 @@ const MODES: Record<BatchReviewMode, ModeView> = {
       return kept ? uiSymbol('batchKept') : colorize(uiSymbol('batchSkipped'), 'muted');
     },
     // El sacado se ve atenuado; sin color, lo dice la tira.
-    panelLines: (panel, kept) => (kept || !shouldUseColor() ? panel : colorize(stripAnsi(panel), 'muted')).split('\n'),
-    // "3 de 7 · 6 se emiten"; si el actual se saco, tambien lo dice, para que se lea sin color.
-    position: (kept, flags) => [...(kept ? [] : ['no se emite']), keptCountText(flags)],
+    // El sacado, con su pie "NO SE EMITIRÁ" (asi se lee sin color) y atenuado.
+    panelLines: (item, kept) => {
+      const panel = (kept ? item?.panel : (item?.skippedPanel ?? item?.panel)) ?? '';
+
+      return (kept || !shouldUseColor() ? panel : colorize(stripAnsi(panel), 'muted')).split('\n');
+    },
+    // "3 de 7 · 6 se emiten": si el actual se saco lo dice su recuadro.
+    position: (_kept, flags) => [keptCountText(flags)],
   },
 };
 
@@ -239,7 +246,7 @@ function layout(
   const rows = config.rows ?? (process.stdout.rows || DEFAULT_ROWS);
   const flag = flags[current] === true;
   const strip = formatBatchPager(view, config.items, current, flags);
-  const lines = view.panelLines(config.items[current]?.panel ?? '', flag);
+  const lines = view.panelLines(config.items[current], flag);
   const errorLine = error ? colorize(`> ${error}`, 'danger') : '';
   const always = heightOf(strip.join('\n'), columns) + (errorLine ? heightOf(errorLine, columns) : 0);
   // Una linea queda para el cursor.

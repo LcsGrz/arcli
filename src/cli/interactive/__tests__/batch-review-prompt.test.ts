@@ -21,13 +21,15 @@ const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Un recuadro por comprobante, como el de la vista previa: el titulo dice su lugar en el archivo. */
 function items(count: number, lines = 3): BatchReviewConfig['items'] {
-  return Array.from({ length: count }, (_, position) => ({
-    index: position + 1,
-    panel: [
+  return Array.from({ length: count }, (_, position) => {
+    const panel = [
       `FACTURA C · ${position + 1} DE ${count}`,
       ...Array.from({ length: lines - 1 }, (_line, row) => `fila ${row + 1} del #${position + 1}`),
-    ].join('\n'),
-  }));
+    ].join('\n');
+
+    // Sacado, el pie dice que no se emite: el de verdad, "NO SE EMITIRÁ" (`reviewBatch`).
+    return { index: position + 1, panel, skippedPanel: `${panel}\nNO SE EMITIRÁ` };
+  });
 }
 
 const originalColumns = process.stdout.columns;
@@ -212,9 +214,9 @@ describe('la vista del lote', () => {
     expect(frames.map(stripOf).slice(0, 6)).toEqual([
       '◉ ● ●  1 de 3 · 3 se emiten',
       '● ◉ ●  2 de 3 · 3 se emiten',
-      '● ◎ ●  2 de 3 · no se emite · 2 se emiten',
+      '● ◎ ●  2 de 3 · 2 se emiten',
       '● ○ ◉  3 de 3 · 2 se emiten',
-      '● ○ ◎  3 de 3 · no se emite · 1 se emite',
+      '● ○ ◎  3 de 3 · 1 se emite',
       '● ○ ◉  3 de 3 · 2 se emiten',
     ]);
     // Con el actual sacado, la tecla dice que lo vuelve a sumar.
@@ -242,16 +244,19 @@ describe('la vista del lote', () => {
   });
 
   it.each([
-    ['NO_COLOR', { ARCLI_ASCII: '', NO_COLOR: '1' }, '◎ ● ●  1 de 3 · no se emite · 2 se emiten'],
-    ['ARCLI_ASCII', { ARCLI_ASCII: '1', NO_COLOR: '1' }, '[-] * *  1 de 3 - no se emite - 2 se emiten'],
+    ['NO_COLOR', { ARCLI_ASCII: '', NO_COLOR: '1' }, '◎ ● ●  1 de 3 · 2 se emiten'],
+    ['ARCLI_ASCII', { ARCLI_ASCII: '1', NO_COLOR: '1' }, '[-] * *  1 de 3 - 2 se emiten'],
   ])('sin color (%s), el sacado lo dice con texto', async (_name, env, strip) => {
     for (const [key, value] of Object.entries(env)) {
       vi.stubEnv(key, value);
     }
 
-    const { frames, raw } = await run([SPACE, ENTER]);
+    const { frames, raw } = await run([SPACE, SPACE, ENTER]);
 
     expect(stripOf(frames[1])).toBe(strip);
+    // El recuadro del sacado lo dice; con espacio otra vez, vuelve el de siempre.
+    expect(frames[1]).toContain('NO SE EMITIRÁ');
+    expect(frames[2]).not.toContain('NO SE EMITIRÁ');
     expect(raw).not.toContain(DIM);
   });
 
@@ -262,7 +267,7 @@ describe('la vista del lote', () => {
     const { frames } = await run([RIGHT, SPACE, ENTER]);
 
     expect(stripOf(frames[1])).toBe('* [*] *  2 de 3 - 3 se emiten');
-    expect(stripOf(frames[2])).toBe('* [-] *  2 de 3 - no se emite - 2 se emiten');
+    expect(stripOf(frames[2])).toBe('* [-] *  2 de 3 - 2 se emiten');
     expect(frames[1]?.at(-1)).toBe('<> otro comprobante - espacio no emitir - enter seguir - esc salir');
   });
 });
@@ -273,9 +278,9 @@ describe('salir de la vista', () => {
 
     const { frames, result } = await run([SPACE, RIGHT, SPACE, RIGHT, SPACE, ENTER, SPACE, ENTER]);
 
-    expect(stripOf(frames[5])).toBe('○ ○ ◎  3 de 3 · no se emite · ninguno se emite');
+    expect(stripOf(frames[5])).toBe('○ ○ ◎  3 de 3 · ninguno se emite');
     expect(frames[6]).toContain(`> ${NOTHING_MARKED}`);
-    expect(stripOf(frames[6])).toBe('○ ○ ◎  3 de 3 · no se emite · ninguno se emite');
+    expect(stripOf(frames[6])).toBe('○ ○ ◎  3 de 3 · ninguno se emite');
     // La próxima tecla borra el aviso.
     expect(frames[7]).not.toContain(`> ${NOTHING_MARKED}`);
     expect(result).toEqual({ value: [3] });
@@ -313,10 +318,7 @@ describe('terminales chicas', () => {
       centered('◉ ● ● ● ● ● ●', 40),
       'FACTURA C · 1 DE 7',
     ]);
-    expect(frames[1]?.slice(0, 2)).toEqual([
-      centered('1 de 7 · no se emite · 6 se emiten', 40),
-      centered('◎ ● ● ● ● ● ●', 40),
-    ]);
+    expect(frames[1]?.slice(0, 2)).toEqual([centered('1 de 7 · 6 se emiten', 40), centered('◎ ● ● ● ● ● ●', 40)]);
     expect(terminal.history().every((line) => line.length <= 40)).toBe(true);
   });
 

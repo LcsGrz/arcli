@@ -61,6 +61,26 @@ describe('reviewBatch', () => {
     expect(panels[1]).toContain('2.000');
   });
 
+  it('el pie de cada recuadro dice "SE EMITIRÁ" y, el del sacado, "NO SE EMITIRÁ": no "SIN EMITIR"', async () => {
+    await reviewBatch({ environment: 'produccion', items: [previewOf(1, 1000), previewOf(2, 2000)], raw: false });
+
+    const [items] = vi.mocked(reviewBatchPanels).mock.lastCall ?? [];
+    const text = (panel = '') => stripAnsi(panel).replace(/\s+/g, ' ');
+
+    expect(items?.map(({ panel }) => text(panel))).toEqual([
+      expect.stringMatching(/ SE EMITIRÁ /),
+      expect.stringMatching(/ SE EMITIRÁ /),
+    ]);
+    expect(items?.map(({ skippedPanel }) => text(skippedPanel))).toEqual([
+      expect.stringContaining('NO SE EMITIRÁ'),
+      expect.stringContaining('NO SE EMITIRÁ'),
+    ]);
+    expect(items?.map(({ panel, skippedPanel }) => text(`${panel}${skippedPanel}`))).not.toContainEqual(
+      expect.stringContaining('SIN EMITIR'),
+    );
+    expect(text(items?.[0]?.panel)).not.toContain('NO SE EMITIRÁ');
+  });
+
   /** Lo que la vista muestra: lo escrito antes de abrirla y lo que se le pasa (los recuadros y lo que vaya arriba). */
   async function shownBy(environment: 'produccion' | 'testing') {
     // Lo escrito se guarda aparte: `mockRestore` borra las llamadas.

@@ -18,6 +18,11 @@ export interface VoucherTextOptions {
   readonly banner?: boolean;
   readonly batchPosition?: BatchPosition;
   readonly environment?: 'produccion' | 'testing';
+  /**
+   * El pie de la vista previa, en lugar de "SIN EMITIR": en la vista del lote, "SE EMITIRÁ" o "NO SE EMITIRÁ", según
+   * esté marcado.
+   */
+  readonly previewFooter?: string;
   readonly previewShown?: boolean;
   readonly raw?: boolean;
   /**
@@ -72,7 +77,7 @@ function previewPanel(parts: VoucherTextParts, options: VoucherTextOptions): str
   return ticketPanel(
     formatBatchTitle(parts.title, options.batchPosition),
     parts.preview,
-    parts.dryRun ? { footer: toneText('SIN EMITIR', 'warning') } : {},
+    parts.dryRun ? { footer: toneText(options.previewFooter ?? 'SIN EMITIR', 'warning') } : {},
   );
 }
 
