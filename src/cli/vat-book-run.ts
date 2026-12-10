@@ -17,25 +17,44 @@ import { openLocalClients } from './local-clients';
 import { openLocalVoucherRecords } from './local-records';
 
 /*
- * El Libro IVA de un mes, de punta a punta, para `arcli libro-iva` y para Consultas > Libro IVA del asistente: lee lo
- * guardado, arma los dos archivos y los escribe. Si falta algo tira `VAT_BOOK_INCOMPLETE` sin escribir; si el libro ya
- * está en la carpeta y no se pidió reemplazarlo, lo dice (`exists`) y quien llama decide: el comando corta, el asistente
- * pregunta.
+ * El Libro IVA de un mes, de punta a punta, para `arcli libro-iva` y para Consultas > Libro IVA del asistente, en dos
+ * pasos: `prepareVatBook` lee lo guardado y arma los archivos sin escribir nada (si falta algo, tira
+ * `VAT_BOOK_INCOMPLETE`), y `writeVatBook` los escribe. Si el libro ya está en la carpeta y no se pidió reemplazarlo,
+ * `writeVatBook` lo dice (`exists`) y quien llama decide: el comando corta, el asistente pregunta y vuelve a escribir.
  */
 
 export interface VatBookRunInput {
   /** Donde crear la carpeta del libro, como se escribió; sin indicar, la actual (y el comando sugerido va sin ella). */
   readonly carpeta?: string;
+  /** La base de comprobantes está tomada por otro ARCLI y se va a reintentar: el asistente lo avisa en su spinner. */
+  readonly onWaiting?: () => void;
   readonly period: VatBookPeriod;
+  /** Solo para el comando sugerido de un libro incompleto: lo conserva con `--reemplazar`. */
   readonly reemplazar: boolean;
   readonly runtime: Pick<CliLocalRuntime, 'config' | 'environment' | 'outputJson'>;
 }
 
-export type VatBookRunResult =
+/** El libro armado y dónde va, todavía sin escribir. */
+export interface PreparedVatBook {
+  readonly cuit: number;
+  readonly entorno: VatBookOutput['entorno'];
+  readonly files?: { readonly alicuotas: Buffer; readonly cbte: Buffer };
+  readonly folder: string;
+  readonly periodo: string;
+  readonly summary: VatBookOutput['summary'];
+}
+
+export type VatBookWriteResult =
   | { readonly folder: string; readonly kind: 'exists'; readonly periodo: string }
   | { readonly kind: 'written'; readonly output: VatBookOutput };
 
-export async function runVatBook({ carpeta, period, reemplazar, runtime }: VatBookRunInput): Promise<VatBookRunResult> {
+export async function prepareVatBook({
+  carpeta,
+  onWaiting,
+  period,
+  reemplazar,
+  runtime,
+}: VatBookRunInput): Promise<PreparedVatBook> {
   const cuit = resolveCuit(runtime.config);
   const clients = openLocalClients(runtime.config, { quiet: runtime.outputJson });
   // Los comandos sugeridos llevan el entorno solo si no es el de la config: así van a la misma base que el libro.
@@ -45,7 +64,7 @@ export async function runVatBook({ carpeta, period, reemplazar, runtime }: VatBo
     findClient: (document) => clients.store.findByDocument(document),
     issuerIvaCondition: runtime.config.emisor.condicionIva,
     period,
-    store: openLocalVoucherRecords({ ...runtime, cuit }),
+    store: openLocalVoucherRecords({ ...runtime, cuit }, onWaiting === undefined ? {} : { onWaiting }),
   });
 
   if (result.kind === 'incomplete') {
@@ -57,11 +76,23 @@ export async function runVatBook({ carpeta, period, reemplazar, runtime }: VatBo
     });
   }
 
-  const folder = join(resolve(carpeta ?? process.cwd()), vatBookFolderName(cuit, period.periodo, runtime.environment));
-  const written = result.kind === 'book' ? writeBook(folder, result.files, reemplazar) : { archivos: [], restos: [] };
+  return {
+    cuit,
+    entorno: runtime.environment,
+    ...(result.kind === 'book' ? { files: result.files } : {}),
+    folder: join(resolve(carpeta ?? process.cwd()), vatBookFolderName(cuit, period.periodo, runtime.environment)),
+    periodo: period.periodo,
+    summary: result.summary,
+  };
+}
+
+/** Escribe el libro armado (un mes sin movimiento no escribe nada); sin `replace`, uno que ya está no se toca. */
+export function writeVatBook(prepared: PreparedVatBook, replace: boolean): VatBookWriteResult {
+  const { cuit, entorno, files, folder, periodo, summary } = prepared;
+  const written = files ? writeBook(folder, files, replace) : { archivos: [], restos: [] };
 
   if (written === 'exists') {
-    return { folder, kind: 'exists', periodo: period.periodo };
+    return { folder, kind: 'exists', periodo };
   }
 
   return {
@@ -71,8 +102,8 @@ export async function runVatBook({ carpeta, period, reemplazar, runtime }: VatBo
       carpeta: folder,
       ...(written.restos.length > 0 ? { restos: written.restos } : {}),
       cuit,
-      entorno: runtime.environment,
-      summary: result.summary,
+      entorno,
+      summary,
     },
   };
 }

@@ -8,9 +8,11 @@ import { notApplicableByCondition } from '../../modules/vat-book/vat-book';
 import { formatVatBookMonth, parseVatBookPeriod } from '../../modules/vat-book/vat-book.period';
 import { formatPeriod } from '../../modules/vat-book/vat-book.presenter';
 import { writeTerminalOutput } from '../../ui';
+import { LOCAL_RECORDS_BUSY_TEXT } from '../local-records';
 import { formatVatBookAsText } from '../vat-book-output';
-import { runVatBook } from '../vat-book-run';
+import { prepareVatBook, writeVatBook } from '../vat-book-run';
 
+import { waitForArca } from './arca-wait';
 import { askTextStep, type Choice, chooseStep, confirm } from './prompts';
 import type { InteractiveSession } from './session';
 
@@ -81,8 +83,20 @@ export async function runVatBookQuery(session: InteractiveSession): Promise<void
   const folder = resolve(answers.folder);
   // Como el comando: sin `--carpeta` si es la actual, así el comando que sugiere un libro incompleto es el más corto.
   const carpeta = folder === process.cwd() ? undefined : folder;
-  const input = { ...(carpeta === undefined ? {} : { carpeta }), period, runtime: { ...runtime, outputJson: false } };
-  let result = await runVatBook({ ...input, reemplazar: false });
+  // Solo lee y arma: Ctrl+C mientras espera a la base vuelve al menú sin que nada se escriba después.
+  const prepared = await waitForArca(
+    'Armando el libro con lo guardado en esta computadora...',
+    (_signal, setText) =>
+      prepareVatBook({
+        ...(carpeta === undefined ? {} : { carpeta }),
+        onWaiting: () => setText(LOCAL_RECORDS_BUSY_TEXT),
+        period,
+        reemplazar: false,
+        runtime: { ...runtime, outputJson: false },
+      }),
+    { pending: true },
+  );
+  let result = writeVatBook(prepared, false);
 
   if (result.kind === 'exists') {
     const replace = await confirm(
@@ -97,7 +111,7 @@ export async function runVatBookQuery(session: InteractiveSession): Promise<void
       return;
     }
 
-    result = await runVatBook({ ...input, reemplazar: true });
+    result = writeVatBook(prepared, true);
   }
 
   if (result.kind === 'written') {

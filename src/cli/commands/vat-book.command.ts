@@ -7,7 +7,7 @@ import { loadLocalRuntime } from '../arca-runtime';
 import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createVatBookHelp } from '../help';
 import { formatVatBookAsText } from '../vat-book-output';
-import { runVatBook } from '../vat-book-run';
+import { prepareVatBook, writeVatBook } from '../vat-book-run';
 
 interface VatBookCommandOptions {
   readonly carpeta?: string;
@@ -35,12 +35,14 @@ export function registerVatBookCommand(program: Command): void {
     // Antes de abrir nada: un mes mal escrito o que no terminó no toca la base.
     const period = parseVatBookPeriod(options.periodo, new Date());
     const runtime = loadLocalRuntime(getGlobalOptions(self));
-    const result = await runVatBook({
+    const replace = options.reemplazar === true;
+    const prepared = await prepareVatBook({
       ...(options.carpeta === undefined ? {} : { carpeta: options.carpeta }),
       period,
-      reemplazar: options.reemplazar === true,
+      reemplazar: replace,
       runtime,
     });
+    const result = writeVatBook(prepared, replace);
 
     if (result.kind === 'exists') {
       throw vatBookReplaceError(result.folder, result.periodo);
