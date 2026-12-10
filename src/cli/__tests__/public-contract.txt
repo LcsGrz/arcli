@@ -341,6 +341,7 @@ flag arcli fa --punto-venta
 flag arcli fa --pv
 flag arcli fa --receptor-domicilio
 flag arcli fa --receptor-nombre
+flag arcli fa --revisar
 flag arcli fa --sd
 flag arcli fa --servicio-desde
 flag arcli fa --servicio-hasta
@@ -437,6 +438,7 @@ flag arcli factura --punto-venta
 flag arcli factura --pv
 flag arcli factura --receptor-domicilio
 flag arcli factura --receptor-nombre
+flag arcli factura --revisar
 flag arcli factura --sd
 flag arcli factura --servicio-desde
 flag arcli factura --servicio-hasta
@@ -517,6 +519,7 @@ flag arcli factura-credito-electronica --punto-venta
 flag arcli factura-credito-electronica --pv
 flag arcli factura-credito-electronica --receptor-domicilio
 flag arcli factura-credito-electronica --receptor-nombre
+flag arcli factura-credito-electronica --revisar
 flag arcli factura-credito-electronica --sd
 flag arcli factura-credito-electronica --servicio-desde
 flag arcli factura-credito-electronica --servicio-hasta
@@ -596,6 +599,7 @@ flag arcli fb --punto-venta
 flag arcli fb --pv
 flag arcli fb --receptor-domicilio
 flag arcli fb --receptor-nombre
+flag arcli fb --revisar
 flag arcli fb --sd
 flag arcli fb --servicio-desde
 flag arcli fb --servicio-hasta
@@ -675,6 +679,7 @@ flag arcli fc --punto-venta
 flag arcli fc --pv
 flag arcli fc --receptor-domicilio
 flag arcli fc --receptor-nombre
+flag arcli fc --revisar
 flag arcli fc --sd
 flag arcli fc --servicio-desde
 flag arcli fc --servicio-hasta
@@ -759,6 +764,7 @@ flag arcli fcea --punto-venta
 flag arcli fcea --pv
 flag arcli fcea --receptor-domicilio
 flag arcli fcea --receptor-nombre
+flag arcli fcea --revisar
 flag arcli fcea --sd
 flag arcli fcea --servicio-desde
 flag arcli fcea --servicio-hasta
@@ -838,6 +844,7 @@ flag arcli fceb --punto-venta
 flag arcli fceb --pv
 flag arcli fceb --receptor-domicilio
 flag arcli fceb --receptor-nombre
+flag arcli fceb --revisar
 flag arcli fceb --sd
 flag arcli fceb --servicio-desde
 flag arcli fceb --servicio-hasta
@@ -917,6 +924,7 @@ flag arcli fcec --punto-venta
 flag arcli fcec --pv
 flag arcli fcec --receptor-domicilio
 flag arcli fcec --receptor-nombre
+flag arcli fcec --revisar
 flag arcli fcec --sd
 flag arcli fcec --servicio-desde
 flag arcli fcec --servicio-hasta
@@ -970,6 +978,7 @@ flag arcli fe --punto-venta
 flag arcli fe --pv
 flag arcli fe --receptor-domicilio
 flag arcli fe --receptor-nombre
+flag arcli fe --revisar
 flag arcli fe --sin-pdf
 flag arcli fe --testing
 flag arcli fe --tipo-expo
@@ -1054,6 +1063,7 @@ flag arcli nca --punto-venta
 flag arcli nca --pv
 flag arcli nca --receptor-domicilio
 flag arcli nca --receptor-nombre
+flag arcli nca --revisar
 flag arcli nca --sd
 flag arcli nca --servicio-desde
 flag arcli nca --servicio-hasta
@@ -1133,6 +1143,7 @@ flag arcli ncb --punto-venta
 flag arcli ncb --pv
 flag arcli ncb --receptor-domicilio
 flag arcli ncb --receptor-nombre
+flag arcli ncb --revisar
 flag arcli ncb --sd
 flag arcli ncb --servicio-desde
 flag arcli ncb --servicio-hasta
@@ -1212,6 +1223,7 @@ flag arcli ncc --punto-venta
 flag arcli ncc --pv
 flag arcli ncc --receptor-domicilio
 flag arcli ncc --receptor-nombre
+flag arcli ncc --revisar
 flag arcli ncc --sd
 flag arcli ncc --servicio-desde
 flag arcli ncc --servicio-hasta
@@ -1268,6 +1280,7 @@ flag arcli nce --punto-venta
 flag arcli nce --pv
 flag arcli nce --receptor-domicilio
 flag arcli nce --receptor-nombre
+flag arcli nce --revisar
 flag arcli nce --sin-pdf
 flag arcli nce --testing
 flag arcli nce --tipo-expo
@@ -1338,6 +1351,7 @@ flag arcli ncea --punto-venta
 flag arcli ncea --pv
 flag arcli ncea --receptor-domicilio
 flag arcli ncea --receptor-nombre
+flag arcli ncea --revisar
 flag arcli ncea --sd
 flag arcli ncea --servicio-desde
 flag arcli ncea --servicio-hasta
@@ -1417,6 +1431,7 @@ flag arcli nceb --punto-venta
 flag arcli nceb --pv
 flag arcli nceb --receptor-domicilio
 flag arcli nceb --receptor-nombre
+flag arcli nceb --revisar
 flag arcli nceb --sd
 flag arcli nceb --servicio-desde
 flag arcli nceb --servicio-hasta
@@ -1496,6 +1511,7 @@ flag arcli ncec --punto-venta
 flag arcli ncec --pv
 flag arcli ncec --receptor-domicilio
 flag arcli ncec --receptor-nombre
+flag arcli ncec --revisar
 flag arcli ncec --sd
 flag arcli ncec --servicio-desde
 flag arcli ncec --servicio-hasta
@@ -1575,6 +1591,7 @@ flag arcli nda --punto-venta
 flag arcli nda --pv
 flag arcli nda --receptor-domicilio
 flag arcli nda --receptor-nombre
+flag arcli nda --revisar
 flag arcli nda --sd
 flag arcli nda --servicio-desde
 flag arcli nda --servicio-hasta
@@ -1654,6 +1671,7 @@ flag arcli ndb --punto-venta
 flag arcli ndb --pv
 flag arcli ndb --receptor-domicilio
 flag arcli ndb --receptor-nombre
+flag arcli ndb --revisar
 flag arcli ndb --sd
 flag arcli ndb --servicio-desde
 flag arcli ndb --servicio-hasta
@@ -1733,6 +1751,7 @@ flag arcli ndc --punto-venta
 flag arcli ndc --pv
 flag arcli ndc --receptor-domicilio
 flag arcli ndc --receptor-nombre
+flag arcli ndc --revisar
 flag arcli ndc --sd
 flag arcli ndc --servicio-desde
 flag arcli ndc --servicio-hasta
@@ -1789,6 +1808,7 @@ flag arcli nde --punto-venta
 flag arcli nde --pv
 flag arcli nde --receptor-domicilio
 flag arcli nde --receptor-nombre
+flag arcli nde --revisar
 flag arcli nde --sin-pdf
 flag arcli nde --testing
 flag arcli nde --tipo-expo
@@ -1859,6 +1879,7 @@ flag arcli ndea --punto-venta
 flag arcli ndea --pv
 flag arcli ndea --receptor-domicilio
 flag arcli ndea --receptor-nombre
+flag arcli ndea --revisar
 flag arcli ndea --sd
 flag arcli ndea --servicio-desde
 flag arcli ndea --servicio-hasta
@@ -1938,6 +1959,7 @@ flag arcli ndeb --punto-venta
 flag arcli ndeb --pv
 flag arcli ndeb --receptor-domicilio
 flag arcli ndeb --receptor-nombre
+flag arcli ndeb --revisar
 flag arcli ndeb --sd
 flag arcli ndeb --servicio-desde
 flag arcli ndeb --servicio-hasta
@@ -2017,6 +2039,7 @@ flag arcli ndec --punto-venta
 flag arcli ndec --pv
 flag arcli ndec --receptor-domicilio
 flag arcli ndec --receptor-nombre
+flag arcli ndec --revisar
 flag arcli ndec --sd
 flag arcli ndec --servicio-desde
 flag arcli ndec --servicio-hasta
@@ -2111,6 +2134,7 @@ flag arcli nota-credito --punto-venta
 flag arcli nota-credito --pv
 flag arcli nota-credito --receptor-domicilio
 flag arcli nota-credito --receptor-nombre
+flag arcli nota-credito --revisar
 flag arcli nota-credito --sd
 flag arcli nota-credito --servicio-desde
 flag arcli nota-credito --servicio-hasta
@@ -2191,6 +2215,7 @@ flag arcli nota-credito-electronica --punto-venta
 flag arcli nota-credito-electronica --pv
 flag arcli nota-credito-electronica --receptor-domicilio
 flag arcli nota-credito-electronica --receptor-nombre
+flag arcli nota-credito-electronica --revisar
 flag arcli nota-credito-electronica --sd
 flag arcli nota-credito-electronica --servicio-desde
 flag arcli nota-credito-electronica --servicio-hasta
@@ -2285,6 +2310,7 @@ flag arcli nota-debito --punto-venta
 flag arcli nota-debito --pv
 flag arcli nota-debito --receptor-domicilio
 flag arcli nota-debito --receptor-nombre
+flag arcli nota-debito --revisar
 flag arcli nota-debito --sd
 flag arcli nota-debito --servicio-desde
 flag arcli nota-debito --servicio-hasta
@@ -2365,6 +2391,7 @@ flag arcli nota-debito-electronica --punto-venta
 flag arcli nota-debito-electronica --pv
 flag arcli nota-debito-electronica --receptor-domicilio
 flag arcli nota-debito-electronica --receptor-nombre
+flag arcli nota-debito-electronica --revisar
 flag arcli nota-debito-electronica --sd
 flag arcli nota-debito-electronica --servicio-desde
 flag arcli nota-debito-electronica --servicio-hasta
@@ -2454,6 +2481,7 @@ flag arcli ra --punto-venta
 flag arcli ra --pv
 flag arcli ra --receptor-domicilio
 flag arcli ra --receptor-nombre
+flag arcli ra --revisar
 flag arcli ra --sd
 flag arcli ra --servicio-desde
 flag arcli ra --servicio-hasta
@@ -2533,6 +2561,7 @@ flag arcli rb --punto-venta
 flag arcli rb --pv
 flag arcli rb --receptor-domicilio
 flag arcli rb --receptor-nombre
+flag arcli rb --revisar
 flag arcli rb --sd
 flag arcli rb --servicio-desde
 flag arcli rb --servicio-hasta
@@ -2612,6 +2641,7 @@ flag arcli rc --punto-venta
 flag arcli rc --pv
 flag arcli rc --receptor-domicilio
 flag arcli rc --receptor-nombre
+flag arcli rc --revisar
 flag arcli rc --sd
 flag arcli rc --servicio-desde
 flag arcli rc --servicio-hasta
@@ -2691,6 +2721,7 @@ flag arcli recibo --punto-venta
 flag arcli recibo --pv
 flag arcli recibo --receptor-domicilio
 flag arcli recibo --receptor-nombre
+flag arcli recibo --revisar
 flag arcli recibo --sd
 flag arcli recibo --servicio-desde
 flag arcli recibo --servicio-hasta

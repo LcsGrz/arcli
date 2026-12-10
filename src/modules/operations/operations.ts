@@ -15,6 +15,7 @@ export const OPERATIONS = [
   'emitir-nota-debito-electronica',
   'emitir-recibo',
   'emitir-lote',
+  'revisar-comprobantes',
   'repetir-comprobante',
   'generar-pdf',
   'consultar-comprobante',
