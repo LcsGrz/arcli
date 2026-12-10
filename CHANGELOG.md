@@ -29,7 +29,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** cada cliente guarda sus valores habituales (concepto, alícuota, moneda, condición de venta; en la E, idioma e incoterm), para `--cliente` y el asistente (#386).
 - **Asistente:** Clientes suma "Agregar desde tus comprobantes": elegís entre quienes ya les emitiste y se guardan con los datos de su último comprobante (#393).
 - **Facturas:** un lote de `--cargar` en la terminal se revisa de a un comprobante, y podés sacar los que no querés emitir (#402).
-- **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo.
+- **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo (#417).
 
 <details><summary>Detalle</summary>
 
