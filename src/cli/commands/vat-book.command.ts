@@ -1,26 +1,13 @@
 import type { Command } from 'commander';
-import { join, resolve } from 'node:path';
 
-import { countLatin1Lines } from '../../lib/text/fixed-width';
-import { resolveCuit } from '../../modules/config/arca-profile';
-import { buildVatBook } from '../../modules/vat-book/vat-book';
 import { parseVatBookPeriod } from '../../modules/vat-book/vat-book.period';
-import {
-  serializeVatBook,
-  VAT_BOOK_FILE_NAMES,
-  vatBookFolderName,
-  vatBookIncompleteError,
-  type VatBookOutput,
-  vatBookReplaceError,
-} from '../../modules/vat-book/vat-book.presenter';
-import { writeOwnerOnlyFiles } from '../../services/files/write-owner-only-files';
+import { serializeVatBook, vatBookReplaceError } from '../../modules/vat-book/vat-book.presenter';
 import { writeQueryOutput } from '../arca-query';
 import { loadLocalRuntime } from '../arca-runtime';
 import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createVatBookHelp } from '../help';
-import { openLocalClients } from '../local-clients';
-import { openLocalVoucherRecords } from '../local-records';
 import { formatVatBookAsText } from '../vat-book-output';
+import { prepareVatBook, writeVatBook } from '../vat-book-run';
 
 interface VatBookCommandOptions {
   readonly carpeta?: string;
@@ -48,73 +35,22 @@ export function registerVatBookCommand(program: Command): void {
     // Antes de abrir nada: un mes mal escrito o que no terminó no toca la base.
     const period = parseVatBookPeriod(options.periodo, new Date());
     const runtime = loadLocalRuntime(getGlobalOptions(self));
-    const cuit = resolveCuit(runtime.config);
-    const clients = openLocalClients(runtime.config, { quiet: runtime.outputJson });
-    // Los comandos sugeridos llevan el entorno solo si no es el de la config: así van a la misma base que el libro.
-    const commandEnvironment =
-      runtime.environment === runtime.config.entornoPorDefecto ? undefined : runtime.environment;
-    const result = await buildVatBook({
-      ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
-      findClient: (document) => clients.store.findByDocument(document),
-      issuerIvaCondition: runtime.config.emisor.condicionIva,
+    const replace = options.reemplazar === true;
+    const prepared = await prepareVatBook({
+      ...(options.carpeta === undefined ? {} : { carpeta: options.carpeta }),
       period,
-      store: openLocalVoucherRecords({ ...runtime, cuit }),
+      reemplazar: replace,
+      runtime,
     });
+    const result = writeVatBook(prepared, replace);
 
-    if (result.kind === 'incomplete') {
-      throw vatBookIncompleteError(result.details, {
-        ...(options.carpeta === undefined ? {} : { carpeta: resolve(options.carpeta) }),
-        ...(options.reemplazar === true ? { reemplazar: true } : {}),
-        ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
-        platform: process.platform,
-      });
+    if (result.kind === 'exists') {
+      throw vatBookReplaceError(result.folder, result.periodo);
     }
 
-    const folder = join(
-      resolve(options.carpeta ?? process.cwd()),
-      vatBookFolderName(cuit, period.periodo, runtime.environment),
-    );
-    const written =
-      result.kind === 'book'
-        ? writeBook(folder, period.periodo, result.files, options.reemplazar === true)
-        : { archivos: [], restos: [] };
-    const output: VatBookOutput = {
-      archivos: written.archivos,
-      carpeta: folder,
-      ...(written.restos.length > 0 ? { restos: written.restos } : {}),
-      cuit,
-      entorno: runtime.environment,
-      summary: result.summary,
-    };
-
-    writeQueryOutput(runtime, { json: () => serializeVatBook(output), text: () => formatVatBookAsText(output) });
+    writeQueryOutput(runtime, {
+      json: () => serializeVatBook(result.output),
+      text: () => formatVatBookAsText(result.output),
+    });
   });
-}
-
-/** Los dos archivos, solo para el dueño. Sin `--reemplazar`, uno que ya está no se toca. */
-function writeBook(
-  folder: string,
-  periodo: string,
-  files: { readonly alicuotas: Buffer; readonly cbte: Buffer },
-  replace: boolean,
-): { readonly archivos: VatBookOutput['archivos']; readonly restos: readonly string[] } {
-  const entries = [
-    { data: files.cbte, name: VAT_BOOK_FILE_NAMES.cbte },
-    { data: files.alicuotas, name: VAT_BOOK_FILE_NAMES.alicuotas },
-  ];
-  const written = writeOwnerOnlyFiles(folder, entries, { replace });
-
-  if (written.kind === 'exists') {
-    throw vatBookReplaceError(folder, periodo);
-  }
-
-  return {
-    archivos: entries.map(({ data, name }, index) => ({
-      bytes: data.length,
-      nombre: name,
-      registros: countLatin1Lines(data),
-      ruta: written.paths[index] ?? join(folder, name),
-    })),
-    restos: written.leftovers,
-  };
 }

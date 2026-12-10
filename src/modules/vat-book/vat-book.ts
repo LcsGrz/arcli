@@ -110,8 +110,10 @@ export interface BuildVatBookInput {
 /** Los monotributistas están exceptuados del Libro IVA (RG 4597, art. 2 inc. d, según RG 5707/2025). */
 const MONOTRIBUTO_LAW = 'RG 4597';
 
-/** Monotributo o exento: no hay libro que armar. Va antes de leer la base. */
-function notApplicableByCondition(condition: BillingIvaCondition | undefined): AppError | undefined {
+/**
+ * Monotributo o exento: no hay libro que armar. Va antes de leer la base; el asistente lo usa antes de preguntar el mes.
+ */
+export function notApplicableByCondition(condition: BillingIvaCondition | undefined): AppError | undefined {
   if (condition !== undefined && isMonotributoIvaCondition(condition)) {
     return new AppError(`Si sos monotributista no presentás el Libro IVA (${MONOTRIBUTO_LAW}).`, {
       code: 'VAT_BOOK_NOT_APPLICABLE',

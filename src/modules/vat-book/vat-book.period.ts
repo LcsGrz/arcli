@@ -18,7 +18,7 @@ const PERIOD_FORMATS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) =
 ];
 
 /** `noviembre de 2026`. */
-function formatVatBookMonth(periodo: string): string {
+export function formatVatBookMonth(periodo: string): string {
   const [year, month] = periodo.split('-');
 
   return `${MONTH_NAMES[Number(month) - 1] ?? month} de ${year}`;
