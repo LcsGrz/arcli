@@ -69,7 +69,10 @@ export const INSTALL_QUESTION =
 /** Cómo responde ARCA a cada emisión. `sin numero` falla antes de emitir; `incierta`, después de mandarla. */
 type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
 
-/** El texto de la opción que se elige, una tecla, o un error de la pregunta que no es una cancelación. */
+/**
+ * El texto de la opción que se elige, una tecla, un error de la pregunta que no es una cancelación, o `SIGTERM`: la
+ * señal llega con la pregunta abierta y la pregunta se cierra como cuando signal-exit corta.
+ */
 type Answer = Error | string;
 
 /** El paso del PDF que falla; `generar 42`, solo el de ese comprobante. */
@@ -414,7 +417,11 @@ function prepareAnswers(answers: readonly Answer[]): void {
       throw answer;
     }
 
-    if (answer === 'Ctrl+C') {
+    if (answer === 'SIGTERM') {
+      process.emit('SIGTERM', 'SIGTERM');
+    }
+
+    if (answer === 'Ctrl+C' || answer === 'SIGTERM') {
       throw Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' });
     }
 

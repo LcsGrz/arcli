@@ -111,26 +111,30 @@ function createResult(overrides: Partial<BillingExecutionResult> = {}): BillingE
   } as BillingExecutionResult;
 }
 
-const interruption = (aborted = false): DeliveryInterruption => {
+/** Con `signaled`, llegó una señal; con `aborted`, además, ya no se esperan los PDF (la primera, al entregar). */
+const interruption = ({
+  aborted = false,
+  signaled = aborted,
+}: { readonly aborted?: boolean; readonly signaled?: boolean } = {}): DeliveryInterruption => {
   const controller = new AbortController();
 
   if (aborted) {
     controller.abort();
   }
 
-  return { signal: controller.signal, whileAsking: async (ask) => ask() };
+  return { signal: controller.signal, signaled: () => signaled, whileAsking: async (ask) => ask() };
 };
 
 /** Escribe el resultado de `results` (el 2.º, el que se mira) y devuelve el resumen y lo que recibió la vista. */
 async function write(
   results: readonly BillingExecutionResult[],
-  options: { readonly aborted?: boolean; readonly view?: boolean } = {},
+  options: { readonly aborted?: boolean; readonly signaled?: boolean; readonly view?: boolean } = {},
 ) {
   await writeBatchResult(results, {
     banner: true,
     environment: 'testing',
     excluded: [],
-    interruption: interruption(options.aborted),
+    interruption: interruption(options),
     positions: results.map((_, position) => ({ index: position + 1, total: results.length })),
     raw: false,
     view: options.view ?? true,
@@ -240,12 +244,19 @@ describe('cuándo se abre la vista del resultado', () => {
     expect(written).toContain('FACTURA C · 2 DE 2');
   });
 
+  it('con una señal que no cortó nada (llegó con el último en curso), tampoco', async () => {
+    const { written } = await write(RESULTS, { signaled: true });
+
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(written).toContain('FACTURA C · 2 DE 2');
+  });
+
   it('si la señal llega antes de abrirla (`whileAsking` no pregunta), los recuadros salen debajo del resumen', async () => {
     await writeBatchResult(RESULTS, {
       banner: false,
       environment: 'testing',
       excluded: [],
-      interruption: { signal: new AbortController().signal, whileAsking: async () => undefined },
+      interruption: { signal: new AbortController().signal, signaled: () => false, whileAsking: async () => undefined },
       positions: [
         { index: 1, total: 2 },
         { index: 2, total: 2 },

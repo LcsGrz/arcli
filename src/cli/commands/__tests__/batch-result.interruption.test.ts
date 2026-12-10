@@ -93,3 +93,82 @@ describe('con la vista previa del lote y una señal, la vista del resultado no s
     expect(run.events.at(-1)).toBe('fin: exit 0');
   });
 });
+
+it('una señal que llega con el último en curso no corta nada, pero tampoco abre la vista', async () => {
+  let calls = 0;
+
+  const run = await runBilling(['--cargar', batch(3)], {
+    ...TTY,
+    onArcaCall: (method) => {
+      calls += method === 'createVoucher' ? 1 : 0;
+
+      if (method === 'createVoucher' && calls === 3) {
+        process.emit('SIGINT', 'SIGINT');
+      }
+    },
+  });
+
+  expectInSequence(run, 3);
+  expect(run.events.at(-1)).toBe('fin: exit 0');
+});
+
+describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo emitido', () => {
+  /** Lo que estaba en stderr cuando la señal siguió su curso: en serio, ahí termina el proceso. */
+  let atKill: string | undefined;
+  /** Los `once` de SIGTERM del runner: la señal de la pregunta les llega (se reponen los de antes) y los consume. */
+  let runnerListeners: NodeJS.SignalsListener[] = [];
+
+  beforeEach(() => {
+    runnerListeners = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
+    atKill = undefined;
+    vi.mocked(process.kill).mockImplementation(() => {
+      atKill ??= plain(
+        vi
+          .mocked(process.stderr.write)
+          .mock.calls.map(([chunk]) => String(chunk))
+          .join(''),
+      );
+
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    runnerListeners
+      .filter((listener) => !process.rawListeners('SIGTERM').includes(listener))
+      .forEach((listener) => process.on('SIGTERM', listener));
+  });
+
+  it('antes de terminar dice lo emitido, con sus números', async () => {
+    await runBilling(['--cargar', batch(2), '--emitir'], {
+      answers: ['SIGTERM'],
+      config: { pdf: 'preguntar' },
+      tty: true,
+    });
+
+    expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
+    expect(atKill).toMatch(/Se emitieron: fc del punto de venta 3, 42 y 43\./);
+  });
+
+  it('en un lote cortado, también el error con lo que quedó sin procesar', async () => {
+    let calls = 0;
+
+    await runBilling(['--cargar', batch(3), '--emitir'], {
+      answers: ['SIGTERM'],
+      config: { pdf: 'preguntar' },
+      onArcaCall: async (method) => {
+        calls += method === 'createVoucher' ? 1 : 0;
+
+        if (method === 'createVoucher' && calls === 2) {
+          process.emit('SIGINT', 'SIGINT');
+          await pause(REPEATED_SIGNAL_MS + 20);
+        }
+      },
+      tty: true,
+    });
+
+    expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
+    expect(atKill).toMatch(/Se emitieron: fc del punto de venta 3, 42 y 43\./);
+    expect(atKill).toContain('Sin procesar: #3');
+  });
+});

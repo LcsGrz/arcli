@@ -17,8 +17,9 @@ import { systemClock } from '../../services/time/system-clock';
 import { certificateWarnings, type CliArcaRuntime, resolveArcaRuntime } from '../arca-runtime';
 import { type BillingGateways, createBillingGateways } from '../billing-gateways';
 import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
+import { reportCliError } from '../error-output';
 import { getGlobalOptions, registerGlobalOptions } from '../global-options';
-import { type DeliveryInterruption, guardEmission, isCutting } from '../interruption';
+import { type DeliveryInterruption, guardEmission, isCutting, type WhileAskingOptions } from '../interruption';
 import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
   batchIdFor,
@@ -79,6 +80,8 @@ export async function writeResultsWithPdfs(
     readonly config: ArcliConfig;
     /** Los lugares del lote que se sacaron en la vista del lote. */
     readonly excluded?: readonly number[];
+    /** El error de un lote cortado, que sale después: si una señal corta mientras se pregunta, se escribe antes. */
+    readonly pendingError?: unknown;
     /** Los del lote entero; se toman los primeros `results.length`. */
     readonly inputs: readonly BillingCommandInput[];
     readonly interactive: boolean;
@@ -90,12 +93,27 @@ export async function writeResultsWithPdfs(
   const { positions } = options.output;
 
   if (!options.output.outputJson && positions && showsBatchResult(results, positions)) {
+    // Lo que todavía no se escribió, por si una señal corta el proceso en una pregunta: lo emitido con CAE siempre se dice.
+    const pendingError = (): void => {
+      if (options.pendingError !== undefined) {
+        reportCliError(options.pendingError, false);
+      }
+    };
+
     try {
-      // Primero los PDF (y su pregunta): lo que pase con cada uno va en el resumen y debajo de su recuadro.
-      const withPdfs = await attachPdfsOf(results, options);
+      // Primero los PDF (y su pregunta): lo que pase con cada uno va en el resumen y debajo de su recuadro. Hasta el
+      // resumen no se escribió nada de lo emitido.
+      const withPdfs = await attachPdfsOf(results, options, {
+        beforeCut: () => {
+          writePartialResultsFailure(results);
+          pendingError();
+        },
+      });
 
       recordFailedPdfs(withPdfs);
       await writeBatchResult(withPdfs, {
+        // Lo emitido ya está en el resumen, arriba de la vista.
+        ...(options.pendingError === undefined ? {} : { beforeCut: pendingError }),
         banner: options.banner ?? !options.batchViewShown,
         environment: options.output.environment,
         excluded: options.excluded ?? [],
@@ -140,6 +158,7 @@ export async function writeResultsWithPdfs(
 async function attachPdfsOf(
   results: BillingExecutionResult[],
   options: Pick<Parameters<typeof writeResultsWithPdfs>[1], 'config' | 'inputs' | 'interactive' | 'interruption'>,
+  asking: WhileAskingOptions = {},
 ): Promise<BillingExecutionResult[]> {
   const pdfOptions = {
     config: options.config,
@@ -150,7 +169,7 @@ async function attachPdfsOf(
 
   return isCutting()
     ? attachPdfs({ ...pdfOptions, interactive: false }, withoutGeneratingPdfs(defaultPdfStepDependencies))
-    : attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption));
+    : attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption, asking));
 }
 
 /** Un lote cortado con Ctrl+C o `SIGTERM`: antes de enviar el que seguía (`CANCELLED`). */
@@ -327,6 +346,7 @@ export async function executeBillingCommand(
             batchViewShown: deliveryOptions.batchViewShown && !isCutBySignal(outcome.error),
             banner: !deliveryOptions.batchViewShown,
             interruption,
+            pendingError: outcome.error,
           });
 
           await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });

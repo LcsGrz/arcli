@@ -82,7 +82,11 @@ const result = {
 } as unknown as BillingExecutionResult;
 
 /** Sin señales: las preguntas se hacen como siempre. */
-const DELIVERY: DeliveryInterruption = { signal: new AbortController().signal, whileAsking: (ask) => ask() };
+const DELIVERY: DeliveryInterruption = {
+  signal: new AbortController().signal,
+  signaled: () => false,
+  whileAsking: (ask) => ask(),
+};
 
 afterEach(() => {
   vi.clearAllMocks();

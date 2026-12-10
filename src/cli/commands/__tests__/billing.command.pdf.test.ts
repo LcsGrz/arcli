@@ -115,7 +115,10 @@ describe('attachPdfs', () => {
 
     const result = await attachOne(
       { config: CONFIG, inputs: [input({ pdf: true })], interactive: true, results: [createResult()] },
-      { ...deps, interruption: { signal: controller.signal, whileAsking: async () => undefined } },
+      {
+        ...deps,
+        interruption: { signal: controller.signal, signaled: () => false, whileAsking: async () => undefined },
+      },
     );
 
     expect(result.pdf).toEqual({
@@ -137,7 +140,7 @@ describe('attachPdfs', () => {
 
     await attachPdfs(
       { config: CONFIG, inputs: [input({ pdf: true })], interactive: false, results: [createResult()] },
-      { ...deps, interruption: { signal, whileAsking: async (ask) => ask() } },
+      { ...deps, interruption: { signal, signaled: () => false, whileAsking: async (ask) => ask() } },
     );
 
     expect(added.mock.calls.length).toBeGreaterThan(0);

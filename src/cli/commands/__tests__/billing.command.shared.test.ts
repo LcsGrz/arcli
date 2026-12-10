@@ -46,7 +46,7 @@ describe('setExitCodeForResults', () => {
 describe('writeResultsWithPdfs', () => {
   const emitted = [result('aprobado'), result('aprobado')];
   const withPdf = emitted.map((item) => ({ ...item, pdf: { path: '/tmp/fc.pdf' } }));
-  const interruption = { signal: new AbortController().signal, whileAsking: vi.fn() };
+  const interruption = { signal: new AbortController().signal, signaled: () => false, whileAsking: vi.fn() };
   const options = (outputJson: boolean) => ({
     config: {} as ArcliConfig,
     inputs: [{} as BillingCommandInput, {} as BillingCommandInput, {} as BillingCommandInput],

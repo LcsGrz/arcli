@@ -37,6 +37,8 @@ export interface BatchResultItem {
 }
 
 interface BatchResultOptions {
+  /** Si una señal corta mientras la vista está abierta: lo que todavía no se escribió (el error de un lote cortado). */
+  readonly beforeCut?: () => void;
   /** En testing, el banner arriba del resumen; `false` si ya lo mostró la vista previa del lote. */
   readonly banner: boolean;
   readonly environment: 'produccion' | 'testing';
@@ -199,7 +201,8 @@ export async function writeBatchResult(
   ];
   const panels = items.map(({ panel }) => panel);
 
-  if (!options.view || isCutting() || options.interruption.signal.aborted) {
+  // Tras una señal (aunque no haya cortado nada) no se abre: quedaría esperando una tecla de quien quiso cortar.
+  if (!options.view || isCutting() || options.interruption.signaled()) {
     writeTerminalOutput([...top, ...panels].join('\n\n'));
 
     return;
@@ -208,11 +211,14 @@ export async function writeBatchResult(
   writeTerminalOutput(top.join('\n\n'));
 
   // Como la pregunta del PDF: mientras está abierta, Ctrl+C es de la vista y otra señal corta como siempre.
-  const opened = await options.interruption.whileAsking(async () => {
-    await reviewBatchResult({ items: items.map(({ index, panel, problem }) => ({ index, panel, problem })) });
+  const opened = await options.interruption.whileAsking(
+    async () => {
+      await reviewBatchResult({ items: items.map(({ index, panel, problem }) => ({ index, panel, problem })) });
 
-    return true;
-  });
+      return true;
+    },
+    { beforeCut: options.beforeCut },
+  );
 
   if (opened === undefined) {
     writeTerminalOutput(panels.join('\n\n'));

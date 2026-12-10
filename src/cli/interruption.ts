@@ -166,8 +166,47 @@ function waitingNotice(signal: NodeJS.Signals, saving: boolean): string {
 export interface DeliveryInterruption {
   /** Se aborta con la primera señal: lo que falte del PDF no se espera. */
   readonly signal: AbortSignal;
+  /** Llegó alguna señal desde que se empezó a emitir, aunque no haya cortado nada (por ejemplo, con el último en curso). */
+  readonly signaled: () => boolean;
   /** En una pregunta Ctrl+C es de la pregunta y cualquier otra señal corta como siempre. `undefined` si ya se corto. */
-  readonly whileAsking: <T>(ask: () => Promise<T>) => Promise<T | undefined>;
+  readonly whileAsking: <T>(ask: () => Promise<T>, options?: WhileAskingOptions) => Promise<T | undefined>;
+}
+
+export interface WhileAskingOptions {
+  /**
+   * Lo que no se puede perder si una señal corta el proceso mientras se pregunta (lo emitido que todavía no se
+   * escribió): se escribe antes de que la señal siga su curso.
+   */
+  readonly beforeCut?: () => void;
+}
+
+/**
+ * Mientras se pregunta, una señal corta con los listeners de antes (signal-exit de @inquirer, por ejemplo). Este va
+ * primero, escribe `report` y se saca antes de que corran ellos, para que vean lo mismo que sin él. Si no queda nadie
+ * que la ataje, la reenvía: sin listeners, la señal termina el proceso.
+ */
+function reportBeforeCut(report: () => void): () => void {
+  const stop = (): void => {
+    SIGNALS.forEach((signal) => process.off(signal, onSignal));
+  };
+
+  function onSignal(signal: NodeJS.Signals): void {
+    stop();
+
+    try {
+      report();
+    } catch {
+      // La señal corta igual.
+    }
+
+    if (process.listenerCount(signal) === 0) {
+      process.kill(process.pid, signal);
+    }
+  }
+
+  SIGNALS.forEach((signal) => process.prependListener(signal, onSignal));
+
+  return stop;
 }
 
 /**
@@ -294,7 +333,7 @@ export async function guardEmission<R>(
     }
   }
 
-  async function whileAsking<T>(ask: () => Promise<T>): Promise<T | undefined> {
+  async function whileAsking<T>(ask: () => Promise<T>, asking: WhileAskingOptions = {}): Promise<T | undefined> {
     const echoMs = countedAt + REPEATED_SIGNAL_MS - performance.now();
 
     if (echoMs > 0) {
@@ -307,6 +346,8 @@ export async function guardEmission<R>(
 
     stopListening();
 
+    const stopReporting = asking.beforeCut ? reportBeforeCut(asking.beforeCut) : () => undefined;
+
     // Sin los listeners propios, una espera adentro de la pregunta no es parte de la emision: ataja por su cuenta.
     const wasEmitting = emitting === queries.signal;
 
@@ -317,6 +358,8 @@ export async function guardEmission<R>(
     try {
       return await ask();
     } finally {
+      stopReporting();
+
       if (wasEmitting) {
         emitting = queries.signal;
       }
@@ -389,7 +432,7 @@ export async function guardEmission<R>(
     }
 
     isDelivering = true;
-    await deliver?.(outcome, { signal: pdf.signal, whileAsking });
+    await deliver?.(outcome, { signal: pdf.signal, signaled: () => first !== undefined, whileAsking });
     hasFailed = 'error' in outcome;
 
     return outcome;
