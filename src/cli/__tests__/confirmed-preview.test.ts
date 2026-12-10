@@ -7,6 +7,8 @@ import { VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
 import { first } from '../../testing/indices';
 import { stripAnsi } from '../../ui';
+import { onBatchResult } from '../commands/__tests__/batch-review.fake';
+import type { ReviewBatchResultOptions } from '../interactive/batch-review';
 import { EMIT_NOW_LABEL } from '../interactive/emission-prompt';
 import { listSelect } from '../interactive/list-select';
 import { createProgram } from '../program';
@@ -44,6 +46,7 @@ vi.mock('../interactive/list-select', () => ({ listSelect: vi.fn() }));
 // La vista del lote en la terminal: muestra las vistas previas y sigue con todos (sus tests, en batch-selection).
 vi.mock('../interactive/batch-review', async () => ({
   reviewBatch: (await import('../commands/__tests__/batch-review.fake')).keepWholeBatch,
+  reviewBatchResult: (await import('../commands/__tests__/batch-review.fake')).closeBatchResult,
 }));
 
 const profile = useClockFixture();
@@ -150,6 +153,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setTty(...originalTty);
+  onBatchResult(undefined);
 });
 
 describe('un comprobante confirmado pasada la medianoche', () => {
@@ -254,6 +258,7 @@ describe('un lote confirmado pasada la medianoche', () => {
 
   it('con "Sí, emitir y generar el PDF": cada PDF y el texto dicen lo que se emitió', async () => {
     const render = fakePdf();
+    const resultView = new Promise<ReviewBatchResultOptions>((resolve) => onBatchResult(resolve));
 
     sdk.wsfe.getLastVoucher.mockResolvedValueOnce({ cbteNro: 41 }).mockResolvedValueOnce({ cbteNro: 42 });
     await confirmAfterMidnight([
@@ -288,9 +293,10 @@ describe('un lote confirmado pasada la medianoche', () => {
       })),
     );
 
-    // La vista del lote se borra al cerrarse: el resultado de cada uno trae su vista previa y después lo emitido, y
-    // cada recuadro lleva "· N DE 2" en el título.
-    const [, first, firstEmitted, second, secondEmitted] = stripAnsi(profile.stdout).split(/^.*· [12] DE 2.*$/m);
+    // La vista del lote se borra al cerrarse: el resultado de cada uno (en la vista del resultado) trae su vista previa y
+    // después lo emitido, y cada recuadro lleva "· N DE 2" en el título.
+    const shown = (await resultView).items.map(({ panel }) => stripAnsi(panel)).join('\n');
+    const [, first, firstEmitted, second, secondEmitted] = shown.split(/^.*· [12] DE 2.*$/m);
 
     expect(first).toMatch(/Fecha del comprobante\s+10\/11\/2026[^]*\$ 1\.000[^]*Vencimiento del pago\s+10\/11\/2026/);
     expect(second).toMatch(/Fecha del comprobante\s+09\/11\/2026[^]*\$ 2\.000[^]*Vencimiento del pago\s+15\/11\/2026/);

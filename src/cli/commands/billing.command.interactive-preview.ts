@@ -17,6 +17,11 @@ import { formatBillingOutputs } from './billing.command.output';
 import { confirmEmissionOrNotify } from './confirm-emission';
 
 export interface InteractiveBillingPreviewOutcome {
+  /**
+   * Se eligió en la vista del lote de la terminal (que ya mostró el banner de testing): el resultado se recorre con la
+   * misma vista. Sin ella (sin terminal, `--emitir`, un solo comprobante), el resultado sale todo seguido.
+   */
+  readonly batchViewShown: boolean;
   readonly confirmedInteractively: boolean;
   /**
    * Los lugares del lote, desde 1, que se sacaron en la vista del lote: no estan en `items`. Vacio si no se saco
@@ -59,6 +64,7 @@ export async function runInteractiveBillingPreview(options: {
 
   if (!shouldPromptForEmit) {
     return {
+      batchViewShown: false,
       confirmedInteractively: false,
       excluded: [],
       items: options.items,
@@ -74,7 +80,14 @@ export async function runInteractiveBillingPreview(options: {
   const previewShown = !inBatchView;
 
   if (!chosen) {
-    return { confirmedInteractively: false, excluded: [], items: options.items, previewShown, proceed: false };
+    return {
+      batchViewShown: inBatchView,
+      confirmedInteractively: false,
+      excluded: [],
+      items: options.items,
+      previewShown,
+      proceed: false,
+    };
   }
 
   const excluded = options.items.filter((item) => !chosen.includes(item)).map(({ index }) => index);
@@ -86,6 +99,7 @@ export async function runInteractiveBillingPreview(options: {
 
   if (!choice) {
     return {
+      batchViewShown: inBatchView,
       confirmedInteractively: false,
       excluded,
       items: chosen,
@@ -95,6 +109,7 @@ export async function runInteractiveBillingPreview(options: {
   }
 
   return {
+    batchViewShown: inBatchView,
     confirmedInteractively: true,
     excluded,
     items: applyEmitDecision(chosen, choice),

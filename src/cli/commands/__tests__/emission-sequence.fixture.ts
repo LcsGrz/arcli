@@ -29,6 +29,8 @@ import {
 import { executeExportCommand } from '../export.command';
 import { registerExportOptions } from '../export.command.options';
 
+import { onBatchResult } from './batch-review.fake';
+
 /**
  * Una corrida de un comando de emisión como una sola secuencia de eventos: llamadas a ARCA, lo emitido que queda
  * anotado, salidas, preguntas, PDF y cómo terminó (REV-50). El spinner queda afuera.
@@ -67,11 +69,14 @@ export const INSTALL_QUESTION =
 /** Cómo responde ARCA a cada emisión. `sin numero` falla antes de emitir; `incierta`, después de mandarla. */
 type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
 
-/** El texto de la opción que se elige, una tecla, o un error de la pregunta que no es una cancelación. */
+/**
+ * El texto de la opción que se elige, una tecla, un error de la pregunta que no es una cancelación, o `SIGTERM`: la
+ * señal llega con la pregunta abierta y la pregunta se cierra como cuando signal-exit corta.
+ */
 type Answer = Error | string;
 
 /** El paso del PDF que falla; `generar 42`, solo el de ese comprobante. */
-type PdfFailure = 'cargar' | 'generar' | 'generar 42' | 'instalar';
+type PdfFailure = 'cargar' | 'generar' | `generar ${number}` | 'instalar';
 
 export interface RunOptions {
   readonly answers?: readonly Answer[];
@@ -108,6 +113,7 @@ export interface Run {
 
 /** Lo que se reconoce en una salida de texto, en el orden en que aparece. */
 const LABELS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/RESULTADO DEL LOTE/g, 'resumen del lote'],
   [/SIN EMITIR/g, 'vista previa'],
   [/75123456789012/g, 'CAE'],
   [/RECHAZADO/g, 'rechazado'],
@@ -210,7 +216,8 @@ function flush(): void {
 /** Lo emitido se busca antes de cada evento: si quedara anotado recién después de una salida, se vería después. */
 function noteRecorded(): void {
   const current = describeEmittedInThisRun()
-    .map((line) => line.replace(/^Se emiti(?:ó|eron): (.*)\. Verifical.*$/, '$1'))
+    .filter((line) => !line.startsWith('Verifical'))
+    .map((line) => line.replace(/^Se emiti(?:ó|eron): (.*)\.$/, '$1'))
     .join('; ');
 
   if (current !== recorded) {
@@ -411,7 +418,11 @@ function prepareAnswers(answers: readonly Answer[]): void {
       throw answer;
     }
 
-    if (answer === 'Ctrl+C') {
+    if (answer === 'SIGTERM') {
+      process.emit('SIGTERM', 'SIGTERM');
+    }
+
+    if (answer === 'Ctrl+C' || answer === 'SIGTERM') {
       throw Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' });
     }
 
@@ -486,6 +497,10 @@ export async function runSequence(execute: () => Promise<unknown>, options: RunO
   resetEmittedInThisRun();
   prepareAnswers(options.answers ?? []);
   preparePdf(options);
+  // La vista del resultado de un lote (la de `batch-review.fake`): lo de cada recuadro, separado por `|`.
+  onBatchResult(({ items }) =>
+    event(`vista del resultado: ${items.map(({ panel }) => describeText(stripAnsi(panel)) ?? 'nada').join(' | ')}`),
+  );
 
   try {
     await execute();
@@ -613,6 +628,7 @@ export function useEmissionSequence(): void {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.mocked(listSelect).mockReset();
+    onBatchResult(undefined);
     resetEmittedInThisRun();
     process.exitCode = undefined;
     [process.stdin.isTTY, process.stdout.isTTY] = originalTty;

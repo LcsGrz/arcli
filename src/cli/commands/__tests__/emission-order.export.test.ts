@@ -50,7 +50,7 @@ useEmissionSequence();
 const ASK = { pdf: 'preguntar' };
 const ALWAYS = { pdf: 'siempre' };
 const QUESTION = 'pregunta: ¿Emitimos la factura de exportación E en testing?';
-const AUTHORIZED = ['ARCA authorize 42 por 1500', 'anotado: fe del punto de venta 3, 42'];
+const AUTHORIZED = ['ARCA authorize 42 por 1500', 'anotado: Factura de exportación E del punto de venta 3, 42'];
 const EMITTED = [...FE_READS, ...AUTHORIZED];
 const MAKE = ['PDF cargar', 'PDF generar 42'];
 
@@ -185,7 +185,7 @@ it('una nota E consulta su asociado primero y una vez', async () => {
     'salida: vista previa',
     'pregunta: ¿Emitimos la nota de crédito de exportación E en testing?',
     'ARCA authorize 42 por 500',
-    'anotado: nce del punto de venta 3, 42',
+    'anotado: Nota de crédito de exportación E del punto de venta 3, 42',
     'salida: CAE',
     'fin: exit 0',
   ]);

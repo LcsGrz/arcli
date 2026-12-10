@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui';
+import type { ReviewBatchResultOptions } from '../../interactive/batch-review';
 
 import {
   batch,
@@ -22,15 +23,19 @@ import {
  * devuelve el lugar en el archivo (desde 1) de los que quedaron.
  */
 const reviewBatch = vi.hoisted(() => vi.fn<(...args: readonly unknown[]) => Promise<readonly number[] | false>>());
+/** La vista del resultado del lote: se cierra enseguida; sus recuadros se leen de lo que recibió. */
+const reviewBatchResult = vi.hoisted(() => vi.fn<(options: ReviewBatchResultOptions) => Promise<void>>());
 
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
-vi.mock('../../interactive/batch-review', () => ({ reviewBatch }));
+vi.mock('../../interactive/batch-review', () => ({ reviewBatch, reviewBatchResult }));
 
 useEmissionSequence();
 
 beforeEach(() => {
   reviewBatch.mockReset();
+  reviewBatchResult.mockReset();
+  reviewBatchResult.mockResolvedValue(undefined);
 });
 
 const TTY: RunOptions = { tty: true };
@@ -38,6 +43,10 @@ const TTY: RunOptions = { tty: true };
 function plain(text: string): string {
   return stripAnsi(text).replace(/[│┃║╏╎┊▎\s]+/g, ' ');
 }
+
+/** Los recuadros de la vista del resultado, seguidos. */
+const resultPanels = () =>
+  plain((reviewBatchResult.mock.lastCall?.[0].items ?? []).map(({ panel }) => panel).join('\n'));
 
 const questions = ({ events }: Run) => events.filter((text) => text.startsWith('pregunta: '));
 const amounts = ({ sent }: Run) => sent.map((payload) => payload.ImpTotal);
@@ -62,15 +71,14 @@ describe('se emiten solo los que quedaron en el lote', () => {
       answers: [EMIT_WITH_PDF],
       config: { pdf: 'siempre' },
     });
-    const output = plain(run.stdout);
+    const output = resultPanels();
 
     expect(amounts(run)).toEqual([1000, 3000]);
     expect(run.events).toEqual(expect.arrayContaining(['PDF generar 42', 'PDF generar 43']));
-    // Cada uno, en el título de su recuadro y en el aviso de su PDF.
-    expect(output).toMatch(/FACTURA C · 1 DE 3 .*CAE.*FACTURA C · 3 DE 3 .*CAE/);
-    expect(output).toContain('Factura C · 1 de 3: PDF guardado');
-    expect(output).toContain('Factura C · 3 de 3: PDF guardado');
-    expect(output).not.toMatch(/· \d de 2\b|· 2 de 3/i);
+    // Cada uno, en el título de su recuadro, con su PDF debajo.
+    expect(reviewBatchResult.mock.lastCall?.[0].items.map(({ index }) => index)).toEqual([1, 3]);
+    expect(output).toMatch(/FACTURA C · 1 DE 3 .*CAE.*PDF guardado.*FACTURA C · 3 DE 3 .*CAE.*PDF guardado/);
+    expect(`${output} ${plain(run.stdout)}`).not.toMatch(/· \d de 2\b|· 2 de 3/i);
   });
 
   it('un lote cortado no da por pendiente el que se sacó', async () => {
@@ -95,7 +103,7 @@ describe('después de la vista del lote', () => {
     // El #3 con una fecha futura: su aviso solo se vería en la vista, si el resultado no lo repitiera.
     const path = batch(3, (position) => (position === 2 ? { fechaComprobante: '20/11/2026' } : {}));
     const run = await runBilling(['--cargar', path], { ...TTY, answers: [EMIT] });
-    const output = plain(run.stdout);
+    const output = resultPanels();
 
     expect(amounts(run)).toEqual([1000, 2000, 3000]);
     expect(output).toContain('La fecha del comprobante (20/11/2026) es futura');
@@ -125,8 +133,8 @@ describe('un lote cortado sin sacados', () => {
     const output = plain(run.stdout);
 
     expect(amounts(run)).toEqual([1000]);
-    expect(output).toMatch(/FACTURA C · 1 DE 3 .*CAE/);
-    expect(output).toContain('Factura C · 1 de 3: PDF guardado');
+    // Su PDF, debajo de su recuadro.
+    expect(output).toMatch(/FACTURA C · 1 DE 3 .*CAE.*PDF guardado/);
     expect(output).not.toMatch(/· 1 de 1\b/i);
     expect(run.events.at(-1)).toBe('fin: exit 1');
   });
@@ -188,6 +196,8 @@ describe('fuera de la terminal o con la decisión tomada, el lote sale como siem
     expect(reviewBatch).not.toHaveBeenCalled();
     expect(questions(run)).toEqual([]);
     expect(amounts(run)).toEqual([1000, 2000, 3000]);
+    // Sin la vista previa del lote, tampoco la del resultado: todo seguido.
+    expect(reviewBatchResult).not.toHaveBeenCalled();
     expect(plain(run.stdout)).toMatch(/· 1 DE 3 .*· 2 DE 3 .*· 3 DE 3 /);
   });
 

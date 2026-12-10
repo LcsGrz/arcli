@@ -34,7 +34,7 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 | `code`       | Un comando u opción dentro de un texto                |
 | `debug`      | Solo storybook                                        |
 
-**Comandos en un texto.** Un comando, una opción o un argumento va entre backticks en el texto (ver [Textos](#textos)). `codeSpans` pinta con `code` y sin los backticks solo lo que es claramente de ARCLI: `arcli` o lo que empieza con `arcli `, una opción con o sin valor (`--monto`, `--monto 1000`, `-m 300`, `-V`; el atajo de una letra en minúscula, así `-N` no es opción), una clave pública de config de `configPublicKeySchema` (`puntoVenta`, `json`; las registra la app al arrancar, porque la UI no conoce el dominio) y una variable de entorno de `DOCUMENTED_ENV_VARS` (`NO_COLOR`, `ARCLI_ASCII=1`). Lo demás entre backticks (un valor como `ultima` o `true`, un nombre, un domicilio o un mensaje de ARCA con backticks) queda igual, con sus backticks. Si un par no es de ARCLI, su segundo backtick puede abrir el siguiente, así el backtick suelto de un dato no se come el que abre un comando. Va sobre el texto ya pintado: al terminar el comando vuelve todo lo de alrededor (color, negrita), aunque el comando traiga sus estilos, y en un texto `muted` el comando no queda atenuado. Se pinta en el contenido de los paneles `note`, `attention`, `tip`, `error`, `checklist`, `warning`, `info`, `common` y `debug` (también con `noticePanel`), el subtítulo y el pie de cualquier panel, la leyenda de un listado, la descripción de la opción marcada en una lista del asistente y las descripciones de opciones, argumentos y subcomandos de `--ayuda`. No se pinta el contenido de `sheet`, `ticket`, `listing`, `data` ni `command`. Un texto que se parte se pinta antes de partirlo (`paintAndWrap`), para medir el ancho sin los backticks; sin nada que pintar, se parte y se pinta como siempre. Solo en una terminal con color: con `NO_COLOR`, `TERM=dumb`, `ARCLI_ASCII=1` o la salida redirigida (aunque `FORCE_COLOR` fuerce los colores), el texto sale igual que antes, byte por byte, y `--json` nunca cambia.
+**Comandos en un texto.** Un comando, una opción o un argumento va entre backticks en el texto (ver [Textos](#textos)). `codeSpans` pinta con `code` y sin los backticks solo lo que es claramente de ARCLI: `arcli` o lo que empieza con `arcli `, una opción con o sin valor (`--monto`, `--monto 1000`, `-m 300`, `-V`; el atajo de una letra en minúscula, así `-N` no es opción), una clave pública de config de `configPublicKeySchema` (`puntoVenta`, `json`; las registra la app al arrancar, porque la UI no conoce el dominio) y una variable de entorno de `DOCUMENTED_ENV_VARS` (`NO_COLOR`, `ARCLI_ASCII=1`). Lo demás entre backticks (un valor como `ultima` o `true`, un nombre, un domicilio o un mensaje de ARCA con backticks) queda igual, con sus backticks. Si un par no es de ARCLI, su segundo backtick puede abrir el siguiente, así el backtick suelto de un dato no se come el que abre un comando. Va sobre el texto ya pintado: al terminar el comando vuelve todo lo de alrededor (color, negrita), aunque el comando traiga sus estilos, y en un texto `muted` el comando no queda atenuado. Se pinta en el contenido de los paneles `note`, `attention`, `tip`, `error`, `checklist`, `warning`, `info`, `common` y `debug` (también con `noticePanel`), el subtítulo y el pie de cualquier panel, la leyenda de un listado, la descripción de la opción marcada en una lista del asistente y las descripciones de opciones, argumentos y subcomandos de `--ayuda`. No se pinta el contenido de `sheet`, `ticket`, `listing`, `data` ni `command`, salvo el resumen del resultado de un lote (`sheet`), que pinta sus líneas con `codeSpans` antes del panel por el comando para verificar lo emitido. Un texto que se parte se pinta antes de partirlo (`paintAndWrap`), para medir el ancho sin los backticks; sin nada que pintar, se parte y se pinta como siempre. Solo en una terminal con color: con `NO_COLOR`, `TERM=dumb`, `ARCLI_ASCII=1` o la salida redirigida (aunque `FORCE_COLOR` fuerce los colores), el texto sale igual que antes, byte por byte, y `--json` nunca cambia.
 
 ## Paneles
 
@@ -48,6 +48,7 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 | Observaciones y avisos                     | `attentionPanel`                     | `attention` | `warning`                     |
 | Sugerencias                                | `tipPanel`                           | `tip`       | `warning`                     |
 | Fichas de consulta: config, padrón, FCE    | `sheetPanel`                         | `sheet`     | Según estado                  |
+| Resumen del resultado de un lote           | `sheetPanel`                         | `sheet`     | Según estado                  |
 | Revisión con veredicto al pie              | `checklistPanel`                     | `checklist` | Según veredicto               |
 | Listados en tabla                          | `listingPanel`                       | `listing`   | Sin color                     |
 | Aviso de una o dos líneas                  | `noticePanel`                        | `note`      | Según el aviso                |
@@ -73,6 +74,7 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 - **Ancho visible:** se mide con `visibleWidth` (columnas de la terminal, como boxen), nunca con `length`: un emoji o un carácter chino ocupan dos columnas y una `é` pegada desde macOS (NFD) ocupa una. Los cortes de una palabra larga caen entre grafemas, sin partir un emoji ni una letra de su acento.
 - **Listas:** `• texto` o `1. texto`. Al partirse, la línea sigue alineada al texto.
 - **Preguntas de texto del asistente:** lo que se puede escribir va como placeholder (`inputHelp` de `askTextStep`): en `muted` dentro del campo vacío y, sin color o con `ARCLI_ASCII`, entre paréntesis. No se muestra con un valor por defecto ni con algo escrito, y Enter no lo toma. `[esc] para volver` va en una línea `muted` debajo. Una aclaración de qué hace Enter vacío, como `(Enter para omitirlo)`, no es un placeholder: va en la pregunta (`hint`).
+- **Paginador** (`pager`): para una lista que se ve de a uno. Arriba la posición en partes (`3 de 7 · 6 se emiten`), que baja a otra línea entre una parte y otra si no entra; debajo una marca por elemento, el actual con otra forma (y en `info`) para encontrarlo sin color. Va arriba de lo que se pagina, así no se mueve cuando eso cambia de alto, y centrado con espacios según `visibleWidth` (`align: 'left'` lo deja a la izquierda) en el `width` que le pasan: sobre un comprobante, `panelAreaWidth()`, el ancho de las cajas de ARCLI en el que va centrado el comprobante (el de la terminal si es menor), no el de una terminal ancha. Si las marcas no entran a lo ancho se ven las de alrededor del actual y, a cada costado con marcas afuera, cuántas quedan con su flecha (`← 12`, `25 →`, en `muted`), como lo que queda afuera a los costados en el resto de ARCLI. No sabe de qué es la lista: las marcas y el texto los pone quien lo usa, como la vista del lote. Ejemplos en `yarn dev storybook componentes`.
 - **Barra de estado:** una línea; en una terminal angosta, una por lado. Nunca esconde el entorno. El estado de ARCA va en mayúscula y en su color; mientras se consulta, `COMPROBANDO ARCA` en `muted`, y si ya no se espera, `ARCA SIN VERIFICAR`.
 - **Tablas que no entran a lo ancho:** se mide el lugar con `panelContentWidth` y, si las columnas no entran, cada fila se parte en líneas (como `arcli monotributo` en 40 columnas: el tope arriba y las cuotas abajo) en vez de dejar que la terminal la corte. Una tabla con muchas columnas se parte en bloques, con la columna que identifica la fila en cada uno: uno debajo del otro, con `1/2  sigue abajo: … ↓`, o de a uno con `←`/`→` en el modo interactivo. Ahí, un bloque que tampoco entra se ve por una ventana de columnas con la que identifica la fila fija: `←`/`→` la corren de a una, con la nueva pegada al lado hacia el que te moviste y completada hacia el otro con todas las que entran (puede crecer o achicarse), y abajo dice cuáles se ven (`←  columnas 2 a 4 de 5  →`). Si una columna no entra ni sola, o la ventana deja de entrar, el bloque va apilado y sin el indicador.
 - **Tablas a todo el ancho:** la del monotributo y los bloques de `--completa` reparten el sobrante entre columnas en partes iguales si deja por lo menos 3 espacios entre cada una; si no, van con 2, y si tampoco entran, se parten como arriba. Las demás tablas, como las de `arcli parametros`, no se estiran: 2 espacios entre columnas.
@@ -81,35 +83,37 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 
 Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada uno tiene su respaldo para `ARCLI_ASCII=1`, que cambia bordes y símbolos pero no las tildes ni la `ñ`. Un símbolo nuevo se agrega en `UI_THEME.symbols`.
 
-| Nombre                | Unicode | ASCII          | Para                                  |
-| --------------------- | ------- | -------------- | ------------------------------------- |
-| `check`               | `✓`     | `v`            | Chequeo correcto, botón que confirma  |
-| `cross`               | `✕`     | `x`            | Botón que deja como está              |
-| `done`                | `✔`     | `v`            | Pregunta respondida                   |
-| `edit`                | `✎`     | `~`            | Botón que edita                       |
-| `bullet`              | `•`     | `-`            | Listas                                |
-| `separator`           | `·`     | `-`            | Datos en una línea                    |
-| `dash`                | `—`     | `-`            | Dato y su valor actual                |
-| `ellipsis`            | `…`     | `...`          | Texto recortado                       |
-| `arrow`               | `→`     | `->`           | Ruta en un menú                       |
-| `back`                | `←`     | `<`            | Volver                                |
-| `pointer`             | `❯`     | `>`            | Cursor en una lista                   |
-| `rule`                | `┈`     | `-`            | Regla de un listado                   |
-| `selected`            | `◉`     | `[x]`          | Opción seleccionada                   |
-| `unselected`          | `◯`     | `[ ]`          | Opción sin seleccionar                |
-| `removeMark`          | `●`     | `[-]`          | Fila marcada para borrar              |
-| `batchKept`           | `●`     | `*`            | Lote: se emite                        |
-| `batchSkipped`        | `○`     | `-`            | Lote: sacado, no se emite             |
-| `batchCurrent`        | `◉`     | `[*]`          | Lote: el actual, se emite (en `info`) |
-| `batchCurrentSkipped` | `◎`     | `[-]`          | Lote: el actual, sacado (en `info`)   |
-| `keysMove`            | `↑↓`    | `arriba/abajo` | Ayuda de teclas                       |
-| `keyEnter`            | `⏎`     | `enter`        | Ayuda de teclas                       |
-| `keyBackspace`        | `⌫`     | `backspace`    | Ayuda de teclas                       |
-| `moreAbove`           | `↑`     | `^`            | Opciones ocultas arriba               |
-| `moreBelow`           | `↓`     | `v`            | Opciones ocultas abajo                |
-| `moreLeft`            | `←`     | `<`            | Bloque a la izquierda                 |
-| `moreRight`           | `→`     | `>`            | Bloque a la derecha                   |
-| `squared`             | `²`     | `2`            | Metros cuadrados (`m²`)               |
+| Nombre                | Unicode | ASCII          | Para                                                                       |
+| --------------------- | ------- | -------------- | -------------------------------------------------------------------------- |
+| `check`               | `✓`     | `v`            | Chequeo correcto, botón que confirma                                       |
+| `cross`               | `✕`     | `x`            | Botón que deja como está                                                   |
+| `done`                | `✔`     | `v`            | Pregunta respondida                                                        |
+| `edit`                | `✎`     | `~`            | Botón que edita                                                            |
+| `bullet`              | `•`     | `-`            | Listas                                                                     |
+| `separator`           | `·`     | `-`            | Datos en una línea                                                         |
+| `dash`                | `—`     | `-`            | Dato y su valor actual                                                     |
+| `ellipsis`            | `…`     | `...`          | Texto recortado                                                            |
+| `arrow`               | `→`     | `->`           | Ruta en un menú                                                            |
+| `back`                | `←`     | `<`            | Volver                                                                     |
+| `pointer`             | `❯`     | `>`            | Cursor en una lista                                                        |
+| `rule`                | `┈`     | `-`            | Regla de un listado                                                        |
+| `selected`            | `◉`     | `[x]`          | Opción seleccionada                                                        |
+| `unselected`          | `◯`     | `[ ]`          | Opción sin seleccionar                                                     |
+| `removeMark`          | `●`     | `[-]`          | Fila marcada para borrar                                                   |
+| `batchKept`           | `●`     | `*`            | Lote: se emite; resultado: bien (`success`) o con avisos (`warning`)       |
+| `batchSkipped`        | `○`     | `-`            | Lote: sacado, no se emite                                                  |
+| `batchCurrent`        | `◉`     | `[*]`          | Lote: el actual, se emite (en `info`); resultado: en el color de su estado |
+| `batchCurrentSkipped` | `◎`     | `[-]`          | Lote: el actual, sacado (en `info`)                                        |
+| `batchProblem`        | `✕`     | `x`            | Resultado del lote: tuvo problemas (en `danger`)                           |
+| `batchCurrentProblem` | `⊗`     | `[x]`          | Resultado del lote: el actual, con problemas (en `info`)                   |
+| `keysMove`            | `↑↓`    | `arriba/abajo` | Ayuda de teclas                                                            |
+| `keyEnter`            | `⏎`     | `enter`        | Ayuda de teclas                                                            |
+| `keyBackspace`        | `⌫`     | `backspace`    | Ayuda de teclas                                                            |
+| `moreAbove`           | `↑`     | `^`            | Opciones ocultas arriba                                                    |
+| `moreBelow`           | `↓`     | `v`            | Opciones ocultas abajo                                                     |
+| `moreLeft`            | `←`     | `<`            | Bloque a la izquierda; en el paginador, `← 12`                             |
+| `moreRight`           | `→`     | `>`            | Bloque a la derecha; en el paginador, `25 →`                               |
+| `squared`             | `²`     | `2`            | Metros cuadrados (`m²`)                                                    |
 
 **Botones de acción.** Llevan ícono solo el botón que hace algo o termina el paso (emitir, guardar, eliminar, confirmar) y su "No" que deja todo como está. Un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va sin ícono, como las opciones de un menú. El ícono va adelante del texto, en el mismo lugar que la flecha de `← Volver`, con `withIcon` (o `actionChoice` en una lista del asistente), nunca concatenado a mano. Sin color: el del texto.
 

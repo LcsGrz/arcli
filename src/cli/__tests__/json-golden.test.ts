@@ -3977,7 +3977,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
         'Verificá el #2 antes de reintentarlo.',
         'Después reintentá únicamente los que quedaron sin procesar.',
         'No se pudo escribir toda la salida: no queda espacio en el disco.',
-        'Se emitió: fc del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.',
+        'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.',
       ].join(' '),
     );
   });

@@ -10,7 +10,7 @@ import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
 import { PdfPlugin, type PdfRenderer } from '../../services/pdf/pdf-plugin';
 import { withConfigService } from '../config-service';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
-import { type DeliveryInterruption, isCutting } from '../interruption';
+import { type DeliveryInterruption, isCutting, type WhileAskingOptions } from '../interruption';
 import { startSpinner } from '../spinner';
 
 /** @internal Exportado para los tests. */
@@ -57,8 +57,14 @@ export function withCancellationAsNo(deps: PdfStepDependencies): PdfStepDependen
   };
 }
 
-/** Los de siempre, con las señales atajadas salvo en las preguntas. Ya cortado no se pregunta: es "No". */
-export function interruptiblePdfSteps(interruption: DeliveryInterruption): PdfStepDependencies {
+/**
+ * Los de siempre, con las señales atajadas salvo en las preguntas. Ya cortado no se pregunta: es "No". `asking`, lo que
+ * se escribe si una señal corta mientras se pregunta.
+ */
+export function interruptiblePdfSteps(
+  interruption: DeliveryInterruption,
+  asking: WhileAskingOptions = {},
+): PdfStepDependencies {
   const deps = defaultPdfStepDependencies;
 
   // Ya se está cortando (dos señales antes de entregar, por ejemplo mientras se guardaba): no se pregunta ni se genera.
@@ -68,7 +74,7 @@ export function interruptiblePdfSteps(interruption: DeliveryInterruption): PdfSt
 
   return {
     ...deps,
-    confirm: async (...args) => (await interruption.whileAsking(() => deps.confirm(...args))) ?? false,
+    confirm: async (...args) => (await interruption.whileAsking(() => deps.confirm(...args), asking)) ?? false,
     interruption,
   };
 }

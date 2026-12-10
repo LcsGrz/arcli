@@ -1,7 +1,10 @@
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
+import { testingBanner, writeTerminalOutput } from '../../ui';
 import { formatBillingOutputs } from '../commands/billing.command.output';
+import { isPromptCancellation } from '../prompt-cancellation';
 
-import { reviewBatchPanels } from './prompts';
+import type { BatchReviewItem } from './batch-review-prompt';
+import { reviewBatchPanels, showBatchResultPanels } from './prompts';
 
 export interface ReviewBatchOptions {
   readonly environment: 'produccion' | 'testing';
@@ -12,20 +15,55 @@ export interface ReviewBatchOptions {
 
 /**
  * La vista del lote de `--cargar` en la terminal: cada comprobante con el mismo recuadro de la vista previa ("Factura C
- * · 3 de 7"), uno por vez, para sacar los que no se emiten. Devuelve el lugar en el archivo (`index`, desde 1) de los
- * que se emiten, o `false` con Esc. Ctrl+C la corta con `ExitPromptError`, como a cualquier pregunta.
+ * · 3 de 7"), uno por vez, para sacar los que no se emiten. En testing, el banner va una sola vez arriba de la vista,
+ * no en cada recuadro. Devuelve el lugar en el archivo (`index`, desde 1) de los que se emiten, o `false` con Esc.
+ * Ctrl+C la corta con `ExitPromptError`, como a cualquier pregunta.
  */
 export async function reviewBatch(options: ReviewBatchOptions): Promise<readonly number[] | false> {
   const total = options.items.length;
 
+  if (options.environment === 'testing') {
+    writeTerminalOutput(testingBanner());
+  }
+
+  // Cada uno con dos pies: "SE EMITIRÁ" mientras está marcado y "NO SE EMITIRÁ" si se saca, que cambian con espacio.
+  const panelOf = (item: BillingPreviewItem, previewFooter: string) =>
+    formatBillingOutputs([item.preview], {
+      banner: false,
+      environment: options.environment,
+      positions: [{ index: item.index, total }],
+      previewFooter,
+      raw: options.raw,
+    });
+
   return reviewBatchPanels(
     options.items.map((item) => ({
       index: item.index,
-      panel: formatBillingOutputs([item.preview], {
-        environment: options.environment,
-        positions: [{ index: item.index, total }],
-        raw: options.raw,
-      }),
+      panel: panelOf(item, 'SE EMITIRÁ'),
+      skippedPanel: panelOf(item, 'NO SE EMITIRÁ'),
     })),
   );
+}
+
+export interface ReviewBatchResultOptions {
+  /**
+   * Un item por comprobante procesado, en el orden del lote: su recuadro con lo de debajo, si tuvo problemas y si tiene
+   * avisos.
+   */
+  readonly items: readonly BatchReviewItem[];
+}
+
+/**
+ * El resultado de un lote en la terminal, con la misma vista: un comprobante por vez, y la tira marca los que tuvieron
+ * problemas. Quien llama ya escribio arriba el resumen (y el banner de testing). Enter o Esc la cierran sin dejar los
+ * recuadros; Ctrl+C también: ya no hay nada que cortar.
+ */
+export async function reviewBatchResult(options: ReviewBatchResultOptions): Promise<void> {
+  try {
+    await showBatchResultPanels(options.items);
+  } catch (error) {
+    if (!isPromptCancellation(error)) {
+      throw error;
+    }
+  }
 }

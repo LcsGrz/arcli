@@ -746,6 +746,16 @@ export async function reviewBatchPanels(items: readonly BatchReviewItem[]): Prom
   return openPrompt((signal) => (signal ? batchReviewPrompt({ items }, { signal }) : batchReviewPrompt({ items })));
 }
 
+/**
+ * El resultado de un lote: un comprobante por vez, con sus avisos y problemas debajo, hasta que se cierra con Enter o
+ * Esc. No deja nada en pantalla.
+ */
+export async function showBatchResultPanels(items: readonly BatchReviewItem[]): Promise<void> {
+  const config = { items, mode: 'result' } as const;
+
+  await openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
+}
+
 export interface ChooseOrTypeStepOptions<T> {
   /**
    * `false`: sin la fila "← Volver", para una pregunta sin paso anterior (la condicion de venta del PDF). Esc sigue

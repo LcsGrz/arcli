@@ -254,9 +254,18 @@ export function renderPanel(props: RenderPanelProps): string {
   return borderType === 'ticket' ? centerInContentWidth(panel, panelWidth) : panel;
 }
 
+/**
+ * El ancho común de las cajas de ARCLI y la barra de estado en esta terminal (el de la terminal, si es menor). El
+ * comprobante va centrado en él: lo que va arriba o abajo de un comprobante, centrado en este ancho, queda centrado
+ * sobre él y no sobre una terminal ancha.
+ */
+export function panelAreaWidth(): number {
+  return fitToTerminal(UI_THEME.widths.wide.min);
+}
+
 /** Centra el panel en el ancho comun de las cajas y la barra de estado (o el de la terminal, si es menor). */
 function centerInContentWidth(panel: string, panelWidth: number): string {
-  const indent = ' '.repeat(Math.max(0, Math.floor((fitToTerminal(UI_THEME.widths.wide.min) - panelWidth) / 2)));
+  const indent = ' '.repeat(Math.max(0, Math.floor((panelAreaWidth() - panelWidth) / 2)));
 
   return indent
     ? panel

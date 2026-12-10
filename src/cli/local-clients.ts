@@ -118,9 +118,17 @@ export async function writeSavedClientNotices(
   results: Parameters<typeof describeSavedClientUses>[0],
   access: SavedClientsAccess,
   json: boolean,
+  options: {
+    /**
+     * Lo de cada comprobante ya se vio debajo de su recuadro (el resultado de un lote de texto), también el que no se
+     * intentó guardar: quedan las copias de la base que no se pudieron hacer.
+     */
+    readonly perVoucherShown?: boolean;
+  } = {},
 ): Promise<void> {
   // Sin `--json`, el comprobante salteado de un lote ya lo dice en sus avisos: no se repite en el panel.
-  const notices = [...describeSavedClientUses(results, { skipped: json }), ...access.notices()];
+  const perVoucher = options.perVoucherShown ? [] : describeSavedClientUses(results, { skipped: json });
+  const notices = [...perVoucher, ...access.notices()];
 
   if (json) {
     await writeLocalDataNoticesAfterJson(notices);

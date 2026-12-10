@@ -11,7 +11,19 @@ import {
 
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { formatIndexRuns } from '../../modules/billing/billing.batch';
-import { bold, colorize, scrollHint, scrollWindow, shouldUseColor, stripAnsi, uiSymbol, visibleWidth } from '../../ui';
+import {
+  bold,
+  colorize,
+  pager,
+  panelAreaWidth,
+  scrollHint,
+  shouldUseColor,
+  stripAnsi,
+  uiSymbol,
+  type UiSymbolName,
+  type UiTextColor,
+  visibleWidth,
+} from '../../ui';
 
 /** Oculta el cursor de la terminal mientras se ve el lote; @inquirer lo vuelve a mostrar al cerrarlo. */
 const CURSOR_HIDE = '\u001B[?25l';
@@ -34,18 +46,53 @@ export interface BatchReviewItem {
   readonly index: number;
   /** El recuadro del comprobante, ya dibujado (`formatBillingOutputs`), con su "· 3 de 7" en el titulo. */
   readonly panel: string;
+  /** Solo en la vista previa: el recuadro si se saca ("NO SE EMITIRÁ"); sin el, el mismo `panel`. */
+  readonly skippedPanel?: string;
+  /** Solo en el resultado: tuvo problemas (rechazo, PDF que no se guardo, cliente que no se guardo). */
+  readonly problem?: boolean;
+  /** Solo en el resultado: tiene avisos (salio bien, pero hay algo para leer debajo de su recuadro). */
+  readonly warning?: boolean;
 }
+
+/**
+ * `review`, la vista previa del lote: se sacan los que no se emiten. `result`, el resultado: solo se recorre, y la tira
+ * marca los que tuvieron problemas.
+ */
+type BatchReviewMode = 'result' | 'review';
 
 export interface BatchReviewConfig {
   readonly items: readonly BatchReviewItem[];
+  /** Por defecto, `review`. */
+  readonly mode?: BatchReviewMode;
   /** El alto de la terminal; por defecto, el de stdout. */
   readonly rows?: number;
 }
 
-/** Que se emite de cada uno, en el orden del lote. */
-type Kept = readonly boolean[];
+/**
+ * Lo que marca la tira de cada uno, en el orden del lote: en la vista previa, si se emite; en el resultado, si tuvo
+ * problemas.
+ */
+type Flags = readonly boolean[];
 
-function countText(kept: Kept): string {
+/** Lo que cambia de un modo a otro: las marcas del paginador, su texto, las teclas y como se ve el recuadro. */
+interface ModeView {
+  /** Las teclas propias del modo, despues de ←→ y ↑↓. */
+  readonly keys: (flag: boolean) => ReadonlyArray<readonly [string, string]>;
+  /** `item`, el comprobante de la marca: en el resultado, su color sale de si tiene avisos. */
+  readonly mark: (flag: boolean, isCurrent: boolean, item: BatchReviewItem | undefined) => string;
+  readonly panelLines: (item: BatchReviewItem | undefined, flag: boolean) => string[];
+  /** Lo que sigue a "3 de 7" en la posicion. */
+  readonly position: (flag: boolean, flags: Flags, item: BatchReviewItem | undefined) => readonly string[];
+}
+
+/** El actual va en negrita y en color, para encontrarlo de un vistazo en una tira larga; sin color, la forma alcanza. */
+const currentMark = (symbol: UiSymbolName, color: UiTextColor = 'info') => colorize(bold(uiSymbol(symbol)), color);
+
+/** En el resultado, el color de cada uno por cómo salió: con problemas en rojo, con avisos en amarillo, bien en verde. */
+const resultColor = (problem: boolean, item: BatchReviewItem | undefined): UiTextColor =>
+  problem ? 'danger' : item?.warning ? 'warning' : 'success';
+
+function keptCountText(kept: Flags): string {
   const count = kept.filter(Boolean).length;
 
   if (count === 0) {
@@ -55,73 +102,70 @@ function countText(kept: Kept): string {
   return count === 1 ? '1 se emite' : `${count} se emiten`;
 }
 
-/** "3 de 7 · 6 se emiten"; si el actual se saco, tambien lo dice, para que se lea sin color. */
-function positionText(current: number, kept: Kept): string {
-  const separator = ` ${uiSymbol('separator')} `;
+const MODES: Record<BatchReviewMode, ModeView> = {
+  result: {
+    // Lo emitido ya esta emitido: no hay nada que sacar. Esc tambien cierra, sin decirlo.
+    keys: () => [[uiSymbol('keyEnter'), 'salir']],
+    // El actual toma el color de su estado, con su forma propia y en negrita.
+    mark: (problem, isCurrent, item) => {
+      const color = resultColor(problem, item);
 
-  return [`${current + 1} de ${kept.length}`, ...(kept[current] ? [] : ['no se emite']), countText(kept)].join(
-    separator,
-  );
-}
+      if (isCurrent) {
+        return currentMark(problem ? 'batchCurrentProblem' : 'batchCurrent', color);
+      }
 
-function mark(index: number, current: number, kept: Kept): string {
-  if (index === current) {
-    // En color, para encontrarlo de un vistazo en una tira larga; sin color, la forma distinta alcanza.
-    return colorize(bold(uiSymbol(kept[index] ? 'batchCurrent' : 'batchCurrentSkipped')), 'info');
-  }
+      return colorize(uiSymbol(problem ? 'batchProblem' : 'batchKept'), color);
+    },
+    panelLines: (item) => (item?.panel ?? '').split('\n'),
+    // Solo "2 de 3": cuántos tuvieron problemas o avisos ya lo dicen el resumen de arriba y las marcas.
+    position: () => [],
+  },
+  review: {
+    keys: (kept) => [
+      ['espacio', kept ? 'no emitir' : 'emitir'],
+      [uiSymbol('keyEnter'), 'seguir'],
+      ['esc', 'salir'],
+    ],
+    mark: (kept, isCurrent) => {
+      if (isCurrent) {
+        return currentMark(kept ? 'batchCurrent' : 'batchCurrentSkipped');
+      }
 
-  return kept[index] ? uiSymbol('batchKept') : colorize(uiSymbol('batchSkipped'), 'muted');
-}
+      return kept ? uiSymbol('batchKept') : colorize(uiSymbol('batchSkipped'), 'muted');
+    },
+    // El sacado se ve atenuado; sin color, lo dice la tira.
+    // El sacado, con su pie "NO SE EMITIRÁ" (asi se lee sin color) y atenuado.
+    panelLines: (item, kept) => {
+      const panel = (kept ? item?.panel : (item?.skippedPanel ?? item?.panel)) ?? '';
 
-/** Las marcas de `start` a `end`, con `…` del lado en que quedan mas. */
-function marks(current: number, kept: Kept, range: { readonly end: number; readonly start: number }): string {
-  const ellipsis = colorize(uiSymbol('ellipsis'), 'muted');
-
-  return [
-    ...(range.start > 0 ? [ellipsis] : []),
-    ...Array.from({ length: range.end - range.start }, (_, offset) => mark(range.start + offset, current, kept)),
-    ...(range.end < kept.length ? [ellipsis] : []),
-  ].join(' ');
-}
-
-/** Cuantas marcas entran en `width`, con los `…` de los costados si no entran todas. */
-function marksThatFit(total: number, width: number): number {
-  const markWidth = Math.max(visibleWidth(uiSymbol('batchKept')), visibleWidth(uiSymbol('batchSkipped')));
-  const currentWidth = visibleWidth(uiSymbol('batchCurrent'));
-  const all = (total - 1) * (markWidth + 1) + currentWidth;
-
-  if (all <= width) {
-    return total;
-  }
-
-  const ellipsis = visibleWidth(uiSymbol('ellipsis')) + 1;
-
-  return Math.max(1, Math.floor((width - 2 * ellipsis - currentWidth) / (markWidth + 1)) + 1);
-}
+      return (kept || !shouldUseColor() ? panel : colorize(stripAnsi(panel), 'muted')).split('\n');
+    },
+    // "3 de 7 · 6 se emiten": si el actual se saco lo dice su recuadro.
+    position: (_kept, flags) => [keptCountText(flags)],
+  },
+};
 
 /**
- * La tira de abajo del recuadro: una marca por comprobante (el actual, los que se emiten y los sacados) y la posicion. Si no entra
- * junta, la posicion va en otra linea; si las marcas no entran a lo ancho, se ven las de alrededor del actual.
+ * El paginador de arriba del recuadro: la posicion ("3 de 7 · 6 se emiten") y debajo una marca por comprobante (el
+ * actual, los que se emiten y los sacados, o los que tuvieron problemas), centrados.
  */
-function formatBatchStrip(current: number, kept: Kept, columns: number): string[] {
-  const text = positionText(current, kept);
-  const fit = marksThatFit(kept.length, columns);
-  const range = scrollWindow(kept.length, current, fit);
-  const line = marks(current, kept, range);
-  const together = `${line}  ${text}`;
-
-  return visibleWidth(together) <= columns ? [together] : [line, text];
+function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], current: number, flags: Flags): string[] {
+  return pager({
+    current,
+    marks: flags.map((flag, position) => view.mark(flag, position === current, items[position])),
+    position: [`${current + 1} de ${flags.length}`, ...view.position(flags[current] === true, flags, items[current])],
+    // Centrado sobre el recuadro, que va centrado en el ancho de las cajas de ARCLI, no sobre una terminal ancha.
+    width: panelAreaWidth(),
+  });
 }
 
 /** La linea de teclas; si no entra, se parte entre una tecla y otra, nunca en el medio de una. */
-function keysHelp(kept: boolean, scrolls: boolean, columns: number): string {
+function keysHelp(view: ModeView, flag: boolean, scrolls: boolean, columns: number): string {
   // Los simbolos de la ayuda de teclas del tema, como en "Ver todas las columnas" y la lista de filas.
   const keys: Array<readonly [string, string]> = [
     [`${uiSymbol('moreLeft')}${uiSymbol('moreRight')}`, 'otro comprobante'],
     ...(scrolls ? [[uiSymbol('keysMove'), 'ver más'] as const] : []),
-    ['espacio', kept ? 'no emitir' : 'emitir'],
-    [uiSymbol('keyEnter'), 'seguir'],
-    ['esc', 'salir'],
+    ...view.keys(flag),
   ];
 
   const separator = colorize(` ${uiSymbol('separator')} `, 'muted');
@@ -146,13 +190,11 @@ function heightOf(text: string, columns: number): number {
   return text.split('\n').reduce((total, line) => total + Math.max(1, Math.ceil(visibleWidth(line) / columns)), 0);
 }
 
-/** El sacado se ve atenuado; sin color, lo dice la tira. */
-function panelLines(panel: string, kept: boolean): string[] {
-  return (kept || !shouldUseColor() ? panel : colorize(stripAnsi(panel), 'muted')).split('\n');
-}
-
 interface Layout {
-  /** Las lineas en blanco de arriba, debajo del recuadro y debajo de la tira: lo primero que se saca si no entra. */
+  /**
+   * Las lineas en blanco de arriba, las dos entre el paginador y el recuadro (el mismo aire que arriba, con lo que quedo
+   * escrito antes) y la de debajo del recuadro: lo primero que se saca si no entra.
+   */
   readonly blanks: boolean;
   readonly errorLine: string;
   /** La linea de teclas; vacia si ni la ventana mas chica del recuadro entra con ella. */
@@ -164,13 +206,14 @@ interface Layout {
   readonly maxOffset: number;
   /** Las lineas del recuadro que se ven a la vez, si no entra entero. */
   readonly size: number;
+  /** El paginador: la posicion y la tira de marcas. */
   readonly strip: readonly string[];
 }
 
 /** Las lineas de "↑ más" y "↓ más" de la ventana. */
 const HINT_LINES = 2;
-/** Las tres lineas en blanco. */
-const BLANK_LINES = 3;
+/** Las lineas en blanco: una arriba, dos debajo del paginador y una debajo del recuadro. */
+const BLANK_LINES = 4;
 
 interface Option {
   readonly blanks: boolean;
@@ -190,19 +233,20 @@ const LAST_OPTION: Option = { blanks: false, help: false };
  * @inquirer no podria borrar lo que ya se desplazo y cada tecla dejaria una copia arriba. Si el recuadro no entra, se
  * ve una ventana, con "↑ 3 más" y "↓ 12 más", que se recorre con ↑/↓. En una terminal baja se sacan, en orden, las
  * lineas en blanco y la de teclas, hasta que entre el recuadro entero o una ventana de 3 lineas; si ni asi, la ventana
- * se achica hasta 1 linea y, al final, va sin los avisos de arriba y abajo. La tira y el error siempre se ven: en una
+ * se achica hasta 1 linea y, al final, va sin los avisos de arriba y abajo. El paginador y el error siempre se ven: en una
  * terminal en la que ni eso entra (menos de unas 4 lineas), se pasa del alto.
  */
 function layout(
   config: BatchReviewConfig,
-  state: { readonly current: number; readonly error: string | undefined; readonly kept: Kept },
+  state: { readonly current: number; readonly error: string | undefined; readonly flags: Flags },
 ): Layout {
-  const { current, error, kept } = state;
+  const { current, error, flags } = state;
+  const view = MODES[config.mode ?? 'review'];
   const columns = process.stdout.columns || DEFAULT_COLUMNS;
   const rows = config.rows ?? (process.stdout.rows || DEFAULT_ROWS);
-  const isKept = kept[current] === true;
-  const strip = formatBatchStrip(current, kept, columns);
-  const lines = panelLines(config.items[current]?.panel ?? '', isKept);
+  const flag = flags[current] === true;
+  const strip = formatBatchPager(view, config.items, current, flags);
+  const lines = view.panelLines(config.items[current], flag);
   const errorLine = error ? colorize(`> ${error}`, 'danger') : '';
   const always = heightOf(strip.join('\n'), columns) + (errorLine ? heightOf(errorLine, columns) : 0);
   // Una linea queda para el cursor.
@@ -210,11 +254,11 @@ function layout(
   const panelRoom = (option: Option, scrolls: boolean) =>
     room -
     (option.blanks ? BLANK_LINES : 0) -
-    (option.help ? heightOf(keysHelp(isKept, scrolls, columns), columns) : 0);
+    (option.help ? heightOf(keysHelp(view, flag, scrolls, columns), columns) : 0);
   const whole = (option: Option): Layout => ({
     ...option,
     errorLine,
-    help: option.help ? keysHelp(isKept, false, columns) : '',
+    help: option.help ? keysHelp(view, flag, false, columns) : '',
     hints: false,
     lines,
     maxOffset: 0,
@@ -227,7 +271,7 @@ function layout(
     return {
       ...option,
       errorLine,
-      help: option.help ? keysHelp(isKept, true, columns) : '',
+      help: option.help ? keysHelp(view, flag, true, columns) : '',
       hints,
       lines,
       maxOffset: lines.length - size,
@@ -262,7 +306,7 @@ function visiblePanel({ hints, lines, maxOffset, size }: Layout, offset: number)
   return hints ? [scrollHint('above', start), ...window, scrollHint('below', lines.length - start - size)] : window;
 }
 
-function doneLine(kept: Kept, items: readonly BatchReviewItem[]): string {
+function doneLine(kept: Flags, items: readonly BatchReviewItem[]): string {
   const chosen = items.filter((_, position) => kept[position]).map(({ index }) => index);
   // Con rangos, como "Sin procesar" del lote cortado: `#1 a #49 y #51 a #100`.
   const answer =
@@ -280,20 +324,28 @@ const isEscape = (key: KeypressEvent) => key.name === 'escape';
 type Status = 'cancelled' | 'done' | 'idle';
 
 /**
- * El lote de `--cargar` en la terminal, un comprobante por vez: el recuadro del actual, abajo una tira con la posicion
- * y cuales se emiten, y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo),
- * espacio saca el actual o lo vuelve a sumar, Enter sigue con los marcados y Esc sale sin ninguno (`false`).
- * Devuelve el lugar en el archivo (desde 1) de los que se emiten. Ctrl+C lo corta como a cualquier pregunta. Se abre
- * con `reviewBatchPanels` de `prompts`, como toda pregunta.
+ * El lote de `--cargar` en la terminal, un comprobante por vez: arriba el paginador (la posicion y una tira de marcas),
+ * siempre en el mismo lugar aunque el recuadro cambie de alto; debajo el recuadro del actual y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo) y ↑/↓ recorren un recuadro alto.
+ *
+ * - En la vista previa (`review`), la tira marca cuales se emiten: espacio saca el actual o lo vuelve a sumar, Enter
+ *   sigue con los marcados y Esc sale sin ninguno (`false`). Devuelve el lugar en el archivo (desde 1) de los que se
+ *   emiten.
+ * - En el resultado (`result`), la tira marca los que tuvieron problemas y no hay nada que sacar: Enter o Esc cierran
+ *   (`false`) sin dejar nada en pantalla, porque el resumen ya quedo arriba.
+ *
+ * Ctrl+C lo corta como a cualquier pregunta. Se abre con `reviewBatchPanels` o `showBatchResultPanels` de `prompts`,
+ * como toda pregunta.
  */
 export const batchReviewPrompt = createPrompt(
   (config: BatchReviewConfig, done: (value: readonly number[] | false) => void) => {
     const { items } = config;
+    const isResult = config.mode === 'result';
     const [status, setStatus] = useState<Status>('idle');
     const [current, setCurrent] = useState(0);
-    const [kept, setKept] = useState<Kept>(() => items.map(() => true));
+    const [kept, setKept] = useState<Flags>(() => items.map(() => true));
     const [offset, setOffset] = useState(0);
     const [error, setError] = useState<string | undefined>(undefined);
+    const flags = isResult ? items.map(({ problem }) => problem === true) : kept;
 
     useKeypress((key, rl) => {
       // Lo que se tipea no es una respuesta: readline no tiene que juntarlo.
@@ -305,7 +357,10 @@ export const batchReviewPrompt = createPrompt(
 
       setError(undefined);
 
-      if (isEnterKey(key)) {
+      if (isResult && (isEnterKey(key) || isEscape(key))) {
+        setStatus('cancelled');
+        done(false);
+      } else if (isEnterKey(key)) {
         const chosen = items.filter((_, position) => kept[position]).map(({ index }) => index);
 
         if (chosen.length === 0) {
@@ -324,10 +379,10 @@ export const batchReviewPrompt = createPrompt(
           setCurrent(next);
           setOffset(0);
         }
-      } else if (isSpaceKey(key)) {
+      } else if (isSpaceKey(key) && !isResult) {
         setKept(kept.map((value, position) => (position === current ? !value : value)));
       } else if (isUpKey(key) || isDownKey(key)) {
-        const { maxOffset } = layout(config, { current, error: undefined, kept });
+        const { maxOffset } = layout(config, { current, error: undefined, flags });
 
         setOffset(Math.min(maxOffset, Math.max(0, offset + (isDownKey(key) ? 1 : -1))));
       }
@@ -341,16 +396,17 @@ export const batchReviewPrompt = createPrompt(
       return doneLine(kept, items);
     }
 
-    const screen = layout(config, { current, error, kept });
+    const screen = layout(config, { current, error, flags });
 
     const blank = screen.blanks ? [''] : [];
 
     return (
       [
         ...blank,
-        ...visiblePanel(screen, offset),
-        ...blank,
         ...screen.strip,
+        ...blank,
+        ...blank,
+        ...visiblePanel(screen, offset),
         ...blank,
         ...(screen.errorLine ? [screen.errorLine] : []),
         ...(screen.help ? [screen.help] : []),

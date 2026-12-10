@@ -10,6 +10,7 @@ import {
   formatSalesPointRows,
   formatSalesPointsFailed,
   noticePanel,
+  pager,
   pointerRow,
   productionBanner,
   renderRowActionsList,
@@ -854,7 +855,7 @@ function buildComponentsScene(): string {
   return [
     sceneTitle(
       'Componentes',
-      'Banners, avisos, un panel de cada rol, la lista con acciones por fila y la de puntos de venta',
+      'Banners, avisos, un panel de cada rol, la lista con acciones por fila, la de puntos de venta y el paginador',
     ),
     notice,
     certificateNotice,
@@ -882,7 +883,42 @@ function buildComponentsScene(): string {
     ),
     dataPanel('Demo lista con acciones por fila', rowActionsDemo),
     dataPanel('Demo punto de venta de la lista de ARCA', salesPointListsDemo()),
+    dataPanel('Demo paginador', pagerDemo()),
   ].join('\n\n');
+}
+
+/**
+ * El paginador (`pager`), como en la vista del lote: la posición y una marca por elemento, centrados. Uno corto, el
+ * resultado con problemas y uno largo, con cuántos quedan afuera a cada costado.
+ */
+function pagerDemo(): string {
+  const width = 80;
+  const kept = (count: number, current: number, skipped: readonly number[] = []) =>
+    Array.from({ length: count }, (_, index) => {
+      const isSkipped = skipped.includes(index);
+
+      if (index === current) {
+        return colorize(uiSymbol(isSkipped ? 'batchCurrentSkipped' : 'batchCurrent'), 'info');
+      }
+
+      return isSkipped ? colorize(uiSymbol('batchSkipped'), 'muted') : uiSymbol('batchKept');
+    });
+  const problems = [1, 4];
+  const result = Array.from({ length: 6 }, (_, index) => {
+    if (index === 1) {
+      return colorize(uiSymbol('batchCurrentProblem'), 'info');
+    }
+
+    return problems.includes(index) ? colorize(uiSymbol('batchProblem'), 'danger') : uiSymbol('batchKept');
+  });
+
+  return [
+    pager({ current: 2, marks: kept(7, 2, [5]), position: ['3 de 7', '6 se emiten'], width }),
+    pager({ current: 1, marks: result, position: ['2 de 6'], width }),
+    pager({ current: 40, marks: kept(120, 40), position: ['41 de 120', '120 se emiten'], width }),
+  ]
+    .map((lines) => lines.join('\n'))
+    .join('\n\n');
 }
 
 /** Los puntos de venta de ejemplo de la lista del asistente (TUI-38): WSFE con uno bloqueado y uno de baja, y WSFEX. */

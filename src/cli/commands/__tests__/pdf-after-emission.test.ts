@@ -62,13 +62,16 @@ const COMMANDS: ReadonlyArray<
   [
     'A, B y C',
     (options) => runBilling([...FC, '--emitir'], options),
-    ['ARCA createVoucher 42 por 1000', expect.stringContaining('anotado: fc del punto de venta 3, 42')],
+    ['ARCA createVoucher 42 por 1000', expect.stringContaining('anotado: Factura C del punto de venta 3, 42')],
     'JSON aprobado 42 PDF no generado',
   ],
   [
     'E',
     (options) => runExport([...FE, '--emitir'], options),
-    ['ARCA authorize 42 por 1500', expect.stringContaining('anotado: fe del punto de venta 3, 42')],
+    [
+      'ARCA authorize 42 por 1500',
+      expect.stringContaining('anotado: Factura de exportación E del punto de venta 3, 42'),
+    ],
     'JSON aprobado 42 PDF no generado',
   ],
 ];
@@ -117,12 +120,12 @@ describe('un lote', () => {
   it('el PDF de uno falla: los demás salen igual', async () => {
     const result = await runBilling(['--cargar', batch(2), '--emitir'], { config: ALWAYS, pdfFailure: 'generar 42' });
 
-    expect(withoutNotes(result).slice(-6)).toEqual([
-      'salida: CAE, CAE',
+    // El resultado sale después de los PDF, con lo de cada uno debajo de su recuadro.
+    expect(withoutNotes(result).slice(-5)).toEqual([
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF no generado, PDF guardado',
+      'salida: resumen del lote, CAE, PDF no generado, CAE, PDF guardado',
       'fin: exit 0',
     ]);
   });
@@ -134,7 +137,7 @@ describe('un lote', () => {
       pdfFailure: 'generar',
     });
 
-    expect(events).toContain('salida: CAE, rechazado');
+    expect(events).toContain('salida: resumen del lote, CAE, PDF no generado, rechazado');
     expect(events.at(-1)).toBe('fin: exit 2');
   });
 

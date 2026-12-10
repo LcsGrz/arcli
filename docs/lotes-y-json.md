@@ -55,7 +55,8 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 
 ### Resultado esperado
 
-- en texto: un recuadro por ítem, con su lugar en el título (`Factura C · 3 de 7`), en la vista previa y en la emisión; el PDF y los avisos de cada uno llevan el mismo rótulo
+- en texto: un recuadro por ítem, con su lugar en el título (`Factura C · 3 de 7`), en la vista previa y en la emisión; en testing, el banner sale una sola vez, arriba de todos
+- al emitir un lote de más de uno, en texto: el [resultado del lote](#el-resultado-del-lote-en-texto), con un resumen arriba y los avisos y problemas de cada uno debajo de su recuadro
 - en una terminal, sin `--json`, `--emitir` ni `--previsualizar` y con más de un ítem: la [vista del lote](#la-vista-del-lote-en-la-terminal), un comprobante por vez, donde sacás los que no querés emitir antes de `¿Emitimos?`
 - en JSON: un array de resultados con `indice`, `comprobante` y `atajo` (también con un solo elemento); con `--bruto`, cada uno suma `respuesta`
 
@@ -69,16 +70,19 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `--previsualizar`, la vista previa muestra un comprobante por vez:
 
 ```text
-(el recuadro de la vista previa, "Factura C · 3 de 7")
+                     3 de 7 · 6 se emiten
+                         ● ● ◉ ○ ● ● ●
 
-● ● ◉ ○ ● ● ●  3 de 7 · 6 se emiten
+(el recuadro de la vista previa, "Factura C · 3 de 7")
 
 ←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir
 ```
 
+Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marca por comprobante, centrados sobre el recuadro (en el ancho de las cajas de ARCLI, o en el de la terminal si es más angosta), con dos líneas en blanco hasta el recuadro. Quedan siempre en el mismo lugar, aunque el recuadro de abajo cambie de alto. En una terminal angosta, la posición baja a otra línea entre una parte y otra, y si las marcas no entran se ven las de alrededor del actual, y a cada costado cuántas quedan afuera (`← 12`, `25 →`; `< 12` y `25 >` con `ARCLI_ASCII=1`).
+
 - `←` y `→` pasan de un comprobante a otro (no pasan del primero ni del último).
-- `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El sacado se ve atenuado y la tira dice `no se emite`.
-- Las marcas de la tira, debajo del recuadro (con color, la del actual va en cian para encontrarla en un lote largo):
+- `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El pie del recuadro dice `SE EMITIRÁ` o, si lo sacaste, `NO SE EMITIRÁ` (y se ve atenuado). Una vista previa suelta o con `--previsualizar` sigue diciendo `SIN EMITIR`.
+- Las marcas del paginador, arriba del recuadro (con color, la del actual va en cian para encontrarla en un lote largo):
 
   | Marca | `ARCLI_ASCII=1` | Qué es              |
   | ----- | --------------- | ------------------- |
@@ -91,8 +95,58 @@ Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `
 - `esc` sale sin emitir nada, como `No` en `¿Emitimos?`; `Ctrl+C` corta igual que ahí.
 - Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren. En una terminal muy baja se dejan de ver las líneas en blanco y, si hace falta, la de teclas.
 - Al seguir, queda una línea con los elegidos, con rangos: `✔ Lote: se emiten 99 de 100: #1 a #49 y #51 a #100`. La vista se borra: el resultado vuelve a mostrar cada comprobante con sus avisos.
+- En testing, el banner sale una sola vez, arriba de la vista, no en cada recuadro.
 
-El resultado y el PDF de cada uno llevan su lugar en el archivo (`Factura C · 3 de 7`), aunque hayas sacado otros o el lote se haya cortado. Si el lote se corta, los sacados no quedan en `Sin procesar`: una línea aparte dice cuáles sacaste (ver [Validación y errores del lote](input-output.md#validación-y-errores-del-lote)). Sin terminal, con `--json`, `--emitir` o `--previsualizar` no hay vista: el lote sale entero, como siempre.
+El resultado de cada uno lleva su lugar en el archivo (`Factura C · 3 de 7`), aunque hayas sacado otros o el lote se haya cortado. Si el lote se corta, los sacados no quedan en `Sin procesar`: una línea aparte dice cuáles sacaste (ver [Validación y errores del lote](input-output.md#validación-y-errores-del-lote)). Sin terminal, con `--json`, `--emitir` o `--previsualizar` no hay vista: el lote sale entero, como siempre.
+
+### El resultado del lote en texto
+
+Al emitir un lote de más de un ítem, sin `--json`, arriba sale un resumen (en testing, debajo del banner, que sale una sola vez):
+
+```text
+RESULTADO DEL LOTE
+2 de 5 salieron bien.
+
+1 tiene avisos: #4.
+
+3 tuvieron problemas: #2, #3 y #5.
+1 se sacó del lote: #6.
+
+Se emitieron: Factura C del punto de venta 3, del 42 al 45.
+Verificalos con `arcli ultimos fc --pv 3 --cantidad 5 --testing`.
+```
+
+- Cuenta los procesados: no los que sacaste en la vista del lote ni los que quedaron sin procesar en un lote cortado. Una línea en 0 no sale, ni la línea en blanco de antes. Con color, `avisos` va en amarillo y `problemas` en rojo, y el comando para verificar se ve como comando.
+- Debajo, lo que se emitió y el comando para verificarlo: es lo que queda en la terminal al cerrar la vista del resultado.
+- En un lote que mezcla ítems con `"emitir": true` y sin él, los que no se emitieron no cuentan: van en su línea (`1 quedó sin emitir: #2.`) y su vista previa sale en su lugar.
+- **Problemas:** ARCA lo rechazó, su PDF no se generó, o el receptor no se pudo guardar o vincular como cliente (`--guardar-cliente`). Lo que se emitió con CAE sigue emitido: no lo vuelvas a cargar.
+- **Avisos:** los del comprobante (como una fecha futura), las observaciones de ARCA en uno aprobado, uno emitido que no se pudo guardar en esta computadora (el aviso con el motivo sale aparte, en stderr) y un receptor que `--guardar-cliente` saltea a propósito (un consumidor final sin documento, una nota sobre un comprobante asociado, uno con la clave `cliente`). Un rechazado es un problema, no también un aviso por sus observaciones.
+- Debajo del recuadro de cada comprobante van sus avisos, lo que pasó con su PDF y con su cliente, no todos juntos al final.
+
+Si en la terminal pasaste por la vista previa del lote, el resultado se recorre uno por vez, con la misma vista, debajo del resumen y con el paginador arriba:
+
+```text
+RESULTADO DEL LOTE
+(el resumen, como arriba)
+
+                             2 de 5
+                           ● ⊗ ✕ ● ✕
+
+(el recuadro del resultado, "Factura C · 2 de 5", con sus avisos y problemas debajo)
+
+←→ otro comprobante · ⏎ salir
+```
+
+| Marca | `ARCLI_ASCII=1` | Color                                       | Qué es                    |
+| ----- | --------------- | ------------------------------------------- | ------------------------- |
+| `●`   | `*`             | Verde; amarillo si tiene avisos             | Salió bien                |
+| `✕`   | `x`             | Rojo                                        | Tuvo problemas            |
+| `◉`   | `[*]`           | El de su estado (verde o amarillo), negrita | El actual, salió bien     |
+| `⊗`   | `[x]`           | Rojo, en negrita                            | El actual, tuvo problemas |
+
+La posición dice solo dónde estás (`2 de 5`): cuántos tuvieron problemas o avisos ya lo dicen el resumen y las marcas. Sin color, una marca con avisos se ve igual que una que salió bien: el resumen dice cuáles son.
+
+`←` y `→` pasan de uno a otro, `↑` y `↓` recorren un recuadro alto y `⏎` (o `esc`) cierra la vista. Al cerrarla, los recuadros se borran y queda el resumen, con lo emitido. Sale todo seguido, el resumen y después cada comprobante con lo suyo debajo, si no pasaste por la vista previa del lote (sin terminal, con `--emitir`, con `"emitir": true` o con una config que emite sin preguntar) y si llegó `Ctrl+C` o `SIGTERM` mientras se emitía o se generaban los PDF, aunque no haya cortado nada (con el último en curso, por ejemplo): así no queda esperando una tecla. El banner de testing sale una sola vez por corrida: si ya salió arriba de la vista previa del lote, el resultado no lo repite. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
 
 ## Lote a clientes guardados
 

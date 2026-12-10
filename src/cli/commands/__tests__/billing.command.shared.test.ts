@@ -46,7 +46,7 @@ describe('setExitCodeForResults', () => {
 describe('writeResultsWithPdfs', () => {
   const emitted = [result('aprobado'), result('aprobado')];
   const withPdf = emitted.map((item) => ({ ...item, pdf: { path: '/tmp/fc.pdf' } }));
-  const interruption = { signal: new AbortController().signal, whileAsking: vi.fn() };
+  const interruption = { signal: new AbortController().signal, signaled: () => false, whileAsking: vi.fn() };
   const options = (outputJson: boolean) => ({
     config: {} as ArcliConfig,
     inputs: [{} as BillingCommandInput, {} as BillingCommandInput, {} as BillingCommandInput],
@@ -74,7 +74,7 @@ describe('writeResultsWithPdfs', () => {
     await writeResultsWithPdfs(emitted, options(false));
 
     expect(writeBillingCommandResults).toHaveBeenCalledWith(emitted, options(false).output);
-    expect(writePdfOutcomes).toHaveBeenCalledWith(emitted, withPdf, undefined);
+    expect(writePdfOutcomes).toHaveBeenCalledWith(emitted, withPdf);
     expect(vi.mocked(writeBillingCommandResults).mock.invocationCallOrder[0]).toBeLessThan(
       at(vi.mocked(attachPdfs).mock.invocationCallOrder, 0),
     );

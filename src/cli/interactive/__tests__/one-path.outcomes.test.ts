@@ -351,7 +351,8 @@ describe.each(FAMILIES)('$name: lo emitido', (family) => {
     await runBoth(family, [EMIT]);
 
     expect(recorded).toHaveLength(2);
-    expect(recorded[0]).toHaveLength(1);
+    // Lo emitido y, en la línea de abajo, con qué verificarlo.
+    expect(recorded[0]).toHaveLength(2);
     expect(recorded[1]).toEqual(recorded[0]);
   });
 });
@@ -506,8 +507,12 @@ describe('"Sí, emitir y generar el PDF"', () => {
   });
 
   const FAILING_PDF = [
-    { family: FC, missing: 'No se generó el PDF: fc del punto de venta 3, 42.', questions: PDF_QUESTIONS },
-    { family: FE, missing: 'No se generó el PDF: fe del punto de venta 3, 8.', questions: [] as Steps },
+    { family: FC, missing: 'No se generó el PDF: Factura C del punto de venta 3, 42.', questions: PDF_QUESTIONS },
+    {
+      family: FE,
+      missing: 'No se generó el PDF: Factura de exportación E del punto de venta 3, 8.',
+      questions: [] as Steps,
+    },
   ];
   const failPdf = async ({ family, questions }: (typeof FAILING_PDF)[number]) => {
     fakePdf().mockRejectedValue(new Error('sin Chrome'));

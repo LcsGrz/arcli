@@ -21,6 +21,7 @@ vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
 // La vista del lote en la terminal: muestra las vistas previas y sigue con todos (sus tests, en batch-selection).
 vi.mock('../../interactive/batch-review', async () => ({
   reviewBatch: (await import('./batch-review.fake')).keepWholeBatch,
+  reviewBatchResult: (await import('./batch-review.fake')).closeBatchResult,
 }));
 
 useEmissionSequence();
@@ -32,12 +33,12 @@ const BATCH_QUESTION = 'pregunta: ¿Emitimos los 2 comprobantes en testing?';
 const CLIENT = ['--cs', '--cuit', String(CLIENT_CUIT)];
 
 /** Pedir el número, emitir y anotarlo, sin nada en el medio. */
-function emitted(number: number, amount: number, noted = `fc del punto de venta 3, ${number}`): string[] {
+function emitted(number: number, amount: number, noted = `Factura C del punto de venta 3, ${number}`): string[] {
   return ['ARCA getNextVoucherNumber', `ARCA createVoucher ${number} por ${amount}`, `anotado: ${noted}`];
 }
 
 const FIRST = emitted(42, 1000);
-const SECOND = emitted(43, 2000, 'fc del punto de venta 3, 42 y 43');
+const SECOND = emitted(43, 2000, 'Factura C del punto de venta 3, 42 y 43');
 
 describe('un comprobante', () => {
   it.each([
@@ -211,7 +212,7 @@ describe('lo que se consulta antes de la vista previa', () => {
       'ARCA getVoucherState',
       'salida: vista previa',
       'pregunta: ¿Emitimos la nota de crédito electrónica A en testing?',
-      ...emitted(42, 1000, 'ncea del punto de venta 3, 42'),
+      ...emitted(42, 1000, 'Nota de crédito electrónica A del punto de venta 3, 42'),
       'salida: CAE',
       'fin: exit 0',
     ]);
@@ -269,14 +270,33 @@ describe('un lote', () => {
     expect(events).toEqual([
       ...FIRST,
       ...SECOND,
-      'salida: CAE, CAE',
+      // Primero los PDF: lo que pasó con cada uno va en el resumen y debajo de su recuadro.
       'pregunta: ¿Generamos los PDFs de los 2 comprobantes?',
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF guardado, PDF guardado',
+      // Sin la vista previa del lote, tampoco la del resultado: todo seguido.
+      'salida: resumen del lote, CAE, PDF guardado, CAE, PDF guardado',
       'fin: exit 0',
     ]);
+  });
+
+  it('si la pregunta del PDF falla (no es una cancelación), el aviso dice lo emitido antes del error', async () => {
+    const { events, stderr } = await runBilling(['--cargar', batch(2), '--emitir'], {
+      answers: [new Error('falló la pregunta')],
+      config: ASK,
+      tty: true,
+    });
+
+    expect(events).toEqual([
+      ...FIRST,
+      ...SECOND,
+      'pregunta: ¿Generamos los PDFs de los 2 comprobantes?',
+      'stderr: no se pudieron mostrar',
+      'error: falló la pregunta',
+      'fin: exit 1',
+    ]);
+    expect(stderr).toMatch(/42.*43/s);
   });
 
   it('confirmado con PDF: la vista del lote (que se borra al cerrarse) y una sola pregunta', async () => {
@@ -286,11 +306,11 @@ describe('un lote', () => {
       BATCH_QUESTION,
       ...FIRST,
       ...SECOND,
-      'salida: CAE, CAE',
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF guardado, PDF guardado',
+      'salida: resumen del lote',
+      'vista del resultado: CAE, PDF guardado | CAE, PDF guardado',
       'fin: exit 0',
     ]);
   });
@@ -322,12 +342,12 @@ describe('un lote', () => {
 
     expect((await runBilling(['--cargar', path], { config: ALWAYS, tty: true })).events).toEqual([
       ...FIRST,
-      ...emitted(43, 3000, 'fc del punto de venta 3, 42 y 43'),
-      'salida: CAE, vista previa, CAE',
+      ...emitted(43, 3000, 'Factura C del punto de venta 3, 42 y 43'),
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF guardado, PDF guardado',
+      // También con resumen: el de la vista previa cuenta aparte, como "sin emitir".
+      'salida: resumen del lote, CAE, PDF guardado, vista previa, CAE, PDF guardado',
       'fin: exit 0',
     ]);
   });
@@ -339,10 +359,9 @@ describe('un lote', () => {
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 42 por 1000',
       ...emitted(42, 2000),
-      'salida: rechazado, CAE',
       'PDF cargar',
       'PDF generar 42',
-      'salida: PDF guardado',
+      'salida: resumen del lote, rechazado, CAE, PDF guardado',
       'fin: exit 2',
     ]);
   });
@@ -363,10 +382,9 @@ describe('un lote cortado en el medio', () => {
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
       ...failing,
-      'salida: CAE, rechazado',
       'PDF cargar',
       'PDF generar 42',
-      'salida: PDF guardado',
+      'salida: resumen del lote, CAE, PDF guardado, rechazado',
       'error: BATCH_EMISSION_ERROR',
       'fin: exit 1',
     ]);
@@ -403,16 +421,16 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
-      'salida: CAE',
       'PDF cargar',
       'PDF generar 42',
-      'salida: PDF guardado',
+      'salida: resumen del lote',
+      'vista del resultado: CAE, PDF guardado',
       'error: BATCH_EMISSION_ERROR',
       'fin: exit 1',
     ]);
   });
 
-  it('si falla la pregunta del PDF de los procesados, el aviso va después de su CAE y antes del error', async () => {
+  it('si falla la pregunta del PDF de los procesados, el aviso con lo emitido va antes del error', async () => {
     const { events } = await runBilling(['--cargar', batch(2), '--emitir'], {
       answers: [new Error('falló la pregunta')],
       arca: ['A', 'incierta'],
@@ -424,7 +442,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
-      'salida: CAE',
+      // En un lote, el resultado sale después de los PDF: el aviso dice lo emitido.
       PDF_QUESTION,
       'stderr: no se pudieron mostrar',
       'error: BATCH_EMISSION_ERROR',

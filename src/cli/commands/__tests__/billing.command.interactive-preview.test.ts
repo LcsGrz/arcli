@@ -11,6 +11,7 @@ vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
 // La vista del lote: por defecto, se emiten todos.
 vi.mock('../../interactive/batch-review', () => ({
   reviewBatch: vi.fn(async ({ items }: { items: ReadonlyArray<{ index: number }> }) => items.map(({ index }) => index)),
+  reviewBatchResult: vi.fn(async () => undefined),
 }));
 
 // La pregunta real, espiada: para ver con que Esc la arma el comando.
@@ -124,6 +125,7 @@ describe('runInteractiveBillingPreview', () => {
     });
 
     expect(outcome).toEqual({
+      batchViewShown: false,
       confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
@@ -195,6 +197,7 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(writeTerminalOutput).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
+      batchViewShown: false,
       confirmedInteractively: true,
       excluded: [],
       items: [
@@ -284,6 +287,7 @@ describe('runInteractiveBillingPreview', () => {
     });
 
     expect(outcome).toEqual({
+      batchViewShown: false,
       confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
@@ -416,6 +420,8 @@ describe('runInteractiveBillingPreview', () => {
       expect(outcome.excluded).toEqual([1, 3]);
       // La vista se borra al cerrarse: el resultado vuelve a mostrar el recuadro y los avisos.
       expect(outcome.previewShown).toBe(false);
+      // Pasó por la vista del lote: el resultado se recorre con la misma vista.
+      expect(outcome.batchViewShown).toBe(true);
       expect(outcome.items.map(({ index, input }) => [index, input.totalAmount, input.emit])).toEqual([
         [2, 2000, true],
       ]);

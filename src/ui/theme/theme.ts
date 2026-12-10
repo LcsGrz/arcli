@@ -70,8 +70,10 @@ export type UiSymbolName =
   | 'arrow'
   | 'back'
   | 'batchCurrent'
+  | 'batchCurrentProblem'
   | 'batchCurrentSkipped'
   | 'batchKept'
+  | 'batchProblem'
   | 'batchSkipped'
   | 'bullet'
   | 'check'
@@ -343,8 +345,10 @@ export const UI_THEME: UiTheme = {
     arrow: { ascii: '->', unicode: '→' },
     back: { ascii: '<', unicode: '←' },
     batchCurrent: { ascii: '[*]', unicode: '◉' },
+    batchCurrentProblem: { ascii: '[x]', unicode: '⊗' },
     batchCurrentSkipped: { ascii: '[-]', unicode: '◎' },
     batchKept: { ascii: '*', unicode: '●' },
+    batchProblem: { ascii: 'x', unicode: '✕' },
     batchSkipped: { ascii: '-', unicode: '○' },
     bullet: { ascii: '-', unicode: '•' },
     check: { ascii: 'v', unicode: '✓' },
