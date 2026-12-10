@@ -43,25 +43,29 @@ export async function offerConfig(offer: ConfigOffer | undefined): Promise<void>
 
 /**
  * La cuenta de la FCE escrita a mano (`bankAccountToSave`): "Sí" la suma a las guardadas como `arcli config agregar
- * cuenta <CBU> [ALIAS]`, con nombre automatico, sin tocar las otras. Lo que el cambio hizo ademas se dice en terminos
- * del asistente (`offer.notice`), no con los comandos del aviso de `config`. Si mientras tanto otra terminal guardo el
- * mismo CBU, ya esta guardado: no hay error despues de emitir.
+ * cuenta <CBU> [ALIAS]`, con nombre automatico, sin tocar las otras. Lo que el cambio hizo de verdad (la config se relee:
+ * otra terminal pudo cambiarla despues de la pregunta) se dice en terminos del asistente, no con los comandos del aviso
+ * de `config`. Si otra terminal guardo el mismo CBU, ya esta guardado: no hay error despues de emitir.
  */
 export async function offerSavingBankAccount(offer: BankAccountOffer | undefined): Promise<void> {
   if (!offer || !(await confirmSaving(offer.message))) {
     return;
   }
 
-  const change = withConfigService((service) =>
-    findBankAccount(listBankAccounts(service.getConfig()).accounts, offer.cbu)
-      ? undefined
-      : service.addAccount(offer.cbu, offer.alias),
-  );
+  const removedAlias = withConfigService((service) => {
+    const config = service.getConfig();
 
-  if (change && offer.notice) {
-    writeTerminalOutput(noticePanel(offer.notice, 'success'));
-  } else if (change?.warnings?.length) {
-    // Un alias que no se podia leer: la pregunta no lo nombro.
-    writeTerminalOutput(noticePanel('CBU guardado. Se borró el alias de la config, que no se podía leer.', 'success'));
+    if (findBankAccount(listBankAccounts(config).accounts, offer.cbu)) {
+      return undefined;
+    }
+
+    // `addAccount` solo avisa algo cuando borra el alias suelto (o ilegible) que habia sin cuentas.
+    return service.addAccount(offer.cbu, offer.alias).warnings?.length ? { alias: config.aliasCbu } : undefined;
+  });
+
+  if (removedAlias) {
+    const alias = removedAlias.alias === undefined ? 'el alias' : `el alias ${removedAlias.alias}`;
+
+    writeTerminalOutput(noticePanel(`CBU guardado. Se borró ${alias} de la config.`, 'success'));
   }
 }

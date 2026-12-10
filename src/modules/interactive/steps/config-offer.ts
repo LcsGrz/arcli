@@ -13,11 +13,6 @@ export interface BankAccountOffer {
   readonly alias?: string;
   readonly cbu: string;
   readonly message: string;
-  /**
-   * Lo que se avisa despues de guardar, en terminos del asistente: sin cuentas y sin alias escrito, el `aliasCbu`
-   * suelto de la config (de otro CBU) se borra, y la pregunta ya lo dice.
-   */
-  readonly notice?: string;
 }
 
 /**
@@ -50,7 +45,6 @@ export function bankAccountToSave(
     return {
       cbu,
       message: `¿Guardamos el CBU en la config para la próxima y borramos el alias ${saved.aliasCbu}, que es de otro CBU?`,
-      notice: `CBU guardado. Se borró el alias ${saved.aliasCbu} de la config.`,
     };
   }
 

@@ -371,7 +371,7 @@ describe('golden de pantallas: FCE', () => {
       config: TWO_ACCOUNTS,
     }));
 
-  it('con dos cuentas, a 40 columnas y en ASCII: la lista y la vista previa no pasan de 40 ni usan otros símbolos', async () => {
+  it('con dos cuentas, a 40 columnas y en ASCII: las cajas no pasan de 40, y ni ellas ni las opciones de la lista (que se parten, como en Cuentas bancarias) usan otros símbolos', async () => {
     vi.stubEnv('ARCLI_ASCII', '1');
     process.stdout.columns = 40;
 

@@ -89,6 +89,24 @@ describe('guardar el CBU con un alias de otra cuenta en la config', () => {
     expect(shown).not.toContain('arcli config');
   });
 
+  it('si otra terminal guardó otra cuenta antes del "Sí", la suma sin decir que borró un alias que no borró', async () => {
+    const offered = saved();
+    const OTHER = '0170099220000067797370';
+
+    vi.mocked(confirm).mockImplementationOnce(async () => {
+      withConfig((service) => service.addAccount(OTHER, 'otra.cuenta', { nombre: 'galicia' }));
+
+      return true;
+    });
+
+    await offerSavingCbu(offered, STATE, true);
+
+    // La otra quedó predeterminada, con su alias; la escrita se sumó sin tocarla.
+    expect(saved()).toEqual({ aliasCbu: 'otra.cuenta', cbu: OTHER });
+    expect(withConfig((service) => service.getConfig().cuentas?.map((account) => account.cbu))).toEqual([OTHER, CBU]);
+    expect(stripAnsi(output)).not.toContain('Se borró');
+  });
+
   it('si otra terminal guardó el mismo CBU mientras tanto, queda guardado, sin error ni aviso', async () => {
     const offered = saved();
 

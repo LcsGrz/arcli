@@ -121,6 +121,8 @@ const OTHER_ACCOUNT = 'Otra cuenta';
 const CBU_QUESTION = /^CBU del emisor \(22 dígitos\):/;
 const ALIAS_QUESTION = /^Alias del CBU:/;
 const SAVE_ACCOUNT = /^¿Guardamos la cuenta /;
+/** Solo la oferta de guardar la cuenta: la de guardar el receptor como cliente también empieza con "¿Guardamos". */
+const ACCOUNT_OFFER = /^¿Guardamos (la cuenta|el CBU)/;
 
 /** El CBU entero o abreviado como en el diseño (`0110…5678`). */
 function cbuPattern(cbu: string): string {
@@ -489,10 +491,7 @@ describe('después del CAE, guardar la cuenta escrita a mano', () => {
     expect(storedConfig().cuentas).toBeUndefined();
   });
 
-  // Tests primero (cuenta en el asistente): sigue en it.fails porque la aserción final también atrapa "¿Guardamos a …
-  // como cliente para la próxima?", que el mismo guion responde (NOT_AS_CLIENT): falla con la cuenta bien resuelta. Lo
-  // que fija está cubierto, con la oferta de la cuenta sola, en "decisiones del diseño" (abajo). Falta corregirla.
-  it.fails('"Otra cuenta" con el CBU de una cuenta guardada no ofrece guardarla de nuevo', async () => {
+  it('"Otra cuenta" con el CBU de una cuenta guardada no ofrece guardarla de nuevo', async () => {
     const session = approvingSession(seedTwoAccounts());
     const requests = await walk(
       [
@@ -508,7 +507,7 @@ describe('después del CAE, guardar la cuenta escrita a mano', () => {
     );
 
     expect(optional(requests.at(-1), '2101')).toBe(NACION);
-    expect(screens.asked.some((message) => /^¿Guardamos/.test(message))).toBe(false);
+    expect(screens.asked.some((message) => ACCOUNT_OFFER.test(message))).toBe(false);
   });
 });
 
@@ -658,9 +657,6 @@ function seedWithoutDefault(): Record<string, unknown> {
     service.repairUnset('cuenta', 'galicia');
   });
 }
-
-/** Solo la oferta de guardar la cuenta: la de guardar el receptor como cliente también empieza con "¿Guardamos". */
-const ACCOUNT_OFFER = /^¿Guardamos (la cuenta|el CBU)/;
 
 describe('decisiones del diseño sobre las dudas de los tests', () => {
   it('dos cuentas sin predeterminada: la lista arranca en la primera y la oferta va sin el paréntesis', async () => {

@@ -176,7 +176,6 @@ describe('lo que se ofrece guardar en la config (REV-74, #16)', () => {
     expect(bankAccountToSave(fce, { aliasCbu: 'otra.cuenta' }, true)).toEqual({
       cbu: '0170099220000067797370',
       message: '¿Guardamos el CBU en la config para la próxima y borramos el alias otra.cuenta, que es de otro CBU?',
-      notice: 'CBU guardado. Se borró el alias otra.cuenta de la config.',
     });
     expect(bankAccountToSave({ ...fce, cbuAlias: 'mi.alias' }, { aliasCbu: 'otra.cuenta' }, true)).toEqual({
       alias: 'mi.alias',

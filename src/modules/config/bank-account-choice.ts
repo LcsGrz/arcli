@@ -1,6 +1,6 @@
 import { isSameCbu } from '../../lib/identity/cbu';
 
-import { type BankAccount, type BankAccounts, findBankAccount } from './bank-accounts';
+import { type BankAccount, type BankAccounts, findBankAccount, looksLikeCbu } from './bank-accounts';
 
 /**
  * Lo que se eligió en una FCE (flags, `--cargar` o el asistente): una cuenta guardada por nombre o CBU, o un CBU escrito,
@@ -33,7 +33,12 @@ export function resolveBankAccountChoice(
   choice: BankAccountChoice,
 ): ChosenBankAccount {
   const byName = choice.nombre === undefined ? undefined : findBankAccount(accounts, choice.nombre);
-  const byCbu = choice.cbu === undefined ? undefined : findBankAccount(accounts, choice.cbu);
+  // Solo por CBU: `--cbu nacion` no es la cuenta nacion, es un CBU inválido (lo dice la validación del CBU).
+  const typedCbu = choice.cbu;
+  const byCbu =
+    typedCbu === undefined || !looksLikeCbu(typedCbu)
+      ? undefined
+      : accounts.find((saved) => isSameCbu(saved.cbu, typedCbu));
   const typedSaved = byCbu && (choice.alias === undefined || choice.alias === byCbu.alias) ? byCbu : undefined;
   const account = byName ?? typedSaved ?? (choice.cbu === undefined ? predeterminada : undefined);
 
