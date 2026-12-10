@@ -60,10 +60,7 @@ export function monotributoCategoryChoices(
  */
 export function monotributoBlockKeys({ columns = false } = {}): ReadonlyArray<readonly [string, string]> {
   return [
-    [
-      `${uiSymbol('moreLeft')}${uiSymbol('moreRight')}`,
-      columns ? 'mover columnas; después de la última, cambiar de bloque' : 'cambiar de bloque',
-    ],
+    [uiSymbol('keysSide'), columns ? 'mover columnas; después de la última, cambiar de bloque' : 'cambiar de bloque'],
     [uiSymbol('keyEnter'), 'volver al menú'],
   ];
 }
