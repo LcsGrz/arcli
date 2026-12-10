@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { BatchEmissionError } from '../../modules/billing/billing.batch';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import { previewBilling } from '../../modules/billing/billing.preview';
@@ -71,6 +72,10 @@ export function registerBillingCommandOptions(command: Command): void {
 export async function writeResultsWithPdfs(
   results: BillingExecutionResult[],
   options: {
+    /** Por defecto, en testing, si no se eligió en la vista del lote, que ya lo mostró. */
+    readonly banner?: boolean;
+    /** Se eligió en la vista del lote: el resultado se recorre con la misma vista, sin repetir el banner. */
+    readonly batchViewShown?: boolean;
     readonly config: ArcliConfig;
     /** Los lugares del lote que se sacaron en la vista del lote. */
     readonly excluded?: readonly number[];
@@ -85,19 +90,23 @@ export async function writeResultsWithPdfs(
   const { positions } = options.output;
 
   if (!options.output.outputJson && positions && showsBatchResult(results, positions)) {
-    // Primero los PDF (y su pregunta): lo que pase con cada uno va en el resumen y debajo de su recuadro.
-    const withPdfs = await attachPdfsOf(results, options);
+    try {
+      // Primero los PDF (y su pregunta): lo que pase con cada uno va en el resumen y debajo de su recuadro.
+      const withPdfs = await attachPdfsOf(results, options);
 
-    recordFailedPdfs(withPdfs);
-    await writeBatchResult(withPdfs, {
-      environment: options.output.environment,
-      excluded: options.excluded ?? [],
-      // Tras la segunda señal no se abre nada: sale todo seguido.
-      interactive: options.interactive && !isCutting(),
-      positions,
-      raw: options.output.raw,
-    });
-    writeLocalSaveNotices(saves);
+      recordFailedPdfs(withPdfs);
+      await writeBatchResult(withPdfs, {
+        banner: options.banner ?? !options.batchViewShown,
+        environment: options.output.environment,
+        excluded: options.excluded ?? [],
+        interruption: options.interruption,
+        positions,
+        raw: options.output.raw,
+        view: Boolean(options.batchViewShown) && options.interactive,
+      });
+    } finally {
+      writeLocalSaveNotices(saves);
+    }
 
     return true;
   }
@@ -121,7 +130,7 @@ export async function writeResultsWithPdfs(
     writeBillingCommandResults(withPdfs, options.output);
     await writeLocalSaveNoticesAfterJson(saves);
   } else {
-    writePdfOutcomes(results, withPdfs, options.output.positions);
+    writePdfOutcomes(results, withPdfs);
   }
 
   return false;
@@ -142,6 +151,11 @@ async function attachPdfsOf(
   return isCutting()
     ? attachPdfs({ ...pdfOptions, interactive: false }, withoutGeneratingPdfs(defaultPdfStepDependencies))
     : attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption));
+}
+
+/** Un lote cortado con Ctrl+C o `SIGTERM`: antes de enviar el que seguía (`CANCELLED`). */
+function isCutBySignal(error: unknown): boolean {
+  return error instanceof BatchEmissionError && error.details.codigoCausa === 'CANCELLED';
 }
 
 /** Si tampoco se puede escribir el aviso, lo que importa es el error de emision. */
@@ -258,6 +272,7 @@ export async function executeBillingCommand(
       : startSpinner(emitting ? `Emitiendo ${emittedVouchers} en ARCA...` : 'Preparando la vista previa...');
 
     const deliveryOptions = {
+      batchViewShown: preview.batchViewShown,
       config: runtime.config,
       excluded,
       inputs,
@@ -306,7 +321,13 @@ export async function executeBillingCommand(
         spinner?.stop();
 
         if ('error' in outcome) {
-          const perVoucherShown = await writeInterruptedResults(results, { ...deliveryOptions, interruption });
+          const perVoucherShown = await writeInterruptedResults(results, {
+            ...deliveryOptions,
+            // Cortado con una señal: no se abre la vista, sale todo seguido.
+            batchViewShown: deliveryOptions.batchViewShown && !isCutBySignal(outcome.error),
+            banner: !deliveryOptions.batchViewShown,
+            interruption,
+          });
 
           await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });
 
@@ -315,9 +336,21 @@ export async function executeBillingCommand(
 
         setExitCodeForResults(results);
 
-        const perVoucherShown = await writeResultsWithPdfs(results, { ...deliveryOptions, interruption });
+        let perVoucherShown = false;
 
-        await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });
+        try {
+          perVoucherShown = await writeResultsWithPdfs(results, { ...deliveryOptions, interruption });
+        } catch (error) {
+          // Lo emitido con CAE siempre se dice: si la entrega de un lote falla (la pregunta del PDF, la vista), como en
+          // un lote cortado.
+          if (!runtime.outputJson && showsBatchResult(results, deliveryOptions.output.positions)) {
+            warnPartialResultsFailure(results);
+          }
+
+          throw error;
+        } finally {
+          await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });
+        }
       },
     );
   } catch (error) {

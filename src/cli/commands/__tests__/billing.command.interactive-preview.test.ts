@@ -125,6 +125,7 @@ describe('runInteractiveBillingPreview', () => {
     });
 
     expect(outcome).toEqual({
+      batchViewShown: false,
       confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
@@ -196,6 +197,7 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(writeTerminalOutput).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
+      batchViewShown: false,
       confirmedInteractively: true,
       excluded: [],
       items: [
@@ -285,6 +287,7 @@ describe('runInteractiveBillingPreview', () => {
     });
 
     expect(outcome).toEqual({
+      batchViewShown: false,
       confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
@@ -417,6 +420,8 @@ describe('runInteractiveBillingPreview', () => {
       expect(outcome.excluded).toEqual([1, 3]);
       // La vista se borra al cerrarse: el resultado vuelve a mostrar el recuadro y los avisos.
       expect(outcome.previewShown).toBe(false);
+      // Pasó por la vista del lote: el resultado se recorre con la misma vista.
+      expect(outcome.batchViewShown).toBe(true);
       expect(outcome.items.map(({ index, input }) => [index, input.totalAmount, input.emit])).toEqual([
         [2, 2000, true],
       ]);

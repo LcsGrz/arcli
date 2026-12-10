@@ -196,8 +196,9 @@ describe('fuera de la terminal o con la decisión tomada, el lote sale como siem
     expect(reviewBatch).not.toHaveBeenCalled();
     expect(questions(run)).toEqual([]);
     expect(amounts(run)).toEqual([1000, 2000, 3000]);
-    // El resultado, uno por vez en la vista del resultado.
-    expect(resultPanels()).toMatch(/· 1 DE 3 .*· 2 DE 3 .*· 3 DE 3 /);
+    // Sin la vista previa del lote, tampoco la del resultado: todo seguido.
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(plain(run.stdout)).toMatch(/· 1 DE 3 .*· 2 DE 3 .*· 3 DE 3 /);
   });
 
   it('con --previsualizar, aunque haya una terminal: las 3 vistas previas, sin preguntar ni emitir', async () => {

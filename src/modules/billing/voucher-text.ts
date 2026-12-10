@@ -64,7 +64,7 @@ function numberedList(items: readonly string[]): string {
 }
 
 /** "Factura A · 3 de 7": el título con el lugar en el lote, el mismo en la vista previa y en la emisión. */
-export function formatBatchTitle(title: string, position?: BatchPosition): string {
+function formatBatchTitle(title: string, position?: BatchPosition): string {
   return position ? `${title} ${uiSymbol('separator')} ${position.index} de ${position.total}` : title;
 }
 

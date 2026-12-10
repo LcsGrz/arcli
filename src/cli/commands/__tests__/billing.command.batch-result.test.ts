@@ -1,9 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { stripAnsi } from '../../../ui';
-import { type BatchResultItem, formatBatchResultSummary } from '../billing.command.batch-result';
+import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
+import { stripAnsi, writeTerminalOutput } from '../../../ui';
+import { reviewBatchResult } from '../../interactive/batch-review';
+import { type DeliveryInterruption, isCutting } from '../../interruption';
+import { type BatchResultItem, formatBatchResultSummary, writeBatchResult } from '../billing.command.batch-result';
 
-const item = (index: number, flags: Partial<Pick<BatchResultItem, 'problem' | 'warning'>> = {}): BatchResultItem => ({
+vi.mock('../../../ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../ui')>()),
+  writeTerminalOutput: vi.fn(),
+}));
+vi.mock('../../interactive/batch-review', () => ({ reviewBatchResult: vi.fn(async () => undefined) }));
+vi.mock('../../interruption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../interruption')>()),
+  isCutting: vi.fn(() => false),
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+const item = (
+  index: number,
+  flags: Partial<Pick<BatchResultItem, 'pending' | 'problem' | 'warning'>> = {},
+): BatchResultItem => ({
   index,
   panel: '',
   problem: false,
@@ -11,10 +31,13 @@ const item = (index: number, flags: Partial<Pick<BatchResultItem, 'problem' | 'w
   ...flags,
 });
 
-function summary(items: readonly BatchResultItem[], excluded: readonly number[] = []): string {
-  return stripAnsi(formatBatchResultSummary(items, excluded))
+const flat = (text: string) =>
+  stripAnsi(text)
     .replace(/[─-╿▎\s]+/g, ' ')
     .trim();
+
+function summary(items: readonly BatchResultItem[], excluded: readonly number[] = [], emitted: string[] = []): string {
+  return flat(formatBatchResultSummary(items, { emitted, excluded }));
 }
 
 describe('el resumen del resultado del lote', () => {
@@ -38,5 +61,229 @@ describe('el resumen del resultado del lote', () => {
     expect(text).toContain('2 tuvieron problemas: #1 y #2.');
     expect(text).toContain('1 tiene avisos: #2.');
     expect(text).not.toContain('sac');
+  });
+
+  it('los que quedaron en vista previa no cuentan como procesados: tienen su línea', () => {
+    const text = summary([item(1), item(2, { pending: true }), item(3, { pending: true }), item(4)]);
+
+    expect(text).toContain('2 de 2 salieron bien.');
+    expect(text).toContain('2 quedaron sin emitir: #2 y #3.');
+  });
+
+  it('debajo, lo emitido y con qué verificarlo, que queda al cerrar la vista', () => {
+    const text = summary(
+      [item(1), item(2)],
+      [],
+      ['Se emitieron: fc del punto de venta 3, 42 y 43. Verificalos con `x`.'],
+    );
+
+    expect(text).toMatch(/salieron bien\. Se emitieron: fc del punto de venta 3, 42 y 43\./);
+  });
+});
+
+function createResult(overrides: Partial<BillingExecutionResult> = {}): BillingExecutionResult {
+  return {
+    dryRun: false,
+    environment: 'testing',
+    payload: { CbteTipo: 11, ImpTotal: 1000, PtoVta: 3 } as never,
+    response: {
+      cae: '75123456789012',
+      caeVencimiento: '20261130',
+      errors: [],
+      events: [],
+      observaciones: [],
+      observacion: null,
+      raw: null,
+      resultado: 'A',
+      suggestions: [],
+      status: 'aprobado',
+    },
+    voucherKind: {
+      arcaType: 11,
+      displayName: 'Factura C',
+      family: 'factura',
+      isElectronicCredit: false,
+      letter: 'c',
+      shortcut: 'fc',
+    },
+    voucherNumber: 42,
+    ...overrides,
+  } as BillingExecutionResult;
+}
+
+const interruption = (aborted = false): DeliveryInterruption => {
+  const controller = new AbortController();
+
+  if (aborted) {
+    controller.abort();
+  }
+
+  return { signal: controller.signal, whileAsking: async (ask) => ask() };
+};
+
+/** Escribe el resultado de `results` (el 2.º, el que se mira) y devuelve el resumen y lo que recibió la vista. */
+async function write(
+  results: readonly BillingExecutionResult[],
+  options: { readonly aborted?: boolean; readonly view?: boolean } = {},
+) {
+  await writeBatchResult(results, {
+    banner: true,
+    environment: 'testing',
+    excluded: [],
+    interruption: interruption(options.aborted),
+    positions: results.map((_, position) => ({ index: position + 1, total: results.length })),
+    raw: false,
+    view: options.view ?? true,
+  });
+
+  const [first] = vi.mocked(writeTerminalOutput).mock.calls;
+
+  return {
+    summary: flat(String(first?.[0])),
+    view: vi.mocked(reviewBatchResult).mock.lastCall?.[0].items ?? [],
+    written: flat(
+      vi
+        .mocked(writeTerminalOutput)
+        .mock.calls.map(([text]) => text)
+        .join('\n'),
+    ),
+  };
+}
+
+describe('qué cuenta en el resumen', () => {
+  it('un receptor que no se intentó guardar porque la base de clientes dejó de poder usarse es un problema', async () => {
+    const { summary: text, view } = await write([
+      createResult(),
+      createResult({ savedClientSave: { result: { kind: 'skipped' } }, voucherNumber: 43 }),
+    ]);
+
+    expect(text).toContain('1 tuvo problemas: #2.');
+    expect(view.map(({ problem }) => problem)).toEqual([false, true]);
+    expect(flat(view[1]?.panel ?? '')).toContain('No se intentó guardar el receptor como cliente');
+  });
+
+  it('un rechazado con observaciones de ARCA es un problema, no también un aviso', async () => {
+    const { summary: text } = await write([
+      createResult(),
+      createResult({
+        response: {
+          ...createResult().response,
+          cae: '',
+          observaciones: ['10015: el documento no es válido'],
+          resultado: 'R',
+          status: 'rechazado',
+        },
+      }),
+    ]);
+
+    expect(text).toContain('1 tuvo problemas: #2.');
+    expect(text).not.toContain('avisos');
+  });
+
+  it('un aprobado con observaciones es un aviso', async () => {
+    const { summary: text } = await write([
+      createResult(),
+      createResult({
+        response: { ...createResult().response, observaciones: ['10063: algo'], resultado: 'O', status: 'observado' },
+      }),
+    ]);
+
+    expect(text).toContain('2 de 2 salieron bien.');
+    expect(text).toContain('1 tiene avisos: #2.');
+  });
+
+  it.each(['failed', 'skipped'] as const)(
+    'lo emitido que no se guardó en esta computadora (%s) es un aviso',
+    async (kind) => {
+      const { summary: text } = await write([
+        createResult(),
+        createResult({ localRecord: { kind, reason: 'locked' } as never, voucherNumber: 43 }),
+      ]);
+
+      expect(text).toContain('2 de 2 salieron bien.');
+      expect(text).toContain('1 tiene avisos: #2.');
+    },
+  );
+});
+
+describe('cuándo se abre la vista del resultado', () => {
+  const RESULTS = [createResult(), createResult({ voucherNumber: 43 })];
+
+  it('si pasó por la vista previa del lote, el resumen arriba y los recuadros en la vista', async () => {
+    const { view, written } = await write(RESULTS);
+
+    expect(view).toHaveLength(2);
+    expect(written).not.toContain('FACTURA C · 1 DE 2');
+    expect(written).toContain('Se emitieron: fc del punto de venta 3, 42 y 43.');
+  });
+
+  it('sin la vista previa del lote, todo seguido', async () => {
+    const { written } = await write(RESULTS, { view: false });
+
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(written).toMatch(/RESULTADO DEL LOTE .*FACTURA C · 1 DE 2 .*FACTURA C · 2 DE 2/);
+  });
+
+  it('con la segunda señal (`isCutting`), todo seguido sin abrir la vista', async () => {
+    vi.mocked(isCutting).mockReturnValueOnce(true);
+
+    const { written } = await write(RESULTS);
+
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(written).toMatch(/RESULTADO DEL LOTE .*FACTURA C · 1 DE 2 .*FACTURA C · 2 DE 2/);
+  });
+
+  it('con una señal ya recibida (el PDF ya no se espera), todo seguido sin abrir la vista', async () => {
+    const { written } = await write(RESULTS, { aborted: true });
+
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(written).toContain('FACTURA C · 2 DE 2');
+  });
+
+  it('si la señal llega antes de abrirla (`whileAsking` no pregunta), los recuadros salen debajo del resumen', async () => {
+    await writeBatchResult(RESULTS, {
+      banner: false,
+      environment: 'testing',
+      excluded: [],
+      interruption: { signal: new AbortController().signal, whileAsking: async () => undefined },
+      positions: [
+        { index: 1, total: 2 },
+        { index: 2, total: 2 },
+      ],
+      raw: false,
+      view: true,
+    });
+
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(flat(String(vi.mocked(writeTerminalOutput).mock.lastCall?.[0]))).toContain('FACTURA C · 2 DE 2');
+  });
+
+  it('el banner, solo si la vista previa del lote no lo mostró', async () => {
+    const { written } = await write(RESULTS);
+
+    expect(written).toContain('Estás en TESTING');
+
+    vi.mocked(writeTerminalOutput).mockClear();
+    await writeBatchResult(RESULTS, {
+      banner: false,
+      environment: 'testing',
+      excluded: [],
+      interruption: interruption(),
+      positions: [
+        { index: 1, total: 2 },
+        { index: 2, total: 2 },
+      ],
+      raw: false,
+      view: true,
+    });
+
+    expect(
+      flat(
+        vi
+          .mocked(writeTerminalOutput)
+          .mock.calls.map(([text]) => text)
+          .join('\n'),
+      ),
+    ).not.toContain('Estás en TESTING');
   });
 });

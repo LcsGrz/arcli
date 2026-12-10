@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { first } from '../../../testing/indices';
-import { stripAnsi } from '../../../ui';
+import { stripAnsi, testingBanner } from '../../../ui';
 
 import {
   batch,
@@ -244,6 +244,29 @@ describe('en la terminal, uno por vez', () => {
     expect(plain(run.stdout)).not.toMatch(/FACTURA C · \d DE 6/i);
   });
 
+  it('en el resumen, lo emitido y con qué verificarlo: es lo que queda arriba al cerrar la vista', async () => {
+    reviewBatch.mockResolvedValue([1, 2, 3, 4, 5]);
+
+    await runBilling(['--cargar', mixedBatch(6)], { ...MIXED, ...TTY, answers: [EMIT_WITH_PDF] });
+
+    expect(plain(first(stdoutBeforeResult))).toMatch(
+      /RESULTADO DEL LOTE .*Se emitieron: fc del punto de venta 3, del 42 al 45\. Verificalos con `arcli/,
+    );
+  });
+
+  it('si la vista del resultado falla (no es una cancelación), el aviso dice lo emitido y el cliente no guardado', async () => {
+    reviewBatch.mockResolvedValue([1, 2, 3, 4, 5]);
+    reviewBatchResult.mockRejectedValue(new Error('la terminal se cerró'));
+
+    const run = await runBilling(['--cargar', mixedBatch(6)], { ...MIXED, ...TTY, answers: [EMIT_WITH_PDF] });
+    const stderr = plain(run.stderr);
+
+    expect(stderr).toContain('No se pudieron mostrar');
+    expect(stderr).toMatch(/del 42 al 45/);
+    expect(stderr).toContain(CLIENT_NOT_SAVED);
+    expect(run.events.at(-1)).toBe('fin: exit 1');
+  });
+
   it('los avisos y problemas de cada uno van en su recuadro de la vista, debajo del comprobante', async () => {
     reviewBatch.mockResolvedValue([1, 2, 3, 4, 5]);
 
@@ -262,7 +285,12 @@ describe('en la terminal, uno por vez', () => {
   });
 
   it('el banner de TESTING sale una sola vez, no dentro de cada recuadro', async () => {
-    reviewBatch.mockResolvedValue([1, 2, 3]);
+    // La vista previa del lote de verdad escribe el banner arriba de la vista: el resultado no lo repite.
+    reviewBatch.mockImplementation(async () => {
+      process.stdout.write(testingBanner());
+
+      return [1, 2, 3];
+    });
 
     const run = await runBilling(['--cargar', batch(3)], { ...TTY, answers: [EMIT] });
 
@@ -271,16 +299,18 @@ describe('en la terminal, uno por vez', () => {
     expect(count(`${everything(run)}\n${JSON.stringify(reviewBatchResult.mock.lastCall)}`, BANNER)).toBe(1);
   });
 
-  it('con la pregunta del PDF después de emitir, cada recuadro de la vista trae lo que pasó con su PDF', async () => {
+  it('con --emitir no pasó por la vista previa del lote: todo seguido, cada uno con su PDF debajo', async () => {
     const run = await runBilling(['--cargar', batch(3), '--emitir'], {
       ...TTY,
       answers: [MAKE_PDFS],
       config: { pdf: 'preguntar' },
     });
+    const output = plain(run.stdout);
 
     expect(run.events).toContain(PDFS_QUESTION);
-    expect(resultView().map(({ panel }) => panel.includes('PDF guardado'))).toEqual([true, true, true]);
-    expect(plain(run.stdout)).not.toContain('PDF guardado');
+    expect(reviewBatchResult).not.toHaveBeenCalled();
+    expect(beforeFirstVoucher(output, 3)).toContain('3 de 3 salieron bien.');
+    expect(byVoucher(output, 3).map((text) => count(text, 'PDF guardado'))).toEqual([1, 1, 1]);
   });
 
   it('un lote cortado: el resumen y la vista de los procesados, y el error con Sin procesar como siempre', async () => {

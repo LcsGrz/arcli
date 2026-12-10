@@ -74,7 +74,7 @@ describe('writeResultsWithPdfs', () => {
     await writeResultsWithPdfs(emitted, options(false));
 
     expect(writeBillingCommandResults).toHaveBeenCalledWith(emitted, options(false).output);
-    expect(writePdfOutcomes).toHaveBeenCalledWith(emitted, withPdf, undefined);
+    expect(writePdfOutcomes).toHaveBeenCalledWith(emitted, withPdf);
     expect(vi.mocked(writeBillingCommandResults).mock.invocationCallOrder[0]).toBeLessThan(
       at(vi.mocked(attachPdfs).mock.invocationCallOrder, 0),
     );

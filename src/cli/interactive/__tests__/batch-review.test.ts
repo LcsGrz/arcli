@@ -6,10 +6,13 @@ import { BillingService } from '../../../modules/billing/billing.service';
 import { systemClock } from '../../../services/time/system-clock';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
-import { reviewBatch } from '../batch-review';
-import { reviewBatchPanels } from '../prompts';
+import { reviewBatch, reviewBatchResult } from '../batch-review';
+import { reviewBatchPanels, showBatchResultPanels } from '../prompts';
 
-vi.mock('../prompts', () => ({ reviewBatchPanels: vi.fn(async () => [2]) }));
+vi.mock('../prompts', () => ({
+  reviewBatchPanels: vi.fn(async () => [2]),
+  showBatchResultPanels: vi.fn(async () => undefined),
+}));
 
 const RUNTIME = {
   config: { cert: {}, emisor: {}, key: {}, output: {}, puntoVentaPorDefecto: 3 },
@@ -100,5 +103,29 @@ describe('reviewBatch', () => {
     const { all } = await shownBy('produccion');
 
     expect(all).not.toMatch(BANNER);
+  });
+});
+
+describe('reviewBatchResult', () => {
+  const ITEMS = [{ index: 1, panel: 'uno', problem: false }];
+
+  it('le pasa a la vista los recuadros del resultado', async () => {
+    await reviewBatchResult({ items: ITEMS });
+
+    expect(showBatchResultPanels).toHaveBeenLastCalledWith(ITEMS);
+  });
+
+  it('Ctrl+C en la vista solo la cierra: lo emitido ya está en ARCA', async () => {
+    vi.mocked(showBatchResultPanels).mockRejectedValueOnce(
+      Object.assign(new Error('Ctrl+C'), { name: 'ExitPromptError' }),
+    );
+
+    await expect(reviewBatchResult({ items: ITEMS })).resolves.toBeUndefined();
+  });
+
+  it('cualquier otro error sube, para que quien la abrió informe lo emitido', async () => {
+    vi.mocked(showBatchResultPanels).mockRejectedValueOnce(new Error('la terminal se cerró'));
+
+    await expect(reviewBatchResult({ items: ITEMS })).rejects.toThrow('la terminal se cerró');
   });
 });

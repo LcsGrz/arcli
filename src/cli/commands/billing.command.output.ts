@@ -1,7 +1,7 @@
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import { serializeBillingOutput } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
-import { type BatchPosition, formatBatchTitle } from '../../modules/billing/voucher-text';
+import type { BatchPosition } from '../../modules/billing/voucher-text';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { noticePanel, testingBanner, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
@@ -102,25 +102,20 @@ export function writePartialResultsFailure(results: readonly BillingExecutionRes
   markEmissionsAnnounced();
 }
 
-/** En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y los avisos nuevos. */
+/**
+ * En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y los avisos nuevos. Es el de un
+ * comprobante solo o un array de uno: el de un lote de mas de uno va debajo de su recuadro, en el resultado del lote.
+ */
 export function writePdfOutcomes(
   before: readonly BillingExecutionResult[],
   after: readonly BillingExecutionResult[],
-  /** El lugar en el archivo de cada uno, como en `formatBillingOutputs`. */
-  positions?: readonly BatchPosition[],
 ): void {
-  const blocks = after.flatMap((result, index) => {
-    const position = batchPositionOf(index, after.length, after.length > 1, positions);
-    // Un array de uno no lleva rotulo en el PDF, como siempre; uno solo de un lote mas grande (cortado), si.
-    const label =
-      position && position.total > 1 ? formatBatchTitle(result.voucherKind.displayName, position) : undefined;
-    const newWarnings = (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0);
-
-    return [
-      ...(result.pdf ? [formatPdfOutcomeAsText(result.pdf, label)] : []),
-      ...newWarnings.map((warning) => noticePanel(label ? `${label}: ${warning}` : warning, 'warning')),
-    ];
-  });
+  const blocks = after.flatMap((result, index) => [
+    ...(result.pdf ? [formatPdfOutcomeAsText(result.pdf)] : []),
+    ...(result.warnings ?? [])
+      .slice(before[index]?.warnings?.length ?? 0)
+      .map((warning) => noticePanel(warning, 'warning')),
+  ]);
 
   if (blocks.length > 0) {
     writeTerminalOutput(blocks.join('\n'));

@@ -275,10 +275,28 @@ describe('un lote', () => {
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: resumen del lote',
-      'vista del resultado: CAE, PDF guardado | CAE, PDF guardado',
+      // Sin la vista previa del lote, tampoco la del resultado: todo seguido.
+      'salida: resumen del lote, CAE, PDF guardado, CAE, PDF guardado',
       'fin: exit 0',
     ]);
+  });
+
+  it('si la pregunta del PDF falla (no es una cancelación), el aviso dice lo emitido antes del error', async () => {
+    const { events, stderr } = await runBilling(['--cargar', batch(2), '--emitir'], {
+      answers: [new Error('falló la pregunta')],
+      config: ASK,
+      tty: true,
+    });
+
+    expect(events).toEqual([
+      ...FIRST,
+      ...SECOND,
+      'pregunta: ¿Generamos los PDFs de los 2 comprobantes?',
+      'stderr: no se pudieron mostrar',
+      'error: falló la pregunta',
+      'fin: exit 1',
+    ]);
+    expect(stderr).toMatch(/42.*43/s);
   });
 
   it('confirmado con PDF: la vista del lote (que se borra al cerrarse) y una sola pregunta', async () => {
@@ -325,11 +343,11 @@ describe('un lote', () => {
     expect((await runBilling(['--cargar', path], { config: ALWAYS, tty: true })).events).toEqual([
       ...FIRST,
       ...emitted(43, 3000, 'fc del punto de venta 3, 42 y 43'),
-      'salida: CAE, vista previa, CAE',
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
-      'salida: PDF guardado, PDF guardado',
+      // También con resumen: el de la vista previa cuenta aparte, como "sin emitir".
+      'salida: resumen del lote, CAE, PDF guardado, vista previa, CAE, PDF guardado',
       'fin: exit 0',
     ]);
   });

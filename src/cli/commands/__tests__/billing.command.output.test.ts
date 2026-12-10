@@ -211,24 +211,6 @@ describe('writePdfOutcomes', () => {
     expect(printed()).not.toContain('Lote');
   });
 
-  it('en un lote rotula cada PDF y cada aviso con el comprobante y su lugar, tambien si el PDF fallo', () => {
-    writePdfOutcomes(
-      [createResult(), createResult()],
-      [
-        createResult({ pdf: { path: '/tmp/fa-3-1.pdf' } }),
-        createResult({
-          pdf: { error: { code: 'PDF_PLUGIN_MISSING', message: 'Falta el plugin.', suggestion: 'Instalalo.' } },
-          warnings: ['Sin logo'],
-        }),
-      ],
-    );
-
-    expect(printed()).toContain('Factura A · 1 de 2: PDF guardado en /tmp/fa-3-1.pdf');
-    expect(printed()).toMatch(/Factura A · 2 de 2: PDF no generado/i);
-    expect(printed()).toContain('Falta el plugin.');
-    expect(printed()).toContain('Factura A · 2 de 2: Sin logo');
-  });
-
   it('si antes no habia resultado para esa posicion, todos sus avisos son nuevos', () => {
     writePdfOutcomes([], [createResult({ warnings: ['Nuevo'] })]);
 

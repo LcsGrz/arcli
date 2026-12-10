@@ -110,7 +110,7 @@ export function describeSavedClientUse(
  * Los comprobantes con los que no se intentó guardar el receptor porque la base de clientes dejó de poder usarse, en un
  * aviso. Sin ninguno, ninguno.
  */
-export function describeClientsNotTried(results: readonly SavedClientOutcome[]): LocalSaveNotice[] {
+function describeClientsNotTried(results: readonly SavedClientOutcome[]): LocalSaveNotice[] {
   const notTried = results.filter(({ savedClientSave }) => savedClientSave?.result.kind === 'skipped').length;
 
   return notTried === 0
@@ -123,9 +123,10 @@ export function describeClientsNotTried(results: readonly SavedClientOutcome[]):
 }
 
 /**
- * El receptor de este comprobante no quedó guardado o vinculado como cliente: el guardado falló, el comprobante no
- * quedó guardado para vincularlo, o el vínculo falló o no quedó. Es un problema en el resultado de un lote; el que se
- * salteó a propósito (`savedClientSkipped`), ya era cliente, o el último uso que no se anotó, no.
+ * El receptor de este comprobante no quedó guardado o vinculado como cliente: el guardado falló, no se intentó porque
+ * la base de clientes dejó de poder usarse, el comprobante no quedó guardado para vincularlo, o el vínculo falló o no
+ * quedó. Es un problema en el resultado de un lote; el que se salteó a propósito (`savedClientSkipped`), ya era
+ * cliente, o el último uso que no se anotó, no.
  */
 export function hasSavedClientProblem(outcome: SavedClientOutcome): boolean {
   const save = outcome.savedClientSave;
@@ -136,6 +137,7 @@ export function hasSavedClientProblem(outcome: SavedClientOutcome): boolean {
 
   return (
     save.result.kind === 'failed' ||
+    save.result.kind === 'skipped' ||
     save.result.kind === 'voucher-not-saved' ||
     save.linkFailed !== undefined ||
     save.link?.linked === false
