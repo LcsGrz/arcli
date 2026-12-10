@@ -216,7 +216,8 @@ function flush(): void {
 /** Lo emitido se busca antes de cada evento: si quedara anotado recién después de una salida, se vería después. */
 function noteRecorded(): void {
   const current = describeEmittedInThisRun()
-    .map((line) => line.replace(/^Se emiti(?:ó|eron): (.*)\. Verifical.*$/, '$1'))
+    .filter((line) => !line.startsWith('Verifical'))
+    .map((line) => line.replace(/^Se emiti(?:ó|eron): (.*)\.$/, '$1'))
     .join('; ');
 
   if (current !== recorded) {

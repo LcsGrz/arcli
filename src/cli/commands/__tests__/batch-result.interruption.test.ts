@@ -147,7 +147,7 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
     });
 
     expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
-    expect(atKill).toMatch(/Se emitieron: fc del punto de venta 3, 42 y 43\./);
+    expect(atKill).toMatch(/Se emitieron: Factura C del punto de venta 3, 42 y 43\./);
   });
 
   it('en un lote cortado, también el error con lo que quedó sin procesar', async () => {
@@ -168,7 +168,7 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
     });
 
     expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
-    expect(atKill).toMatch(/Se emitieron: fc del punto de venta 3, 42 y 43\./);
+    expect(atKill).toMatch(/Se emitieron: Factura C del punto de venta 3, 42 y 43\./);
     expect(atKill).toContain('Sin procesar: #3');
   });
 });

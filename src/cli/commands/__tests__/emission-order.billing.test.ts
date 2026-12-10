@@ -33,12 +33,12 @@ const BATCH_QUESTION = 'pregunta: ¿Emitimos los 2 comprobantes en testing?';
 const CLIENT = ['--cs', '--cuit', String(CLIENT_CUIT)];
 
 /** Pedir el número, emitir y anotarlo, sin nada en el medio. */
-function emitted(number: number, amount: number, noted = `fc del punto de venta 3, ${number}`): string[] {
+function emitted(number: number, amount: number, noted = `Factura C del punto de venta 3, ${number}`): string[] {
   return ['ARCA getNextVoucherNumber', `ARCA createVoucher ${number} por ${amount}`, `anotado: ${noted}`];
 }
 
 const FIRST = emitted(42, 1000);
-const SECOND = emitted(43, 2000, 'fc del punto de venta 3, 42 y 43');
+const SECOND = emitted(43, 2000, 'Factura C del punto de venta 3, 42 y 43');
 
 describe('un comprobante', () => {
   it.each([
@@ -212,7 +212,7 @@ describe('lo que se consulta antes de la vista previa', () => {
       'ARCA getVoucherState',
       'salida: vista previa',
       'pregunta: ¿Emitimos la nota de crédito electrónica A en testing?',
-      ...emitted(42, 1000, 'ncea del punto de venta 3, 42'),
+      ...emitted(42, 1000, 'Nota de crédito electrónica A del punto de venta 3, 42'),
       'salida: CAE',
       'fin: exit 0',
     ]);
@@ -342,7 +342,7 @@ describe('un lote', () => {
 
     expect((await runBilling(['--cargar', path], { config: ALWAYS, tty: true })).events).toEqual([
       ...FIRST,
-      ...emitted(43, 3000, 'fc del punto de venta 3, 42 y 43'),
+      ...emitted(43, 3000, 'Factura C del punto de venta 3, 42 y 43'),
       'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',

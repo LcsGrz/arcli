@@ -225,7 +225,10 @@ describe('runExportFlow', () => {
       }),
     );
     // Si despues no se puede escribir la salida, el aviso dice que se emitio (ERR-18).
-    expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fe del punto de venta 4, 7.')]);
+    expect(describeEmittedInThisRun()).toEqual([
+      expect.stringContaining('Factura de exportación E del punto de venta 4, 7.'),
+      expect.stringContaining('`arcli ultimos fe --pv 4'),
+    ]);
     expect(printed()).toContain(
       "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
     );
@@ -1113,9 +1116,9 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
 
     try {
       await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
-      expect(describeEmittedInThisRun().filter((line) => line.startsWith('No se generó el PDF: fe'))).toHaveLength(
-        missing,
-      );
+      expect(
+        describeEmittedInThisRun().filter((line) => line.startsWith('No se generó el PDF: Factura de exportación E')),
+      ).toHaveLength(missing);
     } finally {
       outputState.failures.clear();
       resetEmittedInThisRun();

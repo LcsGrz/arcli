@@ -6,6 +6,8 @@ import { fetchRangeCommand } from '../modules/vouchers/voucher-fetch-command';
 /** Lo que alcanza para nombrar un comprobante con CAE y volver a encontrarlo. */
 interface EmittedVoucher {
   readonly environment: 'produccion' | 'testing';
+  /** El nombre del tipo, como "Factura C" o "Nota de crédito A": lo que se lee. El atajo va en el comando. */
+  readonly name: string;
   readonly number: number;
   readonly pointOfSale: number;
   readonly shortcut: string;
@@ -15,7 +17,15 @@ interface EmittedVoucher {
 export function listEmittedVouchers(results: readonly BillingExecutionResult[]): EmittedVoucher[] {
   return results.flatMap(({ dryRun, environment, payload, response, voucherKind, voucherNumber }) =>
     !dryRun && response.cae && voucherNumber !== undefined
-      ? [{ environment, number: voucherNumber, pointOfSale: payload.PtoVta, shortcut: voucherKind.shortcut }]
+      ? [
+          {
+            environment,
+            name: voucherKind.displayName,
+            number: voucherNumber,
+            pointOfSale: payload.PtoVta,
+            shortcut: voucherKind.shortcut,
+          },
+        ]
       : [],
   );
 }
@@ -59,7 +69,15 @@ function listEmittedExport(result: ExportExecutionResult): EmittedVoucher[] {
   const { dryRun, environment, payload, response, voucherKind } = result;
 
   return !dryRun && response.cae
-    ? [{ environment, number: payload.Cbte_nro, pointOfSale: payload.Punto_vta, shortcut: voucherKind.shortcut }]
+    ? [
+        {
+          environment,
+          name: voucherKind.displayName,
+          number: payload.Cbte_nro,
+          pointOfSale: payload.Punto_vta,
+          shortcut: voucherKind.shortcut,
+        },
+      ]
     : [];
 }
 
@@ -98,8 +116,12 @@ export function describeEmittedInThisRun(scope: 'no-avisado' | 'todo' = 'todo'):
   ];
 }
 
+/**
+ * Dos lineas por tipo, entorno y punto de venta: lo emitido ("Se emitieron: Factura C del punto de venta 3, 42 y 43.")
+ * y, debajo, con que verlo. Quien las une en una sola linea (`sugerencia` del JSON) las junta con un espacio.
+ */
 export function describeEmittedVouchers(vouchers: readonly EmittedVoucher[]): string[] {
-  return groupVouchers(vouchers).map(formatEmittedGroup);
+  return groupVouchers(vouchers).flatMap(formatEmittedGroup);
 }
 
 /** Un grupo nace con su primer comprobante: nunca esta vacio. */
@@ -139,18 +161,18 @@ function formatNumberRuns(numbers: readonly number[]): string {
   return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} y ${labels.at(-1)}` : labels.join('');
 }
 
-/** `fc del punto de venta 3, 42 y 43`. */
+/** `Factura C del punto de venta 3, 42 y 43`. */
 function formatGroupNumbers(group: VoucherGroup): string {
-  return `${group[0].shortcut} del punto de venta ${group[0].pointOfSale}, ${formatNumberRuns(group.map(({ number }) => number))}`;
+  return `${group[0].name} del punto de venta ${group[0].pointOfSale}, ${formatNumberRuns(group.map(({ number }) => number))}`;
 }
 
 /** Que se emitio en un punto de venta y con que verlo: con mas de los que lista `ultimos`, de a uno. */
-function formatEmittedGroup(group: VoucherGroup): string {
+function formatEmittedGroup(group: VoucherGroup): [string, string] {
   const { environment, pointOfSale, shortcut } = group[0];
   const numbers = group.map(({ number }) => number);
   const command = `${fetchRangeCommand({ from: Math.min(...numbers), latest: Math.max(...numbers), pointOfSale, shortcut })} --${environment}`;
 
   const [emitted, verify] = numbers.length === 1 ? ['Se emitió', 'Verificalo'] : ['Se emitieron', 'Verificalos'];
 
-  return `${emitted}: ${formatGroupNumbers(group)}. ${verify} con \`${command}\`.`;
+  return [`${emitted}: ${formatGroupNumbers(group)}.`, `${verify} con \`${command}\`.`];
 }

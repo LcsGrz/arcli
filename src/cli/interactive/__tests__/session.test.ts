@@ -156,7 +156,10 @@ describe('previewAndEmit', () => {
     );
     await expect(previewAndEmit(session, input)).resolves.toBe(true);
     // Si despues no se puede escribir la salida, el aviso dice que se emitio (ERR-18).
-    expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fc del punto de venta 3, 1.')]);
+    expect(describeEmittedInThisRun()).toEqual([
+      expect.stringContaining('Factura C del punto de venta 3, 1.'),
+      expect.stringContaining('`arcli ultimos fc --pv 3'),
+    ]);
 
     session.createVoucher.mockImplementationOnce(async () =>
       billingAnswer({
@@ -169,7 +172,10 @@ describe('previewAndEmit', () => {
 
     chooseOneMock.mockResolvedValue(false);
     await expect(previewAndEmit(session, input)).resolves.toBe(false);
-    expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fc del punto de venta 3, 1.')]);
+    expect(describeEmittedInThisRun()).toEqual([
+      expect.stringContaining('Factura C del punto de venta 3, 1.'),
+      expect.stringContaining('`arcli ultimos fc --pv 3'),
+    ]);
   });
 
   it('con stdout roto después de "¿Emitimos?" no emite (ERR-18)', async () => {

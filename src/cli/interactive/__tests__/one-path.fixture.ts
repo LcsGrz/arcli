@@ -104,7 +104,8 @@ async function record(execute: () => Promise<unknown>, { onAsk, prepare, steps }
     after: written.slice(split),
     asked: script.asked,
     before: written.slice(start, split),
-    emitted: describeEmittedInThisRun(),
+    // Lo emitido, sin la línea de abajo con el comando para verificarlo.
+    emitted: describeEmittedInThisRun().filter((line) => !line.startsWith('Verifical')),
     error,
     exitCode: process.exitCode,
     previewQueries,

@@ -62,13 +62,16 @@ const COMMANDS: ReadonlyArray<
   [
     'A, B y C',
     (options) => runBilling([...FC, '--emitir'], options),
-    ['ARCA createVoucher 42 por 1000', expect.stringContaining('anotado: fc del punto de venta 3, 42')],
+    ['ARCA createVoucher 42 por 1000', expect.stringContaining('anotado: Factura C del punto de venta 3, 42')],
     'JSON aprobado 42 PDF no generado',
   ],
   [
     'E',
     (options) => runExport([...FE, '--emitir'], options),
-    ['ARCA authorize 42 por 1500', expect.stringContaining('anotado: fe del punto de venta 3, 42')],
+    [
+      'ARCA authorize 42 por 1500',
+      expect.stringContaining('anotado: Factura de exportación E del punto de venta 3, 42'),
+    ],
     'JSON aprobado 42 PDF no generado',
   ],
 ];

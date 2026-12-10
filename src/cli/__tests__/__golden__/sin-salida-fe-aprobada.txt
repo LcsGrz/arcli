@@ -110,6 +110,6 @@ exit: 0
   "codigo": "OUTPUT_WRITE_ERROR",
   "detalles": null,
   "error": "No se pudo escribir toda la salida: no queda espacio en el disco.",
-  "sugerencia": "Se emitió: fe del punto de venta 3, 8. Verificalo con `arcli ultimos fe --pv 3 --cantidad 2 --testing`."
+  "sugerencia": "Se emitió: Factura de exportación E del punto de venta 3, 8. Verificalo con `arcli ultimos fe --pv 3 --cantidad 2 --testing`."
 }
 

@@ -260,7 +260,7 @@ describe('si falla la entrega de los ya procesados (ERR-14)', () => {
 
     expect(await runBatch(['A', 'R', 'A', 'login'])).toBe(1);
     expect(plain(stderr)).toContain('No se pudieron mostrar todos los datos de los 3 comprobantes ya procesados.');
-    expect(plain(stderr)).toContain('Se emitieron: fc del punto de venta 3, 42 y 43.');
+    expect(plain(stderr)).toContain('Se emitieron: Factura C del punto de venta 3, 42 y 43.');
     expect(plain(stderr)).toContain('`arcli ultimos fc --pv 3 --cantidad 3 --testing`');
     expect(plain(stderr)).toContain('El lote se interrumpió en el comprobante #4: LoginFault');
     expect(stderr.indexOf('No se pudieron mostrar')).toBeLessThan(stderr.indexOf('LoginFault'));
@@ -282,7 +282,7 @@ describe('si falla la entrega de los ya procesados (ERR-14)', () => {
     failDelivery();
     await runBatch(steps(20));
 
-    expect(plain(stderr)).toContain('fc del punto de venta 3, del 42 al 61.');
+    expect(plain(stderr)).toContain('Factura C del punto de venta 3, del 42 al 61.');
     expect(plain(stderr)).toContain('`arcli ultimos fc --pv 3 --cantidad 21 --testing`');
   });
 
@@ -290,7 +290,7 @@ describe('si falla la entrega de los ya procesados (ERR-14)', () => {
     failDelivery();
     await runBatch(steps(60));
 
-    expect(plain(stderr)).toContain('fc del punto de venta 3, del 42 al 101.');
+    expect(plain(stderr)).toContain('Factura C del punto de venta 3, del 42 al 101.');
     expect(plain(stderr)).toContain('`arcli consultar fc <número> --pv 3 --testing`');
     expect(plain(stderr)).not.toContain('--cantidad');
   });
@@ -307,7 +307,7 @@ describe('si falla la entrega de los ya procesados (ERR-14)', () => {
     failDelivery();
     await runBatch(['A', 'A', 'A', 'A', 'A', 'login'], { numbers: [42, 45, 46, 47, 50] });
 
-    expect(plain(stderr)).toContain('Se emitieron: fc del punto de venta 3, 42, del 45 al 47 y 50.');
+    expect(plain(stderr)).toContain('Se emitieron: Factura C del punto de venta 3, 42, del 45 al 47 y 50.');
     expect(plain(stderr)).toContain('--cantidad 10 --testing');
   });
 
@@ -315,7 +315,7 @@ describe('si falla la entrega de los ya procesados (ERR-14)', () => {
     failDelivery();
     await runBatch(['A', 'login']);
 
-    expect(plain(stderr)).toContain('Se emitió: fc del punto de venta 3, 42. Verificalo con');
+    expect(plain(stderr)).toContain('Se emitió: Factura C del punto de venta 3, 42. Verificalo con');
   });
 
   it('sin ninguno con CAE, no da un comando', async () => {

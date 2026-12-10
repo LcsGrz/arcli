@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
+  EXPORT_VOUCHER_KINDS,
 } from '../../../modules/export/export.kinds';
 import { stripAnsi } from '../../../ui';
 import { outputState } from '../../closed-output';
@@ -103,7 +105,11 @@ const FAMILIES: readonly Family[] = [
 /** Uno por comando: los dos caminos de emisión. */
 const COMMANDS = FAMILIES.filter(({ shortcut }) => ['fc', 'fe'].includes(shortcut));
 
-const emitted = (shortcut: string, numbers = '42') => `${shortcut} del punto de venta 3, ${numbers}`;
+/** Lo emitido se nombra por su tipo ("Factura C"), no por el atajo, que queda para el comando. */
+const nameOf = (shortcut: string) =>
+  getVoucherKindByShortcut(shortcut)?.displayName ??
+  EXPORT_VOUCHER_KINDS.find((kind) => kind.shortcut === shortcut)?.displayName;
+const emitted = (shortcut: string, numbers = '42') => `${nameOf(shortcut)} del punto de venta 3, ${numbers}`;
 const missing = (shortcut: string, numbers = '42') => `No se generó el PDF: ${emitted(shortcut, numbers)}.`;
 
 describe.each(FAMILIES)('$shortcut', ({ args, run, shortcut }) => {

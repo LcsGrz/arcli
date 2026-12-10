@@ -64,7 +64,7 @@ describe('el resumen del resultado del lote', () => {
     const lines = inside(
       [item(1), item(2, { warning: true }), item(3, { problem: true }), item(4, { pending: true })],
       [5],
-      ['Se emitieron: fc del punto de venta 3, 42 y 43.'],
+      ['Se emitieron: Factura C del punto de venta 3, 42 y 43.'],
     );
 
     expect(lines).toEqual([
@@ -76,7 +76,7 @@ describe('el resumen del resultado del lote', () => {
       '1 quedó sin emitir: #4.',
       '1 se sacó del lote: #5.',
       '',
-      'Se emitieron: fc del punto de venta 3, 42 y 43.',
+      'Se emitieron: Factura C del punto de venta 3, 42 y 43.',
     ]);
   });
 
@@ -138,10 +138,10 @@ describe('el resumen del resultado del lote', () => {
     const text = summary(
       [item(1), item(2)],
       [],
-      ['Se emitieron: fc del punto de venta 3, 42 y 43. Verificalos con `x`.'],
+      ['Se emitieron: Factura C del punto de venta 3, 42 y 43. Verificalos con `x`.'],
     );
 
-    expect(text).toMatch(/salieron bien\. Se emitieron: fc del punto de venta 3, 42 y 43\./);
+    expect(text).toMatch(/salieron bien\. Se emitieron: Factura C del punto de venta 3, 42 y 43\./);
   });
 });
 
@@ -282,7 +282,7 @@ describe('cuándo se abre la vista del resultado', () => {
 
     expect(view).toHaveLength(2);
     expect(written).not.toContain('FACTURA C · 1 DE 2');
-    expect(written).toContain('Se emitieron: fc del punto de venta 3, 42 y 43.');
+    expect(written).toContain('Se emitieron: Factura C del punto de venta 3, 42 y 43.');
   });
 
   it('sin la vista previa del lote, todo seguido', async () => {
