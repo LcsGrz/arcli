@@ -9,6 +9,7 @@ import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.pa
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { clientDataFromExportResult } from '../../modules/export/export.save-client';
 import type { CachedExportGateway } from '../../modules/export/export.table-cache';
+import { describeQueryFailure, isRetryableTableError } from '../../modules/export/export.tables';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
@@ -107,6 +108,7 @@ import {
 } from './steps/export';
 import { exportItemsStep } from './steps/export-items';
 import { SKIP_HINT } from './text-hints';
+import { tolerantTableLoader } from './tolerant-table';
 
 interface ExportFlowLoaders {
   readonly activities: () => Promise<readonly ExportActivity[]>;
@@ -387,10 +389,10 @@ function exportSteps(
       name: 'incoterm',
       run: async (state, { previous }) => {
         const marked = previous?.incoterm ?? habitualOf(state).incoterm;
-        const list = await waitForArca('Consultando incoterms...', loaders.incoterms);
+        const list = await tolerantTableLoader('Consultando incoterms...', loaders.incoterms)();
 
-        // ARCA devolvio la tabla vacia: la lista sin filas es una pregunta de texto, y va sin validar contra la tabla,
-        // como la actividad (el servicio avisa).
+        // Sin la tabla (ARCA la devolvio vacia o fallo: `tolerantTableLoader`), la lista sin filas es una pregunta de
+        // texto, y va sin validar contra la tabla, como la actividad (la vista previa avisa).
         if (list.length === 0) {
           const typed = await chooseOrTypeStep<string>('Incoterm (ARCA no devolvió la lista), por ejemplo FOB:', [], {
             parse: (value) => value.trim().toUpperCase(),
@@ -608,7 +610,16 @@ export async function emitExportVoucher(
       queryErrors: true,
       receiver: (result) => clientDataFromExportResult(result),
       runtime,
-      unreadTables: timeouts && { forget: timeouts.forget, timedOut: () => timedOut },
+      unreadTables: timeouts && {
+        // Una tabla obligatoria (`required` en `resolveExportCatalogs`) que corto la vista previa.
+        blocking: (error) => {
+          const table = 'failedTable' in gateway ? gateway.failedTable(error) : undefined;
+
+          return table && isRetryableTableError(error) ? { reason: describeQueryFailure(error), table } : undefined;
+        },
+        forget: timeouts.forget,
+        timedOut: () => timedOut,
+      },
     },
     context,
   );

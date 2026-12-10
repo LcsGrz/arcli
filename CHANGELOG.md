@@ -138,10 +138,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se espera de nuevo: la vista previa ofrece reintentarla (#382).
+- **Factura E:** en el asistente, si falla la tabla de idiomas, incoterms o unidades al preguntar, se escribe el código en vez de volver al menú (#PR).
+- **Factura E:** en el asistente, una tabla obligatoria que falla en la vista previa ofrece **Volver a consultar** en vez de volver al menú (#PR).
 
 <details><summary>Detalle</summary>
 
 **Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30; con dos tablas así, la vista previa cortaba y se perdía lo respondido. Ahora la vista previa del mismo comprobante no vuelve a esperar una tabla que no contestó a tiempo, y un plazo vencido no cuenta para cortar: avisa que no se pudo consultar, como antes, y pregunta si **Seguir igual** (los códigos van sin validar y, si están mal, ARCA rechaza al emitir) o **Volver a consultar** (las pide de nuevo y arma otra vista previa; si ARCA sigue sin contestar, vuelve a preguntar). Esc vuelve a la última pregunta, y responder de nuevo la pregunta de esa tabla la consulta otra vez. Los demás errores de una tabla se siguen reintentando al volver a la pregunta, y dos errores de red de la misma vista previa siguen cortando. `arcli fe` no cambia.
+
+**Idioma, incoterm y unidad sin su tabla.** En la `E`, sus notas y Repetir, si la tabla de idiomas, incoterms o unidades de WSFEX no contestaba a tiempo o devolvía un error al preguntar, el asistente volvía al menú y se perdía lo respondido. Ahora pasa como con la actividad y la moneda: la pregunta dice que ARCA no devolvió la lista y deja escribir el código (el idioma y la unidad, un número; la unidad, sin seña, anticipo ni bonificación), y la vista previa lo controla contra la tabla si ya contesta o avisa que va sin validar. Si en la vista previa falla una tabla de la que sale algo que se emite (la descripción del incoterm, una unidad por nombre, el CUIT del país), con un plazo vencido o un error de WSFEX, ya no vuelve al menú: avisa y pregunta "Sin la tabla de incoterms de WSFEX no se puede armar el comprobante. ¿Qué hacemos?", con **Volver a consultar** o volver a la última pregunta. Un error de token o de WSAA y dos errores de red en la misma vista previa siguen cortando. Los comandos no cambian.
 
 </details>
 

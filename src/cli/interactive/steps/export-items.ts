@@ -1,3 +1,4 @@
+import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
 import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
 import { sumExportItems } from '../../../modules/export/export.items';
@@ -17,12 +18,12 @@ import {
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { amountCurrencyCode, amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
-import { validateItemNumber } from '../../../modules/interactive/validators';
+import { validateExportUnitCode, validateItemNumber } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
-import { waitForArca } from '../arca-wait';
-import { askTextStep, chooseFromFilterList, chooseStep, editRowsStep } from '../prompts';
+import { askTextStep, chooseFromFilterList, chooseOrTypeStep, chooseStep, editRowsStep } from '../prompts';
+import { tolerantTableLoader } from '../tolerant-table';
 
 export interface ExportItemsStepDef<S> {
   readonly items: Lens<S, readonly ExportItemInput[]>;
@@ -106,8 +107,7 @@ async function askItem(question: ItemQuestion, startAt = 0): Promise<Back | Expo
     unitPrice: start ? amountInputText(start.unitPrice) : undefined,
   };
   const rows = unitRows(question.units);
-  // La unidad sin tabla no se pregunta: arrancar en ella es arrancar en el precio.
-  let index = startAt === 2 && rows.length === 0 ? LAST_PART : startAt;
+  let index = startAt;
 
   while (index <= LAST_PART) {
     const answer = await askItemPart(index, question, typed, rows);
@@ -117,8 +117,7 @@ async function askItem(question: ItemQuestion, startAt = 0): Promise<Back | Expo
         return BACK;
       }
 
-      // La unidad sin tabla no se pregunta: Esc en el precio vuelve a la cantidad.
-      index -= index === LAST_PART && rows.length === 0 ? 2 : 1;
+      index -= 1;
       continue;
     }
 
@@ -212,16 +211,21 @@ async function askItemPart(
     });
   }
 
-  // Sin la tabla de ARCA no se pregunta: queda la que tenia el item (uno copiado o que se modifica) o la de por defecto,
-  // como el CLI sin la quinta parte de `--item`.
-  if (rows.length === 0) {
-    return true;
-  }
-
-  const unit = await chooseFromFilterList('Unidad:', rows, {
-    defaultValue: typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit,
-    help: 'Escribí el nombre o el código de ARCA, por ejemplo "litros" o "5".',
-  });
+  const marked = typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit;
+  // Sin la tabla de ARCA (la devolvio vacia, solo con unidades que no se aceptan, o fallo: `tolerantTableLoader`), el
+  // codigo escrito, arrancando en la que tenia el item o la de por defecto: Enter la deja. Va sin validar contra la
+  // tabla; la vista previa avisa y, si no vale, ARCA lo rechaza al emitir (1790).
+  const unit =
+    rows.length > 0
+      ? await chooseFromFilterList('Unidad:', rows, {
+          defaultValue: marked,
+          help: 'Escribí el nombre o el código de ARCA, por ejemplo "litros" o "5".',
+        })
+      : await chooseOrTypeStep<number>('Unidad (ARCA no devolvió la lista), por ejemplo 7:', [], {
+          parse: (text) => parseStrictInteger(text) as number,
+          previous: marked,
+          validate: validateExportUnitCode,
+        });
 
   if (unit === BACK) {
     return BACK;
@@ -377,8 +381,8 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
     run: async (state, { memo, previous }) => {
       const question = {
         currency: def.currency(state),
-        // Una vez por comprobante, porque el gateway las recuerda (`cacheExportTables`).
-        units: await waitForArca('Consultando las unidades de WSFEX...', def.units),
+        // Una vez por comprobante, porque el gateway las recuerda (`cacheExportTables`). Si falla, se escribe el codigo.
+        units: await tolerantTableLoader('Consultando las unidades de WSFEX...', def.units)(),
       };
       const answered = previous ? def.items.get(previous as S) : undefined;
       const remembered = memo.get<ItemsMemo>();
