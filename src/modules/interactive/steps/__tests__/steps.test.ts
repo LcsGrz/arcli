@@ -5,7 +5,13 @@ import { VOUCHER_KIND_MAP } from '../../../billing/voucher-kind-map';
 import type { ExportIssuedVoucher } from '../../../export/export.types';
 import { noteReceiverKey } from '../../note-input';
 import { AMOUNT_CURRENCY_FIELD, amountCurrencyCode, amountCurrencyFinalize, amountQuestion } from '../amount';
-import { activityToSave, cbuToSave, isAuthorized, pointOfSaleToSave, repeatActivityToSave } from '../config-offer';
+import {
+  activityToSave,
+  bankAccountToSave,
+  isAuthorized,
+  pointOfSaleToSave,
+  repeatActivityToSave,
+} from '../config-offer';
 import {
   consumerContext,
   needsOfficialRate,
@@ -153,40 +159,47 @@ describe('el consumidor final desde el tope (REV-66)', () => {
 describe('lo que se ofrece guardar en la config (REV-74, #16)', () => {
   const fce = { cbu: '0170099220000067797370', voucherKind: VOUCHER_KIND_MAP.fcea };
 
-  it('el CBU escrito a mano de una FCE emitida, con el alias si se escribio', () => {
-    expect(cbuToSave(fce, {}, true)).toEqual({
+  it('sin cuentas guardadas, el CBU escrito a mano de una FCE emitida, con el alias si se escribio', () => {
+    expect(bankAccountToSave(fce, {}, true)).toEqual({
+      alias: undefined,
+      cbu: '0170099220000067797370',
       message: '¿Guardamos el CBU en la config para la próxima?',
-      values: [['cbu', '0170099220000067797370']],
     });
-    expect(cbuToSave({ ...fce, cbuAlias: 'mi.alias' }, {}, true)).toEqual({
+    expect(bankAccountToSave({ ...fce, cbuAlias: 'mi.alias' }, {}, true)).toEqual({
+      alias: 'mi.alias',
+      cbu: '0170099220000067797370',
       message: '¿Guardamos el CBU y el alias mi.alias en la config para la próxima?',
-      values: [
-        ['cbu', '0170099220000067797370'],
-        ['aliasCbu', 'mi.alias'],
-      ],
     });
   });
 
-  it('con un alias guardado de otro CBU, lo dice y lo borra; con uno escrito, lo reemplaza', () => {
-    expect(cbuToSave(fce, { aliasCbu: 'otra.cuenta' }, true)).toEqual({
-      message: '¿Guardamos el CBU en la config para la próxima y borramos el alias otra.cuenta, que es de otro CBU?',
-      removes: { keys: ['aliasCbu'], notice: 'CBU guardado. Se borró el alias otra.cuenta de la config.' },
-      values: [['cbu', '0170099220000067797370']],
-    });
-    expect(cbuToSave({ ...fce, cbuAlias: 'mi.alias' }, { aliasCbu: 'otra.cuenta' }, true)).toEqual({
-      message: '¿Guardamos el CBU y el alias mi.alias en la config para la próxima?',
-      values: [
-        ['cbu', '0170099220000067797370'],
-        ['aliasCbu', 'mi.alias'],
-      ],
-    });
+  it('un alias suelto en la config (sin CBU) ya no cambia la pregunta: lo resuelve `config agregar cuenta`', () => {
+    expect(bankAccountToSave(fce, { aliasCbu: 'otra.cuenta' }, true)?.message).toBe(
+      '¿Guardamos el CBU en la config para la próxima?',
+    );
   });
 
-  it('nada si no se emitio, si la config ya tiene CBU, si no se escribio o si no es una FCE', () => {
-    expect(cbuToSave(fce, {}, false)).toBeUndefined();
-    expect(cbuToSave(fce, { cbu: '0170099220000067797370' }, true)).toBeUndefined();
-    expect(cbuToSave({ ...fce, cbu: undefined }, {}, true)).toBeUndefined();
-    expect(cbuToSave({ ...fce, voucherKind: VOUCHER_KIND_MAP.fa }, {}, true)).toBeUndefined();
+  it('con cuentas guardadas, ofrece sumarla y nombra la predeterminada, que sigue siendo la misma', () => {
+    const other = { ...fce, bankAccount: { kind: 'otra' } as const, cbu: '0110599520000012345678' };
+
+    expect(bankAccountToSave(other, { cbu: '0170099220000067797370' }, true)).toEqual({
+      alias: undefined,
+      cbu: '0110599520000012345678',
+      message:
+        '¿Guardamos la cuenta 0110599520000012345678 para la próxima? (la predeterminada sigue siendo cuenta-7370)',
+    });
+    expect(
+      bankAccountToSave(other, { cuentas: [{ cbu: '0170099220000067797370', nombre: 'galicia' }] }, true)?.message,
+    ).toBe('¿Guardamos la cuenta 0110599520000012345678 para la próxima?');
+  });
+
+  it('nada si no se emitio, si el CBU ya esta guardado, si se eligio una guardada, si no se escribio o si no es una FCE', () => {
+    expect(bankAccountToSave(fce, {}, false)).toBeUndefined();
+    expect(bankAccountToSave(fce, { cbu: '0170099220000067797370' }, true)).toBeUndefined();
+    expect(
+      bankAccountToSave({ ...fce, bankAccount: { kind: 'guardada', nombre: 'galicia' } }, {}, true),
+    ).toBeUndefined();
+    expect(bankAccountToSave({ ...fce, cbu: undefined }, {}, true)).toBeUndefined();
+    expect(bankAccountToSave({ ...fce, voucherKind: VOUCHER_KIND_MAP.fa }, {}, true)).toBeUndefined();
   });
 
   it('la actividad de la E escrita a mano, solo si se emitio y la config no tiene una', () => {

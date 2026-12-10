@@ -1,45 +1,58 @@
-import type { ConfigOffer } from '../../modules/interactive/steps/config-offer';
+import type { BankAccountOffer, ConfigOffer } from '../../modules/interactive/steps/config-offer';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
 
 import { confirm, isPromptCancellation } from './prompts';
 
-/**
- * Despues de emitir, ofrece guardar en la config un dato que se escribio a mano (la actividad de la E, el CBU y
- * el alias de la FCE), para no volver a preguntarlo. El comprobante ya se emitio: Ctrl+C aca es "No", no "No se emitio nada".
- *
- * @internal Exportado para los tests.
- */
-export async function offerSavingToConfig(
-  message: string,
-  values: ConfigOffer['values'],
-  removes?: ConfigOffer['removes'],
-): Promise<void> {
+/** "Sí, guardar" o "No". El comprobante ya se emitio: Ctrl+C aca es "No", no "No se emitio nada". */
+async function confirmSaving(message: string): Promise<boolean> {
   try {
-    if (!(await confirm(message, 'Sí, guardar', 'No'))) {
-      return;
-    }
+    return await confirm(message, 'Sí, guardar', 'No');
   } catch (error) {
     if (isPromptCancellation(error)) {
-      return;
+      return false;
     }
 
     throw error;
   }
+}
+
+/**
+ * Despues de emitir, ofrece guardar en la config un dato que se escribio a mano (la actividad de la E, el punto de
+ * venta), para no volver a preguntarlo.
+ *
+ * @internal Exportado para los tests.
+ */
+export async function offerSavingToConfig(message: string, values: ConfigOffer['values']): Promise<void> {
+  if (!(await confirmSaving(message))) {
+    return;
+  }
 
   withConfigService((service) => {
-    // Todo junto: el CBU no puede quedar guardado con un alias que no es el suyo.
-    service.changeValues({ remove: removes?.keys ?? [], set: values });
+    service.changeValues({ remove: [], set: values });
   });
+}
 
-  if (removes) {
-    writeTerminalOutput(noticePanel(removes.notice, 'success'));
+/** Ofrece guardar lo que decidio `modules` (`activityToSave`, `pointOfSaleToSave`), si hay algo para ofrecer. */
+export async function offerConfig(offer: ConfigOffer | undefined): Promise<void> {
+  if (offer) {
+    await offerSavingToConfig(offer.message, offer.values);
   }
 }
 
-/** Ofrece guardar lo que decidio `modules` (`cbuToSave`, `activityToSave`), si hay algo para ofrecer. */
-export async function offerConfig(offer: ConfigOffer | undefined): Promise<void> {
-  if (offer) {
-    await offerSavingToConfig(offer.message, offer.values, offer.removes);
+/**
+ * La cuenta de la FCE escrita a mano (`bankAccountToSave`): "Sí" la suma a las guardadas como `arcli config agregar
+ * cuenta <CBU> [ALIAS]`, con nombre automatico, sin tocar las otras. Lo que el cambio hizo ademas (un alias suelto que
+ * se borra) sale en un aviso.
+ */
+export async function offerSavingBankAccount(offer: BankAccountOffer | undefined): Promise<void> {
+  if (!offer || !(await confirmSaving(offer.message))) {
+    return;
+  }
+
+  const change = withConfigService((service) => service.addAccount(offer.cbu, offer.alias));
+
+  for (const warning of change.warnings ?? []) {
+    writeTerminalOutput(noticePanel(warning, 'warning'));
   }
 }

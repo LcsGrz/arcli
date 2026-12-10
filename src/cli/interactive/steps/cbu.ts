@@ -1,20 +1,110 @@
-import type { ArcliConfig } from '../../../modules/config/config.schemas';
+import {
+  type BankAccount,
+  findBankAccount,
+  listBankAccounts,
+  type SavedBankAccounts,
+} from '../../../modules/config/bank-accounts';
 import { type InvoiceState, isFceInvoiceState } from '../../../modules/interactive/invoice-input';
-import { cbuToSave } from '../../../modules/interactive/steps/config-offer';
+import { bankAccountToSave } from '../../../modules/interactive/steps/config-offer';
 import { validateCbu, validateOptionalCbuAlias } from '../../../modules/interactive/validators';
 import { BACK, type WizardStep } from '../../../modules/interactive/wizard';
-import { askTextStep } from '../prompts';
-import { offerConfig } from '../save-to-config';
+import { uiSymbol } from '../../../ui';
+import { editable, type StepEdit } from '../editable-data';
+import { askTextStep, type Choice, chooseStep } from '../prompts';
+import { offerSavingBankAccount } from '../save-to-config';
 import { SKIP_HINT } from '../text-hints';
 
-/**
- * El CBU de la FCE cuando la config no tiene uno y su alias (Enter lo omite, como sin `--alias`), en dos pasos. El alias
- * se pregunta aunque haya uno guardado: es de otro CBU. Los comparten "Emitir factura" y "Repetir".
- */
-export function cbuSteps<S extends InvoiceState>(config: Pick<ArcliConfig, 'cbu'>): Array<WizardStep<S>> {
-  const asksCbu = (state: S): boolean => isFceInvoiceState(state) && !config.cbu;
+/** "Otra cuenta (escribir el CBU)" en la lista de cuentas. */
+const OTHER = Symbol('otra cuenta');
 
-  return [
+export interface CbuStepsOptions<S> {
+  /** Un CBU con el que arranca la lista si está guardado: en "Repetir", el del original (P8). */
+  readonly startAt?: (state: S) => string | undefined;
+}
+
+/** `galicia — 0170… (galicia.alias) · predeterminada`: una cuenta en la lista y en "¿Qué datos cambiamos?". */
+function describeAccount(account: BankAccount, isDefault: boolean): string {
+  const alias = account.alias ? ` (${account.alias})` : '';
+  const mark = isDefault ? ` ${uiSymbol('separator')} predeterminada` : '';
+
+  return `${account.nombre} ${uiSymbol('dash')} ${account.cbu}${alias}${mark}`;
+}
+
+/**
+ * La cuenta bancaria de la FCE, para "Emitir factura" y "Repetir". Sin cuentas guardadas, el CBU y su alias (Enter lo
+ * omite, como sin `--alias`), como en la 2.7. Con dos o más (o con una que no es la predeterminada), "¿En qué cuenta te
+ * pagan?" con cada una y "Otra cuenta", que sigue con el CBU y el alias; arranca en la elegida, en la de `startAt` si
+ * está guardada o en la predeterminada. Con una sola, no se pregunta, pero "Cuenta bancaria" de "¿Qué datos
+ * cambiamos?" abre la misma lista. Las reglas de qué cuenta va son las de `--cuenta` y `--cbu` (`buildInvoiceInput`).
+ */
+export function cbuSteps<S extends InvoiceState>(
+  config: SavedBankAccounts,
+  options: CbuStepsOptions<S> = {},
+): Array<WizardStep<S>> {
+  const { accounts, predeterminada } = listBankAccounts(config);
+  const isDefault = (account: BankAccount) => account.cbu === predeterminada?.cbu;
+  // Con una sola cuenta, que es la predeterminada, no hay nada que elegir: la lista se abre solo al editar.
+  const listed = accounts.length > 1 || (accounts.length === 1 && !predeterminada);
+  const asksCbu = (state: S): boolean =>
+    isFceInvoiceState(state) && (accounts.length === 0 || state.bankAccount?.kind === 'otra');
+  const choices: Array<Choice<string | typeof OTHER>> = [
+    ...accounts.map((account) => ({ name: describeAccount(account, isDefault(account)), value: account.nombre })),
+    { name: 'Otra cuenta (escribir el CBU)', value: OTHER },
+  ];
+  const marked = (state: S, previous: Partial<S> | undefined): string | typeof OTHER | undefined => {
+    const answer = previous?.bankAccount;
+
+    if (answer?.kind === 'otra') {
+      return OTHER;
+    }
+
+    const startAt = options.startAt?.(state);
+    const account =
+      (answer && findBankAccount(accounts, answer.nombre)) ??
+      (startAt === undefined ? undefined : findBankAccount(accounts, startAt)) ??
+      predeterminada ??
+      accounts[0];
+
+    return account?.nombre;
+  };
+  const edit: StepEdit<S> = {
+    describe: (state) => {
+      const chosen = state.bankAccount?.kind === 'guardada' ? state.bankAccount.nombre : undefined;
+      const account = chosen === undefined ? undefined : findBankAccount(accounts, chosen);
+
+      if (account) {
+        return describeAccount(account, isDefault(account));
+      }
+
+      if (state.cbu) {
+        return `${state.cbu}${state.cbuAlias ? ` (${state.cbuAlias})` : ''}`;
+      }
+
+      return predeterminada ? describeAccount(predeterminada, true) : '';
+    },
+    id: 'cbu',
+    label: accounts.length > 0 ? 'Cuenta bancaria' : 'CBU y alias',
+  };
+
+  const steps: Array<WizardStep<S>> = [
+    {
+      name: 'cuenta',
+      onlyWhenEdited: () => !listed,
+      run: async (state, { previous }) => {
+        const choice = await chooseStep('¿En qué cuenta te pagan?', choices, marked(state, previous));
+
+        if (choice === BACK) {
+          return BACK;
+        }
+
+        return (
+          choice === OTHER
+            ? { bankAccount: { kind: 'otra' } }
+            : { bankAccount: { kind: 'guardada', nombre: choice }, cbu: undefined, cbuAlias: undefined }
+        ) as Partial<S>;
+      },
+      skip: (state) => !isFceInvoiceState(state) || accounts.length === 0,
+    },
     {
       name: 'cbu',
       run: async (_state, { previous }) => {
@@ -41,16 +131,18 @@ export function cbuSteps<S extends InvoiceState>(config: Pick<ArcliConfig, 'cbu'
       skip: (state) => !asksCbu(state),
     },
   ];
+
+  return steps.map((step) => editable(step, edit));
 }
 
 /**
- * Si ARCA autorizo la FCE con un CBU escrito a mano (no habia en la config), ofrece guardarlo, con el alias si se
- * escribio (REV-74, #16): dejada sin emitir o rechazada, no.
+ * Si ARCA autorizo la FCE con un CBU escrito a mano que no esta guardado, ofrece sumarlo a las cuentas, con el alias si
+ * se escribio (REV-74, #16): dejada sin emitir o rechazada, no.
  */
 export async function offerSavingCbu(
-  config: Pick<ArcliConfig, 'aliasCbu' | 'cbu'>,
+  config: SavedBankAccounts,
   state: InvoiceState,
   authorized: boolean,
 ): Promise<void> {
-  await offerConfig(cbuToSave(state, config, authorized));
+  await offerSavingBankAccount(bankAccountToSave(state, config, authorized));
 }

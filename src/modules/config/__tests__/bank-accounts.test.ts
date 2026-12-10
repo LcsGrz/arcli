@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { resolveBankAccountChoice } from '../bank-account-choice';
 import {
   addBankAccount,
   automaticBankAccountName,
@@ -300,5 +301,49 @@ describe('revisión del PR 1', () => {
       warnings: [],
     });
     expect(saveDefaultCbu({ brokenAliasCbu: true }, NACION).keepsDefaultAlias).toBe(true);
+  });
+});
+
+describe('resolveBankAccountChoice (la cuenta elegida en el asistente)', () => {
+  const two = listBankAccounts(TWO);
+
+  it('sin elegir, la predeterminada con su alias', () => {
+    expect(resolveBankAccountChoice(two, {})).toEqual({
+      account: galicia,
+      alias: ALIAS,
+      cbu: GALICIA,
+      isDefault: true,
+    });
+  });
+
+  it('por nombre, esa cuenta: sin alias si no tiene (no el de la predeterminada)', () => {
+    expect(resolveBankAccountChoice(two, { nombre: 'nacion' })).toEqual({
+      account: nacion,
+      alias: undefined,
+      cbu: NACION,
+      isDefault: false,
+    });
+  });
+
+  it('un CBU escrito que está guardado es esa cuenta, con su alias; con otro alias escrito, no', () => {
+    expect(resolveBankAccountChoice(two, { cbu: GALICIA })).toMatchObject({ account: galicia, alias: ALIAS });
+    expect(resolveBankAccountChoice(two, { alias: ALIAS, cbu: GALICIA })).toMatchObject({ account: galicia });
+    expect(resolveBankAccountChoice(two, { alias: 'otro.alias', cbu: GALICIA })).toEqual({
+      alias: 'otro.alias',
+      cbu: GALICIA,
+      isDefault: false,
+    });
+  });
+
+  it('un CBU escrito que no está guardado va tal cual, sin cuenta', () => {
+    expect(resolveBankAccountChoice(two, { cbu: OTRO })).toEqual({ alias: undefined, cbu: OTRO, isDefault: false });
+  });
+
+  it('sin predeterminada y sin elegir, no hay CBU', () => {
+    expect(resolveBankAccountChoice(listBankAccounts({ cuentas: [galicia, nacion] }), {})).toEqual({
+      alias: undefined,
+      cbu: undefined,
+      isDefault: false,
+    });
   });
 });

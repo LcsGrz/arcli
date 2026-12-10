@@ -1,3 +1,4 @@
+import { isSameCbu } from '../../lib/identity/cbu';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
@@ -6,6 +7,7 @@ import type { BillingCommandInput } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
+import type { BankAccount } from '../config/bank-accounts';
 
 import { currencyFromSavedClient } from './habitual-prefill';
 import type { SavedClientChoice } from './saved-client-choice';
@@ -104,12 +106,34 @@ function associatedFlags(input: BillingCommandInput, issuerCuit: number | undefi
 }
 
 /**
+ * La cuenta de la FCE como la toma el CLI: nada si es la predeterminada (va sin flags), `--cuenta` si es otra guardada y
+ * `--cbu` con `--alias` si se escribió a mano.
+ */
+function bankAccountFlags(input: BillingCommandInput, predeterminada: BankAccount | undefined): string[] {
+  if (input.bankAccount !== undefined) {
+    return input.bankAccount === predeterminada?.nombre ? [] : ['--cuenta', input.bankAccount];
+  }
+
+  if (!input.cbu) {
+    return [];
+  }
+
+  if (predeterminada && isSameCbu(input.cbu, predeterminada.cbu) && input.cbuAlias === predeterminada.alias) {
+    return [];
+  }
+
+  return ['--cbu', input.cbu, ...(input.cbuAlias ? ['--alias', input.cbuAlias] : [])];
+}
+
+/**
  * Comando de CLI que reproduce exactamente la entrada armada por el asistente.
  * Se muestra antes de emitir para que el usuario pueda repetirlo sin el modo interactivo.
  */
 export function buildEquivalentCommand(
   input: BillingCommandInput,
   options: {
+    /** La cuenta predeterminada de la config: en una FCE con ella, el comando no lleva ni `--cuenta` ni `--cbu`. */
+    readonly defaultBankAccount?: BankAccount;
     /** `moneda` de la config: si es extranjera, el comando en pesos lo tiene que decir o tomaria esa. */
     readonly defaultCurrency?: string;
     readonly environment: 'produccion' | 'testing';
@@ -174,8 +198,7 @@ export function buildEquivalentCommand(
   if (input.serviceStartDate) parts.push('--sd', input.serviceStartDate);
   if (input.serviceEndDate) parts.push('--sh', input.serviceEndDate);
   if (input.paymentDueDate) parts.push('--vto', input.paymentDueDate);
-  if (input.cbu) parts.push('--cbu', input.cbu);
-  if (input.cbuAlias) parts.push('--alias', input.cbuAlias);
+  parts.push(...bankAccountFlags(input, options.defaultBankAccount));
   if (input.transferMode) parts.push('--transferencia', input.transferMode);
 
   parts.push(...associatedFlags(input, options.issuerCuit));

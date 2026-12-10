@@ -19,7 +19,10 @@ vi.mock('../prompts', () => ({
   isPromptCancellation: (error: unknown) => error instanceof Error && error.name === 'ExitPromptError',
 }));
 
-/** REV-52, cruce 2: guardar el CBU escrito a mano con un alias de otra cuenta en la config, hasta el archivo. */
+/**
+ * REV-52, cruce 2: guardar el CBU escrito a mano con un alias suelto (sin CBU) en la config, hasta el archivo. Desde que
+ * se guardan varias cuentas, la oferta suma la cuenta como `config agregar cuenta`, sin preguntar por el alias suelto.
+ */
 
 const CBU = '0110599520000012345678';
 const OLD_ALIAS = 'otra.cuenta';
@@ -68,18 +71,15 @@ afterEach(() => {
 });
 
 describe('guardar el CBU con un alias de otra cuenta en la config', () => {
-  it('sin alias escrito, lo pregunta, guarda el CBU, borra el alias y lo dice', async () => {
+  it('sin alias escrito, pregunta como sin alias suelto, guarda el CBU y avisa que el alias suelto se borró', async () => {
     vi.mocked(confirm).mockResolvedValueOnce(true);
 
     await offerSavingCbu(saved(), STATE, true);
 
-    expect(vi.mocked(confirm).mock.calls[0]?.[0]).toBe(
-      '¿Guardamos el CBU en la config para la próxima y borramos el alias otra.cuenta, que es de otro CBU?',
-    );
+    // La pregunta ya no ofrece borrar el alias: la cuenta se suma como `config agregar cuenta`, que lo avisa.
+    expect(vi.mocked(confirm).mock.calls[0]?.[0]).toBe('¿Guardamos el CBU en la config para la próxima?');
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
-    expect(stripAnsi(output).replace(/[\s│|]+/g, ' ')).toContain(
-      'CBU guardado. Se borró el alias otra.cuenta de la config.',
-    );
+    expect(stripAnsi(output).replace(/[\s│|]+/g, ' ')).toContain('Se borró el alias otra.cuenta de la config');
   });
 
   it.each([
