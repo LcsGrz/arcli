@@ -2,7 +2,7 @@ import { LocalDataError } from '../../modules/local-data/local-data-error';
 
 import { inImmediateTransaction, latestVersion, readUserVersion, type SqliteMigration } from './migrations';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
-import { hasColumns, presentTables, tableColumns } from './sqlite-schema';
+import { presentTables, tableColumns } from './sqlite-schema';
 
 /**
  * Una tabla que falta en una base que por lo demás está sana (alguien la borró a mano): `quick_check` no lo ve, abrir
@@ -237,32 +237,6 @@ export function assertCopySchema(
   if (missing.columns.length > 0) {
     throw new LocalDataError('damaged', `${spec.file} está dañada: le falta ${describeColumns(missing.columns)}.`);
   }
-}
-
-/** Las columnas de `metadatos` que se leen al abrir. */
-const METADATA_COLUMNS = ['clave', 'valor'] as const;
-
-/**
- * `metadatos` sin una de sus columnas (alguien la cambió a mano): no se puede saber de quién es la base. En la última
- * versión, o en una anterior, es `damaged` (`save` la aparta y la repone desde una copia); en una menor más nueva,
- * `newer-version`, sin apartarla (perdería lo de la versión nueva). Sin la tabla entera sigue siendo `mismatch`.
- */
-export function assertMetadataColumns(
-  connection: SqliteConnection,
-  spec: Pick<SchemaRepairSpec, 'file' | 'migrations'>,
-): void {
-  if (hasColumns(connection, 'metadatos', METADATA_COLUMNS)) {
-    return;
-  }
-
-  const version = readUserVersion(connection);
-
-  throw version > latestVersion(spec.migrations)
-    ? new LocalDataError(
-        'newer-version',
-        `${spec.file} es del esquema ${version}, de un ARCLI más nuevo, y a metadatos le falta una columna: actualizá ARCLI o volvé a una copia.`,
-      )
-    : new LocalDataError('damaged', `${spec.file} está dañada: a metadatos le falta una columna.`);
 }
 
 /** Lo que `restoreMissingTables` necesita de la base. */

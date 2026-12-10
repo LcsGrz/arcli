@@ -445,6 +445,8 @@ describe.each([
     expect(migrationCopies).toHaveLength(1);
     inspect(file, (database) => {
       expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_LATEST);
+      // Sin la columna, la fila de la v1 queda: se suman columnas, no se borra nada. Sin la tabla, solo la nueva.
+      expect(scalar(database, 'SELECT count(*) FROM migraciones')).toBe(damage.startsWith('ALTER') ? 2 : 1);
       expect(database.prepare(`SELECT esquema, copia FROM migraciones WHERE esquema = ${SCHEMA_LATEST}`).all()).toEqual(
         [{ copia: migrationCopies[0], esquema: SCHEMA_LATEST }],
       );

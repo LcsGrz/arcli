@@ -3,9 +3,8 @@ import { closeSync, openSync, readSync } from 'node:fs';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
 import { latestVersion, readUserVersion, schemaMajor, type SqliteMigration } from './migrations';
-import { assertMetadataColumns } from './schema-repair';
 import type { SqliteConnection } from './sqlite-driver';
-import { presentTables } from './sqlite-schema';
+import { hasColumns, presentTables } from './sqlite-schema';
 
 /*
  * Lo que se mira de una base al abrirla, antes de migrar (database-file.ts): de quién es, su versión, si está sana y
@@ -79,6 +78,29 @@ export function checkVersionAndOwner(connection: SqliteConnection, spec: Checked
   if (schemaMajor(userVersion) < 1) {
     throw notArcli(spec, `${spec.file} tiene la versión ${userVersion}: no es una base de ARCLI.`);
   }
+}
+
+/** Las columnas de `metadatos` que se leen al abrir. */
+const METADATA_COLUMNS = ['clave', 'valor'] as const;
+
+/**
+ * `metadatos` sin una de sus columnas (alguien la cambió a mano): no se puede saber de quién es la base. En la última
+ * versión, o en una anterior, es `damaged` (`save` la aparta y la repone desde una copia); en una menor más nueva,
+ * `newer-version`, sin apartarla (perdería lo de la versión nueva). Sin la tabla entera sigue siendo `mismatch`.
+ */
+function assertMetadataColumns(connection: SqliteConnection, spec: CheckedDatabase): void {
+  if (hasColumns(connection, 'metadatos', METADATA_COLUMNS)) {
+    return;
+  }
+
+  const version = readUserVersion(connection);
+
+  throw version > latestVersion(spec.migrations)
+    ? new LocalDataError(
+        'newer-version',
+        `${spec.file} es del esquema ${version}, de un ARCLI más nuevo, y a metadatos le falta una columna: actualizá ARCLI o volvé a una copia.`,
+      )
+    : new LocalDataError('damaged', `${spec.file} está dañada: a metadatos le falta una columna.`);
 }
 
 /**
