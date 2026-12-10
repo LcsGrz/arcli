@@ -1,12 +1,18 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { BillingFlags } from '../../../modules/billing/billing.input';
+import { resolveBillingInputPlan } from '../../../modules/billing/billing.input-plan';
+import { lookupBillingSavedClients } from '../../../modules/billing/billing.saved-client';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
+import { findClient } from '../../../modules/clients/client-actions';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import { PdfError } from '../../../modules/pdf/pdf.errors';
 import type { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { memoryClientStore } from '../../../testing/client-stores';
 import { at, first } from '../../../testing/indices';
 import {
   attachPdfs,
@@ -322,6 +328,38 @@ describe('attachPdfs', () => {
     );
     expect(pdfOnlyDataWarning(input({ pdfDescription: 'Servicio' }))).toBe(PDF_ONLY_FLAGS_WARNING);
     expect(pdfOnlyDataWarning(input())).toBeUndefined();
+  });
+
+  describe('con --cliente y sin PDF', () => {
+    async function savedClientInput(flags: BillingFlags) {
+      const store = memoryClientStore([companyClient()]);
+      const savedClients = await lookupBillingSavedClients({
+        find: (ref) => findClient(store, ref),
+        flags,
+        padron: false,
+        source: undefined,
+      });
+      const { inputs } = resolveBillingInputPlan({
+        defaults: {},
+        flags: { concepto: 'servicios', montoTotal: 1000, pdf: false, ...flags },
+        now: new Date('2026-11-11T15:00:00Z'),
+        savedClients,
+        shortcut: 'fc',
+        source: undefined,
+      });
+
+      return first(inputs);
+    }
+
+    it('el nombre y el domicilio del cliente guardado no disparan el aviso', async () => {
+      expect(pdfOnlyDataWarning(await savedClientInput({ cliente: 'loro' }))).toBeUndefined();
+    });
+
+    it('--receptor-nombre escrito sí', async () => {
+      expect(pdfOnlyDataWarning(await savedClientInput({ cliente: 'loro', receptorNombre: 'Otro SA' }))).toBe(
+        PDF_ONLY_FLAGS_WARNING,
+      );
+    });
   });
 
   it('does not warn about the receiver the padron filled in', async () => {
