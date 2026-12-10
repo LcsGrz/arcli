@@ -1,5 +1,6 @@
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { summarizeError } from '../../lib/errors/error-summary';
+import { isExportTokenError } from '../export/export.tables';
 
 import type { BatchItemError } from './billing.batch';
 
@@ -146,8 +147,12 @@ const ENVIRONMENT_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
  * ARCA (WSAA), la red, un servicio no autorizado o el certificado. Esos cortan el comando con su error, como siempre;
  * lo que depende de la entrada (la validación, el padrón o la cotización que no se pudo usar, el asociado, un cliente
  * guardado que no existe) queda en el comprobante, también si vino de una consulta que falló por la red (su
- * `codigoCausa`), como en el lote de emitir.
+ * `codigoCausa`), como en el lote de emitir. Un error de WSFEX por el token es del acceso, como en las tablas de la E.
+ *
+ * `UNEXPECTED_ERROR` como código principal también cubre un bug de programación: en un lote corta la revisión entera,
+ * mientras que en el lote de emitir sigue por ítem. Es a propósito: con un error así no se sabe qué dice la revisión
+ * de los demás.
  */
 export function isEnvironmentError(error: unknown): boolean {
-  return ENVIRONMENT_CODES.has(summarizeError(error).code);
+  return ENVIRONMENT_CODES.has(summarizeError(error).code) || isExportTokenError(error);
 }

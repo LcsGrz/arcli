@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/export/export.kinds';
@@ -578,5 +579,43 @@ describe('--revisar en la E', () => {
     expect(text).toContain('1 de 1 es válido.');
     expect(run.events.filter((event) => event.startsWith('pregunta'))).toEqual([]);
     expect(exitOf(run)).toBe('fin: exit 0');
+  });
+});
+
+describe('--revisar: lo del entorno en la cotización y en WSFEX', () => {
+  it('fc en dólares con la cotización sin red: corta el comando, con el error en stderr', async () => {
+    const run = await reviewBilling([...FC, '--mda', 'DOL'], {
+      json: true,
+      onArcaCall: (method) => {
+        if (method === 'getQuotation') {
+          throw new Error('socket hang up');
+        }
+      },
+    });
+
+    expect(run.stdout).toBe('');
+    expect(JSON.parse(run.stderr)).toMatchObject({ codigo: expect.stringMatching(/^(TRANSIENT|UNEXPECTED)_ERROR$/) });
+    expect(exitOf(run)).toBe('fin: exit 1');
+    expect(emissionCalls(run)).toEqual([]);
+  });
+
+  it('la E con un token que WSFEX no acepta: corta el comando, como sin red', async () => {
+    expectRevisarFlag('fe');
+
+    const run = await runExport([...FE, '--revisar'], {
+      json: true,
+      onArcaCall: (method) => {
+        if (method === 'getDestinationCountries') {
+          throw new AppError(
+            'ARCA devolvió un error al consultar los países de destino: ValidacionDeToken: No validaron las firmas digitales.',
+            { code: 'ARCA_EXPORT_ERROR' },
+          );
+        }
+      },
+    });
+
+    expect(run.stdout).toBe('');
+    expect(JSON.parse(run.stderr)).toMatchObject({ codigo: 'ARCA_EXPORT_ERROR' });
+    expect(exitOf(run)).toBe('fin: exit 1');
   });
 });
