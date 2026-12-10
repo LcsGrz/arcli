@@ -134,4 +134,34 @@ describe('clientes editar con valores habituales', () => {
       '`--concepto` es un valor habitual de A, B y C, y este cliente es del exterior: se le factura con la E.',
     );
   });
+
+  it('a uno del exterior se le suma un CUIT con valores de A, B y C en el mismo cambio: van a abc', async () => {
+    const store = memoryClientStore([foreignClient()]);
+    const { client } = await editClient(
+      store,
+      'acme-us',
+      { cuit: CLIENT_CUIT, habitual: { alicuotaIva: '21', concepto: 'servicios' } },
+      OPTIONS,
+    );
+
+    expect(client.valoresPorDefecto).toEqual({ abc: { alicuotaIva: '21', concepto: 'servicios' } });
+  });
+
+  it('uno sin documento ni país es de acá: sin país escrito no pasa a la E', async () => {
+    const store = memoryClientStore([{ alias: 'kiosco', nombre: 'Kiosco Ñandú' }]);
+    const { client } = await editClient(store, 'kiosco', { habitual: { concepto: 'servicios' } }, OPTIONS);
+
+    expect(client.valoresPorDefecto).toEqual({ abc: { concepto: 'servicios' } });
+  });
+
+  it('a uno del exterior se le suma un CUIT con un valor de la E: es de la otra familia', async () => {
+    await expect(
+      editClient(
+        memoryClientStore([foreignClient()]),
+        'acme-us',
+        { cuit: CLIENT_CUIT, habitual: { incoterm: 'CIF' } },
+        OPTIONS,
+      ),
+    ).rejects.toThrow('`--incoterm` es un valor habitual de la factura E, y este cliente no es del exterior.');
+  });
 });
