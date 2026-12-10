@@ -201,21 +201,39 @@ export function serializeBankAccounts(saved: SavedBankAccounts): readonly Public
 
 const ADD_SUGGESTION = 'Agregá una con `arcli config agregar cuenta <CBU> [ALIAS]`.';
 
-function notFoundError(ref: string, accounts: readonly BankAccount[]): InputValidationError {
-  return new InputValidationError(
-    `No hay una cuenta guardada con ${looksLikeCbu(ref) ? 'el CBU' : 'el nombre'} ${ref.trim()}.`,
-    undefined,
+export interface RequireBankAccountOptions {
+  /** Lo que se sugiere antes de la lista si lo buscado es un CBU (al facturar, que para uno sin guardar está `--cbu`). */
+  readonly unsavedCbuHint?: string;
+}
+
+function notFoundError(
+  ref: string,
+  accounts: readonly BankAccount[],
+  { unsavedCbuHint }: RequireBankAccountOptions = {},
+): InputValidationError {
+  const isCbu = looksLikeCbu(ref);
+  const saved =
     accounts.length === 0
       ? `No hay cuentas guardadas. ${ADD_SUGGESTION}`
-      : `Las guardadas: ${describeBankAccounts(accounts)}. ${ADD_SUGGESTION}`,
+      : `Las guardadas: ${describeBankAccounts(accounts)}. ${ADD_SUGGESTION}`;
+
+  return new InputValidationError(
+    `No hay una cuenta guardada con ${isCbu ? 'el CBU' : 'el nombre'} ${ref.trim()}.`,
+    undefined,
+    isCbu && unsavedCbuHint ? `${unsavedCbuHint} ${saved}` : saved,
   );
 }
 
-function requireBankAccount(accounts: readonly BankAccount[], ref: string): BankAccount {
+/** La cuenta por nombre o CBU; si no está, el error con la lista de las guardadas. */
+export function requireBankAccount(
+  accounts: readonly BankAccount[],
+  ref: string,
+  options: RequireBankAccountOptions = {},
+): BankAccount {
   const account = findBankAccount(accounts, ref);
 
   if (!account) {
-    throw notFoundError(ref, accounts);
+    throw notFoundError(ref, accounts, options);
   }
 
   return account;

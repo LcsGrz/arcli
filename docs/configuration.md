@@ -79,7 +79,7 @@ Solo si emitís Factura de Crédito Electrónica.
 
 #### Cuenta bancaria
 
-`cuenta` guarda el CBU y su alias juntos. Es la única clave con dos valores: el alias es opcional. Se pueden guardar varias cuentas, cada una con un nombre corto; una es la **predeterminada**, la que va en una factura FCE sin `--cbu`.
+`cuenta` guarda el CBU y su alias juntos. Es la única clave con dos valores: el alias es opcional. Se pueden guardar varias cuentas, cada una con un nombre corto; una es la **predeterminada**, la que va en una factura FCE sin `--cbu` ni `--cuenta`. Para facturar con otra, `--cuenta <nombre|CBU>` o la clave `cuenta` de `--cargar` (ver [Facturas de crédito electrónica](fce.md)).
 
 ```bash
 arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu
@@ -97,7 +97,7 @@ arcli config eliminar cuenta
 - Si el CBU o el alias no son válidos, no se guarda nada.
 - Un alias que empieza con guion va después de `--`, para que no se lea como una opción: `arcli config establecer -- cuenta 0110599520000012345678 -mi.alias`. Los flags, como `--json`, van antes.
 - En el archivo y en `arcli config --json`, `cbu` y `aliasCbu` siguen siendo la predeterminada: leerlos no está deprecado. La lista va en `cuentas` (`nombre`, `cbu`, `alias`), solo si hay más de una o una con nombre propio: con una sola, el archivo queda como antes. `arcli config --json` trae la lista en `cuentas`, con `predeterminada`, si hay alguna cuenta (también la de una config que solo tiene `cbu`).
-- Una factura FCE sin `--cbu`, con cuentas guardadas y ninguna predeterminada, es `INPUT_VALIDATION_ERROR`: la sugerencia nombra las cuentas y cómo elegir una.
+- Una factura FCE sin `--cbu` ni `--cuenta`, con cuentas guardadas y ninguna predeterminada, es `INPUT_VALIDATION_ERROR`: la sugerencia nombra las cuentas y cómo elegir una.
 - En el asistente, Configuración → **Cuentas bancarias** muestra las guardadas y deja agregar, eliminar, cambiar el alias y elegir la predeterminada ([Modo interactivo](modo-interactivo.md#configuración)).
 
 `config establecer` y `config eliminar` todavía aceptan `cbu` y `aliasCbu`, con un aviso, hasta la 3.0.0. `establecer cbu` cambia la predeterminada como `establecer cuenta`, pero sin tocar el alias de una cuenta guardada: otro CBU queda sin alias y la anterior sigue guardada con el suyo; sin CBU guardado, el alias suelto queda y el aviso dice que se va a usar. `eliminar cbu` borra la predeterminada con su alias, como `eliminar cuenta <predeterminada>`, y `eliminar aliasCbu`, solo el alias de la predeterminada.

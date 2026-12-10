@@ -146,3 +146,48 @@ describe('resolveBillingInputPlan', () => {
     expect(() => plan()).toThrow('Falta el concepto.');
   });
 });
+
+describe('la cuenta guardada de una factura FCE', () => {
+  const NACION = '0110599520000012345678';
+  const GALICIA = '0170099220000067797370';
+  const defaults = billingDefaultsFromConfig(
+    arcliConfigSchema.parse({
+      aliasCbu: 'alias.nacion',
+      cbu: NACION,
+      cuentas: [
+        { alias: 'alias.nacion', cbu: NACION, nombre: 'nacion' },
+        { alias: 'alias.galicia', cbu: GALICIA, nombre: 'galicia' },
+      ],
+    }),
+  );
+  const fce = (options: Partial<BillingInputOptions>) => resolve({ defaults, shortcut: 'fcea', ...options }).input;
+
+  it('la clave `cuenta` elige una por nombre o CBU, con su alias', () => {
+    expect(fce({ file: { ...FILE, cuenta: 'galicia' } })).toMatchObject({
+      bankAccount: 'galicia',
+      cbu: GALICIA,
+      cbuAlias: 'alias.galicia',
+    });
+    expect(fce({ file: { ...FILE, cuenta: GALICIA } })).toMatchObject({ bankAccount: 'galicia', cbu: GALICIA });
+  });
+
+  it('sin elegir, la predeterminada; con `cbu` guardado, su alias', () => {
+    expect(fce({})).toMatchObject({ cbu: NACION, cbuAlias: 'alias.nacion' });
+    expect(fce({ file: { ...FILE, cbu: GALICIA } })).toMatchObject({ cbu: GALICIA, cbuAlias: 'alias.galicia' });
+  });
+
+  it('una que no está guardada, o vacía, es un error con la lista', () => {
+    expect(() => fce({ file: { ...FILE, cuenta: 'bna' } })).toThrow('No hay una cuenta guardada con el nombre bna.');
+    expect(() => fce({ file: { ...FILE, cuenta: ' ' } })).toThrow(/La cuenta está vacía/);
+  });
+
+  it('`cuenta` con `cbu` o `aliasCbu` en el mismo comprobante es un error', () => {
+    expect(() => fce({ file: { ...FILE, cbu: GALICIA, cuenta: 'galicia' } })).toThrow(InputValidationError);
+    expect(() => fce({ file: { ...FILE, aliasCbu: 'otro.alias', cuenta: 'galicia' } })).toThrow(/"aliasCbu"/);
+  });
+
+  it('fuera de la factura FCE no se busca: queda escrita para que la validación diga que no la lleva', () => {
+    expect(resolve({ defaults, file: { ...FILE, cuenta: 'bna' } }).input).toMatchObject({ bankAccount: 'bna' });
+    expect(resolve({ defaults, file: { ...FILE, cuenta: 'bna' } }).input.cbu).toBeUndefined();
+  });
+});

@@ -191,7 +191,20 @@ vi.mock('../commands/billing.command.shared', async (importOriginal) => {
   };
 });
 
-type Setting = readonly [key: string, value: string, alias?: string | undefined];
+/** Un `config establecer`, o `config agregar cuenta` con la clave `AGREGAR_CUENTA` y el nombre de `--nombre`. */
+type Setting = readonly [key: string, value: string, alias?: string | undefined, nombre?: string | undefined];
+
+const AGREGAR_CUENTA = 'agregar cuenta';
+
+/** `config agregar cuenta <CBU> [ALIAS] [--nombre <nombre>]`, como una cuenta más para los ejemplos que la eligen. */
+function addAccountSetting(args: readonly string[]): Setting {
+  const nameIndex = args.indexOf('--nombre');
+  const nombre = nameIndex < 0 ? undefined : args[nameIndex + 1];
+  const withoutName = nameIndex < 0 ? args : [...args.slice(0, nameIndex), ...args.slice(nameIndex + 2)];
+  const [cbu = '', alias] = withoutName.slice(3).filter((arg) => !arg.startsWith('--'));
+
+  return [AGREGAR_CUENTA, cbu, alias, nombre];
+}
 
 interface Example {
   /** Lo que va despues de `arcli`. */
@@ -334,6 +347,8 @@ function examplesFromBashBlock(block: CodeBlock, file: string): Example[] {
       }
 
       config.push([args[2] as string, args[3] as string, args[4]]);
+    } else if (args?.[0] === 'config' && args[1] === 'agregar' && args[2] === 'cuenta') {
+      config.push(addAccountSetting(args));
     } else if (isBilling(args)) {
       examples.push({ args, config: [...config], source: `${file}:${block.line + first}` });
     }
@@ -451,7 +466,10 @@ function createConfig(settings: readonly Setting[]) {
   });
 
   try {
-    for (const [key, value, alias] of [...BASE_CONFIG, ...settings] as Setting[]) service.setValue(key, value, alias);
+    for (const [key, value, alias, nombre] of [...BASE_CONFIG, ...settings] as Setting[]) {
+      if (key === AGREGAR_CUENTA) service.addAccount(value, alias, { nombre });
+      else service.setValue(key, value, alias);
+    }
 
     const config = service.getConfig();
 

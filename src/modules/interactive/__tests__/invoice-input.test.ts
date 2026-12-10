@@ -17,6 +17,22 @@ const state = (overrides: Partial<InvoiceState> = {}): InvoiceState => ({
 });
 
 describe('buildInvoiceInput', () => {
+  it('FCE con el CBU de una cuenta guardada y sin alias escrito: va el alias guardado de esa cuenta', () => {
+    const galicia = '0170099220000067797370';
+    const config = {
+      cuentas: [
+        { alias: 'alias.nacion', cbu: '0110599520000012345678', nombre: 'nacion' },
+        { alias: 'alias.galicia', cbu: galicia, nombre: 'galicia' },
+      ],
+    };
+    const input = buildInvoiceInput(
+      state({ cbu: galicia, ivaCondition: 'responsable-inscripto', voucherKind: VOUCHER_KIND_MAP.fcea }),
+      { config },
+    );
+
+    expect(input).toMatchObject({ cbu: galicia, cbuAlias: 'alias.galicia' });
+  });
+
   it('arma la entrada del CLI con lo respondido: comprobante, concepto, receptor y monto', () => {
     expect(buildInvoiceInput(state(), NO_CONFIG)).toMatchObject({
       concept: 'servicios',

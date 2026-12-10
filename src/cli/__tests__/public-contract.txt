@@ -299,6 +299,7 @@ flag arcli fa --cotizacion-moneda
 flag arcli fa --cp
 flag arcli fa --cs
 flag arcli fa --csp
+flag arcli fa --cuenta
 flag arcli fa --cuil
 flag arcli fa --cuit
 flag arcli fa --cv
@@ -378,6 +379,7 @@ flag arcli factura --cotizacion-moneda
 flag arcli factura --cp
 flag arcli factura --cs
 flag arcli factura --csp
+flag arcli factura --cuenta
 flag arcli factura --cuil
 flag arcli factura --cuit
 flag arcli factura --cuit-pais
@@ -473,6 +475,7 @@ flag arcli factura-credito-electronica --cotizacion-moneda
 flag arcli factura-credito-electronica --cp
 flag arcli factura-credito-electronica --cs
 flag arcli factura-credito-electronica --csp
+flag arcli factura-credito-electronica --cuenta
 flag arcli factura-credito-electronica --cuil
 flag arcli factura-credito-electronica --cuit
 flag arcli factura-credito-electronica --cv
@@ -551,6 +554,7 @@ flag arcli fb --cotizacion-moneda
 flag arcli fb --cp
 flag arcli fb --cs
 flag arcli fb --csp
+flag arcli fb --cuenta
 flag arcli fb --cuil
 flag arcli fb --cuit
 flag arcli fb --cv
@@ -629,6 +633,7 @@ flag arcli fc --cotizacion-moneda
 flag arcli fc --cp
 flag arcli fc --cs
 flag arcli fc --csp
+flag arcli fc --cuenta
 flag arcli fc --cuil
 flag arcli fc --cuit
 flag arcli fc --cv
@@ -712,6 +717,7 @@ flag arcli fcea --cotizacion-moneda
 flag arcli fcea --cp
 flag arcli fcea --cs
 flag arcli fcea --csp
+flag arcli fcea --cuenta
 flag arcli fcea --cuil
 flag arcli fcea --cuit
 flag arcli fcea --cv
@@ -790,6 +796,7 @@ flag arcli fceb --cotizacion-moneda
 flag arcli fceb --cp
 flag arcli fceb --cs
 flag arcli fceb --csp
+flag arcli fceb --cuenta
 flag arcli fceb --cuil
 flag arcli fceb --cuit
 flag arcli fceb --cv
@@ -868,6 +875,7 @@ flag arcli fcec --cotizacion-moneda
 flag arcli fcec --cp
 flag arcli fcec --cs
 flag arcli fcec --csp
+flag arcli fcec --cuenta
 flag arcli fcec --cuil
 flag arcli fcec --cuit
 flag arcli fcec --cv
@@ -1004,6 +1012,7 @@ flag arcli nca --cotizacion-moneda
 flag arcli nca --cp
 flag arcli nca --cs
 flag arcli nca --csp
+flag arcli nca --cuenta
 flag arcli nca --cuil
 flag arcli nca --cuit
 flag arcli nca --cv
@@ -1082,6 +1091,7 @@ flag arcli ncb --cotizacion-moneda
 flag arcli ncb --cp
 flag arcli ncb --cs
 flag arcli ncb --csp
+flag arcli ncb --cuenta
 flag arcli ncb --cuil
 flag arcli ncb --cuit
 flag arcli ncb --cv
@@ -1160,6 +1170,7 @@ flag arcli ncc --cotizacion-moneda
 flag arcli ncc --cp
 flag arcli ncc --cs
 flag arcli ncc --csp
+flag arcli ncc --cuenta
 flag arcli ncc --cuil
 flag arcli ncc --cuit
 flag arcli ncc --cv
@@ -1285,6 +1296,7 @@ flag arcli ncea --cotizacion-moneda
 flag arcli ncea --cp
 flag arcli ncea --cs
 flag arcli ncea --csp
+flag arcli ncea --cuenta
 flag arcli ncea --cuil
 flag arcli ncea --cuit
 flag arcli ncea --cv
@@ -1363,6 +1375,7 @@ flag arcli nceb --cotizacion-moneda
 flag arcli nceb --cp
 flag arcli nceb --cs
 flag arcli nceb --csp
+flag arcli nceb --cuenta
 flag arcli nceb --cuil
 flag arcli nceb --cuit
 flag arcli nceb --cv
@@ -1441,6 +1454,7 @@ flag arcli ncec --cotizacion-moneda
 flag arcli ncec --cp
 flag arcli ncec --cs
 flag arcli ncec --csp
+flag arcli ncec --cuenta
 flag arcli ncec --cuil
 flag arcli ncec --cuit
 flag arcli ncec --cv
@@ -1519,6 +1533,7 @@ flag arcli nda --cotizacion-moneda
 flag arcli nda --cp
 flag arcli nda --cs
 flag arcli nda --csp
+flag arcli nda --cuenta
 flag arcli nda --cuil
 flag arcli nda --cuit
 flag arcli nda --cv
@@ -1597,6 +1612,7 @@ flag arcli ndb --cotizacion-moneda
 flag arcli ndb --cp
 flag arcli ndb --cs
 flag arcli ndb --csp
+flag arcli ndb --cuenta
 flag arcli ndb --cuil
 flag arcli ndb --cuit
 flag arcli ndb --cv
@@ -1675,6 +1691,7 @@ flag arcli ndc --cotizacion-moneda
 flag arcli ndc --cp
 flag arcli ndc --cs
 flag arcli ndc --csp
+flag arcli ndc --cuenta
 flag arcli ndc --cuil
 flag arcli ndc --cuit
 flag arcli ndc --cv
@@ -1800,6 +1817,7 @@ flag arcli ndea --cotizacion-moneda
 flag arcli ndea --cp
 flag arcli ndea --cs
 flag arcli ndea --csp
+flag arcli ndea --cuenta
 flag arcli ndea --cuil
 flag arcli ndea --cuit
 flag arcli ndea --cv
@@ -1878,6 +1896,7 @@ flag arcli ndeb --cotizacion-moneda
 flag arcli ndeb --cp
 flag arcli ndeb --cs
 flag arcli ndeb --csp
+flag arcli ndeb --cuenta
 flag arcli ndeb --cuil
 flag arcli ndeb --cuit
 flag arcli ndeb --cv
@@ -1956,6 +1975,7 @@ flag arcli ndec --cotizacion-moneda
 flag arcli ndec --cp
 flag arcli ndec --cs
 flag arcli ndec --csp
+flag arcli ndec --cuenta
 flag arcli ndec --cuil
 flag arcli ndec --cuit
 flag arcli ndec --cv
@@ -2035,6 +2055,7 @@ flag arcli nota-credito --cotizacion-moneda
 flag arcli nota-credito --cp
 flag arcli nota-credito --cs
 flag arcli nota-credito --csp
+flag arcli nota-credito --cuenta
 flag arcli nota-credito --cuil
 flag arcli nota-credito --cuit
 flag arcli nota-credito --cuit-pais
@@ -2128,6 +2149,7 @@ flag arcli nota-credito-electronica --cotizacion-moneda
 flag arcli nota-credito-electronica --cp
 flag arcli nota-credito-electronica --cs
 flag arcli nota-credito-electronica --csp
+flag arcli nota-credito-electronica --cuenta
 flag arcli nota-credito-electronica --cuil
 flag arcli nota-credito-electronica --cuit
 flag arcli nota-credito-electronica --cv
@@ -2207,6 +2229,7 @@ flag arcli nota-debito --cotizacion-moneda
 flag arcli nota-debito --cp
 flag arcli nota-debito --cs
 flag arcli nota-debito --csp
+flag arcli nota-debito --cuenta
 flag arcli nota-debito --cuil
 flag arcli nota-debito --cuit
 flag arcli nota-debito --cuit-pais
@@ -2300,6 +2323,7 @@ flag arcli nota-debito-electronica --cotizacion-moneda
 flag arcli nota-debito-electronica --cp
 flag arcli nota-debito-electronica --cs
 flag arcli nota-debito-electronica --csp
+flag arcli nota-debito-electronica --cuenta
 flag arcli nota-debito-electronica --cuil
 flag arcli nota-debito-electronica --cuit
 flag arcli nota-debito-electronica --cv
@@ -2388,6 +2412,7 @@ flag arcli ra --cotizacion-moneda
 flag arcli ra --cp
 flag arcli ra --cs
 flag arcli ra --csp
+flag arcli ra --cuenta
 flag arcli ra --cuil
 flag arcli ra --cuit
 flag arcli ra --cv
@@ -2466,6 +2491,7 @@ flag arcli rb --cotizacion-moneda
 flag arcli rb --cp
 flag arcli rb --cs
 flag arcli rb --csp
+flag arcli rb --cuenta
 flag arcli rb --cuil
 flag arcli rb --cuit
 flag arcli rb --cv
@@ -2544,6 +2570,7 @@ flag arcli rc --cotizacion-moneda
 flag arcli rc --cp
 flag arcli rc --cs
 flag arcli rc --csp
+flag arcli rc --cuenta
 flag arcli rc --cuil
 flag arcli rc --cuit
 flag arcli rc --cv
@@ -2622,6 +2649,7 @@ flag arcli recibo --cotizacion-moneda
 flag arcli recibo --cp
 flag arcli recibo --cs
 flag arcli recibo --csp
+flag arcli recibo --cuenta
 flag arcli recibo --cuil
 flag arcli recibo --cuit
 flag arcli recibo --cv

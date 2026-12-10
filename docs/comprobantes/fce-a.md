@@ -58,11 +58,12 @@ Ej.: `--cuit 20168598204`
 
 ### CBU
 
-Donde te pagan. Una vez guardado en la config, no hace falta.
+Donde te pagan. Una vez guardado en la config, no hace falta; con varias cuentas guardadas, `--cuenta` elige otra que la predeterminada.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--cbu <22 dígitos>` |  | Tu CBU |
+| `--cuenta <nombre\|CBU>` |  | Una cuenta guardada: va su CBU con su alias |
 
 Ej.: `--cbu 0110599520000012345678`
 

@@ -138,6 +138,26 @@ function readSaleCondition(options: OptionValues): BillingJsonInput {
   return { condicionVenta: null };
 }
 
+/**
+ * `--cuenta` elige una cuenta guardada, con su CBU y su alias: no va con `--cbu` ni con `--alias`. La lee
+ * `readOtherFlags` aunque choque: fuera de la factura FCE el error es que no la lleva (`resolveBillingInput`).
+ */
+function checkBankAccount(options: OptionValues): BillingJsonInput {
+  const cuenta = pickString(options.cuenta);
+  const others = [
+    pickString(options.cbu) === undefined ? undefined : '`--cbu`',
+    pickString(options.alias) === undefined ? undefined : '`--alias`',
+  ].filter((flag): flag is string => flag !== undefined);
+
+  if (cuenta !== undefined && others.length > 0) {
+    throw new InputValidationError(
+      `Usá \`--cuenta\` o ${others.join('/')}, no las dos formas: la cuenta guardada ya trae su CBU y su alias.`,
+    );
+  }
+
+  return {};
+}
+
 function readPdf(options: OptionValues): BillingJsonInput {
   return {
     pdf: resolvePdfFlag({
@@ -151,6 +171,7 @@ const FLAG_GROUPS: Readonly<Record<BillingFlagGroup, (options: OptionValues) => 
   alicuota: readIvaRates,
   asociado: readAssociatedVoucher,
   condicionVenta: readSaleCondition,
+  cuenta: checkBankAccount,
   identificacion: readIdentification,
   moneda: readCurrency,
   pdf: readPdf,
@@ -174,6 +195,7 @@ function readOtherFlags(command: Command, options: OptionValues): BillingJsonInp
     cbu: pickString(options.cbu),
     // El cliente guardado (CLIENTES-1 PR 3). En `arcli factura e` es el de la E, que lee `readExportFlags`.
     cliente: pickString(options.cliente),
+    cuenta: pickString(options.cuenta),
     descripcion: pickString(options.descripcion),
     dia: pickNumber(options.dia),
     emitir: fromCli('emitir'),

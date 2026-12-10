@@ -401,7 +401,7 @@ describe('billing.command.parser', () => {
   });
 
   it('applies the configured CBU only to FCE invoices', () => {
-    const defaults = { defaultCbu: '0110599520000012345678', defaultCbuAlias: 'mi.alias.cbu' };
+    const defaults = billingVoucherDefaults({ aliasCbu: 'mi.alias.cbu', cbu: '0110599520000012345678' });
     const fce = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--ir-ri']), 'fcea', defaults);
     const regular = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--ir-ri']), 'fa', defaults);
 
@@ -426,7 +426,7 @@ describe('billing.command.parser', () => {
         code: 'INPUT_VALIDATION_ERROR',
         message: expect.stringContaining('ninguna de las cuentas guardadas es la predeterminada'),
         suggestion:
-          'Usá `--cbu` o elegí la predeterminada con `arcli config establecer cuenta <nombre>`. Las guardadas: nacion (0110599520000012345678), galicia (0170099220000067797370).',
+          'Elegí una con `--cuenta <nombre>`, o la predeterminada con `arcli config establecer cuenta <nombre>`. Las guardadas: nacion (0110599520000012345678), galicia (0170099220000067797370).',
       }),
     );
     // Con --cbu, o fuera de la FCE, las cuentas guardadas no cuentan.

@@ -25,7 +25,7 @@ export interface InvoiceState {
    */
   readonly amountCurrency?: string;
   readonly cbu?: string;
-  /** Alias del CBU escrito a mano junto con el CBU; con el CBU de la config, va el suyo. */
+  /** Alias del CBU escrito a mano junto con el CBU; sin él, si el CBU es de una cuenta guardada, va el suyo. */
   readonly cbuAlias?: string;
   readonly concept?: BillingCommandInput['concept'];
   readonly documentNumber?: number;
@@ -49,9 +49,12 @@ export interface InvoiceState {
   readonly voucherKind?: VoucherKindDefinition;
 }
 
-/** Lo que la entrada toma de la config, como el CLI sin el flag: el CBU y su alias en una FCE y la alicuota. */
+/**
+ * Lo que la entrada toma de la config, como el CLI sin el flag: el CBU y su alias en una FCE (también el alias de otra
+ * cuenta guardada con el CBU escrito) y la alicuota.
+ */
 export interface InvoiceInputEnv {
-  readonly config: Pick<ArcliConfig, 'aliasCbu' | 'alicuotaPorDefecto' | 'cbu'>;
+  readonly config: Pick<ArcliConfig, 'aliasCbu' | 'alicuotaPorDefecto' | 'cbu' | 'cuentas'>;
 }
 
 export const isFceInvoiceState = (state: Pick<InvoiceState, 'voucherKind'>): boolean => isFceInvoice(state.voucherKind);
@@ -84,7 +87,7 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
   const fields = {
     ...advanced,
     cbu,
-    // Como en el CLI: el alias de la config va solo con su CBU.
+    // Como en el CLI: sin alias escrito, el de la cuenta guardada con ese CBU (no el de otra).
     cbuAlias: fce ? (state.cbuAlias ?? savedCbuAlias(defaults, cbu)) : undefined,
     concept: state.concept,
     documentNumber: receiver.documentNumber,

@@ -166,6 +166,25 @@ export const BILLING_FIELDS: ReadonlyArray<FieldCase<VoucherShortcut>> = [
     name: 'alias del CBU (con el CBU de la config)',
   },
   {
+    // Tres cuentas guardadas y ninguna predeterminada: sin elegir una es error. La de la config la elige `cbu`.
+    baseConfig: {
+      cuentas: [
+        { cbu: CBU_A, nombre: 'uno' },
+        { alias: 'alias.dos', cbu: CBU_B, nombre: 'dos' },
+        { cbu: CBU_C, nombre: 'tres' },
+      ],
+    },
+    config: [[{ cbu: CBU_A }, { cbu: CBU_A }]],
+    file: [
+      [{ cuenta: 'dos' }, { bankAccount: 'dos', cbu: CBU_B, cbuAlias: 'alias.dos' }],
+      [{ cuenta: CBU_C }, { bankAccount: 'tres', cbu: CBU_C }],
+    ],
+    flags: [[['--cuenta', 'TRES'], { bankAccount: 'tres', cbu: CBU_C }]],
+    kind: 'fcea',
+    name: 'cuenta guardada',
+    none: /ninguna de las cuentas guardadas es la predeterminada/,
+  },
+  {
     file: [[{ transferencia: 'adc' }, { transferMode: 'adc' }]],
     flags: [[['--transferencia', 'SCA'], { transferMode: 'sca' }]],
     kind: 'fcec',

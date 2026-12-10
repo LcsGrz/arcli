@@ -24,9 +24,11 @@ import { billingHabitualLayer, resolveSavedClient, savedClientReceiverFields } f
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { parseZodInput } from './billing.zod-errors';
+import { getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
 
 /** Los grupos de flags que pueden ser incompatibles entre sí, en el orden en que se informan. */
-export type BillingFlagGroup = 'asociado' | 'identificacion' | 'moneda' | 'alicuota' | 'condicionVenta' | 'pdf';
+export type BillingFlagGroup =
+  'asociado' | 'identificacion' | 'moneda' | 'alicuota' | 'condicionVenta' | 'pdf' | 'cuenta';
 
 /**
  * Lo escrito en los flags, con la forma del JSON de `--cargar`: `--sin-condicion-venta` es `condicionVenta: null` y
@@ -154,11 +156,18 @@ export function resolveBillingInput({
   const serviceEndDate = writtenDate(layers, 'servicioHasta', 'to');
   const serviceStartDate = writtenDate(layers, 'servicioDesde', 'from');
 
+  // `--cuenta` con `--cbu` o `--alias` es un error de la factura FCE: en otro comprobante, el error es que no los lleva.
+  if (isFceInvoice(getVoucherKindByShortcut(context.shortcut))) {
+    assertFlags('cuenta');
+  }
+
+  const fce = resolveFceFields(layers);
+
   const input = parseZodInput(billingCommandSchema, {
     ...receiver,
     ...currency,
     ...amounts,
-    ...resolveFceFields(layers),
+    ...fce,
     associatedPeriod,
     associatedVoucher,
     billingDate,

@@ -10,6 +10,7 @@ import { INVALID_POINT_OF_SALE_MESSAGE } from './billing.schemas';
 const ZOD_PATH_LABELS: Record<string, string> = {
   associatedPeriod: 'período asociado',
   associatedVoucher: 'comprobante asociado',
+  bankAccount: 'cuenta',
   billingDate: 'fecha del comprobante',
   cancellation: 'anulación',
   cbu: 'CBU',
