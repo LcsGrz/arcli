@@ -92,23 +92,64 @@ async function run(
   return { frames, raw, result: await settled, terminal };
 }
 
-/** Las lineas de la tira, debajo del recuadro: las marcas y la posicion (juntas, o en dos lineas si no entran). */
-const stripLines = (frame: readonly string[] | undefined) =>
-  (frame ?? []).filter((line) => /^([●○◉◎…*[-]|\d+ de \d+ )/.test(line));
-const stripOf = (frame: readonly string[] | undefined) => stripLines(frame)[0];
+/** `text` centrado en `width`, como el paginador: espacios a la izquierda. */
+const centered = (text: string, width = 80) => `${' '.repeat(Math.floor((width - text.length) / 2))}${text}`;
+
+/**
+ * Las lineas del paginador, arriba del recuadro y sin el centrado: la posicion (una o mas lineas) y la tira de marcas.
+ */
+function pagerLines(frame: readonly string[] | undefined): string[] {
+  const lines = frame ?? [];
+  const start = lines.findIndex((line) => /^\s*\d+ de \d+/.test(line));
+
+  if (start < 0) {
+    return [];
+  }
+
+  const end = lines.findIndex((line, index) => index > start && /^\s*[●○◉◎✕⊗…*x[-]/.test(line));
+
+  return lines.slice(start, end + 1).map((line) => line.trim());
+}
+
+/** El paginador en una linea, para comparar de un vistazo: las marcas y despues la posicion. */
+const stripOf = (frame: readonly string[] | undefined) => {
+  const lines = pagerLines(frame);
+
+  return lines.length === 0 ? undefined : `${lines.at(-1)}  ${lines.slice(0, -1).join(' ')}`;
+};
 
 describe('la vista del lote', () => {
-  it('muestra un comprobante por vez: su recuadro, la tira abajo y las teclas', async () => {
+  it('muestra un comprobante por vez: arriba el paginador centrado, debajo su recuadro y las teclas', async () => {
     withoutColor();
 
     const { frames } = await run([ENTER]);
 
     expect(frames[0]).toEqual([
+      centered('1 de 3 · 3 se emiten'),
+      centered('◉ ● ●'),
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
       'fila 2 del #1',
-      '◉ ● ●  1 de 3 · 3 se emiten',
       '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
+    ]);
+    expect(frames[0]?.[0]).toBe(`${' '.repeat(30)}1 de 3 · 3 se emiten`);
+  });
+
+  it('el paginador queda en el mismo lugar aunque el recuadro cambie de alto', async () => {
+    withoutColor();
+
+    const config = {
+      items: [
+        { index: 1, panel: 'FACTURA C · 1 DE 2\nuna fila' },
+        { index: 2, panel: ['FACTURA C · 2 DE 2', ...Array.from({ length: 8 }, (_, row) => `fila ${row}`)].join('\n') },
+      ],
+    };
+    const { frames } = await run([RIGHT, LEFT, ENTER], { config });
+
+    expect(frames.slice(0, 3).map((frame) => frame.slice(0, 2).map((line) => line.trim()))).toEqual([
+      ['1 de 2 · 2 se emiten', '◉ ●'],
+      ['2 de 2 · 2 se emiten', '● ◉'],
+      ['1 de 2 · 2 se emiten', '◉ ●'],
     ]);
   });
 
@@ -237,11 +278,40 @@ describe('terminales chicas', () => {
       config: { items: items(7) },
     });
 
-    expect(frames[0]?.[0]).toBe('FACTURA C · 1 DE 7');
-    expect(stripLines(frames[0])).toEqual(['◉ ● ● ● ● ● ●  1 de 7 · 7 se emiten']);
-    expect(stripLines(frames[1])).toEqual(['◎ ● ● ● ● ● ●', '1 de 7 · no se emite · 6 se emiten']);
+    expect(frames[0]?.slice(0, 3)).toEqual([
+      centered('1 de 7 · 7 se emiten', 40),
+      centered('◉ ● ● ● ● ● ●', 40),
+      'FACTURA C · 1 DE 7',
+    ]);
+    expect(frames[1]?.slice(0, 2)).toEqual([
+      centered('1 de 7 · no se emite · 6 se emiten', 40),
+      centered('◎ ● ● ● ● ● ●', 40),
+    ]);
     expect(terminal.history().every((line) => line.length <= 40)).toBe(true);
   });
+
+  it.each([
+    ['NO_COLOR', ''],
+    ['ARCLI_ASCII', '1'],
+  ])(
+    'a 40 columnas (%s), una posición que no entra baja entre una parte y otra, sin partirse',
+    async (_name, ascii) => {
+      vi.stubEnv('NO_COLOR', '1');
+      vi.stubEnv('ARCLI_ASCII', ascii);
+
+      const { frames, terminal } = await run([...Array.from({ length: 11 }, () => RIGHT), ENTER], {
+        columns: 40,
+        config: {
+          items: items(12).map((item) => ({ ...item, problem: item.index > 2 })),
+          mode: 'result',
+        } as Partial<BatchReviewConfig>,
+      });
+      const separator = ascii ? '-' : '·';
+
+      expect(pagerLines(frames[11]).slice(0, 2)).toEqual([`12 de 12 ${separator} tuvo problemas`, '10 con problemas']);
+      expect(terminal.history().every((line) => line.length <= 40)).toBe(true);
+    },
+  );
 
   it('con muchos comprobantes, la tira muestra los de alrededor del actual', async () => {
     withoutColor();
@@ -251,9 +321,12 @@ describe('terminales chicas', () => {
       config: { items: items(30) },
     });
 
-    expect(stripLines(frames[5])).toEqual(['● ● ● ● ● ◉ ● ● ● ● ● ● ● ● ● ● ● ● …', '6 de 30 · 30 se emiten']);
+    expect(frames[5]?.slice(0, 2)).toEqual([
+      centered('6 de 30 · 30 se emiten', 40),
+      centered('● ● ● ● ● ◉ ● ● ● ● ● ● ● ● ● ● ● ● …', 40),
+    ]);
     // Más adelante, quedan marcas de los dos lados y el actual en el medio.
-    expect(stripLines(frames[16])).toEqual(['… ● ● ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● ● …', '17 de 30 · 30 se emiten']);
+    expect(pagerLines(frames[16])).toEqual(['17 de 30 · 30 se emiten', '… ● ● ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● ● …']);
   });
 
   it('un recuadro más alto que la terminal se ve por una ventana que ↑↓ recorren', async () => {
@@ -265,26 +338,20 @@ describe('terminales chicas', () => {
     });
 
     expect(frames[0]).toEqual([
+      centered('1 de 2 · 2 se emiten'),
+      centered('◉ ●'),
       'FACTURA C · 1 DE 2',
       'fila 1 del #1',
       'fila 2 del #1',
-      'fila 3 del #1',
-      '  ↓ 26 más',
-      '◉ ●  1 de 2 · 2 se emiten',
+      '  ↓ 27 más',
       '←→ otro comprobante · ↑↓ ver más · espacio no emitir · ⏎ seguir · esc salir',
     ]);
-    expect(frames[2]?.slice(0, 2)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
-    expect(frames[3]?.slice(0, 2)).toEqual(['  ↑ 1 más', 'fila 1 del #1']);
+    expect(frames[2]?.slice(2, 4)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
+    expect(frames[3]?.slice(2, 4)).toEqual(['  ↑ 1 más', 'fila 1 del #1']);
     // ↓ de más no pasa del final.
-    expect(frames[33]?.slice(0, 5)).toEqual([
-      '  ↑ 26 más',
-      'fila 26 del #1',
-      'fila 27 del #1',
-      'fila 28 del #1',
-      'fila 29 del #1',
-    ]);
+    expect(frames[33]?.slice(2, 6)).toEqual(['  ↑ 27 más', 'fila 27 del #1', 'fila 28 del #1', 'fila 29 del #1']);
     // Otro comprobante arranca desde arriba.
-    expect(frames[34]?.[0]).toBe('FACTURA C · 2 DE 2');
+    expect(frames[34]?.[2]).toBe('FACTURA C · 2 DE 2');
     // Lo que se ve nunca pasa del alto: @inquirer puede borrarlo entero en cada tecla.
     expect(terminal.history().filter((line) => line.includes('FACTURA C · 1 DE 2'))).toHaveLength(0);
   });
@@ -342,20 +409,20 @@ describe('el resultado del lote', () => {
     } as Partial<BatchReviewConfig>;
   }
 
-  /** La tira del resultado: marcas de los que salieron bien, con problemas, el actual y la posición. */
-  const resultStrip = (frame: readonly string[] | undefined) =>
-    (frame ?? []).find((line) => /^([●◉✕⊗…*x[]|\d+ de \d+ )/.test(line));
+  /** El paginador del resultado: marcas de los que salieron bien, con problemas, el actual y la posición. */
+  const resultStrip = stripOf;
 
-  it('muestra un comprobante por vez; la tira marca los que tuvieron problemas y las teclas no ofrecen sacar', async () => {
+  it('muestra un comprobante por vez: el paginador arriba marca los que tuvieron problemas y las teclas no ofrecen sacar', async () => {
     withoutColor();
 
     const { frames } = await run([ENTER], { config: resultConfig([2]) });
 
     expect(frames[0]).toEqual([
+      centered('1 de 3 · 1 con problemas'),
+      centered('◉ ✕ ●'),
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
       'fila 2 del #1',
-      '◉ ✕ ●  1 de 3 · 1 con problemas',
       '←→ otro comprobante · ⏎ salir',
     ]);
   });
@@ -421,7 +488,7 @@ describe('el resultado del lote', () => {
     const { frames, terminal } = await run([DOWN, DOWN, ENTER], { config: resultConfig([1], 2, 30), rows: 12 });
 
     expect(frames[0]?.at(-1)).toBe('←→ otro comprobante · ↑↓ ver más · ⏎ salir');
-    expect(frames[2]?.slice(0, 2)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
+    expect(frames[2]?.slice(2, 4)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
     expect(terminal.history().length).toBeLessThanOrEqual(12);
   });
 
