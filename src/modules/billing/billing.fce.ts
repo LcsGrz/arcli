@@ -7,11 +7,7 @@ import { isFceInvoice } from './voucher-kind-map';
 import { formatVoucherSubject } from './voucher-names';
 import type { VoucherRequestOptional } from './voucher-request';
 
-/**
- * Codigos de "Adicionales por R.G." que usa FCE (FEParamGetTiposOpcional).
- *
- * @internal Exportado para los tests.
- */
+/** Codigos de "Adicionales por R.G." que usa FCE (FEParamGetTiposOpcional). */
 export const FCE_OPTIONAL_IDS = {
   cancellation: '22',
   cbu: '2101',

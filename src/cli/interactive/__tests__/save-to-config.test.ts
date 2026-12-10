@@ -19,7 +19,11 @@ vi.mock('../prompts', () => ({
   isPromptCancellation: (error: unknown) => error instanceof Error && error.name === 'ExitPromptError',
 }));
 
-/** REV-52, cruce 2: guardar el CBU escrito a mano con un alias de otra cuenta en la config, hasta el archivo. */
+/**
+ * REV-52, cruce 2: guardar el CBU escrito a mano con un alias suelto (sin CBU) en la config, hasta el archivo. Desde que
+ * se guardan varias cuentas, la oferta suma la cuenta como `config agregar cuenta`; la pregunta y el aviso siguen
+ * diciendo, en términos del asistente, que el alias suelto se borra.
+ */
 
 const CBU = '0110599520000012345678';
 const OLD_ALIAS = 'otra.cuenta';
@@ -68,7 +72,7 @@ afterEach(() => {
 });
 
 describe('guardar el CBU con un alias de otra cuenta en la config', () => {
-  it('sin alias escrito, lo pregunta, guarda el CBU, borra el alias y lo dice', async () => {
+  it('sin alias escrito, lo pregunta, guarda el CBU, borra el alias y lo dice en términos del asistente', async () => {
     vi.mocked(confirm).mockResolvedValueOnce(true);
 
     await offerSavingCbu(saved(), STATE, true);
@@ -77,9 +81,45 @@ describe('guardar el CBU con un alias de otra cuenta en la config', () => {
       '¿Guardamos el CBU en la config para la próxima y borramos el alias otra.cuenta, que es de otro CBU?',
     );
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
-    expect(stripAnsi(output).replace(/[\s│|]+/g, ' ')).toContain(
-      'CBU guardado. Se borró el alias otra.cuenta de la config.',
-    );
+
+    const shown = stripAnsi(output).replace(/[\s│|]+/g, ' ');
+
+    expect(shown).toContain('CBU guardado. Se borró el alias otra.cuenta de la config.');
+    // No el aviso de `config agregar cuenta`, que nombra comandos.
+    expect(shown).not.toContain('arcli config');
+  });
+
+  it('si otra terminal guardó otra cuenta antes del "Sí", la suma sin decir que borró un alias que no borró', async () => {
+    const offered = saved();
+    const OTHER = '0170099220000067797370';
+
+    vi.mocked(confirm).mockImplementationOnce(async () => {
+      withConfig((service) => service.addAccount(OTHER, 'otra.cuenta', { nombre: 'galicia' }));
+
+      return true;
+    });
+
+    await offerSavingCbu(offered, STATE, true);
+
+    // La otra quedó predeterminada, con su alias; la escrita se sumó sin tocarla.
+    expect(saved()).toEqual({ aliasCbu: 'otra.cuenta', cbu: OTHER });
+    expect(withConfig((service) => service.getConfig().cuentas?.map((account) => account.cbu))).toEqual([OTHER, CBU]);
+    expect(stripAnsi(output)).not.toContain('Se borró');
+  });
+
+  it('si otra terminal guardó el mismo CBU mientras tanto, queda guardado, sin error ni aviso', async () => {
+    const offered = saved();
+
+    vi.mocked(confirm).mockImplementationOnce(async () => {
+      withConfig((service) => service.addAccount(CBU, undefined, { nombre: 'nacion' }));
+
+      return true;
+    });
+
+    await expect(offerSavingCbu(offered, STATE, true)).resolves.toBeUndefined();
+    expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
+    expect(withConfig((service) => service.getConfig().cuentas)).toEqual([{ cbu: CBU, nombre: 'nacion' }]);
+    expect(stripAnsi(output)).toBe('');
   });
 
   it.each([

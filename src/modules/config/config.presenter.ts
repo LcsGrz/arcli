@@ -402,6 +402,17 @@ export function formatBankAccountLine(account: BankAccount, isDefault: boolean):
 }
 
 /**
+ * Una cuenta como opción de "¿En qué cuenta te pagan?" al emitir una FCE: `galicia — 0170… (alias) · predeterminada`.
+ * El valor de "Cuenta bancaria" en "¿Qué datos cambiamos?" es `formatBankAccountLine`, sin otro `—`.
+ */
+export function formatBankAccountOption(account: BankAccount, isDefault: boolean): string {
+  const alias = account.alias ? ` (${account.alias})` : '';
+  const mark = isDefault ? ` ${uiSymbol('separator')} ${DEFAULT_MARK}` : '';
+
+  return `${account.nombre} ${uiSymbol('dash')} ${account.cbu}${alias}${mark}`;
+}
+
+/**
  * El valor de `cuenta` en una sola línea (la fila de "Modificar configuración"; en `arcli config`, con una cuenta o
  * ninguna): la predeterminada como en la 2.7, cuántas más hay y, sin predeterminada, que falta elegirla.
  */
