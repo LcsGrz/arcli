@@ -6,10 +6,8 @@ import type { ListSelectKey } from './list-select';
 /**
  * Lo que queda debajo de la lista despues de apretar la tecla. Por SSH (OSC 52) la terminal no contesta si lo copio:
  * no se dice "Copiado", se dice que se pidio y que el comando sigue arriba por si no llego.
- *
- * @internal Exportado para los tests.
  */
-export const COPY_NOTICES: Readonly<Record<CopyOutcome, string>> = {
+const COPY_NOTICES: Readonly<Record<CopyOutcome, string>> = {
   copiado: 'Copiado.',
   enviado: 'Se lo pedimos a tu terminal: si al pegar no aparece, copialo de arriba.',
   fallo: 'No se pudo copiar: seleccioná el comando de arriba y copialo a mano.',

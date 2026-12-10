@@ -54,12 +54,20 @@ export interface CopyTextOptions {
   readonly terminal?: ((sequence: string) => void) | undefined;
 }
 
-/** Por SSH el portapapeles de la herramienta del sistema es el de la otra computadora, si lo hay. */
+/**
+ * Por SSH el portapapeles de la herramienta del sistema es el de la otra computadora, si lo hay.
+ *
+ * @internal Exportado para los tests.
+ */
 export function isSshSession(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env['SSH_TTY'] || env['SSH_CONNECTION']);
 }
 
-/** OSC 52: le pide a la terminal que ponga el texto en su portapapeles (`c`), en base64. */
+/**
+ * OSC 52: le pide a la terminal que ponga el texto en su portapapeles (`c`), en base64.
+ *
+ * @internal Exportado para los tests.
+ */
 export function osc52Sequence(text: string): string {
   return `\u001B]52;c;${Buffer.from(text, 'utf8').toString('base64')}\u0007`;
 }
