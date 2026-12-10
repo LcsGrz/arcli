@@ -1,5 +1,5 @@
 import { Separator } from '@inquirer/core';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,6 +51,16 @@ import { createScript, onlyChoices, type ScriptedAnswer } from './script';
  */
 
 vi.mock('../../version', () => ({ CLI_VERSION: '2.8.0' }));
+
+// La carpeta personal, para la ruta con `~`: la real por defecto; un test la cambia por la carpeta de salida.
+const homedir = vi.hoisted(() => ({ override: undefined as string | undefined }));
+
+vi.mock('node:os', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:os')>();
+  const patched = { ...original, homedir: () => homedir.override ?? original.homedir() };
+
+  return { ...patched, default: patched };
+});
 
 vi.mock('../../../services/arca/arca-client.factory', async () => {
   const { arcaCalls: calls } = await import('../../commands/__tests__/libro-iva.fixture');
@@ -218,6 +228,29 @@ describe('asistente, Consultas > Libro IVA: la opción y las preguntas', () => {
     expect(names.some((name) => /diciembre de 2026/i.test(name))).toBe(false);
   });
 
+  it('ofrece los 12 últimos meses cerrados, del anterior hacia atrás', async () => {
+    await runAssistant([
+      [MENU, 'Libro IVA'],
+      [MONTH, BACK],
+      [MENU, BACK],
+    ]);
+
+    expect(listAsked(MONTH).names).toEqual([
+      'Noviembre de 2026',
+      'Octubre de 2026',
+      'Septiembre de 2026',
+      'Agosto de 2026',
+      'Julio de 2026',
+      'Junio de 2026',
+      'Mayo de 2026',
+      'Abril de 2026',
+      'Marzo de 2026',
+      'Febrero de 2026',
+      'Enero de 2026',
+      'Diciembre de 2025',
+    ]);
+  });
+
   it('después del mes pide la carpeta, con la del comando (la actual) por defecto', async () => {
     await runAssistant([
       [MENU, 'Libro IVA'],
@@ -272,6 +305,42 @@ describe('asistente, Consultas > Libro IVA: el mes entero', () => {
   });
 });
 
+describe('asistente, Consultas > Libro IVA: la carpeta escrita o arrastrada', () => {
+  afterEach(() => {
+    homedir.override = undefined;
+  });
+
+  it('una carpeta arrastrada entre comillas se usa sin las comillas', async () => {
+    await seedCompleteNovember();
+
+    const result = await runAssistant([
+      [MENU, 'Libro IVA'],
+      [MONTH, NOVEMBER],
+      [FOLDER, `'${outFolder()}'`],
+      [MENU, BACK],
+    ]);
+
+    expect(result.error).toBeUndefined();
+    expect(writtenEntries()).toEqual([bookFolderName()]);
+  });
+
+  it('una carpeta con ~ va adentro de la carpeta personal', async () => {
+    await seedCompleteNovember();
+    homedir.override = outFolder();
+    mkdirSync(join(outFolder(), 'libros'));
+
+    const result = await runAssistant([
+      [MENU, 'Libro IVA'],
+      [MONTH, NOVEMBER],
+      [FOLDER, '~/libros'],
+      [MENU, BACK],
+    ]);
+
+    expect(result.error).toBeUndefined();
+    expect(readdirSync(join(outFolder(), 'libros'))).toEqual([bookFolderName()]);
+  });
+});
+
 describe('asistente, Consultas > Libro IVA: si falta algo', () => {
   it('con un hueco y uno sin detalle no escribe nada, lista lo que falta con sus comandos y vuelve a Consultas', async () => {
     await seed([
@@ -316,6 +385,27 @@ describe('asistente, Consultas > Libro IVA: monotributo', () => {
     expect(result.error).toBeUndefined();
     expect(seen(result)).toContain('RG 4597');
     expect(seen(result)).toContain('arcli monotributo');
+    expect(writtenEntries()).toEqual([]);
+  });
+});
+
+describe('asistente, Consultas > Libro IVA: sujeto exento', () => {
+  it('se niega antes de preguntar el mes, con el texto del comando', async () => {
+    await seedCompleteNovember();
+    expect((await runCli('config', 'establecer', 'emisor.condicionIva', 'sujeto-exento')).code).toBe(0);
+
+    const command = await libroIva('--periodo', '11/2026');
+    const refusal = 'ARCLI todavía no arma el Libro IVA de los sujetos exentos';
+
+    expect(seen(command)).toContain(refusal);
+
+    const result = await runAssistant([
+      [MENU, 'Libro IVA'],
+      [MENU, BACK],
+    ]);
+
+    expect(result.error).toBeUndefined();
+    expect(seen(result)).toContain(refusal);
     expect(writtenEntries()).toEqual([]);
   });
 });
