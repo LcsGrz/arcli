@@ -1,6 +1,7 @@
 export * from './certificateBanner';
 export * from './errorPanel';
 export * from './noticePanel';
+export * from './pager';
 export * from './pointerRow';
 export * from './productionBanner';
 export * from './rolePanels';
