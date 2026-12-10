@@ -401,7 +401,7 @@ describe('billing.command.parser', () => {
   });
 
   it('applies the configured CBU only to FCE invoices', () => {
-    const defaults = { defaultCbu: '0110599520000012345678', defaultCbuAlias: 'mi.alias.cbu' };
+    const defaults = billingVoucherDefaults({ aliasCbu: 'mi.alias.cbu', cbu: '0110599520000012345678' });
     const fce = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--ir-ri']), 'fcea', defaults);
     const regular = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--ir-ri']), 'fa', defaults);
 

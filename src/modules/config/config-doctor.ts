@@ -231,7 +231,7 @@ export function buildConfigDoctorReport(
   if (bankAccounts.accounts.length > 0 && !bankAccounts.predeterminada) {
     checks.push({
       category: 'warning',
-      detail: `Hay cuentas bancarias guardadas pero ninguna es la predeterminada, y una FCE sin \`--cbu\` no tiene CBU. Elegila con \`arcli config establecer cuenta <nombre>\`: ${describeBankAccounts(bankAccounts.accounts)}.`,
+      detail: `Hay cuentas bancarias guardadas pero ninguna es la predeterminada, y una FCE sin \`--cbu\` ni \`--cuenta\` no tiene CBU. Elegila con \`arcli config establecer cuenta <nombre>\`: ${describeBankAccounts(bankAccounts.accounts)}.`,
       label: 'Cuenta bancaria',
       section: 'facturacion',
     });

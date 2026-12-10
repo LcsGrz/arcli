@@ -24,6 +24,7 @@ import { billingHabitualLayer, resolveSavedClient, savedClientReceiverFields } f
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { parseZodInput } from './billing.zod-errors';
+import { getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
 
 /** Los grupos de flags que pueden ser incompatibles entre sí, en el orden en que se informan. */
 export type BillingFlagGroup =
@@ -155,7 +156,10 @@ export function resolveBillingInput({
   const serviceEndDate = writtenDate(layers, 'servicioHasta', 'to');
   const serviceStartDate = writtenDate(layers, 'servicioDesde', 'from');
 
-  assertFlags('cuenta');
+  // `--cuenta` con `--cbu` o `--alias` es un error de la factura FCE: en otro comprobante, el error es que no los lleva.
+  if (isFceInvoice(getVoucherKindByShortcut(context.shortcut))) {
+    assertFlags('cuenta');
+  }
 
   const fce = resolveFceFields(layers);
 

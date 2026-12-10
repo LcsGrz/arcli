@@ -178,7 +178,9 @@ describe('--cuenta mal usada', () => {
 
     expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
     expect(error.error).toBe(`No hay una cuenta guardada con el CBU ${AJENO}.`);
+    expect(error.sugerencia).toContain('usá `--cbu`');
     expect(error.sugerencia).toContain(`galicia (${GALICIA})`);
+    expect(error.sugerencia).toContain('`arcli config agregar cuenta <CBU> [ALIAS]`');
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
@@ -354,6 +356,27 @@ describe('--cuenta donde no va una cuenta: el mismo error que --cbu', () => {
     expect(error.error).toContain('`--cuenta`');
     expect(error.error).not.toContain('No hay una cuenta guardada');
   });
+
+  it.each([
+    ['factura A, por flags', ['fa', ...FCE, '--cuenta', 'galicia', '--cbu', GALICIA], 'solo aplica'],
+    ['factura A, en --cargar', ['fa', ...FCE], 'solo aplica', { cbu: GALICIA, cuenta: 'galicia' }],
+    [
+      'nota FCE, por flags',
+      ['ncea', ...FCE, ...associated('fcea'), '--cuenta', 'galicia', '--cbu', GALICIA],
+      'no lleva',
+    ],
+    ['nota FCE, en --cargar', ['ncea', ...FCE, ...associated('fcea')], 'no lleva', { cbu: GALICIA, cuenta: 'galicia' }],
+  ])(
+    '%s: con la cuenta y el CBU juntos, primero que no los lleva',
+    async (_name, args, expected, file?: Record<string, unknown>) => {
+      const error = await runError([...args, ...(file ? cargar(file) : []), '--emitir']);
+
+      expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
+      expect(error.error).toContain(expected);
+      expect(error.error).toContain('`--cbu`');
+      expect(error.error).toContain('`--cuenta`');
+    },
+  );
 
   it('`factura e` la saltea con el mismo aviso que `--cbu`', async () => {
     const args = ['factura', 'e', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'];

@@ -257,7 +257,7 @@ describe('config eliminar cuenta [nombre|CBU]', () => {
     ).toEqual([
       {
         categoria: 'warning',
-        detalle: `Hay cuentas bancarias guardadas pero ninguna es la predeterminada, y una FCE sin \`--cbu\` no tiene CBU. Elegila con \`arcli config establecer cuenta <nombre>\`: otro (${OTRO}), tercero (${TERCERO}).`,
+        detalle: `Hay cuentas bancarias guardadas pero ninguna es la predeterminada, y una FCE sin \`--cbu\` ni \`--cuenta\` no tiene CBU. Elegila con \`arcli config establecer cuenta <nombre>\`: otro (${OTRO}), tercero (${TERCERO}).`,
         etiqueta: 'Cuenta bancaria',
       },
     ]);

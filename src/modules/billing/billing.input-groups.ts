@@ -288,7 +288,7 @@ function assertSingleFileAccount(file: BillingJsonInput): void {
 
   if (file.cuenta !== undefined && others.length > 0) {
     throw new InputValidationError(
-      `Usá \`"cuenta"\` o ${others.join(' y ')} en el JSON de \`--cargar\`, pero no los dos: la cuenta guardada ya trae su CBU y su alias.`,
+      `Usá \`"cuenta"\` o ${others.join('/')} en el JSON de \`--cargar\`, no las dos formas: la cuenta guardada ya trae su CBU y su alias.`,
     );
   }
 }
@@ -303,7 +303,9 @@ function chosenBankAccount(ref: string, accounts: readonly BankAccount[]): BankA
     );
   }
 
-  return requireBankAccount(accounts, ref);
+  return requireBankAccount(accounts, ref, {
+    unsavedCbuHint: 'Para facturar con un CBU que no está guardado, usá `--cbu` (o la clave `cbu` de `--cargar`).',
+  });
 }
 
 export function resolveFceFields(layers: BillingInputLayers) {
@@ -312,7 +314,10 @@ export function resolveFceFields(layers: BillingInputLayers) {
   const voucherKind = getVoucherKindByShortcut(shortcut);
   const fceDefaults = isFceInvoice(voucherKind) ? defaults : undefined;
 
-  assertSingleFileAccount(file);
+  // Fuera de la factura FCE no se controla: el error es que no lleva ni la cuenta ni el CBU (10169, 10172).
+  if (fceDefaults) {
+    assertSingleFileAccount(file);
+  }
 
   // Una cuenta elegida (flag > archivo; cada una descarta del otro nivel lo que choca: `discardOverridden`). En otro
   // comprobante no se busca: la validación dice que no la lleva, aunque no esté guardada.

@@ -138,8 +138,11 @@ function readSaleCondition(options: OptionValues): BillingJsonInput {
   return { condicionVenta: null };
 }
 
-/** `--cuenta` elige una cuenta guardada, con su CBU y su alias: no va con `--cbu` ni con `--alias`. */
-function readBankAccount(options: OptionValues): BillingJsonInput {
+/**
+ * `--cuenta` elige una cuenta guardada, con su CBU y su alias: no va con `--cbu` ni con `--alias`. La lee
+ * `readOtherFlags` aunque choque: fuera de la factura FCE el error es que no la lleva (`resolveBillingInput`).
+ */
+function checkBankAccount(options: OptionValues): BillingJsonInput {
   const cuenta = pickString(options.cuenta);
   const others = [
     pickString(options.cbu) === undefined ? undefined : '`--cbu`',
@@ -148,11 +151,11 @@ function readBankAccount(options: OptionValues): BillingJsonInput {
 
   if (cuenta !== undefined && others.length > 0) {
     throw new InputValidationError(
-      `Usá \`--cuenta\` o ${others.join(' y ')}, pero no los dos: la cuenta guardada ya trae su CBU y su alias.`,
+      `Usá \`--cuenta\` o ${others.join('/')}, no las dos formas: la cuenta guardada ya trae su CBU y su alias.`,
     );
   }
 
-  return { cuenta };
+  return {};
 }
 
 function readPdf(options: OptionValues): BillingJsonInput {
@@ -168,7 +171,7 @@ const FLAG_GROUPS: Readonly<Record<BillingFlagGroup, (options: OptionValues) => 
   alicuota: readIvaRates,
   asociado: readAssociatedVoucher,
   condicionVenta: readSaleCondition,
-  cuenta: readBankAccount,
+  cuenta: checkBankAccount,
   identificacion: readIdentification,
   moneda: readCurrency,
   pdf: readPdf,
@@ -192,6 +195,7 @@ function readOtherFlags(command: Command, options: OptionValues): BillingJsonInp
     cbu: pickString(options.cbu),
     // El cliente guardado (CLIENTES-1 PR 3). En `arcli factura e` es el de la E, que lee `readExportFlags`.
     cliente: pickString(options.cliente),
+    cuenta: pickString(options.cuenta),
     descripcion: pickString(options.descripcion),
     dia: pickNumber(options.dia),
     emitir: fromCli('emitir'),

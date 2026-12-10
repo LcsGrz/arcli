@@ -1,5 +1,4 @@
-import { isSameCbu } from '../../lib/identity/cbu';
-import { type BankAccount, listBankAccounts } from '../config/bank-accounts';
+import { type BankAccount, findBankAccount, listBankAccounts } from '../config/bank-accounts';
 import { type ArcliConfig, isPadronLookupEnabled } from '../config/config.schemas';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
@@ -9,7 +8,6 @@ import type { BillingCommandInput } from './billing.schemas';
 export interface BillingDefaults {
   readonly defaultIvaRate?: BillingCommandInput['ivaRate'];
   readonly defaultCbu?: string;
-  readonly defaultCbuAlias?: string;
   /** Las cuentas guardadas cuando ninguna es la predeterminada: el error de una FCE sin CBU las nombra. */
   readonly bankAccountsWithoutDefault?: readonly BankAccount[];
   /** Las cuentas guardadas: `--cuenta` y la clave `cuenta` eligen una, y dan el alias de un CBU guardado. */
@@ -28,20 +26,15 @@ export interface BillingDefaults {
 }
 
 /**
- * El alias guardado del CBU que va en el comprobante: el de su cuenta, aunque no sea la predeterminada. Una cuenta sin
- * alias va sin alias, y un CBU que no está guardado, también: el de otra cuenta no es suyo.
+ * El alias guardado del CBU que va en el comprobante: el de su cuenta, aunque no sea la predeterminada (la lista ya la
+ * trae con `aliasCbu`). Una cuenta sin alias va sin alias, y un CBU que no está guardado, también: el de otra cuenta no
+ * es suyo.
  */
 export function savedCbuAlias(
-  defaults: Pick<BillingDefaults, 'bankAccounts' | 'defaultCbu' | 'defaultCbuAlias'>,
+  defaults: Pick<BillingDefaults, 'bankAccounts'>,
   cbu: string | undefined,
 ): string | undefined {
-  const account = cbu === undefined ? undefined : defaults.bankAccounts?.find((saved) => isSameCbu(saved.cbu, cbu));
-
-  if (account) {
-    return account.alias;
-  }
-
-  return isSameCbu(defaults.defaultCbu, cbu) ? defaults.defaultCbuAlias : undefined;
+  return cbu === undefined ? undefined : findBankAccount(defaults.bankAccounts ?? [], cbu)?.alias;
 }
 
 type BillingVoucherConfig = Pick<
@@ -57,7 +50,6 @@ export function billingVoucherDefaults(config: BillingVoucherConfig) {
     bankAccounts: accounts.length === 0 ? undefined : accounts,
     bankAccountsWithoutDefault: predeterminada || accounts.length === 0 ? undefined : accounts,
     defaultCbu: config.cbu,
-    defaultCbuAlias: config.aliasCbu,
     defaultCurrencyCode: config.monedaPorDefecto,
     // `conf` guarda el default 1 en el archivo: 1 es lo mismo que no tenerla, y en moneda extranjera no es valida.
     defaultExchangeRate:

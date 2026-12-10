@@ -138,7 +138,7 @@ export function registerBillingOptions(command: Command): void {
     .option('--alias <alias>', 'alias del CBU del emisor para facturas FCE')
     .option(
       '--cuenta <nombre|CBU>',
-      'cuenta guardada (arcli config agregar cuenta) para facturas FCE: va su CBU y su alias; sin ella, la predeterminada',
+      'cuenta guardada (arcli config agregar cuenta) para facturas FCE: van su CBU y su alias; sin ella, la predeterminada',
     )
     .option('--transferencia <modalidad>', 'modalidad de transferencia FCE: sca o adc (por defecto sca)')
     .option('--anulacion', 'NC/ND FCE de anulación (la factura asociada fue rechazada por el comprador)')

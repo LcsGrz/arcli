@@ -12,7 +12,7 @@ Cuando vendés a una empresa grande dentro del régimen FCE MiPyMEs y el comprob
 
 ### Requisitos
 
-- CBU del emisor, por flag o configurado una vez, con su alias si lo tiene. Si cobrás en más de una cuenta, guardalas con `arcli config agregar cuenta` y elegí la predeterminada ([Cuenta bancaria](configuration.md#cuenta-bancaria))
+- CBU del emisor, por flag o configurado una vez, con su alias si lo tiene. Si cobrás en más de una cuenta, guardalas con `arcli config agregar cuenta`, elegí la predeterminada ([Cuenta bancaria](configuration.md#cuenta-bancaria)) y, para una factura con otra, `--cuenta <nombre|CBU>`
 - receptor identificado con CUIT y IVA receptor válido para la letra
 
 ### Comando
@@ -23,6 +23,14 @@ arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu
 arcli fcea -m 1500000 --cs --cuit 30546689979 --ir-ri \
   --vto 25 \
   --transferencia sca
+```
+
+Con más de una cuenta guardada, una factura va con otra que la predeterminada eligiéndola por nombre o CBU (en `--cargar`, la clave `cuenta`, por comprobante):
+
+```bash
+arcli config agregar cuenta 0170099220000067797370 alias.galicia --nombre galicia
+
+arcli fcea -m 1500000 --cs --cuit 30546689979 --ir-ri --cuenta galicia
 ```
 
 Si después el comprador rechaza la factura en el Registro de FCE, la nota de crédito de anulación es:

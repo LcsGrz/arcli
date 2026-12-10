@@ -68,7 +68,9 @@ function createRules(scope: VoucherScope): string {
         : 'Asociado: la factura, el recibo u otra nota de la misma letra con --ac o --at y --ar, más --apv si es de otro punto de venta y --acuit si es de otro CUIT, o un período con --periodo-desde y --periodo-hasta.',
     );
   } else if (scope.isElectronicCredit) {
-    rules.push('FCE: necesita CBU (--cbu o la clave cuenta de la config); --transferencia es sca por defecto.');
+    rules.push(
+      'FCE: necesita CBU (--cbu, --cuenta o la cuenta predeterminada de la config); --transferencia es sca por defecto.',
+    );
   }
 
   return section('Reglas', compactList(rules));
@@ -273,7 +275,7 @@ export function createConfigAddAccountHelp(): string {
       'Cómo funciona',
       [
         '  - Suma la cuenta a las guardadas; la primera queda predeterminada, y otra, con --predeterminada.',
-        '  - El nombre sirve para elegirla: arcli config establecer cuenta <nombre> la usa por defecto.',
+        '  - El nombre sirve para elegirla: arcli config establecer cuenta <nombre> la usa por defecto, y --cuenta <nombre> en una factura FCE.',
         '  - Para borrar una: arcli config eliminar cuenta <nombre|CBU>.',
       ].join('\n'),
     ),
