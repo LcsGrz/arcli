@@ -138,8 +138,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se espera de nuevo: la vista previa ofrece reintentarla (#382).
-- **Factura E:** en el asistente, si falla la tabla de idiomas, incoterms o unidades, se escribe el código en vez de volver al menú (#PR).
-- **Factura E:** en el asistente, una tabla obligatoria que falla en la vista previa ofrece **Volver a consultar** en vez de volver al menú (#PR).
+- **Factura E:** en el asistente, si falla la tabla de idiomas, incoterms o unidades, se escribe el código en vez de volver al menú (#416).
+- **Factura E:** en el asistente, una tabla obligatoria que falla en la vista previa ofrece **Volver a consultar** en vez de volver al menú (#416).
 
 <details><summary>Detalle</summary>
 
