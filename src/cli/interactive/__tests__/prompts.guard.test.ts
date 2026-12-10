@@ -62,6 +62,7 @@ const ASKING = {
   confirm: [() => prompts.confirm('¿?', 'Sí')],
   editRowsStep: [() => prompts.editRowsStep('¿?', [], editOptions)],
   reviewBatchPanels: [() => prompts.reviewBatchPanels([{ index: 1, panel: '' }])],
+  showBatchResultPanels: [() => prompts.showBatchResultPanels([{ index: 1, panel: '', problem: false }])],
 } satisfies Partial<Record<keyof typeof prompts, ReadonlyArray<() => Promise<unknown>>>>;
 /** Las que no preguntan. */
 const NOT_ASKING = ['eraseLastAnswer', 'fitPageSize', 'isPromptCancellation'];
