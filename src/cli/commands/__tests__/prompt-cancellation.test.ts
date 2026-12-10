@@ -36,6 +36,7 @@ vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
 // La vista del lote en la terminal: muestra las vistas previas y sigue con todos (sus tests, en batch-selection).
 vi.mock('../../interactive/batch-review', async () => ({
   reviewBatch: (await import('./batch-review.fake')).keepWholeBatch,
+  reviewBatchResult: (await import('./batch-review.fake')).closeBatchResult,
 }));
 
 const CANCELLED = 'Cancelado. No se emitió nada.';

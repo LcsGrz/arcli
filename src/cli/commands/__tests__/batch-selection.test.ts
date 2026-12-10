@@ -25,7 +25,10 @@ const reviewBatch = vi.hoisted(() => vi.fn<(...args: readonly unknown[]) => Prom
 
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
-vi.mock('../../interactive/batch-review', () => ({ reviewBatch }));
+vi.mock('../../interactive/batch-review', async () => ({
+  reviewBatch,
+  reviewBatchResult: (await import('./batch-review.fake')).closeBatchResult,
+}));
 
 useEmissionSequence();
 

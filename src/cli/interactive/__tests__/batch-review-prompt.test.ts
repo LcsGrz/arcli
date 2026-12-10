@@ -325,3 +325,130 @@ describe('terminales chicas', () => {
     expect(frames.at(-1)).toEqual(['✔ Lote: se emiten 99 de 100: #1 a #49 y #51 a #100']);
   });
 });
+
+/*
+ * El resultado de un lote en la terminal, con la misma vista (`mode: 'result'`): un comprobante por vez, la tira marca
+ * los que tuvieron problemas (rechazo, PDF que no se guardó, cliente que no se guardó) y no hay nada que sacar. Cada
+ * item trae `problem`; su recuadro ya viene con sus avisos y problemas debajo.
+ */
+describe('el resultado del lote', () => {
+  const RED = '\u001B\\[31m';
+
+  /** Recuadros del resultado; los de `withProblems` (lugar en el archivo) tuvieron problemas. */
+  function resultConfig(withProblems: readonly number[], count = 3, lines = 3): Partial<BatchReviewConfig> {
+    return {
+      items: items(count, lines).map((item) => ({ ...item, problem: withProblems.includes(item.index) })),
+      mode: 'result',
+    } as Partial<BatchReviewConfig>;
+  }
+
+  /** La tira del resultado: marcas de los que salieron bien, con problemas, el actual y la posición. */
+  const resultStrip = (frame: readonly string[] | undefined) =>
+    (frame ?? []).find((line) => /^([●◉✕⊗…*x[]|\d+ de \d+ )/.test(line));
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails(
+    'muestra un comprobante por vez; la tira marca los que tuvieron problemas y las teclas no ofrecen sacar',
+    async () => {
+      withoutColor();
+
+      const { frames } = await run([ENTER], { config: resultConfig([2]) });
+
+      expect(frames[0]).toEqual([
+        'FACTURA C · 1 DE 3',
+        'fila 1 del #1',
+        'fila 2 del #1',
+        '◉ ✕ ●  1 de 3 · 1 con problemas',
+        '←→ otro comprobante · ⏎ salir',
+      ]);
+    },
+  );
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('←→ recorren el resultado; el actual con problemas lo dice en la tira, para leerlo sin color', async () => {
+    withoutColor();
+
+    const { frames } = await run([RIGHT, RIGHT, LEFT, ENTER], { config: resultConfig([2, 3]) });
+
+    expect(frames.slice(0, 4).map(resultStrip)).toEqual([
+      '◉ ✕ ✕  1 de 3 · 2 con problemas',
+      '● ⊗ ✕  2 de 3 · tuvo problemas · 2 con problemas',
+      '● ✕ ⊗  3 de 3 · tuvo problemas · 2 con problemas',
+      '● ⊗ ✕  2 de 3 · tuvo problemas · 2 con problemas',
+    ]);
+    expect(frames[2]).toContain('FACTURA C · 3 DE 3');
+  });
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('sin problemas en ninguno, la tira lo dice', async () => {
+    withoutColor();
+
+    const { frames } = await run([ENTER], { config: resultConfig([]) });
+
+    expect(resultStrip(frames[0])).toBe('◉ ● ●  1 de 3 · ninguno con problemas');
+  });
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('espacio no saca nada: lo emitido ya está emitido', async () => {
+    withoutColor();
+
+    const { frames } = await run([SPACE, RIGHT, SPACE, ENTER], { config: resultConfig([2]) });
+
+    expect(frames.slice(0, 4).map(resultStrip)).toEqual([
+      '◉ ✕ ●  1 de 3 · 1 con problemas',
+      '◉ ✕ ●  1 de 3 · 1 con problemas',
+      '● ⊗ ●  2 de 3 · tuvo problemas · 1 con problemas',
+      '● ⊗ ●  2 de 3 · tuvo problemas · 1 con problemas',
+    ]);
+    expect(frames.slice(0, 4).join('\n')).not.toMatch(/se emite|no emitir/);
+  });
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('con color, la marca de los que tuvieron problemas va en rojo', async () => {
+    withColor();
+
+    const { raw } = await run([ENTER], { config: resultConfig([2]) });
+
+    expect(raw).toMatch(new RegExp(`${RED}[^ ]*✕`));
+  });
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('con ARCLI_ASCII, la tira y las teclas van en ASCII', async () => {
+    vi.stubEnv('ARCLI_ASCII', '1');
+    vi.stubEnv('NO_COLOR', '1');
+
+    const { frames } = await run([RIGHT, ENTER], { config: resultConfig([2]) });
+
+    expect(resultStrip(frames[0])).toBe('[*] x *  1 de 3 - 1 con problemas');
+    expect(resultStrip(frames[1])).toBe('* [x] *  2 de 3 - tuvo problemas - 1 con problemas');
+    expect(frames[0]?.at(-1)).toBe('<> otro comprobante - enter salir');
+  });
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('un recuadro alto se recorre con ↑↓, como en la vista previa', async () => {
+    withoutColor();
+
+    const { frames, terminal } = await run([DOWN, DOWN, ENTER], { config: resultConfig([1], 2, 30), rows: 12 });
+
+    expect(frames[0]?.at(-1)).toBe('←→ otro comprobante · ↑↓ ver más · ⏎ salir');
+    expect(frames[2]?.slice(0, 2)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
+    expect(terminal.history().length).toBeLessThanOrEqual(12);
+  });
+
+  /** Lo que queda en pantalla al cerrar: ni los recuadros ni la línea de la vista previa (el resumen va arriba). */
+  async function closeWith(key: string) {
+    withoutColor();
+
+    const { result, terminal } = await run([RIGHT, key], { config: resultConfig([2]) });
+    const screen = terminal.screen().join('\n');
+
+    expect(result).not.toHaveProperty('error');
+    expect(screen).not.toContain('FACTURA C');
+    expect(screen).not.toMatch(/se emite/);
+  }
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('Enter cierra el resultado sin dejar los recuadros en pantalla', () => closeWith(ENTER));
+
+  it('Esc también lo cierra, sin dejar los recuadros', () => closeWith(ESCAPE));
+});

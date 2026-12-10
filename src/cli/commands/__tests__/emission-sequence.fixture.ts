@@ -71,7 +71,7 @@ type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
 type Answer = Error | string;
 
 /** El paso del PDF que falla; `generar 42`, solo el de ese comprobante. */
-type PdfFailure = 'cargar' | 'generar' | 'generar 42' | 'instalar';
+type PdfFailure = 'cargar' | 'generar' | `generar ${number}` | 'instalar';
 
 export interface RunOptions {
   readonly answers?: readonly Answer[];

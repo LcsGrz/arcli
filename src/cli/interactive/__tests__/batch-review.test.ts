@@ -57,4 +57,43 @@ describe('reviewBatch', () => {
     expect(panels.map((panel) => /FACTURA C · (\d) DE 3/.exec(panel)?.[1])).toEqual(['1', '2', '3']);
     expect(panels[1]).toContain('2.000');
   });
+
+  /** Lo que la vista muestra: lo escrito antes de abrirla y lo que se le pasa (los recuadros y lo que vaya arriba). */
+  async function shownBy(environment: 'produccion' | 'testing') {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    try {
+      await reviewBatch({
+        environment,
+        items: [previewOf(1, 1000), previewOf(2, 2000), previewOf(3, 3000)],
+        raw: false,
+      });
+    } finally {
+      write.mockRestore();
+    }
+
+    const [items] = vi.mocked(reviewBatchPanels).mock.lastCall ?? [];
+    const written = write.mock.calls.map(([chunk]) => String(chunk)).join('');
+
+    return {
+      all: stripAnsi(`${written}\n${JSON.stringify(vi.mocked(reviewBatchPanels).mock.lastCall)}`),
+      panels: (items ?? []).map(({ panel }) => stripAnsi(panel)),
+    };
+  }
+
+  const BANNER = /Estás en TESTING/g;
+
+  // Tests primero (resultado del lote): pasa a it() al implementarlo.
+  it.fails('en testing, el banner va una sola vez arriba de la vista, no dentro de cada recuadro', async () => {
+    const { all, panels } = await shownBy('testing');
+
+    expect(panels.filter((panel) => panel.includes('Estás en TESTING'))).toEqual([]);
+    expect(all.match(BANNER)).toHaveLength(1);
+  });
+
+  it('en producción, sin banner de testing', async () => {
+    const { all } = await shownBy('produccion');
+
+    expect(all).not.toMatch(BANNER);
+  });
 });

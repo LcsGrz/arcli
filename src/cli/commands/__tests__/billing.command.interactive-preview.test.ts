@@ -11,6 +11,7 @@ vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
 // La vista del lote: por defecto, se emiten todos.
 vi.mock('../../interactive/batch-review', () => ({
   reviewBatch: vi.fn(async ({ items }: { items: ReadonlyArray<{ index: number }> }) => items.map(({ index }) => index)),
+  reviewBatchResult: vi.fn(async () => undefined),
 }));
 
 // La pregunta real, espiada: para ver con que Esc la arma el comando.
