@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -9,8 +9,10 @@ import {
   expectLocalDataError,
   fingerprint,
   inspect,
+  makeOld,
   openStore,
   permissions,
+  recoveryOf,
   scalar,
   SCHEMA_LATEST,
   temporaryDataDirectory,
@@ -65,22 +67,37 @@ describe('SqliteVoucherRecordStore: una tabla o columna que falta (ARQ-38)', () 
     await expectLocalDataError(openStore(dataDirectory).findByCae('76123456789012'), 'damaged');
   });
 
-  // Solo leer la toma como dañada: al abrir para guardar, `damaged` haría apartar una base que puede estar buena y
-  // reponerla desde una copia o vacía. Con lo que se lee al abrir (`metadatos.valor`) sale el error como vino.
-  it('sin metadatos.valor, save falla sin apartar nada', async () => {
+  // Sin `metadatos.valor` no se puede saber de quién es la base: es dañada al leer y al guardar, y `save` la aparta y
+  // la repone (sin copias, vacía), en vez de fallar siempre con el SQLITE_ERROR crudo.
+  it('sin metadatos.valor, leer da damaged y save la aparta y la repone', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
 
     await openStore(dataDirectory).save(voucherRecord());
     inspect(file, (database) => database.exec('ALTER TABLE metadatos DROP COLUMN valor'));
+    makeOld(file);
+
+    await expectLocalDataError(openStore(dataDirectory).findByCae('76123456789012'), 'damaged');
+
+    const outcome = await openStore(dataDirectory).save(voucherRecord({ cae: '76999999999999', numero: 2 }));
+
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
+    await expect(openStore(dataDirectory).findByCae('76999999999999')).resolves.toMatchObject({ numero: 2 });
+  });
+
+  it('sin metadatos.valor en una menor más nueva, save da newer-version sin apartar nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(voucherRecord());
+    inspect(file, (database) => database.exec('ALTER TABLE metadatos DROP COLUMN valor; PRAGMA user_version = 1002'));
 
     const before = fingerprint(file);
-    const failure = await openStore(dataDirectory)
-      .save(voucherRecord({ cae: '76999999999999', numero: 2 }))
-      .catch((error: unknown) => error);
 
-    expect(failure).toMatchObject({ message: 'no such column: valor' });
-    expect(failure).not.toMatchObject({ name: 'LocalDataError' });
+    await expectLocalDataError(
+      openStore(dataDirectory).save(voucherRecord({ cae: '76999999999999', numero: 2 })),
+      'newer-version',
+    );
     expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
     expect(fingerprint(file).hash).toBe(before.hash);
   });

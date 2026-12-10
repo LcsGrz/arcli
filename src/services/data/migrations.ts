@@ -1,4 +1,5 @@
 import type { SqliteConnection } from './sqlite-driver';
+import { hasColumns, tableColumns } from './sqlite-schema';
 
 /**
  * Un paso del esquema de una base: lleva `user_version` a `version` (`1000 * mayor + menor`). Se corre adentro de un
@@ -21,15 +22,7 @@ interface MigrationSchema {
 }
 
 function connectionSchema(connection: SqliteConnection): MigrationSchema {
-  return {
-    hasColumns: (table, columns) => {
-      const present = new Set(
-        connection.all('SELECT name FROM pragma_table_info(:table)', { table }).map(({ name }) => String(name)),
-      );
-
-      return present.size > 0 && columns.every((column) => present.has(column));
-    },
-  };
+  return { hasColumns: (table, columns) => hasColumns(connection, table, columns) };
 }
 
 /** Quién migra y cuándo: va a la tabla `migraciones`. */
@@ -43,9 +36,19 @@ export interface MigrationContext {
 /** `user_version = 1000 * mayor + menor`. Una menor solo suma; todo lo demás es una mayor. */
 const MAJOR_FACTOR = 1000;
 
-/** La tabla de los pasos aplicados: igual en todas las versiones, así que `migrate` la vuelve a crear si falta. */
+/** La tabla de los pasos aplicados: ningún paso la cambia, así que `migrate` la repone si falta (`repairMigrationsTable`). */
 const MIGRATIONS_TABLE_DDL =
   'CREATE TABLE migraciones (esquema INTEGER PRIMARY KEY, aplicada_el TEXT NOT NULL, version_arcli TEXT NOT NULL, copia TEXT) STRICT;';
+
+/**
+ * Cómo se vuelve a sumar cada columna de `migraciones` que no es la clave (SQLite no deja borrar la de PRIMARY KEY):
+ * las NOT NULL, con un default vacío, porque ALTER TABLE no suma una NOT NULL sin default.
+ */
+const MIGRATIONS_COLUMN_DDL: Readonly<Record<string, string>> = {
+  aplicada_el: "aplicada_el TEXT NOT NULL DEFAULT ''",
+  copia: 'copia TEXT',
+  version_arcli: "version_arcli TEXT NOT NULL DEFAULT ''",
+};
 
 /**
  * Las tablas que tienen todas las bases: de quién es (`metadatos`: base, CUIT, entorno, cuándo y con qué versión se
@@ -56,10 +59,29 @@ CREATE TABLE metadatos (clave TEXT PRIMARY KEY, valor TEXT NOT NULL) STRICT;
 ${MIGRATIONS_TABLE_DDL}
 `;
 
-function hasMigrationsTable(connection: SqliteConnection): boolean {
-  return (
-    connection.get("SELECT 1 AS esta FROM sqlite_master WHERE type = 'table' AND name = 'migraciones'") !== undefined
-  );
+/** Si `migraciones` está entera: con todas sus columnas, se pueden anotar los pasos. */
+function hasWholeMigrationsTable(connection: SqliteConnection): boolean {
+  return hasColumns(connection, 'migraciones', ['esquema', ...Object.keys(MIGRATIONS_COLUMN_DDL)]);
+}
+
+/**
+ * `migraciones` sin la tabla o sin una columna: la crea vacía o le vuelve a sumar las columnas que faltan, sin borrar
+ * ninguna fila (lo de la historia que quedó, queda). Devuelve si tuvo que reponer algo.
+ */
+function repairMigrationsTable(connection: SqliteConnection): boolean {
+  const present = new Set(tableColumns(connection, 'migraciones'));
+
+  if (present.size === 0) {
+    connection.exec(MIGRATIONS_TABLE_DDL);
+
+    return true;
+  }
+
+  const missing = Object.entries(MIGRATIONS_COLUMN_DDL).filter(([column]) => !present.has(column));
+
+  missing.forEach(([, ddl]) => connection.exec(`ALTER TABLE migraciones ADD COLUMN ${ddl}`));
+
+  return missing.length > 0;
 }
 
 export function schemaMajor(version: number): number {
@@ -145,10 +167,11 @@ export function applyMigrations(
  * sale como vino y la copia se descarta solo si se puede leer que la base sigue en `from` y no la anotó
  * (`copyIsOrphan`). Quien migra aplica la retención después (`backup.settle`), sabiendo cuál es la suya.
  *
- * Sin la tabla `migraciones` (alguien la borró) el paso no se podría anotar y fallaría en cada escritura, antes de
- * llegar a reponer tablas: se vuelve a crear vacía en la misma transacción. Es la historia de los pasos, sin datos de
- * nadie; como se perdió qué copias anotaba, esa vez no se aplica la retención (no se borra ninguna copia de antes de
- * migrar por no estar anotada).
+ * Sin la tabla `migraciones`, o sin una de sus columnas (alguien la cambió a mano), el paso no se podría anotar y
+ * fallaría en cada escritura, antes de llegar a reponer tablas: se repone en la misma transacción (vacía, o con las
+ * columnas que faltan, sin borrar filas). Es la historia de los pasos, sin datos de nadie; como puede haberse perdido
+ * qué copias anotaba, esa vez no se aplica la retención (no se borra ninguna copia de antes de migrar por no estar
+ * anotada).
  */
 export function migrate(
   connection: SqliteConnection,
@@ -176,10 +199,7 @@ export function migrate(
           return false;
         }
 
-        if (!hasMigrationsTable(connection)) {
-          connection.exec(MIGRATIONS_TABLE_DDL);
-          historyLost = true;
-        }
+        historyLost = repairMigrationsTable(connection);
 
         applyMigrations(connection, migrations, from, context, copy);
 
@@ -215,8 +235,8 @@ export function migrate(
  * no tenga; sin descartarla se juntarían copias sin anotar, que la retención no cuenta. Si el COMMIT confirmó pero dio
  * error (`SQLITE_IOERR` al sincronizar la carpeta después de borrar el `-journal`) la copia está anotada; si el
  * ROLLBACK falló o no se puede leer, no se sabe: en esos casos queda, porque una copia de más es mejor que perder la
- * anotada. Sin la tabla `migraciones` (la borraron y la transacción que la volvía a crear se deshizo) nada la anota:
- * es huérfana, y sin descartarla quedaría una por intento.
+ * anotada. Sin la tabla `migraciones` entera (la borraron o le sacaron una columna, y la transacción que la volvía a
+ * crear se deshizo) nada la anota: es huérfana, y sin descartarla quedaría una por intento.
  */
 function copyIsOrphan(connection: SqliteConnection, from: number, copy: string): boolean {
   try {
@@ -231,7 +251,7 @@ function copyIsOrphan(connection: SqliteConnection, from: number, copy: string):
     return connection.get('SELECT 1 AS anotada FROM migraciones WHERE copia = :copia', { copia: copy }) === undefined;
   } catch {
     try {
-      return !hasMigrationsTable(connection);
+      return !hasWholeMigrationsTable(connection);
     } catch {
       return false;
     }

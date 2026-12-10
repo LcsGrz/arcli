@@ -29,8 +29,14 @@ function failingMigration(after: AfterFailure): SqliteConnection {
     return value;
   };
 
+  // `migraciones` entera (con sus columnas) antes del paso; después, según `after.table`.
+  const migrationColumns = () =>
+    !failed || after.table !== false
+      ? ['esquema', 'aplicada_el', 'version_arcli', 'copia'].map((name) => ({ name }))
+      : [];
+
   return {
-    all: () => [],
+    all: (sql) => (sql.includes('pragma_table_info') ? migrationColumns() : []),
     close: () => undefined,
     // El paso: lanza y desde ahí vale `after`. BEGIN, ROLLBACK y lo demás no hacen nada.
     exec(sql) {
@@ -46,10 +52,6 @@ function failingMigration(after: AfterFailure): SqliteConnection {
 
       if (sql.includes('FROM migraciones WHERE copia')) {
         return read(after.recorded) ? { anotada: 1 } : undefined;
-      }
-
-      if (sql.includes("name = 'migraciones'")) {
-        return !failed || after.table !== false ? { esta: 1 } : undefined;
       }
 
       throw new Error(`consulta inesperada: ${sql}`);

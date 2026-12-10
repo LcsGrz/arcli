@@ -6,7 +6,7 @@ import { companyClient } from '../../../modules/clients/__tests__/client-store.f
 import { detailedExportRecord, detailedRecord } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
 import { CLIENTS_MIGRATIONS } from '../clients-schema';
 import { openSqliteClientStore } from '../index';
-import { migrate, type SqliteMigration } from '../migrations';
+import { latestVersion, migrate, type SqliteMigration } from '../migrations';
 import { createdTableNames, restoreMissingTables } from '../schema-repair';
 import { loadSqliteDriver, type SqliteConnection } from '../sqlite-driver';
 import { VOUCHERS_MIGRATIONS } from '../vouchers-schema';
@@ -397,24 +397,45 @@ describe('una columna que falta al guardar', () => {
     await expectLocalDataError(openClients().create(companyClient()), 'damaged');
     expect(columnsOf(file, 'clientes')).not.toContain('contacto');
   });
+
+  it('clientes.db de una menor más nueva: newer-version, sin tocarla', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = clientsFile(dataDirectory);
+    const openClients = () =>
+      openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+
+    await openClients().create(companyClient({ alias: 'uno', numeroDocumento: '20111111112' }));
+    inspect(file, (database) => database.exec('ALTER TABLE clientes DROP COLUMN contacto; PRAGMA user_version = 1002'));
+
+    await expectLocalDataError(openClients().create(companyClient()), 'newer-version');
+    expect(readdirSync(dirname(file)).filter((name) => name.startsWith('clientes.'))).toEqual(['clientes.db']);
+  });
 });
 
 // Con `migraciones` borrada y un paso pendiente, el paso no se puede anotar: antes fallaba en cada escritura (antes de
 // llegar a reponer tablas) y dejaba una copia -antes-de nueva por intento, porque sin la tabla no se podía ver que la
 // copia no estaba anotada. Es la historia de los pasos, sin datos de nadie: se vuelve a crear al migrar.
-describe('migraciones borrada con un paso pendiente', () => {
-  /** Una base de la 2.7 (en la v1, sin el paso 1001) a la que le borraron `migraciones`. */
+// Sin una de sus columnas (`copia`) pasa lo mismo: la tabla está, pero no se puede anotar el paso.
+describe.each([
+  ['borrada', 'DROP TABLE migraciones'],
+  ['sin la columna copia', 'ALTER TABLE migraciones DROP COLUMN copia'],
+])('migraciones %s con un paso pendiente', (_name, damage) => {
+  /** Una base de la 2.7 (en la v1, sin el paso 1001) con `migraciones` rota. */
   async function withoutMigrations(): Promise<{ dataDirectory: string; file: string }> {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
 
     await openStore(dataDirectory).save(FIRST);
-    inspect(file, (database) => database.exec(`DROP TABLE migraciones; PRAGMA user_version = ${SCHEMA_V1}`));
+    inspect(file, (database) =>
+      database.exec(
+        `DELETE FROM migraciones WHERE esquema > ${SCHEMA_V1}; ${damage}; PRAGMA user_version = ${SCHEMA_V1}`,
+      ),
+    );
 
     return { dataDirectory, file };
   }
 
-  it('la primera escritura la vuelve a crear, migra y anota el paso con su copia', async () => {
+  it('la primera escritura la repone, migra y anota el paso con su copia', async () => {
     const { dataDirectory, file } = await withoutMigrations();
 
     await expect(openStore(dataDirectory).save(SECOND)).resolves.toEqual({ kind: 'saved' });
@@ -424,9 +445,9 @@ describe('migraciones borrada con un paso pendiente', () => {
     expect(migrationCopies).toHaveLength(1);
     inspect(file, (database) => {
       expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_LATEST);
-      expect(database.prepare('SELECT esquema, copia FROM migraciones').all()).toEqual([
-        { copia: migrationCopies[0], esquema: SCHEMA_LATEST },
-      ]);
+      expect(database.prepare(`SELECT esquema, copia FROM migraciones WHERE esquema = ${SCHEMA_LATEST}`).all()).toEqual(
+        [{ copia: migrationCopies[0], esquema: SCHEMA_LATEST }],
+      );
     });
 
     // Las que siguen ya no migran: ni fallan ni hacen otra copia.
@@ -470,6 +491,46 @@ describe('migraciones borrada con un paso pendiente', () => {
     }
 
     expect(discarded).toEqual(['copia-0.db', 'copia-1.db']);
+  });
+
+  // Por el store, con un paso que falla siempre: cada intento falla, pero no deja su copia de antes de migrar.
+  it('guardar con un paso que falla no acumula copias', async () => {
+    const { dataDirectory } = await withoutMigrations();
+    // Falla al correr en la base, no al juntar el SQL de los pasos (`createdTableNames` llama a `up` sin base).
+    const broken: SqliteMigration = { up: (exec) => exec('DELETE FROM no_existe'), version: SCHEMA_LATEST + 1 };
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await expect(openStore(dataDirectory, { extraMigrations: [broken] }).save(SECOND)).rejects.toThrow(
+        'no such table: no_existe',
+      );
+    }
+
+    expect(backupNames(dataDirectory).filter((name) => MIGRATION_BACKUP.test(name))).toEqual([]);
+  });
+});
+
+describe('clientes.db: migraciones borrada con un paso pendiente', () => {
+  it('la primera escritura la vuelve a crear y migra a la 1001', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = clientsFile(dataDirectory);
+    const openClients = () =>
+      openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+
+    await openClients().create(companyClient({ alias: 'uno', numeroDocumento: '20111111112' }));
+    // Como la dejaba la 2.7: sin las columnas de la 1001 ni su índice, en la v1.
+    inspect(file, (database) =>
+      database.exec(`DROP INDEX clientes_por_uso; ALTER TABLE clientes DROP COLUMN nombre_fantasia;
+        ALTER TABLE clientes DROP COLUMN contacto; ALTER TABLE clientes DROP COLUMN ultimo_uso_el;
+        DROP TABLE migraciones; PRAGMA user_version = ${SCHEMA_V1}`),
+    );
+
+    await openClients().create(companyClient());
+
+    inspect(file, (database) => {
+      expect(scalar(database, 'PRAGMA user_version')).toBe(latestVersion(CLIENTS_MIGRATIONS));
+      expect(scalar(database, 'SELECT count(*) FROM migraciones')).toBe(1);
+      expect(scalar(database, 'SELECT count(*) FROM clientes')).toBe(2);
+    });
   });
 });
 

@@ -2,6 +2,7 @@ import { LocalDataError } from '../../modules/local-data/local-data-error';
 
 import { inImmediateTransaction, latestVersion, readUserVersion, type SqliteMigration } from './migrations';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
+import { hasColumns, presentTables, tableColumns } from './sqlite-schema';
 
 /**
  * Una tabla que falta en una base que por lo demás está sana (alguien la borró a mano): `quick_check` no lo ve, abrir
@@ -36,8 +37,8 @@ interface ExpectedSchema {
 const schemas = new WeakMap<readonly SqliteMigration[], Map<number, ExpectedSchema>>();
 
 /**
- * El esquema que arman los pasos hasta `upTo` (todos, si no se dice), leído de una base en memoria (una vez por lista de
- * pasos y versión).
+ * El esquema que arman los pasos hasta `upTo` (todos, si no se dice), leído de una base en memoria: una vez por
+ * lista de pasos y versión.
  */
 function expectedSchema(
   driver: SqliteDriver,
@@ -67,7 +68,7 @@ function expectedSchema(
     const tables = rows
       .filter((row) => row.type === 'table')
       .map(({ name, sql }) => ({
-        columns: columnsOf(memory, String(name)),
+        columns: tableColumns(memory, String(name)),
         indexes: rows.filter((row) => row.type === 'index' && row.tbl_name === name).map((row) => String(row.sql)),
         name: String(name),
         sql: String(sql),
@@ -90,17 +91,14 @@ function expectedSchema(
   }
 }
 
-function columnsOf(connection: SqliteConnection, table: string): string[] {
-  return connection.all('SELECT name FROM pragma_table_info(:tabla)', { tabla: table }).map(({ name }) => String(name));
-}
-
 const tableNames = new WeakMap<readonly SqliteMigration[], readonly string[]>();
 
 /**
  * Los nombres de los `CREATE TABLE` de los pasos, leyendo su SQL con una expresión regular, sin abrir nada. Es una
  * segunda fuente a propósito: sacarlos de `expectedSchema` obliga a abrir una base en memoria con el driver de quien
- * la abre aunque no falte nada, y leer (`assertParentTables`) no la necesita: la abre solo si falta alguna. Escribir sí
- * la abre siempre (una vez por proceso), para comparar las columnas (`assertWritableSchema`). Puede sobrar uno (si un paso futuro borra una
+ * la abre aunque no falte nada, y leer (`assertParentTables`) no la necesita: la abre solo si falta alguna. Escribir
+ * sí la abre, una vez por store (`schemas` guarda por lista de pasos), para comparar las columnas
+ * (`assertWritableSchema`). Puede sobrar uno (si un paso futuro borra una
  * tabla): lo que se crea sale siempre de `expectedSchema`. Si un paso crea una tabla que esto no ve, esa tabla no se
  * repondría: lo fija schema-repair.test.ts comparando con el esquema de verdad.
  *
@@ -124,10 +122,6 @@ export function createdTableNames(migrations: readonly SqliteMigration[]): reado
   tableNames.set(migrations, names);
 
   return names;
-}
-
-function presentTables(connection: SqliteConnection): ReadonlySet<string> {
-  return new Set(connection.all("SELECT name FROM sqlite_master WHERE type = 'table'").map(({ name }) => String(name)));
 }
 
 /**
@@ -163,9 +157,10 @@ function missingParts(
 
   return {
     columns: schema.tables
-      .filter(({ name }) => present.has(name))
+      // A `migraciones` sin una columna la repone `migrate` antes del próximo paso: es la historia, sin datos de nadie.
+      .filter(({ name }) => present.has(name) && name !== 'migraciones')
       .flatMap(({ columns, name }) => {
-        const has = new Set(columnsOf(connection, name));
+        const has = new Set(tableColumns(connection, name));
 
         return columns.filter((column) => !has.has(column)).map((column) => `${name}.${column}`);
       }),
@@ -181,9 +176,10 @@ function describeColumns(columns: readonly string[]): string {
 /**
  * Al abrir para escribir, ya migrada: lo que no se puede reponer. En la última versión, una columna que falta es
  * `damaged` (guardar en esa tabla fallaría siempre; `save` la aparta y la repone desde una copia que la tenga). En una
- * menor más nueva (solo suma: tiene todo lo de acá y quizás más), una tabla o columna que falta es `newer-version`: no se
- * aparta, porque la repuesta perdería lo de la versión nueva, y el ARCLI que la escribió la repone con su esquema. Las
- * tablas que faltan en la última versión las crea `restoreMissingTables`.
+ * menor más nueva (solo suma: tiene todo lo de acá y quizás más), una tabla o columna que falta es `newer-version`: no
+ * se aparta, porque la repuesta perdería lo de la versión nueva, y el ARCLI que la escribió la repone con su esquema.
+ * Las tablas que faltan en la última versión las crea `restoreMissingTables`; a `migraciones` sin una columna la
+ * repone `migrate` en el próximo paso.
  */
 export function assertWritableSchema(
   driver: SqliteDriver,
@@ -241,6 +237,32 @@ export function assertCopySchema(
   if (missing.columns.length > 0) {
     throw new LocalDataError('damaged', `${spec.file} está dañada: le falta ${describeColumns(missing.columns)}.`);
   }
+}
+
+/** Las columnas de `metadatos` que se leen al abrir. */
+const METADATA_COLUMNS = ['clave', 'valor'] as const;
+
+/**
+ * `metadatos` sin una de sus columnas (alguien la cambió a mano): no se puede saber de quién es la base. En la última
+ * versión, o en una anterior, es `damaged` (`save` la aparta y la repone desde una copia); en una menor más nueva,
+ * `newer-version`, sin apartarla (perdería lo de la versión nueva). Sin la tabla entera sigue siendo `mismatch`.
+ */
+export function assertMetadataColumns(
+  connection: SqliteConnection,
+  spec: Pick<SchemaRepairSpec, 'file' | 'migrations'>,
+): void {
+  if (hasColumns(connection, 'metadatos', METADATA_COLUMNS)) {
+    return;
+  }
+
+  const version = readUserVersion(connection);
+
+  throw version > latestVersion(spec.migrations)
+    ? new LocalDataError(
+        'newer-version',
+        `${spec.file} es del esquema ${version}, de un ARCLI más nuevo, y a metadatos le falta una columna: actualizá ARCLI o volvé a una copia.`,
+      )
+    : new LocalDataError('damaged', `${spec.file} está dañada: a metadatos le falta una columna.`);
 }
 
 /** Lo que `restoreMissingTables` necesita de la base. */
