@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
-import { stripAnsi, writeTerminalOutput } from '../../../ui';
+import { codeSpans, colorize, stripAnsi, writeTerminalOutput } from '../../../ui';
 import { reviewBatchResult } from '../../interactive/batch-review';
 import { type DeliveryInterruption, isCutting } from '../../interruption';
 import { type BatchResultItem, formatBatchResultSummary, writeBatchResult } from '../billing.command.batch-result';
@@ -18,6 +18,13 @@ vi.mock('../../interruption', async (importOriginal) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+const originalTty = process.stdout.isTTY;
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  process.stdout.isTTY = originalTty;
 });
 
 const item = (
@@ -41,6 +48,63 @@ function summary(items: readonly BatchResultItem[], excluded: readonly number[] 
 }
 
 describe('el resumen del resultado del lote', () => {
+  /** Las líneas de adentro del recuadro, sin bordes ni color ni las vacías del relleno de arriba y abajo. */
+  const inside = (items: readonly BatchResultItem[], excluded: readonly number[] = [], emitted: string[] = []) => {
+    const lines = stripAnsi(formatBatchResultSummary(items, { emitted, excluded }))
+      .split('\n')
+      .slice(1, -1)
+      .map((line) => line.slice(1, -1).trim());
+    const first = lines.findIndex(Boolean);
+    const last = lines.findLastIndex(Boolean);
+
+    return lines.slice(first, last + 1);
+  };
+
+  it('lo que salió bien, una línea en blanco, los avisos, otra, los problemas con sacados y sin emitir, y lo emitido', () => {
+    const lines = inside(
+      [item(1), item(2, { warning: true }), item(3, { problem: true }), item(4, { pending: true })],
+      [5],
+      ['Se emitieron: fc del punto de venta 3, 42 y 43.'],
+    );
+
+    expect(lines).toEqual([
+      '2 de 3 salieron bien.',
+      '',
+      '1 tiene avisos: #2.',
+      '',
+      '1 tuvo problemas: #3.',
+      '1 quedó sin emitir: #4.',
+      '1 se sacó del lote: #5.',
+      '',
+      'Se emitieron: fc del punto de venta 3, 42 y 43.',
+    ]);
+  });
+
+  it('sin avisos ni problemas, sin líneas en blanco de más', () => {
+    expect(inside([item(1), item(2)])).toEqual(['2 de 2 salieron bien.']);
+    expect(inside([item(1, { problem: true }), item(2, { problem: true })])).toEqual([
+      '2 tuvieron problemas: #1 y #2.',
+    ]);
+  });
+
+  it('con color, "avisos" en amarillo, "problemas" en rojo y el comando pintado como comando', () => {
+    vi.stubEnv('NO_COLOR', '');
+    vi.stubEnv('FORCE_COLOR', '1');
+    vi.stubEnv('ARCLI_ASCII', '');
+    // Los comandos se pintan solo en una terminal.
+    process.stdout.isTTY = true;
+
+    const text = formatBatchResultSummary([item(1, { warning: true }), item(2, { problem: true })], {
+      emitted: ['Verificalos con `arcli ultimos fc`.'],
+      excluded: [],
+    });
+
+    expect(text).toContain(`1 tiene ${colorize('avisos', 'warning')}: #1.`);
+    expect(text).toContain(`1 tuvo ${colorize('problemas', 'danger')}: #2.`);
+    expect(text).toContain(codeSpans('`arcli ultimos fc`'));
+    expect(stripAnsi(text)).not.toContain('`arcli');
+  });
+
   it('con rangos y en plural', () => {
     const text = summary(
       [item(1, { problem: true }), item(2, { problem: true }), item(3, { problem: true }), item(5, { warning: true })],

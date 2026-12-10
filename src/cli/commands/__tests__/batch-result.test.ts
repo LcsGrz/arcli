@@ -250,7 +250,7 @@ describe('en la terminal, uno por vez', () => {
     await runBilling(['--cargar', mixedBatch(6)], { ...MIXED, ...TTY, answers: [EMIT_WITH_PDF] });
 
     expect(plain(first(stdoutBeforeResult))).toMatch(
-      /RESULTADO DEL LOTE .*Se emitieron: fc del punto de venta 3, del 42 al 45\. Verificalos con `arcli/,
+      /RESULTADO DEL LOTE .*Se emitieron: fc del punto de venta 3, del 42 al 45\. Verificalos con `?arcli ultimos fc/,
     );
   });
 

@@ -115,14 +115,8 @@ const MODES: Record<BatchReviewMode, ModeView> = {
       return colorize(uiSymbol(problem ? 'batchProblem' : 'batchKept'), color);
     },
     panelLines: (panel) => panel.split('\n'),
-    // "2 de 3 · tuvo problemas · 1 con problemas": el actual con problemas, o con avisos, lo dice, para que se lea sin
-    // color.
-    position: (problem, flags, item) => {
-      const count = flags.filter(Boolean).length;
-      const state = problem ? ['tuvo problemas'] : item?.warning ? ['tiene avisos'] : [];
-
-      return [...state, count === 0 ? 'ninguno con problemas' : `${count} con problemas`];
-    },
+    // Solo "2 de 3": cuántos tuvieron problemas o avisos ya lo dicen el resumen de arriba y las marcas.
+    position: () => [],
   },
   review: {
     keys: (kept) => [

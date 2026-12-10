@@ -111,7 +111,7 @@ function pagerLines(frame: readonly string[] | undefined): string[] {
     return [];
   }
 
-  const end = lines.findIndex((line, index) => index > start && /^\s*[●○◉◎✕⊗…*x[-]/.test(line));
+  const end = lines.findIndex((line, index) => index > start && /^\s*[●○◉◎✕⊗←<*x[-]/.test(line));
 
   return lines.slice(start, end + 1).map((line) => line.trim());
 }
@@ -321,24 +321,20 @@ describe('terminales chicas', () => {
   });
 
   it.each([
-    ['NO_COLOR', ''],
-    ['ARCLI_ASCII', '1'],
+    ['NO_COLOR', '', '← 9 ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● 6 →'],
+    ['ARCLI_ASCII', '1', '< 9 * * * * * * * [*] * * * * * * 7 >'],
   ])(
-    'a 40 columnas (%s), una posición que no entra baja entre una parte y otra, sin partirse',
-    async (_name, ascii) => {
+    'a 40 columnas (%s), lo que no entra a los costados dice cuántos quedan, con su flecha, sin pasar del ancho',
+    async (_name, ascii, strip) => {
       vi.stubEnv('NO_COLOR', '1');
       vi.stubEnv('ARCLI_ASCII', ascii);
 
-      const { frames, terminal } = await run([...Array.from({ length: 11 }, () => RIGHT), ENTER], {
+      const { frames, terminal } = await run([...Array.from({ length: 16 }, () => RIGHT), ENTER], {
         columns: 40,
-        config: {
-          items: items(12).map((item) => ({ ...item, problem: item.index > 2 })),
-          mode: 'result',
-        } as Partial<BatchReviewConfig>,
+        config: { items: items(30) },
       });
-      const separator = ascii ? '-' : '·';
 
-      expect(pagerLines(frames[11]).slice(0, 2)).toEqual([`12 de 12 ${separator} tuvo problemas`, '10 con problemas']);
+      expect(pagerLines(frames[16]).at(-1)).toBe(strip);
       expect(terminal.history().every((line) => line.length <= 40)).toBe(true);
     },
   );
@@ -353,10 +349,10 @@ describe('terminales chicas', () => {
 
     expect(frames[5]?.slice(0, 2)).toEqual([
       centered('6 de 30 · 30 se emiten', 40),
-      centered('● ● ● ● ● ◉ ● ● ● ● ● ● ● ● ● ● ● ● …', 40),
+      centered('● ● ● ● ● ◉ ● ● ● ● ● ● ● ● ● 15 →', 40),
     ]);
     // Más adelante, quedan marcas de los dos lados y el actual en el medio.
-    expect(pagerLines(frames[16])).toEqual(['17 de 30 · 30 se emiten', '… ● ● ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● ● …']);
+    expect(pagerLines(frames[16])).toEqual(['17 de 30 · 30 se emiten', '← 9 ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● 6 →']);
   });
 
   it('un recuadro más alto que la terminal se ve por una ventana que ↑↓ recorren', async () => {
@@ -451,7 +447,7 @@ describe('el resultado del lote', () => {
     const { frames } = await run([ENTER], { config: resultConfig([2]) });
 
     expect(frames[0]).toEqual([
-      centered('1 de 3 · 1 con problemas'),
+      centered('1 de 3'),
       centered('◉ ✕ ●'),
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
@@ -460,26 +456,18 @@ describe('el resultado del lote', () => {
     ]);
   });
 
-  it('←→ recorren el resultado; el actual con problemas lo dice en la tira, para leerlo sin color', async () => {
+  it('←→ recorren el resultado; la posición dice solo dónde se está (lo demás, el resumen y las marcas)', async () => {
     withoutColor();
 
     const { frames } = await run([RIGHT, RIGHT, LEFT, ENTER], { config: resultConfig([2, 3]) });
 
     expect(frames.slice(0, 4).map(resultStrip)).toEqual([
-      '◉ ✕ ✕  1 de 3 · 2 con problemas',
-      '● ⊗ ✕  2 de 3 · tuvo problemas · 2 con problemas',
-      '● ✕ ⊗  3 de 3 · tuvo problemas · 2 con problemas',
-      '● ⊗ ✕  2 de 3 · tuvo problemas · 2 con problemas',
+      '◉ ✕ ✕  1 de 3',
+      '● ⊗ ✕  2 de 3',
+      '● ✕ ⊗  3 de 3',
+      '● ⊗ ✕  2 de 3',
     ]);
     expect(frames[2]).toContain('FACTURA C · 3 DE 3');
-  });
-
-  it('sin problemas en ninguno, la tira lo dice', async () => {
-    withoutColor();
-
-    const { frames } = await run([ENTER], { config: resultConfig([]) });
-
-    expect(resultStrip(frames[0])).toBe('◉ ● ●  1 de 3 · ninguno con problemas');
   });
 
   it('espacio no saca nada: lo emitido ya está emitido', async () => {
@@ -488,10 +476,10 @@ describe('el resultado del lote', () => {
     const { frames } = await run([SPACE, RIGHT, SPACE, ENTER], { config: resultConfig([2]) });
 
     expect(frames.slice(0, 4).map(resultStrip)).toEqual([
-      '◉ ✕ ●  1 de 3 · 1 con problemas',
-      '◉ ✕ ●  1 de 3 · 1 con problemas',
-      '● ⊗ ●  2 de 3 · tuvo problemas · 1 con problemas',
-      '● ⊗ ●  2 de 3 · tuvo problemas · 1 con problemas',
+      '◉ ✕ ●  1 de 3',
+      '◉ ✕ ●  1 de 3',
+      '● ⊗ ●  2 de 3',
+      '● ⊗ ●  2 de 3',
     ]);
     expect(frames.slice(0, 4).join('\n')).not.toMatch(/se emite|no emitir/);
   });
@@ -541,12 +529,12 @@ describe('el resultado del lote', () => {
     expect(raw).toContain(colorize(bold(uiSymbol(symbol)), color));
   });
 
-  it('sin color, la posición del actual con avisos lo dice', async () => {
+  it('sin color, la posición tampoco suma el estado del actual', async () => {
     withoutColor();
 
     const { frames } = await run([RIGHT, RIGHT, ENTER], { config: withWarnings([2], [3]) });
 
-    expect(resultStrip(frames[2])).toBe('● ✕ ◉ ●  3 de 4 · tiene avisos · 1 con problemas');
+    expect(resultStrip(frames[2])).toBe('● ✕ ◉ ●  3 de 4');
   });
 
   it('con ARCLI_ASCII, la tira y las teclas van en ASCII', async () => {
@@ -555,8 +543,8 @@ describe('el resultado del lote', () => {
 
     const { frames } = await run([RIGHT, ENTER], { config: resultConfig([2]) });
 
-    expect(resultStrip(frames[0])).toBe('[*] x *  1 de 3 - 1 con problemas');
-    expect(resultStrip(frames[1])).toBe('* [x] *  2 de 3 - tuvo problemas - 1 con problemas');
+    expect(resultStrip(frames[0])).toBe('[*] x *  1 de 3');
+    expect(resultStrip(frames[1])).toBe('* [x] *  2 de 3');
     expect(frames[0]?.at(-1)).toBe('<> otro comprobante - enter salir');
   });
 

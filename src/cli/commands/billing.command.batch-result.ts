@@ -5,7 +5,15 @@ import type { BillingExecutionResult } from '../../modules/billing/billing.types
 import type { BatchPosition } from '../../modules/billing/voucher-text';
 import { describeSavedClientUse, hasSavedClientProblem } from '../../modules/clients/client-warnings.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
-import { attentionNoticesPanel, sheetPanel, testingBanner, type UiTextColor, writeTerminalOutput } from '../../ui';
+import {
+  attentionNoticesPanel,
+  codeSpans,
+  colorize,
+  sheetPanel,
+  testingBanner,
+  type UiTextColor,
+  writeTerminalOutput,
+} from '../../ui';
 import { describeEmittedVouchers, listEmittedVouchers } from '../emitted-vouchers';
 import { reviewBatchResult } from '../interactive/batch-review';
 import { type DeliveryInterruption, isCutting } from '../interruption';
@@ -136,11 +144,26 @@ function indexList(indexes: readonly number[]): string {
   return joinWithAnd(formatIndexRuns(indexes));
 }
 
-/** `1 tuvo problemas: #2.` o `3 tuvieron problemas: #2, #3 y #5.`; sin ninguno, nada. */
-function countLine(indexes: readonly number[], [one, many]: readonly [string, string], what: string): string[] {
+/**
+ * `1 tuvo problemas: #2.` o `3 tuvieron problemas: #2, #3 y #5.`; sin ninguno, nada. Con `color`, la palabra de lo que
+ * pasó (`problemas`, `avisos`) va en ese color.
+ */
+function countLine(
+  indexes: readonly number[],
+  [one, many]: readonly [string, string],
+  what: string,
+  color?: UiTextColor,
+): string[] {
+  const painted = color ? colorize(what, color) : what;
+
   return indexes.length > 0
-    ? [`${indexes.length} ${indexes.length === 1 ? one : many} ${what}: ${indexList(indexes)}.`]
+    ? [`${indexes.length} ${indexes.length === 1 ? one : many} ${painted}: ${indexList(indexes)}.`]
     : [];
+}
+
+/** Las partes del resumen, cada una separada de la anterior por una línea en blanco; las vacías no van. */
+function withBlankLines(parts: ReadonlyArray<readonly string[]>): string[] {
+  return parts.filter((part) => part.length > 0).flatMap((part, position) => [...(position > 0 ? [''] : []), ...part]);
 }
 
 /**
@@ -161,21 +184,29 @@ export function formatBatchResultSummary(
   const ok = processed.filter(({ problem }) => !problem).length;
   const problems = processed.filter(({ problem }) => problem).map(({ index }) => index);
   const warnings = processed.filter(({ warning }) => warning).map(({ index }) => index);
-  const lines = [
-    ...(ok > 0 ? [`${ok} de ${processed.length} salieron bien.`] : []),
-    ...countLine(problems, ['tuvo', 'tuvieron'], 'problemas'),
-    ...countLine(warnings, ['tiene', 'tienen'], 'avisos'),
-    ...countLine(
-      items.filter(({ pending }) => pending).map(({ index }) => index),
-      ['quedó', 'quedaron'],
-      'sin emitir',
-    ),
-    ...countLine(options.excluded, ['se sacó', 'se sacaron'], 'del lote'),
-    ...(options.emitted.length > 0 ? ['', ...options.emitted] : []),
-  ];
+  // Lo que salió bien; los avisos; los problemas, con los que quedaron sin emitir y los sacados; lo emitido.
+  const lines = withBlankLines([
+    ok > 0 ? [`${ok} de ${processed.length} salieron bien.`] : [],
+    countLine(warnings, ['tiene', 'tienen'], 'avisos', 'warning'),
+    [
+      ...countLine(problems, ['tuvo', 'tuvieron'], 'problemas', 'danger'),
+      ...countLine(
+        items.filter(({ pending }) => pending).map(({ index }) => index),
+        ['quedó', 'quedaron'],
+        'sin emitir',
+      ),
+      ...countLine(options.excluded, ['se sacó', 'se sacaron'], 'del lote'),
+    ],
+    options.emitted,
+  ]);
   const tone: UiTextColor = problems.length > 0 ? 'danger' : warnings.length > 0 ? 'warning' : 'success';
 
-  return sheetPanel('Resultado del lote', lines, { tone });
+  // La ficha no pinta comandos (`sheet`): el de verificar lo emitido se pinta acá, como en el resto de ARCLI.
+  return sheetPanel(
+    'Resultado del lote',
+    lines.map((line) => codeSpans(line)),
+    { tone },
+  );
 }
 
 /**
