@@ -148,6 +148,14 @@ La posición dice solo dónde estás (`2 de 5`): cuántos tuvieron problemas o a
 
 `←` y `→` pasan de uno a otro, `↑` y `↓` recorren un recuadro alto y `⏎` (o `esc`) cierra la vista. Al cerrarla, los recuadros se borran y queda el resumen, con lo emitido. Sale todo seguido, el resumen y después cada comprobante con lo suyo debajo, si no pasaste por la vista previa del lote (sin terminal, con `--emitir`, con `"emitir": true` o con una config que emite sin preguntar) y si llegó `Ctrl+C` o `SIGTERM` mientras se emitía o se generaban los PDF, aunque no haya cortado nada (con el último en curso, por ejemplo): así no queda esperando una tecla. El banner de testing sale una sola vez por corrida: si ya salió arriba de la vista previa del lote, el resultado no lo repite. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
 
+### Lotes de ejemplo
+
+En el repo, [`ejemplos/`](../ejemplos/README.md) tiene lotes de Factura C con datos de prueba para ver la vista y el resultado del lote en testing: uno de 3, uno de 50 y uno con errores, que ARCLI rechaza entero con `BATCH_VALIDATION_ERROR` sin llamar a ARCA. Su README dice qué tiene mal cada uno.
+
+```bash
+arcli fc --cargar ejemplos/lote-facturas.json --testing
+```
+
 ## Lote a clientes guardados
 
 ### Cuándo usarlo

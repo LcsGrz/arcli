@@ -129,7 +129,7 @@ yarn build && yarn vitest run --config vitest.e2e.config.ts src/services/data
 
 ### Contra ARCA testing
 
-`src/cli/__tests__/e2e/*.arca.ts` corre el `arcli` compilado contra ARCA testing, con tu config y tu certificado: `estado`, una tabla de `parametros`, `padron` y `fce-obligado` con los CUITs de prueba, una vista previa y una Factura C de prueba que después busca con `consultar`. Todo va con `--testing`, que el helper agrega siempre, así que no puede tocar producción. Los comprobantes de testing no tienen validez fiscal.
+`src/cli/__tests__/e2e/*.arca.ts` corre el `arcli` compilado contra ARCA testing, con tu config y tu certificado: `estado`, una tabla de `parametros`, `padron` y `fce-obligado` con los CUITs de prueba, una vista previa, una Factura C de prueba que después busca con `consultar` y `ejemplos/lote-con-errores.json`, que tiene que dar `BATCH_VALIDATION_ERROR` sin emitir ninguno. Todo va con `--testing`, que el helper agrega siempre, así que no puede tocar producción. Los comprobantes de testing no tienen validez fiscal.
 
 ```bash
 yarn build && yarn test:arca
@@ -187,6 +187,13 @@ yarn dev config revisar
 yarn dev fc -m 1000 --cs --cfinal              # vista previa
 yarn dev fc -m 1000 --cs --cfinal --emitir     # emisión en testing
 yarn dev fc -m 1000 --cs --cfinal --emitir --json --bruto
+```
+
+Para lotes, [`ejemplos/`](../ejemplos/README.md) tiene uno de 3 Facturas C, uno de 50 (la vista y el resultado del lote) y uno con errores que se corta antes de llamar a ARCA:
+
+```bash
+yarn dev fc --cargar ejemplos/lote-facturas.json --testing
+yarn dev fc --cargar ejemplos/lote-con-errores.json --testing
 ```
 
 Revisá según lo que tocaste: la salida humana y la `--json` de los casos que cambian, los errores de validación (flags incompatibles, monto faltante, PEM inválido) y que `--produccion` sin `--emitir` no emita.

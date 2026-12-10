@@ -8,10 +8,11 @@ import { mapExportJsonItems, readExportJsonInput } from '../export.json-input';
 
 /**
  * Los JSON de `ejemplos/` son la plantilla de `--cargar` de la factura de exportacion: tienen que pasar el
- * schema estricto y traer los datos obligatorios, porque se copian tal cual.
+ * schema estricto y traer los datos obligatorios, porque se copian tal cual. Los `lote-*.json` son lotes de
+ * Factura C: los prueba `src/cli/commands/__tests__/example-batches.test.ts`.
  */
 const EXAMPLES_DIR = fileURLToPath(new URL('../../../../ejemplos/', import.meta.url));
-const FILES = readdirSync(EXAMPLES_DIR).filter((file) => file.endsWith('.json'));
+const FILES = readdirSync(EXAMPLES_DIR).filter((file) => file.endsWith('.json') && !file.startsWith('lote-'));
 
 describe('ejemplos de factura de exportacion', () => {
   it('tiene al menos un JSON para --cargar', () => {

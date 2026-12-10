@@ -86,6 +86,20 @@ describe('ARCA testing', () => {
     expect(found.code).toBe(0);
     expect(found.json).toMatchObject({ cae: emitted.json.cae, numero, resultado: 'A' });
   });
+
+  it('el lote de ejemplo con errores no emite ninguno, ni los válidos', () => {
+    const lastNumber = () =>
+      (arcli('ultimos', 'fc', '--cantidad', '1').json.comprobantes as Array<{ numero: number }>)[0]?.numero ?? 0;
+    const before = lastNumber();
+    const { code, json } = arcli('fc', '--cargar', resolve('ejemplos/lote-con-errores.json'), '--emitir');
+
+    expect(code).not.toBe(0);
+    expect(json).toMatchObject({ codigo: 'BATCH_VALIDATION_ERROR' });
+    expect(
+      (json.detalles as { comprobantes: Array<{ indice: number }> }).comprobantes.map((item) => item.indice),
+    ).toEqual([2, 3, 4, 6, 7, 8, 9, 10]);
+    expect(lastNumber()).toBe(before);
+  });
 });
 
 describe.skipIf(!EXPORT_POINT_OF_SALE)('ARCA testing: la E (ARCLI_ARCA_PV_E)', () => {

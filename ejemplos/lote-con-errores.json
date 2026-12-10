@@ -1,0 +1,67 @@
+[
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1000,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 5000,
+    "numeroDocumento": 20168598205,
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": -500,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2500,
+    "numeroDocumento": 30111222,
+    "receptorNombre": "Juana Pérez",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 3000,
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1500,
+    "tipoDocumento": "pasaporte"
+  },
+  {
+    "concepto": "servicios",
+    "fechaComprobante": "01-01-2020",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1200,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "importe": 800,
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 800,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "monotributo",
+    "montoTotal": 700,
+    "tipoDocumento": "consumidor-final"
+  }
+]
