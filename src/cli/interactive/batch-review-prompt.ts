@@ -12,6 +12,8 @@ import {
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { formatIndexRuns } from '../../modules/billing/billing.batch';
 import {
+  type BatchOutcome,
+  batchOutcomeMark,
   bold,
   colorize,
   pager,
@@ -48,6 +50,8 @@ export interface BatchReviewItem {
   readonly panel: string;
   /** Solo en la vista previa: el recuadro si se saca ("NO SE EMITIRÁ"); sin el, el mismo `panel`. */
   readonly skippedPanel?: string;
+  /** Solo en el resultado: quedo en vista previa, en un lote que mezcla `"emitir": true` y sin el. */
+  readonly pending?: boolean;
   /** Solo en el resultado: tuvo problemas (rechazo, PDF que no se guardo, cliente que no se guardo). */
   readonly problem?: boolean;
   /** Solo en el resultado: tiene avisos (salio bien, pero hay algo para leer debajo de su recuadro). */
@@ -56,7 +60,7 @@ export interface BatchReviewItem {
 
 /**
  * `review`, la vista previa del lote: se sacan los que no se emiten. `result`, el resultado: solo se recorre, y la tira
- * marca los que tuvieron problemas.
+ * marca como salio cada uno.
  */
 type BatchReviewMode = 'result' | 'review';
 
@@ -78,7 +82,7 @@ type Flags = readonly boolean[];
 interface ModeView {
   /** Las teclas propias del modo, despues de ←→ y ↑↓. */
   readonly keys: (flag: boolean) => ReadonlyArray<readonly [string, string]>;
-  /** `item`, el comprobante de la marca: en el resultado, su color sale de si tiene avisos. */
+  /** `item`, el comprobante de la marca: en el resultado, su ícono sale de cómo salió (`batchResultOutcome`). */
   readonly mark: (flag: boolean, isCurrent: boolean, item: BatchReviewItem | undefined) => string;
   readonly panelLines: (item: BatchReviewItem | undefined, flag: boolean) => string[];
   /** Lo que sigue a "3 de 7" en la posicion. */
@@ -88,9 +92,16 @@ interface ModeView {
 /** El actual va en negrita y en color, para encontrarlo de un vistazo en una tira larga; sin color, la forma alcanza. */
 const currentMark = (symbol: UiSymbolName, color: UiTextColor = 'info') => colorize(bold(uiSymbol(symbol)), color);
 
-/** En el resultado, el color de cada uno por cómo salió: con problemas en rojo, con avisos en amarillo, bien en verde. */
-const resultColor = (problem: boolean, item: BatchReviewItem | undefined): UiTextColor =>
-  problem ? 'danger' : item?.warning ? 'warning' : 'success';
+/**
+ * Como salio un comprobante del resultado: sin emitir, con problemas (aunque tambien tenga avisos), con avisos o bien.
+ */
+function batchResultOutcome(item: Pick<BatchReviewItem, 'pending' | 'problem' | 'warning'> | undefined): BatchOutcome {
+  if (item?.pending) {
+    return 'pending';
+  }
+
+  return item?.problem ? 'problem' : item?.warning ? 'warning' : 'ok';
+}
 
 function keptCountText(kept: Flags): string {
   const count = kept.filter(Boolean).length;
@@ -106,16 +117,8 @@ const MODES: Record<BatchReviewMode, ModeView> = {
   result: {
     // Lo emitido ya esta emitido: no hay nada que sacar. Esc tambien cierra, sin decirlo.
     keys: () => [[uiSymbol('keyEnter'), 'salir']],
-    // El actual toma el color de su estado, con su forma propia y en negrita.
-    mark: (problem, isCurrent, item) => {
-      const color = resultColor(problem, item);
-
-      if (isCurrent) {
-        return currentMark(problem ? 'batchCurrentProblem' : 'batchCurrent', color);
-      }
-
-      return colorize(uiSymbol(problem ? 'batchProblem' : 'batchKept'), color);
-    },
+    // Cada uno con el icono de su estado, que sin color alcanza; el actual, entre corchetes y en negrita.
+    mark: (_problem, isCurrent, item) => batchOutcomeMark(batchResultOutcome(item), { current: isCurrent }),
     panelLines: (item) => (item?.panel ?? '').split('\n'),
     // Solo "2 de 3": cuántos tuvieron problemas o avisos ya lo dicen el resumen de arriba y las marcas.
     position: () => [],
@@ -147,7 +150,7 @@ const MODES: Record<BatchReviewMode, ModeView> = {
 
 /**
  * El paginador de arriba del recuadro: la posicion ("3 de 7 · 6 se emiten") y debajo una marca por comprobante (el
- * actual, los que se emiten y los sacados, o los que tuvieron problemas), centrados.
+ * actual, los que se emiten y los sacados, o como salio cada uno), centrados.
  */
 function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], current: number, flags: Flags): string[] {
   return pager({
@@ -330,7 +333,7 @@ type Status = 'cancelled' | 'done' | 'idle';
  * - En la vista previa (`review`), la tira marca cuales se emiten: espacio saca el actual o lo vuelve a sumar, Enter
  *   sigue con los marcados y Esc sale sin ninguno (`false`). Devuelve el lugar en el archivo (desde 1) de los que se
  *   emiten.
- * - En el resultado (`result`), la tira marca los que tuvieron problemas y no hay nada que sacar: Enter o Esc cierran
+ * - En el resultado (`result`), la tira marca como salio cada uno (bien, con avisos, con problemas, sin emitir) y no hay nada que sacar: Enter o Esc cierran
  *   (`false`) sin dejar nada en pantalla, porque el resumen ya quedo arriba.
  *
  * Ctrl+C lo corta como a cualquier pregunta. Se abre con `reviewBatchPanels` o `showBatchResultPanels` de `prompts`,

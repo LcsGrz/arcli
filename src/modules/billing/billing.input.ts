@@ -20,7 +20,12 @@ import {
 import { discardOverridden } from './billing.input-overrides';
 import type { BillingJsonInput } from './billing.json-input';
 import { checkBillingSaveClient, resolveBillingSaveClientRequest } from './billing.save-client';
-import { billingHabitualLayer, resolveSavedClient, savedClientReceiverFields } from './billing.saved-client';
+import {
+  billingHabitualLayer,
+  resolveSavedClient,
+  savedClientReceiverFields,
+  savedClientReceiverOrigin,
+} from './billing.saved-client';
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { parseZodInput } from './billing.zod-errors';
@@ -68,9 +73,18 @@ export interface BillingInputOptions {
   readonly shortcut: VoucherShortcut;
 }
 
-/** Qué completó el cliente guardado (para no avisarlo como escrito) y qué de lo suyo no sirvió (para avisarlo). */
-function habitualFields({ client, ignored }: ReturnType<typeof billingHabitualLayer>) {
-  const fromSavedClient = HABITUAL_INPUT_FIELDS.filter(([key]) => client[key] !== undefined).map(([, field]) => field);
+/**
+ * Qué completó el cliente guardado (para no avisarlo como escrito: sus valores habituales y, si nadie los escribió, su
+ * nombre y su domicilio) y qué de lo suyo no sirvió (para avisarlo).
+ */
+function habitualFields(
+  { client, ignored }: ReturnType<typeof billingHabitualLayer>,
+  receiverFromClient: ReadonlyArray<'receiverAddress' | 'receiverName'>,
+) {
+  const fromSavedClient = [
+    ...HABITUAL_INPUT_FIELDS.filter(([key]) => client[key] !== undefined).map(([, field]) => field),
+    ...receiverFromClient,
+  ];
 
   return {
     fromSavedClient: fromSavedClient.length > 0 ? fromSavedClient : undefined,
@@ -187,7 +201,7 @@ export function resolveBillingInput({
         : file.condicionVenta !== undefined
           ? file.condicionVenta
           : layers.client?.condicionVenta,
-    ...habitualFields(habitual),
+    ...habitualFields(habitual, saved ? savedClientReceiverOrigin(layers, receiver) : []),
     ...saveClient,
     savedClient: saved?.link,
     serviceEndDate,

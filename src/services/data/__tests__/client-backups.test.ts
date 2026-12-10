@@ -160,6 +160,21 @@ describe('restoreClientBackup (DATOS-1)', () => {
     expect(readdirSync(dirname(file)).filter((name) => name.includes('reemplazada'))).toEqual([]);
   });
 
+  // Una copia sin una columna repondría una base que guardar trata como dañada: no sirve para restaurar.
+  it('una copia sin una columna da damaged y no toca la base ni la copia', async () => {
+    const { copy, dataDirectory, file } = await withClientCopy();
+
+    inspect(copy, (database) => database.exec('ALTER TABLE clientes DROP COLUMN contacto'));
+
+    const before = fingerprint(file);
+    const copyBefore = fingerprint(copy);
+
+    await expectLocalDataError(restoreClientBackup(options(dataDirectory), copy), 'damaged');
+    expect(fingerprint(file)).toEqual(before);
+    expect(fingerprint(copy)).toEqual(copyBefore);
+    expect(readdirSync(dirname(file)).filter((name) => name.includes('reemplazada'))).toEqual([]);
+  });
+
   it('una copia de comprobantes.db puesta entre las de clientes da mismatch y no toca la base', async () => {
     const { dataDirectory, file } = await withClientCopy();
     const other = temporaryDataDirectory();

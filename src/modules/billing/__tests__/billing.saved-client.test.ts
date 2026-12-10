@@ -147,6 +147,21 @@ describe('precedencia: flag > --cargar > cliente > config', () => {
     });
   });
 
+  it('nombre y domicilio del cliente quedan marcados como suyos; los escritos, no', async () => {
+    // El aviso de lo que solo va en el PDF no nombra lo que no escribió quien factura.
+    expect((await one({ flags: { cliente: 'loro' } })).fromSavedClient).toEqual(['receiverName', 'receiverAddress']);
+    expect(
+      (await one({ file: { cliente: 'loro', receptorNombre: 'Del Archivo' }, flags: {} })).fromSavedClient,
+    ).toEqual(['receiverAddress']);
+    expect(
+      (await one({ flags: { cliente: 'loro', receptorDomicilio: 'Del Flag 1', receptorNombre: 'Del Flag' } }))
+        .fromSavedClient,
+    ).toBeUndefined();
+    expect(
+      (await one({ clients: [companyClient({ domicilio: undefined })], flags: { cliente: 'loro' } })).fromSavedClient,
+    ).toEqual(['receiverName']);
+  });
+
   it('un cliente sin condición, sin padrón: la de la config', async () => {
     expect(
       (await one({ clients: [WITHOUT_CONDITION], defaults, flags: { cliente: 'sin-condicion' } })).ivaCondition,
