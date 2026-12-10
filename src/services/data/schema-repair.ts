@@ -13,13 +13,17 @@ import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
  *
  * Solo con la base en la última versión que conocen los pasos: la de una menor más nueva puede tener la tabla con
  * columnas que este ARCLI no conoce, y crearla con las de acá la dejaría distinta de lo que espera quien la escribió.
- * Una columna que falta no se repone (no siempre se puede sumar con ALTER TABLE: NOT NULL sin default).
+ * Una columna que falta no se repone (no siempre se puede sumar con ALTER TABLE: NOT NULL sin default): al abrir para
+ * escribir es `damaged`, y `save` aparta la base y la repone desde una copia que la tenga (`assertWritableSchema`,
+ * `assertCopySchema`). En una menor más nueva, una tabla o columna que falta es `newer-version`: no se aparta (perdería
+ * lo de la versión nueva) y el aviso dice que actualice ARCLI, que la repone con su esquema.
  */
 
 interface ExpectedTable {
   readonly name: string;
   readonly sql: string;
   readonly indexes: readonly string[];
+  readonly columns: readonly string[];
 }
 
 interface ExpectedSchema {
@@ -29,11 +33,19 @@ interface ExpectedSchema {
   readonly parents: ReadonlySet<string>;
 }
 
-const schemas = new WeakMap<readonly SqliteMigration[], ExpectedSchema>();
+const schemas = new WeakMap<readonly SqliteMigration[], Map<number, ExpectedSchema>>();
 
-/** El esquema que arman los pasos, leído de una base en memoria (una vez por lista de pasos). */
-function expectedSchema(driver: SqliteDriver, migrations: readonly SqliteMigration[]): ExpectedSchema {
-  const cached = schemas.get(migrations);
+/**
+ * El esquema que arman los pasos hasta `upTo` (todos, si no se dice), leído de una base en memoria (una vez por lista de
+ * pasos y versión).
+ */
+function expectedSchema(
+  driver: SqliteDriver,
+  migrations: readonly SqliteMigration[],
+  upTo = latestVersion(migrations),
+): ExpectedSchema {
+  const byVersion = schemas.get(migrations) ?? new Map<number, ExpectedSchema>();
+  const cached = byVersion.get(upTo);
 
   if (cached !== undefined) {
     return cached;
@@ -43,7 +55,9 @@ function expectedSchema(driver: SqliteDriver, migrations: readonly SqliteMigrati
 
   try {
     for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
-      migration.up((sql) => memory.exec(sql));
+      if (migration.version <= upTo) {
+        migration.up((sql) => memory.exec(sql));
+      }
     }
 
     // `sql IS NULL` son los índices automáticos (de PRIMARY KEY y UNIQUE), que crea la tabla.
@@ -53,6 +67,7 @@ function expectedSchema(driver: SqliteDriver, migrations: readonly SqliteMigrati
     const tables = rows
       .filter((row) => row.type === 'table')
       .map(({ name, sql }) => ({
+        columns: columnsOf(memory, String(name)),
         indexes: rows.filter((row) => row.type === 'index' && row.tbl_name === name).map((row) => String(row.sql)),
         name: String(name),
         sql: String(sql),
@@ -66,7 +81,8 @@ function expectedSchema(driver: SqliteDriver, migrations: readonly SqliteMigrati
     );
     const schema = { parents, tables };
 
-    schemas.set(migrations, schema);
+    byVersion.set(upTo, schema);
+    schemas.set(migrations, byVersion);
 
     return schema;
   } finally {
@@ -74,13 +90,17 @@ function expectedSchema(driver: SqliteDriver, migrations: readonly SqliteMigrati
   }
 }
 
+function columnsOf(connection: SqliteConnection, table: string): string[] {
+  return connection.all('SELECT name FROM pragma_table_info(:tabla)', { tabla: table }).map(({ name }) => String(name));
+}
+
 const tableNames = new WeakMap<readonly SqliteMigration[], readonly string[]>();
 
 /**
  * Los nombres de los `CREATE TABLE` de los pasos, leyendo su SQL con una expresión regular, sin abrir nada. Es una
  * segunda fuente a propósito: sacarlos de `expectedSchema` obliga a abrir una base en memoria con el driver de quien
- * escribe (y los tests de fallas pasan uno falso que solo abre archivos) en la primera escritura de cada store, aunque
- * no falte nada. Así la base en memoria se abre solo si falta alguna. Puede sobrar uno (si un paso futuro borra una
+ * la abre aunque no falte nada, y leer (`assertParentTables`) no la necesita: la abre solo si falta alguna. Escribir sí
+ * la abre siempre (una vez por proceso), para comparar las columnas (`assertWritableSchema`). Puede sobrar uno (si un paso futuro borra una
  * tabla): lo que se crea sale siempre de `expectedSchema`. Si un paso crea una tabla que esto no ve, esa tabla no se
  * repondría: lo fija schema-repair.test.ts comparando con el esquema de verdad.
  *
@@ -131,6 +151,95 @@ export function assertParentTables(
 
   if (parent !== undefined) {
     throw new LocalDataError('damaged', `${spec.file} está dañada: falta la tabla ${parent.name}.`);
+  }
+}
+
+/** Lo que le falta a la base respecto de `schema`: tablas enteras y columnas (`tabla.columna`) de las que están. */
+function missingParts(
+  connection: SqliteConnection,
+  schema: ExpectedSchema,
+): { readonly tables: readonly ExpectedTable[]; readonly columns: readonly string[] } {
+  const present = presentTables(connection);
+
+  return {
+    columns: schema.tables
+      .filter(({ name }) => present.has(name))
+      .flatMap(({ columns, name }) => {
+        const has = new Set(columnsOf(connection, name));
+
+        return columns.filter((column) => !has.has(column)).map((column) => `${name}.${column}`);
+      }),
+    tables: schema.tables.filter(({ name }) => !present.has(name)),
+  };
+}
+
+/** `la columna x`, `las columnas x e y`. */
+function describeColumns(columns: readonly string[]): string {
+  return columns.length > 1 ? `las columnas ${columns.join(', ')}` : `la columna ${columns.join('')}`;
+}
+
+/**
+ * Al abrir para escribir, ya migrada: lo que no se puede reponer. En la última versión, una columna que falta es
+ * `damaged` (guardar en esa tabla fallaría siempre; `save` la aparta y la repone desde una copia que la tenga). En una
+ * menor más nueva (solo suma: tiene todo lo de acá y quizás más), una tabla o columna que falta es `newer-version`: no se
+ * aparta, porque la repuesta perdería lo de la versión nueva, y el ARCLI que la escribió la repone con su esquema. Las
+ * tablas que faltan en la última versión las crea `restoreMissingTables`.
+ */
+export function assertWritableSchema(
+  driver: SqliteDriver,
+  connection: SqliteConnection,
+  spec: Pick<SchemaRepairSpec, 'file' | 'migrations'>,
+): void {
+  const version = readUserVersion(connection);
+  const latest = latestVersion(spec.migrations);
+
+  if (version < latest) {
+    return;
+  }
+
+  const missing = missingParts(connection, expectedSchema(driver, spec.migrations));
+
+  if (version > latest && (missing.tables.length > 0 || missing.columns.length > 0)) {
+    const parts = [
+      ...missing.tables.map(({ name }) => `la tabla ${name}`),
+      ...(missing.columns.length > 0 ? [describeColumns(missing.columns)] : []),
+    ];
+
+    throw new LocalDataError(
+      'newer-version',
+      `${spec.file} es del esquema ${version}, de un ARCLI más nuevo, y le falta ${parts.join(' y ')}: actualizá ARCLI o volvé a una copia.`,
+    );
+  }
+
+  if (missing.columns.length > 0) {
+    throw new LocalDataError('damaged', `${spec.file} está dañada: le falta ${describeColumns(missing.columns)}.`);
+  }
+}
+
+/**
+ * Una copia para reponer o restaurar tiene que tener lo que arman los pasos hasta su versión (o todos, si es de una
+ * menor más nueva): sin una columna o sin una tabla de la que dependen otras, la base repuesta volvería a estar dañada.
+ * Una tabla hija que falta no la descarta: se crea vacía al abrir para escribir, como en la base. Si no, `damaged`.
+ */
+export function assertCopySchema(
+  driver: SqliteDriver,
+  connection: SqliteConnection,
+  spec: Pick<SchemaRepairSpec, 'file' | 'migrations'>,
+): void {
+  const schema = expectedSchema(
+    driver,
+    spec.migrations,
+    Math.min(readUserVersion(connection), latestVersion(spec.migrations)),
+  );
+  const missing = missingParts(connection, schema);
+  const parent = missing.tables.find(({ name }) => schema.parents.has(name));
+
+  if (parent !== undefined) {
+    throw new LocalDataError('damaged', `${spec.file} está dañada: falta la tabla ${parent.name}.`);
+  }
+
+  if (missing.columns.length > 0) {
+    throw new LocalDataError('damaged', `${spec.file} está dañada: le falta ${describeColumns(missing.columns)}.`);
   }
 }
 

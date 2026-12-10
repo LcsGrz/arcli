@@ -139,6 +139,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Datos locales:** si la base pierde una parte, guardar la recrea y avisa: lo de ARCA vuelve al consultar; lo demás, desde una copia (#383).
 - **Datos locales:** guardar aparta y repone desde una copia una base que perdió la lista de comprobantes, en vez de fallar con `inesperado` (#383).
+- **Datos locales:** guardar en una base que perdió una columna la repone desde una copia, en vez de fallar siempre con `inesperado`.
+- **Datos locales:** con la tabla de versiones de la base borrada, actualizar ARCLI ya no hace fallar cada guardado ni deja una copia por intento.
+
+<details><summary>Detalle</summary>
+
+**Una base que perdió una columna.** Si a la base de comprobantes le faltaba una columna (alguien la cambió a mano), guardar fallaba siempre con `guardadoLocal.motivo` `inesperado` y el aviso prometía que se guardaba en la próxima consulta, que volvía a fallar. Ahora guardar la trata como dañada: la aparta como `comprobantes.rota-….db` y la repone desde la última copia que tenga esa columna (o vacía, si ninguna la tiene), como a cualquier base dañada; una copia a la que le falta no se usa, tampoco al restaurar con `arcli datos restaurar`. En la base de clientes, guardar dice que está dañada y sugiere volver a una copia. Si la base es de un ARCLI más nuevo y le falta una tabla o una columna, no se aparta: el aviso dice que actualices ARCLI, con `motivo` `version-nueva`.
+
+**La tabla de versiones de la base.** Si a la base le borraron la tabla `migraciones` y la versión nueva de ARCLI tenía que actualizarla, cada guardado fallaba y dejaba en `copias/` una copia de antes de migrar por intento. Ahora la vuelve a crear vacía al actualizar la base, que sigue con sus datos.
+
+</details>
 
 ### 🔒 Seguridad
 

@@ -1,28 +1,34 @@
 import { readdirSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import { detailedExportRecord, detailedRecord } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
 import { CLIENTS_MIGRATIONS } from '../clients-schema';
 import { openSqliteClientStore } from '../index';
-import type { SqliteMigration } from '../migrations';
+import { migrate, type SqliteMigration } from '../migrations';
 import { createdTableNames, restoreMissingTables } from '../schema-repair';
 import { loadSqliteDriver, type SqliteConnection } from '../sqlite-driver';
 import { VOUCHERS_MIGRATIONS } from '../vouchers-schema';
 
 import {
+  backupNames,
+  backupsFolder,
   clientsFile,
   CUIT,
+  DAILY_BACKUP,
   expectLocalDataError,
   inMemory,
   inspect,
   makeOld,
+  MIGRATION_BACKUP,
   movableClock,
   NOW,
   openStore,
   recoveryOf,
   scalar,
+  SCHEMA_LATEST,
+  SCHEMA_V1,
   temporaryDataDirectory,
   VERSION,
   voucherRecord,
@@ -144,17 +150,20 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
   });
 
   // Una base de una menor más nueva puede tener la tabla con columnas que este ARCLI no conoce: no se crea con las de
-  // acá, y guardar en ella sigue fallando como antes.
-  it('en una base de una menor más nueva no repone nada', async () => {
+  // acá ni se aparta (perdería lo de la versión nueva). Es `newer-version`: el aviso dice que actualice ARCLI, que la
+  // repone con su esquema, en vez de prometer que se guarda en la próxima consulta (que fallaría igual).
+  it('en una base de una menor más nueva no repone nada ni la aparta: es newer-version', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
 
     await openStore(dataDirectory).save(FIRST);
     inspect(file, (database) => database.exec('DROP TABLE permisos; PRAGMA user_version = 1002'));
+    makeOld(file);
 
-    await expect(openStore(dataDirectory).save(SECOND)).rejects.toThrow(/no such table: permisos/);
+    await expectLocalDataError(openStore(dataDirectory).save(SECOND), 'newer-version');
     expect(tables(file)).not.toContain('permisos');
     expect(schemaEvents(file)).toEqual([]);
+    expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
   });
 
   // Entre que se vio que faltaba y el BEGIN IMMEDIATE, otro proceso la repuso: adentro se vuelve a mirar y no se hace
@@ -288,6 +297,179 @@ describe('clientes.db: una tabla hija que falta se repone al guardar', () => {
 
     expect(restored).toEqual([['contactos']]);
     expect(tables(file)).toContain('contactos');
+  });
+});
+
+// Una columna que falta (alguien la borró a mano) no se puede reponer (no siempre se puede sumar con ALTER TABLE) y
+// guardar en esa tabla fallaría siempre: al abrir para escribir es una base dañada, y `save` la aparta y la repone desde
+// una copia que tenga la columna. En una menor más nueva es `newer-version`, sin apartarla.
+describe('una columna que falta al guardar', () => {
+  const columnsOf = (file: string, table: string): string[] =>
+    inspect(file, (database) =>
+      database
+        .prepare('SELECT name FROM pragma_table_info(?)')
+        .all(table)
+        .map(({ name }) => String(name)),
+    );
+  const dropColumn = (file: string) =>
+    inspect(file, (database) => database.exec('ALTER TABLE comprobantes DROP COLUMN condicion_venta'));
+  const withBackups = (dataDirectory: string) => openStore(dataDirectory, { backups: { enabled: true } });
+
+  it('en la última versión, guardar la aparta, la repone desde la copia y el próximo guardado ya no repone', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await withBackups(dataDirectory).save(FIRST);
+    dropColumn(file);
+    makeOld(file);
+
+    const outcome = await withBackups(dataDirectory).save(SECOND);
+    const recovery = recoveryOf(outcome);
+
+    expect(outcome.kind).toBe('saved');
+    expect(basename(recovery?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
+    expect(basename(recovery?.restoredFrom ?? '')).toMatch(DAILY_BACKUP);
+    expect(columnsOf(file, 'comprobantes')).toContain('condicion_venta');
+    await expect(openStore(dataDirectory).findByCae(FIRST.cae)).resolves.toMatchObject({ cae: FIRST.cae });
+    await expect(openStore(dataDirectory).findByCae(SECOND.cae)).resolves.toMatchObject({ cae: SECOND.cae });
+
+    const next = await withBackups(dataDirectory).save(detailedExportRecord({ cae: '76111111111113', numero: 14 }));
+
+    expect(next).toEqual({ kind: 'saved' });
+  });
+
+  // Una copia a la que también le falta la columna repondría la misma falla: no sirve, y se sigue con la anterior o vacía.
+  it('una copia sin la columna no sirve para reponerla: se repone vacía y la copia queda como estaba', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await withBackups(dataDirectory).save(FIRST);
+    dropColumn(file);
+
+    const [copy] = backupNames(dataDirectory);
+    const copyPath = join(backupsFolder(dataDirectory), String(copy));
+
+    dropColumn(copyPath);
+    makeOld(file);
+
+    const outcome = await openStore(dataDirectory).save(SECOND);
+
+    expect(recoveryOf(outcome)?.restoredFrom).toBeUndefined();
+    expect(columnsOf(file, 'comprobantes')).toContain('condicion_venta');
+    expect(columnsOf(copyPath, 'comprobantes')).not.toContain('condicion_venta');
+  });
+
+  it('en una menor más nueva es newer-version y no la aparta', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+    dropColumn(file);
+    inspect(file, (database) => database.exec('PRAGMA user_version = 1002'));
+    makeOld(file);
+
+    await expectLocalDataError(openStore(dataDirectory).save(SECOND), 'newer-version');
+    expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
+  });
+
+  // Una columna de más es de una menor más nueva (solo suma): no es daño.
+  it('una columna de más en una menor más nueva no cambia nada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) =>
+      database.exec('ALTER TABLE comprobantes ADD COLUMN de_la_nueva TEXT; PRAGMA user_version = 1002'),
+    );
+
+    await expect(openStore(dataDirectory).save(SECOND)).resolves.toEqual({ kind: 'saved' });
+  });
+
+  it('clientes.db: guardar da damaged, sin apartarla ni el SQLITE_ERROR crudo', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = clientsFile(dataDirectory);
+    const openClients = () =>
+      openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
+
+    await openClients().create(companyClient({ alias: 'uno', numeroDocumento: '20111111112' }));
+    inspect(file, (database) => database.exec('ALTER TABLE clientes DROP COLUMN contacto'));
+
+    await expectLocalDataError(openClients().create(companyClient()), 'damaged');
+    expect(columnsOf(file, 'clientes')).not.toContain('contacto');
+  });
+});
+
+// Con `migraciones` borrada y un paso pendiente, el paso no se puede anotar: antes fallaba en cada escritura (antes de
+// llegar a reponer tablas) y dejaba una copia -antes-de nueva por intento, porque sin la tabla no se podía ver que la
+// copia no estaba anotada. Es la historia de los pasos, sin datos de nadie: se vuelve a crear al migrar.
+describe('migraciones borrada con un paso pendiente', () => {
+  /** Una base de la 2.7 (en la v1, sin el paso 1001) a la que le borraron `migraciones`. */
+  async function withoutMigrations(): Promise<{ dataDirectory: string; file: string }> {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) => database.exec(`DROP TABLE migraciones; PRAGMA user_version = ${SCHEMA_V1}`));
+
+    return { dataDirectory, file };
+  }
+
+  it('la primera escritura la vuelve a crear, migra y anota el paso con su copia', async () => {
+    const { dataDirectory, file } = await withoutMigrations();
+
+    await expect(openStore(dataDirectory).save(SECOND)).resolves.toEqual({ kind: 'saved' });
+
+    const migrationCopies = backupNames(dataDirectory).filter((name) => MIGRATION_BACKUP.test(name));
+
+    expect(migrationCopies).toHaveLength(1);
+    inspect(file, (database) => {
+      expect(scalar(database, 'PRAGMA user_version')).toBe(SCHEMA_LATEST);
+      expect(database.prepare('SELECT esquema, copia FROM migraciones').all()).toEqual([
+        { copia: migrationCopies[0], esquema: SCHEMA_LATEST },
+      ]);
+    });
+
+    // Las que siguen ya no migran: ni fallan ni hacen otra copia.
+    await openStore(dataDirectory).save(detailedExportRecord({ cae: '76111111111113', numero: 14 }));
+    expect(backupNames(dataDirectory).filter((name) => MIGRATION_BACKUP.test(name))).toEqual(migrationCopies);
+  });
+
+  // Si el paso falla igual, la copia de antes no se anotó y la base sigue en `from`: se descarta, también sin la tabla.
+  it('si el paso falla, no queda una copia por intento', async () => {
+    const { file } = await withoutMigrations();
+    const driver = await loadSqliteDriver();
+    const connection = driver.open(file, { mustExist: true, timeoutMs: 5000 });
+    const discarded: string[] = [];
+    const failing: SqliteMigration[] = [
+      ...VOUCHERS_MIGRATIONS.filter(({ version }) => version <= SCHEMA_V1),
+      {
+        up: () => {
+          throw new Error('paso roto');
+        },
+        version: SCHEMA_V1 + 1,
+      },
+    ];
+
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        expect(() =>
+          migrate(
+            connection,
+            failing,
+            { now: NOW, version: VERSION },
+            {
+              discard: (copy) => discarded.push(copy),
+              settle: () => undefined,
+              take: () => `copia-${attempt}.db`,
+            },
+          ),
+        ).toThrow('paso roto');
+      }
+    } finally {
+      connection.close();
+    }
+
+    expect(discarded).toEqual(['copia-0.db', 'copia-1.db']);
   });
 });
 

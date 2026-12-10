@@ -43,14 +43,24 @@ export interface MigrationContext {
 /** `user_version = 1000 * mayor + menor`. Una menor solo suma; todo lo demás es una mayor. */
 const MAJOR_FACTOR = 1000;
 
+/** La tabla de los pasos aplicados: igual en todas las versiones, así que `migrate` la vuelve a crear si falta. */
+const MIGRATIONS_TABLE_DDL =
+  'CREATE TABLE migraciones (esquema INTEGER PRIMARY KEY, aplicada_el TEXT NOT NULL, version_arcli TEXT NOT NULL, copia TEXT) STRICT;';
+
 /**
  * Las tablas que tienen todas las bases: de quién es (`metadatos`: base, CUIT, entorno, cuándo y con qué versión se
  * creó) y qué pasos se le aplicaron (`migraciones`).
  */
 export const DATABASE_HOUSEKEEPING_DDL = `
 CREATE TABLE metadatos (clave TEXT PRIMARY KEY, valor TEXT NOT NULL) STRICT;
-CREATE TABLE migraciones (esquema INTEGER PRIMARY KEY, aplicada_el TEXT NOT NULL, version_arcli TEXT NOT NULL, copia TEXT) STRICT;
+${MIGRATIONS_TABLE_DDL}
 `;
+
+function hasMigrationsTable(connection: SqliteConnection): boolean {
+  return (
+    connection.get("SELECT 1 AS esta FROM sqlite_master WHERE type = 'table' AND name = 'migraciones'") !== undefined
+  );
+}
 
 export function schemaMajor(version: number): number {
   return Math.floor(version / MAJOR_FACTOR);
@@ -134,6 +144,11 @@ export function applyMigrations(
  * nuevo: se descarta (`backup.discard`) y, si falta algún paso, se vuelve a empezar. Si la transacción lanza, el error
  * sale como vino y la copia se descarta solo si se puede leer que la base sigue en `from` y no la anotó
  * (`copyIsOrphan`). Quien migra aplica la retención después (`backup.settle`), sabiendo cuál es la suya.
+ *
+ * Sin la tabla `migraciones` (alguien la borró) el paso no se podría anotar y fallaría en cada escritura, antes de
+ * llegar a reponer tablas: se vuelve a crear vacía en la misma transacción. Es la historia de los pasos, sin datos de
+ * nadie; como se perdió qué copias anotaba, esa vez no se aplica la retención (no se borra ninguna copia de antes de
+ * migrar por no estar anotada).
  */
 export function migrate(
   connection: SqliteConnection,
@@ -153,11 +168,17 @@ export function migrate(
 
     const copy = backup.take();
     let migrated: boolean;
+    let historyLost = false;
 
     try {
       migrated = inImmediateTransaction(connection, () => {
         if (readUserVersion(connection) !== from) {
           return false;
+        }
+
+        if (!hasMigrationsTable(connection)) {
+          connection.exec(MIGRATIONS_TABLE_DDL);
+          historyLost = true;
         }
 
         applyMigrations(connection, migrations, from, context, copy);
@@ -173,7 +194,9 @@ export function migrate(
     }
 
     if (migrated) {
-      backup.settle();
+      if (!historyLost) {
+        backup.settle();
+      }
 
       return;
     }
@@ -192,16 +215,26 @@ export function migrate(
  * no tenga; sin descartarla se juntarían copias sin anotar, que la retención no cuenta. Si el COMMIT confirmó pero dio
  * error (`SQLITE_IOERR` al sincronizar la carpeta después de borrar el `-journal`) la copia está anotada; si el
  * ROLLBACK falló o no se puede leer, no se sabe: en esos casos queda, porque una copia de más es mejor que perder la
- * anotada.
+ * anotada. Sin la tabla `migraciones` (la borraron y la transacción que la volvía a crear se deshizo) nada la anota:
+ * es huérfana, y sin descartarla quedaría una por intento.
  */
 function copyIsOrphan(connection: SqliteConnection, from: number, copy: string): boolean {
   try {
-    return (
-      readUserVersion(connection) === from &&
-      connection.get('SELECT 1 AS anotada FROM migraciones WHERE copia = :copia', { copia: copy }) === undefined
-    );
+    if (readUserVersion(connection) !== from) {
+      return false;
+    }
   } catch {
     return false;
+  }
+
+  try {
+    return connection.get('SELECT 1 AS anotada FROM migraciones WHERE copia = :copia', { copia: copy }) === undefined;
+  } catch {
+    try {
+      return !hasMigrationsTable(connection);
+    } catch {
+      return false;
+    }
   }
 }
 

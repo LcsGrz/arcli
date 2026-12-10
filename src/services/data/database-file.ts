@@ -19,7 +19,13 @@ import {
   schemaMajor,
   type SqliteMigration,
 } from './migrations';
-import { assertParentTables, restoreMissingTables, type SchemaRepairSpec } from './schema-repair';
+import {
+  assertCopySchema,
+  assertParentTables,
+  assertWritableSchema,
+  restoreMissingTables,
+  type SchemaRepairSpec,
+} from './schema-repair';
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 import { classifySqliteError } from './sqlite-errors';
 
@@ -323,8 +329,9 @@ function migrationBackup(connection: SqliteConnection, spec: DatabaseSpec, conte
 /** Cómo se abre una base que existe. */
 export interface OpenVerifiedOptions {
   /**
-   * Para escribir: crea vacías las tablas que faltan, o da `damaged` si falta una de la que dependen otras
-   * (schema-repair.ts). Leer no cambia la base: una tabla que falta es `damaged` en la consulta (ARQ-38).
+   * Para escribir: crea vacías las tablas que faltan, o da `damaged` si falta una de la que dependen otras o una columna;
+   * en una menor más nueva, una tabla o columna que falta es `newer-version` (schema-repair.ts). Leer no cambia la base:
+   * una tabla o columna que falta es `damaged` en la consulta (ARQ-38).
    */
   readonly restoreMissingTables?: boolean;
   /** Con `restoreMissingTables`, las tablas que se crearon, si se creó alguna: para avisar. */
@@ -352,6 +359,10 @@ export function openVerified(
     assertParentTables(driver, connection, spec);
     migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
 
+    if (options.restoreMissingTables) {
+      assertWritableSchema(driver, connection, spec);
+    }
+
     const restored = options.restoreMissingTables ? restoreMissingTables(driver, connection, spec, context) : [];
 
     if (restored.length > 0) {
@@ -367,8 +378,8 @@ export function openVerified(
 
 /**
  * Una copia, para reponer o restaurar desde ella: se abre `readOnly` (no se toca nada del archivo, ni un `-journal`) y
- * tiene que ser una base entera y sana de la misma base, CUIT y entorno: si no, `damaged`, `mismatch` o
- * `newer-version`. Una que no está es `unavailable`.
+ * tiene que ser una base entera y sana de la misma base, CUIT y entorno, con las tablas y columnas de su versión
+ * (`assertCopySchema`): si no, `damaged`, `mismatch` o `newer-version`. Una que no está es `unavailable`.
  */
 export function openVerifiedCopy(driver: SqliteDriver, spec: DatabaseSpec, copy: string): SqliteConnection {
   if (!databaseExists(copy)) {
@@ -380,6 +391,7 @@ export function openVerifiedCopy(driver: SqliteDriver, spec: DatabaseSpec, copy:
   try {
     checkVersionAndOwner(connection, { file: copy, migrations: spec.migrations });
     checkHealthAndIdentity(connection, { file: copy, identity: spec.identity });
+    assertCopySchema(driver, connection, { file: copy, migrations: spec.migrations });
 
     return connection;
   } catch (error) {
