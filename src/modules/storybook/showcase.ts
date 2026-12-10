@@ -11,11 +11,14 @@ import {
   errorListPanel,
   formatSalesPointRows,
   formatSalesPointsFailed,
+  moreHint,
   noticePanel,
   pager,
   pointerRow,
   productionBanner,
   renderRowActionsList,
+  scrollHint,
+  scrollWindow,
   sectionHeading,
   sheetPanel,
   statusBar,
@@ -855,10 +858,7 @@ function buildComponentsScene(): string {
   ].join('\n');
 
   return [
-    sceneTitle(
-      'Componentes',
-      'Banners, avisos, un panel de cada rol, la lista con acciones por fila, la de puntos de venta y el paginador',
-    ),
+    sceneTitle('Componentes', 'Banners, avisos, un panel de cada rol, listas, el paginador y lo que queda afuera'),
     notice,
     certificateNotice,
     expiredCertificateNotice,
@@ -886,7 +886,35 @@ function buildComponentsScene(): string {
     dataPanel('Demo lista con acciones por fila', rowActionsDemo),
     dataPanel('Demo punto de venta de la lista de ARCA', salesPointListsDemo()),
     dataPanel('Demo paginador', pagerDemo()),
+    dataPanel('Demo lo que queda afuera', moreHintDemo()),
   ].join('\n\n');
+}
+
+/**
+ * Lo que avisa que hay más de un lado (`moreHint`), en las cuatro direcciones, y una lista que se desplaza
+ * (`scrollWindow`) con sus avisos arriba y abajo (`scrollHint`).
+ */
+function moreHintDemo(): string {
+  const hints = [
+    moreHint('above', { hidden: 3, text: 'más' }),
+    moreHint('below', { hidden: 12, text: 'más' }),
+    moreHint('left', { hidden: 12 }),
+    moreHint('right', { hidden: 25 }),
+    moreHint('right', { text: 'cuota mensual' }),
+  ].map((hint) => colorize(hint, 'muted'));
+  const options = Array.from({ length: 20 }, (_, index) => `Opción ${index + 1}`);
+  const active = 7;
+  const page = scrollWindow(options.length, active, 5);
+
+  return [
+    hints.join('   '),
+    '',
+    scrollHint('above', page.start),
+    ...options
+      .slice(page.start, page.end)
+      .map((label, index) => pointerRow(label, page.start + index === active, (text) => colorize(text, 'highlight'))),
+    scrollHint('below', options.length - page.end),
+  ].join('\n');
 }
 
 /**

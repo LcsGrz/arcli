@@ -19,6 +19,7 @@ Sos el especialista de la superficie de arcli: lo que pregunta, muestra y parsea
 ## Leé además
 
 - [docs/design-system.md](../../docs/design-system.md): paneles, colores, símbolos, formatos y la sección Textos. Aplica a cada texto que escribas.
+- [Componentes](../../docs/design-system.md#componentes), antes de armar algo de pantalla (un panel, una lista, un aviso, la flecha de lo que queda afuera): si hay un componente para eso, usá ese; si le falta algo, sumáselo a él en vez de armar otro. Uno nuevo de `src/ui/components` entra en el catálogo en el mismo PR.
 - [docs/modo-interactivo.md](../../docs/modo-interactivo.md) y [docs/cli-reference.md](../../docs/cli-reference.md).
 - Las reglas de imports de `src/ui` en `AGENTS.md` (ESLint las hace cumplir).
 
