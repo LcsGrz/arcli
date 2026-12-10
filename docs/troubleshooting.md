@@ -609,7 +609,7 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 ### El lote se interrumpió a mitad
 
 - **Severidad:** crítico
-- **Síntoma:** se ven los resultados de algunos comprobantes (con su PDF, si corresponde) y después `BATCH_EMISSION_ERROR` ("El lote se interrumpió en el comprobante #3…" o "Cortaste el lote con Ctrl+C.").
+- **Síntoma:** se ve el resumen del lote con los procesados (cada uno con su PDF, si corresponde) y después `BATCH_EMISSION_ERROR` ("El lote se interrumpió en el comprobante #3…" o "Cortaste el lote con Ctrl+C.").
 - **Causa:** la emisión falló a mitad del lote (red, ARCA, transacción activa) o se cortó con `Ctrl+C`.
 - **Solución:** **no vuelvas a cargar los que ya se emitieron** (los procesados con CAE; un rechazado no se emitió), porque se duplicarían. Si el JSON trae `sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae el mensaje (`arcli ultimos <tipo> --pv <n> --<entorno>`) y sumalo solo si no figura. Si no lo trae, no se emitió y está en "Sin procesar" (`sinProcesar`). Armá un lote con los de `sinProcesar` (y el sin confirmar, si no figura) y reintentá. Los que sacaste en la vista del lote no están en `Sin procesar`: van en la línea `No se emiten porque los sacaste`. Con `--json`, `detalles.codigoCausa` dice por qué se cortó (`UNEXPECTED_ERROR`, por ejemplo, sin red; `CANCELLED`, con `Ctrl+C`). Si el que falló fue por "Transacción Activa", esperá unos segundos.
 - **Documentación relacionada:** [Entrada y salida](input-output.md#validación-y-errores-del-lote)

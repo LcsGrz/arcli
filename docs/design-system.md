@@ -48,6 +48,7 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 | Observaciones y avisos                     | `attentionPanel`                     | `attention` | `warning`                     |
 | Sugerencias                                | `tipPanel`                           | `tip`       | `warning`                     |
 | Fichas de consulta: config, padrón, FCE    | `sheetPanel`                         | `sheet`     | Según estado                  |
+| Resumen del resultado de un lote           | `sheetPanel`                         | `sheet`     | Según estado                  |
 | Revisión con veredicto al pie              | `checklistPanel`                     | `checklist` | Según veredicto               |
 | Listados en tabla                          | `listingPanel`                       | `listing`   | Sin color                     |
 | Aviso de una o dos líneas                  | `noticePanel`                        | `note`      | Según el aviso                |

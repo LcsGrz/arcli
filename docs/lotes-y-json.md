@@ -106,14 +106,18 @@ RESULTADO DEL LOTE
 3 tuvieron problemas: #2, #3 y #5.
 1 tiene avisos: #4.
 1 se sacó del lote: #6.
+
+Se emitieron: fc del punto de venta 3, del 42 al 45. Verificalos con `arcli ultimos fc --pv 3 --cantidad 5 --testing`.
 ```
 
 - Cuenta los procesados: no los que sacaste en la vista del lote ni los que quedaron sin procesar en un lote cortado. Una línea en 0 no sale.
+- Debajo, lo que se emitió y el comando para verificarlo: es lo que queda en la terminal al cerrar la vista del resultado.
+- En un lote que mezcla ítems con `"emitir": true` y sin él, los que no se emitieron no cuentan: van en su línea (`1 quedó sin emitir: #2.`) y su vista previa sale en su lugar.
 - **Problemas:** ARCA lo rechazó, su PDF no se generó, o el receptor no se pudo guardar o vincular como cliente (`--guardar-cliente`). Lo que se emitió con CAE sigue emitido: no lo vuelvas a cargar.
-- **Avisos:** los del comprobante (como una fecha futura), las observaciones de ARCA y un receptor que `--guardar-cliente` saltea a propósito (un consumidor final sin documento, una nota sobre un comprobante asociado, uno con la clave `cliente`).
+- **Avisos:** los del comprobante (como una fecha futura), las observaciones de ARCA en uno aprobado, uno emitido que no se pudo guardar en esta computadora (el aviso con el motivo sale aparte, en stderr) y un receptor que `--guardar-cliente` saltea a propósito (un consumidor final sin documento, una nota sobre un comprobante asociado, uno con la clave `cliente`). Un rechazado es un problema, no también un aviso por sus observaciones.
 - Debajo del recuadro de cada comprobante van sus avisos, lo que pasó con su PDF y con su cliente, no todos juntos al final.
 
-En una terminal, el resultado se recorre uno por vez, con la misma vista del lote:
+Si en la terminal pasaste por la vista previa del lote, el resultado se recorre uno por vez, con la misma vista:
 
 ```text
 (el recuadro del resultado, "Factura C · 2 de 5", con sus avisos y problemas debajo)
@@ -130,7 +134,7 @@ En una terminal, el resultado se recorre uno por vez, con la misma vista del lot
 | `◉`   | `[*]`           | El actual, salió bien               |
 | `⊗`   | `[x]`           | El actual, tuvo problemas           |
 
-`←` y `→` pasan de uno a otro, `↑` y `↓` recorren un recuadro alto y `⏎` (o `esc`) cierra la vista. Al cerrarla, los recuadros se borran y queda el resumen. Sin terminal, sale todo seguido: el resumen y después cada comprobante con lo suyo debajo. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
+`←` y `→` pasan de uno a otro, `↑` y `↓` recorren un recuadro alto y `⏎` (o `esc`) cierra la vista. Al cerrarla, los recuadros se borran y queda el resumen, con lo emitido. Sale todo seguido, el resumen y después cada comprobante con lo suyo debajo, si no pasaste por la vista previa del lote (sin terminal, con `--emitir`, con `"emitir": true` o con una config que emite sin preguntar) y si el lote se cortó con `Ctrl+C` o `SIGTERM` (también durante los PDF): así no queda esperando una tecla. El banner de testing sale una sola vez por corrida: si ya salió arriba de la vista previa del lote, el resultado no lo repite. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
 
 ## Lote a clientes guardados
 
