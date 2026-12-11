@@ -30,7 +30,6 @@ import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
-import { runStatusFlow } from './status.flow';
 import { openStatusHeader, type StatusHeader } from './status-header';
 import { runUpdateFlow } from './update.flow';
 
@@ -40,7 +39,6 @@ type MenuOption =
   | 'clientes'
   | 'config'
   | 'consultas'
-  | 'estado'
   | 'factura'
   | 'nota-credito'
   | 'nota-debito'
@@ -91,6 +89,8 @@ async function runOption(
   option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'salir'>,
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
+  /** "Estado de ARCA" en Consultas ya mostro como esta ARCA. */
+  onStatusShown: () => void,
 ): Promise<boolean> {
   const session = await resolveSession(options, salesPoints);
 
@@ -104,8 +104,7 @@ async function runOption(
   if (option === 'nota-credito') await runNoteFlow(session, 'credito');
   if (option === 'nota-debito') await runNoteFlow(session, 'debito');
   if (option === 'cargar') await runFileLoadFlow(session);
-  if (option === 'consultas') await runQueriesMenu(session);
-  if (option === 'estado') await runStatusFlow(session);
+  if (option === 'consultas') await runQueriesMenu(session, onStatusShown);
 
   return true;
 }
@@ -172,7 +171,6 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
       },
       'clientes',
     ),
-    { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
     markIfNew(
       {
         description: 'Revisar, configuración guiada, cambiar un dato y PDF',
@@ -374,12 +372,8 @@ async function runAssistant(
         // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
         await runClientsMenu(options, salesPoints);
       } else {
-        const ran = await runOption(option, options, salesPoints);
-
-        // Esa pantalla ya mostro como esta ARCA.
-        if (ran && option === 'estado') {
-          header.dismissResult();
-        }
+        // "Estado de ARCA" (en Consultas) ya mostro como esta ARCA: la barra no tiene que avisarlo.
+        await runOption(option, options, salesPoints, () => header.dismissResult());
       }
     } catch (error) {
       // El proceso esta por terminar por la segunda señal: no se escribe nada mas.

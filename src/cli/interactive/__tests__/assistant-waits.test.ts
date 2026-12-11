@@ -90,9 +90,9 @@ const PERMIT = '26001EC01000123A';
 const WAITS: readonly Wait[] = [
   {
     mock: () => sdk.wsfe.getServerStatus,
-    name: 'Estado de ARCA',
+    name: 'Consultas: estado de ARCA',
     notice: QUERY_CANCELLED,
-    steps: [[MENU, 'Estado de ARCA']],
+    steps: [CONSULTAS, [QUERY, 'Estado de ARCA']],
   },
   {
     mock: () => sdk.padron.getTaxpayerDetails,

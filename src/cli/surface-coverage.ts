@@ -140,7 +140,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito': { en: ['Emitir nota de débito'] },
   'emitir-nota-debito-electronica': { en: ['Emitir nota de débito'] },
   'emitir-recibo': { en: ['Emitir recibo'] },
-  'estado-arca': { en: ['Estado de ARCA'] },
+  'estado-arca': { en: ['Consultas > Estado de ARCA'] },
   'exportar-libro-iva': { en: ['Consultas > Libro IVA'] },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },

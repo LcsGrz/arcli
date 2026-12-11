@@ -287,7 +287,6 @@ describe('runInteractiveMode', () => {
 
   it.each([
     ['consultas', runQueriesMenu],
-    ['estado', runStatusFlow],
     ['config', runConfigMenu],
   ] as const)('Ctrl+C dentro de %s, que no emite: "Cancelado.", sin hablar de emitir', async (option, flow) => {
     vi.mocked(flow).mockRejectedValueOnce(cancellation());
@@ -380,12 +379,12 @@ describe('runInteractiveMode: cada opcion, configuracion a medias y errores', ()
     vi.clearAllMocks();
   });
 
-  it('recibo, notas y estado corren su flujo con la sesion, y el menu sigue', async () => {
+  // "Estado de ARCA" está en Consultas (11/12): el menú principal ya no lo corre.
+  it('recibo y notas corren su flujo con la sesion, y el menu sigue', async () => {
     chooseOneMock
       .mockResolvedValueOnce('recibo')
       .mockResolvedValueOnce('nota-credito')
       .mockResolvedValueOnce('nota-debito')
-      .mockResolvedValueOnce('estado')
       .mockResolvedValueOnce('salir');
 
     await runInteractiveMode();
@@ -393,8 +392,8 @@ describe('runInteractiveMode: cada opcion, configuracion a medias y errores', ()
     expect(runInvoiceFlow).toHaveBeenCalledWith(expect.objectContaining({ runtime }), true);
     expect(runNoteFlow).toHaveBeenNthCalledWith(1, expect.anything(), 'credito');
     expect(runNoteFlow).toHaveBeenNthCalledWith(2, expect.anything(), 'debito');
-    expect(runStatusFlow).toHaveBeenCalledTimes(1);
-    expect(chooseOneMock).toHaveBeenCalledTimes(5);
+    expect(runStatusFlow).not.toHaveBeenCalled();
+    expect(chooseOneMock).toHaveBeenCalledTimes(4);
   });
 
   it('si la configuracion no sirve para armar la sesion, la barra lo dice y elegir una opcion avisa sin correrla', async () => {

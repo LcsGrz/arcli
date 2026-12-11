@@ -414,11 +414,14 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(commands.flags.get('clientes eliminar')).toEqual(expect.arrayContaining(['--confirmar', '--json']));
   });
 
-  it('en el asistente, el menú "Clientes" entre Consultas y Estado de ARCA, con buscar y agregar', () => {
+  it('en el asistente, el menú "Clientes" entre Consultas y Configuración, con buscar y agregar', () => {
     const main = screens.get('') ?? [];
 
     expect(main.indexOf('Clientes')).toBe(main.indexOf('Consultas') + 1);
-    expect(main.indexOf('Estado de ARCA')).toBe(main.indexOf('Clientes') + 1);
+    expect(main.indexOf('Configuración')).toBe(main.indexOf('Clientes') + 1);
+    // "Estado de ARCA" pasó a Consultas, para que el menú entre en 80x24 (decisión del 11/12).
+    expect(main).not.toContain('Estado de ARCA');
+    expect(screens.get('Consultas')).toContain('Estado de ARCA');
     expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
   });
 
