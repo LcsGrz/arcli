@@ -562,7 +562,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   const warnIfEmpty = () => {
     if (invoices.length === 0 && !skippedAny) {
       writeTerminalOutput(
-        noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'warning'),
+        noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'muted'),
       );
     }
   };

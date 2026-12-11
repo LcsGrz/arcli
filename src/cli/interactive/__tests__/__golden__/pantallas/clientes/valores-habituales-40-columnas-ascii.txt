@@ -44,8 +44,8 @@
 
 +-------- ÚLTIMOS COMPROBANTES --------+
 |                                      |
-|  Ninguno guardado para este          |
-|  cliente.                            |
+|           Ninguno guardado           |
+|          para este cliente.          |
 |                                      |
 +--------------------------------------+
 

@@ -92,7 +92,7 @@ async function loadActivities(flags: ConfigListFlags): Promise<readonly ExportAc
     }
 
     writeTerminalOutput(
-      noticePanel('No se pudo consultar la tabla de actividades de WSFEX: escribí el código.', 'muted'),
+      noticePanel('No se pudo consultar la tabla de actividades de WSFEX: escribí el código.', 'warning'),
     );
 
     return undefined;
@@ -102,8 +102,8 @@ async function loadActivities(flags: ConfigListFlags): Promise<readonly ExportAc
 /**
  * Los puntos de venta habilitados de WSFE y de WSFEX, en una sola lista (TUI-38): hay una sola clave `puntoVenta` para
  * los dos. Si falla solo WSFEX, la lista de A, B y C sin aviso (muchos no tienen WSFEX). Si falla WSFE y WSFEX trae
- * puntos, la linea dice que falta la de A, B y C y van los de exportacion. Si no hay nada que listar porque fallo
- * (sin certificado, sin red), la linea de siempre y se escribe; sin puntos, se escribe sin aviso.
+ * puntos, el aviso dice que falta la de A, B y C y van los de exportacion. Si no hay nada que listar porque fallo
+ * (sin certificado, sin red), el aviso de siempre y se escribe; sin puntos, se escribe sin aviso.
  */
 async function loadSalesPointRows(
   salesPoints: SalesPointsCache,

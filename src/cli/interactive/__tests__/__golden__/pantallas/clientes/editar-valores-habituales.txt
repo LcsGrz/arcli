@@ -32,11 +32,11 @@
 │                                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 
-═ ÚLTIMOS COMPROBANTES ═════════════════════════════════════════════════════════════════════
+┌                                   ÚLTIMOS COMPROBANTES                                   ┐
 
-   Ninguno guardado para este cliente.
+                            Ninguno guardado para este cliente.
 
-════════════════════════════════════════════════════════════════════════════════════════════
+└                                                                                          ┘
 
          Los de esta computadora en testing: lo emitido por fuera de ARCLI no está.
 
@@ -200,11 +200,11 @@
 │                                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 
-═ ÚLTIMOS COMPROBANTES ═════════════════════════════════════════════════════════════════════
+┌                                   ÚLTIMOS COMPROBANTES                                   ┐
 
-   Ninguno guardado para este cliente.
+                            Ninguno guardado para este cliente.
 
-════════════════════════════════════════════════════════════════════════════════════════════
+└                                                                                          ┘
 
          Los de esta computadora en testing: lo emitido por fuera de ARCLI no está.
 

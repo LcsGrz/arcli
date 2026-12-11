@@ -9,7 +9,7 @@ import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import type { ExportCountry } from '../../modules/export/export.types';
 import { BACK } from '../../modules/interactive/wizard';
 import type { VoucherReceiver } from '../../modules/vouchers/voucher-record-store';
-import { colorize, noticePanel, writeTerminalError, writeTerminalOutput } from '../../ui';
+import { noticePanel, writeTerminalError, writeTerminalOutput } from '../../ui';
 import { ResentSignalError } from '../interruption';
 
 import {
@@ -94,7 +94,7 @@ async function chooseCandidates(
     }
 
     if (chosen.length === 0) {
-      writeTerminalOutput(colorize(NONE_CHOSEN_NOTICE, 'muted'));
+      writeTerminalOutput(noticePanel(NONE_CHOSEN_NOTICE, 'muted'));
 
       return undefined;
     }
@@ -166,7 +166,7 @@ export async function addClientsFromVouchersFlow(context: ClientsContext): Promi
   });
 
   if (found.kind !== 'found') {
-    writeTerminalOutput(noticePanel(clientCandidatesEmptyText(found.kind, runtime.environment), 'info'));
+    writeTerminalOutput(noticePanel(clientCandidatesEmptyText(found.kind, runtime.environment), 'muted'));
 
     return 'seguir';
   }

@@ -1,12 +1,12 @@
 import { Separator } from '@inquirer/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ConfigurationError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/config/config.schemas';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import { touchClientAt } from '../../__tests__/clients-seed.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { dataDirectory } from '../../data-directory';
@@ -423,6 +423,18 @@ describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
     ]);
 
     expect(written).toContain('Todavía no guardaste clientes');
+  });
+
+  // El aviso gris de toda lista vacía (design system, "Un tipo, un componente").
+  it('sin clientes, el aviso sale en gris', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, 'Buscar'], [/agreg/i, BACK], [CLIENTS_MENU, BACK], SALIR]);
+
+    expect(output).toContain(noticePanel('Todavía no guardaste clientes.', 'muted'));
   });
 });
 

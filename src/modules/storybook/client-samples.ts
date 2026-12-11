@@ -106,6 +106,8 @@ export function buildClientSamples(): string[] {
   return [
     formatClientListAsText([COMPANY, PERSON, FOREIGN, FOREIGN_BY_CODE]),
     formatClientListAsText([COMPANY, FOREIGN], 'acme'),
+    // Vacía: el aviso gris de toda lista vacía.
+    formatClientListAsText([]),
     formatClientAsText(COMPANY, {
       latest: {
         environment: 'produccion',
@@ -116,6 +118,8 @@ export function buildClientSamples(): string[] {
         ],
       },
     }),
+    // Sin comprobantes guardados: el aviso gris en lugar de la tabla, con la leyenda debajo.
+    formatClientAsText(PERSON, { latest: { environment: 'testing', vouchers: [] } }),
     formatClientAsText(FOREIGN),
     formatClientAsText(FOREIGN_BY_CODE),
     formatClientAsText(NEW_COMPANY, { saved: true }),

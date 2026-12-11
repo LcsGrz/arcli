@@ -382,7 +382,7 @@ async function runAssistant(
       }
 
       if (isPromptCancellation(error)) {
-        writeTerminalOutput(colorize(EMITTING_OPTIONS.has(option) ? CANCELLED_NOTICE : CANCELLED, 'muted'));
+        writeTerminalOutput(noticePanel(EMITTING_OPTIONS.has(option) ? CANCELLED_NOTICE : CANCELLED, 'muted'));
       } else {
         await showAssistantError(error);
       }

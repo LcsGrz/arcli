@@ -313,7 +313,7 @@ export async function runBankAccountsMenu(): Promise<void> {
       writeTerminalOutput(
         noticePanel(
           'Todavía no guardaste cuentas bancarias. Van en las facturas de crédito electrónica (FCE).',
-          'info',
+          'muted',
         ),
       );
 

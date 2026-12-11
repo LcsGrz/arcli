@@ -11,7 +11,7 @@ import { listBankAccounts } from '../../modules/config/bank-accounts';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { attentionPanel, colorize, noticePanel, writeTerminalOutput } from '../../ui';
+import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { CANCELLED_NOTICE } from '../emission-texts';
 import { ResentSignalError } from '../interruption';
@@ -61,7 +61,7 @@ export async function runEmissionFromMenu(run: () => Promise<Back | undefined | 
       throw error;
     }
 
-    writeTerminalOutput(colorize(CANCELLED_NOTICE, 'muted'));
+    writeTerminalOutput(noticePanel(CANCELLED_NOTICE, 'muted'));
 
     return undefined;
   }
@@ -213,7 +213,7 @@ async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
         return 'seguir';
       }
 
-      writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'info'));
+      writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'muted'));
 
       // Abre otra pantalla o vuelve: sin íconos (UI-49).
       return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver', undefined, {
