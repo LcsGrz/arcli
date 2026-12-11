@@ -988,37 +988,38 @@ function salesPointListsDemo(): string {
 export function renderStorybookShowcase(scene?: StorybookScene, version?: string): string {
   const logo = renderLogo(version);
 
-  const scenes: Record<StorybookScene, string> = {
-    bordes: buildBordersScene(),
-    certificados: buildCertificatesScene(),
-    clientes: buildClientsScene(),
-    colores: buildColorsScene(),
-    componentes: buildComponentsScene(),
-    comprobantes: buildBillingScene(),
-    configuracion: buildConfigScene(),
-    consultas: buildQueriesScene(),
-    datos: buildLocalDataScene(),
-    errores: buildErrorScene(),
-    json: buildJsonScene(),
+  // Cada escena se arma solo si se pide: una sola no arma las demás.
+  const scenes: Record<StorybookScene, () => string> = {
+    bordes: buildBordersScene,
+    certificados: buildCertificatesScene,
+    clientes: buildClientsScene,
+    colores: buildColorsScene,
+    componentes: buildComponentsScene,
+    comprobantes: buildBillingScene,
+    configuracion: buildConfigScene,
+    consultas: buildQueriesScene,
+    datos: buildLocalDataScene,
+    errores: buildErrorScene,
+    json: buildJsonScene,
   };
 
   if (!scene) {
-    return [
-      showcaseIndex(),
-      logo,
-      scenes.colores,
-      scenes.bordes,
-      scenes.componentes,
-      scenes.configuracion,
-      scenes.datos,
-      scenes.clientes,
-      scenes.comprobantes,
-      scenes.consultas,
-      scenes.certificados,
-      scenes.json,
-      scenes.errores,
-    ].join('\n\n');
+    const order: readonly StorybookScene[] = [
+      'colores',
+      'bordes',
+      'componentes',
+      'configuracion',
+      'datos',
+      'clientes',
+      'comprobantes',
+      'consultas',
+      'certificados',
+      'json',
+      'errores',
+    ];
+
+    return [showcaseIndex(), logo, ...order.map((name) => scenes[name]())].join('\n\n');
   }
 
-  return scenes[scene];
+  return scenes[scene]();
 }

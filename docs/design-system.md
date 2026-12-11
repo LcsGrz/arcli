@@ -81,7 +81,7 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 
 ## Componentes
 
-Lo que exporta `src/ui/components`. Antes de armar algo de pantalla, buscalo acá: si hay uno para eso, se usa ese, y si le falta algo, se le suma a él en vez de armar otro. Uno nuevo entra en este catálogo en el mismo PR (`components-catalog.test.ts` falla si falta o si sobra). La escena es la de `yarn dev storybook <escena>`.
+Lo que exporta `src/ui/components` con valor en ejecución (funciones y constantes): los tipos e interfaces son la forma de sus parámetros y no se listan. Antes de armar algo de pantalla, buscalo acá: si hay uno para eso, se usa ese, y si le falta algo, se le suma a él en vez de armar otro. Uno nuevo entra en este catálogo en el mismo PR (`components-catalog.test.ts` falla si falta o si sobra, y `components-catalog-scenes.test.ts` si no se usa en la escena que nombra). La escena es la de `yarn dev storybook <escena>`.
 
 **Avisos y banners**
 
@@ -101,13 +101,13 @@ Lo que exporta `src/ui/components`. Antes de armar algo de pantalla, buscalo ac�
 - **`attentionNoticesPanel`** (`rolePanels.ts`): varios avisos en un panel de atención, un párrafo por aviso con su lista. Usalo en vez de juntar párrafos a mano en un `attentionPanel`. Para un solo texto, `attentionPanel`. Escenas: `componentes`, `clientes`.
 - **`tipPanel`** (`rolePanels.ts`): sugerencias de qué revisar o probar. No para contar lo que pasó: `attentionPanel`. Escena: `componentes`.
 - **`errorListPanel`** (`rolePanels.ts`): errores como lista, como los que devuelve ARCA. No para un error del CLI: `errorPanel`. Escena: `componentes`.
-- **`errorPanel`** (`errorPanel.ts`): un error del CLI, con detalles y sugerencia. Usalo por `formatAppError` o `formatCliError`, que eligen el título y la sugerencia; directo, solo en un presenter de errores. No para errores de ARCA: `errorListPanel`. Escena: `errores`.
+- **`errorPanel`** (`errorPanel.ts`): un error del CLI, con detalles y sugerencia. Para un error con código, pasá por `formatAppError` o `formatCliError`, que eligen el título y la sugerencia; directo, cuando el error tiene su propio título, como "PDF no generado" en `pdf.presenter.ts`. No para errores de ARCA: `errorListPanel`. Escena: `errores`.
 - **`dataPanel`** (`rolePanels.ts`): JSON y respuesta bruta (`--bruto`). No para datos que se leen: `sheetPanel`. Escenas: `componentes`, `json`.
 
 **Títulos y barras**
 
 - **`sectionHeading`** (`sectionHeading.ts`): un título de sección de una línea, sin caja, como en `arcli ejemplos`. Usalo para agrupar contenido sin encerrarlo. No como título de un panel: lo pone el panel. Escenas: `bordes`, `clientes`.
-- **`statusBar`** (`statusBar.ts`): la barra de estado de una línea (CUIT, punto de venta, entorno, estado de ARCA). Usalo arriba de una pantalla del asistente. No para datos de un comprobante: `sheetPanel` o `ticketPanel`. Escena: `bordes`.
+- **`statusBar`** (`statusBar.ts`): la barra de estado (CUIT, punto de venta, entorno, estado de ARCA): una línea, o una por lado si la terminal es angosta. Usalo arriba de una pantalla del asistente. No para datos de un comprobante: `sheetPanel` o `ticketPanel`. Escena: `bordes`.
 - **`statusBarWidth`** (`statusBar.ts`): el ancho de la barra de estado. Usalo para alinear con la barra lo que va debajo, como las filas del selector de comprobantes. No para el ancho de un panel: `panelContentWidth`. No se ve solo; la barra, en `bordes`.
 
 **Listas, tablas y lo que queda afuera**

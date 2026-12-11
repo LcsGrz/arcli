@@ -81,7 +81,19 @@ describe('moreHint', () => {
 });
 
 const SRC = join(__dirname, '..', '..', '..');
-const COMPONENT = join('ui', 'components', 'moreHint.ts');
+/** Los únicos que pueden nombrar las flechas de "hay más": el componente y el tema que las define. */
+const ALLOWED = new Set([join('ui', 'components', 'moreHint.ts'), join('ui', 'theme', 'theme.ts')]);
+
+/**
+ * Si un código nombra una flecha de "hay más" de cualquier forma: el nombre entre comillas o backticks (en
+ * `uiSymbol('moreLeft')`, un ternario, una tabla o un template literal) o leído del tema (`symbols.moreLeft`).
+ */
+function namesMoreArrow(code: string): boolean {
+  return (
+    /['"`]more(?:Above|Below|Left|Right)['"`]/.test(code) ||
+    /symbols\s*\.\s*more(?:Above|Below|Left|Right)\b/.test(code)
+  );
+}
 
 function sourceFiles(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -96,10 +108,24 @@ function sourceFiles(folder: string): string[] {
 }
 
 describe('guardián: las flechas de "hay más" salen solo de moreHint', () => {
-  it('ningún archivo de src/ pide moreAbove, moreBelow, moreLeft ni moreRight fuera del componente', () => {
+  it.each([
+    ['uiSymbol directo', "uiSymbol('moreLeft')"],
+    ['un ternario', "uiSymbol(direction === 'above' ? 'moreAbove' : 'moreBelow')"],
+    ['una tabla', "const ARROWS = { left: 'moreLeft' };\nuiSymbol(ARROWS[side]);"],
+    ['un template literal', 'uiSymbol(`moreRight`)'],
+    ['el tema', 'UI_THEME.symbols.moreBelow.unicode'],
+  ])('detecta %s', (_name, code) => {
+    expect(namesMoreArrow(code)).toBe(true);
+  });
+
+  it('no confunde otros símbolos ni el componente', () => {
+    expect(namesMoreArrow("uiSymbol('keysSide'); const more = 'más'; moreHint('left', { hidden: 2 })")).toBe(false);
+  });
+
+  it('ningún archivo de src/ nombra moreAbove, moreBelow, moreLeft ni moreRight fuera del componente y el tema', () => {
     const offenders = sourceFiles(SRC)
-      .filter((path) => relative(SRC, path) !== COMPONENT)
-      .filter((path) => /uiSymbol\(\s*['"]more(?:Above|Below|Left|Right)['"]/.test(readFileSync(path, 'utf8')))
+      .filter((path) => !ALLOWED.has(relative(SRC, path)))
+      .filter((path) => namesMoreArrow(readFileSync(path, 'utf8')))
       .map((path) => relative(SRC, path));
 
     // Para avisar que hay más de un lado, `moreHint`; en la ayuda de teclas, `keysMove` y `keysSide`.

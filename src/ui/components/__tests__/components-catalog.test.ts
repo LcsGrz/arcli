@@ -7,14 +7,6 @@ import * as components from '../index';
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const DESIGN_SYSTEM = join(ROOT, 'docs', 'design-system.md');
 
-/** Las escenas de `arcli storybook`, de la lista del comando. */
-function storybookScenes(): string[] {
-  const source = readFileSync(join(ROOT, 'src', 'cli', 'commands', 'storybook.command.ts'), 'utf8');
-  const list = /STORYBOOK_SCENES[^=]*=\s*\[([^\]]*)\]/.exec(source)?.[1] ?? '';
-
-  return [...list.matchAll(/'(\w+)'/g)].map(([, scene]) => scene ?? '');
-}
-
 /** La sección `## Componentes` de docs/design-system.md, hasta la siguiente `## `. */
 function catalogSection(): string {
   const doc = readFileSync(DESIGN_SYSTEM, 'utf8');
@@ -33,8 +25,9 @@ function catalogEntries(): Array<{ readonly file: string; readonly name: string;
   }));
 }
 
+// Que cada uno se use en la escena que nombra lo controla src/modules/storybook/__tests__/components-catalog-scenes.test.ts.
 describe('catálogo de componentes (docs/design-system.md#componentes)', () => {
-  it('tiene cada componente que exporta src/ui/components, y ninguno que no exista', () => {
+  it('tiene cada export de valor de src/ui/components, y ninguno que no exista', () => {
     const exported = Object.keys(components).sort();
     const cataloged = catalogEntries()
       .map((entry) => entry.name)
@@ -43,25 +36,13 @@ describe('catálogo de componentes (docs/design-system.md#componentes)', () => {
     expect(cataloged).toEqual(exported);
   });
 
-  it('cada entrada nombra el archivo donde vive y la escena del storybook donde se ve', () => {
-    const scenes = storybookScenes();
-
-    expect(scenes).toContain('componentes');
-
-    for (const { file, name, text } of catalogEntries()) {
+  it('cada entrada nombra el archivo que la exporta', () => {
+    for (const { file, name } of catalogEntries()) {
       const source = readFileSync(join(__dirname, '..', file), 'utf8');
 
-      expect(source, `${name} no está en ${file}`).toMatch(new RegExp(`export function ${name}\\b`));
-
-      if (text.includes('No se ve solo')) {
-        continue;
-      }
-
-      const named = /Escenas?: (.+?)(?: \(|\.$)/.exec(text)?.[1] ?? '';
-      const namedScenes = [...named.matchAll(/`(\w+)`/g)].map(([, scene]) => scene ?? '');
-
-      expect(namedScenes, `${name}: falta la escena del storybook`).not.toEqual([]);
-      expect(scenes, `${name}: la escena no existe`).toEqual(expect.arrayContaining(namedScenes));
+      expect(source, `${name} no está en ${file}`).toMatch(
+        new RegExp(`export (?:async )?(?:function|const) ${name}\\b`),
+      );
     }
   });
 });
