@@ -1,6 +1,7 @@
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { noticePanel } from '../../../ui/components';
 import { stripAnsi } from '../../../ui/primitives';
 import {
   formatLocalDataBackupsAsText,
@@ -79,6 +80,21 @@ describe('el texto de arcli datos copias (DATOS-1)', () => {
 
   it('sin copias y con copias apagada: cómo prenderla', () => {
     expect(plain(formatLocalDataBackupsAsText(TESTING, [], false))).toContain('`arcli config establecer copias si`');
+  });
+
+  // El aviso gris de toda lista vacía (design system, "Un tipo, un componente").
+  it('sin copias, el aviso sale en gris', () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    expect(formatLocalDataBackupsAsText(TESTING, [], true)).toBe(
+      noticePanel(
+        'Todavía no hay copias de comprobantes de testing: la primera se hace al emitir o consultar.',
+        'muted',
+      ),
+    );
   });
 });
 

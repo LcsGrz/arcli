@@ -111,7 +111,7 @@ async function restoreBackup(flags: EnvironmentFlags): Promise<void> {
         session.localData.backupsEnabled
           ? 'Todavía no hay copias para restaurar: ARCLI hace una por día, la primera vez que guarda algo.'
           : 'Todavía no hay copias para restaurar. Las copias diarias están apagadas: se prenden con `arcli config establecer copias si`.',
-        'info',
+        'muted',
       ),
     );
 

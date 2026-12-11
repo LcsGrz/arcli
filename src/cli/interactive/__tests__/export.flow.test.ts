@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
@@ -6,7 +6,7 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { attachExportPdf } from '../../commands/export.command.pdf';
@@ -958,6 +958,43 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
     expect(savedConfig).not.toHaveBeenCalled();
   });
 
+  // Una consulta de apoyo que falló y se sigue a mano: el aviso amarillo con qué hacer antes de la pregunta (design
+  // system, "Un tipo, un componente"), no una pregunta de texto sin aviso.
+  it('si la tabla de actividades no responde (ECONNRESET), el aviso amarillo y la actividad se escribe', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    // Solo al preguntar: la vista previa la vuelve a pedir y la encuentra.
+    vi.spyOn(gateway, 'getActivities').mockRejectedValueOnce(new Error('read ECONNRESET'));
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Pesos'],
+      ...singleExportItem('100'),
+      [/Forma de pago/, ''],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runExportFlow(createSession());
+
+    const raw = vi
+      .mocked(process.stdout.write)
+      .mock.calls.map(([chunk]) => String(chunk))
+      .join('');
+
+    expect(raw).toContain(
+      noticePanel('No se pudo consultar la tabla de actividades de WSFEX: escribí el código.', 'warning'),
+    );
+    expect(printed()).toContain('--actividad 620100');
+  });
+
   it('sin tabla de incoterms, el de una E de bienes se escribe a mano y va sin validar, con aviso (REV-62)', async () => {
     vi.spyOn(gateway, 'getIncoterms').mockResolvedValue([]);
     script = createScript([
@@ -983,7 +1020,7 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
   });
 
   it('si ARCA falla al emitir, el error llega al menu y no se ofrece el PDF ni guardar la actividad', async () => {
-    vi.mocked(gateway.authorize).mockRejectedValueOnce(new Error('ECONNRESET: ARCA no respondió'));
+    vi.mocked(gateway.authorize).mockRejectedValueOnce(new Error('read ECONNRESET'));
     script = servicesUntilConfirmation('Sí, emitir ahora');
 
     await expect(runExportFlow(createSession({ exportacion: { actividad: 620100 } }))).rejects.toThrow('ECONNRESET');

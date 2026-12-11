@@ -157,7 +157,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`renderRowActionsList`** (`rowActionsList.ts`): una lista con una acción por fila (modificar, borrar), la fila de agregar y "Volver", como los ítems de la E. Usalo cuando cada fila se edita o se borra. Para elegir una opción, la lista del asistente con `pointerRow`. Escena: `componentes`.
 - **`formatTableRows`** (`tableRows.ts`): filas en columnas alineadas con su encabezado, separadas por dos espacios, sin estirarse. El encabezado sale en negrita: no se lo pongas vos. Usalo en tablas cortas de texto (`arcli parametros`, `ultimos`, listas filtrables). No para una tabla a todo el ancho que se parte en bloques, como la del monotributo. Escena: `consultas`.
 - **`formatSalesPointRows`** (`salesPointRows.ts`): las filas de los puntos de venta de ARCA, con su tipo y si están bloqueados o de baja. Usalo en cualquier lista de puntos de venta, así el texto sale de un solo lugar. Escena: `componentes`.
-- **`formatSalesPointsFailed`** (`salesPointRows.ts`): la línea que avisa que la lista de puntos de venta no se pudo traer. Usalo antes de pedir el número a mano. Escena: `componentes`.
+- **`formatSalesPointsFailed`** (`salesPointRows.ts`): el aviso amarillo (`noticePanel` en `warning`) de que la lista de puntos de venta no se pudo traer, con qué hacer. Usalo antes de pedir el número a mano. Escena: `componentes`.
 
 ## Símbolos
 
@@ -291,5 +291,4 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 [Un tipo, un componente](#un-tipo-un-componente) todavía no se cumple en todo. Cada parte tiene su tanda:
 
 - **Avisos:** las claves deprecadas de `config` y las opciones globales que no aplican salen en una línea suelta; los avisos que llegan después del PDF salen en un panel cada uno; `arcli datos`, `clientes agregar` y `editar`, `config establecer` y el monotributo sin conexión juntan párrafos o viñetas a mano en `attentionPanel`.
-- **Errores, vacíos y cancelado:** la tabla de actividades de WSFEX que falla sale en `muted` y los puntos de venta que fallan, en una línea gris; el vacío del selector de comprobantes sale en `warning` y los de `clientes`, `datos copias` y clientes desde comprobantes, en `info`; el cliente sin comprobantes es una fila de su tabla; tres pantallas del asistente cancelan con una línea gris.
 - **Dinero y eventos:** las cuotas de `arcli monotributo --completa` van sin `$`; los eventos de ARCA del comprobante salen en `dataPanel('Eventos')`.

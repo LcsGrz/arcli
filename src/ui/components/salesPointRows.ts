@@ -1,6 +1,8 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { uiSymbol } from '../primitives/symbols';
-import { colorize, padEndVisible, truncateVisible, visibleWidth, wrapBalancedText } from '../primitives/text';
+import { colorize, padEndVisible, truncateVisible, visibleWidth } from '../primitives/text';
+
+import { noticePanel } from './noticePanel';
 
 /**
  * Un punto de venta de la lista del asistente (TUI-38), con los datos sin texto: la misma forma que la fila de
@@ -27,21 +29,19 @@ const SERVICE_LABELS: Readonly<Record<'wsfe' | 'wsfex', string>> = {
 /** La nota de la fila del punto de venta que ya esta en la config. */
 const CONFIGURED_NOTE = '(el de tu configuración)';
 
-/** La linea antes de la pregunta cuando la lista no se pudo traer: sin certificado, sin red o con ARCA caido. */
+/** El aviso antes de la pregunta cuando la lista no se pudo traer: sin certificado, sin red o con ARCA caido. */
 const FAILED = 'No se pudo traer la lista de ARCA: escribí el número.';
 
 /** En Configuracion, si fallo solo la de A, B y C: la de la E se muestra igual. */
 const WSFE_FAILED = 'No se pudo traer de ARCA la lista de A, B y C: van los de exportación, o escribí el número.';
 
 /**
- * La linea gris que avisa que la lista de puntos de venta no se pudo traer. `onlyWsfe`: en Configuracion, fallo la de
- * A, B y C y la de la E se muestra igual. Con `columns` (el ancho de la terminal), partida en lineas parejas.
+ * El aviso amarillo de que la lista de puntos de venta no se pudo traer, con que hacer: una consulta de apoyo que fallo
+ * y se sigue a mano (design system, "Un tipo, un componente"). `onlyWsfe`: en Configuracion, fallo la de A, B y C y la
+ * de la E se muestra igual. El panel se achica con la terminal, como todo `noticePanel`.
  */
-export function formatSalesPointsFailed(onlyWsfe = false, columns?: number): string {
-  const text = onlyWsfe ? WSFE_FAILED : FAILED;
-  const lines = columns === undefined ? [text] : wrapBalancedText(text, columns);
-
-  return lines.map((line) => colorize(line, 'muted')).join('\n');
+export function formatSalesPointsFailed(onlyWsfe = false): string {
+  return noticePanel(onlyWsfe ? WSFE_FAILED : FAILED, 'warning');
 }
 
 /** Lo que ocupa el cursor de la lista (`❯ `, `pointerRow`) antes de cada fila. */

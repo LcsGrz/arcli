@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { noticePanel } from '../../../ui/components';
 import { stripAnsi } from '../../../ui/primitives';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
 import type { StoredClient } from '../client-store';
@@ -87,6 +88,22 @@ describe('formatClientAsText con los últimos comprobantes', () => {
 
     expect(shown).toMatch(/00002-00000007 27\/11\/2026 Factura C \$ 7\.000,50/);
     expect(shown).toContain('de esta computadora en testing');
+  });
+
+  // Sin comprobantes, el aviso gris de toda lista vacía con el título de la tabla, no una fila; la leyenda, debajo.
+  it('sin ninguno, el aviso gris titulado en lugar de la tabla, con la leyenda debajo', () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const shown = formatClientAsText(client, { latest: { environment: 'produccion', vouchers: [] } });
+    const notice = noticePanel('Ninguno guardado para este cliente.', 'muted', 'note', 'Últimos comprobantes');
+
+    expect(shown).toContain(notice);
+    expect(stripAnsi(shown.slice(shown.indexOf(notice) + notice.length))).toContain(
+      'Los de esta computadora en producción',
+    );
   });
 
   it('sin ninguno lo dice; uno del exterior también tiene la tabla (por el vínculo)', () => {

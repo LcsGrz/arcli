@@ -382,7 +382,7 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
       const question = {
         currency: def.currency(state),
         // Una vez por comprobante, porque el gateway las recuerda (`cacheExportTables`). Si falla, se escribe el codigo.
-        units: await tolerantTableLoader('Consultando las unidades de WSFEX...', def.units)(),
+        units: await tolerantTableLoader('unidades', 'Consultando las unidades de WSFEX...', def.units)(),
       };
       const answered = previous ? def.items.get(previous as S) : undefined;
       const remembered = memo.get<ItemsMemo>();

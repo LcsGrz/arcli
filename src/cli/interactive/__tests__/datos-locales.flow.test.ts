@@ -2,10 +2,10 @@ import { Separator } from '@inquirer/core';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { EnvironmentFlags } from '../../../modules/config/arca-profile';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import {
   clientCount,
   CLIENTS_COPY_26,
@@ -299,6 +299,24 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
       expect(questions.map(({ message }) => message)).not.toContain('¿A qué copia volvemos?');
       expect(shownAfter('Restaurar una copia')).toContain(
         'Todavía no hay copias para restaurar: ARCLI hace una por día, la primera vez que guarda algo.',
+      );
+    });
+
+    // El aviso gris de toda lista vacía (design system, "Un tipo, un componente").
+    it('Restaurar una copia sin copias: el aviso sale en gris', async () => {
+      vi.stubEnv('NO_COLOR', '');
+      vi.stubEnv('FORCE_COLOR', '1');
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+
+      await runScript(['Datos locales', 'Restaurar una copia', 'Ver datos locales']);
+
+      expect(output).toContain(
+        noticePanel(
+          'Todavía no hay copias para restaurar: ARCLI hace una por día, la primera vez que guarda algo.',
+          'muted',
+        ),
       );
     });
 

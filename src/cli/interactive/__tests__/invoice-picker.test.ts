@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { formatNoVouchersEmitted } from '../../../modules/billing/voucher-names';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import { createSalesPointsCache } from '../../../modules/interactive/sales-points';
 import { BACK } from '../../../modules/interactive/wizard';
@@ -11,7 +12,7 @@ import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import { at } from '../../../testing/indices';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { formatCliError, serializeCliError } from '../../error-output';
 import { missingNonWebServiceInvoiceNotice, pickExportVoucher, pickInvoice, pickNoteInvoice } from '../invoice-picker';
@@ -178,6 +179,19 @@ describe('pickInvoice', () => {
     expect(await pickInvoice(createSession([]), options)).toBe(BACK);
     expect(stripAnsi(output)).toContain('en el punto de venta 3');
     expect(script.chooseStep.mock.calls[0]?.[1]).toEqual([expect.objectContaining({ value: 'a-mano' })]);
+  });
+
+  // Una lista vacía es el aviso gris de toda lista vacía (design system, "Un tipo, un componente"), no uno amarillo.
+  it('sin comprobantes, el aviso sale en gris', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    script = createScript([[/Cuál/, BACK]]);
+
+    await pickInvoice(createSession([]), options);
+
+    expect(output).toContain(noticePanel(`${formatNoVouchersEmitted(FC)} en el punto de venta 3.`, 'muted'));
   });
 
   it('volver desde el punto de venta vuelve a la lista con "a mano" marcado; desde el número, al punto de venta', async () => {

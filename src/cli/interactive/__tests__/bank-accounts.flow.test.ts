@@ -1,12 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { ConfigService } from '../../../modules/config/config.service';
 import { BACK } from '../../../modules/interactive/wizard';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import { clientsFileOf, seedClientList } from '../../__tests__/clients-seed.fixture';
 import { openConfigService } from '../../config-service';
 import { dataDirectory } from '../../data-directory';
@@ -387,6 +387,23 @@ describe('Configuración > Cuentas bancarias', () => {
     expect(shown()).toContain('Todavía no guardaste cuentas bancarias.');
     expect(askTextStep).not.toHaveBeenCalled();
     expect(lists).toEqual([]);
+  });
+
+  // El aviso gris de toda lista vacía (design system, "Un tipo, un componente").
+  it('sin cuentas, el aviso sale en gris', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    withConfig((service) => service.repairUnset('cuenta'));
+    openAccounts();
+    vi.mocked(confirm).mockResolvedValueOnce(false);
+
+    await runConfigMenu();
+
+    expect(output).toContain(
+      noticePanel('Todavía no guardaste cuentas bancarias. Van en las facturas de crédito electrónica (FCE).', 'muted'),
+    );
   });
 
   it('sin cuentas, la primera que se agrega es la predeterminada', async () => {
