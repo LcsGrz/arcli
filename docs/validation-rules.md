@@ -40,6 +40,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 
 - `--testing` y `--produccion`
 - `--emitir` y `--previsualizar`
+- `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf` y `--guardar-cliente`, que solo sirven al emitir
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
 - `--iva-receptor`, `--ir` y cualquier `--ir-*`
 - `--ac` y `--at`

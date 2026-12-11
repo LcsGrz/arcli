@@ -81,6 +81,8 @@ type PdfFailure = 'cargar' | 'generar' | `generar ${number}` | 'instalar';
 export interface RunOptions {
   readonly answers?: readonly Answer[];
   readonly arca?: readonly ArcaStep[];
+  /** Los avisos del certificado por vencer del perfil (`certificateNotices`). */
+  readonly certificateNotices?: readonly string[];
   readonly config?: Record<string, unknown>;
   /** El CUIT emisor del perfil. Por defecto, 20111111112. */
   readonly cuit?: number;
@@ -88,6 +90,8 @@ export interface RunOptions {
   readonly distinctCaes?: boolean;
   /** Por defecto, testing. */
   readonly environment?: 'produccion' | 'testing';
+  /** Si el receptor está obligado a recibir FCE (con `verificarFce`). Por defecto, no. */
+  readonly fceObligated?: boolean;
   readonly json?: boolean;
   /** Corre (y se espera) cuando ARCA ya recibió la llamada y todavía no contestó: para interrumpir en ese momento. */
   readonly onArcaCall?: (method: string, args: readonly unknown[]) => Promise<void> | void;
@@ -296,6 +300,7 @@ function billingGateways(
   steps: readonly ArcaStep[],
   issued: Partial<IssuedVoucher> = {},
   distinctCaes = false,
+  fceObligated = false,
 ): BillingCommandGateways {
   let position = 0;
   let next = 42;
@@ -330,7 +335,7 @@ function billingGateways(
         },
       }),
     ),
-    fce: watched({ getObligation: async () => ({ minimumAmount: 1, obligated: false }) }) as never,
+    fce: watched({ getObligation: async () => ({ minimumAmount: 1, obligated: fceObligated }) }) as never,
     fceRegistry: watched({ getVoucherState: async () => 'Rechazado' as const }),
     history: watched({ getLastNumber: async () => 12, getVoucher: async () => ({ ...ISSUED, ...issued }) }),
     padron: watched({
@@ -381,7 +386,7 @@ export function exportGateway(steps: readonly ArcaStep[] = []): ExportGateway {
 
 export function emissionRuntime(options: RunOptions): CliArcaRuntime {
   return {
-    certificateNotices: [],
+    certificateNotices: (options.certificateNotices ?? []).map((message) => ({ message })),
     config: arcliConfigSchema.parse({
       consultarPadron: false,
       cuit: '20111111112',
@@ -537,7 +542,8 @@ export async function runBilling(
         shortcut,
         {},
         {
-          createGateways: () => billingGateways(options.arca ?? [], options.issued, options.distinctCaes),
+          createGateways: () =>
+            billingGateways(options.arca ?? [], options.issued, options.distinctCaes, options.fceObligated),
           resolveRuntime: () => emissionRuntime(options),
         },
       ),

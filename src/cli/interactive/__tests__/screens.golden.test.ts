@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
 import { runInvoiceFlow } from '../invoice.flow';
@@ -107,6 +107,16 @@ vi.mock('../../../modules/config/config.service', () => ({
 }));
 
 type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
+
+/** galicia (con alias, predeterminada) y nacion (sin alias). */
+const TWO_ACCOUNTS = {
+  aliasCbu: 'galicia.prueba',
+  cbu: '0170099220000067797370',
+  cuentas: [
+    { alias: 'galicia.prueba', cbu: '0170099220000067797370', nombre: 'galicia' },
+    { cbu: '0110599520000012345678', nombre: 'nacion' },
+  ],
+};
 
 const NO_EMIT = [/Emitimos/, 'No, dejar sin emitir'] as const;
 
@@ -355,6 +365,39 @@ describe('golden de pantallas: FCE', () => {
       [/Modalidad de transferencia/, 'Agente de depósito colectivo'],
       NO_EMIT,
     ]));
+
+  it('con dos cuentas guardadas: "¿En qué cuenta te pagan?" y la otra, nombrada en la vista previa', () =>
+    golden('fce/varias-cuentas', [...fceA.slice(0, 6), [/En qué cuenta/, 'nacion'], [/Agregamos/, []], NO_EMIT], {
+      config: TWO_ACCOUNTS,
+    }));
+
+  it('con dos cuentas, a 40 columnas y en ASCII: las cajas no pasan de 40, y ni ellas ni las opciones de la lista (que se parten, como en Cuentas bancarias) usan otros símbolos', async () => {
+    vi.stubEnv('ARCLI_ASCII', '1');
+    process.stdout.columns = 40;
+
+    try {
+      await golden(
+        'fce/varias-cuentas-40-columnas-ascii',
+        [...fceA.slice(0, 6), [/En qué cuenta/, 'nacion'], [/Agregamos/, []], NO_EMIT],
+        { config: TWO_ACCOUNTS },
+      );
+    } finally {
+      process.stdout.columns = undefined as never;
+      vi.unstubAllEnvs();
+    }
+
+    const lines = screens.transcript().split('\n');
+    // Lo que dibuja ARCLI: las cajas (`|`, `+`) y las opciones de la lista de cuentas, sin la marca del guion (`· `, `> `).
+    const boxes = lines.filter((line) => line.startsWith('|') || line.startsWith('+'));
+    const options = lines.filter((line) => /^ {2}[·>] (galicia|nacion) /.test(line)).map((line) => line.slice(4));
+
+    expect(boxes.length).toBeGreaterThan(10);
+    expect(options).toHaveLength(2);
+    // eslint-disable-next-line no-control-regex
+    expect([...boxes, ...options].join('\n').match(/[^\u0000-\u007F¿¡áéíóúüñÁÉÍÓÚÜÑ]/g)).toBeNull();
+    // El comando equivalente no se parte, para copiarlo entero.
+    expect(boxes.filter((line) => line.length > 40 && !line.startsWith('| arcli '))).toEqual([]);
+  });
 
   it('con el CBU en la config no lo pregunta ni ofrece guardarlo', () =>
     golden('fce/cbu-en-config', [...fceA.slice(0, 6), [/Agregamos/, []], NO_EMIT], {

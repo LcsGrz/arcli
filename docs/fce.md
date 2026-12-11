@@ -33,6 +33,8 @@ arcli config agregar cuenta 0170099220000067797370 alias.galicia --nombre galici
 arcli fcea -m 1500000 --cs --cuit 30546689979 --ir-ri --cuenta galicia
 ```
 
+En el asistente, con dos o más cuentas guardadas, la factura FCE pregunta **¿En qué cuenta te pagan?**, que arranca en la predeterminada, y el comando equivalente lleva `--cuenta` solo si elegiste otra ([Emitir factura](modo-interactivo.md#emitir-factura)).
+
 Si después el comprador rechaza la factura en el Registro de FCE, la nota de crédito de anulación es:
 
 ```bash

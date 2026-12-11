@@ -317,7 +317,8 @@ function buildBordersScene(): string {
   ].join('\n\n');
 }
 
-function buildBillingScene(): string {
+/** `fromApp`: las pantallas de comprobantes que arma la app CLI, como la revisión de `--revisar`. */
+function buildBillingScene(fromApp: readonly string[] = []): string {
   const preview = formatBillingResultAsText(
     createBillingResult({
       dryRun: true,
@@ -393,13 +394,17 @@ function buildBillingScene(): string {
   });
 
   return [
-    sceneTitle('Comprobantes', 'Preview, aprobado, observado, rechazado, bruto y uno de un lote'),
+    sceneTitle(
+      'Comprobantes',
+      'Preview, aprobado, observado, rechazado, bruto, uno de un lote y la revisión de un lote',
+    ),
     preview,
     approved,
     observed,
     rejected,
     bruto,
     batchItem,
+    ...fromApp,
   ].join('\n\n');
 }
 
@@ -984,8 +989,17 @@ function salesPointListsDemo(): string {
   ].join('\n\n');
 }
 
+/** Pantallas que arma la app CLI (el núcleo no la conoce): se suman a su escena. */
+export interface StorybookAppScenes {
+  readonly comprobantes?: readonly string[];
+}
+
 /** El storybook completo o una escena; `version`, la de arcli, va debajo del logo como en la ayuda. */
-export function renderStorybookShowcase(scene?: StorybookScene, version?: string): string {
+export function renderStorybookShowcase(
+  scene?: StorybookScene,
+  version?: string,
+  fromApp: StorybookAppScenes = {},
+): string {
   const logo = renderLogo(version);
 
   // Cada escena se arma solo si se pide: una sola no arma las demás.
@@ -995,7 +1009,7 @@ export function renderStorybookShowcase(scene?: StorybookScene, version?: string
     clientes: buildClientsScene,
     colores: buildColorsScene,
     componentes: buildComponentsScene,
-    comprobantes: buildBillingScene,
+    comprobantes: () => buildBillingScene(fromApp.comprobantes),
     configuracion: buildConfigScene,
     consultas: buildQueriesScene,
     datos: buildLocalDataScene,

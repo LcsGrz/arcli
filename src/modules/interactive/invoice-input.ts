@@ -1,9 +1,10 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import { billingVoucherDefaults, savedCbuAlias } from '../billing/billing.defaults';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
+import { resolveBankAccountChoice } from '../config/bank-account-choice';
+import { listBankAccounts } from '../config/bank-accounts';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import type { AdvancedOptions, BillingRuleScope } from './billing-optionals';
@@ -24,6 +25,12 @@ export interface InvoiceState {
    * cambian, `finalize` vuelve al monto (REV-74, #12). Sin preguntar el monto, no hay.
    */
   readonly amountCurrency?: string;
+  /**
+   * La respuesta de "¿En qué cuenta te pagan?" en una FCE con cuentas guardadas: una de ellas, por nombre, u "Otra
+   * cuenta", que sigue con el CBU y el alias escritos. Sin respuesta, la predeterminada.
+   */
+  readonly bankAccount?: BankAccountAnswer;
+  /** El CBU escrito a mano: sin cuentas guardadas, o con "Otra cuenta". */
   readonly cbu?: string;
   /** Alias del CBU escrito a mano junto con el CBU; sin él, si el CBU es de una cuenta guardada, va el suyo. */
   readonly cbuAlias?: string;
@@ -49,6 +56,9 @@ export interface InvoiceState {
   readonly voucherKind?: VoucherKindDefinition;
 }
 
+/** Una cuenta guardada, por nombre, u "Otra cuenta" (el CBU escrito). */
+type BankAccountAnswer = { readonly kind: 'guardada'; readonly nombre: string } | { readonly kind: 'otra' };
+
 /**
  * Lo que la entrada toma de la config, como el CLI sin el flag: el CBU y su alias en una FCE (también el alias de otra
  * cuenta guardada con el CBU escrito) y la alicuota.
@@ -73,22 +83,22 @@ export function buildInvoiceInput(state: InvoiceState, env: InvoiceInputEnv): Bi
  */
 function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<BillingCommandInput> {
   const { config } = env;
-  const defaults = billingVoucherDefaults(config);
   const voucherKind = requireStepValue(state.voucherKind, 'voucherKind');
   const ivaRate = discriminatesIva(voucherKind.letter) ? defaultIvaRate(config, state.advanced.ivaRate) : undefined;
   const { consumerDocumentNumber, consumerDocumentType, ...advanced } = state.advanced;
   const receiver = resolveReceiverIdentity(state, { consumerDocumentNumber, consumerDocumentType });
   const fce = isFceInvoiceState(state);
-  const cbu = fce ? (state.cbu ?? defaults.defaultCbu) : undefined;
+  const bankAccount = fce ? chosenBankAccount(state, config) : undefined;
   const receiverFields = receiverInputFields(state, receiver);
   // Los valores habituales, solo si la entrada sigue siendo del cliente (`--cliente` en el comando equivalente).
   const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
 
   const fields = {
     ...advanced,
-    cbu,
+    bankAccount: bankAccount?.nombre,
+    cbu: bankAccount?.cbu,
     // Como en el CLI: sin alias escrito, el de la cuenta guardada con ese CBU (no el de otra).
-    cbuAlias: fce ? (state.cbuAlias ?? savedCbuAlias(defaults, cbu)) : undefined,
+    cbuAlias: bankAccount?.alias,
     concept: state.concept,
     documentNumber: receiver.documentNumber,
     documentType: receiver.documentType,
@@ -102,6 +112,25 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
   };
 
   return { ...fields, ...habitualInputFields(savedClient, voucherKind, fields) };
+}
+
+/**
+ * La cuenta de la FCE, como `--cuenta` o `--cbu` (`resolveBankAccountChoice`): `nombre` solo si se eligió una guardada
+ * (de la lista o con su CBU escrito), para que la vista previa la nombre; sin elegir, va la predeterminada sin nombre.
+ */
+function chosenBankAccount(
+  state: Pick<InvoiceState, 'bankAccount' | 'cbu' | 'cbuAlias'>,
+  config: InvoiceInputEnv['config'],
+): { readonly alias?: string; readonly cbu?: string; readonly nombre?: string } {
+  const saved = state.bankAccount?.kind === 'guardada' ? state.bankAccount.nombre : undefined;
+  const chosen = resolveBankAccountChoice(listBankAccounts(config), {
+    alias: state.cbuAlias,
+    cbu: saved === undefined ? state.cbu : undefined,
+    nombre: saved,
+  });
+  const explicit = saved !== undefined || state.cbu !== undefined;
+
+  return { alias: chosen.alias, cbu: chosen.cbu, nombre: explicit ? chosen.account?.nombre : undefined };
 }
 
 /** Lo que las reglas necesitan del emisor ademas de la entrada: su CUIT y hoy (yyyymmdd). */

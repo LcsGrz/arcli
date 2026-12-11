@@ -148,9 +148,10 @@ function indexList(indexes: readonly number[]): string {
 
 /**
  * `✕ 1 tuvo problemas: #2.` o `✕ 3 tuvieron problemas: #2, #3 y #5.`, con el ícono de su estado adelante; sin ninguno,
- * nada. Con `color`, la palabra de lo que pasó (`problemas`, `avisos`) va en ese color.
+ * nada. Con `color`, la palabra de lo que pasó (`problemas`, `avisos`) va en ese color. También la usa la revisión
+ * de `--revisar`.
  */
-function countLine(
+export function countLine(
   outcome: BatchOutcome,
   indexes: readonly number[],
   [one, many]: readonly [string, string],
@@ -167,7 +168,7 @@ function countLine(
 }
 
 /** Las partes del resumen, cada una separada de la anterior por una línea en blanco; las vacías no van. */
-function withBlankLines(parts: ReadonlyArray<readonly string[]>): string[] {
+export function withBlankLines(parts: ReadonlyArray<readonly string[]>): string[] {
   return parts.filter((part) => part.length > 0).flatMap((part, position) => [...(position > 0 ? [''] : []), ...part]);
 }
 

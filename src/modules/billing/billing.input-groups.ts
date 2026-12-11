@@ -4,11 +4,12 @@ import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
+import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { resolveConfigExchangeRate } from './billing.currency';
-import { type BillingDefaults, savedCbuAlias } from './billing.defaults';
+import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
 import { missingFceCbuError } from './billing.fce';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingJsonInput } from './billing.json-input';
@@ -324,7 +325,16 @@ export function resolveFceFields(layers: BillingInputLayers) {
   const accountRef = written(layers, 'cuenta');
   const account =
     fceDefaults && accountRef !== undefined ? chosenBankAccount(accountRef, defaults.bankAccounts ?? []) : undefined;
-  const cbu = account?.cbu ?? written(layers, 'cbu') ?? fceDefaults?.defaultCbu;
+  const writtenCbu = account ? undefined : written(layers, 'cbu');
+  // El alias del archivo es del CBU que trae, si trae uno.
+  const fileAlias =
+    file.cbu === undefined || isSameCbu(file.cbu, account?.cbu ?? writtenCbu ?? fceDefaults?.defaultCbu)
+      ? file.aliasCbu
+      : undefined;
+  const choice = { alias: flags.aliasCbu ?? fileAlias, cbu: writtenCbu, nombre: account?.nombre };
+  // En la factura FCE, la regla de la cuenta es la del asistente (`resolveBankAccountChoice`): un CBU guardado va con su
+  // alias y, sin elegir, la predeterminada. Fuera de ella va lo escrito, para que la validación diga que no lo lleva.
+  const { alias, cbu } = fceDefaults ? resolveBankAccountChoice(savedBankAccounts(fceDefaults), choice) : choice;
   const savedAccounts = fceDefaults?.bankAccountsWithoutDefault;
 
   // Sin CBU y con cuentas guardadas sin predeterminada, el error las nombra: lo demás lo controla `billing.fce`.
@@ -332,15 +342,11 @@ export function resolveFceFields(layers: BillingInputLayers) {
     throw missingFceCbuError(formatVoucherSubject(voucherKind), savedAccounts);
   }
 
-  // El alias del archivo es del CBU que trae, si trae uno.
-  const fileAlias = file.cbu === undefined || isSameCbu(file.cbu, cbu) ? file.aliasCbu : undefined;
-
   return {
     bankAccount: account?.nombre ?? (fceDefaults ? undefined : accountRef),
     cancellation: written(layers, 'anulacion') === true,
     cbu,
-    // Clave por clave: `--alias` gana también a la cuenta elegida en el archivo. Un CBU guardado va con su alias.
-    cbuAlias: flags.aliasCbu ?? fileAlias ?? (fceDefaults && savedCbuAlias(fceDefaults, cbu)),
+    cbuAlias: alias,
     transferMode: written(layers, 'transferencia'),
   };
 }
