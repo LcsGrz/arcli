@@ -6,8 +6,8 @@ export type TableColumnAlign = 'end' | 'start';
 /**
  * Filas alineadas en columnas con su encabezado, separadas por dos espacios: cada columna tan ancha como su texto mas
  * largo (sin contar colores), salvo la ultima alineada a la izquierda, que va sin rellenar. Una columna con `align`
- * `end` (un total) se alinea a la derecha, con su titulo. El encabezado va en negrita: quien lo usa no se lo pone. Las usan las tablas de ARCA, `ultimos` y las listas que se
- * filtran del asistente (paises y CUIT de paises de la E).
+ * `end` (un total) se alinea a la derecha, con su titulo. El encabezado va en negrita: quien lo usa no se lo pone.
+ * Las usan las tablas de ARCA, `ultimos` y las listas que se filtran del asistente (paises y CUIT de paises de la E).
  */
 export function formatTableRows(
   titles: readonly string[],

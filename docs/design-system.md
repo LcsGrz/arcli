@@ -185,21 +185,21 @@ La respuesta que queda escrita (`✔ ¿Emitimos? Sí, emitir ahora`) va sin el �
 
 Cada dato tiene su helper. Antes de escribir un formato, buscá si ya existe.
 
-| Dato                 | Se ve                          | Helper                              |
-| -------------------- | ------------------------------ | ----------------------------------- |
-| Pesos                | `$ 1.500`, `$ 1.500,50`        | `formatMoneyLabel`                  |
-| Moneda extranjera    | `1.500,50 USD`                 | `formatMoneyLabel`                  |
-| Cotización           | `1.250,50`, hasta 6 decimales  | `formatExchangeRate`                |
-| Porcentaje           | `21%`, `10,5%`                 | `resolveIvaRateLabel`               |
-| CUIT o CUIL          | `20-33333333-4`                | `formatCuit`                        |
-| DNI                  | `12.345.678`                   | `formatNumericLabel`                |
-| Comprobante          | `00001-00001234`               | `formatVoucherNumber`               |
-| Fecha                | `20/03/2026`                   | `formatDateLabel`                   |
-| Fecha de un instante | `28/11/2026` (Argentina)       | `formatArgentineDate`               |
-| Fecha y hora         | `01/12/2026 09:14` (Argentina) | `formatArgentineDateTime`           |
-| Período (mes)        | `09/2013`                      | `formatArcaPeriodAsArgentinePeriod` |
-| Entorno              | `producción`, `testing`        | `formatEnvironmentLabel`            |
-| Tamaño de archivo    | `830 B`, `56 KB`, `1,2 MB`     | `formatBytes`                       |
+| Dato                                | Se ve                          | Helper                              |
+| ----------------------------------- | ------------------------------ | ----------------------------------- |
+| Pesos                               | `$ 1.500`, `$ 1.500,50`        | `formatMoneyLabel`                  |
+| Moneda extranjera                   | `1.500,50 USD`                 | `formatMoneyLabel`                  |
+| Cotización                          | `1.250,50`, hasta 6 decimales  | `formatExchangeRate`                |
+| Porcentaje                          | `21%`, `10,5%`                 | `resolveIvaRateLabel`               |
+| CUIT o CUIL                         | `20-33333333-4`                | `formatCuit`                        |
+| DNI                                 | `12.345.678`                   | `formatNumericLabel`                |
+| Comprobante                         | `00001-00001234`               | `formatVoucherNumber`               |
+| Fecha                               | `20/03/2026`                   | `formatDateLabel`                   |
+| Fecha de un instante o `AAAA-MM-DD` | `28/11/2026` (Argentina)       | `formatArgentineDate`               |
+| Fecha y hora                        | `01/12/2026 09:14` (Argentina) | `formatArgentineDateTime`           |
+| Período (mes)                       | `09/2013`                      | `formatArcaPeriodAsArgentinePeriod` |
+| Entorno                             | `producción`, `testing`        | `formatEnvironmentLabel`            |
+| Tamaño de archivo                   | `830 B`, `56 KB`, `1,2 MB`     | `formatBytes`                       |
 
 - **Centavos:** si hay, siempre dos (`12,50`, nunca `12,5`); si no hay, ninguno. El PDF queda aparte: su plantilla imprime siempre `$ 1.500,00`.
 - **Punto de venta y número de comprobante:** sin separador de miles.

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { inverseColumns, legendLines, listingPanels, offCenter } from '../../../testing/terminal-layout';
+import { inverseColumns, legendLinesOf, listingPanels, offCenter } from '../../../testing/terminal-layout';
 import { renderStorybookShowcase } from '../showcase';
 
 // Lo que no es ASCII ni una letra del español: ARCLI_ASCII cambia bordes y simbolos, no el idioma.
@@ -71,7 +71,7 @@ describe('storybook.showcase', () => {
     expect(own.at(-1)).toBe(36);
 
     // La leyenda, hasta la ficha que sigue (`┌ CATEGORÍA E`), centrada en 40.
-    const after = legendLines(panel ?? { after: [], inside: [], width: 0 }).map(stripAnsi);
+    const after = legendLinesOf(panel ?? { after: [], inside: [], width: 0 }).map(stripAnsi);
     const legend = after
       .slice(
         0,

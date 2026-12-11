@@ -26,4 +26,15 @@ describe('formatArgentineDate', () => {
   it('un texto que no es una fecha queda igual', () => {
     expect(formatArgentineDate('pronto')).toBe('pronto');
   });
+
+  it('solo toma como fecha AAAA-MM-DD o un ISO con hora: lo demás queda igual, sin pasar por new Date', () => {
+    expect(formatArgentineDate('2026-10')).toBe('2026-10');
+    expect(formatArgentineDate('2026')).toBe('2026');
+    expect(formatArgentineDate('9/10/2026')).toBe('9/10/2026');
+  });
+
+  it('un día que no existe queda igual', () => {
+    expect(formatArgentineDate('2026-02-31')).toBe('2026-02-31');
+    expect(formatArgentineDate('2026-13-01')).toBe('2026-13-01');
+  });
 });

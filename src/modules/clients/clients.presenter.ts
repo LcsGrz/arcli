@@ -1,6 +1,5 @@
 import Big from 'big.js';
 
-import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { findSearchMatches } from '../../lib/text/search';
@@ -454,7 +453,7 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
     const total = totalInPesos(record);
 
     return {
-      date: formatArcaDateAsArgentineDate(isoDateToArcaDate(record.fecha)),
+      date: formatArgentineDate(record.fecha),
       detail: clientVoucherName(record.tipo),
       number: formatVoucherNumber(record.puntoVenta, record.numero),
       // Sin cotización, en su moneda: `1.500 USD`.

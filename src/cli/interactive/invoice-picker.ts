@@ -155,6 +155,14 @@ function listRule(): Separator {
 }
 
 /**
+ * La leyenda de `ultimos` debajo de la linea de cierre, con `legendLines` como la del comando: centrada en el ancho de
+ * la linea y partida en lineas parejas. Un Separator vacio dibujaria su linea por defecto: una en blanco va como ' '.
+ */
+export function legendSeparators(legend: readonly string[]): Separator[] {
+  return legendLines(legend, statusBarWidth() - 1).map((row) => new Separator(row === '' ? ' ' : row));
+}
+
+/**
  * Punto de venta y numero, a mano. El punto de venta, de la lista de ARCA del servicio con todos los puntos (la factura
  * pudo salir de uno que hoy esta de baja), o escrito (TUI-38). Volver desde el numero vuelve al punto de venta, con el
  * elegido.
@@ -603,7 +611,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         choices.push(
           listRule(),
           // La leyenda de `ultimos`, centrada debajo de la linea de cierre, con lo cargado hasta ahora.
-          ...legendLines(originsOnScreen(), statusBarWidth() - 1).map((row) => new Separator(row)),
+          ...legendSeparators(originsOnScreen()),
           new Separator(' '),
         );
       }

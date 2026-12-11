@@ -4,7 +4,7 @@ import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
 import type { ParameterEntry } from '../../../modules/parameters/parameters';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { legendLines, listingPanels, offCenter, plainText } from '../../../testing/terminal-layout';
+import { legendLinesOf, listingPanels, offCenter, plainText } from '../../../testing/terminal-layout';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runHistoryFlow } from '../history.flow';
@@ -359,7 +359,7 @@ describe('Consultas del modo interactivo', () => {
       await runQueriesMenu(createSession());
 
       const panel = listingPanels(output).find((item) => item.inside.some((line) => line.includes('CONCEPTO')));
-      const legend = legendLines(panel ?? { after: [], inside: [], width: 0 }).map(plainText);
+      const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 }).map(plainText);
       const help = '`--concepto` va con el nombre: `productos`, `servicios` o `productos-servicios`.';
 
       expect((panel?.inside ?? []).map(plainText).join('\n')).not.toMatch(/═|--concepto/);
