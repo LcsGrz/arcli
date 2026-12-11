@@ -67,6 +67,7 @@ arcli pdf desinstalar  # borrar el plugin y el navegador descargado
 ```
 
 - **Tamaño:** unos 160 MB. Si no tenés Chrome, Chromium o Edge instalado, se descarga un navegador y se suman unos 200 MB.
+- **El navegador descargado:** es chrome-headless-shell, de [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/), siempre desde `storage.googleapis.com` (las variables `PUPPETEER_*_DOWNLOAD_BASE_URL` no lo cambian). ARCLI trae su SHA-256 para cada sistema y lo verifica: si no coincide, lo descarta sin dejar nada y `arcli pdf instalar` termina con `PDF_PLUGIN_INSTALL_ERROR`.
 - **Navegador:** ARCLI busca, en este orden, la config `pdfNavegador`, la variable `PUPPETEER_EXECUTABLE_PATH`, un Chrome, Chromium o Edge instalado en el sistema y, por último, el navegador que descargó el plugin.
 - **Dónde se instala:** en `plugins/pdf/`, junto al archivo de configuración (ver `arcli config ruta`). `arcli pdf desinstalar` borra esa carpeta entera.
 - **Con qué se instala:** con `npm`, aunque hayas instalado ARCLI con pnpm, Yarn o bun: npm viene con Node, y así el plugin queda en una carpeta `node_modules` común que ARCLI sabe cargar.
