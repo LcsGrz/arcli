@@ -450,7 +450,7 @@ function clientSheetLines(client: StoredClient, bankAccounts: readonly BankAccou
       ? blocks
       : [blocks.flatMap((block) => ('title' in block ? block.rows : block)).filter(hasValue)];
 
-  return renderKeyValueSections(shown, { labelTone: 'muted', preset: 'standard' });
+  return renderKeyValueSections(shown, { preset: 'standard' });
 }
 
 /** Los últimos comprobantes de la ficha, en una tabla, con de dónde salen en la leyenda. */

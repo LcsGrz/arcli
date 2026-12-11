@@ -138,7 +138,7 @@ export function formatExportVoucherDetailAsText(
 
   const ticket = ticketPanel(
     voucherKind.displayName,
-    renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows) }),
+    renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows), panel: 'ticket' }),
     {
       footer: voucher.result === 'A' ? 'APROBADO' : voucher.result === 'R' ? 'RECHAZADO' : undefined,
       tone: voucher.result === 'R' ? 'danger' : 'success',

@@ -170,10 +170,7 @@ export function formatLocalDataStatusAsText(status: LocalDataStatus): string {
     title: formatLocalDatabaseTitle(database.base, database.environment),
   }));
   const panel = withLegend(
-    sheetPanel(
-      'Datos locales',
-      renderKeyValueSections([header, ...sections], { labelTone: 'muted', preset: 'standard' }),
-    ),
+    sheetPanel('Datos locales', renderKeyValueSections([header, ...sections], { preset: 'standard' })),
     [backupsLegend(status.backupsEnabled)],
   );
   const problems = problemsPanel(status.databases);

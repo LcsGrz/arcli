@@ -212,7 +212,7 @@ export function formatLocalRestorePlanAsText(plan: LocalRestorePlan): string {
   const fileName = plan.database.base === 'clientes' ? 'clientes' : 'comprobantes';
 
   return attentionPanel('Restaurar una copia', [
-    ...renderKeyValueRows(rows, { labelTone: 'muted', labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
+    ...renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
     '',
     ...(plan.currentExists
       ? [`La base actual queda apartada como ${fileName}.reemplazada-<día>-<hora>.db: no se borra.`, '']
@@ -234,7 +234,7 @@ export function formatLocalRestoreAsText(result: LocalRestoreResult): string {
 
   return sheetPanel(
     'Copia restaurada',
-    renderKeyValueRows(rows, { labelTone: 'muted', labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
+    renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
     { footer: 'Nada se borró', tone: 'success' },
   );
 }
