@@ -4,7 +4,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { findSearchMatches } from '../../lib/text/search';
 import { titleCaseName, upperFirst } from '../../lib/text/title-case';
-import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
+import { attentionPanel, listingPanel, noticePanel, sheetPanel, withLegend } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -305,9 +305,9 @@ export function formatClientListAsText(clients: readonly StoredClient[], filter?
   if (clients.length === 0) {
     return noticePanel(
       searched === undefined
-        ? 'Todavía no guardaste clientes. Agregá uno con `arcli clientes agregar --cuit …`.'
+        ? `Todavía no guardaste clientes. Agregá uno con \`arcli clientes agregar --cuit ${uiSymbol('ellipsis')}\`.`
         : `Ningún cliente guardado coincide con "${searched}". Mirá todos con \`arcli clientes\`.`,
-      'info',
+      'muted',
     );
   }
 
@@ -459,8 +459,12 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
     `Los de esta computadora en ${formatEnvironmentLabel(environment)}: lo emitido por fuera de ARCLI no está.`,
   ];
 
+  // Vacío: el aviso gris de toda lista vacía, con el título de la tabla y la misma leyenda debajo.
   if (vouchers.length === 0) {
-    return listingPanel('Últimos comprobantes', ['Ninguno guardado para este cliente.'], { legend });
+    return withLegend(
+      noticePanel('Ninguno guardado para este cliente.', 'muted', 'note', 'Últimos comprobantes'),
+      legend,
+    );
   }
 
   const rows = vouchers.map((record) => {

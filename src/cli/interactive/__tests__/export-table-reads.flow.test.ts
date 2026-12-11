@@ -341,7 +341,9 @@ describe('entre comprobantes y con errores', () => {
     await run([...GOODS, EMIT, DO_NOT_SAVE], runExportFlow);
 
     expect(times('getCurrencies')).toBe(2);
-    expect(output).not.toContain('tabla de monedas');
+    // Al preguntar, el aviso de que se escribe el código; la vista previa, que la leyó, no avisa.
+    expect(output).toContain('No se pudo consultar la tabla de monedas de WSFEX: escribí el código.');
+    expect(output).not.toMatch(/tabla de monedas de WSFEX \(/);
   });
 
   it('una tabla que no contestó a tiempo al preguntar no se vuelve a esperar en la vista previa', async () => {
@@ -362,8 +364,9 @@ describe('entre comprobantes y con errores', () => {
     await run([...GOODS, EMIT, DO_NOT_SAVE], runExportFlow);
 
     expect(tableReads()).toEqual(eachTable(2));
-    // Solo la vista previa del primero avisa: el segundo la leyó.
-    expect(output.match(/tabla de actividades/g)).toHaveLength(1);
+    // Solo la vista previa del primero avisa: el segundo la leyó. Al preguntar, el primero avisa que se escribe.
+    expect(output.match(/tabla de actividades de WSFEX \(/g)).toHaveLength(1);
+    expect(output.match(/tabla de actividades de WSFEX: escribí el código/g)).toHaveLength(1);
   });
 });
 
@@ -400,8 +403,8 @@ describe('tablas que no contestaron a tiempo, en la vista previa', () => {
 
     expect(tableReads()).toEqual(eachTable(1, { getActivities: 2, getCurrencies: 2 }));
     // El aviso, solo en la primera vista previa; la segunda ya no pregunta.
-    expect(output.match(/tabla de monedas/g)).toHaveLength(1);
-    expect(output.match(/tabla de actividades/g)).toHaveLength(1);
+    expect(output.match(/tabla de monedas de WSFEX \(/g)).toHaveLength(1);
+    expect(output.match(/tabla de actividades de WSFEX \(/g)).toHaveLength(1);
     expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toHaveLength(1);
     expect(calls.at(-1)).toBe('authorize');
   });

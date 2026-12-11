@@ -22,11 +22,19 @@
   = 8    Exportación (E) · bloqueado
 
 == pantalla ==
-No se pudo traer la lista de ARCA: escribí el número.
+┌                                                                      ┐
+
+         No se pudo traer la lista de ARCA: escribí el número.
+
+└                                                                      ┘
 
 ? [texto] Punto de venta:
   = "3"
 
 == pantalla ==
-No se pudo traer de ARCA la lista de A, B y C:
-van los de exportación, o escribí el número.
+┌                                                                      ┐
+
+       No se pudo traer de ARCA la lista de A, B y C: van los de
+                   exportación, o escribí el número.
+
+└                                                                      ┘

@@ -1,15 +1,16 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { noticePanel, ticketPanel, withLegend } from '../../ui/components';
+import { ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { formatCurrencyLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { formatLatestVouchersTitle, formatNoVouchersEmitted } from '../billing/voucher-names';
+import { formatLatestVouchersTitle } from '../billing/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 import type { ListedVoucher } from '../vouchers/voucher-history';
 import {
   alignVoucherPickerRows,
+  formatEmptyVoucherList,
   formatUnreadableVouchers,
   serializeUnreadable,
 } from '../vouchers/voucher-history.presenter';
@@ -73,7 +74,7 @@ export function formatExportVoucherListAsText(
   const { pointOfSale, voucherKind, vouchers } = report;
 
   if (vouchers.length === 0) {
-    return noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'muted');
+    return formatEmptyVoucherList(voucherKind, pointOfSale);
   }
 
   const separator = uiSymbol('separator');

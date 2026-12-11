@@ -2,7 +2,7 @@ import type { VoucherKindDefinition } from './billing.types';
 import { isReceipt } from './voucher-kind-map';
 
 /** Tambien la factura E, que no es un VoucherKindDefinition. */
-type NamedVoucher = Pick<VoucherKindDefinition, 'family'> & { readonly displayName: string };
+export type NamedVoucher = Pick<VoucherKindDefinition, 'family'> & { readonly displayName: string };
 
 /** El recibo es el único masculino: `el recibo C`, `la factura B`. */
 function isMasculineVoucher(voucherKind: NamedVoucher): boolean {

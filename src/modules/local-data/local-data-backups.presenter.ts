@@ -148,7 +148,7 @@ export function formatLocalDataBackupsAsText(
       ? `Todavía no hay copias de ${databaseNoun(database)}: ${FIRST_BACKUP[database.base]}.`
       : `Todavía no hay copias de ${databaseNoun(database)}. Las copias diarias están apagadas: se prenden con \`arcli config establecer copias si\`.`;
 
-    return noticePanel(message, 'info');
+    return noticePanel(message, 'muted');
   }
 
   return listingPanel(

@@ -10,7 +10,7 @@ import {
 } from '../../modules/interactive/config-lists';
 import { configSalesPointOptions, type SalesPointsCache } from '../../modules/interactive/sales-points';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import { formatTableRows, noticePanel, writeTerminalOutput } from '../../ui';
+import { formatTableRows, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import { isPromptCancellation } from '../prompt-cancellation';
 import type { GlobalCliOptions } from '../types';
@@ -19,6 +19,7 @@ import { waitForArca } from './arca-wait';
 import type { FilterListRow } from './filter-list';
 import { createAssistantSalesPoints, salesPointRows, writeSalesPointsFailed } from './point-of-sale';
 import { ACTIVITY_HELP, activityRows } from './steps/export';
+import { tableFailedNotice } from './tolerant-table';
 
 /**
  * Un dato de la config que se elige de una lista donde tambien se escribe (TUI-35, TUI-39). Lo escrito se valida y se
@@ -91,9 +92,7 @@ async function loadActivities(flags: ConfigListFlags): Promise<readonly ExportAc
       throw error;
     }
 
-    writeTerminalOutput(
-      noticePanel('No se pudo consultar la tabla de actividades de WSFEX: escribí el código.', 'muted'),
-    );
+    writeTerminalOutput(tableFailedNotice('actividades'));
 
     return undefined;
   }
@@ -102,8 +101,8 @@ async function loadActivities(flags: ConfigListFlags): Promise<readonly ExportAc
 /**
  * Los puntos de venta habilitados de WSFE y de WSFEX, en una sola lista (TUI-38): hay una sola clave `puntoVenta` para
  * los dos. Si falla solo WSFEX, la lista de A, B y C sin aviso (muchos no tienen WSFEX). Si falla WSFE y WSFEX trae
- * puntos, la linea dice que falta la de A, B y C y van los de exportacion. Si no hay nada que listar porque fallo
- * (sin certificado, sin red), la linea de siempre y se escribe; sin puntos, se escribe sin aviso.
+ * puntos, el aviso dice que falta la de A, B y C y van los de exportacion. Si no hay nada que listar porque fallo
+ * (sin certificado, sin red), el aviso de siempre y se escribe; sin puntos, se escribe sin aviso.
  */
 async function loadSalesPointRows(
   salesPoints: SalesPointsCache,

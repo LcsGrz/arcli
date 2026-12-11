@@ -33,7 +33,11 @@
   = (nada marcado)
 
 == pantalla ==
-No elegiste ninguno: no se guardó nada.
+┌                                                                                          ┐
+
+                          No elegiste ninguno: no se guardó nada.
+
+└                                                                                          ┘
 
 ? [lista] ¿Qué querés hacer con tus clientes?
   arranca en: Agregar desde tus comprobantes (nuevo)

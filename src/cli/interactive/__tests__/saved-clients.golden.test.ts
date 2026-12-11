@@ -6,6 +6,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AppError } from '../../../lib/errors/app-error';
 import type { ClientData } from '../../../modules/clients/client-store';
 import { BACK } from '../../../modules/interactive/wizard';
+import { noticePanel } from '../../../ui';
+import { clientCandidatesEmptyText } from '../client-from-vouchers.presenter';
 import { runClientsMenu } from '../clients.flow';
 import { runInvoiceFlow } from '../invoice.flow';
 
@@ -516,6 +518,28 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
     await goldenWithErrors('clientes/desde-comprobantes-sin-comprobantes', [[MENU, FROM_VOUCHERS]]);
 
     expect(screens.transcript()).not.toContain('¿A cuáles agregamos');
+  });
+
+  // El aviso gris de toda lista vacía (design system, "Un tipo, un componente"); el golden de arriba es sin color.
+  it('sin comprobantes guardados, el aviso sale en gris', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FORCE_COLOR', '1');
+    await seedVoucherRecords({ receptorCondicionIva: 5, receptorNumeroDocumento: '0', receptorTipoDocumento: 99 });
+
+    let output = '';
+
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      output += String(chunk);
+
+      return true;
+    });
+    screens = createScreens([
+      [MENU, FROM_VOUCHERS],
+      [MENU, BACK],
+    ]);
+    await clientsMenu();
+
+    expect(output).toContain(noticePanel(clientCandidatesEmptyText('none', 'testing'), 'muted'));
   });
 
   it('con todos ya como clientes, lo dice en lugar de una lista vacía', async () => {

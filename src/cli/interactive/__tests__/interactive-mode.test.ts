@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { PRODUCTION_RENEWAL_GUIDE_URL } from '../../../lib/links';
 import { CertificateExpiredError, type CertificateExpiryNotice } from '../../../modules/config/certificate-expiry';
@@ -6,7 +6,7 @@ import { listMissingSetupKeys } from '../../../modules/interactive/config-fields
 import { checkArcaHealth } from '../../../modules/parameters/health';
 import { checkForUpdate } from '../../../modules/update-check/update-check.service';
 import { at } from '../../../testing/indices';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import { ResentSignalError } from '../../interruption';
 import { CLI_VERSION } from '../../version';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
@@ -267,6 +267,20 @@ describe('runInteractiveMode', () => {
     await runInteractiveMode();
 
     expect(output).toContain('Cancelado. No se emitió nada.');
+  });
+
+  // Cancelar es el aviso gris de "no se hizo nada" (design system, "Un tipo, un componente"), no una línea suelta.
+  it('Ctrl+C dentro de un flujo: el aviso gris en su panel', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    vi.mocked(runInvoiceFlow).mockRejectedValueOnce(cancellation());
+    chooseOneMock.mockResolvedValueOnce('factura').mockResolvedValueOnce('salir');
+
+    await runInteractiveMode();
+
+    expect(output).toContain(noticePanel('Cancelado. No se emitió nada.', 'muted'));
   });
 
   // ARQ-11 PR 5, decision 2 del 26/11: en los flujos que emiten sigue el aviso de siempre.

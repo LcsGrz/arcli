@@ -113,6 +113,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Factura E:** en el asistente, un error de token, de WSAA o desconocido (un 503) en las monedas corta al preguntar, no después (#382).
 - **Asistente:** la ayuda de qué escribir va atenuada dentro del campo de texto y se va al escribir; el cursor queda después de ella (#398).
 - **Asistente:** "Estado de ARCA" pasa del menú principal a Consultas, así el menú entra en una terminal de 80x24 sin esperar a ARCA (#414).
+- **Salida:** listas vacías y cancelaciones salen en un aviso gris; puntos de venta y tablas de WSFEX que no llegaron, en uno amarillo (#426).
 
 <details><summary>Detalle</summary>
 
@@ -121,6 +122,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **La ayuda como placeholder.** Antes la ayuda iba en la pregunta, junto a la de Esc: `Punto de venta y número: (como 3-1234 o 00003-00001234 • [esc] para volver)`. Ahora se ve atenuada dentro del campo vacío y se va con la primera letra, en Constatar (la URL del QR, el código, el punto de venta y número, el monto y el CAE) y en todas las fechas. Es solo una ayuda: Enter con el campo vacío no la toma, y no aparece si la pregunta trae un valor por defecto o lo que habías respondido. Sin color (`NO_COLOR`) o con `ARCLI_ASCII`, va entre paréntesis. El cursor queda después de la ayuda hasta la primera letra. `[esc] para volver` pasa a una línea atenuada debajo de cada pregunta de texto. Las respuestas, el comando equivalente y `--cargar` no cambian.
 
 **Estado de ARCA, en Consultas.** Antes era una opción del menú principal. Ahora es la última de Consultas, con lo mismo que `arcli estado` y la cotización del dólar. Con "Cargar un archivo", el menú tenía una fila más y en una terminal de 80x24 ya no entraba con la barra de estado: el asistente esperaba a ARCA antes de mostrarlo. El comando `arcli estado` no cambia.
+
+**Avisos de un solo tono.** Antes, un mismo tipo de mensaje salía de formas distintas. Ahora toda lista vacía sale en un aviso gris: `clientes`, `datos copias`, el selector de comprobantes del asistente (que lo mostraba en amarillo), Clientes, Agregar desde tus comprobantes, Restaurar una copia y Cuentas bancarias. En `clientes ver`, un cliente sin comprobantes guardados muestra ese aviso, titulado "Últimos comprobantes" y con la leyenda debajo, en lugar de una tabla con una sola fila. Cancelar en el asistente (Ctrl+C en una opción, en Clientes o no marcar a nadie en Agregar desde tus comprobantes) da un aviso gris en lugar de una línea suelta. Si no se pudo traer la lista de puntos de venta, o una tabla de WSFEX (actividades, monedas, idiomas, incoterms o unidades) al configurar o al emitir una factura E o repetirla, un aviso amarillo lo dice antes de la pregunta y pide que escribas el código; antes, en la E, la pregunta pasaba a texto sin aviso. También sale en amarillo "ARCA no publica la cotización…", y la explicación de por qué una nota vuelve a la pregunta, en el color de la información. Los comandos, los flags y el `--json` no cambian.
 
 </details>
 
