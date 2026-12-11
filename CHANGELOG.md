@@ -126,8 +126,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Salida:** `config establecer`, `eliminar`, `agregar cuenta` y `clientes editar` muestran su ficha con el pie GUARDADO, también al editar un cliente en el asistente.
-- **Salida:** el aviso de actualización muestra el comando para copiar como "Esto equivale a:", con el texto atenuado y sin línea en blanco.
+- **Salida:** `config establecer`, `eliminar`, `agregar cuenta` y `clientes editar` muestran su ficha con el pie GUARDADO, también al editar un cliente en el asistente (#427).
+- **Salida:** el aviso de actualización muestra el comando para copiar como "Esto equivale a:", con el texto atenuado y sin línea en blanco (#427).
 
 <details><summary>Detalle</summary>
 
