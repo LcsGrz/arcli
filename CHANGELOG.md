@@ -107,7 +107,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Factura E:** en el asistente, un error de token, de WSAA o desconocido (un 503) en las monedas corta al preguntar, no después (#382).
 - **Asistente:** la ayuda de qué escribir va atenuada dentro del campo de texto y se va al escribir; el cursor queda después de ella (#398).
 - **Asistente:** "Estado de ARCA" pasa del menú principal a Consultas, así el menú entra en una terminal de 80x24 sin esperar a ARCA (#414).
-- **Salida:** listas vacías y cancelaciones salen en un aviso gris; las reglas del asistente y los puntos de venta que fallan, en uno amarillo.
+- **Salida:** listas vacías y cancelaciones salen en un aviso gris; las reglas del asistente y los puntos de venta que fallan, en uno amarillo (#426).
 
 <details><summary>Detalle</summary>
 
