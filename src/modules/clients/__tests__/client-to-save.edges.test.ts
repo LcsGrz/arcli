@@ -191,6 +191,14 @@ describe('createClientSaver: el lote después de una falla', () => {
     expect(await kindsAfter(new Error('algo raro'))).toEqual(['failed', 'failed']);
   });
 
+  it('un error con causa circular no cuelga el lote: no es de la base y el siguiente se intenta', async () => {
+    const circular = new Error('vuelta');
+
+    circular.cause = circular;
+
+    expect(await kindsAfter(circular)).toEqual(['failed', 'failed']);
+  });
+
   it('si armar los datos tira, el aviso nombra ese error', async () => {
     const saved = await createClientSaver({ clients: memoryClientStore() })(() => {
       throw new Error('dato raro');
@@ -222,6 +230,18 @@ describe('createClientSaver: el lote después de una falla', () => {
     expect(describeClientSaveReport(saved)).toEqual([
       'No se pudo anotar el último uso del cliente (disco lleno): el cliente quedó guardado.',
     ]);
+  });
+});
+
+describe('createClientSaver: sin base de comprobantes ni último uso', () => {
+  it('guarda el cliente sin vincular ni anotar el uso, y no avisa fallas que no hubo', async () => {
+    const { create, findByDocument } = memoryClientStore();
+    const saved = await createClientSaver({ clients: { create, findByDocument } })(() => RECEIVER, '1');
+
+    expect(saved).toEqual({
+      result: { client: expect.objectContaining({ numeroDocumento: OTHER_CLIENT_CUIT }), kind: 'created' },
+    });
+    expect(describeClientSaveReport(saved)).toEqual([]);
   });
 });
 
