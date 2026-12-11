@@ -1,12 +1,17 @@
 // El script que descarga el navegador (assets/plugin-pdf/descargar-navegador.mjs), corrido con node de verdad contra un
 // @puppeteer/browsers y un puppeteer-core falsos en la carpeta del plugin: lo que recibe install() y como sale.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { BROWSER_DOWNLOAD_EXIT, PDF_BROWSER_DOWNLOADER, PDF_PLUGIN_LOCK_FOLDER } from '../pdf-plugin';
+import {
+  BROWSER_DOWNLOAD_EXIT,
+  PDF_BROWSER_DOWNLOADER,
+  PDF_BROWSER_VERIFIED_FILE,
+  PDF_PLUGIN_LOCK_FOLDER,
+} from '../pdf-plugin';
 
 const BUILD_ID = '158.0.8127.88';
 const HASHES = { linux: 'a'.repeat(64), mac_arm: 'b'.repeat(64), win64: 'c'.repeat(64) };
@@ -39,11 +44,12 @@ function fakePlugin(revision = BUILD_ID): string {
   writeJson(join(browsers, 'package.json'), { main: './main.js', name: '@puppeteer/browsers', type: 'module' });
   writeFileSync(
     join(browsers, 'main.js'),
-    `import { writeFileSync } from 'node:fs';
+    `import { mkdirSync, writeFileSync } from 'node:fs';
 export const Browser = { CHROMEHEADLESSSHELL: 'chrome-headless-shell' };
 export const detectBrowserPlatform = () => process.env.FAKE_PLATFORM || undefined;
 export async function install(options) {
   writeFileSync(${JSON.stringify(join(root, 'install.json'))}, JSON.stringify(options));
+  mkdirSync(options.cacheDir + '/chrome-headless-shell', { recursive: true });
   if (process.env.FAKE_INSTALL === 'hash') throw new Error('All providers failed for chrome-headless-shell:\\n  - DefaultProvider: Integrity check failed for downloaded browser archive.');
   if (process.env.FAKE_INSTALL === 'red') throw new Error('Download failed: server returned code 503.');
   return { executablePath: 'chrome-headless-shell' };
@@ -93,6 +99,12 @@ describe('descargar-navegador.mjs', () => {
         expectedHash: hash,
         platform,
       });
+      // La marca con la que el plugin acepta el navegador descargado.
+      expect(JSON.parse(readFileSync(join(root, 'browsers', PDF_BROWSER_VERIFIED_FILE), 'utf8'))).toEqual({
+        buildId: BUILD_ID,
+        platform,
+        sha256: hash,
+      });
     },
   );
 
@@ -102,6 +114,9 @@ describe('descargar-navegador.mjs', () => {
 
     expect(result.code).toBe(BROWSER_DOWNLOAD_EXIT.checksumMismatch);
     expect(result.stderr).toMatch(/Integrity check failed/);
+    expect(existsSync(join(root, 'browsers', PDF_BROWSER_VERIFIED_FILE))).toBe(false);
+    // La carpeta que install() crea antes de bajar no queda.
+    expect(existsSync(join(root, 'browsers', 'chrome-headless-shell'))).toBe(false);
   });
 
   it('any other download failure exits with 1', () => {

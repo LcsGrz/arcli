@@ -50,6 +50,30 @@ export const PDF_BROWSER_DOWNLOADER = 'descargar-navegador.mjs';
  * @internal Exportado para los tests.
  */
 export const BROWSER_DOWNLOAD_EXIT = { checksumMismatch: 3, checksumsDoNotApply: 2 } as const;
+/**
+ * Lo que deja el script de descarga en `browsers/` cuando el navegador quedo instalado con su hash verificado:
+ * `{ buildId, platform, sha256 }`. Mismo nombre que en `descargar-navegador.mjs`.
+ *
+ * @internal Exportado para los tests.
+ */
+export const PDF_BROWSER_VERIFIED_FILE = 'verificado.json';
+
+interface BrowserChecksums {
+  readonly buildId: string;
+  readonly sha256: Readonly<Record<string, string>>;
+}
+
+interface VerifiedBrowser {
+  readonly buildId?: unknown;
+  readonly platform?: unknown;
+  readonly sha256?: unknown;
+}
+
+function readBundledChecksums(): BrowserChecksums {
+  const path = join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_CHECKSUMS_FILE);
+
+  return JSON.parse(withFilePath(path, () => readFileSync(path, 'utf8'))) as BrowserChecksums;
+}
 
 export type PdfBrowserSource = 'config' | 'descargado' | 'entorno' | 'sistema';
 
@@ -311,7 +335,38 @@ export class PdfPlugin {
 
     const downloaded = findDownloadedBrowser(this.browsersPath);
 
-    return downloaded && !this.isIncomplete(this.browsersPath) ? { path: downloaded, source: 'descargado' } : undefined;
+    return downloaded && !this.isIncomplete(this.browsersPath) && this.isVerifiedDownload()
+      ? { path: downloaded, source: 'descargado' }
+      : undefined;
+  }
+
+  /**
+   * El navegador de `browsers/` se bajo con el hash que trae esta version de arcli. Uno sin la marca (lo bajaba sin
+   * verificar el CLI de Puppeteer, en versiones anteriores) o de otro build no se usa, e `install` lo vuelve a bajar.
+   */
+  private isVerifiedDownload(): boolean {
+    const marker = join(this.browsersPath, PDF_BROWSER_VERIFIED_FILE);
+
+    if (!existsSync(marker)) {
+      return false;
+    }
+
+    let verified: VerifiedBrowser;
+
+    try {
+      verified = JSON.parse(readFileSync(marker, 'utf8')) as VerifiedBrowser;
+    } catch {
+      return false;
+    }
+
+    const checksums = readBundledChecksums();
+
+    return (
+      verified.buildId === checksums.buildId &&
+      typeof verified.platform === 'string' &&
+      Object.hasOwn(checksums.sha256, verified.platform) &&
+      checksums.sha256[verified.platform] === verified.sha256
+    );
   }
 
   public getStatus(): PdfPluginStatus {
@@ -383,6 +438,11 @@ export class PdfPlugin {
    * (lo borra @puppeteer/browsers) ni la carpeta de descarga.
    */
   private async downloadBrowser(signal: AbortSignal | undefined): Promise<void> {
+    // Lo que haya en `browsers/` no sirve (sin verificar, de otro build o a medias): con la marca, `fill` lo borra.
+    if (existsSync(this.browsersPath)) {
+      writeFileSync(incompleteMark(this.browsersPath), '');
+    }
+
     const result = await this.fill(this.browsersPath, () =>
       this.runProcess(
         process.execPath,
@@ -401,7 +461,7 @@ export class PdfPlugin {
       ),
     );
 
-    if (result.code === 0 && findDownloadedBrowser(this.browsersPath)) {
+    if (result.code === 0 && findDownloadedBrowser(this.browsersPath) && this.isVerifiedDownload()) {
       return;
     }
 
@@ -410,7 +470,7 @@ export class PdfPlugin {
     throw new PdfError('PDF_PLUGIN_INSTALL_ERROR', describeDownloadFailure(result), {
       details: { salida: lastLines(result.output) },
       suggestion:
-        'Si ya tiene Chrome, Chromium o Edge, indicá su ruta con `arcli config establecer pdfNavegador <ruta>`.',
+        'Si ya tenés Chrome, Chromium o Edge, indicá su ruta con `arcli config establecer pdfNavegador <ruta>`.',
     });
   }
 

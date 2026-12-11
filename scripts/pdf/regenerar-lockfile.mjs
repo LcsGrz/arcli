@@ -50,7 +50,8 @@ function runNpm(cwd, args) {
 
 /** SHA-256 de lo que devuelve `url`, sin guardarlo. */
 async function sha256Of(url) {
-  const response = await fetch(url);
+  // Sin seguir redirecciones: se hashea solo lo que responde DOWNLOAD_HOST.
+  const response = await fetch(url, { redirect: 'error' });
 
   if (!response.ok || !response.body) {
     throw new Error(`${url} respondió ${response.status}.`);

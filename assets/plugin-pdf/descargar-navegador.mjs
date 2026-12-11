@@ -5,9 +5,9 @@
 // de Puppeteer no lo expone y no verifica lo que baja. Sin `baseUrl` ni `providers`, baja siempre de la URL de Chrome
 // for Testing: @puppeteer/browsers no lee las variables PUPPETEER_*_DOWNLOAD_BASE_URL (las lee el CLI de Puppeteer).
 //
-// Sale con 0 si quedó instalado, 2 si los hashes no son de este Puppeteer o no hay hash para la plataforma, y 3 si el
-// archivo descargado no coincide (install() ya lo borró).
-import { readFileSync } from 'node:fs';
+// Sale con 0 si quedó instalado (y deja verificado.json con el build, la plataforma y el hash), 2 si los hashes no son
+// de este Puppeteer o no hay hash para la plataforma, y 3 si el archivo descargado no coincide (install() ya lo borró).
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -47,7 +47,10 @@ const platform = browsers.detectBrowserPlatform();
 const expectedHash = platform ? checksums.sha256[platform] : undefined;
 
 if (!expectedHash) {
-  fail(EXIT_CHECKSUMS_DO_NOT_APPLY, `ARCLI no trae el hash de chrome-headless-shell para ${platform ?? process.platform}.`);
+  fail(
+    EXIT_CHECKSUMS_DO_NOT_APPLY,
+    `ARCLI no trae el hash de chrome-headless-shell para ${platform ?? process.platform}.`,
+  );
 }
 
 try {
@@ -59,9 +62,15 @@ try {
     platform,
   });
 
+  // La marca con la que `arcli pdf` acepta este navegador (PDF_BROWSER_VERIFIED_FILE en pdf-plugin.ts).
+  mkdirSync(cacheDir, { recursive: true });
+  writeFileSync(join(cacheDir, 'verificado.json'), `${JSON.stringify({ buildId, platform, sha256: expectedHash })}\n`);
   process.stdout.write(`${installed.executablePath}\n`);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
+
+  // install() borra el zip pero deja la carpeta del navegador que creo antes de bajarlo: que no quede nada.
+  rmSync(join(cacheDir, browsers.Browser.CHROMEHEADLESSSHELL), { force: true, maxRetries: 5, recursive: true });
 
   fail(/Integrity check failed/.test(message) ? EXIT_CHECKSUM_MISMATCH : 1, message);
 }

@@ -26,6 +26,7 @@ import {
   NPM_INSTALL_TIMEOUT_MS,
   PDF_BROWSER_CHECKSUMS_FILE,
   PDF_BROWSER_DOWNLOADER,
+  PDF_BROWSER_VERIFIED_FILE,
   PDF_PLUGIN_LOCK_FILES,
   PDF_PLUGIN_LOCK_FOLDER,
   PDF_PLUGIN_VERSION,
@@ -81,11 +82,31 @@ function fakeNodeModules(root: string, version = PDF_PLUGIN_VERSION): void {
   writeFileSync(join(puppeteer, 'package.json'), JSON.stringify({ name: 'puppeteer', version: '25.0.0' }));
 }
 
-function fakeBrowserDownload(cacheDir: string): void {
+const bundledChecksums = JSON.parse(readFileSync(join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_CHECKSUMS_FILE), 'utf8')) as {
+  buildId: string;
+  sha256: Record<string, string>;
+};
+
+/**
+ * Lo que deja el script de descarga: el navegador y, si `verified` no es `false`, la marca de verificado (por defecto,
+ * la del build y el hash de mac_arm que trae arcli).
+ */
+function fakeBrowserDownload(
+  cacheDir: string,
+  verified: false | Record<string, unknown> = {
+    buildId: bundledChecksums.buildId,
+    platform: 'mac_arm',
+    sha256: bundledChecksums.sha256.mac_arm,
+  },
+): void {
   const folder = join(cacheDir, 'chrome-headless-shell', 'mac_arm-1', 'chrome-headless-shell-mac-arm64');
 
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, process.platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell'), '');
+
+  if (verified) {
+    writeFileSync(join(cacheDir, PDF_BROWSER_VERIFIED_FILE), JSON.stringify(verified));
+  }
 }
 
 describe('PdfPlugin', () => {
@@ -228,6 +249,56 @@ describe('PdfPlugin', () => {
     expect(options.env).toEqual({ HTTPS_PROXY: 'http://proxy:3128' });
     expect(status).toMatchObject({ browserSource: 'descargado', installed: true });
     expect(findDownloadedBrowser(join(path, 'browsers'))).toBeDefined();
+  });
+
+  it.each([
+    ['sin la marca de verificado (lo bajaba el CLI de Puppeteer)', false as const],
+    ['de otro build', { buildId: '1.0.0.0', platform: 'mac_arm', sha256: bundledChecksums.sha256.mac_arm }],
+    ['con otro hash', { buildId: bundledChecksums.buildId, platform: 'mac_arm', sha256: '0'.repeat(64) }],
+    ['con una plataforma que no existe', { buildId: bundledChecksums.buildId, platform: 'toString', sha256: 'x' }],
+  ])('a browser downloaded before %s is not used, and install downloads it again', async (_name, verified) => {
+    const path = join(createTempDir(), 'pdf');
+    const previous = join(path, 'browsers', 'de-antes');
+
+    fakeNpmInstall(path);
+    fakeBrowserDownload(join(path, 'browsers'), verified);
+    writeFileSync(previous, '');
+
+    const runProcess = vi.fn<ProcessRunner>(async (_command, args) => {
+      // El script corre con browsers/ ya borrado.
+      expect(existsSync(at(args, 2))).toBe(false);
+      fakeBrowserDownload(at(args, 2));
+
+      return { code: 0, output: '' };
+    });
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path, runProcess });
+
+    expect(plugin.getStatus()).toMatchObject({ browser: undefined, installed: false });
+    expect(() => plugin.load()).toThrow(/No se encontró un navegador/);
+
+    expect(await plugin.install()).toMatchObject({ browserSource: 'descargado', installed: true });
+    expect(runProcess).toHaveBeenCalledTimes(1);
+    expect(existsSync(previous)).toBe(false);
+  });
+
+  it('a download that exits 0 without the verified mark is not accepted', async () => {
+    const path = join(createTempDir(), 'pdf');
+
+    fakeNpmInstall(path);
+
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => undefined,
+      path,
+      runProcess: async (_command, args) => {
+        fakeBrowserDownload(at(args, 2), false);
+
+        return { code: 0, output: '' };
+      },
+    });
+
+    await expect(plugin.install()).rejects.toMatchObject({ code: 'PDF_PLUGIN_INSTALL_ERROR' });
+    expect(existsSync(join(path, 'browsers'))).toBe(false);
   });
 
   it.each([
