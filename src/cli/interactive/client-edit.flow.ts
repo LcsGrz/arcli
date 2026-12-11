@@ -194,8 +194,9 @@ function editInputOf(draft: EditDraft): ClientEditInput {
   };
 }
 
-/** Lo que se guardó al editar: los avisos del padrón, que van debajo de la ficha. */
+/** Lo que pasó con "Listo": si se guardó algo y los avisos del padrón, que van debajo de la ficha. */
 export interface SavedEdit {
+  readonly saved: boolean;
   readonly warnings: readonly string[];
 }
 
@@ -327,7 +328,7 @@ async function saveEdit(
       refreshFromPadron: draft.padron,
     });
 
-    return { warnings: result.warnings };
+    return { saved: result.saved, warnings: result.warnings };
   } catch (error) {
     if (!(error instanceof AppError) || error.code !== 'CLIENT_CHANGED') {
       throw error;

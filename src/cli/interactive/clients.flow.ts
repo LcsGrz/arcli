@@ -176,7 +176,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       const edited = await editClientFlow(context, client);
 
       // Lo guardado se confirma con la ficha y su pie `GUARDADO`, y los avisos debajo, como al agregar.
-      client = await writeSheet(context, client, edited !== undefined);
+      client = await writeSheet(context, client, edited?.saved === true);
 
       if (edited) {
         writeClientWarnings(PADRON_WARNINGS, edited.warnings);

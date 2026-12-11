@@ -47,6 +47,11 @@ export interface ClientResult {
   readonly warnings: readonly string[];
 }
 
+/** Lo que devuelve `editClient`: `saved` dice si se guardó algo (`--padron` en testing, solo, no guarda nada). */
+export interface ClientEditResult extends ClientResult {
+  readonly saved: boolean;
+}
+
 /**
  * El cliente de `<cliente>` (id, alias o documento). Si no está, `CLIENT_NOT_FOUND` con hasta 3 parecidos por nombre
  * (la búsqueda de la lista) en la sugerencia.
@@ -208,7 +213,7 @@ export async function editClient(
   ref: string,
   input: ClientEditInput,
   options: ClientWriteOptions & { readonly expectedUpdatedAt?: string; readonly refreshFromPadron?: boolean },
-): Promise<ClientResult> {
+): Promise<ClientEditResult> {
   const parsed = parseClientEditInput(input);
 
   if (
@@ -253,14 +258,14 @@ export async function editClient(
 
   // `--padron` en testing, solo: no hay nada que guardar.
   if (Object.keys(all).length === 0) {
-    return { client, warnings: fromPadron.warnings };
+    return { client, saved: false, warnings: fromPadron.warnings };
   }
 
   const updated = await store.update(client.id, all, {
     expectedUpdatedAt: options.expectedUpdatedAt ?? client.updatedAt,
   });
 
-  return { client: updated, warnings: fromPadron.warnings };
+  return { client: updated, saved: true, warnings: fromPadron.warnings };
 }
 
 /**

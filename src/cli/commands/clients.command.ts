@@ -328,18 +328,23 @@ const PADRON_WARNINGS = 'Padrón';
 const LOCAL_DATA_WARNINGS = 'Datos locales';
 
 /**
- * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha con el pie `GUARDADO` y los
- * avisos en stderr: los del padrón y los de las copias, cada uno con su título.
+ * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha (con el pie `GUARDADO` si se guardó algo:
+ * `editar --padron` en testing no guarda nada) y los avisos en stderr: los del padrón y los de las copias, cada uno
+ * con su título.
  */
-function writeResult(context: ClientsContext, result: { client: StoredClient; warnings: readonly string[] }): void {
+function writeResult(
+  context: ClientsContext,
+  result: { client: StoredClient; warnings: readonly string[] },
+  saved: boolean,
+): void {
   if (context.json) {
-    writeTerminalJson(serializeClientResult({ ...result, warnings: warningsOf(context, result.warnings) }));
+    writeTerminalJson(serializeClientResult({ client: result.client, warnings: warningsOf(context, result.warnings) }));
 
     return;
   }
 
   writeTerminalOutput(
-    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved: true }),
+    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved }),
   );
   writeWarnings(PADRON_WARNINGS, result.warnings);
   writeWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
@@ -391,7 +396,7 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
     padron: padronOptions(command, context, enabled),
   });
 
-  writeResult(context, result);
+  writeResult(context, result, true);
 }
 
 async function editClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {
@@ -404,7 +409,7 @@ async function editClientCommand(ref: string, options: OptionValues, command: Co
     refreshFromPadron: options.padron === true,
   });
 
-  writeResult(context, result);
+  writeResult(context, result, result.saved);
 }
 
 /**

@@ -79,7 +79,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 | Lista                                                   | Un comando, `listingPanel` con `formatTableRows`; el asistente, `pointerRow` con `scrollWindow`                   | Sin color                                     |
 | Lista vacía                                             | `noticePanel`                                                                                                     | `muted`                                       |
 | Confirmación de algo que borra o reemplaza              | `attentionPanel` titulado con la acción y la pregunta en "No" (`confirmBelow`; en el asistente, `confirm`)        | `warning`                                     |
-| Resultado de algo que tiene ficha (cliente, config)     | Su `sheetPanel` con pie `GUARDADO`; en `config establecer`, la config entera                                      | Pie en `success`                              |
+| Resultado de algo con ficha (salvo las excepciones)     | Su `sheetPanel` con pie `GUARDADO`; en `config establecer`, `eliminar` y `agregar cuenta`, la config entera       | Pie en `success`                              |
 | Resultado sin objeto (borrar, instalar, guardar el PDF) | `noticePanel`                                                                                                     | `success`                                     |
 | Cancelado, no se hizo nada                              | `noticePanel`                                                                                                     | `muted`                                       |
 | Comando para copiar                                     | `commandPanel`, con un solo aspecto: el texto arriba y el comando pegado debajo, sin línea en blanco ni negrita   | Texto `muted`, comando `info`                 |
@@ -95,6 +95,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 - **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe, como el resto.
 - **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
 - **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
+- **Lo guardado en la config desde el asistente** (Modificar configuración, Configuración guiada, Cuentas bancarias, el CBU y el receptor que se guardan después del CAE): `noticePanel` en `success`, no la ficha con `GUARDADO`. Se vuelve a la lista, que ya muestra el valor, y la config entera taparía la pantalla.
 - **Menús del asistente:** los grupos de opciones llevan un título en negrita dentro de la lista, no `sectionHeading`: ordenan lo que se elige, no son una sección de la salida.
 
 ## Layout
