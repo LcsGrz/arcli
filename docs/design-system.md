@@ -267,7 +267,7 @@ Nunca `N/D`: no dice si falta, no aplica o falló. `renderKeyValueRows` no muest
 
 - **Resultados a stdout, errores y avisos a stderr.** Con `--json`, stdout queda solo para el JSON.
 - **Siempre por `writeTerminal*`:** sanitizan el texto de afuera (observaciones de ARCA, datos del usuario). No uses `process.stdout.write` para contenido.
-- **Preguntas que borran o reemplazan** (restaurar una copia, eliminar un cliente): arrancan en "No", así un Enter de más no toca nada. En un comando van con una sola línea en blanco debajo del panel que dice qué pasa (`confirmBelow`).
+- **Preguntas que borran o reemplazan** (restaurar una copia, eliminar un cliente, reemplazar un certificado o un libro IVA): arrancan en "No", así un Enter de más no toca nada. En un comando van con una sola línea en blanco debajo del panel que dice qué pasa (`confirmBelow`).
 - **Para stderr se pasa una función:** `writeTerminalError(() => formatCliError(error))`. El color depende de si stderr es una terminal, y eso se decide mientras se arma el panel.
 
 ## Antes de sumar una pantalla
@@ -290,7 +290,6 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 [Un tipo, un componente](#un-tipo-un-componente) todavía no se cumple en todo. Cada parte tiene su tanda:
 
 - **Avisos:** las claves deprecadas de `config` y las opciones globales que no aplican salen en una línea suelta; los avisos que llegan después del PDF salen en un panel cada uno; `arcli datos`, `clientes agregar` y `editar`, `config establecer` y el monotributo sin conexión juntan párrafos o viñetas a mano en `attentionPanel`.
-- **Confirmaciones:** `certificado importar` pregunta si reemplaza con una línea suelta, y el asistente con un aviso amarillo; el libro IVA que ya existe lo dice en la pregunta, con el botón "Reemplazar" en vez de "Sí, reemplazar".
 - **Errores, vacíos y cancelado:** la tabla de actividades de WSFEX que falla sale en `muted` y los puntos de venta que fallan, en una línea gris; el vacío del selector de comprobantes sale en `warning` y los de `clientes`, `datos copias` y clientes desde comprobantes, en `info`; el cliente sin comprobantes es una fila de su tabla; tres pantallas del asistente cancelan con una línea gris.
 - **`GUARDADO` y panel de comando:** `clientes editar` y `config establecer` no llevan el pie, y el asistente, al editar un cliente, dice "Se guardaron los cambios." en vez de mostrar la ficha; cómo actualizar usa otro aspecto de `commandPanel`, con `instruction`.
 - **Dinero y eventos:** las cuotas de `arcli monotributo --completa` van sin `$`; los eventos de ARCA del comprobante salen en `dataPanel('Eventos')`.

@@ -3,7 +3,7 @@ import { basename, dirname } from 'node:path';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
-import { sheetPanel } from '../../ui/components';
+import { attentionPanel, sheetPanel } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -173,6 +173,14 @@ export function formatImportedCertificateAsText(imported: ImportedCertificate): 
   );
 
   return `${panel}\n${guideLine()}`;
+}
+
+/**
+ * Lo que se muestra antes de reemplazar el certificado configurado, en `certificado importar` y en el asistente: la caja
+ * titulada con la acción y, adentro, cuál es el que está (el texto de `CERTIFICATE_REPLACE_CONFIRMATION`).
+ */
+export function formatCertificateReplacementAsText(detail: string): string {
+  return attentionPanel('Reemplazar certificado', detail);
 }
 
 export function serializeImportedCertificate(imported: ImportedCertificate) {

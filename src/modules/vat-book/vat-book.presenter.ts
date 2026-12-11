@@ -7,6 +7,7 @@ import {
 import { MONTH_NAMES } from '../../lib/dates/periods';
 import { AppError } from '../../lib/errors/app-error';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { attentionPanel } from '../../ui/components';
 import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
@@ -337,11 +338,24 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
   });
 }
 
+/** Ya hay un libro de ese mes en esa carpeta: el texto del error del comando y de la caja del asistente. */
+function vatBookExistsText(folder: string, periodo: string): string {
+  return `Ya hay un libro de ${formatPeriod(periodo)} en ${folder}.`;
+}
+
 /** `VAT_BOOK_REPLACE_CONFIRMATION`: ya hay un libro de ese mes en esa carpeta. */
 export function vatBookReplaceError(folder: string, periodo: string): AppError {
-  return new AppError(`Ya hay un libro de ${formatPeriod(periodo)} en ${folder}.`, {
+  return new AppError(vatBookExistsText(folder, periodo), {
     code: 'VAT_BOOK_REPLACE_CONFIRMATION',
     details: { path: folder },
     suggestion: 'Para pisarlo, sumá `--reemplazar`; para dejarlo, elegí otra carpeta con `--carpeta`.',
   });
+}
+
+/**
+ * Lo que muestra el asistente antes de reemplazar un libro ya escrito: la caja titulada con la acción y el mismo texto
+ * que `VAT_BOOK_REPLACE_CONFIRMATION` en el comando.
+ */
+export function formatVatBookReplacementAsText(folder: string, periodo: string): string {
+  return attentionPanel('Reemplazar libro', vatBookExistsText(folder, periodo));
 }

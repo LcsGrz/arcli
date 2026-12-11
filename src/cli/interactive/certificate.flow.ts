@@ -5,6 +5,7 @@ import { isFileSystemError } from '../../lib/files/file-error';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { upperFirst } from '../../lib/text/title-case';
 import {
+  formatCertificateReplacementAsText,
   formatCertificateStatusAsText,
   formatGeneratedRequestAsText,
   formatImportedCertificateAsText,
@@ -77,10 +78,12 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
         throw error;
       }
 
-      writeTerminalOutput(noticePanel(error.message, 'warning'));
+      // La misma caja que `arcli certificado importar`, y la pregunta en "No".
+      writeTerminalOutput(formatCertificateReplacementAsText(error.message));
 
       if (
         !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
+          compactTop: true,
           defaultAnswer: false,
         }))
       ) {
