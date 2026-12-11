@@ -157,6 +157,7 @@ function listRule(): Separator {
 /**
  * La leyenda de `ultimos` debajo de la linea de cierre, con `legendLines` como la del comando: centrada en el ancho de
  * la linea y partida en lineas parejas. Un Separator vacio dibujaria su linea por defecto: una en blanco va como ' '.
+ * @internal Exportada para el test de la leyenda.
  */
 export function legendSeparators(legend: readonly string[]): Separator[] {
   return legendLines(legend, statusBarWidth() - 1).map((row) => new Separator(row === '' ? ' ' : row));
