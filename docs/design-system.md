@@ -87,7 +87,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 | Fecha                                                   | `formatDateLabel` si viene de ARCA; `formatArgentineDate` si es un instante                                       | Sin color                                     |
 | Dinero                                                  | `formatMoneyLabel`, con `$` en cada celda, también en las tablas de importes                                      | Sin color                                     |
 
-- **El tono de la ficha lo pone el panel,** no cada presenter: `sheetPanel` atenúa las etiquetas para que se lea primero el valor; `ticketPanel` las deja en negrita porque el comprobante es un documento y la etiqueta ordena la lectura.
+- **El tono de la etiqueta lo pone el panel donde van las filas,** no el presenter: `renderKeyValueRows` las atenúa por defecto, las de una ficha, para que se lea primero el valor; con `panel: 'ticket'`, las del comprobante, las deja en negrita porque es un documento y la etiqueta ordena la lectura. El presenter solo dice en qué panel van, nunca el tono.
 - **Una lista dentro de un aviso:** los mensajes de ARCA, numerados con `formatArcaMessages`; los avisos de ARCLI, con las viñetas de `attentionNoticesPanel`.
 
 **Excepciones**, cada una con su motivo:
