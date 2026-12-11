@@ -1,10 +1,17 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import type { BankAccount } from '../config/bank-accounts';
 import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { extrasWithCountry, resolveNamedClientCountry } from './client-country';
 import { clientAlreadyExistsError, clientNotFoundError, type SimilarClient } from './client-errors';
-import { applyHabitualChanges, type HabitualFamily, habitualFamilyOf, hasHabitualChanges } from './client-habitual';
+import {
+  applyHabitualChanges,
+  type HabitualFamily,
+  habitualFamilyOf,
+  hasHabitualChanges,
+  resolveHabitualBankAccount,
+} from './client-habitual';
 import {
   assertClientCanBeSaved,
   type ClientCountries,
@@ -108,6 +115,11 @@ export async function showClient(
 
 /** Lo que necesitan `agregar` y `editar` además de la base. */
 export interface ClientWriteOptions {
+  /**
+   * Las cuentas bancarias de la config, para la cuenta habitual (`--cuenta <nombre|CBU>`): se guarda el nombre de una
+   * de ellas. Sin ellas, como sin cuentas guardadas: una cuenta habitual es error.
+   */
+  readonly bankAccounts?: readonly BankAccount[];
   /** La tabla de países de ARCA, para `paisDestino` por nombre; sin ella, solo el código. */
   readonly countries?: ClientCountries;
   /**
@@ -131,7 +143,12 @@ export async function addClient(
 
   // Los valores habituales van a la familia del cliente, que se sabe sin red (el padrón no cambia el documento ni el
   // país): un valor de la otra familia corta antes de la tabla de países y del padrón.
-  const habitual = applyHabitualChanges(undefined, familyBeforeNetwork(parsed), parsed.habitual);
+  const family = familyBeforeNetwork(parsed);
+  const habitual = applyHabitualChanges(
+    undefined,
+    family,
+    resolveHabitualBankAccount(parsed.habitual, family, options.bankAccounts ?? []),
+  );
 
   // Uno repetido corta antes de la red (la tabla de países, el padrón). `create` lo vuelve a mirar en su transacción.
   await assertNotSaved(store, parsed.data);
@@ -209,7 +226,7 @@ export async function editClient(
 
   // Que exista, antes de la red (la tabla de países, el padrón), y los valores habituales en su familia.
   const client = await findClient(store, ref);
-  const habitual = habitualChangesOf(client, parsed);
+  const habitual = habitualChangesOf(client, parsed, options.bankAccounts ?? []);
   const changes = await withCountry(parsed, options.countries, client.extras);
   let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
 
@@ -269,6 +286,7 @@ function familyBeforeNetwork(
 function habitualChangesOf(
   client: StoredClient,
   parsed: ParsedClient<ClientChanges>,
+  bankAccounts: readonly BankAccount[],
 ): Pick<ClientChanges, 'valoresPorDefecto'> {
   if (!hasHabitualChanges(parsed.habitual)) {
     return {};
@@ -276,7 +294,9 @@ function habitualChangesOf(
 
   const family = familyBeforeNetwork(parsed, client);
 
-  return { valoresPorDefecto: applyHabitualChanges(client.valoresPorDefecto, family, parsed.habitual) ?? null };
+  const changes = resolveHabitualBankAccount(parsed.habitual, family, bankAccounts);
+
+  return { valoresPorDefecto: applyHabitualChanges(client.valoresPorDefecto, family, changes) ?? null };
 }
 
 /**

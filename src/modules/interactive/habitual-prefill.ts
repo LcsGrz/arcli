@@ -75,7 +75,8 @@ export function advancedWithHabitual(
  */
 export function habitualOfReceiver(
   state: Parameters<typeof activeSavedClient>[0],
-  voucherKind: Pick<VoucherKindDefinition, 'letter'> | undefined,
+  // Con la familia: sin ella, `billingHabitualFor` saca la cuenta de la FCE y la lista no se entera si cambia.
+  voucherKind: Pick<VoucherKindDefinition, 'family' | 'letter'> | undefined,
 ): BillingHabitual | undefined {
   const client = activeSavedClient(state);
   const values = client && billingHabitualFor(client.habitual, voucherKind).values;
@@ -188,4 +189,41 @@ export function hasHabitualIvaRate(
   voucherKind: Pick<VoucherKindDefinition, 'letter'> | undefined,
 ): boolean {
   return client !== undefined && billingHabitualFor(client.habitual, voucherKind).values.alicuotaIva !== undefined;
+}
+
+/** La cuenta bancaria habitual del receptor: el nombre que guarda el cliente y cómo se lo nombra en pantalla. */
+export interface HabitualBankAccount {
+  readonly client: string;
+  readonly cuenta: string;
+}
+
+/**
+ * La cuenta habitual del cliente que sigue siendo el receptor, solo en una factura FCE (`billingHabitualFor`): la
+ * lista de cuentas arranca en ella y, sin elegir, va esa, como con `--cliente`. Puede no estar guardada: entonces se
+ * avisa y arranca en la predeterminada (decidido el 11/12).
+ */
+export function habitualBankAccountOf(
+  state: Parameters<typeof activeSavedClient>[0],
+  voucherKind: Pick<VoucherKindDefinition, 'family' | 'letter'> | undefined,
+): HabitualBankAccount | undefined {
+  const client = activeSavedClient(state);
+  const cuenta = client && billingHabitualFor(client.habitual, voucherKind).values.cuenta;
+
+  return client && cuenta !== undefined ? { client: client.name ?? client.ref, cuenta } : undefined;
+}
+
+/**
+ * El aviso de una cuenta habitual que ya no está guardada: el asistente no corta (el comando sí, con
+ * `missingHabitualBankAccountError`) y arranca en `start`, la predeterminada o la única. `asked`: se pregunta la cuenta
+ * (con una sola, no: va esa). Dice cómo arreglarla para las próximas, en el asistente: sin cuentas guardadas, sacarla.
+ */
+export function missingHabitualBankAccountNotice(
+  habitual: HabitualBankAccount,
+  { asked, start }: { readonly asked: boolean; readonly start: { readonly nombre: string } | undefined },
+): string {
+  const next = !start ? 'escribí el CBU' : asked ? `va ${start.nombre}, salvo que elijas otra` : `va ${start.nombre}`;
+  // Sin cuentas guardadas no hay otra que elegirle: solo se le puede sacar.
+  const fix = start ? 'elegile otra o sacala' : 'sacala';
+
+  return `La cuenta bancaria habitual de ${habitual.client} (${habitual.cuenta}) ya no está guardada: ${next}. Para las próximas facturas, ${fix} en Clientes > Editar.`;
 }

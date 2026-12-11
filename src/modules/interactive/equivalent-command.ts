@@ -7,6 +7,7 @@ import type { BillingCommandInput } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
+import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import type { BankAccount } from '../config/bank-accounts';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 
@@ -107,48 +108,77 @@ function associatedFlags(input: BillingCommandInput, issuerCuit: number | undefi
 }
 
 /**
- * La cuenta de la FCE como la toma el CLI: nada si es la predeterminada (va sin flags), `--cuenta` si es otra guardada y
- * `--cbu` con `--alias` si se escribió a mano.
+ * La cuenta que el CLI pone sin flags: con `--cliente`, la habitual del cliente (ninguna si ya no está guardada: pegado
+ * sin la cuenta daría su error); si no, la predeterminada.
  */
-function bankAccountFlags(input: BillingCommandInput, predeterminada: BankAccount | undefined): string[] {
+function impliedBankAccount(
+  options: Pick<EquivalentCommandOptions, 'bankAccounts' | 'defaultBankAccount'>,
+  habitualAccount: string | undefined,
+): BankAccount | undefined {
+  const { account, missingHabitual } = resolveBankAccountChoice(
+    { accounts: options.bankAccounts ?? [], predeterminada: options.defaultBankAccount },
+    { habitual: habitualAccount },
+  );
+
+  return missingHabitual === undefined ? account : undefined;
+}
+
+/**
+ * La cuenta de la FCE como la toma el CLI: nada si es la que pondría sin flags (`impliedBankAccount`), `--cuenta` si es
+ * otra guardada y `--cbu` con `--alias` si se escribió a mano.
+ */
+function bankAccountFlags(
+  input: BillingCommandInput,
+  implied: BankAccount | undefined,
+  saved: readonly BankAccount[],
+): string[] {
   if (input.bankAccount !== undefined) {
-    return input.bankAccount === predeterminada?.nombre ? [] : ['--cuenta', input.bankAccount];
+    return input.bankAccount === implied?.nombre ? [] : ['--cuenta', input.bankAccount];
   }
 
   if (!input.cbu) {
     return [];
   }
 
-  if (predeterminada && isSameCbu(input.cbu, predeterminada.cbu) && input.cbuAlias === predeterminada.alias) {
+  const { cbu, cbuAlias } = input;
+  const same = (account: BankAccount | undefined) =>
+    account !== undefined && isSameCbu(cbu, account.cbu) && cbuAlias === account.alias;
+
+  if (same(implied)) {
     return [];
   }
 
-  return ['--cbu', input.cbu, ...(input.cbuAlias ? ['--alias', input.cbuAlias] : [])];
+  // La predeterminada cuando el CLI pondría otra (la habitual de `--cliente`, o ninguna si ya no está): por nombre.
+  const account = saved.find(same);
+
+  return account ? ['--cuenta', account.nombre] : ['--cbu', cbu, ...(cbuAlias ? ['--alias', cbuAlias] : [])];
+}
+
+/** Lo que el comando equivalente necesita además de la entrada. */
+export interface EquivalentCommandOptions {
+  /** Las cuentas guardadas: para la habitual del cliente guardado, que `--cliente` pone sin `--cuenta`. */
+  readonly bankAccounts?: readonly BankAccount[];
+  /** La cuenta predeterminada de la config: en una FCE con ella, el comando no lleva ni `--cuenta` ni `--cbu`. */
+  readonly defaultBankAccount?: BankAccount;
+  /** `moneda` de la config: si es extranjera, el comando en pesos lo tiene que decir o tomaria esa. */
+  readonly defaultCurrency?: string;
+  readonly environment: 'produccion' | 'testing';
+  /** CUIT emisor: un asociado de ese CUIT en una nota común va sin `--acuit`, porque es lo que toma el CLI sin el flag. */
+  readonly issuerCuit?: number;
+  /** Para qué shell van las comillas (POSIX o PowerShell en `win32`). */
+  readonly platform: NodeJS.Platform;
+  /**
+   * El cliente guardado que eligió quien emite: si la entrada todavía es de él (`input.savedClient`), el comando
+   * lleva `--cliente` y solo lo que se cambió a mano.
+   */
+  readonly savedClient?: SavedClientChoice;
 }
 
 /**
  * Comando de CLI que reproduce exactamente la entrada armada por el asistente.
  * Se muestra antes de emitir para que el usuario pueda repetirlo sin el modo interactivo.
  */
-export function buildEquivalentCommand(
-  input: BillingCommandInput,
-  options: {
-    /** La cuenta predeterminada de la config: en una FCE con ella, el comando no lleva ni `--cuenta` ni `--cbu`. */
-    readonly defaultBankAccount?: BankAccount;
-    /** `moneda` de la config: si es extranjera, el comando en pesos lo tiene que decir o tomaria esa. */
-    readonly defaultCurrency?: string;
-    readonly environment: 'produccion' | 'testing';
-    /** CUIT emisor: un asociado de ese CUIT en una nota común va sin `--acuit`, porque es lo que toma el CLI sin el flag. */
-    readonly issuerCuit?: number;
-    /** Para qué shell van las comillas (POSIX o PowerShell en `win32`). */
-    readonly platform: NodeJS.Platform;
-    /**
-     * El cliente guardado que eligió quien emite: si la entrada todavía es de él (`input.savedClient`), el comando
-     * lleva `--cliente` y solo lo que se cambió a mano.
-     */
-    readonly savedClient?: SavedClientChoice;
-  },
-): string {
+export function buildEquivalentCommand(input: BillingCommandInput, options: EquivalentCommandOptions): string {
   const client =
     options.savedClient && input.savedClient?.id === options.savedClient.link.id ? options.savedClient : undefined;
   const parts = [
@@ -199,7 +229,9 @@ export function buildEquivalentCommand(
   if (input.serviceStartDate) parts.push('--sd', input.serviceStartDate);
   if (input.serviceEndDate) parts.push('--sh', input.serviceEndDate);
   if (input.paymentDueDate) parts.push('--vto', input.paymentDueDate);
-  parts.push(...bankAccountFlags(input, options.defaultBankAccount));
+  parts.push(
+    ...bankAccountFlags(input, impliedBankAccount(options, client?.habitual.cuenta), options.bankAccounts ?? []),
+  );
   if (input.transferMode) parts.push('--transferencia', input.transferMode);
 
   parts.push(...associatedFlags(input, options.issuerCuit));

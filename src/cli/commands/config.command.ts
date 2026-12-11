@@ -25,6 +25,7 @@ import { checkProfileFromConfig } from '../arca-runtime';
 import { openConfigService, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from '../help';
+import { removedAccountsClientWarnings } from '../local-clients';
 import { startSpinner } from '../spinner';
 import { UsageErrorWithSuggestion } from '../usage-error';
 
@@ -229,14 +230,17 @@ export function registerConfigCommand(program: Command): void {
       '[cuenta]',
       'solo en `cuenta`: el nombre o el CBU de la que se borra; con una sola guardada, no hace falta',
     )
-    .action((key: string, account: string | undefined, _options: unknown, command: Command) => {
+    .action(async (key: string, account: string | undefined, _options: unknown, command: Command) => {
       // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
-      withConfigService((service) => {
-        const change = service.repairUnset(key, account);
+      const change = withConfigService((service) => service.repairUnset(key, account));
+      // Una cuenta que era la habitual de un cliente se elimina igual: se avisa a quiénes (decidido el 11/12).
+      const clientWarnings = await removedAccountsClientWarnings(change.config, change.removedBankAccounts);
+      const warnings = [...(change.warnings ?? []), ...clientWarnings];
 
-        warnIfDeprecatedKey(key, 'eliminar');
-        printConfigChange(service, change, command);
-      });
+      warnIfDeprecatedKey(key, 'eliminar');
+      withConfigService((service) =>
+        printConfigChange(service, { ...change, ...(warnings.length > 0 ? { warnings } : {}) }, command),
+      );
     });
   registerJsonOption(eliminarCommand);
   configureSpanishHelp(eliminarCommand);

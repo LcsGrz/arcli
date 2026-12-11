@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { resolveBankAccountChoice } from '../../../modules/config/bank-account-choice';
 import {
   type BankAccount,
   findBankAccount,
@@ -5,10 +8,15 @@ import {
   type SavedBankAccounts,
 } from '../../../modules/config/bank-accounts';
 import { formatBankAccountLine, formatBankAccountOption } from '../../../modules/config/config.presenter';
+import {
+  type HabitualBankAccount,
+  missingHabitualBankAccountNotice,
+} from '../../../modules/interactive/habitual-prefill';
 import { type InvoiceState, isFceInvoiceState } from '../../../modules/interactive/invoice-input';
 import { bankAccountToSave } from '../../../modules/interactive/steps/config-offer';
 import { validateCbu, validateOptionalCbuAlias } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
+import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { editable, type StepEdit } from '../editable-data';
 import { askTextStep, type Choice, chooseStep } from '../prompts';
 import { offerSavingBankAccount } from '../save-to-config';
@@ -23,6 +31,11 @@ export interface CbuStepsOptions<S> {
    * la de `startAt` (en "Repetir", el comprobante que se repite).
    */
   readonly dependsOn?: readonly WizardDependency[];
+  /**
+   * La cuenta habitual del cliente guardado que es el receptor (`habitualBankAccountOf`): la lista arranca en ella. Si
+   * ya no está guardada, se avisa y arranca en la predeterminada (o la única).
+   */
+  readonly habitual?: (state: S) => HabitualBankAccount | undefined;
   /** Un CBU con el que arranca la lista si está guardado: en "Repetir", el del original (P8). */
   readonly startAt?: (state: S) => string | undefined;
 }
@@ -31,7 +44,7 @@ export interface CbuStepsOptions<S> {
  * La cuenta bancaria de la FCE, para "Emitir factura" y "Repetir". Sin cuentas guardadas, el CBU y su alias (Enter lo
  * omite, como sin `--alias`), como en la 2.7. Con dos o más (o con una que no es la predeterminada), "¿En qué cuenta te
  * pagan?" con cada una y "Otra cuenta", que sigue con el CBU y el alias; arranca en la elegida, en la de `startAt` si
- * está guardada o en la predeterminada. Con una sola, no se pregunta, pero "Cuenta bancaria" de "¿Qué datos
+ * está guardada, en la habitual del cliente (`habitual`) si está guardada o en la predeterminada. Con una sola, no se pregunta, pero "Cuenta bancaria" de "¿Qué datos
  * cambiamos?" abre la misma lista. Las reglas de qué cuenta va son las de `--cuenta` y `--cbu` (`buildInvoiceInput`).
  */
 export function cbuSteps<S extends InvoiceState>(
@@ -51,6 +64,19 @@ export function cbuSteps<S extends InvoiceState>(
     })),
     { name: 'Otra cuenta (escribir el CBU)', value: OTHER },
   ];
+  /**
+   * Sin respuesta, la cuenta con la que arranca: la habitual del receptor si está guardada o la predeterminada, con la
+   * regla de `--cuenta` (`resolveBankAccountChoice`), y la habitual que ya no está, para avisarla.
+   */
+  const implied = (state: S) => {
+    const habitual = isFceInvoiceState(state) ? options.habitual?.(state) : undefined;
+    const { account, missingHabitual } = resolveBankAccountChoice(
+      { accounts, predeterminada },
+      { habitual: habitual?.cuenta },
+    );
+
+    return { account, missing: missingHabitual === undefined ? undefined : habitual };
+  };
   const marked = (state: S, previous: Partial<S> | undefined): string | typeof OTHER | undefined => {
     const answer = previous?.bankAccount;
 
@@ -59,13 +85,13 @@ export function cbuSteps<S extends InvoiceState>(
     }
 
     const startAt = options.startAt?.(state);
-    const account =
+
+    return (
       (answer && findBankAccount(accounts, answer.nombre)) ??
       (startAt === undefined ? undefined : findBankAccount(accounts, startAt)) ??
-      predeterminada ??
-      accounts[0];
-
-    return account?.nombre;
+      implied(state).account ??
+      accounts[0]
+    )?.nombre;
   };
   const edit: StepEdit<S> = {
     describe: (state) => {
@@ -80,12 +106,35 @@ export function cbuSteps<S extends InvoiceState>(
         return `${state.cbu}${state.cbuAlias ? ` (${state.cbuAlias})` : ''}`;
       }
 
-      return predeterminada ? formatBankAccountLine(predeterminada, true) : '';
+      const start = implied(state).account;
+
+      return start ? formatBankAccountLine(start, isDefault(start)) : '';
     },
     id: 'cbu',
     label: accounts.length > 0 ? 'Cuenta bancaria' : 'CBU y alias',
   };
 
+  const habitualNotice: WizardStep<S> = {
+    // No pregunta: solo el aviso de una cuenta habitual que ya no está, antes de la lista (o sin ella, con una sola).
+    name: 'cuenta-habitual',
+    run: async () => ({}) as Partial<S>,
+    skip: () => true,
+    skipNotice: async (state, { before }) => {
+      const habitual = implied(state).missing;
+
+      // Al editar, solo si cambió (otro cliente u otro comprobante).
+      if (!habitual || (before !== undefined && isDeepStrictEqual(implied(before).missing, habitual))) {
+        return;
+      }
+
+      writeTerminalOutput(
+        noticePanel(
+          missingHabitualBankAccountNotice(habitual, { asked: listed, start: predeterminada ?? accounts[0] }),
+          'warning',
+        ),
+      );
+    },
+  };
   const steps: Array<WizardStep<S>> = [
     {
       name: 'cuenta',
@@ -133,7 +182,7 @@ export function cbuSteps<S extends InvoiceState>(
     },
   ];
 
-  return steps.map((step) => editable(step, edit));
+  return [habitualNotice, ...steps.map((step) => editable(step, edit))];
 }
 
 /**

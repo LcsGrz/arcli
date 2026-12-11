@@ -70,7 +70,7 @@ function createRules(scope: VoucherScope): string {
     );
   } else if (scope.isElectronicCredit) {
     rules.push(
-      'FCE: necesita CBU (--cbu, --cuenta o la cuenta predeterminada de la config); --transferencia es sca por defecto.',
+      'FCE: necesita CBU (--cbu, --cuenta, la cuenta habitual de --cliente o la predeterminada de la config); --transferencia es sca por defecto.',
     );
   }
 

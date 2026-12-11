@@ -10,9 +10,10 @@ import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associa
 
 import { resolveConfigExchangeRate } from './billing.currency';
 import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
-import { missingFceCbuError } from './billing.fce';
+import { missingFceCbuError, missingHabitualBankAccountError } from './billing.fce';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
+import type { HabitualAccountLayer } from './billing.saved-client';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
@@ -29,6 +30,8 @@ export interface BillingInputLayers {
    * (`billingHabitualLayer`): solo concepto, descripción, alícuota, moneda y condición de venta.
    */
   readonly client?: BillingJsonInput;
+  /** La cuenta bancaria habitual de ese cliente, en una factura FCE, si no se escribió otra cuenta ni un CBU. */
+  readonly habitualAccount?: HabitualAccountLayer;
   readonly defaults: BillingDefaults;
   readonly file: BillingJsonInput;
   readonly flags: BillingFlagInput;
@@ -331,11 +334,24 @@ export function resolveFceFields(layers: BillingInputLayers) {
     file.cbu === undefined || isSameCbu(file.cbu, account?.cbu ?? writtenCbu ?? fceDefaults?.defaultCbu)
       ? file.aliasCbu
       : undefined;
-  const choice = { alias: flags.aliasCbu ?? fileAlias, cbu: writtenCbu, nombre: account?.nombre };
+  const { habitualAccount } = layers;
+  const choice = {
+    alias: flags.aliasCbu ?? fileAlias,
+    cbu: writtenCbu,
+    habitual: habitualAccount?.cuenta,
+    nombre: account?.nombre,
+  };
   // En la factura FCE, la regla de la cuenta es la del asistente (`resolveBankAccountChoice`): un CBU guardado va con su
-  // alias y, sin elegir, la predeterminada. Fuera de ella va lo escrito, para que la validación diga que no lo lleva.
-  const { alias, cbu } = fceDefaults ? resolveBankAccountChoice(savedBankAccounts(fceDefaults), choice) : choice;
+  // alias y, sin elegir, la habitual del cliente o la predeterminada. Fuera de ella va lo escrito, para que la validación
+  // diga que no lo lleva.
+  const resolved = fceDefaults ? resolveBankAccountChoice(savedBankAccounts(fceDefaults), choice) : undefined;
+  const { alias, cbu } = resolved ?? choice;
   const savedAccounts = fceDefaults?.bankAccountsWithoutDefault;
+
+  // La habitual que ya no está es donde se le cobra: no cae en silencio a la predeterminada.
+  if (habitualAccount && resolved?.missingHabitual !== undefined) {
+    throw missingHabitualBankAccountError(habitualAccount, defaults.bankAccounts ?? []);
+  }
 
   // Sin CBU y con cuentas guardadas sin predeterminada, el error las nombra: lo demás lo controla `billing.fce`.
   if (voucherKind && cbu === undefined && savedAccounts) {
@@ -343,7 +359,10 @@ export function resolveFceFields(layers: BillingInputLayers) {
   }
 
   return {
-    bankAccount: account?.nombre ?? (fceDefaults ? undefined : accountRef),
+    bankAccount:
+      account?.nombre ??
+      (resolved?.isHabitual ? resolved.account?.nombre : undefined) ??
+      (fceDefaults ? undefined : accountRef),
     cancellation: written(layers, 'anulacion') === true,
     cbu,
     cbuAlias: alias,

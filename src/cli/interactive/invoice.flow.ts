@@ -14,7 +14,12 @@ import {
   receiverChoices,
   reciboChoices,
 } from '../../modules/interactive/choices';
-import { advancedWithHabitual, habitualConcept, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
+import {
+  advancedWithHabitual,
+  habitualBankAccountOf,
+  habitualConcept,
+  savedClientPdfOf,
+} from '../../modules/interactive/habitual-prefill';
 import {
   billingRuleEnv,
   buildInvoiceInput,
@@ -268,7 +273,11 @@ export function invoiceSteps(
     ...consumerIdentificationSteps(optionals, { amount: invoiceConsumerAmount, name: 'cf' }).map((step) =>
       editable(step, consumer),
     ),
-    ...cbuSteps(config),
+    ...cbuSteps(config, {
+      // Otro cliente guardado (u otro receptor) vuelve a arrancar la lista en su cuenta habitual.
+      dependsOn: [habitualDependency('cuenta')],
+      habitual: (state) => habitualBankAccountOf(state, state.voucherKind),
+    }),
     editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // La moneda o la cotizacion se eligieron en los opcionales: recien ahi se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {

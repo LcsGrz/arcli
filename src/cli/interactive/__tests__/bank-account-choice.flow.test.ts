@@ -7,11 +7,14 @@ import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defa
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import type { UnnumberedVoucherRequest } from '../../../modules/billing/voucher-request';
+import { findClient } from '../../../modules/clients/client-actions';
+import type { ClientData } from '../../../modules/clients/client-store';
 import { resolveConfigLocation } from '../../../modules/config/config.service';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { stripAnsi } from '../../../ui';
-import { parseBillingCommandPlan } from '../../commands/billing.command.parser';
+import { clientStore } from '../../__tests__/clients-seed.fixture';
+import { loadBillingCommandPlan, parseBillingCommandPlan } from '../../commands/billing.command.parser';
 import { withConfigService } from '../../config-service';
 import { dataDirectory } from '../../data-directory';
 import { runInvoiceFlow } from '../invoice.flow';
@@ -30,6 +33,7 @@ import {
   WHAT_TO_EDIT,
 } from './emission-edit.harness';
 import { captured, parseWithProgram } from './equivalent-command.parse';
+import { ACME, ISSUER_CUIT, removeLocalData, seedClients } from './saved-clients.fixture';
 import { createScreens, withoutTerminal } from './screens';
 import { NOW } from './screens.fixtures';
 import { onlyChoices, type ScriptedAnswer } from './script';
@@ -752,5 +756,206 @@ describe('decisiones del diseño sobre las dudas de los tests', () => {
     expect(paste.line).toContain(` --cbu ${GALICIA} --alias ${TYPED_ALIAS} `);
     expect(optional(requests.at(-1), '2102')).toBe(TYPED_ALIAS);
     expect(paste.input).toMatchObject({ cbu: GALICIA, cbuAlias: TYPED_ALIAS });
+  });
+});
+
+/*
+ * La cuenta habitual de un cliente guardado (P7): la lista arranca en la suya y el comando equivalente no la dice (la
+ * pone `--cliente`). Lo marcado `Propuesta:` no lo fija el diseño.
+ */
+describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
+  /** FCE A a ACME, cliente guardado, hasta el monto: lo que sigue es la cuenta. */
+  const FCE_A_TO_ACME: Steps = [
+    [/comprobante/, 'Factura de crédito electrónica A'],
+    [/A quién/, 'Cliente guardado'],
+    [/^¿A qué cliente\?/, 'ACME S.A.'],
+    [/Qué estás facturando/, 'Servicios'],
+    [/Monto total/, '6.050.000'],
+  ];
+  const acmeWith = (abc: Record<string, unknown>): ClientData => ({ ...ACME, valoresPorDefecto: { abc } });
+
+  /** El comando equivalente pegado con la misma config y la misma agenda: lo que arma `--cliente`. */
+  async function pastedWithClients(session: InteractiveSession) {
+    const line = shown.at(-1);
+
+    if (!line) {
+      throw new Error('No se mostró ningún comando equivalente.');
+    }
+
+    const { command, shortcut } = await parseWithProgram(line, 'linux');
+    const store = clientStore(dataDirectory(), ISSUER_CUIT);
+    const plan = await loadBillingCommandPlan(
+      command,
+      shortcut as VoucherShortcut,
+      billingDefaultsFromConfig(session.runtime.config),
+      { find: (ref) => findClient(store, ref), padron: false },
+    );
+
+    return { input: plan.inputs[0] as BillingCommandInput, line };
+  }
+
+  beforeEach(() => {
+    removeLocalData();
+  });
+
+  it('un cliente sin cuenta habitual: arranca en la predeterminada, como hoy', async () => {
+    await seedClients(acmeWith({ concepto: 'servicios' }));
+
+    const session = approvingSession(seedTwoAccounts());
+
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    expect(accountLists()[0]?.marked).toMatch(/^galicia — /);
+  });
+
+  it('arranca en la habitual del cliente, no en la predeterminada, y ARCA recibe esa', async () => {
+    await seedClients(acmeWith({ cuenta: 'nacion' }));
+
+    const session = approvingSession(seedTwoAccounts());
+    const requests = await walk(
+      [...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'nacion'], NO_OPTIONALS, NO_EMIT],
+      invoice(session),
+    );
+
+    expect(accountLists()[0]?.marked).toMatch(/^nacion — /);
+    expect(optional(requests.at(-1), '2101')).toBe(NACION);
+    expect(optional(requests.at(-1), '2102')).toBeUndefined();
+  });
+
+  it('el comando equivalente con la habitual no lleva --cuenta (la pone --cliente), y pegado va la misma', async () => {
+    await seedClients(acmeWith({ cuenta: 'nacion' }));
+
+    const session = approvingSession(seedTwoAccounts());
+
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'nacion'], NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    const paste = await pastedWithClients(session);
+
+    expect(paste.line).toContain(' --cliente acme');
+    expect(paste.line).not.toMatch(/--cbu|--alias|--cuenta/);
+    expect(paste.input.cbu).toBe(NACION);
+    expect(paste.input.cbuAlias).toBeUndefined();
+  });
+
+  // Propuesta: elegir la predeterminada cuando el cliente tiene otra habitual es elegir otra cuenta: el comando la dice,
+  // porque `--cliente` solo pondría la habitual.
+  it('elegir la predeterminada en vez de la habitual: el comando dice --cuenta galicia, y pegado va galicia', async () => {
+    await seedClients(acmeWith({ cuenta: 'nacion' }));
+
+    const session = approvingSession(seedTwoAccounts());
+    const requests = await walk(
+      [...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT],
+      invoice(session),
+    );
+    const paste = await pastedWithClients(session);
+
+    expect(optional(requests.at(-1), '2101')).toBe(GALICIA);
+    expect(paste.line).toContain(' --cuenta galicia');
+    expect(paste.input).toMatchObject({ cbu: GALICIA, cbuAlias: GALICIA_ALIAS });
+  });
+
+  // Propuesta: el asistente no corta por una habitual que ya no está; arranca en la predeterminada y el comando dice la
+  // cuenta elegida, así pegado no da el error de la habitual.
+  it('una habitual que ya no está guardada: arranca en la predeterminada y el comando dice la elegida', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession(seedTwoAccounts());
+
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    const paste = await pastedWithClients(session);
+
+    expect(accountLists()[0]?.marked).toMatch(/^galicia — /);
+    expect(paste.line).toContain(' --cuenta galicia');
+    expect(paste.input).toMatchObject({ cbu: GALICIA, cbuAlias: GALICIA_ALIAS });
+  });
+
+  it('una sola cuenta, que es la habitual: no pregunta y el comando no dice la cuenta', async () => {
+    await seedClients(acmeWith({ cuenta: 'cuenta-7370' }));
+
+    const session = approvingSession(seedOneAccount());
+    const requests = await walk([...FCE_A_TO_ACME, NO_OPTIONALS, NO_EMIT], invoice(session));
+    const paste = await pastedWithClients(session);
+
+    expect(accountLists()).toEqual([]);
+    expect(optional(requests.at(-1), '2101')).toBe(GALICIA);
+    expect(paste.line).not.toMatch(/--cbu|--alias|--cuenta/);
+    expect(paste.input.cbu).toBe(GALICIA);
+  });
+
+  // Propuesta: con una sola cuenta y una habitual que ya no está, no se pregunta (como hoy con una sola) y va la única;
+  // el comando la dice, así pegado no da el error de la habitual.
+  it('una sola cuenta y una habitual que ya no está: no pregunta, va la única y el comando la dice', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession(seedOneAccount());
+    const requests = await walk([...FCE_A_TO_ACME, NO_OPTIONALS, NO_EMIT], invoice(session));
+    const paste = await pastedWithClients(session);
+
+    expect(accountLists()).toEqual([]);
+    expect(optional(requests.at(-1), '2101')).toBe(GALICIA);
+    expect(paste.line).toContain(' --cuenta cuenta-7370');
+    expect(paste.input.cbu).toBe(GALICIA);
+  });
+
+  /*
+   * Decidido el 11/12: con una cuenta habitual que ya no está guardada, el asistente no corta (el comando sí) y muestra
+   * un aviso antes de la cuenta, con la que va.
+   */
+  const MISSING_NOTICE = 'La cuenta bancaria habitual de ACME S.A. (bna) ya no está guardada';
+  /** Lo que se vio, sin color, sin los bordes de los paneles y sin los cortes de línea. */
+  const transcript = () =>
+    stripAnsi(screens.transcript())
+      .replace(/[│┌┐└┘─]/g, ' ')
+      .replace(/\s+/g, ' ');
+
+  it('una habitual que ya no está, con varias cuentas: avisa antes de la lista con la que arranca', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession(seedTwoAccounts());
+
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    expect(transcript()).toContain(
+      `${MISSING_NOTICE}: va galicia, salvo que elijas otra. Para las próximas facturas, elegile otra o sacala en Clientes > Editar.`,
+    );
+    expect(transcript().indexOf(MISSING_NOTICE)).toBeLessThan(transcript().indexOf('¿En qué cuenta te pagan?'));
+  });
+
+  it('una habitual que ya no está, con una sola cuenta: avisa aunque no pregunte, con la única', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession(seedOneAccount());
+
+    await walk([...FCE_A_TO_ACME, NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    expect(transcript()).toContain(
+      `${MISSING_NOTICE}: va cuenta-7370. Para las próximas facturas, elegile otra o sacala en Clientes > Editar.`,
+    );
+  });
+
+  it('una habitual que ya no está, sin cuentas guardadas: pide el CBU y solo manda a sacársela', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession({});
+
+    await walk(
+      [...FCE_A_TO_ACME, [CBU_QUESTION, TYPED], [ALIAS_QUESTION, ''], NO_OPTIONALS, NO_EMIT],
+      invoice(session),
+    );
+
+    expect(transcript()).toContain(
+      `${MISSING_NOTICE}: escribí el CBU. Para las próximas facturas, sacala en Clientes > Editar.`,
+    );
+  });
+
+  it('una habitual guardada: no avisa', async () => {
+    await seedClients(acmeWith({ cuenta: 'nacion' }));
+
+    const session = approvingSession(seedTwoAccounts());
+
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'nacion'], NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    expect(transcript()).not.toContain('ya no está guardada');
   });
 });
