@@ -3,7 +3,7 @@ import { UI_THEME, type UiWidthPreset } from '../theme/theme';
 import { colorize, padEndVisible, toneText, visibleWidth } from './text';
 
 /** El panel donde van las filas: una ficha (`sheetPanel`) o el comprobante (`ticketPanel`). */
-export type KeyValuePanel = 'sheet' | 'ticket';
+type KeyValuePanel = 'sheet' | 'ticket';
 
 export interface RenderKeyValueOptions {
   /** Espacios antes de la etiqueta, para filas que van bajo un subtitulo dentro del panel. */
