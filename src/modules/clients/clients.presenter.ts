@@ -1,6 +1,7 @@
 import Big from 'big.js';
 
-import { formatArcaDateAsArgentineDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { findSearchMatches } from '../../lib/text/search';
 import { titleCaseName, upperFirst } from '../../lib/text/title-case';
@@ -199,11 +200,6 @@ export function serializeRemovedClient(client: StoredClient, warnings: readonly 
   };
 }
 
-/** Un instante ISO como el día en Argentina: `28/11/2026`. */
-function formatDay(iso: string): string {
-  return formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date(iso)));
-}
-
 /**
  * `Estados Unidos (212)`, con el nombre guardado de la tabla de ARCA. Cargado por código sin red no hay nombre: el
  * código solo, o con `fallback` (`212 (código de ARCA)` en la ficha).
@@ -288,7 +284,7 @@ function clientListLines(clients: readonly StoredClient[], filter?: string): str
     const second = [
       fits ? undefined : shownIdentity,
       formatIvaCondition(client),
-      client.lastUsedAt ? `usado el ${formatDay(client.lastUsedAt)}` : undefined,
+      client.lastUsedAt ? `usado el ${formatArgentineDate(client.lastUsedAt)}` : undefined,
     ].filter((part) => part !== undefined);
     // La segunda línea empieza en mayúscula aunque falte la condición: `Usado el 15/11/2026`.
     const detail = upperFirst(second.join(` ${uiSymbol('separator')} `));
@@ -425,9 +421,9 @@ function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly Cl
     },
     { rows: habitualRows(client), title: 'Valores habituales' },
     [
-      ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
+      ['Último uso', client.lastUsedAt ? formatArgentineDate(client.lastUsedAt) : undefined],
       // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.
-      ['Padrón consultado', client.padronConsultadoEl ? formatDay(client.padronConsultadoEl) : undefined],
+      ['Padrón consultado', client.padronConsultadoEl ? formatArgentineDate(client.padronConsultadoEl) : undefined],
     ],
   ];
 }

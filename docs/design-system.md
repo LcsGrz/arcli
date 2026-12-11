@@ -56,7 +56,7 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 | Aviso de pasar a producción                                   | `productionBanner`                   | `warning`   | `production`                  |
 | Nueva versión                                                 | `renderUpdateNoticePanel`            | `info`      | `info`                        |
 | JSON y respuesta bruta                                        | `dataPanel`                          | `data`      | `subtle`                      |
-| Comando para copiar                                           | `renderPanel` con `command`          | `command`   | `info`                        |
+| Comando para copiar                                           | `commandPanel`                       | `command`   | `info`                        |
 
 - **Un comando va en `command`**, sin borde a la derecha: así se copia sin arrastrar caracteres.
 - **Títulos** en mayúscula, los pone el panel. El pie lleva el estado o el veredicto.
@@ -97,6 +97,8 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`checklistPanel`** (`rolePanels.ts`): una revisión con el veredicto al pie, como `arcli config revisar`. Usalo cuando hay chequeos y un veredicto. Sin veredicto, `sheetPanel`. Escena: `configuracion`.
 - **`listingPanel`** (`rolePanels.ts`): un listado en tabla, con la leyenda afuera del borde. Usalo para varias filas con las mismas columnas. No para una ficha: `sheetPanel`. Escenas: `consultas`, `clientes`, `datos`.
 - **`withLegend`** (`rolePanels.ts`): la leyenda debajo de un panel ya armado, afuera del borde. Usalo cuando un panel que no es `listingPanel` explica de dónde salen sus datos. Con `listingPanel`, su opción `legend`. Escena: `datos`.
+- **`legendLines`** (`legendLines.ts`): las líneas de una leyenda, atenuadas, partidas en líneas parejas y centradas en un ancho. Usalo para la leyenda de una lista del asistente (el selector de comprobantes), así corta y centra igual que la de un comando. Debajo de un panel, `withLegend` o la opción `legend` de `listingPanel`, que la usan. Escenas: `consultas`, `datos`.
+- **`commandPanel`** (`commandPanel.ts`): un comando para copiar con el texto que lo presenta arriba, sin borde a la derecha, como "Esto equivale a:" del asistente; con `instruction`, el texto dice qué hacer (cómo actualizar) y el comando va en negrita. No para un comando dentro de un texto: va entre backticks. Escenas: `bordes`, `componentes`.
 - **`attentionPanel`** (`rolePanels.ts`): observaciones y avisos. Usalo para lo que hay que mirar pero no corta. No para un error: `errorPanel` o `errorListPanel`. Escenas: `componentes`, `clientes`.
 - **`attentionNoticesPanel`** (`rolePanels.ts`): varios avisos en un panel de atención, un párrafo por aviso con su lista. Usalo en vez de juntar párrafos a mano en un `attentionPanel`. Para un solo texto, `attentionPanel`. Escenas: `componentes`, `clientes`.
 - **`tipPanel`** (`rolePanels.ts`): sugerencias de qué revisar o probar. No para contar lo que pasó: `attentionPanel`. Escena: `componentes`.
@@ -119,7 +121,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`pager`** (`pager.ts`): el paginador de algo que se ve de a uno: la posición y una marca por elemento (ver [Layout](#layout)). Usalo cuando se recorre un elemento por vez, como la vista del lote. No para una lista de varias filas a la vez: `scrollWindow`. Escena: `componentes`.
 - **`batchOutcomeMark`** (`batchOutcome.ts`): el ícono y el color de cada estado de un lote (salió bien, con avisos, con problemas, sin emitir, sacado). Usalo en el resumen del lote y en las marcas del paginador. No para otros estados: `uiSymbol('check')` y los tonos. Escena: `componentes`.
 - **`renderRowActionsList`** (`rowActionsList.ts`): una lista con una acción por fila (modificar, borrar), la fila de agregar y "Volver", como los ítems de la E. Usalo cuando cada fila se edita o se borra. Para elegir una opción, la lista del asistente con `pointerRow`. Escena: `componentes`.
-- **`formatTableRows`** (`tableRows.ts`): filas en columnas alineadas con su encabezado, separadas por dos espacios, sin estirarse. Usalo en tablas cortas de texto (`arcli parametros`, `ultimos`, listas filtrables). No para una tabla a todo el ancho que se parte en bloques, como la del monotributo. Escena: `consultas`.
+- **`formatTableRows`** (`tableRows.ts`): filas en columnas alineadas con su encabezado, separadas por dos espacios, sin estirarse. El encabezado sale en negrita: no se lo pongas vos. Usalo en tablas cortas de texto (`arcli parametros`, `ultimos`, listas filtrables). No para una tabla a todo el ancho que se parte en bloques, como la del monotributo. Escena: `consultas`.
 - **`formatSalesPointRows`** (`salesPointRows.ts`): las filas de los puntos de venta de ARCA, con su tipo y si están bloqueados o de baja. Usalo en cualquier lista de puntos de venta, así el texto sale de un solo lugar. Escena: `componentes`.
 - **`formatSalesPointsFailed`** (`salesPointRows.ts`): la línea que avisa que la lista de puntos de venta no se pudo traer. Usalo antes de pedir el número a mano. Escena: `componentes`.
 
@@ -183,20 +185,21 @@ La respuesta que queda escrita (`✔ ¿Emitimos? Sí, emitir ahora`) va sin el �
 
 Cada dato tiene su helper. Antes de escribir un formato, buscá si ya existe.
 
-| Dato              | Se ve                          | Helper                              |
-| ----------------- | ------------------------------ | ----------------------------------- |
-| Pesos             | `$ 1.500`, `$ 1.500,50`        | `formatMoneyLabel`                  |
-| Moneda extranjera | `1.500,50 USD`                 | `formatMoneyLabel`                  |
-| Cotización        | `1.250,50`, hasta 6 decimales  | `formatExchangeRate`                |
-| Porcentaje        | `21%`, `10,5%`                 | `resolveIvaRateLabel`               |
-| CUIT o CUIL       | `20-33333333-4`                | `formatCuit`                        |
-| DNI               | `12.345.678`                   | `formatNumericLabel`                |
-| Comprobante       | `00001-00001234`               | `formatVoucherNumber`               |
-| Fecha             | `20/03/2026`                   | `formatDateLabel`                   |
-| Fecha y hora      | `01/12/2026 09:14` (Argentina) | `formatArgentineDateTime`           |
-| Período (mes)     | `09/2013`                      | `formatArcaPeriodAsArgentinePeriod` |
-| Entorno           | `producción`, `testing`        | `formatEnvironmentLabel`            |
-| Tamaño de archivo | `830 B`, `56 KB`, `1,2 MB`     | `formatBytes`                       |
+| Dato                 | Se ve                          | Helper                              |
+| -------------------- | ------------------------------ | ----------------------------------- |
+| Pesos                | `$ 1.500`, `$ 1.500,50`        | `formatMoneyLabel`                  |
+| Moneda extranjera    | `1.500,50 USD`                 | `formatMoneyLabel`                  |
+| Cotización           | `1.250,50`, hasta 6 decimales  | `formatExchangeRate`                |
+| Porcentaje           | `21%`, `10,5%`                 | `resolveIvaRateLabel`               |
+| CUIT o CUIL          | `20-33333333-4`                | `formatCuit`                        |
+| DNI                  | `12.345.678`                   | `formatNumericLabel`                |
+| Comprobante          | `00001-00001234`               | `formatVoucherNumber`               |
+| Fecha                | `20/03/2026`                   | `formatDateLabel`                   |
+| Fecha de un instante | `28/11/2026` (Argentina)       | `formatArgentineDate`               |
+| Fecha y hora         | `01/12/2026 09:14` (Argentina) | `formatArgentineDateTime`           |
+| Período (mes)        | `09/2013`                      | `formatArcaPeriodAsArgentinePeriod` |
+| Entorno              | `producción`, `testing`        | `formatEnvironmentLabel`            |
+| Tamaño de archivo    | `830 B`, `56 KB`, `1,2 MB`     | `formatBytes`                       |
 
 - **Centavos:** si hay, siempre dos (`12,50`, nunca `12,5`); si no hay, ninguno. El PDF queda aparte: su plantilla imprime siempre `$ 1.500,00`.
 - **Punto de venta y número de comprobante:** sin separador de miles.

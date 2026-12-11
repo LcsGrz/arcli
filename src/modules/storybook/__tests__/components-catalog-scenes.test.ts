@@ -28,7 +28,9 @@ const used = vi.hoisted(() => {
 
 vi.mock('../../../ui/components/batchOutcome', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/certificateBanner', async (original) => used.wrap(await original()));
+vi.mock('../../../ui/components/commandPanel', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/errorPanel', async (original) => used.wrap(await original()));
+vi.mock('../../../ui/components/legendLines', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/moreHint', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/noticePanel', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/pager', async (original) => used.wrap(await original()));

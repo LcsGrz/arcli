@@ -1,4 +1,5 @@
-import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
@@ -69,11 +70,7 @@ export function formatReceiver(voucher: IssuedVoucher): string {
  * día en Argentina. De ARCA, sin pie.
  */
 export function savedLegend(origin: VoucherOrigin): string[] {
-  return origin.kind === 'local'
-    ? [
-        `Guardado en esta computadora el ${formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date(origin.savedAt)))}`,
-      ]
-    : [];
+  return origin.kind === 'local' ? [`Guardado en esta computadora el ${formatArgentineDate(origin.savedAt)}`] : [];
 }
 
 /** Titulo del listado de ultimos comprobantes, tambien usado por el selector del modo interactivo. */

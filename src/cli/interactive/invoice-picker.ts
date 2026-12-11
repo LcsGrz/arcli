@@ -41,7 +41,7 @@ import type {
   VoucherSource as VoucherLookupSource,
 } from '../../modules/vouchers/voucher-query';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
-import { colorize, noticePanel, renderSubtitle, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, legendLines, noticePanel, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { type ArcaWaitOptions, waitForArca } from './arca-wait';
@@ -603,9 +603,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         choices.push(
           listRule(),
           // La leyenda de `ultimos`, centrada debajo de la linea de cierre, con lo cargado hasta ahora.
-          ...originsOnScreen().flatMap((line) =>
-            renderSubtitle({ text: line, width: statusBarWidth() - 1 }).map((row) => new Separator(row)),
-          ),
+          ...legendLines(originsOnScreen(), statusBarWidth() - 1).map((row) => new Separator(row)),
           new Separator(' '),
         );
       }

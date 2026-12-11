@@ -1,6 +1,5 @@
 import { formatTableRows, listingPanel } from '../../ui/components';
 import {
-  bold,
   padEndVisible,
   panelContentWidth,
   truncateVisible,
@@ -118,7 +117,7 @@ export function formatVoucherTableLines(
   let next = 0;
 
   return [
-    ...(readable.length > 0 ? [bold(header)] : []),
+    ...(readable.length > 0 ? [header] : []),
     ...rows.flatMap((row) => (isNote(row) ? noteLines(row) : [lines[next++] ?? ''])),
   ];
 }

@@ -1,5 +1,6 @@
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { CHANGELOG_PAGE_URL } from '../../lib/links';
-import { noticePanel } from '../../ui/components';
+import { commandPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, renderPanel, uiSymbol, type UiTextColor } from '../../ui/primitives';
 
 import type { ChangelogChange, ChangelogChangeKind, ChangelogEntry } from './changelog';
@@ -32,18 +33,11 @@ const KIND_LABELS: Record<ChangelogChangeKind, readonly [label: string, color: U
 const KIND_LABEL_WIDTH = Math.max(...Object.values(KIND_LABELS).map(([label]) => label.length));
 const CHANGE_INDENT = ' '.repeat(2 + KIND_LABEL_WIDTH + 2);
 
-/** `2026-10-09` → `09/10/2026`; otro formato queda igual. */
-function formatChangelogDate(date: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : date;
-}
-
 /** `2.6.0 · Monotributo y recibos · 21/11/2026`: el nombre y la fecha, si los tiene. */
 function formatEntryHeading(entry: ChangelogEntry): string {
   const separator = ` ${uiSymbol('separator')} `;
   const name = entry.name ? `${separator}${bold(entry.name)}` : '';
-  const date = entry.date ? `${separator}${colorize(formatChangelogDate(entry.date), 'muted')}` : '';
+  const date = entry.date ? `${separator}${colorize(formatArgentineDate(entry.date), 'muted')}` : '';
 
   return `${bold(entry.version)}${name}${date}`;
 }
@@ -109,16 +103,11 @@ export function renderUpdateDetails(result: UpdateCheckResult, entries: readonly
     title: 'Actualización disponible',
     width: 'wide',
   });
-  const howTo = renderPanel({
-    borderType: 'command',
-    content: [
-      'Para actualizar, ARCLI se cierra y deja este comando copiado. Pegalo en la terminal y apretá Enter:',
-      '',
-      bold(colorize(resolveUpdateCommand(), 'info')),
-    ],
-    preserveBlankLines: true,
-    width: 'wide',
-  });
+  const howTo = commandPanel(
+    'Para actualizar, ARCLI se cierra y deja este comando copiado. Pegalo en la terminal y apretá Enter:',
+    resolveUpdateCommand(),
+    { instruction: true },
+  );
 
   return `${versions}\n\n${howTo}`;
 }
