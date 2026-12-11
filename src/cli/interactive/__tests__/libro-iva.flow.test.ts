@@ -78,6 +78,9 @@ vi.mock('../../../services/arca/arca-client.factory', async () => {
 
 let script = createScript([]);
 
+/** Las opciones de cada `confirm`, por su pregunta: para ver `compactTop` debajo de la caja. */
+const confirmOptions = vi.hoisted(() => new Map<string, unknown>());
+
 vi.mock('../prompts', async (importOriginal) => {
   const original = await importOriginal<typeof import('../prompts')>();
 
@@ -92,8 +95,9 @@ vi.mock('../prompts', async (importOriginal) => {
       yesLabel: string,
       noLabel = 'Cancelar',
       _live?: unknown,
-      options: { readonly defaultAnswer?: boolean } = {},
+      options: { readonly compactTop?: boolean; readonly defaultAnswer?: boolean } = {},
     ) =>
+      confirmOptions.set(message, options) &&
       script.chooseStep(
         message,
         [
@@ -428,9 +432,14 @@ describe('asistente, Consultas > Libro IVA: el libro ya escrito', () => {
 
     expect(result.error).toBeUndefined();
     expect(seen(result)).toContain('REEMPLAZAR LIBRO');
+    // La caja nombra el mes y la carpeta, con el texto de `VAT_BOOK_REPLACE_CONFIRMATION`.
+    expect(seen(result).replace(/\s+/g, ' ')).toContain('Ya hay un libro de 11/2026 en');
+    expect(seen(result).replace(/[\s│╏]+/g, '')).toContain(bookFolder().replace(/\s+/g, ''));
     expect(script.asked.find((question) => REPLACE.test(question))).toBe('¿Lo reemplazamos?');
     expect(listAsked(REPLACE).names).toEqual(['Sí, reemplazar', 'No, dejar el que está']);
     expect(listAsked(REPLACE).marked).toMatch(/^No\b/);
+    // Una sola línea en blanco entre la caja y la pregunta, como las otras confirmaciones del asistente.
+    expect(confirmOptions.get('¿Lo reemplazamos?')).toMatchObject({ compactTop: true, defaultAnswer: false });
     expect([hashOf(join(bookFolder(), CBTE_FILE)), hashOf(join(bookFolder(), ALICUOTAS_FILE))]).toEqual(before);
   });
 

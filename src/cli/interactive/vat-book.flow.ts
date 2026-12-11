@@ -6,8 +6,8 @@ import { upperFirst } from '../../lib/text/title-case';
 import { BACK } from '../../modules/interactive/wizard';
 import { notApplicableByCondition } from '../../modules/vat-book/vat-book';
 import { formatVatBookMonth, parseVatBookPeriod } from '../../modules/vat-book/vat-book.period';
-import { formatPeriod } from '../../modules/vat-book/vat-book.presenter';
-import { attentionPanel, writeTerminalOutput } from '../../ui';
+import { formatVatBookReplacementAsText } from '../../modules/vat-book/vat-book.presenter';
+import { writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT } from '../local-records';
 import { formatVatBookAsText } from '../vat-book-output';
 import { prepareVatBook, writeVatBook } from '../vat-book-run';
@@ -100,9 +100,7 @@ export async function runVatBookQuery(session: InteractiveSession): Promise<void
 
   if (result.kind === 'exists') {
     // Como las otras confirmaciones que reemplazan: la caja dice qué hay, la pregunta es corta y arranca en "No".
-    writeTerminalOutput(
-      attentionPanel('Reemplazar libro', `Ya hay un libro de ${formatPeriod(result.periodo)} en ${result.folder}.`),
-    );
+    writeTerminalOutput(formatVatBookReplacementAsText(result.folder, result.periodo));
 
     const replace = await confirm('¿Lo reemplazamos?', 'Sí, reemplazar', 'No, dejar el que está', undefined, {
       compactTop: true,
