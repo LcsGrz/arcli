@@ -328,14 +328,10 @@ const PADRON_WARNINGS = 'Padrón';
 const LOCAL_DATA_WARNINGS = 'Datos locales';
 
 /**
- * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha (con el pie "Guardado" al agregar) y los
+ * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha con el pie `GUARDADO` y los
  * avisos en stderr: los del padrón y los de las copias, cada uno con su título.
  */
-function writeResult(
-  context: ClientsContext,
-  result: { client: StoredClient; warnings: readonly string[] },
-  saved = false,
-): void {
+function writeResult(context: ClientsContext, result: { client: StoredClient; warnings: readonly string[] }): void {
   if (context.json) {
     writeTerminalJson(serializeClientResult({ ...result, warnings: warningsOf(context, result.warnings) }));
 
@@ -343,7 +339,7 @@ function writeResult(
   }
 
   writeTerminalOutput(
-    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved }),
+    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved: true }),
   );
   writeWarnings(PADRON_WARNINGS, result.warnings);
   writeWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
@@ -395,7 +391,7 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
     padron: padronOptions(command, context, enabled),
   });
 
-  writeResult(context, result, true);
+  writeResult(context, result);
 }
 
 async function editClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {

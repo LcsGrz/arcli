@@ -106,7 +106,6 @@ export function renderUpdateDetails(result: UpdateCheckResult, entries: readonly
   const howTo = commandPanel(
     'Para actualizar, ARCLI se cierra y deja este comando copiado. Pegalo en la terminal y apretá Enter:',
     resolveUpdateCommand(),
-    { instruction: true },
   );
 
   return `${versions}\n\n${howTo}`;

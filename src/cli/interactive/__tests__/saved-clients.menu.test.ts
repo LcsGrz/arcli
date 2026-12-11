@@ -532,6 +532,35 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
   });
 
+  // Lo guardado se confirma con la ficha y su pie, como al agregar, en vez de un aviso suelto.
+  it('al guardar muestra la ficha con lo nuevo y el pie GUARDADO, una sola vez', async () => {
+    await seedClients(ACME);
+
+    const written = stripAnsi(await walk(editPhone));
+
+    expect(written).not.toContain('Se guardaron los cambios.');
+    expect(written.match(/GUARDADO/g)).toHaveLength(1);
+    expect(written.slice(0, written.indexOf('GUARDADO'))).toContain('11 5555-6666');
+  });
+
+  it('"Listo" sin cambios no guarda ni muestra el pie', async () => {
+    await seedClients(ACME);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect(written).not.toMatch(/GUARDADO/);
+  });
+
   // Prueba manual de la 2.7: "Listo" al pie, separado de los datos y con el tilde, justo arriba de "← Volver".
   it('"✓ Listo" va al pie, después de una línea en blanco y no como un dato más', async () => {
     await seedClients(ACME);
@@ -586,6 +615,8 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     const written = await walk(editPhone);
 
     expect(written).toContain('Otro ARCLI cambió este cliente');
+    // No se guardó: la ficha que sigue es la de siempre, sin el pie.
+    expect(written).not.toMatch(/GUARDADO/);
     expect(await savedClient('acme')).toMatchObject({
       notas: 'Cambiado desde otra terminal',
       telefono: '11 4444-5555',

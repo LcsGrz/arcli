@@ -126,6 +126,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Salida:** `config establecer`, `eliminar`, `agregar cuenta` y `clientes editar` muestran su ficha con el pie GUARDADO, también al editar un cliente en el asistente.
+- **Salida:** el aviso de actualización muestra el comando para copiar como "Esto equivale a:", con el texto atenuado y sin línea en blanco.
+
+<details><summary>Detalle</summary>
+
+**El pie GUARDADO.** Antes, solo `clientes agregar` (y agregar un cliente en el asistente) cerraba la ficha con el pie GUARDADO. Ahora también lo llevan `clientes editar` y la configuración entera que muestran `config establecer`, `config eliminar` y `config agregar cuenta`. En el asistente, al editar un cliente, en lugar del aviso "Se guardaron los cambios." se ve su ficha con el pie, y los avisos del padrón y de las copias van debajo, como al agregar. `arcli config` y `clientes ver` siguen sin el pie, y `--json` no cambia.
+
+**El comando para actualizar.** La pantalla de "Actualizar" mostraba el texto sin atenuar, una línea en blanco y el comando en negrita. Ahora tiene el mismo aspecto que "Esto equivale a:" del asistente: el texto atenuado y el comando en celeste justo debajo. El comando es el mismo.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
