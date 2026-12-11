@@ -85,6 +85,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** en un lote de `--cargar`, el lugar de cada comprobante va en el título de su recuadro ("Factura C · 3 de 7") (#397).
 - **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks (#399).
 - **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2 (#399).
+- **Salida:** las fichas de `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `consultar` muestran las etiquetas atenuadas, como `config` y `clientes`.
 
 <details><summary>Detalle</summary>
 
@@ -93,6 +94,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **El número de cada comprobante de un lote.** Antes, en texto, cada comprobante de un array de `--cargar` salía con una línea "Lote 3/7" arriba del recuadro. Ahora el lugar va en el título del recuadro, en la vista previa y en la emisión ("Factura C · 3 de 7"), y el PDF y los avisos de después de emitir empiezan igual ("Factura C · 3 de 7: PDF guardado en …"). Un comprobante solo no lo lleva. Los errores de `BATCH_VALIDATION_ERROR` y `BATCH_EMISSION_ERROR` siguen con `#3: …` y el `indice` de `--json` no cambia.
 
 **Comandos con color propio.** Un comando o una opción dentro de un texto, como `arcli config revisar` en una sugerencia, se escribía entre backticks, igual que el resto del texto. Ahora, en una terminal con color, va en magenta y sin los backticks lo que es de ARCLI: un comando `arcli …`, una opción (`--monto`, `-m 300`), una clave de config (`puntoVenta`) o una variable de entorno (`NO_COLOR`). Lo demás entre backticks, como un valor (`ultima`) o un nombre, un domicilio o un mensaje de ARCA que traen backticks, queda igual que antes. Se ve en los avisos, errores, observaciones, sugerencias y revisiones, en el subtítulo y el pie de cualquier panel, en la leyenda debajo de un listado, en la descripción de la opción marcada de una lista del asistente y en las descripciones de `--ayuda`. Las fichas (un cliente, la config, el padrón, una constatación), el comprobante, los listados, el JSON y el comando equivalente se ven tal cual. Sin color (`NO_COLOR`, `TERM=dumb`), con `ARCLI_ASCII=1` o con la salida redirigida, aunque `FORCE_COLOR` fuerce los colores, sale igual que antes, con los backticks. `--json` no cambia. Si el alias de un cliente tiene un backtick, los comandos que se sugieren con ese cliente usan su documento (o su id) en vez del alias.
+
+**Etiquetas atenuadas en las fichas.** Antes, en una terminal con color, las fichas de `arcli padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `consultar` mostraban las etiquetas en negrita, y las de `config`, `clientes`, `datos`, `libro-iva` y `monotributo`, atenuadas. Ahora todas las fichas las atenúan, así se lee primero el valor. El comprobante (la vista previa, el resultado y `ultimos ver`) las sigue mostrando en negrita. Sin color, con `NO_COLOR` o con la salida redirigida, nada cambia.
 
 </details>
 

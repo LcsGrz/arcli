@@ -23,7 +23,7 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 | `danger`     | Error o rechazo                                       |
 | `warning`    | Requiere atención: observaciones, avisos, sugerencias |
 | `info`       | Títulos de sección y barra de comandos                |
-| `muted`      | Secundario: etiquetas de config, datos sin cargar     |
+| `muted`      | Secundario: etiquetas de fichas, datos sin cargar     |
 | `subtle`     | Títulos de datos crudos: se ven, sin competir         |
 | `neutral`    | Color por defecto de la terminal                      |
 | `highlight`  | Invita a una acción, como actualizar ARCLI            |
@@ -100,7 +100,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 ## Layout
 
 - **Ancho:** los paneles miden 92 columnas y se achican con la terminal, con un mínimo de 24. El comprobante mide entre 68 y 80, según su contenido, y va centrado.
-- **Filas etiqueta/valor:** con `renderKeyValueRows`, el valor en una columna alineada. La columna de etiquetas ocupa el 50% del panel en el comprobante y el 30% en el resto (`resolveKeyValueLabelWidth`), o lo que mida la etiqueta más larga. Si una fila no entra y su columna no deja lugar, todas las de esa columna ponen la etiqueta arriba y el valor debajo (`wrapPanelLines`). Una ficha con varias partes (`arcli datos`, `clientes ver`) va con `renderKeyValueSections`: el título de cada parte en `info` y sus filas corridas debajo, todas con el valor en la misma columna.
+- **Filas etiqueta/valor:** con `renderKeyValueRows`, el valor en una columna alineada. Las filas del comprobante van con `panel: 'ticket'` (etiquetas en negrita); sin eso, son de una ficha (atenuadas): quien arma las filas no elige el tono. La columna de etiquetas ocupa el 50% del panel en el comprobante y el 30% en el resto (`resolveKeyValueLabelWidth`), o lo que mida la etiqueta más larga. Si una fila no entra y su columna no deja lugar, todas las de esa columna ponen la etiqueta arriba y el valor debajo (`wrapPanelLines`). Una ficha con varias partes (`arcli datos`, `clientes ver`) va con `renderKeyValueSections`: el título de cada parte en `info` y sus filas corridas debajo, todas con el valor en la misma columna.
 - **Palabras que no entran:** una que no entra en la columna del valor pero sí debajo (un nombre de archivo, una ruta) baja entera: esa fila pone la etiqueta arriba y el valor debajo. Si no entra en ninguna línea, se parte después de un guion, un punto o una barra (`comprobantes-2026-11-26-` y `120000.db`), no en cualquier letra.
 - **Color al partir:** un valor con color que se parte cierra el color al final de cada línea y lo vuelve a abrir en la siguiente, así no pinta el borde ni el relleno.
 - **Texto centrado** (leyendas, `noticePanel`): se parte en líneas parejas (`wrapBalancedText`), sin una palabra suelta en la última.
@@ -290,7 +290,6 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 [Un tipo, un componente](#un-tipo-un-componente) todavía no se cumple en todo. Cada parte tiene su tanda:
 
 - **Avisos:** las claves deprecadas de `config` y las opciones globales que no aplican salen en una línea suelta; los avisos que llegan después del PDF salen en un panel cada uno; `arcli datos`, `clientes agregar` y `editar`, `config establecer` y el monotributo sin conexión juntan párrafos o viñetas a mano en `attentionPanel`.
-- **Fichas:** `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `consultar` muestran las etiquetas en negrita, y el tono lo elige cada presenter.
 - **Confirmaciones:** `certificado importar` pregunta si reemplaza con una línea suelta, y el asistente con un aviso amarillo; el libro IVA que ya existe lo dice en la pregunta, con el botón "Reemplazar" en vez de "Sí, reemplazar".
 - **Errores, vacíos y cancelado:** la tabla de actividades de WSFEX que falla sale en `muted` y los puntos de venta que fallan, en una línea gris; el vacío del selector de comprobantes sale en `warning` y los de `clientes`, `datos copias` y clientes desde comprobantes, en `info`; el cliente sin comprobantes es una fila de su tabla; tres pantallas del asistente cancelan con una línea gris.
 - **`GUARDADO` y panel de comando:** `clientes editar` y `config establecer` no llevan el pie, y el asistente, al editar un cliente, dice "Se guardaron los cambios." en vez de mostrar la ficha; cómo actualizar usa otro aspecto de `commandPanel`, con `instruction`.

@@ -2,12 +2,24 @@ import { UI_THEME, type UiWidthPreset } from '../theme/theme';
 
 import { colorize, padEndVisible, toneText, visibleWidth } from './text';
 
+/** El panel donde van las filas: una ficha (`sheetPanel`) o el comprobante (`ticketPanel`). */
+export type KeyValuePanel = 'sheet' | 'ticket';
+
 export interface RenderKeyValueOptions {
   /** Espacios antes de la etiqueta, para filas que van bajo un subtitulo dentro del panel. */
   readonly indent?: number;
-  /** Etiquetas atenuadas, como las de la config; por defecto, en negrita. */
-  readonly labelTone?: 'muted' | 'neutral';
   readonly labelWidth?: number;
+  /** El panel que las lleva, que pone el tono de la etiqueta. Por defecto, una ficha. */
+  readonly panel?: KeyValuePanel;
+}
+
+/**
+ * El tono de la etiqueta lo pone el panel, no quien arma las filas (docs/design-system.md, "Un tipo, un componente"):
+ * en una ficha, atenuada para que se lea primero el valor; en el comprobante, en negrita, porque es un documento y la
+ * etiqueta ordena la lectura.
+ */
+function styleLabel(label: string, panel: KeyValuePanel): string {
+  return panel === 'ticket' ? toneText(label, 'neutral') : colorize(label, 'muted');
 }
 
 /**
@@ -49,9 +61,7 @@ export function renderKeyValueRows(rows: readonly KeyValueRow[], options: Render
   const gap = ' '.repeat(UI_THEME.table.gap);
 
   return shown.map(([label, value]) => {
-    const paddedLabel = padEndVisible(label, labelWidth);
-    const styledLabel =
-      options.labelTone === 'muted' ? colorize(paddedLabel, 'muted') : toneText(paddedLabel, 'neutral');
+    const styledLabel = styleLabel(padEndVisible(label, labelWidth), options.panel ?? 'sheet');
 
     return `${indent}${styledLabel}${gap}${String(value)}`;
   });
@@ -73,7 +83,7 @@ const SECTION_INDENT = 2;
  */
 export function renderKeyValueSections(
   blocks: ReadonlyArray<KeyValueSection | readonly KeyValueRow[]>,
-  options: { readonly labelTone?: RenderKeyValueOptions['labelTone']; readonly preset: UiWidthPreset },
+  options: { readonly preset: UiWidthPreset },
 ): string[] {
   const parts = blocks
     .map((block) => ('title' in block ? block : { rows: block, title: undefined }))
@@ -87,10 +97,7 @@ export function renderKeyValueSections(
   return parts.flatMap(({ rows, title }, index) => [
     ...(index > 0 ? [''] : []),
     ...(title === undefined
-      ? renderKeyValueRows(rows, { labelTone: options.labelTone, labelWidth: labelWidth + SECTION_INDENT })
-      : [
-          colorize(title, 'info'),
-          ...renderKeyValueRows(rows, { indent: SECTION_INDENT, labelTone: options.labelTone, labelWidth }),
-        ]),
+      ? renderKeyValueRows(rows, { labelWidth: labelWidth + SECTION_INDENT })
+      : [colorize(title, 'info'), ...renderKeyValueRows(rows, { indent: SECTION_INDENT, labelWidth })]),
   ]);
 }

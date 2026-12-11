@@ -104,7 +104,7 @@ export function formatVatBookAsText(output: VatBookOutput): string {
         { rows: vouchers, title: plural(summary.cantidad, 'comprobante', 'comprobantes') },
         { rows: totals, title: 'Totales en pesos' },
       ],
-      { labelTone: 'muted', preset: 'standard' },
+      { preset: 'standard' },
     ),
     { footer: 'Listo para importar', tone: 'success' },
   );

@@ -231,11 +231,11 @@ function formatExportPreviewContent(result: ExportExecutionResult): string[] {
   const items = formatItemLines(result, { amountWidth, labelWidth });
 
   return [
-    ...renderKeyValueRows(rows, { labelWidth }),
+    ...renderKeyValueRows(rows, { labelWidth, panel: 'ticket' }),
     '',
     ...items,
     '',
-    ...renderKeyValueRows([[totalLabel, padStartVisible(totalAmount, amountWidth)]], { labelWidth }),
+    ...renderKeyValueRows([[totalLabel, padStartVisible(totalAmount, amountWidth)]], { labelWidth, panel: 'ticket' }),
   ];
 }
 

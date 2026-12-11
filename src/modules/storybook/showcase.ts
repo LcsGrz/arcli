@@ -874,7 +874,7 @@ function buildComponentsScene(): string {
     ),
     ticketPanel(
       'Demo comprobante',
-      renderKeyValueRows(ticketRows, { labelWidth: resolveKeyValueLabelWidth('ticket', ticketRows) }),
+      renderKeyValueRows(ticketRows, { labelWidth: resolveKeyValueLabelWidth('ticket', ticketRows), panel: 'ticket' }),
       { footer: toneText('APROBADO', 'success'), tone: 'success' },
     ),
     attentionPanel('Demo avisos', `${uiSymbol('bullet')} La cotización sale de ARCA.`),
