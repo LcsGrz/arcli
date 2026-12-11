@@ -11,6 +11,7 @@ import {
   validateDate,
   validateDni,
   validateExchangeRate,
+  validateExportUnitCode,
   validateExportVoucherDate,
   validateOptionalAmount,
   validateOptionalCbuAlias,
@@ -117,5 +118,21 @@ describe('lo que una persona tipea mal', () => {
     expect(validateExportVoucherDate('ayer', 2, now)).toBe(true);
     expect(validateDate('+1000', now)).toMatch(/hasta 999/);
     expect(validateDate('mes-pasado', now)).toMatch(/Fecha inválida/);
+  });
+});
+
+describe('validateExportUnitCode: la unidad escrita sin la tabla de ARCA', () => {
+  it.each(['1', '7', ' 5 '])('"%s" vale', (value) => {
+    expect(validateExportUnitCode(value)).toBe(true);
+  });
+
+  it.each(['', 'litros', '1,5', '-3'])('"%s" no es un código', (value) => {
+    expect(validateExportUnitCode(value)).toBe('La unidad tiene que ser un número entero positivo.');
+  });
+
+  it.each(['0', '97', '99'])('%s va sin cantidad ni precio (ARCA 1775)', (value) => {
+    expect(validateExportUnitCode(value)).toBe(
+      `La unidad ${value} va sin cantidad ni precio y ARCLI todavía no la acepta: ARCA rechaza un ítem así con cantidad y precio (error 1775). Usá otra unidad.`,
+    );
   });
 });

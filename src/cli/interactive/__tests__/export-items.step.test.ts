@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import { fieldLens } from '../../../modules/interactive/steps/lens';
 import { BACK, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
@@ -13,6 +14,7 @@ vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseFromFilterList: (...args: Parameters<typeof script.chooseFromFilterList>) =>
     script.chooseFromFilterList(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   editRowsStep: (...args: Parameters<typeof script.editRowsStep>) => script.editRowsStep(...args),
 }));
@@ -34,11 +36,13 @@ const JUICE = { description: 'Jugo', quantity: 100, unit: 5, unitPrice: 2.5 };
 const FREIGHT = { description: 'Flete', quantity: 1, unit: 7, unitPrice: 300 };
 
 const ITEMS = /^Ítems de .*: modificá o eliminá ítems/;
+const TYPED_UNIT = /^Unidad \(ARCA no devolvió la lista\), por ejemplo 7:$/;
 const TOTAL = /^Importe total/;
 
 interface Options {
   readonly initial?: readonly ExportItemInput[];
-  readonly units?: readonly ExportUnit[];
+  /** La tabla de unidades o el error con que falla la consulta. */
+  readonly units?: Error | readonly ExportUnit[];
   readonly validateTotal?: (total: number) => string | true;
   /** Cuantas veces el paso siguiente vuelve antes de terminar (Esc en la pregunta siguiente). */
   readonly backsAfter?: number;
@@ -52,7 +56,13 @@ async function run(steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>, opti
 
   const currencies = [...(options.currencies ?? ['DOL'])];
   let backs = options.backsAfter ?? 0;
-  const units = vi.fn(async () => options.units ?? UNITS);
+  const units = vi.fn(async () => {
+    if (options.units instanceof Error) {
+      throw options.units;
+    }
+
+    return options.units ?? UNITS;
+  });
   const wizard: Array<WizardStep<State>> = [
     // Como "Volver" a la moneda: con otra, los ítems se conservan y se avisa (como en la factura E).
     { name: 'moneda', run: async () => ({ currency: currencies.length > 1 ? currencies.shift() : currencies[0] }) },
@@ -193,13 +203,23 @@ describe('exportItemsStep (NAV-10)', () => {
     expect(items).toEqual([{ description: 'Jugo', quantity: 0.125, unit: 5, unitPrice: 1000.123456 }]);
   });
 
-  it('1: sin unidades elegibles en ARCA, va la de por defecto sin preguntar; Esc en el precio vuelve a la cantidad', async () => {
+  it('1: sin unidades elegibles en ARCA, se escribe el código, arrancando en la de por defecto; Esc en el precio vuelve a la unidad', async () => {
     const { items } = await run(
       [
         [/ítem 1/, 'Servicio'],
         [/^Cantidad/, '2'],
+        [TYPED_UNIT, ''],
         [/^(?:Importe|Precio)/, BACK],
-        [/^Cantidad/, '3'],
+        [
+          TYPED_UNIT,
+          {
+            answer: '5',
+            rejected: [
+              ['99', /va sin cantidad ni precio/],
+              ['litros', /entero positivo/],
+            ],
+          },
+        ],
         [/^(?:Importe|Precio)/, '500'],
         [/ítem 2/, ''],
         [TOTAL, 'Confirmar'],
@@ -207,8 +227,31 @@ describe('exportItemsStep (NAV-10)', () => {
       { units: [{ id: 99, name: 'bonificación' }] },
     );
 
-    expect(items).toEqual([{ description: 'Servicio', quantity: 3, unit: 7, unitPrice: 500 }]);
+    expect(items).toEqual([{ description: 'Servicio', quantity: 2, unit: 5, unitPrice: 500 }]);
     expect(script.chooseFromFilterList).not.toHaveBeenCalled();
+  });
+
+  it('1: si la tabla de unidades falla con un error de WSFEX, se escribe el código', async () => {
+    const error = new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' });
+    const { items } = await run(
+      [
+        [/ítem 1/, 'Jugo'],
+        [/^Cantidad/, '100'],
+        [TYPED_UNIT, '5'],
+        [/^(?:Importe|Precio)/, '2'],
+        [/ítem 2/, ''],
+        [TOTAL, 'Confirmar'],
+      ],
+      { units: error },
+    );
+
+    expect(items).toEqual([{ description: 'Jugo', quantity: 100, unit: 5, unitPrice: 2 }]);
+  });
+
+  it('1: un error de token en la tabla de unidades corta', async () => {
+    const error = new AppError('ValidacionDeToken: el token no es válido', { code: 'ARCA_EXPORT_ERROR' });
+
+    await expect(run([], { units: error })).rejects.toBe(error);
   });
 
   it('1: Esc vuelve a la pregunta anterior del ítem con lo escrito, y desde la descripción del primero, al paso anterior', async () => {
@@ -480,12 +523,13 @@ describe('exportItemsStep (NAV-10)', () => {
     expect(write.mock.calls.map(([chunk]) => String(chunk)).join('')).not.toContain('Cambiaste la moneda');
   });
 
-  it('3: modificar un ítem copiado sin tabla de unidades mantiene la que tenía', async () => {
+  it('3: modificar un ítem copiado sin tabla de unidades arranca en la que tenía', async () => {
     const { items } = await run(
       [
         [ITEMS, editing({ edit: ['Jugo'] })],
         [/ítem 1/, ''],
         [/^Cantidad/, ''],
+        [TYPED_UNIT, ''],
         [/^Precio unitario/, '3'],
         [TOTAL, 'Confirmar'],
       ],
@@ -550,7 +594,8 @@ describe('exportItemsStep (NAV-10)', () => {
   });
 
   it('una falla de la tabla de unidades no queda guardada: al volver a la pregunta se consulta de nuevo', async () => {
-    const error = new Error('socket hang up');
+    // Uno que no se tolera: uno de red deja escribir el código (`tolerantTableLoader`).
+    const error = new AppError('ValidacionDeToken: el token no es válido', { code: 'ARCA_EXPORT_ERROR' });
     const units = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(UNITS);
     const wizard = [
       exportItemsStep<State>({

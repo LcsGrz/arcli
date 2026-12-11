@@ -32,6 +32,11 @@ export interface CachedExportGateway extends ExportGateway {
    * dos veces. Lo que no es una tabla pasa igual.
    */
   readonly asking: ExportGateway;
+  /**
+   * La tabla cuya ultima consulta fallo con este mismo error (el objeto, no el mensaje): la de ahora o el plazo vencido
+   * guardado. Sirve para saber si lo que corto una vista previa fue una tabla y cual.
+   */
+  readonly failedTable: (error: unknown) => ExportTableName | undefined;
   readonly tableTimeouts: ExportTableTimeouts;
 }
 
@@ -43,7 +48,10 @@ function timedOut(error: unknown): error is ArcaDeadlineError {
 /** Una tabla en memoria: la lectura de siempre, la de una pregunta y como olvidar su plazo vencido. */
 interface CachedTable<T> {
   readonly ask: () => Promise<T>;
+  /** Si la ultima consulta fallo con este error. */
+  readonly failedWith: (error: unknown) => boolean;
   readonly forget: () => void;
+  readonly name: ExportTableName;
   readonly read: () => Promise<T>;
 }
 
@@ -62,10 +70,15 @@ export function cacheExportTables(gateway: ExportGateway): CachedExportGateway {
 
   const cached = <T>(name: ExportTableName, query: () => Promise<T>): CachedTable<T> => {
     let stored: ArcaDeadlineError | undefined;
+    let lastError: unknown;
     const once = onceUntilFailure(async () => {
       try {
+        lastError = undefined;
+
         return await query();
       } catch (error) {
+        lastError = error;
+
         if (timedOut(error)) {
           stored = error;
           timeouts.push(name);
@@ -92,7 +105,9 @@ export function cacheExportTables(gateway: ExportGateway): CachedExportGateway {
 
         return read();
       },
+      failedWith: (error: unknown) => error !== undefined && (error === lastError || error === stored),
       forget,
+      name,
       read,
     };
 
@@ -141,6 +156,7 @@ export function cacheExportTables(gateway: ExportGateway): CachedExportGateway {
       getSalesPoints: salesPoints.ask,
       getUnits: units.ask,
     },
+    failedTable: (error) => tables.find((table) => table.failedWith(error))?.name,
     tableTimeouts: {
       log: () => [...timeouts],
       forget: () => {
