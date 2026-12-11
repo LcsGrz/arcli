@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -36,32 +36,4 @@ function listSystemBrowserCandidates(
 
 export function findSystemBrowser(candidates: readonly string[] = listSystemBrowserCandidates()): string | undefined {
   return candidates.find((candidate) => existsSync(candidate));
-}
-
-/** Binario de chrome-headless-shell descargado con el CLI de Puppeteer en `<cacheDir>/chrome-headless-shell/<build>/<carpeta>/`. */
-export function findDownloadedBrowser(cacheDir: string): string | undefined {
-  const root = join(cacheDir, 'chrome-headless-shell');
-
-  if (!existsSync(root)) {
-    return undefined;
-  }
-
-  const binaryName = process.platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell';
-
-  const folders = (path: string) =>
-    readdirSync(path, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-
-  for (const build of folders(root)) {
-    for (const folder of folders(join(root, build))) {
-      const binary = join(root, build, folder, binaryName);
-
-      if (existsSync(binary)) {
-        return binary;
-      }
-    }
-  }
-
-  return undefined;
 }

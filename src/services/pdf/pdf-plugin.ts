@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { errorText, withFilePath } from '../../lib/files/file-error';
 import { PDF_INSTALL_SUGGESTION, PdfError } from '../../modules/pdf/pdf.errors';
 import type { InvoicePdfData, InvoicePdfOptions } from '../../modules/pdf/pdf.types';
 
-import { findDownloadedBrowser, findSystemBrowser } from './pdf-browser';
+import { findSystemBrowser } from './pdf-browser';
 
 const PDF_PLUGIN_PACKAGE = '@arcasdk/pdf';
 /**
@@ -52,7 +52,7 @@ export const PDF_BROWSER_DOWNLOADER = 'descargar-navegador.mjs';
 export const BROWSER_DOWNLOAD_EXIT = { checksumMismatch: 3, checksumsDoNotApply: 2 } as const;
 /**
  * Lo que deja el script de descarga en `browsers/` cuando el navegador quedo instalado con su hash verificado:
- * `{ buildId, platform, sha256 }`. Mismo nombre que en `descargar-navegador.mjs`.
+ * `{ buildId, executable, platform, sha256 }`. Mismo nombre que en `descargar-navegador.mjs`.
  *
  * @internal Exportado para los tests.
  */
@@ -65,9 +65,28 @@ interface BrowserChecksums {
 
 interface VerifiedBrowser {
   readonly buildId?: unknown;
+  /** Ruta del ejecutable, relativa a `browsers/`. */
+  readonly executable?: unknown;
   readonly platform?: unknown;
   readonly sha256?: unknown;
 }
+
+/** Que no pudo borrar `fill`, para decirlo con el nombre que corresponde. */
+interface FillLeftover {
+  readonly message: string;
+  readonly suggestion: string;
+}
+
+const REPLACING_DOWNLOAD: FillLeftover = {
+  message: 'No se pudo reemplazar el navegador para PDFs que se descargó antes',
+  suggestion:
+    'Cerrá lo que lo esté usando (otro ARCLI generando un PDF, o el navegador) y volvé a correr `arcli pdf instalar`.',
+};
+
+const HALF_INSTALLED: FillLeftover = {
+  message: 'No se pudo borrar la instalación a medias',
+  suggestion: 'Esperá unos segundos y volvé a correr `arcli pdf instalar`.',
+};
 
 function readBundledChecksums(): BrowserChecksums {
   const path = join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_CHECKSUMS_FILE);
@@ -266,19 +285,19 @@ export class PdfPlugin {
    * Deja `target` marcado hasta que `run` termina bien: cortado a la mitad (una señal, el plazo, la luz) no pasa por
    * instalado, y la proxima vez empieza de cero.
    */
-  private async fill(target: string, run: () => Promise<ProcessResult>): Promise<ProcessResult> {
+  private async fill(
+    target: string,
+    run: () => Promise<ProcessResult>,
+    leftover: FillLeftover = HALF_INSTALLED,
+  ): Promise<ProcessResult> {
     if (this.isIncomplete(target)) {
       try {
         rmSync(target, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 });
       } catch (error) {
-        // En Windows, un proceso de la instalacion cortada puede seguir usandolo (EBUSY, EPERM).
-        throw new PdfError(
-          'PDF_PLUGIN_INSTALL_ERROR',
-          `No se pudo borrar la instalación a medias: ${errorText(error)}`,
-          {
-            suggestion: 'Esperá unos segundos y volvé a correr `arcli pdf instalar`.',
-          },
-        );
+        // En Windows, un proceso que todavia lo usa no deja borrarlo (EBUSY, EPERM).
+        throw new PdfError('PDF_PLUGIN_INSTALL_ERROR', `${leftover.message}: ${errorText(error)}`, {
+          suggestion: leftover.suggestion,
+        });
       }
     }
 
@@ -333,22 +352,21 @@ export class PdfPlugin {
       return { path: system, source: 'sistema' };
     }
 
-    const downloaded = findDownloadedBrowser(this.browsersPath);
+    const downloaded = this.isIncomplete(this.browsersPath) ? undefined : this.findVerifiedDownload();
 
-    return downloaded && !this.isIncomplete(this.browsersPath) && this.isVerifiedDownload()
-      ? { path: downloaded, source: 'descargado' }
-      : undefined;
+    return downloaded ? { path: downloaded, source: 'descargado' } : undefined;
   }
 
   /**
-   * El navegador de `browsers/` se bajo con el hash que trae esta version de arcli. Uno sin la marca (lo bajaba sin
-   * verificar el CLI de Puppeteer, en versiones anteriores) o de otro build no se usa, e `install` lo vuelve a bajar.
+   * El ejecutable del navegador de `browsers/` que se bajo con el hash que trae esta version de arcli: el de la marca,
+   * dentro de `chrome-headless-shell/<plataforma>-<build>/`. Uno sin la marca (lo bajaba sin verificar el CLI de
+   * Puppeteer, en versiones anteriores), de otro build o de otra carpeta no se usa, e `install` lo vuelve a bajar.
    */
-  private isVerifiedDownload(): boolean {
+  private findVerifiedDownload(): string | undefined {
     const marker = join(this.browsersPath, PDF_BROWSER_VERIFIED_FILE);
 
     if (!existsSync(marker)) {
-      return false;
+      return undefined;
     }
 
     let verified: VerifiedBrowser;
@@ -356,17 +374,29 @@ export class PdfPlugin {
     try {
       verified = JSON.parse(readFileSync(marker, 'utf8')) as VerifiedBrowser;
     } catch {
-      return false;
+      return undefined;
     }
 
     const checksums = readBundledChecksums();
+    const { buildId, executable, platform, sha256 } = verified;
 
-    return (
-      verified.buildId === checksums.buildId &&
-      typeof verified.platform === 'string' &&
-      Object.hasOwn(checksums.sha256, verified.platform) &&
-      checksums.sha256[verified.platform] === verified.sha256
-    );
+    if (
+      buildId !== checksums.buildId ||
+      typeof platform !== 'string' ||
+      !Object.hasOwn(checksums.sha256, platform) ||
+      checksums.sha256[platform] !== sha256 ||
+      typeof executable !== 'string'
+    ) {
+      return undefined;
+    }
+
+    const buildFolder = join(this.browsersPath, 'chrome-headless-shell', `${platform}-${buildId}`);
+    const binary = resolve(this.browsersPath, executable);
+    const binaryName = platform.startsWith('win') ? 'chrome-headless-shell.exe' : 'chrome-headless-shell';
+
+    return binary.startsWith(buildFolder + sep) && basename(binary) === binaryName && existsSync(binary)
+      ? binary
+      : undefined;
   }
 
   public getStatus(): PdfPluginStatus {
@@ -439,29 +469,34 @@ export class PdfPlugin {
    */
   private async downloadBrowser(signal: AbortSignal | undefined): Promise<void> {
     // Lo que haya en `browsers/` no sirve (sin verificar, de otro build o a medias): con la marca, `fill` lo borra.
+    const replacing = existsSync(this.browsersPath) && !this.isIncomplete(this.browsersPath);
+
     if (existsSync(this.browsersPath)) {
       writeFileSync(incompleteMark(this.browsersPath), '');
     }
 
-    const result = await this.fill(this.browsersPath, () =>
-      this.runProcess(
-        process.execPath,
-        [
-          join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_DOWNLOADER),
-          this.options.path,
-          this.browsersPath,
-          join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_CHECKSUMS_FILE),
-        ],
-        {
-          cwd: this.options.path,
-          env: withoutPuppeteerVariables(this.env),
-          signal,
-          timeoutMs: BROWSER_DOWNLOAD_TIMEOUT_MS,
-        },
-      ),
+    const result = await this.fill(
+      this.browsersPath,
+      () =>
+        this.runProcess(
+          process.execPath,
+          [
+            join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_DOWNLOADER),
+            this.options.path,
+            this.browsersPath,
+            join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_CHECKSUMS_FILE),
+          ],
+          {
+            cwd: this.options.path,
+            env: withoutPuppeteerVariables(this.env),
+            signal,
+            timeoutMs: BROWSER_DOWNLOAD_TIMEOUT_MS,
+          },
+        ),
+      replacing ? REPLACING_DOWNLOAD : HALF_INSTALLED,
     );
 
-    if (result.code === 0 && findDownloadedBrowser(this.browsersPath) && this.isVerifiedDownload()) {
+    if (result.code === 0 && this.findVerifiedDownload()) {
       return;
     }
 

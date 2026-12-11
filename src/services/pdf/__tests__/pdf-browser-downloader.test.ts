@@ -44,15 +44,19 @@ function fakePlugin(revision = BUILD_ID): string {
   writeJson(join(browsers, 'package.json'), { main: './main.js', name: '@puppeteer/browsers', type: 'module' });
   writeFileSync(
     join(browsers, 'main.js'),
-    `import { mkdirSync, writeFileSync } from 'node:fs';
+    `import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 export const Browser = { CHROMEHEADLESSSHELL: 'chrome-headless-shell' };
 export const detectBrowserPlatform = () => process.env.FAKE_PLATFORM || undefined;
 export async function install(options) {
   writeFileSync(${JSON.stringify(join(root, 'install.json'))}, JSON.stringify(options));
+  const buildFolder = options.cacheDir + '/chrome-headless-shell/' + options.platform + '-' + options.buildId;
+  // El atajo de la libreria: con la carpeta del build, la da por instalada sin bajar ni verificar nada.
+  if (process.env.FAKE_INSTALL === 'atajo' && existsSync(buildFolder)) return { executablePath: buildFolder + '/x/chrome-headless-shell' };
   mkdirSync(options.cacheDir + '/chrome-headless-shell', { recursive: true });
+  if (process.env.FAKE_INSTALL === 'atajo') throw new Error('Integrity check failed for downloaded browser archive.');
   if (process.env.FAKE_INSTALL === 'hash') throw new Error('All providers failed for chrome-headless-shell:\\n  - DefaultProvider: Integrity check failed for downloaded browser archive.');
   if (process.env.FAKE_INSTALL === 'red') throw new Error('Download failed: server returned code 503.');
-  return { executablePath: 'chrome-headless-shell' };
+  return { executablePath: buildFolder + '/x/chrome-headless-shell' };
 }
 `,
   );
@@ -102,11 +106,28 @@ describe('descargar-navegador.mjs', () => {
       // La marca con la que el plugin acepta el navegador descargado.
       expect(JSON.parse(readFileSync(join(root, 'browsers', PDF_BROWSER_VERIFIED_FILE), 'utf8'))).toEqual({
         buildId: BUILD_ID,
+        executable: join('chrome-headless-shell', `${platform}-${BUILD_ID}`, 'x', 'chrome-headless-shell'),
         platform,
         sha256: hash,
       });
     },
   );
+
+  it('borra lo que había antes de instalar: el atajo de install() sin verificar no deja la marca', () => {
+    const root = fakePlugin();
+
+    mkdirSync(join(root, 'browsers', 'chrome-headless-shell', `linux-${BUILD_ID}`, 'x'), { recursive: true });
+    writeFileSync(
+      join(root, 'browsers', 'chrome-headless-shell', `linux-${BUILD_ID}`, 'x', 'chrome-headless-shell'),
+      '',
+    );
+
+    const result = runDownloader(root, { FAKE_INSTALL: 'atajo', FAKE_PLATFORM: 'linux' });
+
+    expect(result.code).toBe(BROWSER_DOWNLOAD_EXIT.checksumMismatch);
+    expect(existsSync(join(root, 'browsers', PDF_BROWSER_VERIFIED_FILE))).toBe(false);
+    expect(existsSync(join(root, 'browsers', 'chrome-headless-shell'))).toBe(false);
+  });
 
   it('a SHA-256 mismatch exits with its own code', () => {
     const root = fakePlugin();

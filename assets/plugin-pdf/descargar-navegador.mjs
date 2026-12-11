@@ -5,11 +5,11 @@
 // de Puppeteer no lo expone y no verifica lo que baja. Sin `baseUrl` ni `providers`, baja siempre de la URL de Chrome
 // for Testing: @puppeteer/browsers no lee las variables PUPPETEER_*_DOWNLOAD_BASE_URL (las lee el CLI de Puppeteer).
 //
-// Sale con 0 si quedó instalado (y deja verificado.json con el build, la plataforma y el hash), 2 si los hashes no son
+// Sale con 0 si quedó instalado (y deja verificado.json con el build, el ejecutable, la plataforma y el hash), 2 si los hashes no son
 // de este Puppeteer o no hay hash para la plataforma, y 3 si el archivo descargado no coincide (install() ya lo borró).
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Los mismos que BROWSER_DOWNLOAD_EXIT en src/services/pdf/pdf-plugin.ts.
@@ -53,6 +53,10 @@ if (!expectedHash) {
   );
 }
 
+// install() no verifica nada si ya existe la carpeta del build (la toma como instalada) o el zip (lo desempaqueta sin
+// hash): se borra antes, así la marca de verificado nunca depende de lo que había.
+rmSync(join(cacheDir, browsers.Browser.CHROMEHEADLESSSHELL), { force: true, maxRetries: 5, recursive: true });
+
 try {
   const installed = await browsers.install({
     browser: browsers.Browser.CHROMEHEADLESSSHELL,
@@ -64,7 +68,10 @@ try {
 
   // La marca con la que `arcli pdf` acepta este navegador (PDF_BROWSER_VERIFIED_FILE en pdf-plugin.ts).
   mkdirSync(cacheDir, { recursive: true });
-  writeFileSync(join(cacheDir, 'verificado.json'), `${JSON.stringify({ buildId, platform, sha256: expectedHash })}\n`);
+  writeFileSync(
+    join(cacheDir, 'verificado.json'),
+    `${JSON.stringify({ buildId, executable: relative(cacheDir, installed.executablePath), platform, sha256: expectedHash })}\n`,
+  );
   process.stdout.write(`${installed.executablePath}\n`);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
