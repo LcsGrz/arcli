@@ -23,7 +23,7 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 | `danger`     | Error o rechazo                                       |
 | `warning`    | Requiere atención: observaciones, avisos, sugerencias |
 | `info`       | Títulos de sección y barra de comandos                |
-| `muted`      | Secundario: etiquetas de config, datos sin cargar     |
+| `muted`      | Secundario: etiquetas de fichas, datos sin cargar     |
 | `subtle`     | Títulos de datos crudos: se ven, sin competir         |
 | `neutral`    | Color por defecto de la terminal                      |
 | `highlight`  | Invita a una acción, como actualizar ARCLI            |
@@ -79,7 +79,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 | Lista                                                   | Un comando, `listingPanel` con `formatTableRows`; el asistente, `pointerRow` con `scrollWindow`                   | Sin color                                     |
 | Lista vacía                                             | `noticePanel`                                                                                                     | `muted`                                       |
 | Confirmación de algo que borra o reemplaza              | `attentionPanel` titulado con la acción y la pregunta en "No" (`confirmBelow`; en el asistente, `confirm`)        | `warning`                                     |
-| Resultado de algo que tiene ficha (cliente, config)     | Su `sheetPanel` con pie `GUARDADO`; en `config establecer`, la config entera                                      | Pie en `success`                              |
+| Resultado de algo con ficha (salvo las excepciones)     | Su `sheetPanel` con pie `GUARDADO`; en `config establecer`, `eliminar` y `agregar cuenta`, la config entera       | Pie en `success`                              |
 | Resultado sin objeto (borrar, instalar, guardar el PDF) | `noticePanel`                                                                                                     | `success`                                     |
 | Cancelado, no se hizo nada                              | `noticePanel`                                                                                                     | `muted`                                       |
 | Comando para copiar                                     | `commandPanel`, con un solo aspecto: el texto arriba y el comando pegado debajo, sin línea en blanco ni negrita   | Texto `muted`, comando `info`                 |
@@ -87,7 +87,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 | Fecha                                                   | `formatDateLabel` si viene de ARCA; `formatArgentineDate` si es un instante                                       | Sin color                                     |
 | Dinero                                                  | `formatMoneyLabel`, con `$` en cada celda, también en las tablas de importes                                      | Sin color                                     |
 
-- **El tono de la ficha lo pone el panel,** no cada presenter: `sheetPanel` atenúa las etiquetas para que se lea primero el valor; `ticketPanel` las deja en negrita porque el comprobante es un documento y la etiqueta ordena la lectura.
+- **El tono de la etiqueta lo pone el panel donde van las filas,** no el presenter: `renderKeyValueRows` las atenúa por defecto, las de una ficha, para que se lea primero el valor; con `panel: 'ticket'`, las del comprobante, las deja en negrita porque es un documento y la etiqueta ordena la lectura. El presenter solo dice en qué panel van, nunca el tono.
 - **Una lista dentro de un aviso:** los mensajes de ARCA, numerados con `formatArcaMessages`; los avisos de ARCLI, con las viñetas de `attentionNoticesPanel`.
 
 **Excepciones**, cada una con su motivo:
@@ -95,12 +95,13 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 - **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe, salvo el bloque de cuota mensual de `--completa` y "Ver todas las columnas": va sin `$` y con "en pesos" en el título, porque con `$` pasa de 86 a 93 columnas y deja de entrar como tabla.
 - **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
 - **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
+- **Lo guardado en la config desde el asistente** (Modificar configuración, Configuración guiada, Cuentas bancarias, el CBU y el receptor que se guardan después del CAE): `noticePanel` en `success`, no la ficha con `GUARDADO`. Se vuelve a la lista, que ya muestra el valor, y la config entera taparía la pantalla.
 - **Menús del asistente:** los grupos de opciones llevan un título en negrita dentro de la lista, no `sectionHeading`: ordenan lo que se elige, no son una sección de la salida.
 
 ## Layout
 
 - **Ancho:** los paneles miden 92 columnas y se achican con la terminal, con un mínimo de 24. El comprobante mide entre 68 y 80, según su contenido, y va centrado.
-- **Filas etiqueta/valor:** con `renderKeyValueRows`, el valor en una columna alineada. La columna de etiquetas ocupa el 50% del panel en el comprobante y el 30% en el resto (`resolveKeyValueLabelWidth`), o lo que mida la etiqueta más larga. Si una fila no entra y su columna no deja lugar, todas las de esa columna ponen la etiqueta arriba y el valor debajo (`wrapPanelLines`). Una ficha con varias partes (`arcli datos`, `clientes ver`) va con `renderKeyValueSections`: el título de cada parte en `info` y sus filas corridas debajo, todas con el valor en la misma columna.
+- **Filas etiqueta/valor:** con `renderKeyValueRows`, el valor en una columna alineada. Las filas del comprobante van con `panel: 'ticket'` (etiquetas en negrita); sin eso, son de una ficha (atenuadas): quien arma las filas no elige el tono. La columna de etiquetas ocupa el 50% del panel en el comprobante y el 30% en el resto (`resolveKeyValueLabelWidth`), o lo que mida la etiqueta más larga. Si una fila no entra y su columna no deja lugar, todas las de esa columna ponen la etiqueta arriba y el valor debajo (`wrapPanelLines`). Una ficha con varias partes (`arcli datos`, `clientes ver`) va con `renderKeyValueSections`: el título de cada parte en `info` y sus filas corridas debajo, todas con el valor en la misma columna.
 - **Palabras que no entran:** una que no entra en la columna del valor pero sí debajo (un nombre de archivo, una ruta) baja entera: esa fila pone la etiqueta arriba y el valor debajo. Si no entra en ninguna línea, se parte después de un guion, un punto o una barra (`comprobantes-2026-11-26-` y `120000.db`), no en cualquier letra.
 - **Color al partir:** un valor con color que se parte cierra el color al final de cada línea y lo vuelve a abrir en la siguiente, así no pinta el borde ni el relleno.
 - **Texto centrado** (leyendas, `noticePanel`): se parte en líneas parejas (`wrapBalancedText`), sin una palabra suelta en la última.
@@ -131,7 +132,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`listingPanel`** (`rolePanels.ts`): un listado en tabla, con la leyenda afuera del borde. Usalo para varias filas con las mismas columnas. No para una ficha: `sheetPanel`. Escenas: `consultas`, `clientes`, `datos`.
 - **`withLegend`** (`rolePanels.ts`): la leyenda debajo de un panel ya armado, afuera del borde. Usalo cuando un panel que no es `listingPanel` explica de dónde salen sus datos. Con `listingPanel`, su opción `legend`. Escena: `datos`.
 - **`legendLines`** (`legendLines.ts`): las líneas de una leyenda, atenuadas, partidas en líneas parejas y centradas en un ancho. Usalo para la leyenda de una lista del asistente (el selector de comprobantes), así corta y centra igual que la de un comando. Debajo de un panel, `withLegend` o la opción `legend` de `listingPanel`, que la usan. Escenas: `consultas`, `datos`.
-- **`commandPanel`** (`commandPanel.ts`): un comando para copiar con el texto que lo presenta arriba, sin borde a la derecha, como "Esto equivale a:" del asistente; con `instruction`, el texto dice qué hacer (cómo actualizar) y el comando va en negrita. No para un comando dentro de un texto: va entre backticks. Escenas: `bordes`, `componentes`.
+- **`commandPanel`** (`commandPanel.ts`): un comando para copiar con el texto que lo presenta arriba, sin borde a la derecha, como "Esto equivale a:" del asistente y cómo actualizar, con un solo aspecto: el texto atenuado y el comando en `info` pegado debajo. No para un comando dentro de un texto: va entre backticks. Escenas: `bordes`, `componentes`.
 - **`attentionPanel`** (`rolePanels.ts`): observaciones y avisos. Usalo para lo que hay que mirar pero no corta. No para un error: `errorPanel` o `errorListPanel`. Escenas: `componentes`, `clientes`.
 - **`attentionNoticesPanel`** (`rolePanels.ts`): varios avisos en un panel de atención, un párrafo por aviso con su lista. Usalo en vez de juntar párrafos a mano en un `attentionPanel`. Para un solo texto, `attentionPanel`. Escenas: `componentes`, `clientes`.
 - **`tipPanel`** (`rolePanels.ts`): sugerencias de qué revisar o probar. No para contar lo que pasó: `attentionPanel`. Escena: `componentes`.
@@ -290,6 +291,4 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 [Un tipo, un componente](#un-tipo-un-componente) todavía no se cumple en todo. Cada parte tiene su tanda:
 
 - **Avisos:** las claves deprecadas de `config` y las opciones globales que no aplican salen en una línea suelta; los avisos que llegan después del PDF salen en un panel cada uno; `arcli datos`, `clientes agregar` y `editar`, `config establecer` y el monotributo sin conexión juntan párrafos o viñetas a mano en `attentionPanel`.
-- **Fichas:** `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `consultar` muestran las etiquetas en negrita, y el tono lo elige cada presenter.
 - **Errores, vacíos y cancelado:** la tabla de actividades de WSFEX que falla sale en `muted` y los puntos de venta que fallan, en una línea gris; el vacío del selector de comprobantes sale en `warning` y los de `clientes`, `datos copias` y clientes desde comprobantes, en `info`; el cliente sin comprobantes es una fila de su tabla; tres pantallas del asistente cancelan con una línea gris.
-- **`GUARDADO` y panel de comando:** `clientes editar` y `config establecer` no llevan el pie, y el asistente, al editar un cliente, dice "Se guardaron los cambios." en vez de mostrar la ficha; cómo actualizar usa otro aspecto de `commandPanel`, con `instruction`.

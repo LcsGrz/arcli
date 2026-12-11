@@ -319,13 +319,13 @@ export function formatMonotributoCategoryAsText(report: MonotributoReport, lette
   const section = (title: string, rows: ReadonlyArray<readonly [string, string]>) => [
     '',
     colorize(title, 'info'),
-    ...renderKeyValueRows(rows, { indent: 2, labelTone: 'muted', labelWidth: labelWidth - 2 }),
+    ...renderKeyValueRows(rows, { indent: 2, labelWidth: labelWidth - 2 }),
   ];
 
   return sheetPanel(
     `Categoría ${letter} del monotributo`,
     [
-      ...renderKeyValueRows(head, { labelTone: 'muted', labelWidth }),
+      ...renderKeyValueRows(head, { labelWidth }),
       ...section('Límites anuales', limits),
       ...section('Cuota mensual', fee),
       '',
@@ -408,8 +408,8 @@ function stackedBlock(columns: readonly Column[], report: MonotributoReport, wid
     // La propia, con el fondo en la letra y en cada dato, como el resumen en dos lineas.
     return [
       ...(index > 0 ? [''] : []),
-      ...[`${rowPrefix(isOwn)}${category.letter}`, ...renderKeyValueRows(rows, { indent: 4, labelTone: 'muted' })].map(
-        (line) => emphasize(line, isOwn, width),
+      ...[`${rowPrefix(isOwn)}${category.letter}`, ...renderKeyValueRows(rows, { indent: 4 })].map((line) =>
+        emphasize(line, isOwn, width),
       ),
     ];
   });

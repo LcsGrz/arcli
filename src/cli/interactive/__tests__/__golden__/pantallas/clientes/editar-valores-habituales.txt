@@ -177,13 +177,6 @@
   = ✓ Listo
 
 == pantalla ==
-┌                                                                                          ┐
-
-                                 Se guardaron los cambios.
-
-└                                                                                          ┘
-
-
 ┌ LORO SERVICIOS SRL ──────────────────────────────────────────────────────────────────────┐
 │                                                                                          │
 │  Identificación                                                                          │
@@ -197,6 +190,10 @@
 │    Descripción                 Mantenimiento mensual del sistema de gestión              │
 │    Alícuota                    21%                                                       │
 │    Condición de venta          Contado                                                   │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                         GUARDADO                                         │
 │                                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 

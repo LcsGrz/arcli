@@ -85,6 +85,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** en un lote de `--cargar`, el lugar de cada comprobante va en el título de su recuadro ("Factura C · 3 de 7") (#397).
 - **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks (#399).
 - **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2 (#399).
+- **Salida:** las fichas de `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `constatar` muestran las etiquetas atenuadas, como `config` y `clientes` (#425).
 - **Salida:** los eventos de ARCA del comprobante salen en un panel de atención "Eventos de ARCA", como en `arcli constatar`.
 
 <details><summary>Detalle</summary>
@@ -94,6 +95,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **El número de cada comprobante de un lote.** Antes, en texto, cada comprobante de un array de `--cargar` salía con una línea "Lote 3/7" arriba del recuadro. Ahora el lugar va en el título del recuadro, en la vista previa y en la emisión ("Factura C · 3 de 7"), y el PDF y los avisos de después de emitir empiezan igual ("Factura C · 3 de 7: PDF guardado en …"). Un comprobante solo no lo lleva. Los errores de `BATCH_VALIDATION_ERROR` y `BATCH_EMISSION_ERROR` siguen con `#3: …` y el `indice` de `--json` no cambia.
 
 **Comandos con color propio.** Un comando o una opción dentro de un texto, como `arcli config revisar` en una sugerencia, se escribía entre backticks, igual que el resto del texto. Ahora, en una terminal con color, va en magenta y sin los backticks lo que es de ARCLI: un comando `arcli …`, una opción (`--monto`, `-m 300`), una clave de config (`puntoVenta`) o una variable de entorno (`NO_COLOR`). Lo demás entre backticks, como un valor (`ultima`) o un nombre, un domicilio o un mensaje de ARCA que traen backticks, queda igual que antes. Se ve en los avisos, errores, observaciones, sugerencias y revisiones, en el subtítulo y el pie de cualquier panel, en la leyenda debajo de un listado, en la descripción de la opción marcada de una lista del asistente y en las descripciones de `--ayuda`. Las fichas (un cliente, la config, el padrón, una constatación), el comprobante, los listados, el JSON y el comando equivalente se ven tal cual. Sin color (`NO_COLOR`, `TERM=dumb`), con `ARCLI_ASCII=1` o con la salida redirigida, aunque `FORCE_COLOR` fuerce los colores, sale igual que antes, con los backticks. `--json` no cambia. Si el alias de un cliente tiene un backtick, los comandos que se sugieren con ese cliente usan su documento (o su id) en vez del alias.
+
+**Etiquetas atenuadas en las fichas.** Antes, en una terminal con color, las fichas de `arcli padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `constatar` mostraban las etiquetas en negrita, y las de `config`, `clientes`, `datos`, `libro-iva` y `monotributo`, atenuadas. Ahora todas las fichas las atenúan, así se lee primero el valor. El comprobante (la vista previa, el resultado y el detalle de `consultar`) las sigue mostrando en negrita. Sin color, con `NO_COLOR` o con la salida redirigida, nada cambia.
 
 **Eventos de ARCA.** Los eventos que ARCA devuelve al emitir (un mantenimiento, un cambio de servicio), que salían en un panel de datos "Eventos", ahora van en un panel de atención "Eventos de ARCA", el mismo de `arcli constatar`, en todos los comprobantes, también la E. El `--json` no cambia.
 
@@ -126,6 +129,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 <details><summary>Detalle</summary>
 
 **Reemplazar un certificado.** Antes, `arcli certificado importar` avisaba en una línea suelta que ya había otro certificado y el asistente, en un aviso amarillo. Ahora los dos muestran la caja REEMPLAZAR CERTIFICADO con cuál es el que está, como `clientes eliminar` y `datos restaurar`, y la pregunta sigue arrancando en **No, dejar el actual**. Sin terminal o con `--json` no cambia nada: sigue haciendo falta `--reemplazar`, y el código `CERTIFICATE_REPLACE_CONFIRMATION` es el mismo.
+
+</details>
+
+- **Salida:** `config establecer`, `eliminar`, `agregar cuenta` y `clientes editar` muestran su ficha con el pie GUARDADO, también al editar un cliente en el asistente (#427).
+- **Asistente:** Actualizar y el panel que queda después de "Cerrar para actualizar" muestran el comando como "Esto equivale a:", pegado debajo del texto (#427).
+
+<details><summary>Detalle</summary>
+
+**El pie GUARDADO.** Antes, solo `clientes agregar` (y agregar un cliente en el asistente) cerraba la ficha con el pie GUARDADO. Ahora también lo llevan `clientes editar` y la configuración entera que muestran `config establecer`, `config eliminar` y `config agregar cuenta`. En el asistente, al editar un cliente, en lugar del aviso "Se guardaron los cambios." se ve su ficha con el pie, y los avisos del padrón y de las copias van debajo, como al agregar. Sin nada que guardar (`clientes editar --padron` en testing), la ficha sale sin el pie. `arcli config` y `clientes ver` siguen sin el pie, lo que se guarda en la config desde el asistente sigue con su aviso, y `--json` no cambia.
+
+**El comando para actualizar.** La pantalla Actualizar del asistente mostraba el texto sin atenuar, una línea en blanco y el comando en negrita, y después de "Cerrar para actualizar" el comando iba dentro de un aviso, entre el texto. Ahora los dos tienen el mismo aspecto que "Esto equivale a:": el texto atenuado y el comando en celeste justo debajo, así se copia entero. Si no se pudo copiar al portapapeles, un aviso lo dice arriba. El comando es el mismo, y el aviso "Nueva versión disponible" no cambia.
 
 </details>
 

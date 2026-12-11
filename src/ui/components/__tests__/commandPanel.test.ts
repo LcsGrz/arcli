@@ -13,12 +13,6 @@ describe('commandPanel', () => {
     ]);
   });
 
-  it('con instruction deja una línea en blanco entre lo que hay que hacer y el comando', () => {
-    expect(
-      stripAnsi(commandPanel('Pegalo en la terminal:', 'npm i -g arcli', { instruction: true })).split('\n'),
-    ).toEqual(['▎ Pegalo en la terminal:', '▎', '▎ npm i -g arcli']);
-  });
-
   describe('con color', () => {
     beforeEach(() => {
       vi.stubEnv('NO_COLOR', '');
@@ -35,14 +29,6 @@ describe('commandPanel', () => {
       expect(lines[0]).toContain(colorize('Esto equivale a:', 'muted'));
       expect(lines[1]).toContain(colorize(COMMAND, 'info'));
       expect(lines[1]).not.toContain(bold(colorize(COMMAND, 'info')));
-    });
-
-    it('con instruction el texto va sin color y el comando en info y negrita', () => {
-      const lines = commandPanel('Pegalo en la terminal:', 'npm i -g arcli', { instruction: true }).split('\n');
-
-      expect(lines[0]).toContain('Pegalo en la terminal:');
-      expect(lines[0]).not.toContain(colorize('Pegalo en la terminal:', 'muted'));
-      expect(lines[2]).toContain(bold(colorize('npm i -g arcli', 'info')));
     });
   });
 });

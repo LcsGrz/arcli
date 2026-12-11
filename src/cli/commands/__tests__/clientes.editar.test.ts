@@ -109,6 +109,29 @@ describe('arcli clientes editar (CLIENTES-1 PR 2)', () => {
     expect((await before()).telefono).toBe('11 4444-5555');
   });
 
+  it('en texto muestra la ficha con el pie GUARDADO, como agregar', async () => {
+    await seedClients([companyClient()]);
+
+    const { stdout } = await run('clientes', 'editar', 'loro', '--telefono', '11 4444-5555');
+    const shown = plain(stdout);
+
+    expect(shown).toContain('11 4444-5555');
+    expect(shown).toMatch(/GUARDADO/);
+    expect(plain((await run('clientes', 'ver', 'loro')).stdout)).not.toMatch(/GUARDADO/);
+  });
+
+  it('--padron en testing no guarda nada: la ficha sale sin el pie GUARDADO', async () => {
+    await seedClients([companyClient()]);
+
+    const { actualizadoEl } = await before();
+    const { code, stdout } = await run('clientes', 'editar', 'loro', '--padron', '--testing');
+
+    expect(code).toBe(0);
+    expect(plain(stdout)).toContain('Pájaro Azul');
+    expect(plain(stdout)).not.toMatch(/GUARDADO/);
+    expect((await before()).actualizadoEl).toBe(actualizadoEl);
+  });
+
   it('--email reemplaza la lista entera', async () => {
     await seedClients([companyClient({ emails: ['compras@example.com', 'pagos@example.com'] })]);
 

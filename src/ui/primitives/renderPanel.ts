@@ -34,8 +34,6 @@ export interface RenderPanelProps {
   readonly footerDivider?: boolean;
   readonly maxWidth?: UiWidthPreset | number;
   readonly padding?: Partial<BoxenSpacing>;
-  /** Solo `command`: deja las lineas en blanco (con su barra) en lugar de sacarlas. */
-  readonly preserveBlankLines?: boolean;
   readonly subtitle?: string;
   readonly subtitleColor?: UiTextColor;
   readonly title?: string;
@@ -137,7 +135,7 @@ function renderCommandBlock(props: RenderPanelProps): string {
   const lines = typeof props.content === 'string' ? props.content.split('\n') : [...props.content];
   const titleLines = props.title ? [formatTitle(props.title, props.titleColor) ?? ''] : [];
 
-  const contentLines = props.preserveBlankLines ? lines : lines.filter((line) => stripAnsi(line).trim().length > 0);
+  const contentLines = lines.filter((line) => stripAnsi(line).trim().length > 0);
 
   return [...titleLines, ...contentLines].map((line) => `${bar}${line}`.trimEnd()).join('\n');
 }
