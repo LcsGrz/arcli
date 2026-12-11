@@ -131,6 +131,8 @@ describe('validateExportUnitCode: la unidad escrita sin la tabla de ARCA', () =>
   });
 
   it.each(['0', '97', '99'])('%s va sin cantidad ni precio (ARCA 1775)', (value) => {
-    expect(validateExportUnitCode(value)).toMatch(/va sin cantidad ni precio .* \(error 1775 de ARCA\)/);
+    expect(validateExportUnitCode(value)).toBe(
+      `La unidad ${value} va sin cantidad ni precio y ARCLI todavía no la acepta: ARCA rechaza un ítem así con cantidad y precio (error 1775). Usá otra unidad.`,
+    );
   });
 });

@@ -15,7 +15,7 @@ import {
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
-import { colorize, noticePanel, renderPanel, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import { colorize, noticePanel, renderPanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
@@ -24,7 +24,7 @@ import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-reco
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData } from './emission-prompt';
 import { assertOutputVisible } from './output-guard';
-import { chooseManyStep, chooseOne } from './prompts';
+import { BACK_CHOICE, chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
 
 /**
@@ -161,15 +161,21 @@ async function rejectedAsBack<T>(
     }
 
     await showAssistantError(error);
-    writeTerminalOutput(
-      noticePanel(
-        `No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${queryError ? 'seguí desde ahí para volver a consultar.' : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.'}`,
-        'muted',
-      ),
+    writeBackToLastQuestion(
+      queryError
+        ? 'seguí desde ahí para volver a consultar.'
+        : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.',
     );
 
     return BACK;
   }
+}
+
+/** El aviso de una vista previa que no se armo y vuelve a la ultima pregunta, con que hacer ahi (`next`). */
+function writeBackToLastQuestion(next: string): void {
+  writeTerminalOutput(
+    noticePanel(`No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${next}`, 'muted'),
+  );
 }
 
 /** Lo que el cierre usa de un resultado, en cualquier familia. */
@@ -315,7 +321,7 @@ function askBlockingTable({ reason, table }: BlockingTable): Promise<Back | 'rei
     `Sin la tabla de ${table} de WSFEX no se puede armar el comprobante. ¿Qué hacemos?`,
     [{ name: RETRY_LABEL, short: RETRY_LABEL, value: 'reintentar' }],
     'reintentar',
-    { back: { label: withIcon('back', 'Volver'), value: BACK }, escapeLabel: 'volver', escapeValue: BACK },
+    { back: { label: BACK_CHOICE.name, value: BACK }, escapeLabel: 'volver', escapeValue: BACK },
   );
 }
 
@@ -338,6 +344,8 @@ async function previewOrRetry<T>(
       }
 
       if ((await askBlockingTable(blocking)) === BACK) {
+        writeBackToLastQuestion('seguí desde ahí para volver a consultar.');
+
         return BACK;
       }
 

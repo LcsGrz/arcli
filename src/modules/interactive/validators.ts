@@ -13,7 +13,8 @@ import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
 import type { BillingConcept } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { assertExportVoucherDate } from '../export/export.dates';
-import { EXPORT_TOTAL_ONLY_UNIT_CODES, type ExportType } from '../export/export.types';
+import { totalOnlyUnitProblem } from '../export/export.items';
+import type { ExportType } from '../export/export.types';
 
 export function validateAmount(value: string): string | true {
   const result = parseArgentineAmount(value);
@@ -176,17 +177,14 @@ export function validateItemNumber(label: string): (value: string) => string | t
 
 /**
  * La unidad de un item de la E escrita por codigo, si no se tiene la tabla de ARCA para compararla: un entero positivo
- * que no sea de las que van sin cantidad ni precio (`EXPORT_TOTAL_ONLY_UNIT_CODES`, ARCA 1775), que
+ * que no sea de las que van sin cantidad ni precio (`totalOnlyUnitProblem`, ARCA 1775), que
  * ARCLI todavia no acepta. Si no esta en la tabla, ARCA la rechaza al emitir (1790).
  */
 export function validateExportUnitCode(value: string): string | true {
   const unit = parseStrictInteger(value);
+  const problem = unit === undefined ? undefined : totalOnlyUnitProblem(unit);
 
-  if (unit !== undefined && EXPORT_TOTAL_ONLY_UNIT_CODES.includes(unit)) {
-    return `La unidad ${unit} va sin cantidad ni precio y ARCLI todavía no la acepta (error 1775 de ARCA). Usá otra unidad.`;
-  }
-
-  return validatePositiveInteger('La unidad')(value);
+  return problem ?? validatePositiveInteger('La unidad')(value);
 }
 
 /** Un codigo de moneda escrito a mano, si no se tiene la tabla de ARCA para compararlo. */
