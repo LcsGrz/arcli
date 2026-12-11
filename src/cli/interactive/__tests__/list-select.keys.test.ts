@@ -68,6 +68,9 @@ describe('listSelect con teclas propias', () => {
     // Despues de la c: el aviso, y la misma opcion marcada.
     expect(frames[1]).toContain('Copiado.');
     expect(frames[1]).toContain('❯ Sí, emitir ahora');
+    // La proxima tecla lo borra.
+    expect(frames[2]).toContain('❯ No, dejar sin emitir');
+    expect(frames[2]).not.toContain('Copiado.');
     expect(answer).toBe('no');
   });
 

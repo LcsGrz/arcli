@@ -37,8 +37,8 @@ export interface EmissionPromptOptions {
  * "¿Emitimos?" con las opciones que arma `planEmissionConfirmation`: emitir, emitir y generar el PDF (si el PDF no
  * vino decidido por flag) o no emitir. En los comandos con flags, Esc cuenta como no. En el asistente (`'volver'`), Esc
  * devuelve BACK: vuelve a la ultima pregunta (TUI-15). Con `editable`, solo en el asistente, se suma "No, editar datos"
- * antes de no emitir, sin cambiar la opcion inicial (TUI-29). Con `copyCommand`, el asistente mostro el comando
- * equivalente arriba: la tecla c lo copia (`copyCommandKey`) y escribir no filtra, asi la c no compite con el filtro.
+ * antes de no emitir, sin cambiar la opcion inicial (TUI-29). Escribir no filtra. Con `copyCommand`, el asistente
+ * mostro el comando equivalente arriba: la tecla c lo copia (`copyCommandKey`).
  */
 export async function askEmission(question: string, plan: EmissionConfirmationPlan): Promise<EmissionChoice | false>;
 export async function askEmission(
@@ -69,6 +69,7 @@ export async function askEmission(
       actionChoice('cross', DO_NOT_EMIT_LABEL, false as const),
     ],
     plan.initial,
-    copyCommand ? { ...escapeOptions, filter: false, keys: [copyCommandKey(copyCommand)] } : escapeOptions,
+    // Tres o cuatro botones: escribir no filtra, asi una tecla como la c no compite con una busqueda.
+    { ...escapeOptions, filter: false, ...(copyCommand ? { keys: [copyCommandKey(copyCommand)] } : {}) },
   );
 }

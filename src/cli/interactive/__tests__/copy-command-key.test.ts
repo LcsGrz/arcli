@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { copyText } from '../../../services/clipboard/clipboard';
+import { copyToClipboard } from '../../../services/clipboard/clipboard';
 import { stripAnsi } from '../../../ui';
 import { copyCommandKey } from '../copy-command-key';
 
-vi.mock('../../../services/clipboard/clipboard', () => ({ copyText: vi.fn() }));
+vi.mock('../../../services/clipboard/clipboard', () => ({ copyToClipboard: vi.fn() }));
 
-const copyMock = vi.mocked(copyText);
+const copyMock = vi.mocked(copyToClipboard);
 
 describe('copyCommandKey', () => {
   it('es la c, con "copiar el comando" en la ayuda, y copia el comando de ese momento', () => {
     let command = 'arcli fc -m 1000';
     const key = copyCommandKey(() => command);
 
-    copyMock.mockReturnValue('copiado');
+    copyMock.mockReturnValue(true);
     command = 'arcli fc -m 2000';
     key.run();
 
@@ -24,7 +24,7 @@ describe('copyCommandKey', () => {
   it('dice "Copiado" solo si la herramienta del sistema lo copio', () => {
     const key = copyCommandKey(() => 'arcli fc');
 
-    copyMock.mockReturnValueOnce('copiado').mockReturnValueOnce('fallo');
+    copyMock.mockReturnValueOnce(true).mockReturnValueOnce(false);
 
     expect(stripAnsi(key.run())).toBe('✓ Copiado.');
     expect(stripAnsi(key.run())).toBe('No se pudo copiar: seleccioná el comando de arriba y copialo a mano.');

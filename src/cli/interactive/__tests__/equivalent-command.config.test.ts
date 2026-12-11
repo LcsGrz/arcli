@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { copyText } from '../../../services/clipboard/clipboard';
+import { copyToClipboard } from '../../../services/clipboard/clipboard';
 import { stripAnsi } from '../../../ui';
 import { answerAssociated, CLIENT_CUIT, CLOCK_CONFIG } from '../../__tests__/clock.fixture';
 
@@ -28,14 +28,14 @@ import type { Steps } from './one-path.prompts';
  * en ninguna familia; en sí o sin guardar, lo muestra como siempre. Se contesta "No" a "¿Emitimos?": nada se emite.
  * La configuración por comando está en `src/cli/__tests__/config.comando-equivalente.test.ts`.
  *
- * Con el comando a la vista, "¿Emitimos?" tiene la tecla c para copiarlo: se aprieta en el guion (`pressCopy`) y el
- * portapapeles es falso (`copyText`).
+ * Con el comando a la vista, "¿Emitimos?" tiene la tecla c para copiarlo: se aprieta en el guion (el `chooseOne` del
+ * `vi.mock` de `../prompts`) y el portapapeles es falso (`copyToClipboard`).
  */
 
 /** Lo que dijo la tecla c en cada "¿Emitimos?", o `undefined` si la pregunta no la tenia. */
 const pressed = vi.hoisted((): Array<string | undefined> => []);
 
-vi.mock('../../../services/clipboard/clipboard', () => ({ copyText: vi.fn(() => 'copiado') }));
+vi.mock('../../../services/clipboard/clipboard', () => ({ copyToClipboard: vi.fn(() => true) }));
 
 vi.mock('@arcasdk/core', async (original) =>
   (await import('../../__tests__/clock.fixture')).fakeArcaSdk(await original<Record<string, unknown>>()),
@@ -154,7 +154,7 @@ const squeezed = (text: string): string => text.replace(/[\s│|]/g, '');
 describe.each(FAMILIES)('$name', (family) => {
   beforeEach(() => {
     pressed.length = 0;
-    vi.mocked(copyText).mockClear();
+    vi.mocked(copyToClipboard).mockClear();
   });
 
   it('sin la clave guardada, muestra el comando equivalente antes de "¿Emitimos?"', async () => {
@@ -167,7 +167,7 @@ describe.each(FAMILIES)('$name', (family) => {
     writeConfig();
 
     const shown = await shownBeforeEmitting(family);
-    const [command] = vi.mocked(copyText).mock.calls[0] ?? [];
+    const [command] = vi.mocked(copyToClipboard).mock.calls[0] ?? [];
 
     expect(pressed.map((notice) => notice && stripAnsi(notice))).toEqual(['✓ Copiado.']);
     expect(command).toMatch(/^arcli /);
@@ -176,7 +176,7 @@ describe.each(FAMILIES)('$name', (family) => {
 
   it('si no se pudo copiar, lo avisa y el comando sigue en pantalla', async () => {
     writeConfig();
-    vi.mocked(copyText).mockReturnValueOnce('fallo');
+    vi.mocked(copyToClipboard).mockReturnValueOnce(false);
 
     const shown = await shownBeforeEmitting(family);
 

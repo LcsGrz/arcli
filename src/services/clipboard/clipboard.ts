@@ -1,14 +1,23 @@
 import { spawnSync } from 'node:child_process';
+import { win32 } from 'node:path';
 
 type ClipboardCommand = readonly [command: string, ...args: string[]];
 
 /** Lo que espera cada herramienta, como mucho: si se cuelga, cuenta como que no copio. */
 const CLIPBOARD_TIMEOUT_MS = 2000;
 
+/**
+ * `clip.exe` por su ruta en la carpeta de Windows: por el nombre solo, Windows busca primero en la carpeta actual y
+ * correria un `clip.exe` que este ahi.
+ */
+function windowsClipPath(env: NodeJS.ProcessEnv): string {
+  return win32.join(env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'clip.exe');
+}
+
 /** Herramientas del sistema para copiar, en orden de preferencia. En Linux depende de lo que este instalado. */
-function clipboardCommands(platform: NodeJS.Platform): readonly ClipboardCommand[] {
+function clipboardCommands(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): readonly ClipboardCommand[] {
   if (platform === 'darwin') return [['pbcopy']];
-  if (platform === 'win32') return [['clip.exe']];
+  if (platform === 'win32') return [[windowsClipPath(env)]];
 
   return [['wl-copy'], ['xclip', '-selection', 'clipboard'], ['xsel', '--clipboard', '--input']];
 }
@@ -25,10 +34,14 @@ function clipboardInput(text: string, platform: NodeJS.Platform): Buffer | strin
  * Copia el texto al portapapeles con la herramienta del sistema. Sin shell: el texto va por la entrada del programa,
  * nunca como argumento. Devuelve `false` si ninguna herramienta funciono.
  */
-export function copyToClipboard(text: string, platform: NodeJS.Platform = process.platform): boolean {
+export function copyToClipboard(
+  text: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
   const input = clipboardInput(text, platform);
 
-  return clipboardCommands(platform).some(([command, ...args]) => {
+  return clipboardCommands(platform, env).some(([command, ...args]) => {
     const result = spawnSync(command, args, {
       input,
       shell: false,
@@ -39,12 +52,4 @@ export function copyToClipboard(text: string, platform: NodeJS.Platform = proces
 
     return !result.error && result.status === 0;
   });
-}
-
-/** Como termino un pedido de copiar: `copiado` si la herramienta del sistema dijo que si, `fallo` si no. */
-export type CopyOutcome = 'copiado' | 'fallo';
-
-/** Copia con la herramienta del sistema (`copyToClipboard`) y dice como salio. */
-export function copyText(text: string, platform: NodeJS.Platform = process.platform): CopyOutcome {
-  return copyToClipboard(text, platform) ? 'copiado' : 'fallo';
 }

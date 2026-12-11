@@ -337,7 +337,11 @@ describe('runInteractiveBillingPreview', () => {
       voucherLabel: 'Factura A',
     });
 
-    expect(vi.mocked(chooseOne).mock.lastCall?.[3]).toEqual({ escapeLabel: 'no emitir', escapeValue: false });
+    expect(vi.mocked(chooseOne).mock.lastCall?.[3]).toEqual({
+      escapeLabel: 'no emitir',
+      escapeValue: false,
+      filter: false,
+    });
   });
 
   it('treats Esc as declining: there is no question to go back to', async () => {

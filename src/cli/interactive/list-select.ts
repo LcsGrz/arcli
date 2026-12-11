@@ -291,6 +291,11 @@ export const listSelect = createPrompt(
     useKeypress((key, rl) => {
       const own = ownKey(config.keys, key);
 
+      // El aviso de una tecla propia dura hasta la proxima tecla.
+      if (!own) {
+        setKeyNotice('');
+      }
+
       if (isEnterKey(key)) {
         if (active === BACK_ROW && config.back) {
           setStatus('done');
