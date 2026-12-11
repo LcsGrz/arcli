@@ -1,5 +1,5 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
-import { formatArgentineAmount, formatArgentineMoney } from '../../lib/numbers/argentine-amount';
+import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, listingPanel, moreHint, sheetPanel } from '../../ui/components';
 import {
   bold,
@@ -11,6 +11,7 @@ import {
   uiSymbol,
   visibleWidth,
 } from '../../ui/primitives';
+import { formatMoneyLabel } from '../billing/billing.labels';
 
 import {
   findMonotributoCategory,
@@ -185,14 +186,14 @@ const SUMMARY_COLUMNS: readonly Column[] = [
   {
     align: 'right',
     header: 'INGRESOS ANUALES HASTA',
-    value: (category) => formatArgentineMoney(category.grossIncomeLimit),
+    value: (category) => formatMoneyLabel(category.grossIncomeLimit),
   },
   {
     align: 'right',
     header: 'CUOTA SERVICIOS',
-    value: (category) => formatArgentineMoney(category.monthlyFee.services),
+    value: (category) => formatMoneyLabel(category.monthlyFee.services),
   },
-  { align: 'right', header: 'CUOTA VENTAS', value: (category) => formatArgentineMoney(category.monthlyFee.sales) },
+  { align: 'right', header: 'CUOTA VENTAS', value: (category) => formatMoneyLabel(category.monthlyFee.sales) },
 ];
 
 /**
@@ -208,8 +209,8 @@ function summaryNarrow(report: MonotributoReport, width: number): string[] {
   for (const category of report.table.categories) {
     const isOwn = category.letter === report.ownCategory;
     const pair = [
-      `${rowPrefix(isOwn)}${category.letter}  ${formatArgentineMoney(category.grossIncomeLimit)}`,
-      `${indent}${formatArgentineMoney(category.monthlyFee.services)}${separator}${formatArgentineMoney(category.monthlyFee.sales)}`,
+      `${rowPrefix(isOwn)}${category.letter}  ${formatMoneyLabel(category.grossIncomeLimit)}`,
+      `${indent}${formatMoneyLabel(category.monthlyFee.services)}${separator}${formatMoneyLabel(category.monthlyFee.sales)}`,
     ];
 
     lines.push(...pair.map((line) => emphasize(line, isOwn, width)));
@@ -236,7 +237,7 @@ export function formatMonotributoSummaryAsText(
     formatMonotributoSource(report),
     ...(report.configuredLimit === undefined
       ? []
-      : [`Tu tope de ingresos configurado (\`monotributo.tope\`): ${formatArgentineMoney(report.configuredLimit)}.`]),
+      : [`Tu tope de ingresos configurado (\`monotributo.tope\`): ${formatMoneyLabel(report.configuredLimit)}.`]),
   ];
   const hints = options.hints
     ? [
@@ -294,21 +295,21 @@ export function formatMonotributoCategoryAsText(report: MonotributoReport, lette
     ...ownCategoryRow(report, letter),
   ];
   const limits: Array<readonly [string, string]> = [
-    ['Ingresos brutos', formatArgentineMoney(category.grossIncomeLimit)],
+    ['Ingresos brutos', formatMoneyLabel(category.grossIncomeLimit)],
     ['Superficie', formatArea(category.areaLimitM2)],
     ['Energía eléctrica', formatEnergy(category.energyLimitKwh)],
-    ['Alquileres', formatArgentineMoney(category.rentLimit)],
-    ['Precio unitario máximo', `${formatArgentineMoney(category.maxUnitPrice)} (solo venta de cosas muebles)`],
+    ['Alquileres', formatMoneyLabel(category.rentLimit)],
+    ['Precio unitario máximo', `${formatMoneyLabel(category.maxUnitPrice)} (solo venta de cosas muebles)`],
   ];
   const fee: Array<readonly [string, string]> = [
-    ['Servicios', formatArgentineMoney(category.monthlyFee.services)],
-    ['Ventas', formatArgentineMoney(category.monthlyFee.sales)],
+    ['Servicios', formatMoneyLabel(category.monthlyFee.services)],
+    ['Ventas', formatMoneyLabel(category.monthlyFee.sales)],
     [
       'Impuesto integrado',
-      `${formatArgentineMoney(category.integratedTax.services)} servicios ${separator} ${formatArgentineMoney(category.integratedTax.sales)} ventas`,
+      `${formatMoneyLabel(category.integratedTax.services)} servicios ${separator} ${formatMoneyLabel(category.integratedTax.sales)} ventas`,
     ],
-    ['Aporte jubilatorio (SIPA)', formatArgentineMoney(category.pensionContribution)],
-    ['Obra social', `${formatArgentineMoney(category.healthInsurance)} por titular; cada adherente suma lo mismo`],
+    ['Aporte jubilatorio (SIPA)', formatMoneyLabel(category.pensionContribution)],
+    ['Obra social', `${formatMoneyLabel(category.healthInsurance)} por titular; cada adherente suma lo mismo`],
   ];
   const labelWidth = resolveKeyValueLabelWidth(
     'standard',
@@ -329,7 +330,7 @@ export function formatMonotributoCategoryAsText(report: MonotributoReport, lette
       ...section('Cuota mensual', fee),
       '',
       next
-        ? `Categoría siguiente ${next.letter}, hasta ${formatArgentineMoney(next.grossIncomeLimit)}.`
+        ? `Categoría siguiente ${next.letter}, hasta ${formatMoneyLabel(next.grossIncomeLimit)}.`
         : 'Es la categoría más alta.',
     ],
     { footer: formatMonotributoSource(report), footerTone: 'muted' },
@@ -340,6 +341,10 @@ export function formatMonotributoCategoryAsText(report: MonotributoReport, lette
 // --completa y "Ver todas las columnas": limites anuales y cuota mensual
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * La cuota va sin `$`, con "en pesos" en el titulo: es la excepcion del design system. Con `$` el bloque pasa de 86 a 93
+ * columnas y deja de entrar como tabla en el panel mas ancho.
+ */
 const BLOCK_COLUMNS: Readonly<Record<MonotributoBlock, readonly Column[]>> = {
   cuota: [
     CATEGORY_COLUMN,
@@ -356,11 +361,11 @@ const BLOCK_COLUMNS: Readonly<Record<MonotributoBlock, readonly Column[]>> = {
   ],
   limites: [
     CATEGORY_COLUMN,
-    { align: 'right', header: 'INGRESOS', value: (category) => formatArgentineMoney(category.grossIncomeLimit) },
+    { align: 'right', header: 'INGRESOS', value: (category) => formatMoneyLabel(category.grossIncomeLimit) },
     { align: 'right', header: 'SUPERFICIE', value: (category) => formatArea(category.areaLimitM2) },
     { align: 'right', header: 'ENERGÍA', value: (category) => formatEnergy(category.energyLimitKwh) },
-    { align: 'right', header: 'ALQUILERES', value: (category) => formatArgentineMoney(category.rentLimit) },
-    { align: 'right', header: 'PRECIO UNIT.', value: (category) => formatArgentineMoney(category.maxUnitPrice) },
+    { align: 'right', header: 'ALQUILERES', value: (category) => formatMoneyLabel(category.rentLimit) },
+    { align: 'right', header: 'PRECIO UNIT.', value: (category) => formatMoneyLabel(category.maxUnitPrice) },
   ],
 };
 
