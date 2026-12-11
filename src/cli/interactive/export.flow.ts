@@ -389,7 +389,7 @@ function exportSteps(
       name: 'incoterm',
       run: async (state, { previous }) => {
         const marked = previous?.incoterm ?? habitualOf(state).incoterm;
-        const list = await tolerantTableLoader('Consultando incoterms...', loaders.incoterms)();
+        const list = await tolerantTableLoader('incoterms', 'Consultando incoterms...', loaders.incoterms)();
 
         // Sin la tabla (ARCA la devolvio vacia o fallo: `tolerantTableLoader`), la lista sin filas es una pregunta de
         // texto, y va sin validar contra la tabla, como la actividad (la vista previa avisa).

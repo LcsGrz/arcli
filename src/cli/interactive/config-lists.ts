@@ -10,7 +10,7 @@ import {
 } from '../../modules/interactive/config-lists';
 import { configSalesPointOptions, type SalesPointsCache } from '../../modules/interactive/sales-points';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import { formatTableRows, noticePanel, writeTerminalOutput } from '../../ui';
+import { formatTableRows, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import { isPromptCancellation } from '../prompt-cancellation';
 import type { GlobalCliOptions } from '../types';
@@ -19,6 +19,7 @@ import { waitForArca } from './arca-wait';
 import type { FilterListRow } from './filter-list';
 import { createAssistantSalesPoints, salesPointRows, writeSalesPointsFailed } from './point-of-sale';
 import { ACTIVITY_HELP, activityRows } from './steps/export';
+import { tableFailedNotice } from './tolerant-table';
 
 /**
  * Un dato de la config que se elige de una lista donde tambien se escribe (TUI-35, TUI-39). Lo escrito se valida y se
@@ -91,9 +92,7 @@ async function loadActivities(flags: ConfigListFlags): Promise<readonly ExportAc
       throw error;
     }
 
-    writeTerminalOutput(
-      noticePanel('No se pudo consultar la tabla de actividades de WSFEX: escribí el código.', 'warning'),
-    );
+    writeTerminalOutput(tableFailedNotice('actividades'));
 
     return undefined;
   }

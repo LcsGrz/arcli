@@ -233,7 +233,11 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
       {
         name: 'idioma',
         run: async (current, { previous }) => {
-          const languages = await tolerantTableLoader('Consultando los idiomas de WSFEX...', context.languages)();
+          const languages = await tolerantTableLoader(
+            'idiomas',
+            'Consultando los idiomas de WSFEX...',
+            context.languages,
+          )();
           const marked = previous?.language ?? current.language ?? DEFAULT_EXPORT_LANGUAGE;
 
           for (const language of languages) languageNames.set(language.id, language.name);

@@ -3,11 +3,7 @@ import { Separator } from '@inquirer/core';
 import { asQuery } from '../../lib/errors/query-error';
 import { classifyAssociatedPointOfSale, describeQueryFailure } from '../../modules/billing/billing.associated-lookup';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import {
-  formatNoVouchersEmitted,
-  formatVoucherSubject,
-  formatVoucherWithArticle,
-} from '../../modules/billing/voucher-names';
+import { formatVoucherSubject, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { type ArcliEnvironment, resolveRowsPerList } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { formatExportVoucherPickerRows } from '../../modules/export/export.history.presenter';
@@ -23,7 +19,11 @@ import {
   type UnreadableVoucher,
   VoucherQueryError,
 } from '../../modules/vouchers/voucher-history';
-import { formatSkippedVouchers, formatVoucherPickerRows } from '../../modules/vouchers/voucher-history.presenter';
+import {
+  formatEmptyVoucherList,
+  formatSkippedVouchers,
+  formatVoucherPickerRows,
+} from '../../modules/vouchers/voucher-history.presenter';
 import { originsLegend } from '../../modules/vouchers/voucher-list.presenter';
 import {
   isArcaOnly,
@@ -561,9 +561,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
   const warnIfEmpty = () => {
     if (invoices.length === 0 && !skippedAny) {
-      writeTerminalOutput(
-        noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'muted'),
-      );
+      writeTerminalOutput(formatEmptyVoucherList(voucherKind, pointOfSale));
     }
   };
 

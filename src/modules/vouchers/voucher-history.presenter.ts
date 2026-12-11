@@ -26,7 +26,7 @@ import {
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { formatLatestVouchersTitle, formatNoVouchersEmitted } from '../billing/voucher-names';
+import { formatLatestVouchersTitle, formatNoVouchersEmitted, type NamedVoucher } from '../billing/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { IssuedVoucher, ListedVoucher, UnreadableVoucher } from './voucher-history';
@@ -205,6 +205,14 @@ export function formatVoucherPickerRows(
   );
 }
 
+/**
+ * La lista vacía de comprobantes de un punto de venta, en el aviso gris de toda lista vacía (design system, "Un tipo, un
+ * componente"): la de `ultimos`, la de la E y la del selector del asistente salen de acá.
+ */
+export function formatEmptyVoucherList(voucherKind: NamedVoucher, pointOfSale: number): string {
+  return noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'muted');
+}
+
 /** `legend`: lo que va debajo del listado (de dónde salieron los datos), como en `listingPanel`. */
 export function formatVoucherListAsText(
   report: VoucherListReport,
@@ -213,7 +221,7 @@ export function formatVoucherListAsText(
   const { pointOfSale, voucherKind, vouchers } = report;
 
   if (vouchers.length === 0) {
-    return noticePanel(`${formatNoVouchersEmitted(voucherKind)} en el punto de venta ${pointOfSale}.`, 'muted');
+    return formatEmptyVoucherList(voucherKind, pointOfSale);
   }
 
   const listing = formatVoucherListingPanel(

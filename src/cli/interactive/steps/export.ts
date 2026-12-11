@@ -74,7 +74,7 @@ export function loadExportTables(
 export function activitiesLoader(
   gateway: Pick<ExportGateway, 'getActivities'>,
 ): () => Promise<readonly ExportActivity[]> {
-  return tolerantTableLoader('Consultando las actividades de WSFEX...', () => gateway.getActivities());
+  return tolerantTableLoader('actividades', 'Consultando las actividades de WSFEX...', () => gateway.getActivities());
 }
 
 /**
@@ -207,7 +207,7 @@ export function exportPaymentDateStep<S extends { readonly options?: ExportOptio
 export function currenciesLoader(
   gateway: Pick<ExportGateway, 'getCurrencies'>,
 ): () => Promise<readonly ExportCurrency[]> {
-  return tolerantTableLoader('Consultando las monedas de WSFEX...', () => gateway.getCurrencies());
+  return tolerantTableLoader('monedas', 'Consultando las monedas de WSFEX...', () => gateway.getCurrencies());
 }
 
 export interface ExportCurrencyStepDef<S> {
@@ -373,7 +373,9 @@ export function exportExchangeRateStep<S>(def: ExportExchangeRateStepDef<S>): Wi
       if (await def.unpublished?.(state)) {
         const iso = toIsoCurrencyCode(def.voucher(state).currencyCode);
 
-        writeTerminalOutput(noticePanel(`ARCA no publica la cotización de ${iso}: escribí la que acordaste.`, 'info'));
+        writeTerminalOutput(
+          noticePanel(`ARCA no publica la cotización de ${iso}: escribí la que acordaste.`, 'warning'),
+        );
       }
 
       return step.run(state, options);

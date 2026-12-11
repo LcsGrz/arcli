@@ -766,7 +766,7 @@ function redoWithArca(
     writeTerminalOutput(
       noticePanel(
         `Para seguir con ${formatVoucherWithArticle(invoiceKind)} ${formatVoucherNumber(pointOfSale, arca.number)} como la tiene ARCA, respondé lo que cambió. Para elegir otra, volvé hasta "¿Sobre qué ${formatVoucherLabel(invoiceKind)}?".`,
-        'muted',
+        'info',
       ),
     );
 
