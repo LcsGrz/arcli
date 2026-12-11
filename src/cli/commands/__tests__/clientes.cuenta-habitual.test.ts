@@ -44,16 +44,14 @@ beforeEach(async () => {
 describe('clientes agregar --cuenta', () => {
   const ADD = ['clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', 'Distribuidora Ñandú SRL', '--alias', 'loro'];
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('por nombre: guarda el nombre en los valores habituales de A, B y C', async () => {
+  it('por nombre: guarda el nombre en los valores habituales de A, B y C', async () => {
     const saved = json<Cliente>(await run(...ADD, '--ir-ri', '--cuenta', 'galicia', '--sin-padron', '--json'));
 
     expect(saved.valoresHabituales).toEqual({ abc: { cuenta: 'galicia' }, e: null });
     expect((await storeOfTest().findById(saved.id))?.valoresPorDefecto).toEqual({ abc: { cuenta: 'galicia' } });
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['por su CBU', GALICIA],
     ['por su CBU, con espacios', ` ${GALICIA} `],
     // Propuesta: el nombre se busca como se guarda (minúsculas), como `--cuenta` al facturar.
@@ -64,8 +62,7 @@ describe('clientes agregar --cuenta', () => {
     expect(saved.valoresHabituales.abc).toEqual({ cuenta: 'galicia' });
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('con los demás habituales: van todos juntos', async () => {
+  it('con los demás habituales: van todos juntos', async () => {
     const saved = json<Cliente>(
       await run(...ADD, '--ir-ri', '--concepto', 'servicios', '--cuenta', 'nacion', '--sin-padron', '--json'),
     );
@@ -73,43 +70,34 @@ describe('clientes agregar --cuenta', () => {
     expect(saved.valoresHabituales.abc).toEqual({ concepto: 'servicios', cuenta: 'nacion' });
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails(
-    'un nombre que no está guardado: INPUT_VALIDATION_ERROR con la lista, y no se guarda el cliente',
-    async () => {
-      const error = failure(await run(...ADD, '--ir-ri', '--cuenta', 'bna', '--sin-padron', '--json'));
+  it('un nombre que no está guardado: INPUT_VALIDATION_ERROR con la lista, y no se guarda el cliente', async () => {
+    const error = failure(await run(...ADD, '--ir-ri', '--cuenta', 'bna', '--sin-padron', '--json'));
 
-      expect(error).toMatchObject({
-        codigo: 'INPUT_VALIDATION_ERROR',
-        detalles: { campo: 'cuenta' },
-        // El mismo texto que `--cuenta` al facturar.
-        error: 'No hay una cuenta guardada con el nombre bna.',
-      });
-      expect(error.sugerencia).toContain(`nacion (${NACION}), galicia (${GALICIA})`);
-      expect(await savedCount()).toBe(0);
-    },
-  );
+    expect(error).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      detalles: { campo: 'cuenta' },
+      // El mismo texto que `--cuenta` al facturar.
+      error: 'No hay una cuenta guardada con el nombre bna.',
+    });
+    expect(error.sugerencia).toContain(`nacion (${NACION}), galicia (${GALICIA})`);
+    expect(await savedCount()).toBe(0);
+  });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails(
-    'un CBU que no está guardado: INPUT_VALIDATION_ERROR que dice cómo guardarlo, y no se guarda el cliente',
-    async () => {
-      const error = failure(await run(...ADD, '--ir-ri', '--cuenta', AJENO, '--sin-padron', '--json'));
+  it('un CBU que no está guardado: INPUT_VALIDATION_ERROR que dice cómo guardarlo, y no se guarda el cliente', async () => {
+    const error = failure(await run(...ADD, '--ir-ri', '--cuenta', AJENO, '--sin-padron', '--json'));
 
-      expect(error).toMatchObject({
-        codigo: 'INPUT_VALIDATION_ERROR',
-        detalles: { campo: 'cuenta' },
-        error: `No hay una cuenta guardada con el CBU ${AJENO}.`,
-      });
-      expect(error.sugerencia).toContain('`arcli config agregar cuenta <CBU> [ALIAS]`');
-      expect(await savedCount()).toBe(0);
-    },
-  );
+    expect(error).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      detalles: { campo: 'cuenta' },
+      error: `No hay una cuenta guardada con el CBU ${AJENO}.`,
+    });
+    expect(error.sugerencia).toContain('`arcli config agregar cuenta <CBU> [ALIAS]`');
+    expect(await savedCount()).toBe(0);
+  });
 });
 
 describe('clientes editar --cuenta y --sin-cuenta', () => {
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('--cuenta cambia la habitual y deja los demás habituales', async () => {
+  it('--cuenta cambia la habitual y deja los demás habituales', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { concepto: 'servicios', cuenta: 'nacion' } } })]);
 
     const edited = json<Cliente>(await run('clientes', 'editar', 'loro', '--cuenta', GALICIA, '--json'));
@@ -118,8 +106,7 @@ describe('clientes editar --cuenta y --sin-cuenta', () => {
     expect((await shown()).valoresHabituales).toEqual(edited.valoresHabituales);
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('--sin-cuenta la saca, aunque la cuenta ya no esté guardada', async () => {
+  it('--sin-cuenta la saca, aunque la cuenta ya no esté guardada', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { concepto: 'servicios', cuenta: 'bna' } } })]);
 
     const edited = json<Cliente>(await run('clientes', 'editar', 'loro', '--sin-cuenta', '--json'));
@@ -128,8 +115,7 @@ describe('clientes editar --cuenta y --sin-cuenta', () => {
     expect((await storeOfTest().findByAlias('loro'))?.valoresPorDefecto).toEqual({ abc: { concepto: 'servicios' } });
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('--cuenta y --sin-cuenta juntos: el error de los demás habituales, y no cambia nada', async () => {
+  it('--cuenta y --sin-cuenta juntos: el error de los demás habituales, y no cambia nada', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'nacion' } } })]);
 
     const error = failure(await run('clientes', 'editar', 'loro', '--cuenta', 'galicia', '--sin-cuenta', '--json'));
@@ -142,8 +128,7 @@ describe('clientes editar --cuenta y --sin-cuenta', () => {
     expect((await shown()).valoresHabituales.abc).toEqual({ cuenta: 'nacion' });
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('una cuenta que no está guardada: INPUT_VALIDATION_ERROR y queda la que tenía', async () => {
+  it('una cuenta que no está guardada: INPUT_VALIDATION_ERROR y queda la que tenía', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'nacion' } } })]);
 
     expect(failure(await run('clientes', 'editar', 'loro', '--cuenta', 'bna', '--json'))).toMatchObject({
@@ -154,8 +139,7 @@ describe('clientes editar --cuenta y --sin-cuenta', () => {
     expect((await shown()).valoresHabituales.abc).toEqual({ cuenta: 'nacion' });
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('a un cliente del exterior: INPUT_VALIDATION_ERROR, la cuenta es de A, B y C', async () => {
+  it('a un cliente del exterior: INPUT_VALIDATION_ERROR, la cuenta es de A, B y C', async () => {
     await seedClients([foreignClient()]);
 
     expect(failure(await run('clientes', 'editar', 'acme-us', '--cuenta', 'galicia', '--json'))).toMatchObject({
@@ -166,8 +150,7 @@ describe('clientes editar --cuenta y --sin-cuenta', () => {
 });
 
 describe('la cuenta habitual en clientes ver y en la lista', () => {
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('`clientes --json` la trae en valoresHabituales.abc', async () => {
+  it('`clientes --json` la trae en valoresHabituales.abc', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } })]);
 
     const { clientes } = json<{ clientes: Cliente[] }>(await run('clientes', '--json'));
@@ -179,16 +162,14 @@ describe('la cuenta habitual en clientes ver y en la lista', () => {
 
   // Propuesta: una cuenta que ya no está guardada se sigue mostrando (es lo que hay que arreglar), no se esconde como un
   // valor ilegible.
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('`clientes ver --json` la trae aunque ya no esté guardada', async () => {
+  it('`clientes ver --json` la trae aunque ya no esté guardada', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'bna' } } })]);
 
     expect((await shown()).valoresHabituales.abc).toEqual({ cuenta: 'bna' });
   });
 
   // Propuesta: la fila "Cuenta bancaria" de Valores habituales, con el nombre y el CBU, como la fila de `arcli config`.
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('la ficha de `clientes ver` muestra la fila "Cuenta bancaria" con el nombre', async () => {
+  it('la ficha de `clientes ver` muestra la fila "Cuenta bancaria" con el nombre', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } })]);
 
     const { code, stderr, stdout } = await run('clientes', 'ver', 'loro');
@@ -204,8 +185,7 @@ describe('la cuenta habitual en clientes ver y en la lista', () => {
  * predeterminada sin decirlo, que es justo lo que P7 evita) ni se frena el `config eliminar`.
  */
 describe('config eliminar cuenta que es la habitual de un cliente', () => {
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('la elimina, avisa qué clientes la tienen y el cliente la conserva', async () => {
+  it('la elimina, avisa qué clientes la tienen y el cliente la conserva', async () => {
     await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } })]);
 
     const result = await run('config', 'eliminar', 'cuenta', 'galicia', '--json');

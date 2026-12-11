@@ -189,3 +189,37 @@ export function hasHabitualIvaRate(
 ): boolean {
   return client !== undefined && billingHabitualFor(client.habitual, voucherKind).values.alicuotaIva !== undefined;
 }
+
+/** La cuenta bancaria habitual del receptor: el nombre que guarda el cliente y cómo se lo nombra en pantalla. */
+export interface HabitualBankAccount {
+  readonly client: string;
+  readonly cuenta: string;
+}
+
+/**
+ * La cuenta habitual del cliente que sigue siendo el receptor, solo en una factura FCE (`billingHabitualFor`): la
+ * lista de cuentas arranca en ella y, sin elegir, va esa, como con `--cliente`. Puede no estar guardada: entonces se
+ * avisa y arranca en la predeterminada (decidido el 11/12).
+ */
+export function habitualBankAccountOf(
+  state: Parameters<typeof activeSavedClient>[0],
+  voucherKind: Pick<VoucherKindDefinition, 'family' | 'letter'> | undefined,
+): HabitualBankAccount | undefined {
+  const client = activeSavedClient(state);
+  const cuenta = client && billingHabitualFor(client.habitual, voucherKind).values.cuenta;
+
+  return client && cuenta !== undefined ? { client: client.name ?? client.ref, cuenta } : undefined;
+}
+
+/**
+ * El aviso de una cuenta habitual que ya no está guardada: el asistente no corta (el comando sí, con
+ * `missingHabitualBankAccountError`) y arranca en `start`, la predeterminada o la única.
+ */
+export function missingHabitualBankAccountNotice(
+  habitual: HabitualBankAccount,
+  start: { readonly nombre: string } | undefined,
+): string {
+  const next = start ? `va ${start.nombre}, salvo que elijas otra` : 'escribí el CBU';
+
+  return `La cuenta bancaria habitual de ${habitual.client} (${habitual.cuenta}) ya no está guardada: ${next}.`;
+}

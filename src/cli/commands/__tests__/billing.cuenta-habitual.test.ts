@@ -64,8 +64,7 @@ function sentAccounts(): Array<{ alias?: string; cbu?: string }> {
 }
 
 describe('FCE a un cliente con cuenta habitual', () => {
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails.each(['fcea', 'fcec'])(
+  it.each(['fcea', 'fcec'])(
     '%s sin elegir cuenta: va la habitual del cliente, no la predeterminada',
     async (shortcut) => {
       fixture.configure(ACCOUNTS);
@@ -76,8 +75,7 @@ describe('FCE a un cliente con cuenta habitual', () => {
     },
   );
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('una habitual sin alias: no va el alias de la predeterminada', async () => {
+  it('una habitual sin alias: no va el alias de la predeterminada', async () => {
     fixture.configure(ACCOUNTS);
     await seed(withAccount('sinalias'));
     json(await run('fcea', ...TO_LORO, ...EMIT));
@@ -85,8 +83,7 @@ describe('FCE a un cliente con cuenta habitual', () => {
     expect(sentAccounts()).toEqual([{ cbu: SIN_ALIAS }]);
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('sin predeterminada, la habitual alcanza', async () => {
+  it('sin predeterminada, la habitual alcanza', async () => {
     fixture.configure(WITHOUT_DEFAULT);
     await seed(withAccount('galicia'));
     json(await run('fcea', ...TO_LORO, ...EMIT));
@@ -102,8 +99,7 @@ describe('FCE a un cliente con cuenta habitual', () => {
     expect(sentAccounts()).toEqual([{ alias: 'alias.nacion', cbu: NACION }]);
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('la clave cliente de --cargar trae la habitual, y en un lote cada comprobante la suya', async () => {
+  it('la clave cliente de --cargar trae la habitual, y en un lote cada comprobante la suya', async () => {
     fixture.configure(ACCOUNTS);
     await seed(withAccount('galicia'));
 
@@ -159,8 +155,7 @@ describe('lo escrito le gana a la habitual, clave por clave', () => {
 
   // Propuesta: como `--alias` con la "cuenta" del archivo, el alias escrito no descarta la cuenta habitual: va su CBU
   // con el alias escrito.
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('`--alias` solo: va el CBU de la habitual con el alias del flag', async () => {
+  it('`--alias` solo: va el CBU de la habitual con el alias del flag', async () => {
     fixture.configure(ACCOUNTS);
     await seed(withAccount('galicia'));
     json(await run('fcea', ...TO_LORO, '--alias', 'otro.alias', ...EMIT));
@@ -169,8 +164,7 @@ describe('lo escrito le gana a la habitual, clave por clave', () => {
   });
 
   // Propuesta: lo mismo con "aliasCbu" solo en --cargar.
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('"aliasCbu" solo en --cargar: va el CBU de la habitual con ese alias', async () => {
+  it('"aliasCbu" solo en --cargar: va el CBU de la habitual con ese alias', async () => {
     fixture.configure(ACCOUNTS);
     await seed(withAccount('galicia'));
 
@@ -183,29 +177,24 @@ describe('lo escrito le gana a la habitual, clave por clave', () => {
 });
 
 describe('una cuenta habitual que ya no está guardada', () => {
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails(
-    'es un error antes de ARCA que nombra la cuenta y el cliente, con las guardadas y cómo arreglarlo',
-    async () => {
-      fixture.configure(ACCOUNTS);
-      await seed(withAccount('bna'));
+  it('es un error antes de ARCA que nombra la cuenta y el cliente, con las guardadas y cómo arreglarlo', async () => {
+    fixture.configure(ACCOUNTS);
+    await seed(withAccount('bna'));
 
-      const error = failure(await run('fcea', ...TO_LORO, ...EMIT));
+    const error = failure(await run('fcea', ...TO_LORO, ...EMIT));
 
-      expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
-      expect(error.error).toContain('bna');
-      expect(error.error).toContain('loro');
-      // Las cuentas guardadas, como en el error de `--cuenta`.
-      expect(error.sugerencia).toContain(`nacion (${NACION}), galicia (${GALICIA}), sinalias (${SIN_ALIAS})`);
-      // Propuesta: cómo arreglarlo, para este comprobante (`--cuenta`) y para los próximos (`clientes editar`).
-      expect(error.sugerencia).toContain('`--cuenta');
-      expect(error.sugerencia).toContain('arcli clientes editar loro');
-      expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
-    },
-  );
+    expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
+    expect(error.error).toContain('bna');
+    expect(error.error).toContain('loro');
+    // Las cuentas guardadas, como en el error de `--cuenta`.
+    expect(error.sugerencia).toContain(`nacion (${NACION}), galicia (${GALICIA}), sinalias (${SIN_ALIAS})`);
+    // Propuesta: cómo arreglarlo, para este comprobante (`--cuenta`) y para los próximos (`clientes editar`).
+    expect(error.sugerencia).toContain('`--cuenta');
+    expect(error.sugerencia).toContain('arcli clientes editar loro');
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('sin ninguna cuenta guardada, el error es el de la habitual, no el de la FCE sin CBU', async () => {
+  it('sin ninguna cuenta guardada, el error es el de la habitual, no el de la FCE sin CBU', async () => {
     fixture.configure({});
     await seed(withAccount('bna'));
 
@@ -217,8 +206,7 @@ describe('una cuenta habitual que ya no está guardada', () => {
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('en un lote: BATCH_VALIDATION_ERROR con ese comprobante, y no se emite ninguno', async () => {
+  it('en un lote: BATCH_VALIDATION_ERROR con ese comprobante, y no se emite ninguno', async () => {
     fixture.configure(ACCOUNTS);
     await seed(withAccount('bna'));
 

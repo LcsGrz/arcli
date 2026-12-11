@@ -165,6 +165,8 @@ function assertSavedClientFits(
 /** Lo que el cliente guardado suma como capa: sus valores habituales que van, y los que no sirven (para avisar). */
 export interface BillingHabitualLayer {
   readonly client: BillingJsonInput;
+  /** Cómo se nombra el cliente en un comando (`clientCommandRef`): para el error de su cuenta habitual. */
+  readonly clientRef?: string;
   readonly ignored: readonly IgnoredHabitualKey[];
 }
 
@@ -175,6 +177,9 @@ const OVERRIDDEN_BY: Readonly<Record<keyof BillingHabitual, ReadonlyArray<keyof 
   concepto: ['concepto'],
   // `null` (`--sin-condicion-venta`) también está escrito: dice que no va.
   condicionVenta: ['condicionVenta'],
+  // La cuenta: `--cuenta` o `"cuenta"`, y también un CBU escrito (`--cbu`, `"cbu"`), que elige otra. El alias solo
+  // no: va el CBU de la habitual con el alias escrito, como con la cuenta del archivo.
+  cuenta: ['cuenta', 'cbu'],
   descripcion: ['descripcion'],
 };
 
@@ -202,7 +207,7 @@ export function billingHabitualLayer(
   ) as BillingHabitual;
   const { ignored, values } = billingHabitualFor(notWritten, getVoucherKindByShortcut(layers.shortcut));
 
-  return { client: values, ignored };
+  return { client: values, clientRef: clientCommandRef(found), ignored };
 }
 
 /**

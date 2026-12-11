@@ -23,6 +23,7 @@ import { padronCuitOf } from '../../modules/clients/client-padron';
 import { normalizeClientAlias } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
 import { formatHabitualValue, HABITUAL_LABELS } from '../../modules/clients/clients.presenter';
+import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { bold, colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
@@ -206,7 +207,8 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
   const canRefresh = context.runtime.environment === 'produccion' && padronCuitOf(client) !== undefined;
   // Los valores habituales de su familia, como `clientes editar` (`--concepto`… o, del exterior, `--incoterm`…).
   const saved = storedHabitual(client);
-  const habitualKeys = editableHabitualKeys(habitualFamilyOf(client), saved);
+  const bankAccounts = listBankAccounts(context.runtime.config);
+  const habitualKeys = editableHabitualKeys(habitualFamilyOf(client), saved, bankAccounts);
   let draft: EditDraft = { changes: {}, habitual: {}, padron: false };
   let last: string | undefined;
 
@@ -277,7 +279,7 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
     if (answer.startsWith(HABITUAL_PREFIX)) {
       const key = answer.slice(HABITUAL_PREFIX.length) as HabitualKey;
       const current = key in draft.habitual ? (draft.habitual[key] ?? undefined) : saved[key];
-      const value = await askHabitualValue(key, current, current !== undefined);
+      const value = await askHabitualValue(key, current, current !== undefined, bankAccounts);
 
       if (value !== BACK) {
         draft = { ...draft, habitual: { ...draft.habitual, [key]: value } };
@@ -311,6 +313,7 @@ async function saveEdit(context: ClientsContext, client: StoredClient, draft: Ed
 
   try {
     const result = await editClient(context.clients.store, client.id, editInputOf(draft), {
+      bankAccounts: listBankAccounts(context.runtime.config).accounts,
       countries: countriesOf(context),
       expectedUpdatedAt: client.updatedAt,
       padron: padronOptions(context, undefined, true),

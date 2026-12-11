@@ -31,7 +31,7 @@ arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino "Es
 
 **Valores habituales.** Lo que casi siempre le facturás, para no repetirlo: con `--cliente` se usa si no escribís otra cosa. Van con los mismos valores que al facturar:
 
-- A un cliente de acá: `--concepto`, `--descripcion`, `--alicuota`, `--moneda` y `--condicion-venta`.
+- A un cliente de acá: `--concepto`, `--descripcion`, `--alicuota`, `--moneda`, `--condicion-venta` y `--cuenta` (la cuenta bancaria de la FCE).
 - A uno del exterior: `--descripcion`, `--moneda`, `--tipo-expo`, `--idioma`, `--incoterm` y `--forma-pago`.
 
 ```bash
@@ -40,6 +40,8 @@ arcli clientes agregar --nombre "Globex Corp." --alias globex --pais-destino 212
 ```
 
 Se ven en la ficha (`clientes ver`), en "Valores habituales". Un valor de la otra familia (`--incoterm` a un cliente de acá) es un error.
+
+**La cuenta bancaria habitual.** `--cuenta <nombre|CBU>` elige una de las cuentas guardadas en la config (ver [Configuración](configuration.md)) y guarda su nombre, en minúsculas: `--cuenta Galicia` o `--cuenta` con el CBU de galicia guardan `galicia`. Una que no está guardada es `INPUT_VALIDATION_ERROR`, con las guardadas, y el cliente no se guarda. Al facturarle una FCE con `--cliente` va esa cuenta en lugar de la predeterminada; en las demás facturas no se usa. Si después eliminás esa cuenta de la config, `config eliminar cuenta` te avisa a qué clientes les quedó y el cliente la conserva: facturarle una FCE es un error que lo dice, hasta que le elijas otra (`arcli clientes editar acme --cuenta nacion`) o se la saques con `--sin-cuenta`.
 
 **El padrón.** Con `--cuit`, en producción y con `consultarPadron` prendido (ver [Configuración](configuration.md#al-facturar)), completa la razón social, la condición de IVA y el domicilio que no escribiste: lo que escribiste gana. Si el padrón no contesta o el certificado no tiene el servicio, lo guarda igual y te avisa. En testing no se consulta, porque sus datos son de prueba y la agenda es la misma para los dos entornos. `--sin-padron` lo saltea.
 
@@ -64,7 +66,7 @@ arcli fc --cliente acme -m 15000 --cs
 
 - **Dónde:** `fa`, `fb`, `fc` (y `factura a|b|c`), FCE, recibos, notas por período, `fe` y `nce`/`nde` sin asociado. En una nota sobre un comprobante asociado no va: el receptor sale de ese comprobante.
 - **Lo escrito gana:** flags > `--cargar` > cliente guardado > config. `arcli fc --cliente acme --receptor-domicilio "Otra 123"` usa ese domicilio y lo demás de `acme`. Con `--cuit`, `--cuil`, `--dni` o `--consumidor-final` son dos receptores: error.
-- **Sus valores habituales:** también por debajo de lo escrito y por encima de la config. `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota; `arcli fa --cliente acme -m 1210 --alicuota 10.5`, esa alícuota y su concepto. En una C la alícuota habitual no se usa y te avisa: la C no discrimina IVA.
+- **Sus valores habituales:** también por debajo de lo escrito y por encima de la config. `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota; `arcli fa --cliente acme -m 1210 --alicuota 10.5`, esa alícuota y su concepto. En una C la alícuota habitual no se usa y te avisa: la C no discrimina IVA. En una FCE va su cuenta habitual, salvo que escribas `--cuenta` o `--cbu` (`--alias` solo cambia el alias); si ya no está guardada es un error, no la predeterminada.
 - **El padrón:** manda lo guardado y no se consulta. Solo si falta la condición de IVA o no sirve para la letra (un consumidor final en una A), en producción y con `consultarPadron`, la trae del padrón. Si falta y el padrón no la trae (o no se consulta: en testing o con `consultarPadron` apagado), va la de la config. Si no sirve para la letra y el padrón no trae una, nunca se reemplaza por la de la config: es un error que dice con qué comprobante va (`arcli fa --cliente acme`) o que pases la condición con `--ir-*`.
 - **La E:** con un cliente del exterior, `arcli fe --cliente globex` completa nombre, domicilio, país, CUIT del país e ID impositivo (otro `--pais-destino` descarta el CUIT del país y el ID impositivo), y sus valores habituales de la E (descripción sin ítems, moneda, tipo, idioma, incoterm y forma de pago) en lo que no escribas. Con una moneda habitual, una `cotizacionMoneda` de `--cargar` sin `codigoMoneda` (que sería la del dólar) no va: va la oficial de su moneda. Un cliente con documento argentino se factura con `fa`, `fb` o `fc`, y uno del exterior no va en `fa`, `fb` ni `fc`.
 - **En un lote:** la clave `cliente` de cada comprobante de `--cargar`, o `--cliente` para todos (ver [Lotes y JSON](lotes-y-json.md)). Si uno no está, no se emite ninguno.
@@ -95,7 +97,7 @@ Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, n
 
 - `--email` reemplaza la lista entera.
 - `--sin-alias`, `--sin-nombre-fantasia`, `--sin-domicilio`, `--sin-email`, `--sin-telefono`, `--sin-contacto` y `--sin-notas` vacían ese dato.
-- `--sin-concepto`, `--sin-descripcion`, `--sin-alicuota`, `--sin-moneda`, `--sin-condicion-venta`, `--sin-tipo-expo`, `--sin-idioma`, `--sin-incoterm` y `--sin-forma-pago` le sacan ese valor habitual.
+- `--sin-concepto`, `--sin-descripcion`, `--sin-alicuota`, `--sin-moneda`, `--sin-condicion-venta`, `--sin-cuenta`, `--sin-tipo-expo`, `--sin-idioma`, `--sin-incoterm` y `--sin-forma-pago` le sacan ese valor habitual.
 - `--padron` vuelve a traer del padrón la razón social, la condición de IVA y el domicilio, y pisa lo guardado. Si el padrón falla, no cambia nada.
 
 ```bash

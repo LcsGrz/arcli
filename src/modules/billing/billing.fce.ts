@@ -33,6 +33,27 @@ export function missingFceCbuError(subject: string, savedAccounts: readonly Bank
       );
 }
 
+/**
+ * La cuenta habitual de un cliente guardado (`clientes editar --cuenta`) que ya no está en la config: es donde se le
+ * cobra, así que no cae en silencio a la predeterminada. Sin cuentas guardadas, este error y no el de la FCE sin CBU.
+ * Regla propia de ARCLI.
+ */
+export function missingHabitualBankAccountError(
+  account: string,
+  clientRef: string,
+  savedAccounts: readonly BankAccount[],
+): InputValidationError {
+  const edit = `\`arcli clientes editar ${clientRef} --cuenta <nombre>\``;
+
+  return new InputValidationError(
+    `La cuenta bancaria habitual del cliente "${clientRef}" (${account.trim()}) ya no está guardada.`,
+    undefined,
+    savedAccounts.length === 0
+      ? `No hay cuentas guardadas: agregá una con \`arcli config agregar cuenta <CBU> [ALIAS]\` y elegila con \`--cuenta <nombre>\` o con ${edit}, o facturá con \`--cbu\`.`
+      : `Elegí otra para esta factura con \`--cuenta <nombre>\`, o cambiásela con ${edit}. Las guardadas: ${describeBankAccounts(savedAccounts)}.`,
+  );
+}
+
 type FceInput = Pick<BillingCommandInput, 'bankAccount' | 'cancellation' | 'cbu' | 'cbuAlias' | 'transferMode'>;
 
 function listInvoiceOnlyFlags(input: FceInput): string[] {

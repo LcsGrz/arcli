@@ -189,6 +189,7 @@ export async function previewAndEmit(
       // seria vieja). Lo que se emite sale de preparar esa misma entrada (REV-72).
       equivalentCommand: () =>
         buildEquivalentCommand(entry, {
+          bankAccounts: listBankAccounts(runtime.config).accounts,
           defaultBankAccount: listBankAccounts(runtime.config).predeterminada,
           defaultCurrency: runtime.config.monedaPorDefecto,
           environment: runtime.environment,

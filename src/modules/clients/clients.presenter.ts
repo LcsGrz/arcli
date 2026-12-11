@@ -334,6 +334,7 @@ export const HABITUAL_LABELS: Readonly<Record<HabitualKey, string>> = {
   codigoMoneda: 'Moneda',
   concepto: 'Concepto',
   condicionVenta: 'Condición de venta',
+  cuenta: 'Cuenta bancaria',
   descripcion: 'Descripción',
   formaPago: 'Forma de pago',
   idioma: 'Idioma',
@@ -357,6 +358,7 @@ export function formatHabitualValue(key: HabitualKey, value: number | string): s
     case 'codigoMoneda':
       // Como la vista previa: "Dólares estadounidenses (USD)"; una que no está en la tabla, con su código.
       return formatCurrencyLabel(String(value)) ?? String(value);
+    case 'cuenta':
     case 'descripcion':
     case 'formaPago':
     case 'incoterm':

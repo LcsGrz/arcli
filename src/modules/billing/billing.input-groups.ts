@@ -5,12 +5,12 @@ import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
-import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
+import { type BankAccount, describeBankAccounts, findBankAccount, requireBankAccount } from '../config/bank-accounts';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { resolveConfigExchangeRate } from './billing.currency';
 import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
-import { missingFceCbuError } from './billing.fce';
+import { missingFceCbuError, missingHabitualBankAccountError } from './billing.fce';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingJsonInput } from './billing.json-input';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
@@ -26,9 +26,12 @@ import { formatVoucherSubject } from './voucher-names';
 export interface BillingInputLayers {
   /**
    * Los valores habituales del cliente de `--cliente` que sirven para este comprobante y no se escribieron
-   * (`billingHabitualLayer`): solo concepto, descripción, alícuota, moneda y condición de venta.
+   * (`billingHabitualLayer`): solo concepto, descripción, alícuota, moneda, condición de venta y, en la factura FCE,
+   * la cuenta bancaria.
    */
   readonly client?: BillingJsonInput;
+  /** Cómo se nombra ese cliente en un comando: para el error de una cuenta habitual que ya no está. */
+  readonly clientRef?: string;
   readonly defaults: BillingDefaults;
   readonly file: BillingJsonInput;
   readonly flags: BillingJsonInput;
@@ -309,6 +312,21 @@ function chosenBankAccount(ref: string, accounts: readonly BankAccount[]): BankA
   });
 }
 
+/**
+ * La cuenta elegida: la escrita (flag o archivo) o, si no, la habitual del cliente guardado. Una habitual que ya no está
+ * es su propio error: nombra la cuenta y el cliente (`missingHabitualBankAccountError`).
+ */
+function chosenAccountOf(layers: BillingInputLayers, ref: string, accounts: readonly BankAccount[]): BankAccount {
+  const fromClient = layers.flags.cuenta === undefined && layers.file.cuenta === undefined;
+  const account = fromClient ? findBankAccount(accounts, ref) : undefined;
+
+  if (fromClient && !account) {
+    throw missingHabitualBankAccountError(ref, layers.clientRef ?? 'del cliente', accounts);
+  }
+
+  return account ?? chosenBankAccount(ref, accounts);
+}
+
 export function resolveFceFields(layers: BillingInputLayers) {
   const { defaults, file, flags, shortcut } = layers;
   // El CBU de la config solo aplica a facturas FCE: ARCA rechaza esos opcionales en otros comprobantes (10169).
@@ -324,7 +342,9 @@ export function resolveFceFields(layers: BillingInputLayers) {
   // comprobante no se busca: la validación dice que no la lleva, aunque no esté guardada.
   const accountRef = written(layers, 'cuenta');
   const account =
-    fceDefaults && accountRef !== undefined ? chosenBankAccount(accountRef, defaults.bankAccounts ?? []) : undefined;
+    fceDefaults && accountRef !== undefined
+      ? chosenAccountOf(layers, accountRef, defaults.bankAccounts ?? [])
+      : undefined;
   const writtenCbu = account ? undefined : written(layers, 'cbu');
   // El alias del archivo es del CBU que trae, si trae uno.
   const fileAlias =

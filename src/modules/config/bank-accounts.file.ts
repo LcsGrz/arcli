@@ -1,10 +1,11 @@
 import { ZodError } from 'zod';
 
-import { parseCbu } from '../../lib/identity/cbu';
+import { isSameCbu, parseCbu } from '../../lib/identity/cbu';
 import { parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { deleteAtPath, setAtPath } from '../../lib/json/object-path';
 
 import {
+  type BankAccount,
   type BankAccountsChange,
   listBankAccounts,
   type SavedBankAccounts,
@@ -28,7 +29,30 @@ import type { StoredConfig } from './config-store';
 export interface PlannedChange {
   readonly apply: (draft: StoredConfig, saved: StoredConfig) => void;
   readonly keys: readonly CanonicalConfigKey[];
+  /** Las cuentas que el cambio saca de la lista: para avisar a qué clientes les quedó una cuenta habitual que no está. */
+  readonly removedBankAccounts?: (saved: StoredConfig) => readonly BankAccount[];
   readonly warnings?: (saved: StoredConfig) => readonly string[];
+}
+
+/** Lo que un cambio guardado dice además de la config, solo si hay. */
+export interface PlannedChangeNotes {
+  /**
+   * Las cuentas bancarias que sacó de la lista (`eliminar cuenta|cbu`): quien llama avisa a qué clientes les quedó como
+   * cuenta habitual (`removedHabitualAccountWarnings`). No sale en `--json`.
+   */
+  readonly removedBankAccounts?: readonly BankAccount[];
+  /** Lo que el cambio hizo además de lo pedido, ya guardado. */
+  readonly warnings?: readonly string[];
+}
+
+export function plannedChangeNotes(change: PlannedChange, saved: StoredConfig): PlannedChangeNotes {
+  const warnings = change.warnings?.(saved) ?? [];
+  const removed = change.removedBankAccounts?.(saved) ?? [];
+
+  return {
+    ...(warnings.length === 0 ? {} : { warnings }),
+    ...(removed.length === 0 ? {} : { removedBankAccounts: removed }),
+  };
 }
 
 /** Las claves del archivo que cambia un cambio de cuentas bancarias. */
@@ -47,6 +71,14 @@ export function planBankAccounts(
   return {
     apply: (draft) => writeBankAccounts(draft, change(readBankAccounts(draft, configPath))),
     keys,
+    removedBankAccounts: (saved) => {
+      const before = readBankAccounts(saved, configPath);
+      const after = change(before).accounts;
+
+      return listBankAccounts(before).accounts.filter(
+        (account) => !after.some((kept) => isSameCbu(kept.cbu, account.cbu)),
+      );
+    },
     warnings: (saved) => change(readBankAccounts(saved, configPath)).warnings,
   };
 }

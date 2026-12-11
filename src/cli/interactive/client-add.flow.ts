@@ -7,6 +7,7 @@ import type { ClientInput } from '../../modules/clients/client-input';
 import { clientDisplayName, normalizeClientAlias, proposeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientStore, StoredClient } from '../../modules/clients/client-store';
 import { formatClientAsText } from '../../modules/clients/clients.presenter';
+import { type BankAccounts, listBankAccounts } from '../../modules/config/bank-accounts';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { validateCuil, validateCuit, validateDni } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
@@ -164,6 +165,8 @@ const EXTRA_FIELDS: ReadonlyArray<{ readonly description?: string; readonly id: 
 type ExtraAnswers = Partial<Pick<ClientInput, ExtraField>>;
 
 interface ExtraDefaults {
+  /** Las cuentas de la config, para la cuenta bancaria habitual. */
+  readonly bankAccounts: BankAccounts;
   readonly condicionIva?: BillingIvaCondition;
   readonly domicilio?: string;
 }
@@ -176,7 +179,7 @@ async function askExtra(
   family: HabitualFamily,
 ): Promise<Back | ExtraAnswers> {
   if (field === 'habitual') {
-    const habitual = await askNewHabitual(family, answers.habitual);
+    const habitual = await askNewHabitual(family, defaults.bankAccounts, answers.habitual);
 
     return habitual === BACK ? BACK : { habitual: Object.keys(habitual).length > 0 ? habitual : undefined };
   }
@@ -400,6 +403,7 @@ export async function addClientFlow(
         fields,
         answers,
         {
+          bankAccounts: listBankAccounts(runtime.config),
           condicionIva: lookup?.taxpayer?.ivaCondition ?? undefined,
           domicilio: lookup?.taxpayer?.address ?? undefined,
         },
@@ -424,6 +428,7 @@ export async function addClientFlow(
   }
 
   const result = await addClient(store, input, {
+    bankAccounts: listBankAccounts(runtime.config).accounts,
     countries: countriesOf(context),
     // Con el padrón ya consultado, `addClient` lo reusa en producción (anota cuándo se consultó) y no avisa en testing.
     padron: padronOptions(

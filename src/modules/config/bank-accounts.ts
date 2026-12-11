@@ -202,6 +202,8 @@ export function serializeBankAccounts(saved: SavedBankAccounts): readonly Public
 const ADD_SUGGESTION = 'Agregá una con `arcli config agregar cuenta <CBU> [ALIAS]`.';
 
 export interface RequireBankAccountOptions {
+  /** El `detalles.campo` del error (`clientes agregar --cuenta`); sin él, `detalles` va vacío, como al facturar. */
+  readonly field?: string;
   /** Lo que se sugiere antes de la lista si lo buscado es un CBU (al facturar, que para uno sin guardar está `--cbu`). */
   readonly unsavedCbuHint?: string;
 }
@@ -209,7 +211,7 @@ export interface RequireBankAccountOptions {
 function notFoundError(
   ref: string,
   accounts: readonly BankAccount[],
-  { unsavedCbuHint }: RequireBankAccountOptions = {},
+  { field, unsavedCbuHint }: RequireBankAccountOptions = {},
 ): InputValidationError {
   const isCbu = looksLikeCbu(ref);
   const saved =
@@ -219,7 +221,7 @@ function notFoundError(
 
   return new InputValidationError(
     `No hay una cuenta guardada con ${isCbu ? 'el CBU' : 'el nombre'} ${ref.trim()}.`,
-    undefined,
+    field === undefined ? undefined : { campo: field },
     isCbu && unsavedCbuHint ? `${unsavedCbuHint} ${saved}` : saved,
   );
 }

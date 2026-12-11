@@ -1,10 +1,17 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import type { BankAccount } from '../config/bank-accounts';
 import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { extrasWithCountry, resolveNamedClientCountry } from './client-country';
 import { clientAlreadyExistsError, clientNotFoundError, type SimilarClient } from './client-errors';
-import { applyHabitualChanges, type HabitualFamily, habitualFamilyOf, hasHabitualChanges } from './client-habitual';
+import {
+  applyHabitualChanges,
+  type HabitualFamily,
+  habitualFamilyOf,
+  hasHabitualChanges,
+  resolveHabitualBankAccount,
+} from './client-habitual';
 import {
   assertClientCanBeSaved,
   type ClientCountries,
@@ -108,6 +115,11 @@ export async function showClient(
 
 /** Lo que necesitan `agregar` y `editar` además de la base. */
 export interface ClientWriteOptions {
+  /**
+   * Las cuentas bancarias de la config, para la cuenta habitual (`--cuenta <nombre|CBU>`): se guarda el nombre de una
+   * de ellas. Sin ellas, como sin cuentas guardadas: una cuenta habitual es error.
+   */
+  readonly bankAccounts?: readonly BankAccount[];
   /** La tabla de países de ARCA, para `paisDestino` por nombre; sin ella, solo el código. */
   readonly countries?: ClientCountries;
   /**
@@ -127,7 +139,7 @@ export async function addClient(
   input: ClientInput,
   options: ClientWriteOptions,
 ): Promise<ClientResult> {
-  const parsed = parseClientInput(input);
+  const parsed = withHabitualAccount(parseClientInput(input), options);
 
   // Los valores habituales van a la familia del cliente, que se sabe sin red (el padrón no cambia el documento ni el
   // país): un valor de la otra familia corta antes de la tabla de países y del padrón.
@@ -192,7 +204,7 @@ export async function editClient(
   input: ClientEditInput,
   options: ClientWriteOptions & { readonly expectedUpdatedAt?: string; readonly refreshFromPadron?: boolean },
 ): Promise<ClientResult> {
-  const parsed = parseClientEditInput(input);
+  const parsed = withHabitualAccount(parseClientEditInput(input), options);
 
   if (
     Object.keys(parsed.data).length === 0 &&
@@ -244,6 +256,14 @@ export async function editClient(
   });
 
   return { client: updated, warnings: fromPadron.warnings };
+}
+
+/** La cuenta habitual escrita, como el nombre de la cuenta guardada (`resolveHabitualBankAccount`), antes de la red. */
+function withHabitualAccount<T extends Pick<ParsedClient<ClientChanges>, 'habitual'>>(
+  parsed: T,
+  options: Pick<ClientWriteOptions, 'bankAccounts'>,
+): T {
+  return { ...parsed, habitual: resolveHabitualBankAccount(parsed.habitual, options.bankAccounts ?? []) };
 }
 
 /**

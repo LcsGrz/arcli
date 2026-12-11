@@ -134,6 +134,7 @@ flag arcli clientes agregar --alicuota
 flag arcli clientes agregar --concepto
 flag arcli clientes agregar --condicion-venta
 flag arcli clientes agregar --contacto
+flag arcli clientes agregar --cuenta
 flag arcli clientes agregar --cuil
 flag arcli clientes agregar --cuit
 flag arcli clientes agregar --cuit-pais
@@ -174,6 +175,7 @@ flag arcli clientes editar --alicuota
 flag arcli clientes editar --concepto
 flag arcli clientes editar --condicion-venta
 flag arcli clientes editar --contacto
+flag arcli clientes editar --cuenta
 flag arcli clientes editar --cuil
 flag arcli clientes editar --cuit
 flag arcli clientes editar --cuit-pais
@@ -211,6 +213,7 @@ flag arcli clientes editar --sin-alicuota
 flag arcli clientes editar --sin-concepto
 flag arcli clientes editar --sin-condicion-venta
 flag arcli clientes editar --sin-contacto
+flag arcli clientes editar --sin-cuenta
 flag arcli clientes editar --sin-descripcion
 flag arcli clientes editar --sin-domicilio
 flag arcli clientes editar --sin-email

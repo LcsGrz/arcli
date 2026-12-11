@@ -25,6 +25,7 @@ import {
   serializeRemovedClient,
 } from '../../modules/clients/clients.presenter';
 import { resolveEnvironment } from '../../modules/config/arca-profile';
+import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { type ArcliConfig, type ArcliEnvironment, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { EXPORT_LANGUAGE_HINT } from '../../modules/export/export.types';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
@@ -125,6 +126,10 @@ const HABITUAL_OPTIONS: Readonly<Record<HabitualKey, { readonly description: str
   codigoMoneda: { description: 'valor habitual: la moneda (PES, DOL, USD…)', value: '<codigo>' },
   concepto: { description: 'valor habitual en A, B y C: productos, servicios o productos-servicios', value: '<tipo>' },
   condicionVenta: { description: 'valor habitual en A, B y C: la condición de venta del PDF', value: '<texto>' },
+  cuenta: {
+    description: 'valor habitual en la factura FCE: una cuenta bancaria guardada en la config (se guarda su nombre)',
+    value: '<nombre|CBU>',
+  },
   descripcion: { description: 'valor habitual: la descripción del comprobante', value: '<texto>' },
   formaPago: { description: 'valor habitual en la E: la forma de pago', value: '<texto>' },
   idioma: { description: `valor habitual en la E: el idioma (${EXPORT_LANGUAGE_HINT})`, value: '<codigo>' },
@@ -378,6 +383,7 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
   const input = readClientInput(options);
   const enabled = isPadronLookupEnabled(context.config) && options.sinPadron !== true;
   const result = await addClient(context.clients.store, input, {
+    bankAccounts: listBankAccounts(context.config).accounts,
     countries: countriesOf(command, context),
     padron: padronOptions(command, context, enabled),
   });
@@ -389,6 +395,7 @@ async function editClientCommand(ref: string, options: OptionValues, command: Co
   const context = createContext(command);
   const input = readClientEditInput(options);
   const result = await editClient(context.clients.store, ref, input, {
+    bankAccounts: listBankAccounts(context.config).accounts,
     countries: countriesOf(command, context),
     padron: padronOptions(command, context, true),
     refreshFromPadron: options.padron === true,

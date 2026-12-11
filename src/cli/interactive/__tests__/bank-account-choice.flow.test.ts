@@ -808,8 +808,7 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
     expect(accountLists()[0]?.marked).toMatch(/^galicia — /);
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('arranca en la habitual del cliente, no en la predeterminada, y ARCA recibe esa', async () => {
+  it('arranca en la habitual del cliente, no en la predeterminada, y ARCA recibe esa', async () => {
     await seedClients(acmeWith({ cuenta: 'nacion' }));
 
     const session = approvingSession(seedTwoAccounts());
@@ -823,65 +822,53 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
     expect(optional(requests.at(-1), '2102')).toBeUndefined();
   });
 
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails(
-    'el comando equivalente con la habitual no lleva --cuenta (la pone --cliente), y pegado va la misma',
-    async () => {
-      await seedClients(acmeWith({ cuenta: 'nacion' }));
+  it('el comando equivalente con la habitual no lleva --cuenta (la pone --cliente), y pegado va la misma', async () => {
+    await seedClients(acmeWith({ cuenta: 'nacion' }));
 
-      const session = approvingSession(seedTwoAccounts());
+    const session = approvingSession(seedTwoAccounts());
 
-      await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'nacion'], NO_OPTIONALS, NO_EMIT], invoice(session));
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'nacion'], NO_OPTIONALS, NO_EMIT], invoice(session));
 
-      const paste = await pastedWithClients(session);
+    const paste = await pastedWithClients(session);
 
-      expect(paste.line).toContain(' --cliente acme');
-      expect(paste.line).not.toMatch(/--cbu|--alias|--cuenta/);
-      expect(paste.input.cbu).toBe(NACION);
-      expect(paste.input.cbuAlias).toBeUndefined();
-    },
-  );
+    expect(paste.line).toContain(' --cliente acme');
+    expect(paste.line).not.toMatch(/--cbu|--alias|--cuenta/);
+    expect(paste.input.cbu).toBe(NACION);
+    expect(paste.input.cbuAlias).toBeUndefined();
+  });
 
   // Propuesta: elegir la predeterminada cuando el cliente tiene otra habitual es elegir otra cuenta: el comando la dice,
   // porque `--cliente` solo pondría la habitual.
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails(
-    'elegir la predeterminada en vez de la habitual: el comando dice --cuenta galicia, y pegado va galicia',
-    async () => {
-      await seedClients(acmeWith({ cuenta: 'nacion' }));
+  it('elegir la predeterminada en vez de la habitual: el comando dice --cuenta galicia, y pegado va galicia', async () => {
+    await seedClients(acmeWith({ cuenta: 'nacion' }));
 
-      const session = approvingSession(seedTwoAccounts());
-      const requests = await walk(
-        [...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT],
-        invoice(session),
-      );
-      const paste = await pastedWithClients(session);
+    const session = approvingSession(seedTwoAccounts());
+    const requests = await walk(
+      [...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT],
+      invoice(session),
+    );
+    const paste = await pastedWithClients(session);
 
-      expect(optional(requests.at(-1), '2101')).toBe(GALICIA);
-      expect(paste.line).toContain(' --cuenta galicia');
-      expect(paste.input).toMatchObject({ cbu: GALICIA, cbuAlias: GALICIA_ALIAS });
-    },
-  );
+    expect(optional(requests.at(-1), '2101')).toBe(GALICIA);
+    expect(paste.line).toContain(' --cuenta galicia');
+    expect(paste.input).toMatchObject({ cbu: GALICIA, cbuAlias: GALICIA_ALIAS });
+  });
 
   // Propuesta: el asistente no corta por una habitual que ya no está; arranca en la predeterminada y el comando dice la
   // cuenta elegida, así pegado no da el error de la habitual.
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails(
-    'una habitual que ya no está guardada: arranca en la predeterminada y el comando dice la elegida',
-    async () => {
-      await seedClients(acmeWith({ cuenta: 'bna' }));
+  it('una habitual que ya no está guardada: arranca en la predeterminada y el comando dice la elegida', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
 
-      const session = approvingSession(seedTwoAccounts());
+    const session = approvingSession(seedTwoAccounts());
 
-      await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
 
-      const paste = await pastedWithClients(session);
+    const paste = await pastedWithClients(session);
 
-      expect(accountLists()[0]?.marked).toMatch(/^galicia — /);
-      expect(paste.line).toContain(' --cuenta galicia');
-      expect(paste.input).toMatchObject({ cbu: GALICIA, cbuAlias: GALICIA_ALIAS });
-    },
-  );
+    expect(accountLists()[0]?.marked).toMatch(/^galicia — /);
+    expect(paste.line).toContain(' --cuenta galicia');
+    expect(paste.input).toMatchObject({ cbu: GALICIA, cbuAlias: GALICIA_ALIAS });
+  });
 
   it('una sola cuenta, que es la habitual: no pregunta y el comando no dice la cuenta', async () => {
     await seedClients(acmeWith({ cuenta: 'cuenta-7370' }));
@@ -898,8 +885,7 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
 
   // Propuesta: con una sola cuenta y una habitual que ya no está, no se pregunta (como hoy con una sola) y va la única;
   // el comando la dice, así pegado no da el error de la habitual.
-  // Tests primero (cuenta habitual del cliente): pasa a it() al implementarlo.
-  it.fails('una sola cuenta y una habitual que ya no está: no pregunta, va la única y el comando la dice', async () => {
+  it('una sola cuenta y una habitual que ya no está: no pregunta, va la única y el comando la dice', async () => {
     await seedClients(acmeWith({ cuenta: 'bna' }));
 
     const session = approvingSession(seedOneAccount());
@@ -910,5 +896,47 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
     expect(optional(requests.at(-1), '2101')).toBe(GALICIA);
     expect(paste.line).toContain(' --cuenta cuenta-7370');
     expect(paste.input.cbu).toBe(GALICIA);
+  });
+
+  /*
+   * Decidido el 11/12: con una cuenta habitual que ya no está guardada, el asistente no corta (el comando sí) y muestra
+   * un aviso antes de la cuenta, con la que va.
+   */
+  const MISSING_NOTICE = 'La cuenta bancaria habitual de ACME S.A. (bna) ya no está guardada';
+  /** Lo que se vio, sin color, sin los bordes de los paneles y sin los cortes de línea. */
+  const transcript = () =>
+    stripAnsi(screens.transcript())
+      .replace(/[│┌┐└┘─]/g, ' ')
+      .replace(/\s+/g, ' ');
+
+  it('una habitual que ya no está, con varias cuentas: avisa antes de la lista con la que arranca', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession(seedTwoAccounts());
+
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    expect(transcript()).toContain(`${MISSING_NOTICE}: va galicia, salvo que elijas otra.`);
+    expect(transcript().indexOf(MISSING_NOTICE)).toBeLessThan(transcript().indexOf('¿En qué cuenta te pagan?'));
+  });
+
+  it('una habitual que ya no está, con una sola cuenta: avisa aunque no pregunte, con la única', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession(seedOneAccount());
+
+    await walk([...FCE_A_TO_ACME, NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    expect(transcript()).toContain(`${MISSING_NOTICE}: va cuenta-7370, salvo que elijas otra.`);
+  });
+
+  it('una habitual guardada: no avisa', async () => {
+    await seedClients(acmeWith({ cuenta: 'nacion' }));
+
+    const session = approvingSession(seedTwoAccounts());
+
+    await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'nacion'], NO_OPTIONALS, NO_EMIT], invoice(session));
+
+    expect(transcript()).not.toContain('ya no está guardada');
   });
 });

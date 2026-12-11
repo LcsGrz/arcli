@@ -21,7 +21,13 @@ import {
   saveBankAccount,
   saveDefaultCbu,
 } from './bank-accounts';
-import { planBankAccounts, planDefaultCbuAlias, type PlannedChange } from './bank-accounts.file';
+import {
+  planBankAccounts,
+  planDefaultCbuAlias,
+  type PlannedChange,
+  type PlannedChangeNotes,
+  plannedChangeNotes,
+} from './bank-accounts.file';
 import { type ArcliConfig, arcliConfigSchema, CONFIG_DEFAULTS } from './config.schemas';
 import {
   type AccountStoredKey,
@@ -131,12 +137,11 @@ function invalidConfigFileError(path: string): ConfigurationError {
   );
 }
 
-export interface ConfigChange {
+/** El cambio guardado: la config como quedó, sus avisos y las cuentas que sacó (`PlannedChangeNotes`). */
+export interface ConfigChange extends PlannedChangeNotes {
   /** Con `pending`, sin las claves rotas: las que tienen default lo traen y no es lo guardado. */
   readonly config: ArcliConfig;
   readonly pending?: PendingConfigProblems;
-  /** Lo que el cambio hizo ademas de lo pedido, ya guardado. */
-  readonly warnings?: readonly string[];
 }
 
 /** `config agregar cuenta`: el nombre y si pasa a ser la predeterminada. */
@@ -467,13 +472,12 @@ export class ConfigService {
     this.store.update((stored) => {
       const saved = withDefaults(stored);
       const draft = structuredClone(saved);
-      const changeWarnings = change.warnings?.(saved) ?? [];
-      const warnings = changeWarnings.length === 0 ? {} : { warnings: changeWarnings };
+      const warnings = plannedChangeNotes(change, saved);
 
       change.apply(draft, saved);
 
-      const error = parseConfigProblems(draft);
-      const old = parseConfigProblems(saved);
+      // Los problemas que quedan y los que ya estaban.
+      const [error, old] = [parseConfigProblems(draft), parseConfigProblems(saved)];
 
       if (!error || !change.keys.every((key) => onlyOldProblems(error, old, key))) {
         const config = this.parseDraft(change.keys, draft, saved);

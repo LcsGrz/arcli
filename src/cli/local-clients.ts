@@ -1,9 +1,11 @@
 import type { Ora } from 'ora';
 
 import { findClient } from '../modules/clients/client-actions';
+import { removedHabitualAccountWarnings } from '../modules/clients/client-habitual';
 import type { ClientStore, StoredClient } from '../modules/clients/client-store';
 import { describeSavedClientUses } from '../modules/clients/client-warnings.presenter';
 import { resolveCuit } from '../modules/config/arca-profile';
+import type { BankAccount } from '../modules/config/bank-accounts';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
@@ -171,4 +173,28 @@ export function openLocalClients(
       spinner = null;
     }),
   };
+}
+
+/**
+ * Después de eliminar cuentas de la config: los avisos de los clientes guardados que las tenían como cuenta habitual
+ * (`removedHabitualAccountWarnings`). Sin cuentas eliminadas o sin CUIT, nada, y sin abrir la base; sin base, ninguno
+ * (leer no la crea). Si la base no se puede leer, la cuenta ya se eliminó: se avisa que no se pudo revisar.
+ */
+export async function removedAccountsClientWarnings(
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  removed: readonly BankAccount[] | undefined,
+): Promise<string[]> {
+  if (!removed?.length || config.cuit === undefined) {
+    return [];
+  }
+
+  try {
+    return removedHabitualAccountWarnings(await openLocalClients(config, { quiet: true }).store.list(), removed);
+  } catch (error) {
+    const reason = error instanceof Error ? ` (${error.message})` : '';
+
+    return [
+      `No se pudo revisar si la cuenta era la habitual de algún cliente${reason}. Lo ves con \`arcli clientes --json\`.`,
+    ];
+  }
 }

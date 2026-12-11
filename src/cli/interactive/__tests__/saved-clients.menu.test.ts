@@ -109,7 +109,11 @@ vi.mock('../prompts', async (importOriginal) => {
   };
 });
 
-const session = vi.hoisted(() => ({ environment: 'testing' as ArcliEnvironment }));
+const session = vi.hoisted(() => ({
+  /** Las cuentas bancarias de la config (`cbu`, `aliasCbu`, `cuentas`): sin ellas, ninguna. */
+  accounts: {} as Record<string, unknown>,
+  environment: 'testing' as ArcliEnvironment,
+}));
 const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null | Taxpayer>>());
 
 function createSession(): InteractiveSession {
@@ -119,6 +123,7 @@ function createSession(): InteractiveSession {
     entornoPorDefecto: session.environment,
     pdf: 'nunca',
     puntoVentaPorDefecto: 3,
+    ...session.accounts,
   });
 
   return {
@@ -252,6 +257,7 @@ beforeEach(() => {
   removeLocalData();
   output = '';
   session.environment = 'testing';
+  session.accounts = {};
   hooks.beforeAnswer = async () => undefined;
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output += String(chunk);
@@ -802,5 +808,86 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
     expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
       abc: { alicuotaIva: '21', concepto: 'servicios' },
     });
+  });
+});
+
+/*
+ * La cuenta bancaria habitual (decidido el 11/12, P7): Agregar y Editar la eligen de las cuentas de la config y guardan
+ * su nombre, como `clientes agregar|editar --cuenta`. Sin cuentas guardadas no se ofrece.
+ */
+describe('la cuenta bancaria habitual de un cliente, en Agregar y Editar', () => {
+  const NACION = '0110599520000012345678';
+  const GALICIA = '0170099220000067797370';
+  const toMenu: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [[CLIENTS_MENU, BACK], SALIR];
+  const addAcmeWithHabitual = (keys: string[]): Array<readonly [RegExp, ScriptedAnswer]> => [
+    [MAIN, 'Clientes'],
+    [CLIENTS_MENU, 'Agregar'],
+    [/documento/i, 'CUIT'],
+    [/^CUIT/, '30-71222222-7'],
+    [/^Razón social/, 'ACME S.A.'],
+    [/alias/i, 'acme'],
+    [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+    [/^¿Qué datos agregás\?/, ['Valores habituales']],
+    [/^¿Qué valores habituales cargás\?/, keys],
+  ];
+  const habitualChoices = () =>
+    script.chooseManyStep.mock.calls
+      .find(([message]) => /valores habituales/.test(message))?.[1]
+      .map((choice) => stripAnsi(choice.name));
+
+  beforeEach(() => {
+    session.accounts = {
+      aliasCbu: 'alias.nacion',
+      cbu: NACION,
+      cuentas: [
+        { alias: 'alias.nacion', cbu: NACION, nombre: 'nacion' },
+        { cbu: GALICIA, nombre: 'galicia' },
+      ],
+    };
+  });
+
+  it('Agregar: se elige de las cuentas guardadas y se guarda su nombre', async () => {
+    await walk([...addAcmeWithHabitual(['Cuenta bancaria']), [/^Cuenta bancaria habitual/, 'galicia'], ...toMenu]);
+
+    expect(habitualChoices()).toContain('Cuenta bancaria');
+    expect(optionsOf(/^Cuenta bancaria habitual/)[0]).toEqual([
+      expect.stringMatching(/^nacion — .*predeterminada/),
+      expect.stringMatching(/^galicia — /),
+    ]);
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({ abc: { cuenta: 'galicia' } });
+  });
+
+  it('Agregar sin cuentas guardadas: no la ofrece', async () => {
+    session.accounts = {};
+
+    await walk([...addAcmeWithHabitual(['Concepto']), [/^Concepto habitual/, 'Servicios'], ...toMenu]);
+
+    expect(habitualChoices()).not.toContain('Cuenta bancaria');
+  });
+
+  it('Editar: la muestra con su nombre aunque ya no esté guardada, la cambia y la borra', async () => {
+    await seedClients({ ...ACME, valoresPorDefecto: { abc: { concepto: 'servicios', cuenta: 'bna' } } });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Cuenta bancaria'],
+      [/^Cuenta bancaria habitual/, 'nacion'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Cuenta bancaria'],
+      [/^Cuenta bancaria habitual/, 'Borrar (queda sin cargar)'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    const lists = optionsOf(EDIT_LIST);
+
+    expect(lists[0]).toEqual(expect.arrayContaining(['Cuenta bancaria — bna']));
+    expect(lists[1]).toEqual(expect.arrayContaining(['Cuenta bancaria — nacion']));
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({ abc: { concepto: 'servicios' } });
   });
 });
