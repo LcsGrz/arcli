@@ -170,10 +170,13 @@ Esta sección describe qué existe. Más abajo vas a encontrar qué hace falta e
 
 Estos flags controlan si ARCLI previsualiza o emite de verdad.
 
-| Flag              | Alias   | Tipo      | Valor por defecto                                             | Descripción                     |
-| ----------------- | ------- | --------- | ------------------------------------------------------------- | ------------------------------- |
-| `--previsualizar` | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir |
-| `--emitir`        | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA         |
+| Flag              | Alias   | Tipo      | Valor por defecto                                             | Descripción                                                                                                      |
+| ----------------- | ------- | --------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--previsualizar` | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir                                                                                  |
+| `--emitir`        | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA                                                                                          |
+| `--revisar`       | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar |
+
+`--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf` ni `--guardar-cliente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
 
 Lo que se emite con CAE se guarda en esta computadora, con la descripción y el nombre y domicilio del receptor que pasaste (ver [Datos locales](configuration.md#datos-locales)); un lote de `--cargar` queda con un mismo identificador de lote. Si no se puede guardar, la emisión sale igual, con un aviso en stderr (con `--json`, también en `avisos` y en `guardadoLocal`, ver [Guardado local](input-output.md#guardado-local)): no la repitas. Si otro ARCLI tiene la base tomada, después del primer intento (que puede tardar hasta 5 s) el spinner dice que espera, hasta unos 35 s en total. Con dos `Ctrl+C` mientras se guarda, deja de esperar: el comprobante queda emitido, se ve el aviso de no guardado y ARCLI corta ahí, sin PDF ni el resto del lote.
 

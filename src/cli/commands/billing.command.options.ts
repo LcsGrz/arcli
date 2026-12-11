@@ -5,6 +5,8 @@ import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
+import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
+
 /**
  * `--iva-receptor`, `--ir` y los `--ir-*`: los de la emisión y los de `arcli clientes`. Se leen con
  * `resolveIvaReceptorFlags`.
@@ -155,6 +157,7 @@ export function registerBillingOptions(command: Command): void {
     .option('--receptor-nombre <texto>', 'nombre o razón social del receptor en el PDF')
     .option('--receptor-domicilio <texto>', 'domicilio del receptor en el PDF')
     .option('--previsualizar', 'mostrar la solicitud sin emitir en ARCA')
+    .option(REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION)
     .addOption(new Option('--emitir', 'emitir realmente en ARCA'));
 }
 

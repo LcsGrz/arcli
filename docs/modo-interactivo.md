@@ -436,6 +436,7 @@ Muestra lo mismo que `arcli estado` (servidores, exportación, tiempo de respues
 
 - Varias alícuotas en un mismo comprobante: se resuelven con el comando equivalente y `--alicuota TASA:MONTO`. Por lo mismo, una nota sobre una factura con varias alícuotas solo puede ser parcial, y al repetirla hay que elegir la alícuota.
 - Facturas por lote: siguen siendo `--cargar` con un JSON.
+- Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
 ## Ver también

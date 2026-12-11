@@ -237,6 +237,7 @@ describe('comandos', () => {
   it.each([
     ['previsualizar', '--previsualizar', all],
     ['generar-pdf', '--exportar-pdf', all],
+    ['revisar-comprobantes', '--revisar', all],
     // La E emite de a una: su `--cargar` trae un solo comprobante.
     ['emitir-lote', '--cargar', all.filter((name) => !EXPORT_VOUCHER_KINDS.some(({ shortcut }) => shortcut === name))],
   ])('%s: todos los comandos de emisión', (operation, flag, names) => {
@@ -244,7 +245,7 @@ describe('comandos', () => {
   });
 
   it('un flag de emisión no está en otros comandos', () => {
-    for (const flag of ['--emitir', '--previsualizar', '--exportar-pdf', '--cargar']) {
+    for (const flag of ['--emitir', '--previsualizar', '--exportar-pdf', '--revisar', '--cargar']) {
       expect(commands.paths.filter((path) => commands.flags.get(path)?.includes(flag)).sort()).toEqual([...all].sort());
     }
   });

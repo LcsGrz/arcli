@@ -12,12 +12,20 @@ export type ExportTable<T> =
 const TOKEN_ERROR = /ValidacionDeToken|usuario no autorizado/i;
 
 /**
+ * WSFEX contestó con un error, pero por el token (`ValidacionDeToken`, usuario no autorizado): es del acceso a ARCA y
+ * no del comprobante. También lo usa `--revisar` (`isEnvironmentError`).
+ */
+export function isExportTokenError(error: unknown): boolean {
+  return error instanceof AppError && error.code === 'ARCA_EXPORT_ERROR' && TOKEN_ERROR.test(error.message);
+}
+
+/**
  * Los errores que se toleran en una tabla: que WSFEX conteste con un error, o uno claro de red. Los demas (WSAA, tickets,
  * certificado, programacion o desconocidos) cortan: con ellos no se sabe si se puede emitir.
  */
 export function isTolerableTableError(error: unknown): boolean {
   if (error instanceof AppError) {
-    return error.code === 'ARCA_EXPORT_ERROR' && !TOKEN_ERROR.test(error.message);
+    return error.code === 'ARCA_EXPORT_ERROR' && !isExportTokenError(error);
   }
 
   return isConnectionError(error);
