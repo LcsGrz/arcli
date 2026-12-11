@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import type { Clock } from '../../lib/time/clock';
+import { isEnvironmentError } from '../../modules/billing/voucher-review';
 import type { StoredClient } from '../../modules/clients/client-store';
 import {
   assertNotWithSavedClient,
@@ -18,10 +19,16 @@ import { readExportFlags } from './export.command.flags';
 
 type ExportPlanOptions = Pick<ExportInputOptions, 'defaultEmit' | 'emitterCuit' | 'voucherKind'>;
 
-function readExportCommand(command: Command, voucherKind: ExportInputOptions['voucherKind'] = EXPORT_VOUCHER_KIND) {
+/** El JSON de `--cargar` sin validar; `undefined` es que no hay archivo. */
+function readExportSource(command: Command): unknown {
   const { cargar } = command.optsWithGlobals<Record<string, unknown>>();
-  const file: ExportJsonInput | undefined =
-    typeof cargar === 'string' && cargar ? readExportJsonInput(readJsonFile<unknown>(cargar)) : undefined;
+
+  return typeof cargar === 'string' && cargar ? readJsonFile<unknown>(cargar) : undefined;
+}
+
+function readExportCommand(command: Command, voucherKind: ExportInputOptions['voucherKind'] = EXPORT_VOUCHER_KIND) {
+  const source = readExportSource(command);
+  const file: ExportJsonInput | undefined = source === undefined ? undefined : readExportJsonInput(source);
 
   return { file, flags: readExportFlags(command, voucherKind) };
 }
@@ -59,19 +66,12 @@ export function parseExportCommandPlan(
   return planOf(readExportCommand(command, options.voucherKind), options, clock, undefined);
 }
 
-/**
- * Como `parseExportCommandPlan`, buscando antes si `--cliente` (o la clave `cliente`) es un cliente guardado
- * (CLIENTES-1 PR 3). Sin `cliente`, no llama a `find`. Con `--guardar-cliente` (o la clave `guardarCliente`,
- * CLIENTES-1 PR 5) y `list`, lee los guardados: el alias de otro y la base que no se puede leer cortan antes de ARCA.
- */
-export async function loadExportCommandPlan(
-  command: Command,
-  options: ExportPlanOptions,
+/** Los clientes guardados de `--cliente` y, para `--guardar-cliente`, los que ya hay. */
+async function savedClientsOf(
+  read: ReturnType<typeof readExportCommand>,
   find: (ref: string) => Promise<StoredClient>,
   list?: () => Promise<readonly StoredClient[]>,
-  clock: Clock = systemClock,
-): Promise<ExportInputPlan> {
-  const read = readExportCommand(command, options.voucherKind);
+): Promise<{ readonly clientsForSaving?: readonly StoredClient[]; readonly savedClient?: ExportSavedClient }> {
   const request = resolveSaveClientRequest({ file: read.file?.guardarCliente, flag: read.flags.guardarCliente });
 
   // Con `--cliente` (o la clave `cliente`), guardar el receptor es un error de entrada, sea o no un cliente guardado:
@@ -89,5 +89,69 @@ export async function loadExportCommandPlan(
   const clientsForSaving = list && requested ? await list() : undefined;
   const savedClient = await lookupExportSavedClient({ file: read.file, find, flags: read.flags });
 
-  return planOf(read, options, clock, savedClient, clientsForSaving);
+  return { clientsForSaving, savedClient };
+}
+
+/**
+ * Como `parseExportCommandPlan`, buscando antes si `--cliente` (o la clave `cliente`) es un cliente guardado
+ * (CLIENTES-1 PR 3). Sin `cliente`, no llama a `find`. Con `--guardar-cliente` (o la clave `guardarCliente`,
+ * CLIENTES-1 PR 5) y `list`, lee los guardados: el alias de otro y la base que no se puede leer cortan antes de ARCA.
+ */
+export async function loadExportCommandPlan(
+  command: Command,
+  options: ExportPlanOptions,
+  find: (ref: string) => Promise<StoredClient>,
+  list?: () => Promise<readonly StoredClient[]>,
+  clock: Clock = systemClock,
+): Promise<ExportInputPlan> {
+  const read = readExportCommand(command, options.voucherKind);
+  const clients = await savedClientsOf(read, find, list);
+
+  return planOf(read, options, clock, clients.savedClient, clients.clientsForSaving);
+}
+
+/** El plan de `--revisar`, o el error del comprobante, que la revisión muestra con el índice 1. */
+export type ExportReviewPlan = { readonly error: unknown } | { readonly plan: ExportInputPlan };
+
+/**
+ * Como `loadExportCommandPlan`, para `--revisar`: lo que falla en el comprobante (las claves del JSON, las reglas de la
+ * E) vuelve como dato, como el error de un item de un lote de A, B o C. Lo que no es del comprobante corta como
+ * siempre: el archivo que no se puede leer, un array (la E no acepta lotes), un flag inválido, "cliente" con
+ * "guardarCliente" y lo del entorno (`isEnvironmentError`).
+ */
+export async function loadExportReviewPlan(
+  command: Command,
+  options: ExportPlanOptions,
+  find: (ref: string) => Promise<StoredClient>,
+  list?: () => Promise<readonly StoredClient[]>,
+  clock: Clock = systemClock,
+): Promise<ExportReviewPlan> {
+  const source = readExportSource(command);
+
+  if (Array.isArray(source)) {
+    // Tira el error de siempre: la E no acepta lotes.
+    readExportJsonInput(source);
+  }
+
+  let file: ExportJsonInput | undefined;
+
+  try {
+    file = source === undefined ? undefined : readExportJsonInput(source);
+  } catch (error) {
+    return { error };
+  }
+
+  const read = { file, flags: readExportFlags(command, options.voucherKind ?? EXPORT_VOUCHER_KIND) };
+  // Como en A, B y C, cortan con su error: "cliente" con "guardarCliente" y la base de clientes que no se puede leer.
+  const clients = await savedClientsOf(read, find, list);
+
+  try {
+    return { plan: planOf(read, options, clock, clients.savedClient, clients.clientsForSaving) };
+  } catch (error) {
+    if (isEnvironmentError(error)) {
+      throw error;
+    }
+
+    return { error };
+  }
 }

@@ -1,5 +1,6 @@
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { conceptFromCode } from '../billing/arca-codes';
+import { FCE_OPTIONAL_IDS } from '../billing/billing.fce';
 import type {
   BillingConcept,
   BillingDocumentType,
@@ -162,4 +163,9 @@ export function asksCopiedExempt(state: {
   const copy = copyInvoiceAmounts(state.original, state.voucherKind.letter);
 
   return Boolean(copy.exemptAmount || copy.untaxedAmount);
+}
+
+/** El CBU con que se emitio una factura FCE (opcional 2101): "Repetir" arranca en su cuenta si esta guardada (P8). */
+export function copiedInvoiceCbu(invoice: Pick<IssuedVoucher, 'optionals'> | undefined): string | undefined {
+  return invoice?.optionals?.find((optional) => optional.id === FCE_OPTIONAL_IDS.cbu)?.value;
 }

@@ -413,6 +413,45 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
 
 Con un solo comprobante (sin lote) los errores son los de siempre.
 
+### Revisar sin emitir
+
+`--revisar` corre la misma validación que antes de emitir (la de arriba, con las consultas a ARCA que se hacen antes de emitir) y **nunca emite**: ni con `"emitir": true` en el archivo, ni con `--emitir` en la config (`emitirPorDefecto`), ni pregunta. Está en todos los comandos de comprobante: con un lote de `--cargar`, con un objeto o con los flags. La E y sus notas no aceptan lotes: revisan un objeto o los flags.
+
+Con `--json` sale siempre un solo objeto en stdout, también si hay errores (no sale `BATCH_VALIDATION_ERROR` en stderr):
+
+```json
+{
+  "resumen": { "validos": 1, "conAvisos": 1, "conErrores": 1 },
+  "comprobantes": [
+    { "indice": 1, "estado": "valido", "avisos": [], "errores": [] },
+    {
+      "indice": 2,
+      "estado": "con-avisos",
+      "avisos": ["La fecha del comprobante (25/11/2026) es futura: ..."],
+      "errores": []
+    },
+    {
+      "indice": 3,
+      "estado": "con-errores",
+      "avisos": [],
+      "errores": [{ "codigo": "INPUT_VALIDATION_ERROR", "error": "El monto debe ser mayor a 0.", "sugerencia": null }]
+    }
+  ]
+}
+```
+
+| Campo                    | Qué es                                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resumen`                | Cuántos hay de cada `estado`: `validos`, `conAvisos` y `conErrores` no se pisan y suman el total                                                                                          |
+| `comprobantes`           | Uno por comprobante, en el orden del archivo. Un objeto o los flags son uno solo, con `indice` 1                                                                                          |
+| `comprobantes[].indice`  | Su lugar en el archivo, desde 1                                                                                                                                                           |
+| `comprobantes[].estado`  | `valido` (sin avisos ni errores), `con-avisos` (se puede emitir; leé los avisos) o `con-errores` (no se emitiría)                                                                         |
+| `comprobantes[].avisos`  | Los mismos avisos que muestra la vista previa. Un comprobante con errores no trae avisos: la validación corta en su primer error                                                          |
+| `comprobantes[].errores` | Lo mismo que un ítem de `BATCH_VALIDATION_ERROR` sin `indice`: `codigo`, `error`, `sugerencia` y, si falló una consulta a ARCA, `codigoCausa` ([detalle](#validación-y-errores-del-lote)) |
+| `avisos`                 | Solo si hay avisos que no son de un comprobante, como el del certificado por vencer: van una vez acá y no cambian el `estado` de ninguno. En texto salen aparte                           |
+
+Sale con 0 si ninguno tiene errores (los avisos no son errores) y con 1, el de un lote inválido, si alguno tiene. Un problema que no es de un comprobante sale como siempre, con su error en stderr y nada en stdout: el archivo que no existe o no es JSON, un array en la E, un flag inválido, `"cliente"` con `"guardarCliente"`, y lo del entorno (la base de clientes ilegible o tomada, el login con ARCA o un token que WSFEX no acepta, la red, también la cotización oficial sin red, un servicio no autorizado, el certificado). Lo que depende de la entrada del comprobante (la validación, la cotización que ARCA no informa, el padrón, el asociado, un cliente guardado que no existe) va en sus `errores`; el padrón y el asociado, también si la consulta falló por la red: ese error trae `codigoCausa`, como en `BATCH_VALIDATION_ERROR`. En la E, una base de clientes que no se puede leer no corta: `--cliente` queda como el nombre del receptor, con un aviso, como al emitir. `--revisar` con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--pdf` o `--guardar-cliente`, que solo sirven al emitir, es `INPUT_VALIDATION_ERROR`.
+
 ## Output humano
 
 La salida humana está pensada para terminal y prioriza legibilidad.
@@ -1406,12 +1445,12 @@ Las formas de `detalles`, por código; los códigos que no están lo traen siemp
 
 Un comprobante **rechazado por ARCA no es un error del comando**: sale como resultado normal (stdout, `estado: "rechazado"`, con `errores` y `observaciones`), pero el exit code es `2`.
 
-| Exit code | Cuándo                                                                                                                                                                                             |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`       | Todo bien: comprobantes aprobados (también `observado`, que tiene CAE), vista previa o, en `constatar`, constatado                                                                                 |
-| `1`       | Error: entrada inválida, configuración, red, ARCA sin respuesta o un lote cortado con `Ctrl+C` con algo pendiente                                                                                  |
-| `2`       | ARCA rechazó al menos un comprobante. En un lote, revisá `estado` de cada uno. En `constatar`, no constatado: el motivo va en `observaciones`                                                      |
-| Señal     | Segundo `Ctrl+C` (o `SIGTERM`) mientras se emite: escribe lo que se sabe y termina por la señal (`130` o `143` en la mayoría de las shells). Sin nada enviado, también con la primera y sin salida |
+| Exit code | Cuándo                                                                                                                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Todo bien: comprobantes aprobados (también `observado`, que tiene CAE), vista previa o, en `constatar`, constatado                                                                                                                                      |
+| `1`       | Error: entrada inválida, configuración, red, ARCA sin respuesta o un lote cortado con `Ctrl+C` con algo pendiente. Con `--revisar`, algún comprobante con errores: la revisión sale en stdout y no hay error en stderr ([detalle](#revisar-sin-emitir)) |
+| `2`       | ARCA rechazó al menos un comprobante. En un lote, revisá `estado` de cada uno. En `constatar`, no constatado: el motivo va en `observaciones`                                                                                                           |
+| Señal     | Segundo `Ctrl+C` (o `SIGTERM`) mientras se emite: escribe lo que se sabe y termina por la señal (`130` o `143` en la mayoría de las shells). Sin nada enviado, también con la primera y sin salida                                                      |
 
 Dos comandos de diagnóstico informan un problema sin que sea un error: `arcli config revisar` con `ok: false` y `arcli estado` con `listo: false` salen por stdout con exit code `0`. Para saber si está todo listo, leé `ok` o `listo` en el JSON, no el exit code.
 

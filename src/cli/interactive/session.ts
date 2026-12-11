@@ -5,6 +5,7 @@ import { clientDataFromBillingInput } from '../../modules/billing/billing.save-c
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
+import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { SavedClientChoice } from '../../modules/interactive/saved-client-choice';
@@ -188,6 +189,7 @@ export async function previewAndEmit(
       // seria vieja). Lo que se emite sale de preparar esa misma entrada (REV-72).
       equivalentCommand: () =>
         buildEquivalentCommand(entry, {
+          defaultBankAccount: listBankAccounts(runtime.config).predeterminada,
           defaultCurrency: runtime.config.monedaPorDefecto,
           environment: runtime.environment,
           issuerCuit: runtime.cuit,

@@ -3,12 +3,13 @@ import type { Command } from 'commander';
 import { BatchEmissionError } from '../../modules/billing/billing.batch';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
-import { previewBilling } from '../../modules/billing/billing.preview';
+import { previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { getVoucherKindByShortcut } from '../../modules/billing/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { buildVoucherReview } from '../../modules/billing/voucher-review';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
@@ -42,6 +43,8 @@ import {
   interruptiblePdfSteps,
   withoutGeneratingPdfs,
 } from './billing.command.pdf';
+import { readReviewFlag } from './review-flag';
+import { writeVoucherReview } from './voucher-review.output';
 
 /** Exit code cuando ARCA rechaza algun comprobante: la operacion corrio bien, pero no hay CAE. */
 export const REJECTED_EXIT_CODE = 2;
@@ -241,24 +244,51 @@ export async function executeBillingCommand(
   const voucherKind = getVoucherKindByShortcut(shortcut);
 
   try {
+    // Antes de leer nada: con un flag de emisión es un error de entrada.
+    const reviewing = readReviewFlag(command);
     const runtime = dependencies.resolveRuntime(globalOptions);
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
-    const plan = await loadBillingCommandPlan(command, shortcut, billingDefaultsFromConfig(runtime.config), {
-      find: savedClients.find,
-      list: savedClients.list,
-      padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
-    });
+    const plan = await loadBillingCommandPlan(
+      command,
+      shortcut,
+      billingDefaultsFromConfig(runtime.config),
+      {
+        find: savedClients.find,
+        list: savedClients.list,
+        padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
+      },
+      systemClock,
+      { collectErrors: reviewing },
+    );
     const gateways = dependencies.createGateways(runtime);
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
+    const previewOptions = {
+      clock: systemClock,
+      extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
+      gateways,
+      plan,
+      runtime,
+    };
+
+    if (reviewing) {
+      // Nunca emite ni pregunta: ni con "emitir": true en el archivo ni con `emitirPorDefecto`. El aviso del
+      // certificado no es de ningún comprobante: va una vez arriba (en texto ya salió aparte).
+      const { errors, items } = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
+        reviewBilling({ ...previewOptions, extraWarnings: options.extraWarnings ?? [] }),
+      );
+
+      writeVoucherReview(buildVoucherReview({ errors, generalWarnings: certificateWarnings(runtime), valid: items }), {
+        batch: plan.isBatch,
+        environment: runtime.environment,
+        outputJson: runtime.outputJson,
+      });
+
+      return;
+    }
+
     const items = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
-      previewBilling({
-        clock: systemClock,
-        extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
-        gateways,
-        plan,
-        runtime,
-      }),
+      previewBilling(previewOptions),
     );
 
     const preview = await runInteractiveBillingPreview({

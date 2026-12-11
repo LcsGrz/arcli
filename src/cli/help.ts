@@ -43,6 +43,7 @@ const FAMILY_LABELS: Record<VoucherFamily, string> = {
 /** Lo que vale para cualquier comprobante. */
 const CORE_RULES = [
   'Usá --emitir o --previsualizar, no los dos.',
+  'Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf ni --guardar-cliente.',
   'Una sola identidad del receptor: --cuit, --cuil, --dni o --consumidor-final.',
   'Un solo IVA receptor: --iva-receptor o un flag --ir-*.',
   'Un solo concepto: --concepto o uno entre --cs, --cp y --csp.',

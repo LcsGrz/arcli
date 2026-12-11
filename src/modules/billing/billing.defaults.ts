@@ -1,4 +1,10 @@
-import { type BankAccount, findBankAccount, listBankAccounts } from '../config/bank-accounts';
+import {
+  automaticBankAccountName,
+  type BankAccount,
+  type BankAccounts,
+  findBankAccount,
+  listBankAccounts,
+} from '../config/bank-accounts';
 import { type ArcliConfig, isPadronLookupEnabled } from '../config/config.schemas';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
@@ -25,16 +31,22 @@ export interface BillingDefaults {
   readonly lookupIvaConditionInPadron?: boolean;
 }
 
-/**
- * El alias guardado del CBU que va en el comprobante: el de su cuenta, aunque no sea la predeterminada (la lista ya la
- * trae con `aliasCbu`). Una cuenta sin alias va sin alias, y un CBU que no está guardado, también: el de otra cuenta no
- * es suyo.
- */
-export function savedCbuAlias(
-  defaults: Pick<BillingDefaults, 'bankAccounts'>,
-  cbu: string | undefined,
-): string | undefined {
-  return cbu === undefined ? undefined : findBankAccount(defaults.bankAccounts ?? [], cbu)?.alias;
+/** Las cuentas guardadas con su predeterminada (la del CBU de la config), para `resolveBankAccountChoice`. */
+export function savedBankAccounts(defaults: Pick<BillingDefaults, 'bankAccounts' | 'defaultCbu'>): BankAccounts {
+  const accounts = defaults.bankAccounts ?? [];
+  const { defaultCbu } = defaults;
+
+  if (defaultCbu === undefined) {
+    return { accounts };
+  }
+
+  // Unos defaults sin la lista (armados a mano) igual tienen la predeterminada: el CBU, sin alias.
+  const predeterminada = findBankAccount(accounts, defaultCbu) ?? {
+    cbu: defaultCbu,
+    nombre: automaticBankAccountName(defaultCbu, []),
+  };
+
+  return { accounts, predeterminada };
 }
 
 type BillingVoucherConfig = Pick<

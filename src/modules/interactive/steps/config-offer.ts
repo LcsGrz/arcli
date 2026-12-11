@@ -1,46 +1,66 @@
-import type { ArcliConfig } from '../../config/config.schemas';
+import { findBankAccount, listBankAccounts, type SavedBankAccounts } from '../../config/bank-accounts';
 import type { ExportRepeatState } from '../export-repeat-input';
 import { type InvoiceState, isFceInvoiceState } from '../invoice-input';
 
 /** Lo que se ofrece guardar en la config despues de emitir: la pregunta y las claves con su valor. */
 export interface ConfigOffer {
   readonly message: string;
-  /** Las claves que se borran junto con lo guardado, y el aviso de despues, que lo dice. */
-  readonly removes?: { readonly keys: readonly string[]; readonly notice: string };
   readonly values: ReadonlyArray<readonly [key: string, value: string]>;
 }
 
+/** La cuenta de la FCE escrita a mano, para ofrecer sumarla a las guardadas (`config agregar cuenta`). */
+export interface BankAccountOffer {
+  readonly alias?: string;
+  readonly cbu: string;
+  readonly message: string;
+}
+
 /**
- * El CBU de la FCE escrito a mano (no habia en la config), con el alias si se escribio, para ofrecer guardarlo. Solo si
- * ARCA autorizo el comprobante (`isAuthorized`, REV-74, #16): como la actividad de la E, un dato que no llego a ARCA no se guarda, porque
- * el asistente no hace nada que el CLI no haga.
+ * El CBU de la FCE escrito a mano (sin cuentas guardadas o con "Otra cuenta"), con el alias si se escribio, para ofrecer
+ * guardarlo. Solo si ARCA autorizo el comprobante (`isAuthorized`, REV-74, #16): como la actividad de la E, un dato que
+ * no llego a ARCA no se guarda, porque el asistente no hace nada que el CLI no haga. Se suma a la lista con nombre
+ * automatico, como `config agregar cuenta <CBU> [ALIAS]`: sin cuentas queda predeterminada; con otras, la predeterminada
+ * sigue siendo la misma y no se toca ningun alias. Un CBU que ya esta guardado es esa cuenta: no hay nada que ofrecer.
+ * Sin cuentas, un `aliasCbu` suelto se borra al guardar: la pregunta lo dice, como antes.
  */
-export function cbuToSave(
-  state: Pick<InvoiceState, 'cbu' | 'cbuAlias' | 'voucherKind'>,
-  config: Pick<ArcliConfig, 'aliasCbu' | 'cbu'>,
+export function bankAccountToSave(
+  state: Pick<InvoiceState, 'bankAccount' | 'cbu' | 'cbuAlias' | 'voucherKind'>,
+  saved: SavedBankAccounts,
   authorized: boolean,
-): ConfigOffer | undefined {
+): BankAccountOffer | undefined {
   const { cbu, cbuAlias } = state;
 
-  if (!authorized || !cbu || config.cbu || !isFceInvoiceState(state)) {
+  if (!authorized || !cbu || state.bankAccount?.kind === 'guardada' || !isFceInvoiceState(state)) {
     return undefined;
   }
 
-  // Guardar solo el CBU lo dejaria con el alias que ya esta en la config, que es de otra cuenta.
-  if (!cbuAlias && config.aliasCbu) {
+  const { accounts, predeterminada } = listBankAccounts(saved);
+
+  if (findBankAccount(accounts, cbu)) {
+    return undefined;
+  }
+
+  // Sin cuentas, guardar solo el CBU lo dejaria con un alias suelto que es de otra cuenta: se borra, y se dice antes.
+  if (accounts.length === 0 && !cbuAlias && saved.aliasCbu) {
     return {
-      message: `¿Guardamos el CBU en la config para la próxima y borramos el alias ${config.aliasCbu}, que es de otro CBU?`,
-      removes: { keys: ['aliasCbu'], notice: `CBU guardado. Se borró el alias ${config.aliasCbu} de la config.` },
-      values: [['cbu', cbu]],
+      cbu,
+      message: `¿Guardamos el CBU en la config para la próxima y borramos el alias ${saved.aliasCbu}, que es de otro CBU?`,
     };
   }
 
-  return {
-    message: cbuAlias
-      ? `¿Guardamos el CBU y el alias ${cbuAlias} en la config para la próxima?`
-      : '¿Guardamos el CBU en la config para la próxima?',
-    values: [['cbu', cbu], ...(cbuAlias ? [['aliasCbu', cbuAlias] as const] : [])],
-  };
+  if (accounts.length === 0) {
+    return {
+      alias: cbuAlias,
+      cbu,
+      message: cbuAlias
+        ? `¿Guardamos el CBU y el alias ${cbuAlias} en la config para la próxima?`
+        : '¿Guardamos el CBU en la config para la próxima?',
+    };
+  }
+
+  const keeps = predeterminada ? ` (la predeterminada sigue siendo ${predeterminada.nombre})` : '';
+
+  return { alias: cbuAlias, cbu, message: `¿Guardamos la cuenta ${cbu} para la próxima?${keeps}` };
 }
 
 /** La actividad de la E escrita a mano (no habia en la config), para ofrecer guardarla: solo si ARCA la autorizo. */
