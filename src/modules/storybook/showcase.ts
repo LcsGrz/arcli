@@ -50,6 +50,7 @@ import { serializeBillingResult } from '../billing/billing.serialize';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import {
+  formatCertificateReplacementAsText,
   formatCertificateStatusAsText,
   formatGeneratedRequestAsText,
   formatImportedCertificateAsText,
@@ -88,6 +89,7 @@ import {
 import { formatPdfPluginStatusAsText } from '../pdf/pdf.presenter';
 import { renderUpdateDetails, renderUpdateNoticePanel } from '../update-check/update-check.presenter';
 import type { UpdateCheckResult } from '../update-check/update-check.service';
+import { formatVatBookReplacementAsText } from '../vat-book/vat-book.presenter';
 import type { VoucherCheckAnswer, VoucherCheckReport } from '../voucher-check/voucher-check';
 import { formatVoucherCheckAsText } from '../voucher-check/voucher-check.presenter';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
@@ -520,7 +522,7 @@ function buildQueriesScene(): string {
   return [
     sceneTitle(
       'Consultas',
-      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, config y plugin de PDF',
+      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, libro IVA, config y plugin de PDF',
     ),
     formatPadronAsText({
       environment: 'testing',
@@ -660,6 +662,7 @@ function buildQueriesScene(): string {
     ),
     formatMonotributoCategoryAsText(monotributo, 'E'),
     formatMonotributoFullAsText(monotributo),
+    formatVatBookReplacementAsText('/ruta/a/libro-iva-20333333334-202611', '2026-11'),
     formatPdfPluginStatusAsText({
       browser: '/ruta/al/navegador',
       browserSource: 'sistema',
@@ -674,7 +677,7 @@ function buildQueriesScene(): string {
 
 function buildCertificatesScene(): string {
   return [
-    sceneTitle('Certificados', 'Estado por entorno, pedido nuevo y certificado importado'),
+    sceneTitle('Certificados', 'Estado por entorno, pedido nuevo, reemplazar y certificado importado'),
     formatCertificateStatusAsText(
       [
         {
@@ -697,6 +700,7 @@ function buildCertificatesScene(): string {
       keyPath: '/ruta/a/testing.key',
       requestPath: '/ruta/a/testing.csr',
     }),
+    formatCertificateReplacementAsText('Ya hay un certificado de testing configurado: /ruta/a/testing.crt.'),
     formatImportedCertificateAsText({
       alias: 'arcli',
       certificatePath: '/ruta/a/testing.crt',
