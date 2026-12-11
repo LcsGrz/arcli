@@ -19,6 +19,7 @@ import {
 } from '../../modules/interactive/choices';
 import {
   asksCopiedExempt,
+  copiedInvoiceCbu,
   copiedInvoiceNotice,
   copiedReceiverNotice,
   copyInvoiceAmounts,
@@ -42,7 +43,7 @@ import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
-import { amountEdit, cbuEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from './editable-data';
+import { amountEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from './editable-data';
 import { runExportRepeatFlow } from './export-repeat.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount } from './invoice.flow';
@@ -407,7 +408,11 @@ export function repeatSteps(
       skip: (state) => state.concept === 'productos' || state.servicePeriod !== 'otro',
       to: nestedLens('advanced', 'serviceEndDate'),
     }).map((step) => editable(step, period)),
-    ...cbuSteps<RepeatState>(config).map((step) => editable(step, cbuEdit())),
+    ...cbuSteps<RepeatState>(config, {
+      // Otro comprobante: la lista vuelve a arrancar en la cuenta del nuevo original (P8).
+      dependsOn: ['factura'],
+      startAt: (state) => copiedInvoiceCbu(state.original),
+    }),
     editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // Con la cotizacion oficial de ARCA, recien despues de los opcionales se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {

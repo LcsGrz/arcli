@@ -65,6 +65,16 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 - un ítem inválido hace fallar el lote completo
 - asumir que hay resultados parciales cuando la validación corta antes
 
+### Revisar un lote antes de emitir
+
+`--revisar` corre la misma validación que antes de emitir y no emite nada, aunque el archivo diga `"emitir": true` o la config emita por defecto. Arriba sale un resumen (`2 de 10 son válidos.`, `8 tienen errores: #2 a #4 y #6 a #10.`) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje:
+
+```bash
+arcli fc --cargar ejemplos/lote-con-errores.json --revisar --testing
+```
+
+Sale con `0` si ninguno tiene errores (los avisos no son errores) y con `1` si alguno tiene, así un script puede revisar antes de emitir. Con `--json`, un objeto con `resumen` y `comprobantes` ([detalle](input-output.md#revisar-sin-emitir)). También sirve con un solo comprobante y en la E, que no acepta lotes.
+
 ### La vista del lote en la terminal
 
 Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `--previsualizar`, la vista previa muestra un comprobante por vez:
@@ -151,7 +161,7 @@ Los mismos íconos van adelante de cada línea del resumen. El actual lleva el �
 
 ### Lotes de ejemplo
 
-En el repo, [`ejemplos/`](../ejemplos/README.md) tiene lotes de Factura C con datos de prueba para ver la vista y el resultado del lote en testing: uno de 3, uno de 50 y uno con errores, que ARCLI rechaza entero con `BATCH_VALIDATION_ERROR` sin llamar a ARCA. Su README dice qué tiene mal cada uno.
+En el repo, [`ejemplos/`](../ejemplos/README.md) tiene lotes de Factura C con datos de prueba para ver la vista y el resultado del lote en testing: uno de 3, uno de 50 y uno con errores, que ARCLI rechaza entero con `BATCH_VALIDATION_ERROR` sin llamar a ARCA. Su README dice qué tiene mal cada uno, y `--revisar` lo muestra sin emitir nada ([Revisar un lote antes de emitir](#revisar-un-lote-antes-de-emitir)).
 
 ```bash
 arcli fc --cargar ejemplos/lote-facturas.json --testing

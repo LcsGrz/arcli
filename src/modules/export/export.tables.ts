@@ -12,15 +12,37 @@ export type ExportTable<T> =
 const TOKEN_ERROR = /ValidacionDeToken|usuario no autorizado/i;
 
 /**
+ * WSFEX contestó con un error, pero por el token (`ValidacionDeToken`, usuario no autorizado): es del acceso a ARCA y
+ * no del comprobante. También lo usa `--revisar` (`isEnvironmentError`).
+ */
+export function isExportTokenError(error: unknown): boolean {
+  return error instanceof AppError && error.code === 'ARCA_EXPORT_ERROR' && TOKEN_ERROR.test(error.message);
+}
+
+/**
  * Los errores que se toleran en una tabla: que WSFEX conteste con un error, o uno claro de red. Los demas (WSAA, tickets,
  * certificado, programacion o desconocidos) cortan: con ellos no se sabe si se puede emitir.
  */
 export function isTolerableTableError(error: unknown): boolean {
   if (error instanceof AppError) {
-    return error.code === 'ARCA_EXPORT_ERROR' && !TOKEN_ERROR.test(error.message);
+    return error.code === 'ARCA_EXPORT_ERROR' && !isExportTokenError(error);
   }
 
   return isConnectionError(error);
+}
+
+/**
+ * Si una tabla obligatoria que corto la vista previa del asistente con este error se puede volver a consultar: un plazo
+ * vencido de ARCA (ahi no cuenta para la regla de los dos errores de conexion, `countsDeadlines: false`) o un error de
+ * WSFEX que se tolera. Uno de red de verdad no, porque puede ser el que corta para no emitir a ciegas; uno de token o de
+ * WSAA tampoco (`isTolerableTableError`).
+ */
+export function isRetryableTableError(error: unknown): boolean {
+  if (error instanceof ArcaDeadlineError) {
+    return error.service === 'ARCA';
+  }
+
+  return isTolerableTableError(error) && !isConnectionError(error);
 }
 
 /** Lee las tablas de una resolucion de la E. Se crea una por resolucion. */

@@ -85,6 +85,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'pdf-estado': { en: ['pdf', 'pdf estado'] },
   'pdf-instalar': { en: ['pdf instalar'] },
   previsualizar: { en: withFlag([...WSFE, ...WSFEX], '--previsualizar') },
+  'revisar-comprobantes': { en: withFlag([...WSFE, ...WSFEX], '--revisar') },
   'repetir-comprobante': {
     en: [],
     excepcion:
@@ -152,6 +153,11 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'pdf-instalar': { en: ['Configuración > Plugin de PDF'] },
   previsualizar: { en: EMISSION_SCREENS },
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
+  'revisar-comprobantes': {
+    en: [],
+    excepcion:
+      'docs/modo-interactivo.md: Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.',
+  },
 };
 
 const APP_MODULES =

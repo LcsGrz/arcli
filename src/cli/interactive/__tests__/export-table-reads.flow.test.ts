@@ -4,6 +4,7 @@ import { AppError } from '../../../lib/errors/app-error';
 import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
+import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { stripAnsi } from '../../../ui';
@@ -13,7 +14,13 @@ import { runExportNoteFlow } from '../export-note.flow';
 import { runExportRepeatFlow } from '../export-repeat.flow';
 import type { InteractiveSession } from '../session';
 
-import { createBillingSession, createExportGateway, NOW } from './screens.fixtures';
+import {
+  createBillingSession,
+  createExportGateway,
+  EXPORT_GOODS_INVOICE,
+  EXPORT_SERVICES_INVOICE,
+  NOW,
+} from './screens.fixtures';
 import { createScript, editing, type ScriptedAnswer, singleExportItem } from './script';
 
 /**
@@ -27,6 +34,10 @@ let calls: Array<keyof ExportGateway> = [];
 let failures = new Map<keyof ExportGateway, Error>();
 /** Las consultas que fallan siempre: ARCA sigue sin contestar. */
 let stuck = new Map<keyof ExportGateway, Error>();
+/** Las consultas que fallan las próximas veces, una por error. */
+let queued = new Map<keyof ExportGateway, Error[]>();
+/** Las facturas E que devuelve WSFEX; por defecto, la de servicios 3-7. */
+let invoices: readonly ExportIssuedVoucher[] | undefined;
 let output = '';
 /** Cuántas llamadas iban en cada "¿Emitimos?". */
 let callsAtPreview: number[] = [];
@@ -55,6 +66,7 @@ vi.mock('../../../services/arca/arca-export.gateway', async (importOriginal) => 
 
 vi.mock('../prompts', () => ({
   askText: async () => '',
+  BACK_CHOICE: { name: '← Volver', value: BACK },
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseFromFilterList: (...args: Parameters<typeof script.chooseFromFilterList>) =>
     script.chooseFromFilterList(...args),
@@ -91,7 +103,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 /** El WSFEX de los golden, que además emite, y anota cada llamada. */
 function gateway(): ExportGateway {
   const answers: ExportGateway = {
-    ...createExportGateway(),
+    ...createExportGateway({ invoices }),
     authorize: async (payload) =>
       exportAnswer({
         FEXAuthorizeResult: {
@@ -119,7 +131,7 @@ function gateway(): ExportGateway {
       name,
       async (...args: readonly unknown[]) => {
         const method = name as keyof ExportGateway;
-        const error = failures.get(method) ?? stuck.get(method);
+        const error = failures.get(method) ?? queued.get(method)?.shift() ?? stuck.get(method);
 
         calls.push(method);
 
@@ -183,6 +195,11 @@ const GOODS: Steps = [
   ...LANGUAGE('Español'),
 ];
 const DO_NOT_SAVE = [/Guardamos la actividad/, 'No'] as const;
+/** Los ítems copiados tal cual. */
+const KEEP_ITEMS: Steps = [
+  [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
+  [/Importe total/, 'Confirmar'],
+];
 
 const NOTE: Steps = [
   [/Punto de venta de la factura E/, '3'],
@@ -239,6 +256,8 @@ beforeEach(() => {
   callsAtPreview = [];
   failures = new Map();
   stuck = new Map();
+  queued = new Map();
+  invoices = undefined;
   output = '';
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -508,5 +527,242 @@ describe('monedas con un error que no se tolera', () => {
     ).rejects.toBe(error);
     expect(script.asked.some((message) => /Moneda del comprobante|Cómo te pagan/.test(message))).toBe(false);
     expect(calls).not.toContain('getLastRequestId');
+  });
+});
+
+/**
+ * Cambia la respuesta de la pregunta de `pattern` (la primera que la nombra igual) por `answer` y, con `question`, la
+ * pregunta que se espera.
+ */
+function answering(steps: Steps, pattern: RegExp, answer: ScriptedAnswer, question?: RegExp): Steps {
+  const index = steps.findIndex(([asked]) => asked.source === pattern.source);
+
+  if (index < 0) {
+    throw new Error(`el guion no tiene ${pattern}`);
+  }
+
+  return steps.map((step, position) => (position === index ? [question ?? step[0], answer] : step));
+}
+
+const TYPED_LANGUAGE = 'Idioma del comprobante (ARCA no devolvió la lista), por ejemplo 1:';
+const TYPED_INCOTERM = 'Incoterm (ARCA no devolvió la lista), por ejemplo FOB:';
+const TYPED_UNIT = 'Unidad (ARCA no devolvió la lista), por ejemplo 7:';
+const TOKEN_ERROR = () => new AppError('ValidacionDeToken: el token no es válido', { code: 'ARCA_EXPORT_ERROR' });
+
+describe('idioma, incoterm y unidad con un error de su tabla al preguntar', () => {
+  it.each([
+    ['un plazo vencido', timeout, [CONTINUE]],
+    ['un error de WSFEX', tableError, []],
+  ] as const)('el idioma, con %s, deja escribir el código y emite', async (_name, error, choice) => {
+    failures.set('getLanguages', error());
+    await run([...answering(GOODS, /Idioma del comprobante/, '2'), ...choice, EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked).toContain(TYPED_LANGUAGE);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('el incoterm, con un error de WSFEX, deja escribir el código y emite', async () => {
+    failures.set('getIncoterms', tableError());
+    await run([...answering(GOODS, /Incoterm/, 'fob'), EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked).toContain(TYPED_INCOTERM);
+    // La vista previa la vuelve a pedir: sin `--incoterms-desc`, la descripción sale de la tabla.
+    expect(times('getIncoterms')).toBe(2);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('la unidad, con un error de WSFEX, deja escribir el código y emite', async () => {
+    failures.set('getUnits', tableError());
+    await run([...answering(GOODS, /^Unidad:/, '1', /^Unidad \(ARCA no devolvió/), EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked).toContain(TYPED_UNIT);
+    expect(calls.at(-1)).toBe('authorize');
+    // Con la tabla de nuevo en la vista previa, la unidad tiene su nombre.
+    expect(output).toContain('kilogramos');
+  });
+
+  it.each([
+    ['getLanguages', GOODS.slice(0, -1)],
+    ['getIncoterms', GOODS.slice(0, 13)],
+    ['getUnits', GOODS.slice(0, 7)],
+  ] as const)('un error de token en %s sigue cortando al preguntar', async (method, steps) => {
+    const error = TOKEN_ERROR();
+
+    failures.set(method, error);
+    script = createScript(steps);
+
+    await expect(
+      runExportFlow(
+        createBillingSession({
+          asistente: { ofrecerGuardarCliente: false },
+          cert: { testing: 'cert.pem' },
+          key: { testing: 'key.pem' },
+        }),
+      ),
+    ).rejects.toBe(error);
+    expect(script.remaining()).toBe(0);
+    expect(calls).not.toContain('getLastRequestId');
+  });
+
+  it.each([
+    ['nota de crédito', creditNote, NOTE],
+    ['nota de débito', debitNote, NOTE],
+    ['"Repetir"', repeat, REPEAT],
+  ] as const)('%s E: el idioma y la unidad dejan escribir el código', async (_name, flow, steps) => {
+    failures.set('getLanguages', tableError());
+    failures.set('getUnits', tableError());
+    const typed = answering(steps, /Idioma del comprobante/, '2');
+
+    // "Repetir" arranca en el editor con los ítems copiados: no pregunta la unidad.
+    await run([...(flow === repeat ? typed : answering(typed, /Unidad/, '7')), EMIT], flow);
+
+    expect(script.asked).toContain(TYPED_LANGUAGE);
+    expect(script.asked.includes(TYPED_UNIT)).toBe(flow !== repeat);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+});
+
+/** La elección de la vista previa con una tabla obligatoria que no se pudo leer. */
+const BLOCKED = /^Sin la tabla de .* de WSFEX no se puede armar el comprobante\. ¿Qué hacemos\?$/;
+
+describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
+  /** El incoterm escrito sin la tabla: la vista previa la necesita para la descripción. */
+  const TYPED_FOB = answering(GOODS, /Incoterm/, 'FOB');
+
+  it('un plazo vencido ofrece "Volver a consultar", que la pide de nuevo y emite', async () => {
+    failures.set('getIncoterms', timeout());
+    await run([...TYPED_FOB, [BLOCKED, 'Volver a consultar'], EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(script.asked.filter((message) => BLOCKED.test(message))).toEqual([
+      'Sin la tabla de incoterms de WSFEX no se puede armar el comprobante. ¿Qué hacemos?',
+    ]);
+    expect(output).toMatch(/No se pudo consultar la tabla de incoterms de WSFEX \(ARCA no contestó en 30/);
+    expect(times('getIncoterms')).toBe(2);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('si sigue sin contestar, vuelve a preguntar; "Volver" va a la última pregunta', async () => {
+    queued.set('getIncoterms', [timeout(), timeout()]);
+    await run(
+      [
+        ...TYPED_FOB,
+        [BLOCKED, 'Volver a consultar'],
+        [BLOCKED, BACK],
+        ...LANGUAGE('Inglés'),
+        [BLOCKED, 'Volver a consultar'],
+        EMIT,
+        DO_NOT_SAVE,
+      ],
+      runExportFlow,
+    );
+
+    expect(script.asked.filter((message) => BLOCKED.test(message))).toHaveLength(3);
+    expect(times('getIncoterms')).toBe(3);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('un error de WSFEX también ofrece volver a consultar', async () => {
+    // Al preguntar y en la vista previa; la tercera vez contesta.
+    queued.set('getIncoterms', [tableError(), tableError()]);
+    await run([...TYPED_FOB, [BLOCKED, 'Volver a consultar'], EMIT, DO_NOT_SAVE], runExportFlow);
+
+    expect(times('getIncoterms')).toBe(3);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('dos errores de red de verdad siguen cortando con el primero, sin ofrecer volver a consultar', async () => {
+    // Las unidades no son obligatorias (la unidad va por código) y se leen antes que los incoterms, que sí lo son: el
+    // segundo error de red es el de la tabla obligatoria, y corta con el primero.
+    const first = new Error('socket hang up');
+
+    stuck.set('getUnits', first);
+    stuck.set('getIncoterms', new Error('connect ECONNREFUSED 127.0.0.1:443'));
+    const typed = answering(answering(GOODS, /^Unidad:/, '1', /^Unidad \(ARCA no devolvió/), /Incoterm/, 'FOB');
+
+    script = createScript(typed);
+
+    await expect(
+      runExportFlow(
+        createBillingSession({
+          asistente: { ofrecerGuardarCliente: false },
+          cert: { testing: 'cert.pem' },
+          key: { testing: 'key.pem' },
+        }),
+      ),
+    ).rejects.toBe(first);
+    expect(script.remaining()).toBe(0);
+    // Al preguntar y en la vista previa: la vista previa llegó a la tabla obligatoria.
+    expect([times('getUnits'), times('getIncoterms')]).toEqual([2, 2]);
+    expect(script.asked.some((message) => BLOCKED.test(message))).toBe(false);
+    expect(calls).not.toContain('authorize');
+  });
+
+  it('"Volver" avisa que no se emitió nada y vuelve a la última pregunta', async () => {
+    failures.set('getIncoterms', timeout());
+    await run(
+      [...TYPED_FOB, [BLOCKED, BACK], ...LANGUAGE('Inglés'), [BLOCKED, 'Volver a consultar'], EMIT, DO_NOT_SAVE],
+      runExportFlow,
+    );
+
+    expect(output).toMatch(/No se emitió nada\. Volvemos a la última pregunta/);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+});
+
+/** Una factura E de bienes cuya descripción del incoterm es el código: no se copia, y sale de la tabla. */
+const GOODS_INVOICE = { ...EXPORT_GOODS_INVOICE, incotermDescription: 'FOB' };
+
+describe.each([
+  ['nota de crédito', creditNote],
+  ['nota de débito', debitNote],
+  ['"Repetir"', repeat],
+] as const)('%s E con una tabla obligatoria que vence en la vista previa', (_name, flow) => {
+  const steps = (): Steps =>
+    flow === repeat
+      ? [
+          [/Cuál repetimos/, '00003-00000008'],
+          ...KEEP_ITEMS,
+          [/Cómo te pagan/, 'En dólares'],
+          [/Permisos de embarque/, ''],
+          [/Actividad de WSFEX/, '620100'],
+          ...LANGUAGE('Español'),
+        ]
+      : [
+          [/Punto de venta de la factura E/, '3'],
+          [/Número de la factura E/, '8'],
+          [/En qué moneda va la nota/, 'En USD'],
+          [/Cotización de USD/, '1174,60'],
+          ...KEEP_ITEMS,
+          [/Permisos de embarque/, ''],
+          ...LANGUAGE('Español'),
+        ];
+
+  it('los incoterms ofrecen "Volver a consultar" y emite', async () => {
+    // La nota hereda la descripción del asociado: sin ella, sale de la tabla. "Repetir" no copia la que es el código.
+    invoices = [EXPORT_SERVICES_INVOICE, flow === repeat ? GOODS_INVOICE : EXPORT_GOODS_INVOICE];
+    failures.set('getIncoterms', timeout());
+    await run([...steps(), [BLOCKED, 'Volver a consultar'], EMIT, ...(flow === repeat ? [DO_NOT_SAVE] : [])], flow);
+
+    expect(script.asked.filter((message) => BLOCKED.test(message))).toEqual([
+      'Sin la tabla de incoterms de WSFEX no se puede armar el comprobante. ¿Qué hacemos?',
+    ]);
+    expect(times('getIncoterms')).toBe(2);
+    expect(calls.at(-1)).toBe('authorize');
+  });
+});
+
+describe.each([
+  ['nota de crédito', creditNote],
+  ['nota de débito', debitNote],
+] as const)('%s E con la tabla de países que vence en la vista previa', (_name, flow) => {
+  it('ofrece "Volver a consultar" y emite', async () => {
+    failures.set('getDestinationCountries', timeout());
+    await run([...NOTE, [BLOCKED, 'Volver a consultar'], EMIT], flow);
+
+    expect(script.asked.filter((message) => BLOCKED.test(message))).toEqual([
+      'Sin la tabla de países de WSFEX no se puede armar el comprobante. ¿Qué hacemos?',
+    ]);
+    expect(times('getDestinationCountries')).toBe(2);
+    expect(calls.at(-1)).toBe('authorize');
   });
 });

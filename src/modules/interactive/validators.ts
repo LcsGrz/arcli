@@ -13,6 +13,7 @@ import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
 import type { BillingConcept } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { assertExportVoucherDate } from '../export/export.dates';
+import { totalOnlyUnitProblem } from '../export/export.items';
 import type { ExportType } from '../export/export.types';
 
 export function validateAmount(value: string): string | true {
@@ -172,6 +173,18 @@ export function validateItemNumber(label: string): (value: string) => string | t
 
     return parsed.value > 0 ? true : `${label} tiene que ser mayor a 0.`;
   };
+}
+
+/**
+ * La unidad de un item de la E escrita por codigo, si no se tiene la tabla de ARCA para compararla: un entero positivo
+ * que no sea de las que van sin cantidad ni precio (`totalOnlyUnitProblem`, ARCA 1775), que
+ * ARCLI todavia no acepta. Si no esta en la tabla, ARCA la rechaza al emitir (1790).
+ */
+export function validateExportUnitCode(value: string): string | true {
+  const unit = parseStrictInteger(value);
+  const problem = unit === undefined ? undefined : totalOnlyUnitProblem(unit);
+
+  return problem ?? validatePositiveInteger('La unidad')(value);
 }
 
 /** Un codigo de moneda escrito a mano, si no se tiene la tabla de ARCA para compararlo. */

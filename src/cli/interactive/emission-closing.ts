@@ -24,7 +24,7 @@ import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-reco
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
 import { assertOutputVisible } from './output-guard';
-import { chooseManyStep, chooseOne } from './prompts';
+import { BACK_CHOICE, chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
 
 /**
@@ -165,15 +165,21 @@ async function rejectedAsBack<T>(
     }
 
     await showAssistantError(error);
-    writeTerminalOutput(
-      noticePanel(
-        `No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${queryError ? 'seguí desde ahí para volver a consultar.' : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.'}`,
-        'muted',
-      ),
+    writeBackToLastQuestion(
+      queryError
+        ? 'seguí desde ahí para volver a consultar.'
+        : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.',
     );
 
     return BACK;
   }
+}
+
+/** El aviso de una vista previa que no se armo y vuelve a la ultima pregunta, con que hacer ahi (`next`). */
+function writeBackToLastQuestion(next: string): void {
+  writeTerminalOutput(
+    noticePanel(`No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${next}`, 'muted'),
+  );
 }
 
 /** Lo que el cierre usa de un resultado, en cualquier familia. */
@@ -265,6 +271,17 @@ interface UnreadTables {
   readonly timedOut: () => readonly string[];
   /** Olvida esos fallos: la proxima vista previa las vuelve a consultar. */
   readonly forget: () => void;
+  /**
+   * Si la vista previa no se pudo armar porque fallo una tabla obligatoria que se puede volver a consultar, cual y por
+   * que (`incoterms`, `ARCA no contestó en 30 segundos`). Ver `askBlockingTable`.
+   */
+  readonly blocking?: (error: unknown) => BlockingTable | undefined;
+}
+
+/** Una tabla obligatoria que no se pudo leer: sin ella no hay vista previa. */
+interface BlockingTable {
+  readonly reason: string;
+  readonly table: string;
 }
 
 /** "La tabla de idiomas de WSFEX no contestó a tiempo." o "Las tablas de monedas y actividades…", con la pregunta. */
@@ -297,6 +314,51 @@ function askUnreadTables(names: readonly string[]): Promise<Back | 'reintentar' 
 }
 
 /**
+ * Despues de una vista previa que no se pudo armar porque fallo una tabla obligatoria de WSFEX (la descripcion del
+ * incoterm, una unidad por nombre): sin ella no hay comprobante, asi que no se ofrece seguir igual. "Volver a consultar"
+ * la pide de nuevo y arma otra vista previa; "Volver" y Esc vuelven a la ultima pregunta, como en "¿Emitimos?".
+ */
+function askBlockingTable({ reason, table }: BlockingTable): Promise<Back | 'reintentar'> {
+  writeTerminalOutput(noticePanel(`No se pudo consultar la tabla de ${table} de WSFEX (${reason}).`, 'warning'));
+
+  return chooseOne<Back | 'reintentar'>(
+    `Sin la tabla de ${table} de WSFEX no se puede armar el comprobante. ¿Qué hacemos?`,
+    [{ name: RETRY_LABEL, short: RETRY_LABEL, value: 'reintentar' }],
+    'reintentar',
+    { back: { label: BACK_CHOICE.name, value: BACK }, escapeLabel: 'volver', escapeValue: BACK },
+  );
+}
+
+/**
+ * La vista previa (`rejectedAsBack`) y, si la corta una tabla obligatoria que se puede volver a consultar
+ * (`UnreadTables.blocking`), la eleccion de `askBlockingTable` hasta que sale o se vuelve.
+ */
+async function previewOrRetry<T>(
+  preview: () => Promise<T>,
+  options: { readonly queryErrors: boolean; readonly unread?: UnreadTables },
+): Promise<Back | T> {
+  for (;;) {
+    try {
+      return await rejectedAsBack(preview, options);
+    } catch (error) {
+      const blocking = options.unread?.blocking?.(error);
+
+      if (!blocking) {
+        throw error;
+      }
+
+      if ((await askBlockingTable(blocking)) === BACK) {
+        writeBackToLastQuestion('seguí desde ahí para volver a consultar.');
+
+        return BACK;
+      }
+
+      options.unread?.forget();
+    }
+  }
+}
+
+/**
  * El cierre de todos los flujos, tambien los de la E: vista previa, comando equivalente, "¿Emitimos?", emision y PDF.
  * Ctrl+C emitiendo, como en los comandos (`emitWaitingForArca`). Devuelve si ARCA lo autorizo (`isAuthorized`): lo
  * que se ofrece guardar en la config solo se ofrece entonces. Con Esc en "¿Emitimos?", o si la vista previa rechaza
@@ -315,7 +377,8 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   const { pdf, queryErrors = false, runtime } = closing;
   // Lo guarda `emissionStep` solo si el estado es el mismo objeto: es la vista previa de esta misma entrada.
   const kept = context.reopen ? context.previewed : undefined;
-  const first = kept ?? (await rejectedAsBack(closing.preview, { queryErrors }));
+  const unread = closing.unreadTables;
+  const first = kept ?? (await previewOrRetry(closing.preview, { queryErrors, unread }));
 
   if (first === BACK) {
     return BACK;
@@ -335,7 +398,6 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     showPreview();
 
     // Con tablas que no contestaron a tiempo, se elige antes de "¿Emitimos?" (ver `askUnreadTables`).
-    const unread = closing.unreadTables;
     let names = unread?.timedOut() ?? [];
 
     while (unread && names.length > 0) {
@@ -350,7 +412,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       }
 
       unread.forget();
-      const again = await rejectedAsBack(closing.preview, { queryErrors });
+      const again = await previewOrRetry(closing.preview, { queryErrors, unread });
 
       if (again === BACK) {
         return BACK;

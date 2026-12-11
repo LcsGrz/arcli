@@ -34,9 +34,11 @@ function planOf(
   clock: Clock,
   savedClients: SavedClients | undefined,
   clientsForSaving?: readonly StoredClient[],
+  collectErrors = false,
 ): BillingInputPlan {
   return resolveBillingInputPlan({
     clientsForSaving,
+    collectErrors,
     defaults,
     flags: read.flags,
     // Se lee una sola vez: "hoy" es el mismo día para todo el lote, aunque cruce la medianoche.
@@ -76,7 +78,8 @@ export interface BillingSavedClientsLookup {
 
 /**
  * Como `parseBillingCommandPlan`, con los clientes guardados de `--cliente` o de la clave `cliente` de cada comprobante
- * ya buscados (CLIENTES-1 PR 3). Sin ninguno, no llama a `find`.
+ * ya buscados (CLIENTES-1 PR 3). Sin ninguno, no llama a `find`. Con `collectErrors` (`--revisar`), el error de un
+ * comprobante suelto queda en el plan, como el de un item de un lote.
  */
 export async function loadBillingCommandPlan(
   command: Command,
@@ -84,6 +87,7 @@ export async function loadBillingCommandPlan(
   defaults: BillingDefaults,
   lookup: BillingSavedClientsLookup,
   clock: Clock = systemClock,
+  options: { readonly collectErrors?: boolean } = {},
 ): Promise<BillingInputPlan> {
   const read = readBillingCommand(command);
 
@@ -99,5 +103,5 @@ export async function loadBillingCommandPlan(
   const clientsForSaving =
     lookup.list && isSaveClientRequested(read.flags.guardarCliente, read.source) ? await lookup.list() : undefined;
 
-  return planOf(read, shortcut, defaults, clock, savedClients, clientsForSaving);
+  return planOf(read, shortcut, defaults, clock, savedClients, clientsForSaving, options.collectErrors);
 }

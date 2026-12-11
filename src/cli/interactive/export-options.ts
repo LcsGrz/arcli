@@ -24,14 +24,18 @@ import {
 } from '../../modules/interactive/export-optionals';
 import { optionalGroup, type OptionalGroupDef } from '../../modules/interactive/optional-group';
 import { ruleValidator, scopedRuleValidator } from '../../modules/interactive/rule-validator';
-import { validateExportVoucherDate, validateOptionalDate } from '../../modules/interactive/validators';
+import {
+  validateExportVoucherDate,
+  validateOptionalDate,
+  validatePositiveInteger,
+} from '../../modules/interactive/validators';
 import { BACK, type Back, requireStepValue, type WizardStep } from '../../modules/interactive/wizard';
 import { formatTableRows } from '../../ui';
 
-import { waitForArca } from './arca-wait';
 import { optionalsGroupDef } from './optionals-step';
 import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
 import { dateStep } from './steps/date';
+import { tolerantTableLoader } from './tolerant-table';
 
 /**
  * Un texto de la E con el largo maximo de ARCA, como el flag (`assertExportTextLengths`). Con `required`, vacio es
@@ -229,15 +233,29 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
       {
         name: 'idioma',
         run: async (current, { previous }) => {
-          const languages = await waitForArca('Consultando los idiomas de WSFEX...', context.languages);
+          const languages = await tolerantTableLoader('Consultando los idiomas de WSFEX...', context.languages)();
+          const marked = previous?.language ?? current.language ?? DEFAULT_EXPORT_LANGUAGE;
 
           for (const language of languages) languageNames.set(language.id, language.name);
 
-          const language = await chooseStep(
-            'Idioma del comprobante:',
-            languages.map((entry) => ({ name: entry.name, value: entry.id })),
-            previous?.language ?? current.language ?? DEFAULT_EXPORT_LANGUAGE,
-          );
+          // Sin la tabla (ARCA no la devolvio o fallo: `tolerantTableLoader`), el codigo escrito, entero positivo como
+          // `--idioma` en los clientes. Si no esta en la tabla, ARCA lo rechaza al emitir (1630).
+          const language =
+            languages.length > 0
+              ? await chooseStep(
+                  'Idioma del comprobante:',
+                  languages.map((entry) => ({ name: entry.name, value: entry.id })),
+                  marked,
+                )
+              : await chooseOrTypeStep<number>(
+                  'Idioma del comprobante (ARCA no devolvió la lista), por ejemplo 1:',
+                  [],
+                  {
+                    parse: (text) => parseStrictInteger(text) as number,
+                    previous: marked,
+                    validate: validatePositiveInteger('El idioma'),
+                  },
+                );
 
           return language === BACK ? BACK : { language };
         },
