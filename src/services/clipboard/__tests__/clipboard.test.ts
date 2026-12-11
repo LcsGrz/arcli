@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { copyText, copyToClipboard, isSshSession, osc52Sequence } from '../clipboard';
+import { copyText, copyToClipboard } from '../clipboard';
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }));
 
@@ -62,45 +62,11 @@ describe('copyToClipboard', () => {
 });
 
 describe('copyText', () => {
-  it('con la herramienta del sistema es "copiado", y no manda nada a la terminal', () => {
-    const terminal = vi.fn();
-
-    spawnMock.mockReturnValue(OK);
-
-    expect(copyText('arcli fc', { env: { SSH_TTY: '/dev/ttys001' }, platform: 'darwin', terminal })).toBe('copiado');
-    expect(terminal).not.toHaveBeenCalled();
-  });
-
-  it('por SSH, si la herramienta no anda, le pide a la terminal con OSC 52: "enviado", no "copiado"', () => {
-    const terminal = vi.fn();
+  it('con la herramienta del sistema es "copiado"; si no anda, "fallo"', () => {
+    spawnMock.mockReturnValueOnce(OK);
+    expect(copyText('arcli fc', 'darwin')).toBe('copiado');
 
     spawnMock.mockReturnValue(MISSING);
-
-    expect(copyText('arcli fc', { env: { SSH_CONNECTION: '1 2 3 4' }, platform: 'linux', terminal })).toBe('enviado');
-    expect(terminal).toHaveBeenCalledWith(osc52Sequence('arcli fc'));
-  });
-
-  it('sin SSH, o sin terminal a donde mandarlo, es "fallo"', () => {
-    const terminal = vi.fn();
-
-    spawnMock.mockReturnValue(MISSING);
-
-    expect(copyText('arcli fc', { env: {}, platform: 'linux', terminal })).toBe('fallo');
-    expect(copyText('arcli fc', { env: { SSH_TTY: '/dev/pts/0' }, platform: 'linux', terminal: undefined })).toBe(
-      'fallo',
-    );
-    expect(terminal).not.toHaveBeenCalled();
-  });
-});
-
-describe('OSC 52', () => {
-  it('va en base64 de UTF-8, para el portapapeles (c)', () => {
-    expect(osc52Sequence('Pérez')).toBe(`\u001B]52;c;${Buffer.from('Pérez').toString('base64')}\u0007`);
-  });
-
-  it('SSH se detecta por SSH_TTY o SSH_CONNECTION', () => {
-    expect(isSshSession({ SSH_TTY: '/dev/pts/0' })).toBe(true);
-    expect(isSshSession({ SSH_CONNECTION: '1 2 3 4' })).toBe(true);
-    expect(isSshSession({})).toBe(false);
+    expect(copyText('arcli fc', 'linux')).toBe('fallo');
   });
 });

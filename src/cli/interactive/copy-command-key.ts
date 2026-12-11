@@ -3,22 +3,16 @@ import { colorize, uiSymbol } from '../../ui';
 
 import type { ListSelectKey } from './list-select';
 
-/**
- * Lo que queda debajo de la lista despues de apretar la tecla. Por SSH (OSC 52) la terminal no contesta si lo copio:
- * no se dice "Copiado", se dice que se pidio y que el comando sigue arriba por si no llego.
- */
+/** Lo que queda debajo de la lista despues de apretar la tecla: "Copiado" solo si la herramienta lo copio. */
 const COPY_NOTICES: Readonly<Record<CopyOutcome, string>> = {
   copiado: 'Copiado.',
-  enviado: 'Se lo pedimos a tu terminal: si al pegar no aparece, copialo de arriba.',
   fallo: 'No se pudo copiar: seleccioná el comando de arriba y copialo a mano.',
 };
 
 function copyNotice(outcome: CopyOutcome): string {
-  if (outcome === 'copiado') {
-    return colorize(`${uiSymbol('check')} ${COPY_NOTICES.copiado}`, 'success');
-  }
-
-  return colorize(COPY_NOTICES[outcome], 'warning');
+  return outcome === 'copiado'
+    ? colorize(`${uiSymbol('check')} ${COPY_NOTICES.copiado}`, 'success')
+    : colorize(COPY_NOTICES.fallo, 'warning');
 }
 
 /**

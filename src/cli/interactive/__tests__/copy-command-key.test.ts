@@ -24,10 +24,9 @@ describe('copyCommandKey', () => {
   it('dice "Copiado" solo si la herramienta del sistema lo copio', () => {
     const key = copyCommandKey(() => 'arcli fc');
 
-    copyMock.mockReturnValueOnce('copiado').mockReturnValueOnce('enviado').mockReturnValueOnce('fallo');
+    copyMock.mockReturnValueOnce('copiado').mockReturnValueOnce('fallo');
 
     expect(stripAnsi(key.run())).toBe('✓ Copiado.');
-    expect(stripAnsi(key.run())).toBe('Se lo pedimos a tu terminal: si al pegar no aparece, copialo de arriba.');
     expect(stripAnsi(key.run())).toBe('No se pudo copiar: seleccioná el comando de arriba y copialo a mano.');
   });
 });

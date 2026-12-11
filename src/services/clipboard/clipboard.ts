@@ -41,59 +41,10 @@ export function copyToClipboard(text: string, platform: NodeJS.Platform = proces
   });
 }
 
-/**
- * Como termino un pedido de copiar: `copiado` si la herramienta del sistema dijo que si; `enviado` si se mando a la
- * terminal por OSC 52 (en SSH), que no confirma si la terminal lo acepto; `fallo` si no se pudo de ninguna forma.
- */
-export type CopyOutcome = 'copiado' | 'enviado' | 'fallo';
+/** Como termino un pedido de copiar: `copiado` si la herramienta del sistema dijo que si, `fallo` si no. */
+export type CopyOutcome = 'copiado' | 'fallo';
 
-export interface CopyTextOptions {
-  readonly env?: NodeJS.ProcessEnv;
-  readonly platform?: NodeJS.Platform;
-  /** Donde va la secuencia OSC 52; por defecto, la salida si es una terminal. `undefined`, no hay donde mandarla. */
-  readonly terminal?: ((sequence: string) => void) | undefined;
-}
-
-/**
- * Por SSH el portapapeles de la herramienta del sistema es el de la otra computadora, si lo hay.
- *
- * @internal Exportado para los tests.
- */
-export function isSshSession(env: NodeJS.ProcessEnv): boolean {
-  return Boolean(env['SSH_TTY'] || env['SSH_CONNECTION']);
-}
-
-/**
- * OSC 52: le pide a la terminal que ponga el texto en su portapapeles (`c`), en base64.
- *
- * @internal Exportado para los tests.
- */
-export function osc52Sequence(text: string): string {
-  return `\u001B]52;c;${Buffer.from(text, 'utf8').toString('base64')}\u0007`;
-}
-
-function defaultTerminal(): ((sequence: string) => void) | undefined {
-  return process.stdout.isTTY ? (sequence) => process.stdout.write(sequence) : undefined;
-}
-
-/**
- * Copia con la herramienta del sistema y, si no se pudo y es una sesion SSH, como respaldo le pide a la terminal que
- * lo copie con OSC 52. Ese pedido no tiene respuesta: por eso es `enviado` y no `copiado`.
- */
-export function copyText(text: string, options: CopyTextOptions = {}): CopyOutcome {
-  const { env = process.env, platform = process.platform } = options;
-
-  if (copyToClipboard(text, platform)) {
-    return 'copiado';
-  }
-
-  const terminal = 'terminal' in options ? options.terminal : defaultTerminal();
-
-  if (terminal && isSshSession(env)) {
-    terminal(osc52Sequence(text));
-
-    return 'enviado';
-  }
-
-  return 'fallo';
+/** Copia con la herramienta del sistema (`copyToClipboard`) y dice como salio. */
+export function copyText(text: string, platform: NodeJS.Platform = process.platform): CopyOutcome {
+  return copyToClipboard(text, platform) ? 'copiado' : 'fallo';
 }
