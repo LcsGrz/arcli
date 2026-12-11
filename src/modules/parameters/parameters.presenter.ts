@@ -3,7 +3,7 @@ import { DEPRECATED_POINT_OF_SALE_OBJECT } from '../../lib/json/deprecations';
 import { POINT_OF_SALE_GUIDE_URL } from '../../lib/links';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
-import { bold, renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
+import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import {
@@ -60,7 +60,7 @@ export function formatParameterEntriesAsText(
 
   return listingPanel(
     `${PARAMETER_TABLES[table]} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
-    [bold(header), ...rows],
+    [header, ...rows],
     { legend: PARAMETER_TABLE_LEGEND[table] },
   );
 }

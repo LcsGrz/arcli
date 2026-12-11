@@ -1,3 +1,4 @@
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { fileErrorReason } from '../../lib/files/file-error';
@@ -10,7 +11,6 @@ import {
 } from '../../lib/security/arca-certificate';
 import { createCertificateRequest } from '../../lib/security/certificate-request';
 import type { Clock } from '../../lib/time/clock';
-import { formatCertificateExpiryDate } from '../config/certificate-expiry';
 import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
 import { type CertificateFiles, type CertificateStore, resolveCertificateFiles } from './certificate-store';
@@ -201,7 +201,7 @@ export class CertificateService {
     if (info.expiresAt.getTime() <= this.clock.now().getTime()) {
       throw certificateError(
         'CERTIFICATE_EXPIRED',
-        `El certificado venció el ${formatCertificateExpiryDate(info.expiresAt)}.`,
+        `El certificado venció el ${formatArgentineDate(info.expiresAt)}.`,
         `Generá uno nuevo con \`arcli certificado generar --${environment}\`.`,
       );
     }

@@ -15,7 +15,7 @@ import {
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
-import { colorize, noticePanel, renderPanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, commandPanel, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
@@ -130,16 +130,6 @@ async function decideEmission(
 
     marking = [];
   }
-}
-
-/** El recuadro "Esto equivale a:" con el comando. También lo usa "Cargar un archivo" con un lote. */
-export function formatEquivalentCommand(command: string): string {
-  return renderPanel({
-    borderType: 'command',
-    content: [colorize('Esto equivale a:', 'muted'), '', colorize(command, 'info')],
-    contentAlign: 'left',
-    width: 'wide',
-  });
 }
 
 /**
@@ -403,7 +393,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
 
     if (closing.equivalentCommand && isEquivalentCommandShown(runtime.config)) {
-      writeTerminalOutput(formatEquivalentCommand(closing.equivalentCommand()));
+      writeTerminalOutput(commandPanel('Esto equivale a:', closing.equivalentCommand()));
     }
   };
 

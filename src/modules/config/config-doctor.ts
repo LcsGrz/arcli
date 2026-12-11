@@ -1,3 +1,4 @@
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { errorText } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { isCertificateExpiringSoon, readCertificateExpiry } from '../../lib/security/certificate';
@@ -5,7 +6,7 @@ import { readPemFile } from '../../lib/security/pem';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
 import { describeBankAccounts, listBankAccounts } from './bank-accounts';
-import { CERTIFICATE_EXPIRY_WARNING_DAYS, formatCertificateExpiryDate } from './certificate-expiry';
+import { CERTIFICATE_EXPIRY_WARNING_DAYS } from './certificate-expiry';
 import {
   type ArcliConfig,
   type ArcliEnvironment,
@@ -73,7 +74,7 @@ function buildCertificateExpiryCheck(
   try {
     const pemContent = readPemFile(files, certPath, 'certificado');
     const expiry = readCertificateExpiry(pemContent, now);
-    const formattedDate = formatCertificateExpiryDate(expiry.expiresAt);
+    const formattedDate = formatArgentineDate(expiry.expiresAt);
 
     if (expiry.isExpired) {
       return {

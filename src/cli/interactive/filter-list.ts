@@ -10,7 +10,7 @@ import {
 } from '@inquirer/core';
 
 import { containsSearchWords, sameSearch, searchWords, sortBySearchRank } from '../../lib/text/search';
-import { bold, colorize, pointerRow, scrollHint, scrollWindow, stripAnsi } from '../../ui';
+import { colorize, pointerRow, scrollHint, scrollWindow, stripAnsi } from '../../ui';
 
 import { isCursorKey, useListCursor } from './list-cursor';
 
@@ -54,7 +54,7 @@ export interface FilterListConfig<T> {
   /** "← Volver" fijo debajo de la lista, separado por una linea en blanco; elegirlo cierra la lista sin respuesta. */
   readonly back?: string;
   readonly default?: T;
-  /** Fila de encabezado (CÓDIGO, DESCRIPCIÓN…), fija arriba de la lista. */
+  /** Fila de encabezado (CÓDIGO, DESCRIPCIÓN…), fija arriba de la lista: la de `formatTableRows`, ya en negrita. */
   readonly header?: string;
   /** Linea de ayuda debajo de la lista. */
   readonly help?: string;
@@ -301,7 +301,7 @@ export const filterList = createPrompt(<T>(config: FilterListConfig<T>, done: (v
   const lines = [
     // Una linea en blanco entre "Filtrar:" y la lista, y otra arriba (en `top`), para que el filtro no quede pegado.
     ' ',
-    config.header ? `  ${bold(config.header)}` : '',
+    config.header ? `  ${config.header}` : '',
     body,
     count,
     error ? colorize(`> ${error}`, 'danger') : '',

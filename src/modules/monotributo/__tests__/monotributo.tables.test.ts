@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   inverseColumns,
-  legendLines,
+  legendLinesOf,
   listingPanels,
   offCenter,
   plainText,
@@ -198,7 +198,7 @@ describe('la fila de la categoría propia (TUI-27)', () => {
 
       expect(plainText(text).match(/tu categoría/g)).toHaveLength(1);
       expect((panel?.inside ?? []).map(plainText).join('\n')).not.toContain('tu categoría');
-      expect(legendLines(panel ?? { after: [], inside: [], width: 0 }).map((line) => line.trim())).toContain(
+      expect(legendLinesOf(panel ?? { after: [], inside: [], width: 0 }).map((line) => line.trim())).toContain(
         '❯ tu categoría',
       );
     },
@@ -247,7 +247,7 @@ describe('las leyendas del monotributo van afuera de la tabla (TUI-28)', () => {
       const text = formatMonotributoSummaryAsText(report(), { hints: true });
       const [panel] = listingPanels(text);
       const inside = (panel?.inside ?? []).map(plainText).join('\n');
-      const legend = legendLines(panel ?? { after: [], inside: [], width: 0 });
+      const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 });
       const legendText = legend.map((line) => plainText(line).trim()).join(' ');
 
       expect(plainText(panel?.after[0] ?? 'x').trim()).toBe('');
@@ -274,7 +274,7 @@ describe('las leyendas del monotributo van afuera de la tabla (TUI-28)', () => {
     terminal.set({ columns: 40 });
 
     const [panel] = listingPanels(formatMonotributoSummaryAsText(report()));
-    const legend = legendLines(panel ?? { after: [], inside: [], width: 0 }).map(plainText);
+    const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 }).map(plainText);
     const start = legend.findIndex((line) => line.trim().startsWith('La cuota es mensual'));
     const pieces: string[] = [];
 
@@ -295,7 +295,7 @@ describe('las leyendas del monotributo van afuera de la tabla (TUI-28)', () => {
     terminal.set({ color: 'forzado', columns: 92 });
 
     const [panel] = listingPanels(formatMonotributoSummaryAsText(report(), { hints: true }));
-    const legend = legendLines(panel ?? { after: [], inside: [], width: 0 }).filter(
+    const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 }).filter(
       (line) => plainText(line).trim() !== '',
     );
 
@@ -313,7 +313,7 @@ describe('las leyendas del monotributo van afuera de la tabla (TUI-28)', () => {
       report({ configuredLimit: 30_000_000, consultedOn: null, source: 'incluida' }),
     );
     const [panel] = listingPanels(text);
-    const legend = legendLines(panel ?? { after: [], inside: [], width: 0 }).map((line) => plainText(line).trim());
+    const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 }).map((line) => plainText(line).trim());
 
     expect(legend).toContain('Tabla incluida en ARCLI 2.6.0.');
     expect(legend).toContain('Tu tope de ingresos configurado (`monotributo.tope`): $ 30.000.000.');
@@ -348,7 +348,7 @@ describe('--completa: posición adentro, fuente una vez afuera (TUI-28)', () => 
 
       const text = formatMonotributoFullAsText(report());
       const [limits, fee] = listingPanels(text);
-      const legend = legendLines(fee ?? { after: [], inside: [], width: 0 });
+      const legend = legendLinesOf(fee ?? { after: [], inside: [], width: 0 });
 
       expect(
         plainText(text)

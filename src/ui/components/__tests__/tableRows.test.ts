@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { colorize, stripAnsi } from '../../primitives/text';
+import { bold, colorize, stripAnsi } from '../../primitives/text';
 import { formatTableRows } from '../tableRows';
 
 describe('formatTableRows', () => {
@@ -39,5 +39,20 @@ describe('formatTableRows', () => {
     const { rows } = formatTableRows(['CUIT', 'PAÍS'], [[colorize('55000002126', 'muted'), 'ESTADOS UNIDOS']]);
 
     expect(stripAnsi(rows[0] ?? '')).toBe('55000002126  ESTADOS UNIDOS');
+  });
+
+  it('con color, el encabezado sale en negrita y las filas no', () => {
+    vi.stubEnv('NO_COLOR', '');
+    vi.stubEnv('FORCE_COLOR', '1');
+
+    try {
+      const { header, rows } = formatTableRows(['CÓDIGO', 'PAÍS'], [['203', 'BRASIL']]);
+
+      expect(header).toBe(bold('CÓDIGO  PAÍS'));
+      expect(header).not.toBe('CÓDIGO  PAÍS');
+      expect(rows).toEqual(['203     BRASIL']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

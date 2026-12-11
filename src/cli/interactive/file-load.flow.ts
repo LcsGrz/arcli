@@ -18,7 +18,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { planEmissionConfirmation } from '../../modules/pdf/pdf-decision';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
-import { noticePanel, writeTerminalOutput } from '../../ui';
+import { commandPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { applyEmitDecision } from '../commands/billing.command.interactive-preview';
 import { loadBillingSourcePlan } from '../commands/billing.command.parser';
 import { deliverBillingOutcome } from '../commands/billing.command.shared';
@@ -29,7 +29,7 @@ import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalVoucherRecords } from 
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
-import { chooseDataToEdit, closeWithEmission, formatEquivalentCommand } from './emission-closing';
+import { chooseDataToEdit, closeWithEmission } from './emission-closing';
 import { askEmission, EDIT_DATA } from './emission-prompt';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
 import { assertOutputVisible } from './output-guard';
@@ -297,7 +297,7 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
         : undefined;
 
     if (command !== undefined) {
-      writeTerminalOutput(formatEquivalentCommand(command));
+      writeTerminalOutput(commandPanel('Esto equivale a:', command));
     }
 
     const count = chosen.length;

@@ -5,7 +5,6 @@ import { formatBytes } from '../../lib/numbers/format-bytes';
 import { maskPath } from '../../lib/paths/mask-path';
 import { attentionPanel, formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
-  bold,
   colorize,
   panelContentWidth,
   renderKeyValueRows,
@@ -107,7 +106,7 @@ function backupListLines(groups: readonly BackupGroup[]): string[] {
       return [
         ...(index > 0 ? [''] : []),
         ...(group.title === undefined ? [] : [colorize(group.title, 'info')]),
-        ...[bold(table.header), ...table.rows].map((line) => `${indent}${line}`),
+        ...[table.header, ...table.rows].map((line) => `${indent}${line}`),
       ];
     }
 
