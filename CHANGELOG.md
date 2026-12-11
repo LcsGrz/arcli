@@ -168,7 +168,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### 🔒 Seguridad
 
 - **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts (#385).
-- **PDF:** sin Chrome, Chromium ni Edge, `arcli pdf instalar` verifica con su SHA-256 el navegador que descarga, siempre de Google (#PR).
+- **PDF:** sin Chrome, Chromium ni Edge, `arcli pdf instalar` verifica con su SHA-256 el navegador que descarga, siempre de Google (#419).
 
 <details><summary>Detalle</summary>
 
