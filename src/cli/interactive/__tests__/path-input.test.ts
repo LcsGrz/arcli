@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { escapedLikeMacTerminal } from '../../../testing/dropped-paths';
 import { pathInput } from '../path-input';
 
 import { VirtualTerminal } from './virtual-terminal';
@@ -141,7 +142,7 @@ describe('el campo de la ruta', () => {
 
       writeFileSync(target, '[]');
 
-      const { answer } = await run([`${target.replace(/ /g, '\\ ')} `, ENTER]);
+      const { answer } = await run([`${escapedLikeMacTerminal(target)} `, ENTER]);
 
       expect(answer).toBe(target);
     },

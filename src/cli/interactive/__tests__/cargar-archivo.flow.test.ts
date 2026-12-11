@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingPreviewItem } from '../../../modules/billing/billing.preview';
 import { readJsonFile } from '../../../services/files/read-json-file';
+import { escapedLikeMacTerminal } from '../../../testing/dropped-paths';
 import { type BatchOutcome, batchOutcomeMark, stripAnsi } from '../../../ui';
 import { approveWsfe, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, rejectWsfe, sdk } from '../../__tests__/clock.fixture';
 import { CANCELLED_NOTICE, NOTHING_EMITTED_NOTICE } from '../../emission-texts';
@@ -674,7 +675,7 @@ describe('Cargar un archivo: la ruta pegada o arrastrada', () => {
       reviewBatch.mockResolvedValue(false);
 
       const path = copyOf('lote-facturas.json', 'Mis archivos');
-      const steps: Steps = [OPEN, FACTURA_C, [FILE, `${path.replace(/ /g, '\\ ')} `], EXIT];
+      const steps: Steps = [OPEN, FACTURA_C, [FILE, `${escapedLikeMacTerminal(path)} `], EXIT];
       const run = await assistant(steps);
 
       expectRan(run, steps);
