@@ -32,7 +32,6 @@ import { chooseDataToEdit, closeWithEmission, formatEquivalentCommand } from './
 import { askEmission, EDIT_DATA } from './emission-prompt';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
 import { assertOutputVisible } from './output-guard';
-import { resolveTypedPath } from './path-input';
 import { askPathStep, chooseStep } from './prompts';
 import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
@@ -69,13 +68,17 @@ function isFileError(error: unknown): boolean {
   return error instanceof AppError && !isEnvironmentError(error);
 }
 
+/** Un error al leer que no es de `--cargar` (sin permiso, por ejemplo): el motivo del sistema, sin cortar ARCLI. */
+function unreadableFileMessage(error: unknown): string {
+  return `No se pudo leer el archivo: ${error instanceof Error ? error.message : String(error)}`;
+}
+
 /**
  * Lo que se pega o se escribe en el campo: el archivo tiene que existir y ser un JSON, con el mismo error que
- * `--cargar`. Lo de adentro se valida después, con ARCA.
+ * `--cargar`. Lo de adentro se valida después, con ARCA. Corre dentro del manejo de teclas del campo: ningún error se
+ * escapa, cualquiera que no sea de `--cargar` (un archivo o una carpeta sin permiso) es un mensaje debajo del campo.
  */
-function validateFilePath(text: string): string | true {
-  const path = resolveTypedPath(text);
-
+function validateFilePath(path: string): string | true {
   try {
     if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
       return 'Es una carpeta: elegí un archivo .json de adentro (Tab completa).';
@@ -85,11 +88,7 @@ function validateFilePath(text: string): string | true {
 
     return true;
   } catch (error) {
-    if (error instanceof AppError) {
-      return error.message;
-    }
-
-    throw error;
+    return error instanceof AppError ? error.message : unreadableFileMessage(error);
   }
 }
 
@@ -238,9 +237,9 @@ function fileCommand(session: InteractiveSession, file: LoadedFile): string {
 }
 
 /**
- * Un lote: la vista del comando, que además edita (`e`). Después de elegir, el comando equivalente (si no se editó
- * ninguno) y "¿Emitimos?"; Esc ahí vuelve a la vista con lo marcado. Emite los marcados como `--cargar` y muestra el
- * resultado del lote con la misma vista.
+ * Un lote: la vista del comando, que además edita (`e`). Después de elegir, el comando equivalente (si van todos, sin
+ * sacar ni editar ninguno) y "¿Emitimos?"; Esc ahí vuelve a la vista con lo marcado. Emite los marcados como `--cargar`
+ * y muestra el resultado del lote con la misma vista. El banner de testing va una sola vez, al abrir la vista.
  */
 async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile): Promise<void> {
   const { runtime } = session;
@@ -249,8 +248,9 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
   let current: number | undefined;
   let edited = false;
 
-  for (;;) {
+  for (let first = true; ; first = false) {
     const answer = await reviewBatch({
+      banner: first,
       current,
       editable: true,
       environment: runtime.environment,
@@ -284,7 +284,8 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
 
     kept = chosenIndexes;
 
-    if (!edited && isEquivalentCommandShown(runtime.config)) {
+    // `--emitir` emite todo el archivo: con uno sacado o editado, el comando no haría lo mismo.
+    if (!edited && chosen.length === items.length && isEquivalentCommandShown(runtime.config)) {
       writeTerminalOutput(formatEquivalentCommand(fileCommand(session, file)));
     }
 
@@ -372,7 +373,8 @@ async function emitBatch(
 
 /**
  * Un comprobante solo (un objeto, o un lote de uno): su vista previa y "¿Emitimos?", como en "Emitir factura", con
- * "No, editar datos". Esc en "¿Emitimos?" devuelve BACK: se elige el archivo de nuevo.
+ * "No, editar datos". Un array de uno se emite como lote de uno ("1 de 1"), como `--cargar`. Esc en "¿Emitimos?"
+ * devuelve BACK: se elige el archivo de nuevo.
  */
 async function emitSingle(session: InteractiveSession, file: LoadedFile): Promise<Back | undefined> {
   const edits = fileEdits(file.kind);
@@ -383,9 +385,11 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
     const shown = item;
     const result = await closeWithEmission(
       billingEmissionClosing(session, {
+        batch: file.plan.isBatch,
         equivalentCommand: () => (edited ? undefined : fileCommand(session, file)),
         pdf: shown.input.pdf,
         preview: () => Promise.resolve(shown),
+        savedClients: file.savedClients,
       }),
       { editable: editableRows(edits, shown.input), fixed: 'archivo' },
     );
@@ -435,7 +439,8 @@ export async function runFileLoadFlow(session: InteractiveSession): Promise<void
         break;
       }
 
-      const file = await loadFile(session, picked, resolveTypedPath(answer));
+      // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
+      const file = await loadFile(session, picked, answer);
 
       if (!file) {
         continue;

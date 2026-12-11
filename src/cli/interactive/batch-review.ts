@@ -7,6 +7,8 @@ import type { BatchReviewAnswer, BatchReviewItem } from './batch-review-prompt';
 import { reviewBatchPanels, showBatchResultPanels } from './prompts';
 
 export interface ReviewBatchOptions {
+  /** En testing, el banner arriba de la vista. Por defecto sí; el asistente, al volver de editar, no lo repite. */
+  readonly banner?: boolean;
   /** Solo en el asistente, al volver de editar: el lugar en el archivo del que se ve al abrir. */
   readonly current?: number;
   /** Solo en el asistente: `e` edita el que se ve. En el comando no se edita, solo se saca. */
@@ -29,7 +31,7 @@ export interface ReviewBatchOptions {
 export async function reviewBatch(options: ReviewBatchOptions): Promise<BatchReviewAnswer> {
   const total = options.items.length;
 
-  if (options.environment === 'testing') {
+  if (options.environment === 'testing' && options.banner !== false) {
     writeTerminalOutput(testingBanner());
   }
 

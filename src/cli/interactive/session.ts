@@ -24,8 +24,8 @@ import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
-import { openLocalClients } from '../local-clients';
-import { openLocalVoucherRecords } from '../local-records';
+import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
+import { batchIdFor, openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
@@ -215,46 +215,71 @@ export function assistantPreviewGateways(session: InteractiveSession): PreviewBi
   };
 }
 
+/** Un array de un solo comprobante en "Cargar un archivo": se emite como lote de uno, como `--cargar`. */
+const BATCH_OF_ONE = { isBatch: true, total: 1 } as const;
+
 /**
  * El cierre de un comprobante de A, B, C y FCE (`closeWithEmission`) con lo que cambia de un flujo a otro: la vista
  * previa, el comando equivalente (sin comando, no se muestra) y el PDF de la entrada. Lo usan `previewAndEmit` y
- * "Cargar un archivo" con un solo comprobante. Lo emitido queda anotado y guardado en esta computadora, como en el
- * comando.
+ * "Cargar un archivo" con un solo comprobante; este pasa los clientes de `--cargar` (`savedClients`, abiertos si el
+ * archivo nombra un cliente o pide guardarlo) y si vino en un array (`batch`: lote de uno, "1 de 1"). Lo emitido queda
+ * anotado y guardado en esta computadora, como en el comando.
  */
 export function billingEmissionClosing(
   session: InteractiveSession,
   options: {
+    readonly batch?: boolean;
     readonly equivalentCommand: () => string | undefined;
     readonly pdf: boolean | undefined;
     readonly preview: () => Promise<BillingPreviewItem>;
+    readonly savedClients?: SavedClientsAccess;
   },
 ): EmissionClosing<BillingExecutionResult, BillingPreviewItem> {
   const { runtime } = session;
+  const { batch = false, savedClients } = options;
 
   return {
     emit: async (item, interruption, onWaiting) => {
-      const clients = item.input.savedClient ? openLocalClients(runtime.config) : undefined;
+      const usesClients = Boolean(item.input.savedClient ?? item.input.saveClient);
+      const clients = !savedClients && usesClients ? openLocalClients(runtime.config) : undefined;
+
+      if (savedClients && usesClients && !savedClients.touchStore()) {
+        // Lo abre, como `--guardar-cliente` antes de ARCA: así después del CAE está para guardar.
+        await savedClients.list();
+      }
+
       const outcome = await emitBilling({
         ...interruption,
-        clients: clients?.store,
+        clients: savedClients ? savedClients.touchStore() : clients?.store,
         clock: systemClock,
         gateway: session.billingGateway,
         items: planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, dryRun: false, emit: true } }]),
+        loteId: batchIdFor(batch),
         onEmitted: (result) => {
           recordEmission(result);
         },
         records: openLocalVoucherRecords(runtime, { onWaiting }),
         runtime,
-        scope: SINGLE,
+        scope: batch ? BATCH_OF_ONE : SINGLE,
       });
 
-      writeSavedClientUseNotices(outcome.results, clients);
+      if (savedClients) {
+        // Como el comando: el último uso que no se anotó, el cliente que no se guardó y las copias que faltaron.
+        await writeSavedClientNotices(outcome.results, savedClients, false);
+      } else {
+        writeSavedClientUseNotices(outcome.results, clients);
+      }
 
       return outcome;
     },
     equivalentCommand: options.equivalentCommand,
     format: (result, { previewShown }) =>
-      formatBillingOutputs([result], { environment: runtime.environment, previewShown, raw: false }),
+      formatBillingOutputs([result], {
+        environment: runtime.environment,
+        positions: batch ? [{ index: 1, total: 1 }] : undefined,
+        previewShown,
+        raw: false,
+      }),
     localSave: localSaveOfBilling,
     generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
     pdf: options.pdf,

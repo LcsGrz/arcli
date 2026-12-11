@@ -4,9 +4,9 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
-import { bold, colorize, uiSymbol } from '../../ui';
+import { bold, colorize, scrollHint, uiSymbol } from '../../ui';
 
-/** Las sugerencias que se ven a la vez debajo del campo; el resto, con "y N más". */
+/** Las sugerencias que se ven a la vez debajo del campo; el resto, con "↓ N más" (`scrollHint`). */
 const MAX_SUGGESTIONS = 8;
 
 export interface PathInputConfig {
@@ -30,6 +30,8 @@ const EMPTY_PATH = 'Escribí o arrastrá la ruta del archivo.';
 /**
  * Lo escrito o pegado en el campo, como ruta absoluta: sin las comillas ni los escapes de lo arrastrado
  * (`normalizeDroppedPath`), y lo relativo desde la carpeta personal, que es donde arranca el campo.
+ *
+ * @internal Exportado para los tests, que reemplazan el campo y devuelven lo mismo.
  */
 export function resolveTypedPath(value: string, platform: NodeJS.Platform = process.platform): string {
   const path = normalizeDroppedPath(value, platform);
@@ -67,6 +69,19 @@ function isFolder(folder: string, entry: Dirent): boolean {
   }
 }
 
+/** Un archivo (también un enlace a uno; un enlace roto, no). */
+function isFile(folder: string, entry: Dirent): boolean {
+  if (entry.isFile()) {
+    return true;
+  }
+
+  try {
+    return entry.isSymbolicLink() && statSync(join(folder, entry.name)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 interface Suggestion {
   readonly folder: boolean;
   readonly name: string;
@@ -99,7 +114,7 @@ function listSuggestions(value: string, extensions: readonly string[]): Suggesti
       return [{ folder: true, name: entry.name }];
     }
 
-    return entry.isFile() && extensions.some((extension) => lower.endsWith(extension.toLowerCase()))
+    return extensions.some((extension) => lower.endsWith(extension.toLowerCase())) && isFile(folder, entry)
       ? [{ folder: false, name: entry.name }]
       : [];
   });
@@ -153,16 +168,14 @@ function suggestionRows(suggestions: readonly Suggestion[]): string[] {
   const shown = suggestions.slice(0, MAX_SUGGESTIONS).map((suggestion) => `  ${suggestionRow(suggestion)}`);
   const hidden = suggestions.length - MAX_SUGGESTIONS;
 
-  return hidden > 0 ? [...shown, colorize(`  y ${hidden} más`, 'muted')] : shown;
+  return hidden > 0 ? [...shown, scrollHint('below', hidden)] : shown;
 }
 
-/** La linea de teclas, como la de las listas. */
+/** Las teclas, en una linea `muted` debajo, como el "[esc] para volver" de las preguntas de texto. */
 function keysLine(escapeLabel: string | undefined): string {
-  const keys = [['tab', 'completar'], ...(escapeLabel ? [['esc', escapeLabel]] : [])];
+  const keys = ['[tab] para completar', ...(escapeLabel ? [`[esc] para ${escapeLabel}`] : [])];
 
-  return keys
-    .map(([key, action]) => `${bold(key ?? '')} ${colorize(action ?? '', 'muted')}`)
-    .join(colorize(` ${uiSymbol('separator')} `, 'muted'));
+  return colorize(keys.join(` ${uiSymbol('separator')} `), 'muted');
 }
 
 /**

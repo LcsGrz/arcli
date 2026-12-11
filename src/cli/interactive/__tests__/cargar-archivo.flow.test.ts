@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BillingPreviewItem } from '../../../modules/billing/billing.preview';
 import { readJsonFile } from '../../../services/files/read-json-file';
 import { type BatchOutcome, batchOutcomeMark, stripAnsi } from '../../../ui';
-import { approveWsfe, rejectWsfe, sdk } from '../../__tests__/clock.fixture';
+import { approveWsfe, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, rejectWsfe, sdk } from '../../__tests__/clock.fixture';
 import { CANCELLED_NOTICE, NOTHING_EMITTED_NOTICE } from '../../emission-texts';
 import type { ReviewBatchOptions, ReviewBatchResultOptions } from '../batch-review';
 import { runInteractiveMode } from '../interactive-mode';
@@ -62,20 +62,23 @@ vi.mock('../prompts', async (original) => {
   const actual = await original<typeof import('../prompts')>();
   const { BACK } = await import('../../../modules/interactive/wizard');
   const { scriptedPrompts } = await import('./one-path.prompts');
+  const { resolveTypedPath } = await import('../path-input');
   const base = scriptedPrompts(actual);
   const isFileQuestion = (message: string) => /archivo/i.test(message);
 
   type TextOptions = Parameters<typeof actual.askTextStep>[1];
 
-  // Como el campo de verdad: lo que `validate` rechaza se ve debajo y se vuelve a escribir (el siguiente del guion).
+  // Como el campo de verdad: valida y devuelve la ruta absoluta, sin comillas ni escapes (`resolveTypedPath`), y lo
+  // que `validate` rechaza se ve debajo y se vuelve a escribir (el siguiente del guion).
   const askPath = async (message: string, options: TextOptions = {}) => {
     for (;;) {
-      const answer = await base.askTextStep(message, { ...options, validate: undefined });
+      const typed = await base.askTextStep(message, { ...options, validate: undefined });
 
-      if (answer === BACK || typeof answer !== 'string') {
-        return answer;
+      if (typed === BACK || typeof typed !== 'string') {
+        return typed;
       }
 
+      const answer = resolveTypedPath(typed);
       const valid = options.validate?.(answer) ?? true;
 
       if (valid === true) {
@@ -256,9 +259,7 @@ describe('Cargar un archivo: un lote', () => {
   });
 
   // Propuesta: Esc en la vista sale como en el comando ("esc salir") y vuelve al menú.
-  it.fails('Esc en la vista no pregunta "¿Emitimos?", dice que no se emitió nada y vuelve al menú', async () => {
-    // Aserción a revisar (pendiente de aprobación): sin "¿Emitimos?" el fixture deja `run.before` vacío y todo queda en
-    // `run.after`, así que la del aviso no puede pasar. Con `run.after`, pasa.
+  it('Esc en la vista no pregunta "¿Emitimos?", dice que no se emitió nada y vuelve al menú', async () => {
     reviewBatch.mockResolvedValue(false);
 
     const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EXIT];
@@ -266,13 +267,12 @@ describe('Cargar un archivo: un lote', () => {
 
     expectRan(run, steps);
     expect(run.asked.some((message) => /Emitimos/.test(message))).toBe(false);
-    expect(compact(run.before.join('\n'))).toContain(compact(NOTHING_EMITTED_NOTICE));
+    // Sin "¿Emitimos?", todo lo escrito queda en `run.after` (decisión del 11/12).
+    expect(compact(run.after.join('\n'))).toContain(compact(NOTHING_EMITTED_NOTICE));
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  it.fails('el resultado del lote: el resumen con el ícono de cada estado y la vista del resultado', async () => {
-    // Aserción a revisar (pendiente de aprobación): el título de la ficha sale en mayúsculas, también en `arcli fc
-    // --cargar` ("RESULTADO DEL LOTE"), y `compact` no las iguala. Con el título en mayúsculas, pasa.
+  it('el resultado del lote: el resumen con el ícono de cada estado y la vista del resultado', async () => {
     reviewBatch.mockResolvedValue([1, 2]);
     // El #1 sale bien y ARCA rechaza el #2; el #3 se sacó en la vista.
     sdk.wsfe.createVoucher.mockImplementationOnce(approveWsfe).mockImplementationOnce(rejectWsfe);
@@ -285,7 +285,8 @@ describe('Cargar un archivo: un lote', () => {
     expectRan(run, steps);
     expect(amounts(run)).toEqual([1000, 2500]);
     // El mismo resumen que `arcli fc --cargar` (formatBatchResultSummary).
-    expect(after).toContain(compact('Resultado del lote'));
+    // El título de la ficha va en mayúsculas, como en `arcli fc --cargar`.
+    expect(after).toContain(compact('RESULTADO DEL LOTE'));
     expect(after).toContain(line('ok', '1 de 2 salieron bien.'));
     expect(after).toContain(line('problem', '1 tuvo problemas: #2.'));
     expect(after).toContain(line('excluded', '1 se sacó del lote: #3.'));
@@ -297,8 +298,9 @@ describe('Cargar un archivo: un lote', () => {
     ]);
   });
 
-  // Propuesta: el comando que emite el mismo archivo, si se emite tal cual.
-  it('antes de "¿Emitimos?" muestra el comando equivalente, `arcli fc --cargar <ruta> --testing`', async () => {
+  // El comando que emite el mismo archivo, si se emiten todos tal cual. Con `--emitir`, como el de un comprobante
+  // suelto: sin él, el comando con `emitirPorDefecto` o `"emitir": true` no haría lo mismo (decisión del 11/12).
+  it('antes de "¿Emitimos?" muestra el comando equivalente, `arcli fc --cargar <ruta> --testing --emitir`', async () => {
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
     const path = copyOf('lote-facturas.json');
@@ -307,8 +309,69 @@ describe('Cargar un archivo: un lote', () => {
 
     expectRan(run, steps);
     expect(compact(run.before.join('\n'))).toMatch(
-      new RegExp(`arclifc--cargar['"]?${escapeRegExp(compact(path))}['"]?--testing`),
+      new RegExp(`arclifc--cargar['"]?${escapeRegExp(compact(path))}['"]?--testing--emitir`),
     );
+  });
+
+  it('el comando equivalente, pegado, emite los mismos comprobantes que el asistente', async () => {
+    reviewBatch.mockResolvedValue([1, 2, 3]);
+
+    const path = copyOf('lote-facturas.json');
+    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(compact(run.before.join('\n'))).toContain('--testing--emitir');
+
+    const command = await runCommand(['fc', '--cargar', path, '--testing', '--emitir'], { steps: [] });
+
+    expect(command.error).toBeUndefined();
+    expect(amounts(command)).toEqual(amounts(run));
+  });
+
+  it('con uno sacado no muestra comando equivalente: `--cargar` emitiría también el sacado', async () => {
+    reviewBatch.mockResolvedValue([1, 3]);
+
+    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(compact(run.before.join('\n'))).not.toContain('--cargar');
+  });
+
+  it('el banner de testing va una sola vez: la vista que vuelve de editar no lo repite', async () => {
+    reviewBatch.mockResolvedValueOnce({ edit: 2, kept: [1, 2, 3] }).mockResolvedValueOnce(false);
+
+    const steps: Steps = [
+      OPEN,
+      FACTURA_C,
+      [FILE, copyOf('lote-facturas.json')],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Monto total/, '2600'],
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(optionsOf(0).banner).not.toBe(false);
+    expect(optionsOf(1).banner).toBe(false);
+  });
+
+  it('con `emitirPorDefecto` en la config, igual pregunta "¿Emitimos?" antes de emitir', async () => {
+    profile.writeConfig(
+      profile.configWith(profile.healthy, {
+        ...CLOCK_ASSISTANT_CONFIG,
+        output: { brutoPorDefecto: false, emitirPorDefecto: true, jsonPorDefecto: false },
+      }),
+    );
+    reviewBatch.mockResolvedValue([1, 2, 3]);
+
+    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(run.asked).toContainEqual(expect.stringContaining('¿Emitimos los 3 comprobantes en testing?'));
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 });
 
@@ -413,7 +476,76 @@ describe('Cargar un archivo: un solo comprobante', () => {
   });
 });
 
+describe('Cargar un archivo: un solo comprobante, con lo que pide el archivo', () => {
+  it('un array de uno se emite como lote de uno ("1 de 1"), como `--cargar`', async () => {
+    const path = writeJson(
+      'uno.json',
+      JSON.stringify([{ concepto: 'servicios', ivaReceptor: 'consumidor-final', montoTotal: 1500 }]),
+    );
+    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(reviewBatch).not.toHaveBeenCalled();
+    expect(compact(run.after.join('\n'))).toMatch(/·1de1/i);
+    expect(amounts(run)).toEqual([1500]);
+  });
+
+  it('`"guardarCliente": true` guarda el receptor en la base de clientes, como `--cargar`', async () => {
+    const path = writeJson(
+      'cliente.json',
+      JSON.stringify({
+        concepto: 'servicios',
+        guardarCliente: true,
+        ivaReceptor: 'responsable-inscripto',
+        montoTotal: 1000,
+        numeroDocumento: CLIENT_CUIT,
+        tipoDocumento: 'cuit',
+      }),
+    );
+    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(shown(run)).not.toContain(compact('No hay base de clientes'));
+
+    const start = profile.stdout.length;
+    const list = await runCommand(['clientes', '--json'], { steps: [] });
+    const { clientes } = JSON.parse(stripAnsi(profile.stdout.slice(start))) as { clientes: unknown[] };
+
+    expect(list.error).toBeUndefined();
+    expect(clientes).toHaveLength(1);
+    expect(JSON.stringify(clientes)).toContain(String(CLIENT_CUIT));
+  });
+});
+
 describe('Cargar un archivo: un archivo que no sirve', () => {
+  // Sin permiso de lectura, el sistema no deja leer: el campo lo dice y no corta ARCLI. Como root se lee igual.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([
+    ['un archivo sin permiso de lectura', 'cerrado.json'],
+    ['un archivo en una carpeta sin permiso', join('cerrada', 'factura.json')],
+  ])('%s: lo dice debajo del campo y deja elegir otro', async (_case, name) => {
+    const closed = join(folder, 'cerrada');
+    const wrong = join(folder, name);
+
+    mkdirSync(closed);
+    writeFileSync(wrong, '{}');
+    chmodSync(name.startsWith('cerrada') ? closed : wrong, 0o000);
+    reviewBatch.mockResolvedValue(false);
+
+    try {
+      const steps: Steps = [OPEN, FACTURA_C, [FILE, wrong], [FILE, copyOf('lote-facturas.json')], EXIT];
+      const run = await assistant(steps);
+
+      expectRan(run, steps);
+      expect(seen.inlineErrors).toEqual([expect.stringMatching(/^No se pudo leer el archivo: .*EACCES/)]);
+      expect(reviewBatch).toHaveBeenCalledTimes(1);
+    } finally {
+      // Para que `afterEach` pueda borrar la carpeta del test.
+      chmodSync(closed, 0o700);
+    }
+  });
+
   it('un lote con errores muestra los mismos errores que `--cargar`, no emite y deja elegir otro', async () => {
     const wrong = copyOf('lote-con-errores.json');
     // Lo que dice el comando con el mismo archivo: una línea por comprobante con errores (`#2: …`).
