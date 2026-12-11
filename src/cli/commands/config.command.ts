@@ -45,7 +45,7 @@ function printConfigResult(textValue: string, jsonValue: object, useJson = false
   writeTerminalOutput(textValue);
 }
 
-/** La config como quedo y los avisos (otras claves que siguen rotas, el alias que se borro): con JSON van en `avisos`. */
+/** La config como quedo, con el pie `GUARDADO`, y los avisos (otras claves que siguen rotas, el alias que se borro): con JSON van en `avisos`. */
 function printConfigChange(
   service: ConfigService,
   { config, pending, warnings }: ConfigChange,
@@ -55,7 +55,7 @@ function printConfigChange(
   const useJson = resolveOutputJson(command, config);
 
   printConfigResult(
-    formatConfigAsText(config, paths, pending),
+    formatConfigAsText(config, paths, { pending, saved: true }),
     serializeConfig(config, paths, pending, warnings),
     useJson,
   );

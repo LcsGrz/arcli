@@ -62,7 +62,36 @@ const hooks = vi.hoisted(() => ({
   beforeAnswer: async (_message: string): Promise<void> => undefined,
 }));
 
+/** Avisos que se suman a los de verdad: los del padrón al editar y los de las copias de la base de clientes. */
+const extraWarnings = vi.hoisted(() => ({ backup: [] as string[], padron: [] as string[] }));
+
 vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
+
+vi.mock('../../../modules/clients/client-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../modules/clients/client-actions')>();
+
+  return {
+    ...actual,
+    editClient: async (...args: Parameters<typeof actual.editClient>) => {
+      const result = await actual.editClient(...args);
+
+      return { ...result, warnings: [...result.warnings, ...extraWarnings.padron] };
+    },
+  };
+});
+
+vi.mock('../../local-clients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../local-clients')>();
+
+  return {
+    ...actual,
+    openLocalClients: (...args: Parameters<typeof actual.openLocalClients>) => {
+      const clients = actual.openLocalClients(...args);
+
+      return { ...clients, backupWarnings: () => [...clients.backupWarnings(), ...extraWarnings.backup] };
+    },
+  };
+});
 
 vi.mock('../prompts', async (importOriginal) => {
   const ask =
@@ -259,6 +288,8 @@ beforeEach(() => {
   session.environment = 'testing';
   session.accounts = {};
   hooks.beforeAnswer = async () => undefined;
+  extraWarnings.backup = [];
+  extraWarnings.padron = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output += String(chunk);
 
@@ -544,6 +575,55 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
   });
 
+  // Lo guardado se confirma con la ficha y su pie, como al agregar, en vez de un aviso suelto.
+  it('al guardar muestra la ficha con lo nuevo y el pie GUARDADO, una sola vez', async () => {
+    await seedClients(ACME);
+
+    const written = stripAnsi(await walk(editPhone));
+
+    expect(written).not.toContain('Se guardaron los cambios.');
+    expect(written.match(/GUARDADO/g)).toHaveLength(1);
+    expect(written.slice(0, written.indexOf('GUARDADO'))).toContain('11 5555-6666');
+  });
+
+  it('los avisos del padrón y de las copias salen una sola vez, debajo de la ficha guardada', async () => {
+    await seedClients(ACME);
+    extraWarnings.padron = ['AVISO DEL PADRÓN DE PRUEBA'];
+
+    // Las copias se avisan solo si fallan al guardar: el aviso aparece recién con el cambio.
+    hooks.beforeAnswer = async (message) => {
+      if (EDIT_LIST.test(message) && script.askTextStep.mock.calls.length > 0) {
+        extraWarnings.backup = ['AVISO DE LAS COPIAS DE PRUEBA'];
+      }
+    };
+
+    const written = stripAnsi(await walk(editPhone));
+    const saved = written.indexOf('GUARDADO');
+
+    expect(written.match(/AVISO DEL PADRÓN DE PRUEBA/g)).toHaveLength(1);
+    expect(written.match(/AVISO DE LAS COPIAS DE PRUEBA/g)).toHaveLength(1);
+    expect(written.indexOf('AVISO DEL PADRÓN DE PRUEBA')).toBeGreaterThan(saved);
+    expect(written.indexOf('AVISO DE LAS COPIAS DE PRUEBA')).toBeGreaterThan(saved);
+  });
+
+  it('"Listo" sin cambios no guarda ni muestra el pie', async () => {
+    await seedClients(ACME);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect(written).not.toMatch(/GUARDADO/);
+  });
+
   // Prueba manual de la 2.7: "Listo" al pie, separado de los datos y con el tilde, justo arriba de "← Volver".
   it('"✓ Listo" va al pie, después de una línea en blanco y no como un dato más', async () => {
     await seedClients(ACME);
@@ -598,6 +678,8 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     const written = await walk(editPhone);
 
     expect(written).toContain('Otro ARCLI cambió este cliente');
+    // No se guardó: la ficha que sigue es la de siempre, sin el pie.
+    expect(written).not.toMatch(/GUARDADO/);
     expect(await savedClient('acme')).toMatchObject({
       notas: 'Cambiado desde otra terminal',
       telefono: '11 4444-5555',

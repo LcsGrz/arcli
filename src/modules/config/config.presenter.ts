@@ -451,6 +451,14 @@ function bankAccountRows(
   );
 }
 
+/** Lo que acompaña a la config en texto. */
+export interface ConfigSheetOptions {
+  /** Lo que no se pudo leer: se marca en su fila en vez de mostrar el default. */
+  readonly pending?: PendingConfigProblems;
+  /** Se acaba de guardar (`establecer`, `eliminar`, `agregar cuenta`): la ficha lleva el pie `GUARDADO`. */
+  readonly saved?: boolean;
+}
+
 /**
  * La configuracion por secciones, en el mismo orden que "Modificar configuracion" del modo interactivo.
  * El peso esta en los valores: titulos en celeste, etiquetas y datos sin cargar atenuados.
@@ -458,7 +466,7 @@ function bankAccountRows(
 export function formatConfigAsText(
   config: ArcliConfig,
   paths: ConfigPathSnapshot,
-  pending?: PendingConfigProblems,
+  { pending, saved = false }: ConfigSheetOptions = {},
 ): string {
   const safeConfig = toPublicSnapshot(config, paths);
   const sections = CONFIG_SECTIONS.map((section) => ({
@@ -503,7 +511,7 @@ export function formatConfigAsText(
     ),
   ]);
 
-  return sheetPanel('Configuración', lines);
+  return sheetPanel('Configuración', lines, saved ? { footer: 'GUARDADO', footerTone: 'success' } : undefined);
 }
 
 export function serializeConfigDoctor(report: ConfigDoctorReport) {

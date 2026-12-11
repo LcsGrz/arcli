@@ -130,6 +130,19 @@ describe('arcli config', () => {
     await golden('json', [stdout]);
   });
 
+  it.each([
+    [['establecer', 'puntoVenta', '5'], true],
+    [['eliminar', 'puntoVenta'], true],
+    [['agregar', 'cuenta', '0170099220000067797370', 'galicia.alias'], true],
+    [[], false],
+  ])('%j muestra la config entera; con el pie GUARDADO: %s', async (args, saved) => {
+    const { stdout } = await runCli('config', ...args);
+    expect(stdout).toMatch(/CONFIGURACIÓN/);
+    expect(stdout).toContain('Punto de venta');
+    // El pie va al final de la ficha, en mayúsculas: ningún dato de la config lo lleva así.
+    expect(/^│ +GUARDADO +│$/m.test(stdout)).toBe(saved);
+  });
+
   it.each([[[]], [['establecer', 'puntoVenta', '5']], [['eliminar', 'puntoVenta']]])(
     'ninguna ruta sale sin enmascarar, en el JSON ni en el texto: %j',
     async (args) => {

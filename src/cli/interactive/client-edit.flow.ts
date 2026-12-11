@@ -33,12 +33,9 @@ import {
   type ClientsContext,
   countriesOf,
   ivaConditionChoices,
-  LOCAL_DATA_WARNINGS,
-  PADRON_WARNINGS,
   padronOptions,
   splitEmails,
   validateEmails,
-  writeClientWarnings,
 } from './clients-shared';
 import { askTextStep, type Choice, chooseStep, fitPageSize } from './prompts';
 
@@ -197,12 +194,18 @@ function editInputOf(draft: EditDraft): ClientEditInput {
   };
 }
 
+/** Lo que pasó con "Listo": si se guardó algo y los avisos del padrón, que van debajo de la ficha. */
+export interface SavedEdit {
+  readonly saved: boolean;
+  readonly warnings: readonly string[];
+}
+
 /**
  * Editar, como "Modificar configuración": una fila por dato con su valor (lo cambiado, ya con el nuevo), "Actualizar
  * desde el padrón" (producción y con CUIT) y, al pie, "✓ Listo", que guarda. Esc vuelve sin guardar. Si otro ARCLI cambió el
- * cliente mientras tanto, lo dice y no pisa lo suyo.
+ * cliente mientras tanto, lo dice y no pisa lo suyo. Devuelve lo guardado, si se guardó.
  */
-export async function editClientFlow(context: ClientsContext, client: StoredClient): Promise<void> {
+export async function editClientFlow(context: ClientsContext, client: StoredClient): Promise<SavedEdit | undefined> {
   const fields = EDIT_FIELDS.filter((field) => !field.foreign || client.pais !== undefined);
   const canRefresh = context.runtime.environment === 'produccion' && padronCuitOf(client) !== undefined;
   // Los valores habituales de su familia, como `clientes editar` (`--concepto`… o, del exterior, `--incoterm`…).
@@ -271,9 +274,7 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
     }
 
     if (answer === DONE) {
-      await saveEdit(context, client, draft);
-
-      return;
+      return saveEdit(context, client, draft);
     }
 
     if (answer.startsWith(HABITUAL_PREFIX)) {
@@ -305,10 +306,17 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
   }
 }
 
-/** "Listo": guarda lo cambiado, o avisa que otro ARCLI lo cambió. Sin cambios, nada. */
-async function saveEdit(context: ClientsContext, client: StoredClient, draft: EditDraft): Promise<void> {
+/**
+ * "Listo": guarda lo cambiado y devuelve los avisos del padrón, o avisa que otro ARCLI lo cambió. Sin cambios, nada. La
+ * ficha con el pie `GUARDADO` la muestra quien abrió la edición, que igual la vuelve a mostrar.
+ */
+async function saveEdit(
+  context: ClientsContext,
+  client: StoredClient,
+  draft: EditDraft,
+): Promise<SavedEdit | undefined> {
   if (Object.keys(draft.changes).length === 0 && Object.keys(draft.habitual).length === 0 && !draft.padron) {
-    return;
+    return undefined;
   }
 
   try {
@@ -320,9 +328,7 @@ async function saveEdit(context: ClientsContext, client: StoredClient, draft: Ed
       refreshFromPadron: draft.padron,
     });
 
-    writeClientWarnings(PADRON_WARNINGS, result.warnings);
-    writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
-    writeTerminalOutput(noticePanel('Se guardaron los cambios.', 'success'));
+    return { saved: result.saved, warnings: result.warnings };
   } catch (error) {
     if (!(error instanceof AppError) || error.code !== 'CLIENT_CHANGED') {
       throw error;
@@ -334,5 +340,7 @@ async function saveEdit(context: ClientsContext, client: StoredClient, draft: Ed
         'warning',
       ),
     );
+
+    return undefined;
   }
 }

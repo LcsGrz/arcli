@@ -28,6 +28,7 @@ import {
   type ClientsRuntime,
   LOCAL_DATA_WARNINGS,
   localVoucherRecords,
+  PADRON_WARNINGS,
   writeClientWarnings,
 } from './clients-shared';
 import { runExportFlow } from './export.flow';
@@ -91,8 +92,8 @@ async function withReadableBase(run: () => Promise<ClientsOutcome>): Promise<Cli
 
 type SheetAction = 'editar' | 'eliminar' | 'emitir';
 
-/** La ficha de `clientes ver`, con sus últimos comprobantes del entorno. */
-async function writeSheet(context: ClientsContext, client: StoredClient): Promise<StoredClient> {
+/** La ficha de `clientes ver`, con sus últimos comprobantes del entorno; con `saved`, el pie `GUARDADO`. */
+async function writeSheet(context: ClientsContext, client: StoredClient, saved = false): Promise<StoredClient> {
   const { runtime } = context;
   const detail = await showClient(
     { clients: context.clients.store, vouchers: localVoucherRecords(runtime) },
@@ -103,6 +104,7 @@ async function writeSheet(context: ClientsContext, client: StoredClient): Promis
     formatClientAsText(detail.client, {
       bankAccounts: listBankAccounts(runtime.config).accounts,
       latest: { environment: runtime.environment, vouchers: detail.vouchers },
+      saved,
     }),
   );
   writeClientWarnings(LOCAL_DATA_WARNINGS, detail.warnings);
@@ -171,8 +173,16 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
     }
 
     if (action === 'editar') {
-      await editClientFlow(context, client);
-      client = await writeSheet(context, client);
+      const edited = await editClientFlow(context, client);
+
+      // Lo guardado se confirma con la ficha y su pie `GUARDADO`, y los avisos debajo, como al agregar.
+      client = await writeSheet(context, client, edited?.saved === true);
+
+      if (edited) {
+        writeClientWarnings(PADRON_WARNINGS, edited.warnings);
+        writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+      }
+
       continue;
     }
 
