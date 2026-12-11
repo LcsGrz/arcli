@@ -85,7 +85,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** en un lote de `--cargar`, el lugar de cada comprobante va en el título de su recuadro ("Factura C · 3 de 7") (#397).
 - **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks (#399).
 - **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2 (#399).
-- **Salida:** las fichas de `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `consultar` muestran las etiquetas atenuadas, como `config` y `clientes`.
+- **Salida:** las fichas de `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `consultar` muestran las etiquetas atenuadas, como `config` y `clientes` (#425).
 
 <details><summary>Detalle</summary>
 
