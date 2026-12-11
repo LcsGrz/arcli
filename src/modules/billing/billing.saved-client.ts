@@ -164,8 +164,21 @@ function assertSavedClientFits(
 
 /** Lo que el cliente guardado suma como capa: sus valores habituales que van, y los que no sirven (para avisar). */
 export interface BillingHabitualLayer {
+  /** Sus valores habituales que van, sin la cuenta (va aparte, en `account`). */
   readonly client: BillingJsonInput;
+  /** La cuenta bancaria habitual, en una factura FCE, si no se escribió otra cuenta ni un CBU. */
+  readonly account?: HabitualAccountLayer;
   readonly ignored: readonly IgnoredHabitualKey[];
+}
+
+/** La cuenta habitual del cliente guardado y cómo nombrarlo en su error, si ya no está guardada. */
+export interface HabitualAccountLayer {
+  /** El cliente en un comando sugerido (`clientCommandRef`: entre comillas si hace falta). */
+  readonly clientCommand: string;
+  /** El cliente como se escribió en `--cliente` o en la clave `cliente`, para el texto. */
+  readonly clientRef: string;
+  /** El nombre de la cuenta que guarda el cliente. */
+  readonly cuenta: string;
 }
 
 /** Lo escrito (flag o archivo) que pisa cada valor habitual. `alicuotas` también pisa la alícuota. */
@@ -175,6 +188,9 @@ const OVERRIDDEN_BY: Readonly<Record<keyof BillingHabitual, ReadonlyArray<keyof 
   concepto: ['concepto'],
   // `null` (`--sin-condicion-venta`) también está escrito: dice que no va.
   condicionVenta: ['condicionVenta'],
+  // La cuenta: `--cuenta` o `"cuenta"`, y también un CBU escrito (`--cbu`, `"cbu"`), que elige otra. El alias solo
+  // no: va el CBU de la habitual con el alias escrito, como con la cuenta del archivo.
+  cuenta: ['cuenta', 'cbu'],
   descripcion: ['descripcion'],
 };
 
@@ -201,8 +217,11 @@ export function billingHabitualLayer(
     Object.entries(habitual).filter(([key]) => !OVERRIDDEN_BY[key as keyof BillingHabitual].some(isWritten)),
   ) as BillingHabitual;
   const { ignored, values } = billingHabitualFor(notWritten, getVoucherKindByShortcut(layers.shortcut));
+  const { cuenta, ...client } = values;
+  const account =
+    cuenta === undefined ? {} : { account: { clientCommand: clientCommandRef(found), clientRef: ref.ref, cuenta } };
 
-  return { client: values, ignored };
+  return { client, ...account, ignored };
 }
 
 /**

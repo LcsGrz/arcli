@@ -29,6 +29,7 @@ import type { BillingConcept } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { formatSaleCondition } from '../billing/sale-condition';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { type BankAccount, findBankAccount } from '../config/bank-accounts';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
 import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../export/export.types';
@@ -334,6 +335,7 @@ export const HABITUAL_LABELS: Readonly<Record<HabitualKey, string>> = {
   codigoMoneda: 'Moneda',
   concepto: 'Concepto',
   condicionVenta: 'Condición de venta',
+  cuenta: 'Cuenta bancaria',
   descripcion: 'Descripción',
   formaPago: 'Forma de pago',
   idioma: 'Idioma',
@@ -342,8 +344,17 @@ export const HABITUAL_LABELS: Readonly<Record<HabitualKey, string>> = {
 };
 
 /** Un valor habitual como se lee: el concepto, la condición de venta, el tipo y el idioma con su nombre, la alícuota con coma. */
-export function formatHabitualValue(key: HabitualKey, value: number | string): string {
+export function formatHabitualValue(
+  key: HabitualKey,
+  value: number | string,
+  /** Las cuentas de la config: una cuenta habitual que no está entre ellas lo dice. Sin ellas, el nombre solo. */
+  bankAccounts?: readonly BankAccount[],
+): string {
   switch (key) {
+    case 'cuenta':
+      return bankAccounts && !findBankAccount(bankAccounts, String(value))
+        ? `${value} (ya no está guardada)`
+        : String(value);
     case 'alicuotaIva':
       return `${String(value).replace('.', ',')}%`;
     case 'concepto':
@@ -365,7 +376,7 @@ export function formatHabitualValue(key: HabitualKey, value: number | string): s
 }
 
 /** Las filas de los valores habituales: los de A, B y C y los de la E, cada uno con su etiqueta. */
-function habitualRows(client: StoredClient): ClientRow[] {
+function habitualRows(client: StoredClient, bankAccounts: readonly BankAccount[] | undefined): ClientRow[] {
   type Values = Readonly<Partial<Record<HabitualKey, number | string>>>;
   const abc: Values = billingHabitualOf(client);
   const e: Values = exportHabitualOf(client);
@@ -376,7 +387,7 @@ function habitualRows(client: StoredClient): ClientRow[] {
 
     return [
       ofE && both ? `${HABITUAL_LABELS[key]} (E)` : HABITUAL_LABELS[key],
-      value === undefined ? undefined : formatHabitualValue(key, value),
+      value === undefined ? undefined : formatHabitualValue(key, value, bankAccounts),
     ];
   };
 
@@ -388,7 +399,10 @@ function habitualRows(client: StoredClient): ClientRow[] {
  * del país e ID impositivo), Contacto y Valores habituales, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
  * título (un cliente sin nombre se titula con su alias o su documento): en su lugar, que no tiene nombre.
  */
-function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly ClientRow[]> {
+function clientBlocks(
+  client: StoredClient,
+  bankAccounts: readonly BankAccount[] | undefined,
+): Array<KeyValueSection | readonly ClientRow[]> {
   const title = clientDisplayName(client);
   const notTitle = (value: string | undefined) => (value === title ? undefined : value);
   const emails = client.emails ?? [];
@@ -423,7 +437,7 @@ function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly Cl
       ],
       title: 'Contacto',
     },
-    { rows: habitualRows(client), title: 'Valores habituales' },
+    { rows: habitualRows(client, bankAccounts), title: 'Valores habituales' },
     [
       ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
       // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.
@@ -433,8 +447,8 @@ function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly Cl
 }
 
 /** Las líneas de la ficha. Con una sola sección con datos, sin títulos: una ficha corta no necesita partes. */
-function clientSheetLines(client: StoredClient): string[] {
-  const blocks = clientBlocks(client);
+function clientSheetLines(client: StoredClient, bankAccounts: readonly BankAccount[] | undefined): string[] {
+  const blocks = clientBlocks(client, bankAccounts);
   const sections = blocks.filter((block): block is KeyValueSection => 'title' in block && block.rows.some(hasValue));
   const shown =
     sections.length > 1
@@ -473,6 +487,8 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
 
 /** Lo que acompaña a la ficha. */
 export interface ClientSheetOptions {
+  /** Las cuentas de la config: la cuenta habitual que ya no está entre ellas sale marcada. */
+  readonly bankAccounts?: readonly BankAccount[];
   /** `ver`: debajo, sus últimos comprobantes de esta computadora; un cliente sin documento no tiene. */
   readonly latest?: ClientVouchersView;
   /** `agregar`: el pie verde "Guardado", así se lee que quedó guardado. */
@@ -484,10 +500,13 @@ export interface ClientSheetOptions {
  * por partes. Con `latest` (`ver`), debajo sus últimos comprobantes de esta computadora (por su documento o por el
  * vínculo).
  */
-export function formatClientAsText(client: StoredClient, { latest, saved = false }: ClientSheetOptions = {}): string {
+export function formatClientAsText(
+  client: StoredClient,
+  { bankAccounts, latest, saved = false }: ClientSheetOptions = {},
+): string {
   const sheet = sheetPanel(
     clientDisplayName(client),
-    clientSheetLines(client),
+    clientSheetLines(client, bankAccounts),
     saved ? { footer: 'GUARDADO', footerTone: 'success' } : undefined,
   );
 

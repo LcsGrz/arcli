@@ -3,11 +3,13 @@ import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { billingCommandSchema, billingIvaRateSchema, IVA_RATE_HINT } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { saleConditionSchema } from '../billing/sale-condition';
-import { discriminatesIva } from '../billing/voucher-kind-map';
+import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
+import { type BankAccount, findBankAccount, requireBankAccount } from '../config/bank-accounts';
 import { type ExportTextField, exportTextFieldError } from '../export/export.text-fields';
 import { EXPORT_LANGUAGE_HINT, EXPORT_TYPE_VALUES, type ExportType } from '../export/export.types';
 
-import type { ClientData } from './client-store';
+import { clientCommandRef, clientDisplayName } from './client-rules';
+import type { ClientData, StoredClient } from './client-store';
 import { isForeignClient } from './saved-client';
 
 /**
@@ -26,6 +28,11 @@ export interface BillingHabitual {
   readonly codigoMoneda?: string;
   readonly concepto?: string;
   readonly condicionVenta?: string;
+  /**
+   * El nombre de una cuenta bancaria de la config (`cuentas`): la que va en una factura FCE en lugar de la
+   * predeterminada. Se guarda el nombre, no el CBU; si la cuenta ya no está, facturarle una FCE es un error.
+   */
+  readonly cuenta?: string;
   readonly descripcion?: string;
 }
 
@@ -43,7 +50,7 @@ export type HabitualKey = keyof BillingHabitual | keyof ExportHabitual;
 
 /** Las claves de cada familia, en el orden en que se muestran. */
 export const HABITUAL_KEYS = {
-  abc: ['concepto', 'descripcion', 'alicuotaIva', 'codigoMoneda', 'condicionVenta'],
+  abc: ['concepto', 'descripcion', 'alicuotaIva', 'codigoMoneda', 'condicionVenta', 'cuenta'],
   e: ['tipoExpo', 'descripcion', 'codigoMoneda', 'idioma', 'incoterm', 'formaPago'],
 } as const satisfies Record<HabitualFamily, readonly HabitualKey[]>;
 
@@ -56,6 +63,7 @@ export const HABITUAL_FLAGS: Readonly<Record<HabitualKey, string>> = {
   codigoMoneda: '--moneda',
   concepto: '--concepto',
   condicionVenta: '--condicion-venta',
+  cuenta: '--cuenta',
   descripcion: '--descripcion',
   formaPago: '--forma-pago',
   idioma: '--idioma',
@@ -81,6 +89,7 @@ const HABITUAL_NAMES: Readonly<Record<HabitualKey, readonly [name: string, femin
   codigoMoneda: ['La moneda', true],
   concepto: ['El concepto', false],
   condicionVenta: ['La condición de venta', true],
+  cuenta: ['La cuenta bancaria', true],
   descripcion: ['La descripción', true],
   formaPago: ['La forma de pago', true],
   idioma: ['El idioma', false],
@@ -184,6 +193,10 @@ function parseHabitualValue(key: HabitualKey, raw: string, naming: Naming = { na
 
       return parsed;
     }
+    case 'cuenta':
+      // Solo que no esté vacía: el nombre (o el CBU) se busca en la config con `resolveHabitualBankAccount`. Uno
+      // guardado que ya no está se sigue leyendo, para mostrarlo y que el error al facturar lo nombre.
+      return text(key, raw, naming);
     case 'descripcion':
     case 'formaPago':
       return text(key, raw, naming);
@@ -343,17 +356,92 @@ export type IgnoredHabitualKey = 'alicuotaIva';
 
 /**
  * Los valores habituales de A, B y C que sirven para este comprobante. La C no informa IVA (WSFEv1 v4.7, 10071): su
- * alícuota no se usa, como la de la config, y queda en `ignored` para avisarlo.
+ * alícuota no se usa, como la de la config, y queda en `ignored` para avisarlo. La cuenta bancaria solo va en la
+ * factura FCE (los opcionales 2101 y 2102: 10169 en los demás, 10172 en las notas FCE): fuera de ella no se usa, sin
+ * aviso, como la cuenta de la config. Sin `family`, la cuenta tampoco.
  */
 export function billingHabitualFor(
   habitual: BillingHabitual,
-  voucherKind: Pick<VoucherKindDefinition, 'letter'> | null | undefined,
+  voucherKind:
+    (Pick<VoucherKindDefinition, 'letter'> & Partial<Pick<VoucherKindDefinition, 'family'>>) | null | undefined,
 ): { readonly ignored: readonly IgnoredHabitualKey[]; readonly values: BillingHabitual } {
-  if (habitual.alicuotaIva === undefined || !voucherKind || discriminatesIva(voucherKind.letter)) {
-    return { ignored: [], values: habitual };
+  const family = voucherKind?.family;
+  const withAccount =
+    habitual.cuenta === undefined || (family !== undefined && isFceInvoice({ family }))
+      ? habitual
+      : Object.fromEntries(Object.entries(habitual).filter(([key]) => key !== 'cuenta'));
+
+  if (withAccount.alicuotaIva === undefined || !voucherKind || discriminatesIva(voucherKind.letter)) {
+    return { ignored: [], values: withAccount };
   }
 
-  const values = Object.fromEntries(Object.entries(habitual).filter(([key]) => key !== 'alicuotaIva'));
+  const values = Object.fromEntries(Object.entries(withAccount).filter(([key]) => key !== 'alicuotaIva'));
 
   return { ignored: ['alicuotaIva'], values };
+}
+
+/**
+ * `--cuenta <nombre|CBU>` de `clientes agregar` y `editar` (y el asistente): se guarda el **nombre** de una cuenta de
+ * la config, con la búsqueda de `--cuenta` al facturar (`findBankAccount`: el nombre en minúsculas, un CBU guardado es
+ * su cuenta). Una que no está es un error con la lista, como al facturar. Regla propia de ARCLI.
+ */
+export function resolveHabitualBankAccount(
+  changes: HabitualChanges,
+  family: HabitualFamily,
+  accounts: readonly BankAccount[],
+): HabitualChanges {
+  const ref = changes.values.cuenta;
+
+  // A uno del exterior, primero el error de familia (`applyHabitualChanges`): la cuenta no se busca.
+  if (typeof ref !== 'string' || family === 'e') {
+    return changes;
+  }
+
+  const account = requireBankAccount(accounts, ref, { field: 'cuenta' });
+
+  return { ...changes, values: { ...changes.values, cuenta: account.nombre } };
+}
+
+/** Los clientes que tienen esa cuenta como habitual (por nombre o CBU, como la busca `--cuenta`). */
+export function clientsWithHabitualAccount<T extends Pick<ClientData, 'valoresPorDefecto'>>(
+  clients: readonly T[],
+  account: BankAccount,
+): T[] {
+  return clients.filter((client) => {
+    const { cuenta } = billingHabitualOf(client);
+
+    return cuenta !== undefined && findBankAccount([account], cuenta) !== undefined;
+  });
+}
+
+/**
+ * Eliminar de la config una cuenta que es la habitual de algún cliente (decidido el 11/12): se elimina igual y se
+ * avisa a quiénes, con cómo cambiársela. El cliente la conserva: al facturarle una FCE es el error de
+ * `missingHabitualBankAccountError`, no la predeterminada en silencio. Un aviso por cuenta eliminada. El cliente va por
+ * su alias (o su nombre) en el texto, y con `clientCommandRef` solo en el comando. `othersLeft`: quedan cuentas
+ * guardadas; si no, no hay otra que elegir y solo se puede sacar (`--sin-cuenta`).
+ */
+export function removedHabitualAccountWarnings(
+  clients: readonly StoredClient[],
+  removed: readonly BankAccount[],
+  { othersLeft }: { readonly othersLeft: boolean },
+): string[] {
+  return removed.flatMap((account) => {
+    const owners = clientsWithHabitualAccount(clients, account);
+    const [only, ...others] = owners;
+
+    if (only === undefined) {
+      return [];
+    }
+
+    const one = others.length === 0;
+    const named = (client: StoredClient) => `"${client.alias ?? clientDisplayName(client)}"`;
+    const whose = one ? `del cliente ${named(only)}` : `de los clientes ${owners.map(named).join(', ')}`;
+    const edit = (flag: string) => `\`arcli clientes editar ${one ? clientCommandRef(only) : '<cliente>'} ${flag}\``;
+    const fix = othersLeft
+      ? `${one ? 'le' : 'les'} elijas otra con ${edit('--cuenta <nombre>')} (o se la saques con \`--sin-cuenta\`)`
+      : `se la saques con ${edit('--sin-cuenta')}`;
+
+    return [`La cuenta ${account.nombre} era la habitual ${whose}: sus FCE van a dar error hasta que ${fix}.`];
+  });
 }

@@ -49,7 +49,7 @@ export function createClientsAddHelp(): string {
         'La razón social (--nombre) o el documento (--cuit, --cuil o --dni). Lo demás es opcional.',
         'Uno del exterior va sin documento, con --pais-destino y, si los tenés, --cuit-pais y --id-impositivo.',
         '--pais-destino acepta el código de ARCA (212) o el nombre; con el nombre consulta la tabla de países en ARCA, con el certificado.',
-        'Valores habituales: a uno de acá, --concepto, --descripcion, --alicuota, --moneda y --condicion-venta; a uno del exterior, --descripcion, --moneda, --tipo-expo, --idioma, --incoterm y --forma-pago. Uno de la otra familia es un error.',
+        'Valores habituales: a uno de acá, --concepto, --descripcion, --alicuota, --moneda, --condicion-venta y --cuenta (una cuenta bancaria guardada, para sus FCE); a uno del exterior, --descripcion, --moneda, --tipo-expo, --idioma, --incoterm y --forma-pago. Uno de la otra familia es un error.',
       ]),
     ),
     '',

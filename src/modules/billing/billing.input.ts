@@ -119,7 +119,13 @@ export function resolveBillingInput({
 }: BillingInputOptions): ResolvedBillingInput {
   // Los valores habituales del cliente guardado, entre el archivo y la config (flags > `--cargar` > cliente > config).
   const habitual = billingHabitualLayer({ ...context, file, flags }, savedClients);
-  const layers: BillingInputLayers = discardOverridden({ ...context, client: habitual.client, file, flags });
+  const layers: BillingInputLayers = discardOverridden({
+    ...context,
+    client: habitual.client,
+    habitualAccount: habitual.account,
+    file,
+    flags,
+  });
   const assertFlags = (group: BillingFlagGroup): void => {
     const error = flags.errors?.[group];
 

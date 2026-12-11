@@ -9,7 +9,7 @@ import type { ArcliConfig } from '../config/config.schemas';
 
 import type { AdvancedOptions, BillingRuleScope } from './billing-optionals';
 import { resolveReceiverIdentity } from './consumer-identification';
-import { habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
+import { habitualBankAccountOf, habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
 import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize } from './rule-validator';
@@ -88,10 +88,11 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
   const { consumerDocumentNumber, consumerDocumentType, ...advanced } = state.advanced;
   const receiver = resolveReceiverIdentity(state, { consumerDocumentNumber, consumerDocumentType });
   const fce = isFceInvoiceState(state);
-  const bankAccount = fce ? chosenBankAccount(state, config) : undefined;
   const receiverFields = receiverInputFields(state, receiver);
   // Los valores habituales, solo si la entrada sigue siendo del cliente (`--cliente` en el comando equivalente).
   const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
+  const habitualAccount = savedClient ? habitualBankAccountOf(state, voucherKind)?.cuenta : undefined;
+  const bankAccount = fce ? chosenBankAccount(state, config, habitualAccount) : undefined;
 
   const fields = {
     ...advanced,
@@ -116,19 +117,23 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
 
 /**
  * La cuenta de la FCE, como `--cuenta` o `--cbu` (`resolveBankAccountChoice`): `nombre` solo si se eligió una guardada
- * (de la lista o con su CBU escrito), para que la vista previa la nombre; sin elegir, va la predeterminada sin nombre.
+ * (de la lista o con su CBU escrito), para que la vista previa la nombre; sin elegir, la habitual del cliente si está
+ * guardada (como `--cliente`, también con nombre) o la predeterminada sin nombre. Una habitual que ya no está no corta:
+ * el asistente la avisa y arranca en la predeterminada.
  */
 function chosenBankAccount(
   state: Pick<InvoiceState, 'bankAccount' | 'cbu' | 'cbuAlias'>,
   config: InvoiceInputEnv['config'],
+  habitualAccount: string | undefined,
 ): { readonly alias?: string; readonly cbu?: string; readonly nombre?: string } {
   const saved = state.bankAccount?.kind === 'guardada' ? state.bankAccount.nombre : undefined;
   const chosen = resolveBankAccountChoice(listBankAccounts(config), {
     alias: state.cbuAlias,
     cbu: saved === undefined ? state.cbu : undefined,
+    habitual: habitualAccount,
     nombre: saved,
   });
-  const explicit = saved !== undefined || state.cbu !== undefined;
+  const explicit = saved !== undefined || state.cbu !== undefined || chosen.isHabitual === true;
 
   return { alias: chosen.alias, cbu: chosen.cbu, nombre: explicit ? chosen.account?.nombre : undefined };
 }

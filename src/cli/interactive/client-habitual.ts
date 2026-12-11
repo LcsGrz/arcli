@@ -8,6 +8,8 @@ import {
   parseHabitualInput,
 } from '../../modules/clients/client-habitual';
 import { HABITUAL_LABELS } from '../../modules/clients/clients.presenter';
+import type { BankAccounts } from '../../modules/config/bank-accounts';
+import { formatBankAccountOption } from '../../modules/config/config.presenter';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
 import { EXPORT_LANGUAGES } from '../../modules/export/export.types';
 import { conceptChoices, currencyChoices, exportTypeChoices, ivaRateChoices } from '../../modules/interactive/choices';
@@ -26,10 +28,12 @@ import { askTextStep, type Choice, chooseManyStep, chooseOrTypeStep, chooseStep 
 /**
  * Las claves que el asistente ofrece para la familia del cliente, en el orden de la ficha. En la E, sin la descripción:
  * la E del asistente siempre lleva ítems, y con ítems no se usa (en `arcli fe` sin `--item`, sí: se carga con
- * `arcli clientes editar … --descripcion`).
+ * `arcli clientes editar … --descripcion`). La cuenta bancaria, solo con cuentas guardadas: se elige de esa lista.
  */
-const habitualKeysOf = (family: HabitualFamily): readonly HabitualKey[] =>
-  family === 'e' ? HABITUAL_KEYS.e.filter((key) => key !== 'descripcion') : HABITUAL_KEYS.abc;
+const habitualKeysOf = (family: HabitualFamily, bankAccounts: BankAccounts): readonly HabitualKey[] =>
+  family === 'e'
+    ? HABITUAL_KEYS.e.filter((key) => key !== 'descripcion')
+    : HABITUAL_KEYS.abc.filter((key) => key !== 'cuenta' || bankAccounts.accounts.length > 0);
 
 /**
  * Las de Editar: las que ofrece el asistente y, además, las que el cliente ya tiene (la descripción de la E cargada con
@@ -38,15 +42,16 @@ const habitualKeysOf = (family: HabitualFamily): readonly HabitualKey[] =>
 export function editableHabitualKeys(
   family: HabitualFamily,
   saved: Partial<Readonly<Record<HabitualKey, string>>>,
+  bankAccounts: BankAccounts,
 ): readonly HabitualKey[] {
-  const offered = habitualKeysOf(family);
+  const offered = habitualKeysOf(family, bankAccounts);
 
   return HABITUAL_KEYS[family].filter((key) => offered.includes(key) || saved[key] !== undefined);
 }
 
 /** Las filas de "¿Qué valores habituales cargás?". */
-function habitualKeyChoices(family: HabitualFamily): Array<Choice<HabitualKey>> {
-  return habitualKeysOf(family).map((key) => ({ name: HABITUAL_LABELS[key], value: key }));
+function habitualKeyChoices(family: HabitualFamily, bankAccounts: BankAccounts): Array<Choice<HabitualKey>> {
+  return habitualKeysOf(family, bankAccounts).map((key) => ({ name: HABITUAL_LABELS[key], value: key }));
 }
 
 /**
@@ -81,9 +86,17 @@ const LANGUAGE_CHOICES: ReadonlyArray<Choice<string>> = Object.entries(EXPORT_LA
   value,
 }));
 
-/** Las opciones fijas de cada valor habitual que se elige de una lista. */
-function fixedChoices(key: HabitualKey): ReadonlyArray<Choice<string>> | undefined {
+/**
+ * Las opciones fijas de cada valor habitual que se elige de una lista. La cuenta, de las guardadas en la config (se
+ * guarda su nombre, como `clientes editar --cuenta`): una que ya no está no tiene fila, y la lista arranca sin marcar.
+ */
+function fixedChoices(key: HabitualKey, bankAccounts: BankAccounts): ReadonlyArray<Choice<string>> | undefined {
   switch (key) {
+    case 'cuenta':
+      return bankAccounts.accounts.map((account) => ({
+        name: formatBankAccountOption(account, account.cbu === bankAccounts.predeterminada?.cbu),
+        value: account.nombre,
+      }));
     case 'alicuotaIva':
       return ivaRateChoices();
     case 'concepto':
@@ -112,6 +125,7 @@ function suggestions(key: HabitualKey): ReadonlyArray<FilterListRow<string>> | u
       return EXPORT_PAYMENT_TERMS_SUGGESTIONS.map((value) => ({ label: value, value }));
     case 'alicuotaIva':
     case 'concepto':
+    case 'cuenta':
     case 'descripcion':
     case 'idioma':
     case 'incoterm':
@@ -128,9 +142,10 @@ export async function askHabitualValue(
   key: HabitualKey,
   current: string | undefined,
   clearable: boolean,
+  bankAccounts: BankAccounts,
 ): Promise<Back | null | string> {
   const message = `${HABITUAL_LABELS[key]} habitual:`;
-  const fixed = fixedChoices(key);
+  const fixed = fixedChoices(key, bankAccounts);
 
   if (fixed) {
     const choices: Array<Choice<string>> = [...fixed, ...(clearable ? [{ name: CLEAR_LABEL, value: CLEAR }] : [])];
@@ -175,6 +190,7 @@ export async function askHabitualValue(
  */
 export async function askNewHabitual(
   family: HabitualFamily,
+  bankAccounts: BankAccounts,
   previous: Partial<Readonly<Record<HabitualKey, string>>> = {},
 ): Promise<Back | Partial<Readonly<Record<HabitualKey, string>>>> {
   // Lo respondido en una vuelta anterior: marcado en la lista y escrito en cada pregunta.
@@ -183,7 +199,7 @@ export async function askNewHabitual(
   for (;;) {
     const keys = await chooseManyStep(
       '¿Qué valores habituales cargás?',
-      habitualKeyChoices(family),
+      habitualKeyChoices(family, bankAccounts),
       Object.keys(answered) as HabitualKey[],
     );
 
@@ -198,7 +214,7 @@ export async function askNewHabitual(
 
     while (index >= 0 && index < keys.length) {
       const key = keys[index] as HabitualKey;
-      const answer = await askHabitualValue(key, values[key], false);
+      const answer = await askHabitualValue(key, values[key], false, bankAccounts);
 
       if (answer === BACK) {
         index -= 1;
