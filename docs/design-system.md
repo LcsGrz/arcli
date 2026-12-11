@@ -64,6 +64,39 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 - **Fila resaltada:** la propia (tu categoría del monotributo) lleva `❯` (`>` en ASCII) y, con color, el fondo `mark` de punta a punta del contenido con `markRow`, que sin color no pinta ni rellena: la `❯` sola tiene que alcanzar. La leyenda lo dice una vez (`❯ tu categoría`), no al lado de la fila.
 - **Mensajes de ARCA** como lista (`formatArcaMessages`), nunca JSON crudo. El JSON es para `--bruto`.
 
+## Un tipo, un componente
+
+Cada tipo de dato se muestra con un solo componente, igual en el comando y en el asistente. Una pantalla nueva arranca por acá. Lo que el código todavía no cumple está en [Lo que todavía no se cumple](#lo-que-todavía-no-se-cumple).
+
+| Tipo                                                    | Componente                                                                                                        | Tono                                          |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Aviso que acompaña un resultado                         | `attentionNoticesPanel`, con título de dónde viene (`Avisos`, `Padrón`, `Datos locales`): un párrafo por aviso    | `warning`                                     |
+| Aviso corto entre preguntas del asistente               | `noticePanel`                                                                                                     | `warning`; `info` si dice por qué no pregunta |
+| Eventos de ARCA                                         | `attentionPanel('Eventos de ARCA')`, en el comprobante y en `consultar`                                           | `warning`                                     |
+| Error que corta o viene de ARCA                         | `errorPanel` por `formatCliError` o `formatAppError`; la lista de ARCA, `errorListPanel`                          | `danger`                                      |
+| Error de una línea que vuelve a la pregunta             | `noticePanel`, también si falló una consulta de apoyo y se sigue a mano (puntos de venta, tablas de WSFEX)        | `warning`                                     |
+| Ficha: un objeto con sus datos                          | `sheetPanel`; el comprobante, `ticketPanel`. Lo elegido en el asistente (padrón, factura asociada), `noticePanel` | Etiquetas `muted`; en `ticketPanel`, negrita  |
+| Lista                                                   | Un comando, `listingPanel` con `formatTableRows`; el asistente, `pointerRow` con `scrollWindow`                   | Sin color                                     |
+| Lista vacía                                             | `noticePanel`                                                                                                     | `muted`                                       |
+| Confirmación de algo que borra o reemplaza              | `attentionPanel` titulado con la acción y la pregunta en "No" (`confirmBelow`; en el asistente, `confirm`)        | `warning`                                     |
+| Resultado de algo que tiene ficha (cliente, config)     | Su `sheetPanel` con pie `GUARDADO`; en `config establecer`, la config entera                                      | Pie en `success`                              |
+| Resultado sin objeto (borrar, instalar, guardar el PDF) | `noticePanel`                                                                                                     | `success`                                     |
+| Cancelado, no se hizo nada                              | `noticePanel`                                                                                                     | `muted`                                       |
+| Comando para copiar                                     | `commandPanel`, con un solo aspecto: el texto arriba y el comando pegado debajo, sin línea en blanco ni negrita   | Texto `muted`, comando `info`                 |
+| Leyenda                                                 | `legend` de `listingPanel` o `withLegend`; en una lista del asistente, `legendLines`                              | `muted`                                       |
+| Fecha                                                   | `formatDateLabel` si viene de ARCA; `formatArgentineDate` si es un instante                                       | Sin color                                     |
+| Dinero                                                  | `formatMoneyLabel`, con `$` en cada celda, también en las tablas de importes                                      | Sin color                                     |
+
+- **El tono de la ficha lo pone el panel,** no cada presenter: `sheetPanel` atenúa las etiquetas para que se lea primero el valor; `ticketPanel` las deja en negrita porque el comprobante es un documento y la etiqueta ordena la lectura.
+- **Una lista dentro de un aviso:** los mensajes de ARCA, numerados con `formatArcaMessages`; los avisos de ARCLI, con las viñetas de `attentionNoticesPanel`.
+
+**Excepciones**, cada una con su motivo:
+
+- **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe, como el resto.
+- **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
+- **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
+- **Menús del asistente:** los grupos de opciones llevan un título en negrita dentro de la lista, no `sectionHeading`: ordenan lo que se elige, no son una sección de la salida.
+
 ## Layout
 
 - **Ancho:** los paneles miden 92 columnas y se achican con la terminal, con un mínimo de 24. El comprobante mide entre 68 y 80, según su contenido, y va centrado.
@@ -88,7 +121,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`testingBanner`** (`testingBanner.ts`): el banner de que estás en testing. Usalo arriba de lo que emite o consulta ARCA en testing. No para otros avisos: `noticePanel`. Escena: `componentes`.
 - **`certificateBanner`** (`certificateBanner.ts`): el certificado de producción por vencer o vencido, con la guía para renovarlo. Usalo cuando el chequeo del certificado da aviso. No para un error del certificado al emitir: es un error del CLI (`formatAppError`). Escena: `componentes`.
 - **`productionBanner`** (`productionBanner.ts`): el aviso de pasar a producción, con el estado del certificado y la clave. Usalo en el paso a producción. No como banner del entorno en cada comando. Escena: `configuracion`.
-- **`noticePanel`** (`noticePanel.ts`): un aviso de una o dos líneas, centrado y en el color del aviso. Usalo para un resultado corto (algo se guardó, no hay nada que hacer). No para varios avisos (`attentionNoticesPanel`) ni para un error (`errorPanel`). Escenas: `clientes`, `componentes`.
+- **`noticePanel`** (`noticePanel.ts`): un aviso de una o dos líneas, centrado y en el color del aviso. Usalo para un resultado corto (algo se guardó, no hay nada que hacer) o un error de una línea que vuelve a la pregunta. No para varios avisos (`attentionNoticesPanel`) ni para un error que corta (`errorPanel`). Escenas: `clientes`, `componentes`.
 
 **Paneles por rol** (cuál va con cada contenido está en [Paneles](#paneles))
 
@@ -253,3 +286,12 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 - Los colores `production`, `testing` y `highlight` se leen mal sobre fondo claro, y el banner de testing usa `warning`.
 - Al storybook le faltan los prompts, que son interactivos.
 - Las secciones fijas de `--ayuda` (como "Errores frecuentes" de `arcli config --ayuda`) no pintan los comandos: se arman antes de saber adónde va la ayuda. Las descripciones de opciones, argumentos y subcomandos sí.
+
+[Un tipo, un componente](#un-tipo-un-componente) todavía no se cumple en todo. Cada parte tiene su tanda:
+
+- **Avisos:** las claves deprecadas de `config` y las opciones globales que no aplican salen en una línea suelta; los avisos que llegan después del PDF salen en un panel cada uno; `arcli datos`, `clientes agregar` y `editar`, `config establecer` y el monotributo sin conexión juntan párrafos o viñetas a mano en `attentionPanel`.
+- **Fichas:** `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `consultar` muestran las etiquetas en negrita, y el tono lo elige cada presenter.
+- **Confirmaciones:** `certificado importar` pregunta si reemplaza con una línea suelta, y el asistente con un aviso amarillo; el libro IVA que ya existe lo dice en la pregunta, con el botón "Reemplazar" en vez de "Sí, reemplazar".
+- **Errores, vacíos y cancelado:** la tabla de actividades de WSFEX que falla sale en `muted` y los puntos de venta que fallan, en una línea gris; el vacío del selector de comprobantes sale en `warning` y los de `clientes`, `datos copias` y clientes desde comprobantes, en `info`; el cliente sin comprobantes es una fila de su tabla; tres pantallas del asistente cancelan con una línea gris.
+- **`GUARDADO` y panel de comando:** `clientes editar` y `config establecer` no llevan el pie, y el asistente, al editar un cliente, dice "Se guardaron los cambios." en vez de mostrar la ficha; cómo actualizar usa otro aspecto de `commandPanel`, con `instruction`.
+- **Dinero y eventos:** las cuotas de `arcli monotributo --completa` van sin `$`; los eventos de ARCA del comprobante salen en `dataPanel('Eventos')`.
