@@ -427,15 +427,18 @@ describe('asistente, Consultas > Libro IVA: el libro ya escrito', () => {
     const result = await runAssistant([...OPEN_BOOK(), [REPLACE, 'No'], [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
+    expect(seen(result)).toContain('REEMPLAZAR LIBRO');
+    expect(script.asked.find((question) => REPLACE.test(question))).toBe('¿Lo reemplazamos?');
+    expect(listAsked(REPLACE).names).toEqual(['Sí, reemplazar', 'No, dejar el que está']);
     expect(listAsked(REPLACE).marked).toMatch(/^No\b/);
     expect([hashOf(join(bookFolder(), CBTE_FILE)), hashOf(join(bookFolder(), ALICUOTAS_FILE))]).toEqual(before);
   });
 
-  it('con Reemplazar lo vuelve a escribir, como el comando con --reemplazar', async () => {
+  it('con "Sí, reemplazar" lo vuelve a escribir, como el comando con --reemplazar', async () => {
     await seedCompleteNovember();
     writeOldBook();
 
-    const result = await runAssistant([...OPEN_BOOK(), [REPLACE, 'Reemplazar'], [MENU, BACK]]);
+    const result = await runAssistant([...OPEN_BOOK(), [REPLACE, 'Sí, reemplazar'], [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
     expect(writtenFile(CBTE_FILE).length).toBe(EXPECTED_CBTE.length);
