@@ -41,7 +41,7 @@ import type {
   VoucherSource as VoucherLookupSource,
 } from '../../modules/vouchers/voucher-query';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
-import { colorize, noticePanel, renderSubtitle, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, legendLines, noticePanel, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { type ArcaWaitOptions, waitForArca } from './arca-wait';
@@ -152,6 +152,15 @@ const COLUMN_SEPARATOR = ` ${uiSymbol('separator')} `;
  */
 function listRule(): Separator {
   return new Separator(colorize(uiSymbol('rule').repeat(statusBarWidth() - 1), 'muted'));
+}
+
+/**
+ * La leyenda de `ultimos` debajo de la linea de cierre, con `legendLines` como la del comando: centrada en el ancho de
+ * la linea y partida en lineas parejas. Un Separator vacio dibujaria su linea por defecto: una en blanco va como ' '.
+ * @internal Exportada para el test de la leyenda.
+ */
+export function legendSeparators(legend: readonly string[]): Separator[] {
+  return legendLines(legend, statusBarWidth() - 1).map((row) => new Separator(row === '' ? ' ' : row));
 }
 
 /**
@@ -603,9 +612,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         choices.push(
           listRule(),
           // La leyenda de `ultimos`, centrada debajo de la linea de cierre, con lo cargado hasta ahora.
-          ...originsOnScreen().flatMap((line) =>
-            renderSubtitle({ text: line, width: statusBarWidth() - 1 }).map((row) => new Separator(row)),
-          ),
+          ...legendSeparators(originsOnScreen()),
           new Separator(' '),
         );
       }

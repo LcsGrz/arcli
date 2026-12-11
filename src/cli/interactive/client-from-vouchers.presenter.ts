@@ -1,4 +1,4 @@
-import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputIssuesError } from '../../lib/errors/app-error';
 import type {
   ClientCandidate,
@@ -52,7 +52,7 @@ export function clientCandidateChoice(candidate: ClientCandidate): {
   const name = clientCandidateName(candidate);
   const identity = identityOf(candidate.data);
   const { fecha, tipo } = candidate.ultimo;
-  const latest = `El último, ${clientVoucherName(tipo)} del ${formatArcaDateAsArgentineDate(isoDateToArcaDate(fecha))}`;
+  const latest = `El último, ${clientVoucherName(tipo)} del ${formatArgentineDate(fecha)}`;
 
   return {
     description: [latest, identity === name ? undefined : identity]

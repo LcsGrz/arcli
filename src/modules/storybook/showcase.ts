@@ -7,6 +7,7 @@ import {
   type BatchOutcome,
   batchOutcomeMark,
   certificateBanner,
+  commandPanel,
   dataPanel,
   errorListPanel,
   formatSalesPointRows,
@@ -288,10 +289,7 @@ function buildBordersScene(): string {
       width: 'compact',
     }),
   );
-  const command = renderPanel({
-    borderType: 'command',
-    content: [colorize('Esto equivale a:', 'muted'), 'arcli fc -m 1000 --cs --consumidor-final --testing --emitir'],
-  });
+  const command = commandPanel('Esto equivale a:', 'arcli fc -m 1000 --cs --consumidor-final --testing --emitir');
 
   return [
     sceneTitle('Bordes', 'Un estilo por tipo de panel; ARCLI_ASCII=1 los cambia por ASCII'),

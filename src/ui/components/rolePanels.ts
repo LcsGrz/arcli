@@ -1,14 +1,9 @@
 import { renderPanel } from '../primitives/renderPanel';
 import { uiSymbol } from '../primitives/symbols';
-import {
-  centerText,
-  colorize,
-  paintAndWrap,
-  type UiTextColor,
-  visibleWidth,
-  wrapBalancedText,
-} from '../primitives/text';
+import { type UiTextColor, visibleWidth } from '../primitives/text';
 import type { UiBorderType, UiWidthPreset } from '../theme/theme';
+
+import { legendLines } from './legendLines';
 
 // Un panel por rol (docs/design-system.md, "Paneles"): cada uno fija su borde, ancho y color, asi el mismo
 // contenido se ve igual en todos los comandos.
@@ -79,19 +74,6 @@ export interface ListingOptions {
 /** Bordes y margen de dos espacios de cada lado: lo que el panel suma al contenido. */
 const PANEL_FRAME_WIDTH = 6;
 
-/** Las líneas de la leyenda, cada una partida al ancho del panel en líneas parejas y centrada en él. */
-function renderLegend(legend: readonly string[], width: number): string[] {
-  return legend.flatMap((item) =>
-    item === ''
-      ? ['']
-      : paintAndWrap(
-          item,
-          (text) => colorize(text, 'muted'),
-          (text) => wrapBalancedText(text, width),
-        ).map((line) => centerText(line, width)),
-  );
-}
-
 /** Listado en tabla, como los últimos comprobantes. Sin color en el borde; la leyenda va debajo, afuera. */
 export function listingPanel(
   title: string,
@@ -124,7 +106,7 @@ export function withLegend(panel: string, legend: readonly string[]): string {
   const lastLine = panel.slice(panel.lastIndexOf('\n') + 1);
   // Un panel centrado en la terminal (el ticket) empieza con espacios: la leyenda se centra en el panel, no en eso.
   const indent = /^ */.exec(lastLine)?.[0] ?? '';
-  const lines = renderLegend(legend, visibleWidth(lastLine) - indent.length);
+  const lines = legendLines(legend, visibleWidth(lastLine) - indent.length);
 
   return [panel, '', ...lines.map((line) => (line === '' ? line : `${indent}${line}`))].join('\n');
 }

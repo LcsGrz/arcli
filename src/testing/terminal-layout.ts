@@ -89,7 +89,7 @@ export function listingPanels(text: string): ListingPanelParts[] {
 }
 
 /** La leyenda de un panel: lo de abajo del borde, sin las lineas en blanco de las puntas. */
-export function legendLines(panel: ListingPanelParts): string[] {
+export function legendLinesOf(panel: ListingPanelParts): string[] {
   const lines = [...panel.after];
 
   while (lines.length > 0 && plainText(lines[0] ?? '').trim() === '') lines.shift();
