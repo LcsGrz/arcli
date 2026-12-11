@@ -10,6 +10,7 @@ import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
 import { withOutputGuard } from '../output-guard';
+import { runQueriesMenu } from '../queries.flow';
 import { createInteractiveSession } from '../session';
 import { runStatusFlow } from '../status.flow';
 import { runUpdateFlow } from '../update.flow';
@@ -177,6 +178,11 @@ beforeEach(() => {
   });
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   vi.mocked(runUpdateFlow).mockImplementation(async () => false);
+  // Consultas abre "Estado de ARCA", que ahora está adentro: como la de verdad, avisa que ya se vio.
+  vi.mocked(runQueriesMenu).mockImplementation(async (session, onStatusShown) => {
+    await runStatusFlow(session);
+    onStatusShown?.();
+  });
   vi.mocked(createInteractiveSession).mockImplementation(() => ({ arca: {}, runtime }) as never);
   vi.mocked(listMissingSetupKeys).mockImplementation(() => []);
   vi.mocked(checkForUpdate).mockImplementation(() => update.promise);
@@ -214,9 +220,9 @@ describe('el asistente abre sin esperar (TUI-49)', () => {
     await press(DOWN);
     expect(marked()).toEqual(['Emitir recibo (nuevo)']);
     await press('s', 'e', 'r', 'v', 'e', BACKSPACE, BACKSPACE, BACKSPACE, BACKSPACE, BACKSPACE);
-    await press('e', 's', 't', 'a', 'd', 'o');
-    expect(screen()).toContain('Filtrar: estado');
-    expect(marked()).toEqual(['Estado de ARCA']);
+    await press('c', 'o', 'n', 's', 'u', 'l');
+    expect(screen()).toContain('Filtrar: consul');
+    expect(marked()).toEqual(['Consultas (nuevo)']);
     expect(count(/ TESTING /g)).toBe(1);
     await press(ENTER);
 
@@ -340,26 +346,29 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     expect(text()).not.toMatch(/ARCA funcionando/i);
   });
 
-  it.each([true, false])('"Estado de ARCA" ya lo muestra: no avisa (antes de volver: %s)', async (early) => {
-    const flow = deferred<void>();
+  it.each([true, false])(
+    '"Estado de ARCA" (en Consultas) ya lo muestra: no avisa (antes de volver: %s)',
+    async (early) => {
+      const flow = deferred<void>();
 
-    vi.mocked(runStatusFlow).mockImplementationOnce(() => flow.promise);
-    start();
-    await seen(PENDING);
-    await press('e', 's', 't', 'a', 'd', ENTER);
-    expect(text()).toContain('ARCA SIN VERIFICAR');
+      vi.mocked(runStatusFlow).mockImplementationOnce(() => flow.promise);
+      start();
+      await seen(PENDING);
+      await press('c', 'o', 'n', 's', 'u', 'l', ENTER);
+      expect(text()).toContain('ARCA SIN VERIFICAR');
 
-    if (early) {
+      if (early) {
+        health[0]?.resolve('con-problemas');
+      }
+
+      flow.resolve();
+      await seen('Emitir nota de crédito');
       health[0]?.resolve('con-problemas');
-    }
-
-    flow.resolve();
-    await seen('Emitir nota de crédito');
-    health[0]?.resolve('con-problemas');
-    await pause(50);
-    await press(ENTER);
-    expect(text()).not.toMatch(/ARCA con problemas/i);
-  });
+      await pause(50);
+      await press(ENTER);
+      expect(text()).not.toMatch(/ARCA con problemas/i);
+    },
+  );
 
   it.each(['falla', 'cancela'])('si "Estado de ARCA" se %s sin mostrarse, avisa', async (how) => {
     const name = how === 'cancela' ? 'ExitPromptError' : 'Error';
@@ -367,7 +376,7 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     vi.mocked(runStatusFlow).mockRejectedValueOnce(Object.assign(new Error('x'), { name }));
     start();
     await seen(PENDING);
-    await press('e', 's', 't', 'a', 'd', ENTER);
+    await press('c', 'o', 'n', 's', 'u', 'l', ENTER);
     health[0]?.resolve('con-problemas');
     await seen('ARCA con problemas');
     expect(count(/ARCA con problemas/g)).toBe(1);
@@ -379,7 +388,7 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     vi.mocked(createInteractiveSession).mockImplementation(() => {
       throw new Error('Falta el CUIT');
     });
-    await press('e', 's', 't', 'a', 'd', ENTER);
+    await press('c', 'o', 'n', 's', 'u', 'l', ENTER);
     expect(runStatusFlow).not.toHaveBeenCalled();
     health[0]?.resolve('con-problemas');
     await seen('ARCA con problemas');
@@ -455,7 +464,7 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
   it('con un filtro que la incluye entre otras, aparece sin marcarse', async () => {
     start();
     await seen(PENDING);
-    // "ac" deja "Emitir factura", "Estado de ARCA"… y la de actualizar.
+    // "ac" deja "Emitir factura"… y la de actualizar.
     await press('a', 'c', DOWN);
 
     const row = marked();

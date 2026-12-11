@@ -1,6 +1,10 @@
 import type { ReadAssociated } from '../../modules/billing/billing.associated-lookup';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
-import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
+import {
+  type BillingPreviewItem,
+  previewBilling,
+  type PreviewBillingOptions,
+} from '../../modules/billing/billing.preview';
 import { clientDataFromBillingInput } from '../../modules/billing/billing.save-client';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { BillingService } from '../../modules/billing/billing.service';
@@ -20,13 +24,14 @@ import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
-import { openLocalClients } from '../local-clients';
-import { openLocalVoucherRecords } from '../local-records';
+import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
+import { batchIdFor, openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
 import {
   closeWithEmission,
+  type EmissionClosing,
   type EmissionContext,
   type EmittedVoucher,
   type FixedData,
@@ -162,31 +167,9 @@ export async function previewAndEmit(
   };
 
   return closeWithEmission<BillingExecutionResult, BillingPreviewItem>(
-    {
-      emit: async (item, interruption, onWaiting) => {
-        const clients = entry.savedClient ? openLocalClients(runtime.config) : undefined;
-        const outcome = await emitBilling({
-          ...interruption,
-          clients: clients?.store,
-          clock: systemClock,
-          gateway: session.billingGateway,
-          items: planBillingEmission([
-            { ...item, confirmed: true, input: { ...item.input, dryRun: false, emit: true } },
-          ]),
-          onEmitted: (result) => {
-            recordEmission(result);
-          },
-          records: openLocalVoucherRecords(runtime, { onWaiting }),
-          runtime,
-          scope: SINGLE,
-        });
-
-        writeSavedClientUseNotices(outcome.results, clients);
-
-        return outcome;
-      },
-      // De la entrada y no de la preparada: sin lo que la vista previa completa (la cotizacion oficial, que pegado otro dia
-      // seria vieja). Lo que se emite sale de preparar esa misma entrada (REV-72).
+    billingEmissionClosing(session, {
+      // De la entrada y no de la preparada: sin lo que la vista previa completa (la cotizacion oficial, que pegado otro
+      // dia seria vieja). Lo que se emite sale de preparar esa misma entrada (REV-72).
       equivalentCommand: () =>
         buildEquivalentCommand(entry, {
           bankAccounts: listBankAccounts(runtime.config).accounts,
@@ -197,12 +180,7 @@ export async function previewAndEmit(
           platform: process.platform,
           savedClient,
         }),
-      format: (result, { previewShown }) =>
-        formatBillingOutputs([result], { environment: runtime.environment, previewShown, raw: false }),
-      localSave: localSaveOfBilling,
-      generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: entry.pdf,
-      receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
       preview: async () => {
         const [item] = await waitForArca(
           'Consultando ARCA...',
@@ -210,11 +188,7 @@ export async function previewAndEmit(
             previewBilling({
               associated,
               clock: systemClock,
-              gateways: {
-                ...createBillingGateways(session.arca),
-                billing: session.billingGateway,
-                history: session.historyGateway,
-              },
+              gateways: assistantPreviewGateways(session),
               plan: { ...SINGLE, inputs: [entry] },
               runtime,
             }),
@@ -228,8 +202,94 @@ export async function previewAndEmit(
 
         return item;
       },
-      runtime,
-    },
+    }),
     context,
   );
+}
+
+/** Lo que consulta la vista previa de A, B, C y FCE en el asistente, con los gateways de la sesion. */
+export function assistantPreviewGateways(session: InteractiveSession): PreviewBillingOptions['gateways'] {
+  return {
+    ...createBillingGateways(session.arca),
+    billing: session.billingGateway,
+    history: session.historyGateway,
+  };
+}
+
+/** Un array de un solo comprobante en "Cargar un archivo": se emite como lote de uno, como `--cargar`. */
+const BATCH_OF_ONE = { isBatch: true, total: 1 } as const;
+
+/**
+ * El cierre de un comprobante de A, B, C y FCE (`closeWithEmission`) con lo que cambia de un flujo a otro: la vista
+ * previa, el comando equivalente (sin comando, no se muestra) y el PDF de la entrada. Lo usan `previewAndEmit` y
+ * "Cargar un archivo" con un solo comprobante; este pasa los clientes de `--cargar` (`savedClients`, abiertos si el
+ * archivo nombra un cliente o pide guardarlo) y si vino en un array (`batch`: lote de uno, "1 de 1"). Lo emitido queda
+ * anotado y guardado en esta computadora, como en el comando.
+ */
+export function billingEmissionClosing(
+  session: InteractiveSession,
+  options: {
+    readonly batch?: boolean;
+    readonly equivalentCommand?: () => string;
+    readonly pdf: boolean | undefined;
+    readonly preview: () => Promise<BillingPreviewItem>;
+    readonly savedClients?: SavedClientsAccess;
+  },
+): EmissionClosing<BillingExecutionResult, BillingPreviewItem> {
+  const { runtime } = session;
+  const { batch = false, savedClients } = options;
+  // La base de clientes que abrió la emisión: sus avisos salen después del resultado (`notices`).
+  let clients: ReturnType<typeof openLocalClients> | undefined;
+
+  return {
+    emit: async (item, interruption, onWaiting) => {
+      const usesClients = Boolean(item.input.savedClient ?? item.input.saveClient);
+
+      clients = !savedClients && usesClients ? openLocalClients(runtime.config) : undefined;
+
+      if (savedClients && usesClients && !savedClients.touchStore()) {
+        // Lo abre, como `--guardar-cliente` antes de ARCA: así después del CAE está para guardar.
+        await savedClients.list();
+      }
+
+      const outcome = await emitBilling({
+        ...interruption,
+        clients: savedClients ? savedClients.touchStore() : clients?.store,
+        clock: systemClock,
+        gateway: session.billingGateway,
+        items: planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, dryRun: false, emit: true } }]),
+        loteId: batchIdFor(batch),
+        onEmitted: (result) => {
+          recordEmission(result);
+        },
+        records: openLocalVoucherRecords(runtime, { onWaiting }),
+        runtime,
+        scope: batch ? BATCH_OF_ONE : SINGLE,
+      });
+
+      return outcome;
+    },
+    equivalentCommand: options.equivalentCommand,
+    format: (result, { previewShown }) =>
+      formatBillingOutputs([result], {
+        environment: runtime.environment,
+        positions: batch ? [{ index: 1, total: 1 }] : undefined,
+        previewShown,
+        raw: false,
+      }),
+    localSave: localSaveOfBilling,
+    notices: async (results) => {
+      if (savedClients) {
+        // Como el comando: el último uso que no se anotó, el cliente que no se guardó y las copias que faltaron.
+        await writeSavedClientNotices(results, savedClients, false);
+      } else {
+        writeSavedClientUseNotices(results, clients);
+      }
+    },
+    generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
+    pdf: options.pdf,
+    receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
+    preview: options.preview,
+    runtime,
+  };
 }

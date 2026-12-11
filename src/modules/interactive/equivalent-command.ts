@@ -244,3 +244,19 @@ export function buildEquivalentCommand(input: BillingCommandInput, options: Equi
 
   return formatShellCommand(parts, options.platform);
 }
+
+/**
+ * El comando de "Cargar un archivo" del asistente: el mismo archivo con `--cargar`, en el entorno en que se armó, y
+ * `--emitir`, como el comando de un comprobante suelto. Emite todo el archivo sin preguntar, así que el asistente lo
+ * muestra solo si se emiten todos sin sacar ni editar ninguno: con uno sacado o editado, el comando no haría lo mismo.
+ */
+export function buildFileEquivalentCommand(
+  shortcut: string,
+  path: string,
+  options: { readonly environment: 'produccion' | 'testing'; readonly platform: NodeJS.Platform },
+): string {
+  return formatShellCommand(
+    ['arcli', shortcut, '--cargar', path, `--${options.environment}`, '--emitir'],
+    options.platform,
+  );
+}

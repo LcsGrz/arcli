@@ -22,7 +22,7 @@ Show
 Type "arcli" Sleep 600ms Enter
 Sleep 2.5s
 # Consultas
-Down 5
+Down 6
 Sleep 500ms
 Enter
 Sleep 1s

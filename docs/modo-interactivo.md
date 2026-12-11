@@ -27,15 +27,15 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 3. **Repetir un comprobante anterior**
 4. **Emitir nota de crédito**
 5. **Emitir nota de débito**
-6. **Consultas**
-7. **Clientes**
-8. **Estado de ARCA**
+6. **Cargar un archivo**
+7. **Consultas**
+8. **Clientes**
 9. **Configuración**
 10. **Salir**
 
 Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)).
 
-**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
+**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Cargar un archivo, Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
 
 **Listas largas.** Si una lista no entra en la pantalla, se desplaza con las flechas y avisa, en gris, cuántas opciones quedan arriba (`↑ 3 más`) y abajo (`↓ 12 más`). **← Volver** queda fijo debajo de la lista, separado por una línea en blanco: se llega bajando desde la última opción, y Esc hace lo mismo. Vale también para las listas que se filtran escribiendo, como la de monedas.
 
@@ -56,7 +56,7 @@ Debajo del logo va la versión de ARCLI. Arriba del menú, la barra de estado mu
 | **ARCA sin respuesta** | Error de red, o ARCA no contestó en 5 segundos                                                                                |
 | **ARCA sin verificar** | Falta completar la configuración o el certificado venció, así que no se consulta; o elegiste una opción antes de la respuesta |
 
-La consulta es la misma de `arcli estado` sin el punto de venta (no pide autenticación) y se hace al abrir el asistente y al volver de Configuración, sin esperarla: el menú aparece enseguida y la barra se completa sola. Si elegís una opción antes, la barra queda en **ARCA sin verificar** y, si ARCA está con demoras, con problemas o sin respuesta, lo avisa una vez al volver al menú (no, si elegiste **Estado de ARCA**, que ya lo muestra). Si la barra y el menú no entran enteros en la terminal (a 80 columnas hacen falta 23 filas, más las del recuadro de certificados), espera la respuesta antes de mostrar el menú. **Si falta algo obligatorio** (CUIT, certificado y clave del entorno activo o punto de venta), al abrir el asistente propone hacer la [configuración guiada](#configuración). El entorno activo es el de la config, o el de `arcli interactivo --produccion` o `--testing`.
+La consulta es la misma de `arcli estado` sin el punto de venta (no pide autenticación) y se hace al abrir el asistente y al volver de Configuración, sin esperarla: el menú aparece enseguida y la barra se completa sola. Si elegís una opción antes, la barra queda en **ARCA sin verificar** y, si ARCA está con demoras, con problemas o sin respuesta, lo avisa una vez al volver al menú (no, si elegiste **Estado de ARCA** en Consultas, que ya lo muestra). Si la barra y el menú no entran enteros en la terminal (a 80 columnas hacen falta 23 filas, más las del recuadro de certificados), espera la respuesta antes de mostrar el menú. **Si falta algo obligatorio** (CUIT, certificado y clave del entorno activo o punto de venta), al abrir el asistente propone hacer la [configuración guiada](#configuración). El entorno activo es el de la config, o el de `arcli interactivo --produccion` o `--testing`.
 
 **Certificado por vencer.** Si a alguno de los certificados configurados (de testing o de producción, el general o el de exportación, sin importar el entorno activo) le quedan menos de 30 días, debajo de la barra va un recuadro amarillo, con una línea por certificado, la fecha, los días que faltan y el link a la [guía para renovarlo](obtencion-certificados.md). Queda arriba de todo lo que hagas en la sesión. Si alguno ya venció, el recuadro es rojo. Si es el del entorno activo, además la barra dice `certificado vencido` y `ARCA SIN VERIFICAR`, y emitir o consultar muestra el error `Certificado vencido` sin llegar a ARCA. La configuración sigue disponible para cargar el certificado nuevo.
 
@@ -298,9 +298,32 @@ Elegís una de las últimas facturas `E` (con **Cargar más…** e **Ingresar el
 
 Un solo renglón por el total se repite como descripción (`--descripcion`) y varios, como `--item`. Si algún ítem tiene bonificación, seña o anticipo, que el asistente no informa, o los ítems no suman el total, avisa y el editor arranca con un renglón por el total. Después muestra la vista previa, el comando `arcli fe` equivalente y pregunta si emitir, como una factura `E` nueva.
 
+## Cargar un archivo
+
+El JSON de `--cargar`, un comprobante o un lote, desde el asistente. Se valida igual que con `--cargar` y se ve la vista previa de cada uno antes de emitir.
+
+| Paso | Pregunta            | Detalle                                                                                                                                                                                                                                                                                                                                             |
+| ---- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Tipo de comprobante | Factura A, B o C, comunes o FCE, Recibo A, B o C, o una nota de crédito o débito (el asociado va en el archivo); arranca marcada la Factura C. El archivo no lo dice, como en `arcli fc --cargar`. La factura E sigue siendo `arcli fe --cargar`                                                                                                    |
+| 2    | Archivo             | Se escribe, se pega o se arrastra desde Finder o el Explorador (con comillas o espacios escapados). Lo escrito es desde tu carpeta personal: debajo sugiere sus carpetas y archivos `.json`, sin los ocultos, y `Tab` completa. Si no existe, no es un JSON o no se puede leer (sin permiso), el error va debajo del campo: el mismo que `--cargar` |
+
+Si algún comprobante no pasa la validación, muestra los mismos errores que `--cargar` (`#2: …`), no emite nada y vuelve a pedir el archivo, para corregirlo o elegir otro.
+
+**Un comprobante** (un objeto, o un lote de uno) sigue como en "Emitir factura": vista previa, comando equivalente y "¿Emitimos?", con **No, editar datos**. Un array de uno se emite como lote de uno ("Factura C · 1 de 1"), como con `--cargar`. Si el archivo pide guardar el cliente (`guardarCliente`), se guarda después del CAE, como con el comando.
+
+**Un lote** se recorre con la [vista del lote](lotes-y-json.md#la-vista-del-lote-en-la-terminal) de `--cargar`: `←` y `→` pasan de uno a otro, `espacio` saca o vuelve a sumar el actual, `⏎` sigue con los marcados y `esc` sale ("No se emitió nada." y vuelve al menú). En el asistente, además, `e` edita el que se ve:
+
+- Pregunta **¿Qué datos cambiamos?** con la condición frente al IVA (salvo a consumidor final), el concepto y el monto total, cada uno con su valor actual. Lo demás se cambia en el archivo.
+- Vuelve a validar solo ese comprobante, como `--cargar` con el dato cambiado. Si no pasa, muestra el error, queda como estaba y vuelve a la lista de datos.
+- La vista se abre de nuevo con los mismos marcados, parada en el editado y con su vista previa nueva. El archivo no se modifica.
+
+Al seguir, pregunta "¿Emitimos los 3 comprobantes en testing?". Si van todos, sin sacar ni editar ninguno, antes muestra el comando equivalente, `arcli fc --cargar <ruta> --testing --emitir`, que emite el archivo entero sin preguntar; con uno sacado o editado no lo muestra, porque el comando no haría lo mismo. Como emite el archivo entero, no sirve para reintentar un lote en el que ARCA rechazó alguno: volvería a emitir los que ya tienen CAE. Esc en "¿Emitimos?" vuelve a la vista con lo marcado. El resultado es el del comando: el resumen del lote arriba y cada comprobante con la misma vista ([El resultado del lote en texto](lotes-y-json.md#el-resultado-del-lote-en-texto)).
+
+El asistente pregunta "¿Emitimos?" siempre, con un comprobante o con un lote: no mira las claves `emitir` y `previsualizar` del archivo ni `emitirPorDefecto` de la config. Las usa el comando.
+
 ## Consultas
 
-Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-obligado`, `monotributo` y `parametros`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
+Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-obligado`, `monotributo`, `parametros` y `estado`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
 
 | Opción                            | Qué hace                                                                                                                                                                                                                |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -312,6 +335,7 @@ Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-o
 | Monedas y cotizaciones            | Las monedas de la tabla de ARCA (el dólar primero, sin el peso), filtrando por nombre o código. Enter muestra la cotización oficial con el nombre de la moneda, como `arcli parametros cotizacion`, y vuelve a la lista |
 | Categorías del monotributo        | Topes de ingresos y cuota mensual de cada categoría, como `arcli monotributo`, y después **¿Y ahora?** ([abajo](#categorías-del-monotributo))                                                                           |
 | Tablas de ARCA                    | Las de `arcli parametros` menos monedas, que está en Monedas y cotizaciones: puntos de venta, comprobantes, documentos, alícuotas, IVA del receptor, conceptos, opcionales y tributos ([abajo](#tablas-de-arca))        |
+| Estado de ARCA                    | Lo mismo que `arcli estado` (servidores, exportación, tiempo de respuesta y punto de venta) y la cotización oficial del dólar                                                                                           |
 
 **Emitir una factura a este CUIT** arranca "Emitir factura" con el CUIT, el nombre, el domicilio y la condición frente al IVA del padrón ya cargados: no pregunta a quién le facturás y pasa directo al comprobante, el concepto y el monto. La condición IVA se pregunta solo si el padrón no la informa o no sirve para la letra elegida (por ejemplo, un responsable inscripto en una factura B). Volver desde el primer paso vuelve a la pregunta; al terminar, vuelve al menú principal.
 
@@ -420,10 +444,6 @@ En **¿Qué hacemos con ACME S.A.?**:
 
 Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con cómo volver a una copia y seguís en este menú.
 
-## Estado de ARCA
-
-Muestra lo mismo que `arcli estado` (servidores, exportación, tiempo de respuesta y punto de venta) y la cotización oficial del dólar.
-
 ## Volver, cancelar y salir
 
 - **Volver al paso anterior:** **Esc**, en las listas y en las preguntas de texto. En las listas también está la opción **"← Volver"**, y en las de texto escribir **`<`** hace lo mismo, por si la terminal no manda Esc. Si volvés desde la primera pregunta, volvés al menú. Cada pregunta es un paso: "Volver" lleva a la inmediatamente anterior, también dentro de un mismo dato (de "Monto total" a "¿Mismo monto?", de "Período hasta" a "Período desde", del alias del CBU al CBU). Al volver a una pregunta, lo que habías respondido arranca marcado en las listas y escrito en las de texto (Enter lo mantiene; se puede editar o borrar). Si cambiás una respuesta, se descarta solo lo que dependía de ella, así un cambio de camino no deja datos viejos: si cambiás el comprobante, el receptor y su condición frente al IVA se preguntan de cero; si cambiás de DNI a CUIT, el número; si cambiás la moneda, cómo te pagan y la cotización. Lo demás (el concepto, el monto, el exento) arranca con lo que habías respondido, también los opcionales marcados (en la `E`, también los ítems cargados, que son un paso propio y no un opcional), salvo lo que dejó de aplicar o, en "Repetir", lo copiado si elegiste otro comprobante (la alícuota y el exento; en la `E`, los ítems, el idioma, el CUIT del país y la descripción del incoterm). En la factura `E`, además, el opcional "CUIT del país" se olvida si cambiás el destino, y "Descripción del incoterm", si cambiás el incoterm.
@@ -431,7 +451,7 @@ Muestra lo mismo que `arcli estado` (servidores, exportación, tiempo de respues
 - **Editar datos antes de emitir:** **No, editar datos** en "¿Emitimos…?" abre "¿Qué datos cambiamos?", con cada dato y su valor actual (`Monto total — $ 1.000`). Marcás uno o más y se preguntan solo esos, con lo que habías respondido ya escrito, más lo que el cambio deje sin responder (por ejemplo, el documento del consumidor final si el monto nuevo llega a $ 10.000.000); después vuelve a la vista previa y al comando equivalente, con lo editado. Un dato con varias preguntas es una sola fila: el receptor y su documento, la cuenta bancaria (la lista, y el CBU y el alias de "Otra cuenta"; sin cuentas guardadas, **CBU y alias**), "¿Total o parcial?" y el monto de una nota, "¿Mismo monto?" y el monto en "Repetir"; los opcionales son la fila **Opcionales**. En la `E`, también el país de destino y su CUIT, y "¿Cómo te pagan?" con la cotización; si cambiás la moneda, vuelve a los ítems con el aviso de revisar los importes, sin borrarlos. Esc en la primera pregunta editada vuelve a la lista con lo marcado, y Esc (o Enter sin marcar nada) en la lista vuelve a "¿Emitimos…?" con la misma vista previa, sin consultar ARCA de nuevo. Si cambiás el CUIT, el padrón se consulta de nuevo; uno ya consultado en el mismo flujo, no. No se editan el tipo de comprobante ni el punto de venta; en las notas, tampoco el comprobante asociado (sí la condición frente al IVA; la moneda, la alícuota y la anulación, no), y en "Repetir", el comprobante que repetís y su receptor (ni el CUIT ni la condición frente al IVA). En las notas `E`, tampoco la factura asociada, su punto de venta ni la moneda de la nota, y en "Repetir" `E`, la factura que repetís y lo que se copia de ella (cliente, destino, moneda e incoterm). Para cambiar eso, **No, dejar sin emitir** y empezá de nuevo. Está en todos los comprobantes del asistente: factura, recibo, FCE, notas y "Repetir" A, B y C, y la `E`, sus notas y "Repetir" `E`.
 - **Si la vista previa rechaza algo:** el asistente muestra el error, avisa que no se emitió nada y vuelve a la última pregunta con todo lo respondido, en vez de volver al menú. Desde ahí corregís el dato o volvés con Esc hasta la pregunta que lo pide. Vale también si ARCA no tiene la cotización de la moneda. Cualquier otro error de ARCA o de la red sigue volviendo al menú, como antes. Si una regla entre dos respuestas no se cumple (por ejemplo, un período que termina después de la fecha de la nota, que va con la de hoy si no la elegís en los opcionales), el asistente vuelve antes a la pregunta que la resuelve, con el aviso y las dos salidas: corregir esa respuesta o volver y elegir otra fecha en los opcionales; ahí la misma respuesta ya no pasa.
 - `Ctrl+C` durante una pregunta cancela el flujo actual y vuelve al menú. Nada se emite hasta confirmar en el último paso.
-- `Ctrl+C` mientras se espera a ARCA (una consulta, la vista previa, el último número, el padrón, una cotización o una tabla) deja de esperar, corta la conexión y vuelve enseguida al menú: "Cancelado." en Consultas, Estado de ARCA y Configuración, y "Cancelado. No se emitió nada." en los flujos que emiten. Al arrancar, mientras se espera el estado de ARCA, la barra queda sin verificar y se muestra el menú. Si en ese momento se estaba pidiendo el ticket de acceso a ARCA, ese pedido sigue por detrás hasta un minuto: el asistente vuelve igual al menú, pero **Salir** puede tardar en cerrarlo.
+- `Ctrl+C` mientras se espera a ARCA (una consulta, la vista previa, el último número, el padrón, una cotización o una tabla) deja de esperar, corta la conexión y vuelve enseguida al menú: "Cancelado." en Consultas (Estado de ARCA incluido) y Configuración, y "Cancelado. No se emitió nada." en los flujos que emiten. Al arrancar, mientras se espera el estado de ARCA, la barra queda sin verificar y se muestra el menú. Si en ese momento se estaba pidiendo el ticket de acceso a ARCA, ese pedido sigue por detrás hasta un minuto: el asistente vuelve igual al menú, pero **Salir** puede tardar en cerrarlo.
 - `Ctrl+C` con el comprobante ya enviado a ARCA no corta: se espera la respuesta con el mismo aviso que en los comandos, y el asistente sigue como siempre (el CAE, el PDF, "¿Guardamos…?") hasta el menú. Un segundo `Ctrl+C` deja de esperar, avisa que puede haberse emitido igual con el comando para verificarlo y cierra el asistente. Mientras se genera el PDF, `Ctrl+C` deja de generarlo ("Se cortó antes de generar el PDF.") sin perder el CAE y vuelve al menú. Detalle en [Cortar mientras se emite](input-output.md#cortar-mientras-se-emite).
 - `SIGTERM` (por ejemplo, `kill <pid>`) no vuelve al menú: corta como en los comandos. Si el comprobante ya se envió, se espera la respuesta, se escribe el resultado y después se cierra el asistente ([detalle](input-output.md#cortar-mientras-se-emite)).
 - **Esc** o `Ctrl+C` en el menú principal, o elegir **Salir**, cierra el asistente.
@@ -439,7 +459,7 @@ Muestra lo mismo que `arcli estado` (servidores, exportación, tiempo de respues
 ## Qué no hace (todavía)
 
 - Varias alícuotas en un mismo comprobante: se resuelven con el comando equivalente y `--alicuota TASA:MONTO`. Por lo mismo, una nota sobre una factura con varias alícuotas solo puede ser parcial, y al repetirla hay que elegir la alícuota.
-- Facturas por lote: siguen siendo `--cargar` con un JSON.
+- La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 

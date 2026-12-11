@@ -13,6 +13,7 @@ import { runMonotributoQuery } from '../monotributo.flow';
 import type { FilterListRow } from '../prompts';
 import { runQueriesMenu } from '../queries.flow';
 import type { InteractiveSession } from '../session';
+import { runStatusFlow } from '../status.flow';
 
 import { createScript, type ScriptedAnswer } from './script';
 
@@ -43,6 +44,7 @@ vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
 vi.mock('../history.flow', () => ({ runHistoryFlow: vi.fn() }));
 vi.mock('../invoice.flow', () => ({ runInvoiceFlow: vi.fn() }));
 vi.mock('../monotributo.flow', () => ({ runMonotributoQuery: vi.fn() }));
+vi.mock('../status.flow', () => ({ runStatusFlow: vi.fn() }));
 
 /** Filas que mostro la ultima lista filtrable, para revisar el orden y el encabezado. */
 const filterLists: Array<{ header?: string; message: string; rows: readonly string[] }> = [];
@@ -163,6 +165,26 @@ describe('Consultas del modo interactivo', () => {
     await runQueriesMenu(createSession());
 
     expect(runHistoryFlow).toHaveBeenCalledTimes(1);
+  });
+
+  // Antes en el menú principal (11/12): así el menú entra en 80x24 sin esperar a ARCA.
+  it('"Estado de ARCA" es la última opción, avisa que se mostró y vuelve al submenú', async () => {
+    const onStatusShown = vi.fn();
+
+    script = createScript([
+      [/consultar/, 'Estado de ARCA'],
+      [/consultar/, BACK],
+    ]);
+
+    await runQueriesMenu(createSession(), onStatusShown);
+
+    const names = (script.chooseStep.mock.calls[0]?.[1] ?? []).map((choice) =>
+      stripAnsi((choice as { name: string }).name),
+    );
+
+    expect(names.at(-1)).toContain('Estado de ARCA');
+    expect(runStatusFlow).toHaveBeenCalledTimes(1);
+    expect(onStatusShown).toHaveBeenCalledTimes(1);
   });
 
   it('"Categorías del monotributo" va entre monedas y tablas, y vuelve al submenú', async () => {

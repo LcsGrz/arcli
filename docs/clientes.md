@@ -119,7 +119,7 @@ Se vacían sus datos y deja de aparecer en la lista. Lo emitido no cambia.
 
 ## En el asistente
 
-`arcli` sin argumentos tiene **Clientes** en el menú principal, entre Consultas y Estado de ARCA, con lo mismo que los comandos ([Modo interactivo](modo-interactivo.md#clientes)):
+`arcli` sin argumentos tiene **Clientes** en el menú principal, entre Consultas y Configuración, con lo mismo que los comandos ([Modo interactivo](modo-interactivo.md#clientes)):
 
 - **Buscar un cliente…:** la lista, los que usaste primero, que se filtra escribiendo como `arcli clientes <texto>`. Al elegir uno, la ficha de `clientes ver` y qué hacer: **Emitir una factura a este cliente** (la E, si es del exterior), **Editar** (cada dato con su valor y, aparte, sus valores habituales; **✓ Listo**, al pie, guarda) o **Eliminar** (pregunta con "No" marcado).
 - **Agregar un cliente:** el documento (o "Del exterior, sin documento"), el padrón con CUIT en producción, el alias (propuesto desde la razón social, `acme-sa`; vacío, sin alias) y "¿Agregás más datos?" para el resto, también los **Valores habituales**.

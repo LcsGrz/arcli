@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
@@ -44,6 +45,12 @@ vi.mock('../prompts', async (original) =>
   (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
 );
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
+// "Cargar un archivo": la vista del lote marca todos y la del resultado se cierra (sus teclas, en
+// batch-review-prompt.edit.test.ts); acá se prueban las señales mientras se emite.
+vi.mock('../batch-review', () => ({
+  reviewBatch: vi.fn(async () => [1, 2, 3]),
+  reviewBatchResult: vi.fn(async () => undefined),
+}));
 vi.mock('../../../services/arca/wsfe-status', async () => ({
   fetchWsfeServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
 }));
@@ -504,6 +511,33 @@ describe('Consultas → "Datos de un CUIT" → emitirle una factura', () => {
     expect(run.error).toBeUndefined();
     expect(run.menus).toHaveLength(2);
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
+});
+
+describe('Cargar un archivo: un lote', () => {
+  const LOTE = fileURLToPath(new URL('../../../../ejemplos/lote-facturas.json', import.meta.url));
+  const TO_EMISSION: Steps = [
+    [MENU, 'Cargar un archivo'],
+    [/comprobante/, 'Factura C'],
+    [/archivo/, LOTE],
+  ];
+
+  it('Ctrl+C con el primero enviado: lo espera, no envía los demás, dice cuáles quedaron y vuelve al menú', async () => {
+    const listeners = signalListeners();
+    const sent = ctrlCDuring(sdk.wsfe.createVoucher, { cancellable: false });
+    const run = await runMenu([...TO_EMISSION, EMIT, EXIT], { pending: sent });
+
+    expect(sent.reached(), 'nunca llegó a emitir').toBe(true);
+    expect(plain(sent.whileWaiting())).toContain(WAITING_NOTICE);
+    expect(run.error).toBeUndefined();
+    // Termina el que estaba en curso y no empieza el siguiente, como `--cargar`.
+    expect(sdk.wsfe.createVoucher).toHaveBeenCalledOnce();
+    expect(plain(run.output)).toMatch(CAE);
+    expect(plain(run.output)).toContain('Cortaste el lote con Ctrl+C.');
+    expect(run.emitted).toHaveLength(1);
+    expect(run.menus).toHaveLength(2);
+    expect(process.kill).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(signalListeners()).toEqual(listeners), { timeout: REPEATED_SIGNAL_MS * 3 });
   });
 });
 

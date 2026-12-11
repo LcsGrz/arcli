@@ -1,4 +1,5 @@
 import { BACK } from '../../../modules/interactive/wizard';
+import { resolveTypedPath } from '../path-input';
 
 import { createScript, type ScriptedAnswer } from './script';
 
@@ -38,6 +39,12 @@ export function scriptedPrompts(actual: typeof import('../prompts')): typeof imp
 
   return {
     ...actual,
+    // Como el campo de verdad (`pathInput`), devuelve la ruta absoluta, sin comillas ni escapes.
+    askPathStep: asking(async (message: string) => {
+      const answer = await script.askTextStep(message);
+
+      return typeof answer === 'string' ? resolveTypedPath(answer) : answer;
+    }),
     askText,
     askTextStep: askText,
     chooseFromFilterList: asking((...args: Parameters<typeof script.chooseFromFilterList>) =>

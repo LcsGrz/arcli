@@ -28,7 +28,7 @@ function readBillingCommand(command: Command): { readonly flags: BillingFlags; r
 }
 
 function planOf(
-  read: ReturnType<typeof readBillingCommand>,
+  read: { readonly flags: BillingFlags; readonly source: unknown },
   shortcut: VoucherShortcut,
   defaults: BillingDefaults,
   clock: Clock,
@@ -89,8 +89,21 @@ export async function loadBillingCommandPlan(
   clock: Clock = systemClock,
   options: { readonly collectErrors?: boolean } = {},
 ): Promise<BillingInputPlan> {
-  const read = readBillingCommand(command);
+  return loadBillingSourcePlan(readBillingCommand(command), shortcut, defaults, lookup, clock, options);
+}
 
+/**
+ * Lo de `loadBillingCommandPlan` con los flags y el JSON ya leídos: también "Cargar un archivo" del asistente, sin
+ * flags y con el JSON del archivo, o con un comprobante del lote ya editado. Valida exactamente lo mismo que `--cargar`.
+ */
+export async function loadBillingSourcePlan(
+  read: { readonly flags: BillingFlags; readonly source: unknown },
+  shortcut: VoucherShortcut,
+  defaults: BillingDefaults,
+  lookup: BillingSavedClientsLookup,
+  clock: Clock = systemClock,
+  options: { readonly collectErrors?: boolean } = {},
+): Promise<BillingInputPlan> {
   // Un cliente guardado y guardar el receptor son un error de entrada aunque el cliente no exista: antes de buscarlo (H3).
   assertBillingSaveClientNotWithSavedClient(read.flags, read.source);
 

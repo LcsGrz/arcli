@@ -214,6 +214,50 @@ async function writeInterruptedResults(
   }
 }
 
+/**
+ * Lo que sigue a emitir A, B, C y FCE, de uno o de un lote: el resultado con sus PDF (`writeResultsWithPdfs`) y los
+ * avisos de los clientes guardados. Un lote cortado muestra lo ya emitido y después tira su error. Lo usan el comando
+ * y "Cargar un archivo" del asistente; el exit code lo decide quien llama.
+ */
+export async function deliverBillingOutcome(
+  outcome: Awaited<ReturnType<typeof emitBilling>>,
+  options: Parameters<typeof writeResultsWithPdfs>[1],
+  savedClients: ReturnType<typeof savedClientsAccess>,
+): Promise<void> {
+  const { results } = outcome;
+  const json = options.output.outputJson;
+
+  if ('error' in outcome) {
+    const perVoucherShown = await writeInterruptedResults(results, {
+      ...options,
+      // Cortado con una señal: no se abre la vista, sale todo seguido.
+      batchViewShown: Boolean(options.batchViewShown) && !isCutBySignal(outcome.error),
+      banner: !options.batchViewShown,
+      pendingError: outcome.error,
+    });
+
+    await writeSavedClientNotices(results, savedClients, json, { perVoucherShown });
+
+    throw outcome.error;
+  }
+
+  let perVoucherShown = false;
+
+  try {
+    perVoucherShown = await writeResultsWithPdfs(results, options);
+  } catch (error) {
+    // Lo emitido con CAE siempre se dice: si la entrega de un lote falla (la pregunta del PDF, la vista), como en un
+    // lote cortado.
+    if (!json && showsBatchResult(results, options.output.positions)) {
+      warnPartialResultsFailure(results);
+    }
+
+    throw error;
+  } finally {
+    await writeSavedClientNotices(results, savedClients, json, { perVoucherShown });
+  }
+}
+
 export interface BillingCommandOptions {
   /** Avisos que arma quien llama, como los flags de la E salteados en `arcli factura a`. */
   readonly extraWarnings?: readonly string[];
@@ -365,42 +409,13 @@ export async function executeBillingCommand(
           scope: { ...plan, excluded },
         }),
       async (outcome, interruption) => {
-        const { results } = outcome;
-
         spinner?.stop();
 
-        if ('error' in outcome) {
-          const perVoucherShown = await writeInterruptedResults(results, {
-            ...deliveryOptions,
-            // Cortado con una señal: no se abre la vista, sale todo seguido.
-            batchViewShown: deliveryOptions.batchViewShown && !isCutBySignal(outcome.error),
-            banner: !deliveryOptions.batchViewShown,
-            interruption,
-            pendingError: outcome.error,
-          });
-
-          await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });
-
-          throw outcome.error;
+        if (!('error' in outcome)) {
+          setExitCodeForResults(outcome.results);
         }
 
-        setExitCodeForResults(results);
-
-        let perVoucherShown = false;
-
-        try {
-          perVoucherShown = await writeResultsWithPdfs(results, { ...deliveryOptions, interruption });
-        } catch (error) {
-          // Lo emitido con CAE siempre se dice: si la entrega de un lote falla (la pregunta del PDF, la vista), como en
-          // un lote cortado.
-          if (!runtime.outputJson && showsBatchResult(results, deliveryOptions.output.positions)) {
-            warnPartialResultsFailure(results);
-          }
-
-          throw error;
-        } finally {
-          await writeSavedClientNotices(results, savedClients, runtime.outputJson, { perVoucherShown });
-        }
+        await deliverBillingOutcome(outcome, { ...deliveryOptions, interruption }, savedClients);
       },
     );
   } catch (error) {

@@ -65,12 +65,32 @@ export interface BatchReviewItem {
 type BatchReviewMode = 'result' | 'review';
 
 export interface BatchReviewConfig {
+  /** Solo en la vista previa: el lugar en el archivo del que se ve al abrir; por defecto, el primero. */
+  readonly current?: number;
+  /**
+   * Solo en la vista previa del asistente: `e` cierra la vista para editar el que se ve (`BatchReviewEdit`). En el
+   * comando no se edita, solo se saca.
+   */
+  readonly editable?: boolean;
   readonly items: readonly BatchReviewItem[];
+  /** Solo en la vista previa: el lugar en el archivo de los que arrancan marcados; por defecto, todos. */
+  readonly kept?: readonly number[];
   /** Por defecto, `review`. */
   readonly mode?: BatchReviewMode;
   /** El alto de la terminal; por defecto, el de stdout. */
   readonly rows?: number;
 }
+
+/** `e` en la vista previa del asistente: editar el que se ve (`edit`), con los que siguen marcados (`kept`). */
+interface BatchReviewEdit {
+  /** Su lugar en el archivo, desde 1. */
+  readonly edit: number;
+  /** El lugar en el archivo de los marcados, para volver a abrir la vista igual. */
+  readonly kept: readonly number[];
+}
+
+/** Lo que devuelve la vista: los que se emiten, `false` con Esc (o al cerrar el resultado) o editar uno. */
+export type BatchReviewAnswer = BatchReviewEdit | false | readonly number[];
 
 /**
  * Lo que marca la tira de cada uno, en el orden del lote: en la vista previa, si se emite; en el resultado, si tuvo
@@ -80,8 +100,8 @@ type Flags = readonly boolean[];
 
 /** Lo que cambia de un modo a otro: las marcas del paginador, su texto, las teclas y como se ve el recuadro. */
 interface ModeView {
-  /** Las teclas propias del modo, despues de ←→ y ↑↓. */
-  readonly keys: (flag: boolean) => ReadonlyArray<readonly [string, string]>;
+  /** Las teclas propias del modo, despues de ←→ y ↑↓; `editable`, con la de editar. */
+  readonly keys: (flag: boolean, editable: boolean) => ReadonlyArray<readonly [string, string]>;
   /** `item`, el comprobante de la marca: en el resultado, su ícono sale de cómo salió (`batchResultOutcome`). */
   readonly mark: (flag: boolean, isCurrent: boolean, item: BatchReviewItem | undefined) => string;
   readonly panelLines: (item: BatchReviewItem | undefined, flag: boolean) => string[];
@@ -124,8 +144,9 @@ const MODES: Record<BatchReviewMode, ModeView> = {
     position: () => [],
   },
   review: {
-    keys: (kept) => [
+    keys: (kept, editable) => [
       ['espacio', kept ? 'no emitir' : 'emitir'],
+      ...(editable ? [['e', 'editar'] as const] : []),
       [uiSymbol('keyEnter'), 'seguir'],
       ['esc', 'salir'],
     ],
@@ -163,12 +184,12 @@ function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], cur
 }
 
 /** La linea de teclas; si no entra, se parte entre una tecla y otra, nunca en el medio de una. */
-function keysHelp(view: ModeView, flag: boolean, scrolls: boolean, columns: number): string {
+function keysHelp(view: ModeView, flag: boolean, scrolls: boolean, columns: number, editable: boolean): string {
   // Los simbolos de la ayuda de teclas del tema, como en "Ver todas las columnas" y la lista de filas.
   const keys: Array<readonly [string, string]> = [
     [uiSymbol('keysSide'), 'otro comprobante'],
     ...(scrolls ? [[uiSymbol('keysMove'), 'ver más'] as const] : []),
-    ...view.keys(flag),
+    ...view.keys(flag, editable),
   ];
 
   const separator = colorize(` ${uiSymbol('separator')} `, 'muted');
@@ -248,6 +269,7 @@ function layout(
   const columns = process.stdout.columns || DEFAULT_COLUMNS;
   const rows = config.rows ?? (process.stdout.rows || DEFAULT_ROWS);
   const flag = flags[current] === true;
+  const editable = config.editable === true && config.mode !== 'result';
   const strip = formatBatchPager(view, config.items, current, flags);
   const lines = view.panelLines(config.items[current], flag);
   const errorLine = error ? colorize(`> ${error}`, 'danger') : '';
@@ -257,11 +279,11 @@ function layout(
   const panelRoom = (option: Option, scrolls: boolean) =>
     room -
     (option.blanks ? BLANK_LINES : 0) -
-    (option.help ? heightOf(keysHelp(view, flag, scrolls, columns), columns) : 0);
+    (option.help ? heightOf(keysHelp(view, flag, scrolls, columns, editable), columns) : 0);
   const whole = (option: Option): Layout => ({
     ...option,
     errorLine,
-    help: option.help ? keysHelp(view, flag, false, columns) : '',
+    help: option.help ? keysHelp(view, flag, false, columns, editable) : '',
     hints: false,
     lines,
     maxOffset: 0,
@@ -274,7 +296,7 @@ function layout(
     return {
       ...option,
       errorLine,
-      help: option.help ? keysHelp(view, flag, true, columns) : '',
+      help: option.help ? keysHelp(view, flag, true, columns, editable) : '',
       hints,
       lines,
       maxOffset: lines.length - size,
@@ -323,6 +345,7 @@ function doneLine(kept: Flags, items: readonly BatchReviewItem[]): string {
 const isLeft = (key: KeypressEvent) => key.name === 'left';
 const isRight = (key: KeypressEvent) => key.name === 'right';
 const isEscape = (key: KeypressEvent) => key.name === 'escape';
+const isEdit = (key: KeypressEvent) => key.name === 'e' && !key.ctrl;
 
 type Status = 'cancelled' | 'done' | 'idle';
 
@@ -332,88 +355,103 @@ type Status = 'cancelled' | 'done' | 'idle';
  *
  * - En la vista previa (`review`), la tira marca cuales se emiten: espacio saca el actual o lo vuelve a sumar, Enter
  *   sigue con los marcados y Esc sale sin ninguno (`false`). Devuelve el lugar en el archivo (desde 1) de los que se
- *   emiten.
+ *   emiten. En el asistente (`editable`), `e` la cierra para editar el que se ve (`BatchReviewEdit`), y al volver se
+ *   abre con `kept` y `current`.
  * - En el resultado (`result`), la tira marca como salio cada uno (bien, con avisos, con problemas, sin emitir) y no hay nada que sacar: Enter o Esc cierran
  *   (`false`) sin dejar nada en pantalla, porque el resumen ya quedo arriba.
  *
  * Ctrl+C lo corta como a cualquier pregunta. Se abre con `reviewBatchPanels` o `showBatchResultPanels` de `prompts`,
  * como toda pregunta.
  */
-export const batchReviewPrompt = createPrompt(
-  (config: BatchReviewConfig, done: (value: readonly number[] | false) => void) => {
-    const { items } = config;
-    const isResult = config.mode === 'result';
-    const [status, setStatus] = useState<Status>('idle');
-    const [current, setCurrent] = useState(0);
-    const [kept, setKept] = useState<Flags>(() => items.map(() => true));
-    const [offset, setOffset] = useState(0);
-    const [error, setError] = useState<string | undefined>(undefined);
-    const flags = isResult ? items.map(({ problem }) => problem === true) : kept;
+export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: (value: BatchReviewAnswer) => void) => {
+  const { items } = config;
+  const isResult = config.mode === 'result';
+  const [status, setStatus] = useState<Status>('idle');
+  const [current, setCurrent] = useState(() =>
+    Math.max(
+      0,
+      items.findIndex(({ index }) => index === config.current),
+    ),
+  );
+  const [kept, setKept] = useState<Flags>(() => items.map(({ index }) => config.kept?.includes(index) ?? true));
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const flags = isResult ? items.map(({ problem }) => problem === true) : kept;
 
-    useKeypress((key, rl) => {
-      // Lo que se tipea no es una respuesta: readline no tiene que juntarlo.
-      rl.clearLine(0);
+  useKeypress((key, rl) => {
+    // Lo que se tipea no es una respuesta: readline no tiene que juntarlo.
+    rl.clearLine(0);
 
-      if (status !== 'idle') {
-        return;
-      }
-
-      setError(undefined);
-
-      if (isResult && (isEnterKey(key) || isEscape(key))) {
-        setStatus('cancelled');
-        done(false);
-      } else if (isEnterKey(key)) {
-        const chosen = items.filter((_, position) => kept[position]).map(({ index }) => index);
-
-        if (chosen.length === 0) {
-          setError(NOTHING_MARKED);
-        } else {
-          setStatus('done');
-          done(chosen);
-        }
-      } else if (isEscape(key)) {
-        setStatus('cancelled');
-        done(false);
-      } else if (isLeft(key) || isRight(key)) {
-        const next = Math.min(items.length - 1, Math.max(0, current + (isRight(key) ? 1 : -1)));
-
-        if (next !== current) {
-          setCurrent(next);
-          setOffset(0);
-        }
-      } else if (isSpaceKey(key) && !isResult) {
-        setKept(kept.map((value, position) => (position === current ? !value : value)));
-      } else if (isUpKey(key) || isDownKey(key)) {
-        const { maxOffset } = layout(config, { current, error: undefined, flags });
-
-        setOffset(Math.min(maxOffset, Math.max(0, offset + (isDownKey(key) ? 1 : -1))));
-      }
-    });
-
-    if (status === 'cancelled') {
-      return '';
+    if (status !== 'idle') {
+      return;
     }
 
-    if (status === 'done') {
-      return doneLine(kept, items);
+    setError(undefined);
+
+    if (isResult && (isEnterKey(key) || isEscape(key))) {
+      setStatus('cancelled');
+      done(false);
+    } else if (isEnterKey(key)) {
+      const chosen = items.filter((_, position) => kept[position]).map(({ index }) => index);
+
+      if (chosen.length === 0) {
+        setError(NOTHING_MARKED);
+      } else {
+        setStatus('done');
+        done(chosen);
+      }
+    } else if (isEscape(key)) {
+      setStatus('cancelled');
+      done(false);
+    } else if (isLeft(key) || isRight(key)) {
+      const next = Math.min(items.length - 1, Math.max(0, current + (isRight(key) ? 1 : -1)));
+
+      if (next !== current) {
+        setCurrent(next);
+        setOffset(0);
+      }
+    } else if (isEdit(key) && config.editable && !isResult) {
+      const edited = items[current];
+
+      if (edited) {
+        // Como Esc, no deja nada en pantalla: el asistente pregunta qué cambiar y vuelve a abrirla.
+        setStatus('cancelled');
+        done({
+          edit: edited.index,
+          kept: items.filter((_, position) => kept[position]).map(({ index }) => index),
+        });
+      }
+    } else if (isSpaceKey(key) && !isResult) {
+      setKept(kept.map((value, position) => (position === current ? !value : value)));
+    } else if (isUpKey(key) || isDownKey(key)) {
+      const { maxOffset } = layout(config, { current, error: undefined, flags });
+
+      setOffset(Math.min(maxOffset, Math.max(0, offset + (isDownKey(key) ? 1 : -1))));
     }
+  });
 
-    const screen = layout(config, { current, error, flags });
+  if (status === 'cancelled') {
+    return '';
+  }
 
-    const blank = screen.blanks ? [''] : [];
+  if (status === 'done') {
+    return doneLine(kept, items);
+  }
 
-    return (
-      [
-        ...blank,
-        ...screen.strip,
-        ...blank,
-        ...blank,
-        ...visiblePanel(screen, offset),
-        ...blank,
-        ...(screen.errorLine ? [screen.errorLine] : []),
-        ...(screen.help ? [screen.help] : []),
-      ].join('\n') + CURSOR_HIDE
-    );
-  },
-);
+  const screen = layout(config, { current, error, flags });
+
+  const blank = screen.blanks ? [''] : [];
+
+  return (
+    [
+      ...blank,
+      ...screen.strip,
+      ...blank,
+      ...blank,
+      ...visiblePanel(screen, offset),
+      ...blank,
+      ...(screen.errorLine ? [screen.errorLine] : []),
+      ...(screen.help ? [screen.help] : []),
+    ].join('\n') + CURSOR_HIDE
+  );
+});
