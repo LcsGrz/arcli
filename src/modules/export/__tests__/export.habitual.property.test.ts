@@ -5,7 +5,7 @@ import { isSameCurrency } from '../../billing/currency-codes';
 import { companyClient, foreignClient } from '../../clients/__tests__/client-store.fixtures';
 import type { ClientData, StoredClient } from '../../clients/client-store';
 import { resolveExportInput } from '../export.input';
-import type { ExportJsonInput } from '../export.json-input';
+import type { ExportFlagInput, ExportJsonInput } from '../export.json-input';
 import { EXPORT_CREDIT_NOTE_KIND } from '../export.kinds';
 import type { ExportSavedClient } from '../export.saved-client';
 
@@ -41,7 +41,7 @@ describe('valores habituales en la E (propiedades)', () => {
       fc.property(layer, layer, layer, (flags, file, client) => {
         const { input } = resolveExportInput({
           file: defined(file) as ExportJsonInput,
-          flags: { cliente: 'acme-us', ...defined(flags) } as ExportJsonInput,
+          flags: { cliente: 'acme-us', ...defined(flags) } as ExportFlagInput,
           now: NOW,
           savedClient: saved(foreignClient({ valoresPorDefecto: { e: defined(client) } })),
         });

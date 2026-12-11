@@ -118,6 +118,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** en un lote cortado, cada procesado lleva su lugar sobre el total del archivo (`Factura C · 1 de 4`), no sobre los procesados (#402).
 - **Facturas:** con `--cliente` y sin PDF, el nombre y el domicilio del cliente guardado ya no disparan el aviso de `--receptor-nombre` y `--receptor-domicilio` (#413).
 - **Datos locales:** los comandos que ARCLI sugiere con el alias de un cliente o el nombre de una cuenta con espacios lo llevan entre comillas (#410).
+- **Facturas:** guardar el cliente de un comprobante de `--cargar` con `tipoDocumento` y sin `numeroDocumento` falla por el número, no como consumidor final (#420).
 
 <details><summary>Detalle</summary>
 
@@ -126,6 +127,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Un comprobante de ARCA que no se puede guardar.** En `consultar`, `ultimos` y el asistente, si ARCA devuelve un comprobante con un dato que ARCLI no puede pasar a la base (por ejemplo, una alícuota que no es un número), la consulta ya no termina con un error inesperado: se muestra igual, ese no se guarda, el aviso de no guardado dice "falló algo inesperado" (con `--json`, en stderr, como los demás avisos de la base) y los demás de la lista se guardan. El JSON y el exit code de una consulta que sale bien no cambian.
 
 **Alias con espacios en los comandos sugeridos.** Un alias de cliente puede tener espacios (`panaderia centro`), y los comandos que ARCLI sugiere con él (`arcli clientes editar`, `--cliente` en avisos y errores, el aviso del padrón al agregar y el de Clientes en el asistente) salían sin comillas: copiados tal cual, la shell los partía. Ahora van entre comillas simples (`arcli clientes editar 'panaderia centro'`), que bash, zsh, fish y PowerShell leen igual, como ya hacía el comando equivalente del asistente. Lo mismo con el nombre de una cuenta bancaria en `arcli config establecer cuenta`. Un alias con una comilla simple, que cada shell escapa distinto, no va en el comando: va el documento del cliente o, en una cuenta, `<nombre>`. Sin espacios, los comandos no cambian; `--json` tampoco, salvo el texto de `sugerencia`.
+
+**Guardar el cliente sin número de documento.** Con `--guardar-cliente` o la clave `guardarCliente`, un comprobante de `--cargar` con `"tipoDocumento": "cuit"` (o `cuil` o `dni`) y sin `numeroDocumento` daba "Un consumidor final sin documento no se puede guardar como cliente". Ahora da el error de siempre sin el número, "La factura C requiere documento del receptor. Usá `--cuit`.", con el mismo `INPUT_VALIDATION_ERROR` y antes de ARCA. Un consumidor final sin documento sigue como antes.
 
 </details>
 

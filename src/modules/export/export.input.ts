@@ -7,7 +7,12 @@ import type { StoredClient } from '../clients/client-store';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { discardExportOverridden } from './export.input-overrides';
-import { type ExportJsonInput, exportJsonInputWarnings, mapExportJsonItems } from './export.json-input';
+import {
+  type ExportFlagInput,
+  type ExportJsonInput,
+  exportJsonInputWarnings,
+  mapExportJsonItems,
+} from './export.json-input';
 import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
@@ -25,7 +30,7 @@ const ITEMS_DESCRIPTION_WARNING =
  * Lo escrito en los flags, con la forma del JSON de `--cargar`. Quien los lee detecta los incompatibles y los deja en
  * `errors` en lugar de tirarlos, para que salgan en su lugar entre los demás controles.
  */
-export interface ExportFlags extends ExportJsonInput {
+export interface ExportFlags extends ExportFlagInput {
   readonly errors?: { readonly pdf?: AppError };
 }
 
@@ -64,7 +69,7 @@ export interface ExportInputPlan {
 
 interface ExportInputLayers {
   readonly file: ExportJsonInput;
-  readonly flags: ExportJsonInput;
+  readonly flags: ExportFlagInput;
 }
 
 /** El valor de una clave: el del flag o, si no, el del archivo. */
