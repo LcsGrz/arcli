@@ -102,7 +102,7 @@ function responsePanels(response: VoucherTextParts['response']): string[] {
     ...(response.observaciones.length > 0
       ? [attentionPanel('Observaciones', numberedList(response.observaciones))]
       : []),
-    ...(response.events.length > 0 ? [dataPanel('Eventos', formatArcaMessages(response.events))] : []),
+    ...(response.events.length > 0 ? [attentionPanel('Eventos de ARCA', formatArcaMessages(response.events))] : []),
     ...(response.errors.length > 0 ? [errorListPanel('Errores', formatArcaMessages(response.errors))] : []),
     ...(response.suggestions.length > 0 ? [tipPanel('Sugerencias', bulletList(response.suggestions))] : []),
   ];
