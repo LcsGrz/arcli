@@ -12,7 +12,7 @@ import { resolveConfigExchangeRate } from './billing.currency';
 import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
 import { missingFceCbuError } from './billing.fce';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
-import type { BillingJsonInput } from './billing.json-input';
+import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
@@ -31,7 +31,7 @@ export interface BillingInputLayers {
   readonly client?: BillingJsonInput;
   readonly defaults: BillingDefaults;
   readonly file: BillingJsonInput;
-  readonly flags: BillingJsonInput;
+  readonly flags: BillingFlagInput;
   /** La referencia de las fechas relativas. */
   readonly now: Date;
   readonly shortcut: VoucherShortcut;

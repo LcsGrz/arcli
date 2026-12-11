@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeReceived, jsonInputError, type JsonInputKeys } from '../../lib/json/json-input-issues';
+import type { SaveClientFlag } from '../clients/client-to-save';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
 import type { BillingCommandInput } from './billing.schemas';
@@ -75,6 +76,11 @@ export const billingJsonInputSchema = z
   .strict();
 
 export type BillingJsonInput = z.infer<typeof billingJsonInputSchema>;
+
+/** Los flags en la forma de `--cargar`: `--guardar-cliente` no puede valer `false` (es solo de la clave). */
+export interface BillingFlagInput extends BillingJsonInput {
+  readonly guardarCliente?: SaveClientFlag;
+}
 
 type BillingJsonKey = keyof typeof billingJsonInputSchema.shape;
 

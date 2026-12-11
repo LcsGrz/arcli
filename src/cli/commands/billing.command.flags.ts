@@ -3,7 +3,7 @@ import type { Command } from 'commander';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import type { BillingFlagGroup, BillingFlags } from '../../modules/billing/billing.input';
-import type { BillingJsonInput } from '../../modules/billing/billing.json-input';
+import type { BillingFlagInput, BillingJsonInput } from '../../modules/billing/billing.json-input';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
 
 import {
@@ -185,7 +185,7 @@ function readAssociatedPeriod(options: OptionValues): BillingJsonInput['periodoA
 }
 
 /** Los que no chocan con otros, y `--emitir` con `--previsualizar`, que controla `resolveEmitDecision`. */
-function readOtherFlags(command: Command, options: OptionValues): BillingJsonInput {
+function readOtherFlags(command: Command, options: OptionValues): BillingFlagInput {
   const fromCli = (name: 'emitir' | 'previsualizar') =>
     command.getOptionValueSource(name) === 'cli' ? options[name] === true : undefined;
 
