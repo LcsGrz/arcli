@@ -106,6 +106,7 @@ Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marc
 - Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren. En una terminal muy baja se dejan de ver las líneas en blanco y, si hace falta, la de teclas.
 - Al seguir, queda una línea con los elegidos, con rangos: `✔ Lote: se emiten 99 de 100: #1 a #49 y #51 a #100`. La vista se borra: el resultado vuelve a mostrar cada comprobante con sus avisos.
 - En testing, el banner sale una sola vez, arriba de la vista, no en cada recuadro.
+- En el asistente, **Cargar un archivo** abre la misma vista y además edita el comprobante que se ve con `e` ([detalle](modo-interactivo.md#cargar-un-archivo)).
 
 El resultado de cada uno lleva su lugar en el archivo (`Factura C · 3 de 7`), aunque hayas sacado otros o el lote se haya cortado. Si el lote se corta, los sacados no quedan en `Sin procesar`: una línea aparte dice cuáles sacaste (ver [Validación y errores del lote](input-output.md#validación-y-errores-del-lote)). Sin terminal, con `--json`, `--emitir` o `--previsualizar` no hay vista: el lote sale entero, como siempre.
 

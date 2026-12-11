@@ -27,15 +27,16 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 3. **Repetir un comprobante anterior**
 4. **Emitir nota de crédito**
 5. **Emitir nota de débito**
-6. **Consultas**
-7. **Clientes**
-8. **Estado de ARCA**
-9. **Configuración**
-10. **Salir**
+6. **Cargar un archivo**
+7. **Consultas**
+8. **Clientes**
+9. **Estado de ARCA**
+10. **Configuración**
+11. **Salir**
 
 Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)).
 
-**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
+**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Cargar un archivo, Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
 
 **Listas largas.** Si una lista no entra en la pantalla, se desplaza con las flechas y avisa, en gris, cuántas opciones quedan arriba (`↑ 3 más`) y abajo (`↓ 12 más`). **← Volver** queda fijo debajo de la lista, separado por una línea en blanco: se llega bajando desde la última opción, y Esc hace lo mismo. Vale también para las listas que se filtran escribiendo, como la de monedas.
 
@@ -294,6 +295,27 @@ Elegís una de las últimas facturas `E` (con **Cargar más…** e **Ingresar el
 
 Un solo renglón por el total se repite como descripción (`--descripcion`) y varios, como `--item`. Si algún ítem tiene bonificación, seña o anticipo, que el asistente no informa, o los ítems no suman el total, avisa y el editor arranca con un renglón por el total. Después muestra la vista previa, el comando `arcli fe` equivalente y pregunta si emitir, como una factura `E` nueva.
 
+## Cargar un archivo
+
+El JSON de `--cargar`, un comprobante o un lote, desde el asistente. Se valida igual que con `--cargar` y se ve la vista previa de cada uno antes de emitir.
+
+| Paso | Pregunta            | Detalle                                                                                                                                                                                                                                                                                                       |
+| ---- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Tipo de comprobante | Factura A, B o C, comunes o FCE, Recibo A, B o C, o una nota de crédito o débito (el asociado va en el archivo); arranca marcada la Factura C. El archivo no lo dice, como en `arcli fc --cargar`. La factura E sigue siendo `arcli fe --cargar`                                                              |
+| 2    | Archivo             | Se escribe, se pega o se arrastra desde Finder o el Explorador (con comillas o espacios escapados). Lo escrito es desde tu carpeta personal: debajo sugiere sus carpetas y archivos `.json`, sin los ocultos, y `Tab` completa. Si no existe o no es un JSON, el mismo error que `--cargar`, debajo del campo |
+
+Si algún comprobante no pasa la validación, muestra los mismos errores que `--cargar` (`#2: …`), no emite nada y vuelve a pedir el archivo, para corregirlo o elegir otro.
+
+**Un comprobante** (un objeto, o un lote de uno) sigue como en "Emitir factura": vista previa, comando equivalente y "¿Emitimos?", con **No, editar datos**.
+
+**Un lote** se recorre con la [vista del lote](lotes-y-json.md#la-vista-del-lote-en-la-terminal) de `--cargar`: `←` y `→` pasan de uno a otro, `espacio` saca o vuelve a sumar el actual, `⏎` sigue con los marcados y `esc` sale ("No se emitió nada." y vuelve al menú). En el asistente, además, `e` edita el que se ve:
+
+- Pregunta **¿Qué datos cambiamos?** con la condición frente al IVA (salvo a consumidor final), el concepto y el monto total, cada uno con su valor actual. Lo demás se cambia en el archivo.
+- Vuelve a validar solo ese comprobante, como `--cargar` con el dato cambiado. Si no pasa, muestra el error, queda como estaba y vuelve a la lista de datos.
+- La vista se abre de nuevo con los mismos marcados, parada en el editado y con su vista previa nueva. El archivo no se modifica.
+
+Al seguir, muestra el comando equivalente, `arcli fc --cargar <ruta> --testing` (abre la misma vista y pregunta antes de emitir), y "¿Emitimos los 2 comprobantes en testing?". Si editaste alguno, no lo muestra: el archivo ya no dice lo mismo. Esc en "¿Emitimos?" vuelve a la vista con lo marcado. El resultado es el del comando: el resumen del lote arriba y cada comprobante con la misma vista ([El resultado del lote en texto](lotes-y-json.md#el-resultado-del-lote-en-texto)).
+
 ## Consultas
 
 Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-obligado`, `monotributo` y `parametros`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
@@ -435,7 +457,7 @@ Muestra lo mismo que `arcli estado` (servidores, exportación, tiempo de respues
 ## Qué no hace (todavía)
 
 - Varias alícuotas en un mismo comprobante: se resuelven con el comando equivalente y `--alicuota TASA:MONTO`. Por lo mismo, una nota sobre una factura con varias alícuotas solo puede ser parcial, y al repetirla hay que elegir la alícuota.
-- Facturas por lote: siguen siendo `--cargar` con un JSON.
+- La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
