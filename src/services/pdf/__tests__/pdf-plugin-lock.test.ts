@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../pdf-plugin';
+import { PDF_BROWSER_CHECKSUMS_FILE, PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../pdf-plugin';
 
 interface LockEntry {
   readonly link?: boolean;
@@ -41,6 +41,35 @@ describe('lockfile del plugin de PDF (assets/plugin-pdf)', () => {
       const file = name.slice(name.lastIndexOf('/') + 1);
 
       expect(entry.resolved, path).toBe(`https://registry.npmjs.org/${name}/-/${file}-${entry.version}.tgz`);
+    }
+  });
+});
+
+describe('hashes del navegador del plugin de PDF (assets/plugin-pdf/chrome-headless-shell.json)', () => {
+  const checksums = readJson<{
+    buildId: string;
+    puppeteerCore: { integrity: string; version: string };
+    sha256: Record<string, string>;
+  }>(PDF_BROWSER_CHECKSUMS_FILE);
+
+  // El build de Chromium sale de PUPPETEER_REVISIONS, dentro del tarball de puppeteer-core: con la misma version e
+  // integrity que el lockfile, los hashes son de ese build. Si se regenera el lockfile sin los hashes, falla aca.
+  it('son del puppeteer-core que fija el lockfile', () => {
+    const core = lock.packages['node_modules/puppeteer-core'] as LockEntry & { integrity?: string };
+    const others = Object.keys(lock.packages).filter(
+      (path) => path.endsWith('/puppeteer-core') && path !== 'node_modules/puppeteer-core',
+    );
+
+    expect(others, REGENERATE).toEqual([]);
+    expect(checksums.puppeteerCore, REGENERATE).toEqual({ integrity: core.integrity, version: core.version });
+    expect(checksums.buildId).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
+  });
+
+  it('traen un SHA-256 por cada plataforma de Chrome for Testing', () => {
+    expect(Object.keys(checksums.sha256).sort()).toEqual(['linux', 'linux_arm', 'mac', 'mac_arm', 'win32', 'win64']);
+
+    for (const [platform, hash] of Object.entries(checksums.sha256)) {
+      expect(hash, platform).toMatch(/^[0-9a-f]{64}$/);
     }
   });
 });
