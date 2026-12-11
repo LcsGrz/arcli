@@ -17,12 +17,18 @@ import {
 } from '../../ui';
 
 import { actionChoice } from './action-choice';
-import { type BatchReviewItem, batchReviewPrompt } from './batch-review-prompt';
+import {
+  type BatchReviewAnswer,
+  type BatchReviewConfig,
+  type BatchReviewItem,
+  batchReviewPrompt,
+} from './batch-review-prompt';
 import { blockPager, type BlockPagerViews } from './block-pager';
 import { filterList, type FilterListRow } from './filter-list';
 import { listSelect, type ListSelectState, type LiveList, topBlock } from './list-select';
 import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
+import { pathInput } from './path-input';
 import { rowActionsList } from './row-actions-list';
 import { SKIP_HINT, SKIP_ROW } from './text-hints';
 import { textInput } from './text-input';
@@ -462,6 +468,33 @@ export async function chooseStepWhileLoading<T, L>(
   return 'answer' in result ? result : { loaded: await loading };
 }
 
+/**
+ * La ruta de un archivo: se escribe, se pega o se arrastra, y escribiendo desde la carpeta personal sugiere carpetas y
+ * archivos con una de `extensions` (Tab completa, `pathInput`). Devuelve la ruta absoluta; Esc, BACK. `validate`
+ * recibe la ruta absoluta y su error se ve debajo del campo.
+ */
+export async function askPathStep(
+  message: string,
+  options: { readonly extensions: readonly string[]; readonly validate?: (path: string) => string | true },
+): Promise<Back | string> {
+  const result = await runStepPrompt(
+    (context) =>
+      pathInput(
+        {
+          escapeLabel: 'volver',
+          extensions: options.extensions,
+          message,
+          theme: TEXT_THEME,
+          validate: options.validate,
+        },
+        context,
+      ),
+    (answer) => ({ answer, message }),
+  );
+
+  return !('answer' in result) || result.answer === BACK ? BACK : result.answer;
+}
+
 export interface TextStepOptions {
   readonly defaultValue?: string;
   /** Aclaracion que se ve solo mientras se responde, como `SKIP_HINT`; la respuesta queda con `message` solo. */
@@ -740,10 +773,15 @@ export async function browseBlocks<B extends string, V = never>(
 
 /**
  * La vista del lote de `--cargar`: un comprobante por vez, para sacar los que no se emiten. Devuelve el lugar en el
- * archivo de los que quedan, o `false` con Esc.
+ * archivo de los que quedan, o `false` con Esc. En el asistente (`editable`), también editar uno.
  */
-export async function reviewBatchPanels(items: readonly BatchReviewItem[]): Promise<readonly number[] | false> {
-  return openPrompt((signal) => (signal ? batchReviewPrompt({ items }, { signal }) : batchReviewPrompt({ items })));
+export async function reviewBatchPanels(
+  items: readonly BatchReviewItem[],
+  options: Pick<BatchReviewConfig, 'current' | 'editable' | 'kept'> = {},
+): Promise<BatchReviewAnswer> {
+  const config = { ...options, items };
+
+  return openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
 }
 
 /**

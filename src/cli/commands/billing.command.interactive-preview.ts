@@ -35,10 +35,11 @@ export interface InteractiveBillingPreviewOutcome {
 }
 
 /**
- * Esc cuenta como no, igual que en el modo interactivo. Si ningun flag decidio el PDF, la pregunta tambien lo
- * decide: despues de emitir no se pregunta nada mas.
+ * Lo elegido en "¿Emitimos?" sobre los que se emiten. Esc cuenta como no, igual que en el modo interactivo. Si ningun
+ * flag decidio el PDF, la pregunta tambien lo decide: despues de emitir no se pregunta nada mas. También la usa "Cargar
+ * un archivo" del asistente.
  */
-function applyEmitDecision(items: readonly BillingPreviewItem[], choice: EmissionChoice): BillingDecidedItem[] {
+export function applyEmitDecision(items: readonly BillingPreviewItem[], choice: EmissionChoice): BillingDecidedItem[] {
   return items.map((item) => ({
     ...item,
     confirmed: true,
@@ -144,7 +145,7 @@ async function chooseFromBatch(options: {
   readonly runtime: CliArcaRuntime;
   readonly useRaw: boolean;
 }): Promise<readonly BillingPreviewItem[] | undefined> {
-  let indexes: readonly number[] | false;
+  let indexes: Awaited<ReturnType<typeof reviewBatch>>;
 
   try {
     indexes = await reviewBatch({
@@ -156,11 +157,14 @@ async function chooseFromBatch(options: {
     throw isPromptCancellation(error) ? new EmissionCancelledError() : error;
   }
 
-  if (!indexes) {
+  // Sin `editable`, la vista del comando no edita: solo devuelve los marcados o `false`.
+  if (!indexes || 'edit' in indexes) {
     writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
 
     return undefined;
   }
 
-  return options.items.filter(({ index }) => indexes.includes(index));
+  const chosen = indexes;
+
+  return options.items.filter(({ index }) => chosen.includes(index));
 }

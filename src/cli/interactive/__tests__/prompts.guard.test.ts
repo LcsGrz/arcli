@@ -11,6 +11,7 @@ import { filterList } from '../filter-list';
 import { listSelect } from '../list-select';
 import { multiSelect } from '../multi-select';
 import { withOutputGuard } from '../output-guard';
+import { pathInput } from '../path-input';
 import * as prompts from '../prompts';
 import { rowActionsList } from '../row-actions-list';
 import { textInput } from '../text-input';
@@ -23,6 +24,7 @@ vi.mock('../filter-list', () => ({ filterList: vi.fn(async () => 'a') }));
 vi.mock('../block-pager', () => ({ blockPager: vi.fn(async () => 'a') }));
 vi.mock('../batch-review-prompt', () => ({ batchReviewPrompt: vi.fn(async () => [1]) }));
 vi.mock('../text-input', () => ({ textInput: vi.fn(async () => 'x') }));
+vi.mock('../path-input', () => ({ pathInput: vi.fn(async () => '/x.json') }));
 
 const COMPONENTS = [
   input,
@@ -33,6 +35,7 @@ const COMPONENTS = [
   blockPager,
   textInput,
   batchReviewPrompt,
+  pathInput,
 ];
 const choices = [{ name: 'A', value: 'a' }];
 const rows = [{ label: 'A', value: 'a' }];
@@ -41,6 +44,7 @@ const editOptions = { addLabel: '+', minRows: 1, minRowsNotice: 'x' };
 
 /** Cada funcion de `prompts` que pregunta, con cada camino por el que abre un prompt. */
 const ASKING = {
+  askPathStep: [() => prompts.askPathStep('¿?', { extensions: ['.json'] })],
   askText: [() => prompts.askText('¿?')],
   askTextStep: [() => prompts.askTextStep('¿?')],
   browseBlocks: [() => prompts.browseBlocks('¿?', ['a'], () => '', [])],

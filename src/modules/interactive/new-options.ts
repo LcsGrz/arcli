@@ -5,6 +5,7 @@
 const NEW_OPTION_SINCE = {
   'acceso-directo': '2.4.0',
   autocompletado: '2.2.0',
+  'cargar-archivo': '2.8.0',
   certificados: '2.3.0',
   clientes: '2.7.0',
   'clientes-desde-comprobantes': '2.8.0',

@@ -17,6 +17,7 @@ import { waitForArca } from './arca-wait';
 import { type BackgroundQuery, startBackgroundQuery } from './background-query';
 import { runClientsMenu } from './clients.flow';
 import { runConfigMenu, runGuidedSetup } from './config.flow';
+import { runFileLoadFlow } from './file-load.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
@@ -35,6 +36,7 @@ import { runUpdateFlow } from './update.flow';
 
 type MenuOption =
   | 'actualizar'
+  | 'cargar'
   | 'clientes'
   | 'config'
   | 'consultas'
@@ -51,6 +53,7 @@ type MenuOption =
  * Consultas y Clientes se emite con su propio aviso (`runEmissionFromMenu`).
  */
 const EMITTING_OPTIONS: ReadonlySet<MenuOption> = new Set([
+  'cargar',
   'factura',
   'nota-credito',
   'nota-debito',
@@ -100,6 +103,7 @@ async function runOption(
   if (option === 'repetir') await runRepeatFlow(session);
   if (option === 'nota-credito') await runNoteFlow(session, 'credito');
   if (option === 'nota-debito') await runNoteFlow(session, 'debito');
+  if (option === 'cargar') await runFileLoadFlow(session);
   if (option === 'consultas') await runQueriesMenu(session);
   if (option === 'estado') await runStatusFlow(session);
 
@@ -147,6 +151,10 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
       value: 'nota-credito',
     },
     { description: 'Cargo adicional sobre una factura', name: 'Emitir nota de débito', value: 'nota-debito' },
+    markIfNew(
+      { description: 'Un comprobante o un lote desde un archivo JSON', name: 'Cargar un archivo', value: 'cargar' },
+      'cargar-archivo',
+    ),
     markIfNew(
       {
         // En una línea de 80 columnas: así el menú entero entra en una terminal de 80x24 con la barra viva (TUI-49).

@@ -51,23 +51,27 @@ async function confirmEmission(
  * Lo que no se edita desde "¿Emitimos?", segun la familia: el tipo de comprobante (factura, recibo y FCE), el asociado
  * (notas) o el comprobante que se repite y su receptor ("Repetir"). Lo dice la linea de ayuda de la lista (TUI-29).
  */
-export type FixedData = 'asociado' | 'comprobante' | 'repetido';
+export type FixedData = 'archivo' | 'asociado' | 'comprobante' | 'repetido';
+
+const START_OVER = 'para otro, elegí "No, dejar sin emitir" y empezá de nuevo.';
 
 const FIXED_DATA: Readonly<Record<FixedData, string>> = {
-  asociado: 'El comprobante asociado no se cambia acá',
-  comprobante: 'El tipo de comprobante no se cambia acá',
-  repetido: 'El comprobante que repetís y su receptor no se cambian acá',
+  // "Cargar un archivo": se edita un comprobante del archivo, y lo demás está en el archivo.
+  archivo: 'Lo que no está en la lista se cambia en el archivo: después, cargalo de nuevo.',
+  asociado: `El comprobante asociado no se cambia acá: ${START_OVER}`,
+  comprobante: `El tipo de comprobante no se cambia acá: ${START_OVER}`,
+  repetido: `El comprobante que repetís y su receptor no se cambian acá: ${START_OVER}`,
 };
 
 /** Debajo de la lista de datos: lo que no se edita desde "¿Emitimos?" y como cambiarlo. */
-const editDataHint = (fixed: FixedData): string =>
-  `${FIXED_DATA[fixed]}: para otro, elegí "No, dejar sin emitir" y empezá de nuevo.`;
+const editDataHint = (fixed: FixedData): string => FIXED_DATA[fixed];
 
 /**
  * "¿Qué datos cambiamos?", cada fila con el valor actual del dato y la linea de ayuda una sola vez debajo. Lo marcado,
- * en el orden de la lista; Esc (BACK) o Enter sin marcar nada, una lista vacia.
+ * en el orden de la lista; Esc (BACK) o Enter sin marcar nada, una lista vacia. También la usa el lote de "Cargar un
+ * archivo", al editar uno.
  */
-async function chooseDataToEdit(
+export async function chooseDataToEdit(
   editable: readonly WizardEditable[],
   marked: readonly string[],
   fixed: FixedData,
@@ -124,7 +128,8 @@ async function decideEmission(
   }
 }
 
-function formatEquivalentCommand(command: string): string {
+/** El recuadro "Esto equivale a:" con el comando. También lo usa "Cargar un archivo" con un lote. */
+export function formatEquivalentCommand(command: string): string {
   return renderPanel({
     borderType: 'command',
     content: [colorize('Esto equivale a:', 'muted'), '', colorize(command, 'info')],
@@ -224,8 +229,11 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     interruption: EmissionInterruption,
     onWaiting: () => void,
   ) => Promise<EmissionOutcome<R>>;
-  /** Sale de la entrada, como la escribiria quien usa el CLI. */
-  readonly equivalentCommand: () => string;
+  /**
+   * Sale de la entrada, como la escribiria quien usa el CLI. Sin comando (`undefined`: un comprobante de un archivo que
+   * se edito, que el archivo ya no dice), no se muestra.
+   */
+  readonly equivalentCommand: () => string | undefined;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
   /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
   readonly localSave: (result: R) => LocalSaveSubject | undefined;
@@ -322,8 +330,10 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   const showPreview = (): void => {
     writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
 
-    if (isEquivalentCommandShown(runtime.config)) {
-      writeTerminalOutput(formatEquivalentCommand(closing.equivalentCommand()));
+    const command = isEquivalentCommandShown(runtime.config) ? closing.equivalentCommand() : undefined;
+
+    if (command !== undefined) {
+      writeTerminalOutput(formatEquivalentCommand(command));
     }
   };
 

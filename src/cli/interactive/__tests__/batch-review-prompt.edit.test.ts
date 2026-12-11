@@ -94,15 +94,13 @@ describe('vista del lote: editar en el asistente', () => {
     expect(pending).toBeUndefined();
   });
 
-  it.fails('con `editable`, la línea de teclas dice "e editar"', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('con `editable`, la línea de teclas dice "e editar"', async () => {
     const { frames } = await run([], { editable: true });
 
     expect(keysLine(frames[0])).toMatch(/\be editar\b/);
   });
 
-  it.fails('e cierra la vista con el lugar del que se ve y los que siguen marcados', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('e cierra la vista con el lugar del que se ve y los que siguen marcados', async () => {
     // Saca el #3 y vuelve al #2 para editarlo.
     const { pending, result } = await run([RIGHT, RIGHT, SPACE, LEFT, 'e'], { editable: true });
 
@@ -110,8 +108,7 @@ describe('vista del lote: editar en el asistente', () => {
     expect(result).toEqual({ value: { edit: 2, kept: [1, 2] } });
   });
 
-  it.fails('al volver de editar abre parada en el editado y con los mismos marcados', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('al volver de editar abre parada en el editado y con los mismos marcados', async () => {
     const { frames, result } = await run([ENTER], { current: 2, editable: true, kept: [1, 2] });
     const opened = keysLine(frames[0]);
 

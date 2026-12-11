@@ -1,6 +1,10 @@
 import type { ReadAssociated } from '../../modules/billing/billing.associated-lookup';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
-import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
+import {
+  type BillingPreviewItem,
+  previewBilling,
+  type PreviewBillingOptions,
+} from '../../modules/billing/billing.preview';
 import { clientDataFromBillingInput } from '../../modules/billing/billing.save-client';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { BillingService } from '../../modules/billing/billing.service';
@@ -27,6 +31,7 @@ import type { GlobalCliOptions } from '../types';
 import { waitForArca } from './arca-wait';
 import {
   closeWithEmission,
+  type EmissionClosing,
   type EmissionContext,
   type EmittedVoucher,
   type FixedData,
@@ -162,31 +167,9 @@ export async function previewAndEmit(
   };
 
   return closeWithEmission<BillingExecutionResult, BillingPreviewItem>(
-    {
-      emit: async (item, interruption, onWaiting) => {
-        const clients = entry.savedClient ? openLocalClients(runtime.config) : undefined;
-        const outcome = await emitBilling({
-          ...interruption,
-          clients: clients?.store,
-          clock: systemClock,
-          gateway: session.billingGateway,
-          items: planBillingEmission([
-            { ...item, confirmed: true, input: { ...item.input, dryRun: false, emit: true } },
-          ]),
-          onEmitted: (result) => {
-            recordEmission(result);
-          },
-          records: openLocalVoucherRecords(runtime, { onWaiting }),
-          runtime,
-          scope: SINGLE,
-        });
-
-        writeSavedClientUseNotices(outcome.results, clients);
-
-        return outcome;
-      },
-      // De la entrada y no de la preparada: sin lo que la vista previa completa (la cotizacion oficial, que pegado otro dia
-      // seria vieja). Lo que se emite sale de preparar esa misma entrada (REV-72).
+    billingEmissionClosing(session, {
+      // De la entrada y no de la preparada: sin lo que la vista previa completa (la cotizacion oficial, que pegado otro
+      // dia seria vieja). Lo que se emite sale de preparar esa misma entrada (REV-72).
       equivalentCommand: () =>
         buildEquivalentCommand(entry, {
           defaultBankAccount: listBankAccounts(runtime.config).predeterminada,
@@ -196,12 +179,7 @@ export async function previewAndEmit(
           platform: process.platform,
           savedClient,
         }),
-      format: (result, { previewShown }) =>
-        formatBillingOutputs([result], { environment: runtime.environment, previewShown, raw: false }),
-      localSave: localSaveOfBilling,
-      generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: entry.pdf,
-      receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
       preview: async () => {
         const [item] = await waitForArca(
           'Consultando ARCA...',
@@ -209,11 +187,7 @@ export async function previewAndEmit(
             previewBilling({
               associated,
               clock: systemClock,
-              gateways: {
-                ...createBillingGateways(session.arca),
-                billing: session.billingGateway,
-                history: session.historyGateway,
-              },
+              gateways: assistantPreviewGateways(session),
               plan: { ...SINGLE, inputs: [entry] },
               runtime,
             }),
@@ -227,8 +201,65 @@ export async function previewAndEmit(
 
         return item;
       },
-      runtime,
-    },
+    }),
     context,
   );
+}
+
+/** Lo que consulta la vista previa de A, B, C y FCE en el asistente, con los gateways de la sesion. */
+export function assistantPreviewGateways(session: InteractiveSession): PreviewBillingOptions['gateways'] {
+  return {
+    ...createBillingGateways(session.arca),
+    billing: session.billingGateway,
+    history: session.historyGateway,
+  };
+}
+
+/**
+ * El cierre de un comprobante de A, B, C y FCE (`closeWithEmission`) con lo que cambia de un flujo a otro: la vista
+ * previa, el comando equivalente (sin comando, no se muestra) y el PDF de la entrada. Lo usan `previewAndEmit` y
+ * "Cargar un archivo" con un solo comprobante. Lo emitido queda anotado y guardado en esta computadora, como en el
+ * comando.
+ */
+export function billingEmissionClosing(
+  session: InteractiveSession,
+  options: {
+    readonly equivalentCommand: () => string | undefined;
+    readonly pdf: boolean | undefined;
+    readonly preview: () => Promise<BillingPreviewItem>;
+  },
+): EmissionClosing<BillingExecutionResult, BillingPreviewItem> {
+  const { runtime } = session;
+
+  return {
+    emit: async (item, interruption, onWaiting) => {
+      const clients = item.input.savedClient ? openLocalClients(runtime.config) : undefined;
+      const outcome = await emitBilling({
+        ...interruption,
+        clients: clients?.store,
+        clock: systemClock,
+        gateway: session.billingGateway,
+        items: planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, dryRun: false, emit: true } }]),
+        onEmitted: (result) => {
+          recordEmission(result);
+        },
+        records: openLocalVoucherRecords(runtime, { onWaiting }),
+        runtime,
+        scope: SINGLE,
+      });
+
+      writeSavedClientUseNotices(outcome.results, clients);
+
+      return outcome;
+    },
+    equivalentCommand: options.equivalentCommand,
+    format: (result, { previewShown }) =>
+      formatBillingOutputs([result], { environment: runtime.environment, previewShown, raw: false }),
+    localSave: localSaveOfBilling,
+    generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
+    pdf: options.pdf,
+    receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
+    preview: options.preview,
+    runtime,
+  };
 }

@@ -212,3 +212,16 @@ export function buildEquivalentCommand(
 
   return formatShellCommand(parts, options.platform);
 }
+
+/**
+ * El comando de "Cargar un archivo" del asistente: el mismo archivo con `--cargar`, en el entorno en que se armó. Sin
+ * `--emitir`: en una terminal abre la misma vista del lote y pregunta "¿Emitimos?", como el asistente. Si se editó un
+ * comprobante, el archivo ya no dice lo mismo y el asistente no lo muestra.
+ */
+export function buildFileEquivalentCommand(
+  shortcut: string,
+  path: string,
+  options: { readonly environment: 'produccion' | 'testing'; readonly platform: NodeJS.Platform },
+): string {
+  return formatShellCommand(['arcli', shortcut, '--cargar', path, `--${options.environment}`], options.platform);
+}

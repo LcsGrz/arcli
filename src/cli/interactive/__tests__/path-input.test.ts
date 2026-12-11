@@ -4,20 +4,21 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pathInput } from '../path-input';
+
 import { VirtualTerminal } from './virtual-terminal';
 
 /*
- * Tests primero del campo para elegir el archivo de "Cargar un archivo" (decisión del 10/12): un solo campo donde se
+ * El campo para elegir el archivo de "Cargar un archivo" (decisión del 10/12): un solo campo donde se
  * pega o se arrastra la ruta (como la carpeta del Libro IVA, con `normalizeDroppedPath`) y que, escribiendo desde la
  * carpeta personal, sugiere carpetas y archivos .json y completa con Tab.
  *
  * Corre el campo de verdad, con las teclas por `input` y lo dibujado en una terminal virtual, como `text-input.test.ts`.
  * La carpeta personal es una carpeta temporal del test.
  *
- * Propuesta: el campo es `pathInput` de `src/cli/interactive/path-input.ts`, un prompt de @inquirer/core como
- * `textInput`, con `{ message, extensions }`; devuelve la ruta absoluta. Se importa al correr para que, mientras no
- * exista, cada test falle por su aserción y no el archivo entero: al implementarlo, cambialo por un import normal.
- * Propuesta: las carpetas se sugieren con la barra al final, y los archivos y carpetas ocultos no se sugieren.
+ * El campo es `pathInput`, un prompt de @inquirer/core como `textInput`, con `{ message, extensions }`; devuelve la
+ * ruta absoluta (decisión del 11/12). Las carpetas se sugieren con la barra al final, y los archivos y carpetas ocultos
+ * no se sugieren.
  */
 
 const home = vi.hoisted(() => ({ path: '' }));
@@ -28,29 +29,6 @@ vi.mock('node:os', async (importOriginal) => {
 
   return { ...patched, default: patched };
 });
-
-interface PathInputConfig {
-  readonly extensions: readonly string[];
-  readonly message: string;
-}
-
-type PathInput = (
-  config: PathInputConfig,
-  context: { readonly input: NodeJS.ReadableStream; readonly output: NodeJS.WritableStream },
-) => Promise<string>;
-
-/** Propuesta: el módulo del campo. Una variable, para que no exista no rompa la compilación ni el archivo. */
-const PATH_INPUT_MODULE = '../path-input';
-
-async function loadPathInput(): Promise<PathInput | undefined> {
-  try {
-    const loaded = (await import(/* @vite-ignore */ PATH_INPUT_MODULE)) as { readonly pathInput?: PathInput };
-
-    return loaded.pathInput;
-  } catch {
-    return undefined;
-  }
-}
 
 const ENTER = '\r';
 const TAB = '\t';
@@ -79,12 +57,6 @@ afterEach(() => {
  * abrir) y la respuesta. Si después de las teclas el campo sigue abierto, no espera: `answer` queda `undefined`.
  */
 async function run(keys: readonly string[]) {
-  const pathInput = await loadPathInput();
-
-  expect(pathInput, 'falta el campo: pathInput en src/cli/interactive/path-input.ts (Propuesta)').toBeTypeOf(
-    'function',
-  );
-
   const input = new PassThrough();
   const output = Object.assign(new PassThrough(), { columns: 80, rows: 24 });
   const terminal = new VirtualTerminal(80, 24);
@@ -92,10 +64,9 @@ async function run(keys: readonly string[]) {
 
   output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
 
-  const answer = (pathInput as PathInput)(
-    { extensions: ['.json'], message: '¿Qué archivo cargamos?' },
-    { input, output },
-  ).then((value) => ({ value }));
+  const answer = pathInput({ extensions: ['.json'], message: '¿Qué archivo cargamos?' }, { input, output }).then(
+    (value) => ({ value }),
+  );
 
   await tick();
   frames.push(terminal.screen().join('\n'));
@@ -115,23 +86,18 @@ async function run(keys: readonly string[]) {
 const folderRow = (name: string) => new RegExp(`${name}[\\\\/]`);
 
 describe('el campo de la ruta', () => {
-  it.fails(
-    'al abrir sugiere las carpetas y los .json de la carpeta personal, sin otros archivos ni ocultos',
-    async () => {
-      // Tests primero (lote en el asistente): pasa a it() al implementarlo.
-      const { frames } = await run([]);
-      const opened = frames[0] ?? '';
+  it('al abrir sugiere las carpetas y los .json de la carpeta personal, sin otros archivos ni ocultos', async () => {
+    const { frames } = await run([]);
+    const opened = frames[0] ?? '';
 
-      expect(opened).toMatch(folderRow('Descargas'));
-      expect(opened).toMatch(folderRow('Documentos'));
-      expect(opened).toContain('lote-facturas.json');
-      expect(opened).not.toContain('notas.txt');
-      expect(opened).not.toContain('.oculta');
-    },
-  );
+    expect(opened).toMatch(folderRow('Descargas'));
+    expect(opened).toMatch(folderRow('Documentos'));
+    expect(opened).toContain('lote-facturas.json');
+    expect(opened).not.toContain('notas.txt');
+    expect(opened).not.toContain('.oculta');
+  });
 
-  it.fails('Tab completa la única carpeta que coincide y pasa a sugerir lo de adentro', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('Tab completa la única carpeta que coincide y pasa a sugerir lo de adentro', async () => {
     const { frames } = await run(['Doc', TAB]);
     const completed = frames.at(-1) ?? '';
 
@@ -142,8 +108,7 @@ describe('el campo de la ruta', () => {
     expect(completed).not.toMatch(folderRow('Descargas'));
   });
 
-  it.fails('con dos que coinciden, Tab no elige una: deja las dos sugeridas', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('con dos que coinciden, Tab no elige una: deja las dos sugeridas', async () => {
     const { frames } = await run(['D', TAB]);
     const after = frames.at(-1) ?? '';
 
@@ -152,15 +117,13 @@ describe('el campo de la ruta', () => {
     expect(after).not.toMatch(/Documentos[\\/].*lote\.json/s);
   });
 
-  it.fails('Tab completa un .json y Enter devuelve su ruta absoluta', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('Tab completa un .json y Enter devuelve su ruta absoluta', async () => {
     const { answer } = await run(['Doc', TAB, 'lo', TAB, ENTER]);
 
     expect(answer).toBe(join(home.path, 'Documentos', 'lote.json'));
   });
 
-  it.fails('acepta la ruta pegada o arrastrada entre comillas, con espacios', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('acepta la ruta pegada o arrastrada entre comillas, con espacios', async () => {
     const target = join(home.path, 'Documentos', 'Facturas 2026', 'lote.json');
 
     writeFileSync(target, '[]');
@@ -171,10 +134,9 @@ describe('el campo de la ruta', () => {
   });
 
   // En Windows la barra invertida es el separador, no un escape (normalizeDroppedPath).
-  it.skipIf(process.platform === 'win32').fails(
+  it.skipIf(process.platform === 'win32')(
     'acepta la ruta arrastrada desde la Terminal de macOS, con los espacios escapados',
     async () => {
-      // Tests primero (lote en el asistente): pasa a it() al implementarlo.
       const target = join(home.path, 'Documentos', 'Facturas 2026', 'lote.json');
 
       writeFileSync(target, '[]');

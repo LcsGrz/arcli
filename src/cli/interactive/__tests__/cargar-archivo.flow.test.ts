@@ -175,8 +175,7 @@ const shown = (run: OnePathRun) =>
 
 describe('Cargar un archivo: la opción del menú', () => {
   // Propuesta: después de "Emitir nota de débito" y antes de "Consultas".
-  it.fails('el menú principal la muestra con las opciones que emiten, después de "Emitir nota de débito"', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('el menú principal la muestra con las opciones que emiten, después de "Emitir nota de débito"', async () => {
     const steps: Steps = [EXIT];
     const run = await assistant(steps);
 
@@ -190,8 +189,7 @@ describe('Cargar un archivo: la opción del menú', () => {
     expect(names[position + 1]).toContain('Consultas');
   });
 
-  it.fails('Ctrl+C al elegir el archivo dice que no se emitió nada, como las otras opciones que emiten', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('Ctrl+C al elegir el archivo dice que no se emitió nada, como las otras opciones que emiten', async () => {
     // La pregunta del archivo se corta antes de responderla: no usa una línea del guion.
     const steps: Steps = [OPEN, FACTURA_C, EXIT];
     let cut = false;
@@ -210,8 +208,7 @@ describe('Cargar un archivo: la opción del menú', () => {
 });
 
 describe('Cargar un archivo: un lote', () => {
-  it.fails('abre la vista del lote con cada comprobante del archivo, en orden, y su vista previa', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('abre la vista del lote con cada comprobante del archivo, en orden, y su vista previa', async () => {
     reviewBatch.mockResolvedValue(false);
 
     const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EXIT];
@@ -231,8 +228,7 @@ describe('Cargar un archivo: un lote', () => {
     expect(optionsOf(0).editable).toBe(true);
   });
 
-  it.fails('emite solo los que quedaron marcados, después de "¿Emitimos?"', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('emite solo los que quedaron marcados, después de "¿Emitimos?"', async () => {
     reviewBatch.mockResolvedValue([1, 3]);
 
     const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EMIT, EXIT];
@@ -243,8 +239,7 @@ describe('Cargar un archivo: un lote', () => {
     expect(amounts(run)).toEqual([1000, 8000]);
   });
 
-  it.fails('no emite nada hasta confirmar: con "No, dejar sin emitir", ARCA no recibe ninguno', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('no emite nada hasta confirmar: con "No, dejar sin emitir", ARCA no recibe ninguno', async () => {
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
     let emittedBeforeConfirming = -1;
@@ -262,7 +257,8 @@ describe('Cargar un archivo: un lote', () => {
 
   // Propuesta: Esc en la vista sale como en el comando ("esc salir") y vuelve al menú.
   it.fails('Esc en la vista no pregunta "¿Emitimos?", dice que no se emitió nada y vuelve al menú', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+    // Aserción a revisar (pendiente de aprobación): sin "¿Emitimos?" el fixture deja `run.before` vacío y todo queda en
+    // `run.after`, así que la del aviso no puede pasar. Con `run.after`, pasa.
     reviewBatch.mockResolvedValue(false);
 
     const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EXIT];
@@ -275,7 +271,8 @@ describe('Cargar un archivo: un lote', () => {
   });
 
   it.fails('el resultado del lote: el resumen con el ícono de cada estado y la vista del resultado', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+    // Aserción a revisar (pendiente de aprobación): el título de la ficha sale en mayúsculas, también en `arcli fc
+    // --cargar` ("RESULTADO DEL LOTE"), y `compact` no las iguala. Con el título en mayúsculas, pasa.
     reviewBatch.mockResolvedValue([1, 2]);
     // El #1 sale bien y ARCA rechaza el #2; el #3 se sacó en la vista.
     sdk.wsfe.createVoucher.mockImplementationOnce(approveWsfe).mockImplementationOnce(rejectWsfe);
@@ -301,8 +298,7 @@ describe('Cargar un archivo: un lote', () => {
   });
 
   // Propuesta: el comando que emite el mismo archivo, si se emite tal cual.
-  it.fails('antes de "¿Emitimos?" muestra el comando equivalente, `arcli fc --cargar <ruta> --testing`', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('antes de "¿Emitimos?" muestra el comando equivalente, `arcli fc --cargar <ruta> --testing`', async () => {
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
     const path = copyOf('lote-facturas.json');
@@ -317,8 +313,7 @@ describe('Cargar un archivo: un lote', () => {
 });
 
 describe('Cargar un archivo: editar uno del lote', () => {
-  it.fails('edita el #2: vuelve a validar solo ese y abre la vista de nuevo, parada en él', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('edita el #2: vuelve a validar solo ese y abre la vista de nuevo, parada en él', async () => {
     // Se sacó el #3 y después se eligió editar el #2.
     reviewBatch.mockResolvedValueOnce({ edit: 2, kept: [1, 2] }).mockResolvedValueOnce([1, 2]);
 
@@ -351,8 +346,7 @@ describe('Cargar un archivo: editar uno del lote', () => {
   });
 
   // Propuesta: editado, el archivo ya no dice lo mismo que lo que se emite.
-  it.fails('con uno editado no muestra `--cargar <ruta>` como comando equivalente', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('con uno editado no muestra `--cargar <ruta>` como comando equivalente', async () => {
     reviewBatch.mockResolvedValueOnce({ edit: 2, kept: [1, 2, 3] }).mockResolvedValueOnce([1, 2, 3]);
 
     const steps: Steps = [
@@ -373,8 +367,7 @@ describe('Cargar un archivo: editar uno del lote', () => {
 });
 
 describe('Cargar un archivo: un solo comprobante', () => {
-  it.fails('un objeto (no un array) muestra su vista previa sin paginador y emite al confirmar', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('un objeto (no un array) muestra su vista previa sin paginador y emite al confirmar', async () => {
     const path = writeJson(
       'factura.json',
       JSON.stringify({
@@ -394,11 +387,34 @@ describe('Cargar un archivo: un solo comprobante', () => {
     expect(before).not.toMatch(/·\d+DE\d+/i);
     expect(amounts(run)).toEqual([1500]);
   });
+
+  it('"No, editar datos" cambia el monto, lo vuelve a validar y ya no muestra `--cargar`', async () => {
+    const path = writeJson(
+      'factura.json',
+      JSON.stringify({ concepto: 'servicios', ivaReceptor: 'consumidor-final', montoTotal: 1500 }),
+    );
+    const steps: Steps = [
+      OPEN,
+      FACTURA_C,
+      [FILE, path],
+      [/Emitimos/, 'No, editar datos'],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Monto total/, '1800'],
+      EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+    const written = compact([...run.before, ...run.after].join('\n'));
+
+    expectRan(run, steps);
+    // Solo antes de editar: con el monto cambiado, el archivo ya no dice lo mismo.
+    expect(written.match(/--cargar/g)).toHaveLength(1);
+    expect(amounts(run)).toEqual([1800]);
+  });
 });
 
 describe('Cargar un archivo: un archivo que no sirve', () => {
-  it.fails('un lote con errores muestra los mismos errores que `--cargar`, no emite y deja elegir otro', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('un lote con errores muestra los mismos errores que `--cargar`, no emite y deja elegir otro', async () => {
     const wrong = copyOf('lote-con-errores.json');
     // Lo que dice el comando con el mismo archivo: una línea por comprobante con errores (`#2: …`).
     const command = await runCommand(['fc', '--cargar', wrong], { steps: [] });
@@ -422,11 +438,10 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 
-  it.fails.each([
+  it.each([
     ['no existe', () => join(folder, 'no-existe.json')],
     ['no es un JSON', () => writeJson('roto.json', '{ "montoTotal": 1000,')],
   ])('un archivo que %s muestra el error de `--cargar` y deja elegir otro', async (_case, pathOf) => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
     const wrong = pathOf();
     const expected = (() => {
       try {
@@ -452,8 +467,7 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
 });
 
 describe('Cargar un archivo: la ruta pegada o arrastrada', () => {
-  it.fails('entre comillas y con espacios, como la pegan VS Code y Windows', async () => {
-    // Tests primero (lote en el asistente): pasa a it() al implementarlo.
+  it('entre comillas y con espacios, como la pegan VS Code y Windows', async () => {
     reviewBatch.mockResolvedValue(false);
 
     const path = copyOf('lote-facturas.json', 'Mis archivos');
@@ -465,10 +479,9 @@ describe('Cargar un archivo: la ruta pegada o arrastrada', () => {
   });
 
   // En Windows la barra invertida es el separador, no un escape (normalizeDroppedPath).
-  it.skipIf(process.platform === 'win32').fails(
+  it.skipIf(process.platform === 'win32')(
     'con los espacios escapados, como la arrastra la Terminal de macOS',
     async () => {
-      // Tests primero (lote en el asistente): pasa a it() al implementarlo.
       reviewBatch.mockResolvedValue(false);
 
       const path = copyOf('lote-facturas.json', 'Mis archivos');

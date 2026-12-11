@@ -134,10 +134,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'consultar-parametros': { en: ['Consultas > Tablas de ARCA'] },
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
-  'emitir-lote': {
-    en: [],
-    excepcion: 'docs/modo-interactivo.md: Facturas por lote: siguen siendo `--cargar` con un JSON.',
-  },
+  'emitir-lote': { en: ['Cargar un archivo'] },
   'emitir-nota-credito': { en: ['Emitir nota de crédito'] },
   'emitir-nota-credito-electronica': { en: ['Emitir nota de crédito'] },
   'emitir-nota-debito': { en: ['Emitir nota de débito'] },

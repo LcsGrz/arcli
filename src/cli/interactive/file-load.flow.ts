@@ -1,0 +1,455 @@
+import { statSync } from 'node:fs';
+
+import { AppError } from '../../lib/errors/app-error';
+import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
+import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
+import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
+import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
+import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
+import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { isEnvironmentError } from '../../modules/billing/voucher-review';
+import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
+import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/config/config.schemas';
+import { fileVoucherKindChoices, initialVoucherKind } from '../../modules/interactive/choices';
+import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
+import { BACK, type Back } from '../../modules/interactive/wizard';
+import { planEmissionConfirmation } from '../../modules/pdf/pdf-decision';
+import { readJsonFile } from '../../services/files/read-json-file';
+import { systemClock } from '../../services/time/system-clock';
+import { noticePanel, writeTerminalOutput } from '../../ui';
+import { applyEmitDecision } from '../commands/billing.command.interactive-preview';
+import { loadBillingSourcePlan } from '../commands/billing.command.parser';
+import { deliverBillingOutcome } from '../commands/billing.command.shared';
+import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
+import { recordEmission } from '../emitted-vouchers';
+import { savedClientsAccess } from '../local-clients';
+import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalVoucherRecords } from '../local-records';
+
+import { emitWaitingForArca, waitForArca } from './arca-wait';
+import { reviewBatch } from './batch-review';
+import { chooseDataToEdit, closeWithEmission, formatEquivalentCommand } from './emission-closing';
+import { askEmission, EDIT_DATA } from './emission-prompt';
+import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
+import { assertOutputVisible } from './output-guard';
+import { resolveTypedPath } from './path-input';
+import { askPathStep, chooseStep } from './prompts';
+import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
+import { showAssistantError } from './show-assistant-error';
+
+/*
+ * "Cargar un archivo": el JSON de `--cargar` (un comprobante o un lote) en el asistente. Se elige el comprobante, como
+ * en el comando (`arcli fc --cargar`), y después el archivo; se valida igual que `--cargar` y se ve la vista previa de
+ * cada uno. Un lote se recorre con la misma vista del comando (sacar, Enter, Esc) y además se edita uno con `e`.
+ */
+
+const KIND_QUESTION = '¿Qué comprobante querés emitir?';
+const FILE_QUESTION = '¿Qué archivo cargamos?';
+const FILE_EXTENSIONS = ['.json'] as const;
+
+/** Después de un archivo que no sirve: nada se emitió y se elige otro. */
+const CHOOSE_ANOTHER_NOTICE = 'No se emitió nada. Corregí el archivo y cargalo de nuevo, o elegí otro.';
+
+/** Un comprobante editado que no pasa la validación: queda como estaba. */
+const EDIT_REJECTED_NOTICE = 'El comprobante quedó como estaba: corregí el dato o volvé con Esc.';
+
+/** Lo leído del archivo, validado como `--cargar`, con la vista previa de cada uno. */
+interface LoadedFile {
+  readonly kind: VoucherKindDefinition;
+  readonly path: string;
+  readonly plan: BillingInputPlan;
+  readonly items: readonly BillingPreviewItem[];
+  /** Cada comprobante como está en el archivo, por su lugar: lo editado se escribe acá, con las claves del JSON. */
+  readonly sources: Map<number, Record<string, unknown>>;
+  readonly savedClients: ReturnType<typeof savedClientsAccess>;
+}
+
+/** Un error del archivo (que no existe, que no es JSON, sus comprobantes): se muestra y se elige otro. */
+function isFileError(error: unknown): boolean {
+  return error instanceof AppError && !isEnvironmentError(error);
+}
+
+/**
+ * Lo que se pega o se escribe en el campo: el archivo tiene que existir y ser un JSON, con el mismo error que
+ * `--cargar`. Lo de adentro se valida después, con ARCA.
+ */
+function validateFilePath(text: string): string | true {
+  const path = resolveTypedPath(text);
+
+  try {
+    if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+      return 'Es una carpeta: elegí un archivo .json de adentro (Tab completa).';
+    }
+
+    readJsonFile(path);
+
+    return true;
+  } catch (error) {
+    if (error instanceof AppError) {
+      return error.message;
+    }
+
+    throw error;
+  }
+}
+
+/** Como `--cargar`: los clientes guardados de la clave `cliente`, los valores por defecto de la config y las reglas. */
+function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | 'savedClients'>, source: unknown) {
+  const { config, environment } = session.runtime;
+
+  return loadBillingSourcePlan(
+    { flags: {}, source },
+    file.kind.shortcut,
+    billingDefaultsFromConfig(config),
+    {
+      find: file.savedClients.find,
+      list: file.savedClients.list,
+      padron: canCompleteSavedClientFromPadron(environment, isPadronLookupEnabled(config)),
+    },
+    systemClock,
+  );
+}
+
+function previewPlan(session: InteractiveSession, plan: BillingInputPlan): Promise<BillingPreviewItem[]> {
+  return waitForArca(
+    'Consultando ARCA...',
+    () =>
+      previewBilling({
+        clock: systemClock,
+        gateways: assistantPreviewGateways(session),
+        plan,
+        runtime: session.runtime,
+      }),
+    { pending: true },
+  );
+}
+
+/** El archivo leído y validado, o `undefined` si no sirve (el error ya se mostró). */
+async function loadFile(
+  session: InteractiveSession,
+  kind: VoucherKindDefinition,
+  path: string,
+): Promise<LoadedFile | undefined> {
+  // Se abre solo si el archivo nombra un cliente guardado o pide guardar uno.
+  const savedClients = savedClientsAccess(session.runtime.config);
+
+  try {
+    const source = readJsonFile<unknown>(path);
+    const plan = await loadPlan(session, { kind, savedClients }, source);
+    const items = await previewPlan(session, plan);
+    const raw = Array.isArray(source) ? source : [source];
+    const sources = new Map(raw.map((item, position) => [position + 1, item as Record<string, unknown>]));
+
+    return { items, kind, path, plan, savedClients, sources };
+  } catch (error) {
+    if (!isFileError(error)) {
+      throw error;
+    }
+
+    await showAssistantError(error);
+    writeTerminalOutput(noticePanel(CHOOSE_ANOTHER_NOTICE, 'muted'));
+
+    return undefined;
+  }
+}
+
+/**
+ * Vuelve a validar solo el comprobante `index` con lo editado, como `--cargar` validaría el archivo con ese cambio, y
+ * arma su vista previa. Si no pasa, muestra el error (con su lugar en el lote) y devuelve `undefined`: queda como
+ * estaba.
+ */
+async function revalidate(
+  session: InteractiveSession,
+  file: LoadedFile,
+  index: number,
+  patch: Partial<BillingCommandInput>,
+): Promise<BillingPreviewItem | undefined> {
+  const source = { ...file.sources.get(index), ...toJsonKeys(patch) };
+
+  try {
+    // En un lote, como un lote de uno: las mismas reglas de un comprobante del lote, con su lugar en el archivo.
+    const plan = await loadPlan(session, file, file.plan.isBatch ? [source] : source);
+    const [item] = await previewPlan(
+      session,
+      file.plan.isBatch
+        ? {
+            ...plan,
+            inputIndexes: plan.inputIndexes.map(() => index),
+            invalidItems: plan.invalidItems.map((error) => ({ ...error, index })),
+            total: file.plan.total,
+          }
+        : plan,
+    );
+
+    if (!item) {
+      throw new Error('La vista previa del comprobante editado terminó sin resultado.');
+    }
+
+    file.sources.set(index, source);
+
+    return item;
+  } catch (error) {
+    if (!isFileError(error)) {
+      throw error;
+    }
+
+    await showAssistantError(error);
+    writeTerminalOutput(noticePanel(EDIT_REJECTED_NOTICE, 'muted'));
+
+    return undefined;
+  }
+}
+
+/**
+ * Editar un comprobante del lote: "¿Qué datos cambiamos?", sus preguntas y la validación de ese solo. Devuelve el
+ * comprobante con su vista previa nueva, o `undefined` si se volvió sin cambiar nada.
+ */
+async function editBatchItem(
+  session: InteractiveSession,
+  file: LoadedFile,
+  item: BillingPreviewItem,
+): Promise<BillingPreviewItem | undefined> {
+  const edits = fileEdits(file.kind);
+  let marked: readonly string[] = [];
+
+  for (;;) {
+    const ids = await chooseDataToEdit(editableRows(edits, item.input), marked, 'archivo');
+
+    if (ids.length === 0) {
+      return undefined;
+    }
+
+    marked = ids;
+
+    const patch = await askEdits(edits, item.input, ids);
+    const edited = patch === BACK ? undefined : await revalidate(session, file, item.index, patch);
+
+    if (edited) {
+      return edited;
+    }
+  }
+}
+
+function fileCommand(session: InteractiveSession, file: LoadedFile): string {
+  return buildFileEquivalentCommand(file.kind.shortcut, file.path, {
+    environment: session.runtime.environment,
+    platform: process.platform,
+  });
+}
+
+/**
+ * Un lote: la vista del comando, que además edita (`e`). Después de elegir, el comando equivalente (si no se editó
+ * ninguno) y "¿Emitimos?"; Esc ahí vuelve a la vista con lo marcado. Emite los marcados como `--cargar` y muestra el
+ * resultado del lote con la misma vista.
+ */
+async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile): Promise<void> {
+  const { runtime } = session;
+  let items = file.items;
+  let kept: readonly number[] | undefined;
+  let current: number | undefined;
+  let edited = false;
+
+  for (;;) {
+    const answer = await reviewBatch({
+      current,
+      editable: true,
+      environment: runtime.environment,
+      items,
+      kept,
+      raw: false,
+    });
+
+    if (answer === false) {
+      writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
+
+      return;
+    }
+
+    if ('edit' in answer) {
+      const item = items.find(({ index }) => index === answer.edit);
+      const replaced = item ? await editBatchItem(session, file, item) : undefined;
+
+      if (replaced) {
+        items = items.map((other) => (other.index === replaced.index ? replaced : other));
+        edited = true;
+      }
+
+      kept = answer.kept;
+      current = answer.edit;
+      continue;
+    }
+
+    const chosenIndexes = answer;
+    const chosen = items.filter(({ index }) => chosenIndexes.includes(index));
+
+    kept = chosenIndexes;
+
+    if (!edited && isEquivalentCommandShown(runtime.config)) {
+      writeTerminalOutput(formatEquivalentCommand(fileCommand(session, file)));
+    }
+
+    const count = chosen.length;
+    const choice = await askEmission(
+      formatEmissionQuestion(
+        count > 1 ? `los ${count} comprobantes` : formatVoucherWithArticle(file.kind),
+        runtime.environment,
+      ),
+      planEmissionConfirmation({ flags: chosen.map(({ input }) => input.pdf), mode: runtime.config.pdf }),
+      'volver',
+    );
+
+    // Sin `editable` no se ofrece "No, editar datos": en el lote se edita desde la vista.
+    if (choice === BACK || choice === EDIT_DATA) {
+      continue;
+    }
+
+    if (!choice) {
+      writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
+
+      return;
+    }
+
+    await emitBatch(session, file, {
+      decided: applyEmitDecision(chosen, choice),
+      excluded: items.filter((item) => !chosen.includes(item)).map(({ index }) => index),
+    });
+
+    return;
+  }
+}
+
+/** Emite lo elegido como `--cargar`: el mismo caso de uso, el mismo resultado del lote y la misma vista. */
+async function emitBatch(
+  session: InteractiveSession,
+  file: LoadedFile,
+  chosen: { readonly decided: ReturnType<typeof applyEmitDecision>; readonly excluded: readonly number[] },
+): Promise<void> {
+  const { runtime } = session;
+  const { decided, excluded } = chosen;
+  const { isBatch, total } = file.plan;
+
+  await assertOutputVisible();
+  await emitWaitingForArca(
+    `Emitiendo ${decided.length > 1 ? `${decided.length} comprobantes` : formatVoucherWithArticle(file.kind)} en ARCA...`,
+    (interruption, setSpinnerText) =>
+      emitBilling({
+        ...interruption,
+        clients: file.savedClients.touchStore(),
+        clock: systemClock,
+        gateway: session.billingGateway,
+        items: planBillingEmission(decided),
+        loteId: batchIdFor(isBatch),
+        onEmitted: (result) => {
+          recordEmission(result);
+        },
+        records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
+        runtime,
+        scope: { excluded, isBatch, total },
+      }),
+    (outcome, interruption) =>
+      deliverBillingOutcome(
+        outcome,
+        {
+          batchViewShown: true,
+          config: runtime.config,
+          excluded,
+          inputs: decided.map(({ input }) => input),
+          interactive: true,
+          interruption,
+          output: {
+            batch: isBatch,
+            environment: runtime.environment,
+            outputJson: false,
+            positions: isBatch ? decided.map(({ index }) => ({ index, total })) : undefined,
+            previewShown: false,
+            raw: false,
+          },
+        },
+        file.savedClients,
+      ),
+  );
+}
+
+/**
+ * Un comprobante solo (un objeto, o un lote de uno): su vista previa y "¿Emitimos?", como en "Emitir factura", con
+ * "No, editar datos". Esc en "¿Emitimos?" devuelve BACK: se elige el archivo de nuevo.
+ */
+async function emitSingle(session: InteractiveSession, file: LoadedFile): Promise<Back | undefined> {
+  const edits = fileEdits(file.kind);
+  let [item] = file.items;
+  let edited = false;
+
+  while (item) {
+    const shown = item;
+    const result = await closeWithEmission(
+      billingEmissionClosing(session, {
+        equivalentCommand: () => (edited ? undefined : fileCommand(session, file)),
+        pdf: shown.input.pdf,
+        preview: () => Promise.resolve(shown),
+      }),
+      { editable: editableRows(edits, shown.input), fixed: 'archivo' },
+    );
+
+    if (result === BACK) {
+      return BACK;
+    }
+
+    if (typeof result !== 'object') {
+      return undefined;
+    }
+
+    const patch = await askEdits(edits, shown.input, result.edit);
+    const replaced = patch === BACK ? undefined : await revalidate(session, file, shown.index, patch);
+
+    if (replaced) {
+      item = replaced;
+      edited = true;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * "Cargar un archivo" del menú: el comprobante, el archivo y, con lo que tiene, la vista previa de cada uno. Un archivo
+ * que no sirve muestra el error de `--cargar` y se elige otro. Esc vuelve a la pregunta anterior y, desde el
+ * comprobante, al menú.
+ */
+export async function runFileLoadFlow(session: InteractiveSession): Promise<void> {
+  const choices = fileVoucherKindChoices();
+  let kind: VoucherKindDefinition | undefined;
+
+  for (;;) {
+    const picked = await chooseStep(KIND_QUESTION, choices, kind ?? initialVoucherKind(choices));
+
+    if (picked === BACK) {
+      return;
+    }
+
+    kind = picked;
+
+    for (;;) {
+      const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
+
+      if (answer === BACK) {
+        break;
+      }
+
+      const file = await loadFile(session, picked, resolveTypedPath(answer));
+
+      if (!file) {
+        continue;
+      }
+
+      if (file.items.length > 1) {
+        await reviewAndEmitBatch(session, file);
+
+        return;
+      }
+
+      if ((await emitSingle(session, file)) !== BACK) {
+        return;
+      }
+    }
+  }
+}
