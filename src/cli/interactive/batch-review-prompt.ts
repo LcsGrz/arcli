@@ -166,7 +166,7 @@ function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], cur
 function keysHelp(view: ModeView, flag: boolean, scrolls: boolean, columns: number): string {
   // Los simbolos de la ayuda de teclas del tema, como en "Ver todas las columnas" y la lista de filas.
   const keys: Array<readonly [string, string]> = [
-    [`${uiSymbol('moreLeft')}${uiSymbol('moreRight')}`, 'otro comprobante'],
+    [uiSymbol('keysSide'), 'otro comprobante'],
     ...(scrolls ? [[uiSymbol('keysMove'), 'ver más'] as const] : []),
     ...view.keys(flag),
   ];

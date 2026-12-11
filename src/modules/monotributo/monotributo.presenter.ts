@@ -1,6 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineAmount, formatArgentineMoney } from '../../lib/numbers/argentine-amount';
-import { attentionPanel, listingPanel, sheetPanel } from '../../ui/components';
+import { attentionPanel, listingPanel, moreHint, sheetPanel } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -380,13 +380,13 @@ export function formatMonotributoBlockPosition(
 ): string {
   if (navigation === 'apilados') {
     return block === 'limites'
-      ? `1/2  sigue abajo: cuota mensual ${uiSymbol('moreBelow')}`
-      : `2/2  ${uiSymbol('moreAbove')} arriba: límites anuales`;
+      ? `1/2  ${moreHint('below', { arrowAt: 'end', text: 'sigue abajo: cuota mensual' })}`
+      : `2/2  ${moreHint('above', { text: 'arriba: límites anuales' })}`;
   }
 
   return block === 'limites'
-    ? `1/2  cuota mensual ${uiSymbol('moreRight')}`
-    : `${uiSymbol('moreLeft')} límites anuales  2/2`;
+    ? `1/2  ${moreHint('right', { text: 'cuota mensual' })}`
+    : `${moreHint('left', { text: 'límites anuales' })}  2/2`;
 }
 
 /**
@@ -416,9 +416,9 @@ export type MonotributoColumnWindow = ColumnWindow;
 /** "columnas 2 a 4 de 5", con ← si hay columnas a la izquierda y → si hay a la derecha. */
 function formatColumnWindow({ first, last, total }: MonotributoColumnWindow): string {
   return [
-    first > 1 ? `${uiSymbol('moreLeft')}  ` : '',
+    first > 1 ? `${moreHint('left')}  ` : '',
     `columnas ${first} a ${last} de ${total}`,
-    last < total ? `  ${uiSymbol('moreRight')}` : '',
+    last < total ? `  ${moreHint('right')}` : '',
   ].join('');
 }
 

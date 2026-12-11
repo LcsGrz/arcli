@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../../../lib/errors/app-error';
 import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import { QueryCancelledError } from '../../../lib/errors/query-cancelled';
-import { createExportTableReader } from '../export.tables';
+import { createExportTableReader, isRetryableTableError } from '../export.tables';
 
 describe('createExportTableReader', () => {
   it('una tabla no obligatoria que falla en WSFEX sigue sin ella', async () => {
@@ -57,5 +57,19 @@ describe('createExportTableReader', () => {
 
     await expect(tables.read(fails(first))).resolves.toMatchObject({ ok: false });
     await expect(tables.read(fails(new Error('connect ECONNREFUSED 127.0.0.1:443')))).rejects.toBe(first);
+  });
+});
+
+describe('isRetryableTableError', () => {
+  it.each([
+    ['un plazo vencido de ARCA', new ArcaDeadlineError('ARCA', 30_000), true],
+    ['un error de WSFEX', new AppError('ARCA devolvió un error', { code: 'ARCA_EXPORT_ERROR' }), true],
+    ['un plazo vencido de WSAA', new ArcaDeadlineError('WSAA', 30_000), false],
+    ['un error de token', new AppError('ValidacionDeToken: no vale', { code: 'ARCA_EXPORT_ERROR' }), false],
+    // Puede ser el segundo de la vista previa, el que corta para no emitir a ciegas.
+    ['uno de red de verdad', new Error('socket hang up'), false],
+    ['uno desconocido', new Error('Request failed with status code 503'), false],
+  ])('%s: %s', (_name, error, retryable) => {
+    expect(isRetryableTableError(error)).toBe(retryable);
   });
 });

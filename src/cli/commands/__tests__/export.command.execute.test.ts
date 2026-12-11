@@ -334,7 +334,11 @@ describe('executeExportCommand: la decision de emitir', () => {
 
     const used = await run(BASE, { json: false });
 
-    expect(vi.mocked(chooseOne).mock.calls[0]?.[3]).toEqual({ escapeLabel: 'no emitir', escapeValue: false });
+    expect(vi.mocked(chooseOne).mock.calls[0]?.[3]).toEqual({
+      escapeLabel: 'no emitir',
+      escapeValue: false,
+      filter: false,
+    });
     expect(used.authorize).not.toHaveBeenCalled();
   });
 

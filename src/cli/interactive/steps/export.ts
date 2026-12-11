@@ -6,7 +6,6 @@ import { toArcaCurrencyCode, toIsoCurrencyCode } from '../../../modules/billing/
 import { exportActivityProblem } from '../../../modules/export/export.catalogs';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';
-import { isTolerableTableError } from '../../../modules/export/export.tables';
 import type {
   ExportActivity,
   ExportCountry,
@@ -34,11 +33,11 @@ import {
 } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { formatTableRows, noticePanel, writeTerminalOutput } from '../../../ui';
-import { isPromptCancellation } from '../../prompt-cancellation';
 import { waitForArca } from '../arca-wait';
 import { validateExportPaymentDate } from '../export-options';
 import type { FilterListRow } from '../filter-list';
 import { chooseOrTypeStep, chooseStep } from '../prompts';
+import { tolerantTableLoader } from '../tolerant-table';
 
 import { askPaymentCurrency, exchangeRateStep } from './currency';
 import { dateStep } from './date';
@@ -64,26 +63,6 @@ export function loadExportTables(
     countries: await gateway.getDestinationCountries(),
     countryCuits: await gateway.getDestinationCountryCuits(),
   }));
-}
-
-/**
- * Una tabla de WSFEX al preguntar. Si la consulta falla es como la tabla vacia (EXPO-13): la pregunta deja escribir el
- * codigo, que va sin validar, y la vista previa avisa (`unreadExportTableWarnings`); si no vale, ARCA lo rechaza al
- * emitir. Sigue con los mismos errores que la vista previa (`isTolerableTableError`): uno de token o de WSAA corta aca,
- * como cortaria despues, en vez de seguir preguntando. Ctrl+C mientras se consultaba vuelve al menu.
- */
-function tolerantTableLoader<T>(message: string, query: () => Promise<readonly T[]>): () => Promise<readonly T[]> {
-  return async () => {
-    try {
-      return await waitForArca(message, query);
-    } catch (error) {
-      if (isPromptCancellation(error) || !isTolerableTableError(error)) {
-        throw error;
-      }
-
-      return [];
-    }
-  };
 }
 
 /**

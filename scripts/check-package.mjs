@@ -66,8 +66,9 @@ try {
     }
   }
 
-  // `arcli pdf instalar` los copia a la carpeta del plugin para correr `npm ci`.
-  for (const file of ['package.json', 'package-lock.json']) {
+  // `arcli pdf instalar` copia los dos primeros a la carpeta del plugin para correr `npm ci`; los otros dos descargan y
+  // verifican el navegador.
+  for (const file of ['package.json', 'package-lock.json', 'chrome-headless-shell.json', 'descargar-navegador.mjs']) {
     if (!existsSync(join(prefix, 'node_modules', 'arcli', 'assets', 'plugin-pdf', file))) {
       throw new Error(`Falta assets/plugin-pdf/${file} en el paquete: revisá \`files\` en package.json.`);
     }

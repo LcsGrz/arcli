@@ -32,6 +32,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Facturas:** un lote de `--cargar` en la terminal se revisa de a un comprobante, y podés sacar los que no querés emitir (#402).
 - **Facturas:** `--revisar` revisa un lote de `--cargar`, un comprobante o flags con la validación de antes de emitir, sin emitir nada (#409).
 - **Datos locales:** cada cliente puede tener una cuenta bancaria habitual (`clientes agregar|editar --cuenta`), que va en sus FCE en lugar de la predeterminada (#415).
+- **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo (#417).
 
 <details><summary>Detalle</summary>
 
@@ -54,6 +55,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Revisar sin emitir.** Antes, para saber si un lote estaba bien había que intentar emitirlo o previsualizarlo, y un error cortaba todo con `BATCH_VALIDATION_ERROR`. Ahora `--revisar`, en todos los comandos de comprobante (A, B, C, FCE, recibos, notas y la E), corre la misma validación que antes de emitir, con las consultas a ARCA que ya hacía (padrón, cotización, el asociado de una nota) y no emite nada, aunque el archivo diga `"emitir": true` o la config emita por defecto, ni pregunta. Arriba sale un resumen (`2 de 10 son válidos.`, `8 tienen errores: #2 a #4 y #6 a #10.`) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje: `arcli fc --cargar ejemplos/lote-con-errores.json --revisar --testing`. Con `--json` sale un objeto `{ resumen: { validos, conAvisos, conErrores }, comprobantes: [{ indice, estado, avisos, errores }] }`, con `estado` `valido`, `con-avisos` o `con-errores` y cada error con las claves de un ítem de `BATCH_VALIDATION_ERROR`; el aviso del certificado por vencer va una vez en `avisos`, arriba, y no cambia el estado de ninguno. Sale con 0 si ninguno tiene errores y con 1 si alguno tiene, sin otro error en stderr; lo del entorno (la red, el login con ARCA, el certificado, la base de clientes) corta con su error, como siempre, salvo el padrón o el asociado de un comprobante, que quedan en sus errores con `codigoCausa`. Sirve también con un objeto o con flags (un solo comprobante, índice 1); la E sigue sin aceptar lotes. Con `--emitir`, `--previsualizar`, `--exportar-pdf` (`--pdf`) o `--guardar-cliente` es `INPUT_VALIDATION_ERROR`. Sin `--revisar`, nada cambia.
 
 **Cuenta bancaria habitual.** `arcli clientes agregar` y `editar` suman `--cuenta <nombre|CBU>`, que elige una de las cuentas guardadas en la config y guarda su nombre en minúsculas (con el CBU de una guardada, el nombre de esa); una que no está es `INPUT_VALIDATION_ERROR` con `detalles.campo` `cuenta` y la lista, y `editar --sin-cuenta` la saca. Se ve en la ficha, en la fila "Cuenta bancaria", y en `valoresHabituales.abc.cuenta` del `--json`, también si ya no está guardada. Al facturar una FCE con `--cliente` (o la clave `cliente` de `--cargar`), va esa cuenta en lugar de la predeterminada, salvo que escribas `--cuenta` o `--cbu` (`--alias` solo cambia el alias); en las demás facturas no se usa. Si la cuenta ya no está guardada, es un `INPUT_VALIDATION_ERROR` antes de ARCA que nombra la cuenta y el cliente, con las guardadas y cómo elegir otra; no cae en silencio a la predeterminada. `config eliminar cuenta` de una que es la habitual de algún cliente la elimina igual y avisa a quiénes (en `avisos` con `--json`). En el asistente, Clientes la elige de las cuentas guardadas en Agregar y Editar; al facturarle una FCE, "¿En qué cuenta te pagan?" arranca en ella y el comando equivalente no la dice (sí `--cuenta` si elegís otra, también la predeterminada). Si ya no está guardada, el asistente no corta: lo avisa y arranca en la predeterminada. Sin cuenta habitual, todo sigue igual.
+
+**Copiar el comando equivalente.** Antes, para guardar el comando equivalente había que seleccionarlo con el mouse. Ahora, en el asistente, con el comando en pantalla, la tecla c de "¿Emitimos?" lo copia con `pbcopy` (macOS), `clip.exe` (Windows) o `wl-copy`, `xclip` o `xsel` (Linux) y avisa "Copiado."; si no se pudo, lo dice y el comando sigue arriba. Con `asistente.comandoEquivalente` en no, no hay tecla. "¿Emitimos?" ya no filtra al escribir, en el asistente ni en los comandos: son tres o cuatro botones.
+
 </details>
 
 ### 🔧 Cambiado
@@ -144,10 +148,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Factura E:** en el asistente, una tabla de WSFEX que no contestó a tiempo no se espera de nuevo: la vista previa ofrece reintentarla (#382).
+- **Factura E:** en el asistente, si falla la tabla de idiomas, incoterms o unidades, se escribe el código en vez de volver al menú (#416).
+- **Factura E:** en el asistente, una tabla obligatoria que falla en la vista previa ofrece **Volver a consultar** en vez de volver al menú (#416).
 
 <details><summary>Detalle</summary>
 
 **Tablas de la `E` que no contestan.** Si ARCA no contestaba la tabla de actividades en 30 segundos, la vista previa la volvía a consultar y había que esperar otros 30; con dos tablas así, la vista previa cortaba y se perdía lo respondido. Ahora la vista previa del mismo comprobante no vuelve a esperar una tabla que no contestó a tiempo, y un plazo vencido no cuenta para cortar: avisa que no se pudo consultar, como antes, y pregunta si **Seguir igual** (los códigos van sin validar y, si están mal, ARCA rechaza al emitir) o **Volver a consultar** (las pide de nuevo y arma otra vista previa; si ARCA sigue sin contestar, vuelve a preguntar). Esc vuelve a la última pregunta, y responder de nuevo la pregunta de esa tabla la consulta otra vez. Los demás errores de una tabla se siguen reintentando al volver a la pregunta, y dos errores de red de la misma vista previa siguen cortando. `arcli fe` no cambia.
+
+**Idioma, incoterm y unidad sin su tabla.** En la `E`, sus notas y Repetir, si la tabla de idiomas, incoterms o unidades de WSFEX no contestaba a tiempo o devolvía un error al preguntar, el asistente volvía al menú y se perdía lo respondido. Ahora pasa como con la actividad y la moneda: la pregunta dice que ARCA no devolvió la lista y deja escribir el código (el idioma y la unidad, un número; la unidad, sin seña, anticipo ni bonificación), y la vista previa lo controla contra la tabla si ya contesta o avisa que va sin validar. Si en la vista previa falla una tabla de la que sale algo que se emite (la descripción del incoterm, el CUIT del país o, en las notas, los países), con un plazo vencido o un error de WSFEX, ya no vuelve al menú: avisa y pregunta "Sin la tabla de incoterms de WSFEX no se puede armar el comprobante. ¿Qué hacemos?", con **Volver a consultar** o volver a la última pregunta. Un error de token, de WSAA o desconocido, y dos errores de red en la misma vista previa, siguen cortando. Los comandos no cambian.
 
 </details>
 
@@ -167,10 +175,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### 🔒 Seguridad
 
 - **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts (#385).
+- **PDF:** sin Chrome, Chromium ni Edge, `arcli pdf instalar` verifica con su SHA-256 el navegador que descarga, siempre de Google (#419).
 
 <details><summary>Detalle</summary>
 
 **Dependencias del plugin de PDF fijas.** ARCLI ya fijaba la versión de `@arcasdk/pdf`, pero no la de sus dependencias (puppeteer, jsdom, handlebars y otras), que se cargan en el mismo proceso que lee tu clave privada: cada instalación podía traer versiones nuevas. Ahora ARCLI trae el lockfile del plugin y `arcli pdf instalar` instala exactamente esas versiones, verificadas por su hash, con `npm ci --ignore-scripts`: una versión nueva de una dependencia llega solo con una versión nueva de ARCLI. Si ya tenías el plugin instalado, `arcli pdf` lo muestra como no instalado, con "instalada con otra versión de ARCLI", y `config revisar` lo avisa; para generar PDFs, volvé a correr `arcli pdf instalar` (en una terminal, al pedir un PDF ARCLI ofrece hacerlo). Los comandos, flags y campos de `--json` son los mismos: `instalado` es `false` hasta reinstalarlo.
+
+**El navegador descargado, verificado.** Sin Chrome, Chromium ni Edge en el sistema, `arcli pdf instalar` descarga chrome-headless-shell, el navegador sin ventana de Google. Antes lo bajaba sin verificar lo que llegaba, y las variables `PUPPETEER_DOWNLOAD_BASE_URL` y `PUPPETEER_CHROME_HEADLESS_SHELL_DOWNLOAD_BASE_URL` podían cambiar de dónde. Ahora ARCLI trae el SHA-256 del navegador de cada sistema (Windows, macOS y Linux) para la versión que usa el plugin, lo baja siempre de Chrome for Testing (`storage.googleapis.com`) y, si no coincide, lo descarta sin dejar nada y sale `PDF_PLUGIN_INSTALL_ERROR` con "El navegador descargado no coincide con el que espera ARCLI". Un navegador que ya habías descargado con una versión anterior no se verificó y no se usa: `arcli pdf` muestra el plugin como no instalado y `arcli pdf instalar` lo vuelve a bajar, verificado (en una terminal, al pedir un PDF ARCLI ofrece hacerlo). Los comandos, flags, códigos y campos de `--json` no cambian: `instalado` es `false` hasta reinstalarlo.
 
 </details>
 

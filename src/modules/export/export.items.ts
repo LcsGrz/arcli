@@ -74,11 +74,25 @@ export function assertExportItemTexts(inputs: readonly ExportItemInput[] | undef
  * ARCLI pide cantidad y precio mayores a 0, asi que no las acepta.
  */
 function assertNotTotalOnlyUnit(unit: number, description: string): void {
-  if (EXPORT_TOTAL_ONLY_UNIT_CODES.includes(unit)) {
-    throw new InputValidationError(
-      `La unidad ${unit} del ítem "${description}" va sin cantidad ni precio y ARCLI todavía no la acepta: ARCA rechaza un ítem así con cantidad y precio (error 1775). Usá otra unidad.`,
-    );
+  const problem = totalOnlyUnitProblem(unit, description);
+
+  if (problem) {
+    throw new InputValidationError(problem);
   }
+}
+
+/**
+ * Por que ARCLI no acepta la unidad, si es "solo total" (1775, ver `assertNotTotalOnlyUnit`): el texto de `--item` y de
+ * la unidad escrita en el asistente. Con `description`, nombra el item.
+ */
+export function totalOnlyUnitProblem(unit: number, description?: string): string | undefined {
+  if (!EXPORT_TOTAL_ONLY_UNIT_CODES.includes(unit)) {
+    return undefined;
+  }
+
+  const item = description === undefined ? '' : ` del ítem "${description}"`;
+
+  return `La unidad ${unit}${item} va sin cantidad ni precio y ARCLI todavía no la acepta: ARCA rechaza un ítem así con cantidad y precio (error 1775). Usá otra unidad.`;
 }
 const ITEM_FORMAT_HINT =
   'Usá `--item "codigo|descripcion|cantidad|precio|unidad"` (el código y la unidad son opcionales).';
