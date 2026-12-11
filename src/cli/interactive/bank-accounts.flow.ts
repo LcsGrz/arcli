@@ -58,42 +58,57 @@ function showChange(done: string, change: ConfigChange): void {
   writeTerminalOutput(noticePanel(`${done} ${defaultNotice(change)}`, 'success'));
 }
 
+/** Las bases que se arreglan volviendo a una copia (`detalles.motivo` de `LOCAL_DATA_ERROR`): dañada o de otra base. */
+const RESTORABLE_REASONS: readonly unknown[] = ['danada', 'otra-base'];
+
 /**
- * Los clientes guardados que tienen esa cuenta como habitual, por su nombre (como `config eliminar cuenta`, que avisa
- * después). Sin CUIT o si la agenda no se puede leer, ninguno: eliminar la cuenta no depende de la agenda.
+ * La agenda que no se pudo leer, como el aviso de `config eliminar cuenta` pero con la sugerencia de esta pantalla:
+ * volver a una copia está en Configuración > Datos locales. Las otras (cerrar el otro ARCLI, permisos), como vienen.
  */
-async function habitualOwners(account: BankAccount): Promise<string[]> {
+function unreadableAgendaNotice(error: unknown): string {
+  const known = error instanceof AppError ? error : undefined;
+  const restorable = known?.code === 'LOCAL_DATA_ERROR' && RESTORABLE_REASONS.includes(known.details?.motivo);
+  const advice = restorable
+    ? 'Para volver a una copia: Configuración > Datos locales > Restaurar una copia.'
+    : known?.suggestion;
+  const why = known ? ` ${known.message}` : '';
+
+  return `No se pudo revisar si es la cuenta habitual de algún cliente.${why}${advice ? ` ${advice}` : ''}`;
+}
+
+/**
+ * Antes de "¿La eliminamos?": a qué clientes guardados les queda esa cuenta como habitual (como `config eliminar
+ * cuenta`, que avisa después) y dónde se cambia. Si es la última cuenta, no hay otra que elegir: solo se puede sacar.
+ * Sin CUIT, nada. Si la agenda no se puede leer, se dice que no se pudo revisar, con qué hacer: eliminar la cuenta no
+ * depende de la agenda. Sin `quiet`: con la base tomada se ve el spinner que espera.
+ */
+async function habitualOwnersNotice(account: BankAccount): Promise<string[]> {
   const config = withAccounts((service) => service.getConfig());
 
   if (config.cuit === undefined) {
     return [];
   }
 
+  let owners: string[];
+
   try {
-    const clients = await openLocalClients(config, { quiet: true }).store.list();
+    const clients = await openLocalClients(config).store.list();
 
-    return clientsWithHabitualAccount(clients, account).map((client) => clientDisplayName(client));
+    owners = clientsWithHabitualAccount(clients, account).map((client) => clientDisplayName(client));
   } catch (error) {
-    if (error instanceof AppError) {
-      return [];
-    }
-
-    throw error;
+    return [unreadableAgendaNotice(error)];
   }
-}
 
-/** Antes de "¿La eliminamos?": a quiénes les queda una cuenta habitual que ya no está, y dónde se cambia. */
-function habitualOwnersNotice(owners: readonly string[]): string[] {
   if (owners.length === 0) {
     return [];
   }
 
   const one = owners.length === 1;
   const names = one ? owners[0] : `${owners.slice(0, -1).join(', ')} y ${owners.at(-1)}`;
+  const last = listBankAccounts(config).accounts.length <= 1;
+  const fix = last ? 'se la saques' : `${one ? 'le' : 'les'} elijas otra o se la saques`;
 
-  return [
-    `Es la cuenta habitual de ${names}: sus FCE van a dar error hasta que ${one ? 'le' : 'les'} elijas otra en Clientes > Editar.`,
-  ];
+  return [`Es la cuenta habitual de ${names}: sus FCE van a dar error hasta que ${fix} en Clientes > Editar.`];
 }
 
 /** La fila de la lista: la predeterminada lo dice al lado. */
@@ -261,12 +276,12 @@ async function accountActions(account: BankAccount, isDefault: boolean): Promise
     return;
   }
 
-  const owners = await habitualOwners(account);
+  const notices = await habitualOwnersNotice(account);
 
   writeTerminalOutput(
     attentionPanel(
       'Eliminar cuenta',
-      [`Se elimina ${formatBankAccount(account)} de la configuración.`, ...habitualOwnersNotice(owners)].join(' '),
+      [`Se elimina ${formatBankAccount(account)} de la configuración.`, ...notices].join(' '),
     ),
   );
 

@@ -215,13 +215,15 @@ export function habitualBankAccountOf(
 /**
  * El aviso de una cuenta habitual que ya no está guardada: el asistente no corta (el comando sí, con
  * `missingHabitualBankAccountError`) y arranca en `start`, la predeterminada o la única. `asked`: se pregunta la cuenta
- * (con una sola, no: va esa). Dice cómo arreglarla para las próximas, en el asistente.
+ * (con una sola, no: va esa). Dice cómo arreglarla para las próximas, en el asistente: sin cuentas guardadas, sacarla.
  */
 export function missingHabitualBankAccountNotice(
   habitual: HabitualBankAccount,
   { asked, start }: { readonly asked: boolean; readonly start: { readonly nombre: string } | undefined },
 ): string {
   const next = !start ? 'escribí el CBU' : asked ? `va ${start.nombre}, salvo que elijas otra` : `va ${start.nombre}`;
+  // Sin cuentas guardadas no hay otra que elegirle: solo se le puede sacar.
+  const fix = start ? 'elegile otra o sacala' : 'sacala';
 
-  return `La cuenta bancaria habitual de ${habitual.client} (${habitual.cuenta}) ya no está guardada: ${next}. Para las próximas facturas, elegile otra en Clientes > Editar.`;
+  return `La cuenta bancaria habitual de ${habitual.client} (${habitual.cuenta}) ya no está guardada: ${next}. Para las próximas facturas, ${fix} en Clientes > Editar.`;
 }

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { companyClient } from '../../../modules/clients/__tests__/client-store.f
 import type { ConfigService } from '../../../modules/config/config.service';
 import { BACK } from '../../../modules/interactive/wizard';
 import { stripAnsi } from '../../../ui';
-import { seedClientList } from '../../__tests__/clients-seed.fixture';
+import { clientsFileOf, seedClientList } from '../../__tests__/clients-seed.fixture';
 import { openConfigService } from '../../config-service';
 import { dataDirectory } from '../../data-directory';
 import { runConfigMenu } from '../config.flow';
@@ -300,7 +300,7 @@ describe('Configuración > Cuentas bancarias', () => {
     vi.mocked(confirm).mockImplementationOnce(async () => {
       // Antes de "¿La eliminamos?": el panel ya lo dijo.
       expect(shown().replace(/[│┃╏]/g, ' ').replace(/\s+/g, ' ')).toContain(
-        'Es la cuenta habitual de Distribuidora Ñandú SRL: sus FCE van a dar error hasta que le elijas otra en Clientes > Editar.',
+        'Es la cuenta habitual de Distribuidora Ñandú SRL: sus FCE van a dar error hasta que le elijas otra o se la saques en Clientes > Editar.',
       );
 
       return false;
@@ -310,6 +310,51 @@ describe('Configuración > Cuentas bancarias', () => {
 
     expect(vi.mocked(confirm)).toHaveBeenCalledTimes(1);
     expect(shown()).not.toContain('arcli clientes editar');
+  });
+
+  /** El panel antes de "¿La eliminamos?", sin bordes ni cortes de línea; "No" la deja. */
+  async function noticeBeforeConfirm(account: string): Promise<string> {
+    let seen = '';
+
+    openAccounts(account);
+    vi.mocked(chooseStep).mockResolvedValueOnce('eliminar');
+    vi.mocked(confirm).mockImplementationOnce(async () => {
+      seen = shown().replace(/[│┃╏]/g, ' ').replace(/\s+/g, ' ');
+
+      return false;
+    });
+
+    await runConfigMenu();
+
+    return seen;
+  }
+
+  it('la última cuenta, habitual de un cliente: no manda a elegir otra, solo a sacársela', async () => {
+    const cuit = '20111111112';
+
+    withConfig((service) => service.repairValue('cuit', cuit));
+    await seedClientList(dataDirectory(), cuit, [
+      companyClient({ valoresPorDefecto: { abc: { cuenta: 'cuenta-5678' } } }),
+    ]);
+
+    expect(await noticeBeforeConfirm('cuenta-5678')).toContain(
+      'Es la cuenta habitual de Distribuidora Ñandú SRL: sus FCE van a dar error hasta que se la saques en Clientes > Editar.',
+    );
+  });
+
+  it('la agenda que no se puede leer: avisa que no se pudo revisar, con volver a una copia en el asistente', async () => {
+    const cuit = '20111111112';
+
+    withConfig((service) => service.repairValue('cuit', cuit));
+    await seedClientList(dataDirectory(), cuit, [companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } })]);
+    truncateSync(clientsFileOf(dataDirectory(), cuit), 100);
+
+    const seen = await noticeBeforeConfirm('cuenta-5678');
+
+    expect(seen).toContain('No se pudo revisar si es la cuenta habitual de algún cliente.');
+    expect(seen).toContain('Para volver a una copia: Configuración > Datos locales > Restaurar una copia.');
+    expect(seen).not.toContain('arcli datos restaurar');
+    expect(vi.mocked(confirm)).toHaveBeenCalledTimes(1);
   });
 
   it('una cuenta que no es la habitual de nadie: no dice nada de clientes', async () => {

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, truncateSync } from 'node:fs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CLIENT_CUIT, companyClient, foreignClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import { configPath } from '../../__tests__/config-keys.fixture';
@@ -26,6 +26,24 @@ import {
  * config de la carpeta del test. Lo marcado `Propuesta:` no lo fija el diseño.
  */
 
+/** Abrir la base de clientes tira un error que no es de la base (no un `AppError`), solo mientras está prendido. */
+const brokenStore = vi.hoisted(() => ({ on: false }));
+
+vi.mock('../../../services/data', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../services/data')>();
+
+  return {
+    ...real,
+    openSqliteClientStore: (...args: Parameters<typeof real.openSqliteClientStore>) => {
+      if (brokenStore.on) {
+        throw new Error('x');
+      }
+
+      return real.openSqliteClientStore(...args);
+    },
+  };
+});
+
 useClientsCommandFixture();
 
 // CBUs de prueba (los de fce-cuenta-al-emitir.test.ts), con dígitos verificadores válidos.
@@ -38,6 +56,7 @@ const AJENO = '0720000700000001234565';
 const shown = async () => json<Cliente>(await run('clientes', 'ver', 'loro', '--json'));
 
 beforeEach(async () => {
+  brokenStore.on = false;
   // nacion (la primera: predeterminada) y galicia, con alias.
   expect((await run('config', 'agregar', 'cuenta', NACION, 'alias.nacion', '--nombre', 'nacion')).code).toBe(0);
   expect((await run('config', 'agregar', 'cuenta', GALICIA, 'alias.galicia', '--nombre', 'galicia')).code).toBe(0);
@@ -286,5 +305,29 @@ describe('la cuenta habitual: revisión', () => {
     ]);
     expect(avisos[0]).toContain('arcli datos restaurar');
     expect(avisos[0]).not.toContain('arcli clientes --json');
+  });
+
+  it('un error inesperado al abrir la agenda: la cuenta se elimina igual, sale bien y avisa que no se pudo revisar', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } })]);
+    brokenStore.on = true;
+
+    const result = await run('config', 'eliminar', 'cuenta', 'galicia', '--json');
+    const stored = JSON.parse(readFileSync(configPath(), 'utf8')) as { cuentas?: Array<{ nombre: string }> };
+
+    expect(result.code).toBe(0);
+    expect(stored.cuentas?.map(({ nombre }) => nombre)).toEqual(['nacion']);
+    expect(json<{ avisos?: string[] }>(result).avisos).toEqual([
+      'No se pudo revisar si la cuenta era la habitual de algún cliente.',
+    ]);
+  });
+
+  it('la última cuenta: no manda a elegir otra, solo a sacársela con --sin-cuenta', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'nacion' } } })]);
+    expect(await avisosOf('config', 'eliminar', 'cuenta', 'galicia')).toEqual([]);
+
+    const [aviso] = await avisosOf('config', 'eliminar', 'cuenta', 'nacion');
+
+    expect(aviso).toContain('hasta que se la saques con `arcli clientes editar loro --sin-cuenta`.');
+    expect(aviso).not.toContain('elijas otra');
   });
 });

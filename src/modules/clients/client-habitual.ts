@@ -418,11 +418,13 @@ export function clientsWithHabitualAccount<T extends Pick<ClientData, 'valoresPo
  * Eliminar de la config una cuenta que es la habitual de algún cliente (decidido el 11/12): se elimina igual y se
  * avisa a quiénes, con cómo cambiársela. El cliente la conserva: al facturarle una FCE es el error de
  * `missingHabitualBankAccountError`, no la predeterminada en silencio. Un aviso por cuenta eliminada. El cliente va por
- * su alias (o su nombre) en el texto, y con `clientCommandRef` solo en el comando.
+ * su alias (o su nombre) en el texto, y con `clientCommandRef` solo en el comando. `othersLeft`: quedan cuentas
+ * guardadas; si no, no hay otra que elegir y solo se puede sacar (`--sin-cuenta`).
  */
 export function removedHabitualAccountWarnings(
   clients: readonly StoredClient[],
   removed: readonly BankAccount[],
+  { othersLeft }: { readonly othersLeft: boolean },
 ): string[] {
   return removed.flatMap((account) => {
     const owners = clientsWithHabitualAccount(clients, account);
@@ -435,10 +437,11 @@ export function removedHabitualAccountWarnings(
     const one = others.length === 0;
     const named = (client: StoredClient) => `"${client.alias ?? clientDisplayName(client)}"`;
     const whose = one ? `del cliente ${named(only)}` : `de los clientes ${owners.map(named).join(', ')}`;
-    const edit = `\`arcli clientes editar ${one ? clientCommandRef(only) : '<cliente>'} --cuenta <nombre>\``;
+    const edit = (flag: string) => `\`arcli clientes editar ${one ? clientCommandRef(only) : '<cliente>'} ${flag}\``;
+    const fix = othersLeft
+      ? `${one ? 'le' : 'les'} elijas otra con ${edit('--cuenta <nombre>')} (o se la saques con \`--sin-cuenta\`)`
+      : `se la saques con ${edit('--sin-cuenta')}`;
 
-    return [
-      `La cuenta ${account.nombre} era la habitual ${whose}: sus FCE van a dar error hasta que ${one ? 'le' : 'les'} elijas otra con ${edit} (o se la saques con \`--sin-cuenta\`).`,
-    ];
+    return [`La cuenta ${account.nombre} era la habitual ${whose}: sus FCE van a dar error hasta que ${fix}.`];
   });
 }

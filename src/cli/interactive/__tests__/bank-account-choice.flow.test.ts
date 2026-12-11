@@ -917,7 +917,7 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
     await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
 
     expect(transcript()).toContain(
-      `${MISSING_NOTICE}: va galicia, salvo que elijas otra. Para las próximas facturas, elegile otra en Clientes > Editar.`,
+      `${MISSING_NOTICE}: va galicia, salvo que elijas otra. Para las próximas facturas, elegile otra o sacala en Clientes > Editar.`,
     );
     expect(transcript().indexOf(MISSING_NOTICE)).toBeLessThan(transcript().indexOf('¿En qué cuenta te pagan?'));
   });
@@ -930,7 +930,22 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
     await walk([...FCE_A_TO_ACME, NO_OPTIONALS, NO_EMIT], invoice(session));
 
     expect(transcript()).toContain(
-      `${MISSING_NOTICE}: va cuenta-7370. Para las próximas facturas, elegile otra en Clientes > Editar.`,
+      `${MISSING_NOTICE}: va cuenta-7370. Para las próximas facturas, elegile otra o sacala en Clientes > Editar.`,
+    );
+  });
+
+  it('una habitual que ya no está, sin cuentas guardadas: pide el CBU y solo manda a sacársela', async () => {
+    await seedClients(acmeWith({ cuenta: 'bna' }));
+
+    const session = approvingSession({});
+
+    await walk(
+      [...FCE_A_TO_ACME, [CBU_QUESTION, TYPED], [ALIAS_QUESTION, ''], NO_OPTIONALS, NO_EMIT],
+      invoice(session),
+    );
+
+    expect(transcript()).toContain(
+      `${MISSING_NOTICE}: escribí el CBU. Para las próximas facturas, sacala en Clientes > Editar.`,
     );
   });
 

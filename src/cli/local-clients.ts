@@ -6,7 +6,7 @@ import { removedHabitualAccountWarnings } from '../modules/clients/client-habitu
 import type { ClientStore, StoredClient } from '../modules/clients/client-store';
 import { describeSavedClientUses } from '../modules/clients/client-warnings.presenter';
 import { resolveCuit } from '../modules/config/arca-profile';
-import type { BankAccount } from '../modules/config/bank-accounts';
+import { type BankAccount, listBankAccounts } from '../modules/config/bank-accounts';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
@@ -179,26 +179,31 @@ export function openLocalClients(
 /**
  * Después de eliminar cuentas de la config: los avisos de los clientes guardados que las tenían como cuenta habitual
  * (`removedHabitualAccountWarnings`). Sin cuentas eliminadas o sin CUIT, nada, y sin abrir la base; sin base, ninguno
- * (leer no la crea). Si la base no se puede leer, la cuenta ya se eliminó: se avisa que no se pudo revisar.
+ * (leer no la crea). Nunca lanza: la cuenta ya se eliminó. Si la base no se puede leer, se avisa que no se pudo revisar
+ * (con la sugerencia del error de la base, si la trae).
  */
 export async function removedAccountsClientWarnings(
-  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  config: Pick<ArcliConfig, 'aliasCbu' | 'cbu' | 'copias' | 'cuentas' | 'cuit'>,
   removed: readonly BankAccount[] | undefined,
 ): Promise<string[]> {
   if (!removed?.length || config.cuit === undefined) {
     return [];
   }
 
-  try {
-    return removedHabitualAccountWarnings(await openLocalClients(config, { quiet: true }).store.list(), removed);
-  } catch (error) {
-    if (!(error instanceof AppError)) {
-      throw error;
-    }
+  const unchecked = 'No se pudo revisar si la cuenta era la habitual de algún cliente';
 
+  try {
+    const clients = await openLocalClients(config, { quiet: true }).store.list();
+
+    return removedHabitualAccountWarnings(clients, removed, {
+      othersLeft: listBankAccounts(config).accounts.length > 0,
+    });
+  } catch (error) {
     // La sugerencia del error de la base (volver a una copia): `arcli clientes` fallaría igual.
     return [
-      `No se pudo revisar si la cuenta era la habitual de algún cliente: ${error.message}${error.suggestion ? ` ${error.suggestion}` : ''}`,
+      error instanceof AppError
+        ? `${unchecked}: ${error.message}${error.suggestion ? ` ${error.suggestion}` : ''}`
+        : `${unchecked}.`,
     ];
   }
 }
