@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { checkAssociatedInArca, checkFceCancellationInRegistry } from '../billing.associated-lookup';
 import { resolveBillingInput } from '../billing.input';
-import type { BillingJsonInput } from '../billing.json-input';
+import type { BillingFlagInput } from '../billing.json-input';
 import { BillingService } from '../billing.service';
 import type { VoucherShortcut } from '../billing.types';
 import type { BillingRuntime } from '../billing.types.internal';
@@ -14,21 +14,21 @@ const EMITTER = 20123456786;
 const runtime: BillingRuntime = { cuit: EMITTER, environment: 'testing', pointOfSale: 7 };
 const service = new BillingService({ clock: { now: () => NOW } });
 
-const CONSUMER: BillingJsonInput = {
+const CONSUMER: BillingFlagInput = {
   concepto: 'servicios',
   fechaComprobante: '10/11/2026',
   ivaReceptor: 'consumidor-final',
   montoTotal: 1000,
   tipoDocumento: 'consumidor-final',
 };
-const COMPANY: BillingJsonInput = {
+const COMPANY: BillingFlagInput = {
   ...CONSUMER,
   ivaReceptor: 'responsable-inscripto',
   numeroDocumento: 30709965812,
   tipoDocumento: 'cuit',
 };
 
-const NOTES: ReadonlyArray<readonly [VoucherShortcut, string, BillingJsonInput]> = [
+const NOTES: ReadonlyArray<readonly [VoucherShortcut, string, BillingFlagInput]> = [
   ['nca', 'fa', COMPANY],
   ['nda', 'fa', COMPANY],
   ['ncb', 'fb', CONSUMER],
@@ -41,8 +41,8 @@ const NOTES: ReadonlyArray<readonly [VoucherShortcut, string, BillingJsonInput]>
 ];
 
 interface Layers {
-  readonly file?: BillingJsonInput;
-  readonly flags?: BillingJsonInput;
+  readonly file?: BillingFlagInput;
+  readonly flags?: BillingFlagInput;
 }
 
 function resolve(shortcut: VoucherShortcut, { file, flags }: Layers) {
@@ -137,7 +137,7 @@ describe('sin --apv, el punto de venta del asociado es el de la nota', () => {
     ).toMatchObject({ CbteFch: '20261001', PtoVta: 3 });
   });
 
-  it.each<[string, BillingJsonInput, BillingJsonInput, Record<string, unknown>]>([
+  it.each<[string, BillingFlagInput, BillingFlagInput, Record<string, unknown>]>([
     [
       '--apv distinto del `puntoVenta` del JSON',
       { puntoVenta: 3 },
@@ -165,7 +165,7 @@ describe('sin --apv, el punto de venta del asociado es el de la nota', () => {
     });
   });
 
-  it.each<[string, BillingJsonInput['comprobanteAsociado']]>([
+  it.each<[string, BillingFlagInput['comprobanteAsociado']]>([
     ['otro número', { numero: 9 }],
     ['otro tipo', { atajo: 'ndc' }],
   ])('un CUIT ajeno del archivo descartado por %s no deja heredar el de la nota', (_name, comprobanteAsociado) => {
@@ -202,7 +202,7 @@ describe('sin --apv, el punto de venta del asociado es el de la nota', () => {
 
   it('`--acuit` propio sobre un CUIT ajeno del archivo: cambia de quién es y la fecha no va', () => {
     const comprobanteAsociado = { atajo: 'fc', cuit: '30709965812', fecha: '01/10/2026', numero: 5 };
-    const build = (cuit: string, file: BillingJsonInput['comprobanteAsociado']) =>
+    const build = (cuit: string, file: BillingFlagInput['comprobanteAsociado']) =>
       associatedOf('ncc', {
         file: { ...CONSUMER, comprobanteAsociado: file, puntoVenta: 3 },
         flags: { comprobanteAsociado: { cuit } },
@@ -239,13 +239,13 @@ describe('sin --apv, el punto de venta del asociado es el de la nota', () => {
     ).toEqual({ CbteFch: '20261001', Cuit: '30709965812', Nro: 5, PtoVta: own ?? apv, Tipo: 11 });
   });
 
-  it.each<[VoucherShortcut, string, string, BillingJsonInput]>([
+  it.each<[VoucherShortcut, string, string, BillingFlagInput]>([
     ['nca', 'fa', 'nda', COMPANY],
     ['ncb', 'fb', 'ndb', CONSUMER],
     ['ncc', 'fc', 'ndc', CONSUMER],
   ])('%s: con el CUIT ajeno descartado, su punto de venta del archivo tampoco va', (shortcut, atajo, other, base) => {
     const ajeno = { atajo, cuit: '30709965812', numero: 5, puntoVenta: 2 };
-    const build = (comprobanteAsociado: BillingJsonInput['comprobanteAsociado']) => () =>
+    const build = (comprobanteAsociado: BillingFlagInput['comprobanteAsociado']) => () =>
       associatedOf(shortcut, {
         file: { ...base, comprobanteAsociado: ajeno, puntoVenta: 3 },
         flags: { comprobanteAsociado },
@@ -316,7 +316,7 @@ describe('sin --apv, el punto de venta del asociado es el de la nota', () => {
 });
 
 describe('lo que falta del asociado', () => {
-  const error = (comprobanteAsociado: BillingJsonInput['comprobanteAsociado']) => () =>
+  const error = (comprobanteAsociado: BillingFlagInput['comprobanteAsociado']) => () =>
     associatedOf('ncc', { flags: { ...CONSUMER, comprobanteAsociado } });
 
   it('nombra el tipo o el número, y `--apv` solo si es de otro punto de venta', () => {

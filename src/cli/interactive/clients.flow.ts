@@ -7,6 +7,7 @@ import {
   formatClientRemovedText,
 } from '../../modules/clients/clients.presenter';
 import { isForeignClient } from '../../modules/clients/saved-client';
+import { listBankAccounts } from '../../modules/config/bank-accounts';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back } from '../../modules/interactive/wizard';
@@ -99,7 +100,10 @@ async function writeSheet(context: ClientsContext, client: StoredClient): Promis
   );
 
   writeTerminalOutput(
-    formatClientAsText(detail.client, { latest: { environment: runtime.environment, vouchers: detail.vouchers } }),
+    formatClientAsText(detail.client, {
+      bankAccounts: listBankAccounts(runtime.config).accounts,
+      latest: { environment: runtime.environment, vouchers: detail.vouchers },
+    }),
   );
   writeClientWarnings(LOCAL_DATA_WARNINGS, detail.warnings);
 

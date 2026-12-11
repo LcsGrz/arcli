@@ -18,7 +18,7 @@ import {
   writtenDate,
 } from './billing.input-groups';
 import { discardOverridden } from './billing.input-overrides';
-import type { BillingJsonInput } from './billing.json-input';
+import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
 import { checkBillingSaveClient, resolveBillingSaveClientRequest } from './billing.save-client';
 import {
   billingHabitualLayer,
@@ -40,7 +40,7 @@ export type BillingFlagGroup =
  * `--sin-pdf`, `pdf: false`. Quien los lee detecta los incompatibles y los deja en `errors` en lugar de tirarlos: son un
  * error de cada comprobante, y salen en su lugar entre los demás controles.
  */
-export interface BillingFlags extends BillingJsonInput {
+export interface BillingFlags extends BillingFlagInput {
   readonly errors?: Partial<Record<BillingFlagGroup, AppError>>;
 }
 
@@ -119,7 +119,13 @@ export function resolveBillingInput({
 }: BillingInputOptions): ResolvedBillingInput {
   // Los valores habituales del cliente guardado, entre el archivo y la config (flags > `--cargar` > cliente > config).
   const habitual = billingHabitualLayer({ ...context, file, flags }, savedClients);
-  const layers: BillingInputLayers = discardOverridden({ ...context, client: habitual.client, file, flags });
+  const layers: BillingInputLayers = discardOverridden({
+    ...context,
+    client: habitual.client,
+    habitualAccount: habitual.account,
+    file,
+    flags,
+  });
   const assertFlags = (group: BillingFlagGroup): void => {
     const error = flags.errors?.[group];
 

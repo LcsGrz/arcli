@@ -211,7 +211,7 @@ function parseCountryCuit(raw: string | undefined): string | undefined {
     return undefined;
   }
 
-  const digits = raw.trim().replace(/[-.\s]/g, '');
+  const digits = raw.replace(/[-.\s]/g, '');
 
   if (!/^\d{11}$/.test(digits)) {
     throw invalid('cuitPais', `\`--cuit-pais\` ${raw.trim()} no es válido: tiene que tener 11 dígitos.`);

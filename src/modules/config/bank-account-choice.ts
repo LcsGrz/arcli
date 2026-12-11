@@ -9,6 +9,11 @@ import { type BankAccount, type BankAccounts, findBankAccount, looksLikeCbu } fr
 export interface BankAccountChoice {
   readonly alias?: string;
   readonly cbu?: string;
+  /**
+   * La cuenta habitual del cliente guardado (su nombre): va si no se eligió una cuenta ni se escribió un CBU, en lugar
+   * de la predeterminada. Si ya no está guardada, `missingHabitual`.
+   */
+  readonly habitual?: string;
   readonly nombre?: string;
 }
 
@@ -20,12 +25,20 @@ export interface ChosenBankAccount {
   readonly cbu?: string;
   /** Es la predeterminada: sin elegir nada, iría igual. */
   readonly isDefault: boolean;
+  /** Va la habitual del cliente (`choice.habitual`, guardada). */
+  readonly isHabitual?: boolean;
+  /**
+   * La habitual del cliente que ya no está guardada: la cuenta es la predeterminada (o ninguna), y cada superficie
+   * decide qué hacer (el comando corta, el asistente avisa).
+   */
+  readonly missingHabitual?: string;
 }
 
 /**
  * La cuenta de una FCE, una sola regla para `--cuenta`, `--cbu`, `--alias`, `--cargar` y el asistente: por nombre (o
  * CBU, en `nombre`), la guardada; un CBU escrito que ya está guardado es esa cuenta, con su alias, salvo que se escriba
- * otro alias (como `--cbu` con `--alias`); sin elegir, la predeterminada. El alias escrito gana siempre, clave por
+ * otro alias (como `--cbu` con `--alias`); sin elegir, la habitual del cliente guardado si está guardada y, si no, la
+ * predeterminada. El alias escrito gana siempre, clave por
  * clave (`--alias` con la cuenta del archivo).
  */
 export function resolveBankAccountChoice(
@@ -40,10 +53,14 @@ export function resolveBankAccountChoice(
       ? undefined
       : accounts.find((saved) => isSameCbu(saved.cbu, typedCbu));
   const typedSaved = byCbu && (choice.alias === undefined || choice.alias === byCbu.alias) ? byCbu : undefined;
-  const account = byName ?? typedSaved ?? (choice.cbu === undefined ? predeterminada : undefined);
+  // La habitual del cliente, solo sin cuenta elegida ni CBU escrito (`--alias` solo le cambia el alias).
+  const habitualRef = choice.nombre === undefined && choice.cbu === undefined ? choice.habitual : undefined;
+  const habitual = habitualRef === undefined ? undefined : findBankAccount(accounts, habitualRef);
+  const missing = habitualRef !== undefined && !habitual ? { missingHabitual: habitualRef } : {};
+  const account = byName ?? typedSaved ?? habitual ?? (choice.cbu === undefined ? predeterminada : undefined);
 
   if (!account) {
-    return { alias: choice.alias, cbu: choice.cbu, isDefault: false };
+    return { alias: choice.alias, cbu: choice.cbu, isDefault: false, ...missing };
   }
 
   return {
@@ -51,5 +68,7 @@ export function resolveBankAccountChoice(
     alias: choice.alias ?? account.alias,
     cbu: account.cbu,
     isDefault: predeterminada !== undefined && isSameCbu(predeterminada.cbu, account.cbu),
+    ...(habitual && account === habitual ? { isHabitual: true } : {}),
+    ...missing,
   };
 }
