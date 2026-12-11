@@ -2,6 +2,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import type { EmissionChoice, EmissionConfirmationPlan } from '../../modules/pdf/pdf-decision';
 
 import { actionChoice } from './action-choice';
+import { copyCommandKey } from './copy-command-key';
 import { chooseOne } from './prompts';
 
 /**
@@ -25,27 +26,39 @@ export const DO_NOT_EMIT_LABEL = 'No, dejar sin emitir';
 export const EDIT_DATA = 'editar-datos' as const;
 export type EditData = typeof EDIT_DATA;
 
+/** Lo que solo pasa el asistente. */
+export interface EmissionPromptOptions {
+  /** El comando equivalente que se ve arriba, para copiarlo con la tecla c. Sin el, no se ofrece la tecla. */
+  readonly copyCommand?: () => string;
+  readonly editable: boolean;
+}
+
 /**
  * "¿Emitimos?" con las opciones que arma `planEmissionConfirmation`: emitir, emitir y generar el PDF (si el PDF no
  * vino decidido por flag) o no emitir. En los comandos con flags, Esc cuenta como no. En el asistente (`'volver'`), Esc
  * devuelve BACK: vuelve a la ultima pregunta (TUI-15). Con `editable`, solo en el asistente, se suma "No, editar datos"
- * antes de no emitir, sin cambiar la opcion inicial (TUI-29).
+ * antes de no emitir, sin cambiar la opcion inicial (TUI-29). Escribir no filtra. Con `copyCommand`, el asistente
+ * mostro el comando equivalente arriba: la tecla c lo copia (`copyCommandKey`).
  */
 export async function askEmission(question: string, plan: EmissionConfirmationPlan): Promise<EmissionChoice | false>;
 export async function askEmission(
   question: string,
   plan: EmissionConfirmationPlan,
   escape: 'volver',
-  options?: { readonly editable: boolean },
+  options?: EmissionPromptOptions,
 ): Promise<Back | EditData | EmissionChoice | false>;
 export async function askEmission(
   question: string,
   plan: EmissionConfirmationPlan,
   escape?: 'volver',
-  options: { readonly editable: boolean } = { editable: false },
+  options: EmissionPromptOptions = { editable: false },
 ): Promise<Back | EditData | EmissionChoice | false> {
   // Los comandos con flags no pueden pasar `options` (la primera firma): ahi "No, editar datos" nunca se ofrece.
-  const { editable } = options;
+  const { copyCommand, editable } = options;
+  const escapeOptions: { readonly escapeLabel: string; readonly escapeValue: Back | false } =
+    escape === 'volver'
+      ? { escapeLabel: 'volver', escapeValue: BACK }
+      : { escapeLabel: 'no emitir', escapeValue: false };
 
   return chooseOne<Back | EditData | EmissionChoice | false>(
     question,
@@ -56,8 +69,7 @@ export async function askEmission(
       actionChoice('cross', DO_NOT_EMIT_LABEL, false as const),
     ],
     plan.initial,
-    escape === 'volver'
-      ? { escapeLabel: 'volver', escapeValue: BACK }
-      : { escapeLabel: 'no emitir', escapeValue: false },
+    // Tres o cuatro botones: escribir no filtra, asi una tecla como la c no compite con una busqueda.
+    { ...escapeOptions, filter: false, ...(copyCommand ? { keys: [copyCommandKey(copyCommand)] } : {}) },
   );
 }

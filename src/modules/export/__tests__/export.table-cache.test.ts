@@ -30,7 +30,7 @@ const call = (gateway: ExportGateway, method: keyof ExportGateway, args: readonl
 
 it('cada llamada del gateway se recuerda o pasa tal cual, y ninguna falta', () => {
   expect(Object.keys(cacheExportTables(fakeExportGateway())).toSorted()).toEqual(
-    [...TABLES, ...PASSED.map(([method]) => method), 'asking', 'tableTimeouts'].toSorted(),
+    [...TABLES, ...PASSED.map(([method]) => method), 'asking', 'failedTable', 'tableTimeouts'].toSorted(),
   );
 });
 
@@ -186,4 +186,38 @@ it('todas las llamadas conservan el `this` del gateway', async () => {
 
   expect(seen).toHaveLength(methods.length);
   expect(seen.every((self) => self === gateway)).toBe(true);
+});
+
+describe('failedTable', () => {
+  it('dice qué tabla falló con ese mismo error, de ahora o del plazo vencido guardado', async () => {
+    const fast = new Error('socket hang up');
+    const late = new ArcaDeadlineError('ARCA', 30_000);
+    const cached = cacheExportTables(
+      fakeExportGateway({
+        getIncoterms: vi.fn().mockRejectedValue(fast),
+        getUnits: vi.fn().mockRejectedValue(late),
+      }),
+    );
+
+    await expect(cached.getIncoterms()).rejects.toBe(fast);
+    await expect(cached.getUnits()).rejects.toBe(late);
+    // El guardado se recibe sin consultar: es el mismo error.
+    await expect(cached.getUnits()).rejects.toBe(late);
+
+    expect(cached.failedTable(fast)).toBe('incoterms');
+    expect(cached.failedTable(late)).toBe('unidades de medida');
+    // Otro error con el mismo texto no es de la tabla.
+    expect(cached.failedTable(new Error('socket hang up'))).toBeUndefined();
+    expect(cached.failedTable(undefined)).toBeUndefined();
+  });
+
+  it('una tabla que después contestó ya no es la del error', async () => {
+    const error = new Error('socket hang up');
+    const cached = cacheExportTables(fakeExportGateway({ getLanguages: vi.fn().mockRejectedValueOnce(error) }));
+
+    await expect(cached.getLanguages()).rejects.toBe(error);
+    await cached.getLanguages();
+
+    expect(cached.failedTable(error)).toBeUndefined();
+  });
 });

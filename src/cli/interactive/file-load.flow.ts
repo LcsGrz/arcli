@@ -291,8 +291,13 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
     kept = chosenIndexes;
 
     // `--emitir` emite todo el archivo: con uno sacado o editado, el comando no haría lo mismo.
-    if (!edited && chosen.length === items.length && isEquivalentCommandShown(runtime.config)) {
-      writeTerminalOutput(formatEquivalentCommand(fileCommand(session, file)));
+    const command =
+      !edited && chosen.length === items.length && isEquivalentCommandShown(runtime.config)
+        ? fileCommand(session, file)
+        : undefined;
+
+    if (command !== undefined) {
+      writeTerminalOutput(formatEquivalentCommand(command));
     }
 
     const count = chosen.length;
@@ -303,6 +308,8 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
       ),
       planEmissionConfirmation({ flags: chosen.map(({ input }) => input.pdf), mode: runtime.config.pdf }),
       'volver',
+      // Con el comando arriba, la tecla c lo copia, como en un comprobante suelto.
+      { ...(command === undefined ? {} : { copyCommand: () => command }), editable: false },
     );
 
     // Sin `editable` no se ofrece "No, editar datos": en el lote se edita desde la vista.
@@ -392,7 +399,7 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
     const result = await closeWithEmission(
       billingEmissionClosing(session, {
         batch: file.plan.isBatch,
-        equivalentCommand: () => (edited ? undefined : fileCommand(session, file)),
+        equivalentCommand: edited ? undefined : () => fileCommand(session, file),
         pdf: shown.input.pdf,
         preview: () => Promise.resolve(shown),
         savedClients: file.savedClients,

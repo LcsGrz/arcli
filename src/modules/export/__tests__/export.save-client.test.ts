@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { serializeError } from '../../../lib/errors/serialize-error';
 import type { StoredClient } from '../../clients/client-store';
-import type { ExportJsonInput } from '../export.json-input';
+import type { ExportFlagInput, ExportJsonInput } from '../export.json-input';
 import { clientDataFromExportResult, exportReceiverIdentity, resolveExportSaveClient } from '../export.save-client';
 import type { ExportExecutionResult } from '../export.types';
 
@@ -33,7 +33,7 @@ function failureOf(run: () => unknown) {
   throw new Error('No falló.');
 }
 
-const layers = (file: ExportJsonInput, flags: ExportJsonInput = {}) => ({ file, flags });
+const layers = (file: ExportJsonInput, flags: ExportFlagInput = {}) => ({ file, flags });
 const context = { hasAssociatedVoucher: false, receiver: { nombre: 'Otro', pais: 212 } };
 
 describe('resolveExportSaveClient con un cliente guardado', () => {

@@ -46,7 +46,12 @@ import { ctrlC, type Steps } from './one-path.prompts';
 const reviewBatch = vi.hoisted(() => vi.fn<(options: ReviewBatchOptions) => Promise<unknown>>());
 const reviewBatchResult = vi.hoisted(() => vi.fn<(options: ReviewBatchResultOptions) => Promise<void>>());
 /** Lo que el campo de la ruta rechazó al escribir, y las opciones de cada menú principal que se mostró. */
-const seen = vi.hoisted(() => ({ inlineErrors: [] as string[], menus: [] as string[][] }));
+const seen = vi.hoisted(() => ({
+  /** Las teclas de cada "¿Emitimos?" (la c copia el comando equivalente). */
+  emitKeys: [] as string[][],
+  inlineErrors: [] as string[],
+  menus: [] as string[][],
+}));
 
 vi.mock('@arcasdk/core', async (original) =>
   (await import('../../__tests__/clock.fixture')).fakeArcaSdk(await original<Record<string, unknown>>()),
@@ -95,6 +100,10 @@ vi.mock('../prompts', async (original) => {
     askTextStep: (message: string, options?: TextOptions) =>
       isFileQuestion(message) ? askPath(message, options) : base.askTextStep(message, options),
     chooseOne: (...args: Parameters<typeof actual.chooseOne>) => {
+      if (/Emitimos/.test(args[0])) {
+        seen.emitKeys.push((args[3]?.keys ?? []).map(({ key }) => key));
+      }
+
       if (/Qué querés hacer/.test(args[0])) {
         seen.menus.push(
           args[1].flatMap((choice) => ('value' in choice && typeof choice.name === 'string' ? [choice.name] : [])),
@@ -123,6 +132,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'arcli-cargar-'));
   seen.inlineErrors = [];
   seen.menus = [];
+  seen.emitKeys = [];
   reviewBatch.mockReset();
   reviewBatchResult.mockReset();
   reviewBatchResult.mockResolvedValue(undefined);
@@ -327,6 +337,17 @@ describe('Cargar un archivo: un lote', () => {
 
     expect(command.error).toBeUndefined();
     expect(amounts(command)).toEqual(amounts(run));
+  });
+
+  it('con el comando arriba, "¿Emitimos?" lo copia con la tecla c; sin comando, no la ofrece', async () => {
+    reviewBatch.mockResolvedValueOnce([1, 2, 3]).mockResolvedValueOnce([1, 3]);
+
+    const path = copyOf('lote-facturas.json');
+    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], DO_NOT_EMIT, OPEN, FACTURA_C, [FILE, path], DO_NOT_EMIT, EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(seen.emitKeys).toEqual([['c'], []]);
   });
 
   it('con uno sacado no muestra comando equivalente: `--cargar` emitiría también el sacado', async () => {

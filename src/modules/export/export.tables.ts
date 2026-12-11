@@ -31,6 +31,20 @@ export function isTolerableTableError(error: unknown): boolean {
   return isConnectionError(error);
 }
 
+/**
+ * Si una tabla obligatoria que corto la vista previa del asistente con este error se puede volver a consultar: un plazo
+ * vencido de ARCA (ahi no cuenta para la regla de los dos errores de conexion, `countsDeadlines: false`) o un error de
+ * WSFEX que se tolera. Uno de red de verdad no, porque puede ser el que corta para no emitir a ciegas; uno de token o de
+ * WSAA tampoco (`isTolerableTableError`).
+ */
+export function isRetryableTableError(error: unknown): boolean {
+  if (error instanceof ArcaDeadlineError) {
+    return error.service === 'ARCA';
+  }
+
+  return isTolerableTableError(error) && !isConnectionError(error);
+}
+
 /** Lee las tablas de una resolucion de la E. Se crea una por resolucion. */
 export interface ExportTableReader {
   /** Otra lectura que tolera sus errores (los permisos): cuenta para `assertConnected`. */

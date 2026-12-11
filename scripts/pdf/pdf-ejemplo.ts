@@ -6,11 +6,17 @@ import { join } from 'node:path';
 
 import { getVoucherKindByShortcut } from '../../src/modules/billing/voucher-kind-map';
 import { exportBillingPdf } from '../../src/services/pdf/pdf-exporter';
-import { PdfPlugin } from '../../src/services/pdf/pdf-plugin';
+import { PdfPlugin, type PdfPluginOptions } from '../../src/services/pdf/pdf-plugin';
 
-/** Devuelve la ruta del PDF, en una carpeta temporal nueva. */
-export async function generateSamplePdf(pluginPath: string): Promise<string> {
-  const renderer = new PdfPlugin({ path: pluginPath }).load();
+/**
+ * Devuelve la ruta del PDF, en una carpeta temporal nueva. `options` cambia como elige el navegador (por ejemplo, para
+ * usar el descargado aunque haya uno en el sistema).
+ */
+export async function generateSamplePdf(
+  pluginPath: string,
+  options: Omit<PdfPluginOptions, 'path'> = {},
+): Promise<string> {
+  const renderer = new PdfPlugin({ ...options, path: pluginPath }).load();
   const folder = mkdtempSync(join(tmpdir(), 'arcli-pdf-sample-'));
   const voucherKind = getVoucherKindByShortcut('fc');
 

@@ -1,6 +1,7 @@
 import { uiSymbol } from '../primitives/symbols';
 import { colorize, visibleWidth } from '../primitives/text';
 
+import { moreHint } from './moreHint';
 import { scrollWindow } from './scrollWindow';
 
 export interface PagerOptions {
@@ -46,10 +47,7 @@ function positionLines(parts: readonly string[], width: number): string[] {
 
 /** Lo que queda afuera de un lado: `← 12` o `25 →` (`< 12` y `25 >` en ASCII), atenuado. */
 function hiddenMark(side: 'left' | 'right', hidden: number): string {
-  return colorize(
-    side === 'left' ? `${uiSymbol('moreLeft')} ${hidden}` : `${hidden} ${uiSymbol('moreRight')}`,
-    'muted',
-  );
+  return colorize(moreHint(side, { hidden }), 'muted');
 }
 
 /** Cuántas marcas entran en `width`, con lo que queda afuera a los costados (`← 12`, `25 →`) si no entran todas. */
@@ -71,8 +69,8 @@ function marksThatFit(marks: readonly string[], current: number, width: number):
 /**
  * Un paginador de una lista que se ve de a uno: arriba, dónde se está ("3 de 7 · 6 se emiten"); debajo, una marca por
  * elemento, con el actual distinto. Si las marcas no entran a lo ancho, se ven las de alrededor del actual y a cada
- * costado cuántas quedan afuera (`← 12`, `25 →`), como lo que queda afuera a los costados en el resto de ARCLI. Cada línea va centrada en `width` (o a la izquierda), y ninguna pasa del ancho salvo una
- * parte de la posición que sola ya no entra.
+ * costado cuántas quedan afuera (`← 12`, `25 →`, con `moreHint`, como el resto de ARCLI). Cada línea va centrada en
+ * `width` (o a la izquierda), y ninguna pasa del ancho salvo una parte de la posición que sola ya no entra.
  *
  * Va arriba de lo que se pagina: así queda en el mismo lugar aunque lo de abajo cambie de alto.
  */

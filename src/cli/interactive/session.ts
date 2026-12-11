@@ -229,7 +229,7 @@ export function billingEmissionClosing(
   session: InteractiveSession,
   options: {
     readonly batch?: boolean;
-    readonly equivalentCommand: () => string | undefined;
+    readonly equivalentCommand?: () => string;
     readonly pdf: boolean | undefined;
     readonly preview: () => Promise<BillingPreviewItem>;
     readonly savedClients?: SavedClientsAccess;
