@@ -4,7 +4,7 @@
 
 Reglas para la salida humana de `arcli`: qué panel, color, símbolo y formato usar. Son para quien agrega o cambia una pantalla. La salida humana no es contrato y puede cambiar; el contrato es `--json`, que estas reglas no tocan.
 
-El código vive en `src/ui`: tokens en [`theme/theme.ts`](../src/ui/theme/theme.ts), piezas básicas en `primitives/` y paneles en `components/`. Fuera de `src/ui`, importá desde los barrels. Para ver todo sin llamar a ARCA: `yarn dev storybook`.
+El código vive en `src/ui`: tokens en [`theme/theme.ts`](../src/ui/theme/theme.ts), piezas básicas en `primitives/` y componentes en `components/` (ver [Componentes](#componentes)). Fuera de `src/ui`, importá desde los barrels. Para ver todo sin llamar a ARCA: `yarn dev storybook`.
 
 ## Principios
 
@@ -74,10 +74,54 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 - **Ancho visible:** se mide con `visibleWidth` (columnas de la terminal, como boxen), nunca con `length`: un emoji o un carácter chino ocupan dos columnas y una `é` pegada desde macOS (NFD) ocupa una. Los cortes de una palabra larga caen entre grafemas, sin partir un emoji ni una letra de su acento.
 - **Listas:** `• texto` o `1. texto`. Al partirse, la línea sigue alineada al texto.
 - **Preguntas de texto del asistente:** lo que se puede escribir va como placeholder (`inputHelp` de `askTextStep`): en `muted` dentro del campo vacío y, sin color o con `ARCLI_ASCII`, entre paréntesis. No se muestra con un valor por defecto ni con algo escrito, y Enter no lo toma. `[esc] para volver` va en una línea `muted` debajo. Una aclaración de qué hace Enter vacío, como `(Enter para omitirlo)`, no es un placeholder: va en la pregunta (`hint`).
-- **Paginador** (`pager`): para una lista que se ve de a uno. Arriba la posición en partes (`3 de 7 · 6 se emiten`), que baja a otra línea entre una parte y otra si no entra; debajo una marca por elemento, el actual con otra forma (y en `info`) para encontrarlo sin color. Va arriba de lo que se pagina, así no se mueve cuando eso cambia de alto, y centrado con espacios según `visibleWidth` (`align: 'left'` lo deja a la izquierda) en el `width` que le pasan: sobre un comprobante, `panelAreaWidth()`, el ancho de las cajas de ARCLI en el que va centrado el comprobante (el de la terminal si es menor), no el de una terminal ancha. Si las marcas no entran a lo ancho se ven las de alrededor del actual y, a cada costado con marcas afuera, cuántas quedan con su flecha (`← 12`, `25 →`, en `muted`), como lo que queda afuera a los costados en el resto de ARCLI. No sabe de qué es la lista: las marcas y el texto los pone quien lo usa, como la vista del lote. Ejemplos en `yarn dev storybook componentes`.
+- **Paginador** (`pager`): para una lista que se ve de a uno. Arriba la posición en partes (`3 de 7 · 6 se emiten`), que baja a otra línea entre una parte y otra si no entra; debajo una marca por elemento, el actual con otra forma (y en `info`) para encontrarlo sin color. Va arriba de lo que se pagina, así no se mueve cuando eso cambia de alto, y centrado con espacios según `visibleWidth` (`align: 'left'` lo deja a la izquierda) en el `width` que le pasan: sobre un comprobante, `panelAreaWidth()`, el ancho de las cajas de ARCLI en el que va centrado el comprobante (el de la terminal si es menor), no el de una terminal ancha. Si las marcas no entran a lo ancho se ven las de alrededor del actual y, a cada costado con marcas afuera, cuántas quedan con su flecha (`← 12`, `25 →`, en `muted`), con `moreHint`, como lo que queda afuera en el resto de ARCLI. No sabe de qué es la lista: las marcas y el texto los pone quien lo usa, como la vista del lote. Ejemplos en `yarn dev storybook componentes`.
 - **Barra de estado:** una línea; en una terminal angosta, una por lado. Nunca esconde el entorno. El estado de ARCA va en mayúscula y en su color; mientras se consulta, `COMPROBANDO ARCA` en `muted`, y si ya no se espera, `ARCA SIN VERIFICAR`.
 - **Tablas que no entran a lo ancho:** se mide el lugar con `panelContentWidth` y, si las columnas no entran, cada fila se parte en líneas (como `arcli monotributo` en 40 columnas: el tope arriba y las cuotas abajo) en vez de dejar que la terminal la corte. Una tabla con muchas columnas se parte en bloques, con la columna que identifica la fila en cada uno: uno debajo del otro, con `1/2  sigue abajo: … ↓`, o de a uno con `←`/`→` en el modo interactivo. Ahí, un bloque que tampoco entra se ve por una ventana de columnas con la que identifica la fila fija: `←`/`→` la corren de a una, con la nueva pegada al lado hacia el que te moviste y completada hacia el otro con todas las que entran (puede crecer o achicarse), y abajo dice cuáles se ven (`←  columnas 2 a 4 de 5  →`). Si una columna no entra ni sola, o la ventana deja de entrar, el bloque va apilado y sin el indicador.
 - **Tablas a todo el ancho:** la del monotributo y los bloques de `--completa` reparten el sobrante entre columnas en partes iguales si deja por lo menos 3 espacios entre cada una; si no, van con 2, y si tampoco entran, se parten como arriba. Las demás tablas, como las de `arcli parametros`, no se estiran: 2 espacios entre columnas.
+
+## Componentes
+
+Lo que exporta `src/ui/components` con valor en ejecución (funciones y constantes): los tipos e interfaces son la forma de sus parámetros y no se listan. Antes de armar algo de pantalla, buscalo acá: si hay uno para eso, se usa ese, y si le falta algo, se le suma a él en vez de armar otro. Uno nuevo entra en este catálogo en el mismo PR (`components-catalog.test.ts` falla si falta o si sobra, y `components-catalog-scenes.test.ts` si no se usa en la escena que nombra). La escena es la de `yarn dev storybook <escena>`.
+
+**Avisos y banners**
+
+- **`testingBanner`** (`testingBanner.ts`): el banner de que estás en testing. Usalo arriba de lo que emite o consulta ARCA en testing. No para otros avisos: `noticePanel`. Escena: `componentes`.
+- **`certificateBanner`** (`certificateBanner.ts`): el certificado de producción por vencer o vencido, con la guía para renovarlo. Usalo cuando el chequeo del certificado da aviso. No para un error del certificado al emitir: es un error del CLI (`formatAppError`). Escena: `componentes`.
+- **`productionBanner`** (`productionBanner.ts`): el aviso de pasar a producción, con el estado del certificado y la clave. Usalo en el paso a producción. No como banner del entorno en cada comando. Escena: `configuracion`.
+- **`noticePanel`** (`noticePanel.ts`): un aviso de una o dos líneas, centrado y en el color del aviso. Usalo para un resultado corto (algo se guardó, no hay nada que hacer). No para varios avisos (`attentionNoticesPanel`) ni para un error (`errorPanel`). Escenas: `clientes`, `componentes`.
+
+**Paneles por rol** (cuál va con cada contenido está en [Paneles](#paneles))
+
+- **`ticketPanel`** (`rolePanels.ts`): el comprobante, en su vista previa y su resultado. Usalo solo para un comprobante (factura, nota, recibo, E). No para una ficha de consulta: `sheetPanel`. Escenas: `componentes`, `comprobantes`.
+- **`sheetPanel`** (`rolePanels.ts`): una ficha de etiqueta y valor (config, padrón, FCE, resumen de un lote). Usalo para un objeto con sus datos. No para una tabla de varias filas: `listingPanel`. Escenas: `componentes`, `configuracion`.
+- **`checklistPanel`** (`rolePanels.ts`): una revisión con el veredicto al pie, como `arcli config revisar`. Usalo cuando hay chequeos y un veredicto. Sin veredicto, `sheetPanel`. Escena: `configuracion`.
+- **`listingPanel`** (`rolePanels.ts`): un listado en tabla, con la leyenda afuera del borde. Usalo para varias filas con las mismas columnas. No para una ficha: `sheetPanel`. Escenas: `consultas`, `clientes`, `datos`.
+- **`withLegend`** (`rolePanels.ts`): la leyenda debajo de un panel ya armado, afuera del borde. Usalo cuando un panel que no es `listingPanel` explica de dónde salen sus datos. Con `listingPanel`, su opción `legend`. Escena: `datos`.
+- **`attentionPanel`** (`rolePanels.ts`): observaciones y avisos. Usalo para lo que hay que mirar pero no corta. No para un error: `errorPanel` o `errorListPanel`. Escenas: `componentes`, `clientes`.
+- **`attentionNoticesPanel`** (`rolePanels.ts`): varios avisos en un panel de atención, un párrafo por aviso con su lista. Usalo en vez de juntar párrafos a mano en un `attentionPanel`. Para un solo texto, `attentionPanel`. Escenas: `componentes`, `clientes`.
+- **`tipPanel`** (`rolePanels.ts`): sugerencias de qué revisar o probar. No para contar lo que pasó: `attentionPanel`. Escena: `componentes`.
+- **`errorListPanel`** (`rolePanels.ts`): errores como lista, como los que devuelve ARCA. No para un error del CLI: `errorPanel`. Escena: `componentes`.
+- **`errorPanel`** (`errorPanel.ts`): un error del CLI, con detalles y sugerencia. Para un error con código, pasá por `formatAppError` o `formatCliError`, que eligen el título y la sugerencia; directo, cuando el error tiene su propio título, como "PDF no generado" en `pdf.presenter.ts`. No para errores de ARCA: `errorListPanel`. Escena: `errores`.
+- **`dataPanel`** (`rolePanels.ts`): JSON y respuesta bruta (`--bruto`). No para datos que se leen: `sheetPanel`. Escenas: `componentes`, `json`.
+
+**Títulos y barras**
+
+- **`sectionHeading`** (`sectionHeading.ts`): un título de sección de una línea, sin caja, como en `arcli ejemplos`. Usalo para agrupar contenido sin encerrarlo. No como título de un panel: lo pone el panel. Escenas: `bordes`, `clientes`.
+- **`statusBar`** (`statusBar.ts`): la barra de estado (CUIT, punto de venta, entorno, estado de ARCA): una línea, o una por lado si la terminal es angosta. Usalo arriba de una pantalla del asistente. No para datos de un comprobante: `sheetPanel` o `ticketPanel`. Escena: `bordes`.
+- **`statusBarWidth`** (`statusBar.ts`): el ancho de la barra de estado. Usalo para alinear con la barra lo que va debajo, como las filas del selector de comprobantes. No para el ancho de un panel: `panelContentWidth`. No se ve solo; la barra, en `bordes`.
+
+**Listas, tablas y lo que queda afuera**
+
+- **`pointerRow`** (`pointerRow.ts`): una fila de lista con el cursor `❯` (`>` en ASCII) en la marcada. Usalo en cada lista del asistente que se dibuja a mano. No para la fila resaltada de una tabla: `markRow`. Escena: `componentes`.
+- **`scrollWindow`** (`scrollWindow.ts`): qué filas se ven de una lista que no entra en la página, con la marcada en el medio. Usalo con `scrollHint` en una lista de varias filas a la vez. No para algo que se ve de a uno: `pager`. Escena: `componentes` (lo que queda afuera).
+- **`scrollHint`** (`scrollWindow.ts`): la línea `↑ 3 más` o `↓ 12 más` arriba y abajo de una lista que se desplaza; en blanco si no queda nada de ese lado, así la lista no salta. No para lo que queda a un costado: `moreHint`. Escena: `componentes` (lo que queda afuera).
+- **`moreHint`** (`moreHint.ts`): la flecha de lo que queda afuera en cualquier dirección, con la cantidad y un texto opcionales (`← 12`, `25 →`, `cuota mensual →`), sin color. Usalo cada vez que avisás que hay más de un lado: es el único que pide `moreAbove`, `moreBelow`, `moreLeft` y `moreRight`, y un test no deja pedirlos fuera de él. No para la ayuda de teclas: `keysMove` y `keysSide`. Escena: `componentes` (lo que queda afuera).
+- **`pager`** (`pager.ts`): el paginador de algo que se ve de a uno: la posición y una marca por elemento (ver [Layout](#layout)). Usalo cuando se recorre un elemento por vez, como la vista del lote. No para una lista de varias filas a la vez: `scrollWindow`. Escena: `componentes`.
+- **`batchOutcomeMark`** (`batchOutcome.ts`): el ícono y el color de cada estado de un lote (salió bien, con avisos, con problemas, sin emitir, sacado). Usalo en el resumen del lote y en las marcas del paginador. No para otros estados: `uiSymbol('check')` y los tonos. Escena: `componentes`.
+- **`renderRowActionsList`** (`rowActionsList.ts`): una lista con una acción por fila (modificar, borrar), la fila de agregar y "Volver", como los ítems de la E. Usalo cuando cada fila se edita o se borra. Para elegir una opción, la lista del asistente con `pointerRow`. Escena: `componentes`.
+- **`formatTableRows`** (`tableRows.ts`): filas en columnas alineadas con su encabezado, separadas por dos espacios, sin estirarse. Usalo en tablas cortas de texto (`arcli parametros`, `ultimos`, listas filtrables). No para una tabla a todo el ancho que se parte en bloques, como la del monotributo. Escena: `consultas`.
+- **`formatSalesPointRows`** (`salesPointRows.ts`): las filas de los puntos de venta de ARCA, con su tipo y si están bloqueados o de baja. Usalo en cualquier lista de puntos de venta, así el texto sale de un solo lugar. Escena: `componentes`.
+- **`formatSalesPointsFailed`** (`salesPointRows.ts`): la línea que avisa que la lista de puntos de venta no se pudo traer. Usalo antes de pedir el número a mano. Escena: `componentes`.
 
 ## Símbolos
 
@@ -109,12 +153,13 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `batchProblem`        | `✕`     | `x`            | Resultado del lote: tuvo problemas (`danger`)                    |
 | `batchPending`        | `◌`     | `o`            | Resultado del lote: quedó sin emitir (`muted`)                   |
 | `keysMove`            | `↑↓`    | `arriba/abajo` | Ayuda de teclas                                                  |
+| `keysSide`            | `←→`    | `<>`           | Ayuda de teclas                                                  |
 | `keyEnter`            | `⏎`     | `enter`        | Ayuda de teclas                                                  |
 | `keyBackspace`        | `⌫`     | `backspace`    | Ayuda de teclas                                                  |
-| `moreAbove`           | `↑`     | `^`            | Opciones ocultas arriba                                          |
-| `moreBelow`           | `↓`     | `v`            | Opciones ocultas abajo                                           |
-| `moreLeft`            | `←`     | `<`            | Bloque a la izquierda; en el paginador, `← 12`                   |
-| `moreRight`           | `→`     | `>`            | Bloque a la derecha; en el paginador, `25 →`                     |
+| `moreAbove`           | `↑`     | `^`            | Hay más arriba, solo con `moreHint`                              |
+| `moreBelow`           | `↓`     | `v`            | Hay más abajo, solo con `moreHint`                               |
+| `moreLeft`            | `←`     | `<`            | Hay más a la izquierda, solo con `moreHint`                      |
+| `moreRight`           | `→`     | `>`            | Hay más a la derecha, solo con `moreHint`                        |
 | `squared`             | `²`     | `2`            | Metros cuadrados (`m²`)                                          |
 
 **Estados del resultado de un lote.** Cada estado (salió bien, con avisos, con problemas, sin emitir, sacado) se dibuja con `batchOutcomeMark`: su ícono en su color, el mismo adelante de cada línea del resumen y en las marcas del paginador. Sin color, el ícono solo alcanza para distinguirlos. El actual del paginador va entre corchetes y en negrita (`[✓]`, `[!]`; `[v]`, `[!]` en ASCII), así sigue diciendo cómo salió. Un estado nuevo se suma en su mapa, no a mano en un presenter.
@@ -189,6 +234,7 @@ Nunca `N/D`: no dice si falta, no aplica o falló. `renderKeyValueRows` no muest
 
 ## Antes de sumar una pantalla
 
+- [ ] Buscaste en [Componentes](#componentes) y usa el que corresponde; si hizo falta uno nuevo, está en el catálogo.
 - [ ] Usa un panel por rol, tokens de color, `uiSymbol` y los helpers de formato.
 - [ ] Se ve bien en `yarn dev storybook` y está agregada ahí.
 - [ ] Se probó con 40 columnas, con `NO_COLOR` y con `ARCLI_ASCII=1`.

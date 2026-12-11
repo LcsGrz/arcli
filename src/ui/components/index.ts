@@ -1,6 +1,7 @@
 export * from './batchOutcome';
 export * from './certificateBanner';
 export * from './errorPanel';
+export * from './moreHint';
 export * from './noticePanel';
 export * from './pager';
 export * from './pointerRow';

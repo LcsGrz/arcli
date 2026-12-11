@@ -24,6 +24,7 @@ Todo lo que el CLI hace por flags existe también en lo demás. Es lo que más v
 ## Diseño
 
 - **Una sola fuente:** los datos salen del mapa o catálogo que ya existe, sin tablas paralelas (#78).
+- **Componentes de pantalla:** lo que se dibuja usa el componente de [Componentes](../../../docs/design-system.md#componentes) que corresponde, en vez de armarlo de nuevo (pasó con el paginador y las flechas de lo que queda afuera). Un panel, una lista o un aviso armados a mano en un presenter o un flujo, cuando el catálogo tiene uno, es un hallazgo. Un componente nuevo de `src/ui/components` está en el catálogo, con su escena del storybook.
 - **Sin defaults inventados:** nada específico del emisor hardcodeado; va a una clave de config más un flag (`620900` en #67).
 - **Precedencia completa:** flag, JSON y config, y una forma de omitir el valor configurado para un comprobante puntual (#74).
 - **Flags que no aplican:** en `factura <letra>` se saltean con aviso; en los atajos estrictos son opción desconocida (#67).

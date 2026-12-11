@@ -87,6 +87,7 @@ export type UiSymbolName =
   | 'keyBackspace'
   | 'keyEnter'
   | 'keysMove'
+  | 'keysSide'
   | 'moreAbove'
   | 'moreBelow'
   | 'moreLeft'
@@ -364,6 +365,7 @@ export const UI_THEME: UiTheme = {
     keyBackspace: { ascii: 'backspace', unicode: '⌫' },
     keyEnter: { ascii: 'enter', unicode: '⏎' },
     keysMove: { ascii: 'arriba/abajo', unicode: '↑↓' },
+    keysSide: { ascii: '<>', unicode: '←→' },
     moreAbove: { ascii: '^', unicode: '↑' },
     moreBelow: { ascii: 'v', unicode: '↓' },
     moreLeft: { ascii: '<', unicode: '←' },
