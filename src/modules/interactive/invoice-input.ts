@@ -4,7 +4,7 @@ import { type BillingCommandInput, billingCommandSchema } from '../billing/billi
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
-import { findBankAccount, listBankAccounts } from '../config/bank-accounts';
+import { listBankAccounts } from '../config/bank-accounts';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import type { AdvancedOptions, BillingRuleScope } from './billing-optionals';
@@ -126,19 +126,14 @@ function chosenBankAccount(
   config: InvoiceInputEnv['config'],
   habitualAccount: string | undefined,
 ): { readonly alias?: string; readonly cbu?: string; readonly nombre?: string } {
-  const accounts = listBankAccounts(config);
-  const answered = state.bankAccount?.kind === 'guardada' ? state.bankAccount.nombre : undefined;
-  const habitual =
-    answered === undefined && state.cbu === undefined && habitualAccount !== undefined
-      ? findBankAccount(accounts.accounts, habitualAccount)?.nombre
-      : undefined;
-  const saved = answered ?? habitual;
-  const chosen = resolveBankAccountChoice(accounts, {
+  const saved = state.bankAccount?.kind === 'guardada' ? state.bankAccount.nombre : undefined;
+  const chosen = resolveBankAccountChoice(listBankAccounts(config), {
     alias: state.cbuAlias,
     cbu: saved === undefined ? state.cbu : undefined,
+    habitual: habitualAccount,
     nombre: saved,
   });
-  const explicit = saved !== undefined || state.cbu !== undefined;
+  const explicit = saved !== undefined || state.cbu !== undefined || chosen.isHabitual === true;
 
   return { alias: chosen.alias, cbu: chosen.cbu, nombre: explicit ? chosen.account?.nombre : undefined };
 }

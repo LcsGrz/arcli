@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { type BankAccount, describeBankAccounts } from '../config/bank-accounts';
 
+import type { HabitualAccountLayer } from './billing.saved-client';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import { isFceInvoice } from './voucher-kind-map';
@@ -39,15 +40,14 @@ export function missingFceCbuError(subject: string, savedAccounts: readonly Bank
  * Regla propia de ARCLI.
  */
 export function missingHabitualBankAccountError(
-  account: string,
-  clientRef: string,
+  { clientCommand, clientRef, cuenta }: HabitualAccountLayer,
   savedAccounts: readonly BankAccount[],
 ): InputValidationError {
-  const edit = `\`arcli clientes editar ${clientRef} --cuenta <nombre>\``;
+  const edit = `\`arcli clientes editar ${clientCommand} --cuenta <nombre>\``;
 
   return new InputValidationError(
-    `La cuenta bancaria habitual del cliente "${clientRef}" (${account.trim()}) ya no está guardada.`,
-    undefined,
+    `La cuenta bancaria habitual del cliente "${clientRef}" (${cuenta.trim()}) ya no está guardada.`,
+    { campo: 'cliente' },
     savedAccounts.length === 0
       ? `No hay cuentas guardadas: agregá una con \`arcli config agregar cuenta <CBU> [ALIAS]\` y elegila con \`--cuenta <nombre>\` o con ${edit}, o facturá con \`--cbu\`.`
       : `Elegí otra para esta factura con \`--cuenta <nombre>\`, o cambiásela con ${edit}. Las guardadas: ${describeBankAccounts(savedAccounts)}.`,

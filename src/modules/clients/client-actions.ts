@@ -139,11 +139,16 @@ export async function addClient(
   input: ClientInput,
   options: ClientWriteOptions,
 ): Promise<ClientResult> {
-  const parsed = withHabitualAccount(parseClientInput(input), options);
+  const parsed = parseClientInput(input);
 
   // Los valores habituales van a la familia del cliente, que se sabe sin red (el padrón no cambia el documento ni el
   // país): un valor de la otra familia corta antes de la tabla de países y del padrón.
-  const habitual = applyHabitualChanges(undefined, familyBeforeNetwork(parsed), parsed.habitual);
+  const family = familyBeforeNetwork(parsed);
+  const habitual = applyHabitualChanges(
+    undefined,
+    family,
+    resolveHabitualBankAccount(parsed.habitual, family, options.bankAccounts ?? []),
+  );
 
   // Uno repetido corta antes de la red (la tabla de países, el padrón). `create` lo vuelve a mirar en su transacción.
   await assertNotSaved(store, parsed.data);
@@ -204,7 +209,7 @@ export async function editClient(
   input: ClientEditInput,
   options: ClientWriteOptions & { readonly expectedUpdatedAt?: string; readonly refreshFromPadron?: boolean },
 ): Promise<ClientResult> {
-  const parsed = withHabitualAccount(parseClientEditInput(input), options);
+  const parsed = parseClientEditInput(input);
 
   if (
     Object.keys(parsed.data).length === 0 &&
@@ -221,7 +226,7 @@ export async function editClient(
 
   // Que exista, antes de la red (la tabla de países, el padrón), y los valores habituales en su familia.
   const client = await findClient(store, ref);
-  const habitual = habitualChangesOf(client, parsed);
+  const habitual = habitualChangesOf(client, parsed, options.bankAccounts ?? []);
   const changes = await withCountry(parsed, options.countries, client.extras);
   let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
 
@@ -258,14 +263,6 @@ export async function editClient(
   return { client: updated, warnings: fromPadron.warnings };
 }
 
-/** La cuenta habitual escrita, como el nombre de la cuenta guardada (`resolveHabitualBankAccount`), antes de la red. */
-function withHabitualAccount<T extends Pick<ParsedClient<ClientChanges>, 'habitual'>>(
-  parsed: T,
-  options: Pick<ClientWriteOptions, 'bankAccounts'>,
-): T {
-  return { ...parsed, habitual: resolveHabitualBankAccount(parsed.habitual, options.bankAccounts ?? []) };
-}
-
 /**
  * La familia de los valores habituales sin red: del exterior si no tiene documento y tiene país, también uno escrito
  * por nombre que todavía no se resolvió con la tabla de ARCA (`countryName`).
@@ -289,6 +286,7 @@ function familyBeforeNetwork(
 function habitualChangesOf(
   client: StoredClient,
   parsed: ParsedClient<ClientChanges>,
+  bankAccounts: readonly BankAccount[],
 ): Pick<ClientChanges, 'valoresPorDefecto'> {
   if (!hasHabitualChanges(parsed.habitual)) {
     return {};
@@ -296,7 +294,9 @@ function habitualChangesOf(
 
   const family = familyBeforeNetwork(parsed, client);
 
-  return { valoresPorDefecto: applyHabitualChanges(client.valoresPorDefecto, family, parsed.habitual) ?? null };
+  const changes = resolveHabitualBankAccount(parsed.habitual, family, bankAccounts);
+
+  return { valoresPorDefecto: applyHabitualChanges(client.valoresPorDefecto, family, changes) ?? null };
 }
 
 /**

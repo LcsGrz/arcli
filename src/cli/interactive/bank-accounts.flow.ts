@@ -1,3 +1,6 @@
+import { AppError } from '../../lib/errors/app-error';
+import { clientsWithHabitualAccount } from '../../modules/clients/client-habitual';
+import { clientDisplayName } from '../../modules/clients/client-rules';
 import {
   automaticBankAccountName,
   type BankAccount,
@@ -13,6 +16,7 @@ import { validateCbu, validateOptionalCbuAlias } from '../../modules/interactive
 import { BACK, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { attentionPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
 import { type Synchronous, withConfigService } from '../config-service';
+import { openLocalClients } from '../local-clients';
 
 import { askTextStep, type Choice, chooseOne, chooseStep, confirm } from './prompts';
 import { SKIP_HINT } from './text-hints';
@@ -52,6 +56,44 @@ function defaultNotice({ config }: ConfigChange): string {
 
 function showChange(done: string, change: ConfigChange): void {
   writeTerminalOutput(noticePanel(`${done} ${defaultNotice(change)}`, 'success'));
+}
+
+/**
+ * Los clientes guardados que tienen esa cuenta como habitual, por su nombre (como `config eliminar cuenta`, que avisa
+ * después). Sin CUIT o si la agenda no se puede leer, ninguno: eliminar la cuenta no depende de la agenda.
+ */
+async function habitualOwners(account: BankAccount): Promise<string[]> {
+  const config = withAccounts((service) => service.getConfig());
+
+  if (config.cuit === undefined) {
+    return [];
+  }
+
+  try {
+    const clients = await openLocalClients(config, { quiet: true }).store.list();
+
+    return clientsWithHabitualAccount(clients, account).map((client) => clientDisplayName(client));
+  } catch (error) {
+    if (error instanceof AppError) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+/** Antes de "¿La eliminamos?": a quiénes les queda una cuenta habitual que ya no está, y dónde se cambia. */
+function habitualOwnersNotice(owners: readonly string[]): string[] {
+  if (owners.length === 0) {
+    return [];
+  }
+
+  const one = owners.length === 1;
+  const names = one ? owners[0] : `${owners.slice(0, -1).join(', ')} y ${owners.at(-1)}`;
+
+  return [
+    `Es la cuenta habitual de ${names}: sus FCE van a dar error hasta que ${one ? 'le' : 'les'} elijas otra en Clientes > Editar.`,
+  ];
 }
 
 /** La fila de la lista: la predeterminada lo dice al lado. */
@@ -219,8 +261,13 @@ async function accountActions(account: BankAccount, isDefault: boolean): Promise
     return;
   }
 
+  const owners = await habitualOwners(account);
+
   writeTerminalOutput(
-    attentionPanel('Eliminar cuenta', `Se elimina ${formatBankAccount(account)} de la configuración.`),
+    attentionPanel(
+      'Eliminar cuenta',
+      [`Se elimina ${formatBankAccount(account)} de la configuración.`, ...habitualOwnersNotice(owners)].join(' '),
+    ),
   );
 
   if (

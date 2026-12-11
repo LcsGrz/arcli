@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, truncateSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CLIENT_CUIT, companyClient, foreignClient } from '../../../modules/clients/__tests__/client-store.fixtures';
@@ -6,12 +6,14 @@ import { configPath } from '../../__tests__/config-keys.fixture';
 
 import {
   type Cliente,
+  clientsFile,
   failure,
   json,
   plain,
   run,
   savedCount,
   seedClients,
+  SOUTH_CUIT,
   storeOfTest,
   useClientsCommandFixture,
 } from './clientes.fixture';
@@ -196,5 +198,93 @@ describe('config eliminar cuenta que es la habitual de un cliente', () => {
     expect(avisos).toEqual([expect.stringContaining('loro')]);
     expect(avisos?.[0]).toContain('arcli clientes editar loro --cuenta');
     expect((await shown()).valoresHabituales.abc).toEqual({ cuenta: 'galicia' });
+  });
+});
+
+/*
+ * Revisión de #415: el orden de los errores al guardar, la cuenta que ya no está en la ficha, y los bordes del aviso
+ * de `config eliminar`.
+ */
+describe('la cuenta habitual: revisión', () => {
+  /** Otro cliente de acá, con un alias con espacio (va entre comillas en un comando). */
+  const spaced = (cuenta: string) =>
+    companyClient({
+      alias: 'acme sa',
+      nombre: 'ACME SA',
+      numeroDocumento: SOUTH_CUIT,
+      valoresPorDefecto: { abc: { cuenta } },
+    });
+  const avisosOf = async (...args: string[]) => json<{ avisos?: string[] }>(await run(...args, '--json')).avisos ?? [];
+
+  it('a un cliente del exterior con una cuenta que no está: primero el error de familia', async () => {
+    await seedClients([foreignClient()]);
+
+    const error = failure(await run('clientes', 'editar', 'acme-us', '--cuenta', 'bna', '--json'));
+
+    expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', detalles: { campo: 'cuenta' } });
+    expect(error.error).toContain('es un valor habitual de A, B y C');
+  });
+
+  it('la ficha marca una cuenta que ya no está guardada; el --json trae solo el nombre', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'bna' } } })]);
+
+    expect(plain((await run('clientes', 'ver', 'loro')).stdout)).toMatch(/Cuenta bancaria bna \(ya no está guardada\)/);
+    expect((await shown()).valoresHabituales.abc).toEqual({ cuenta: 'bna' });
+  });
+
+  it('un alias con espacio: el texto lo nombra tal cual y el comando, entre comillas', async () => {
+    await seedClients([spaced('galicia')]);
+
+    const [aviso] = await avisosOf('config', 'eliminar', 'cuenta', 'galicia');
+
+    expect(aviso).toContain('del cliente "acme sa"');
+    expect(aviso).toContain("`arcli clientes editar 'acme sa' --cuenta <nombre>`");
+  });
+
+  it('varios clientes con la misma cuenta: un aviso que los nombra a todos', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } }), spaced('galicia')]);
+
+    const avisos = await avisosOf('config', 'eliminar', 'cuenta', 'galicia');
+
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain('de los clientes');
+    expect(avisos[0]).toContain('"loro"');
+    expect(avisos[0]).toContain('"acme sa"');
+    expect(avisos[0]).toContain('arcli clientes editar <cliente> --cuenta <nombre>');
+  });
+
+  it('`config eliminar cbu` (la predeterminada) también avisa', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'nacion' } } })]);
+
+    const avisos = await avisosOf('config', 'eliminar', 'cbu');
+
+    expect(avisos.filter((aviso) => aviso.includes('"loro"'))).toHaveLength(1);
+  });
+
+  it('una cuenta que no es la habitual de nadie: sin avisos de clientes y sin crear clientes.db', async () => {
+    expect(await avisosOf('config', 'eliminar', 'cuenta', 'galicia')).toEqual([]);
+    expect(existsSync(clientsFile())).toBe(false);
+  });
+
+  it('sin CUIT en la config: se elimina sin mirar la agenda', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } })]);
+    expect((await run('config', 'eliminar', 'cuit')).code).toBe(0);
+
+    expect(await avisosOf('config', 'eliminar', 'cuenta', 'galicia')).toEqual([]);
+  });
+
+  it('la agenda que no se puede leer: se elimina igual y el aviso sugiere volver a una copia', async () => {
+    await seedClients([companyClient({ valoresPorDefecto: { abc: { cuenta: 'galicia' } } })]);
+    truncateSync(clientsFile(), 100);
+
+    const avisos = await avisosOf('config', 'eliminar', 'cuenta', 'galicia');
+    const stored = JSON.parse(readFileSync(configPath(), 'utf8')) as { cuentas?: Array<{ nombre: string }> };
+
+    expect(stored.cuentas?.map(({ nombre }) => nombre)).toEqual(['nacion']);
+    expect(avisos).toEqual([
+      expect.stringContaining('No se pudo revisar si la cuenta era la habitual de algún cliente'),
+    ]);
+    expect(avisos[0]).toContain('arcli datos restaurar');
+    expect(avisos[0]).not.toContain('arcli clientes --json');
   });
 });

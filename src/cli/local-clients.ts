@@ -1,5 +1,6 @@
 import type { Ora } from 'ora';
 
+import { AppError } from '../lib/errors/app-error';
 import { findClient } from '../modules/clients/client-actions';
 import { removedHabitualAccountWarnings } from '../modules/clients/client-habitual';
 import type { ClientStore, StoredClient } from '../modules/clients/client-store';
@@ -191,10 +192,13 @@ export async function removedAccountsClientWarnings(
   try {
     return removedHabitualAccountWarnings(await openLocalClients(config, { quiet: true }).store.list(), removed);
   } catch (error) {
-    const reason = error instanceof Error ? ` (${error.message})` : '';
+    if (!(error instanceof AppError)) {
+      throw error;
+    }
 
+    // La sugerencia del error de la base (volver a una copia): `arcli clientes` fallaría igual.
     return [
-      `No se pudo revisar si la cuenta era la habitual de algún cliente${reason}. Lo ves con \`arcli clientes --json\`.`,
+      `No se pudo revisar si la cuenta era la habitual de algún cliente: ${error.message}${error.suggestion ? ` ${error.suggestion}` : ''}`,
     ];
   }
 }

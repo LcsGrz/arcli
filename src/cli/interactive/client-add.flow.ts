@@ -438,7 +438,9 @@ export async function addClientFlow(
     ),
   });
 
-  writeTerminalOutput(formatClientAsText(result.client, { saved: true }));
+  writeTerminalOutput(
+    formatClientAsText(result.client, { bankAccounts: listBankAccounts(runtime.config).accounts, saved: true }),
+  );
   writeClientWarnings(PADRON_WARNINGS, result.warnings);
   writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
 

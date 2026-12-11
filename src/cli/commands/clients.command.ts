@@ -342,7 +342,9 @@ function writeResult(
     return;
   }
 
-  writeTerminalOutput(formatClientAsText(result.client, { saved }));
+  writeTerminalOutput(
+    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved }),
+  );
   writeWarnings(PADRON_WARNINGS, result.warnings);
   writeWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
 }
@@ -373,7 +375,12 @@ async function viewClient(ref: string, command: Command): Promise<void> {
     return;
   }
 
-  writeTerminalOutput(formatClientAsText(client, { latest: { environment: context.environment, vouchers } }));
+  writeTerminalOutput(
+    formatClientAsText(client, {
+      bankAccounts: listBankAccounts(context.config).accounts,
+      latest: { environment: context.environment, vouchers },
+    }),
+  );
   // La base de comprobantes que no se pudo leer.
   writeWarnings(LOCAL_DATA_WARNINGS, warnings);
 }

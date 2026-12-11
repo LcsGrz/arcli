@@ -267,3 +267,27 @@ describe('fuera de la factura FCE la cuenta habitual se ignora, como la de la co
     expect(warningsOf(result)).not.toContain('galicia');
   });
 });
+
+describe('el error de la cuenta habitual que ya no está: revisión', () => {
+  it('con --json lleva `detalles.campo: cliente`, como los demás errores del cliente guardado', async () => {
+    fixture.configure(ACCOUNTS);
+    await seed(withAccount('bna'));
+
+    expect(failure(await run('fcea', ...TO_LORO, ...EMIT))).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      detalles: { campo: 'cliente' },
+    });
+  });
+
+  it('un alias con espacio: el texto lo nombra tal cual y el comando sugerido, entre comillas', async () => {
+    fixture.configure(ACCOUNTS);
+    await seed(
+      companyClient({ alias: 'acme sa', valoresPorDefecto: { abc: { concepto: 'servicios', cuenta: 'bna' } } }),
+    );
+
+    const error = failure(await run('fcea', '-m', '5000000', '--cliente', 'acme sa', ...EMIT));
+
+    expect(error.error).toContain('del cliente "acme sa" (bna)');
+    expect(error.sugerencia).toContain("`arcli clientes editar 'acme sa' --cuenta <nombre>`");
+  });
+});

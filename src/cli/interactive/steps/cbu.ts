@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import { resolveBankAccountChoice } from '../../../modules/config/bank-account-choice';
 import {
   type BankAccount,
   findBankAccount,
@@ -63,17 +64,18 @@ export function cbuSteps<S extends InvoiceState>(
     })),
     { name: 'Otra cuenta (escribir el CBU)', value: OTHER },
   ];
-  /** La habitual del receptor, si está guardada. */
-  const savedHabitual = (state: S): BankAccount | undefined => {
-    const habitual = options.habitual?.(state);
-
-    return habitual && findBankAccount(accounts, habitual.cuenta);
-  };
-  /** La habitual que ya no está guardada: el aviso, sin preguntar nada. */
-  const missingHabitual = (state: S): HabitualBankAccount | undefined => {
+  /**
+   * Sin respuesta, la cuenta con la que arranca: la habitual del receptor si está guardada o la predeterminada, con la
+   * regla de `--cuenta` (`resolveBankAccountChoice`), y la habitual que ya no está, para avisarla.
+   */
+  const implied = (state: S) => {
     const habitual = isFceInvoiceState(state) ? options.habitual?.(state) : undefined;
+    const { account, missingHabitual } = resolveBankAccountChoice(
+      { accounts, predeterminada },
+      { habitual: habitual?.cuenta },
+    );
 
-    return habitual && !findBankAccount(accounts, habitual.cuenta) ? habitual : undefined;
+    return { account, missing: missingHabitual === undefined ? undefined : habitual };
   };
   const marked = (state: S, previous: Partial<S> | undefined): string | typeof OTHER | undefined => {
     const answer = previous?.bankAccount;
@@ -87,8 +89,7 @@ export function cbuSteps<S extends InvoiceState>(
     return (
       (answer && findBankAccount(accounts, answer.nombre)) ??
       (startAt === undefined ? undefined : findBankAccount(accounts, startAt)) ??
-      savedHabitual(state) ??
-      predeterminada ??
+      implied(state).account ??
       accounts[0]
     )?.nombre;
   };
@@ -105,9 +106,9 @@ export function cbuSteps<S extends InvoiceState>(
         return `${state.cbu}${state.cbuAlias ? ` (${state.cbuAlias})` : ''}`;
       }
 
-      const implied = savedHabitual(state) ?? predeterminada;
+      const start = implied(state).account;
 
-      return implied ? formatBankAccountLine(implied, isDefault(implied)) : '';
+      return start ? formatBankAccountLine(start, isDefault(start)) : '';
     },
     id: 'cbu',
     label: accounts.length > 0 ? 'Cuenta bancaria' : 'CBU y alias',
@@ -119,15 +120,18 @@ export function cbuSteps<S extends InvoiceState>(
     run: async () => ({}) as Partial<S>,
     skip: () => true,
     skipNotice: async (state, { before }) => {
-      const habitual = missingHabitual(state);
+      const habitual = implied(state).missing;
 
       // Al editar, solo si cambió (otro cliente u otro comprobante).
-      if (!habitual || (before !== undefined && isDeepStrictEqual(missingHabitual(before), habitual))) {
+      if (!habitual || (before !== undefined && isDeepStrictEqual(implied(before).missing, habitual))) {
         return;
       }
 
       writeTerminalOutput(
-        noticePanel(missingHabitualBankAccountNotice(habitual, predeterminada ?? accounts[0]), 'warning'),
+        noticePanel(
+          missingHabitualBankAccountNotice(habitual, { asked: listed, start: predeterminada ?? accounts[0] }),
+          'warning',
+        ),
       );
     },
   };

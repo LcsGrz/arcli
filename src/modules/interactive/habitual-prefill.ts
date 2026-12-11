@@ -75,7 +75,8 @@ export function advancedWithHabitual(
  */
 export function habitualOfReceiver(
   state: Parameters<typeof activeSavedClient>[0],
-  voucherKind: Pick<VoucherKindDefinition, 'letter'> | undefined,
+  // Con la familia: sin ella, `billingHabitualFor` saca la cuenta de la FCE y la lista no se entera si cambia.
+  voucherKind: Pick<VoucherKindDefinition, 'family' | 'letter'> | undefined,
 ): BillingHabitual | undefined {
   const client = activeSavedClient(state);
   const values = client && billingHabitualFor(client.habitual, voucherKind).values;
@@ -213,13 +214,14 @@ export function habitualBankAccountOf(
 
 /**
  * El aviso de una cuenta habitual que ya no está guardada: el asistente no corta (el comando sí, con
- * `missingHabitualBankAccountError`) y arranca en `start`, la predeterminada o la única.
+ * `missingHabitualBankAccountError`) y arranca en `start`, la predeterminada o la única. `asked`: se pregunta la cuenta
+ * (con una sola, no: va esa). Dice cómo arreglarla para las próximas, en el asistente.
  */
 export function missingHabitualBankAccountNotice(
   habitual: HabitualBankAccount,
-  start: { readonly nombre: string } | undefined,
+  { asked, start }: { readonly asked: boolean; readonly start: { readonly nombre: string } | undefined },
 ): string {
-  const next = start ? `va ${start.nombre}, salvo que elijas otra` : 'escribí el CBU';
+  const next = !start ? 'escribí el CBU' : asked ? `va ${start.nombre}, salvo que elijas otra` : `va ${start.nombre}`;
 
-  return `La cuenta bancaria habitual de ${habitual.client} (${habitual.cuenta}) ya no está guardada: ${next}.`;
+  return `La cuenta bancaria habitual de ${habitual.client} (${habitual.cuenta}) ya no está guardada: ${next}. Para las próximas facturas, elegile otra en Clientes > Editar.`;
 }

@@ -916,7 +916,9 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
 
     await walk([...FCE_A_TO_ACME, [ACCOUNT_QUESTION, 'galicia'], NO_OPTIONALS, NO_EMIT], invoice(session));
 
-    expect(transcript()).toContain(`${MISSING_NOTICE}: va galicia, salvo que elijas otra.`);
+    expect(transcript()).toContain(
+      `${MISSING_NOTICE}: va galicia, salvo que elijas otra. Para las próximas facturas, elegile otra en Clientes > Editar.`,
+    );
     expect(transcript().indexOf(MISSING_NOTICE)).toBeLessThan(transcript().indexOf('¿En qué cuenta te pagan?'));
   });
 
@@ -927,7 +929,9 @@ describe('Emitir FCE a un cliente guardado con cuenta habitual (P7)', () => {
 
     await walk([...FCE_A_TO_ACME, NO_OPTIONALS, NO_EMIT], invoice(session));
 
-    expect(transcript()).toContain(`${MISSING_NOTICE}: va cuenta-7370, salvo que elijas otra.`);
+    expect(transcript()).toContain(
+      `${MISSING_NOTICE}: va cuenta-7370. Para las próximas facturas, elegile otra en Clientes > Editar.`,
+    );
   });
 
   it('una habitual guardada: no avisa', async () => {

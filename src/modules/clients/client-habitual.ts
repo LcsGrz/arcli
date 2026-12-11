@@ -8,7 +8,7 @@ import { type BankAccount, findBankAccount, requireBankAccount } from '../config
 import { type ExportTextField, exportTextFieldError } from '../export/export.text-fields';
 import { EXPORT_LANGUAGE_HINT, EXPORT_TYPE_VALUES, type ExportType } from '../export/export.types';
 
-import { clientCommandRef } from './client-rules';
+import { clientCommandRef, clientDisplayName } from './client-rules';
 import type { ClientData, StoredClient } from './client-store';
 import { isForeignClient } from './saved-client';
 
@@ -387,11 +387,13 @@ export function billingHabitualFor(
  */
 export function resolveHabitualBankAccount(
   changes: HabitualChanges,
+  family: HabitualFamily,
   accounts: readonly BankAccount[],
 ): HabitualChanges {
   const ref = changes.values.cuenta;
 
-  if (typeof ref !== 'string') {
+  // A uno del exterior, primero el error de familia (`applyHabitualChanges`): la cuenta no se busca.
+  if (typeof ref !== 'string' || family === 'e') {
     return changes;
   }
 
@@ -400,32 +402,40 @@ export function resolveHabitualBankAccount(
   return { ...changes, values: { ...changes.values, cuenta: account.nombre } };
 }
 
+/** Los clientes que tienen esa cuenta como habitual (por nombre o CBU, como la busca `--cuenta`). */
+export function clientsWithHabitualAccount<T extends Pick<ClientData, 'valoresPorDefecto'>>(
+  clients: readonly T[],
+  account: BankAccount,
+): T[] {
+  return clients.filter((client) => {
+    const { cuenta } = billingHabitualOf(client);
+
+    return cuenta !== undefined && findBankAccount([account], cuenta) !== undefined;
+  });
+}
+
 /**
  * Eliminar de la config una cuenta que es la habitual de algún cliente (decidido el 11/12): se elimina igual y se
  * avisa a quiénes, con cómo cambiársela. El cliente la conserva: al facturarle una FCE es el error de
- * `missingHabitualBankAccountError`, no la predeterminada en silencio. Un aviso por cuenta eliminada.
+ * `missingHabitualBankAccountError`, no la predeterminada en silencio. Un aviso por cuenta eliminada. El cliente va por
+ * su alias (o su nombre) en el texto, y con `clientCommandRef` solo en el comando.
  */
 export function removedHabitualAccountWarnings(
   clients: readonly StoredClient[],
   removed: readonly BankAccount[],
 ): string[] {
   return removed.flatMap((account) => {
-    const refs = clients
-      .filter((client) => {
-        const { cuenta } = billingHabitualOf(client);
-
-        return cuenta !== undefined && findBankAccount([account], cuenta) !== undefined;
-      })
-      .map(clientCommandRef);
-    const [only, ...others] = refs;
+    const owners = clientsWithHabitualAccount(clients, account);
+    const [only, ...others] = owners;
 
     if (only === undefined) {
       return [];
     }
 
     const one = others.length === 0;
-    const whose = one ? `del cliente "${only}"` : `de los clientes ${refs.map((ref) => `"${ref}"`).join(', ')}`;
-    const edit = `\`arcli clientes editar ${one ? only : '<cliente>'} --cuenta <nombre>\``;
+    const named = (client: StoredClient) => `"${client.alias ?? clientDisplayName(client)}"`;
+    const whose = one ? `del cliente ${named(only)}` : `de los clientes ${owners.map(named).join(', ')}`;
+    const edit = `\`arcli clientes editar ${one ? clientCommandRef(only) : '<cliente>'} --cuenta <nombre>\``;
 
     return [
       `La cuenta ${account.nombre} era la habitual ${whose}: sus FCE van a dar error hasta que ${one ? 'le' : 'les'} elijas otra con ${edit} (o se la saques con \`--sin-cuenta\`).`,

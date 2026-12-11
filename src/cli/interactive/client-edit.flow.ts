@@ -23,7 +23,7 @@ import { padronCuitOf } from '../../modules/clients/client-padron';
 import { normalizeClientAlias } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
 import { formatHabitualValue, HABITUAL_LABELS } from '../../modules/clients/clients.presenter';
-import { listBankAccounts } from '../../modules/config/bank-accounts';
+import { type BankAccounts, listBankAccounts } from '../../modules/config/bank-accounts';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { bold, colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
@@ -129,10 +129,10 @@ function storedHabitual(client: StoredClient): Partial<Record<HabitualKey, strin
 }
 
 /** Un valor habitual como se ve en la lista: normalizado como lo guarda `editClient` ("dol" es DOL). */
-function describeHabitual(key: HabitualKey, value: string): string {
+function describeHabitual(key: HabitualKey, value: string, bankAccounts: BankAccounts): string {
   const parsed = parseHabitualInput({ values: { [key]: value } }).values[key];
 
-  return formatHabitualValue(key, parsed ?? value);
+  return formatHabitualValue(key, parsed ?? value, bankAccounts.accounts);
 }
 
 const DONE = 'listo';
@@ -237,7 +237,7 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
         const value = key in draft.habitual ? draft.habitual[key] : saved[key];
 
         return {
-          name: `${HABITUAL_LABELS[key]} ${uiSymbol('dash')} ${value ? describeHabitual(key, value) : colorize('sin cargar', 'muted')}`,
+          name: `${HABITUAL_LABELS[key]} ${uiSymbol('dash')} ${value ? describeHabitual(key, value, bankAccounts) : colorize('sin cargar', 'muted')}`,
           short: HABITUAL_LABELS[key],
           value: `${HABITUAL_PREFIX}${key}`,
         };

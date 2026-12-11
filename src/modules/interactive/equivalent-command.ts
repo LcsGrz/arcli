@@ -7,7 +7,8 @@ import type { BillingCommandInput } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
-import { type BankAccount, findBankAccount } from '../config/bank-accounts';
+import { resolveBankAccountChoice } from '../config/bank-account-choice';
+import type { BankAccount } from '../config/bank-accounts';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 
 import { currencyFromSavedClient } from './habitual-prefill';
@@ -114,9 +115,12 @@ function impliedBankAccount(
   options: Pick<EquivalentCommandOptions, 'bankAccounts' | 'defaultBankAccount'>,
   habitualAccount: string | undefined,
 ): BankAccount | undefined {
-  return habitualAccount === undefined
-    ? options.defaultBankAccount
-    : findBankAccount(options.bankAccounts ?? [], habitualAccount);
+  const { account, missingHabitual } = resolveBankAccountChoice(
+    { accounts: options.bankAccounts ?? [], predeterminada: options.defaultBankAccount },
+    { habitual: habitualAccount },
+  );
+
+  return missingHabitual === undefined ? account : undefined;
 }
 
 /**

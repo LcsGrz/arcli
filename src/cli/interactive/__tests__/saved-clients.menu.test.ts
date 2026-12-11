@@ -865,7 +865,7 @@ describe('la cuenta bancaria habitual de un cliente, en Agregar y Editar', () =>
     expect(habitualChoices()).not.toContain('Cuenta bancaria');
   });
 
-  it('Editar: la muestra con su nombre aunque ya no esté guardada, la cambia y la borra', async () => {
+  it('Editar: marca la que ya no está guardada, la cambia y la borra', async () => {
     await seedClients({ ...ACME, valoresPorDefecto: { abc: { concepto: 'servicios', cuenta: 'bna' } } });
     await walk([
       [MAIN, 'Clientes'],
@@ -886,7 +886,7 @@ describe('la cuenta bancaria habitual de un cliente, en Agregar y Editar', () =>
 
     const lists = optionsOf(EDIT_LIST);
 
-    expect(lists[0]).toEqual(expect.arrayContaining(['Cuenta bancaria — bna']));
+    expect(lists[0]).toEqual(expect.arrayContaining(['Cuenta bancaria — bna (ya no está guardada)']));
     expect(lists[1]).toEqual(expect.arrayContaining(['Cuenta bancaria — nacion']));
     expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({ abc: { concepto: 'servicios' } });
   });

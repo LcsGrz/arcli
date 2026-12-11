@@ -122,7 +122,7 @@ export function resolveBillingInput({
   const layers: BillingInputLayers = discardOverridden({
     ...context,
     client: habitual.client,
-    clientRef: habitual.clientRef,
+    habitualAccount: habitual.account,
     file,
     flags,
   });
