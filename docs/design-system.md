@@ -93,6 +93,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 **Excepciones**, cada una con su motivo:
 
 - **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe, como el resto.
+- **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
 - **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
 - **Menús del asistente:** los grupos de opciones llevan un título en negrita dentro de la lista, no `sectionHeading`: ordenan lo que se elige, no son una sección de la salida.
 
