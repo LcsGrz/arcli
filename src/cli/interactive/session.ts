@@ -237,11 +237,14 @@ export function billingEmissionClosing(
 ): EmissionClosing<BillingExecutionResult, BillingPreviewItem> {
   const { runtime } = session;
   const { batch = false, savedClients } = options;
+  // La base de clientes que abrió la emisión: sus avisos salen después del resultado (`notices`).
+  let clients: ReturnType<typeof openLocalClients> | undefined;
 
   return {
     emit: async (item, interruption, onWaiting) => {
       const usesClients = Boolean(item.input.savedClient ?? item.input.saveClient);
-      const clients = !savedClients && usesClients ? openLocalClients(runtime.config) : undefined;
+
+      clients = !savedClients && usesClients ? openLocalClients(runtime.config) : undefined;
 
       if (savedClients && usesClients && !savedClients.touchStore()) {
         // Lo abre, como `--guardar-cliente` antes de ARCA: así después del CAE está para guardar.
@@ -263,13 +266,6 @@ export function billingEmissionClosing(
         scope: batch ? BATCH_OF_ONE : SINGLE,
       });
 
-      if (savedClients) {
-        // Como el comando: el último uso que no se anotó, el cliente que no se guardó y las copias que faltaron.
-        await writeSavedClientNotices(outcome.results, savedClients, false);
-      } else {
-        writeSavedClientUseNotices(outcome.results, clients);
-      }
-
       return outcome;
     },
     equivalentCommand: options.equivalentCommand,
@@ -281,6 +277,14 @@ export function billingEmissionClosing(
         raw: false,
       }),
     localSave: localSaveOfBilling,
+    notices: async (results) => {
+      if (savedClients) {
+        // Como el comando: el último uso que no se anotó, el cliente que no se guardó y las copias que faltaron.
+        await writeSavedClientNotices(results, savedClients, false);
+      } else {
+        writeSavedClientUseNotices(results, clients);
+      }
+    },
     generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
     pdf: options.pdf,
     receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),

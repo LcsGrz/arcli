@@ -519,6 +519,40 @@ describe('Cargar un archivo: un solo comprobante, con lo que pide el archivo', (
   });
 });
 
+describe('Cargar un archivo: los avisos del cliente', () => {
+  it('"Ya es tu cliente" sale debajo del resultado, como en el comando', async () => {
+    const path = writeJson(
+      'cliente.json',
+      JSON.stringify({
+        concepto: 'servicios',
+        guardarCliente: true,
+        ivaReceptor: 'responsable-inscripto',
+        montoTotal: 1000,
+        numeroDocumento: CLIENT_CUIT,
+        tipoDocumento: 'cuit',
+      }),
+    );
+    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+
+    // La primera lo guarda; la segunda avisa que ya es cliente.
+    expectRan(await assistant(steps), steps);
+
+    const run = await assistant(steps);
+    // El aviso va a stderr y el recuadro a stdout: se comparan por el orden en que se escribieron.
+    const orderOf = (stream: NodeJS.WriteStream, text: string) => {
+      const { calls, invocationCallOrder } = vi.mocked(stream.write).mock;
+      const index = calls.findLastIndex(([chunk]) => compact(String(chunk)).includes(compact(text)));
+
+      return index === -1 ? -1 : (invocationCallOrder[index] ?? -1);
+    };
+    const notice = orderOf(process.stderr, 'Ya es tu cliente');
+
+    expectRan(run, steps);
+    expect(notice).toBeGreaterThan(-1);
+    expect(notice).toBeGreaterThan(orderOf(process.stdout, 'APROBADO'));
+  });
+});
+
 describe('Cargar un archivo: un archivo que no sirve', () => {
   // Sin permiso de lectura, el sistema no deja leer: el campo lo dice y no corta ARCLI. Como root se lee igual.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([
@@ -538,7 +572,9 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
       const run = await assistant(steps);
 
       expectRan(run, steps);
-      expect(seen.inlineErrors).toEqual([expect.stringMatching(/^No se pudo leer el archivo: .*EACCES/)]);
+      // El mismo texto que `--cargar`, en castellano y con la ruta abreviada.
+      expect(seen.inlineErrors).toEqual([expect.stringMatching(/^No se pudo abrir .*: no tenés permiso\. /)]);
+      expect(seen.inlineErrors.join('')).not.toContain('EACCES');
       expect(reviewBatch).toHaveBeenCalledTimes(1);
     } finally {
       // Para que `afterEach` pueda borrar la carpeta del test.

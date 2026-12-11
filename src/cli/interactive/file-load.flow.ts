@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 
 import { AppError } from '../../lib/errors/app-error';
+import { describeFileError, errorText } from '../../lib/files/file-error';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
@@ -68,9 +69,14 @@ function isFileError(error: unknown): boolean {
   return error instanceof AppError && !isEnvironmentError(error);
 }
 
-/** Un error al leer que no es de `--cargar` (sin permiso, por ejemplo): el motivo del sistema, sin cortar ARCLI. */
+/**
+ * Un error al leer que no es de `--cargar` (sin permiso, por ejemplo): el mismo texto que el de `--cargar` ("No se pudo
+ * abrir ~/…/lote.json: no tenés permiso.") con qué hacer, sin cortar ARCLI.
+ */
 function unreadableFileMessage(error: unknown): string {
-  return `No se pudo leer el archivo: ${error instanceof Error ? error.message : String(error)}`;
+  const described = describeFileError(error);
+
+  return described ? `${described.message} ${described.suggestion}` : `No se pudo leer el archivo: ${errorText(error)}`;
 }
 
 /**

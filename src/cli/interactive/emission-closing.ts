@@ -238,6 +238,11 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
   /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
   readonly localSave: (result: R) => LocalSaveSubject | undefined;
   /**
+   * Los avisos de después del resultado, debajo de su recuadro y de los de esta computadora, como en el comando: los
+   * del cliente guardado (el último uso que no se anotó, el cliente que no se guardó).
+   */
+  readonly notices?: (results: readonly R[]) => Promise<void> | void;
+  /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
    */
@@ -411,6 +416,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
       writeTerminalOutput(closing.format(result, { previewShown: true }));
       writeLocalSaveNotices([closing.localSave(result)]);
+      await closing.notices?.(outcome.results);
       const written = await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
 
       authorized = isAuthorized(result.response);
