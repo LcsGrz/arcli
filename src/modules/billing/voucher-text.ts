@@ -85,8 +85,8 @@ function resultPanel(parts: VoucherTextParts, options: VoucherTextOptions): stri
   const countRows = formatResponseCountRows(parts.response);
   const labelWidth = resolveKeyValueLabelWidth('ticket', [...parts.summary, ...countRows]);
   const rows = [
-    ...renderKeyValueRows(parts.summary, { labelWidth }),
-    ...(countRows.length > 0 ? ['', ...renderKeyValueRows(countRows, { labelWidth })] : []),
+    ...renderKeyValueRows(parts.summary, { labelWidth, panel: 'ticket' }),
+    ...(countRows.length > 0 ? ['', ...renderKeyValueRows(countRows, { labelWidth, panel: 'ticket' })] : []),
   ];
   const status = STATUS_FOOTERS[parts.response.status];
 

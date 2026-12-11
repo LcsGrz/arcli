@@ -499,7 +499,7 @@ export function formatConfigAsText(
     // Los datos van corridos bajo el titulo, asi la seccion se lee aun sin color (NO_COLOR, pipes).
     ...renderKeyValueRows(
       section.rows.map(([label, value]) => [label, value === NOT_SET ? colorize(value, 'muted') : value] as const),
-      { indent: 2, labelTone: 'muted', labelWidth },
+      { indent: 2, labelWidth },
     ),
   ]);
 
