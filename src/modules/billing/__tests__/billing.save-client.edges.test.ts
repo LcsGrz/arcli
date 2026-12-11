@@ -136,6 +136,16 @@ describe('checkBillingSaveClient: el receptor', () => {
     });
   });
 
+  it('con CUIT y sin número no es consumidor final: lo deja a la validación del documento, que pide el número', () => {
+    const existing = [{ alias: 'loro', createdAt: '', id: 'c', updatedAt: '' } as StoredClient];
+
+    expect(checkBillingSaveClient(start, { documentType: 'cuit' }, existing)).toEqual({});
+    // En el lote de `--guardar-cliente` sin alias tampoco se saltea como consumidor final.
+    expect(checkBillingSaveClient({ lenient: true, request: { from: 'flag' } }, { documentType: 'cuit' }, [])).toEqual(
+      {},
+    );
+  });
+
   it('el mismo receptor ya guardado con ese alias no es "otro cliente" (P1)', () => {
     const saved = {
       alias: 'loro',

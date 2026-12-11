@@ -7,7 +7,7 @@ import {
   type SaveClientRequest,
 } from '../clients/client-to-save';
 
-import type { ExportJsonInput } from './export.json-input';
+import type { ExportFlagInput, ExportJsonInput } from './export.json-input';
 import type { ExportExecutionResult } from './export.types';
 
 /**
@@ -23,7 +23,7 @@ import type { ExportExecutionResult } from './export.types';
  * Sin pedido, nada.
  */
 export function resolveExportSaveClient(
-  layers: { readonly file: ExportJsonInput; readonly flags: ExportJsonInput },
+  layers: { readonly file: ExportJsonInput; readonly flags: ExportFlagInput },
   context: {
     readonly existing?: readonly StoredClient[];
     readonly hasAssociatedVoucher: boolean;

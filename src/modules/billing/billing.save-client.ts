@@ -49,7 +49,7 @@ export function assertBillingSaveClientNotWithSavedClient(
     return;
   }
 
-  const fromFlag = flags.guardarCliente !== undefined && flags.guardarCliente !== false;
+  const fromFlag = flags.guardarCliente !== undefined;
 
   assertNotWithSavedClient({
     cliente: flags.cliente ?? (typeof item.cliente === 'string' ? item.cliente : undefined),
@@ -86,8 +86,7 @@ export function resolveBillingSaveClientRequest(
     return {};
   }
 
-  const lenient =
-    batch && request.from === 'flag' && request.alias === undefined && layers.file.guardarCliente === undefined;
+  const lenient = batch && request.alias === undefined && layers.file.guardarCliente === undefined;
 
   if (lenient && !layers.flags.cliente?.trim()) {
     if (layers.file.cliente?.trim()) {
@@ -129,12 +128,18 @@ export function checkBillingSaveClient(
 
   const documentType = receiver.documentType ?? 'consumidor-final';
 
-  if (documentType === 'consumidor-final' || receiver.documentNumber === undefined) {
+  if (documentType === 'consumidor-final') {
     if (start.lenient) {
       return { saveClientSkipped: 'consumidor-final' };
     }
 
     throw consumerWithoutDocumentError(request);
+  }
+
+  // Otro tipo sin número no es un consumidor final: el error es el número que falta, que da la validación del
+  // documento (`validateDocumentIdentity`) antes de ARCA. Hasta entonces no hay receptor que guardar ni alias que mirar.
+  if (receiver.documentNumber === undefined) {
+    return {};
   }
 
   const document = String(receiver.documentNumber);

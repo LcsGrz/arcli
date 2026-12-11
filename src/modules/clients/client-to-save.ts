@@ -37,20 +37,26 @@ export const SAVE_CLIENT_NAMES: Readonly<Record<SaveClientSource, string>> = {
 type RawSaveClient = boolean | string | undefined;
 
 /**
+ * `--guardar-cliente [alias]` como lo lee `pickSwitchOrString`: `true` sin alias o el alias. Un flag no puede valer
+ * `false`: eso es solo la clave `guardarCliente` de `--cargar`.
+ */
+export type SaveClientFlag = string | true;
+
+/**
  * El pedido de un comprobante: el flag gana a la clave del archivo, como todo flag (diseño P4), salvo `false` en el
  * comprobante, que lo excluye aunque esté el flag (decidido el 5/12). El alias, con las reglas de `clientes agregar`
  * (`normalizeClientAlias`): uno inválido es `INPUT_VALIDATION_ERROR`.
  */
 export function resolveSaveClientRequest(written: {
   readonly file?: RawSaveClient;
-  readonly flag?: RawSaveClient;
+  readonly flag?: SaveClientFlag;
 }): SourcedSaveClientRequest | undefined {
   if (written.file === false) {
     return undefined;
   }
 
   const from: SaveClientSource | undefined =
-    written.flag !== undefined && written.flag !== false ? 'flag' : written.file !== undefined ? 'file' : undefined;
+    written.flag !== undefined ? 'flag' : written.file !== undefined ? 'file' : undefined;
 
   if (from === undefined) {
     return undefined;
@@ -81,8 +87,8 @@ export function resolveSaveClientRequest(written: {
  * Si el comando pide guardar algún receptor: `--guardar-cliente` o la clave `guardarCliente` en algún comprobante de
  * `--cargar` (sin validar todavía: una clave que no es texto ni sí/no la informa la validación de cada uno).
  */
-export function isSaveClientRequested(flag: RawSaveClient, source: unknown): boolean {
-  if (flag !== undefined && flag !== false) {
+export function isSaveClientRequested(flag: SaveClientFlag | undefined, source: unknown): boolean {
+  if (flag !== undefined) {
     return true;
   }
 
