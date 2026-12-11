@@ -29,6 +29,27 @@ export const PDF_PLUGIN_VERSION = '0.2.1';
 export const PDF_PLUGIN_LOCK_FOLDER = fileURLToPath(new URL('../../../assets/plugin-pdf/', import.meta.url));
 /** @internal Exportado para los tests. */
 export const PDF_PLUGIN_LOCK_FILES = ['package.json', 'package-lock.json'] as const;
+/**
+ * SHA-256 del zip de chrome-headless-shell por plataforma, del build que fija el Puppeteer del lockfile. Lo regenera
+ * `yarn pdf:lockfile` junto con el lockfile.
+ *
+ * @internal Exportado para los tests.
+ */
+export const PDF_BROWSER_CHECKSUMS_FILE = 'chrome-headless-shell.json';
+/**
+ * Descarga el navegador con `install({ expectedHash })` de @puppeteer/browsers. Se corre desde `assets/` (no se copia):
+ * es parte de arcli, no del plugin.
+ *
+ * @internal Exportado para los tests.
+ */
+export const PDF_BROWSER_DOWNLOADER = 'descargar-navegador.mjs';
+/**
+ * Como sale el script de descarga cuando no es un error de red: los hashes no son del Puppeteer instalado o no hay
+ * hash para la plataforma, o lo descargado no coincide con el hash.
+ *
+ * @internal Exportado para los tests.
+ */
+export const BROWSER_DOWNLOAD_EXIT = { checksumMismatch: 3, checksumsDoNotApply: 2 } as const;
 
 export type PdfBrowserSource = 'config' | 'descargado' | 'entorno' | 'sistema';
 
@@ -148,6 +169,32 @@ function lastLines(output: string, count = 5): string {
 }
 
 const incompleteMark = (target: string): string => `${target}.incompleto`;
+
+/**
+ * El entorno sin las variables de Puppeteer: `PUPPETEER_*_DOWNLOAD_BASE_URL` podria cambiar de donde se descarga. La
+ * descarga no las lee (usa `install()` sin `baseUrl`), pero asi no dependemos de eso.
+ *
+ * @internal Exportado para los tests.
+ */
+export function withoutPuppeteerVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^PUPPETEER_/i.test(name)));
+}
+
+function describeDownloadFailure(result: ProcessResult): string {
+  if (result.timedOut) {
+    return `La descarga del navegador para generar PDFs ${describeTimeout(BROWSER_DOWNLOAD_TIMEOUT_MS)}.`;
+  }
+
+  if (result.code === BROWSER_DOWNLOAD_EXIT.checksumMismatch) {
+    return 'El navegador descargado no coincide con el que espera ARCLI (su SHA-256 es otro) y se descartó.';
+  }
+
+  if (result.code === BROWSER_DOWNLOAD_EXIT.checksumsDoNotApply) {
+    return 'ARCLI no puede verificar el navegador para generar PDFs en esta computadora y no lo descargó.';
+  }
+
+  return 'No se pudo descargar el navegador para generar PDFs.';
+}
 
 export class PdfPlugin {
   private readonly env: NodeJS.ProcessEnv;
@@ -325,32 +372,56 @@ export class PdfPlugin {
 
     if (!this.resolveBrowser()) {
       onStep('Descargando el navegador para generar PDFs (unos 200 MB)...');
-
-      const require = createRequire(join(this.options.path, 'package.json'));
-      const puppeteerCli = join(require.resolve('puppeteer/package.json'), '..', 'lib', 'puppeteer', 'node', 'cli.js');
-      const result = await this.fill(this.browsersPath, () =>
-        this.runProcess(process.execPath, [puppeteerCli, 'browsers', 'install', 'chrome-headless-shell'], {
-          cwd: this.options.path,
-          env: { ...this.env, PUPPETEER_CACHE_DIR: this.browsersPath },
-          signal,
-          timeoutMs: BROWSER_DOWNLOAD_TIMEOUT_MS,
-        }),
-      );
-
-      if (result.code !== 0 || !findDownloadedBrowser(this.browsersPath)) {
-        const message = result.timedOut
-          ? `La descarga del navegador para generar PDFs ${describeTimeout(BROWSER_DOWNLOAD_TIMEOUT_MS)}.`
-          : 'No se pudo descargar el navegador para generar PDFs.';
-
-        throw new PdfError('PDF_PLUGIN_INSTALL_ERROR', message, {
-          details: { salida: lastLines(result.output) },
-          suggestion:
-            'Si ya tiene Chrome, Chromium o Edge, indicá su ruta con `arcli config establecer pdfNavegador <ruta>`.',
-        });
-      }
+      await this.downloadBrowser(signal);
     }
 
     return this.getStatus();
+  }
+
+  /**
+   * Descarga chrome-headless-shell y verifica su SHA-256 contra el que trae arcli. Si falla, no deja nada: ni el zip
+   * (lo borra @puppeteer/browsers) ni la carpeta de descarga.
+   */
+  private async downloadBrowser(signal: AbortSignal | undefined): Promise<void> {
+    const result = await this.fill(this.browsersPath, () =>
+      this.runProcess(
+        process.execPath,
+        [
+          join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_DOWNLOADER),
+          this.options.path,
+          this.browsersPath,
+          join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_CHECKSUMS_FILE),
+        ],
+        {
+          cwd: this.options.path,
+          env: withoutPuppeteerVariables(this.env),
+          signal,
+          timeoutMs: BROWSER_DOWNLOAD_TIMEOUT_MS,
+        },
+      ),
+    );
+
+    if (result.code === 0 && findDownloadedBrowser(this.browsersPath)) {
+      return;
+    }
+
+    this.discardDownload();
+
+    throw new PdfError('PDF_PLUGIN_INSTALL_ERROR', describeDownloadFailure(result), {
+      details: { salida: lastLines(result.output) },
+      suggestion:
+        'Si ya tiene Chrome, Chromium o Edge, indicá su ruta con `arcli config establecer pdfNavegador <ruta>`.',
+    });
+  }
+
+  /** Borra la carpeta de descarga y su marca. Si no se puede (Windows, un proceso que la usa), queda la marca. */
+  private discardDownload(): void {
+    try {
+      rmSync(this.browsersPath, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 });
+      rmSync(incompleteMark(this.browsersPath), { force: true });
+    } catch {
+      // Con la marca no se usa, y la proxima instalacion lo borra.
+    }
   }
 
   public uninstall(): void {

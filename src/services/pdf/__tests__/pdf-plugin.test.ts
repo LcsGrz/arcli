@@ -21,8 +21,11 @@ import { findDownloadedBrowser } from '../pdf-browser';
 import { exportBillingPdf, TESTING_FOOTER } from '../pdf-exporter';
 import { createPdfFileExporter } from '../pdf-file-exporter';
 import {
+  BROWSER_DOWNLOAD_EXIT,
   BROWSER_DOWNLOAD_TIMEOUT_MS,
   NPM_INSTALL_TIMEOUT_MS,
+  PDF_BROWSER_CHECKSUMS_FILE,
+  PDF_BROWSER_DOWNLOADER,
   PDF_PLUGIN_LOCK_FILES,
   PDF_PLUGIN_LOCK_FOLDER,
   PDF_PLUGIN_VERSION,
@@ -188,27 +191,77 @@ describe('PdfPlugin', () => {
     expect(plugin.getStatus().installedVersion).toBeUndefined();
   });
 
-  it('downloads chrome-headless-shell into the plugin folder when there is no browser', async () => {
+  it('downloads chrome-headless-shell into the plugin folder when there is no browser, verifying its SHA-256', async () => {
     const path = join(createTempDir(), 'pdf');
     const runProcess = vi.fn<ProcessRunner>(async (_command, args, options) => {
       if (args[0] === 'ci') {
         fakeNodeModules(options.cwd);
       } else {
-        fakeBrowserDownload(options.env.PUPPETEER_CACHE_DIR ?? '');
+        fakeBrowserDownload(at(args, 2));
       }
 
       return { code: 0, output: '' };
     });
-    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path, runProcess });
+    const env = {
+      HTTPS_PROXY: 'http://proxy:3128',
+      PUPPETEER_CHROME_HEADLESS_SHELL_DOWNLOAD_BASE_URL: 'https://otro.example',
+      PUPPETEER_DOWNLOAD_BASE_URL: 'https://otro.example',
+      puppeteer_cache_dir: '/otra/carpeta',
+    };
+    const plugin = new PdfPlugin({ env, findSystemBrowser: () => undefined, path, runProcess });
 
     const status = await plugin.install();
 
     expect(runProcess).toHaveBeenCalledTimes(2);
-    expect(at(runProcess.mock.calls, 1)[1]).toEqual(
-      expect.arrayContaining(['browsers', 'install', 'chrome-headless-shell']),
-    );
+
+    const [command, args, options] = at(runProcess.mock.calls, 1);
+
+    // El script de arcli, con install({ expectedHash }), y no el CLI de Puppeteer, que no verifica.
+    expect(command).toBe(process.execPath);
+    expect(args).toEqual([
+      join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_DOWNLOADER),
+      path,
+      join(path, 'browsers'),
+      join(PDF_PLUGIN_LOCK_FOLDER, PDF_BROWSER_CHECKSUMS_FILE),
+    ]);
+    // Ninguna variable de Puppeteer cambia de donde baja; el proxy sigue.
+    expect(options.env).toEqual({ HTTPS_PROXY: 'http://proxy:3128' });
     expect(status).toMatchObject({ browserSource: 'descargado', installed: true });
     expect(findDownloadedBrowser(join(path, 'browsers'))).toBeDefined();
+  });
+
+  it.each([
+    [BROWSER_DOWNLOAD_EXIT.checksumMismatch, /no coincide con el que espera ARCLI/],
+    [BROWSER_DOWNLOAD_EXIT.checksumsDoNotApply, /no puede verificar el navegador/],
+    [1, /No se pudo descargar el navegador/],
+  ])('a download that ends with %s is rejected and leaves nothing behind', async (code, message) => {
+    const path = join(createTempDir(), 'pdf');
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => undefined,
+      path,
+      runProcess: async (_command, args, options) => {
+        if (args[0] === 'ci') {
+          fakeNpmInstall(options.cwd);
+
+          return { code: 0, output: '' };
+        }
+
+        // Lo que pudiera haber quedado: el navegador ya desempaquetado.
+        fakeBrowserDownload(at(args, 2));
+
+        return { code, output: 'Integrity check failed for downloaded browser archive.' };
+      },
+    });
+
+    await expect(plugin.install()).rejects.toMatchObject({
+      code: 'PDF_PLUGIN_INSTALL_ERROR',
+      details: { salida: 'Integrity check failed for downloaded browser archive.' },
+      message: expect.stringMatching(message),
+    });
+    expect(existsSync(join(path, 'browsers'))).toBe(false);
+    expect(existsSync(join(path, 'browsers.incompleto'))).toBe(false);
+    expect(plugin.getStatus()).toMatchObject({ browser: undefined, installed: false });
   });
 
   it('turns an npm failure into PDF_PLUGIN_INSTALL_ERROR with the last lines of output', async () => {
@@ -759,14 +812,14 @@ describe('al cortar', () => {
       env: {},
       findSystemBrowser: () => undefined,
       path,
-      runProcess: async (_command, args, options) => {
+      runProcess: async (_command, args) => {
         if (args[0] === 'ci') {
           fakeNpmInstall(path);
 
           return { code: 0, output: '' };
         }
 
-        fakeBrowserDownload(options.env.PUPPETEER_CACHE_DIR ?? '');
+        fakeBrowserDownload(at(args, 2));
 
         return { code: cut ? null : 0, output: '' };
       },
