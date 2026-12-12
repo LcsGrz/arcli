@@ -67,6 +67,39 @@ const extraWarnings = vi.hoisted(() => ({ backup: [] as string[], padron: [] as 
 
 vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
 
+/** Las próximas escrituras de la base de clientes cuya copia diaria falla, como lo avisa el store de verdad. */
+const backupFaults = vi.hoisted(() => ({ pending: 0 }));
+
+vi.mock('../../../services/data', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../services/data')>();
+
+  return {
+    ...actual,
+    openSqliteClientStore: (options: Parameters<typeof actual.openSqliteClientStore>[0]) => {
+      const store = actual.openSqliteClientStore(options);
+      const failing =
+        <A extends unknown[], R>(write: (...args: A) => Promise<R>) =>
+        async (...args: A): Promise<R> => {
+          const result = await write(...args);
+
+          if (backupFaults.pending > 0) {
+            backupFaults.pending--;
+            options.onBackupFailed?.({ reason: 'disk-full' });
+          }
+
+          return result;
+        };
+
+      return {
+        ...store,
+        create: failing(store.create),
+        remove: failing(store.remove),
+        update: failing(store.update),
+      };
+    },
+  };
+});
+
 vi.mock('../../../modules/clients/client-actions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../modules/clients/client-actions')>();
 
@@ -88,7 +121,7 @@ vi.mock('../../local-clients', async (importOriginal) => {
     openLocalClients: (...args: Parameters<typeof actual.openLocalClients>) => {
       const clients = actual.openLocalClients(...args);
 
-      return { ...clients, backupWarnings: () => [...clients.backupWarnings(), ...extraWarnings.backup] };
+      return { ...clients, takeBackupWarnings: () => [...clients.takeBackupWarnings(), ...extraWarnings.backup] };
     },
   };
 });
@@ -290,6 +323,7 @@ beforeEach(() => {
   hooks.beforeAnswer = async () => undefined;
   extraWarnings.backup = [];
   extraWarnings.padron = [];
+  backupFaults.pending = 0;
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output += String(chunk);
 
@@ -604,6 +638,38 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect(written.match(/AVISO DE LAS COPIAS DE PRUEBA/g)).toHaveLength(1);
     expect(written.indexOf('AVISO DEL PADRÓN DE PRUEBA')).toBeGreaterThan(saved);
     expect(written.indexOf('AVISO DE LAS COPIAS DE PRUEBA')).toBeGreaterThan(saved);
+  });
+
+  // Revisión de la tanda GUARDADO: el aviso de la copia que falló se repetía en cada guardado de la misma sesión.
+  it('la copia que falló se avisa en ese guardado, y los siguientes de la misma sesión no la repiten', async () => {
+    await seedClients(ACME);
+    backupFaults.pending = 1;
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/Teléfono/, '11 5555-6666'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/Teléfono/, '11 7777-8888'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+    const first = written.indexOf('GUARDADO');
+    const second = written.indexOf('GUARDADO', first + 1);
+    const warning = /no se pudo hacer la copia diaria/g;
+
+    expect(second).toBeGreaterThan(first);
+    expect(written.match(warning)).toHaveLength(1);
+    expect(written.search(warning)).toBeGreaterThan(first);
+    expect(written.search(warning)).toBeLessThan(second);
   });
 
   it('"Listo" sin cambios no guarda ni muestra el pie', async () => {

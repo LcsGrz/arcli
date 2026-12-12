@@ -40,7 +40,7 @@ export function writeSavedClientUseNotices(
 ): void {
   writeLocalDataNotices([
     ...describeSavedClientUses(results),
-    ...(clients?.backupWarnings() ?? []).map((text) => ({ text })),
+    ...(clients?.takeBackupWarnings() ?? []).map((text) => ({ text })),
   ]);
 }
 

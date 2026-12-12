@@ -442,7 +442,7 @@ export async function addClientFlow(
     formatClientAsText(result.client, { bankAccounts: listBankAccounts(runtime.config).accounts, saved: true }),
   );
   writeClientWarnings(PADRON_WARNINGS, result.warnings);
-  writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+  writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
 
   return 'seguir';
 }

@@ -320,7 +320,7 @@ function voucherRecordsOf(context: ClientsContext): Pick<VoucherRecordStore, 'fi
 /** Los avisos de una corrida: los del caso de uso y las copias diarias que no se hicieron. */
 const warningsOf = (context: ClientsContext, warnings: readonly string[] = []) => [
   ...warnings,
-  ...context.clients.backupWarnings(),
+  ...context.clients.takeBackupWarnings(),
 ];
 
 /** Los títulos de los avisos en texto. */
@@ -347,7 +347,7 @@ function writeResult(
     formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved }),
   );
   writeWarnings(PADRON_WARNINGS, result.warnings);
-  writeWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+  writeWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
 }
 
 async function listClients(text: string | undefined, command: Command): Promise<void> {
