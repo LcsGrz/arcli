@@ -86,6 +86,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks (#399).
 - **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2 (#399).
 - **Salida:** las fichas de `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `constatar` muestran las etiquetas atenuadas, como `config` y `clientes` (#425).
+- **Salida:** los eventos de ARCA del comprobante salen en un panel de atención "Eventos de ARCA", y en un lote cuentan como aviso (#428).
+- **Salida:** el exento y no gravado de los opcionales del asistente y la suma de ítems de la E llevan su moneda: `$ 300`, `300 USD` (#428).
 
 <details><summary>Detalle</summary>
 
@@ -96,6 +98,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Comandos con color propio.** Un comando o una opción dentro de un texto, como `arcli config revisar` en una sugerencia, se escribía entre backticks, igual que el resto del texto. Ahora, en una terminal con color, va en magenta y sin los backticks lo que es de ARCLI: un comando `arcli …`, una opción (`--monto`, `-m 300`), una clave de config (`puntoVenta`) o una variable de entorno (`NO_COLOR`). Lo demás entre backticks, como un valor (`ultima`) o un nombre, un domicilio o un mensaje de ARCA que traen backticks, queda igual que antes. Se ve en los avisos, errores, observaciones, sugerencias y revisiones, en el subtítulo y el pie de cualquier panel, en la leyenda debajo de un listado, en la descripción de la opción marcada de una lista del asistente y en las descripciones de `--ayuda`. Las fichas (un cliente, la config, el padrón, una constatación), el comprobante, los listados, el JSON y el comando equivalente se ven tal cual. Sin color (`NO_COLOR`, `TERM=dumb`), con `ARCLI_ASCII=1` o con la salida redirigida, aunque `FORCE_COLOR` fuerce los colores, sale igual que antes, con los backticks. `--json` no cambia. Si el alias de un cliente tiene un backtick, los comandos que se sugieren con ese cliente usan su documento (o su id) en vez del alias.
 
 **Etiquetas atenuadas en las fichas.** Antes, en una terminal con color, las fichas de `arcli padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `constatar` mostraban las etiquetas en negrita, y las de `config`, `clientes`, `datos`, `libro-iva` y `monotributo`, atenuadas. Ahora todas las fichas las atenúan, así se lee primero el valor. El comprobante (la vista previa, el resultado y el detalle de `consultar`) las sigue mostrando en negrita. Sin color, con `NO_COLOR` o con la salida redirigida, nada cambia.
+
+**Eventos de ARCA.** Los eventos que ARCA devuelve al emitir (un mantenimiento, un cambio de servicio), que salían en un panel de datos "Eventos", ahora van en un panel de atención "Eventos de ARCA", el mismo de `arcli constatar`, en todos los comprobantes, también la E. En el resultado de un lote de `--cargar`, un comprobante aprobado con eventos cuenta en "tiene avisos" del resumen, como uno con observaciones; uno rechazado sigue siendo un problema. El `--json` no cambia.
+
+**La moneda en los importes.** Antes, el resumen de los opcionales del asistente decía "exento 300" y la regla de la suma de ítems de la E decía "La suma de los ítems (1.000) no coincide…", sin moneda. Ahora llevan la del comprobante, como el resto de ARCLI: "exento $ 300" o "exento 300 USD", y "La suma de los ítems (1.000 USD) no coincide con el monto total (1.200 USD).", con la moneda de la E (dólares si no se eligió otra). Los mensajes que comparan importes sin saber la moneda siguen con el número solo. El `--json` y los códigos de error no cambian.
 
 </details>
 

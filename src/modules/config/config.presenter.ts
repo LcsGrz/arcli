@@ -1,7 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { deleteAtPath } from '../../lib/json/object-path';
-import { formatArgentineMoney, formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { maskPath } from '../../lib/paths/mask-path';
 import { attentionPanel, checklistPanel, sheetPanel } from '../../ui/components';
 import {
@@ -16,6 +16,7 @@ import {
 import { conceptCode, conceptLabel, ivaConditionCode, ivaConditionLabel } from '../billing/arca-codes';
 import { DEFAULT_IVA_RATE } from '../billing/billing.amounts';
 import { DEFAULT_EXCHANGE_RATE } from '../billing/billing.constants';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { SALE_CONDITION_LABELS, type SaleConditionKey } from '../billing/sale-condition';
 import { RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
@@ -286,7 +287,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   'key.produccion': (c) => c.key.produccion,
   'key.testing': (c) => c.key.testing,
   moneda: (c) => c.moneda,
-  'monotributo.tope': (c) => c.monotributo && formatArgentineMoney(c.monotributo.tope),
+  'monotributo.tope': (c) => c.monotributo && formatMoneyLabel(c.monotributo.tope),
   // El snapshot trae el valor por defecto en su lugar: si está guardado lo dice la config.
   pdf: (_c, raw) => raw.pdf,
   pdfCarpeta: (c, raw) => (raw.pdfCarpeta ? c.pdfCarpeta : undefined),

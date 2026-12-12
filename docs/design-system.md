@@ -72,7 +72,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | Aviso que acompaña un resultado                         | `attentionNoticesPanel`, con título de dónde viene (`Avisos`, `Padrón`, `Datos locales`): un párrafo por aviso    | `warning`                                     |
 | Aviso corto entre preguntas del asistente               | `noticePanel`                                                                                                     | `warning`; `info` si dice por qué no pregunta |
-| Eventos de ARCA                                         | `attentionPanel('Eventos de ARCA')`, en el comprobante y en `consultar`                                           | `warning`                                     |
+| Eventos de ARCA                                         | `attentionPanel('Eventos de ARCA')`, en el comprobante y en `constatar`                                           | `warning`                                     |
 | Error que corta o viene de ARCA                         | `errorPanel` por `formatCliError` o `formatAppError`; la lista de ARCA, `errorListPanel`                          | `danger`                                      |
 | Error de una línea que vuelve a la pregunta             | `noticePanel`, también si falló una consulta de apoyo y se sigue a mano (puntos de venta, tablas de WSFEX)        | `warning`                                     |
 | Ficha: un objeto con sus datos                          | `sheetPanel`; el comprobante, `ticketPanel`. Lo elegido en el asistente (padrón, factura asociada), `noticePanel` | Etiquetas `muted`; en `ticketPanel`, negrita  |
@@ -92,9 +92,10 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 
 **Excepciones**, cada una con su motivo:
 
-- **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe, como el resto.
+- **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe, salvo el bloque de cuota mensual de `--completa` y "Ver todas las columnas": va sin `$` y con "en pesos" en el título, porque con `$` pasa de 86 a 93 columnas y deja de entrar como tabla.
 - **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
 - **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
+- **Validaciones sin moneda:** un mensaje que compara importes sin conocer la moneda (la suma de las alícuotas contra lo gravado, el máximo de 13 enteros de ARCA, el importe de `constatar`) muestra el número solo, sin inventar un `$`.
 - **Lo guardado en la config desde el asistente** (Modificar configuración, Configuración guiada, Cuentas bancarias, el CBU y el receptor que se guardan después del CAE): `noticePanel` en `success`, no la ficha con `GUARDADO`. Se vuelve a la lista, que ya muestra el valor, y la config entera taparía la pantalla.
 - **Menús del asistente:** los grupos de opciones llevan un título en negrita dentro de la lista, no `sectionHeading`: ordenan lo que se elige, no son una sección de la salida.
 
@@ -291,4 +292,3 @@ Estas reglas son el objetivo. Quedan excepciones conocidas:
 [Un tipo, un componente](#un-tipo-un-componente) todavía no se cumple en todo. Cada parte tiene su tanda:
 
 - **Avisos:** las claves deprecadas de `config` y las opciones globales que no aplican salen en una línea suelta; los avisos que llegan después del PDF salen en un panel cada uno; `arcli datos`, `clientes agregar` y `editar`, `config establecer` y el monotributo sin conexión juntan párrafos o viñetas a mano en `attentionPanel`.
-- **Dinero y eventos:** las cuotas de `arcli monotributo --completa` van sin `$`; los eventos de ARCA del comprobante salen en `dataPanel('Eventos')`.

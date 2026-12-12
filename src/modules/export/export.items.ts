@@ -4,9 +4,11 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { formatArgentineAmount, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
+import { formatMoneyLabel } from '../billing/billing.labels';
 
 import type { ExportRule } from './export.rule-types';
 import {
+  DEFAULT_EXPORT_CURRENCY_CODE,
   DEFAULT_EXPORT_UNIT_CODE,
   EXPORT_TOTAL_ONLY_UNIT_CODES,
   type ExportItemInput,
@@ -241,7 +243,9 @@ export function sumExportItems(inputs: readonly ExportItemInput[]): number {
  * renglon con el total. En el asistente los items son un bucle propio que solo termina cuando suman el monto (NAV-3).
  */
 export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
-  check: ({ amount, items }) => {
+  check: (input) => {
+    const { amount, items } = input;
+
     if (!items?.length || typeof amount !== 'number') {
       return undefined;
     }
@@ -252,11 +256,13 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
       return undefined;
     }
 
-    const sum = formatArgentineAmount(roundAmount(total));
+    const currency = input.currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE;
+    const sum = formatMoneyLabel(roundAmount(total), currency);
+    const expected = formatMoneyLabel(amount, currency);
 
     return {
-      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (\`montoTotal\`), que es ${formatArgentineAmount(amount)}. Con \`--item\` (\`items\`) el monto es opcional: si va, tiene que ser la suma (error 1610).`,
-      question: `La suma de los ítems (${sum}) no coincide con el monto total (${formatArgentineAmount(amount)}).`,
+      message: `La suma de los ítems (${sum}) no coincide con \`--monto\` (\`montoTotal\`), que es ${expected}. Con \`--item\` (\`items\`) el monto es opcional: si va, tiene que ser la suma (error 1610).`,
+      question: `La suma de los ítems (${sum}) no coincide con el monto total (${expected}).`,
     };
   },
   fields: ['items'],

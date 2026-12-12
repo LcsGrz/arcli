@@ -461,7 +461,7 @@ Incluye, según el caso:
 - banner de entorno
 - solicitud amigable
 - estado visual del resultado
-- paneles secundarios para `Observaciones`, `Eventos`, `Errores` y `Sugerencias`
+- paneles secundarios para `Observaciones`, `Eventos de ARCA`, `Errores` y `Sugerencias`
 - panel `Respuesta bruta` al final, además de todo lo anterior, cuando se usa `--bruto` y hubo emisión real (en una previsualización no hay respuesta de ARCA y no se muestra)
 
 ### Estabilidad del contrato
