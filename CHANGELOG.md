@@ -220,7 +220,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Asistente:** en Clientes, el aviso de una copia diaria que no se pudo hacer sale en ese guardado y no se repite en los siguientes.
+- **Asistente:** en Clientes, el aviso de una copia diaria que no se pudo hacer sale en ese guardado y no se repite en los siguientes (#430).
 
 <details><summary>Detalle</summary>
 
