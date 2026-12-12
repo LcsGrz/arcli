@@ -143,7 +143,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Salida:** los avisos van en una caja con título, un párrafo cada uno; también los de claves deprecadas y opciones que no aplican.
+- **Salida:** los avisos van en una caja con título, un párrafo cada uno; también los de claves deprecadas y opciones que no aplican (#429).
 
 <details><summary>Detalle</summary>
 
