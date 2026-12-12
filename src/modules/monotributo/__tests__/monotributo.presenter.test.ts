@@ -216,10 +216,10 @@ describe('--completa', () => {
 });
 
 describe('formatMonotributoNotices', () => {
-  it('los avisos van en el panel de avisos; sin avisos, nada', () => {
+  it('los avisos van en el panel de avisos, un párrafo cada uno; sin avisos, nada', () => {
     expect(formatMonotributoNotices([])).toBeUndefined();
-    expect(plain(formatMonotributoNotices(['La tabla puede estar vieja.']) ?? '')).toMatch(
-      /AVISOS[\s\S]*• La tabla puede estar vieja\./,
+    expect(plain(formatMonotributoNotices(['La tabla puede estar vieja.', 'No hay conexión.']) ?? '')).toMatch(
+      /AVISOS[\s\S]*La tabla puede estar vieja\.[^\n]*\n[^\n]*\n[^\n]*No hay conexión\./,
     );
   });
 });

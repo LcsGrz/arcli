@@ -216,4 +216,22 @@ describe('writePdfOutcomes', () => {
 
     expect(printed()).toContain('Nuevo');
   });
+
+  it('los avisos nuevos van en una sola caja AVISOS, alineada a la izquierda y debajo del PDF', () => {
+    writePdfOutcomes(
+      [createResult()],
+      [createResult({ pdf: { path: '/tmp/fa-3-1.pdf' }, warnings: ['Faltan datos del emisor', 'Falta el logo'] })],
+    );
+
+    const lines = stripAnsi(String(vi.mocked(writeTerminalOutput).mock.calls[0]?.[0])).split('\n');
+    const boxes = lines.filter((line) => line.includes('AVISOS'));
+
+    expect(boxes).toHaveLength(1);
+    // Alineada a la izquierda: el borde arranca en la primera columna, no centrado.
+    expect(boxes[0]).toMatch(/^╭/);
+    expect(lines.findIndex((line) => line.includes('/tmp/fa-3-1.pdf'))).toBeLessThan(
+      lines.findIndex((line) => line.includes('AVISOS')),
+    );
+    expect(printed()).toMatch(/AVISOS[^]*Faltan datos del emisor[^]*Falta el logo/);
+  });
 });

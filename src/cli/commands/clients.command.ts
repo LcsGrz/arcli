@@ -33,7 +33,7 @@ import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-s
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { attentionPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { attentionNoticesPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import {
   createClientsAddHelp,
@@ -87,7 +87,7 @@ const isTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
  */
 function writeWarnings(title: string, warnings: readonly string[]): void {
   if (warnings.length > 0) {
-    writeTerminalError(() => attentionPanel(title, warnings.join('\n\n')));
+    writeTerminalError(() => attentionNoticesPanel(title, warnings));
   }
 }
 

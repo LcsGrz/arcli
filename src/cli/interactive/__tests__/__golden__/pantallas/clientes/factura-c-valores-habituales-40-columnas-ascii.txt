@@ -55,13 +55,14 @@
 
 +--------------- AVISOS ---------------+
 |                                      |
-|  - La alícuota habitual del cliente  |
-|    "loro" no se usa: la factura C    |
-|    no discrimina IVA.                |
-|  - Sin `--cm` se usa la cotización   |
-|    oficial de ARCA para USD          |
-|    (1.450). Para usar otra,          |
-|    `--cotizacion-moneda`.            |
+|  La alícuota habitual del cliente    |
+|  "loro" no se usa: la factura C no   |
+|  discrimina IVA.                     |
+|                                      |
+|  Sin `--cm` se usa la cotización     |
+|  oficial de ARCA para USD (1.450).   |
+|  Para usar otra,                     |
+|  `--cotizacion-moneda`.              |
 |                                      |
 +--------------------------------------+
 

@@ -20,7 +20,7 @@ import { buildConfigDoctorReport, type ConfigDoctorRuntimeCheck } from '../../mo
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
+import { attentionNoticesPanel, writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
 import { checkProfileFromConfig } from '../arca-runtime';
 import { openConfigService, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
@@ -45,11 +45,16 @@ function printConfigResult(textValue: string, jsonValue: object, useJson = false
   writeTerminalOutput(textValue);
 }
 
-/** La config como quedo, con el pie `GUARDADO`, y los avisos (otras claves que siguen rotas, el alias que se borro): con JSON van en `avisos`. */
+/**
+ * La config como quedo, con el pie `GUARDADO`, y debajo, en una sola caja de avisos, la clave deprecada que se usó y lo
+ * que hizo de mas (otras claves que siguen rotas, el alias que se borro). Con JSON, lo que hizo de mas va en `avisos` y
+ * la clave deprecada, en su caja por stderr, como antes.
+ */
 function printConfigChange(
   service: ConfigService,
-  { config, pending, warnings }: ConfigChange,
+  { config, pending, warnings = [] }: ConfigChange,
   command: Command,
+  deprecations: readonly string[] = [],
 ): void {
   const paths = service.resolvePaths(config);
   const useJson = resolveOutputJson(command, config);
@@ -61,17 +66,20 @@ function printConfigChange(
   );
 
   if (!useJson) {
-    writeTerminalNotice(() => formatConfigChangeWarnings(pending, warnings));
+    writeTerminalNotice(() => formatConfigChangeWarnings(pending, [...deprecations, ...warnings]));
+  } else if (deprecations.length > 0) {
+    writeTerminalNotice(() => attentionNoticesPanel('Avisos', deprecations));
   }
 }
 
-/** Una clave deprecada (`comprobantesPorLista`, `cbu`) sigue andando: se avisa para que la cambien. */
-function warnIfDeprecatedKey(key: string, action: 'eliminar' | 'establecer'): void {
+/** Una clave deprecada (`comprobantesPorLista`, `cbu`, `cotizacion`) sigue andando: se avisa para que la cambien. */
+function deprecationWarnings(key: string, action: 'eliminar' | 'establecer'): string[] {
   const warning = deprecatedConfigKeyWarning(key, action);
 
-  if (warning) {
-    writeTerminalNotice(() => warning);
-  }
+  return [
+    ...(action === 'establecer' && key === 'cotizacion' ? [COTIZACION_DEPRECATION_WARNING] : []),
+    ...(warning ? [warning] : []),
+  ];
 }
 
 /**
@@ -210,13 +218,7 @@ export function registerConfigCommand(program: Command): void {
       withConfigService((service) => {
         const change = service.repairValue(key, value, alias);
 
-        if (key === 'cotizacion') {
-          writeTerminalNotice(() => COTIZACION_DEPRECATION_WARNING);
-        }
-
-        warnIfDeprecatedKey(key, 'establecer');
-
-        printConfigChange(service, change, command);
+        printConfigChange(service, change, command, deprecationWarnings(key, 'establecer'));
       });
     });
   registerJsonOption(establecerCommand);
@@ -237,9 +239,13 @@ export function registerConfigCommand(program: Command): void {
       const clientWarnings = await removedAccountsClientWarnings(change.config, change.removedBankAccounts);
       const warnings = [...(change.warnings ?? []), ...clientWarnings];
 
-      warnIfDeprecatedKey(key, 'eliminar');
       withConfigService((service) =>
-        printConfigChange(service, { ...change, ...(warnings.length > 0 ? { warnings } : {}) }, command),
+        printConfigChange(
+          service,
+          { ...change, ...(warnings.length > 0 ? { warnings } : {}) },
+          command,
+          deprecationWarnings(key, 'eliminar'),
+        ),
       );
     });
   registerJsonOption(eliminarCommand);

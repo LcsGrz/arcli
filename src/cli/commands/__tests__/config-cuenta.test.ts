@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELP_SUGGESTION } from '../../../lib/errors/app-error';
+import { panelText } from '../../../testing/terminal-layout';
 import { stripAnsi } from '../../../ui';
 import { reportCliError } from '../../error-output';
 import { createProgram } from '../../program';
@@ -250,8 +251,9 @@ describe('config eliminar', () => {
 
     expect(json().avisos).toEqual([ALSO_REMOVED]);
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: undefined });
-    expect(stripAnsi(stderr).trim()).toBe(
-      'La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`.',
+    // Con --json, la clave deprecada sigue en stderr, en su caja de avisos; `avisos` no cambia.
+    expect(panelText(stderr)).toBe(
+      'AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`.',
     );
   });
 
@@ -270,8 +272,8 @@ describe('config eliminar', () => {
 
     expect(json()).not.toHaveProperty('avisos');
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
-    expect(stripAnsi(stderr).trim()).toBe(
-      'La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.',
+    expect(panelText(stderr)).toBe(
+      'AVISOS La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.',
     );
   });
 
@@ -300,8 +302,19 @@ describe('las claves deprecadas cbu y aliasCbu', () => {
     await run('establecer', key, value, '--json');
 
     expect(saved()).toEqual(expected);
-    expect(stripAnsi(stderr).replace(/\s+/g, ' ').trim()).toBe(
-      `La clave "${key}" está deprecada y se va a sacar en la 3.0.0: usá ${use}.`,
+    expect(panelText(stderr)).toBe(`AVISOS La clave "${key}" está deprecada y se va a sacar en la 3.0.0: usá ${use}.`);
+  });
+
+  it('sin --json, la clave deprecada va en la misma caja de avisos que lo que hizo de más, debajo de la config', async () => {
+    save(ACCOUNT);
+
+    await run('eliminar', 'cbu');
+
+    const boxes = stripAnsi(stderr).match(/AVISOS/g) ?? [];
+
+    expect(boxes).toHaveLength(1);
+    expect(panelText(stderr)).toBe(
+      `AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá \`arcli config eliminar cuenta <nombre>\`. ${ALSO_REMOVED}`,
     );
   });
 

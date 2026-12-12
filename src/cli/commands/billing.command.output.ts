@@ -3,7 +3,13 @@ import { serializeBillingOutput } from '../../modules/billing/billing.serialize'
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { BatchPosition } from '../../modules/billing/voucher-text';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
-import { noticePanel, testingBanner, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import {
+  attentionNoticesPanel,
+  testingBanner,
+  writeTerminalError,
+  writeTerminalJson,
+  writeTerminalOutput,
+} from '../../ui';
 import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
 
 function batchPositionOf(
@@ -96,29 +102,31 @@ export function writeBillingCommandResults(
 export function writePartialResultsFailure(results: readonly BillingExecutionResult[]): void {
   const subject =
     results.length === 1 ? 'del comprobante ya procesado' : `de los ${results.length} comprobantes ya procesados`;
-  const lines = [
-    `No se pudieron mostrar todos los datos ${subject}.`,
-    ...describeEmittedVouchers(listEmittedVouchers(results)),
-  ];
+  // Dos lineas por grupo (lo emitido y con que verlo): cada grupo, una viñeta.
+  const lines = describeEmittedVouchers(listEmittedVouchers(results));
+  const notice = {
+    items: lines.flatMap((line, index) => (index % 2 === 0 ? [[line, lines[index + 1] ?? ''].join(' ').trim()] : [])),
+    text: `No se pudieron mostrar todos los datos ${subject}.`,
+  };
 
-  writeTerminalError(() => noticePanel(lines.join('\n'), 'warning'));
+  writeTerminalError(() => attentionNoticesPanel('Avisos', [notice]));
   markEmissionsAnnounced();
 }
 
 /**
- * En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y los avisos nuevos. Es el de un
- * comprobante solo o un array de uno: el de un lote de mas de uno va debajo de su recuadro, en el resultado del lote.
+ * En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y, debajo, los avisos nuevos en una sola
+ * caja. Es el de un comprobante solo o un array de uno: el de un lote de mas de uno va debajo de su recuadro, en el
+ * resultado del lote.
  */
 export function writePdfOutcomes(
   before: readonly BillingExecutionResult[],
   after: readonly BillingExecutionResult[],
 ): void {
-  const blocks = after.flatMap((result, index) => [
-    ...(result.pdf ? [formatPdfOutcomeAsText(result.pdf)] : []),
-    ...(result.warnings ?? [])
-      .slice(before[index]?.warnings?.length ?? 0)
-      .map((warning) => noticePanel(warning, 'warning')),
-  ]);
+  const pdfs = after.flatMap((result) => (result.pdf ? [formatPdfOutcomeAsText(result.pdf)] : []));
+  const warnings = after.flatMap((result, index) =>
+    (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0),
+  );
+  const blocks = [...pdfs, ...(warnings.length > 0 ? [attentionNoticesPanel('Avisos', warnings)] : [])];
 
   if (blocks.length > 0) {
     writeTerminalOutput(blocks.join('\n'));
