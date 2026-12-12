@@ -10,7 +10,7 @@ import {
   writeTerminalJson,
   writeTerminalOutput,
 } from '../../ui';
-import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
+import { describeEmittedVoucherNotices, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
 
 function batchPositionOf(
   index: number,
@@ -102,14 +102,13 @@ export function writeBillingCommandResults(
 export function writePartialResultsFailure(results: readonly BillingExecutionResult[]): void {
   const subject =
     results.length === 1 ? 'del comprobante ya procesado' : `de los ${results.length} comprobantes ya procesados`;
-  // Dos lineas por grupo (lo emitido y con que verlo): cada grupo, una viñeta.
-  const lines = describeEmittedVouchers(listEmittedVouchers(results));
-  const notice = {
-    items: lines.flatMap((line, index) => (index % 2 === 0 ? [[line, lines[index + 1] ?? ''].join(' ').trim()] : [])),
-    text: `No se pudieron mostrar todos los datos ${subject}.`,
-  };
+  // Cada grupo es su aviso: lo emitido y, en la linea de abajo, el comando entero para verificarlo.
+  const notices = [
+    `No se pudieron mostrar todos los datos ${subject}.`,
+    ...describeEmittedVoucherNotices(listEmittedVouchers(results)),
+  ];
 
-  writeTerminalError(() => attentionNoticesPanel('Avisos', [notice]));
+  writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
   markEmissionsAnnounced();
 }
 

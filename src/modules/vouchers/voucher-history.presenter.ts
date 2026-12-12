@@ -3,7 +3,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { attentionPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
+import { attentionNoticesPanel, attentionPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
 import {
   CONSUMER_DOCUMENT_TYPE_CODE,
@@ -92,10 +92,9 @@ function unreadableNotice(
     return '';
   }
 
-  return noticePanel(
+  return attentionNoticesPanel('Avisos', [
     `${describe(labels.length)}: ${joinWithAnd(labels)}. ${labels.length === 1 ? 'Existe en ARCA: no lo repitas.' : 'Existen en ARCA: no los repitas.'}`,
-    'warning',
-  );
+  ]);
 }
 
 function isUnreadable(voucher: ListedVoucher<object>): voucher is UnreadableVoucher {

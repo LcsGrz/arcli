@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
-import { formatBillingOutputs, writeBillingCommandResults, writePdfOutcomes } from '../billing.command.output';
+import {
+  formatBillingOutputs,
+  writeBillingCommandResults,
+  writePartialResultsFailure,
+  writePdfOutcomes,
+} from '../billing.command.output';
 
 vi.mock('../../../ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../ui')>();
 
   return {
     ...actual,
+    writeTerminalError: vi.fn(),
     writeTerminalJson: vi.fn(),
     writeTerminalOutput: vi.fn(),
   };
 });
 
-import { stripAnsi, writeTerminalJson, writeTerminalOutput } from '../../../ui';
+import { stripAnsi, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../../ui';
 
 function createResult(overrides: Partial<BillingExecutionResult> = {}): BillingExecutionResult {
   return {
@@ -233,5 +239,40 @@ describe('writePdfOutcomes', () => {
       lines.findIndex((line) => line.includes('AVISOS')),
     );
     expect(printed()).toMatch(/AVISOS[^]*Faltan datos del emisor[^]*Falta el logo/);
+  });
+});
+
+describe('writePartialResultsFailure', () => {
+  it('cada grupo emitido es un aviso de la caja AVISOS, con el comando entero en su propia línea', () => {
+    writePartialResultsFailure([
+      createResult({ voucherNumber: 42 }),
+      createResult({ voucherNumber: 43 }),
+      createResult({
+        payload: { CbteTipo: 1, ImpTotal: 15000, PtoVta: 7 } as never,
+        voucherNumber: 8,
+      }),
+    ]);
+
+    const render = vi.mocked(writeTerminalError).mock.calls[0]?.[0] as () => string;
+    // Sin aplanar: el texto de cada línea del panel, sin bordes.
+    const lines = stripAnsi(render())
+      .split('\n')
+      .map((line) => line.replace(/^[│┃╏]\s*|\s*[│┃╏]$/g, '').trim());
+    const box = lines.filter((line) => line.includes('AVISOS'));
+
+    expect(box).toHaveLength(1);
+    expect(lines).toContain('No se pudieron mostrar todos los datos de los 3 comprobantes ya procesados.');
+
+    for (const [emitted, command] of [
+      ['Se emitieron: Factura A del punto de venta 3, 42 y 43.', 'arcli ultimos fa --pv 3'],
+      ['Se emitió: Factura A del punto de venta 7, 8.', 'arcli ultimos fa --pv 7'],
+    ] as const) {
+      const at = lines.indexOf(emitted);
+
+      expect(at, emitted).toBeGreaterThan(-1);
+      // El comando va en la línea de abajo, entero y solo en ella.
+      expect(lines[at + 1]).toMatch(/^Verificalos? con `arcli ultimos fa .*--produccion`\.$/);
+      expect(lines[at + 1]).toContain(command);
+    }
   });
 });

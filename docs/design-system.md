@@ -40,23 +40,24 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 
 Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, que fija borde, ancho y color, y distingue el panel aunque no haya color. La factura y la de exportación se arman con los mismos paneles (`formatVoucherText`).
 
-| Contenido                                                     | Función                              | Borde       | Color                         |
-| ------------------------------------------------------------- | ------------------------------------ | ----------- | ----------------------------- |
-| Comprobante: vista previa y resultado                         | `ticketPanel`                        | `ticket`    | Según estado                  |
-| Errores del CLI                                               | `errorPanel`                         | `error`     | `danger`                      |
-| Errores de ARCA, como lista                                   | `errorListPanel`                     | `error`     | `danger`                      |
-| Observaciones y avisos                                        | `attentionPanel`                     | `attention` | `warning`                     |
-| Sugerencias                                                   | `tipPanel`                           | `tip`       | `warning`                     |
-| Fichas de consulta: config, padrón, FCE                       | `sheetPanel`                         | `sheet`     | Según estado                  |
-| Resumen del resultado de un lote                              | `sheetPanel`                         | `sheet`     | Según estado                  |
-| Revisión con veredicto al pie (`config revisar`, `--revisar`) | `checklistPanel`                     | `checklist` | Según veredicto               |
-| Listados en tabla                                             | `listingPanel`                       | `listing`   | Sin color                     |
-| Aviso de una o dos líneas                                     | `noticePanel`                        | `note`      | Según el aviso                |
-| Banner de entorno o certificado por vencer                    | `testingBanner`, `certificateBanner` | `warning`   | `warning`; `danger` si venció |
-| Aviso de pasar a producción                                   | `productionBanner`                   | `warning`   | `production`                  |
-| Nueva versión                                                 | `renderUpdateNoticePanel`            | `info`      | `info`                        |
-| JSON y respuesta bruta                                        | `dataPanel`                          | `data`      | `subtle`                      |
-| Comando para copiar                                           | `commandPanel`                       | `command`   | `info`                        |
+| Contenido                                                       | Función                              | Borde       | Color                         |
+| --------------------------------------------------------------- | ------------------------------------ | ----------- | ----------------------------- |
+| Comprobante: vista previa y resultado                           | `ticketPanel`                        | `ticket`    | Según estado                  |
+| Errores del CLI                                                 | `errorPanel`                         | `error`     | `danger`                      |
+| Errores de ARCA, como lista                                     | `errorListPanel`                     | `error`     | `danger`                      |
+| Avisos que acompañan un resultado                               | `attentionNoticesPanel`              | `attention` | `warning`                     |
+| Confirmaciones, observaciones y eventos de ARCA                 | `attentionPanel`                     | `attention` | `warning`                     |
+| Sugerencias                                                     | `tipPanel`                           | `tip`       | `warning`                     |
+| Fichas de consulta: config, padrón, FCE                         | `sheetPanel`                         | `sheet`     | Según estado                  |
+| Resumen del resultado de un lote                                | `sheetPanel`                         | `sheet`     | Según estado                  |
+| Revisión con veredicto al pie (`config revisar`, `--revisar`)   | `checklistPanel`                     | `checklist` | Según veredicto               |
+| Listados en tabla                                               | `listingPanel`                       | `listing`   | Sin color                     |
+| Aviso corto entre preguntas del asistente; resultado sin objeto | `noticePanel`                        | `note`      | Según el aviso                |
+| Banner de entorno o certificado por vencer                      | `testingBanner`, `certificateBanner` | `warning`   | `warning`; `danger` si venció |
+| Aviso de pasar a producción                                     | `productionBanner`                   | `warning`   | `production`                  |
+| Nueva versión                                                   | `renderUpdateNoticePanel`            | `info`      | `info`                        |
+| JSON y respuesta bruta                                          | `dataPanel`                          | `data`      | `subtle`                      |
+| Comando para copiar                                             | `commandPanel`                       | `command`   | `info`                        |
 
 - **Un comando va en `command`**, sin borde a la derecha: así se copia sin arrastrar caracteres.
 - **Títulos** en mayúscula, los pone el panel. El pie lleva el estado o el veredicto.
@@ -71,7 +72,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 | Tipo                                                    | Componente                                                                                                        | Tono                                          |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | Aviso que acompaña un resultado                         | `attentionNoticesPanel`, con título de dónde viene (`Avisos`, `Padrón`, `Datos locales`): un párrafo por aviso    | `warning`                                     |
-| Aviso corto entre preguntas del asistente               | `noticePanel`                                                                                                     | `warning`; `info` si dice por qué no pregunta |
+| Aviso corto entre preguntas del asistente               | `noticePanel`; con dos textos, una sola caja con un párrafo cada uno                                              | `warning`; `info` si dice por qué no pregunta |
 | Eventos de ARCA                                         | `attentionPanel('Eventos de ARCA')`, en el comprobante y en `consultar`                                           | `warning`                                     |
 | Error que corta o viene de ARCA                         | `errorPanel` por `formatCliError` o `formatAppError`; la lista de ARCA, `errorListPanel`                          | `danger`                                      |
 | Error de una línea que vuelve a la pregunta             | `noticePanel`, también si falló una consulta de apoyo y se sigue a mano (puntos de venta, tablas de WSFEX)        | `warning`                                     |
@@ -122,7 +123,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`testingBanner`** (`testingBanner.ts`): el banner de que estás en testing. Usalo arriba de lo que emite o consulta ARCA en testing. No para otros avisos: `noticePanel`. Escena: `componentes`.
 - **`certificateBanner`** (`certificateBanner.ts`): el certificado de producción por vencer o vencido, con la guía para renovarlo. Usalo cuando el chequeo del certificado da aviso. No para un error del certificado al emitir: es un error del CLI (`formatAppError`). Escena: `componentes`.
 - **`productionBanner`** (`productionBanner.ts`): el aviso de pasar a producción, con el estado del certificado y la clave. Usalo en el paso a producción. No como banner del entorno en cada comando. Escena: `configuracion`.
-- **`noticePanel`** (`noticePanel.ts`): un aviso de una o dos líneas, centrado y en el color del aviso. Usalo para un resultado corto (algo se guardó, no hay nada que hacer) o un error de una línea que vuelve a la pregunta. No para varios avisos (`attentionNoticesPanel`) ni para un error que corta (`errorPanel`). Escenas: `clientes`, `componentes`.
+- **`noticePanel`** (`noticePanel.ts`): un aviso de una o dos líneas, centrado y en el color del aviso. Usalo para el aviso corto entre preguntas del asistente (con dos textos, una sola caja con un párrafo cada uno), un resultado sin objeto (algo se guardó, no hay nada que hacer) o un error de una línea que vuelve a la pregunta. No para un aviso que acompaña un resultado (`attentionNoticesPanel`) ni para un error que corta (`errorPanel`). Escenas: `clientes`, `componentes`.
 
 **Paneles por rol** (cuál va con cada contenido está en [Paneles](#paneles))
 
@@ -134,7 +135,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`legendLines`** (`legendLines.ts`): las líneas de una leyenda, atenuadas, partidas en líneas parejas y centradas en un ancho. Usalo para la leyenda de una lista del asistente (el selector de comprobantes), así corta y centra igual que la de un comando. Debajo de un panel, `withLegend` o la opción `legend` de `listingPanel`, que la usan. Escenas: `consultas`, `datos`.
 - **`commandPanel`** (`commandPanel.ts`): un comando para copiar con el texto que lo presenta arriba, sin borde a la derecha, como "Esto equivale a:" del asistente y cómo actualizar, con un solo aspecto: el texto atenuado y el comando en `info` pegado debajo. No para un comando dentro de un texto: va entre backticks. Escenas: `bordes`, `componentes`.
 - **`attentionPanel`** (`rolePanels.ts`): lo que hay que mirar pero no corta y no es un aviso de un resultado: una confirmación de algo que borra o reemplaza, las observaciones y los eventos de ARCA. Los avisos que acompañan un resultado van en `attentionNoticesPanel`; un error, en `errorPanel` o `errorListPanel`. Escenas: `componentes`, `clientes`.
-- **`attentionNoticesPanel`** (`rolePanels.ts`): los avisos que acompañan un resultado, aunque sea uno, en un panel de atención titulado con de dónde vienen: un párrafo por aviso (un texto solo, o con su lista en viñetas). Usalo en vez de juntar párrafos o viñetas a mano en un `attentionPanel`, que queda para lo que no es un aviso: una confirmación o los eventos de ARCA. Escenas: `componentes`, `clientes`, `configuracion`.
+- **`attentionNoticesPanel`** (`rolePanels.ts`): los avisos que acompañan un resultado, aunque sea uno, en un panel de atención con un título que dice de dónde vienen: un párrafo por aviso (un texto solo, o con su lista en viñetas). Usalo en vez de juntar párrafos o viñetas a mano en un `attentionPanel`, que queda para lo que no es un aviso: una confirmación o los eventos de ARCA. Escenas: `componentes`, `clientes`, `configuracion`.
 - **`tipPanel`** (`rolePanels.ts`): sugerencias de qué revisar o probar. No para contar lo que pasó: `attentionPanel`. Escena: `componentes`.
 - **`errorListPanel`** (`rolePanels.ts`): errores como lista, como los que devuelve ARCA. No para un error del CLI: `errorPanel`. Escena: `componentes`.
 - **`errorPanel`** (`errorPanel.ts`): un error del CLI, con detalles y sugerencia. Para un error con código, pasá por `formatAppError` o `formatCliError`, que eligen el título y la sugerencia; directo, cuando el error tiene su propio título, como "PDF no generado" en `pdf.presenter.ts`. No para errores de ARCA: `errorListPanel`. Escena: `errores`.

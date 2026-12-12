@@ -6,6 +6,7 @@ import { type SerializedError, serializeError } from '../lib/errors/serialize-er
 import { formatShellCommand } from '../lib/shell/shell-argument';
 import { describeSchemaError, describeZodIssues } from '../modules/billing/billing.zod-errors';
 import {
+  attentionNoticesPanel,
   formatAppError,
   formatInputIssues,
   noticePanel,
@@ -17,7 +18,7 @@ import {
 import { describeOutputFailure, type OutputFailures } from './closed-output';
 import { EmissionCancelledError } from './emission-cancelled';
 import { CANCELLED } from './emission-texts';
-import { describeEmittedInThisRun } from './emitted-vouchers';
+import { describeEmittedInThisRun, describeEmittedInThisRunAsNotices } from './emitted-vouchers';
 import { readJsonDefault } from './global-options';
 import { isPromptCancellation } from './interactive/prompts';
 import { ResentSignalError } from './interruption';
@@ -350,8 +351,10 @@ export function reportOutputFailure(
 
   const [output] = failure;
   const message = describeOutputFailure(...failure);
-  const emitted = describeEmittedInThisRun(output === 'stdout' ? 'no-avisado' : 'todo');
-  const formatNotice = (): string => noticePanel([message, ...emitted].join('\n'), 'warning');
+  const scope = output === 'stdout' ? 'no-avisado' : 'todo';
+  const emitted = describeEmittedInThisRun(scope);
+  const formatNotice = (): string =>
+    attentionNoticesPanel('Avisos', [message, ...describeEmittedInThisRunAsNotices(scope)]);
 
   if (output === 'stdout') {
     if (options.json) {

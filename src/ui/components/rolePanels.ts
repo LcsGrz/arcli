@@ -123,9 +123,9 @@ export interface AttentionNotice {
 }
 
 /**
- * Los avisos que acompañan un resultado, en un panel de atención titulado con de dónde vienen (`Avisos`, `Padrón`,
- * `Datos locales`): un párrafo por aviso, separados por una línea en blanco, y la lista de cada uno con viñetas (al
- * partirse, la línea sigue alineada al texto). Un aviso sin lista puede ir como texto solo.
+ * Los avisos que acompañan un resultado, en un panel de atención con un título que dice de dónde vienen (`Avisos`,
+ * `Padrón`, `Datos locales`): un párrafo por aviso, separados por una línea en blanco, y la lista de cada uno con
+ * viñetas (al partirse, la línea sigue alineada al texto). Un aviso sin lista puede ir como texto solo.
  */
 export function attentionNoticesPanel(title: string, notices: readonly (AttentionNotice | string)[]): string {
   const content = notices

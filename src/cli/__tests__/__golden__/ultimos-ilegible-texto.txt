@@ -12,12 +12,12 @@ exit: 0
 
             El detalle de uno, con su CAE: `arcli consultar fc <número> --pv 3`.
 
-┌                                                                                          ┐
-                                                                                            
-                       ARCLI no pudo leer los datos de 1 comprobante:                       
-                       00003-00000041. Existe en ARCA: no lo repitas.                       
-                                                                                            
-└                                                                                          ┘
+╭───────────────────────────────────────── AVISOS ─────────────────────────────────────────╮
+╏                                                                                          │
+╏  ARCLI no pudo leer los datos de 1 comprobante: 00003-00000041. Existe en ARCA: no lo    │
+╏  repitas.                                                                                │
+╏                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
 
 --- stderr ---
