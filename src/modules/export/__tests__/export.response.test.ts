@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EMITTED_WITH_OBSERVATION_SUGGESTION } from '../../billing/emission-response';
 import { createDryRunExportResponse } from '../export.response';
 
 import { emitWithExportAnswer } from './export-answer.fixture';
@@ -150,6 +151,53 @@ describe('mapExportResponse', () => {
 
     expect(summary.status).toBe('observado');
     expect(summary.suggestions).toEqual([]);
+  });
+
+  // Tests primero: una E con CAE no muestra lo que se sugiere para un rechazo; se ven las observaciones.
+  it.fails.each([
+    'La moneda no es valida',
+    'La cotizacion no es valida',
+    'El incoterm no es valido',
+    'Los permisos de embarque no son validos',
+    'El CUIT del pais no es valido',
+    'El punto de venta no es valido',
+  ])('una E con CAE y el motivo "%s": no sugiere el arreglo de un rechazo', async (Motivos_Obs) => {
+    const summary = await emitWithExportAnswer(authorization({ Motivos_Obs }));
+
+    expect(summary).toMatchObject({ cae: '75123456789012', observaciones: [Motivos_Obs], status: 'observado' });
+    expect(summary.suggestions).toEqual([EMITTED_WITH_OBSERVATION_SUGGESTION]);
+  });
+
+  it.fails(
+    'una E con CAE y una observación informativa del manual (15) la explica sin proponer repetirla',
+    async () => {
+      const { suggestions } = await emitWithExportAnswer(
+        authorization({ Motivos_Obs: '15: El importe excede el limite de su categoria de Monotributo' }),
+      );
+
+      expect(suggestions).toEqual([expect.stringMatching(/^ARCA avisa que el importe.*No es un rechazo/)]);
+    },
+  );
+
+  // Tests primero: los rechazos de la E por código de WSFEX, aunque el texto no tenga la palabra clave.
+  it.fails.each<[number, RegExp]>([
+    [1535, /arcli ultimos fe/],
+    [1510, /--punto-venta/],
+    [1580, /--cuit-pais/],
+    [1667, /--cotizacion-moneda/],
+    [1640, /--incoterm/],
+    [1740, /--permiso/],
+    [1668, /exportador/],
+    [2048, /arcli consultar/],
+    [2105, /--actividad/],
+  ])('un rechazo de la E con el código %i dice qué pasó y qué hacer', async (ErrCode, todo) => {
+    const { status, suggestions } = await emitWithExportAnswer({
+      FEXAuthorizeResult: { FEXErr: { ErrCode, ErrMsg: 'Mensaje con otra redaccion' } },
+    });
+
+    expect(status).toBe('rechazado');
+    expect(suggestions.join(' ')).toMatch(todo);
+    expect(suggestions).not.toContain('Revisá observaciones y errores de ARCA antes de volver a emitir.');
   });
 
   it('una E rechazada sin otra sugerencia sigue sugiriendo revisar antes de volver a emitir (UI-32)', async () => {

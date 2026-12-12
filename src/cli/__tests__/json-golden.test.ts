@@ -1977,6 +1977,20 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       expect((await showsCae(FC, CAE)).sugerencias).toEqual([EMITTED_HINT]);
     });
 
+    // Tests primero: lo que se sugiere para un rechazo de la E (la moneda, el incoterm) no sale con CAE.
+    it.fails.each(['La moneda no es valida', 'El incoterm no es valido'])(
+      'fe con CAE y el motivo "%s": se ve, sin la sugerencia de un rechazo',
+      async (Motivos_Obs) => {
+        sdk.wsfex.authorize.mockImplementation(approvedExport({ Motivos_Obs }));
+
+        expect(await showsCae(FE_APPROVABLE, CAE_E)).toMatchObject({
+          estado: 'observado',
+          observaciones: [Motivos_Obs],
+          sugerencias: [EMITTED_OBSERVED_HINT],
+        });
+      },
+    );
+
     it.each(['La actividad no es valida', 'El numero no es correlativo'])(
       'fe con CAE y el motivo "%s": se ve, y no propone repetirlo',
       async (Motivos_Obs) => {
