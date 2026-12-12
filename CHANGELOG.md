@@ -221,7 +221,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Asistente:** en Clientes, el aviso de una copia diaria que no se pudo hacer sale en ese guardado y no se repite en los siguientes (#430).
-- **Errores:** un CUIT o CUIL mal escrito en el asistente, o el CUIT del comprobante asociado en `--cargar`, ya no sale con doble sujeto.
+- **Errores:** un CUIT o CUIL mal escrito en el asistente, o el CUIT del comprobante asociado en `--cargar`, ya no sale con doble sujeto (#432).
 
 <details><summary>Detalle</summary>
 
