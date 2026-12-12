@@ -1,7 +1,8 @@
-import { formatArgentineAmount, formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency, resolveConfigExchangeRate } from '../billing/billing.currency';
 import { billingVoucherDefaults } from '../billing/billing.defaults';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import type { BillingRuleContext } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
@@ -173,8 +174,8 @@ export function describeCurrency(options: AdvancedOptions): string {
 
 function describeAmounts(options: AdvancedOptions): string {
   const parts = [
-    options.exemptAmount ? `exento ${formatArgentineAmount(options.exemptAmount)}` : undefined,
-    options.untaxedAmount ? `no gravado ${formatArgentineAmount(options.untaxedAmount)}` : undefined,
+    options.exemptAmount ? `exento ${formatMoneyLabel(options.exemptAmount, options.currencyCode)}` : undefined,
+    options.untaxedAmount ? `no gravado ${formatMoneyLabel(options.untaxedAmount, options.currencyCode)}` : undefined,
   ].filter(Boolean);
 
   return parts.length > 0 ? parts.join(', ') : 'sin exento ni no gravado';

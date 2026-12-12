@@ -1,9 +1,9 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { DEPRECATED_CUIT_NUMBER } from '../../lib/json/deprecations';
-import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
 import { sheetPanel } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
+import { formatMoneyLabel } from '../billing/billing.labels';
 
 import type { FceObligation } from './fce-obligation';
 
@@ -30,7 +30,7 @@ export function formatFceObligationAsText(report: FceObligationReport): string {
     ['CUIT', formatCuit(report.cuit)],
     ['Fecha consultada', formatArcaDateAsArgentineDate(report.issueDate)],
     ['Obligado a recibir FCE', report.obligation.obligated ? 'sí' : 'no'],
-    ['Importe mínimo', formatArgentineMoney(report.obligation.minimumAmount)],
+    ['Importe mínimo', formatMoneyLabel(report.obligation.minimumAmount)],
   ];
   const footer = report.obligation.obligated
     ? `Desde ese importe corresponde emitir FCE (fcea, fceb o fcec). Debajo, factura común.`

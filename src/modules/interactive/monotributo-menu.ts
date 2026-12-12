@@ -1,5 +1,5 @@
-import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
 import { uiSymbol } from '../../ui/primitives';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import type { MonotributoCategoryLetter, MonotributoTable } from '../monotributo/monotributo';
 import {
   enterMonotributoColumnWindow,
@@ -48,7 +48,7 @@ export function monotributoCategoryChoices(
   const separator = uiSymbol('separator');
 
   return table.categories.map((category) => ({
-    name: `${category.letter} ${separator} hasta ${formatArgentineMoney(category.grossIncomeLimit)}${category.letter === ownCategory ? ' (tu categoría)' : ''}`,
+    name: `${category.letter} ${separator} hasta ${formatMoneyLabel(category.grossIncomeLimit)}${category.letter === ownCategory ? ' (tu categoría)' : ''}`,
     short: category.letter,
     value: category.letter,
   }));

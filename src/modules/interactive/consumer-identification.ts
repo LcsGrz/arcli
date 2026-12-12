@@ -1,8 +1,7 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
 import { isForeignCurrency } from '../billing/billing.currency';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from '../billing/billing.iva-receptor';
-import { formatNumericLabel } from '../billing/billing.labels';
+import { formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
 import type { BillingCommandInput, BillingDocumentType } from '../billing/billing.schemas';
 
 import type { InteractiveChoice } from './choices';
@@ -33,7 +32,7 @@ export function consumerDocumentChoices(): Array<InteractiveChoice<ConsumerDocum
 
 /** El aviso antes de pedir el documento porque el total llega al tope de la RG 5700/2025. */
 export function consumerIdentificationNotice(): string {
-  return `Desde ${formatArgentineMoney(CONSUMER_IDENTIFICATION_THRESHOLD)}, ARCA pide los datos del consumidor final.`;
+  return `Desde ${formatMoneyLabel(CONSUMER_IDENTIFICATION_THRESHOLD)}, ARCA pide los datos del consumidor final.`;
 }
 
 /**

@@ -1037,7 +1037,7 @@ describe('flujos del modo interactivo', () => {
         });
 
         expect(selection(2)).toMatchObject({
-          descriptions: { alicuota: '21%', exento: 'exento 50' },
+          descriptions: { alicuota: '21%', exento: 'exento $ 50' },
           selected: [],
         });
         // La alícuota arranca en la deducida de la factura elegida, no en la respondida con la otra.

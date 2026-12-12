@@ -223,7 +223,7 @@ describe('auditoría del asistente del 19/11', () => {
     const [, choices, selected] = screens.script.chooseManyStep.mock.calls[2] ?? [];
 
     expect(selected).toEqual(['exento', 'servicio']);
-    expect(choices?.find((choice) => choice.value === 'exento')?.description).toBe('exento 300');
+    expect(choices?.find((choice) => choice.value === 'exento')?.description).toBe('exento $ 300');
   });
 
   // NAV-5: las reglas de las fechas (`BILLING_RULES`) corren al preguntar, con `ruleValidator`.
