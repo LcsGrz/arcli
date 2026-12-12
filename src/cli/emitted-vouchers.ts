@@ -133,7 +133,7 @@ export function describeEmittedVouchers(vouchers: readonly EmittedVoucher[]): st
 }
 
 /** Las dos lineas de `describeEmittedVouchers`, de a un grupo (tipo, entorno y punto de venta). */
-export function describeEmittedVoucherGroups(vouchers: readonly EmittedVoucher[]): Array<readonly [string, string]> {
+function describeEmittedVoucherGroups(vouchers: readonly EmittedVoucher[]): Array<readonly [string, string]> {
   return groupVouchers(vouchers).map(formatEmittedGroup);
 }
 
