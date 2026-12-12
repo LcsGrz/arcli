@@ -9,7 +9,7 @@ El plan es el brief del especialista y lo que el revisor usa para verificar. Tie
 
 ## 1. Entender
 
-Leé el ticket en `docs/backlog/` (y en `descartado.md` si suena a algo ya analizado), las decisiones de quien mantiene el proyecto en esta conversación y en la memoria, y el historial de los archivos que se van a tocar (`git log -5 -- <archivo>`).
+Leé el ticket con sus comentarios y docs (y lo descartado, si suena a algo ya analizado), las decisiones de quien mantiene el proyecto en esta conversación y en la memoria, y el historial de los archivos que se van a tocar (`git log -5 -- <archivo>`).
 
 **Listo cuando:** podés decir en una frase qué cambia para quien usa el CLI, o "nada, es interno".
 
@@ -49,7 +49,7 @@ Criterios observables: lo que ve quien usa el CLI, lo que recibe ARCA o lo que d
 
 **Nivel:** <0-3> — <por qué>
 **Qué cambia para quien usa el CLI:** <una frase, o "nada">
-**Rama:** <tipo>/<ticket>-<tema>, desde origin/dev
+**Rama:** <tipo>/<tema>, desde origin/dev (sin el id del ticket)
 
 ### Reutilizar
 
