@@ -110,8 +110,16 @@ function hasFailedPdf({ pdf }: { readonly pdf?: PdfOutcome }): boolean {
  * `no-avisado`, sin lo que ya se dijo en stderr: para otro aviso que va ahi mismo.
  */
 export function describeEmittedInThisRun(scope: 'no-avisado' | 'todo' = 'todo'): string[] {
+  return describeEmittedInThisRunAsNotices(scope).flatMap((notice) => notice.split('\n'));
+}
+
+/**
+ * Lo mismo que `describeEmittedInThisRun`, un aviso por grupo para `attentionNoticesPanel`: lo emitido y, en la linea
+ * de abajo, el comando para verificarlo; despues, los PDF que no se generaron.
+ */
+export function describeEmittedInThisRunAsNotices(scope: 'no-avisado' | 'todo' = 'todo'): string[] {
   return [
-    ...describeEmittedVouchers(scope === 'todo' ? emittedInThisRun : emittedInThisRun.slice(announced)),
+    ...describeEmittedVoucherNotices(scope === 'todo' ? emittedInThisRun : emittedInThisRun.slice(announced)),
     ...groupVouchers(withoutPdf).map((group) => `No se generó el PDF: ${formatGroupNumbers(group)}.`),
   ];
 }
@@ -121,7 +129,17 @@ export function describeEmittedInThisRun(scope: 'no-avisado' | 'todo' = 'todo'):
  * y, debajo, con que verlo. Quien las une en una sola linea (`sugerencia` del JSON) las junta con un espacio.
  */
 export function describeEmittedVouchers(vouchers: readonly EmittedVoucher[]): string[] {
-  return groupVouchers(vouchers).flatMap(formatEmittedGroup);
+  return describeEmittedVoucherGroups(vouchers).flat();
+}
+
+/** Las dos lineas de `describeEmittedVouchers`, de a un grupo (tipo, entorno y punto de venta). */
+function describeEmittedVoucherGroups(vouchers: readonly EmittedVoucher[]): Array<readonly [string, string]> {
+  return groupVouchers(vouchers).map(formatEmittedGroup);
+}
+
+/** Un aviso por grupo, para `attentionNoticesPanel`: lo emitido y, en su propia linea, el comando para verificarlo. */
+export function describeEmittedVoucherNotices(vouchers: readonly EmittedVoucher[]): string[] {
+  return describeEmittedVoucherGroups(vouchers).map((lines) => lines.join('\n'));
 }
 
 /** Un grupo nace con su primer comprobante: nunca esta vacio. */

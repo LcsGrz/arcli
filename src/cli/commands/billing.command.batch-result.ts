@@ -123,14 +123,7 @@ function formatBatchResultItem(
     panel: [
       voucher,
       ...(result.pdf ? [formatPdfOutcomeAsText(result.pdf)] : []),
-      ...(clientNotices.length > 0
-        ? [
-            attentionNoticesPanel(
-              'Datos locales',
-              clientNotices.map((text) => ({ text })),
-            ),
-          ]
-        : []),
+      ...(clientNotices.length > 0 ? [attentionNoticesPanel('Datos locales', clientNotices)] : []),
     ].join('\n\n'),
     problem: rejected || pdfFailed || clientProblem,
     warning:

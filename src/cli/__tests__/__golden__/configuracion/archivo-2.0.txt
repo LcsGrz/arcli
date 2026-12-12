@@ -85,7 +85,7 @@ cuenta
   eliminar
     línea 15
     - 	"cbu": "0110599520000012345678",
-    aviso: AVISOS • Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
+    aviso: AVISOS Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 cuit
   establecer
     línea 14
@@ -99,7 +99,7 @@ cotizacion
     línea 7
     - 	"cotizacionPorDefecto": 1200.25,
     + 	"cotizacionPorDefecto": 1350.5,
-    aviso: La clave "cotizacion" está deprecada y se va a sacar en la 3.0.0: una cotización guardada queda vieja. Sin ella se usa la cotización oficial de ARCA; para otra, pasá `--cm` al facturar.
+    aviso: AVISOS La clave "cotizacion" está deprecada y se va a sacar en la 3.0.0: una cotización guardada queda vieja. Sin ella se usa la cotización oficial de ARCA; para otra, pasá `--cm` al facturar.
   eliminar
     línea 7
     - 	"cotizacionPorDefecto": 1200.25,
@@ -394,25 +394,25 @@ aliasCbu
   establecer
     línea 16
     + 	"aliasCbu": "mi.alias.cbu",
-    aviso: La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU> [ALIAS]`.
+    aviso: AVISOS La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU> [ALIAS]`.
   eliminar
     igual
-    aviso: La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.
+    aviso: AVISOS La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.
 cbu
   establecer
     igual
-    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <nombre>` para usar una guardada, o `arcli config establecer cuenta <CBU> [ALIAS]` para una nueva.
+    aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <nombre>` para usar una guardada, o `arcli config establecer cuenta <CBU> [ALIAS]` para una nueva.
   eliminar
     línea 15
     - 	"cbu": "0110599520000012345678",
-    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`.
+    aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`.
 comprobantesPorLista
   establecer
     línea 18
     - 	"comprobantesPorLista": 8,
     + 	"filasPorLista": 12,
-    aviso: La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.
+    aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.
   eliminar
     línea 18
     - 	"comprobantesPorLista": 8,
-    aviso: La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.
+    aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.

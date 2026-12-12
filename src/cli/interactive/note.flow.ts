@@ -820,8 +820,11 @@ async function previewNote(
     { pending: true },
   );
 
-  for (const text of result.verification ? describeAssociatedVerification(result.verification) : []) {
-    writeTerminalOutput(noticePanel(text, 'warning'));
+  // Entre preguntas: un solo aviso corto, con un párrafo por texto, aunque sean dos.
+  const verification = result.verification ? describeAssociatedVerification(result.verification) : [];
+
+  if (verification.length > 0) {
+    writeTerminalOutput(noticePanel(verification.join('\n\n'), 'warning'));
   }
 
   writeLocalDataNotices(

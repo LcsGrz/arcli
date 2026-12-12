@@ -11,6 +11,16 @@ const ANSI = /\u001B\[[0-9;?]*[A-Za-z]/g;
 export const plainText = (text: string): string => text.replace(ANSI, '');
 
 /**
+ * Lo que dicen los paneles de una salida, en una sola línea: sin color, sin bordes y con los espacios juntos. Un aviso
+ * que se partió al ancho del panel se lee entero, con el título del panel adelante (`AVISOS La clave…`).
+ */
+export const panelText = (text: string): string =>
+  plainText(text)
+    .replace(/[\u2500-\u257F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
  * La terminal de cada test: `columns` (null, como en un pipe), si es una TTY y las variables de color. Lo deja como
  * estaba al terminar.
  */

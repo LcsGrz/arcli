@@ -64,6 +64,20 @@ describe('reportOutputFailure', () => {
     expect(plain(stderr)).toContain(`${FULL} ${EMITTED}`);
   });
 
+  it('stdout, en texto: en la caja AVISOS, lo emitido en su párrafo y el comando entero en su línea', () => {
+    recordEmission(result());
+    reportOutputFailure(failures('stdout'), { commandError: undefined, json: false });
+
+    const lines = stripAnsi(stderr)
+      .split('\n')
+      .map((line) => line.replace(/^[│┃╏]\s*|\s*[│┃╏]$/g, '').trim());
+    const emitted = lines.indexOf('Se emitió: Factura C del punto de venta 3, 42.');
+
+    expect(lines.filter((line) => line.includes('AVISOS'))).toHaveLength(1);
+    expect(lines[emitted - 1]).toBe('');
+    expect(lines[emitted + 1]).toBe('Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.');
+  });
+
   it('stdout, en texto, con un error del comando: no lo repite, ya salió por stderr', () => {
     reportOutputFailure(failures('stdout'), { commandError: new Error('otra cosa'), json: false });
 

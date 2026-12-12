@@ -9,7 +9,7 @@ import type { Taxpayer } from '../../modules/padron/padron';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { attentionPanel, writeTerminalError } from '../../ui';
+import { attentionNoticesPanel, writeTerminalError } from '../../ui';
 import type { CliLocalRuntime } from '../arca-runtime';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { LocalClients } from '../local-clients';
@@ -33,7 +33,7 @@ export const LOCAL_DATA_WARNINGS = 'Datos locales';
 
 export function writeClientWarnings(title: string, warnings: readonly string[]): void {
   if (warnings.length > 0) {
-    writeTerminalError(() => attentionPanel(title, warnings.join('\n\n')));
+    writeTerminalError(() => attentionNoticesPanel(title, warnings));
   }
 }
 

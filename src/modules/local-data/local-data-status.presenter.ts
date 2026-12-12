@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import { formatArgentineDateTime } from '../../lib/dates/argentine-date-time';
 import { formatBytes } from '../../lib/numbers/format-bytes';
 import { maskPath } from '../../lib/paths/mask-path';
-import { attentionPanel, sheetPanel, withLegend } from '../../ui/components';
+import { attentionNoticesPanel, sheetPanel, withLegend } from '../../ui/components';
 import { colorize, renderKeyValueSections, uiSymbol } from '../../ui/primitives';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
@@ -153,7 +153,7 @@ function problemsPanel(databases: readonly LocalDatabaseStatus[]): string | unde
   const allDamaged = databases.every((database) => database.problem === undefined || database.problem === 'damaged');
   const title = allDamaged ? (notices.length === 1 ? 'Base dañada' : 'Bases dañadas') : 'No se puede leer';
 
-  return attentionPanel(title, notices.join('\n\n'));
+  return attentionNoticesPanel(title, notices);
 }
 
 /**

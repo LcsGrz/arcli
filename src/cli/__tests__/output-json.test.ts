@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '../../modules/config/config.service';
 import { openConfigFileStore } from '../../services/files/conf-config-store';
 import { nodeLocalFiles } from '../../services/files/local-files';
+import { panelText } from '../../testing/terminal-layout';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
 
@@ -166,13 +167,13 @@ describe('--bruto only where it is used', () => {
     [['parametros', '--bruto'], 'arcli parametros'],
     [['estado', '--bruto'], 'arcli estado'],
   ])('%j warns that --bruto does not apply', async (argv, command) => {
-    expect((await run(argv)).stderr).toContain(`Aviso: \`--bruto\` no aplica a \`${command}\`, se ignora.`);
+    expect(panelText((await run(argv)).stderr)).toContain(`AVISOS \`--bruto\` no aplica a \`${command}\`, se ignora.`);
   });
 
   it('warns instead of failing when interactivo gets --json or --bruto', async () => {
     const { error, stderr } = await run(['interactivo', '--json', '--bruto']);
 
-    expect(stderr).toContain('Aviso: `--json`, `--bruto` no aplican a `arcli interactivo`, se ignoran.');
+    expect(panelText(stderr)).toContain('AVISOS `--json`, `--bruto` no aplican a `arcli interactivo`, se ignoran.');
     // Sin TTY en los tests: falla por la terminal, no por --json.
     expect(error).toMatchObject({ message: expect.not.stringContaining('--json') });
   });
@@ -180,7 +181,8 @@ describe('--bruto only where it is used', () => {
   it('keeps --bruto in billing commands', async () => {
     const { stderr } = await run(['fc', '--bruto', '-m', '1']);
 
-    expect(stderr).not.toContain('Aviso');
+    expect(stderr).not.toContain('AVISOS');
+    expect(stderr).not.toContain('no aplica');
   });
 });
 

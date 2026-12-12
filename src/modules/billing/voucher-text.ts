@@ -1,4 +1,12 @@
-import { attentionPanel, dataPanel, errorListPanel, testingBanner, ticketPanel, tipPanel } from '../../ui/components';
+import {
+  attentionNoticesPanel,
+  attentionPanel,
+  dataPanel,
+  errorListPanel,
+  testingBanner,
+  ticketPanel,
+  tipPanel,
+} from '../../ui/components';
 import { renderKeyValueRows, renderObject, resolveKeyValueLabelWidth, toneText, uiSymbol } from '../../ui/primitives';
 
 import { formatArcaMessages, formatResponseCountRows } from './billing.labels';
@@ -113,7 +121,7 @@ export function formatVoucherText(parts: VoucherTextParts, options: VoucherTextO
   // los avisos ni el comprobante.
   const environment = options.environment ?? parts.environment;
   const warnings =
-    options.previewShown || parts.warnings.length === 0 ? [] : [attentionPanel('Avisos', bulletList(parts.warnings))];
+    options.previewShown || parts.warnings.length === 0 ? [] : [attentionNoticesPanel('Avisos', parts.warnings)];
   const [above, below] = options.warningsBelow ? [[], warnings] : [warnings, []];
   const lines = options.previewShown
     ? []

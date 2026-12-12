@@ -52,15 +52,7 @@ export function formatVatBookAsText(output: VatBookOutput): string {
   const testing = output.entorno === 'testing' ? [noticePanel(TESTING_NOTICE, 'warning', 'warning')] : [];
   const reviewed = reviewedNotice(summary.revisado);
   const warnings = [...vatBookWarnings(summary), ...leftoverNotices(output.restos)];
-  const warningsPanel =
-    warnings.length === 0
-      ? []
-      : [
-          attentionNoticesPanel(
-            'Avisos',
-            warnings.map((text) => ({ text })),
-          ),
-        ];
+  const warningsPanel = warnings.length === 0 ? [] : [attentionNoticesPanel('Avisos', warnings)];
 
   if (summary.cantidad === 0) {
     return [...testing, withLegend(noticePanel(noMovementNotice(summary)), [reviewed]), ...warningsPanel].join('\n\n');

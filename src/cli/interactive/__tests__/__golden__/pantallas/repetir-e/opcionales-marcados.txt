@@ -84,9 +84,9 @@
 
 ╭───────────────────────────────────────── AVISOS ─────────────────────────────────────────╮
 ╏                                                                                          │
-╏  • En servicios ARCA exige la cotización de DOL del día hábil anterior a la fecha del    │
-╏    comprobante (error 2053): se usa la del 17/11/2026 (1.174,60), la última que publicó  │
-╏    hasta el 16/11/2026.                                                                  │
+╏  En servicios ARCA exige la cotización de DOL del día hábil anterior a la fecha del      │
+╏  comprobante (error 2053): se usa la del 17/11/2026 (1.174,60), la última que publicó    │
+╏  hasta el 16/11/2026.                                                                    │
 ╏                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
