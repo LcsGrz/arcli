@@ -884,9 +884,9 @@ describe('billing.command.parser', () => {
     );
   });
 
-  // Tests primero: el motivo de `parseCuit` empieza en minúscula y sin sujeto ("el dígito verificador…"), así que el
+  // El motivo de `parseCuit` empieza en minúscula y sin sujeto ("el dígito verificador…"), así que el
   // mensaje no puede pegarlo detrás de "El CUIT del comprobante asociado" sin quedar con doble sujeto.
-  it.fails('rejects an associated CUIT from --cargar with a wrong check digit, in one sentence', () => {
+  it('rejects an associated CUIT from --cargar with a wrong check digit, in one sentence', () => {
     const associated = { atajo: 'fc', cuit: '20-33333333-5', numero: 120, puntoVenta: 3 };
 
     expect(() =>

@@ -221,8 +221,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Asistente:** en Clientes, el aviso de una copia diaria que no se pudo hacer sale en ese guardado y no se repite en los siguientes (#430).
+- **Errores:** un CUIT o CUIL mal escrito en el asistente, o el CUIT del comprobante asociado en `--cargar`, ya no sale con doble sujeto.
 
 <details><summary>Detalle</summary>
+
+**CUIT y CUIL mal escritos, en una oración.** En el asistente, un CUIT o CUIL con el dígito verificador mal decía "El CUIL el dígito verificador no coincide…", y lo mismo el CUIT de `comprobanteAsociado` en el JSON de `--cargar`. Ahora dicen "El CUIL no es válido: el dígito verificador no coincide; revisá que esté bien escrito.", como los comandos. El código de error y el resto de los mensajes no cambian.
 
 **El aviso de la copia, una sola vez.** Si al guardar un cliente en el asistente (agregar, editar, eliminar o agregar desde tus comprobantes) no se podía hacer la copia diaria de la base de clientes, el aviso "Se guardó, pero no se pudo hacer la copia diaria" volvía a salir en cada guardado siguiente de la misma sesión, aunque esa copia ya no fallara. Ahora sale solo en el guardado donde pasó; si la copia vuelve a fallar, se avisa de nuevo. Lo mismo con el aviso de las tablas de la base que se volvieron a crear vacías. Los comandos de `arcli clientes` y su `--json` no cambian.
 
