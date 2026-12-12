@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { panelText } from '../../testing/terminal-layout';
 import { stripAnsi } from '../../ui';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
@@ -251,10 +252,11 @@ describe.each(FAMILIES)('%s', (shortcut, type) => {
       { cae: '76463926585300', error: 'No se pudieron leer los datos que devolvió ARCA.', numero: 40, origen: 'arca' },
       expect.objectContaining({ numero: 39 }),
     ]);
-    expect(flat(json.stderr)).toBe(notice);
+    // En la caja AVISOS: en stderr con --json, debajo del listado en texto.
+    expect(panelText(json.stderr)).toBe(`AVISOS ${notice}`);
     expect(text).toMatchObject({ code: 0, stderr: '' });
     expect(flat(text.stdout)).toMatch(/00003-00000040 No se pudieron leer sus datos \S CAE 76463926585300/);
-    expect(flat(text.stdout)).toContain(notice);
+    expect(panelText(text.stdout)).toContain(`AVISOS ${notice}`);
   });
 
   it('ultimos: uno que no existe no se lista ni se avisa', async () => {

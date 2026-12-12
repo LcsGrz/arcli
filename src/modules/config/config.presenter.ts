@@ -3,7 +3,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { deleteAtPath } from '../../lib/json/object-path';
 import { formatArgentineMoney, formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { maskPath } from '../../lib/paths/mask-path';
-import { attentionPanel, checklistPanel, sheetPanel } from '../../ui/components';
+import { attentionNoticesPanel, checklistPanel, sheetPanel } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -201,9 +201,7 @@ export function formatConfigChangeWarnings(
 ): string | undefined {
   const all = [...warnings, ...(pending?.warnings ?? [])];
 
-  return all.length > 0
-    ? attentionPanel('Avisos', all.map((warning) => `${uiSymbol('bullet')} ${warning}`).join('\n'))
-    : undefined;
+  return all.length > 0 ? attentionNoticesPanel('Avisos', all) : undefined;
 }
 
 /** Una parte de lo que guarda `key`: `cbu` y `aliasCbu`, de `cuenta`. */

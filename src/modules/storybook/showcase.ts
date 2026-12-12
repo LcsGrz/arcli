@@ -57,11 +57,12 @@ import {
 } from '../certificates/certificate.presenter';
 import {
   formatConfigAsText,
+  formatConfigChangeWarnings,
   formatConfigDoctorAsText,
   serializeConfig,
   serializeConfigDoctor,
 } from '../config/config.presenter';
-import type { ArcliConfig } from '../config/config.schemas';
+import { type ArcliConfig, COTIZACION_DEPRECATION_WARNING } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
 import { configSalesPointOptions, type SalesPointOption, salesPointOptions } from '../interactive/sales-points';
@@ -427,6 +428,8 @@ function buildConfigScene(): string {
     sceneTitle('Configuración', 'Vista actual, revisión y paso a producción'),
     formatConfigAsText(config, { pdfFolder: '~/arcli/comprobantes', ticketPath: '/Users/demo/.arcli/tickets' }),
     formatConfigDoctorAsText(doctor),
+    // `config establecer cotizacion`: la clave deprecada, en la caja de avisos debajo de la config.
+    formatConfigChangeWarnings(undefined, [COTIZACION_DEPRECATION_WARNING]),
     productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: false }),
     productionBanner({ certificate: 'falta', key: 'falta', sessionInTesting: false }),
     productionBanner({
@@ -449,8 +452,8 @@ function buildClientsScene(): string {
   return [
     sceneTitle('Clientes', 'Lista, búsqueda, fichas, agregar y eliminar'),
     ...buildClientSamples(),
-    attentionPanel('Padrón', SAMPLE_PADRON_WARNING),
-    attentionPanel('Datos locales', sampleUnreadableClients()),
+    attentionNoticesPanel('Padrón', [SAMPLE_PADRON_WARNING]),
+    attentionNoticesPanel('Datos locales', [sampleUnreadableClients()]),
     formatAppError(sampleClientNotFound()),
     sectionHeading('Después de emitir: guardar el receptor como cliente'),
     noticePanel(sampleEmittedClientSaves().saved, 'success'),
@@ -881,7 +884,11 @@ function buildComponentsScene(): string {
       renderKeyValueRows(ticketRows, { labelWidth: resolveKeyValueLabelWidth('ticket', ticketRows), panel: 'ticket' }),
       { footer: toneText('APROBADO', 'success'), tone: 'success' },
     ),
-    attentionPanel('Demo avisos', `${uiSymbol('bullet')} La cotización sale de ARCA.`),
+    attentionPanel('Demo confirmación', 'Se elimina la cuenta galicia de la configuración. Lo emitido no cambia.'),
+    attentionNoticesPanel('Demo avisos', [
+      'La cotización sale de ARCA.',
+      { items: ['`--cbu`', '`--alias`'], text: 'Estos flags no aplican a la Factura C y se ignoran:' },
+    ]),
     ...localSavePanels(),
     ...associatedVerificationNotices(),
     tipPanel('Demo sugerencias', `${uiSymbol('bullet')} Revisá \`--fecha\`.`),

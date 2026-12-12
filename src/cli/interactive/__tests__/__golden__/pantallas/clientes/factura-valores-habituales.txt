@@ -51,8 +51,8 @@
 
 ╭───────────────────────────────────────── AVISOS ─────────────────────────────────────────╮
 ╏                                                                                          │
-╏  • Sin `--cm` se usa la cotización oficial de ARCA para USD (1.450). Para usar otra,     │
-╏    `--cotizacion-moneda`.                                                                │
+╏  Sin `--cm` se usa la cotización oficial de ARCA para USD (1.450). Para usar otra,       │
+╏  `--cotizacion-moneda`.                                                                  │
 ╏                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 

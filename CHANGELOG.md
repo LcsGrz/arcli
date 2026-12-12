@@ -143,6 +143,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Salida:** los avisos van en una caja con título, un párrafo cada uno; también los de claves deprecadas y opciones que no aplican (#429).
+
+<details><summary>Detalle</summary>
+
+**Avisos en una caja.** Antes, los avisos que acompañan un resultado salían de varias formas: con viñetas en la caja AVISOS del comprobante, de `config establecer` y `eliminar` y de `arcli monotributo`; en una caja centrada por aviso los que llegan después del PDF; y en una línea suelta la clave deprecada de `config` (`cbu`, `aliasCbu`, `comprobantesPorLista`, `cotizacion`) y la opción global que no aplica (`Aviso: --bruto no aplica a arcli padron, se ignora.`). Ahora todos van en una caja alineada a la izquierda, con un título que dice qué son (AVISOS en la mayoría; `arcli datos`, por ejemplo, usa BASE DAÑADA), con un párrafo por aviso y viñetas solo cuando un aviso es una lista. Los avisos de después del PDF van juntos en una sola caja AVISOS, debajo del PDF. En `config establecer` y `eliminar`, la clave deprecada va en la misma caja que los otros avisos, debajo de la config; con `--json`, sigue en stderr, en su caja. La opción que no aplica sale en una caja AVISOS en stderr y sin el "Aviso:" adelante. Si no se pudo mostrar la salida o los datos de lo emitido, el aviso va en la caja AVISOS, con un párrafo por cada tipo emitido y el comando para verificarlo en su propia línea; los comprobantes que `ultimos` no pudo leer, también. Los avisos cortos entre preguntas del asistente siguen como estaban, y `--json`, los códigos de salida y lo que va a stdout o a stderr no cambian.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).

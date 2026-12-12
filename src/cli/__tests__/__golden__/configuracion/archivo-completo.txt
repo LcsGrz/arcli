@@ -80,7 +80,7 @@ cuenta
     línea 32
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
-    aviso: AVISOS • Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
+    aviso: AVISOS Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 cuit
     línea 31
     - 	"cuit": "20123456786",
@@ -202,13 +202,13 @@ copias
 aliasCbu
     línea 33
     - 	"aliasCbu": "mi.alias.cbu",
-    aviso: La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.
+    aviso: AVISOS La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.
 cbu
     línea 32
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
-    aviso: La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. AVISOS • Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
+    aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 comprobantesPorLista
     línea 54
     - 	"filasPorLista": 20,
-    aviso: La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.
+    aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.

@@ -1,6 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineAmount, formatArgentineMoney } from '../../lib/numbers/argentine-amount';
-import { attentionPanel, listingPanel, moreHint, sheetPanel } from '../../ui/components';
+import { attentionNoticesPanel, listingPanel, moreHint, sheetPanel } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -83,9 +83,7 @@ export function serializeMonotributo(report: MonotributoReport, letter?: Monotri
 
 /** Los avisos (tabla vieja, sin conexion, pagina cambiada) en el panel de avisos, arriba de la tabla. */
 export function formatMonotributoNotices(notices: readonly string[]): string | undefined {
-  return notices.length === 0
-    ? undefined
-    : attentionPanel('Avisos', notices.map((notice) => `${uiSymbol('bullet')} ${notice}`).join('\n'));
+  return notices.length === 0 ? undefined : attentionNoticesPanel('Avisos', notices);
 }
 
 function sinceLabel(report: MonotributoReport): string {

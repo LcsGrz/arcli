@@ -123,11 +123,13 @@ export interface AttentionNotice {
 }
 
 /**
- * Varios avisos en un panel de atención: un párrafo por aviso, separados por una línea en blanco, y la lista de cada uno
- * con viñetas (al partirse, la línea sigue alineada al texto).
+ * Los avisos que acompañan un resultado, en un panel de atención con un título que dice de dónde vienen (`Avisos`,
+ * `Padrón`, `Datos locales`): un párrafo por aviso, separados por una línea en blanco, y la lista de cada uno con
+ * viñetas (al partirse, la línea sigue alineada al texto). Un aviso sin lista puede ir como texto solo.
  */
-export function attentionNoticesPanel(title: string, notices: readonly AttentionNotice[]): string {
+export function attentionNoticesPanel(title: string, notices: readonly (AttentionNotice | string)[]): string {
   const content = notices
+    .map((notice) => (typeof notice === 'string' ? { text: notice } : notice))
     .map(({ items = [], text }) => [text, ...items.map((item) => `${uiSymbol('bullet')} ${item}`)].join('\n'))
     .join('\n\n');
 
