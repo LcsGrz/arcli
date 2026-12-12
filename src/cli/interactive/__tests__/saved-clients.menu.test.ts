@@ -121,7 +121,7 @@ vi.mock('../../local-clients', async (importOriginal) => {
     openLocalClients: (...args: Parameters<typeof actual.openLocalClients>) => {
       const clients = actual.openLocalClients(...args);
 
-      return { ...clients, backupWarnings: () => [...clients.backupWarnings(), ...extraWarnings.backup] };
+      return { ...clients, takeBackupWarnings: () => [...clients.takeBackupWarnings(), ...extraWarnings.backup] };
     },
   };
 });
@@ -641,39 +641,36 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
   });
 
   // Revisión de la tanda GUARDADO: el aviso de la copia que falló se repetía en cada guardado de la misma sesión.
-  it.fails(
-    'la copia que falló se avisa en ese guardado, y los siguientes de la misma sesión no la repiten',
-    async () => {
-      await seedClients(ACME);
-      backupFaults.pending = 1;
+  it('la copia que falló se avisa en ese guardado, y los siguientes de la misma sesión no la repiten', async () => {
+    await seedClients(ACME);
+    backupFaults.pending = 1;
 
-      const written = await walk([
-        [MAIN, 'Clientes'],
-        [CLIENTS_MENU, 'Buscar'],
-        [CLIENT_LIST, 'ACME S.A.'],
-        [ACME_ACTIONS, 'Editar'],
-        [EDIT_LIST, 'Teléfono'],
-        [/Teléfono/, '11 5555-6666'],
-        [EDIT_LIST, 'Listo'],
-        [ACME_ACTIONS, 'Editar'],
-        [EDIT_LIST, 'Teléfono'],
-        [/Teléfono/, '11 7777-8888'],
-        [EDIT_LIST, 'Listo'],
-        [ACME_ACTIONS, BACK],
-        [CLIENT_LIST, BACK],
-        [CLIENTS_MENU, BACK],
-        SALIR,
-      ]);
-      const first = written.indexOf('GUARDADO');
-      const second = written.indexOf('GUARDADO', first + 1);
-      const warning = /no se pudo hacer la copia diaria/g;
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/Teléfono/, '11 5555-6666'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/Teléfono/, '11 7777-8888'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+    const first = written.indexOf('GUARDADO');
+    const second = written.indexOf('GUARDADO', first + 1);
+    const warning = /no se pudo hacer la copia diaria/g;
 
-      expect(second).toBeGreaterThan(first);
-      expect(written.match(warning)).toHaveLength(1);
-      expect(written.search(warning)).toBeGreaterThan(first);
-      expect(written.search(warning)).toBeLessThan(second);
-    },
-  );
+    expect(second).toBeGreaterThan(first);
+    expect(written.match(warning)).toHaveLength(1);
+    expect(written.search(warning)).toBeGreaterThan(first);
+    expect(written.search(warning)).toBeLessThan(second);
+  });
 
   it('"Listo" sin cambios no guarda ni muestra el pie', async () => {
     await seedClients(ACME);

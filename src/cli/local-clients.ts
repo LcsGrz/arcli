@@ -34,9 +34,10 @@ const CLIENTS_DATABASE: LocalDatabaseRef = { base: 'clientes' };
 export interface LocalClients {
   /**
    * Lo que pasó en la base al guardar y no la hizo fallar, como avisos: las copias diarias que no se pudieron hacer (lo
-   * guardado vale igual) y las tablas que faltaban y se volvieron a crear vacías.
+   * guardado vale igual) y las tablas que faltaban y se volvieron a crear vacías. Leerlos los saca: en una sesión con
+   * varios guardados (el menú Clientes del asistente), cada uno avisa solo lo suyo y lo de antes no se repite.
    */
-  readonly backupWarnings: () => readonly string[];
+  readonly takeBackupWarnings: () => readonly string[];
   /**
    * El store, con los errores de la base (`LocalDataError`) como `LOCAL_DATA_ERROR` y la sugerencia de volver a una
    * copia de clientes (`arcli datos restaurar ultima --clientes`). Cada operación detiene el spinner de la base tomada
@@ -108,7 +109,7 @@ export function savedClientsAccess(
   return {
     find: (ref) => findClient(open().store, ref),
     list: () => open().store.list(),
-    notices: () => (opened?.backupWarnings() ?? []).map((text) => ({ text })),
+    notices: () => (opened?.takeBackupWarnings() ?? []).map((text) => ({ text })),
     touchStore: () => opened?.store,
   };
 }
@@ -168,7 +169,7 @@ export function openLocalClients(
   });
 
   return {
-    backupWarnings: () => [...backupWarnings],
+    takeBackupWarnings: () => backupWarnings.splice(0),
     store: guardStore(store, () => {
       spinner?.stop();
       spinner = null;

@@ -180,7 +180,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
 
       if (edited) {
         writeClientWarnings(PADRON_WARNINGS, edited.warnings);
-        writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+        writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
       }
 
       continue;
@@ -197,7 +197,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       })
     ) {
       writeTerminalOutput(formatClientRemovedText(await removeClient(context.clients.store, client)));
-      writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+      writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
 
       return 'seguir';
     }
@@ -260,7 +260,7 @@ function lazyLocalClients(config: ClientsRuntime['config']): LocalClients {
   const store = () => (opened ??= openLocalClients(config)).store;
 
   return {
-    backupWarnings: () => opened?.backupWarnings() ?? [],
+    takeBackupWarnings: () => opened?.takeBackupWarnings() ?? [],
     store: {
       create: (data) => store().create(data),
       findByAlias: (alias) => store().findByAlias(alias),

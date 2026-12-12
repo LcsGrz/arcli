@@ -220,6 +220,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Asistente:** en Clientes, el aviso de una copia diaria que no se pudo hacer sale en ese guardado y no se repite en los siguientes.
+
+<details><summary>Detalle</summary>
+
+**El aviso de la copia, una sola vez.** Si al guardar un cliente en el asistente (agregar, editar, eliminar o agregar desde tus comprobantes) no se podía hacer la copia diaria de la base de clientes, el aviso "Se guardó, pero no se pudo hacer la copia diaria" volvía a salir en cada guardado siguiente de la misma sesión, aunque esa copia ya no fallara. Ahora sale solo en el guardado donde pasó; si la copia vuelve a fallar, se avisa de nuevo. Lo mismo con el aviso de las tablas de la base que se volvieron a crear vacías. Los comandos de `arcli clientes` y su `--json` no cambian.
+
+</details>
+
 ### 🔒 Seguridad
 
 - **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts (#385).

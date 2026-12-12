@@ -200,7 +200,7 @@ export async function addClientsFromVouchersFlow(context: ClientsContext): Promi
   }
 
   writeClientWarnings(PADRON_WARNINGS, clientsFromVouchersPadronWarnings(outcome));
-  writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+  writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
 
   // Ctrl+C a mitad: lo guardado hasta ahí ya se mostró; el corte sigue como siempre (al menú principal).
   if (outcome.interrupted !== undefined) {
