@@ -1048,7 +1048,7 @@ describe('ExportService.resolve: el monto sale de los ítems (EXPO-14)', () => {
     await expect(service.resolve({ ...INPUT, amount: 100, items: ITEMS }, gateway, RUNTIME)).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
       message:
-        'La suma de los ítems (100,02) no coincide con `--monto` (`montoTotal`), que es 100. Con `--item` (`items`) el monto es opcional: si va, tiene que ser la suma (error 1610).',
+        'La suma de los ítems (100,02 USD) no coincide con `--monto` (`montoTotal`), que es 100 USD. Con `--item` (`items`) el monto es opcional: si va, tiene que ser la suma (error 1610).',
     });
     expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
   });

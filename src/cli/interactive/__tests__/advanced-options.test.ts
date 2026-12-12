@@ -408,7 +408,7 @@ describe('askAdvancedOptions: lo respondido se ve en la seleccion', () => {
     });
     // Una segunda vuelta muestra lo elegido.
     expect(descriptions(0)).toMatchObject({
-      'Importe exento o no gravado': 'exento 100, no gravado 20,50',
+      'Importe exento o no gravado': 'exento 100 EUR, no gravado 20,50 EUR',
       'Moneda extranjera': 'euros, cotización 1.600,50',
       'Período del servicio': '01/10/2026 al 31/10/2026',
       'Vencimiento del pago': '30/11/2026',

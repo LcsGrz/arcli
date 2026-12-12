@@ -2,15 +2,11 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseDni } from '../../lib/identity/dni';
-import {
-  AMOUNT_DECIMALS,
-  formatArgentineAmount,
-  formatArgentineMoney,
-  hasAtMostDecimals,
-} from '../../lib/numbers/argentine-amount';
+import { AMOUNT_DECIMALS, formatArgentineAmount, hasAtMostDecimals } from '../../lib/numbers/argentine-amount';
 import { type ArcaQrValue, parseArcaQrUrl } from '../../lib/qr/arca-qr';
 import { assertRules, findRuleFailure, type Rule } from '../../lib/rules/rules';
 import { documentTypeCode, documentTypeFromCode, documentTypeLabel } from '../billing/arca-codes';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
 import { formatVoucherSubject } from '../billing/voucher-names';
@@ -347,7 +343,7 @@ const RECEIVER_THRESHOLD_RULE: Rule<VoucherCheckRuleInput, undefined> = {
       return undefined;
     }
 
-    const over = `${voucherSubject(voucherType)} de más de ${formatArgentineMoney(RECEIVER_REQUIRED_ABOVE)} se constata con el documento del receptor`;
+    const over = `${voucherSubject(voucherType)} de más de ${formatMoneyLabel(RECEIVER_REQUIRED_ABOVE)} se constata con el documento del receptor`;
 
     return { message: `${over}: agregá \`--cuit\`, \`--cuil\` o \`--dni\`.`, question: `${over}.` };
   },

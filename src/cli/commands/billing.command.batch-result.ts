@@ -136,6 +136,8 @@ function formatBatchResultItem(
     warning:
       (result.warnings?.length ?? 0) > 0 ||
       (!rejected && result.response.observaciones.length > 0) ||
+      // Los eventos de ARCA salen en un panel de atención: cuentan como aviso, salvo en un rechazado (ya es problema).
+      (!rejected && result.response.events.length > 0) ||
       (clientNotices.length > 0 && !clientProblem) ||
       isUnsavedLocally(result),
   };

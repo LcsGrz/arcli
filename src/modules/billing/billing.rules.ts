@@ -7,7 +7,6 @@ import {
   lastDayOfArcaMonth,
   minArcaDate,
 } from '../../lib/dates/arca-date';
-import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
 import type { Rule } from '../../lib/rules/rules';
 
 import {
@@ -18,6 +17,7 @@ import {
   shouldSendPaymentDueDate,
 } from './billing.dates';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from './billing.iva-receptor';
+import { formatMoneyLabel } from './billing.labels';
 import type { BillingCommandInput, BillingDocumentType } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import { discriminatesIva } from './voucher-kind-map';
@@ -387,7 +387,7 @@ export const CONSUMER_IDENTIFICATION_THRESHOLD_RULE: BillingRule = {
       return undefined;
     }
 
-    const subject = `${formatVoucherSubject(voucherKind)} de ${formatArgentineMoney(CONSUMER_IDENTIFICATION_THRESHOLD)} o más`;
+    const subject = `${formatVoucherSubject(voucherKind)} de ${formatMoneyLabel(CONSUMER_IDENTIFICATION_THRESHOLD)} o más`;
 
     return {
       message: `${subject} requiere identificar al consumidor final. Usá \`--dni\`, \`--cuit\` o \`--cuil\`.`,

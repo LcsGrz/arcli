@@ -289,6 +289,39 @@ describe('qué cuenta en el resumen', () => {
     expect(text).toContain('1 tiene avisos: #2.');
   });
 
+  it('un aprobado con eventos de ARCA es un aviso: salen en el panel de atención', async () => {
+    const { summary: text, view } = await write([
+      createResult(),
+      createResult({
+        response: { ...createResult().response, events: [{ Code: 43, Msg: 'Mantenimiento programado' }] },
+        voucherNumber: 43,
+      }),
+    ]);
+
+    expect(text).toContain('2 de 2 salieron bien.');
+    expect(text).toContain('1 tiene avisos: #2.');
+    expect(view.map(({ warning }) => warning)).toEqual([false, true]);
+    expect(flat(view[1]?.panel ?? '')).toContain('EVENTOS DE ARCA');
+  });
+
+  it('un rechazado con eventos de ARCA es un problema, no también un aviso', async () => {
+    const { summary: text } = await write([
+      createResult(),
+      createResult({
+        response: {
+          ...createResult().response,
+          cae: '',
+          events: [{ Code: 43, Msg: 'Mantenimiento programado' }],
+          resultado: 'R',
+          status: 'rechazado',
+        },
+      }),
+    ]);
+
+    expect(text).toContain('1 tuvo problemas: #2.');
+    expect(text).not.toContain('avisos');
+  });
+
   it.each(['failed', 'skipped'] as const)(
     'lo emitido que no se guardó en esta computadora (%s) es un aviso',
     async (kind) => {

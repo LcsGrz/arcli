@@ -86,7 +86,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** en la terminal, los comandos dentro de avisos, errores, sugerencias, leyendas y descripciones de opciones se ven con color propio, sin backticks (#399).
 - **Salida:** en Warp, las rutas de `arcli config` y `arcli certificado` son links que se abren con un clic, como en VS Code o iTerm2 (#399).
 - **Salida:** las fichas de `padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `constatar` muestran las etiquetas atenuadas, como `config` y `clientes` (#425).
-- **Salida:** los eventos de ARCA del comprobante salen en un panel de atención "Eventos de ARCA", como en `arcli constatar` (#428).
+- **Salida:** los eventos de ARCA del comprobante salen en un panel de atención "Eventos de ARCA", y en un lote cuentan como aviso (#428).
+- **Salida:** el exento y no gravado de los opcionales del asistente y la suma de ítems de la E llevan su moneda: `$ 300`, `300 USD` (#428).
 
 <details><summary>Detalle</summary>
 
@@ -98,7 +99,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Etiquetas atenuadas en las fichas.** Antes, en una terminal con color, las fichas de `arcli padron`, `fce-obligado`, `parametros`, `pdf`, `certificado` y `constatar` mostraban las etiquetas en negrita, y las de `config`, `clientes`, `datos`, `libro-iva` y `monotributo`, atenuadas. Ahora todas las fichas las atenúan, así se lee primero el valor. El comprobante (la vista previa, el resultado y el detalle de `consultar`) las sigue mostrando en negrita. Sin color, con `NO_COLOR` o con la salida redirigida, nada cambia.
 
-**Eventos de ARCA.** Los eventos que ARCA devuelve al emitir (un mantenimiento, un cambio de servicio), que salían en un panel de datos "Eventos", ahora van en un panel de atención "Eventos de ARCA", el mismo de `arcli constatar`, en todos los comprobantes, también la E. El `--json` no cambia.
+**Eventos de ARCA.** Los eventos que ARCA devuelve al emitir (un mantenimiento, un cambio de servicio), que salían en un panel de datos "Eventos", ahora van en un panel de atención "Eventos de ARCA", el mismo de `arcli constatar`, en todos los comprobantes, también la E. En el resultado de un lote de `--cargar`, un comprobante aprobado con eventos cuenta en "tiene avisos" del resumen, como uno con observaciones; uno rechazado sigue siendo un problema. El `--json` no cambia.
+
+**La moneda en los importes.** Antes, el resumen de los opcionales del asistente decía "exento 300" y la regla de la suma de ítems de la E decía "La suma de los ítems (1.000) no coincide…", sin moneda. Ahora llevan la del comprobante, como el resto de ARCLI: "exento $ 300" o "exento 300 USD", y "La suma de los ítems (1.000 USD) no coincide con el monto total (1.200 USD).", con la moneda de la E (dólares si no se eligió otra). Los mensajes que comparan importes sin saber la moneda siguen con el número solo. El `--json` y los códigos de error no cambian.
 
 </details>
 
