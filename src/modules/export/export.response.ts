@@ -60,13 +60,16 @@ function toTextEntry(item: unknown): ExportResponseError[] {
 }
 
 /**
- * El codigo de un motivo de `Motivos_Obs`, que es un texto: el numero con que empieza (`15`, `1560: El campo…`), si lo
- * tiene.
+ * Los codigos de un motivo de `Motivos_Obs`, que es un texto (String(C40) en WSFEX v3.1.0, sin ejemplos: el formato
+ * real no esta verificado contra ARCA). Cuenta el numero con que empieza (`15`, `1560: El campo…`) y los que siguen a
+ * un separador (`14;15`, `14, 15`, `14 | 15`) o a `Obs` (`Obs 15: …`), si despues viene el final, otro separador, `:` o
+ * ` - `. Un numero en medio de una frase (`El importe 15000…`, `Item 3, 15 unidades`) no es un codigo.
  */
-function readObservationCode(text: string): number | undefined {
-  const match = /^\s*(\d+)\b/.exec(text);
+function readObservationCodes(text: string): number[] {
+  const leading = /^\s*(\d+)\b/.exec(text)?.[1];
+  const listed = [...text.matchAll(/(?:[;,|]|\bobs\.?)\s*(\d+)\s*(?=$|[;,|:]|-\s)/gi)].map((match) => match[1]);
 
-  return match ? readErrorCode(match[1]) : undefined;
+  return [...new Set([leading, ...listed])].flatMap((code) => readErrorCode(code) ?? []);
 }
 
 export function createDryRunExportResponse(): ExportResponseSummary {
@@ -111,7 +114,7 @@ export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSu
   // Con CAE y un error, las sugerencias del error no cuentan: como en A, B y C (`billing-response.ts`).
   const errorsToSuggest = emittedWithError ? [] : errors;
   const suggestions = suggestFromRejections({
-    codes: [...observaciones.map(readObservationCode), ...errorsToSuggest.map((error) => error.code)].filter(
+    codes: [...observaciones.flatMap(readObservationCodes), ...errorsToSuggest.map((error) => error.code)].filter(
       (code): code is number => code !== undefined,
     ),
     emitted,

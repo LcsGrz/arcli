@@ -168,15 +168,13 @@ export function formatArcaRejection(rejection: ArcaRejection): string {
  */
 export function findArcaRejections(
   codes: readonly number[],
-  messages: string | readonly string[],
+  messages: readonly string[],
   table: readonly ArcaRejection[] = ARCA_REJECTIONS,
 ): ArcaRejection[] {
-  const texts = typeof messages === 'string' ? [messages] : messages;
-
   return table.filter(
     (rejection) =>
       rejection.codes.some((code) => codes.includes(code)) ||
-      texts.some((text) => Boolean(rejection.pattern?.test(text))),
+      messages.some((message) => Boolean(rejection.pattern?.test(message))),
   );
 }
 

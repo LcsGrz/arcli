@@ -182,8 +182,7 @@ describe('mapExportResponse', () => {
   const CATEGORY = /límite de tu categoría de Monotributo/;
   const MAX_CATEGORY = /categoría máxima del Monotributo/;
 
-  // Tests primero: hoy solo se lee el número con que empieza el texto.
-  it.fails.each<[string, RegExp[]]>([
+  it.each<[string, RegExp[]]>([
     ['14;15', [CATEGORY, MAX_CATEGORY]],
     ['14, 15', [CATEGORY, MAX_CATEGORY]],
     ['14 | 15', [CATEGORY, MAX_CATEGORY]],

@@ -65,14 +65,34 @@ export const EXPORT_REJECTIONS: readonly ArcaRejection[] = [
     what: 'ARCA no aceptó el CUIT del país del cliente: tiene que ser uno de su tabla, y si no va, pide el ID impositivo.',
   },
   {
-    // 1590: la moneda de la tabla (en servicios, con cotizacion); 1604 y 1667: la cotizacion cerca de la oficial; 2053:
-    // en servicios, la del dia habil anterior.
-    codes: [1590, 1604, 1667, 2053],
+    // 1590: la moneda tiene que estar en la tabla (en servicios, con cotizacion); 1667: la cotizacion, entre el 2 % y
+    // el 400 % de la oficial (WSFEX v3.1.0, 2.1.6).
+    codes: [1590, 1667],
     guide: E_REJECTIONS_GUIDE,
     pattern: /moneda|cotizaci[oó]n/i,
     retry: true,
-    todo: 'Revisá `--moneda` y `--cotizacion-moneda`: sin `--cotizacion-moneda`, ARCLI usa la de ARCA. Después volvé a emitir.',
-    what: 'ARCA no aceptó la moneda o la cotización: la moneda tiene que estar en su tabla y la cotización, cerca de la oficial (en servicios, la del día hábil anterior).',
+    // Sin decir que ARCLI usa la de ARCA: el patron tambien encuentra el mensaje de una 2053, y en una nota va la del
+    // asociado.
+    todo: 'Revisá `--moneda` y `--cotizacion-moneda` y volvé a emitir.',
+    what: 'ARCA no aceptó la moneda o la cotización: la moneda tiene que estar en su tabla y la cotización no puede alejarse de la oficial (el manual de WSFEX pide entre el 2 % y el 400 %).',
+  },
+  {
+    // 1604: el manual dice que con `MonCotiz` no puede superar en 1 a la oficial; ARCA la usa para el pago en la misma
+    // moneda (`CanMisMonExt` S) con otra cotizacion (arca-rules.arca.ts, `assertExportExchangeRateMatches`).
+    codes: [1604],
+    guide: E_REJECTIONS_GUIDE,
+    retry: true,
+    todo: 'Sacá `--cotizacion-moneda`: con `--misma-moneda`, ARCLI usa la oficial de ARCA. Después volvé a emitir.',
+    what: 'Con `--misma-moneda` (el cobro en la misma moneda), ARCA exige la cotización oficial exacta y la que se envió es otra.',
+  },
+  {
+    // 2053: en la factura de servicios, la cotizacion del dia habil anterior a su fecha; en la nota de servicios, la del
+    // asociado (WSFEX v3.1.0, 2.1.6; export.notes.ts).
+    codes: [2053],
+    guide: `${TROUBLESHOOTING_URL}#factura-e-de-servicios-la-cotización-es-la-del-día-anterior`,
+    retry: true,
+    todo: 'Sacá `--cotizacion-moneda`: en la factura ARCLI usa la de ARCA, y en la nota, la del asociado. Después volvé a emitir.',
+    what: 'En servicios, ARCA exige una cotización exacta: en la factura, la del día hábil anterior a su fecha; en una nota, la del comprobante asociado.',
   },
   {
     // 1640: obligatorio en una factura de bienes; 1641: la descripcion va con incoterm; 1642: hasta 20 caracteres.
@@ -102,7 +122,8 @@ export const EXPORT_REJECTIONS: readonly ArcaRejection[] = [
     what: 'ARCA no te tiene registrado como exportador, y para una exportación de bienes (`--tipo-expo 1`) lo pide.',
   },
   {
-    // 2102: la actividad de la tabla de WSFEX; 2105: activa para el emisor.
+    // 2102: una de las actividades habilitadas (FEXGetPARAM_Actividades); 2105: el manual dice activa para el emisor,
+    // y ARCA la usa tambien para una actividad fuera de la tabla de WSFEX (arca-rules.arca.ts, export.catalogs.ts).
     codes: [2102, 2105],
     guide: `${TROUBLESHOOTING_URL}#factura-e-la-actividad-no-está-en-la-tabla-de-wsfex`,
     pattern: /actividad/i,
@@ -111,12 +132,21 @@ export const EXPORT_REJECTIONS: readonly ArcaRejection[] = [
     what: 'La actividad no está en la tabla de WSFEX o no está vinculada al emisor y activa.',
   },
   {
-    // 2049 a 2052: en una nota de servicios, lo mismo que el asociado. ARCLI lo hereda del asociado.
-    codes: [2049, 2050, 2051, 2052],
+    // 2049 a 2051: en una nota de servicios, el tipo de exportacion, el destino y la moneda (o pesos) del asociado.
+    // ARCLI los hereda del asociado.
+    codes: [2049, 2050, 2051],
     guide: E_REJECTIONS_GUIDE,
     retry: true,
     todo: 'Sacá los flags que cambian esos datos, para que ARCLI los tome del asociado, y volvé a emitir.',
-    what: 'En una nota de servicios, el tipo de exportación, el país de destino y la moneda tienen que ser los del asociado (o pesos), y la fecha, igual o posterior a la suya.',
+    what: 'En una nota de servicios, el tipo de exportación y el país de destino tienen que ser los del asociado, y la moneda, la suya o pesos.',
+  },
+  {
+    // 2052: en una nota de servicios, la fecha igual o posterior a la del asociado. ARCLI no la hereda.
+    codes: [2052],
+    guide: E_REJECTIONS_GUIDE,
+    retry: true,
+    todo: 'Corregí `--fecha` (desde la del asociado) y volvé a emitir.',
+    what: 'En una nota de servicios, la fecha tiene que ser igual o posterior a la del comprobante asociado.',
   },
   // Observaciones de 2.1.8: llegan en `Motivos_Obs` con el CAE. 15 y 14, como 10236 y 10235 en A, B y C.
   { ...MONOTRIBUTO_CATEGORY_LIMIT, codes: [15] },

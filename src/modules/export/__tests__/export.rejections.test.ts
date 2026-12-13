@@ -46,7 +46,9 @@ describe('tabla de rechazos de la E', () => {
   it('cada código encuentra su fila con un texto que no matchea', () => {
     for (const rejection of EXPORT_REJECTIONS) {
       for (const code of rejection.codes) {
-        expect(findArcaRejections([code], UNRELATED_MESSAGE, EXPORT_REJECTIONS), `código ${code}`).toEqual([rejection]);
+        expect(findArcaRejections([code], [UNRELATED_MESSAGE], EXPORT_REJECTIONS), `código ${code}`).toEqual([
+          rejection,
+        ]);
       }
     }
   });
@@ -85,21 +87,21 @@ describe('lo que dice cada fila de la E', () => {
       .map((rejection) => `${rejection.what} ${rejection.todo}`)
       .join(' ');
 
-  // Tests primero: la 1604 es la del pago en la misma moneda (arca-rules.arca.ts, export.resolve.currency.ts).
-  it.fails('1604: con `--misma-moneda`, la cotización oficial exacta', () => {
+  // La 1604 es la del pago en la misma moneda (arca-rules.arca.ts, export.resolve.currency.ts).
+  it('1604: con `--misma-moneda`, la cotización oficial exacta', () => {
     expect(textOf(1604)).toMatch(/`--misma-moneda`/);
     expect(textOf(1604)).toMatch(/oficial/);
   });
 
-  // Tests primero: en una nota de servicios la 2053 es la cotización del asociado (export.notes.ts).
-  it.fails('2053: la del día hábil anterior en la factura y la del asociado en la nota', () => {
+  // En una nota de servicios la 2053 es la cotización del asociado (export.notes.ts).
+  it('2053: la del día hábil anterior en la factura y la del asociado en la nota', () => {
     expect(textOf(2053)).toMatch(/día hábil anterior/);
     expect(textOf(2053)).toMatch(/asociado/);
     expect(textOf(2053)).not.toMatch(/400 %|2 %/);
   });
 
-  // Tests primero: ARCLI no hereda la fecha del asociado: se corrige con `--fecha`.
-  it.fails('2052: la fecha de la nota se corrige con `--fecha`', () => {
+  // ARCLI no hereda la fecha del asociado: se corrige con `--fecha`.
+  it('2052: la fecha de la nota se corrige con `--fecha`', () => {
     expect(textOf(2052)).toMatch(/`--fecha`/);
     expect(textOf(2052)).not.toMatch(/toma del asociado/);
   });
