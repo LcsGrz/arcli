@@ -243,6 +243,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Datos locales:** en Windows, si OneDrive o un antivirus tienen abierto el turno de la base, ARCLI espera en vez de fallar enseguida.
+- **Datos locales:** con la base tomada, el aviso dice cómo destrabarla: cerrar el otro ARCLI, retomarlo con `fg` o no sincronizar la carpeta.
+
+<details><summary>Detalle</summary>
+
+**OneDrive o un antivirus en Windows.** Crear, apartar, reponer o restaurar una base se hace de a uno, con un archivo del turno en `datos/`. Si en Windows OneDrive o un antivirus tenían abierto ese archivo justo cuando ARCLI pedía el turno, el guardado o la consulta fallaba enseguida con `no-disponible` ("no se pudo abrir la carpeta de datos"). Ahora espera, como cuando otro ARCLI tiene la base, hasta unos 40 s; si sigue tomado, sale `base-tomada`.
+
+**Qué hacer con la base tomada.** Antes, con la base tomada, el aviso al emitir o al consultar decía solo que la estaba usando otro ARCLI, y el error de `arcli datos` y `arcli clientes` sugería cerrar los otros. Ahora todos dicen lo mismo: cerrar los otros ARCLI y lo que tenga abierta la base, o retomar con `fg` el que pausaste con Ctrl+Z (un ARCLI pausado no la suelta nunca, y ARCLI no se la saca), y si no hay ninguno abierto, que puede ser OneDrive o un antivirus y conviene no sincronizar la carpeta de datos. `motivo`, `codigo` y el resto del `--json` no cambian; cambia el texto de `avisos` y de `sugerencia`.
+
+</details>
+
 ### 🔒 Seguridad
 
 - **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts (#385).

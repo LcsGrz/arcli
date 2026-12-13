@@ -7,6 +7,7 @@ import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
 import { LocalDataError, type LocalDataErrorReason } from './local-data-error';
 import type { LocalDatabaseRef } from './local-data-status';
 import { serializeLocalDataReason } from './local-save.presenter';
+import { lockedAdvice } from './locked-advice';
 
 /*
  * Los errores de los comandos `datos` y de Configuración > Datos locales (DATOS-1, P3 del diseño de LIBRO-1):
@@ -22,7 +23,6 @@ const NOT_FOUND_REASON = 'no-existe';
 export type LocalDataOperation = 'read' | 'restore';
 
 const NOTHING_TOUCHED = 'no se restauró nada';
-const CLOSE_OTHERS = 'Cerrá los otros ARCLI (y lo que tenga abierta la base) y probá de nuevo.';
 const CHECK_PERMISSIONS = 'Revisá los permisos de la carpeta de datos.';
 
 interface FailureText {
@@ -83,7 +83,7 @@ function failureText(
         suggestion: 'Actualizá ARCLI para usarla.',
       };
     case 'locked':
-      return { message: `${base} la está usando otro ARCLI${outcome}.`, suggestion: CLOSE_OTHERS };
+      return { message: `${base} la está usando otro ARCLI${outcome}.`, suggestion: lockedAdvice('probá de nuevo') };
     case 'read-only':
       return { message: `No se puede escribir en la carpeta de datos${outcome}.`, suggestion: CHECK_PERMISSIONS };
     case 'disk-full':

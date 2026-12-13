@@ -253,19 +253,16 @@ describe('el -journal del turno tomado por otro programa en Windows', () => {
     return driver;
   }
 
-  it.fails.each([14, 3338, 2570])(
-    'con el error %i, espera como si lo tuviera otro y después corre',
-    async (errcode) => {
-      Object.defineProperty(process, 'platform', { value: 'win32' });
+  it.each([14, 3338, 2570])('con el error %i, espera como si lo tuviera otro y después corre', async (errcode) => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
 
-      const driver = await driverFailingTurn(errcode, 3);
+    const driver = await driverFailingTurn(errcode, 3);
 
-      await expect(withDatabaseLock(driver, folderWithBase().lock, () => 'corrió')).resolves.toBe('corrió');
-      expect(driver.attempts).toBe(4);
-    },
-  );
+    await expect(withDatabaseLock(driver, folderWithBase().lock, () => 'corrió')).resolves.toBe('corrió');
+    expect(driver.attempts).toBe(4);
+  });
 
-  it.fails('si no lo suelta en el plazo del turno, locked sin correr nada', async () => {
+  it('si no lo suelta en el plazo del turno, locked sin correr nada', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
 
     const driver = await driverFailingTurn(14, Number.POSITIVE_INFINITY);

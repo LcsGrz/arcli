@@ -616,6 +616,22 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 - **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` (y los de clientes, en `datos/<CUIT>/copias/`) en vez de la base. Tené en cuenta que los clientes son datos personales de terceros.
 - **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
 
+### La base sigue tomada y no hay otro ARCLI a la vista
+
+- **Severidad:** ocasional
+- **Síntoma:** después de esperar unos 40 s, el aviso o el error dice que la base la está usando otro ARCLI (`motivo: "base-tomada"`), y no ves otro abierto.
+- **Causa:** un ARCLI pausado con Ctrl+Z en otra terminal (o en una computadora suspendida) sigue teniendo la base o su turno: ARCLI no se los saca a un programa vivo. En Windows también puede ser OneDrive o un antivirus que tiene abierto un archivo de la carpeta de datos.
+- **Solución:** cerrá ese ARCLI, o retomalo con `fg` en su terminal y dejalo terminar, y probá de nuevo. En Windows, dejá la carpeta de la config fuera de OneDrive y, si el antivirus la revisa, agregala a sus excepciones. Si emitiste, no vuelvas a emitir: consultalo con el comando del aviso.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### La carpeta de datos está en una carpeta de red (NFS)
+
+- **Severidad:** ocasional
+- **Síntoma:** dos computadoras usan la misma carpeta de la config en un disco de red y aparecen bases dañadas o comprobantes que faltan.
+- **Causa:** SQLite y el turno de la base bloquean con el sistema de archivos. En NFS sin `lockd` (el servicio de bloqueos) ese bloqueo no llega al servidor: las dos computadoras pueden tener la base, y el turno que la crea o la repone, a la vez. Es el mismo límite que con una carpeta sincronizada.
+- **Solución:** que cada computadora tenga su carpeta de la config en un disco propio. Si la carpeta tiene que estar en la red, que la use una sola computadora por vez.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
 ### Windows: la ruta de la carpeta de datos es demasiado larga
 
 - **Severidad:** ocasional
