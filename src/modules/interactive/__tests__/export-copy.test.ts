@@ -138,3 +138,25 @@ describe('copyExportItems (NAV-10)', () => {
     expect(mismatched).toEqual({ items: summary, limitation: expect.stringMatching(/no suman su total/) });
   });
 });
+
+/** Tests primero. La 97 y la 99 vienen de ARCA con cantidad y precio en 0 (1775): se copian como 1 x el importe. */
+describe('copyExportItems: ítems especiales', () => {
+  it.fails('copia la bonificación, la seña o anticipo y el ítem a precio 0 como 1 x su importe', () => {
+    const { items, limitation } = copyExportItems({
+      ...INVOICE,
+      items: [
+        { description: 'Producto', discount: 0, quantity: 1, total: 1530, unit: 7, unitPrice: 1530 },
+        { description: 'Muestra', discount: 0, quantity: 2, total: 0, unit: 7, unitPrice: 0 },
+        { description: 'Descuento', discount: 0, quantity: 0, total: -10, unit: 99, unitPrice: 0 },
+        { description: 'Anticipo', discount: 0, quantity: 0, total: -20, unit: 97, unitPrice: 0 },
+      ],
+    });
+
+    expect(limitation).toBeUndefined();
+    expect(items.slice(1)).toEqual([
+      { code: undefined, description: 'Muestra', quantity: 2, unit: 7, unitPrice: 0 },
+      { code: undefined, description: 'Descuento', quantity: 1, unit: 99, unitPrice: -10 },
+      { code: undefined, description: 'Anticipo', quantity: 1, unit: 97, unitPrice: -20 },
+    ]);
+  });
+});
