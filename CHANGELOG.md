@@ -188,6 +188,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Asistente:** las notas E eligen el asociado con el selector de las notas A, B y C: las últimas, "Cargar más…" o a mano (#447).
+
+<details><summary>Detalle</summary>
+
+**La nota E con el selector de las notas.** Antes, la nota de crédito o de débito E pedía el punto de venta y el número de la factura (u otra nota E) que ajusta, y si no existía decía "ARCA no tiene la factura E …". Ahora la elige con el mismo selector que las notas A, B y C: "¿Sobre qué factura de exportación E?" lista las últimas del punto de venta de la nota, con filtro, **Cargar más…** e **Ingresar el número a mano…** (punto de venta, de la lista de exportación con todos, y número). Sin comprobantes o con un número que no existe, los avisos son los de las notas A, B y C ("No existe la factura de exportación E N° 00004-00000009."). El asociado sigue saliendo siempre de ARCA, también en producción, y lo traído se guarda en esta computadora. El comando equivalente (`arcli nce` o `arcli nde` con `--ar` y `--apv`) y lo que se manda a ARCA no cambian.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).

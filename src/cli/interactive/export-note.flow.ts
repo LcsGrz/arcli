@@ -1,9 +1,7 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import { asQuery } from '../../lib/errors/query-error';
-import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
 import { formatMoneyLabel } from '../../modules/billing/billing.labels';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import type { ExportPreview } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import {
@@ -13,7 +11,7 @@ import {
   type ExportVoucherKind,
   getExportVoucherKindByArcaType,
 } from '../../modules/export/export.kinds';
-import { assertExportNoteMatchesAssociated, fetchExportAssociatedVoucher } from '../../modules/export/export.notes';
+import { assertExportNoteMatchesAssociated } from '../../modules/export/export.notes';
 import { BILLS_EXPORT_TYPE, type ExportIssuedVoucher } from '../../modules/export/export.types';
 import { copyExportItems } from '../../modules/interactive/export-copy';
 import {
@@ -26,30 +24,19 @@ import {
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/interactive/note-currency';
 import { exportAsksExchangeRate } from '../../modules/interactive/steps/currency';
 import { fieldLens } from '../../modules/interactive/steps/lens';
-import { validatePositiveInteger } from '../../modules/interactive/validators';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
-import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
-import { saveArcaExportVoucher } from '../../modules/vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
-import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
-import { waitForArca } from './arca-wait';
 import { editable, optionalsEdit } from './editable-data';
 import { askPermitsStep, emitExportVoucher } from './export.flow';
 import { exportItemsEdit, noteExchangeRateEdit, permitsEdit } from './export-editable-data';
 import { type ExportOptionalsGroup, exportOptionalsGroup, exportOptionalsStep } from './export-options';
 import { withFinalizeNotice } from './finalize-notice';
-import { orShowQueryError } from './invoice-picker';
-import {
-  askPointOfSale,
-  type ChosenExportPointOfSale,
-  type PointOfSaleList,
-  pointOfSaleList,
-  withExportPointOfSale,
-} from './point-of-sale';
-import { askTextStep, chooseStep } from './prompts';
+import { pickExportVoucher } from './invoice-picker';
+import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
+import { chooseStep } from './prompts';
 import { emissionStep, type InteractiveSession } from './session';
 import { exportExchangeRateStep } from './steps/export';
 import { exportItemsStep } from './steps/export-items';
@@ -119,124 +106,45 @@ const noteRuleEnv = (kind: 'credito' | 'debito') => () => ({ kind, today: format
  * Pasos de la nota E sobre `associatedKind` (la factura E u otra nota E, elegido en el selector de comprobantes): el
  * comprobante que ajusta (se busca en ARCA y de ahi salen cliente y destino), la moneda si la suya no es pesos (esa
  * o pesos), los items (arrancan con los del asociado, salvo en pesos), en bienes los permisos de embarque, y los opcionales. Cada uno se puede deshacer con "Volver".
- * Con `runtime`, el asociado que trae ARCA se guarda en esta computadora (LIBRO-1 PR 3b), tambien en testing. Con
- * `salesPoints`, el punto de venta del asociado se elige de la lista de WSFEX, con todos los puntos (TUI-38); sin ella,
- * se escribe.
+ * El asociado se elige con el selector de las notas A, B y C, en `pointOfSale` (el de la nota).
  *
  * @internal Exportado para los tests.
  */
 export function exportNoteSteps(
   kind: 'credito' | 'debito',
-  gateway: Pick<ExportGateway, 'getLanguages' | 'getUnits' | 'getVoucher'>,
+  session: InteractiveSession,
+  gateway: Pick<ExportGateway, 'getLanguages' | 'getLastVoucherNumber' | 'getUnits' | 'getVoucher'>,
   pointOfSale: number,
-  runtime?: Parameters<typeof openLocalVoucherRecords>[0],
-  salesPoints?: PointOfSaleList,
 ): Array<WizardStep<ExportNoteState>> {
   const voucherKind = kind === 'credito' ? EXPORT_CREDIT_NOTE_KIND : EXPORT_DEBIT_NOTE_KIND;
   const ruleEnv = noteRuleEnv(kind);
-  // Lo que se edita desde "¿Emitimos?" (TUI-29): el asociado, su punto de venta y la moneda de la nota no (como en las
-  // notas de A, B y C).
+  // Lo que se edita desde "¿Emitimos?" (TUI-29): el asociado y la moneda de la nota no (como en las notas de A, B y C).
   const optionals = noteOptionals(gateway, ruleEnv);
 
   return withFinalizeNotice([
     {
-      name: 'punto-venta-factura',
-      run: async (state, { previous }) => {
-        const message = `Punto de venta de ${associatedName(state.associatedKind)}:`;
-        const validate = validatePositiveInteger('El punto de venta');
-
-        if (salesPoints) {
-          // Todos, tambien los de baja: la factura pudo salir de uno que hoy no esta habilitado.
-          const chosen = await askPointOfSale(salesPoints, {
-            defaultValue: pointOfSale,
-            include: 'all',
-            message,
-            previous: previous?.invoicePointOfSale,
-            validate,
-          });
-
-          return chosen === BACK ? BACK : { invoicePointOfSale: chosen };
-        }
-
-        const answer = await askTextStep(message, {
-          defaultValue: String(pointOfSale),
-          previousAnswer: previous?.invoicePointOfSale === undefined ? undefined : String(previous.invoicePointOfSale),
-          validate,
-        });
-
-        return answer === BACK ? BACK : { invoicePointOfSale: parseStrictInteger(answer) };
-      },
-    },
-    {
-      // Se busca en ARCA en ese punto de venta.
-      dependsOn: ['punto-venta-factura'],
+      // El selector de las notas A, B y C: las ultimas del punto de venta de la nota, "Cargar mas" o a mano (otro
+      // punto de venta, de la lista de WSFEX). Siempre de ARCA, como con flags: lo traido se guarda (LIBRO-1 PR 3b).
       name: 'factura',
       run: async (state, { previous }) => {
-        const invoicePointOfSale = requireStepValue(state.invoicePointOfSale, 'invoicePointOfSale');
         const associatedKind = state.associatedKind ?? EXPORT_VOUCHER_KIND;
-        const name = associatedName(associatedKind);
+        let chosen = previous?.invoice;
 
-        // Se vuelve a preguntar hasta que ARCA tenga el comprobante y la nota pueda ajustarlo, o hasta "Volver".
+        // Si la nota no puede ajustar el elegido, lo dice y vuelve a la lista, hasta que sirva o hasta "Volver".
         for (;;) {
-          const answer = await askTextStep(`Número de ${name}:`, {
-            previousAnswer: previous?.invoice ? String(previous.invoice.number) : undefined,
-            validate: validatePositiveInteger('El número'),
+          const picked = await pickExportVoucher(session, gateway, {
+            arcaOnly: true,
+            message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
+            pointOfSale,
+            previous: chosen && { number: chosen.number, pointOfSale: chosen.pointOfSale },
+            voucherKind: associatedKind,
           });
 
-          if (answer === BACK) {
+          if (picked === BACK) {
             return BACK;
           }
 
-          const number = parseStrictInteger(answer) as number;
-          // Directo a ARCA, como siempre: mirar antes la base seria la misma consulta para verificarlo. Lo traido se
-          // guarda en esta computadora (LIBRO-1 PR 3b).
-          const found = await orShowQueryError(() =>
-            waitForArca(`Buscando ${name} en ARCA...`, async (_signal, setText) => {
-              const fetched = await asQuery(() =>
-                fetchExportAssociatedVoucher(gateway, {
-                  arcaType: associatedKind.arcaType,
-                  number,
-                  pointOfSale: invoicePointOfSale,
-                }),
-              );
-              const local =
-                fetched && runtime
-                  ? await saveArcaExportVoucher(
-                      openLocalVoucherRecords(runtime, { onWaiting: () => setText(LOCAL_RECORDS_BUSY_TEXT) }),
-                      fetched,
-                    )
-                  : {};
-
-              return { invoice: fetched, local };
-            }),
-          );
-
-          // Ya se mostro el error: no se sabe si existe.
-          if (found === undefined) {
-            continue;
-          }
-
-          const { invoice } = found;
-
-          if (runtime) {
-            writeLocalDataNotices(
-              describeLocalLookup(found.local, {
-                environment: runtime.environment,
-                pointOfSale: invoicePointOfSale,
-                shortcut: associatedKind.shortcut,
-              }),
-            );
-          }
-
-          if (!invoice) {
-            writeTerminalOutput(
-              noticePanel(
-                `ARCA no tiene ${name} ${formatVoucherNumber(invoicePointOfSale, number)}. Revisá el número o el punto de venta.`,
-                'warning',
-              ),
-            );
-            continue;
-          }
+          const { invoice } = picked;
 
           writeTerminalOutput(noticePanel(describeInvoice(invoice), 'info'));
 
@@ -252,6 +160,7 @@ export function exportNoteSteps(
           }
 
           writeTerminalOutput(noticePanel(valid, 'warning'));
+          chosen = invoice;
         }
       },
     },
@@ -419,7 +328,7 @@ async function runExportNoteWizard(
     { fixed: 'asociado' },
   );
   const state = await runWizard(
-    exportNoteSteps(kind, gateway.asking, pointOfSale, session.runtime, pointOfSaleList(session, 'wsfex')),
+    exportNoteSteps(kind, session, gateway.asking, pointOfSale),
     { associatedKind },
     undefined,
     {

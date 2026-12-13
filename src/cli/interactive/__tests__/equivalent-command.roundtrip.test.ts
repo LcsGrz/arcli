@@ -950,8 +950,9 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       ['editada', '1.300', 1300, 1300],
     ])('nota de crédito E, %s', async (_case, typed, exchangeRate, sent) => {
       script = createScript([
-        [/Punto de venta de la factura E/, '4'],
-        [/Número de la factura E/, '1'],
+        [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+        [/^Punto de venta:/, '4'],
+        [/^Número:/, '1'],
         [/En qué moneda va la nota/, 'En USD'],
         [/^Cotización de USD \(la de la factura E es 1\.400\):$/, typed],
         ...noteExportItem('500'),
@@ -959,7 +960,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
         [/Agregamos/, []],
       ]);
 
-      const state = await runWizard(exportNoteSteps('credito', goodsGateway, 4), {});
+      const state = await runWizard(exportNoteSteps('credito', createSession(), goodsGateway, 4), {});
       const input = buildExportNoteInput(state as NonNullable<typeof state>, { kind: 'credito' });
 
       const request = await expectSameGoodsRequest(input);
@@ -1024,8 +1025,9 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       ['debito', 4],
     ] as const)('nota de %s E en pesos, tipo de exportación %s', async (kind, exportType) => {
       script = createScript([
-        [/Punto de venta de la factura E/, '4'],
-        [/Número de la factura E/, '1'],
+        [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+        [/^Punto de venta:/, '4'],
+        [/^Número:/, '1'],
         [/En qué moneda va la nota/, 'En pesos'],
         ...singleExportItem('250.000', 'Diferencia de cambio'),
         ...(exportType === 1 ? ([[/Permisos de embarque/, '']] as const) : []),
@@ -1040,7 +1042,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
           incoterm: exportType === 1 ? 'FOB' : undefined,
         }),
       };
-      const state = await runWizard(exportNoteSteps(kind, notesGateway, 4), {});
+      const state = await runWizard(exportNoteSteps(kind, createSession(), notesGateway, 4), {});
       const input = buildExportNoteInput(state as NonNullable<typeof state>, { kind });
       const request = await expectSameGoodsRequest(input, notesGateway);
 

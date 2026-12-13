@@ -187,12 +187,14 @@ const FAMILIES: readonly Family[] = [
   {
     ...wsfex,
     name: 'Nota de crédito E',
+    numberCall: 2,
     steps: [[MENU, 'Emitir nota de crédito'], ...NOTE_E_STEPS],
     verify: 'arcli consultar nce 8 --pv 3 --testing',
   },
   {
     ...wsfex,
     name: 'Nota de débito E',
+    numberCall: 2,
     steps: [[MENU, 'Emitir nota de débito'], ...NOTE_E_STEPS],
     verify: 'arcli consultar nde 8 --pv 3 --testing',
   },

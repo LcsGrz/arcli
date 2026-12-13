@@ -438,8 +438,9 @@ describe('golden de "No, editar datos": notas E (TUI-29 PR 3)', () => {
       [
         [/Sobre qué comprobante/, 'Facturas'],
         [/Qué factura\?/, 'Factura de exportación E'],
-        [/Punto de venta de la factura E/, '3'],
-        [/Número de la factura E/, '7'],
+        [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+        [/^Punto de venta:/, '3'],
+        [/^Número:/, '7'],
         [/En qué moneda va la nota/, 'En USD'],
         ...exportNoteItem('500'),
         [/Agregamos/, []],

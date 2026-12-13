@@ -573,8 +573,9 @@ describe('"No, editar datos" en la factura E (TUI-29 PR 3)', () => {
 const notaCreditoE = [
   [/Sobre qué comprobante/, 'Facturas'],
   [/Qué factura\?/, 'Factura de exportación E'],
-  [/Punto de venta de la factura E/, '3'],
-  [/Número de la factura E/, '7'],
+  [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+  [/^Punto de venta:/, '3'],
+  [/^Número:/, '7'],
   [/En qué moneda va la nota/, 'En USD'],
   ...noteExportItem('500'),
   [/Agregamos/, []],
@@ -613,8 +614,9 @@ describe('"No, editar datos" en las notas E (TUI-29 PR 3)', () => {
       [
         [/Sobre qué comprobante/, 'Facturas'],
         [/Qué factura\?/, 'Factura de exportación E'],
-        [/Punto de venta de la factura E/, '3'],
-        [/Número de la factura E/, '8'],
+        [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+        [/^Punto de venta:/, '3'],
+        [/^Número:/, '8'],
         [/En qué moneda va la nota/, 'En USD'],
         // En bienes la cotizacion se pregunta.
         [/^Cotización de USD/, '1.180'],
@@ -637,8 +639,9 @@ describe('"No, editar datos" en las notas E (TUI-29 PR 3)', () => {
       [
         [/Sobre qué comprobante/, 'Facturas'],
         [/Qué factura\?/, 'Factura de exportación E'],
-        [/Punto de venta de la factura E/, '3'],
-        [/Número de la factura E/, '8'],
+        [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+        [/^Punto de venta:/, '3'],
+        [/^Número:/, '8'],
         [/En qué moneda va la nota/, 'En USD'],
         // La que propone, la de la factura: como el CLI sin `--cm`.
         [/^Cotización de USD \(la de la factura E es 1\.174,60\)/, '1174,60'],
@@ -800,11 +803,10 @@ describe('qué pasos de la E son datos editables y cuáles van juntos (TUI-29 PR
     ]);
   });
 
-  it('notas E: el asociado, su punto de venta y la moneda no se editan', async () => {
+  it('notas E: el asociado y la moneda no se editan', async () => {
     await walk([...notaCreditoE, NO_EMIT], exportCreditNote);
 
-    expect(stepIds('punto-venta-factura', 'permisos')).toEqual([
-      ['punto-venta-factura', undefined],
+    expect(stepIds('factura', 'permisos')).toEqual([
       ['factura', undefined],
       ['moneda', undefined],
       ['cotizacion', 'cotizacion'],
