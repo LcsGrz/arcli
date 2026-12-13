@@ -3,24 +3,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { TROUBLESHOOTING_URL } from '../../../lib/links';
-import { at, first } from '../../../testing/indices';
+import { headingSlugs } from '../../../testing/heading-slugs';
+import { first } from '../../../testing/indices';
 import { ARCA_REJECTIONS, findArcaRejections, formatArcaRejection } from '../arca-rejections';
 
 import { emitWithBillingAnswer } from './billing-answer.fixture';
 
 const TROUBLESHOOTING = readFileSync(join(process.cwd(), 'docs', 'troubleshooting.md'), 'utf8');
-
-/** Slug de un titulo como lo arma GitHub: minusculas, sin puntuacion, espacios a guiones. */
-function headingSlugs(markdown: string): Set<string> {
-  return new Set(
-    [...markdown.matchAll(/^#{2,4} (.+)$/gm)].map((match) =>
-      at(match, 1)
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N} -]/gu, '')
-        .replace(/ /g, '-'),
-    ),
-  );
-}
 
 describe('tabla de rechazos de ARCA', () => {
   it('cada código tiene su fila en docs/troubleshooting.md', () => {

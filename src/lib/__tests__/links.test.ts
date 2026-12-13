@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { at } from '../../testing/indices';
+import { headingSlugs } from '../../testing/heading-slugs';
 import {
   CERTIFICATE_GUIDE_URL,
   CHANGELOG_PAGE_URL,
@@ -20,18 +20,6 @@ const PAGE_SOURCES: Record<string, string> = {
   '/empezar/certificado-produccion-completo/': 'docs/certificado-produccion-completa.md',
   '/empezar/certificado-testing/': 'docs/certificado-testing.md',
 };
-
-/** Slug de un titulo como lo arman GitHub y Starlight: minusculas, sin puntuacion, espacios a guiones. */
-function headingSlugs(markdown: string): Set<string> {
-  return new Set(
-    [...markdown.matchAll(/^#{2,4} (.+)$/gm)].map((match) =>
-      at(match, 1)
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N} -]/gu, '')
-        .replace(/ /g, '-'),
-    ),
-  );
-}
 
 describe('links del CLI al sitio', () => {
   it.each([

@@ -228,6 +228,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Factura E:** una `E` emitida con observaciones ya no sugiere arreglar un rechazo ("Revisá la moneda…"): dice que no la repitas (#PR).
+- **Factura E:** los rechazos más comunes de la `E` dicen qué pasó y qué hacer según su código, como en A, B y C (#PR).
+
+<details><summary>Detalle</summary>
+
+**Sugerencias de la `E` como las de A, B y C.** Las sugerencias de la `E` salían de buscar palabras en lo que contestaba ARCA, también con CAE: una `E` aprobada con una observación que decía "moneda" sugería revisar la moneda y la cotización, como si hubiera que emitirla de nuevo. Ahora, con CAE, las sugerencias que piden corregir un dato no salen (corregirlo sería emitirla otra vez): se ven las observaciones y `sugerencias` dice que está emitida y no la repitas, como en A, B y C. Rechazada, cada código del manual de WSFEX tiene qué pasó y qué hacer (la secuencia del número, el punto de venta, el asociado, la fecha, el CUIT del país, la moneda y la cotización, el incoterm, los permisos, la inscripción como exportador, la actividad y las notas de servicios), aunque el mensaje no traiga la palabra; las observaciones `15` y `14` explican el tope del Monotributo y la `17`, la nota de crédito mayor que el asociado. La tabla está en [Problemas frecuentes](docs/troubleshooting.md#rechazos-de-la-factura-e-por-código). Una `E` sin CAE, sin resultado y sin errores sigue saliendo como `EMISSION_UNCERTAIN`, con `arcli consultar` para verificarla. El `--json` no cambia de forma: solo el texto de `sugerencias`.
+
+</details>
+
 ### 🔒 Seguridad
 
 - **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts (#385).

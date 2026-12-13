@@ -1,10 +1,7 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { POINT_OF_SALE_GUIDE_URL } from '../../lib/links';
+import { suggestFromRejections } from '../billing/arca-rejections';
 import type { AuthorizationAnswer } from '../billing/authorization-answer';
 import {
-  type EmissionStatus,
-  EMITTED_WITH_ERROR_SUGGESTION,
-  EMITTED_WITH_OBSERVATION_SUGGESTION,
   NO_DETAIL_TEXT,
   readCae,
   readCaeExpiration,
@@ -15,10 +12,8 @@ import {
   WSFEX_INTERNAL_ERRORS,
 } from '../billing/emission-response';
 
+import { EXPORT_REJECTIONS } from './export.rejections';
 import type { ExportResponseError, ExportResponseSummary } from './export.types';
-
-// Sin comando: `parametros puntos-venta` lista los de wsfe y los de la E son de otro sistema.
-const POINT_OF_SALE_HINT = `Revisá el punto de venta (\`--punto-venta\` o \`puntoVenta\` de la config): si el problema es ese, en producción la E pide uno de exportación por web service (WSFEX), distinto de los de A, B y C. Guía: ${POINT_OF_SALE_GUIDE_URL}`;
 
 /** El codigo sale como vino: ARCA manda un numero. */
 interface RawEvent {
@@ -64,67 +59,14 @@ function toTextEntry(item: unknown): ExportResponseError[] {
   return message ? [{ message }] : [];
 }
 
-function buildSuggestions(options: {
-  readonly messages: string;
-  /** Hay CAE y ademas un error: el mensaje del error no esta en `messages`. */
-  readonly emittedWithError: boolean;
-  readonly status: EmissionStatus;
-}): string[] {
-  const suggestions = new Set<string>();
+/**
+ * El codigo de un motivo de `Motivos_Obs`, que es un texto: el numero con que empieza (`15`, `1560: El campo…`), si lo
+ * tiene.
+ */
+function readObservationCode(text: string): number | undefined {
+  const match = /^\s*(\d+)\b/.exec(text);
 
-  // Solo si el mensaje es del punto de venta propio: el del asociado y el numero tienen su sugerencia.
-  for (const message of options.messages.split(' | ').filter((text) => /punto de venta/i.test(text))) {
-    if (/asociad/i.test(message)) {
-      suggestions.add('Revisá el punto de venta del comprobante asociado (`--apv`).');
-    } else if (!/correlativ/i.test(message)) {
-      suggestions.add(POINT_OF_SALE_HINT);
-    }
-  }
-
-  if (/permiso/i.test(options.messages)) {
-    suggestions.add('Revisá los permisos de embarque: van con `--permiso` y `--permiso-existente`.');
-  }
-
-  if (/cuit.*(pais|país)/i.test(options.messages)) {
-    suggestions.add('Revisá el CUIT del país del cliente (`--cuit-pais`) y el país de destino.');
-  }
-
-  if (/moneda|cotizaci[oó]n/i.test(options.messages)) {
-    suggestions.add('Revisá la moneda y la cotización (`--moneda`, `--cotizacion-moneda`).');
-  }
-
-  if (/incoterm/i.test(options.messages)) {
-    suggestions.add('Revisá el incoterm (`--incoterm`): los más comunes son `FOB`, `CIF`, `EXW` y `FCA`.');
-  }
-
-  // Proponen otra solicitud: con CAE duplicarian el comprobante.
-  const emitted = options.status !== 'rechazado';
-  const retry = /actividad|correlativ/i.test(options.messages);
-
-  if (!emitted && /actividad/i.test(options.messages)) {
-    suggestions.add(
-      'La actividad tiene que estar vinculada al emisor y activa para WSFEX: revisá las actividades habilitadas en ARCA o indicá otra con `--actividad`.',
-    );
-  }
-
-  if (!emitted && /correlativ/i.test(options.messages)) {
-    suggestions.add(
-      'Revisá el número del comprobante: tiene que ser el siguiente al último de ese tipo en el punto de venta. Sin `--numero`, ARCLI lo consulta en ARCA; mirá los últimos con `arcli ultimos fe` (o `nce`, `nde`).',
-    );
-  }
-
-  // Solo el rechazo, como en A/B/C (`billing-response.ts`): una E observada tiene CAE y volver a emitir la duplicaria.
-  if (options.status === 'rechazado' && suggestions.size === 0) {
-    suggestions.add('Revisá observaciones y errores de ARCA antes de volver a emitir.');
-  }
-
-  if (options.emittedWithError) {
-    suggestions.add(EMITTED_WITH_ERROR_SUGGESTION);
-  } else if (emitted && retry) {
-    suggestions.add(EMITTED_WITH_OBSERVATION_SUGGESTION);
-  }
-
-  return [...suggestions];
+  return match ? readErrorCode(match[1]) : undefined;
 }
 
 export function createDryRunExportResponse(): ExportResponseSummary {
@@ -164,8 +106,19 @@ export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSu
     rejected: resultado === 'R',
     result: resultado,
   });
-  const emittedWithError = status !== 'rechazado' && errors.length > 0;
-  const messages = [...observaciones, ...(emittedWithError ? [] : errors.map((error) => error.message))].join(' | ');
+  const emitted = status !== 'rechazado';
+  const emittedWithError = emitted && errors.length > 0;
+  // Con CAE y un error, las sugerencias del error no cuentan: como en A, B y C (`billing-response.ts`).
+  const errorsToSuggest = emittedWithError ? [] : errors;
+  const suggestions = suggestFromRejections({
+    codes: [...observaciones.map(readObservationCode), ...errorsToSuggest.map((error) => error.code)].filter(
+      (code): code is number => code !== undefined,
+    ),
+    emitted,
+    emittedWithError,
+    messages: [...observaciones, ...errorsToSuggest.map((error) => error.message)],
+    table: EXPORT_REJECTIONS,
+  });
 
   return {
     get arcaNumber() {
@@ -180,6 +133,6 @@ export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSu
     raw: answer.raw,
     resultado,
     status,
-    suggestions: buildSuggestions({ emittedWithError, messages, status }),
+    suggestions,
   };
 }

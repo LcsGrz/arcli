@@ -1783,14 +1783,23 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     });
 
     it('fe con CAE, un error y un motivo: la sugerencia del motivo sigue', async () => {
+      // La 15 de `Motivos_Obs` (WSFEX 2.1.8), como la 10236 en A, B y C: no pide corregir nada.
+      sdk.wsfex.authorize.mockImplementation(
+        approvedExport({ Motivos_Obs: '15' }, { FEXErr: { ErrCode: 1, ErrMsg: 'permiso' } }),
+      );
+
+      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([
+        expect.stringContaining('categoría de Monotributo'),
+        EMITTED_HINT,
+      ]);
+    });
+
+    it('fe con CAE, un error y un motivo que pide corregir un dato: solo que no la repita', async () => {
       sdk.wsfex.authorize.mockImplementation(
         approvedExport({ Motivos_Obs: 'incoterm' }, { FEXErr: { ErrCode: 1, ErrMsg: 'permiso' } }),
       );
 
-      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([
-        expect.stringContaining('`--incoterm`'),
-        EMITTED_HINT,
-      ]);
+      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([EMITTED_HINT]);
     });
 
     it.each<[string, () => unknown, string[]]>([
@@ -1977,8 +1986,8 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       expect((await showsCae(FC, CAE)).sugerencias).toEqual([EMITTED_HINT]);
     });
 
-    // Tests primero: lo que se sugiere para un rechazo de la E (la moneda, el incoterm) no sale con CAE.
-    it.fails.each(['La moneda no es valida', 'El incoterm no es valido'])(
+    // Lo que se sugiere para un rechazo de la E (la moneda, el incoterm) no sale con CAE.
+    it.each(['La moneda no es valida', 'El incoterm no es valido'])(
       'fe con CAE y el motivo "%s": se ve, sin la sugerencia de un rechazo',
       async (Motivos_Obs) => {
         sdk.wsfex.authorize.mockImplementation(approvedExport({ Motivos_Obs }));

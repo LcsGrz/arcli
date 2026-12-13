@@ -424,7 +424,7 @@ arcli fc ayuda
 ### El comprobante excede el tope de tu categoría de Monotributo
 
 - **Severidad:** ocasional, solo monotributistas y no es un rechazo
-- **Síntoma:** el comprobante sale aprobado u observado con la observación `10236` ("El monto del comprobante emitido, excede el límite establecido para su categoría de Monotributo") o `10235` ("excede el límite establecido para la categoría máxima de Monotributo"). Con CAEA son la `817` y la `816`.
+- **Síntoma:** el comprobante sale aprobado u observado con la observación `10236` ("El monto del comprobante emitido, excede el límite establecido para su categoría de Monotributo") o `10235` ("excede el límite establecido para la categoría máxima de Monotributo"). Con CAEA son la `817` y la `816`; en la `E`, la `15` y la `14`.
 - **Causa:** ARCA compara el importe del comprobante con el tope de tu categoría (o de la máxima). No es un rechazo: el comprobante está emitido.
 - **Solución:** con la `10236`, tenelo en cuenta para la próxima recategorización. Con la `10235`, ARCA avisa que quedarías excluido del Monotributo y que tendrías que darte de alta en el régimen general: consultalo con tu contador. Los topes de cada categoría están en `arcli monotributo`.
 - **Documentación relacionada:** [Rechazos de ARCA por código](#rechazos-de-arca-por-código)
@@ -486,6 +486,31 @@ Cuando ARCA rechaza o deja una observación con alguno de estos códigos, `suger
 También se reconocen por el mensaje, sin código: receptor igual al emisor (si llega sin el `10069`), `Transacción Activa`, receptor que no está en los padrones (ver [El receptor no está en los padrones de ARCA](#el-receptor-no-está-en-los-padrones-de-arca)), CUIT receptor inexistente y detalle de IVA obligatorio. Si ARCA rechaza con otro código, `sugerencias` pide revisar `errores` y `observaciones`.
 
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md), [Entrada y salida](input-output.md)
+
+### Rechazos de la Factura E por código
+
+Lo mismo para la `E` y sus notas (`fe`, `nce`, `nde`), con los códigos del manual de WSFEX: los de `errores` (de `FEXErr`) y los de `observaciones` (de `Motivos_Obs`). Con CAE, la `E` está emitida: los que piden corregir un dato no se sugieren, porque corregirlo sería emitirla de nuevo, y `sugerencias` dice que no la repitas. Se ven en `observaciones`.
+
+| Código                      | Qué pasó                                                                                                                         | Qué hacer                                                                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `1535`                      | El número no es el próximo a autorizar para ese tipo y punto de venta, o la fecha es anterior a la de la última                  | Ver [Factura E: el número no es el que sigue](#factura-e-el-número-no-es-el-que-sigue)                                                |
+| `1510`                      | El punto de venta no es de exportación por web service (en producción, distinto de los de A, B y C)                              | Revisá `--punto-venta` o `puntoVenta` de la config                                                                                    |
+| `1749`/`2048`               | ARCA no encuentra autorizado el comprobante asociado, o su punto de venta no es de exportación                                   | Revisá `--ar`, `--apv` y `--ac` con `arcli consultar`                                                                                 |
+| `1500`                      | La fecha está fuera de lo que acepta ARCA                                                                                        | Ver [Factura E: la fecha está fuera de rango](#factura-e-la-fecha-está-fuera-de-rango-o-es-anterior-a-la-de-la-última)                |
+| `1570`/`1580`               | El CUIT del país no está en la tabla de WSFEX, o no va ni el CUIT del país ni el ID impositivo                                   | Revisá `--cuit-pais` o pasá `--id-impositivo`                                                                                         |
+| `1590`/`1604`/`1667`/`2053` | La moneda no está en la tabla de WSFEX, o la cotización está lejos de la oficial (en servicios, no es la del día hábil anterior) | Revisá `--moneda` y `--cotizacion-moneda`; ver [Factura E de servicios](#factura-e-de-servicios-la-cotización-es-la-del-día-anterior) |
+| `1640`/`1641`/`1642`        | Falta el incoterm en una factura de bienes, o la descripción va sin incoterm o pasa los 20 caracteres                            | Usá `--incoterm` (`FOB`, `CIF`, `EXW`, `FCA`…)                                                                                        |
+| `1720`/`1730`/`1740`/`1750` | Los permisos de embarque faltan, sobran o no son válidos para el destino                                                         | Ver [Factura E: ARCA no reconoce el permiso de embarque](#factura-e-arca-no-reconoce-el-permiso-de-embarque)                          |
+| `1668`                      | En una exportación de bienes, el emisor no está registrado como exportador                                                       | Revisá tu inscripción como exportador; si es un servicio, `--tipo-expo 2`                                                             |
+| `2102`/`2105`               | La actividad no está en la tabla de WSFEX o no está activa para el emisor                                                        | Ver [Factura E: la actividad no está en la tabla de WSFEX](#factura-e-la-actividad-no-está-en-la-tabla-de-wsfex)                      |
+| `2049`/`2050`/`2051`/`2052` | En una nota de servicios, el tipo de exportación, el destino, la moneda o la fecha no siguen al asociado                         | Sacá los flags que cambian esos datos: ARCLI los toma del asociado                                                                    |
+| `15`                        | Observación: el importe excede el límite de tu categoría de Monotributo. La `E` está emitida                                     | Ver [El comprobante excede el tope de tu categoría de Monotributo](#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo)     |
+| `14`                        | Observación: el importe excede el límite de la categoría máxima del Monotributo. La `E` está emitida                             | Ver [El comprobante excede el tope de tu categoría de Monotributo](#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo)     |
+| `17`                        | Observación: la nota de crédito supera el importe del asociado. La nota está emitida                                             | Si el importe era un error, hacé el ajuste o la anulación que corresponda                                                             |
+
+Sin código, se reconocen por el mensaje la secuencia (`correlativo`), el punto de venta propio y el del asociado, el CUIT del país, la moneda o la cotización, el incoterm, los permisos y la actividad. Si ARCA rechaza con otro código, `sugerencias` pide revisar `errores` y `observaciones`. Si contesta sin CAE, sin resultado y sin errores (o con un error interno: 500, 501, 502 o 1000), no se sabe si la `E` quedó emitida: sale [`EMISSION_UNCERTAIN`](#no-se-pudo-confirmar-la-emisión-emission_uncertain), que sugiere verificarla con `arcli consultar` antes de reintentar.
+
+- **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e), [Entrada y salida](input-output.md)
 
 ### Factura E: el número no es el que sigue
 

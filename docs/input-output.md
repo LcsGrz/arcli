@@ -564,7 +564,7 @@ Ejemplo:
   - `estado: "aprobado"` si no hay observaciones
   - `estado: "observado"` si hubo observaciones, o si ARCA dio el CAE y además informó un error (va en `errores`)
 - Sin CAE, `estado: "rechazado"` si `resultado` es `"R"`, si ARCA rechazó en la cabecera sin el detalle o si no mandó resultado y contestó con algún error con código que no es interno (en los dos últimos, `resultado` es `null`)
-- Con CAE, `sugerencias` nunca propone emitir de nuevo
+- Con CAE, `sugerencias` nunca propone emitir de nuevo (en la `E`, tampoco corregir un dato: sería emitirla otra vez). Qué dice ante cada código de ARCA: [A, B y C](troubleshooting.md#rechazos-de-arca-por-código) y [la `E`](troubleshooting.md#rechazos-de-la-factura-e-por-código)
 - Sin CAE y sin nada de eso no hay resultado que mostrar: sale el error [`EMISSION_UNCERTAIN`](#emisión-sin-confirmar)
 - En la vista previa no se emite: `estado: "previsualizacion"` y `resultado: null`
 

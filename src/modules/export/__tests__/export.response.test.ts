@@ -93,13 +93,13 @@ describe('mapExportResponse', () => {
   it.each([
     [
       'El punto de venta no es valido',
-      /^Revisá el punto de venta \(`--punto-venta` o `puntoVenta` de la config\).*en producción/,
+      /^ARCA no aceptó el punto de venta: en producción.*Revisá el punto de venta \(`--punto-venta` o `puntoVenta` de la config\)/,
     ],
     [
       'El punto de venta del comprobante asociado no es valido',
-      /^Revisá el punto de venta del comprobante asociado \(`--apv`\)\.$/,
+      /^ARCA no encuentra autorizado el comprobante asociado.*`--apv`/,
     ],
-    ['El numero no es correlativo para el punto de venta', /^Revisá el número del comprobante/],
+    ['El numero no es correlativo para el punto de venta', /^El número del comprobante no es el próximo/],
     ['El incoterm no es valido', /`FOB`/],
     ['La moneda no es valida', /--moneda/],
     // TEST-23: las sugerencias de permiso, CUIT del país y cotización no tenían caso.
@@ -109,7 +109,8 @@ describe('mapExportResponse', () => {
   ])('"%s": no manda a `parametros`, que es de wsfe (ARQ-22)', async (Motivos_Obs, hint) => {
     const { suggestions } = await emitWithExportAnswer(authorization({ Cae: '', Motivos_Obs, Resultado: 'R' }));
 
-    expect(suggestions.join(' ')).toMatch(hint);
+    // Una sola: el punto de venta propio, el del asociado y la secuencia no se pisan.
+    expect(suggestions).toEqual([expect.stringMatching(hint)]);
     expect(suggestions.join(' ')).not.toContain('parametros');
   });
 
@@ -153,8 +154,8 @@ describe('mapExportResponse', () => {
     expect(summary.suggestions).toEqual([]);
   });
 
-  // Tests primero: una E con CAE no muestra lo que se sugiere para un rechazo; se ven las observaciones.
-  it.fails.each([
+  // Una E con CAE no muestra lo que se sugiere para un rechazo; se ven las observaciones.
+  it.each([
     'La moneda no es valida',
     'La cotizacion no es valida',
     'El incoterm no es valido',
@@ -168,19 +169,16 @@ describe('mapExportResponse', () => {
     expect(summary.suggestions).toEqual([EMITTED_WITH_OBSERVATION_SUGGESTION]);
   });
 
-  it.fails(
-    'una E con CAE y una observación informativa del manual (15) la explica sin proponer repetirla',
-    async () => {
-      const { suggestions } = await emitWithExportAnswer(
-        authorization({ Motivos_Obs: '15: El importe excede el limite de su categoria de Monotributo' }),
-      );
+  it('una E con CAE y una observación informativa del manual (15) la explica sin proponer repetirla', async () => {
+    const { suggestions } = await emitWithExportAnswer(
+      authorization({ Motivos_Obs: '15: El importe excede el limite de su categoria de Monotributo' }),
+    );
 
-      expect(suggestions).toEqual([expect.stringMatching(/^ARCA avisa que el importe.*No es un rechazo/)]);
-    },
-  );
+    expect(suggestions).toEqual([expect.stringMatching(/^ARCA avisa que el importe.*No es un rechazo/)]);
+  });
 
-  // Tests primero: los rechazos de la E por código de WSFEX, aunque el texto no tenga la palabra clave.
-  it.fails.each<[number, RegExp]>([
+  // Los rechazos de la E por código de WSFEX, aunque el texto no tenga la palabra clave.
+  it.each<[number, RegExp]>([
     [1535, /arcli ultimos fe/],
     [1510, /--punto-venta/],
     [1580, /--cuit-pais/],
