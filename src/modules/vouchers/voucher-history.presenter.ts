@@ -363,6 +363,26 @@ function formatTaxRows(voucher: IssuedVoucher): Row[] {
   ]);
 }
 
+/**
+ * La moneda y, si no es en pesos, la cotización y si se paga en la misma moneda (solo si es así). Sin cotización
+ * (`undefined`), esa fila no va. Lo comparten el detalle de A/B/C y el de la E.
+ */
+export function formatCurrencyRows(
+  currency: string | undefined,
+  exchangeRate: number | undefined,
+  sameCurrency: boolean | undefined,
+): Row[] {
+  const rows: Row[] = [['Moneda', formatCurrencyLabel(currency)]];
+
+  if (currency && currency !== ARCA_LOCAL_CURRENCY_CODE) {
+    rows.push(['Cotización', exchangeRate === undefined ? undefined : formatExchangeRate(exchangeRate)]);
+
+    if (sameCurrency) rows.push(['Pago en la misma moneda', 'Sí']);
+  }
+
+  return rows;
+}
+
 /** Periodo de servicio, vencimiento del pago, asociados, periodo asociado y opcionales de FCE: solo si hay. */
 function formatVoucherExtraRows(voucher: IssuedVoucher): Row[] {
   const rows: Row[] = [];
@@ -407,7 +427,6 @@ export function formatVoucherDetailAsText(
   { legend = [] }: { readonly legend?: readonly string[] } = {},
 ): string {
   const { pointOfSale, voucher, voucherKind } = report;
-  const foreignCurrency = Boolean(voucher.currency && voucher.currency !== ARCA_LOCAL_CURRENCY_CODE);
   const rows: Row[] = [
     ['Número', formatVoucherNumber(pointOfSale, voucher.number)],
     ['Fecha del comprobante', formatArcaDateAsArgentineDate(voucher.date)],
@@ -417,14 +436,8 @@ export function formatVoucherDetailAsText(
     ...formatReceiverIvaRows(voucher),
     // 0 no es un concepto de ARCA: sin dato, la fila no va.
     ['Concepto', voucher.concept ? formatConceptLabel(voucher.concept) : undefined],
-    ['Moneda', formatCurrencyLabel(voucher.currency)],
+    ...formatCurrencyRows(voucher.currency, voucher.exchangeRate ?? 1, voucher.sameCurrency),
   ];
-
-  if (foreignCurrency) {
-    rows.push(['Cotización', formatExchangeRate(voucher.exchangeRate ?? 1)]);
-
-    if (voucher.sameCurrency) rows.push(['Pago en la misma moneda', 'Sí']);
-  }
 
   rows.push(['Importe neto', formatMoneyLabel(voucher.netAmount, voucher.currency)]);
 

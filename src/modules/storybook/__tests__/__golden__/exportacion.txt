@@ -160,47 +160,60 @@
 
 └                                                                                          ┘
 
-      ╒══════════════════════════ FACTURA DE EXPORTACIÓN E ══════════════════════════╕
-      │                                                                              │
-      │  Número                           00004-00000008                             │
-      │  Fecha del comprobante            26/03/2026                                 │
-      │  Cliente                          ACME LLC                                   │
-      │  Domicilio del cliente            123 Main St                                │
-      │  CUIT del país del cliente        55-00000212-6                              │
-      │  País de destino                  212                                        │
-      │  Tipo de exportación              2 - Servicios                              │
-      │  Moneda                           Dólares estadounidenses (USD), cotización  │
-      │                                   1.452,50                                   │
-      │  Importe total                    1.500,50 USD                               │
-      │  CAE                              76463926585300                             │
-      │  Vencimiento CAE                  05/04/2026                                 │
-      │                                                                              │
-      ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
-      │                                                                              │
-      │                                   APROBADO                                   │
-      │                                                                              │
-      ╘══════════════════════════════════════════════════════════════════════════════╛
+            ╒════════════════════ FACTURA DE EXPORTACIÓN E ════════════════════╕
+            │                                                                  │
+            │  Número                           00004-00000008                 │
+            │  Fecha del comprobante            26/03/2026                     │
+            │  Cliente                          ACME LLC                       │
+            │  Domicilio del cliente            123 Main St                    │
+            │  CUIT del país del cliente        55-00000212-6                  │
+            │  País de destino                  212 - ESTADOS UNIDOS           │
+            │  Tipo de exportación              2 - Servicios                  │
+            │  Actividad                        620100                         │
+            │  Idioma                           1 - Español                    │
+            │  Forma de pago                    Transferencia Internacional    │
+            │  Moneda                           Dólares estadounidenses (USD)  │
+            │  Cotización                       1.452,50                       │
+            │  Pago en la misma moneda          Sí                             │
+            │                                                                  │
+            │  1 x Servicios de consultoría     1.500,50 USD                   │
+            │                                                                  │
+            │  Importe total                    1.500,50 USD                   │
+            │  CAE                              76463926585300                 │
+            │  Vencimiento CAE                  05/04/2026                     │
+            │                                                                  │
+            ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+            │                                                                  │
+            │                             APROBADO                             │
+            │                                                                  │
+            ╘══════════════════════════════════════════════════════════════════╛
 
-      ╒══════════════════════ NOTA DE CRÉDITO DE EXPORTACIÓN E ══════════════════════╕
-      │                                                                              │
-      │  Número                           00004-00000002                             │
-      │  Fecha del comprobante            26/03/2026                                 │
-      │  Comprobante asociado             Factura de exportación E 00004-00000008    │
-      │  Cliente                          ACME LLC                                   │
-      │  Domicilio del cliente            123 Main St                                │
-      │  CUIT del país del cliente        55-00000212-6                              │
-      │  País de destino                  212                                        │
-      │  Tipo de exportación              2 - Servicios                              │
-      │  Moneda                           Dólares estadounidenses (USD), cotización  │
-      │                                   1.452,50                                   │
-      │  Importe total                    300 USD                                    │
-      │  CAE                              76463926585300                             │
-      │  Vencimiento CAE                  05/04/2026                                 │
-      │                                                                              │
-      ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
-      │                                                                              │
-      │                                   APROBADO                                   │
-      │                                                                              │
-      ╘══════════════════════════════════════════════════════════════════════════════╛
+       ╒═════════════════════ NOTA DE CRÉDITO DE EXPORTACIÓN E ═════════════════════╕
+       │                                                                            │
+       │  Número                           00004-00000002                           │
+       │  Fecha del comprobante            26/03/2026                               │
+       │  Comprobante asociado             Factura de exportación E 00004-00000008  │
+       │  Cliente                          ACME LLC                                 │
+       │  Domicilio del cliente            123 Main St                              │
+       │  CUIT del país del cliente        55-00000212-6                            │
+       │  País de destino                  212                                      │
+       │  Tipo de exportación              2 - Servicios                            │
+       │  Actividad                        620100                                   │
+       │  Idioma                           1 - Español                              │
+       │  Forma de pago                    Transferencia Internacional              │
+       │  Moneda                           Dólares estadounidenses (USD)            │
+       │  Cotización                       1.452,50                                 │
+       │                                                                            │
+       │  1 x Ajuste de honorarios         300 USD                                  │
+       │                                                                            │
+       │  Importe total                    300 USD                                  │
+       │  CAE                              76463926585300                           │
+       │  Vencimiento CAE                  05/04/2026                               │
+       │                                                                            │
+       ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+       │                                                                            │
+       │                                  APROBADO                                  │
+       │                                                                            │
+       ╘════════════════════════════════════════════════════════════════════════════╛
 
                          Guardado en esta computadora el 18/11/2026

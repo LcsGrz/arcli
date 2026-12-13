@@ -157,6 +157,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Factura E:** `consultar fe`, `nce`, `nde` y Mis comprobantes muestran la E completa: país con nombre, actividad, incoterm, idioma, forma de pago e ítems.
+
+<details><summary>Detalle</summary>
+
+**El detalle de la E completo.** Antes, el detalle de una `E` en `arcli consultar` y en Mis comprobantes del asistente mostraba el cliente, el país de destino solo con su código, el tipo de exportación, los permisos, la moneda con la cotización en la misma fila y el total. Ahora muestra lo mismo que la vista previa al emitir: el país con su nombre (`212 - ESTADOS UNIDOS`), la actividad, el incoterm, el idioma (`1 - Español`), la forma de pago y los ítems entre los datos y el total, y la moneda como en A, B y C: la cotización en su fila y "Pago en la misma moneda" si se cobra así. Solo va lo que el comprobante tiene. El nombre del país sale de la tabla de WSFEX, la misma de la vista previa: `consultar` la pide junto con el comprobante y, si no contesta, va el código; si contesta lo guardado en esta computadora no va a ARCA y también va el código. Sin la tabla de unidades, un ítem en unidades no la nombra y otro dice su código (`unidad de medida 1`). El `--json` de `consultar` y `ultimos` no cambia, ni va a buscar la tabla.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).

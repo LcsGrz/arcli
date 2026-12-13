@@ -53,6 +53,7 @@ const CREDIT_NOTE: ExportIssuedVoucher = {
 const VOUCHERS = [INVOICE, CREDIT_NOTE];
 
 const exportGateway = {
+  getDestinationCountries: vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]),
   getLastVoucherNumber: vi.fn(
     async (arcaType: number, pointOfSale: number) =>
       VOUCHERS.filter((voucher) => voucher.arcaType === arcaType && voucher.pointOfSale === pointOfSale).length,
@@ -155,6 +156,34 @@ describe('consultar comprobantes de exportación E', () => {
     expect(output).toContain('123 Main St, Miami, FL');
     expect(output).toContain('76443017205075');
     expect(output).toContain('APROBADO');
+  });
+
+  it('el detalle nombra el país con la tabla de WSFEX, pedida una sola vez mientras se recorre la lista', async () => {
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, '00004-00000001'],
+      [/Qué factura de exportación E querés ver/, '00004-00000001'],
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createSession());
+
+    expect(printed()).toMatch(/País de destino\s+212 - ESTADOS UNIDOS/);
+    expect(exportGateway.getDestinationCountries).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la tabla de países falla, el detalle sale igual, con el código', async () => {
+    exportGateway.getDestinationCountries.mockRejectedValueOnce(new Error('connect ETIMEDOUT'));
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, '00004-00000001'],
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createSession());
+
+    expect(printed()).toMatch(/País de destino\s+212\s+│/);
+    expect(printed()).toContain('APROBADO');
   });
 
   it('la nota E muestra la factura que ajusta', async () => {

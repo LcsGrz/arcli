@@ -25,6 +25,7 @@ import { writeTerminalNotice } from '../../ui';
 import { createArcaQuery, createExportQuery, withQuerySpinner, writeQueryOutput } from '../arca-query';
 import { type CliArcaRuntime, type CliLocalRuntime, loadLocalRuntime } from '../arca-runtime';
 import { outputState, settleOutput } from '../closed-output';
+import { type ExportCountryNames, readExportCountryNames } from '../export-country-names';
 import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createVoucherQueryHelp } from '../help';
 import {
@@ -60,14 +61,23 @@ function requestedPointOfSale(
 
 // Lo unico que cambia con el servicio: el perfil con su gateway.
 
-function openVoucherQuery(
-  command: Command,
-  voucher: QueryableVoucher,
-): { readonly runtime: CliArcaRuntime; readonly source: VoucherSource } {
+/** `countryNames`: solo en la E, la tabla de países para nombrar el destino en el detalle. */
+interface OpenedVoucherQuery {
+  readonly countryNames?: () => Promise<ExportCountryNames> | undefined;
+  readonly runtime: CliArcaRuntime;
+  readonly source: VoucherSource;
+}
+
+function openVoucherQuery(command: Command, voucher: QueryableVoucher): OpenedVoucherQuery {
   if (voucher.service === 'wsfex') {
     const { gateway, runtime } = createExportQuery(command);
 
-    return { runtime, source: { ...voucher, gateway } };
+    return {
+      // Con `--json` no se muestra: no se consulta.
+      countryNames: () => (runtime.outputJson ? undefined : readExportCountryNames(gateway)),
+      runtime,
+      source: { ...voucher, gateway },
+    };
   }
 
   const { gateway, runtime } = createArcaQuery(command, (arca) => new ArcaVoucherHistoryGateway(arca));
@@ -220,6 +230,9 @@ export function registerVoucherQueryCommands(program: Command): void {
       const local = loadLocalRuntime(getGlobalOptions(self));
       const pointOfSale = requestedPointOfSale(options, local);
       const waiting = waitingSpinner(local);
+      // La E nombra el país de destino con la tabla de WSFEX, en paralelo con el comprobante y bajo el mismo spinner.
+      // Si contesta lo guardado en esta computadora no se consulta: esa respuesta no toca ARCA.
+      let countryNames: ExportCountryNames | undefined;
       const detailed = await lookupVoucher(
         voucher,
         { environment: local.environment, number, pointOfSale },
@@ -229,12 +242,17 @@ export function registerVoucherQueryCommands(program: Command): void {
             // Lo que se esperó al leer ya pasó: el aviso del certificado y el spinner de ARCA van limpios.
             waiting.stop();
 
-            const { runtime, source } = openVoucherQuery(self, voucher);
+            const opened = openVoucherQuery(self, voucher);
 
-            return withQuerySpinner(runtime, (spinner) => {
+            return withQuerySpinner(opened.runtime, async (spinner) => {
               waiting.follow(spinner);
 
-              return run(source);
+              const names = opened.countryNames?.();
+              const result = await run(opened.source);
+
+              countryNames = await names;
+
+              return result;
             });
           },
           records:
@@ -246,7 +264,11 @@ export function registerVoucherQueryCommands(program: Command): void {
 
       writeQueryOutput(local, {
         json: () => serializeLookedUpDetail(detailed),
-        text: () => formatLookedUpDetailAsText(detailed),
+        text: () =>
+          formatLookedUpDetailAsText(detailed, {
+            countryName:
+              detailed.service === 'wsfex' ? countryNames?.get(detailed.voucher.destinationCountry) : undefined,
+          }),
       });
 
       await warnLocalLookup(local, detailed);
