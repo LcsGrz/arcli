@@ -38,6 +38,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo (#417).
 - **Factura E:** ítems a precio 0, descuentos (unidad 99) y anticipos (unidad 97) con `--item`, `--cargar` y el asistente, también en las notas E (#441).
 - **Asistente:** "Varias alícuotas" en "Alícuota de IVA" carga cada alícuota con su monto, como `--alicuota TASA:MONTO` repetido, también en notas y Repetir (#439).
+- **Docs:** guía para usar ARCLI desde tu backend: llamarlo desde Python, PHP o Node, leer su JSON y no emitir dos veces (#444).
 
 <details><summary>Detalle</summary>
 
@@ -68,6 +69,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Copiar el comando equivalente.** Antes, para guardar el comando equivalente había que seleccionarlo con el mouse. Ahora, en el asistente, con el comando en pantalla, la tecla c de "¿Emitimos?" lo copia con `pbcopy` (macOS), `clip.exe` (Windows) o `wl-copy`, `xclip` o `xsel` (Linux) y avisa "Copiado."; si no se pudo, lo dice y el comando sigue arriba. Con `asistente.comandoEquivalente` en no, no hay tecla. "¿Emitimos?" ya no filtra al escribir, en el asistente ni en los comandos: son tres o cuatro botones.
 
 **Varias alícuotas en el asistente.** Antes, un comprobante A o B con ítems a distintas alícuotas solo salía con `--alicuota TASA:MONTO` repetido en el comando; una nota sobre una factura así solo podía ser parcial, y al repetirla había que elegir una alícuota. Ahora "Alícuota de IVA:" suma **Varias alícuotas**: se carga cada una con su monto IVA incluido ("Alícuota 2:", "Monto con IVA al 10,5%:", que arranca con lo que falta del total) y "¿Agregamos otra alícuota?". Si no suman el total menos el exento y el no gravado, vuelve a ellas con el aviso, la misma regla que el CLI. Vale en facturas, recibos, FCE y notas A y B. Repetir copia las alícuotas de la factura, y "Anular el total" en una nota también. El comando equivalente lleva una `--alicuota TASA:MONTO` por cada una. Elegir una sola tasa sigue igual.
+
+**Usar ARCLI desde tu backend.** Una guía nueva, [docs/usar-desde-backend.md](docs/usar-desde-backend.md), para correr `arcli` como proceso desde tu sistema: `--cargar` con `--json`, qué leer de stdout y stderr, los exit codes, una carpeta `ARCLI_CONFIG_DIR` por CUIT, una emisión a la vez por CUIT y punto de venta, y verificar con `arcli ultimos` antes de reintentar. Trae ejemplos en Python, PHP y Node que previsualizan en testing. No cambia ningún comando, flag ni clave.
 
 </details>
 

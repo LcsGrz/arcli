@@ -32,6 +32,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Clientes](clientes.md): la agenda de clientes de esta computadora, con `arcli clientes`.
 - [PDF de comprobantes](pdf-en-corto.md): cómo se activa y dónde queda ([guía completa](pdf.md): leyendas, datos opcionales y la E).
 - [Lotes, JSON y automatización](lotes-y-json.md)
+- [Usar ARCLI desde tu backend](usar-desde-backend.md): correrlo como proceso desde Python, PHP o Node, sin emitir dos veces.
 
 ## Referencia
 

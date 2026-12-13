@@ -14,6 +14,8 @@
 - **Se emitió si y solo si** `previsualizacion` es `false` y `cae` no es `null`. En la vista previa, `estado` es
   `previsualizacion`. La excepción es el error `EMISSION_UNCERTAIN`: no trae `cae` y puede haberse emitido.
   Con `cae` está emitido aunque haya `errores` (`estado` es `observado`): no lo repitas.
+- Una emisión a la vez por CUIT y punto de venta: dos a la vez piden el mismo número y ARCA rechaza una (`10016`).
+  ARCLI no lo frena; desde un sistema propio, ver "Usar ARCLI desde tu backend" (enlace en "Más detalle").
 - Reintentos:
   - Al facturar se puede reintentar igual: `TRANSIENT_ERROR`, `ARCA_LAST_VOUCHER_ERROR` (salvo un punto de venta no
     habilitado) y `UNEXPECTED_ERROR` de red. Ese comprobante no se emitió.
@@ -431,6 +433,7 @@ Cada página del sitio también está en Markdown, con la ruta terminada en `.md
 - https://github.com/LcsGrz/arcli/blob/main/docs/cli-reference.md: referencia completa de comandos y flags.
 - https://github.com/LcsGrz/arcli/blob/main/docs/configuration.md: config persistente, claves soportadas, ticketPath.
 - https://github.com/LcsGrz/arcli/blob/main/docs/validation-rules.md y https://github.com/LcsGrz/arcli/blob/main/docs/input-output.md: reglas de validación y formatos de entrada/salida, con el JSON de cada comando y los códigos de error.
+- https://github.com/LcsGrz/arcli/blob/main/docs/usar-desde-backend.md: usar ARCLI desde tu backend (Python, PHP, Node): `--cargar` y `--json`, stdout y stderr, exit codes, `ARCLI_CONFIG_DIR` por CUIT, una emisión a la vez por CUIT y punto de venta, y verificar con `arcli ultimos` antes de reintentar.
 - https://github.com/LcsGrz/arcli/blob/main/docs/troubleshooting.md: errores comunes de ARCA y cómo resolverlos.
 - https://github.com/LcsGrz/arcli/blob/main/docs/pdf.md: PDF de comprobantes, plugin, carpeta y nombre del archivo.
 - https://github.com/LcsGrz/arcli/blob/main/docs/modo-interactivo.md: asistente interactivo (un agente no debe usarlo).
