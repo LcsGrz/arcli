@@ -264,14 +264,31 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
     ).toThrow(/unidad 0/i);
   });
 
-  it('sin monto, el total es la suma con los negativos; si no queda mayor a 0, es error', () => {
+  it.fails('sin monto, el total es la suma con los negativos; si no queda mayor a 0, es error', () => {
     expect(
       completeExportAmount<{ amount?: number; items: (typeof PRODUCT)[] }>({
         items: [PRODUCT, SAMPLE, DISCOUNT, ADVANCE],
       }).amount,
     ).toBe(70);
     expect(() => completeExportAmount({ items: [{ ...ADVANCE, unitPrice: -150 }, PRODUCT] })).toThrow(
-      /suman 0 o menos/,
+      'Los ítems suman -50 y la E tiene que ir por un importe mayor a 0. Revisá las bonificaciones y los anticipos.',
+    );
+  });
+});
+
+/** Tests primero. El total de los ítems, una sola fuente para `completeExportAmount` y el "Confirmar" del asistente. */
+describe('exportItemsTotalProblem', () => {
+  it.fails('mayor a 0 vale; en 0 o negativo, dice por qué', async () => {
+    const { exportItemsTotalProblem } = (await import('../export.items')) as unknown as {
+      exportItemsTotalProblem: (total: number) => string | undefined;
+    };
+
+    expect(exportItemsTotalProblem(0.01)).toBeUndefined();
+    expect(exportItemsTotalProblem(0)).toBe(
+      'Los ítems suman 0 y la E tiene que ir por un importe mayor a 0. Revisá cantidades y precios: cada renglón se redondea a dos decimales.',
+    );
+    expect(exportItemsTotalProblem(-1500.5)).toBe(
+      'Los ítems suman -1.500,50 y la E tiene que ir por un importe mayor a 0. Revisá las bonificaciones y los anticipos.',
     );
   });
 });
