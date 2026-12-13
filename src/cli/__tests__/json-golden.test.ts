@@ -1783,14 +1783,33 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     });
 
     it('fe con CAE, un error y un motivo: la sugerencia del motivo sigue', async () => {
+      // La 15 de `Motivos_Obs` (WSFEX 2.1.8), como la 10236 en A, B y C: no pide corregir nada.
+      sdk.wsfex.authorize.mockImplementation(
+        approvedExport({ Motivos_Obs: '15' }, { FEXErr: { ErrCode: 1, ErrMsg: 'permiso' } }),
+      );
+
+      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([
+        expect.stringContaining('categoría de Monotributo'),
+        EMITTED_HINT,
+      ]);
+    });
+
+    it('nce con CAE y la observación 17 (supera al asociado): la explica sin proponer repetirla', async () => {
+      sdk.wsfex.authorize.mockImplementation(approvedExport({ Motivos_Obs: '17' }));
+
+      expect(await showsCae(NCE, CAE_E)).toMatchObject({
+        estado: 'observado',
+        observaciones: ['17'],
+        sugerencias: [expect.stringMatching(/^ARCA avisa que la nota de crédito supera.*No es un rechazo/)],
+      });
+    });
+
+    it('fe con CAE, un error y un motivo que pide corregir un dato: solo que no la repita', async () => {
       sdk.wsfex.authorize.mockImplementation(
         approvedExport({ Motivos_Obs: 'incoterm' }, { FEXErr: { ErrCode: 1, ErrMsg: 'permiso' } }),
       );
 
-      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([
-        expect.stringContaining('`--incoterm`'),
-        EMITTED_HINT,
-      ]);
+      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([EMITTED_HINT]);
     });
 
     it.each<[string, () => unknown, string[]]>([
@@ -1976,6 +1995,20 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       process.exitCode = undefined;
       expect((await showsCae(FC, CAE)).sugerencias).toEqual([EMITTED_HINT]);
     });
+
+    // Lo que se sugiere para un rechazo de la E (la moneda, el incoterm) no sale con CAE.
+    it.each(['La moneda no es valida', 'El incoterm no es valido'])(
+      'fe con CAE y el motivo "%s": se ve, sin la sugerencia de un rechazo',
+      async (Motivos_Obs) => {
+        sdk.wsfex.authorize.mockImplementation(approvedExport({ Motivos_Obs }));
+
+        expect(await showsCae(FE_APPROVABLE, CAE_E)).toMatchObject({
+          estado: 'observado',
+          observaciones: [Motivos_Obs],
+          sugerencias: [EMITTED_OBSERVED_HINT],
+        });
+      },
+    );
 
     it.each(['La actividad no es valida', 'El numero no es correlativo'])(
       'fe con CAE y el motivo "%s": se ve, y no propone repetirlo',

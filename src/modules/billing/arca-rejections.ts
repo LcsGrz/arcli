@@ -1,5 +1,7 @@
 import { POINT_OF_SALE_GUIDE_URL, TROUBLESHOOTING_URL } from '../../lib/links';
 
+import { EMITTED_WITH_ERROR_SUGGESTION, EMITTED_WITH_OBSERVATION_SUGGESTION } from './emission-response';
+
 /**
  * Rechazos y observaciones de WSFE que arcli no puede anticipar, con que paso y que hacer. Los que arcli valida antes
  * de enviar (ventana de fechas, IVA por letra, opcionales FCE...) estan igual: si ARCA los devuelve, el texto ayuda.
@@ -7,7 +9,7 @@ import { POINT_OF_SALE_GUIDE_URL, TROUBLESHOOTING_URL } from '../../lib/links';
  * Los que ARCA no informa con codigo se reconocen por el mensaje.
  */
 export interface ArcaRejection {
-  /** Codigos de `Errors` u `Observaciones` de WSFE. */
+  /** Codigos de `Errors` u `Observaciones` de WSFE (en la E, de `FEXErr` o `Motivos_Obs`). */
   readonly codes: readonly number[];
   readonly guide?: string;
   /** Para los que llegan sin codigo o con uno que varia. */
@@ -18,7 +20,24 @@ export interface ArcaRejection {
   readonly todo: string;
 }
 
-/** @internal Exportado para los tests. */
+/** El importe excede el tope de la categoria de Monotributo: la misma observacion en WSFE y en WSFEX, con otro codigo. */
+export const MONOTRIBUTO_CATEGORY_LIMIT: Omit<ArcaRejection, 'codes'> = {
+  guide: `${TROUBLESHOOTING_URL}#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo`,
+  todo: 'No es un rechazo: el comprobante está emitido. Tenelo en cuenta para la próxima recategorización; los topes de cada categoría están en `arcli monotributo`.',
+  what: 'ARCA avisa que el importe del comprobante excede el límite de tu categoría de Monotributo.',
+};
+
+/** Lo mismo, con el tope de la categoria maxima. */
+export const MONOTRIBUTO_MAX_CATEGORY_LIMIT: Omit<ArcaRejection, 'codes'> = {
+  guide: `${TROUBLESHOOTING_URL}#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo`,
+  todo: 'No es un rechazo: el comprobante está emitido. ARCA avisa que quedarías excluido del Monotributo y que tendrías que darte de alta en el régimen general: consultalo con tu contador. Los topes están en `arcli monotributo`.',
+  what: 'ARCA avisa que el importe del comprobante excede el límite de la categoría máxima del Monotributo.',
+};
+
+/** Lo que se sugiere ante un rechazo que no esta en la tabla. */
+const GENERIC_REJECTION_SUGGESTION = 'Revisá observaciones y errores de ARCA antes de volver a emitir.';
+
+/** La tabla de WSFE. */
 export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
   {
     codes: [10005, 11002],
@@ -89,21 +108,11 @@ export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
     todo: 'No es un rechazo: el comprobante está emitido. Si el receptor no es monotributista, revisalo con `arcli padron <cuit>`; en testing la observación sale también con otros CUITs.',
     what: 'ARCA ve al receptor como monotributista: el crédito fiscal de la factura A solo lo puede computar por el "Procedimiento permanente de transición al Régimen General".',
   },
-  {
-    // MONO-6: observaciones de WSFEv1 v4.7 (10236 con CAE, 817 con CAEA). Por la redaccion, compara el importe del
-    // comprobante con el tope de la categoria, no lo facturado en el año.
-    codes: [10236, 817],
-    guide: `${TROUBLESHOOTING_URL}#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo`,
-    todo: 'No es un rechazo: el comprobante está emitido. Tenelo en cuenta para la próxima recategorización; los topes de cada categoría están en `arcli monotributo`.',
-    what: 'ARCA avisa que el importe del comprobante excede el límite de tu categoría de Monotributo.',
-  },
-  {
-    // MONO-6: 10235 con CAE, 816 con CAEA.
-    codes: [10235, 816],
-    guide: `${TROUBLESHOOTING_URL}#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo`,
-    todo: 'No es un rechazo: el comprobante está emitido. ARCA avisa que quedarías excluido del Monotributo y que tendrías que darte de alta en el régimen general: consultalo con tu contador. Los topes están en `arcli monotributo`.',
-    what: 'ARCA avisa que el importe del comprobante excede el límite de la categoría máxima del Monotributo.',
-  },
+  // MONO-6: observaciones de WSFEv1 v4.7 (10236 con CAE, 817 con CAEA). Por la redaccion, compara el importe del
+  // comprobante con el tope de la categoria, no lo facturado en el año.
+  { ...MONOTRIBUTO_CATEGORY_LIMIT, codes: [10236, 817] },
+  // MONO-6: 10235 con CAE, 816 con CAEA.
+  { ...MONOTRIBUTO_MAX_CATEGORY_LIMIT, codes: [10235, 816] },
   {
     codes: [10069],
     guide: `${TROUBLESHOOTING_URL}#el-receptor-coincide-con-el-emisor`,
@@ -144,15 +153,57 @@ export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
   },
 ];
 
+/** @internal Exportado para los tests. */
 export function formatArcaRejection(rejection: ArcaRejection): string {
   const text = `${rejection.what} ${rejection.todo}`;
 
   return rejection.guide ? `${text} Más info: ${rejection.guide}` : text;
 }
 
-/** Las filas que coinciden por codigo o por mensaje, en el orden de la tabla. */
-export function findArcaRejections(codes: readonly number[], messages: string): ArcaRejection[] {
-  return ARCA_REJECTIONS.filter(
-    (rejection) => rejection.codes.some((code) => codes.includes(code)) || Boolean(rejection.pattern?.test(messages)),
+/**
+ * Las filas que coinciden por codigo o por mensaje, en el orden de la tabla. Cada patron se prueba contra cada mensaje,
+ * no contra todos juntos. Por defecto, la tabla de WSFE; la E pasa la suya (`export.rejections.ts`).
+ *
+ * @internal Exportado para los tests.
+ */
+export function findArcaRejections(
+  codes: readonly number[],
+  messages: readonly string[],
+  table: readonly ArcaRejection[] = ARCA_REJECTIONS,
+): ArcaRejection[] {
+  return table.filter(
+    (rejection) =>
+      rejection.codes.some((code) => codes.includes(code)) ||
+      messages.some((message) => Boolean(rejection.pattern?.test(message))),
   );
+}
+
+/**
+ * Las sugerencias de una respuesta de la llamada que emite, A, B, C y E, con la tabla de rechazos de su servicio. Con
+ * CAE no sale ninguna fila que proponga emitir de nuevo (`retry`): en su lugar, que no lo repita. Un rechazo sin fila
+ * pide revisar lo que dijo ARCA.
+ */
+export function suggestFromRejections(options: {
+  /** Los codigos de errores y observaciones. Con CAE y un error, solo los de las observaciones. */
+  readonly codes: readonly number[];
+  /** Hay CAE (no es un rechazo). */
+  readonly emitted: boolean;
+  /** Hay CAE y ademas un error: las sugerencias del error pueden proponer emitir de nuevo. */
+  readonly emittedWithError: boolean;
+  readonly messages: readonly string[];
+  readonly table: readonly ArcaRejection[];
+}): string[] {
+  const rejections = findArcaRejections(options.codes, options.messages, options.table);
+  const shown = options.emitted ? rejections.filter(({ retry }) => !retry) : rejections;
+  const suggestions = shown.map(formatArcaRejection);
+
+  if (!options.emitted && suggestions.length === 0) {
+    suggestions.push(GENERIC_REJECTION_SUGGESTION);
+  }
+
+  if (options.emittedWithError) {
+    return [...suggestions, EMITTED_WITH_ERROR_SUGGESTION];
+  }
+
+  return shown.length < rejections.length ? [...suggestions, EMITTED_WITH_OBSERVATION_SUGGESTION] : suggestions;
 }

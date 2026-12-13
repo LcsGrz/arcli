@@ -29,8 +29,8 @@
     unos minutos, y si nombra un dato, corregilo. Un no constatado (exit `2`) es la respuesta: con los mismos datos da
     lo mismo; revisá el dato que nombra `observaciones` (por ejemplo `110`, el importe) o avisale a la persona: puede
     ser un comprobante falso o mal copiado.
-  - Las observaciones 10236/817 y 10235/816 (el importe excede el tope de la categoría del Monotributo o de la
-    máxima) no son un rechazo: el comprobante está emitido y `sugerencias` lo explica.
+  - Las observaciones 10236/817 y 10235/816 (en la E, 15 y 14: el importe excede el tope de la categoría del
+    Monotributo o de la máxima) no son un rechazo: el comprobante está emitido y `sugerencias` lo explica.
 - La vista previa de A, B y C no pide número ni CAE, pero puede salir a ARCA: con `--cuit` sin `--ir` (padrón),
   en moneda extranjera (la cotización oficial: sin `--cm` para usarla y con `--cm` para compararla) y en las notas
   (el asociado). La de `fe` sale siempre (tablas de WSFEX). Todas necesitan el
