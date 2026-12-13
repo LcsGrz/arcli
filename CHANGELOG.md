@@ -168,7 +168,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Factura E:** la fila de las observaciones de la `E` en la vista previa se llama "Observaciones del comprobante", distinta de las de ARCA.
+- **Factura E:** la fila de las observaciones de la `E` en la vista previa se llama "Observaciones del comprobante", distinta de las de ARCA (#445).
 
 <details><summary>Detalle</summary>
 
