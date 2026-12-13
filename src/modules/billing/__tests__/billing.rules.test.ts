@@ -297,9 +297,9 @@ describe('reglas de A, B y C (billing.rules.ts)', () => {
     ).toBeUndefined();
   });
 
-  // Tests primero: en punto flotante USD 7.750 a 1290,32258 dan 9.999.999,995 (abajo del tope); en pesos exactos, como
+  // En punto flotante USD 7.750 a 1290,32258 dan 9.999.999,995 (abajo del tope); en pesos exactos, como
   // los pasa el Libro IVA, son $ 10.000.000,00. A 1290,322579 son $ 9.999.999,99, un centavo menos.
-  it.fails('consumer-identification-threshold: en moneda extranjera decide con el total en pesos exacto', () => {
+  it('consumer-identification-threshold: en moneda extranjera decide con el total en pesos exacto', () => {
     const consumer = { documentType: 'consumidor-final' as const };
     const requires = (totalAmount: number, exchangeRate: number) =>
       check(CONSUMER_IDENTIFICATION_THRESHOLD_RULE, { ...consumer, totalAmount }, context('fb', { exchangeRate })) !==

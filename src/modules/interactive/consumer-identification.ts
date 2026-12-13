@@ -1,5 +1,5 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { isForeignCurrency } from '../billing/billing.currency';
+import { isForeignCurrency, totalInPesos } from '../billing/billing.currency';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from '../billing/billing.iva-receptor';
 import { formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
 import type { BillingCommandInput, BillingDocumentType } from '../billing/billing.schemas';
@@ -36,8 +36,8 @@ export function consumerIdentificationNotice(): string {
 }
 
 /**
- * El total en pesos, como lo compara el CLI (total × cotizacion). `undefined` si todavia no se sabe: en moneda
- * extranjera sin cotizacion (la oficial de ARCA, que se consulta despues).
+ * El total en pesos, como lo compara el CLI (`totalInPesos`: total × cotizacion exacto, al centavo). `undefined` si
+ * todavia no se sabe: en moneda extranjera sin cotizacion (la oficial de ARCA, que se consulta despues).
  */
 export function amountInPesos(input: AmountInPesosInput): number | undefined {
   if (input.totalAmount === undefined) {
@@ -49,7 +49,7 @@ export function amountInPesos(input: AmountInPesosInput): number | undefined {
   }
 
   return !input.sameCurrency && typeof input.exchangeRate === 'number'
-    ? input.totalAmount * input.exchangeRate
+    ? totalInPesos(input.totalAmount, input.exchangeRate)
     : undefined;
 }
 
