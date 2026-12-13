@@ -16,6 +16,7 @@ import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { formatVoucherText, type VoucherTextOptions } from '../billing/voucher-text';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
+import { isAmountOnlyUnit } from './export.items';
 import { formatRawResponse } from './export.serialize';
 import { EXPORT_TYPES, type ExportExecutionResult, type ExportPermitCheckStatus } from './export.types';
 
@@ -114,10 +115,15 @@ function formatItemLines(
   });
 }
 
+/** La 97 y la 99 van a ARCA con cantidad 0 (1775): se muestran sin "0 x", solo con el importe. */
 function formatItemRows(result: ExportExecutionResult): Array<{ amount: string; description: string }> {
   return result.payload.Items.Item.map((item) => ({
     amount: formatAmount(result, item.Pro_total_item),
-    description: `${item.Pro_qty} x ${item.Pro_ds} (${formatUnit(result, item.Pro_umed)})`.replace(/\s+/g, ' '),
+    description:
+      `${isAmountOnlyUnit(item.Pro_umed) ? '' : `${item.Pro_qty} x `}${item.Pro_ds} (${formatUnit(result, item.Pro_umed)})`.replace(
+        /\s+/g,
+        ' ',
+      ),
   }));
 }
 

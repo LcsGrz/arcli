@@ -1,8 +1,8 @@
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { sumExportItems } from '../export/export.items';
+import { isAmountOnlyUnit, sumExportItems } from '../export/export.items';
 import {
   DEFAULT_EXPORT_LANGUAGE,
-  EXPORT_TOTAL_ONLY_UNIT_CODES,
+  EXPORT_UNSUPPORTED_UNIT_CODE,
   type ExportIssuedItem,
   type ExportIssuedVoucher,
   type ExportItemInput,
@@ -49,9 +49,9 @@ function itemsLimitation(items: readonly ExportIssuedItem[], total: number): str
     return 'El comprobante tiene ítems con bonificación, que el asistente no informa: sale un renglón con el monto total.';
   }
 
-  // 1775: las unidades 0, 97 y 99 van sin cantidad ni precio, y ARCLI todavia no las acepta.
-  if (items.some((item) => EXPORT_TOTAL_ONLY_UNIT_CODES.includes(item.unit))) {
-    return 'El comprobante tiene ítems de seña, anticipo o bonificación (unidades 97 y 99), que el asistente no informa: sale un renglón con el monto total.';
+  // 1775: la unidad 0 va sin cantidad ni precio, y ARCLI no la acepta (`unsupportedUnitProblem`).
+  if (items.some((item) => item.unit === EXPORT_UNSUPPORTED_UNIT_CODE)) {
+    return `El comprobante tiene ítems con la unidad ${EXPORT_UNSUPPORTED_UNIT_CODE}, que ARCLI no informa: sale un renglón con el monto total.`;
   }
 
   if (sumExportItems(copiedItems(items)) !== total) {
@@ -61,19 +61,23 @@ function itemsLimitation(items: readonly ExportIssuedItem[], total: number): str
   return undefined;
 }
 
+/**
+ * Como se carga cada item. La 97 (sena o anticipo) y la 99 (bonificacion) vienen de ARCA con cantidad y precio en 0 y el
+ * importe en el total (1775): se cargan como 1 x el importe, que es como se escriben en `--item` y en el asistente.
+ */
 function copiedItems(items: readonly ExportIssuedItem[]): ExportItemInput[] {
   return items.map((item) => ({
     code: item.code,
     description: item.description,
-    quantity: item.quantity,
+    quantity: isAmountOnlyUnit(item.unit) ? 1 : item.quantity,
     unit: item.unit,
-    unitPrice: item.unitPrice,
+    unitPrice: isAmountOnlyUnit(item.unit) ? item.total : item.unitPrice,
   }));
 }
 
 /**
  * Los items de una factura o nota E, para arrancar el editor (NAV-10): los mismos si se pueden informar igual y suman
- * su total; si no (bonificacion, sena o anticipo, o no suman), un renglon por el total, con el motivo. Sin items,
+ * su total; si no (bonificacion en `Pro_bonificacion`, la unidad 0, o no suman), un renglon por el total, con el motivo. Sin items,
  * tambien un renglon por el total, sin motivo: es lo que ARCA tiene.
  */
 export function copyExportItems(voucher: Pick<ExportIssuedVoucher, 'items' | 'total'>): ExportItemsCopy {

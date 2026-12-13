@@ -135,14 +135,14 @@ describe('buildExportItems', () => {
     ).toThrow('La suma de los ítems (1.000,50 USD) no coincide con `--monto` (`montoTotal`), que es 1.500 USD.');
   });
 
-  it('rechaza cantidades y precios que no son positivos', () => {
+  it('rechaza una cantidad que no es positiva y un precio negativo (1800)', () => {
     expect(() =>
       buildExportItems([{ description: 'Uno', quantity: 0, unitPrice: 100 }], 0, UNITS, 'Según detalle'),
     ).toThrow(/cantidad/);
 
     expect(() => {
-      buildExportItems([{ description: 'Uno', quantity: 1, unitPrice: 0 }], 1, UNITS, 'Según detalle');
-    }).toThrow(/precio/);
+      buildExportItems([{ description: 'Uno', quantity: 1, unitPrice: -1 }], 1, UNITS, 'Según detalle');
+    }).toThrow(/precio.*error 1800/);
   });
 
   // TEST-23: el JSON de `--cargar` acepta `"descripcion": ""`; sin este control iba a ARCA sin descripción.
@@ -200,13 +200,13 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
   const DISCOUNT = { description: 'Descuento', quantity: 1, unit: 99, unitPrice: -10 };
   const ADVANCE = { description: 'Anticipo', quantity: 1, unit: 97, unitPrice: -20 };
 
-  it.fails('`--item` acepta un precio negativo y uno en 0', () => {
+  it('`--item` acepta un precio negativo y uno en 0', () => {
     expect(parseExportItemArgument('Descuento|1|-10|99')).toMatchObject({ unit: 99, unitPrice: -10 });
     expect(parseExportItemArgument('Anticipo|1|-1.500,50|97')).toMatchObject({ unit: 97, unitPrice: -1500.5 });
     expect(parseExportItemArgument('Muestra sin cargo|1|0')).toMatchObject({ unitPrice: 0 });
   });
 
-  it.fails('le manda a ARCA la 97 y la 99 con cantidad y precio en 0 y el importe en el total (1775)', () => {
+  it('le manda a ARCA la 97 y la 99 con cantidad y precio en 0 y el importe en el total (1775)', () => {
     const result = buildExportItems([PRODUCT, SAMPLE, DISCOUNT, ADVANCE], 70, SPECIAL_UNITS, 'Según detalle');
 
     expect(result.total).toBe(70);
@@ -223,7 +223,7 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
     ]);
   });
 
-  it.fails('la unidad por nombre también: "bonificación" es la 99', () => {
+  it('la unidad por nombre también: "bonificación" es la 99', () => {
     const result = buildExportItems(
       [PRODUCT, { ...DISCOUNT, unit: 'bonificación' }],
       90,
@@ -234,7 +234,7 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
     expect(result.items[1]).toMatchObject({ Pro_qty: 0, Pro_total_item: -10, Pro_umed: 99 });
   });
 
-  it.fails('la seña o anticipo puede ser positiva (la factura del anticipo) o en 0 (1810)', () => {
+  it('la seña o anticipo puede ser positiva (la factura del anticipo) o en 0 (1810)', () => {
     expect(buildExportItems([{ ...ADVANCE, unitPrice: 500 }], 500, SPECIAL_UNITS, 'x').items[0]).toMatchObject({
       Pro_qty: 0,
       Pro_total_item: 500,
@@ -243,7 +243,7 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
     expect(buildExportItems([PRODUCT, { ...ADVANCE, unitPrice: 0 }], 100, SPECIAL_UNITS, 'x').total).toBe(100);
   });
 
-  it.fails('la bonificación tiene que ser negativa (1810)', () => {
+  it('la bonificación tiene que ser negativa (1810)', () => {
     for (const unitPrice of [10, 0]) {
       expect(() =>
         buildExportItems([PRODUCT, { ...DISCOUNT, unitPrice }], 100 + unitPrice, SPECIAL_UNITS, 'x'),
@@ -251,7 +251,7 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
     }
   });
 
-  it.fails('un precio negativo con otra unidad es error (1800)', () => {
+  it('un precio negativo con otra unidad es error (1800)', () => {
     expect(() => buildExportItems([PRODUCT, { ...DISCOUNT, unit: 7 }], 90, SPECIAL_UNITS, 'x')).toThrow(
       /"Descuento".*error 1800/,
     );
@@ -264,13 +264,13 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
     ).toThrow(/unidad 0/i);
   });
 
-  it.fails('sin monto, el total es la suma con los negativos; si no queda mayor a 0, es error', () => {
+  it('sin monto, el total es la suma con los negativos; si no queda mayor a 0, es error', () => {
     expect(
       completeExportAmount<{ amount?: number; items: (typeof PRODUCT)[] }>({
         items: [PRODUCT, SAMPLE, DISCOUNT, ADVANCE],
       }).amount,
     ).toBe(70);
-    expect(() => completeExportAmount({ items: [{ ...ADVANCE, unitPrice: -100 }, PRODUCT] })).toThrow(
+    expect(() => completeExportAmount({ items: [{ ...ADVANCE, unitPrice: -150 }, PRODUCT] })).toThrow(
       /suman 0 o menos/,
     );
   });

@@ -75,6 +75,11 @@ const over = (shortcut: string) => ['--ac', shortcut, '--apv', '3', '--ar', '12'
 const MONTH = ['--periodo-desde', '01/10/2026', '--periodo-hasta', '31/10/2026'];
 const CLIENT = ['--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'];
 const FE = ['fe', ...CLIENT, '-m', '1500', '--item', '001|Servicios|1|1500|unidad'];
+/** Precio 0 (1800), bonificación (99) y anticipo (97): la 97 y la 99 van con cantidad y precio en 0 (1775, 1810). */
+const SPECIAL_ITEMS = [
+  ...['--item', 'Producto|1|1530|unidad', '--item', 'Muestra sin cargo|2|0'],
+  ...['--item', 'Descuento|1|-10|bonificación', '--item', 'Anticipo|1|-20|97'],
+];
 const PERMITS = ['--permiso-existente', '--permiso', '26001EC01000123A', '--permiso', '26001EC01000124B'];
 
 const FOR_RI = { DocNro: CLIENT_CUIT, DocTipo: 80, ImpTotal: 5_000_000 };
@@ -128,6 +133,7 @@ const CASES: ReadonlyArray<readonly [string, readonly string[], Record<string, u
       ...['--id-solicitud', '77', '--idioma', '1', '--cotizacion-moneda', '1450,25'],
     ],
   ],
+  ['fe-items-especiales', ['fe', ...CLIENT, ...SPECIAL_ITEMS]],
   ['nce', ['nce', '-m', '500', '--ar', '1', '--apv', '3']],
   ['nde', ['nde', '-m', '500', '--ar', '1', '--apv', '3']],
   [
@@ -171,6 +177,36 @@ describe('la solicitud que recibe ARCA', () => {
       await expect(text).toMatchFileSnapshot(`__golden__/solicitudes/${name}.txt`);
     },
   );
+
+  it('con --cargar, la E con precio 0, bonificación (99) y anticipo (97) manda lo mismo que con --item', async () => {
+    const path = join(profile.configDirectory, 'e.json');
+
+    writeFileSync(
+      path,
+      JSON.stringify({
+        cliente: 'ACME LLC',
+        domicilioCliente: '123 Main St',
+        items: [
+          { cantidad: 1, descripcion: 'Producto', precioUnitario: 1530, unidad: 'unidad' },
+          { cantidad: 2, descripcion: 'Muestra sin cargo', precioUnitario: 0 },
+          { cantidad: 1, descripcion: 'Descuento', precioUnitario: -10, unidad: 'bonificación' },
+          { cantidad: 1, descripcion: 'Anticipo', precioUnitario: -20, unidad: 97 },
+        ],
+        paisDestino: 212,
+      }),
+    );
+    await emit(['fe', '--cargar', path]);
+
+    const [[fromFile]] = sdk.wsfex.authorize.mock.calls as unknown as [[{ Cmp: Record<string, unknown> }]];
+
+    sdk.wsfex.authorize.mockClear();
+    await createProgram().parseAsync(['node', 'arcli', 'fe', ...CLIENT, ...SPECIAL_ITEMS, '--emitir', '--json']);
+
+    const [[fromFlags]] = sdk.wsfex.authorize.mock.calls as unknown as [[{ Cmp: Record<string, unknown> }]];
+
+    expect(fromFile.Cmp.Items).toEqual(fromFlags.Cmp.Items);
+    expect(fromFile.Cmp).toMatchObject({ Imp_total: 1500 });
+  });
 
   it('un lote: cada solicitud con su número y sus datos', async () => {
     const path = join(profile.configDirectory, 'lote.json');

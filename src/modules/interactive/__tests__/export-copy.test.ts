@@ -114,7 +114,7 @@ describe('copyExportItems (NAV-10)', () => {
     ]);
   });
 
-  it('con bonificación, seña o anticipo, o ítems que no suman el total, avisa y arranca con un renglón por el total', () => {
+  it('con bonificación en el ítem, la unidad 0 o ítems que no suman el total, avisa y arranca con un renglón por el total', () => {
     const summary = [{ description: 'Según detalle', quantity: 1, unit: 7, unitPrice: 1500 }];
     // Con un solo ítem bonificado alcanza.
     const discounted = copyExportItems({
@@ -124,9 +124,9 @@ describe('copyExportItems (NAV-10)', () => {
         { description: 'Extra', discount: 100, quantity: 6, total: 500, unit: 7, unitPrice: 100 },
       ],
     });
-    const advance = copyExportItems({
+    const unitZero = copyExportItems({
       ...INVOICE,
-      items: [{ description: 'Anticipo', discount: 0, quantity: 0, total: 1500, unit: 97, unitPrice: 0 }],
+      items: [{ description: 'Otro', discount: 0, quantity: 0, total: 1500, unit: 0, unitPrice: 0 }],
     });
     const mismatched = copyExportItems({
       ...INVOICE,
@@ -134,14 +134,14 @@ describe('copyExportItems (NAV-10)', () => {
     });
 
     expect(discounted).toEqual({ items: summary, limitation: expect.stringMatching(/bonificación/) });
-    expect(advance).toEqual({ items: summary, limitation: expect.stringMatching(/seña, anticipo/) });
+    expect(unitZero).toEqual({ items: summary, limitation: expect.stringMatching(/unidad 0/) });
     expect(mismatched).toEqual({ items: summary, limitation: expect.stringMatching(/no suman su total/) });
   });
 });
 
 /** Tests primero. La 97 y la 99 vienen de ARCA con cantidad y precio en 0 (1775): se copian como 1 x el importe. */
 describe('copyExportItems: ítems especiales', () => {
-  it.fails('copia la bonificación, la seña o anticipo y el ítem a precio 0 como 1 x su importe', () => {
+  it('copia la bonificación, la seña o anticipo y el ítem a precio 0 como 1 x su importe', () => {
     const { items, limitation } = copyExportItems({
       ...INVOICE,
       items: [

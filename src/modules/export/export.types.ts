@@ -76,11 +76,24 @@ export const MAX_EXPORT_POINT_OF_SALE = 99_998;
 /** Tope del ID de la solicitud: `Id` es `Long (N15)` en la tabla de campos de WSFEX v3.1.0. */
 export const MAX_EXPORT_REQUEST_ID = 999_999_999_999_999;
 
+/** Sena o anticipo: el importe puede ser negativo (el anticipo que se descuenta), 0 o positivo (1810, WSFEX v3.1.0). */
+export const EXPORT_ADVANCE_UNIT_CODE = 97;
+
+/** Bonificacion: el importe tiene que ser negativo (1810, WSFEX v3.1.0; Ejemplo Request 4, "Descuento"). */
+export const EXPORT_DISCOUNT_UNIT_CODE = 99;
+
 /**
- * Unidades "solo total": 0, 97 (sena o anticipo) y 99 (bonificacion) van sin cantidad ni precio (1775, WSFEX v3.1.0).
- * ARCLI pide cantidad y precio mayores a 0 en cada item, asi que no las acepta (EXPO-10 las va a habilitar).
+ * Unidades "solo importe" que ARCLI acepta: van a ARCA con cantidad y precio en 0 y el importe en `Pro_total_item`
+ * (1775, WSFEX v3.1.0). En `--item`, `items` y el asistente se escriben como cualquier otra: cantidad x precio es el
+ * importe del renglon.
  */
-export const EXPORT_TOTAL_ONLY_UNIT_CODES: readonly number[] = [0, 97, 99];
+export const EXPORT_AMOUNT_ONLY_UNIT_CODES: readonly number[] = [EXPORT_ADVANCE_UNIT_CODE, EXPORT_DISCOUNT_UNIT_CODE];
+
+/**
+ * La unidad 0 tambien va sin cantidad ni precio (1775), pero el manual no dice que signo lleva su importe (la 1810 solo
+ * nombra la 97 y la 99), asi que ARCLI no la acepta.
+ */
+export const EXPORT_UNSUPPORTED_UNIT_CODE = 0;
 
 interface ExportPermitPayload {
   readonly Dst_merc: number;

@@ -1275,6 +1275,28 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
         rule: 'ítem con unidad 99 y cantidad y precio',
       },
       {
+        // Como la arma ARCLI (cantidad y precio en 0, 1775), pero con el importe positivo.
+        base: services,
+        blockedBy: () => [...services(), '--item', 'Descuento|1|100|99'],
+        codes: [1810],
+        mutate: (request) => Object.assign(firstItem(request), { Pro_precio_uni: 0, Pro_qty: 0, Pro_umed: 99 }),
+        rule: 'bonificación (unidad 99) con el importe positivo',
+      },
+      {
+        base: services,
+        blockedBy: () => [...services(), '--item', 'Servicio|1|110', '--item', 'Descuento|1|-10'],
+        codes: [1800],
+        mutate: (request) => {
+          const first = firstItem(request);
+
+          (request.Items as { Item: Array<Record<string, unknown>> }).Item = [
+            { ...first, Pro_precio_uni: 110, Pro_total_item: 110 },
+            { ...first, Pro_ds: 'Descuento', Pro_precio_uni: -10, Pro_total_item: -10 },
+          ];
+        },
+        rule: 'precio negativo con una unidad común',
+      },
+      {
         base: services,
         blockedBy: () => withFlag(services(), '--pv', '99999'),
         codes: [1510],
@@ -1395,6 +1417,31 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
         rule: 'ID impositivo de más de 50 caracteres',
       },
     ];
+
+    /**
+     * Lo que ARCLI ahora deja pasar, aprobado por ARCA: una E con un ítem a precio 0 (1800), una bonificación con la
+     * unidad 99 en negativo y un anticipo con la 97 en negativo (1810), emitida con `--item` por el CLI compilado. La 97
+     * y la 99 van con cantidad y precio en 0 (1775).
+     */
+    it('aprueba una E con precio 0, bonificación (99) y anticipo (97)', () => {
+      const { code, json } = arcli(
+        ...['fe', '--pais-destino', '212', ...client, '--fecha', flagDate(invoiceDate())],
+        ...['--item', 'Servicio|1|1530', '--item', 'Muestra sin cargo|1|0'],
+        ...['--item', 'Descuento|1|-10|99', '--item', 'Anticipo del 1/12|1|-500|97', '--emitir'],
+      );
+
+      if (json.resultado === 'A') {
+        emitted.push(`tipo 19, PV ${pv}, número ${String(json.numero)}, CAE ${String(json.cae)} (ítems especiales)`);
+      }
+
+      expect(code, JSON.stringify(json.errores ?? json)).toBe(0);
+      expect(json).toMatchObject({ resultado: 'A', solicitud: { Imp_total: 1020 } });
+      expect((json.exportacion as { items: unknown[] }).items.slice(1)).toEqual([
+        expect.objectContaining({ cantidad: 1, precioUnitario: 0, total: 0 }),
+        expect.objectContaining({ cantidad: 0, precioUnitario: 0, total: -10, unidadCodigo: 99 }),
+        expect.objectContaining({ cantidad: 0, precioUnitario: 0, total: -500, unidadCodigo: 97 }),
+      ]);
+    });
 
     for (const testCase of cases) {
       const label = testCase.codes.length > 0 ? testCase.codes.join('/') : 'sin código';

@@ -350,7 +350,7 @@ describe('formatExportResultAsText: ítems especiales', () => {
     { unitNames: { 7: 'unidades', 97: 'seña/anticipo', 99: 'bonificación' } },
   );
 
-  it.fails('la bonificación y el anticipo, sin cantidad y con el importe negativo; el total cierra', () => {
+  it('la bonificación y el anticipo, sin cantidad y con el importe negativo; el total cierra', () => {
     const lines = previewLinesOf(special, 140);
 
     expect(lines.find((line) => line.startsWith('1 x Muestra'))).toMatch(/\s0 USD$/);

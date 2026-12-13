@@ -158,7 +158,7 @@ describe('exportItemsStep (NAV-10)', () => {
     ]);
   });
 
-  it('1: la unidad sale de una lista con filtro, sin 0, 97 ni 99, que busca por nombre o por código y arranca en unidades', async () => {
+  it('1: la unidad sale de una lista con filtro, sin la 0, que busca por nombre o por código y arranca en unidades', async () => {
     await run([...FIRST_DEFAULTS, [/^(?:Importe|Precio)/, '10'], [/ítem 2/, ''], [TOTAL, 'Confirmar']]);
 
     const [message, rows, options] = script.chooseFromFilterList.mock.calls[0] ?? [];
@@ -167,6 +167,8 @@ describe('exportItemsStep (NAV-10)', () => {
     expect(rows).toEqual([
       { keywords: '5', label: 'litros', value: 5 },
       { keywords: '7', label: 'unidades', value: 7 },
+      { keywords: '97', label: 'seña', value: 97 },
+      { keywords: '99', label: 'bonificación', value: 99 },
     ]);
     expect(options).toMatchObject({ defaultValue: 7 });
   });
@@ -203,6 +205,36 @@ describe('exportItemsStep (NAV-10)', () => {
     expect(items).toEqual([{ description: 'Jugo', quantity: 0.125, unit: 5, unitPrice: 1000.123456 }]);
   });
 
+  it('1: precio 0, bonificación (99) en negativo y anticipo (97), como `--item` (1800, 1810)', async () => {
+    const { items } = await run([
+      [/ítem 1/, 'Servicio'],
+      [/^Cantidad/, '1'],
+      [/^Unidad/, 'unidades'],
+      [/^(?:Importe|Precio)/, { answer: '1530', rejected: [['-10', /no puede ser negativo \(error 1800\)/]] }],
+      [/ítem 2/, 'Muestra'],
+      [/^Cantidad/, '1'],
+      [/^Unidad/, 'unidades'],
+      [/^(?:Importe|Precio)/, '0'],
+      [/ítem 3/, 'Descuento'],
+      [/^Cantidad/, '1'],
+      [/^Unidad/, 'bonificación'],
+      [/^(?:Importe|Precio)/, { answer: '-10', rejected: [['10', /tiene que ser negativo, .*error 1810/]] }],
+      [/ítem 4/, 'Anticipo'],
+      [/^Cantidad/, '1'],
+      [/^Unidad/, 'seña'],
+      [/^(?:Importe|Precio)/, '-500'],
+      [/ítem 5/, ''],
+      [TOTAL, 'Confirmar'],
+    ]);
+
+    expect(items).toEqual([
+      { description: 'Servicio', quantity: 1, unit: 7, unitPrice: 1530 },
+      { description: 'Muestra', quantity: 1, unit: 7, unitPrice: 0 },
+      { description: 'Descuento', quantity: 1, unit: 99, unitPrice: -10 },
+      { description: 'Anticipo', quantity: 1, unit: 97, unitPrice: -500 },
+    ]);
+  });
+
   it('1: sin unidades elegibles en ARCA, se escribe el código, arrancando en la de por defecto; Esc en el precio vuelve a la unidad', async () => {
     const { items } = await run(
       [
@@ -215,7 +247,7 @@ describe('exportItemsStep (NAV-10)', () => {
           {
             answer: '5',
             rejected: [
-              ['99', /va sin cantidad ni precio/],
+              ['0', /ARCLI no la acepta/],
               ['litros', /entero positivo/],
             ],
           },
@@ -224,7 +256,7 @@ describe('exportItemsStep (NAV-10)', () => {
         [/ítem 2/, ''],
         [TOTAL, 'Confirmar'],
       ],
-      { units: [{ id: 99, name: 'bonificación' }] },
+      { units: [{ id: 0, name: 'sin unidad' }] },
     );
 
     expect(items).toEqual([{ description: 'Servicio', quantity: 2, unit: 5, unitPrice: 500 }]);
