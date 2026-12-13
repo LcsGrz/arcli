@@ -1794,6 +1794,16 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       ]);
     });
 
+    it('nce con CAE y la observación 17 (supera al asociado): la explica sin proponer repetirla', async () => {
+      sdk.wsfex.authorize.mockImplementation(approvedExport({ Motivos_Obs: '17' }));
+
+      expect(await showsCae(NCE, CAE_E)).toMatchObject({
+        estado: 'observado',
+        observaciones: ['17'],
+        sugerencias: [expect.stringMatching(/^ARCA avisa que la nota de crédito supera.*No es un rechazo/)],
+      });
+    });
+
     it('fe con CAE, un error y un motivo que pide corregir un dato: solo que no la repita', async () => {
       sdk.wsfex.authorize.mockImplementation(
         approvedExport({ Motivos_Obs: 'incoterm' }, { FEXErr: { ErrCode: 1, ErrMsg: 'permiso' } }),

@@ -177,6 +177,33 @@ describe('mapExportResponse', () => {
     expect(suggestions).toEqual([expect.stringMatching(/^ARCA avisa que el importe.*No es un rechazo/)]);
   });
 
+  // El formato de `Motivos_Obs` no está verificado contra ARCA (String(C40) en WSFEX v3.1.0, sin ejemplos): se aceptan
+  // varios códigos en un texto, separados o con `Obs`.
+  const CATEGORY = /límite de tu categoría de Monotributo/;
+  const MAX_CATEGORY = /categoría máxima del Monotributo/;
+
+  // Tests primero: hoy solo se lee el número con que empieza el texto.
+  it.fails.each<[string, RegExp[]]>([
+    ['14;15', [CATEGORY, MAX_CATEGORY]],
+    ['14, 15', [CATEGORY, MAX_CATEGORY]],
+    ['14 | 15', [CATEGORY, MAX_CATEGORY]],
+    ['Obs 15: importe mayor al tope', [CATEGORY]],
+    ['Obs. 14 - excluido', [MAX_CATEGORY]],
+  ])('Motivos_Obs "%s": lee cada código', async (Motivos_Obs, expected) => {
+    const { suggestions } = await emitWithExportAnswer(authorization({ Motivos_Obs }));
+
+    expect(suggestions).toEqual(expected.map((text) => expect.stringMatching(text)));
+  });
+
+  it.each([
+    'El importe 15000 supera el tope',
+    'Item 3, 15 unidades',
+    'Fecha 2026-12-15 fuera de rango',
+    'Campo 14 invalido',
+  ])('Motivos_Obs "%s": un número que no es un código no cuenta', async (Motivos_Obs) => {
+    expect((await emitWithExportAnswer(authorization({ Motivos_Obs }))).suggestions).toEqual([]);
+  });
+
   // Los rechazos de la E por código de WSFEX, aunque el texto no tenga la palabra clave.
   it.each<[number, RegExp]>([
     [1535, /arcli ultimos fe/],

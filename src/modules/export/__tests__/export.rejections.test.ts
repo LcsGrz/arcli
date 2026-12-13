@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { POINT_OF_SALE_GUIDE_URL, TROUBLESHOOTING_URL } from '../../../lib/links';
 import { headingSlugs } from '../../../testing/heading-slugs';
-import { findArcaRejections } from '../../billing/arca-rejections';
+import { ARCA_REJECTIONS, findArcaRejections } from '../../billing/arca-rejections';
 import { EXPORT_REJECTIONS } from '../export.rejections';
 
 const TROUBLESHOOTING = readFileSync(join(process.cwd(), 'docs', 'troubleshooting.md'), 'utf8');
@@ -51,12 +51,6 @@ describe('tabla de rechazos de la E', () => {
     }
   });
 
-  it('solo las filas con `retry` proponen emitir de nuevo: con CAE no se muestran', () => {
-    for (const { retry, todo } of EXPORT_REJECTIONS) {
-      expect(/volv[eé] a (?:emitir|intentar)|reintent|emití(?!s)|^Usá /i.test(todo), todo).toBe(retry === true);
-    }
-  });
-
   it('el punto de venta propio, el del asociado y la secuencia no se pisan', () => {
     const codesOf = (message: string) =>
       findArcaRejections([], [message], EXPORT_REJECTIONS).map((rejection) => rejection.codes);
@@ -64,9 +58,49 @@ describe('tabla de rechazos de la E', () => {
     expect(codesOf('El punto de venta no es valido')).toEqual([[1510]]);
     expect(codesOf('El punto de venta del comprobante asociado no es valido')).toEqual([[1749, 2048]]);
     expect(codesOf('El numero no es correlativo para el punto de venta')).toEqual([[1535]]);
-    // Cada patron se prueba contra cada mensaje: el del asociado no tapa el del punto de venta propio.
+    // Cada patron se prueba contra cada mensaje: con los mensajes juntos (' | '), el del asociado tapaba al propio.
     expect(
-      findArcaRejections([], ['El punto de venta no es valido', 'Comprobante asociado inexistente'], EXPORT_REJECTIONS),
-    ).toHaveLength(1);
+      findArcaRejections(
+        [],
+        ['El punto de venta no es valido', 'Comprobante asociado inexistente'],
+        EXPORT_REJECTIONS,
+      ).map((rejection) => rejection.codes),
+    ).toEqual([[1510]]);
+  });
+});
+
+// Las dos tablas, A, B y C (WSFE) y la E (WSFEX), con la misma regla.
+it.each([
+  ['WSFE', ARCA_REJECTIONS],
+  ['WSFEX', EXPORT_REJECTIONS],
+])('%s: solo las filas con `retry` proponen emitir de nuevo: con CAE no se muestran (ERR-20)', (_name, table) => {
+  for (const { retry, todo } of table) {
+    expect(/volv[eé] a (?:emitir|intentar)|reintent|emití(?!s)|^Usá /i.test(todo), todo).toBe(retry === true);
+  }
+});
+
+describe('lo que dice cada fila de la E', () => {
+  const textOf = (code: number) =>
+    findArcaRejections([code], [], EXPORT_REJECTIONS)
+      .map((rejection) => `${rejection.what} ${rejection.todo}`)
+      .join(' ');
+
+  // Tests primero: la 1604 es la del pago en la misma moneda (arca-rules.arca.ts, export.resolve.currency.ts).
+  it.fails('1604: con `--misma-moneda`, la cotización oficial exacta', () => {
+    expect(textOf(1604)).toMatch(/`--misma-moneda`/);
+    expect(textOf(1604)).toMatch(/oficial/);
+  });
+
+  // Tests primero: en una nota de servicios la 2053 es la cotización del asociado (export.notes.ts).
+  it.fails('2053: la del día hábil anterior en la factura y la del asociado en la nota', () => {
+    expect(textOf(2053)).toMatch(/día hábil anterior/);
+    expect(textOf(2053)).toMatch(/asociado/);
+    expect(textOf(2053)).not.toMatch(/400 %|2 %/);
+  });
+
+  // Tests primero: ARCLI no hereda la fecha del asociado: se corrige con `--fecha`.
+  it.fails('2052: la fecha de la nota se corrige con `--fecha`', () => {
+    expect(textOf(2052)).toMatch(/`--fecha`/);
+    expect(textOf(2052)).not.toMatch(/toma del asociado/);
   });
 });
