@@ -36,7 +36,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** "Cargar un archivo" emite el JSON de `--cargar`, un comprobante o un lote, con la vista del lote y editando uno con `e` (#414).
 - **Datos locales:** cada cliente puede tener una cuenta bancaria habitual (`clientes agregar|editar --cuenta`), que va en sus FCE en lugar de la predeterminada (#415).
 - **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo (#417).
-- **Factura E:** ítems a precio 0, descuentos (unidad 99) y anticipos (unidad 97) con `--item`, `--cargar` y el asistente, también en las notas E (#PR).
+- **Factura E:** ítems a precio 0, descuentos (unidad 99) y anticipos (unidad 97) con `--item`, `--cargar` y el asistente, también en las notas E (#441).
 
 <details><summary>Detalle</summary>
 
