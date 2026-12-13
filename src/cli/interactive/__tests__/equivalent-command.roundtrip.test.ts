@@ -22,7 +22,7 @@ import { buildExportEquivalentCommand } from '../../../modules/interactive/expor
 import { buildExportInput } from '../../../modules/interactive/export-input';
 import { buildExportNoteInput } from '../../../modules/interactive/export-note-input';
 import { buildExportRepeatInput } from '../../../modules/interactive/export-repeat-input';
-import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
+import { billingRuleEnv, buildInvoiceInput, invoiceFinalize } from '../../../modules/interactive/invoice-input';
 import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { PadronGateway } from '../../../modules/padron/padron';
@@ -1144,8 +1144,8 @@ describe('varias alícuotas en el asistente', () => {
     [/^Monto con IVA al 10,5%/, '552,50'],
   ];
 
-  // Tests primero: criterio 1 y 2.
-  it.fails('Factura A con dos alícuotas: el mismo pedido a ARCA que --alicuota TASA:MONTO repetido', async () => {
+  // Criterios 1 y 2.
+  it('Factura A con dos alícuotas: el mismo pedido a ARCA que --alicuota TASA:MONTO repetido', async () => {
     const input = await invoiceFrom([
       ...RECEIVER_A,
       [/Monto total/, '1.762,50'],
@@ -1170,66 +1170,63 @@ describe('varias alícuotas en el asistente', () => {
     );
   });
 
-  // Tests primero: criterio 3.
-  it.fails(
-    'volver desde una alícuota no pierde las ya cargadas, y al volver al paso arranca en el resumen',
-    async () => {
-      const input = await invoiceFrom([
-        [/comprobante/, 'Factura B'],
-        [/A quién/, 'Consumidor final'],
-        [/Qué estás facturando/, 'Servicios'],
-        [/Monto total/, '2.000'],
-        [/Agregamos/, ['Alícuota', 'Importe exento']],
-        [/^Alícuota de IVA:/, 'Varias alícuotas'],
-        [/^Alícuota 1:/, '21%'],
-        [/^Monto con IVA al 21%/, '1.210'],
-        // Esc vuelve al monto de la anterior, con lo escrito.
-        [/^Alícuota 2:/, BACK],
-        [/^Monto con IVA al 21%/, '1.210'],
-        [/^Alícuota 2:/, '10,5%'],
-        [/^Monto con IVA al 10,5%/, '552,50'],
-        [/Agregamos otra alícuota/, 'Sí, agregar otra alícuota'],
-        [/^Alícuota 3:/, '27%'],
-        [/^Monto con IVA al 27%/, '127'],
-        [/Agregamos otra alícuota/, 'No, seguir'],
-        // Desde el exento se vuelve al resumen, y de ahí hacia atrás hasta la lista.
-        [/exenta/, BACK],
-        [/Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 127 al 27%\. ¿Agregamos otra alícuota\?/, BACK],
-        [/^Monto con IVA al 27%/, BACK],
-        [/^Alícuota 3:/, BACK],
-        [/Agregamos otra alícuota/, BACK],
-        [/^Monto con IVA al 10,5%/, BACK],
-        [/^Alícuota 2:/, BACK],
-        [/^Monto con IVA al 21%/, BACK],
-        [/^Alícuota 1:/, BACK],
-        // La lista arranca en "Varias alícuotas" y, elegida de nuevo, el resumen tiene las tres.
-        [/^Alícuota de IVA:/, 'Varias alícuotas'],
-        [/Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 127 al 27%/, 'No, seguir'],
-        [/exenta/, '110,50'],
-        [/no gravada/, ''],
-      ]);
-      const listCalls = script.chooseStep.mock.calls.filter(([message]) => /^Alícuota de IVA:/.test(message));
+  // Criterio 3.
+  it('volver desde una alícuota no pierde las ya cargadas, y al volver al paso arranca en el resumen', async () => {
+    const input = await invoiceFrom([
+      [/comprobante/, 'Factura B'],
+      [/A quién/, 'Consumidor final'],
+      [/Qué estás facturando/, 'Servicios'],
+      [/Monto total/, '2.000'],
+      [/Agregamos/, ['Alícuota', 'Importe exento']],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [/^Alícuota 1:/, '21%'],
+      [/^Monto con IVA al 21%/, '1.210'],
+      // Esc vuelve al monto de la anterior, con lo escrito.
+      [/^Alícuota 2:/, BACK],
+      [/^Monto con IVA al 21%/, '1.210'],
+      [/^Alícuota 2:/, '10,5%'],
+      [/^Monto con IVA al 10,5%/, '552,50'],
+      [/Agregamos otra alícuota/, 'Sí, agregar otra alícuota'],
+      [/^Alícuota 3:/, '27%'],
+      [/^Monto con IVA al 27%/, '127'],
+      [/Agregamos otra alícuota/, 'No, seguir'],
+      // Desde el exento se vuelve al resumen, y de ahí hacia atrás hasta la lista.
+      [/exenta/, BACK],
+      [/Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 127 al 27%\. ¿Agregamos otra alícuota\?/, BACK],
+      [/^Monto con IVA al 27%/, BACK],
+      [/^Alícuota 3:/, BACK],
+      [/Agregamos otra alícuota/, BACK],
+      [/^Monto con IVA al 10,5%/, BACK],
+      [/^Alícuota 2:/, BACK],
+      [/^Monto con IVA al 21%/, BACK],
+      [/^Alícuota 1:/, BACK],
+      // La lista arranca en "Varias alícuotas" y, elegida de nuevo, el resumen tiene las tres.
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [/Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 127 al 27%/, 'No, seguir'],
+      [/exenta/, '110,50'],
+      [/no gravada/, ''],
+    ]);
+    const listCalls = script.chooseStep.mock.calls.filter(([message]) => /^Alícuota de IVA:/.test(message));
 
-      expect(listCalls.at(-1)?.[2]).toBe('varias');
-      expect(
-        script.askTextStep.mock.calls.filter(([message]) => /^Monto con IVA al 21%/.test(message))[1]?.[1]
-          ?.previousAnswer,
-      ).toBe('1210');
-      expect(input.ivaRateAmounts).toEqual([
-        { amount: 1210, rate: '21' },
-        { amount: 552.5, rate: '10.5' },
-        { amount: 127, rate: '27' },
-      ]);
-      expect(await payloadOf(input)).toEqual(
-        await cliPayload(
-          'arcli fb --cs --cf -m 2.000 --alicuota 21:1210 --alicuota 10.5:552,50 --alicuota 27:127 --exento 110,50 --testing',
-        ),
-      );
-      await expectSameBillingRequest(input);
-    },
-  );
+    expect(listCalls.at(-1)?.[2]).toBe('varias');
+    expect(
+      script.askTextStep.mock.calls.filter(([message]) => /^Monto con IVA al 21%/.test(message))[1]?.[1]
+        ?.previousAnswer,
+    ).toBe('1210');
+    expect(input.ivaRateAmounts).toEqual([
+      { amount: 1210, rate: '21' },
+      { amount: 552.5, rate: '10.5' },
+      { amount: 127, rate: '27' },
+    ]);
+    expect(await payloadOf(input)).toEqual(
+      await cliPayload(
+        'arcli fb --cs --consumidor-final -m 2.000 --alicuota 21:1210 --alicuota 10.5:552,50 --alicuota 27:127 --exento 110,50 --testing',
+      ),
+    );
+    await expectSameBillingRequest(input);
+  });
 
-  it.fails('la segunda alícuota arranca con lo que falta del monto total y no repite la primera', async () => {
+  it('la segunda alícuota arranca con lo que falta del monto total y no repite la primera', async () => {
     const input = await invoiceFrom([
       ...RECEIVER_A,
       [/Monto total/, '1.762,50'],
@@ -1253,8 +1250,8 @@ describe('varias alícuotas en el asistente', () => {
     ]);
   });
 
-  it.fails('si las alícuotas no suman lo gravado del total, vuelve a ellas con el aviso', async () => {
-    const input = await invoiceFrom([
+  it('si las alícuotas no suman lo gravado del total, vuelve a ellas con el aviso', async () => {
+    script = createScript([
       ...RECEIVER_A,
       [/Monto total/, '2.000'],
       [/Agregamos/, ['Alícuota']],
@@ -1266,6 +1263,19 @@ describe('varias alícuotas en el asistente', () => {
       [/^Monto con IVA al 27%/, '237,50'],
       [/Agregamos otra alícuota/, 'No, seguir'],
     ]);
+
+    const session = createSession();
+    // Con el control final del flujo, como `runInvoiceFlow`.
+    const state = await runWizard(
+      invoiceSteps(session),
+      { advanced: { currencyCode: 'ARS', sameCurrency: false } },
+      undefined,
+      { finalize: invoiceFinalize(() => billingRuleEnv(session.runtime, new Date())) },
+    );
+
+    expect(script.remaining()).toBe(0);
+
+    const input = buildInvoiceInput(state as NonNullable<typeof state>, session.runtime);
     const written = vi
       .mocked(process.stdout.write)
       .mock.calls.map(([chunk]) => String(chunk))
@@ -1276,7 +1286,7 @@ describe('varias alícuotas en el asistente', () => {
     await expectSameBillingRequest(input);
   });
 
-  it.fails('una sola alícuota sigue igual de corta y sin --alicuota TASA:MONTO', async () => {
+  it('una sola alícuota sigue igual de corta y sin --alicuota TASA:MONTO', async () => {
     const input = await invoiceFrom([
       ...RECEIVER_A,
       [/Monto total/, '1.105'],
@@ -1291,7 +1301,7 @@ describe('varias alícuotas en el asistente', () => {
     expect(input.ivaRateAmounts).toBeUndefined();
   });
 
-  it.fails('repetir una Factura A con dos alícuotas las trae y "Mismo monto" arma la misma factura', async () => {
+  it('repetir una Factura A con dos alícuotas las trae y "Mismo monto" arma la misma factura', async () => {
     script = createScript([
       [/comprobante querés repetir/, 'Factura A'],
       [/Cuál repetimos/, '00003-00000014'],
@@ -1318,7 +1328,7 @@ describe('varias alícuotas en el asistente', () => {
     expect(await payloadOf(input)).toMatchObject({ ImpIVA: 262.5, ImpNeto: 1500, ImpTotal: 1762.5 });
   });
 
-  it.fails('repetir con otro monto: las alícuotas arrancan marcadas con lo copiado', async () => {
+  it('repetir con otro monto: las alícuotas arrancan marcadas con lo copiado', async () => {
     script = createScript([
       [/comprobante querés repetir/, 'Factura A'],
       [/Cuál repetimos/, '00003-00000014'],
@@ -1365,7 +1375,7 @@ describe('varias alícuotas en el asistente', () => {
       return buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
     }
 
-    it.fails('NC A por período con dos alícuotas', async () => {
+    it('NC A por período con dos alícuotas', async () => {
       const input = await noteFrom([
         [/Sobre qué comprobante/, 'Facturas'],
         [/Qué factura\?/, 'Factura A'],
@@ -1389,7 +1399,7 @@ describe('varias alícuotas en el asistente', () => {
       expect((await expectSameBillingRequest(input)).line).toContain('--alicuota 21:1210 --alicuota 10.5:552,50');
     });
 
-    it.fails('NC A que anula el total de una factura con dos alícuotas copia las dos', async () => {
+    it('NC A que anula el total de una factura con dos alícuotas copia las dos', async () => {
       const input = await noteFrom(
         [
           [/Sobre qué comprobante/, 'Facturas'],
@@ -1409,6 +1419,36 @@ describe('varias alícuotas en el asistente', () => {
       ]);
       expect((await expectSameBillingRequest(input)).line).toContain('--alicuota 21:1210 --alicuota 10.5:552,50');
       expect(await payloadOf(input)).toMatchObject({ ImpIVA: 262.5, ImpNeto: 1500, ImpTotal: 1762.5 });
+    });
+
+    it('NC A parcial sobre una factura con dos alícuotas: arranca en las suyas, para ajustar los montos', async () => {
+      const input = await noteFrom(
+        [
+          [/Sobre qué comprobante/, 'Facturas'],
+          [/Qué factura\?/, 'Factura A'],
+          [/A qué la asociamos/, 'A una factura'],
+          [/Sobre qué factura A/, '00003-00000014'],
+          [/Total o parcial/, 'Parcial'],
+          [/Monto de la nota de crédito/, '605'],
+          [/Condición frente al IVA/, 'Responsable inscripto'],
+          [/^Alícuota de IVA del comprobante:/, 'Varias alícuotas'],
+          [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, BACK],
+          [/^Monto con IVA al 10,5%/, BACK],
+          [/^Alícuota 2:/, BACK],
+          [/^Monto con IVA al 21%/, '484'],
+          [/^Alícuota 2:/, '10,5%'],
+          [/^Monto con IVA al 10,5%/, '121'],
+          [/Van \$ 484 al 21% y \$ 121 al 10,5%/, 'No, seguir'],
+          [/Agregamos/, []],
+        ],
+        [twoRatesInvoice()],
+      );
+
+      expect(input.ivaRateAmounts).toEqual([
+        { amount: 484, rate: '21' },
+        { amount: 121, rate: '10.5' },
+      ]);
+      expect((await expectSameBillingRequest(input)).line).toContain('--alicuota 21:484 --alicuota 10.5:121');
     });
   });
 });

@@ -1,5 +1,7 @@
+import Big from 'big.js';
+
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { conceptFromCode } from '../billing/arca-codes';
+import { conceptFromCode, ivaRateFromId } from '../billing/arca-codes';
 import { FCE_OPTIONAL_IDS } from '../billing/billing.fce';
 import type {
   BillingConcept,
@@ -15,6 +17,7 @@ import { inferIvaRate, type IssuedVoucher, resolveDocumentType } from '../vouche
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 
 import { receiverChoices } from './choices';
+import type { IvaRateAmounts } from './iva-rate';
 
 /** Lo que se puede copiar de una factura emitida para repetirla o para una nota sobre ella. */
 export interface InvoiceCopy {
@@ -23,24 +26,49 @@ export interface InvoiceCopy {
   readonly exchangeRate?: number;
   readonly exemptAmount?: number;
   readonly ivaRate?: BillingIvaRate;
+  /** Con varias alicuotas, lo que va a cada una IVA incluido, como `--alicuota TASA:MONTO` repetido. */
+  readonly ivaRateAmounts?: IvaRateAmounts;
   /** Por que no se puede reproducir el total exacto; sin motivo, se puede. */
   readonly limitation?: string;
   readonly untaxedAmount?: number;
 }
 
 /**
- * ARCA devuelve los totales de la factura, no el detalle por alicuota: con varias alicuotas (o tributos, que ARCLI
- * no maneja) no se puede armar otra igual. En ese caso se devuelve el motivo para avisar y no ofrecer el total.
+ * Las alicuotas de la factura (`Iva` de FECompConsultar) con su importe IVA incluido, si tiene mas de una, todas con
+ * una tasa que ARCLI conoce, y suman su neto y su IVA. Si no, `undefined`.
+ */
+function copyIvaRateAmounts(invoice: IssuedVoucher): IvaRateAmounts | undefined {
+  const aliquots = invoice.ivaAliquots ?? [];
+  const rateAmounts = aliquots.flatMap((aliquot) => {
+    const rate = ivaRateFromId(aliquot.id);
+
+    return rate ? [{ amount: new Big(aliquot.base).plus(aliquot.amount).toNumber(), rate }] : [];
+  });
+  const sum = (key: 'amount' | 'base') => aliquots.reduce((total, aliquot) => total.plus(aliquot[key]), new Big(0));
+
+  return aliquots.length > 1 &&
+    rateAmounts.length === aliquots.length &&
+    sum('base').eq(invoice.netAmount) &&
+    sum('amount').eq(invoice.ivaAmount)
+    ? rateAmounts
+    : undefined;
+}
+
+/**
+ * ARCA devuelve los totales de la factura y el detalle por alicuota: con una se deduce de los totales y con varias se
+ * copian de su detalle. Con tributos (que ARCLI no maneja) o con una alicuota que no se puede deducir, no se puede armar
+ * otra igual: se devuelve el motivo para avisar y no ofrecer el total.
  */
 export function copyInvoiceAmounts(invoice: IssuedVoucher, letter: VoucherKindDefinition['letter']): InvoiceCopy {
   const currencyCode = invoice.currency ?? ARCA_LOCAL_CURRENCY_CODE;
   const foreign = currencyCode !== ARCA_LOCAL_CURRENCY_CODE;
   const withIva = discriminatesIva(letter);
   const ivaRate = withIva ? inferIvaRate(invoice.netAmount, invoice.ivaAmount) : undefined;
+  const ivaRateAmounts = withIva && !ivaRate ? copyIvaRateAmounts(invoice) : undefined;
   const limitation =
     (invoice.taxesAmount ?? 0) > 0
       ? 'El comprobante tiene tributos o percepciones, que ARCLI no maneja.'
-      : withIva && invoice.netAmount > 0 && !ivaRate
+      : withIva && invoice.netAmount > 0 && !ivaRate && !ivaRateAmounts
         ? 'No se pudo deducir la alícuota de la factura: tiene varias o una que no es estandar.'
         : undefined;
 
@@ -49,6 +77,7 @@ export function copyInvoiceAmounts(invoice: IssuedVoucher, letter: VoucherKindDe
     exchangeRate: foreign ? invoice.exchangeRate : undefined,
     exemptAmount: withIva ? invoice.exemptAmount || undefined : undefined,
     ivaRate,
+    ivaRateAmounts,
     limitation,
     untaxedAmount: withIva ? invoice.untaxedAmount || undefined : undefined,
   };
@@ -127,7 +156,7 @@ function exemptLabels(exemptAmount: number | undefined, untaxedAmount: number | 
  */
 export function copiedInvoiceNotice(invoice: IssuedVoucher, voucherKind: VoucherKindDefinition): string {
   const receiver = copyInvoiceReceiver(invoice);
-  const { currencyCode, exemptAmount, ivaRate, limitation, untaxedAmount } = copyInvoiceAmounts(
+  const { currencyCode, exemptAmount, ivaRate, ivaRateAmounts, limitation, untaxedAmount } = copyInvoiceAmounts(
     invoice,
     voucherKind.letter,
   );
@@ -139,7 +168,7 @@ export function copiedInvoiceNotice(invoice: IssuedVoucher, voucherKind: Voucher
     ...(conceptFromCode(invoice.concept) ? ['el concepto'] : []),
     'la moneda',
     ...(limitation ? [] : ['el monto']),
-    ...(ivaRate ? ['la alícuota'] : []),
+    ...(ivaRate ? ['la alícuota'] : ivaRateAmounts ? ['las alícuotas'] : []),
     ...(limitation ? [] : exemptLabels(exemptAmount, untaxedAmount)),
   ];
   const renewed = currencyCode === ARCA_LOCAL_CURRENCY_CODE ? 'Las fechas' : 'Las fechas y la cotización';

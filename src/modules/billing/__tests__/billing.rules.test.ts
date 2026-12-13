@@ -14,6 +14,7 @@ import {
   CONSUMER_IDENTIFICATION_THRESHOLD_RULE,
   DUE_DATE_MINIMUM_RULE,
   EXEMPT_UNTAXED_WITHIN_TOTAL_RULE,
+  IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
   latestBillingDate,
   RECEIVER_NOT_EMITTER_RULE,
   SERVICE_DATE_ORDER_RULE,
@@ -114,6 +115,45 @@ describe('reglas de A, B y C (billing.rules.ts)', () => {
     expect(check(EXEMPT_UNTAXED_WITHIN_TOTAL_RULE, { exemptAmount: 800 }, context('fb'))).toBeUndefined();
     expect(
       check(EXEMPT_UNTAXED_WITHIN_TOTAL_RULE, { exemptAmount: 1800, totalAmount: 1000 }, context('fc')),
+    ).toBeUndefined();
+  });
+
+  it('varias alícuotas: suman lo gravado del total, con el texto del CLI y el de la pregunta', () => {
+    const rates = [
+      { amount: 1210, rate: '21' as const },
+      { amount: 552.5, rate: '10.5' as const },
+    ];
+
+    expect(
+      check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates, totalAmount: 1762.5 }, context('fa')),
+    ).toBeUndefined();
+    expect(
+      check(
+        IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
+        { exemptAmount: 100, ivaRateAmounts: rates, totalAmount: 1862.5 },
+        context('fa'),
+      ),
+    ).toBeUndefined();
+    expect(
+      check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates, totalAmount: 2000 }, context('fa')),
+    ).toEqual({
+      message:
+        'La suma de las alícuotas (1.762,50) no coincide con lo gravado del monto total (2.000). Revisá `--monto`, `--alicuota`, `--exento` y `--nogravado`.',
+      question:
+        'La suma de las alícuotas ($ 1.762,50) no coincide con lo gravado del monto total ($ 2.000). Revisá el monto de cada alícuota, el exento y el no gravado.',
+    });
+    // Sin varias alícuotas, sin total, en la C o sin nada gravado, no corre.
+    expect(check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { totalAmount: 2000 }, context('fa'))).toBeUndefined();
+    expect(check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates }, context('fa'))).toBeUndefined();
+    expect(
+      check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates, totalAmount: 2000 }, context('fc')),
+    ).toBeUndefined();
+    expect(
+      check(
+        IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
+        { exemptAmount: 2000, ivaRateAmounts: rates, totalAmount: 2000 },
+        context('fa'),
+      ),
     ).toBeUndefined();
   });
 

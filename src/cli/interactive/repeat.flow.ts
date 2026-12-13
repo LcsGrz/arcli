@@ -130,14 +130,18 @@ export function repeatSteps(
       exchangeRateSuggestion,
       // Con otro monto, el exento se vuelve a preguntar: arranca marcado si el original tenia (REV-70).
       exemptFrom: state.sameAmount === true ? 'copiado' : 'preguntado',
-      // Sin alicuota deducida de la factura, que la elija en lugar de caer en la de la config.
+      // Sin alicuota deducida de la factura, que la elija en lugar de caer en la de la config. Con varias copiadas y
+      // otro monto, que revise lo de cada una.
       preselected: [
-        ...(!state.advanced.ivaRate && (!state.voucherKind || discriminatesIva(state.voucherKind.letter))
+        ...(!state.advanced.ivaRate &&
+        (!state.advanced.ivaRateAmounts || state.sameAmount !== true) &&
+        (!state.voucherKind || discriminatesIva(state.voucherKind.letter))
           ? ['alicuota' as const]
           : []),
         ...(asksCopiedExempt(state) ? ['exento' as const] : []),
       ],
       rules: rules(state),
+      totalAmount: state.totalAmount,
       voucherKind: requireStepValue(state.voucherKind, 'voucherKind'),
     }),
     name: 'opcionales',
@@ -259,6 +263,7 @@ export function repeatSteps(
             exchangeRate: undefined,
             exemptAmount: copy.exemptAmount,
             ivaRate: copy.ivaRate,
+            ivaRateAmounts: copy.ivaRateAmounts,
             // "¿Cómo te pagan?" arranca en lo del original, como en la E.
             sameCurrency: foreign !== undefined && original.sameCurrency === true,
             untaxedAmount: copy.untaxedAmount,
@@ -306,7 +311,7 @@ export function repeatSteps(
 
           return { currency: original.currency, total: original.total };
         },
-        // Si no se puede reproducir (varias alicuotas, tributos), "mismo monto" no daria la misma factura.
+        // Si no se puede reproducir (tributos, una alicuota que no se deduce), "mismo monto" no daria la misma factura.
         skip: (state) => !state.original || Boolean(copyInvoiceAmounts(state.original, letterOf(state)).limitation),
       }),
       amount,

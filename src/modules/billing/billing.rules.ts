@@ -7,6 +7,7 @@ import {
   lastDayOfArcaMonth,
   minArcaDate,
 } from '../../lib/dates/arca-date';
+import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import type { Rule } from '../../lib/rules/rules';
 
 import {
@@ -201,6 +202,46 @@ export const EXEMPT_UNTAXED_WITHIN_TOTAL_RULE: BillingRule = {
   },
   fields: ['exemptAmount', 'untaxedAmount', 'totalAmount'],
   id: 'exempt-untaxed-within-total',
+};
+
+/** Lo gravado de un total (IVA incluido): el total menos exento y no gravado. */
+export function taxedTotalOf(input: Pick<BillingCommandInput, 'exemptAmount' | 'totalAmount' | 'untaxedAmount'>): Big {
+  return new Big(input.totalAmount).minus(input.exemptAmount ?? 0).minus(input.untaxedAmount ?? 0);
+}
+
+/** La suma exacta de los importes de cada alicuota (`--alicuota TASA:MONTO`). */
+export function sumIvaRateAmounts(rateAmounts: ReadonlyArray<{ readonly amount: number }>): Big {
+  return rateAmounts.reduce((sum, item) => sum.plus(item.amount), new Big(0));
+}
+
+/**
+ * Con varias alicuotas (`--alicuota TASA:MONTO`), sus importes suman lo gravado del total: ARCA arma el neto y el IVA de
+ * cada una y el total tiene que dar (10048). Los importes tienen 2 decimales como maximo, asi que la suma es exacta. Sin
+ * nada gravado no se controla, como en `resolveTaxAmounts`.
+ *
+ * Solo `ivaRateAmounts` en `fields`, aunque lee el total, el exento y el no gravado: en el asistente las alicuotas se
+ * cargan despues del total y antes del exento, asi que la suma se controla al final y se corrige en las alicuotas.
+ */
+export const IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE: BillingRule = {
+  check: (input, { voucherKind }) => {
+    if (!discriminatesIva(voucherKind.letter) || !input.ivaRateAmounts?.length || input.totalAmount === undefined) {
+      return undefined;
+    }
+
+    const taxedTotal = taxedTotalOf({ ...input, totalAmount: input.totalAmount });
+    const sum = sumIvaRateAmounts(input.ivaRateAmounts);
+
+    if (taxedTotal.eq(0) || sum.eq(taxedTotal)) {
+      return undefined;
+    }
+
+    return {
+      message: `La suma de las alícuotas (${formatArgentineAmount(sum.toNumber())}) no coincide con lo gravado del monto total (${formatArgentineAmount(taxedTotal.toNumber())}). Revisá \`--monto\`, \`--alicuota\`, \`--exento\` y \`--nogravado\`.`,
+      question: `La suma de las alícuotas (${formatMoneyLabel(sum.toNumber())}) no coincide con lo gravado del monto total (${formatMoneyLabel(taxedTotal.toNumber())}). Revisá el monto de cada alícuota, el exento y el no gravado.`,
+    };
+  },
+  fields: ['ivaRateAmounts'],
+  id: 'iva-rate-amounts-match-total',
 };
 
 const MINIMUM_PERIOD_DATE = '20060101';
@@ -419,6 +460,7 @@ export const ASSOCIATED_PERIOD_RULES: readonly BillingRule[] = [
 export const BILLING_RULES: readonly BillingRule[] = [
   ...BILLING_DATE_RULES,
   EXEMPT_UNTAXED_WITHIN_TOTAL_RULE,
+  IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
   ...ASSOCIATED_PERIOD_RULES,
   ASSOCIATED_NOT_AFTER_NOTE_RULE,
   RECEIVER_NOT_EMITTER_RULE,

@@ -44,6 +44,48 @@ describe('copyInvoiceAmounts', () => {
     expect(copy.limitation).toMatch(/varias/);
   });
 
+  it('copies each rate with its amount, VAT included, from the invoice detail', () => {
+    const copy = copyInvoiceAmounts(
+      invoice({
+        ivaAliquots: [
+          { amount: 210, base: 1000, id: 5 },
+          { amount: 52.5, base: 500, id: 4 },
+        ],
+        ivaAmount: 262.5,
+        netAmount: 1500,
+        total: 1762.5,
+      }),
+      'a',
+    );
+
+    expect(copy).toMatchObject({ ivaRate: undefined, limitation: undefined });
+    expect(copy.ivaRateAmounts).toEqual([
+      { amount: 1210, rate: '21' },
+      { amount: 552.5, rate: '10.5' },
+    ]);
+  });
+
+  it('keeps the limitation if the detail has an unknown rate or does not add up', () => {
+    const multi = { ivaAmount: 262.5, netAmount: 1500, total: 1762.5 };
+    const unknownRate = invoice({
+      ...multi,
+      ivaAliquots: [
+        { amount: 210, base: 1000, id: 5 },
+        { amount: 52.5, base: 500, id: 99 },
+      ],
+    });
+    const notAddingUp = invoice({
+      ...multi,
+      ivaAliquots: [
+        { amount: 210, base: 1000, id: 5 },
+        { amount: 52.5, base: 400, id: 4 },
+      ],
+    });
+
+    expect(copyInvoiceAmounts(unknownRate, 'a')).toMatchObject({ ivaRateAmounts: undefined, limitation: /varias/ });
+    expect(copyInvoiceAmounts(notAddingUp, 'a')).toMatchObject({ ivaRateAmounts: undefined, limitation: /varias/ });
+  });
+
   it('says why an invoice with taxes cannot be reproduced', () => {
     expect(copyInvoiceAmounts(invoice({ taxesAmount: 30, total: 1240 }), 'a').limitation).toMatch(/tributos/);
   });
