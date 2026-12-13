@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { waitForTurn, withDatabaseLock } from '../database-lock';
-import { loadSqliteDriver, openSqliteConnection } from '../sqlite-driver';
+import { loadSqliteDriver, openSqliteConnection, type SqliteDriver } from '../sqlite-driver';
 
 import { permissions, temporaryDataDirectory, withPermissions } from './local-data.fixtures';
 
@@ -205,5 +205,91 @@ describe('esperar el turno para leer (ARQ-34)', () => {
 
     await expect(waitForTurn(await loadSqliteDriver(), lock)).resolves.toBe(false);
     expect(existsSync(lock)).toBe(false);
+  });
+});
+
+/**
+ * En Windows, OneDrive o un antivirus pueden tener abierto el `-journal` del turno, que cada `BEGIN EXCLUSIVE` crea y
+ * `ROLLBACK` borra (el turno es una base vacía). SQLite lo dice, después de sus propios reintentos, con
+ * SQLITE_CANTOPEN (14), SQLITE_IOERR_ACCESS (3338) o SQLITE_IOERR_DELETE (2570). Se simula ese error en un driver real.
+ */
+describe('el -journal del turno tomado por otro programa en Windows', () => {
+  const realPlatform = process.platform;
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: realPlatform });
+  });
+
+  function windowsError(errcode: number): Error {
+    return Object.assign(new Error('unable to open database file'), { code: 'ERR_SQLITE_ERROR', errcode });
+  }
+
+  /** Un driver real cuyo `BEGIN EXCLUSIVE` falla con `errcode` las primeras `failures` veces. */
+  async function driverFailingTurn(errcode: number, failures: number): Promise<SqliteDriver & { attempts: number }> {
+    const real = await loadSqliteDriver();
+    const driver = {
+      attempts: 0,
+      open: (path: string, options: Parameters<SqliteDriver['open']>[1]) => {
+        const connection = real.open(path, options);
+
+        return {
+          ...connection,
+          close: () => connection.close(),
+          exec: (sql: string) => {
+            if (sql === 'BEGIN EXCLUSIVE') {
+              driver.attempts += 1;
+
+              if (driver.attempts <= failures) {
+                throw windowsError(errcode);
+              }
+            }
+
+            connection.exec(sql);
+          },
+        };
+      },
+    };
+
+    return driver;
+  }
+
+  it.each([14, 3338, 2570])('con el error %i, espera como si lo tuviera otro y después corre', async (errcode) => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+
+    const driver = await driverFailingTurn(errcode, 3);
+
+    await expect(withDatabaseLock(driver, folderWithBase().lock, () => 'corrió')).resolves.toBe('corrió');
+    expect(driver.attempts).toBe(4);
+  });
+
+  it('si no lo suelta en el plazo del turno, locked sin correr nada', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+
+    const driver = await driverFailingTurn(14, Number.POSITIVE_INFINITY);
+    const start = performance.now();
+    let ticks = 0;
+    const work = vi.fn();
+
+    // 41 s más cada vez que se mira: la espera de 40 s vence en la primera vuelta.
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      ticks += 1;
+
+      return start + ticks * 41_000;
+    });
+
+    await expect(withDatabaseLock(driver, folderWithBase().lock, work)).rejects.toMatchObject({
+      name: 'LocalDataError',
+      reason: 'locked',
+    });
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it('fuera de Windows ese error sale como vino, sin esperar', async () => {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+
+    const driver = await driverFailingTurn(14, Number.POSITIVE_INFINITY);
+
+    await expect(withDatabaseLock(driver, folderWithBase().lock, vi.fn())).rejects.toMatchObject({ errcode: 14 });
+    expect(driver.attempts).toBe(1);
   });
 });

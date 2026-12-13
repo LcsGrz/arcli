@@ -289,7 +289,7 @@ describe('una base que no se puede leer, en el panel (DATOS-1, decidido el 2/12)
 
   it.each([
     ['newer-version', 'De un ARCLI más nuevo', 'la escribió un ARCLI más nuevo', 'Actualizá ARCLI'],
-    ['locked', 'La está usando otro ARCLI', 'la está usando otro ARCLI', 'Cerrá los otros ARCLI'],
+    ['locked', 'La está usando otro ARCLI', 'la está usando otro ARCLI', 'reintentá en un rato'],
     ['unavailable', 'No se pudo abrir', 'No se pudo abrir la base de comprobantes de testing', 'Revisá los permisos'],
   ] as const)('%s: su estado, su motivo y lo que lo arregla, no restaurar', (problem, status, reason, suggestion) => {
     const shown = unreadable(problem, { lastBackup: LAST });

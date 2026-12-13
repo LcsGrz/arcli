@@ -268,6 +268,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Datos locales:** en Windows, si OneDrive o un antivirus tienen abierto el turno de la base, ARCLI espera en vez de fallar enseguida (#438).
+- **Datos locales:** con la base tomada, el error y los avisos dicen que puede haber otros ARCLI leyendo los datos (#438).
+
+<details><summary>Detalle</summary>
+
+**OneDrive o un antivirus en Windows.** Crear, apartar, reponer o restaurar una base se hace de a uno, con un archivo del turno en `datos/`. Si en Windows OneDrive o un antivirus tenían abierto ese archivo justo cuando ARCLI pedía el turno, el guardado o la consulta fallaba enseguida con `no-disponible` ("no se pudo abrir la carpeta de datos"). Ahora espera, como cuando otro ARCLI tiene la base, hasta unos 40 s; si sigue tomado, sale `base-tomada`.
+
+**La base tomada.** Antes, el error de `arcli datos` y `arcli clientes` con la base tomada sugería "Cerrá los otros ARCLI (y lo que tenga abierta la base) y probá de nuevo.", y el aviso al emitir o al consultar decía solo que la estaba usando otro ARCLI. Ahora el error sugiere "Es posible que en este momento existan otras instancias de ARCLI leyendo los datos; reintentá en un rato.", y los avisos de lo que no se pudo guardar dicen la primera oración, sin "reintentá" (lo que falló es guardar, no emitir: no lo vuelvas a emitir), antes de cuándo se guarda. Si sigue tomada sin otro ARCLI a la vista (uno pausado con Ctrl+Z, OneDrive o un antivirus en Windows), la guía de problemas dice qué hacer. `motivo`, `codigo` y el resto del `--json` no cambian; cambia el texto de `avisos` y de `sugerencia`.
+
+</details>
+
 ### 🔒 Seguridad
 
 - **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts (#385).
