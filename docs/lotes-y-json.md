@@ -2,7 +2,7 @@
 
 # Lotes, JSON y automatización
 
-Para emitir desde un script, una planilla o un sistema propio: datos en JSON con `--cargar`, varios comprobantes en un lote y salida `--json` estable. El formato completo está en [entrada y salida](input-output.md). Si lo usás con un asistente de IA, ver [automatizar con IA](automatizar-con-ia.md).
+Para emitir desde un script, una planilla o un sistema propio: datos en JSON con `--cargar`, varios comprobantes en un lote y salida `--json` estable. El formato completo está en [entrada y salida](input-output.md). Si lo usás con un asistente de IA, ver [automatizar con IA](automatizar-con-ia.md); si lo llama tu sistema, [usar ARCLI desde tu backend](usar-desde-backend.md).
 
 ## Carga desde JSON
 

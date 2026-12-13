@@ -34,4 +34,4 @@ Si la salida no se puede escribir (por ejemplo, el disco lleno), ARCLI termina d
 Usá arcli para emitir una Factura C de $ 15.000 por servicios a consumidor final, en testing. Leé primero https://arcli.com.ar/llms.txt, mostrame la vista previa y esperá que te confirme antes de emitir.
 ```
 
-Para lotes y scripts sin asistente, ver [lotes, JSON y automatización](lotes-y-json.md).
+Para lotes y scripts sin asistente, ver [lotes, JSON y automatización](lotes-y-json.md); para llamarlo desde tu sistema, [usar ARCLI desde tu backend](usar-desde-backend.md).
