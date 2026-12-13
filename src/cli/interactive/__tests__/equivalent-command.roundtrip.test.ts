@@ -24,7 +24,7 @@ import { buildExportNoteInput } from '../../../modules/interactive/export-note-i
 import { buildExportRepeatInput } from '../../../modules/interactive/export-repeat-input';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { buildNoteInput } from '../../../modules/interactive/note-input';
-import { runWizard } from '../../../modules/interactive/wizard';
+import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { PadronGateway } from '../../../modules/padron/padron';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
@@ -40,7 +40,14 @@ import { repeatSteps } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
 import { captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
-import { createScript, KEEP_EXPORT_ITEMS, noteExportItem, type ScriptedAnswer, singleExportItem } from './script';
+import {
+  createScript,
+  KEEP_EXPORT_ITEMS,
+  noteExportItem,
+  onlyChoices,
+  type ScriptedAnswer,
+  singleExportItem,
+} from './script';
 
 /**
  * Cada flujo del asistente termina mostrando el comando equivalente. Ese comando, pegado en la terminal, tiene que
@@ -1084,3 +1091,339 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
     });
   });
 });
+
+/**
+ * Varias alícuotas en el asistente: lo mismo que `--alicuota TASA:MONTO` repetido. El camino de una sola alícuota no
+ * cambia; "Varias alícuotas" es una opción más de "Alícuota de IVA:".
+ */
+describe('varias alícuotas en el asistente', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  beforeEach(() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    vi.mocked(process.stdout.write).mockRestore();
+  });
+
+  /** La solicitud a ARCA del comando escrito a mano, como lo pega quien usa el CLI. */
+  async function cliPayload(line: string) {
+    const call = await parseWithProgram(line, 'linux');
+    const plan = parseBillingCommandPlan(
+      call.command,
+      call.shortcut as VoucherShortcut,
+      billingDefaultsFromConfig(config),
+    );
+
+    expect(plan.invalidItems).toEqual([]);
+
+    return payloadOf(plan.inputs[0] as BillingCommandInput);
+  }
+
+  const RECEIVER_A: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
+    [/comprobante/, 'Factura A'],
+    [/A quién/, 'Con CUIT'],
+    [/CUIT del receptor/, '30-70996581-2'],
+    [/Condición frente al IVA/, 'Responsable inscripto'],
+    [/Qué estás facturando/, 'Servicios'],
+  ];
+
+  const TWO_RATES: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
+    [/^Alícuota de IVA:/, 'Varias alícuotas'],
+    [/^Alícuota 1:/, '21%'],
+    [/^Monto con IVA al 21%/, '1.210'],
+    [/^Alícuota 2:/, '10,5%'],
+    [/^Monto con IVA al 10,5%/, '552,50'],
+  ];
+
+  // Tests primero: criterio 1 y 2.
+  it.fails('Factura A con dos alícuotas: el mismo pedido a ARCA que --alicuota TASA:MONTO repetido', async () => {
+    const input = await invoiceFrom([
+      ...RECEIVER_A,
+      [/Monto total/, '1.762,50'],
+      [/Agregamos/, ['Alícuota']],
+      ...TWO_RATES,
+      [/Agregamos otra alícuota/, 'No, seguir'],
+    ]);
+
+    expect(input.ivaRateAmounts).toEqual([
+      { amount: 1210, rate: '21' },
+      { amount: 552.5, rate: '10.5' },
+    ]);
+    expect(input.ivaRate).toBeUndefined();
+
+    const { line } = await expectSameBillingRequest(input);
+
+    expect(line).toContain('--alicuota 21:1210 --alicuota 10.5:552,50');
+    expect(await payloadOf(input)).toEqual(
+      await cliPayload(
+        'arcli fa --cs --cuit 30709965812 --ir-ri --alicuota general:1210 --alicuota reducida:552,50 --testing',
+      ),
+    );
+  });
+
+  // Tests primero: criterio 3.
+  it.fails(
+    'volver desde una alícuota no pierde las ya cargadas, y al volver al paso arranca en el resumen',
+    async () => {
+      const input = await invoiceFrom([
+        [/comprobante/, 'Factura B'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '2.000'],
+        [/Agregamos/, ['Alícuota', 'Importe exento']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '1.210'],
+        // Esc vuelve al monto de la anterior, con lo escrito.
+        [/^Alícuota 2:/, BACK],
+        [/^Monto con IVA al 21%/, '1.210'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '552,50'],
+        [/Agregamos otra alícuota/, 'Sí, agregar otra alícuota'],
+        [/^Alícuota 3:/, '27%'],
+        [/^Monto con IVA al 27%/, '127'],
+        [/Agregamos otra alícuota/, 'No, seguir'],
+        // Desde el exento se vuelve al resumen, y de ahí hacia atrás hasta la lista.
+        [/exenta/, BACK],
+        [/Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 127 al 27%\. ¿Agregamos otra alícuota\?/, BACK],
+        [/^Monto con IVA al 27%/, BACK],
+        [/^Alícuota 3:/, BACK],
+        [/Agregamos otra alícuota/, BACK],
+        [/^Monto con IVA al 10,5%/, BACK],
+        [/^Alícuota 2:/, BACK],
+        [/^Monto con IVA al 21%/, BACK],
+        [/^Alícuota 1:/, BACK],
+        // La lista arranca en "Varias alícuotas" y, elegida de nuevo, el resumen tiene las tres.
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 127 al 27%/, 'No, seguir'],
+        [/exenta/, '110,50'],
+        [/no gravada/, ''],
+      ]);
+      const listCalls = script.chooseStep.mock.calls.filter(([message]) => /^Alícuota de IVA:/.test(message));
+
+      expect(listCalls.at(-1)?.[2]).toBe('varias');
+      expect(
+        script.askTextStep.mock.calls.filter(([message]) => /^Monto con IVA al 21%/.test(message))[1]?.[1]
+          ?.previousAnswer,
+      ).toBe('1210');
+      expect(input.ivaRateAmounts).toEqual([
+        { amount: 1210, rate: '21' },
+        { amount: 552.5, rate: '10.5' },
+        { amount: 127, rate: '27' },
+      ]);
+      expect(await payloadOf(input)).toEqual(
+        await cliPayload(
+          'arcli fb --cs --cf -m 2.000 --alicuota 21:1210 --alicuota 10.5:552,50 --alicuota 27:127 --exento 110,50 --testing',
+        ),
+      );
+      await expectSameBillingRequest(input);
+    },
+  );
+
+  it.fails('la segunda alícuota arranca con lo que falta del monto total y no repite la primera', async () => {
+    const input = await invoiceFrom([
+      ...RECEIVER_A,
+      [/Monto total/, '1.762,50'],
+      [/Agregamos/, ['Alícuota']],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [/^Alícuota 1:/, '21%'],
+      [/^Monto con IVA al 21%/, '1.210'],
+      [/^Alícuota 2:/, '10,5%'],
+      // Enter: lo que falta.
+      [/^Monto con IVA al 10,5%/, ''],
+      [/Agregamos otra alícuota/, 'No, seguir'],
+    ]);
+    const second = script.chooseStep.mock.calls.find(([message]) => /^Alícuota 2:/.test(message));
+    const amount = script.askTextStep.mock.calls.find(([message]) => /^Monto con IVA al 10,5%/.test(message));
+
+    expect(onlyChoices(second?.[1] ?? []).map((choice) => choice.value)).not.toContain('21');
+    expect(amount?.[1]?.defaultValue).toBe('552,50');
+    expect(input.ivaRateAmounts).toEqual([
+      { amount: 1210, rate: '21' },
+      { amount: 552.5, rate: '10.5' },
+    ]);
+  });
+
+  it.fails('si las alícuotas no suman lo gravado del total, vuelve a ellas con el aviso', async () => {
+    const input = await invoiceFrom([
+      ...RECEIVER_A,
+      [/Monto total/, '2.000'],
+      [/Agregamos/, ['Alícuota']],
+      ...TWO_RATES,
+      [/Agregamos otra alícuota/, 'No, seguir'],
+      // El control final vuelve al resumen, con el aviso.
+      [/Agregamos otra alícuota/, 'Sí, agregar otra alícuota'],
+      [/^Alícuota 3:/, '27%'],
+      [/^Monto con IVA al 27%/, '237,50'],
+      [/Agregamos otra alícuota/, 'No, seguir'],
+    ]);
+    const written = vi
+      .mocked(process.stdout.write)
+      .mock.calls.map(([chunk]) => String(chunk))
+      .join('');
+
+    expect(written).toMatch(/La suma de las alícuotas \(\$ 1\.762,50\) no coincide con lo gravado del monto total/);
+    expect(input.ivaRateAmounts).toHaveLength(3);
+    await expectSameBillingRequest(input);
+  });
+
+  it.fails('una sola alícuota sigue igual de corta y sin --alicuota TASA:MONTO', async () => {
+    const input = await invoiceFrom([
+      ...RECEIVER_A,
+      [/Monto total/, '1.105'],
+      [/Agregamos/, ['Alícuota']],
+      [/^Alícuota de IVA:/, '10,5%'],
+    ]);
+    const list = script.chooseStep.mock.calls.find(([message]) => /^Alícuota de IVA:/.test(message));
+
+    // Falla hoy solo por la opción nueva: el resto del camino ya es este.
+    expect(onlyChoices(list?.[1] ?? []).at(-1)?.name).toMatch(/Varias alícuotas/);
+    expect(input.ivaRate).toBe('10.5');
+    expect(input.ivaRateAmounts).toBeUndefined();
+  });
+
+  it.fails('repetir una Factura A con dos alícuotas las trae y "Mismo monto" arma la misma factura', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura A'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Condición frente al IVA/, 'Responsable inscripto'],
+      [/Mismo monto/, 'Sí'],
+      [/Período del servicio/, 'El mes pasado'],
+      [/Agregamos/, []],
+    ]);
+
+    const session = createSession([twoRatesInvoice()]);
+    const state = await runWizard(repeatSteps(session, 3, NOW), {
+      advanced: { currencyCode: 'ARS', sameCurrency: false },
+    });
+
+    expect(script.remaining()).toBe(0);
+
+    const input = buildInvoiceInput(state as NonNullable<typeof state>, session.runtime);
+
+    expect(input.ivaRateAmounts).toEqual([
+      { amount: 1210, rate: '21' },
+      { amount: 552.5, rate: '10.5' },
+    ]);
+    expect((await expectSameBillingRequest(input)).line).toContain('--alicuota 21:1210 --alicuota 10.5:552,50');
+    expect(await payloadOf(input)).toMatchObject({ ImpIVA: 262.5, ImpNeto: 1500, ImpTotal: 1762.5 });
+  });
+
+  it.fails('repetir con otro monto: las alícuotas arrancan marcadas con lo copiado', async () => {
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura A'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Condición frente al IVA/, 'Responsable inscripto'],
+      [/Mismo monto/, 'No'],
+      [/Monto total/, '2.420'],
+      [/Período del servicio/, 'El mes pasado'],
+      [/Agregamos/, ['Alícuota']],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, BACK],
+      [/^Monto con IVA al 10,5%/, '1.210'],
+      [/Agregamos otra alícuota/, 'No, seguir'],
+    ]);
+
+    const session = createSession([twoRatesInvoice()]);
+    const state = await runWizard(repeatSteps(session, 3, NOW), {
+      advanced: { currencyCode: 'ARS', sameCurrency: false },
+    });
+
+    expect(script.remaining()).toBe(0);
+
+    const optionals = script.chooseManyStep.mock.calls.find(([message]) => /Agregamos/.test(message));
+
+    expect(optionals?.[2]).toContain('alicuota');
+
+    const input = buildInvoiceInput(state as NonNullable<typeof state>, session.runtime);
+
+    expect(input.ivaRateAmounts).toEqual([
+      { amount: 1210, rate: '21' },
+      { amount: 1210, rate: '10.5' },
+    ]);
+    await expectSameBillingRequest(input);
+  });
+
+  describe('notas', () => {
+    async function noteFrom(steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>, vouchers: IssuedVoucher[] = []) {
+      script = createScript(steps);
+
+      const session = createSession(vouchers);
+      const state = await runWizard(noteSteps(session, 3, 'credito'), { kind: 'credito' });
+
+      expect(script.remaining()).toBe(0);
+
+      return buildNoteInput(state as NonNullable<typeof state>, noteInputEnv(session, 3));
+    }
+
+    it.fails('NC A por período con dos alícuotas', async () => {
+      const input = await noteFrom([
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura A'],
+        [/A qué la asociamos/, 'A un período'],
+        [/Período desde/, '01/10/2026'],
+        [/Período hasta/, '31/10/2026'],
+        [/A quién va la nota/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/concepto ajusta/, 'Servicios'],
+        [/Monto de la nota de crédito/, '1.762,50'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        ...TWO_RATES,
+        [/Agregamos otra alícuota/, 'No, seguir'],
+        [/Agregamos/, []],
+      ]);
+
+      expect(input.ivaRateAmounts).toEqual([
+        { amount: 1210, rate: '21' },
+        { amount: 552.5, rate: '10.5' },
+      ]);
+      expect((await expectSameBillingRequest(input)).line).toContain('--alicuota 21:1210 --alicuota 10.5:552,50');
+    });
+
+    it.fails('NC A que anula el total de una factura con dos alícuotas copia las dos', async () => {
+      const input = await noteFrom(
+        [
+          [/Sobre qué comprobante/, 'Facturas'],
+          [/Qué factura\?/, 'Factura A'],
+          [/A qué la asociamos/, 'A una factura'],
+          [/Sobre qué factura A/, '00003-00000014'],
+          [/Total o parcial/, 'Anular el total'],
+          [/Condición frente al IVA/, 'Responsable inscripto'],
+          [/Agregamos/, []],
+        ],
+        [twoRatesInvoice()],
+      );
+
+      expect(input.ivaRateAmounts).toEqual([
+        { amount: 1210, rate: '21' },
+        { amount: 552.5, rate: '10.5' },
+      ]);
+      expect((await expectSameBillingRequest(input)).line).toContain('--alicuota 21:1210 --alicuota 10.5:552,50');
+      expect(await payloadOf(input)).toMatchObject({ ImpIVA: 262.5, ImpNeto: 1500, ImpTotal: 1762.5 });
+    });
+  });
+});
+
+/** Una Factura A a un CUIT con $ 1.210 al 21% y $ 552,50 al 10,5%, como la devuelve ARCA (FECompConsultar). */
+function twoRatesInvoice(): IssuedVoucher {
+  return invoice({
+    documentNumber: 30709965812,
+    documentTypeCode: 80,
+    ivaAliquots: [
+      { amount: 210, base: 1000, id: 5 },
+      { amount: 52.5, base: 500, id: 4 },
+    ],
+    ivaAmount: 262.5,
+    netAmount: 1500,
+    total: 1762.5,
+  });
+}
