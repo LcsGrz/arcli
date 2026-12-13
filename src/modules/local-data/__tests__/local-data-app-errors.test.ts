@@ -140,3 +140,17 @@ describe('localBackupNotFoundError: la copia pedida no está (DATOS-1)', () => {
     });
   });
 });
+
+/**
+ * La base o su turno tomados más que la espera: lo tiene otro ARCLI, que puede estar pausado (Ctrl+Z) y no soltarlo
+ * nunca (no se le saca a un proceso vivo), o en Windows OneDrive o un antivirus con el `-journal` abierto.
+ */
+describe('LOCAL_DATA_ERROR con la base tomada', () => {
+  it.fails('sugiere cerrar o retomar con `fg` el otro ARCLI, y nombra OneDrive y el antivirus', () => {
+    expect(appError('locked', 'read', TESTING)).toMatchObject({
+      error: 'La base de comprobantes de testing la está usando otro ARCLI.',
+      sugerencia:
+        'Cerrá los otros ARCLI y lo que tenga abierta la base (o retomá con `fg` el que pausaste con Ctrl+Z) y probá de nuevo. Si no hay ninguno abierto, puede ser OneDrive o un antivirus: no sincronices la carpeta de datos.',
+    });
+  });
+});

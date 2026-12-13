@@ -410,3 +410,25 @@ describe('las tablas que faltaban y se volvieron a crear', () => {
     ).toEqual([{ text: restoredTablesText(['permisos'], { base: 'comprobantes', environment: 'produccion' }) }]);
   });
 });
+
+/** La base tomada al guardar: qué hacer, sin decir que se vuelva a emitir (cerrar o retomar el otro ARCLI, OneDrive). */
+describe('la base tomada al guardar', () => {
+  const ADVICE =
+    'Cerrá los otros ARCLI y lo que tenga abierta la base (o retomá con `fg` el que pausaste con Ctrl+Z). Si no hay ninguno abierto, puede ser OneDrive o un antivirus: no sincronices la carpeta de datos.';
+
+  it.fails('uno solo: el aviso dice cómo destrabarla antes de cómo guardarlo', () => {
+    expect(describeLocalSave(subject(42, { kind: 'failed', reason: 'locked' }))).toEqual([
+      `El comprobante está emitido (CAE 75123456789042), pero no se pudo guardar en esta computadora: la base la está usando otro ARCLI. No lo vuelvas a emitir. ${ADVICE} Cuando lo arregles, se guarda al consultarlo con \`arcli consultar fc 42 --pv 3 --testing\`.`,
+    ]);
+  });
+
+  it.fails('al consultar: lo mismo, antes de cuándo se guarda', () => {
+    expect(
+      describeLocalLookup({ saveFailed: 'locked' }, { environment: 'testing', pointOfSale: 3, shortcut: 'fc' }).map(
+        ({ text }) => text,
+      ),
+    ).toEqual([
+      `Lo que trajo ARCA no se pudo guardar en esta computadora: la base la está usando otro ARCLI. ${ADVICE} Cuando lo arregles, se guarda en la próxima consulta.`,
+    ]);
+  });
+});
