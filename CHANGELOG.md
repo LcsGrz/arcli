@@ -246,9 +246,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Salida:** en una terminal angosta, el título de `ultimos` ya no queda cortado con un `·` colgando y el total de cada comprobante entra entero.
-- **Asistente:** las filas de la lista de comprobantes no se desalinean con un nombre en chino o con tildes; uno largo se recorta con `…`.
-- **Factura E:** la cantidad de cada ítem en la vista previa va con formato argentino (`1,50 x`, `1.200 x`), como en el asistente.
+- **Salida:** en una terminal angosta, el título de `ultimos` ya no queda cortado con un `·` colgando y el total de cada comprobante entra entero (#443).
+- **Asistente:** las filas de la lista de comprobantes no se desalinean con un nombre en chino o con tildes; uno largo se recorta con `…` (#443).
+- **Factura E:** la cantidad de cada ítem en la vista previa va con formato argentino (`1,50 x`, `1.200 x`), como en el asistente (#443).
 
 <details><summary>Detalle</summary>
 
