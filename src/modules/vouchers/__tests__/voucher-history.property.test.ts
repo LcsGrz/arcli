@@ -58,8 +58,7 @@ describe('inferIvaRate (propiedades)', () => {
     );
   });
 
-  // Tests primero: hoy el IVA redondeado para abajo en el medio centavo no se reconoce.
-  it.fails('reconoce el IVA redondeado para arriba o para abajo en el medio centavo', () => {
+  it('reconoce el IVA redondeado para arriba o para abajo en el medio centavo', () => {
     fc.assert(
       fc.property(netCents, fc.constantFrom(...BILLING_IVA_RATES), fc.boolean(), (net, rate, up) => {
         const exact = new Big(net).times(ivaRateFactor(rate));

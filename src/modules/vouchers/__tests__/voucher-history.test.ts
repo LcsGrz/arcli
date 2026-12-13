@@ -115,9 +115,9 @@ describe('inferIvaRate', () => {
     expect(inferIvaRate(100, 19)).toBeUndefined();
   });
 
-  // Tests primero: el neto por la tasa cae justo en el medio centavo y quien emitió pudo redondear para cualquier lado.
+  // El neto por la tasa cae justo en el medio centavo y quien emitió pudo redondear para cualquier lado.
   // En punto flotante, 43 × 0,105 da 4,51499…: el IVA de 4,52 (para arriba, como ARCLI) no se reconocía.
-  it.fails.each([
+  it.each([
     [43, 4.52, '10.5'],
     [1, 0.1, '10.5'],
     [21.5, 4.52, '21'],
