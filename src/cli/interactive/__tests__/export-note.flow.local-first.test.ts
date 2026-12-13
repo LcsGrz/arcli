@@ -131,6 +131,7 @@ describe('nota E en producción (LIBRO-1 PR 3b)', () => {
 
     await runExportNoteFlow(createLocalFirstSession('produccion', arcaHistory([]), { pointOfSale: 4 }), 'debito');
 
+    expect(gateway.getVoucher).toHaveBeenCalledOnce();
     expect(gateway.getVoucher).toHaveBeenCalledWith({ arcaType: 19, number: 1, pointOfSale: 4 });
     expect(terminal.text()).toContain('arcli nde -m 5000 --ar 1 --apv 4');
     // Lo que se muestra del asociado es lo de ARCA, no lo guardado.

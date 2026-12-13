@@ -290,7 +290,7 @@ describe('runExportNoteFlow', () => {
     expect(printed()).toContain('arcli nce -m 1000 --ar 1 --apv 4 --testing --emitir');
   });
 
-  it('si el asociado tiene ítems de seña o anticipo, avisa por qué arranca con un renglón por el total, como "Repetir" E', async () => {
+  it('si el asociado tiene un anticipo (97), lo copia como 1 x su importe, sin aviso, como "Repetir" E', async () => {
     vi.mocked(gateway.getVoucher).mockResolvedValueOnce({
       ...INVOICE,
       items: [
@@ -310,10 +310,8 @@ describe('runExportNoteFlow', () => {
 
     await runExportNoteFlow(createSession(), 'debito');
 
-    expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain(
-      'El comprobante tiene ítems de seña, anticipo o bonificación (unidades 97 y 99), que el asistente no informa: sale un renglón con el monto total.',
-    );
-    expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.title)).toEqual(['Según detalle']);
+    expect(printed()).not.toContain('que el asistente no informa');
+    expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.title)).toEqual(['Bienes', 'Anticipo']);
   });
 
   it('si no se sabe si el asociado existe, muestra el error y vuelve a preguntar el número (ERR-15)', async () => {

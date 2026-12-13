@@ -407,7 +407,7 @@ arcli fc ayuda
 ### No se pudo consultar un comprobante (`ARCA_VOUCHER_QUERY_ERROR`)
 
 - **Severidad:** ocasional
-- **Síntoma:** `ARCA devolvió un error al consultar el comprobante 00003-00000099 y no se sabe si existe: …` (o `una respuesta inesperada`) con `ultimos` o `consultar`, con el asociado de una nota `E` o en el asistente. En la `E` el texto y la sugerencia son los mismos, pero un error de ARCA sale con el código `ARCA_EXPORT_ERROR` (en el asociado de una nota `E`, el texto dice `el comprobante asociado`). En una nota A, B, C o FCE sale como aviso, sin ese código: `No se pudo verificar en ARCA …`.
+- **Síntoma:** `ARCA devolvió un error al consultar el comprobante 00003-00000099 y no se sabe si existe: …` (o `una respuesta inesperada`) con `ultimos` o `consultar`, con el asociado de una nota `E` o en el asistente. En la `E` el texto y la sugerencia son los mismos, pero un error de ARCA sale con el código `ARCA_EXPORT_ERROR` (en el asociado de una nota `E` con `--ar` y en la vista previa del asistente, el texto dice `el comprobante asociado`; al elegirlo en el selector del asistente, `el comprobante 00004-…`, como en A, B y C). En una nota A, B, C o FCE sale como aviso, sin ese código: `No se pudo verificar en ARCA …`.
 - **Causa:** ARCA contestó la consulta con un error que no es el 602 (el que dice que no existe; en la `E`, el 1020) o con una respuesta inesperada, sin los datos del comprobante (en la `E`, número, tipo de exportación o moneda). Hasta la 2.6.0, `consultar` daba `VOUCHER_NOT_FOUND` y `ultimos` mostraba una lista vacía o incompleta.
 - **`El comprobante … existe, con el CAE …, pero ARCLI no pudo leer los datos`** (por ejemplo, sin fecha o, en la `E`, con un tipo de exportación que ARCLI no conoce): ya está emitido, no lo repitas. `ultimos` lo muestra en su lugar, con su número y su CAE, y avisa; las listas del asistente lo saltean con un aviso que lo nombra. Como asociado de una nota A, B, C o FCE, la nota sigue con un aviso de lo que queda sin controlar (una FCE sin `--afecha` frena y pide la fecha); el asistente pide otro o emitirla por comando.
 - **Solución:** leer el mensaje de ARCA: si es pasajero, volver a consultar en unos minutos; si no, corregir lo que dice. Si se repite, no insistir. Si estabas verificando una emisión sin confirmar, **no la reintentes** hasta ver si el comprobante existe: se puede duplicar. En una nota A, B, C o FCE, si el punto de venta del asociado no es de web service, el aviso lo dice y la nota sigue: pasá su fecha con `--afecha`.
@@ -614,6 +614,22 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 - **Síntoma:** avisos de base tomada o dañada sin otro ARCLI abierto, o copias `comprobantes (1).db` que aparecen solas.
 - **Causa:** el sincronizador copia la base mientras ARCLI la escribe, o la escriben dos computadoras a la vez. SQLite no se lleva bien con eso.
 - **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` (y los de clientes, en `datos/<CUIT>/copias/`) en vez de la base. Tené en cuenta que los clientes son datos personales de terceros.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### La base sigue tomada y no hay otro ARCLI a la vista
+
+- **Severidad:** ocasional
+- **Síntoma:** después de esperar unos 40 s, el aviso o el error dice que la base la está usando otro ARCLI (`motivo: "base-tomada"`), y no ves otro abierto.
+- **Causa:** un ARCLI pausado con Ctrl+Z en otra terminal (o en una computadora suspendida) sigue teniendo la base o su turno: ARCLI no se los saca a un programa vivo. En Windows también puede ser OneDrive o un antivirus que tiene abierto un archivo de la carpeta de datos.
+- **Solución:** cerrá ese ARCLI, o retomalo con `fg` en su terminal y dejalo terminar, y probá de nuevo. En Windows, dejá la carpeta de la config fuera de OneDrive y, si el antivirus la revisa, agregala a sus excepciones. Si emitiste, no vuelvas a emitir: consultalo con el comando del aviso.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### La carpeta de datos está en una carpeta de red (NFS)
+
+- **Severidad:** ocasional
+- **Síntoma:** dos computadoras usan la misma carpeta de la config en un disco de red y aparecen bases dañadas o comprobantes que faltan.
+- **Causa:** SQLite y el turno de la base bloquean con el sistema de archivos. En NFS sin `lockd` (el servicio de bloqueos) ese bloqueo no llega al servidor: las dos computadoras pueden tener la base, y el turno que la crea o la repone, a la vez. Es el mismo límite que con una carpeta sincronizada.
+- **Solución:** que cada computadora tenga su carpeta de la config en un disco propio. Si la carpeta tiene que estar en la red, que la use una sola computadora por vez.
 - **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
 
 ### Windows: la ruta de la carpeta de datos es demasiado larga

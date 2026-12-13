@@ -6,6 +6,7 @@ import { EmissionUncertainError } from '../../billing/billing.errors';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../export.kinds';
+import { serializeExportResult } from '../export.serialize';
 import { ExportService } from '../export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 
@@ -675,7 +676,7 @@ describe('ExportService.resolve', () => {
     ).rejects.toThrow(/Con `--misma-moneda`.*error 1604/);
   });
 
-  it('frena antes lo que ARCA rechaza: incoterm (1640, 1641), fecha de pago (1674), unidad 99 (1775) y largos', async () => {
+  it('frena antes lo que ARCA rechaza: incoterm (1640, 1641), fecha de pago (1674), bonificación positiva (1810) y largos', async () => {
     const reject = (input: Partial<ExportVoucherInput>) =>
       expect(service.resolve({ ...INPUT, ...input }, createGateway(), RUNTIME)).rejects.toThrow();
 
@@ -692,7 +693,7 @@ describe('ExportService.resolve', () => {
         createGateway({ getUnits: vi.fn(async () => [{ id: 99, name: 'bonificación' }]) }),
         RUNTIME,
       ),
-    ).rejects.toThrow(/error 1775/);
+    ).rejects.toThrow(/error 1810/);
     await reject({ clientName: 'a'.repeat(201) });
     await reject({ voucherNumber: 100_000_000 });
     await reject({ pointOfSale: 99_999 });
@@ -1072,11 +1073,11 @@ describe('ExportService.resolve: el monto sale de los ítems (EXPO-14)', () => {
   it('sin monto, un ítem inválido da el error del ítem, no el del monto', async () => {
     await expect(
       service.resolve(
-        { ...INPUT, amount: undefined, items: [{ description: 'Uno', quantity: 1, unit: 7, unitPrice: 0 }] },
+        { ...INPUT, amount: undefined, items: [{ description: 'Uno', quantity: 1, unit: 7, unitPrice: -1 }] },
         createGateway(),
         RUNTIME,
       ),
-    ).rejects.toThrow('El precio del ítem "Uno" tiene que ser mayor a 0.');
+    ).rejects.toThrow(/El precio del ítem "Uno" no puede ser negativo \(error 1800\)/);
   });
 });
 
@@ -1278,5 +1279,86 @@ describe('ExportService.preview y execute', () => {
     });
 
     await expect(service.resolve(INPUT, gateway, RUNTIME)).rejects.not.toBeInstanceOf(EmissionUncertainError);
+  });
+});
+
+/**
+ * Ítems especiales en la factura y las notas E: precio 0 (1800), bonificación con la 99 (negativa) y seña o anticipo con
+ * la 97 (1810). ARCA recibe la 97 y la 99 con cantidad y precio en 0 y el importe en `Pro_total_item` (1775), y el
+ * `--json` muestra lo mismo, sin campos nuevos.
+ */
+describe('ExportService.resolve: ítems especiales en la E', () => {
+  const service = new ExportService({ clock: { now: () => NOW } });
+  const units = vi.fn(async () => [
+    { id: 7, name: 'unidades' },
+    { id: 97, name: 'seña/anticipo' },
+    { id: 99, name: 'bonificación' },
+  ]);
+  const ITEMS: ExportVoucherInput['items'] = [
+    { description: 'Producto', quantity: 1, unit: 7, unitPrice: 1530 },
+    { description: 'Muestra sin cargo', quantity: 2, unit: 7, unitPrice: 0 },
+    { description: 'Descuento', quantity: 1, unit: 'bonificación', unitPrice: -10 },
+    { description: 'Anticipo', quantity: 1, unit: 97, unitPrice: -20 },
+  ];
+  const SENT = [
+    { Pro_ds: 'Producto', Pro_precio_uni: 1530, Pro_qty: 1, Pro_total_item: 1530, Pro_umed: 7 },
+    { Pro_ds: 'Muestra sin cargo', Pro_precio_uni: 0, Pro_qty: 2, Pro_total_item: 0, Pro_umed: 7 },
+    { Pro_ds: 'Descuento', Pro_precio_uni: 0, Pro_qty: 0, Pro_total_item: -10, Pro_umed: 99 },
+    { Pro_ds: 'Anticipo', Pro_precio_uni: 0, Pro_qty: 0, Pro_total_item: -20, Pro_umed: 97 },
+  ];
+
+  it.each([
+    ['factura', {}],
+    ['nota de crédito', { associatedVoucher: { number: 12 }, voucherKind: EXPORT_CREDIT_NOTE_KIND }],
+    ['nota de débito', { associatedVoucher: { number: 12 }, voucherKind: EXPORT_DEBIT_NOTE_KIND }],
+  ] as const)('en la %s, ARCA recibe los ítems y el total que cierra', async (_kind, extra) => {
+    const resolved = await service.resolve(
+      { ...INPUT, ...extra, amount: undefined, items: ITEMS, voucherNumber: 5 },
+      createGateway({ getUnits: units }),
+      RUNTIME,
+    );
+
+    expect(resolved.payload.Imp_total).toBe(1500);
+    expect(resolved.payload.Items.Item).toEqual(SENT.map((item) => ({ ...item, Pro_bonificacion: 0, Pro_codigo: '' })));
+  });
+
+  it('el --json muestra cantidad y precio en 0 y el importe negativo, como lo recibe ARCA', async () => {
+    const resolved = await service.resolve(
+      { ...INPUT, amount: undefined, items: ITEMS },
+      createGateway({ getUnits: units }),
+      RUNTIME,
+    );
+    const json = serializeExportResult(service.preview(resolved, RUNTIME)) as {
+      exportacion: { items: unknown[] };
+      solicitud: { Imp_total: number };
+    };
+
+    expect(json.exportacion.items.slice(2)).toEqual([
+      expect.objectContaining({ cantidad: 0, precioUnitario: 0, total: -10, unidad: 'bonificación', unidadCodigo: 99 }),
+      expect.objectContaining({
+        cantidad: 0,
+        precioUnitario: 0,
+        total: -20,
+        unidad: 'seña/anticipo',
+        unidadCodigo: 97,
+      }),
+    ]);
+    expect(json.solicitud.Imp_total).toBe(1500);
+  });
+
+  it('una bonificación positiva o un precio negativo en otra unidad cortan antes de consultar ARCA', async () => {
+    const gateway = createGateway({ getUnits: units });
+
+    await expect(
+      service.resolve(
+        { ...INPUT, amount: undefined, items: [ITEMS[0]!, { ...ITEMS[3]!, unit: 99, unitPrice: 20 }] },
+        gateway,
+        RUNTIME,
+      ),
+    ).rejects.toThrow(/error 1810/);
+    await expect(
+      service.resolve({ ...INPUT, amount: 1510, items: [ITEMS[0]!, { ...ITEMS[3]!, unit: 7 }] }, gateway, RUNTIME),
+    ).rejects.toThrow(/error 1800/);
+    expect(gateway.getDestinationCountries).not.toHaveBeenCalled();
   });
 });

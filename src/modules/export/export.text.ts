@@ -72,7 +72,12 @@ function formatUnit(result: ExportExecutionResult, unitCode: number): string {
 function formatItemRows(result: ExportExecutionResult): ExportItemLine[] {
   return result.payload.Items.Item.map((item) => ({
     amount: formatAmount(result, item.Pro_total_item),
-    description: formatExportItemDescription(item.Pro_qty, item.Pro_ds, formatUnit(result, item.Pro_umed)),
+    description: formatExportItemDescription(
+      item.Pro_qty,
+      item.Pro_ds,
+      formatUnit(result, item.Pro_umed),
+      item.Pro_umed,
+    ),
   }));
 }
 
@@ -149,7 +154,7 @@ function formatPayloadRows(result: ExportExecutionResult): Rows {
   }
 
   if (payload.Obs) {
-    rows.push(['Observaciones', payload.Obs]);
+    rows.push(['Observaciones del comprobante', payload.Obs]);
   }
 
   if (payload.Obs_comerciales) {

@@ -4,7 +4,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
-import { classifySqliteError } from './sqlite-errors';
+import { classifySqliteError, isSqliteJournalTaken } from './sqlite-errors';
 
 /**
  * El turno para cambiar qué archivo es la base (ARQ-12 PR 4b, decidido en la revisión de #318): crearla, apartar una
@@ -52,7 +52,7 @@ function ensureLockFile(lock: string): void {
   }
 }
 
-/** `BEGIN EXCLUSIVE`; `false` si lo tiene otro. */
+/** `BEGIN EXCLUSIVE`; `false` si lo tiene otro (otro ARCLI o, en Windows, otro programa con su `-journal`). */
 function tryTake(connection: SqliteConnection, lock: string): boolean {
   try {
     connection.exec('BEGIN EXCLUSIVE');
@@ -61,11 +61,13 @@ function tryTake(connection: SqliteConnection, lock: string): boolean {
   } catch (error) {
     const kind = classifySqliteError(error);
 
-    if (kind === 'locked') {
+    // En Windows, OneDrive o un antivirus con el `-journal` del turno abierto: se espera como si lo tuviera otro ARCLI.
+    if (kind === 'locked' || (process.platform === 'win32' && isSqliteJournalTaken(error))) {
       return false;
     }
 
-    // Un turno dañado no es la base dañada: que nunca lleve a apartarla (el arreglo del turno va a otro ticket).
+    // Un turno dañado no es la base dañada: que nunca lleve a apartarla. No se arregla solo (decidido el 13/12: casi
+    // no pasa); con ARCLI cerrado, el archivo del turno se puede borrar.
     if (kind === 'damaged') {
       throw new LocalDataError('unavailable', `El turno ${lock} no es una base de SQLite sana.`, { cause: error });
     }
@@ -76,8 +78,9 @@ function tryTake(connection: SqliteConnection, lock: string): boolean {
 
 /**
  * Corre `work` con el turno de la base. Si lo tiene otro, espera (de a poco, sin bloquear el proceso más de 50 ms
- * seguidos) hasta que lo suelte o muera. Si no llega en 40 s, `LocalDataError('locked')`. Otro error al pedirlo
- * (carpeta de solo lectura) sale como vino: lo clasifica quien llama.
+ * seguidos) hasta que lo suelte o muera. Si no llega en 40 s, `LocalDataError('locked')`: a un proceso vivo no se le
+ * saca, aunque esté pausado (Ctrl+Z) y no lo suelte nunca. Otro error al pedirlo (carpeta de solo lectura) sale como
+ * vino: lo clasifica quien llama.
  */
 export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, work: () => Promise<T> | T): Promise<T> {
   ensureLockFile(lock);
@@ -88,7 +91,10 @@ export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, wo
     // `performance.now`, que no retrocede: con `Date.now`, atrasar la hora del sistema estiraba la espera (ARQ-35).
     for (const deadline = performance.now() + LOCK_WAIT_MS; !tryTake(connection, lock); await pause(LOCK_POLL_MS)) {
       if (performance.now() > deadline) {
-        throw new LocalDataError('locked', `Otro proceso tiene el turno ${lock} (está creando o reponiendo la base).`);
+        throw new LocalDataError(
+          'locked',
+          `Otro proceso tiene el turno ${lock} (otro ARCLI creando o reponiendo la base, o en Windows otro programa con su -journal).`,
+        );
       }
     }
 

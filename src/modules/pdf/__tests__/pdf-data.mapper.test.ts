@@ -183,6 +183,39 @@ describe('PDF sin CAE (TEST-18)', () => {
     expect([unitOf(7), unitOf(1)]).toEqual(['unidad', '1']);
   });
 
+  it('la bonificación (99) y el anticipo (97) salen con su importe negativo, y el total es el de ARCA', () => {
+    const result = createExportResult();
+    const item = first(result.payload.Items.Item);
+    const special = { ...item, Pro_precio_uni: 0, Pro_qty: 0 };
+    const data = mapExportResultToPdfData(
+      {
+        ...result,
+        display: { unitNames: { 7: 'unidades', 97: 'seña/anticipo', 99: 'bonificación' } },
+        payload: {
+          ...result.payload,
+          Imp_total: 1470,
+          Items: {
+            Item: [
+              item,
+              { ...item, Pro_ds: 'Muestra', Pro_precio_uni: 0, Pro_total_item: 0 },
+              { ...special, Pro_ds: 'Descuento', Pro_total_item: -10, Pro_umed: 99 },
+              { ...special, Pro_ds: 'Anticipo', Pro_total_item: -20, Pro_umed: 97 },
+            ],
+          },
+        },
+      },
+      ISSUER,
+    );
+
+    expect(data.items?.slice(1)).toEqual([
+      expect.objectContaining({ cantidad: 1, descripcion: 'Muestra', precioUnitario: 0, subtotal: 0 }),
+      expect.objectContaining({ descripcion: 'Descuento', subtotal: -10, unidadMedida: 'bonificación' }),
+      expect.objectContaining({ descripcion: 'Anticipo', subtotal: -20, unidadMedida: 'seña/anticipo' }),
+    ]);
+    expect(data.importeTotal).toBe(1470);
+    expect(data.items?.reduce((sum, row) => sum + row.subtotal, 0)).toBe(data.importeTotal);
+  });
+
   it('rechaza una E sin CAE o sin vencimiento del CAE', () => {
     const result = createExportResult();
 

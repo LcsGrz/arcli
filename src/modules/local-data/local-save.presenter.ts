@@ -14,6 +14,7 @@ import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
 
 import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
 import type { LocalDatabaseRef } from './local-data-status';
+import { LOCKED_NOTICE } from './locked-advice';
 
 /*
  * LIBRO-1 (diseño 2.3): qué se le dice a quien emite sobre el guardado en esta computadora. Son textos sueltos: el
@@ -220,12 +221,18 @@ function sideNotices(subject: LocalSaveSubject): string[] {
 }
 
 /**
+ * Con la base tomada, que puede haber otros ARCLI usándola (`LOCKED_NOTICE`, sin "reintentá": lo que falló es guardar,
+ * no emitir), antes de decir cuándo se guarda; si no, nada.
+ */
+const fixFirst = (reason: LocalSaveFailureReason): string => (reason === 'locked' ? `${LOCKED_NOTICE} ` : '');
+
+/**
  * Cuándo se guarda lo que no se pudo guardar: consultarlo lo trae de ARCA y lo guarda, pero con una falla que no se
  * arregla sola (`isLasting`: base tomada, solo lectura, disco lleno, CUIT inválido…) primero hay que arreglarla.
  */
 function whenSaved(reason: LocalSaveFailureReason, plural: boolean, command: string): string {
   if (isLasting(reason)) {
-    return `Cuando lo arregles, se ${plural ? 'guardan al consultarlos' : 'guarda al consultarlo'} con ${command}.`;
+    return `${fixFirst(reason)}Cuando lo arregles, se ${plural ? 'guardan al consultarlos' : 'guarda al consultarlo'} con ${command}.`;
   }
 
   return plural
@@ -345,7 +352,7 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
       ? [
           `${unsavedSubject(scope)} en esta computadora: ${failureText(report.saveFailed, [])}. ${
             isLasting(report.saveFailed)
-              ? 'Cuando lo arregles, se guarda en la próxima consulta.'
+              ? `${fixFirst(report.saveFailed)}Cuando lo arregles, se guarda en la próxima consulta.`
               : 'Se vuelve a intentar en la próxima consulta.'
           }`,
         ]

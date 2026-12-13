@@ -155,7 +155,7 @@
       │                                   1.174,60 (el pago se cancela en la misma   │
       │                                   moneda)                                    │
       │  Forma de pago                    Transferencia Internacional                │
-      │  Observaciones                    Pago a 30 días                             │
+      │  Observaciones del comprobante    Pago a 30 días                             │
       │  Número                           00003-00000008                             │
       │  Fecha del comprobante            17/11/2026                                 │
       │  Fecha de pago                    17/11/2026                                 │

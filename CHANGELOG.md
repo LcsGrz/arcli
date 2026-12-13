@@ -16,6 +16,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - Una factura FCE sin `--cbu`, con cuentas guardadas y ninguna predeterminada, sigue siendo `INPUT_VALIDATION_ERROR`, con otro texto: nombra las cuentas y cómo elegir una.
 > - Volver a una versión anterior y cambiar la config con ella pierde las cuentas guardadas, salvo la predeterminada (`cbu` y `aliasCbu`).
 >
+> - En la factura E y sus notas, `--item` (y `items` de `--cargar`) con precio 0, con la unidad 97 o con la 99 ya no son `INPUT_VALIDATION_ERROR`; un precio negativo con otra unidad da "no puede ser negativo (error 1800)", antes "no tiene un formato válido" con `--item` y "tiene que ser mayor a 0" con `--cargar`. En `exportacion.items` y `solicitud`, los renglones 97 y 99 salen con `cantidad` y `precioUnitario` en 0 y el importe en `total`.
+>
 > `cbu` y `aliasCbu` siguen en el archivo y en `config --json`, como la cuenta predeterminada; no se saca ni se renombra ningún comando, flag ni clave.
 
 ---
@@ -34,7 +36,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** "Cargar un archivo" emite el JSON de `--cargar`, un comprobante o un lote, con la vista del lote y editando uno con `e` (#414).
 - **Datos locales:** cada cliente puede tener una cuenta bancaria habitual (`clientes agregar|editar --cuenta`), que va en sus FCE en lugar de la predeterminada (#415).
 - **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo (#417).
+- **Factura E:** ítems a precio 0, descuentos (unidad 99) y anticipos (unidad 97) con `--item`, `--cargar` y el asistente, también en las notas E (#441).
 - **Asistente:** "Varias alícuotas" en "Alícuota de IVA" carga cada alícuota con su monto, como `--alicuota TASA:MONTO` repetido, también en notas y Repetir (#439).
+- **Docs:** guía para usar ARCLI desde tu backend: llamarlo desde Python, PHP o Node, leer su JSON y no emitir dos veces (#444).
 
 <details><summary>Detalle</summary>
 
@@ -60,9 +64,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Cuenta bancaria habitual.** `arcli clientes agregar` y `editar` suman `--cuenta <nombre|CBU>`, que elige una de las cuentas guardadas en la config y guarda su nombre en minúsculas (con el CBU de una guardada, el nombre de esa); una que no está es `INPUT_VALIDATION_ERROR` con `detalles.campo` `cuenta` y la lista, y `editar --sin-cuenta` la saca. Se ve en la ficha, en la fila "Cuenta bancaria", y en `valoresHabituales.abc.cuenta` del `--json`, también si ya no está guardada. Al facturar una FCE con `--cliente` (o la clave `cliente` de `--cargar`), va esa cuenta en lugar de la predeterminada, salvo que escribas `--cuenta` o `--cbu` (`--alias` solo cambia el alias); en las demás facturas no se usa. Si la cuenta ya no está guardada, es un `INPUT_VALIDATION_ERROR` antes de ARCA que nombra la cuenta y el cliente, con las guardadas y cómo elegir otra; no cae en silencio a la predeterminada. `config eliminar cuenta` de una que es la habitual de algún cliente la elimina igual y avisa a quiénes (en `avisos` con `--json`). En el asistente, Clientes la elige de las cuentas guardadas en Agregar y Editar; al facturarle una FCE, "¿En qué cuenta te pagan?" arranca en ella y el comando equivalente no la dice (sí `--cuenta` si elegís otra, también la predeterminada). Si ya no está guardada, el asistente no corta: lo avisa y arranca en la predeterminada. Sin cuenta habitual, todo sigue igual.
 
+**Ítems especiales en la E.** Antes, cada ítem de la factura E y sus notas tenía que ir con precio mayor a 0, y las unidades 97 (seña o anticipo) y 99 (bonificación) eran error. Ahora el precio puede ser 0, como una muestra sin cargo (ARCA, error 1800), y un descuento o un anticipo se escriben como cualquier ítem, con su unidad: `--item "Descuento|1|-10|99"` o `--item "Anticipo del 1/12|1|-500|97"`, donde cantidad por precio es el importe del renglón. La bonificación va en negativo y la seña o anticipo con cualquier signo: en negativo es el anticipo que ya facturaste y se descuenta en la factura final (error 1810). ARCA recibe esos dos renglones sin cantidad ni precio, solo con el importe (error 1775), y así salen en la vista previa (sin "0 x" adelante), en el `--json` (`cantidad` y `precioUnitario` en 0, el importe en `total`) y en el PDF. Un precio negativo con otra unidad, una bonificación que no es negativa o un total que no queda mayor a 0 cortan antes de ir a ARCA. En el asistente, con un total de 0 o menos, "Confirmar" queda deshabilitado con el mismo motivo. La unidad 0, que también va sin cantidad ni precio, sigue sin aceptarse. Igual en `items` de `--cargar` (`"precioUnitario": -10, "unidad": 99`) y en el asistente, que ahora ofrece las dos unidades en la lista y valida el precio contra la unidad elegida; "Repetir" una E y las notas E copian esos renglones como 1 por su importe, en vez de arrancar con un renglón por el total. ARCA testing aprobó una E con los tres tipos de ítem. Sin esos ítems, todo sigue igual.
+
 **Copiar el comando equivalente.** Antes, para guardar el comando equivalente había que seleccionarlo con el mouse. Ahora, en el asistente, con el comando en pantalla, la tecla c de "¿Emitimos?" lo copia con `pbcopy` (macOS), `clip.exe` (Windows) o `wl-copy`, `xclip` o `xsel` (Linux) y avisa "Copiado."; si no se pudo, lo dice y el comando sigue arriba. Con `asistente.comandoEquivalente` en no, no hay tecla. "¿Emitimos?" ya no filtra al escribir, en el asistente ni en los comandos: son tres o cuatro botones.
 
 **Varias alícuotas en el asistente.** Antes, un comprobante A o B con ítems a distintas alícuotas solo salía con `--alicuota TASA:MONTO` repetido en el comando; una nota sobre una factura así solo podía ser parcial, y al repetirla había que elegir una alícuota. Ahora "Alícuota de IVA:" suma **Varias alícuotas**: se carga cada una con su monto IVA incluido ("Alícuota 2:", "Monto con IVA al 10,5%:", que arranca con lo que falta del total) y "¿Agregamos otra alícuota?". Si no suman el total menos el exento y el no gravado, vuelve a ellas con el aviso, la misma regla que el CLI. Vale en facturas, recibos, FCE y notas A y B. Repetir copia las alícuotas de la factura, y "Anular el total" en una nota también. El comando equivalente lleva una `--alicuota TASA:MONTO` por cada una. Elegir una sola tasa sigue igual.
+
+**Usar ARCLI desde tu backend.** Una guía nueva, [docs/usar-desde-backend.md](docs/usar-desde-backend.md), para correr `arcli` como proceso desde tu sistema: `--cargar` con `--json`, qué leer de stdout y stderr, los exit codes, una carpeta `ARCLI_CONFIG_DIR` por CUIT, una emisión a la vez por CUIT y punto de venta, y verificar con `arcli ultimos` antes de reintentar. Trae ejemplos en Python, PHP y Node que previsualizan en testing. No cambia ningún comando, flag ni clave.
 
 </details>
 
@@ -168,6 +176,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Factura E:** la fila de las observaciones de la `E` en la vista previa se llama "Observaciones del comprobante", distinta de las de ARCA (#445).
+
+<details><summary>Detalle</summary>
+
+**Observaciones del comprobante.** Lo que escribís con `--observaciones` (o `observaciones` en `--cargar` y en el asistente) salía en la vista previa como "Observaciones", el mismo nombre del aviso con las observaciones de ARCA. Ahora la fila se llama "Observaciones del comprobante"; "Observaciones comerciales" no cambia, ni el `--json`.
+
+</details>
+
 - **Asistente:** las notas E eligen el asociado con el selector de las notas A, B y C: las últimas, "Cargar más…" o a mano (#447).
 
 <details><summary>Detalle</summary>
@@ -265,6 +281,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 <details><summary>Detalle</summary>
 
 **Sugerencias de la `E` como las de A, B y C.** Las sugerencias de la `E` salían de buscar palabras en lo que contestaba ARCA, también con CAE: una `E` aprobada con una observación que decía "moneda" sugería revisar la moneda y la cotización, como si hubiera que emitirla de nuevo. Ahora, con CAE, las sugerencias que piden corregir un dato no salen (corregirlo sería emitirla otra vez): se ven las observaciones y `sugerencias` dice que está emitida y no la repitas, como en A, B y C. Rechazada, cada código del manual de WSFEX tiene qué pasó y qué hacer (la secuencia del número, el punto de venta, el asociado, la fecha, el CUIT del país, la moneda y la cotización, el incoterm, los permisos, la inscripción como exportador, la actividad y las notas de servicios), aunque el mensaje no traiga la palabra; las observaciones `15` y `14` explican el tope del Monotributo y la `17`, la nota de crédito mayor que el asociado. La tabla está en [Problemas frecuentes](docs/troubleshooting.md#rechazos-de-la-factura-e-por-código). Una `E` sin CAE, sin resultado y sin errores sigue saliendo como `EMISSION_UNCERTAIN`, con `arcli consultar` para verificarla. El `--json` no cambia de forma: solo el texto de `sugerencias`.
+
+</details>
+
+- **Datos locales:** en Windows, si OneDrive o un antivirus tienen abierto el turno de la base, ARCLI espera en vez de fallar enseguida (#438).
+- **Datos locales:** con la base tomada, el error y los avisos dicen que puede haber otros ARCLI leyendo los datos (#438).
+
+<details><summary>Detalle</summary>
+
+**OneDrive o un antivirus en Windows.** Crear, apartar, reponer o restaurar una base se hace de a uno, con un archivo del turno en `datos/`. Si en Windows OneDrive o un antivirus tenían abierto ese archivo justo cuando ARCLI pedía el turno, el guardado o la consulta fallaba enseguida con `no-disponible` ("no se pudo abrir la carpeta de datos"). Ahora espera, como cuando otro ARCLI tiene la base, hasta unos 40 s; si sigue tomado, sale `base-tomada`.
+
+**La base tomada.** Antes, el error de `arcli datos` y `arcli clientes` con la base tomada sugería "Cerrá los otros ARCLI (y lo que tenga abierta la base) y probá de nuevo.", y el aviso al emitir o al consultar decía solo que la estaba usando otro ARCLI. Ahora el error sugiere "Es posible que en este momento existan otras instancias de ARCLI leyendo los datos; reintentá en un rato.", y los avisos de lo que no se pudo guardar dicen la primera oración, sin "reintentá" (lo que falló es guardar, no emitir: no lo vuelvas a emitir), antes de cuándo se guarda. Si sigue tomada sin otro ARCLI a la vista (uno pausado con Ctrl+Z, OneDrive o un antivirus en Windows), la guía de problemas dice qué hacer. `motivo`, `codigo` y el resto del `--json` no cambian; cambia el texto de `avisos` y de `sugerencia`.
 
 </details>
 
