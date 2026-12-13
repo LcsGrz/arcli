@@ -1,0 +1,41 @@
+$ arcli consultar nde 2 --pv 4 --json
+exit: 0
+--- stdout ---
+
+{
+  "atajo": "nde",
+  "comprobante": "Nota de débito de exportación E",
+  "tipoArca": 20,
+  "actividad": [
+    620100
+  ],
+  "cae": "76463926585300",
+  "caeVencimiento": "20261110",
+  "cliente": "ACME LLC",
+  "comprobanteAsociado": {
+    "atajo": "fe",
+    "numero": 1,
+    "puntoVenta": 4,
+    "tipoArca": 19
+  },
+  "cotizacion": 1000,
+  "cuitPaisCliente": 55000002126,
+  "destino": {
+    "codigo": 212
+  },
+  "domicilioCliente": "123 Main St",
+  "fecha": "20261030",
+  "idImpositivo": null,
+  "moneda": "DOL",
+  "numero": 2,
+  "permisos": [],
+  "resultado": "A",
+  "tipoExpo": 2,
+  "total": 300,
+  "entorno": "testing",
+  "puntoVenta": 4,
+  "origen": "arca"
+}
+
+
+--- stderr ---
