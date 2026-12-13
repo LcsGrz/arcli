@@ -26,7 +26,13 @@ import {
   formatExportLanguageLabel,
   formatExportTicketContent,
 } from './export.text-rows';
-import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_LANGUAGES, EXPORT_TYPES, type ExportIssuedVoucher } from './export.types';
+import {
+  DEFAULT_EXPORT_UNIT_CODE,
+  EXPORT_AMOUNT_ONLY_UNIT_NAMES,
+  EXPORT_LANGUAGES,
+  EXPORT_TYPES,
+  type ExportIssuedVoucher,
+} from './export.types';
 
 interface ExportReport {
   readonly environment: 'produccion' | 'testing';
@@ -112,16 +118,21 @@ export interface ExportVoucherDetailOptions {
 }
 
 /**
- * La unidad de un ítem: sin la tabla de unidades, la de siempre (7, unidades) no se nombra y otra va con su código.
+ * La unidad de un ítem: sin la tabla de unidades, la de siempre (7, unidades) no se nombra, la 97 y la 99 van con su
+ * nombre (`EXPORT_AMOUNT_ONLY_UNIT_NAMES`) y otra, con su código.
  */
 function itemUnit(unit: number): string | undefined {
-  return unit === DEFAULT_EXPORT_UNIT_CODE ? undefined : `unidad de medida ${unit}`;
+  if (unit === DEFAULT_EXPORT_UNIT_CODE) {
+    return undefined;
+  }
+
+  return EXPORT_AMOUNT_ONLY_UNIT_NAMES[unit] ?? `unidad de medida ${unit}`;
 }
 
 function formatItemLines(voucher: ExportIssuedVoucher): ExportItemLine[] {
   return (voucher.items ?? []).map((item) => ({
     amount: formatMoneyLabel(item.total, voucher.currencyCode),
-    description: formatExportItemDescription(item.quantity, item.description, itemUnit(item.unit)),
+    description: formatExportItemDescription(item.quantity, item.description, itemUnit(item.unit), item.unit),
   }));
 }
 

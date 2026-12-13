@@ -87,7 +87,7 @@ No siempre indican un error del CLI. Otros CUITs que `arcli padron` encuentra no
 
 ### Casos sensibles al paralelismo
 
-En pruebas reales apareció el error `10016` cuando se forzaron varias emisiones `A` en paralelo. Probando de forma serial, el caso volvió a aprobar.
+En pruebas reales apareció el error `10016` cuando se forzaron varias emisiones `A` en paralelo. Probando de forma serial, el caso volvió a aprobar. Si emitís desde tu sistema, una emisión a la vez por CUIT y punto de venta ([cómo](usar-desde-backend.md#una-emisión-a-la-vez-por-cuit-y-punto-de-venta)).
 
 ### `respuesta` cambia según el modo
 

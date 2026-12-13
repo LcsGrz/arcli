@@ -10,6 +10,8 @@ import {
 } from '../../ui/primitives';
 import { UI_THEME } from '../../ui/theme';
 
+import { isAmountOnlyUnit } from './export.items';
+
 /*
  * Las filas de la E que comparten la vista previa al emitir (`export.text`) y el detalle de `consultar` y del asistente
  * (`export.history.presenter`): el mismo dato se escribe igual en las dos pantallas.
@@ -51,10 +53,17 @@ export function formatExportLanguageLabel(id: number, name: string | undefined):
 
 /**
  * `1 x Servicios (unidades)`: lo que WSFEX autoriza. Sin el nombre de la unidad, sin parentesis. Los renglones de solo
- * importe (sena o anticipo, bonificacion) van a ARCA con cantidad 0 (1775): sin "0 x", solo con el importe.
+ * importe (97, sena o anticipo; 99, bonificacion) van a ARCA con cantidad 0 (1775): sin "0 x", solo con el importe.
  */
-export function formatExportItemDescription(quantity: number, description: string, unit: string | undefined): string {
-  return `${quantity === 0 ? '' : `${quantity} x `}${description}${unit ? ` (${unit})` : ''}`.replace(/\s+/g, ' ');
+export function formatExportItemDescription(
+  quantity: number,
+  description: string,
+  unit: string | undefined,
+  unitCode: number,
+): string {
+  const count = isAmountOnlyUnit(unitCode) ? '' : `${quantity} x `;
+
+  return `${count}${description}${unit ? ` (${unit})` : ''}`.replace(/\s+/g, ' ');
 }
 
 /** La sangria de un valor apilado debajo de su etiqueta (`wrapPanelLines`). */

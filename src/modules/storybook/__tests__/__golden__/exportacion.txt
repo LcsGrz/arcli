@@ -22,6 +22,7 @@
       │  Moneda                           Dólares estadounidenses (USD), cotización  │
       │                                   1.452,50                                   │
       │  Forma de pago                    Transferencia Internacional                │
+      │  Observaciones del comprobante    Entrega en dos etapas                      │
       │  Número                           00004-00000008                             │
       │  Fecha del comprobante            26/03/2026                                 │
       │  Fecha de pago                    26/03/2026                                 │

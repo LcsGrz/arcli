@@ -135,6 +135,14 @@ export const PAGES = [
   { icon: 'pdf', label: 'PDF de comprobantes', slug: 'mas/pdf', src: 'docs/pdf-en-corto.md' },
   { hidden: true, label: 'PDF de comprobantes: guía completa', slug: 'mas/pdf-completo', src: 'docs/pdf.md' },
   { icon: 'pila', label: 'Lotes y JSON', slug: 'mas/lotes-y-json', src: 'docs/lotes-y-json.md' },
+  {
+    description:
+      'Cómo facturar con ARCLI desde tu sistema en Python, PHP o Node: --cargar, --json, exit codes y sin emitir dos veces.',
+    icon: 'codigo',
+    label: 'Desde tu backend',
+    slug: 'mas/desde-tu-backend',
+    src: 'docs/usar-desde-backend.md',
+  },
   { icon: 'lista', label: 'Comandos y flags', slug: 'referencia/comandos', src: 'docs/comandos.md' },
   {
     description: 'La referencia completa de ARCLI: cada comando con sus flags, sus valores y ejemplos.',

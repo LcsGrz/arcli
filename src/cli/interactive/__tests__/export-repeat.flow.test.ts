@@ -84,6 +84,7 @@ const gateway: ExportGateway = {
   getUnits: async () => [
     { id: 1, name: 'kilogramos' },
     { id: 7, name: 'unidades' },
+    { id: 97, name: 'seña/anticipo' },
   ],
   getVoucher: vi.fn(async (query) => (query.number === 1 && query.pointOfSale === 4 ? INVOICE : null)),
 };
@@ -432,7 +433,7 @@ describe('runExportRepeatFlow', () => {
     expect(printed()).toContain('--fecha-pago 12/11/2026');
   });
 
-  it('no copia los ítems de seña, anticipo o bonificación (1775): sale un renglón con el total', async () => {
+  it('copia la seña o anticipo (97) como 1 x su importe y la repite con `--item` (1775, 1810)', async () => {
     const withAdvance: ExportIssuedVoucher = {
       ...INVOICE,
       items: [
@@ -453,13 +454,10 @@ describe('runExportRepeatFlow', () => {
 
     await runExportRepeatFlow(createSession(), 4);
 
-    expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain(
-      'El comprobante tiene ítems de seña, anticipo o bonificación (unidades 97 y 99), que el asistente no informa: sale un renglón con el monto total.',
-    );
-    // El editor arranca con ese renglón (NAV-10).
-    expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.title)).toEqual(['Según detalle']);
-    expect(printed()).not.toContain('--item');
-    expect(printed()).not.toContain('Anticipo');
+    expect(printed()).not.toContain('que el asistente no informa');
+    // El editor arranca con los ítems del comprobante (NAV-10).
+    expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.title)).toEqual(['Bienes varios', 'Anticipo']);
+    expect(printed()).toContain('Anticipo|1|-100|97');
   });
 
   it('sin "¿Mismo monto?": otro precio se cambia en el editor, y el monto es la suma de los ítems (NAV-10)', async () => {

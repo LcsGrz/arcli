@@ -206,7 +206,7 @@ describe('planLocalRestore (DATOS-1)', () => {
     expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'base-tomada' },
-      sugerencia: expect.stringContaining('otros ARCLI'),
+      sugerencia: expect.stringContaining('otras instancias de ARCLI'),
     });
   });
 });

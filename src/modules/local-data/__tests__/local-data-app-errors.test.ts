@@ -30,7 +30,7 @@ describe('LOCAL_DATA_ERROR al mirar una base (DATOS-1)', () => {
     [
       'locked',
       'La base de comprobantes de testing la está usando otro ARCLI.',
-      'Cerrá los otros ARCLI (y lo que tenga abierta la base) y probá de nuevo.',
+      'Es posible que en este momento existan otras instancias de ARCLI leyendo los datos; reintentá en un rato.',
     ],
     ['read-only', 'No se puede escribir en la carpeta de datos.', 'Revisá los permisos de la carpeta de datos.'],
     ['disk-full', 'No hay lugar en el disco.', 'Liberá espacio y probá de nuevo.'],
@@ -137,6 +137,20 @@ describe('localBackupNotFoundError: la copia pedida no está (DATOS-1)', () => {
     expect(serializeError(localBackupNotFoundError('ultima', CLIENTS))).toMatchObject({
       error: 'Todavía no hay copias de esa base.',
       sugerencia: 'Mirá cuáles hay con `arcli datos copias --clientes` y usá su nombre.',
+    });
+  });
+});
+
+/**
+ * La base o su turno tomados más que la espera: el texto que eligió Lucas (13/12). Las causas raras (un ARCLI pausado,
+ * OneDrive o un antivirus) quedan en docs/troubleshooting.md.
+ */
+describe('LOCAL_DATA_ERROR con la base tomada', () => {
+  it('sugiere reintentar en un rato: puede haber otros ARCLI leyendo los datos', () => {
+    expect(appError('locked', 'read', TESTING)).toMatchObject({
+      error: 'La base de comprobantes de testing la está usando otro ARCLI.',
+      sugerencia:
+        'Es posible que en este momento existan otras instancias de ARCLI leyendo los datos; reintentá en un rato.',
     });
   });
 });
