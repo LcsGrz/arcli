@@ -7,6 +7,7 @@ Un hallazgo es un caso concreto que se rompe o una regla concreta que no se cump
 ## El problema
 
 - **Causa real:** el diagnóstico del PR se sostiene con evidencia y el cambio ataca la causa, no el síntoma. Buscá en `@arcasdk/core` y en la documentación de ARCA si el problema es de ellos (en #67, el error 1606 era del SDK).
+- **Códigos de ARCA:** cada código, regla o texto que el cambio atribuye a ARCA coincide con lo que contesta ARCA según `src/cli/__tests__/e2e/arca-rules.arca.ts` y el código que ya lo resuelve, no solo con el manual. En #433, la tabla de rechazos de la E le daba a la 1604 y a la 2053 un significado del manual que no era el que devuelve ARCA, y la sugerencia llevaba a corregir otra cosa.
 - **Medida justa:** el efecto del cambio alcanza lo que el problema necesita. Si relaja una protección, afloja una validación o amplía un default, tiene que estar justificado que no alcanzaba con menos.
 - **Todos los caminos:** buscá cada lugar que comparte el comportamiento que se cambia. Los comprobantes pasan por varios servicios (`wsfe`, `wsfex`, `wsfecred`, constancia, padrón) y entornos (testing y producción): cada uno se arregla o se justifica por qué no.
 - **Alcance:** el diff no trae cambios ajenos al problema, y los comprobantes siguen dentro del alcance de `AGENTS.md`.
