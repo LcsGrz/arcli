@@ -60,7 +60,7 @@
   = "76463926585341"
 
 ? [texto] CUIT del receptor:
-  rechaza "": El CUIT debe tener 11 dígitos, con o sin guiones.
+  rechaza "": El CUIT no es válido: debe tener 11 dígitos, con o sin guiones.
   = "20111111112"
 
 == solicitud a ARCA (ComprobanteConstatar) ==

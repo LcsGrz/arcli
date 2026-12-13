@@ -25,13 +25,13 @@ export function validateAmount(value: string): string | true {
 export function validateCuit(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIT ${result.reason}.`;
+  return result.ok ? true : `El CUIT no es válido: ${result.reason}.`;
 }
 
 export function validateCuil(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIL ${result.reason}.`;
+  return result.ok ? true : `El CUIL no es válido: ${result.reason}.`;
 }
 
 export function validateDni(value: string): string | true {

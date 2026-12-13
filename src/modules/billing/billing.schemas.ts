@@ -134,7 +134,10 @@ const billingAssociatedVoucherSchema = z
         const result = parseCuit(value);
 
         if (!result.ok) {
-          context.addIssue({ code: 'custom', message: `El CUIT del comprobante asociado ${result.reason}.` });
+          context.addIssue({
+            code: 'custom',
+            message: `El CUIT del comprobante asociado no es válido: ${result.reason}.`,
+          });
 
           return z.NEVER;
         }

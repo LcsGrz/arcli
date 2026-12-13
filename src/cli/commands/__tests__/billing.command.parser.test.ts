@@ -884,6 +884,18 @@ describe('billing.command.parser', () => {
     );
   });
 
+  // El motivo de `parseCuit` empieza en minúscula y sin sujeto ("el dígito verificador…"), así que el
+  // mensaje no puede pegarlo detrás de "El CUIT del comprobante asociado" sin quedar con doble sujeto.
+  it('rejects an associated CUIT from --cargar with a wrong check digit, in one sentence', () => {
+    const associated = { atajo: 'fc', cuit: '20-33333333-5', numero: 120, puntoVenta: 3 };
+
+    expect(() =>
+      parseSingleInput(createCommand(['--cargar', writeJsonInput({ comprobanteAsociado: associated })]), 'ncc'),
+    ).toThrow(
+      'El CUIT del comprobante asociado no es válido: el dígito verificador no coincide; revisá que esté bien escrito.',
+    );
+  });
+
   describe('PDF flags', () => {
     const defaults = { defaultConcept: 'servicios' as const, defaultIvaCondition: 'consumidor-final' as const };
 
