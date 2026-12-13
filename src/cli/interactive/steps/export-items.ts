@@ -1,7 +1,7 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
 import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
-import { sumExportItems } from '../../../modules/export/export.items';
+import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
 import { exportTextFieldError } from '../../../modules/export/export.text-fields';
 import {
   DEFAULT_EXPORT_UNIT_CODE,
@@ -335,6 +335,14 @@ export function itemsCount(count: number): string {
   return count === 1 ? '1 ítem' : `${count} ítems`;
 }
 
+/**
+ * Si el total se puede confirmar: mayor a 0 en toda E, como con `--item` (`exportItemsTotalProblem`), y lo que pida el
+ * comprobante (el tope de una nota de crédito); si no, el motivo.
+ */
+function confirmableTotal(total: number, validate?: (total: number) => string | true): string | true {
+  return exportItemsTotalProblem(total) ?? validate?.(total) ?? true;
+}
+
 /** El total con sus dos opciones: confirmarlo o modificar los items. Si no se puede confirmar, dice por que. */
 async function askTotal(
   items: readonly ExportItemInput[],
@@ -439,7 +447,7 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
             items,
             question.currency,
             def.voucher,
-            def.validateTotal?.(state)(sumExportItems(items)) ?? true,
+            confirmableTotal(sumExportItems(items), def.validateTotal?.(state)),
           );
 
           if (choice === BACK && totalFrom === 'editor') {

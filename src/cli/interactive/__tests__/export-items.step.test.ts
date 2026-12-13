@@ -601,32 +601,29 @@ describe('exportItemsStep (NAV-10)', () => {
   });
 
   // Tests primero: sin esto, una E en 0 o negativa llegaba a la vista previa con "Falta el monto total…".
-  it.fails(
-    'un total de 0 o negativo (bonificación o anticipo) deja solo modificar, con el motivo de `--item`',
-    async () => {
-      const { items } = await run(
-        [
-          [ITEMS, editing({})],
-          [TOTAL, 'Modificar los ítems'],
-          [ITEMS, editing({ remove: ['Descuento'] })],
-          [TOTAL, 'Confirmar'],
-        ],
-        { initial: [FREIGHT, { description: 'Descuento', quantity: 1, unit: 99, unitPrice: -300 }] },
-      );
+  it('un total de 0 o negativo (bonificación o anticipo) deja solo modificar, con el motivo de `--item`', async () => {
+    const { items } = await run(
+      [
+        [ITEMS, editing({})],
+        [TOTAL, 'Modificar los ítems'],
+        [ITEMS, editing({ remove: ['Descuento'] })],
+        [TOTAL, 'Confirmar'],
+      ],
+      { initial: [FREIGHT, { description: 'Descuento', quantity: 1, unit: 99, unitPrice: -300 }] },
+    );
 
-      expect(items).toEqual([FREIGHT]);
+    expect(items).toEqual([FREIGHT]);
 
-      const [first, second] = script.chooseStep.mock.calls;
+    const [first, second] = script.chooseStep.mock.calls;
 
-      expect(first?.[1]?.[0]).toMatchObject({
-        disabled:
-          'Los ítems suman 0 y la E tiene que ir por un importe mayor a 0. Revisá cantidades y precios: cada renglón se redondea a dos decimales.',
-        short: 'Confirmar',
-      });
-      expect(first?.[2]).toBe('modificar');
-      expect(second?.[1]?.[0]).toMatchObject({ disabled: false });
-    },
-  );
+    expect(first?.[1]?.[0]).toMatchObject({
+      disabled:
+        'Los ítems suman 0 y la E tiene que ir por un importe mayor a 0. Revisá cantidades y precios: cada renglón se redondea a dos decimales.',
+      short: 'Confirmar',
+    });
+    expect(first?.[2]).toBe('modificar');
+    expect(second?.[1]?.[0]).toMatchObject({ disabled: false });
+  });
 
   it('un total que no se puede confirmar (el tope de una NC) deja solo modificar, con el motivo', async () => {
     const { items } = await run(

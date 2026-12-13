@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildExportItems, completeExportAmount, parseExportItemArgument, resolveUnitCode } from '../export.items';
+import {
+  buildExportItems,
+  completeExportAmount,
+  exportItemsTotalProblem,
+  parseExportItemArgument,
+  resolveUnitCode,
+} from '../export.items';
 import type { ExportUnit } from '../export.types';
 
 const UNITS: readonly ExportUnit[] = [
@@ -264,7 +270,7 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
     ).toThrow(/unidad 0/i);
   });
 
-  it.fails('sin monto, el total es la suma con los negativos; si no queda mayor a 0, es error', () => {
+  it('sin monto, el total es la suma con los negativos; si no queda mayor a 0, es error', () => {
     expect(
       completeExportAmount<{ amount?: number; items: (typeof PRODUCT)[] }>({
         items: [PRODUCT, SAMPLE, DISCOUNT, ADVANCE],
@@ -278,11 +284,7 @@ describe('ítems especiales: precio 0, bonificación (99) y seña o anticipo (97
 
 /** Tests primero. El total de los ítems, una sola fuente para `completeExportAmount` y el "Confirmar" del asistente. */
 describe('exportItemsTotalProblem', () => {
-  it.fails('mayor a 0 vale; en 0 o negativo, dice por qué', async () => {
-    const { exportItemsTotalProblem } = (await import('../export.items')) as unknown as {
-      exportItemsTotalProblem: (total: number) => string | undefined;
-    };
-
+  it('mayor a 0 vale; en 0 o negativo, dice por qué', () => {
     expect(exportItemsTotalProblem(0.01)).toBeUndefined();
     expect(exportItemsTotalProblem(0)).toBe(
       'Los ítems suman 0 y la E tiene que ir por un importe mayor a 0. Revisá cantidades y precios: cada renglón se redondea a dos decimales.',

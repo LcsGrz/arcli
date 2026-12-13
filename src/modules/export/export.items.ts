@@ -345,6 +345,25 @@ export function assertExportItemValuesBeforeTables(inputs: readonly ExportItemIn
 }
 
 /**
+ * Por que la suma de los items no sirve como total de la E, o `undefined` si es mayor a 0. Una sola fuente para
+ * `completeExportAmount` (flags y `--cargar`) y el "Confirmar" del asistente. El total mayor a 0 es propio: la 1610
+ * acepta 0, pero una E en cero no tiene uso.
+ */
+export function exportItemsTotalProblem(total: number): string | undefined {
+  if (total > 0) {
+    return undefined;
+  }
+
+  // Cada renglon se redondea a dos decimales: uno de 0,004 suma 0, y "falta el monto" no diria por que.
+  if (total === 0) {
+    return 'Los ítems suman 0 y la E tiene que ir por un importe mayor a 0. Revisá cantidades y precios: cada renglón se redondea a dos decimales.';
+  }
+
+  // Solo con bonificaciones (99) o anticipos (97) en negativo.
+  return `Los ítems suman ${formatArgentineAmount(total)} y la E tiene que ir por un importe mayor a 0. Revisá las bonificaciones y los anticipos.`;
+}
+
+/**
  * EXPO-14 (decidido el 1/12): con items, el monto total es opcional y sale de su suma, la misma que controla la 1610
  * (`EXPORT_ITEMS_TOTAL_RULE`, cada renglon redondeado a dos decimales); asi el total cierra por construccion. Antes de
  * sumar se valida cada item, para que el error sea el suyo y no "Falta el monto". Con monto se deja: si no coincide, lo
@@ -360,18 +379,10 @@ export function completeExportAmount<T extends Pick<ExportVoucherInput, 'amount'
 
   const amount = sumExportItems(input.items);
 
-  // Cada renglon se redondea a dos decimales: uno de 0,004 suma 0, y "falta el monto" no diria por que.
-  if (amount === 0) {
-    throw new InputValidationError(
-      'Los ítems suman 0: cada renglón se redondea a dos decimales y la E no puede ir en cero. Revisá cantidades y precios.',
-    );
-  }
+  const problem = exportItemsTotalProblem(amount);
 
-  // Con bonificaciones o anticipos la suma puede quedar negativa. El total mayor a 0 es propio: la 1610 acepta 0.
-  if (amount < 0) {
-    throw new InputValidationError(
-      `Los ítems suman 0 o menos (${formatArgentineAmount(amount)}): la E tiene que ir por un importe mayor a 0. Revisá las bonificaciones y los anticipos.`,
-    );
+  if (problem) {
+    throw new InputValidationError(problem);
   }
 
   return { ...input, amount };

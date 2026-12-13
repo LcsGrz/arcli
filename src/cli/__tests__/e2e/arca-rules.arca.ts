@@ -1268,8 +1268,9 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
         rule: 'pago en la misma moneda con otra cotización',
       },
       {
+        // Sin comando equivalente: ARCLI manda la 97 y la 99 siempre con cantidad y precio en 0, así que no puede armar
+        // esta solicitud. `Descuento|1|100|99` corta por la 1810 (caso de abajo).
         base: services,
-        blockedBy: () => [...services(), '--item', 'Descuento|1|100|99'],
         codes: [1775],
         mutate: (request) => (firstItem(request).Pro_umed = 99),
         rule: 'ítem con unidad 99 y cantidad y precio',
