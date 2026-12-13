@@ -168,7 +168,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Asistente:** las notas E eligen el asociado con el selector de las notas A, B y C: las últimas, "Cargar más…" o a mano.
+- **Asistente:** las notas E eligen el asociado con el selector de las notas A, B y C: las últimas, "Cargar más…" o a mano (#447).
 
 <details><summary>Detalle</summary>
 
