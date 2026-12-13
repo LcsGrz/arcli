@@ -228,8 +228,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Factura E:** una `E` emitida con observaciones ya no sugiere arreglar un rechazo ("Revisá la moneda…"): dice que no la repitas (#PR).
-- **Factura E:** los rechazos más comunes de la `E` dicen qué pasó y qué hacer según su código, como en A, B y C (#PR).
+- **Factura E:** una `E` emitida con observaciones ya no sugiere arreglar un rechazo ("Revisá la moneda…"): dice que no la repitas (#433).
+- **Factura E:** los rechazos más comunes de la `E` dicen qué pasó y qué hacer según su código, como en A, B y C (#433).
 
 <details><summary>Detalle</summary>
 
