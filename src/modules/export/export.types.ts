@@ -90,6 +90,15 @@ export const EXPORT_DISCOUNT_UNIT_CODE = 99;
 export const EXPORT_AMOUNT_ONLY_UNIT_CODES: readonly number[] = [EXPORT_ADVANCE_UNIT_CODE, EXPORT_DISCOUNT_UNIT_CODE];
 
 /**
+ * Sus nombres, como los da `FEXGetPARAM_UMed` (visto en testing el 13/12/2026): el detalle de un comprobante guardado
+ * los nombra sin consultar la tabla.
+ */
+export const EXPORT_AMOUNT_ONLY_UNIT_NAMES: Readonly<Record<number, string>> = {
+  [EXPORT_ADVANCE_UNIT_CODE]: 'seña/anticipo',
+  [EXPORT_DISCOUNT_UNIT_CODE]: 'bonificación',
+};
+
+/**
  * La unidad 0 tambien va sin cantidad ni precio (1775), pero el manual no dice que signo lleva su importe (la 1810 solo
  * nombra la 97 y la 99), asi que ARCLI no la acepta.
  */

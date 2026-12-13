@@ -3051,12 +3051,25 @@ describe('otros comandos que van a ARCA', () => {
   // REV-54: la salida entera de cada servicio que no estaba en otro dorado.
   describe('ultimos y consultar, la salida entera', () => {
     it.each<[string, string[]]>([
+      ['ultimos-fc', ['ultimos', 'fc', '--cantidad', '2', '--json']],
       ['ultimos-fc-texto', ['ultimos', 'fc', '--cantidad', '2']],
       ['ultimos-fe-texto', ['ultimos', 'fe', '--pv', '4', '--cantidad', '2']],
       ['consultar-fc', ['consultar', 'fc', '12', '--json']],
       ['consultar-fc-texto', ['consultar', 'fc', '12']],
       ['consultar-fe-texto', ['consultar', 'fe', '1', '--pv', '4']],
     ])('%s', (name, args) => golden(name, args));
+
+    // Cada una con su número, como contesta FEXGetCMP: la 7 (la última) y la 6.
+    it('ultimos-fe', () => {
+      sdk.wsfex.getCmp.mockImplementation(async ({ Cmp }: { Cmp: { Cbte_nro: number } }) => ({
+        FEXGetCMPResult: {
+          ...NO_FEX_ERROR,
+          FEXResultGet: { ...EXPORT_INVOICE.FEXGetCMPResult.FEXResultGet, Cbte_nro: Cmp.Cbte_nro },
+        },
+      }));
+
+      return golden('ultimos-fe', ['ultimos', 'fe', '--pv', '4', '--cantidad', '2', '--json']);
+    });
 
     it.each<[string, string[]]>([
       ['ultimos-fc-vacio', ['ultimos', 'fc', '--json']],
@@ -3593,6 +3606,28 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
 
   it('consultar una E', () => golden('consultar-fe', ['consultar', 'fe', '1', '--pv', '4', '--json']));
 
+  // El nombre del país sale de la tabla de WSFEX, como en la vista previa al emitir: solo en texto.
+  it('consultar una E con --json no pide la tabla de países', async () => {
+    prepareConfig({});
+    await runCli(['consultar', 'fe', '1', '--pv', '4', '--json']);
+
+    expect(sdk.wsfex.getParamDstPais).not.toHaveBeenCalled();
+  });
+
+  it('consultar una E en texto nombra el país; si la tabla falla, sale con el código y sin error', async () => {
+    prepareConfig({});
+
+    expect((await runCli(['consultar', 'fe', '1', '--pv', '4'])).stdout).toMatch(/País de destino\s+212 - ESTADOS/);
+
+    sdk.wsfex.getParamDstPais.mockRejectedValue(new Error('connect ETIMEDOUT'));
+
+    const failed = await runCli(['consultar', 'fe', '1', '--pv', '4']);
+
+    expect(failed.code).toBe(0);
+    expect(failed.stdout).toMatch(/País de destino\s+212\s+│/);
+    expect(failed.stderr).not.toContain('ETIMEDOUT');
+  });
+
   // FEXGetCMP trae los permisos de embarque de una E de bienes en `Permisos.Permiso` (`Id_permiso`, `Dst_merc`).
   it('consultar una E de bienes con sus permisos de embarque', () => {
     sdk.wsfex.getCmp.mockResolvedValue({
@@ -3630,6 +3665,23 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
     });
 
     return golden('consultar-nce', ['consultar', 'nce', '1', '--pv', '4', '--json']);
+  });
+
+  it('consultar una nota de débito E con su asociado', () => {
+    sdk.wsfex.getCmp.mockResolvedValue({
+      FEXGetCMPResult: {
+        ...NO_FEX_ERROR,
+        FEXResultGet: {
+          ...EXPORT_INVOICE.FEXGetCMPResult.FEXResultGet,
+          Cbte_nro: 2,
+          Cbte_tipo: 20,
+          Imp_total: 300,
+          Cmps_asoc: { Cmp_asoc: { Cbte_cuit: CUIT, Cbte_nro: 1, Cbte_punto_vta: 4, Cbte_tipo: 19 } },
+        },
+      },
+    });
+
+    return golden('consultar-nde', ['consultar', 'nde', '2', '--pv', '4', '--json']);
   });
 
   it('fce-obligado', () => golden('fce-obligado', ['fce-obligado', String(CLIENT_CUIT), '--json']));

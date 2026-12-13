@@ -1,29 +1,26 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import {
-  padEndVisible,
-  padStartVisible,
-  panelContentWidth,
-  renderKeyValueRows,
-  resolveKeyValueLabelWidth,
-  stacksAtColumn,
-  visibleWidth,
-  wrapPlainText,
-} from '../../ui/primitives';
-import { UI_THEME } from '../../ui/theme';
 import { formatCurrencyLabel, formatDateLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { formatVoucherText, type VoucherTextOptions } from '../billing/voucher-text';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
-import { isAmountOnlyUnit } from './export.items';
 import { formatRawResponse } from './export.serialize';
+import {
+  type ExportItemLine,
+  type ExportTextRow,
+  formatExportCountryLabel,
+  formatExportIncotermLabel,
+  formatExportItemDescription,
+  formatExportLanguageLabel,
+  formatExportTicketContent,
+} from './export.text-rows';
 import { EXPORT_TYPES, type ExportExecutionResult, type ExportPermitCheckStatus } from './export.types';
 
 export type ExportTextOptions = VoucherTextOptions;
 
 /** Una fila sin valor no se muestra (renderKeyValueRows). */
-type Rows = Array<readonly [string, string | undefined]>;
+type Rows = ExportTextRow[];
 
 /** `invalido` no llega a la vista previa: corta antes con un error. */
 const PERMIT_STATUS_LABELS: Record<ExportPermitCheckStatus, string> = {
@@ -33,10 +30,7 @@ const PERMIT_STATUS_LABELS: Record<ExportPermitCheckStatus, string> = {
 };
 
 function formatCountry(result: ExportExecutionResult): string {
-  const { Dst_cmp: code } = result.payload;
-  const name = result.display.countryName;
-
-  return name ? `${code} - ${name}` : String(code);
+  return formatExportCountryLabel(result.payload.Dst_cmp, result.display.countryName);
 }
 
 function formatExportType(result: ExportExecutionResult): string {
@@ -45,16 +39,7 @@ function formatExportType(result: ExportExecutionResult): string {
 
 /** Sin incoterm (servicios, o bienes sin cargarlo), la fila no va. */
 function formatIncoterm(result: ExportExecutionResult): string | undefined {
-  const { Incoterms: code, Incoterms_Ds: description } = result.payload;
-
-  if (!code) {
-    return undefined;
-  }
-
-  // La tabla de WSFEX trae como descripcion el mismo codigo ("FOB"): no se repite.
-  return description && description.trim().toUpperCase() !== code.trim().toUpperCase()
-    ? `${code} - ${description}`
-    : code;
+  return formatExportIncotermLabel(result.payload.Incoterms, result.payload.Incoterms_Ds);
 }
 
 /** La E casi siempre va en moneda extranjera: el importe lleva su codigo, no el `$` de los pesos. */
@@ -63,9 +48,7 @@ function formatAmount(result: ExportExecutionResult, value: number): string {
 }
 
 function formatLanguage(result: ExportExecutionResult): string {
-  const { Idioma_cbte: id } = result.payload;
-
-  return result.display.languageName ? `${id} - ${result.display.languageName}` : String(id);
+  return formatExportLanguageLabel(result.payload.Idioma_cbte, result.display.languageName);
 }
 
 /** Sin moneda, la fila no va. */
@@ -86,44 +69,15 @@ function formatUnit(result: ExportExecutionResult, unitCode: number): string {
   return result.display.unitNames[unitCode] ?? String(unitCode);
 }
 
-/** La sangria de un valor apilado debajo de su etiqueta (`wrapPanelLines`). */
-const STACKED_VALUE_INDENT = '  ';
-
-/**
- * Un renglon por item, con la cantidad y la unidad en la descripcion (es lo que WSFEX autoriza) y el importe en la
- * columna de valores del comprobante, alineado a la derecha con el importe total (`amountWidth`). La descripcion va en
- * la columna de las etiquetas (`labelWidth`) y, si es larga, se parte dentro de ella. Si las filas del comprobante ya
- * se apilan en esta terminal, cada item va como ellas: la descripcion arriba y el importe debajo, con sangria.
- */
-function formatItemLines(
-  result: ExportExecutionResult,
-  { amountWidth, labelWidth }: { amountWidth: number; labelWidth: number },
-): string[] {
-  const rows = formatItemRows(result);
-  const width = panelContentWidth('ticket');
-  const gap = ' '.repeat(UI_THEME.table.gap);
-
-  if (stacksAtColumn(labelWidth + gap.length, width)) {
-    // Como las filas apiladas del panel: la descripcion arriba y el importe debajo, con la sangria de los valores.
-    return rows.flatMap((row) => [...wrapPlainText(row.description, width), `${STACKED_VALUE_INDENT}${row.amount}`]);
-  }
-
-  return rows.flatMap((row) => {
-    const [first = '', ...rest] = wrapPlainText(row.description, labelWidth);
-
-    return [`${padEndVisible(first, labelWidth)}${gap}${padStartVisible(row.amount, amountWidth)}`, ...rest];
-  });
-}
-
-/** La 97 y la 99 van a ARCA con cantidad 0 (1775): se muestran sin "0 x", solo con el importe. */
-function formatItemRows(result: ExportExecutionResult): Array<{ amount: string; description: string }> {
+function formatItemRows(result: ExportExecutionResult): ExportItemLine[] {
   return result.payload.Items.Item.map((item) => ({
     amount: formatAmount(result, item.Pro_total_item),
-    description:
-      `${isAmountOnlyUnit(item.Pro_umed) ? '' : `${item.Pro_qty} x `}${item.Pro_ds} (${formatUnit(result, item.Pro_umed)})`.replace(
-        /\s+/g,
-        ' ',
-      ),
+    description: formatExportItemDescription(
+      item.Pro_qty,
+      item.Pro_ds,
+      formatUnit(result, item.Pro_umed),
+      item.Pro_umed,
+    ),
   }));
 }
 
@@ -222,27 +176,9 @@ const totalRow = (result: ExportExecutionResult): readonly [string, string] => [
   formatAmount(result, result.payload.Imp_total),
 ];
 
-/**
- * Los datos del comprobante hasta las fechas, una linea en blanco, los items, otra linea en blanco y el importe total.
- * Los importes de los items y el total van en la columna de valores de los datos, alineados a la derecha entre si.
- */
+/** Los datos del comprobante hasta las fechas, los items y el importe total (`formatExportTicketContent`). */
 function formatExportPreviewContent(result: ExportExecutionResult): string[] {
-  const rows = formatPayloadRows(result);
-  const [totalLabel, totalAmount] = totalRow(result);
-  const labelWidth = resolveKeyValueLabelWidth('ticket', [...rows, [totalLabel]]);
-  const amountWidth = Math.max(
-    visibleWidth(totalAmount),
-    ...formatItemRows(result).map((row) => visibleWidth(row.amount)),
-  );
-  const items = formatItemLines(result, { amountWidth, labelWidth });
-
-  return [
-    ...renderKeyValueRows(rows, { labelWidth, panel: 'ticket' }),
-    '',
-    ...items,
-    '',
-    ...renderKeyValueRows([[totalLabel, padStartVisible(totalAmount, amountWidth)]], { labelWidth, panel: 'ticket' }),
-  ];
+  return formatExportTicketContent(formatPayloadRows(result), formatItemRows(result), totalRow(result));
 }
 
 /** CAE, vencimiento, numero e importe: el resumen del resultado. */

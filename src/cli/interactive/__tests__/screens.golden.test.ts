@@ -292,6 +292,25 @@ describe('golden de pantallas: factura A', () => {
       NO_EMIT,
     ]));
 
+  it('con varias alícuotas: cada una con su monto, una más y vuelve desde la tercera', () =>
+    golden('factura-a/varias-alicuotas', [
+      ...facturaA,
+      [/Monto total/, '1.889,50'],
+      [/Agregamos/, ['Alícuota de IVA']],
+      [/^Alícuota de IVA/, 'Varias alícuotas'],
+      [/^Alícuota 1/, '21%'],
+      [/^Monto con IVA al 21%/, '1.210'],
+      [/^Alícuota 2/, '10,5%'],
+      [/^Monto con IVA al 10,5%/, '552,50'],
+      [/Agregamos otra alícuota/, 'Sí, agregar otra alícuota'],
+      [/^Alícuota 3/, BACK],
+      [/Agregamos otra alícuota/, 'Sí, agregar otra alícuota'],
+      [/^Alícuota 3/, '27%'],
+      [/^Monto con IVA al 27%/, ''],
+      [/Agregamos otra alícuota/, 'No, seguir'],
+      NO_EMIT,
+    ]));
+
   it('con opcionales marcados: fecha y moneda extranjera cobrada en pesos con cotización', () =>
     golden('factura-a/opcionales-marcados', [
       ...facturaA,

@@ -14,6 +14,7 @@ import {
   CONSUMER_IDENTIFICATION_THRESHOLD_RULE,
   DUE_DATE_MINIMUM_RULE,
   EXEMPT_UNTAXED_WITHIN_TOTAL_RULE,
+  IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
   latestBillingDate,
   RECEIVER_NOT_EMITTER_RULE,
   SERVICE_DATE_ORDER_RULE,
@@ -114,6 +115,68 @@ describe('reglas de A, B y C (billing.rules.ts)', () => {
     expect(check(EXEMPT_UNTAXED_WITHIN_TOTAL_RULE, { exemptAmount: 800 }, context('fb'))).toBeUndefined();
     expect(
       check(EXEMPT_UNTAXED_WITHIN_TOTAL_RULE, { exemptAmount: 1800, totalAmount: 1000 }, context('fc')),
+    ).toBeUndefined();
+  });
+
+  // Revisión de #439: el texto del asistente va en la moneda del comprobante; el del CLI no cambia.
+  it('varias alícuotas en dólares: la pregunta nombra la moneda', () => {
+    const result = check(
+      IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
+      {
+        currencyCode: 'USD',
+        ivaRateAmounts: [
+          { amount: 121, rate: '21' },
+          { amount: 110.5, rate: '10.5' },
+        ],
+        totalAmount: 300,
+      },
+      context('fa'),
+    );
+
+    expect(result).toMatchObject({
+      message: expect.stringContaining(
+        'La suma de las alícuotas (231,50) no coincide con lo gravado del monto total (300).',
+      ),
+      question: expect.stringContaining('(231,50 USD) no coincide con lo gravado del monto total (300 USD)'),
+    });
+  });
+
+  it('varias alícuotas: suman lo gravado del total, con el texto del CLI y el de la pregunta', () => {
+    const rates = [
+      { amount: 1210, rate: '21' as const },
+      { amount: 552.5, rate: '10.5' as const },
+    ];
+
+    expect(
+      check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates, totalAmount: 1762.5 }, context('fa')),
+    ).toBeUndefined();
+    expect(
+      check(
+        IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
+        { exemptAmount: 100, ivaRateAmounts: rates, totalAmount: 1862.5 },
+        context('fa'),
+      ),
+    ).toBeUndefined();
+    expect(
+      check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates, totalAmount: 2000 }, context('fa')),
+    ).toEqual({
+      message:
+        'La suma de las alícuotas (1.762,50) no coincide con lo gravado del monto total (2.000). Revisá `--monto`, `--alicuota`, `--exento` y `--nogravado`.',
+      question:
+        'La suma de las alícuotas ($ 1.762,50) no coincide con lo gravado del monto total ($ 2.000). Revisá el monto de cada alícuota, el exento y el no gravado.',
+    });
+    // Sin varias alícuotas, sin total, en la C o sin nada gravado, no corre.
+    expect(check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { totalAmount: 2000 }, context('fa'))).toBeUndefined();
+    expect(check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates }, context('fa'))).toBeUndefined();
+    expect(
+      check(IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE, { ivaRateAmounts: rates, totalAmount: 2000 }, context('fc')),
+    ).toBeUndefined();
+    expect(
+      check(
+        IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
+        { exemptAmount: 2000, ivaRateAmounts: rates, totalAmount: 2000 },
+        context('fa'),
+      ),
     ).toBeUndefined();
   });
 
@@ -295,6 +358,20 @@ describe('reglas de A, B y C (billing.rules.ts)', () => {
     expect(
       check(CONSUMER_IDENTIFICATION_THRESHOLD_RULE, { ...consumer, totalAmount: 20_000_000 }, context('fb')),
     ).toBeUndefined();
+  });
+
+  // En punto flotante USD 7.750 a 1290,32258 dan 9.999.999,995 (abajo del tope); en pesos exactos, como
+  // los pasa el Libro IVA, son $ 10.000.000,00. A 1290,322579 son $ 9.999.999,99, un centavo menos.
+  it('consumer-identification-threshold: en moneda extranjera decide con el total en pesos exacto', () => {
+    const consumer = { documentType: 'consumidor-final' as const };
+    const requires = (totalAmount: number, exchangeRate: number) =>
+      check(CONSUMER_IDENTIFICATION_THRESHOLD_RULE, { ...consumer, totalAmount }, context('fb', { exchangeRate })) !==
+      undefined;
+
+    expect(requires(10_000_000, 1)).toBe(true);
+    expect(requires(7750, 1290.32258)).toBe(true);
+    expect(requires(9_999_999.99, 1)).toBe(false);
+    expect(requires(7750, 1290.322579)).toBe(false);
   });
 
   it('cada regla tiene un id unico y campos', () => {

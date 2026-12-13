@@ -39,13 +39,19 @@ export function serializeLookedUpList(lookup: LookedUpVoucherList): Record<strin
   };
 }
 
-/** El detalle y, si salió de la base, "Guardado en esta computadora el DD/MM/AAAA" centrado debajo del ticket. */
-export function formatLookedUpDetailAsText(lookup: LookedUpVoucherDetail): string {
-  const options = { legend: savedLegend(lookup.origin) };
+/**
+ * El detalle y, si salió de la base, "Guardado en esta computadora el DD/MM/AAAA" centrado debajo del ticket. En la E,
+ * `countryName` nombra el país de destino (`readExportCountryNames`).
+ */
+export function formatLookedUpDetailAsText(
+  lookup: LookedUpVoucherDetail,
+  { countryName }: { readonly countryName?: string } = {},
+): string {
+  const legend = savedLegend(lookup.origin);
 
   return lookup.service === 'wsfex'
-    ? formatExportVoucherDetailAsText(lookup, options)
-    : formatVoucherDetailAsText(lookup, options);
+    ? formatExportVoucherDetailAsText(lookup, { countryName, legend })
+    : formatVoucherDetailAsText(lookup, { legend });
 }
 
 /** El listado y, si se trajo algo de ARCA y quedó guardado, cuántos debajo. */

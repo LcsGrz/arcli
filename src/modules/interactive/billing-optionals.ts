@@ -17,6 +17,7 @@ import {
   type ConsumerIdentity,
   describeConsumerIdentity,
 } from './consumer-identification';
+import { describeIvaRateAmounts, ivaRateLabel } from './iva-rate';
 import type { OptionalDef } from './optional-group';
 import type { RuleScope } from './rule-validator';
 import type { ConsumerContext } from './steps/consumer';
@@ -32,6 +33,7 @@ export type AdvancedOptions = Pick<
   | 'exchangeRateSource'
   | 'exemptAmount'
   | 'ivaRate'
+  | 'ivaRateAmounts'
   | 'paymentDueDate'
   | 'pdfDescription'
   | 'sameCurrency'
@@ -71,6 +73,8 @@ export interface BillingOptionalsContext {
    * RG 5700/2025 (si el flujo lo ofrece) y obligatorio desde ahi (lo pide `requiredOptional`). Sin el, no aplica.
    */
   readonly consumer?: ConsumerContext;
+  /** El monto total ya respondido: con varias alicuotas, la siguiente arranca con lo que falta repartir. */
+  readonly totalAmount?: number;
   /** Alicuota que se usa si no se elige otra: la de la config o 21%. */
   readonly defaultIvaRate: NonNullable<BillingCommandInput['ivaRate']>;
   /** La moneda no se puede cambiar: en "Repetir", el monto ya esta en la moneda del original (REV-73). */
@@ -230,10 +234,14 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
     },
     {
       available: withIva,
-      describe: (current, context) => `${(current.ivaRate ?? context.defaultIvaRate).replace('.', ',')}%`,
+      describe: (current, context) =>
+        current.ivaRateAmounts?.length
+          ? describeIvaRateAmounts(current.ivaRateAmounts, current.currencyCode)
+          : ivaRateLabel(current.ivaRate ?? context.defaultIvaRate),
       key: 'alicuota',
       label: 'Alícuota de IVA',
-      owns: ['ivaRate'],
+      // Una tasa (`--alicuota TASA`) o varias con su monto (`--alicuota TASA:MONTO` repetido).
+      owns: ['ivaRate', 'ivaRateAmounts'],
       resetWhen: copiedFrom,
       steps: questions.alicuota,
     },

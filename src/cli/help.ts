@@ -373,6 +373,7 @@ export function createStorybookHelp(): string {
         '  - arcli storybook consultas',
         '  - arcli storybook datos',
         '  - arcli storybook errores',
+        '  - arcli storybook exportacion',
         '  - arcli storybook json',
       ].join('\n'),
     ),
