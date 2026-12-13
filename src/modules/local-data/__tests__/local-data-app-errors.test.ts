@@ -30,7 +30,7 @@ describe('LOCAL_DATA_ERROR al mirar una base (DATOS-1)', () => {
     [
       'locked',
       'La base de comprobantes de testing la está usando otro ARCLI.',
-      'Cerrá los otros ARCLI y lo que tenga abierta la base (o retomá con `fg` el que pausaste con Ctrl+Z) y probá de nuevo. Si no hay ninguno abierto, puede ser OneDrive o un antivirus: no sincronices la carpeta de datos.',
+      'Es posible que en este momento existan otras instancias de ARCLI leyendo los datos; reintentá en un rato.',
     ],
     ['read-only', 'No se puede escribir en la carpeta de datos.', 'Revisá los permisos de la carpeta de datos.'],
     ['disk-full', 'No hay lugar en el disco.', 'Liberá espacio y probá de nuevo.'],
@@ -142,15 +142,15 @@ describe('localBackupNotFoundError: la copia pedida no está (DATOS-1)', () => {
 });
 
 /**
- * La base o su turno tomados más que la espera: lo tiene otro ARCLI, que puede estar pausado (Ctrl+Z) y no soltarlo
- * nunca (no se le saca a un proceso vivo), o en Windows OneDrive o un antivirus con el `-journal` abierto.
+ * La base o su turno tomados más que la espera: el texto que eligió Lucas (13/12). Las causas raras (un ARCLI pausado,
+ * OneDrive o un antivirus) quedan en docs/troubleshooting.md.
  */
 describe('LOCAL_DATA_ERROR con la base tomada', () => {
-  it('sugiere cerrar o retomar con `fg` el otro ARCLI, y nombra OneDrive y el antivirus', () => {
+  it('sugiere reintentar en un rato: puede haber otros ARCLI leyendo los datos', () => {
     expect(appError('locked', 'read', TESTING)).toMatchObject({
       error: 'La base de comprobantes de testing la está usando otro ARCLI.',
       sugerencia:
-        'Cerrá los otros ARCLI y lo que tenga abierta la base (o retomá con `fg` el que pausaste con Ctrl+Z) y probá de nuevo. Si no hay ninguno abierto, puede ser OneDrive o un antivirus: no sincronices la carpeta de datos.',
+        'Es posible que en este momento existan otras instancias de ARCLI leyendo los datos; reintentá en un rato.',
     });
   });
 });

@@ -14,7 +14,7 @@ import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
 
 import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
 import type { LocalDatabaseRef } from './local-data-status';
-import { lockedAdvice } from './locked-advice';
+import { LOCKED_NOTICE } from './locked-advice';
 
 /*
  * LIBRO-1 (diseño 2.3): qué se le dice a quien emite sobre el guardado en esta computadora. Son textos sueltos: el
@@ -220,8 +220,11 @@ function sideNotices(subject: LocalSaveSubject): string[] {
   return notices;
 }
 
-/** Con la base tomada, cómo destrabarla (`lockedAdvice`), antes de decir cuándo se guarda; si no, nada. */
-const fixFirst = (reason: LocalSaveFailureReason): string => (reason === 'locked' ? `${lockedAdvice()} ` : '');
+/**
+ * Con la base tomada, que puede haber otros ARCLI usándola (`LOCKED_NOTICE`, sin "reintentá": lo que falló es guardar,
+ * no emitir), antes de decir cuándo se guarda; si no, nada.
+ */
+const fixFirst = (reason: LocalSaveFailureReason): string => (reason === 'locked' ? `${LOCKED_NOTICE} ` : '');
 
 /**
  * Cuándo se guarda lo que no se pudo guardar: consultarlo lo trae de ARCA y lo guarda, pero con una falla que no se
