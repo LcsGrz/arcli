@@ -35,15 +35,23 @@ describe('askReceiverIvaCondition', () => {
 
 // El error de un CUIT o CUIL mal escrito es una sola oración, sin doble sujeto ("El CUIL el dígito…").
 describe('askDocumentNumber', () => {
-  const wrongCheckDigit = 'no es válido: el dígito verificador no coincide; revisá que esté bien escrito.';
-
   it.each([
-    ['cuil', 'CUIL', '20123456786', '20123456780'],
-    ['cuit', 'CUIT', '20333333334', '20333333335'],
-  ] as const)('un %s con el dígito verificador mal', async (documentType, label, valid, wrong) => {
-    const exact = new RegExp(`^El ${label} ${wrongCheckDigit.replace(/[.;]/g, '\\$&')}$`);
-
-    script = createScript([[new RegExp(`${label} del receptor`), rejecting(valid, [wrong, exact])]]);
+    [
+      'cuil',
+      /CUIL del receptor/,
+      '20123456786',
+      '20123456780',
+      /^El CUIL no es válido: el dígito verificador no coincide; revisá que esté bien escrito\.$/,
+    ],
+    [
+      'cuit',
+      /CUIT del receptor/,
+      '20333333334',
+      '20333333335',
+      /^El CUIT no es válido: el dígito verificador no coincide; revisá que esté bien escrito\.$/,
+    ],
+  ] as const)('un %s con el dígito verificador mal', async (documentType, prompt, valid, wrong, exact) => {
+    script = createScript([[prompt, rejecting(valid, [wrong, exact])]]);
 
     await expect(askDocumentNumber(documentType)).resolves.toBe(valid);
   });
