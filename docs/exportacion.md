@@ -74,6 +74,14 @@ arcli fe -m 2100 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St"
   --item "Flete|1|500" --item "Seguro|1|100" --previsualizar
 ```
 
+Con un anticipo que ya facturaste, una muestra sin cargo y un descuento: el anticipo se descuenta con la unidad `97` (seña o anticipo) en negativo, la muestra va a precio 0 y el descuento, con la `99` (bonificación), también en negativo. Total: 1.530 + 0 − 10 − 500 = 1.020.
+
+```bash
+arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
+  --tipo-expo 1 --incoterm FOB --item "Jugo de naranja|1000|1,53|litros" --item "Muestra sin cargo|1|0" \
+  --item "Descuento|1|-10|99" --item "Anticipo del 1/12|1|-500|97" --previsualizar
+```
+
 Con `--item`, `--descripcion` no se usa (avisa). El formato completo de `--item`, con código, y las unidades que se aceptan están en la [referencia](cli-reference.md#ítems).
 
 En el [modo interactivo](modo-interactivo.md#ítems-de-la-e) no se pregunta el monto: el asistente arranca con un ítem con esos mismos valores por defecto ("Según detalle", cantidad 1, unidades) y el total es la suma de los que cargues. Su comando equivalente usa la forma rápida si queda un solo renglón así (cantidad 1, unidades y sin código), y la detallada en cualquier otro caso.

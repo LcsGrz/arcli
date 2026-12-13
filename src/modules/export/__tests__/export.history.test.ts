@@ -324,14 +324,18 @@ describe('el detalle de la E completo, como la vista previa al emitir', () => {
     expect(lines[wine]?.indexOf('300 USD')).toBe(lines[total]?.indexOf('500 USD'));
   });
 
-  it('un renglón de solo importe (cantidad 0, como lo guarda ARCA) va sin "0 x", con su importe negativo', () => {
+  it('la bonificación (99) y el anticipo (97), con cantidad 0 como los guarda ARCA, van sin "0 x", con su nombre', () => {
     const voucher: ExportIssuedVoucher = {
       ...FULL,
-      items: [{ description: 'Bonificación', discount: 0, quantity: 0, total: -50, unit: 99, unitPrice: 0 }],
+      items: [
+        { description: 'Descuento', discount: 0, quantity: 0, total: -50, unit: 99, unitPrice: 0 },
+        { description: 'Anticipo', discount: 0, quantity: 0, total: -20, unit: 97, unitPrice: 0 },
+      ],
     };
     const text = stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher }));
 
-    expect(text).toMatch(/│ {2}Bonificación \(unidad de medida\s+-50 USD/);
+    expect(text).toMatch(/│ {2}Descuento \(bonificación\)\s+-50 USD/);
+    expect(text).toMatch(/│ {2}Anticipo \(seña\/anticipo\)\s+-20 USD/);
     expect(text).not.toContain('0 x');
   });
 

@@ -213,13 +213,15 @@ La factura `E` (`arcli fe` o `arcli factura e`) y sus notas de crédito y débit
 
 Cada ítem:
 
-| Campo            | Tipo             | Requerido | Descripción                                               |
-| ---------------- | ---------------- | --------- | --------------------------------------------------------- |
-| `cantidad`       | number           | sí        | `Pro_qty`                                                 |
-| `descripcion`    | string           | sí        | `Pro_ds`                                                  |
-| `precioUnitario` | number           | sí        | `Pro_precio_uni`; el total del renglón lo calcula ARCLI   |
-| `codigo`         | string           | no        | `Pro_codigo`                                              |
-| `unidad`         | string \| number | no        | Código de ARCA o nombre de la tabla (`7`, `"kilogramos"`) |
+| Campo            | Tipo             | Requerido | Descripción                                                                                                    |
+| ---------------- | ---------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
+| `cantidad`       | number           | sí        | `Pro_qty`, mayor a 0                                                                                           |
+| `descripcion`    | string           | sí        | `Pro_ds`                                                                                                       |
+| `precioUnitario` | number           | sí        | `Pro_precio_uni`, 0 o más; negativo solo con la unidad `99` o `97`. El total del renglón lo calcula ARCLI      |
+| `codigo`         | string           | no        | `Pro_codigo`                                                                                                   |
+| `unidad`         | string \| number | no        | Código de ARCA o nombre de la tabla (`7`, `"kilogramos"`); `99` (bonificación) y `97` (seña o anticipo), abajo |
+
+Un descuento va con `"unidad": 99` y el importe en negativo (`"cantidad": 1, "precioUnitario": -10`), y una seña o anticipo con `"unidad": 97`, con cualquier signo, como en [`--item`](cli-reference.md#ítems). ARCA los recibe con `Pro_qty` y `Pro_precio_uni` en 0 y el importe en `Pro_total_item`, y así salen en `exportacion.items` (`cantidad` y `precioUnitario` en 0, el importe en `total`).
 
 `comprobanteAsociado` usa las mismas claves que en A, B y C:
 
@@ -1112,7 +1114,7 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 }
 ```
 
-`categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
+`categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. Una clave privada que pueden leer otros usuarios suma un `warning` (`Permisos clave testing`, `Permisos clave producción` o los de exportación) con el `chmod 600` en `detalle`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
 
 ## Plugin de PDF (`pdf estado`)
 

@@ -10,7 +10,10 @@ import type { ExportRule } from './export.rule-types';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,
   DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_TOTAL_ONLY_UNIT_CODES,
+  EXPORT_ADVANCE_UNIT_CODE,
+  EXPORT_AMOUNT_ONLY_UNIT_CODES,
+  EXPORT_DISCOUNT_UNIT_CODE,
+  EXPORT_UNSUPPORTED_UNIT_CODE,
   type ExportItemInput,
   type ExportItemPayload,
   type ExportUnit,
@@ -72,30 +75,51 @@ export function assertExportItemTexts(inputs: readonly ExportItemInput[] | undef
 }
 
 /**
- * 1775 (WSFEX v3.1.0): con las unidades 0, 97 (sena o anticipo) y 99 (bonificacion) ARCA pide cantidad y precio en 0.
- * ARCLI pide cantidad y precio mayores a 0, asi que no las acepta.
+ * Por que ARCLI no acepta la unidad 0 (`EXPORT_UNSUPPORTED_UNIT_CODE`): el texto de `--item`, de `items` y de la unidad
+ * escrita en el asistente. Con `description`, nombra el item. Las otras unidades, `undefined`.
  */
-function assertNotTotalOnlyUnit(unit: number, description: string): void {
-  const problem = totalOnlyUnitProblem(unit, description);
-
-  if (problem) {
-    throw new InputValidationError(problem);
-  }
-}
-
-/**
- * Por que ARCLI no acepta la unidad, si es "solo total" (1775, ver `assertNotTotalOnlyUnit`): el texto de `--item` y de
- * la unidad escrita en el asistente. Con `description`, nombra el item.
- */
-export function totalOnlyUnitProblem(unit: number, description?: string): string | undefined {
-  if (!EXPORT_TOTAL_ONLY_UNIT_CODES.includes(unit)) {
+export function unsupportedUnitProblem(unit: number, description?: string): string | undefined {
+  if (unit !== EXPORT_UNSUPPORTED_UNIT_CODE) {
     return undefined;
   }
 
   const item = description === undefined ? '' : ` del ítem "${description}"`;
 
-  return `La unidad ${unit}${item} va sin cantidad ni precio y ARCLI todavía no la acepta: ARCA rechaza un ítem así con cantidad y precio (error 1775). Usá otra unidad.`;
+  return `La unidad ${unit}${item} va sin cantidad ni precio (error 1775) y ARCLI no la acepta. Para un descuento usá la ${EXPORT_DISCOUNT_UNIT_CODE} (bonificación) y para una seña o anticipo, la ${EXPORT_ADVANCE_UNIT_CODE}.`;
 }
+
+/** Si la unidad va "solo importe" (97 y 99): cantidad y precio en 0 y el importe en `Pro_total_item` (1775). */
+export function isAmountOnlyUnit(unit: number | string | undefined): boolean {
+  return typeof unit === 'number' && EXPORT_AMOUNT_ONLY_UNIT_CODES.includes(unit);
+}
+
+/**
+ * El problema del precio de un item con su unidad ya resuelta, o `undefined` si vale. Una sola fuente para `--item`,
+ * `items` de `--cargar` y el asistente:
+ *
+ * - 1800 (WSFEX v3.1.0, p. 22): el precio, "mayor o igual a cero". Un ítem a precio 0 vale (testing lo aprobo en la E
+ *   4-15 del 19/11/2026).
+ * - 1810: con la 97 (sena o anticipo), el importe sin restriccion; con la 99 (bonificacion), menor a 0.
+ */
+export function exportItemPriceProblem(item: {
+  readonly description: string;
+  readonly quantity: number;
+  readonly unit: number;
+  readonly unitPrice: number;
+}): string | undefined {
+  const description = item.description.trim();
+
+  if (item.unit === EXPORT_DISCOUNT_UNIT_CODE && !itemAmount(item).lt(0)) {
+    return `El ítem "${description}" es una bonificación (unidad ${EXPORT_DISCOUNT_UNIT_CODE}): su importe tiene que ser negativo, por ejemplo -10 (error 1810).`;
+  }
+
+  if (!isAmountOnlyUnit(item.unit) && item.unitPrice < 0) {
+    return `El precio del ítem "${description}" no puede ser negativo (error 1800). Un descuento va con la unidad ${EXPORT_DISCOUNT_UNIT_CODE} (bonificación) y una seña o anticipo, con la ${EXPORT_ADVANCE_UNIT_CODE}.`;
+  }
+
+  return undefined;
+}
+
 const ITEM_FORMAT_HINT =
   'Usá `--item "codigo|descripcion|cantidad|precio|unidad"` (el código y la unidad son opcionales).';
 
@@ -105,8 +129,8 @@ export interface ExportItemsResult {
   readonly total: number;
 }
 
-function parseItemAmount(part: string, field: string, raw: string): number {
-  const parsed = parseArgentineAmount(part, { maxDecimals: 6 });
+function parseItemAmount(part: string, field: string, raw: string, options: { allowNegative?: boolean } = {}): number {
+  const parsed = parseArgentineAmount(part, { allowNegative: options.allowNegative, maxDecimals: 6 });
 
   if (!parsed.ok) {
     throw new InputValidationError(`${field} del ítem "${raw}" no tiene un formato válido: ${parsed.reason}.`);
@@ -139,7 +163,8 @@ export function parseExportItemArgument(raw: string): ExportItemInput {
     description,
     quantity: parseItemAmount(quantityPart, 'La cantidad', raw),
     unit: unitPart ? resolveExportItemUnit(unitPart) : DEFAULT_EXPORT_UNIT_CODE,
-    unitPrice: parseItemAmount(pricePart, 'El precio', raw),
+    // Con signo: el 0 y los negativos (bonificacion, anticipo) se validan con la unidad (`exportItemPriceProblem`).
+    unitPrice: parseItemAmount(pricePart, 'El precio', raw, { allowNegative: true }),
   };
 }
 
@@ -226,11 +251,13 @@ export function resolveUnitCode(unit: string | number | undefined, units: readon
   return DEFAULT_EXPORT_UNIT_CODE;
 }
 
+/** El importe de un renglon: cantidad x precio, redondeado a dos decimales. */
+function itemAmount(item: Pick<ExportItemInput, 'quantity' | 'unitPrice'>): Big {
+  return new Big(item.quantity).times(item.unitPrice).round(2, Big.roundHalfUp);
+}
+
 function sumItems(inputs: readonly ExportItemInput[]): Big {
-  return inputs.reduce(
-    (sum, item) => sum.plus(new Big(item.quantity).times(item.unitPrice).round(2, Big.roundHalfUp)),
-    new Big(0),
-  );
+  return inputs.reduce((sum, item) => sum.plus(itemAmount(item)), new Big(0));
 }
 
 /** Suma de los items como la valida el CLI: cada renglon redondeado a dos decimales. */
@@ -274,8 +301,21 @@ export function assertExportItemsTotal(inputs: readonly ExportItemInput[] | unde
   assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, items: inputs }, {});
 }
 
-/** Descripcion, cantidad y precio de un item: lo que no depende de la tabla de unidades. */
-function assertExportItemValues(item: ExportItemInput): void {
+/** La unidad del item si ya es un codigo; un nombre (`"bonificacion"`) se resuelve con la tabla de WSFEX. */
+function knownUnitCode(item: ExportItemInput): number | undefined {
+  if (item.unit === undefined) {
+    return DEFAULT_EXPORT_UNIT_CODE;
+  }
+
+  return typeof item.unit === 'number' ? item.unit : undefined;
+}
+
+/**
+ * Descripcion, cantidad y precio de un item. La cantidad mayor a 0 es propia (tambien en la 97 y la 99: cantidad x
+ * precio es el importe). El precio, contra su unidad (`exportItemPriceProblem`) si ya se sabe: con un nombre, recien
+ * en `buildExportItems`, con la tabla.
+ */
+function assertExportItemValues(item: ExportItemInput, unit = knownUnitCode(item)): void {
   if (!item.description.trim()) {
     throw new InputValidationError('Cada ítem necesita una descripción.');
   }
@@ -284,9 +324,43 @@ function assertExportItemValues(item: ExportItemInput): void {
     throw new InputValidationError(`La cantidad del ítem "${item.description}" tiene que ser mayor a 0.`);
   }
 
-  if (!(item.unitPrice > 0)) {
-    throw new InputValidationError(`El precio del ítem "${item.description}" tiene que ser mayor a 0.`);
+  if (!Number.isFinite(item.unitPrice)) {
+    throw new InputValidationError(`El precio del ítem "${item.description}" no es válido.`);
   }
+
+  if (unit === undefined) {
+    return;
+  }
+
+  const problem = unsupportedUnitProblem(unit, item.description.trim()) ?? exportItemPriceProblem({ ...item, unit });
+
+  if (problem) {
+    throw new InputValidationError(problem);
+  }
+}
+
+/** Cada item, antes de consultar ARCA: lo que se puede validar sin la tabla de unidades. */
+export function assertExportItemValuesBeforeTables(inputs: readonly ExportItemInput[] | undefined): void {
+  inputs?.forEach((item) => assertExportItemValues(item));
+}
+
+/**
+ * Por que la suma de los items no sirve como total de la E, o `undefined` si es mayor a 0. Una sola fuente para
+ * `completeExportAmount` (flags y `--cargar`) y el "Confirmar" del asistente. El total mayor a 0 es propio: la 1610
+ * acepta 0, pero una E en cero no tiene uso.
+ */
+export function exportItemsTotalProblem(total: number): string | undefined {
+  if (total > 0) {
+    return undefined;
+  }
+
+  // Cada renglon se redondea a dos decimales: uno de 0,004 suma 0, y "falta el monto" no diria por que.
+  if (total === 0) {
+    return 'Los ítems suman 0 y la E tiene que ir por un importe mayor a 0. Revisá cantidades y precios: cada renglón se redondea a dos decimales.';
+  }
+
+  // Solo con bonificaciones (99) o anticipos (97) en negativo.
+  return `Los ítems suman ${formatArgentineAmount(total)} y la E tiene que ir por un importe mayor a 0. Revisá las bonificaciones y los anticipos.`;
 }
 
 /**
@@ -301,15 +375,14 @@ export function completeExportAmount<T extends Pick<ExportVoucherInput, 'amount'
     return input;
   }
 
-  input.items.forEach(assertExportItemValues);
+  assertExportItemValuesBeforeTables(input.items);
 
   const amount = sumExportItems(input.items);
 
-  // Cada renglon se redondea a dos decimales: uno de 0,004 suma 0, y "falta el monto" no diria por que.
-  if (amount === 0) {
-    throw new InputValidationError(
-      'Los ítems suman 0: cada renglón se redondea a dos decimales y la E no puede ir en cero. Revisá cantidades y precios.',
-    );
+  const problem = exportItemsTotalProblem(amount);
+
+  if (problem) {
+    throw new InputValidationError(problem);
   }
 
   return { ...input, amount };
@@ -343,20 +416,20 @@ export function buildExportItems(
   }
 
   const items = inputs.map((item) => {
-    assertExportItemValues(item);
-
-    const quantity = new Big(item.quantity);
     const unit = resolveUnitCode(item.unit, units);
 
-    assertNotTotalOnlyUnit(unit, item.description.trim());
+    assertExportItemValues(item, unit);
+
+    // 1775: la 97 y la 99 van con cantidad y precio en 0 y el importe del renglon en el total.
+    const amountOnly = isAmountOnlyUnit(unit);
 
     return {
       Pro_bonificacion: 0,
       Pro_codigo: item.code?.trim() ?? '',
       Pro_ds: item.description.trim(),
-      Pro_precio_uni: item.unitPrice,
-      Pro_qty: quantity.toNumber(),
-      Pro_total_item: roundAmount(quantity.times(item.unitPrice)),
+      Pro_precio_uni: amountOnly ? 0 : item.unitPrice,
+      Pro_qty: amountOnly ? 0 : new Big(item.quantity).toNumber(),
+      Pro_total_item: roundAmount(itemAmount(item)),
       Pro_umed: unit,
     };
   });

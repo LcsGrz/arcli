@@ -310,3 +310,63 @@ describe('formatExportResultAsText: items de la vista previa', () => {
     expect(lines.some((line) => line.startsWith('1,50 x Flete'))).toBe(true);
   });
 });
+
+/** Tests primero. Ítems especiales: la 97 y la 99 van con cantidad 0 (1775) y se muestran sin "0 x", con su importe. */
+describe('formatExportResultAsText: ítems especiales', () => {
+  const special = result(
+    {
+      Imp_total: 70,
+      Items: {
+        Item: [
+          {
+            Pro_bonificacion: 0,
+            Pro_codigo: '',
+            Pro_ds: 'Producto',
+            Pro_precio_uni: 100,
+            Pro_qty: 1,
+            Pro_total_item: 100,
+            Pro_umed: 7,
+          },
+          {
+            Pro_bonificacion: 0,
+            Pro_codigo: '',
+            Pro_ds: 'Muestra',
+            Pro_precio_uni: 0,
+            Pro_qty: 1,
+            Pro_total_item: 0,
+            Pro_umed: 7,
+          },
+          {
+            Pro_bonificacion: 0,
+            Pro_codigo: '',
+            Pro_ds: 'Descuento',
+            Pro_precio_uni: 0,
+            Pro_qty: 0,
+            Pro_total_item: -10,
+            Pro_umed: 99,
+          },
+          {
+            Pro_bonificacion: 0,
+            Pro_codigo: '',
+            Pro_ds: 'Anticipo',
+            Pro_precio_uni: 0,
+            Pro_qty: 0,
+            Pro_total_item: -20,
+            Pro_umed: 97,
+          },
+        ],
+      },
+    },
+    { unitNames: { 7: 'unidades', 97: 'seña/anticipo', 99: 'bonificación' } },
+  );
+
+  it('la bonificación y el anticipo, sin cantidad y con el importe negativo; el total cierra', () => {
+    const lines = previewLinesOf(special, 140);
+
+    expect(lines.find((line) => line.startsWith('1 x Muestra'))).toMatch(/\s0 USD$/);
+    expect(lines.find((line) => line.startsWith('Descuento (bonificación)'))).toMatch(/\s-10 USD$/);
+    expect(lines.find((line) => line.startsWith('Anticipo (seña/anticipo)'))).toMatch(/\s-20 USD$/);
+    expect(lines.some((line) => line.startsWith('0 x'))).toBe(false);
+    expect(lines.find((line) => line.startsWith('Importe total'))).toMatch(/\s70 USD$/);
+  });
+});

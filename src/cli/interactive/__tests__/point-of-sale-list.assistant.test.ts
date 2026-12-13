@@ -67,7 +67,7 @@ const WSFEX_POINTS = {
 /** "Sin Resultados": lo que contesta testing a un CUIT sin puntos de web service. */
 const WSFE_NO_RESULTS = { errors: { err: [{ code: 602, msg: 'Sin Resultados' }] } };
 
-/** El del flujo (lugar 1), no "Punto de venta de la factura E" de la nota E (lugar 4). */
+/** El del flujo (lugar 1); el de un comprobante ingresado a mano en el selector (lugar 4) no se pide en estos tests. */
 const POINT_OF_SALE = /^Punto de venta(?! de)/;
 const SAVE_OFFER = /^¿Guardamos el punto de venta/;
 const FETCH_FAILED = 'No se pudo traer la lista de ARCA';
@@ -178,8 +178,8 @@ describe('sin punto de venta en la config (TUI-38)', () => {
       [/^¿Qué querés hacer\?/, ['Emitir nota de crédito', 'Salir']],
       [/Sobre qué comprobante/, ['Facturas', BACK]],
       [/Qué factura\?/, ['Factura de exportación E', BACK]],
-      // El de la factura que ajusta (lugar 4) no es este: se vuelve desde ahí.
-      [/^Punto de venta de la factura E/, [BACK]],
+      // La factura que ajusta se elige del selector de las notas A, B y C: se vuelve desde ahí.
+      [/^¿Sobre qué factura de exportación E\?/, [BACK]],
     ]);
     const questions = pointOfSaleQuestions(POINT_OF_SALE);
 
@@ -419,18 +419,17 @@ describe('con punto de venta en la config (TUI-38)', () => {
     );
   });
 
-  it('criterio 5 en la nota E: el de la nota no se pregunta; solo la lista de su factura (lugar 4)', async () => {
-    const run = await assistant([
-      [/^¿Qué querés hacer\?/, ['Emitir nota de crédito', 'Salir']],
-      [/Sobre qué comprobante/, ['Facturas', BACK]],
-      [/Qué factura\?/, ['Factura de exportación E', BACK]],
-      [/^Punto de venta de la factura E/, [BACK]],
-    ]);
-
-    expect(run.failures).toEqual([]);
-    expect(pointOfSaleQuestions(POINT_OF_SALE)).toEqual([]);
-    expect(sdk.wsfe.getSalesPoints).not.toHaveBeenCalled();
-    expect(sdk.wsfex.getParamPtoVenta).toHaveBeenCalledTimes(1);
+  // Como las notas A, B y C: la factura que ajusta sale del selector, y la lista de WSFEX (lugar 4) solo se consulta al
+  // ingresarla a mano.
+  it('criterio 5 en la nota E', async () => {
+    expectNoPointOfSale(
+      await assistant([
+        [/^¿Qué querés hacer\?/, ['Emitir nota de crédito', 'Salir']],
+        [/Sobre qué comprobante/, ['Facturas', BACK]],
+        [/Qué factura\?/, ['Factura de exportación E', BACK]],
+        [/^¿Sobre qué factura de exportación E\?/, [BACK]],
+      ]),
+    );
   });
 
   it('criterio 5 en Repetir: busca en el de la config', async () => {

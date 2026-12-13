@@ -62,7 +62,7 @@ async function golden(name: string, steps: Steps, run: () => Promise<unknown>): 
 const ALL_LISTS: Steps = [
   [/^Punto de venta:/, '3'],
   [/^Punto de venta:/, '6'],
-  [/^Punto de venta de la factura E:/, '8'],
+  [/^Punto de venta:/, '8'],
   [/^Punto de venta:/, '3'],
 ];
 
@@ -80,11 +80,11 @@ async function allLists(): Promise<void> {
     message: 'Punto de venta:',
     validate: validatePositiveInteger('El punto de venta'),
   });
-  // Lugar 4: la factura de una nota E, de WSFEX, todos.
+  // Lugar 4: la factura de una nota E ingresada a mano en el selector, de WSFEX, todos.
   await askPointOfSale(listOf({ ok: true, points: WSFEX }, 4), {
     defaultValue: 4,
     include: 'all',
-    message: 'Punto de venta de la factura E:',
+    message: 'Punto de venta:',
     validate: validatePositiveInteger('El punto de venta'),
   });
   // Sin la lista (ARCA no contesto): el aviso amarillo y el texto de siempre.

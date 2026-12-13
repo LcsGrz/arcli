@@ -1067,8 +1067,9 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
 const notaCreditoE = [
   [/Sobre qué comprobante/, 'Facturas'],
   [/Qué factura\?/, 'Factura de exportación E'],
-  [/Punto de venta de la factura E/, '3'],
-  [/Número de la factura E/, '7'],
+  [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+  [/^Punto de venta:/, '3'],
+  [/^Número:/, '7'],
   [/En qué moneda va la nota/, 'En USD'],
 ] as const;
 
@@ -1093,7 +1094,9 @@ describe('golden de pantallas: notas E', () => {
         ...notaCreditoE,
         [/^Ítems de .*: modificá o eliminá ítems/, BACK],
         [/En qué moneda va la nota/, BACK],
-        [/Número de la factura E/, '7'],
+        [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+        [/^Punto de venta:/, '3'],
+        [/^Número:/, '7'],
         [/En qué moneda va la nota/, 'En USD'],
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
         [/Descripción del ítem 1/, 'Descuento por volumen'],

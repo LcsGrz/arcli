@@ -71,7 +71,7 @@ describe('describeLocalSaves', () => {
 
     expect(notice?.text).toMatch(/No los vuelvas a emitir/);
     expect(notice?.items).toEqual([
-      'fc 42, 43 y 44 del punto de venta 3: la base la está usando otro ARCLI. Cuando lo arregles, se guardan al consultarlos con `arcli consultar fc <número> --pv 3 --testing`.',
+      'fc 42, 43 y 44 del punto de venta 3: la base la está usando otro ARCLI. Es posible que en este momento existan otras instancias de ARCLI leyendo los datos. Cuando lo arregles, se guardan al consultarlos con `arcli consultar fc <número> --pv 3 --testing`.',
     ]);
   });
 
@@ -408,5 +408,37 @@ describe('las tablas que faltaban y se volvieron a crear', () => {
         { environment: 'produccion', pointOfSale: 3, shortcut: 'fe' },
       ),
     ).toEqual([{ text: restoredTablesText(['permisos'], { base: 'comprobantes', environment: 'produccion' }) }]);
+  });
+});
+
+/** La base tomada al guardar: que puede haber otros ARCLI, sin "reintentá" (lo que falló es guardar: no se vuelve a emitir). */
+describe('la base tomada al guardar', () => {
+  const ADVICE = 'Es posible que en este momento existan otras instancias de ARCLI leyendo los datos.';
+
+  it('uno solo: dice que puede haber otros ARCLI, sin "reintentá", antes de cómo guardarlo', () => {
+    const notices = describeLocalSave(subject(42, { kind: 'failed', reason: 'locked' }));
+
+    expect(notices.join(' ')).not.toMatch(/reintent/i);
+    expect(notices).toEqual([
+      `El comprobante está emitido (CAE 75123456789042), pero no se pudo guardar en esta computadora: la base la está usando otro ARCLI. No lo vuelvas a emitir. ${ADVICE} Cuando lo arregles, se guarda al consultarlo con \`arcli consultar fc 42 --pv 3 --testing\`.`,
+    ]);
+  });
+
+  it('en un lote, tampoco dice "reintentá"', () => {
+    const [notice] = describeLocalSaves(
+      [42, 43].map((number) => subject(number, { kind: 'failed', reason: 'locked' })),
+    );
+
+    expect([notice?.text, ...(notice?.items ?? [])].join(' ')).not.toMatch(/reintent/i);
+  });
+
+  it('al consultar: lo mismo, antes de cuándo se guarda', () => {
+    expect(
+      describeLocalLookup({ saveFailed: 'locked' }, { environment: 'testing', pointOfSale: 3, shortcut: 'fc' }).map(
+        ({ text }) => text,
+      ),
+    ).toEqual([
+      `Lo que trajo ARCA no se pudo guardar en esta computadora: la base la está usando otro ARCLI. ${ADVICE} Cuando lo arregles, se guarda en la próxima consulta.`,
+    ]);
   });
 });

@@ -202,8 +202,9 @@ const KEEP_ITEMS: Steps = [
 ];
 
 const NOTE: Steps = [
-  [/Punto de venta de la factura E/, '3'],
-  [/Número de la factura E/, '7'],
+  [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+  [/^Punto de venta:/, '3'],
+  [/^Número:/, '7'],
   [/En qué moneda va la nota/, 'En USD'],
   [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
   [/Descripción del ítem 1/, ''],
@@ -731,8 +732,9 @@ describe.each([
           ...LANGUAGE('Español'),
         ]
       : [
-          [/Punto de venta de la factura E/, '3'],
-          [/Número de la factura E/, '8'],
+          [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+          [/^Punto de venta:/, '3'],
+          [/^Número:/, '8'],
           [/En qué moneda va la nota/, 'En USD'],
           [/Cotización de USD/, '1174,60'],
           ...KEEP_ITEMS,

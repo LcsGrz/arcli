@@ -250,9 +250,8 @@ const WAITS: readonly Wait[] = [
     steps: [
       [MENU, 'Emitir nota de crédito'],
       [/Sobre qué comprobante/, 'Facturas'],
+      // La lista del selector, como en las notas A, B y C, se consulta antes de la primera pregunta.
       [/Qué factura\?/, 'Factura de exportación E'],
-      [/Punto de venta de la factura E/, '3'],
-      [/Número de la factura E/, '1'],
     ],
   },
 ];

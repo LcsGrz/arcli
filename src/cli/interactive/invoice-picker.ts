@@ -111,6 +111,8 @@ type PickerVoucherKind = Pick<VoucherKindDefinition, 'family'> & {
 };
 
 interface PickVoucherOptions<T> {
+  /** Sin mirar lo guardado en esta computadora, tambien en produccion: el asociado de la nota E (LIBRO-1 PR 3b). */
+  readonly arcaOnly?: boolean;
   readonly message: string;
   /**
    * Modo explorar: en vez de devolver el elegido, lo pasa aca y vuelve a mostrar la lista sin perder lo cargado.
@@ -205,7 +207,7 @@ async function askPointOfSaleAndNumber(
  * Con la lista en pantalla, si ARCA contesta con un error (`VoucherQueryError`) se muestra y se sigue en la
  * lista (o en la pregunta), sin perder lo cargado. Los demas errores salen al menu, como siempre.
  */
-export async function orShowQueryError<T>(search: () => Promise<T>): Promise<T | undefined> {
+async function orShowQueryError<T>(search: () => Promise<T>): Promise<T | undefined> {
   try {
     return await search();
   } catch (error) {
@@ -435,7 +437,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   options: PickVoucherOptions<T>,
   source: VoucherSource<T, M>,
 ): Promise<Back | M | PickedVoucher<T>> {
-  const { message, onPick, pointOfSale, previous, showOrigins = false, voucherKind } = options;
+  const { arcaOnly, message, onPick, pointOfSale, previous, showOrigins = false, voucherKind } = options;
   const { environment } = session.runtime;
   // Comprobantes por tanda: los primeros y cada "cargar mas".
   const pageSize = resolveRowsPerList(session.runtime.config);
@@ -443,9 +445,10 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   const waiting: { setText: (text: string) => void } = { setText: () => undefined };
   const lookup: PickerLookup = {
     environment,
-    // Lo guardado primero, salvo en testing (decision 10); lo traido de ARCA se guarda igual (LIBRO-1 PR 3b).
+    // Lo guardado primero, salvo en testing (decision 10) o con `arcaOnly`; lo traido de ARCA se guarda igual (LIBRO-1
+    // PR 3b).
     options: {
-      arcaOnly: isArcaOnly({}, session.runtime),
+      arcaOnly: isArcaOnly({ arca: arcaOnly }, session.runtime),
       records: openLocalVoucherRecords(session.runtime, {
         onWaiting: () => waiting.setText(LOCAL_RECORDS_BUSY_TEXT),
       }),

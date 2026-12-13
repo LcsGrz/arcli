@@ -738,7 +738,15 @@ Los flags globales (`--testing`, `--produccion`, `--json`, `--bruto`) y los de m
 
 #### Ítems
 
-Cada `--item` se separa con `|` para no pelear con las comas de los importes. La forma completa es `codigo|descripcion|cantidad|precio|unidad`; con cuatro partes se omite el código y con tres la unidad, que queda en `unidad` (código `7` de ARCA). La unidad puede ser el código numérico o el nombre de la tabla de unidades, que se compara sin mayúsculas y acepta singular o plural (`unidad` o `unidades`). Las unidades 0, 97 (seña o anticipo) y 99 (bonificación) no se aceptan: ARCA las pide sin cantidad ni precio (error 1775). El código va hasta 50 caracteres y la descripción hasta 4000.
+Cada `--item` se separa con `|` para no pelear con las comas de los importes. La forma completa es `codigo|descripcion|cantidad|precio|unidad`; con cuatro partes se omite el código y con tres la unidad, que queda en `unidad` (código `7` de ARCA). La unidad puede ser el código numérico o el nombre de la tabla de unidades, que se compara sin mayúsculas y acepta singular o plural (`unidad` o `unidades`). El precio puede ser 0 (un ítem sin cargo, error 1800 si es negativo). El código va hasta 50 caracteres y la descripción hasta 4000.
+
+Un descuento va con la unidad `99` (bonificación) y una seña o anticipo, con la `97`, escritos como cualquier ítem: cantidad por precio es el importe del renglón. La bonificación va en negativo y la seña o anticipo, con cualquier signo: en negativo es el anticipo que se descuenta en la factura final (error 1810). ARCA recibe esos dos renglones sin cantidad ni precio, solo con el importe (error 1775), y así salen en la vista previa, el `--json` y el PDF. La unidad `0`, que también va sin cantidad ni precio, no se acepta. El total, la suma de todos los renglones, tiene que quedar mayor a 0.
+
+```bash
+arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
+  --actividad 620100 --tipo-expo 1 --incoterm FOB --item "Producto|10|153|unidades" \
+  --item "Muestra sin cargo|1|0" --item "Descuento|1|-10|99" --item "Anticipo del 1/12|1|-500|97" --previsualizar
+```
 
 ```bash
 arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
@@ -1167,6 +1175,8 @@ arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 ## Configuración
 
 Comandos `config` y claves disponibles: [Configuración](configuration.md).
+
+`arcli config revisar` revisa la config sin ir a ARCA: credenciales, vencimientos, la validación de cada entorno y, en macOS y Linux, si otros usuarios pueden leer una clave privada (con el `chmod 600` para dejarla solo tuya). Sale con `0` aunque encuentre problemas. Ver [Revisar configuración activa](configuration.md#revisar-configuración-activa).
 
 `arcli config agregar cuenta <CBU> [ALIAS]` guarda otra cuenta bancaria para la FCE sin borrar las guardadas: `--nombre <nombre>` le pone un nombre corto (sin él, `cuenta-` y los últimos 4 dígitos) y `--predeterminada` la usa por defecto (la primera ya lo es). Acepta `--json`. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria).
 

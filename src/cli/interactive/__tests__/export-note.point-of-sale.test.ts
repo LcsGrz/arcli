@@ -12,7 +12,8 @@ import type { InteractiveSession } from '../session';
 import { createScript } from './script';
 
 /**
- * TUI-38, lugar 4 (criterio 8): "Punto de venta de la factura E" de la nota E sale de la lista de WSFEX con todos los
+ * TUI-38, lugar 4 (criterio 8): el punto de venta de la factura E de la nota E, al ingresarla a mano en el selector de
+ * comprobantes, sale de la lista de WSFEX con todos los
  * puntos, también los bloqueados y los de baja (la factura pudo salir de uno que hoy está de baja), el de la config
  * primero. Se supone que la lista sale del gateway de la E (`getSalesPoints`, el mismo `SalesPoint` que WSFE), que es
  * `chooseOrTypeStep` y que cada fila empieza con el número.
@@ -60,7 +61,8 @@ function createSession(): InteractiveSession {
   };
 }
 
-const POINT_OF_SALE = /^Punto de venta de la factura E/;
+const POINT_OF_SALE = /^Punto de venta:/;
+const PICKER = /^¿Sobre qué factura de exportación E\?/;
 
 const pointOfSaleLists = () => script.chooseOrTypeStep.mock.calls.filter(([message]) => POINT_OF_SALE.test(message));
 const labels = (rows: ReadonlyArray<{ readonly label: string }> = []) =>
@@ -80,9 +82,11 @@ afterEach(() => {
 describe('nota E: el punto de venta de la factura (TUI-38)', () => {
   it('criterio 8: lista de WSFEX con todos, con su estado, y el de la config primero', async () => {
     script = createScript([
+      [PICKER, 'Ingresar el número a mano'],
       [POINT_OF_SALE, '9'],
-      [/^Número de la factura E/, BACK],
+      [/^Número:/, BACK],
       [POINT_OF_SALE, BACK],
+      [PICKER, BACK],
     ]);
 
     await runExportNoteFlow(createSession(), 'credito');
@@ -102,9 +106,11 @@ describe('nota E: el punto de venta de la factura (TUI-38)', () => {
 
   it('criterio 8: volver desde el número vuelve a la lista con el elegido', async () => {
     script = createScript([
+      [PICKER, 'Ingresar el número a mano'],
       [POINT_OF_SALE, '9'],
-      [/^Número de la factura E/, BACK],
+      [/^Número:/, BACK],
       [POINT_OF_SALE, BACK],
+      [PICKER, BACK],
     ]);
 
     await runExportNoteFlow(createSession(), 'credito');
