@@ -94,7 +94,12 @@ import { formatVatBookReplacementAsText } from '../vat-book/vat-book.presenter';
 import type { VoucherCheckAnswer, VoucherCheckReport } from '../voucher-check/voucher-check';
 import { formatVoucherCheckAsText } from '../voucher-check/voucher-check.presenter';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
-import { formatVoucherDetailAsText, formatVoucherListAsText, savedLegend } from '../vouchers/voucher-history.presenter';
+import {
+  alignVoucherPickerRows,
+  formatVoucherDetailAsText,
+  formatVoucherListAsText,
+  savedLegend,
+} from '../vouchers/voucher-history.presenter';
 import { originsLegend } from '../vouchers/voucher-list.presenter';
 
 import {
@@ -907,10 +912,35 @@ function buildComponentsScene(): string {
       renderObject({ cae: '86120020280000', payload: { CbteTipo: 11, ImpTotal: 1, PtoVta: 3 }, resultado: 'A' }),
     ),
     dataPanel('Demo lista con acciones por fila', rowActionsDemo),
+    dataPanel('Demo filas de un selector de comprobantes', voucherRowsDemo()),
     dataPanel('Demo punto de venta de la lista de ARCA', salesPointListsDemo()),
     dataPanel('Demo paginador', pagerDemo()),
     dataPanel('Demo lo que queda afuera', moreHintDemo()),
   ].join('\n\n');
+}
+
+/**
+ * Las filas de un selector de comprobantes (`alignVoucherPickerRows`, con `alignCells`): alineadas por el ancho visible,
+ * con un nombre largo, a 84 columnas (el nombre se recorta con `…`) y a 38 (sin CAE ni fecha).
+ */
+function voucherRowsDemo(): string {
+  const columns = [
+    ['00004-00000008', 'José Núñez e Hijos', '1.500,50 USD'],
+    ['00004-00000007', 'Compañía Internacional de Exportaciones del Atlántico Sur', '980 EUR'],
+    ['00004-00000006', 'ACME LLC', '$ 2.178.000'],
+  ].map(([number = '', receiver = '', total = ''], index) => ({
+    cae: `CAE 7646392658530${index}`,
+    date: '26/03/2026',
+    number,
+    receiver,
+    total,
+  }));
+  const rows = (width: number) =>
+    alignVoucherPickerRows(columns, ` ${uiSymbol('separator')} `, width).map((row, index) =>
+      pointerRow(row, index === 0, (text) => colorize(text, 'highlight')),
+    );
+
+  return [...rows(84), '', ...rows(38)].join('\n');
 }
 
 /**

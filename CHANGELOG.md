@@ -288,6 +288,20 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Salida:** en una terminal angosta, el título de `ultimos` ya no queda cortado con un `·` colgando y el total de cada comprobante entra entero (#443).
+- **Asistente:** las filas de la lista de comprobantes no se desalinean con un nombre en chino o con tildes; uno largo se recorta con `…` (#443).
+- **Factura E:** la cantidad de cada ítem, en la vista previa y el detalle, va con formato argentino (`1,50 x`, `1.200 x`) (#443).
+
+<details><summary>Detalle</summary>
+
+**Listas en una terminal angosta.** En 40 columnas, el título de `ultimos` de la `E` se cortaba donde caía y dejaba un separador colgando ("ÚLTIMAS FACTURAS DE EXPORTACIÓN E ·"). Ahora, si un título no entra, saca los tramos del final (el punto de venta y el entorno) y, si tampoco, se recorta con `…`. En la misma terminal, cada comprobante va en dos líneas y la segunda partía el total ("Globex Corporation GmbH · 980" y debajo "EUR"): ahora se recorta el nombre del receptor y el total queda entero. A lo ancho, la tabla no cambia.
+
+**Filas de la lista de comprobantes del asistente.** En Mis comprobantes, Repetir y las notas, las filas medían cada columna por la cantidad de letras y no por lo que ocupan en la pantalla: un cliente en chino (dos columnas por letra) o con tildes pegadas desde macOS desalineaba el total y el CAE, y un nombre largo pasaba del ancho y la fila se partía. Ahora se alinean por el ancho visible, como `ultimos`, y un nombre que no entra se recorta con `…`. Si al nombre le quedaría muy poco lugar, primero sale el CAE y después la fecha; el número y el total quedan siempre. Al elegir uno, sigue quedando su número.
+
+**Cantidades de la `E`.** La vista previa y el detalle de `consultar` de la `E` mostraban la cantidad de cada ítem como la guarda ARCA (`1200 x Jugo`, `1.5 x Flete`); ahora va con punto de miles y coma decimal (`1.200 x Jugo`, `1,50 x Flete`), como en los ítems del asistente. Lo mismo la cantidad de ítems en "Importe total de la factura de exportación E" y en el editor de ítems. Lo que va a ARCA, el PDF y el `--json` no cambian.
+
+</details>
+
 - **Datos locales:** en Windows, si OneDrive o un antivirus tienen abierto el turno de la base, ARCLI espera en vez de fallar enseguida (#438).
 - **Datos locales:** con la base tomada, el error y los avisos dicen que puede haber otros ARCLI leyendo los datos (#438).
 

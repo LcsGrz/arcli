@@ -1,3 +1,4 @@
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import {
   padEndVisible,
   padStartVisible,
@@ -53,7 +54,8 @@ export function formatExportLanguageLabel(id: number, name: string | undefined):
 
 /**
  * `1 x Servicios (unidades)`: lo que WSFEX autoriza. Sin el nombre de la unidad, sin parentesis. Los renglones de solo
- * importe (97, sena o anticipo; 99, bonificacion) van a ARCA con cantidad 0 (1775): sin "0 x", solo con el importe.
+ * importe (97, sena o anticipo; 99, bonificacion) van a ARCA con cantidad 0 (1775): sin "0 x", solo con el importe. La
+ * cantidad va con formato argentino y todos sus decimales, como en los ítems del asistente: `1.200 x`, `1,50 x`.
  */
 export function formatExportItemDescription(
   quantity: number,
@@ -61,7 +63,7 @@ export function formatExportItemDescription(
   unit: string | undefined,
   unitCode: number,
 ): string {
-  const count = isAmountOnlyUnit(unitCode) ? '' : `${quantity} x `;
+  const count = isAmountOnlyUnit(unitCode) ? '' : `${formatExchangeRate(quantity)} x `;
 
   return `${count}${description}${unit ? ` (${unit})` : ''}`.replace(/\s+/g, ' ');
 }

@@ -197,7 +197,7 @@
 |                                      |
 +--------------------------------------+
 
-+ ÚLTIMAS FACTURAS DE EXPORTACIÓN E -  +
++- ÚLTIMAS FACTURAS DE EXPORTACIÓN E --+
 |                                      |
 |  00004-00000008 - 26/03/2026         |
 |    ACME LLC - 1.500,50 USD           |
@@ -210,8 +210,7 @@
 |    CAE 76463926585301                |
 |                                      |
 |  00004-00000005 - 26/03/2026         |
-|    Globex Corporation GmbH - 980     |
-|    EUR                               |
+|    Globex Corporation... - 980 EUR   |
 |                                      |
 +--------------------------------------+
 

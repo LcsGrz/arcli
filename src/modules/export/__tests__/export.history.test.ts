@@ -317,7 +317,7 @@ describe('el detalle de la E completo, como la vista previa al emitir', () => {
 
     expect(wine).toBeGreaterThan(lines.findIndex((line) => line.includes('Cotización')));
     // Sin la tabla de unidades: la de siempre (7) no se nombra y otra va con su código; la descripción larga se parte.
-    expect(lines[wine + 1]).toMatch(/2\.5 x Yerba \(unidad de medida\s+200 USD/);
+    expect(lines[wine + 1]).toMatch(/2,50 x Yerba \(unidad de medida\s+200 USD/);
     expect(lines[wine + 2]).toMatch(/│\s+1\)\s+│/);
     expect(lines[wine]).not.toContain('(');
     expect(total).toBeGreaterThan(wine);

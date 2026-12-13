@@ -4,7 +4,7 @@ import { AppError } from '../../../lib/errors/app-error';
 import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import { fieldLens } from '../../../modules/interactive/steps/lens';
 import { BACK, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
-import { exportItemsStep } from '../steps/export-items';
+import { exportItemsStep, itemsCount } from '../steps/export-items';
 
 import { createScript, editing, type ScriptedAnswer } from './script';
 
@@ -678,3 +678,9 @@ describe('exportItemsStep (NAV-10)', () => {
 function rejectingEmpty(answer: string) {
   return { answer, rejected: [['', /formato/]] as const };
 }
+
+describe('itemsCount', () => {
+  it('cuenta los ítems con formato argentino', () => {
+    expect([1, 3, 1200].map(itemsCount)).toEqual(['1 ítem', '3 ítems', '1.200 ítems']);
+  });
+});
