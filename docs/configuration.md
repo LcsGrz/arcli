@@ -51,6 +51,8 @@ Los arma `arcli certificado`: casi nunca hace falta tocarlas.
 | `key.testing`     | string | ninguno           | Ruta a la clave privada de testing    |
 | `key.produccion`  | string | ninguno           | Ruta a la clave privada de producción |
 
+En macOS y Linux, si otros usuarios de la computadora pueden leer la clave privada (permisos de grupo u otros, como el `644` con que se crean muchos archivos), `config establecer key.*` la guarda igual y avisa con el comando para dejarla solo tuya, por ejemplo `chmod 600 '/ruta/a/mi clave.key'` (en `avisos` con `--json`); `config revisar` lo repite mientras siga así. En Windows no se avisa. Las claves que genera `arcli certificado` ya quedan solo para vos.
+
 ### Al facturar
 
 Valores por defecto, para no repetir flags. Al facturarle a un cliente guardado con `--cliente`, sus valores habituales (concepto, alícuota, moneda, condición de venta) le ganan a estos (ver [Clientes](clientes.md#agregar)).
@@ -203,7 +205,7 @@ Reglas:
 - si no hay ninguno de los dos, ARCLI usa `cert.<entorno>` y `key.<entorno>`;
 - si configurás solo la mitad del par (por ejemplo, el certificado pero no la clave), el comando de exportación corta antes de ir a ARCA con un error de configuración.
 
-Las claves aparecen en la sección **Certificados** de `arcli config`, se validan como PEM al guardarlas y `arcli config revisar` avisa si el par quedó incompleto o si el certificado de exportación está por vencer.
+Las claves aparecen en la sección **Certificados** de `arcli config`, se validan como PEM al guardarlas y `arcli config revisar` avisa si el par quedó incompleto, si el certificado de exportación está por vencer o si otros usuarios pueden leer la clave, como con `key.*`.
 
 El par propio también entra en el aviso de vencimiento de los comandos y del asistente, como "El certificado de exportación de testing vence…". Con él, los comandos de la `E` no avisan por el general de ese entorno. Para renovarlo, sacá uno nuevo en ARCA, autorizalo a `wsfex` y cargalo con `config establecer exportacion.cert.<entorno>` (y `exportacion.key.<entorno>` si cambió la clave): `arcli certificado` renueva el general.
 
@@ -277,6 +279,7 @@ arcli config revisar --json
 - el estado de la config persistente
 - el vencimiento de los certificados de los dos entornos
 - la validación real (CUIT, certificado y clave legibles) del entorno por defecto y de cualquier otro que tenga `cert` o `key` configurados
+- los permisos de las claves privadas (`key.*` y `exportacion.key.*`): en macOS y Linux, un aviso por cada una que pueden leer otros usuarios, con el `chmod 600` exacto. Con los permisos bien, o en Windows, no suma chequeos
 - el plugin de PDF, como `arcli pdf estado`: si está instalado, si es la versión que usa ARCLI y si encontró un navegador. Con `pdf=siempre` avisa si falta; con `preguntar` (por defecto) lo revisa solo si está instalado, y con `nunca`, no lo revisa. El plugin nunca bloquea la emisión.
 
 No recibe `--testing` ni `--produccion`: revisa los dos entornos de una vez.
