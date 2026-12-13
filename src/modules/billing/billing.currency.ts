@@ -1,6 +1,8 @@
 import { addDaysToArcaDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { centsInPesos } from '../../lib/numbers/pesos';
+import { fromCents, toCents } from '../vouchers/voucher-record.values';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
 import type { BillingCommandInput } from './billing.schemas';
@@ -16,6 +18,15 @@ type CurrencyInput = Pick<BillingCommandInput, 'currencyCode' | 'exchangeRate' |
 
 export function isForeignCurrency(input: { readonly currencyCode?: string }): boolean {
   return resolveBillingCurrencyCode(input.currencyCode) !== ARCA_LOCAL_CURRENCY_CODE;
+}
+
+/**
+ * Un total en pesos para compararlo contra un tope (consumidor final, minimo de FCE): `total × cotizacion` con la misma
+ * cuenta exacta que el Libro IVA (`centsInPesos`), redondeada al centavo. En punto flotante, USD 7.750 a 1290,32258 dan
+ * 9.999.999,995 y quedan abajo de los $ 10.000.000; en pesos exactos son $ 10.000.000,00.
+ */
+export function totalInPesos(totalAmount: number, exchangeRate: number | string): number {
+  return fromCents(centsInPesos(toCents(totalAmount), exchangeRate));
 }
 
 /**

@@ -19,7 +19,7 @@ import {
   type AdvancedOptions,
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
-import { conceptChoices, initialVoucherKind, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, initialVoucherKind, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import { habitualConcept, habitualIvaRate, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
 import {
@@ -92,6 +92,7 @@ import { emissionStep, type InteractiveSession, previewAndEmit } from './session
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
+import { ivaRateSteps } from './steps/iva-rates';
 import {
   habitualDependency,
   habitualReceiverStep,
@@ -605,26 +606,24 @@ export function noteSteps(
       }),
       ivaConditionEdit(),
     ),
-    {
-      // La deducida de la factura es la que arranca marcada; el texto cambia si la nota es de periodo.
+    // La deducida de la factura es la que arranca marcada; el texto cambia si la nota es de periodo. Con "Varias
+    // alícuotas", cada una con su monto; si la factura tiene varias, arranca con las suyas.
+    ...ivaRateSteps<NoteState>({
+      amounts: fieldLens('ivaRateAmounts'),
+      currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
       dependsOn: ['tipo-factura', 'asociacion', 'factura', habitualDependency('alicuotaIva')],
+      // La deducida, la habitual del cliente guardado o, como el CLI sin `--alicuota`, la de la config o 21%.
+      initial: (state) => state.ivaRate ?? habitualIvaRate(state, state.invoiceKind) ?? defaultIvaRate(config),
+      message: (state) => (asksOwnNoteData(state) ? 'Alícuota de IVA:' : 'Alícuota de IVA del comprobante:'),
       name: 'alicuota',
-      run: async (state, { previous }) => {
-        const ivaRate = await chooseStep(
-          asksOwnNoteData(state) ? 'Alícuota de IVA:' : 'Alícuota de IVA del comprobante:',
-          ivaRateChoices(),
-          // La elegida antes, la deducida de la factura, la habitual del cliente guardado o, como el CLI sin
-          // `--alicuota`, la de la config o 21%.
-          previous?.ivaRate ?? state.ivaRate ?? habitualIvaRate(state, state.invoiceKind) ?? defaultIvaRate(config),
-        );
-
-        return ivaRate === BACK ? BACK : { ivaRate };
-      },
-      // En la C no hay IVA; si la factura deja deducir la alicuota, no se pregunta.
+      rate: fieldLens('ivaRate'),
+      // En la C no hay IVA; si la factura deja deducir la alicuota, o se anula entera con las suyas, no se pregunta.
       skip: (state) =>
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
-        (!asksOwnNoteData(state) && Boolean(state.ivaRate)),
-    },
+        (!asksOwnNoteData(state) &&
+          (Boolean(state.ivaRate) || (state.annulsTotal === true && Boolean(state.ivaRateAmounts?.length)))),
+      taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
+    }),
     {
       // Es sobre la factura elegida.
       dependsOn: ['factura'],

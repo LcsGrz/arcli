@@ -209,7 +209,7 @@ Si usás consumidor final:
 
 - el documento debe ser `0` (ARCA 10015)
 - el IVA receptor debe ser `consumidor-final`: con `--consumidor-final` (o `tipoDocumento: "consumidor-final"` en el JSON) ARCLI ya lo asume y no hace falta `--ir-cf`, aunque la config tenga otro `ivaReceptor`. Un IVA explícito distinto (`--ir-rm` con `--cfinal`) es error. Propia: ARCA testing aprueba una factura B a consumidor final con IVA receptor exento
-- el total en pesos tiene que ser menor a `$ 10.000.000`. Desde ese monto hay que identificarlo con `--dni`, `--cuit` o `--cuil` ([RG 5700/2025](https://www.consejosalta.org.ar/wp-content/uploads/ARCA-5700.pdf)). En moneda extranjera se compara `monto × cotización`. ARCA 10015, que nombra el monto "según RG 4444": el valor lo fija la RG vigente, no el manual. El texto de la 10015 habla solo de la `B`, pero ARCA testing también rechaza la `C` con ese código: vale para las dos. En el modo interactivo, el asistente pide el documento (DNI, CUIT o CUIL) cuando el total llega a ese monto y antes lo ofrece en los opcionales ([Modo interactivo](modo-interactivo.md#emitir-factura))
+- el total en pesos tiene que ser menor a `$ 10.000.000`. Desde ese monto hay que identificarlo con `--dni`, `--cuit` o `--cuil` ([RG 5700/2025](https://www.consejosalta.org.ar/wp-content/uploads/ARCA-5700.pdf)). En moneda extranjera se compara `monto × cotización`, en decimal exacto y redondeado al centavo como en el Libro IVA (USD 7.750 a 1.290,32258 son $ 10.000.000,00); el mínimo de FCE del receptor se compara igual. ARCA 10015, que nombra el monto "según RG 4444": el valor lo fija la RG vigente, no el manual. El texto de la 10015 habla solo de la `B`, pero ARCA testing también rechaza la `C` con ese código: vale para las dos. En el modo interactivo, el asistente pide el documento (DNI, CUIT o CUIL) cuando el total llega a ese monto y antes lo ofrece en los opcionales ([Modo interactivo](modo-interactivo.md#emitir-factura))
 
 #### CUIT, CUIL y DNI
 
@@ -401,6 +401,7 @@ arcli fa --cs --cuit 30709965812 --ir-ri --alicuota general:1210 --alicuota redu
 - Si la misma alícuota aparece dos veces, se suman sus montos (ARCA 10022: el id no se repite).
 - No se puede mezclar `--alicuota TASA` con `--alicuota TASA:MONTO`, ni repetir `--alicuota TASA` sin monto.
 - En JSON: `"alicuotas": [{ "tasa": "general", "monto": 1210 }, { "tasa": "10.5", "monto": 552.5 }]`.
+- En el asistente: **Varias alícuotas** en "Alícuota de IVA" ([modo interactivo](modo-interactivo.md#varias-alícuotas)), con la misma regla de la suma.
 
 ### Recibo A, B y C
 

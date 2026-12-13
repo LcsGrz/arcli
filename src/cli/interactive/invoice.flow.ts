@@ -156,6 +156,7 @@ export function invoiceSteps(
       exchangeRateSuggestion,
       rules: rules(state),
       savedClientPdf: savedClientPdfOf(state, state.voucherKind, config),
+      totalAmount: state.totalAmount,
       voucherKind: requireStepValue(state.voucherKind, 'voucherKind'),
     }),
     name: 'avanzadas',

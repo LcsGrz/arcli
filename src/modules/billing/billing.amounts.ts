@@ -1,11 +1,10 @@
 import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 
 import { ivaRateFactor, ivaRateFromId, ivaRateId } from './arca-codes';
-import { EXEMPT_UNTAXED_WITHIN_TOTAL_RULE } from './billing.rules';
+import { EXEMPT_UNTAXED_WITHIN_TOTAL_RULE, IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE } from './billing.rules';
 import type { BillingCommandInput, BillingIvaRate } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import { discriminatesIva } from './voucher-kind-map';
@@ -68,8 +67,8 @@ export function resolveTaxAmounts(
     };
   }
 
-  // La misma regla que el asistente al preguntar el exento y el no gravado.
-  assertRules([EXEMPT_UNTAXED_WITHIN_TOTAL_RULE], input, { today, voucherKind });
+  // Las mismas reglas que el asistente: al preguntar el exento y el no gravado, y la suma de varias alicuotas al final.
+  assertRules([EXEMPT_UNTAXED_WITHIN_TOTAL_RULE, IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE], input, { today, voucherKind });
 
   const exemptAmount = input.exemptAmount ?? 0;
   const untaxedAmount = input.untaxedAmount ?? 0;
@@ -98,8 +97,8 @@ export function resolveTaxAmounts(
 }
 
 /**
- * Importe gravado (IVA incluido) de cada alicuota. Con una sola alicuota es todo lo gravado; con varias,
- * los montos de cada una tienen que sumar lo gravado del total.
+ * Importe gravado (IVA incluido) de cada alicuota. Con una sola alicuota es todo lo gravado; con varias, los montos de
+ * cada una (que suman lo gravado: `IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE`), sumados por tasa.
  */
 function resolveTaxedParts(
   input: TaxAmountsInput,
@@ -113,15 +112,6 @@ function resolveTaxedParts(
 
   for (const { amount, rate } of input.ivaRateAmounts) {
     byRate.set(rate, (byRate.get(rate) ?? new Big(0)).plus(amount));
-  }
-
-  const sum = [...byRate.values()].reduce((total, amount) => total.plus(amount), new Big(0));
-
-  // Los importes tienen 2 decimales como maximo, asi que la suma tiene que dar exacta.
-  if (!sum.eq(taxedTotal)) {
-    throw new InputValidationError(
-      `La suma de las alícuotas (${formatArgentineAmount(roundAmount(sum))}) no coincide con lo gravado del monto total (${formatArgentineAmount(roundAmount(taxedTotal))}). Revisá \`--monto\`, \`--alicuota\`, \`--exento\` y \`--nogravado\`.`,
-    );
   }
 
   return [...byRate.entries()].map(([rate, amount]) => ({ amount, rate }));
