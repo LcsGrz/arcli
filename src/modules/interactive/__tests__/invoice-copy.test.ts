@@ -87,7 +87,7 @@ describe('copyInvoiceAmounts', () => {
   });
 
   // Revisión de #439: con varias alícuotas en el detalle, neto/IVA puede dar una tasa que no es ninguna de ellas.
-  it.fails('with several rates in the detail, copies them even if net/IVA looks like a single rate', () => {
+  it('with several rates in the detail, copies them even if net/IVA looks like a single rate', () => {
     // 1.000 al 21% y 1.000 al 0%: neto 2.000 e IVA 210 parecen 10,5%.
     const zero = copyInvoiceAmounts(
       invoice({
@@ -127,7 +127,7 @@ describe('copyInvoiceAmounts', () => {
     ]);
   });
 
-  it.fails('with several rates in the detail and an unknown one, does not deduce a single rate', () => {
+  it('with several rates in the detail and an unknown one, does not deduce a single rate', () => {
     const copy = copyInvoiceAmounts(
       invoice({
         ivaAliquots: [

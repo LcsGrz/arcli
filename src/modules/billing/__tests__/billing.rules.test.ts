@@ -119,7 +119,7 @@ describe('reglas de A, B y C (billing.rules.ts)', () => {
   });
 
   // Revisión de #439: el texto del asistente va en la moneda del comprobante; el del CLI no cambia.
-  it.fails('varias alícuotas en dólares: la pregunta nombra la moneda', () => {
+  it('varias alícuotas en dólares: la pregunta nombra la moneda', () => {
     const result = check(
       IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
       {

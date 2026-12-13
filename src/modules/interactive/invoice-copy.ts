@@ -56,15 +56,18 @@ function copyIvaRateAmounts(invoice: IssuedVoucher): IvaRateAmounts | undefined 
 
 /**
  * ARCA devuelve los totales de la factura y el detalle por alicuota: con una se deduce de los totales y con varias se
- * copian de su detalle. Con tributos (que ARCLI no maneja) o con una alicuota que no se puede deducir, no se puede armar
- * otra igual: se devuelve el motivo para avisar y no ofrecer el total.
+ * copian de su detalle. Con tributos (que ARCLI no maneja), con una alicuota que no se puede deducir o con una tasa
+ * desconocida en el detalle, no se puede armar otra igual: se devuelve el motivo para avisar y no ofrecer el total.
  */
 export function copyInvoiceAmounts(invoice: IssuedVoucher, letter: VoucherKindDefinition['letter']): InvoiceCopy {
   const currencyCode = invoice.currency ?? ARCA_LOCAL_CURRENCY_CODE;
   const foreign = currencyCode !== ARCA_LOCAL_CURRENCY_CODE;
   const withIva = discriminatesIva(letter);
-  const ivaRate = withIva ? inferIvaRate(invoice.netAmount, invoice.ivaAmount) : undefined;
-  const ivaRateAmounts = withIva && !ivaRate ? copyIvaRateAmounts(invoice) : undefined;
+  // Con varias alicuotas en el detalle, las suyas: neto/IVA puede parecer otra tasa (1.000 al 21% y 1.000 al 0% dan
+  // 10,5%). La deduccion queda para una sola.
+  const several = withIva && (invoice.ivaAliquots?.length ?? 0) > 1;
+  const ivaRateAmounts = several ? copyIvaRateAmounts(invoice) : undefined;
+  const ivaRate = withIva && !several ? inferIvaRate(invoice.netAmount, invoice.ivaAmount) : undefined;
   const limitation =
     (invoice.taxesAmount ?? 0) > 0
       ? 'El comprobante tiene tributos o percepciones, que ARCLI no maneja.'

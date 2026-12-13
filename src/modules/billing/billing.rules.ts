@@ -237,7 +237,8 @@ export const IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE: BillingRule = {
 
     return {
       message: `La suma de las alícuotas (${formatArgentineAmount(sum.toNumber())}) no coincide con lo gravado del monto total (${formatArgentineAmount(taxedTotal.toNumber())}). Revisá \`--monto\`, \`--alicuota\`, \`--exento\` y \`--nogravado\`.`,
-      question: `La suma de las alícuotas (${formatMoneyLabel(sum.toNumber())}) no coincide con lo gravado del monto total (${formatMoneyLabel(taxedTotal.toNumber())}). Revisá el monto de cada alícuota, el exento y el no gravado.`,
+      // En la moneda del comprobante; el texto del CLI va como siempre, sin moneda.
+      question: `La suma de las alícuotas (${formatMoneyLabel(sum.toNumber(), input.currencyCode)}) no coincide con lo gravado del monto total (${formatMoneyLabel(taxedTotal.toNumber(), input.currencyCode)}). Revisá el monto de cada alícuota, el exento y el no gravado.`,
     };
   },
   fields: ['ivaRateAmounts'],

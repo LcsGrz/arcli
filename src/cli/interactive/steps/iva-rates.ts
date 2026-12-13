@@ -110,6 +110,8 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
   };
 
   const amounts: WizardStep<S> = {
+    // Como la lista: otra factura (en una nota) arranca con las suyas, no con las cargadas para la anterior.
+    dependsOn: def.dependsOn,
     name: `${def.name}-varias`,
     run: async (state, { previous }) => {
       const loaded = (previous ? def.amounts.get(previous as S) : undefined) ?? def.amounts.get(state) ?? [];

@@ -412,9 +412,12 @@ describe('Repetir una factura con varias alícuotas y otro monto', () => {
     [/^Monto con IVA al 10,5%/, '1.210'],
     [/Agregamos otra alícuota/, 'No, seguir'],
   ] as const;
-  const assistantNotice = /no coincide con lo gravado del monto total \(\$ 2\.420\)\. Revisá el monto de cada alícuota/;
+  const assistantNotice =
+    /La suma de las alícuotas \(\$ 1\.762,50\) no coincide con lo gravado del monto total \(\$ 2\.420\)\. Revisá el monto de cada alícuota/;
+  // El aviso va en un panel, partido en varias líneas.
+  const shown = () => screens.transcript().replace(/\s+/g, ' ');
 
-  it.fails('desde "No, editar datos": vuelve a las alícuotas con el aviso y emite con las corregidas', async () => {
+  it('desde "No, editar datos": vuelve a las alícuotas con el aviso y emite con las corregidas', async () => {
     const requests = await walk(
       [
         [/Qué comprobante querés repetir/, 'Factura B'],
@@ -433,13 +436,13 @@ describe('Repetir una factura con varias alícuotas y otro monto', () => {
       repeat(approvingSession({}, historyOf(6, [original]))),
     );
 
-    expect(screens.transcript()).toMatch(assistantNotice);
-    expect(screens.transcript()).not.toMatch(/Revisá `--monto`/);
+    expect(shown()).toMatch(assistantNotice);
+    expect(shown()).not.toMatch(/Revisá `--monto`/);
     expect(requests[0]).toMatchObject({ ImpTotal: 1762.5 });
-    expect(requests.at(-1)).toMatchObject({ ImpIVA: 315, ImpTotal: 2420 });
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
   });
 
-  it.fails('desmarcando "Alícuota de IVA": vuelve a las alícuotas con el aviso', async () => {
+  it('desmarcando "Alícuota de IVA": vuelve a las alícuotas con el aviso', async () => {
     const requests = await walk(
       [
         [/Qué comprobante querés repetir/, 'Factura B'],
@@ -455,8 +458,8 @@ describe('Repetir una factura con varias alícuotas y otro monto', () => {
       repeat(approvingSession({}, historyOf(6, [original]))),
     );
 
-    expect(screens.transcript()).toMatch(assistantNotice);
-    expect(requests.at(-1)).toMatchObject({ ImpIVA: 315, ImpTotal: 2420 });
+    expect(shown()).toMatch(assistantNotice);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
   });
 });
 

@@ -1422,7 +1422,7 @@ describe('varias alícuotas en el asistente', () => {
     });
 
     // Revisión de #439: el paso de los montos depende de la factura, como la lista.
-    it.fails('al volver y elegir otra factura, las alícuotas arrancan con las de la nueva', async () => {
+    it('al volver y elegir otra factura, las alícuotas arrancan con las de la nueva', async () => {
       const other = invoice({
         documentNumber: 30709965812,
         documentTypeCode: 80,
@@ -1445,6 +1445,9 @@ describe('varias alícuotas en el asistente', () => {
           [/Monto de la nota de crédito/, '605'],
           [/Condición frente al IVA/, 'Responsable inscripto'],
           [/^Alícuota de IVA del comprobante:/, 'Varias alícuotas'],
+          [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, 'No, seguir'],
+          // Desde los opcionales, hacia atrás hasta la factura, con las alícuotas ya respondidas.
+          [/Agregamos/, BACK],
           [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, BACK],
           [/^Monto con IVA al 10,5%/, BACK],
           [/^Alícuota 2:/, BACK],
