@@ -1,6 +1,6 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
-import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
+import { formatMoneyLabel, formatNumericLabel } from '../../../modules/billing/billing.labels';
 import { sumExportItems } from '../../../modules/export/export.items';
 import { exportTextFieldError } from '../../../modules/export/export.text-fields';
 import {
@@ -317,9 +317,9 @@ async function applyEdits(
 
 type TotalChoice = 'confirmar' | 'modificar';
 
-/** "1 ítem", "3 ítems": el total del paso y la fila "Ítems" de "¿Qué datos cambiamos?". */
+/** "1 ítem", "3 ítems", "1.200 ítems": el total del paso y la fila "Ítems" de "¿Qué datos cambiamos?". */
 export function itemsCount(count: number): string {
-  return count === 1 ? '1 ítem' : `${count} ítems`;
+  return count === 1 ? '1 ítem' : `${formatNumericLabel(count)} ítems`;
 }
 
 /** El total con sus dos opciones: confirmarlo o modificar los items. Si no se puede confirmar, dice por que. */
@@ -343,7 +343,7 @@ async function askTotal(
 
 /** "Ítems de la factura de exportación E (2): modificá o eliminá ítems, o presioná Enter para continuar". */
 function editorTitle(voucher: string, count: number): string {
-  return `Ítems de ${voucher} (${count}): modificá o eliminá ítems, o presioná Enter para continuar`;
+  return `Ítems de ${voucher} (${formatNumericLabel(count)}): modificá o eliminá ítems, o presioná Enter para continuar`;
 }
 
 /** Lo que guarda el memo: la ultima lista y la moneda de sus precios. */

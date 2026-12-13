@@ -299,4 +299,14 @@ describe('formatExportResultAsText: items de la vista previa', () => {
       expect(lines[index - 1]).toMatch(/\(unidades\)$/);
     }
   });
+
+  it('la cantidad de cada item va con formato argentino, como en los ítems del asistente', () => {
+    const lines = previewLinesOf(
+      result({ Imp_total: 1512.5, Items: { Item: [item('Jugo', 1200, 1500), item('Flete', 1.5, 12.5)] } }),
+      140,
+    );
+
+    expect(lines.some((line) => line.startsWith('1.200 x Jugo'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('1,50 x Flete'))).toBe(true);
+  });
 });

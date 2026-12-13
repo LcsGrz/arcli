@@ -114,10 +114,14 @@ function formatItemLines(
   });
 }
 
+/** La cantidad con formato argentino y todos sus decimales, como en los ítems del asistente: `1,50 x …`. */
 function formatItemRows(result: ExportExecutionResult): Array<{ amount: string; description: string }> {
   return result.payload.Items.Item.map((item) => ({
     amount: formatAmount(result, item.Pro_total_item),
-    description: `${item.Pro_qty} x ${item.Pro_ds} (${formatUnit(result, item.Pro_umed)})`.replace(/\s+/g, ' '),
+    description: `${formatExchangeRate(item.Pro_qty)} x ${item.Pro_ds} (${formatUnit(result, item.Pro_umed)})`.replace(
+      /\s+/g,
+      ' ',
+    ),
   }));
 }
 
