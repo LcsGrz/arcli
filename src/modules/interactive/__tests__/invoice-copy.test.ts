@@ -44,6 +44,16 @@ describe('copyInvoiceAmounts', () => {
     expect(copy.limitation).toMatch(/varias/);
   });
 
+  it('copies the rate when the IVA was rounded either way on the half cent', () => {
+    // 43 × 10,5 % = 4,515: el IVA pudo ir en 4,52 (como ARCLI) o en 4,51, y la nueva factura sale con 10,5 %.
+    for (const ivaAmount of [4.52, 4.51]) {
+      expect(copyInvoiceAmounts(invoice({ ivaAmount, netAmount: 43, total: 43 + ivaAmount }), 'a')).toMatchObject({
+        ivaRate: '10.5',
+        limitation: undefined,
+      });
+    }
+  });
+
   it('says why an invoice with taxes cannot be reproduced', () => {
     expect(copyInvoiceAmounts(invoice({ taxesAmount: 30, total: 1240 }), 'a').limitation).toMatch(/tributos/);
   });
