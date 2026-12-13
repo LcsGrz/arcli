@@ -401,6 +401,7 @@ arcli fa --cs --cuit 30709965812 --ir-ri --alicuota general:1210 --alicuota redu
 - Si la misma alícuota aparece dos veces, se suman sus montos (ARCA 10022: el id no se repite).
 - No se puede mezclar `--alicuota TASA` con `--alicuota TASA:MONTO`, ni repetir `--alicuota TASA` sin monto.
 - En JSON: `"alicuotas": [{ "tasa": "general", "monto": 1210 }, { "tasa": "10.5", "monto": 552.5 }]`.
+- En el asistente: **Varias alícuotas** en "Alícuota de IVA" ([modo interactivo](modo-interactivo.md#varias-alícuotas)), con la misma regla de la suma.
 
 ### Recibo A, B y C
 

@@ -128,13 +128,18 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
   };
 
   return {
-    // Para `finalize`: los campos de lo marcado (los de lo desmarcado quedan como en `initial`).
+    // Para `finalize`: los campos de lo marcado (los de lo desmarcado quedan como en `initial`) y los de lo que el flujo
+    // pide revisar (`preselected`), aunque se haya desmarcado o no se haya preguntado: por ejemplo, las alicuotas
+    // copiadas en Repetir con otro monto. Si fallan, el grupo retoma en sus preguntas.
     writes: (state, memo) => {
       const marked = memo.get<OptionalGroupMemo<K, O>>()?.marked ?? [];
       const context = def.context(state);
+      const preselected = def.preselected?.(context) ?? [];
 
       return def.options
-        .filter((option) => marked.includes(option.key) && option.available(context))
+        .filter(
+          (option) => (marked.includes(option.key) || preselected.includes(option.key)) && option.available(context),
+        )
         .flatMap((option) => option.owns);
     },
     // Sin nada para ofrecer, lo mismo que al pasar sin preguntar.
@@ -170,7 +175,16 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
       );
 
       // Volvio por un error de `finalize` en un campo de lo marcado: retoma en la pregunta que lo escribe, con lo marcado.
+      // Si el campo es de uno que se desmarco (o no se pregunto), se marca: es el que hay que corregir.
       let resume = error && failedFields ? { fields: failedFields, message: error } : undefined;
+
+      if (resume) {
+        const failed = offered
+          .filter((option) => option.owns.some((field) => failedFields?.includes(field)))
+          .map((option) => option.key);
+
+        marked = keepAvailable(def.options, [...new Set([...marked, ...failed])], context);
+      }
       // El resultado, con lo marcado que uso guardado para `reapply`.
       const finish = () => {
         memo.set<OptionalGroupMemo<K, O>>({ ...(memo.get<OptionalGroupMemo<K, O>>() ?? refreshed), applied: marked });

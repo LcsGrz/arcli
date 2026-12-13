@@ -389,6 +389,80 @@ describe('"No, editar datos" en Repetir (TUI-29 PR 2b)', () => {
   });
 });
 
+// Revisión de #439: con otro monto, las alícuotas copiadas ya no suman; el control final vuelve a ellas con el aviso
+// del asistente, también si se desmarcó "Alícuota de IVA" o si el monto se cambió desde "No, editar datos".
+describe('Repetir una factura con varias alícuotas y otro monto', () => {
+  const original: IssuedVoucher = {
+    cae: '86400940834693',
+    concept: 2,
+    date: '20261110',
+    documentNumber: 0,
+    documentTypeCode: 99,
+    ivaAliquots: [
+      { amount: 210, base: 1000, id: 5 },
+      { amount: 52.5, base: 500, id: 4 },
+    ],
+    ivaAmount: 262.5,
+    netAmount: 1500,
+    number: 21,
+    total: 1762.5,
+  };
+  const fixRates = [
+    [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, BACK],
+    [/^Monto con IVA al 10,5%/, '1.210'],
+    [/Agregamos otra alícuota/, 'No, seguir'],
+  ] as const;
+  const assistantNotice =
+    /La suma de las alícuotas \(\$ 1\.762,50\) no coincide con lo gravado del monto total \(\$ 2\.420\)\. Revisá el monto de cada alícuota/;
+  // El aviso va en un panel, partido en varias líneas.
+  const shown = () => screens.transcript().replace(/\s+/g, ' ');
+
+  it('desde "No, editar datos": vuelve a las alícuotas con el aviso y emite con las corregidas', async () => {
+    const requests = await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura B'],
+        [/Cuál repetimos/, '00003-00000021'],
+        [/Mismo monto/, 'Sí'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        EDIT,
+        [WHAT_TO_EDIT, ['Monto total']],
+        [/Mismo monto/, 'No'],
+        [/Monto total/, '2.420'],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        ...fixRates,
+        NO_EMIT,
+      ],
+      repeat(approvingSession({}, historyOf(6, [original]))),
+    );
+
+    expect(shown()).toMatch(assistantNotice);
+    expect(shown()).not.toMatch(/Revisá `--monto`/);
+    expect(requests[0]).toMatchObject({ ImpTotal: 1762.5 });
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
+  });
+
+  it('desmarcando "Alícuota de IVA": vuelve a las alícuotas con el aviso', async () => {
+    const requests = await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura B'],
+        [/Cuál repetimos/, '00003-00000021'],
+        [/Mismo monto/, 'No'],
+        [/Monto total/, '2.420'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        ...fixRates,
+        NO_EMIT,
+      ],
+      repeat(approvingSession({}, historyOf(6, [original]))),
+    );
+
+    expect(shown()).toMatch(assistantNotice);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
+  });
+});
+
 describe('los datos que pasan sin preguntar no pisan lo editado (H0, TUI-29 PR 2b)', () => {
   it('Repetir: "Período del servicio" a "Otro período" pregunta desde y hasta, y la vista previa lleva esas fechas', async () => {
     const requests = await walk(

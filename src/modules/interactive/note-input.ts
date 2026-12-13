@@ -70,6 +70,11 @@ export interface NoteState {
   /** El cliente guardado de una nota por período (CLIENTES-1 PR 4): vale mientras sea el receptor. */
   readonly savedClient?: SavedClientChoice;
   readonly ivaRate?: BillingCommandInput['ivaRate'];
+  /**
+   * Varias alicuotas con su monto (`--alicuota TASA:MONTO` repetido): las de la factura si tiene varias (al anularla
+   * entera van esas) o las cargadas en "Alícuota de IVA" con "Varias alícuotas".
+   */
+  readonly ivaRateAmounts?: BillingCommandInput['ivaRateAmounts'];
   /** Credito o debito: viene del menu principal. */
   readonly kind?: NoteKind;
   /**
@@ -190,13 +195,22 @@ export function copyNoteInvoice(
   invoice: IssuedVoucher,
   letter: VoucherKindDefinition['letter'],
 ):
-  | Pick<NoteState, 'concept' | 'currency' | 'documentNumber' | 'documentType' | 'invoice' | 'ivaCondition' | 'ivaRate'>
+  | Pick<
+      NoteState,
+      | 'concept'
+      | 'currency'
+      | 'documentNumber'
+      | 'documentType'
+      | 'invoice'
+      | 'ivaCondition'
+      | 'ivaRate'
+      | 'ivaRateAmounts'
+    >
   | undefined {
   const receiver = copyInvoiceReceiver(invoice);
+  const { ivaRate, ivaRateAmounts } = copyInvoiceAmounts(invoice, letter);
 
-  return receiver
-    ? { ...receiver, currency: undefined, invoice, ivaRate: copyInvoiceAmounts(invoice, letter).ivaRate }
-    : undefined;
+  return receiver ? { ...receiver, currency: undefined, invoice, ivaRate, ivaRateAmounts } : undefined;
 }
 
 /**
@@ -268,7 +282,7 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
     ivaCondition: receiver.ivaCondition,
     ...receiverFields,
     // Con una alícuota habitual, el 21% va escrito: sin `--alicuota`, `--cliente` pondría la del cliente.
-    ivaRate: hasHabitualIvaRate(savedClient, noteKind) ? state.ivaRate : explicitIvaRate(state.ivaRate, env.config),
+    ...noteIvaRate(state, env, hasHabitualIvaRate(savedClient, noteKind)),
     shortcut: noteKind.shortcut,
     paymentDueDate: advanced.paymentDueDate,
     serviceEndDate: advanced.serviceEndDate,
@@ -278,6 +292,22 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
   };
 
   return { ...fields, ...habitualInputFields(savedClient, noteKind, fields) };
+}
+
+/**
+ * La alicuota de la nota: varias con su monto, o una tasa. Con una alícuota habitual, el 21% va escrito: sin
+ * `--alicuota`, `--cliente` pondría la del cliente.
+ */
+function noteIvaRate(
+  state: NoteState,
+  env: NoteInputEnv,
+  habitual: boolean,
+): Pick<BillingCommandInput, 'ivaRate' | 'ivaRateAmounts'> {
+  if (state.ivaRateAmounts?.length) {
+    return { ivaRate: undefined, ivaRateAmounts: state.ivaRateAmounts };
+  }
+
+  return { ivaRate: habitual ? state.ivaRate : explicitIvaRate(state.ivaRate, env.config), ivaRateAmounts: undefined };
 }
 
 /**

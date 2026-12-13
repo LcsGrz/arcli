@@ -84,7 +84,10 @@ export function buildInvoiceInput(state: InvoiceState, env: InvoiceInputEnv): Bi
 function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<BillingCommandInput> {
   const { config } = env;
   const voucherKind = requireStepValue(state.voucherKind, 'voucherKind');
-  const ivaRate = discriminatesIva(voucherKind.letter) ? defaultIvaRate(config, state.advanced.ivaRate) : undefined;
+  const withIva = discriminatesIva(voucherKind.letter);
+  // Varias alícuotas, cada una con su monto (`--alicuota TASA:MONTO` repetido): sin una tasa sola.
+  const ivaRateAmounts = withIva && state.advanced.ivaRateAmounts?.length ? state.advanced.ivaRateAmounts : undefined;
+  const ivaRate = withIva && !ivaRateAmounts ? defaultIvaRate(config, state.advanced.ivaRate) : undefined;
   const { consumerDocumentNumber, consumerDocumentType, ...advanced } = state.advanced;
   const receiver = resolveReceiverIdentity(state, { consumerDocumentNumber, consumerDocumentType });
   const fce = isFceInvoiceState(state);
@@ -107,6 +110,7 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
     ...receiverFields,
     // Con una alícuota habitual, el 21% va escrito: sin `--alicuota`, `--cliente` pondría la del cliente.
     ivaRate: hasHabitualIvaRate(savedClient, voucherKind) ? ivaRate : explicitIvaRate(ivaRate, config),
+    ivaRateAmounts,
     shortcut: voucherKind.shortcut,
     totalAmount: state.totalAmount,
     transferMode: fce ? state.advanced.transferMode : undefined,

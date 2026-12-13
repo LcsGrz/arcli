@@ -10,7 +10,6 @@ import {
   billingOptionals,
   type BillingOptionalsContext,
 } from '../../modules/interactive/billing-optionals';
-import { ivaRateChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import { optionalGroup } from '../../modules/interactive/optional-group';
 import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
@@ -24,6 +23,7 @@ import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
 import { type BillingOptionalsGroup, consumerQuestions } from './steps/consumer';
 import { currencySteps } from './steps/currency';
 import { dateStep, servicePeriodSteps } from './steps/date';
+import { ivaRateSteps } from './steps/iva-rates';
 import { PDF_DESCRIPTION_HINT } from './text-hints';
 
 /** El validador de una pregunta de un opcional: el formato (`validate`) y las reglas que leen `field`. */
@@ -71,20 +71,17 @@ function optionalDate(
 
 /** Las preguntas de cada opcional, una por paso: "Volver" lleva a la anterior, y desde la primera, a la seleccion. */
 const QUESTIONS: BillingOptionalQuestions = {
-  alicuota: (context) => [
-    {
+  // Una tasa o "Varias alícuotas", cada una con su monto (`--alicuota TASA:MONTO` repetido).
+  alicuota: (context) =>
+    ivaRateSteps<AdvancedOptions>({
+      amounts: own('ivaRateAmounts'),
+      currency: (current) => current.currencyCode,
+      initial: (current) => current.ivaRate ?? context.defaultIvaRate,
+      message: () => 'Alícuota de IVA:',
       name: 'alicuota',
-      run: async (current, { previous }) => {
-        const ivaRate = await chooseStep(
-          'Alícuota de IVA:',
-          ivaRateChoices(),
-          previous?.ivaRate ?? current.ivaRate ?? context.defaultIvaRate,
-        );
-
-        return ivaRate === BACK ? BACK : { ivaRate };
-      },
-    },
-  ],
+      rate: own('ivaRate'),
+      taxedTotal: (current) => ({ ...current, totalAmount: context.totalAmount }),
+    }),
   consumidor: consumerQuestions,
   divisas: (context) =>
     currencySteps<AdvancedOptions>({
