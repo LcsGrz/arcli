@@ -168,6 +168,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** los comandos que ARCLI sugiere con el alias de un cliente o el nombre de una cuenta con espacios lo llevan entre comillas (#410).
 - **Facturas:** guardar el cliente de un comprobante de `--cargar` con `tipoDocumento` y sin `numeroDocumento` falla por el número, no como consumidor final (#420).
 - **Consultas:** en `libro-iva`, los totales en pesos redondean el medio centavo para arriba y un comprobante extranjero sin neto muestra neto 0 (#434).
+- **Asistente:** Repetir y las notas reconocen la alícuota de una factura cuyo IVA cae en el medio centavo, redondeado para arriba o para abajo (#436).
 
 <details><summary>Detalle</summary>
 
@@ -180,6 +181,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Guardar el cliente sin número de documento.** Con `--guardar-cliente` o la clave `guardarCliente`, un comprobante de `--cargar` con `"tipoDocumento": "cuit"` (o `cuil` o `dni`) y sin `numeroDocumento` daba "Un consumidor final sin documento no se puede guardar como cliente". Ahora da el error de siempre sin el número, "La factura C requiere documento del receptor. Usá `--cuit`.", con el mismo `INPUT_VALIDATION_ERROR` y antes de ARCA. Un consumidor final sin documento sigue como antes.
 
 **Totales en pesos del Libro IVA.** En `arcli libro-iva` y Consultas > Libro IVA, los totales en pesos (texto y `totales` del `--json`) pasaban cada importe extranjero a pesos en punto flotante, y el medio centavo exacto a veces iba para abajo: USD 0,45 a 1.450,10 daba $ 652,54 y ahora da $ 652,55. Además el neto era lo que faltaba para el total, así que absorbía el centavo del redondeo aunque el comprobante no tuviera neto: USD 0,01 exento y USD 0,01 no gravado a 1.450,50 daban neto $ -0,01. Ahora el total y el IVA de cada comprobante son su conversión directa, y el neto, el exento y el no gravado se reparten lo que queda: el centavo que sobra o falta va a la parte que más cerca estaba de redondear para el otro lado, y una parte que el comprobante no tiene queda en 0 (en el ejemplo, exento $ 14,51, no gravado $ 14,50 y neto $ 0). Neto + IVA + exento + no gravado sigue dando el total. Con comprobantes en moneda extranjera, un número de `totales` del `--json` puede cambiar en un centavo; la forma del `--json` no cambia, y los archivos TXT tampoco (van en la moneda original). En pesos no cambia nada.
+
+**Alícuota de una factura en el medio centavo.** ARCA no devuelve la alícuota de una factura: ARCLI la deduce del neto y el IVA. La cuenta era en punto flotante, y cuando el neto por la tasa caía justo en el medio centavo no la reconocía: neto $ 43 con IVA $ 4,52 (10,5 %) daba "No se pudo deducir la alícuota de la factura", y Repetir y las notas no ofrecían el total. Ahora la cuenta es exacta y acepta el IVA redondeado para arriba (como ARCLI) o para abajo (como puede hacerlo otro sistema): $ 4,52 y $ 4,51 dan 10,5 %. Las facturas que ya se reconocían dan la misma alícuota; los comandos y el `--json` no cambian.
 
 </details>
 
