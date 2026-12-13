@@ -165,7 +165,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** los comandos que ARCLI sugiere con el alias de un cliente o el nombre de una cuenta con espacios lo llevan entre comillas (#410).
 - **Facturas:** guardar el cliente de un comprobante de `--cargar` con `tipoDocumento` y sin `numeroDocumento` falla por el número, no como consumidor final (#420).
 - **Consultas:** en `libro-iva`, los totales en pesos redondean el medio centavo para arriba y un comprobante extranjero sin neto muestra neto 0 (#434).
-- **Facturas:** en moneda extranjera, el tope del consumidor final y el mínimo de FCE usan el total en pesos exacto del Libro IVA (#PR).
+- **Facturas:** en moneda extranjera, el tope del consumidor final y el mínimo de FCE usan el total en pesos exacto del Libro IVA (#437).
 
 <details><summary>Detalle</summary>
 
