@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import { centsInPesos, partsInPesos } from '../../lib/numbers/pesos';
 import { isMonotributoIvaCondition } from '../billing/arca-codes';
 import type { BillingIvaCondition } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
@@ -372,28 +373,29 @@ function countBySeries(records: readonly StoredVoucherRecord[]): VatBookSummary[
 
 /**
  * Los totales en pesos, con los importes como quedan en el archivo (`vatBookAmounts`: la E suma al neto, como en el
- * Portal). Cada comprobante se pasa a pesos por su cotización y se redondea al centavo; lo que el redondeo deja de
- * diferencia con el total va al neto, así neto + IVA + exento + no gravado da el total, comprobante por comprobante.
- * Las notas de crédito restan, como en `ultimos` (en el archivo van en positivo: el tipo dice que es nota).
+ * Portal). Cada comprobante se pasa a pesos por su cotización: el total y el IVA, cada uno redondeado al centavo con
+ * el medio para arriba (`centsInPesos`), como para compararlos con el Portal; el neto, el exento y el no gravado se
+ * reparten lo que queda (`partsInPesos`), así neto + IVA + exento + no gravado da el total, comprobante por
+ * comprobante. El centavo que sobra o falta va a la parte que más cerca estaba de redondear para el otro lado, y una
+ * parte en 0 queda en 0: sin neto, el neto no absorbe el redondeo. Las notas de crédito restan, como en `ultimos` (en
+ * el archivo van en positivo: el tipo dice que es nota).
  */
 function totalsOf(records: readonly StoredVoucherRecord[]): VatBookTotals {
   const totals = { exento: 0, iva: 0, neto: 0, noGravado: 0, total: 0 };
 
   for (const record of records) {
-    const rate = Number(record.moneda === ARCA_LOCAL_CURRENCY_CODE ? '1' : (record.cotizacion ?? '1'));
+    const rate = record.moneda === ARCA_LOCAL_CURRENCY_CODE ? '1' : (record.cotizacion ?? '1');
     const sign = isCreditNoteType(record.tipo) ? -1 : 1;
-    const amounts = vatBookAmounts(record);
-    const inPesos = (centavos: number) => Math.round(centavos * rate);
-    const exento = inPesos(amounts.exento);
-    const iva = inPesos(amounts.iva);
-    const noGravado = inPesos(amounts.noGravado);
-    const total = inPesos(amounts.total);
+    const { exento, iva, neto, noGravado, total } = vatBookAmounts(record);
+    const ivaInPesos = centsInPesos(iva, rate);
+    const totalInPesos = centsInPesos(total, rate);
+    const rest = partsInPesos({ neto, exento, noGravado }, rate, totalInPesos - ivaInPesos);
 
-    totals.exento += sign * exento;
-    totals.iva += sign * iva;
-    totals.noGravado += sign * noGravado;
-    totals.neto += sign * (total - exento - iva - noGravado);
-    totals.total += sign * total;
+    totals.exento += sign * rest.exento;
+    totals.iva += sign * ivaInPesos;
+    totals.noGravado += sign * rest.noGravado;
+    totals.neto += sign * rest.neto;
+    totals.total += sign * totalInPesos;
   }
 
   return totals;

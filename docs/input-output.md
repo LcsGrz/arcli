@@ -981,7 +981,7 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 
 ## Libro IVA Digital (`libro-iva`)
 
-`arcli libro-iva --json` dice qué escribió. Los importes de `totales` están en pesos (lo extranjero, por la cotización de cada comprobante), con 2 decimales y con las notas de crédito restando, para compararlos con el Portal; en los archivos van en la moneda original (`monedaDeLosImportes`).
+`arcli libro-iva --json` dice qué escribió. Los importes de `totales` están en pesos (lo extranjero, por la cotización de cada comprobante), con 2 decimales y con las notas de crédito restando, para compararlos con el Portal; en los archivos van en la moneda original (`monedaDeLosImportes`). Cada importe extranjero se pasa a pesos redondeado al centavo, con el medio centavo para arriba (USD 0,45 a 1.450,10 son $ 652,55). En cada comprobante, `total` e `iva` son su conversión directa, y `neto + iva + exento + noGravado` da el `total`: si al redondear el neto, el exento y el no gravado por su lado sobra o falta un centavo, lo absorbe la parte que más cerca estaba de redondear para el otro lado, y una parte que el comprobante no tiene queda en 0 (USD 0,01 exento y USD 0,01 no gravado a 1.450,50 son exento $ 14,51, no gravado $ 14,50, neto $ 0 y total $ 29,01).
 
 ```json
 {
