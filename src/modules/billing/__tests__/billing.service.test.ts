@@ -1051,6 +1051,32 @@ describe('billing.service', () => {
       expect(warnings).toEqual([expect.stringContaining('Corresponde emitir fcea en lugar de fa')]);
     });
 
+    // Tests primero: en punto flotante USD 7.750 a 1290,32258 dan 9.999.999,995 (abajo del minimo); en pesos exactos,
+    // como los pasa el Libro IVA, son $ 10.000.000,00. A 1290,322579 son $ 9.999.999,99, un centavo menos.
+    it.fails(
+      'compara el minimo de FCE con el total en pesos exacto, como un total en pesos de ese importe',
+      async () => {
+        const warningsFor = (input: Partial<BillingCommandInput>) =>
+          new BillingService({ clock: systemClock }).resolveFceWarnings(
+            createBillingInput({
+              documentNumber: 30709965812,
+              documentType: 'cuit',
+              ivaCondition: 'responsable-inscripto',
+              shortcut: 'fa',
+              ...input,
+            }),
+            { getObligation: async () => ({ minimumAmount: 10_000_000, obligated: true }) },
+          );
+        const foreign = (exchangeRate: number) => warningsFor({ currencyCode: 'USD', exchangeRate, totalAmount: 7750 });
+        const reaches = [expect.stringContaining('Corresponde emitir fcea en lugar de fa')];
+
+        expect(await warningsFor({ totalAmount: 10_000_000 })).toEqual(reaches);
+        expect(await foreign(1290.32258)).toEqual(reaches);
+        expect(await warningsFor({ totalAmount: 9_999_999.99 })).toEqual([]);
+        expect(await foreign(1290.322579)).toEqual([]);
+      },
+    );
+
     it('skips vouchers that do not depend on the FCE regime', async () => {
       const getObligation = vi.fn();
 
