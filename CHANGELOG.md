@@ -243,8 +243,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Datos locales:** en Windows, si OneDrive o un antivirus tienen abierto el turno de la base, ARCLI espera en vez de fallar enseguida.
-- **Datos locales:** con la base tomada, el aviso dice cómo destrabarla: cerrar el otro ARCLI, retomarlo con `fg` o no sincronizar la carpeta.
+- **Datos locales:** en Windows, si OneDrive o un antivirus tienen abierto el turno de la base, ARCLI espera en vez de fallar enseguida (#438).
+- **Datos locales:** con la base tomada, el aviso dice cómo destrabarla: cerrar el otro ARCLI, retomarlo con `fg` o no sincronizar la carpeta (#438).
 
 <details><summary>Detalle</summary>
 
