@@ -191,7 +191,7 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
     expect(text).not.toContain('ID impositivo');
     expect(text).not.toContain('CUIT del país');
     expect(text).not.toContain('Vencimiento CAE');
-    expect(text).not.toContain('cotización');
+    expect(text).not.toContain('Cotización');
     expect(text).toMatch(/CAE\s+sin CAE/);
     expect(text).not.toContain('N/D');
     expect(text).not.toContain('APROBADO');
@@ -201,9 +201,18 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
   it('el detalle de una moneda extranjera muestra la cotización, y el CUIT del país con guiones', () => {
     const text = stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher: NOTE }));
 
-    expect(text.replace(/[│\s]+/g, ' ')).toMatch(/cotización 1\.174,605/);
+    // Como en la ficha de A, B y C: la cotización en su fila, debajo de la moneda.
+    expect(text.replace(/[│\s]+/g, ' ')).toContain('Moneda Dólares estadounidenses (USD) Cotización 1.174,605');
     expect(text).toMatch(/CUIT del país del cliente\s+55-00000212-6/);
     expect(text).toMatch(/Vencimiento CAE\s+19\/11\/2026/);
+  });
+
+  it('sin ítems, incoterm, idioma, forma de pago ni misma moneda, esas filas no van', () => {
+    const text = stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher: { ...BARE, activities: [] } }));
+
+    for (const label of ['Actividad', 'Incoterm', 'Idioma', 'Forma de pago', 'Pago en la misma moneda', ' x ']) {
+      expect(text).not.toContain(label);
+    }
   });
 
   it('una rechazada lo dice al pie', () => {
@@ -261,5 +270,75 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
 
     expect(rows[0]).toMatch(/00004-00000001.*09\/11\/2026.*ACME LLC.*500 USD.*CAE 76453017205075/);
     expect(rows[1]).not.toContain('CAE');
+  });
+});
+
+describe('el detalle de la E completo, como la vista previa al emitir', () => {
+  const report = { environment: 'testing' as const, pointOfSale: 4, voucherKind: EXPORT_VOUCHER_KIND };
+  /** Una factura E de bienes con todo lo que trae FEXGetCMP. */
+  const FULL: ExportIssuedVoucher = {
+    ...NOTE,
+    activities: [620100, 711001],
+    arcaType: 19,
+    associatedVoucher: undefined,
+    exportType: 1,
+    incoterm: 'FOB',
+    incotermDescription: 'FREE ON BOARD',
+    items: [
+      { description: 'Vino Malbec', discount: 0, quantity: 12, total: 300, unit: 7, unitPrice: 25 },
+      { description: 'Yerba', discount: 0, quantity: 2.5, total: 200, unit: 1, unitPrice: 80 },
+    ],
+    language: 2,
+    paymentTerms: 'Transferencia Internacional',
+    sameCurrency: true,
+  };
+  const detail = (options?: Parameters<typeof formatExportVoucherDetailAsText>[1]) =>
+    stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher: FULL }, options));
+
+  it('el país con el nombre que le pasan, como la vista previa; sin nombre, el código', () => {
+    expect(detail({ countryName: 'ESTADOS UNIDOS' })).toMatch(/País de destino\s+212 - ESTADOS UNIDOS/);
+    expect(detail()).toMatch(/País de destino\s+212\s+│/);
+  });
+
+  it('incoterm, idioma, actividades, forma de pago y misma moneda', () => {
+    const text = detail();
+
+    expect(text).toMatch(/Incoterm\s+FOB - FREE ON BOARD/);
+    expect(text).toMatch(/Idioma\s+2 - Inglés/);
+    expect(text).toMatch(/Actividad\s+620100, 711001/);
+    expect(text).toMatch(/Forma de pago\s+Transferencia Internacional/);
+    expect(text).toMatch(/Pago en la misma moneda\s+Sí/);
+  });
+
+  it('los ítems, entre los datos y el importe total, con el importe alineado al total', () => {
+    const lines = detail().split('\n');
+    const wine = lines.findIndex((line) => line.includes('12 x Vino Malbec'));
+    const total = lines.findIndex((line) => line.includes('Importe total'));
+
+    expect(wine).toBeGreaterThan(lines.findIndex((line) => line.includes('Cotización')));
+    // Sin la tabla de unidades: la de siempre (7) no se nombra y otra va con su código; la descripción larga se parte.
+    expect(lines[wine + 1]).toMatch(/2\.5 x Yerba \(unidad de medida\s+200 USD/);
+    expect(lines[wine + 2]).toMatch(/│\s+1\)\s+│/);
+    expect(lines[wine]).not.toContain('(');
+    expect(total).toBeGreaterThan(wine);
+    expect(lines[wine]?.indexOf('300 USD')).toBe(lines[total]?.indexOf('500 USD'));
+  });
+
+  it('un renglón de solo importe (cantidad 0, como lo guarda ARCA) va sin "0 x", con su importe negativo', () => {
+    const voucher: ExportIssuedVoucher = {
+      ...FULL,
+      items: [{ description: 'Bonificación', discount: 0, quantity: 0, total: -50, unit: 99, unitPrice: 0 }],
+    };
+    const text = stripAnsi(formatExportVoucherDetailAsText({ ...report, voucher }));
+
+    expect(text).toMatch(/│ {2}Bonificación \(unidad de medida\s+-50 USD/);
+    expect(text).not.toContain('0 x');
+  });
+
+  it('el JSON no cambia: sin nombre del país ni claves nuevas', () => {
+    expect(Object.keys(serializeExportVoucherDetail({ ...report, voucher: FULL }))).toEqual(
+      Object.keys(serializeExportVoucherDetail({ ...report, voucher: NOTE })),
+    );
+    expect(serializeExportVoucherDetail({ ...report, voucher: FULL }).destino).toEqual({ codigo: 212 });
   });
 });

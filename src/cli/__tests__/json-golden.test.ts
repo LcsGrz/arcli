@@ -3606,6 +3606,28 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
 
   it('consultar una E', () => golden('consultar-fe', ['consultar', 'fe', '1', '--pv', '4', '--json']));
 
+  // El nombre del país sale de la tabla de WSFEX, como en la vista previa al emitir: solo en texto.
+  it('consultar una E con --json no pide la tabla de países', async () => {
+    prepareConfig({});
+    await runCli(['consultar', 'fe', '1', '--pv', '4', '--json']);
+
+    expect(sdk.wsfex.getParamDstPais).not.toHaveBeenCalled();
+  });
+
+  it('consultar una E en texto nombra el país; si la tabla falla, sale con el código y sin error', async () => {
+    prepareConfig({});
+
+    expect((await runCli(['consultar', 'fe', '1', '--pv', '4'])).stdout).toMatch(/País de destino\s+212 - ESTADOS/);
+
+    sdk.wsfex.getParamDstPais.mockRejectedValue(new Error('connect ETIMEDOUT'));
+
+    const failed = await runCli(['consultar', 'fe', '1', '--pv', '4']);
+
+    expect(failed.code).toBe(0);
+    expect(failed.stdout).toMatch(/País de destino\s+212\s+│/);
+    expect(failed.stderr).not.toContain('ETIMEDOUT');
+  });
+
   // FEXGetCMP trae los permisos de embarque de una E de bienes en `Permisos.Permiso` (`Id_permiso`, `Dst_merc`).
   it('consultar una E de bienes con sus permisos de embarque', () => {
     sdk.wsfex.getCmp.mockResolvedValue({

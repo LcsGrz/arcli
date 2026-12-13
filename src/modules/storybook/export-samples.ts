@@ -85,7 +85,12 @@ function createSampleExportVoucher(partial: Partial<ExportIssuedVoucher> = {}): 
     destinationCountry: 212,
     exchangeRate: 1452.5,
     exportType: 2,
+    items: [
+      { description: 'Servicios de consultoría', discount: 0, quantity: 1, total: 1500.5, unit: 7, unitPrice: 1500.5 },
+    ],
+    language: 1,
     number: 8,
+    paymentTerms: 'Transferencia Internacional',
     permits: [],
     pointOfSale: 4,
     result: 'A',
@@ -158,14 +163,22 @@ export function buildExportSamples(savedLegend: readonly string[]): string[] {
       ],
     }),
     formatExportVoucherListAsText({ ...report, vouchers: [] }),
-    formatExportVoucherDetailAsText({ ...report, voucher: createSampleExportVoucher() }),
-    // Una nota de crédito E con su asociado, contestada con lo guardado en esta computadora.
+    // El país con el nombre de la tabla de WSFEX, como la vista previa al emitir.
+    formatExportVoucherDetailAsText(
+      { ...report, voucher: createSampleExportVoucher({ sameCurrency: true }) },
+      { countryName: 'ESTADOS UNIDOS' },
+    ),
+    // Una nota de crédito E con su asociado, contestada con lo guardado en esta computadora: sin consultar ARCA, el
+    // país va con su código.
     formatExportVoucherDetailAsText(
       {
         ...report,
         voucher: createSampleExportVoucher({
           arcaType: 21,
           associatedVoucher: { arcaType: 19, number: 8, pointOfSale: 4 },
+          items: [
+            { description: 'Ajuste de honorarios', discount: 0, quantity: 1, total: 300, unit: 7, unitPrice: 300 },
+          ],
           number: 2,
           total: 300,
         }),
