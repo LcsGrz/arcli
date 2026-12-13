@@ -472,7 +472,8 @@ interface Setup {
 
 function prepareConfig(setup: Setup): void {
   writeFileSync(join(configDir, 'testing.crt'), setup.cert ?? VALID_CERT);
-  writeFileSync(join(configDir, 'testing.key'), keyPair.privateKey);
+  // En 0600: legible por otros, `config revisar` suma un aviso que en Windows no sale.
+  writeFileSync(join(configDir, 'testing.key'), keyPair.privateKey, { mode: 0o600 });
 
   if (setup.rawConfig !== undefined) {
     writeFileSync(join(configDir, 'config.json'), setup.rawConfig);

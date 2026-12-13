@@ -58,14 +58,14 @@ function permissionChecks(config: ArcliConfig, files: LocalFiles = nodeLocalFile
 }
 
 describe.skipIf(process.platform === 'win32')('clave privada legible por otros usuarios', () => {
-  it.fails('los archivos dicen los permisos de un archivo común y nada de una carpeta', () => {
+  it('los archivos dicen los permisos de un archivo común y nada de una carpeta', () => {
     expect(nodeLocalFiles.permissions?.(fakeKey(0o644))).toBe(0o644);
     expect(nodeLocalFiles.permissions?.(fakeKey(0o600))).toBe(0o600);
     expect(nodeLocalFiles.permissions?.(temporaryDirectory())).toBeUndefined();
     expect(nodeLocalFiles.permissions?.(join(temporaryDirectory(), 'no-existe.key'))).toBeUndefined();
   });
 
-  it.fails('config revisar avisa con el chmod 600 exacto, la ruta entre comillas', () => {
+  it('config revisar avisa con el chmod 600 exacto, la ruta entre comillas', () => {
     const path = fakeKey(0o644);
     const [check, ...rest] = permissionChecks(configWithKeys({ testing: path }));
 
@@ -79,7 +79,7 @@ describe.skipIf(process.platform === 'win32')('clave privada legible por otros u
     expect(permissionChecks(configWithKeys({ testing: fakeKey(0o600) }))).toEqual([]);
   });
 
-  it.fails('config revisar avisa una vez por clave, también las de exportación', () => {
+  it('config revisar avisa una vez por clave, también las de exportación', () => {
     const shared = fakeKey(0o640, 'clave.key');
     const exportKey = fakeKey(0o604, 'wsfex.key');
     const checks = permissionChecks(
@@ -108,7 +108,7 @@ describe.skipIf(process.platform === 'win32')('clave privada legible por otros u
     expect(permissionChecks(configWithKeys({ testing: fakeKey(0o644) }), files)).toEqual([]);
   });
 
-  it.fails('config establecer guarda la clave y suma el mismo aviso a los avisos', () => {
+  it('config establecer guarda la clave y suma el mismo aviso a los avisos', () => {
     const path = fakeKey(0o644);
     const doctorDetail = permissionChecks(configWithKeys({ testing: path }))[0]?.detail;
     const service = new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(temporaryDirectory()) });

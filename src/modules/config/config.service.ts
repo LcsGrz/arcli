@@ -7,6 +7,7 @@ import { withFilePath } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
 import { deleteAtPath, setAtPath } from '../../lib/json/object-path';
+import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
 import { describeZodIssues, parseZodInput } from '../billing/billing.zod-errors';
 
 import {
@@ -56,6 +57,14 @@ import { parseConfigValue } from './config-value-parser';
  * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
  * con otro valor, porque se seguiria leyendo si se borra la nueva.
  */
+/** Las claves con la ruta de una clave privada: al guardarlas se avisa si otros usuarios la pueden leer. */
+const PRIVATE_KEY_PATH_KEYS: ReadonlySet<CanonicalConfigKey> = new Set([
+  'exportacion.key.produccion',
+  'exportacion.key.testing',
+  'key.produccion',
+  'key.testing',
+]);
+
 const LEGACY_STORED_KEYS: Partial<Record<AccountStoredKey | ConfigPublicKey, readonly string[]>> = {
   filasPorLista: ['comprobantesPorLista'],
 };
@@ -364,12 +373,18 @@ export class ConfigService {
       return planDefaultCbuAlias(this.store.path, String(parsedValue));
     }
 
+    // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
+    const permissionWarning = PRIVATE_KEY_PATH_KEYS.has(canonicalKey)
+      ? privateKeyPermissionWarning(this.files, String(parsedValue))
+      : undefined;
+
     return {
       apply: (draft) => {
         deleteLegacyKeys(draft, key);
         setAtPath(draft, canonicalKey, parsedValue);
       },
       keys: [canonicalKey],
+      ...(permissionWarning ? { warnings: () => [permissionWarning] } : {}),
     };
   }
 

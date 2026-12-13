@@ -3,6 +3,7 @@ import { errorText } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { isCertificateExpiringSoon, readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
+import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
 import { describeBankAccounts, listBankAccounts } from './bank-accounts';
@@ -111,6 +112,40 @@ function buildCertificateExpiryCheck(
       section: 'certificados',
     };
   }
+}
+
+/**
+ * Un aviso por cada clave privada configurada que pueden leer otros usuarios; una ruta repetida (la misma clave en
+ * testing y producción) se avisa una vez. Con los permisos bien no suma chequeos: el JSON queda como estaba.
+ */
+function buildPrivateKeyPermissionChecks(
+  config: ArcliConfig,
+  files: LocalFiles,
+): Array<ConfigDoctorReport['checks'][number]> {
+  const keys = [
+    ['Permisos clave testing', config.key.testing],
+    ['Permisos clave producción', config.key.produccion],
+    ['Permisos clave exportación testing', config.exportacion?.key.testing],
+    ['Permisos clave exportación producción', config.exportacion?.key.produccion],
+  ] as const;
+  const seen = new Set<string>();
+  const checks: Array<ConfigDoctorReport['checks'][number]> = [];
+
+  for (const [label, keyPath] of keys) {
+    if (!keyPath || seen.has(keyPath)) {
+      continue;
+    }
+
+    seen.add(keyPath);
+
+    const warning = privateKeyPermissionWarning(files, keyPath);
+
+    if (warning) {
+      checks.push({ category: 'warning', detail: warning, label, section: 'certificados' });
+    }
+  }
+
+  return checks;
 }
 
 function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport['checks'][number] {
@@ -269,6 +304,8 @@ export function buildConfigDoctorReport(
       checks.push(certificateCheck);
     }
   }
+
+  checks.push(...buildPrivateKeyPermissionChecks(config, files));
 
   // WSFEX es opcional: solo se avisa si hay algo configurado a medias.
   for (const environment of arcliEnvironmentSchema.options) {
