@@ -33,11 +33,14 @@ interface Currency {
   readonly moneda: string;
 }
 
-/** Una cotización con 6 decimales, como la guarda ARCLI, entre `min` y `max` enteros. */
-const quote = (min: number, max: number) =>
+/**
+ * Una cotización entre `min` y `max` enteros, escrita con 6 decimales como la guarda ARCLI. Con `decimals` 2 (como
+ * publica el BNA el dólar), los últimos cuatro son 0: así 1 de cada 10 importes cae justo en medio centavo.
+ */
+const quote = (min: number, max: number, decimals = 6) =>
   fc
-    .tuple(fc.integer({ max, min }), fc.integer({ max: 999_999, min: 0 }))
-    .map(([units, micros]) => `${units}.${String(micros).padStart(6, '0')}`);
+    .tuple(fc.integer({ max, min }), fc.integer({ max: 10 ** decimals - 1, min: 0 }))
+    .map(([units, fraction]) => `${units}.${String(fraction).padStart(decimals, '0').padEnd(6, '0')}`);
 
 /** Pesos, o dólares con cualquier cotización que entra en el campo 18 (de 1 a 9999,999999). */
 export const anyCurrency: fc.Arbitrary<Currency> = fc.oneof(
@@ -47,11 +50,12 @@ export const anyCurrency: fc.Arbitrary<Currency> = fc.oneof(
 
 /**
  * Monedas extranjeras de la tabla del Libro con cotizaciones del orden de las reales (dólar y euro de cuatro cifras,
- * real de tres, peso uruguayo y yuan de dos), y también menores a 1 (yen, guaraní, peso chileno y colombiano), donde el
+ * real de tres, peso uruguayo y yuan de dos; el dólar también con 2 decimales), y también menores a 1 (yen, guaraní, peso chileno y colombiano), donde el
  * redondeo al centavo pesa más.
  */
 export const foreignCurrency: fc.Arbitrary<Currency> = fc.oneof(
   quote(800, 2500).map((cotizacion) => ({ cotizacion, moneda: 'DOL' })),
+  quote(800, 2500, 2).map((cotizacion) => ({ cotizacion, moneda: 'DOL' })),
   quote(900, 2800).map((cotizacion) => ({ cotizacion, moneda: '060' })),
   quote(150, 450).map((cotizacion) => ({ cotizacion, moneda: '012' })),
   quote(20, 60).map((cotizacion) => ({ cotizacion, moneda: '011' })),

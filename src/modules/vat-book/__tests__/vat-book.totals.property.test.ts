@@ -1,11 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { StoredVoucherRecord, VoucherRecordStore } from '../../vouchers/voucher-record-store';
-import { buildVatBook, type VatBookResult } from '../vat-book';
+import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
 
 import { abRecord, exportRecord, foreignCurrency } from './fixtures/vat-book-arbitraries';
 import { byteLines, field } from './fixtures/vat-book-lines';
+import { novemberBook } from './fixtures/vat-book-month';
 
 /*
  * Los importes de un mes con comprobantes en moneda extranjera, en el archivo y en pesos.
@@ -17,49 +17,8 @@ import { byteLines, field } from './fixtures/vat-book-lines';
  *   centavo. Que sumen igual que el total no puede depender de para qué lado redondea cada parte.
  */
 
-const NOVEMBER = { desde: '2026-11-01', hasta: '2026-11-30', periodo: '2026-11' } as const;
-
 /** Notas de crédito del libro (Tablas del Sistema): en el archivo van en positivo, en los totales restan. */
 const CREDIT_NOTE_TYPES = new Set([3, 8, 21, 203, 208]);
-
-/**
- * Un mes entero: cada comprobante, solo en su serie con el número 1 (un punto de venta por comprobante), y `ultimos`
- * consultado en diciembre dice que es el último. Así no hay huecos ni bordes sin confirmar, tampoco en la E.
- */
-function completeMonth(
-  records: readonly StoredVoucherRecord[],
-): Pick<VoucherRecordStore, 'findByNumbers' | 'readPeriod'> {
-  const month = records.map((record, index) => ({ ...record, numero: 1, puntoVenta: index + 1 }));
-
-  return {
-    findByNumbers: async () => [],
-    readPeriod: async () => ({
-      boundaries: [],
-      lastNumbers: month.map(({ puntoVenta, tipo }) => ({
-        consultadoEl: '2026-12-20T12:00:00.000Z',
-        numero: 1,
-        puntoVenta,
-        tipo,
-      })),
-      records: month,
-    }),
-  };
-}
-
-async function book(records: readonly StoredVoucherRecord[]): Promise<Extract<VatBookResult, { kind: 'book' }>> {
-  const result = await buildVatBook({
-    findClient: async () => undefined,
-    issuerIvaCondition: 'responsable-inscripto',
-    period: NOVEMBER,
-    store: completeMonth(records),
-  });
-
-  if (result.kind !== 'book') {
-    throw new Error(`No armó el libro: ${JSON.stringify(result)}.`);
-  }
-
-  return result;
-}
 
 const PESOS = { cotizacion: '1.000000', moneda: 'PES' };
 
@@ -78,13 +37,26 @@ const centavos = (text: string) => Number(text);
 
 /**
  * Un importe del archivo pasado a pesos, sin decimales binarios: centavos × tipo de cambio (los 10 dígitos del campo
- * 18, 4 enteros y 6 decimales), redondeado al centavo. `half` dice si cayó justo en medio centavo.
+ * 18, 4 enteros y 6 decimales), redondeado al centavo con el medio centavo para arriba.
  */
-function toPesos(amount: number, rate: string): { readonly half: boolean; readonly value: number } {
-  const micros = BigInt(amount) * BigInt(rate);
-  const rest = micros % 1_000_000n;
+function toPesos(amount: number, rate: string): number {
+  return Number((BigInt(amount) * BigInt(rate) + 500_000n) / 1_000_000n);
+}
 
-  return { half: rest === 500_000n, value: Number((micros + 500_000n) / 1_000_000n) };
+/** Una A o B sin alícuotas: solo exento y no gravado (al menos uno, para que tenga código de operación). */
+function withoutTaxedAmounts(record: StoredVoucherRecord): StoredVoucherRecord {
+  const exentoCentavos = record.exentoCentavos ?? 0;
+  const noGravadoCentavos = (record.noGravadoCentavos ?? 0) || (exentoCentavos === 0 ? 1 : 0);
+
+  return {
+    ...record,
+    alicuotasIva: [],
+    exentoCentavos,
+    ivaCentavos: 0,
+    netoCentavos: 0,
+    noGravadoCentavos,
+    totalCentavos: exentoCentavos + noGravadoCentavos,
+  };
 }
 
 /** Los campos de importe de una línea del CBTE (posiciones del diseño de registro, Anexo I). */
@@ -112,7 +84,7 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
   it('en el archivo, el total de cada comprobante es la suma de sus importes y de sus alícuotas, como valida ARCA', async () => {
     await fc.assert(
       fc.asyncProperty(foreignMonth, async (records) => {
-        const { files } = await book(records);
+        const { files } = await novemberBook(records);
         const alicuotas = byteLines(files.alicuotas).map((line) => ({
           clave: field(line, 1, 28),
           impuesto: centavos(field(line, 48, 62)), // 6
@@ -139,7 +111,7 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
   it('en pesos, neto + IVA + exento + no gravado da el total, aunque cada parte redondee para otro lado', async () => {
     await fc.assert(
       fc.asyncProperty(foreignMonth, async (records) => {
-        const { exento, iva, neto, noGravado, total } = (await book(records)).summary.totales;
+        const { exento, iva, neto, noGravado, total } = (await novemberBook(records)).summary.totales;
 
         expect(neto + iva + exento + noGravado).toBe(total);
       }),
@@ -147,29 +119,59 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
     );
   });
 
-  it('en pesos, el total, el exento y el no gravado son los del archivo por su tipo de cambio, con las notas restando', async () => {
+  it('en pesos, el total es el del archivo por su tipo de cambio, con el medio centavo para arriba y las notas restando', async () => {
     await fc.assert(
       fc.asyncProperty(foreignMonth, async (records) => {
-        const { files, summary } = await book(records);
-        const expected = { exento: 0, noGravado: 0, total: 0 };
+        const { files, summary } = await novemberBook(records);
+        let expected = 0;
 
         for (const line of byteLines(files.cbte)) {
           const cbte = cbteAmounts(line);
           const sign = CREDIT_NOTE_TYPES.has(cbte.tipo) ? -1 : 1;
 
-          for (const key of ['exento', 'noGravado', 'total'] as const) {
-            const pesos = toPesos(cbte[key], cbte.tipoDeCambio);
-
-            // Justo en medio centavo, el redondeo de ARCLI (con decimales binarios) puede ir para abajo: queda afuera.
-            fc.pre(!pesos.half);
-            expected[key] += sign * pesos.value;
-          }
+          expected += sign * toPesos(cbte.total, cbte.tipoDeCambio);
         }
 
-        const { exento, noGravado, total } = summary.totales;
-
-        expect({ exento, noGravado, total }).toEqual(expected);
+        expect(summary.totales.total).toBe(expected);
       }),
+      { numRuns: 200 },
+    );
+  });
+
+  it('en pesos, el exento y el no gravado quedan a menos de un centavo por comprobante de su conversión', async () => {
+    await fc.assert(
+      fc.asyncProperty(foreignMonth, async (records) => {
+        const { files, summary } = await novemberBook(records);
+        const lines = byteLines(files.cbte);
+        const expected = { exento: 0, noGravado: 0 };
+
+        for (const line of lines) {
+          const cbte = cbteAmounts(line);
+          const sign = CREDIT_NOTE_TYPES.has(cbte.tipo) ? -1 : 1;
+
+          expected.exento += sign * toPesos(cbte.exento, cbte.tipoDeCambio);
+          expected.noGravado += sign * toPesos(cbte.noGravado, cbte.tipoDeCambio);
+        }
+
+        // El centavo que sobra al redondear cada parte va a una sola: a lo sumo uno por comprobante.
+        expect(Math.abs(summary.totales.exento - expected.exento)).toBeLessThanOrEqual(lines.length);
+        expect(Math.abs(summary.totales.noGravado - expected.noGravado)).toBeLessThanOrEqual(lines.length);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  // Tests primero: hoy el neto es lo que falta para el total y absorbe el centavo de redondeo.
+  it.fails('sin neto ni IVA en ningún comprobante, el neto y el IVA en pesos son 0', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(abRecord(foreignCurrency).map(withoutTaxedAmounts), { minLength: 1, maxLength: 12 }),
+        async (records) => {
+          const { iva, neto } = (await novemberBook(records)).summary.totales;
+
+          expect({ iva, neto }).toEqual({ iva: 0, neto: 0 });
+        },
+      ),
       { numRuns: 200 },
     );
   });
