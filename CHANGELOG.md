@@ -157,7 +157,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Factura E:** `consultar fe`, `nce`, `nde` y Mis comprobantes muestran la E completa: país con nombre, actividad, incoterm, idioma, forma de pago e ítems.
+- **Factura E:** `consultar fe`, `nce`, `nde` y Mis comprobantes muestran la E completa: país con nombre, actividad, incoterm, idioma, forma de pago e ítems (#442).
 
 <details><summary>Detalle</summary>
 
