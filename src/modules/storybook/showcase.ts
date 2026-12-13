@@ -104,6 +104,7 @@ import {
   sampleEmittedClientSaves,
   sampleUnreadableClients,
 } from './client-samples';
+import { buildExportSamples } from './export-samples';
 import { buildLocalDataSamples } from './local-data-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
 
@@ -121,6 +122,7 @@ export type StorybookScene =
   | 'consultas'
   | 'datos'
   | 'errores'
+  | 'exportacion'
   | 'json';
 
 function createVoucherKind(partial: Partial<VoucherKindDefinition>): VoucherKindDefinition {
@@ -716,6 +718,13 @@ function buildCertificatesScene(): string {
   ].join('\n\n');
 }
 
+function buildExportScene(): string {
+  return [
+    sceneTitle('Exportación', 'Factura E y sus notas: vista previa, aprobada, rechazada, lista, vacía y detalle'),
+    ...buildExportSamples(savedLegend({ kind: 'local', savedAt: SAMPLE_SAVED_AT })),
+  ].join('\n\n');
+}
+
 function buildErrorScene(): string {
   return [
     sceneTitle('Errores', 'Configuración, entrada y error inesperado'),
@@ -1023,6 +1032,7 @@ export function renderStorybookShowcase(
     consultas: buildQueriesScene,
     datos: buildLocalDataScene,
     errores: buildErrorScene,
+    exportacion: buildExportScene,
     json: buildJsonScene,
   };
 
@@ -1035,6 +1045,7 @@ export function renderStorybookShowcase(
       'datos',
       'clientes',
       'comprobantes',
+      'exportacion',
       'consultas',
       'certificados',
       'json',
