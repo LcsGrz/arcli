@@ -1,5 +1,4 @@
 import type { ArcliEnvironment } from '../config/config.schemas';
-import type { ExportIssuedVoucher } from '../export/export.types';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
 import { fetchVoucherNumbers, type IssuedVoucher, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
@@ -270,19 +269,6 @@ export async function saveArcaVoucher(
 ): Promise<LocalLookupReport> {
   return saveRecord(records, () =>
     recordFromIssuedVoucher(voucher, { puntoVenta: scope.pointOfSale, tipo: scope.arcaType }),
-  );
-}
-
-/**
- * Como `saveArcaVoucher`, para una E (o nota E) que trajo de ARCA quien llama: el asistente, con el asociado de una
- * nota E, que sigue yendo directo a ARCA (diseño de LIBRO-1 PR 3b).
- */
-export async function saveArcaExportVoucher(
-  records: VoucherRecordStore,
-  voucher: ExportIssuedVoucher,
-): Promise<LocalLookupReport> {
-  return saveRecord(records, () =>
-    recordFromExportIssuedVoucher(voucher, { puntoVenta: voucher.pointOfSale, tipo: voucher.arcaType }),
   );
 }
 

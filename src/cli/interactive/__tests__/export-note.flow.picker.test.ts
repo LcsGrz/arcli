@@ -22,8 +22,8 @@ import { createScript, noteExportItem, onlyChoices } from './script';
 
 let script = createScript([]);
 
-/** Las facturas E de servicios del punto de venta 4: la última es la 12. */
-const LAST_NUMBER = 12;
+/** Las facturas E de servicios del punto de venta 4: la última es la 40, más que una tanda. */
+const LAST_NUMBER = 40;
 
 const invoice = (number: number): ExportIssuedVoucher => ({
   activities: [620100],
@@ -123,7 +123,7 @@ function printed(): string {
 
 /** Las opciones de la lista de facturas E que se mostró. */
 function pickerChoices(): string[] {
-  const call = script.chooseStep.mock.calls.find(([message]) => /^¿Sobre qué factura E\?/.test(message));
+  const call = script.chooseStep.mock.calls.find(([message]) => /^¿Sobre qué factura de exportación E\?/.test(message));
 
   return onlyChoices(call?.[1] ?? []).map((choice) => stripAnsi(choice.name));
 }
@@ -145,51 +145,47 @@ afterEach(() => {
 });
 
 describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', ({ command, kind }) => {
-  // Tests primero: pasan a `it` con el selector.
-  it.fails(
-    'elige la factura E de la lista de las últimas, con "Cargar más" y "Ingresar el número a mano"',
-    async () => {
-      script = createScript([
-        [/^¿Sobre qué factura E\?/, '00004-00000011'],
-        [/En qué moneda va la nota/, 'En USD'],
-        ...noteExportItem('500'),
-        [/Agregamos algún opcional/, []],
-        [/Emitimos/, 'No, dejar sin emitir'],
-      ]);
+  it('elige la factura E de la lista de las últimas, con "Cargar más" y "Ingresar el número a mano"', async () => {
+    script = createScript([
+      [/^¿Sobre qué factura de exportación E\?/, '00004-00000039'],
+      [/En qué moneda va la nota/, 'En USD'],
+      ...noteExportItem('500'),
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
 
-      await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createSession(), kind);
 
-      expect(pickerChoices()).toEqual(
-        expect.arrayContaining([
-          expect.stringContaining('00004-00000012'),
-          expect.stringContaining('Cargar más'),
-          expect.stringContaining('Ingresar el número a mano'),
-        ]),
-      );
-      expect(printed()).toContain(`arcli ${command} -m 500 --ar 11 --apv 4 --testing --emitir`);
-    },
-  );
+    expect(pickerChoices()).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('00004-00000040'),
+        expect.stringContaining('Cargar más'),
+        expect.stringContaining('Ingresar el número a mano'),
+      ]),
+    );
+    expect(printed()).toContain(`arcli ${command} -m 500 --ar 39 --apv 4 --testing --emitir`);
+  });
 
-  it.fails('sin facturas E en el punto de venta, el mismo aviso que las notas A, B y C', async () => {
+  it('sin facturas E en el punto de venta, el mismo aviso que las notas A, B y C', async () => {
     vi.mocked(gateway.getLastVoucherNumber).mockImplementation(async () => 0);
-    script = createScript([[/^¿Sobre qué factura E\?/, BACK]]);
+    script = createScript([[/^¿Sobre qué factura de exportación E\?/, BACK]]);
 
     await runExportNoteFlow(createSession(), kind);
 
     expect(printed()).toContain(stripAnsi(formatEmptyVoucherList(EXPORT_VOUCHER_KIND, 4)));
   });
 
-  it.fails('con un número que no existe, el mismo aviso que las notas A, B y C, y vuelve a la lista', async () => {
+  it('con un número que no existe, el mismo aviso que las notas A, B y C, y vuelve a la lista', async () => {
     script = createScript([
-      [/^¿Sobre qué factura E\?/, 'Ingresar el número a mano'],
+      [/^¿Sobre qué factura de exportación E\?/, 'Ingresar el número a mano'],
       [/^Punto de venta:/, '4'],
       [/^Número:/, '99'],
-      [/^¿Sobre qué factura E\?/, BACK],
+      [/^¿Sobre qué factura de exportación E\?/, BACK],
     ]);
 
     await runExportNoteFlow(createSession(), kind);
 
-    expect(printed()).toContain('No existe la factura E N° 00004-00000099.');
+    expect(printed()).toContain('No existe la factura de exportación E N° 00004-00000099.');
     expect(printed()).not.toContain('ARCA no tiene');
   });
 });

@@ -202,8 +202,9 @@ export const FE_ARGS = [
 export const NOTE_E_STEPS: Steps = [
   [/Sobre qué comprobante/, 'Facturas'],
   [/Qué factura\?/, 'Factura de exportación E'],
-  [/Punto de venta de la factura E/, '3'],
-  [/Número de la factura E/, '1'],
+  [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+  [/^Punto de venta:/, '3'],
+  [/^Número:/, '1'],
   ...KEEP_EXPORT_ITEMS,
   NO_OPTIONALS,
 ];
