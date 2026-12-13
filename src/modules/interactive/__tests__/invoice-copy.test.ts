@@ -86,6 +86,64 @@ describe('copyInvoiceAmounts', () => {
     expect(copyInvoiceAmounts(notAddingUp, 'a')).toMatchObject({ ivaRateAmounts: undefined, limitation: /varias/ });
   });
 
+  // Revisión de #439: con varias alícuotas en el detalle, neto/IVA puede dar una tasa que no es ninguna de ellas.
+  it.fails('with several rates in the detail, copies them even if net/IVA looks like a single rate', () => {
+    // 1.000 al 21% y 1.000 al 0%: neto 2.000 e IVA 210 parecen 10,5%.
+    const zero = copyInvoiceAmounts(
+      invoice({
+        ivaAliquots: [
+          { amount: 210, base: 1000, id: 5 },
+          { amount: 0, base: 1000, id: 3 },
+        ],
+        ivaAmount: 210,
+        netAmount: 2000,
+        total: 2210,
+      }),
+      'a',
+    );
+    // 700 al 27% y 400 al 10,5%: neto 1.100 e IVA 231 parecen 21%.
+    const mixed = copyInvoiceAmounts(
+      invoice({
+        ivaAliquots: [
+          { amount: 189, base: 700, id: 6 },
+          { amount: 42, base: 400, id: 4 },
+        ],
+        ivaAmount: 231,
+        netAmount: 1100,
+        total: 1331,
+      }),
+      'a',
+    );
+
+    expect(zero).toMatchObject({ ivaRate: undefined, limitation: undefined });
+    expect(zero.ivaRateAmounts).toEqual([
+      { amount: 1210, rate: '21' },
+      { amount: 1000, rate: '0' },
+    ]);
+    expect(mixed).toMatchObject({ ivaRate: undefined, limitation: undefined });
+    expect(mixed.ivaRateAmounts).toEqual([
+      { amount: 889, rate: '27' },
+      { amount: 442, rate: '10.5' },
+    ]);
+  });
+
+  it.fails('with several rates in the detail and an unknown one, does not deduce a single rate', () => {
+    const copy = copyInvoiceAmounts(
+      invoice({
+        ivaAliquots: [
+          { amount: 189, base: 700, id: 6 },
+          { amount: 42, base: 400, id: 99 },
+        ],
+        ivaAmount: 231,
+        netAmount: 1100,
+        total: 1331,
+      }),
+      'a',
+    );
+
+    expect(copy).toMatchObject({ ivaRate: undefined, ivaRateAmounts: undefined, limitation: /varias/ });
+  });
+
   it('copies the rate when the IVA was rounded either way on the half cent', () => {
     // 43 × 10,5 % = 4,515: el IVA pudo ir en 4,52 (como ARCLI) o en 4,51, y la nueva factura sale con 10,5 %.
     for (const ivaAmount of [4.52, 4.51]) {

@@ -118,6 +118,29 @@ describe('reglas de A, B y C (billing.rules.ts)', () => {
     ).toBeUndefined();
   });
 
+  // Revisión de #439: el texto del asistente va en la moneda del comprobante; el del CLI no cambia.
+  it.fails('varias alícuotas en dólares: la pregunta nombra la moneda', () => {
+    const result = check(
+      IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
+      {
+        currencyCode: 'USD',
+        ivaRateAmounts: [
+          { amount: 121, rate: '21' },
+          { amount: 110.5, rate: '10.5' },
+        ],
+        totalAmount: 300,
+      },
+      context('fa'),
+    );
+
+    expect(result).toMatchObject({
+      message: expect.stringContaining(
+        'La suma de las alícuotas (231,50) no coincide con lo gravado del monto total (300).',
+      ),
+      question: expect.stringContaining('(231,50 USD) no coincide con lo gravado del monto total (300 USD)'),
+    });
+  });
+
   it('varias alícuotas: suman lo gravado del total, con el texto del CLI y el de la pregunta', () => {
     const rates = [
       { amount: 1210, rate: '21' as const },

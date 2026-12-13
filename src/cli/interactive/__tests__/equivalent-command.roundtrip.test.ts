@@ -1421,6 +1421,57 @@ describe('varias alícuotas en el asistente', () => {
       expect(await payloadOf(input)).toMatchObject({ ImpIVA: 262.5, ImpNeto: 1500, ImpTotal: 1762.5 });
     });
 
+    // Revisión de #439: el paso de los montos depende de la factura, como la lista.
+    it.fails('al volver y elegir otra factura, las alícuotas arrancan con las de la nueva', async () => {
+      const other = invoice({
+        documentNumber: 30709965812,
+        documentTypeCode: 80,
+        ivaAliquots: [
+          { amount: 189, base: 700, id: 6 },
+          { amount: 42, base: 400, id: 4 },
+        ],
+        ivaAmount: 231,
+        netAmount: 1100,
+        number: 15,
+        total: 1331,
+      });
+      const input = await noteFrom(
+        [
+          [/Sobre qué comprobante/, 'Facturas'],
+          [/Qué factura\?/, 'Factura A'],
+          [/A qué la asociamos/, 'A una factura'],
+          [/Sobre qué factura A/, '00003-00000014'],
+          [/Total o parcial/, 'Parcial'],
+          [/Monto de la nota de crédito/, '605'],
+          [/Condición frente al IVA/, 'Responsable inscripto'],
+          [/^Alícuota de IVA del comprobante:/, 'Varias alícuotas'],
+          [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, BACK],
+          [/^Monto con IVA al 10,5%/, BACK],
+          [/^Alícuota 2:/, BACK],
+          [/^Monto con IVA al 21%/, BACK],
+          [/^Alícuota 1:/, BACK],
+          [/^Alícuota de IVA del comprobante:/, BACK],
+          [/Condición frente al IVA/, BACK],
+          [/Monto de la nota de crédito/, BACK],
+          [/Total o parcial/, BACK],
+          [/Sobre qué factura A/, '00003-00000015'],
+          [/Total o parcial/, 'Parcial'],
+          [/Monto de la nota de crédito/, '1.331'],
+          [/Condición frente al IVA/, 'Responsable inscripto'],
+          [/^Alícuota de IVA del comprobante:/, 'Varias alícuotas'],
+          [/Van \$ 889 al 27% y \$ 442 al 10,5%/, 'No, seguir'],
+          [/Agregamos/, []],
+        ],
+        [twoRatesInvoice(), other],
+      );
+
+      expect(input.ivaRateAmounts).toEqual([
+        { amount: 889, rate: '27' },
+        { amount: 442, rate: '10.5' },
+      ]);
+      await expectSameBillingRequest(input);
+    });
+
     it('NC A parcial sobre una factura con dos alícuotas: arranca en las suyas, para ajustar los montos', async () => {
       const input = await noteFrom(
         [
