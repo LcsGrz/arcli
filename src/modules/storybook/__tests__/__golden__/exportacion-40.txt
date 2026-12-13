@@ -182,8 +182,8 @@
 
 ╭────────────── ERRORES ───────────────╮
 ┃                                      │
-┃  1. 1601: El campo Fecha_cbte no es  │
-┃     valido.                          │
+┃  1. 1601: La fecha del comprobante   │
+┃     no es válida.                    │
 ┃                                      │
 ╰──────────────────────────────────────╯
 

@@ -121,10 +121,10 @@ export function buildExportSamples(savedLegend: readonly string[]): string[] {
         ...createExportResult().response,
         cae: null,
         caeVencimiento: null,
-        errors: [{ code: 1601, message: 'El campo Fecha_cbte no es valido.' }],
+        errors: [{ code: 1601, message: 'La fecha del comprobante no es válida.' }],
         raw: {
           FEXAuthorizeResult: {
-            FEXErr: { ErrCode: 1601, ErrMsg: 'El campo Fecha_cbte no es valido.' },
+            FEXErr: { ErrCode: 1601, ErrMsg: 'La fecha del comprobante no es válida.' },
             FEXResultAuth: { Resultado: 'R' },
           },
         },
