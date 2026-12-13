@@ -1086,23 +1086,28 @@ const SCRIPTED_ASSOCIATED = {
   // asociado de otro sistema…").
   'associatedVoucher.fecha': 'asociado de otro sistema, cubierto por guion',
 };
+// Ninguna pregunta la valida: el exento y el no gravado se responden despues, asi que la suma la controla `finalize`, que
+// vuelve a las alicuotas (lo cubre `equivalent-command.roundtrip.test.ts`, "varias alícuotas en el asistente").
+const SEVERAL_RATES = {
+  ivaRateAmounts: 'varias alícuotas: la suma se controla al final, porque el exento y el no gravado van después',
+};
 const ITEMS = { items: 'los items de la E son un bucle propio, que solo termina cuando suman el monto (NAV-3)' };
 const NOT_APPLICABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'factura A, B, C y FCE': NO_ASSOCIATED,
-  'factura con clientes guardados': NO_ASSOCIATED,
+  'factura A, B, C y FCE': { ...NO_ASSOCIATED, ...SEVERAL_RATES },
+  'factura con clientes guardados': { ...NO_ASSOCIATED, ...SEVERAL_RATES },
   'factura E': ITEMS,
   'factura E con clientes guardados': ITEMS,
-  'nota de crédito con clientes guardados': SCRIPTED_ASSOCIATED,
-  'recibo con clientes guardados': NO_ASSOCIATED,
-  'nota de crédito': SCRIPTED_ASSOCIATED,
-  'nota de débito': SCRIPTED_ASSOCIATED,
+  'nota de crédito con clientes guardados': { ...SCRIPTED_ASSOCIATED, ...SEVERAL_RATES },
+  'recibo con clientes guardados': { ...NO_ASSOCIATED, ...SEVERAL_RATES },
+  'nota de crédito': { ...SCRIPTED_ASSOCIATED, ...SEVERAL_RATES },
+  'nota de débito': { ...SCRIPTED_ASSOCIATED, ...SEVERAL_RATES },
   'notas E': {
     ...ITEMS,
     exchangeRate: 'el asociado de prueba es de servicios: la cotización es la suya (2053) y no se ofrece',
     paymentDate: 'las notas E no llevan fecha de pago (1673)',
   },
-  recibo: NO_ASSOCIATED,
-  Repetir: NO_ASSOCIATED,
+  recibo: { ...NO_ASSOCIATED, ...SEVERAL_RATES },
+  Repetir: { ...NO_ASSOCIATED, ...SEVERAL_RATES },
   'Repetir E': {
     ...ITEMS,
     exchangeRate: 'la factura de prueba que se repite es de servicios: ARCA exige la suya (2053) y no se ofrece',

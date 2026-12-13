@@ -412,6 +412,8 @@ describe.each(SERVICES)('consultar %s en producción', (service) => {
 
     expect(result.code).toBe(0);
     expect(log).toEqual([]);
+    // Tampoco la tabla de países de la E: lo guardado no toca ARCA y el destino sale con su código.
+    expect(vi.mocked(createExportQuery)).not.toHaveBeenCalled();
     expect(flat(result.stdout)).toContain(SAVED_LINE);
     expect(flat(result.stdout)).toContain(caeOf(12));
   });

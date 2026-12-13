@@ -51,7 +51,7 @@ const IVA_CONDITIONS_BY_LETTER: Record<VoucherLetter, readonly BillingIvaConditi
  */
 export const CONSUMER_IDENTIFICATION_THRESHOLD = 10_000_000;
 
-/** Si un total en pesos (total × cotizacion) obliga a identificar al consumidor final (RG 5700/2025). */
+/** Si un total en pesos (`totalInPesos`: total × cotizacion exacto) obliga a identificar al consumidor final (RG 5700/2025). */
 export function requiresConsumerIdentification(totalInPesos: number): boolean {
   return totalInPesos >= CONSUMER_IDENTIFICATION_THRESHOLD;
 }

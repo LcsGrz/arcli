@@ -34,6 +34,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** "Cargar un archivo" emite el JSON de `--cargar`, un comprobante o un lote, con la vista del lote y editando uno con `e` (#414).
 - **Datos locales:** cada cliente puede tener una cuenta bancaria habitual (`clientes agregar|editar --cuenta`), que va en sus FCE en lugar de la predeterminada (#415).
 - **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo (#417).
+- **Asistente:** "Varias alícuotas" en "Alícuota de IVA" carga cada alícuota con su monto, como `--alicuota TASA:MONTO` repetido, también en notas y Repetir (#439).
 
 <details><summary>Detalle</summary>
 
@@ -60,6 +61,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Cuenta bancaria habitual.** `arcli clientes agregar` y `editar` suman `--cuenta <nombre|CBU>`, que elige una de las cuentas guardadas en la config y guarda su nombre en minúsculas (con el CBU de una guardada, el nombre de esa); una que no está es `INPUT_VALIDATION_ERROR` con `detalles.campo` `cuenta` y la lista, y `editar --sin-cuenta` la saca. Se ve en la ficha, en la fila "Cuenta bancaria", y en `valoresHabituales.abc.cuenta` del `--json`, también si ya no está guardada. Al facturar una FCE con `--cliente` (o la clave `cliente` de `--cargar`), va esa cuenta en lugar de la predeterminada, salvo que escribas `--cuenta` o `--cbu` (`--alias` solo cambia el alias); en las demás facturas no se usa. Si la cuenta ya no está guardada, es un `INPUT_VALIDATION_ERROR` antes de ARCA que nombra la cuenta y el cliente, con las guardadas y cómo elegir otra; no cae en silencio a la predeterminada. `config eliminar cuenta` de una que es la habitual de algún cliente la elimina igual y avisa a quiénes (en `avisos` con `--json`). En el asistente, Clientes la elige de las cuentas guardadas en Agregar y Editar; al facturarle una FCE, "¿En qué cuenta te pagan?" arranca en ella y el comando equivalente no la dice (sí `--cuenta` si elegís otra, también la predeterminada). Si ya no está guardada, el asistente no corta: lo avisa y arranca en la predeterminada. Sin cuenta habitual, todo sigue igual.
 
 **Copiar el comando equivalente.** Antes, para guardar el comando equivalente había que seleccionarlo con el mouse. Ahora, en el asistente, con el comando en pantalla, la tecla c de "¿Emitimos?" lo copia con `pbcopy` (macOS), `clip.exe` (Windows) o `wl-copy`, `xclip` o `xsel` (Linux) y avisa "Copiado."; si no se pudo, lo dice y el comando sigue arriba. Con `asistente.comandoEquivalente` en no, no hay tecla. "¿Emitimos?" ya no filtra al escribir, en el asistente ni en los comandos: son tres o cuatro botones.
+
+**Varias alícuotas en el asistente.** Antes, un comprobante A o B con ítems a distintas alícuotas solo salía con `--alicuota TASA:MONTO` repetido en el comando; una nota sobre una factura así solo podía ser parcial, y al repetirla había que elegir una alícuota. Ahora "Alícuota de IVA:" suma **Varias alícuotas**: se carga cada una con su monto IVA incluido ("Alícuota 2:", "Monto con IVA al 10,5%:", que arranca con lo que falta del total) y "¿Agregamos otra alícuota?". Si no suman el total menos el exento y el no gravado, vuelve a ellas con el aviso, la misma regla que el CLI. Vale en facturas, recibos, FCE y notas A y B. Repetir copia las alícuotas de la factura, y "Anular el total" en una nota también. El comando equivalente lleva una `--alicuota TASA:MONTO` por cada una. Elegir una sola tasa sigue igual.
 
 </details>
 
@@ -157,6 +160,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Factura E:** `consultar fe`, `nce`, `nde` y Mis comprobantes muestran la E completa: país con nombre, actividad, incoterm, idioma, forma de pago e ítems (#442).
+
+<details><summary>Detalle</summary>
+
+**El detalle de la E completo.** Antes, el detalle de una `E` en `arcli consultar` y en Mis comprobantes del asistente mostraba el cliente, el país de destino solo con su código, el tipo de exportación, los permisos, la moneda con la cotización en la misma fila y el total. Ahora muestra lo mismo que la vista previa al emitir: el país con su nombre (`212 - ESTADOS UNIDOS`), la actividad, el incoterm, el idioma (`1 - Español`), la forma de pago y los ítems entre los datos y el total, y la moneda como en A, B y C: la cotización en su fila y "Pago en la misma moneda" si se cobra así. Solo va lo que el comprobante tiene. El nombre del país sale de la tabla de WSFEX, la misma de la vista previa: `consultar` la pide junto con el comprobante y, si no contesta, va el código; si contesta lo guardado en esta computadora no va a ARCA y también va el código. Sin la tabla de unidades, un ítem en unidades no la nombra y otro dice su código (`unidad de medida 1`). El `--json` de `consultar` y `ultimos` no cambia, ni va a buscar la tabla.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
@@ -165,6 +176,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** los comandos que ARCLI sugiere con el alias de un cliente o el nombre de una cuenta con espacios lo llevan entre comillas (#410).
 - **Facturas:** guardar el cliente de un comprobante de `--cargar` con `tipoDocumento` y sin `numeroDocumento` falla por el número, no como consumidor final (#420).
 - **Consultas:** en `libro-iva`, los totales en pesos redondean el medio centavo para arriba y un comprobante extranjero sin neto muestra neto 0 (#434).
+- **Asistente:** Repetir y las notas reconocen la alícuota de una factura cuyo IVA cae en el medio centavo, redondeado para arriba o para abajo (#436).
+- **Facturas:** en moneda extranjera, el tope del consumidor final y el mínimo de FCE usan el total en pesos exacto del Libro IVA (#437).
 
 <details><summary>Detalle</summary>
 
@@ -177,6 +190,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Guardar el cliente sin número de documento.** Con `--guardar-cliente` o la clave `guardarCliente`, un comprobante de `--cargar` con `"tipoDocumento": "cuit"` (o `cuil` o `dni`) y sin `numeroDocumento` daba "Un consumidor final sin documento no se puede guardar como cliente". Ahora da el error de siempre sin el número, "La factura C requiere documento del receptor. Usá `--cuit`.", con el mismo `INPUT_VALIDATION_ERROR` y antes de ARCA. Un consumidor final sin documento sigue como antes.
 
 **Totales en pesos del Libro IVA.** En `arcli libro-iva` y Consultas > Libro IVA, los totales en pesos (texto y `totales` del `--json`) pasaban cada importe extranjero a pesos en punto flotante, y el medio centavo exacto a veces iba para abajo: USD 0,45 a 1.450,10 daba $ 652,54 y ahora da $ 652,55. Además el neto era lo que faltaba para el total, así que absorbía el centavo del redondeo aunque el comprobante no tuviera neto: USD 0,01 exento y USD 0,01 no gravado a 1.450,50 daban neto $ -0,01. Ahora el total y el IVA de cada comprobante son su conversión directa, y el neto, el exento y el no gravado se reparten lo que queda: el centavo que sobra o falta va a la parte que más cerca estaba de redondear para el otro lado, y una parte que el comprobante no tiene queda en 0 (en el ejemplo, exento $ 14,51, no gravado $ 14,50 y neto $ 0). Neto + IVA + exento + no gravado sigue dando el total. Con comprobantes en moneda extranjera, un número de `totales` del `--json` puede cambiar en un centavo; la forma del `--json` no cambia, y los archivos TXT tampoco (van en la moneda original). En pesos no cambia nada.
+
+**Alícuota de una factura en el medio centavo.** ARCA no devuelve la alícuota de una factura: ARCLI la deduce del neto y el IVA. La cuenta era en punto flotante, y cuando el neto por la tasa caía justo en el medio centavo no la reconocía: neto $ 43 con IVA $ 4,52 (10,5 %) daba "No se pudo deducir la alícuota de la factura", y Repetir y las notas no ofrecían el total. Ahora la cuenta es exacta y acepta el IVA redondeado para arriba (como ARCLI) o para abajo (como puede hacerlo otro sistema): $ 4,52 y $ 4,51 dan 10,5 %. Las facturas que ya se reconocían dan la misma alícuota; los comandos y el `--json` no cambian.
+
+**Topes en pesos exactos.** Al facturar en moneda extranjera, ARCLI pasaba el total a pesos en punto flotante para compararlo con el tope de la RG 5700/2025 (identificar al consumidor final desde $ 10.000.000) y con el mínimo de FCE del receptor. Un total que en pesos caía en el medio centavo justo debajo del tope quedaba afuera: USD 7.750 a 1.290,32258 son $ 9.999.999,995, que el Libro IVA registra como $ 10.000.000,00, pero ARCLI no pedía identificar al consumidor final ni avisaba que correspondía FCE. Ahora el comando, `--cargar`, `--revisar` y el asistente usan la misma cuenta exacta que el Libro IVA, redondeada al centavo, y deciden igual que con un total en pesos de ese importe. En pesos nada cambia.
 
 </details>
 

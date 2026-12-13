@@ -104,6 +104,8 @@ describe('inferIvaRate', () => {
     [1, 0.03, '2.5'],
     [0.1, 0.01, '10.5'],
     [0.01, 0, '0'],
+    // 43 × 0,105 da 4,51499… en punto flotante: para abajo ya salía, para arriba no (abajo).
+    [43, 4.51, '10.5'],
   ] as const)('deduce la alícuota de neto %s e IVA %s', (net, iva, expected) => {
     expect(inferIvaRate(net, iva)).toBe(expected);
   });
@@ -111,6 +113,26 @@ describe('inferIvaRate', () => {
   it('no deduce nada sin neto o con una tasa desconocida', () => {
     expect(inferIvaRate(0, 0)).toBeUndefined();
     expect(inferIvaRate(100, 19)).toBeUndefined();
+  });
+
+  // El neto por la tasa cae justo en el medio centavo y quien emitió pudo redondear para cualquier lado.
+  // En punto flotante, 43 × 0,105 da 4,51499…: el IVA de 4,52 (para arriba, como ARCLI) no se reconocía.
+  it.each([
+    [43, 4.52, '10.5'],
+    [1, 0.1, '10.5'],
+    [21.5, 4.52, '21'],
+    [0.5, 0.13, '27'],
+    [1.5, 0.4, '27'],
+    [2.9, 0.15, '5'],
+    [5.8, 0.15, '2.5'],
+  ] as const)('deduce la alícuota con el medio centavo para cualquier lado: neto %s e IVA %s', (net, iva, expected) => {
+    expect(inferIvaRate(net, iva)).toBe(expected);
+  });
+
+  it('no acepta un IVA a más de medio centavo de la cuenta exacta', () => {
+    // 43 × 0,105 = 4,515: 4,50 y 4,53 no salen de redondearlo.
+    expect(inferIvaRate(43, 4.5)).toBeUndefined();
+    expect(inferIvaRate(43, 4.53)).toBeUndefined();
   });
 });
 

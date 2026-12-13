@@ -22,6 +22,7 @@ const NEW_OPTION_SINCE = {
   recibo: '2.3.0',
   'recibos-a-b': '2.6.0',
   'repetir-e': '2.5.0',
+  'varias-alicuotas': '2.8.0',
 } as const satisfies Record<string, `${number}.${number}.${number}`>;
 
 export type NewOption = keyof typeof NEW_OPTION_SINCE;
