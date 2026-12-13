@@ -176,6 +176,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Factura E:** la fila de las observaciones de la `E` en la vista previa se llama "Observaciones del comprobante", distinta de las de ARCA (#445).
+
+<details><summary>Detalle</summary>
+
+**Observaciones del comprobante.** Lo que escribís con `--observaciones` (o `observaciones` en `--cargar` y en el asistente) salía en la vista previa como "Observaciones", el mismo nombre del aviso con las observaciones de ARCA. Ahora la fila se llama "Observaciones del comprobante"; "Observaciones comerciales" no cambia, ni el `--json`.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).

@@ -132,7 +132,7 @@
       │                                   1.174,60 (el pago se cancela en la misma   │
       │                                   moneda)                                    │
       │  Forma de pago                    Transferencia Internacional                │
-      │  Observaciones                    Segunda cuota                              │
+      │  Observaciones del comprobante    Segunda cuota                              │
       │  Número                           00003-00000008                             │
       │  Fecha del comprobante            18/11/2026                                 │
       │  Fecha de pago                    18/11/2026                                 │

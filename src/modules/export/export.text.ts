@@ -154,7 +154,7 @@ function formatPayloadRows(result: ExportExecutionResult): Rows {
   }
 
   if (payload.Obs) {
-    rows.push(['Observaciones', payload.Obs]);
+    rows.push(['Observaciones del comprobante', payload.Obs]);
   }
 
   if (payload.Obs_comerciales) {

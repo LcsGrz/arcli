@@ -107,6 +107,8 @@ export function buildExportSamples(savedLegend: readonly string[]): string[] {
   const preview = formatExportResultAsText(
     createExportResult({
       dryRun: true,
+      // Con las observaciones del comprobante, para ver su fila en la vista previa.
+      payload: { ...createExportResult().payload, Obs: 'Entrega en dos etapas' },
       response: {
         ...createExportResult().response,
         cae: null,
