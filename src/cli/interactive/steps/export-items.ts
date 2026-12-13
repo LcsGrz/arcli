@@ -1,15 +1,19 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
 import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
-import { sumExportItems } from '../../../modules/export/export.items';
+import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
 import { exportTextFieldError } from '../../../modules/export/export.text-fields';
 import {
   DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_TOTAL_ONLY_UNIT_CODES,
+  EXPORT_UNSUPPORTED_UNIT_CODE,
   type ExportItemInput,
   type ExportUnit,
 } from '../../../modules/export/export.types';
-import { amountInputText, parseExchangeRateInput } from '../../../modules/interactive/amount-input';
+import {
+  amountInputText,
+  parseExchangeRateInput,
+  parseExportItemPriceInput,
+} from '../../../modules/interactive/amount-input';
 import {
   applyExportItemEdits,
   describeExportItem,
@@ -18,7 +22,11 @@ import {
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { amountCurrencyCode, amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
-import { validateExportUnitCode, validateItemNumber } from '../../../modules/interactive/validators';
+import {
+  validateExportItemPrice,
+  validateExportUnitCode,
+  validateItemNumber,
+} from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
@@ -81,12 +89,12 @@ function descriptionQuestion(question: ItemQuestion): string {
 }
 
 /**
- * Sin 0, 97 (sena o anticipo) ni 99 (bonificacion): van sin cantidad ni precio (1775) y ARCLI todavia no las acepta.
- * Se busca por nombre o por codigo.
+ * Sin la 0, que va sin cantidad ni precio (1775) y ARCLI no acepta (`unsupportedUnitProblem`). La 97 (sena o anticipo)
+ * y la 99 (bonificacion) si: cantidad x precio es el importe. Se busca por nombre o por codigo.
  */
 function unitRows(units: readonly ExportUnit[]) {
   return units
-    .filter((entry) => !EXPORT_TOTAL_ONLY_UNIT_CODES.includes(entry.id))
+    .filter((entry) => entry.id !== EXPORT_UNSUPPORTED_UNIT_CODE)
     .map((entry) => ({ keywords: String(entry.id), label: entry.name, value: entry.id }));
 }
 
@@ -133,7 +141,7 @@ async function askItem(question: ItemQuestion, startAt = 0): Promise<Back | Expo
     description: (typed.description ?? '').trim(),
     quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 0,
     unit: typed.unit ?? start?.unit ?? DEFAULT_EXPORT_UNIT_CODE,
-    unitPrice: parseExchangeRateInput(typed.unitPrice ?? '') ?? 0,
+    unitPrice: parseExportItemPriceInput(typed.unitPrice ?? '') ?? 0,
   };
 }
 
@@ -206,8 +214,13 @@ async function askItemPart(
     // importe).
     const label = parseExchangeRateInput(typed.quantity ?? '') === 1 ? 'Importe' : 'Precio unitario';
 
+    // Contra la unidad ya elegida: 0 o mas, negativo en la bonificacion (99) y libre en la sena o anticipo (97).
     return askTextPart(amountQuestion(label, question.currency), 'unitPrice', typed, {
-      validate: validateItemNumber('El precio'),
+      validate: validateExportItemPrice({
+        description: typed.description ?? '',
+        quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 1,
+        unit: typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit,
+      }),
     });
   }
 
@@ -322,6 +335,14 @@ export function itemsCount(count: number): string {
   return count === 1 ? '1 ítem' : `${count} ítems`;
 }
 
+/**
+ * Si el total se puede confirmar: mayor a 0 en toda E, como con `--item` (`exportItemsTotalProblem`), y lo que pida el
+ * comprobante (el tope de una nota de crédito); si no, el motivo.
+ */
+function confirmableTotal(total: number, validate?: (total: number) => string | true): string | true {
+  return exportItemsTotalProblem(total) ?? validate?.(total) ?? true;
+}
+
 /** El total con sus dos opciones: confirmarlo o modificar los items. Si no se puede confirmar, dice por que. */
 async function askTotal(
   items: readonly ExportItemInput[],
@@ -426,7 +447,7 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
             items,
             question.currency,
             def.voucher,
-            def.validateTotal?.(state)(sumExportItems(items)) ?? true,
+            confirmableTotal(sumExportItems(items), def.validateTotal?.(state)),
           );
 
           if (choice === BACK && totalFrom === 'editor') {

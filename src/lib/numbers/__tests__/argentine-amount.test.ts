@@ -63,6 +63,21 @@ describe('parseArgentineAmount', () => {
     expect(parseArgentineAmount('-1', { allowZero: true })).toMatchObject({ ok: false });
     expect(parseArgentineAmount('0')).toEqual({ ok: false, reason: 'tiene que ser mayor a 0' });
   });
+
+  it('con allowNegative acepta el signo, el 0 y los positivos; sin él, el negativo es error', () => {
+    expect(parseArgentineAmount('-1.500,50', { allowNegative: true })).toEqual({ ok: true, value: -1500.5 });
+    expect(parseArgentineAmount('-$ 10', { allowNegative: true })).toEqual({ ok: true, value: -10 });
+    expect(parseArgentineAmount('$ -10', { allowNegative: true })).toEqual({ ok: true, value: -10 });
+    expect(parseArgentineAmount('-0', { allowNegative: true })).toEqual({ ok: true, value: 0 });
+    expect(parseArgentineAmount('10', { allowNegative: true })).toEqual({ ok: true, value: 10 });
+    expect(parseArgentineAmount('--10', { allowNegative: true })).toMatchObject({ ok: false });
+    expect(parseArgentineAmount('-10')).toMatchObject({ ok: false });
+    expect(formatArgentineAmountInput(-10.5)).toBe('-10,50');
+    expect(parseArgentineAmount(formatArgentineAmountInput(-10.5), { allowNegative: true })).toEqual({
+      ok: true,
+      value: -10.5,
+    });
+  });
 });
 
 describe('formatArgentineAmountInput', () => {

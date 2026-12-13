@@ -290,7 +290,13 @@ function resetSdk(): void {
   );
   sdk.wsfex.getParamPtoVenta.mockResolvedValue(fex('FEXGetPARAM_PtoVenta', { ClsFEXResponse_PtoVenta: [] }));
   sdk.wsfex.getParamUMed.mockResolvedValue(
-    fex('FEXGetPARAM_UMed', { ClsFEXResponse_UMed: [{ Umed_Ds: 'unidades', Umed_Id: 7 }] }),
+    fex('FEXGetPARAM_UMed', {
+      ClsFEXResponse_UMed: [
+        { Umed_Ds: 'unidades', Umed_Id: 7 },
+        { Umed_Ds: 'seña/anticipo', Umed_Id: 97 },
+        { Umed_Ds: 'bonificación', Umed_Id: 99 },
+      ],
+    }),
   );
 }
 

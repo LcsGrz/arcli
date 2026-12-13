@@ -11,6 +11,7 @@ import {
   validateDate,
   validateDni,
   validateExchangeRate,
+  validateExportItemPrice,
   validateExportUnitCode,
   validateExportVoucherDate,
   validateOptionalAmount,
@@ -130,9 +131,36 @@ describe('validateExportUnitCode: la unidad escrita sin la tabla de ARCA', () =>
     expect(validateExportUnitCode(value)).toBe('La unidad tiene que ser un número entero positivo.');
   });
 
-  it.each(['0', '97', '99'])('%s va sin cantidad ni precio (ARCA 1775)', (value) => {
-    expect(validateExportUnitCode(value)).toBe(
-      `La unidad ${value} va sin cantidad ni precio y ARCLI todavía no la acepta: ARCA rechaza un ítem así con cantidad y precio (error 1775). Usá otra unidad.`,
+  it('la 0 va sin cantidad ni precio y ARCLI no la acepta (ARCA 1775)', () => {
+    expect(validateExportUnitCode('0')).toBe(
+      'La unidad 0 va sin cantidad ni precio (error 1775) y ARCLI no la acepta. Para un descuento usá la 99 (bonificación) y para una seña o anticipo, la 97.',
     );
+  });
+
+  it.each(['97', '99'])('la %s (seña o anticipo, bonificación) vale', (value) => {
+    expect(validateExportUnitCode(value)).toBe(true);
+  });
+});
+
+describe('validateExportItemPrice: el precio de un ítem contra su unidad, como en `--item`', () => {
+  const item = (unit: number) => validateExportItemPrice({ description: 'Descuento', quantity: 1, unit });
+
+  it('con una unidad común, 0 o más (1800)', () => {
+    expect(item(7)('0')).toBe(true);
+    expect(item(7)('1.500,50')).toBe(true);
+    expect(item(7)('-10')).toMatch(/no puede ser negativo \(error 1800\)/);
+  });
+
+  it('la bonificación (99), negativa; la seña o anticipo (97), con cualquier signo (1810)', () => {
+    expect(item(99)('-10')).toBe(true);
+    expect(item(99)('10')).toMatch(/importe tiene que ser negativo.*error 1810/);
+    expect(item(99)('0')).toMatch(/error 1810/);
+    expect(item(97)('-10')).toBe(true);
+    expect(item(97)('0')).toBe(true);
+    expect(item(97)('10')).toBe(true);
+  });
+
+  it('con un formato inválido, dice por qué', () => {
+    expect(item(7)('1.5')).toBe('El precio no tiene un formato válido: usá coma para los decimales.');
   });
 });

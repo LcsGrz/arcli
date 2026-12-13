@@ -99,6 +99,8 @@ const exportGateway: ExportGateway = {
     { id: 1, name: 'kilogramos' },
     { id: 5, name: 'litros' },
     { id: 7, name: 'unidades' },
+    { id: 97, name: 'seña/anticipo' },
+    { id: 99, name: 'bonificación' },
   ],
   // Las notas E de los ejemplos ajustan una factura E de servicios en dolares.
   getVoucher: async (query) => ({

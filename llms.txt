@@ -147,8 +147,10 @@ arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St"
   el código y con 3 la unidad (por defecto `unidad`, código `7`). Con `--item`, `-m` es opcional: el
   total es la suma de los ítems (cada renglón redondeado a dos decimales); con los dos, tienen que coincidir
   y se valida antes de ir a ARCA. Igual en `--cargar` con `items` y `montoTotal`. Sin `--item` va un renglón con `--descripcion` (por defecto
-  `Según detalle`), cantidad 1, unidad `7` y `--monto` como precio (la forma rápida). Las unidades 0, 97 y
-  99 (seña, anticipo, bonificación) son error: ARCA las pide sin cantidad ni precio (1775).
+  `Según detalle`), cantidad 1, unidad `7` y `--monto` como precio (la forma rápida). Precio 0 o más (1800).
+  Unidad `99` (bonificación, importe negativo) y `97` (seña o anticipo, cualquier signo; 1810): cantidad x precio
+  es el importe, como `"Descuento|1|-10|99"`; ARCA los recibe con cantidad y precio en 0 y el importe en
+  `Pro_total_item` (1775), y así salen en `exportacion.items`. La unidad 0 es error. El total tiene que quedar > 0.
 - Opcionales: `--id-impositivo <texto>`, `--cuit-pais <n>` (sin flag sale del país de destino; si ARCA no
   publica un CUIT para ese país, la `E` va solo con `--id-impositivo`, que entonces es obligatorio: ARCA pide uno de
   los dos, error 1580),

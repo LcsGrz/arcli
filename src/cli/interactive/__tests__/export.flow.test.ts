@@ -734,7 +734,7 @@ describe('runExportFlow', () => {
       expect(printed()).toContain('--misma-moneda');
     });
 
-    it('en los ítems no ofrece las unidades 0, 97 y 99, que van sin cantidad ni precio (1775)', async () => {
+    it('en los ítems no ofrece la unidad 0 (1775); la seña o anticipo (97) y la bonificación (99), sí', async () => {
       vi.spyOn(gateway, 'getUnits').mockResolvedValue([
         { id: 0, name: 'sin descripción' },
         { id: 7, name: 'unidades' },
@@ -759,7 +759,7 @@ describe('runExportFlow', () => {
 
       const units = script.chooseFromFilterList.mock.calls.find(([message]) => /Unidad/.test(message))?.[1] ?? [];
 
-      expect(units.map((row) => row.label)).toEqual(['unidades']);
+      expect(units.map((row) => row.label)).toEqual(['unidades', 'seña/anticipo', 'bonificación']);
     });
   });
 
