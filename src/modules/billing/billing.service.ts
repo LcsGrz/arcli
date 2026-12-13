@@ -17,6 +17,7 @@ import {
   needsOfficialExchangeRate,
   resolveBillingCurrencyFields,
   resolveSameCurrencyQuotationDate,
+  totalInPesos,
   validateExchangeRateRange,
 } from './billing.currency';
 import { resolveBillingDateRange } from './billing.date-range';
@@ -280,7 +281,9 @@ export class BillingService {
     }
 
     const issueDate = resolveBillingDate(input, this.today());
-    const amountInPesos = input.totalAmount * (isForeignCurrency(input) ? (input.exchangeRate ?? 1) : 1);
+    const amountInPesos = isForeignCurrency(input)
+      ? totalInPesos(input.totalAmount, input.exchangeRate ?? 1)
+      : input.totalAmount;
 
     try {
       const obligation = await gateway.getObligation(input.documentNumber, issueDate);

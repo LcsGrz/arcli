@@ -20,6 +20,7 @@ const STORYBOOK_SCENES: StorybookScene[] = [
   'consultas',
   'datos',
   'errores',
+  'exportacion',
   'json',
 ];
 

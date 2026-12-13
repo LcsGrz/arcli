@@ -10,6 +10,7 @@ import {
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import type { Rule } from '../../lib/rules/rules';
 
+import { totalInPesos } from './billing.currency';
 import {
   minimumPaymentDueDate,
   parseBillingDateInput,
@@ -424,7 +425,7 @@ export const CONSUMER_IDENTIFICATION_THRESHOLD_RULE: BillingRule = {
       exchangeRate === undefined ||
       input.totalAmount === undefined ||
       input.documentType !== 'consumidor-final' ||
-      !requiresConsumerIdentification(input.totalAmount * exchangeRate)
+      !requiresConsumerIdentification(totalInPesos(input.totalAmount, exchangeRate))
     ) {
       return undefined;
     }
