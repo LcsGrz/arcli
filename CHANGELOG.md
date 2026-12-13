@@ -36,7 +36,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** cada cliente puede tener una cuenta bancaria habitual (`clientes agregar|editar --cuenta`), que va en sus FCE en lugar de la predeterminada (#415).
 - **Asistente:** la tecla c en "¿Emitimos?" copia el comando equivalente al portapapeles y avisa si se pudo (#417).
 - **Asistente:** "Varias alícuotas" en "Alícuota de IVA" carga cada alícuota con su monto, como `--alicuota TASA:MONTO` repetido, también en notas y Repetir (#439).
-- **Config:** en macOS y Linux, `config revisar` y `config establecer key.*` avisan si otros usuarios pueden leer la clave privada, con el `chmod 600` (#PR).
+- **Config:** en macOS y Linux, `config revisar` y `config establecer key.*` avisan si otros usuarios pueden leer la clave privada, con el `chmod 600` (#446).
 
 <details><summary>Detalle</summary>
 
