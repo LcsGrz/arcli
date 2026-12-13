@@ -61,10 +61,14 @@ describe('voucher-history.presenter', () => {
     );
   });
 
-  it('si no entran en el ancho, quedan como estan', () => {
-    const natural = first(formatVoucherPickerRows(3, [voucher], ' · '));
+  it('si no entran en el ancho, sale el CAE y despues la fecha, y el receptor se recorta con …', () => {
+    const receiver = { ...voucher, documentNumber: 20123456786, documentTypeCode: 80 };
+    const [withoutCae] = formatVoucherPickerRows(3, [receiver], ' · ', 65);
+    const [narrow] = formatVoucherPickerRows(3, [receiver], ' · ', 40);
 
-    expect(formatVoucherPickerRows(3, [voucher], ' · ', 20)).toEqual([natural]);
+    expect(withoutCae).toMatch(/^00003-00000012 +· +01\/10\/2026 +· +CUIT 20-12345678-6 +· +\$ 1\.180,50$/);
+    expect(withoutCae).toHaveLength(65);
+    expect(narrow).toBe('00003-00000012 · CUIT 20-1… · $ 1.180,50');
   });
 
   it('formatea el receptor', () => {

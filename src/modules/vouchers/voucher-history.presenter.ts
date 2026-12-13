@@ -3,8 +3,15 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { attentionNoticesPanel, attentionPanel, noticePanel, ticketPanel, withLegend } from '../../ui/components';
-import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
+import {
+  alignCells,
+  attentionNoticesPanel,
+  attentionPanel,
+  noticePanel,
+  ticketPanel,
+  withLegend,
+} from '../../ui/components';
+import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol, visibleWidth } from '../../ui/primitives';
 import {
   CONSUMER_DOCUMENT_TYPE_CODE,
   CONSUMER_IVA_CONDITION_CODE,
@@ -136,48 +143,65 @@ function voucherListRow(pointOfSale: number, voucher: ListedVoucher<IssuedVouche
     : voucherColumns(pointOfSale, voucher);
 }
 
-/**
- * Reparte `extra` espacios entre los separadores, a los dos lados del simbolo: ` · ` pasa a `  ·  `, y asi.
- * Los primeros se llevan el sobrante de la division.
- */
-function widenSeparators(separator: string, count: number, extra: number): string[] {
-  return Array.from({ length: count }, (_, index) => {
-    const spaces = Math.floor(extra / count) + (index < extra % count ? 1 : 0);
-    const left = Math.floor(spaces / 2);
+/** Lo mínimo que se deja al receptor en el selector antes de sacar columnas: menos no se reconoce. */
+const MIN_PICKER_RECEIVER_WIDTH = 12;
 
-    return `${' '.repeat(left)}${separator}${' '.repeat(spaces - left)}`;
-  });
+/** Qué columnas lleva una fila del selector y en qué lugar van el receptor (el que se recorta) y el total. */
+interface PickerLayout {
+  readonly cells: (column: VoucherPickerColumns) => string[];
+  readonly receiver: number;
+  readonly total: number;
+}
+
+/** De la más completa a la más angosta: primero sale el CAE y después la fecha; el número y el total quedan siempre. */
+const PICKER_LAYOUTS: readonly PickerLayout[] = [
+  { cells: (column) => [column.number, column.date, column.receiver, column.total, column.cae], receiver: 2, total: 3 },
+  { cells: (column) => [column.number, column.date, column.receiver, column.total], receiver: 2, total: 3 },
+  { cells: (column) => [column.number, column.receiver, column.total], receiver: 1, total: 2 },
+];
+
+/** Si en `width` el receptor entra entero o con al menos `MIN_PICKER_RECEIVER_WIDTH` columnas. */
+function receiverFits(rows: ReadonlyArray<readonly string[]>, receiver: number, gap: string, width: number): boolean {
+  const widths = Array.from({ length: Math.max(0, ...rows.map((row) => row.length)) }, (_, column) =>
+    Math.max(0, ...rows.map((row) => visibleWidth(row[column] ?? ''))),
+  ).filter((columnWidth) => columnWidth > 0);
+  const receiverWidth = Math.max(0, ...rows.map((row) => visibleWidth(row[receiver] ?? '')));
+  const others = widths.reduce((sum, columnWidth) => sum + columnWidth, 0) - receiverWidth;
+  const room = width - others - visibleWidth(gap) * (widths.length - 1);
+
+  return room >= Math.min(receiverWidth, MIN_PICKER_RECEIVER_WIDTH);
 }
 
 /**
- * Alinea las filas del selector: cada columna mide lo justo para el dato mas largo de la lista y las separa
- * `separator`. Con `width`, los separadores se agrandan para que las filas ocupen ese ancho, si entran.
- * La usan A, B y C y tambien la E, que tiene cliente en vez de receptor con documento.
+ * Las filas del selector: número, fecha, receptor, total y CAE, separados por `separator`, cada columna tan ancha como
+ * el dato más largo de la lista, medido en columnas visibles. Con `width`, los separadores se agrandan para que las
+ * filas lleguen a ese ancho y, si no entran, el receptor se recorta con `…` (`alignCells`, la misma función de filas
+ * que `ultimos`); si así le quedaría muy poco lugar, primero sale el CAE y después la fecha. La usan A, B y C y también
+ * la E, que tiene cliente en vez de receptor con documento.
  */
 export function alignVoucherPickerRows(
   columns: readonly VoucherPickerColumns[],
   separator: string,
   width?: number,
 ): string[] {
-  const receiverWidth = Math.max(0, ...columns.map((column) => column.receiver.length));
-  const totalWidth = Math.max(0, ...columns.map((column) => column.total.length));
-  const cells = columns.map((column) =>
-    [
-      column.number,
-      column.date,
-      column.receiver.padEnd(receiverWidth),
-      column.total.padStart(totalWidth),
-      column.cae,
-    ].filter(Boolean),
-  );
-  const natural = Math.max(0, ...cells.map((row) => row.join(separator).length));
-  const gaps = Math.max(0, ...cells.map((row) => row.length - 1));
-  const extra = width === undefined || gaps === 0 ? 0 : Math.max(0, width - natural);
-  const separators = widenSeparators(separator, gaps, extra);
+  const layout =
+    PICKER_LAYOUTS.find(
+      ({ cells, receiver }) => width === undefined || receiverFits(columns.map(cells), receiver, separator, width),
+    ) ?? PICKER_LAYOUTS[PICKER_LAYOUTS.length - 1];
 
-  return cells.map((row) =>
-    row.map((cell, index) => (index === 0 ? cell : `${separators[index - 1]}${cell}`)).join(''),
-  );
+  if (!layout) {
+    return [];
+  }
+
+  const align = Array.from({ length: 5 }, (_, column) => (column === layout.total ? 'end' : 'start'));
+
+  return alignCells(columns.map(layout.cells), {
+    align,
+    gap: separator,
+    shrink: layout.receiver,
+    stretch: true,
+    width,
+  });
 }
 
 function voucherColumns(pointOfSale: number, voucher: IssuedVoucher): VoucherPickerColumns {
