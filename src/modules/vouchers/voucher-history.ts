@@ -1,3 +1,5 @@
+import Big from 'big.js';
+
 import { AppError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../billing/arca-codes';
@@ -140,25 +142,30 @@ export function resolveDocumentType(code: number): BillingDocumentType | undefin
   return documentTypeFromCode(code);
 }
 
-const toCents = (amount: number) => Math.round(amount * 100 + Number.EPSILON);
+/** Medio centavo: lo más lejos que puede quedar un IVA redondeado a centavos de la cuenta exacta. */
+const HALF_CENT = new Big('0.005');
 
 /**
- * ARCA no devuelve la alicuota de la factura; se deduce del neto y el IVA. Una tasa coincide si el neto por la tasa,
- * redondeado a centavos, da el IVA: con montos chicos la proporcion IVA / neto se aleja de la tasa por el redondeo.
- * Si coinciden varias, gana la mas cercana a esa proporcion.
+ * ARCA no devuelve la alicuota de la factura; se deduce del neto y el IVA. Una tasa coincide si el IVA sale de
+ * redondear a centavos el neto por la tasa: a medio centavo o menos de la cuenta exacta. La cuenta va en decimal
+ * exacto (Big), no en punto flotante, y en el medio centavo justo vale para los dos lados, porque quien emitio pudo
+ * redondear para arriba (como ARCLI) o para abajo. Con montos chicos la proporcion IVA / neto se aleja de la tasa por
+ * el redondeo; si coinciden varias, gana la mas cercana a esa proporcion (empate: la primera de la tabla).
  */
 export function inferIvaRate(netAmount: number, ivaAmount: number): BillingIvaRate | undefined {
-  if (netAmount <= 0) {
+  if (!(netAmount > 0) || !Number.isFinite(netAmount) || !Number.isFinite(ivaAmount)) {
     return undefined;
   }
 
-  const ratio = ivaAmount / netAmount;
-  const factor = (rate: BillingIvaRate) => Number(ivaRateFactor(rate));
-  const matches = BILLING_IVA_RATES.filter((rate) => toCents(netAmount * factor(rate)) === toCents(ivaAmount));
+  const net = new Big(netAmount);
+  const iva = new Big(ivaAmount).round(2, Big.roundHalfUp);
+  const ratio = iva.div(net);
+  const factor = (rate: BillingIvaRate) => new Big(ivaRateFactor(rate));
+  const matches = BILLING_IVA_RATES.filter((rate) => net.times(factor(rate)).minus(iva).abs().lte(HALF_CENT));
 
   return matches.reduce<BillingIvaRate | undefined>(
     (best, candidate) =>
-      !best || Math.abs(factor(candidate) - ratio) < Math.abs(factor(best) - ratio) ? candidate : best,
+      !best || factor(candidate).minus(ratio).abs().lt(factor(best).minus(ratio).abs()) ? candidate : best,
     undefined,
   );
 }
