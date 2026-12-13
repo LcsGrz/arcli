@@ -5,7 +5,7 @@ import { UI_THEME, type UiBorderStyle, type UiBorderType, type UiWidthPreset } f
 import { renderDivider } from './renderDivider';
 import { renderFooter } from './renderFooter';
 import { renderSubtitle } from './renderSubtitle';
-import { usesAsciiBorders } from './symbols';
+import { uiSymbol, usesAsciiBorders } from './symbols';
 import { fitToTerminal, resolveTerminalColumns } from './terminalWidth';
 import {
   bold,
@@ -15,6 +15,7 @@ import {
   flattenVisibleLines,
   maxVisibleWidth,
   stripAnsi,
+  truncateVisible,
   type UiTextColor,
   visibleWidth,
   wrapPanelLines,
@@ -152,6 +153,29 @@ function formatTitle(title: string | undefined, color: UiTextColor | undefined):
 }
 
 /**
+ * El título que entra en el borde de arriba de un panel de `panelWidth` columnas, entre las esquinas y con un espacio a
+ * cada lado. Si no entra, sin los tramos del final separados por `·` ("ÚLTIMAS FACTURAS C · PV 4 · TESTING" pasa a
+ * "ÚLTIMAS FACTURAS C"); si tampoco, recortado con `…`. Boxen lo corta donde cae y podía dejar un `·` colgando.
+ */
+function fitTitle(title: string | undefined, panelWidth: number, borderStyle: UiBorderStyle): string | undefined {
+  const { topLeft, topRight } = borderStyle.box;
+  const room = panelWidth - visibleWidth(topLeft) - visibleWidth(topRight) - 2;
+
+  if (!title || visibleWidth(title) <= room) {
+    return title;
+  }
+
+  const separator = ` ${uiSymbol('separator')} `;
+  const parts = title.split(separator);
+
+  while (parts.length > 1 && visibleWidth(parts.join(separator)) > room) {
+    parts.pop();
+  }
+
+  return truncateVisible(parts.join(separator), room, uiSymbol('ellipsis'));
+}
+
+/**
  * Columnas para el contenido de un panel de `preset` en esta terminal (sin bordes ni margen): lo que entra en una
  * fila sin partirse. Para elegir entre una tabla en columnas y otra apilada en una terminal angosta.
  */
@@ -242,7 +266,7 @@ export function renderPanel(props: RenderPanelProps): string {
     borderColor: props.borderColor,
     borderStyle: borderStyle.box,
     padding,
-    title: formatTitle(props.title, props.titleColor),
+    title: formatTitle(fitTitle(props.title, panelWidth, borderStyle), props.titleColor),
     titleAlignment: borderStyle.titleAlignment ?? 'center',
     width: panelWidth,
   });
