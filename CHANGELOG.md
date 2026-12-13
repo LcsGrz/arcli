@@ -164,6 +164,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Facturas:** con `--cliente` y sin PDF, el nombre y el domicilio del cliente guardado ya no disparan el aviso de `--receptor-nombre` y `--receptor-domicilio` (#413).
 - **Datos locales:** los comandos que ARCLI sugiere con el alias de un cliente o el nombre de una cuenta con espacios lo llevan entre comillas (#410).
 - **Facturas:** guardar el cliente de un comprobante de `--cargar` con `tipoDocumento` y sin `numeroDocumento` falla por el número, no como consumidor final (#420).
+- **Consultas:** los totales en pesos de `libro-iva` (texto y `--json`) redondean el medio centavo para arriba, y el neto de un comprobante en moneda extranjera sin neto queda en 0 (#PR).
 
 <details><summary>Detalle</summary>
 
@@ -174,6 +175,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Alias con espacios en los comandos sugeridos.** Un alias de cliente puede tener espacios (`panaderia centro`), y los comandos que ARCLI sugiere con él (`arcli clientes editar`, `--cliente` en avisos y errores, el aviso del padrón al agregar y el de Clientes en el asistente) salían sin comillas: copiados tal cual, la shell los partía. Ahora van entre comillas simples (`arcli clientes editar 'panaderia centro'`), que bash, zsh, fish y PowerShell leen igual, como ya hacía el comando equivalente del asistente. Lo mismo con el nombre de una cuenta bancaria en `arcli config establecer cuenta`. Un alias con una comilla simple, que cada shell escapa distinto, no va en el comando: va el documento del cliente o, en una cuenta, `<nombre>`. Sin espacios, los comandos no cambian; `--json` tampoco, salvo el texto de `sugerencia`.
 
 **Guardar el cliente sin número de documento.** Con `--guardar-cliente` o la clave `guardarCliente`, un comprobante de `--cargar` con `"tipoDocumento": "cuit"` (o `cuil` o `dni`) y sin `numeroDocumento` daba "Un consumidor final sin documento no se puede guardar como cliente". Ahora da el error de siempre sin el número, "La factura C requiere documento del receptor. Usá `--cuit`.", con el mismo `INPUT_VALIDATION_ERROR` y antes de ARCA. Un consumidor final sin documento sigue como antes.
+
+**Totales en pesos del Libro IVA.** En `arcli libro-iva` y Consultas > Libro IVA, los totales en pesos (texto y `totales` del `--json`) pasaban cada importe extranjero a pesos en punto flotante, y el medio centavo exacto a veces iba para abajo: USD 0,45 a 1.450,10 daba $ 652,54 y ahora da $ 652,55. Además el neto era lo que faltaba para el total, así que absorbía el centavo del redondeo aunque el comprobante no tuviera neto: USD 0,01 exento y USD 0,01 no gravado a 1.450,50 daban neto $ -0,01. Ahora el total y el IVA de cada comprobante son su conversión directa, y el neto, el exento y el no gravado se reparten lo que queda: el centavo que sobra o falta va a la parte que más cerca estaba de redondear para el otro lado, y una parte que el comprobante no tiene queda en 0 (en el ejemplo, exento $ 14,51, no gravado $ 14,50 y neto $ 0). Neto + IVA + exento + no gravado sigue dando el total. Con comprobantes en moneda extranjera, un número de `totales` del `--json` puede cambiar en un centavo; la forma del `--json` no cambia, y los archivos TXT tampoco (van en la moneda original). En pesos no cambia nada.
 
 </details>
 

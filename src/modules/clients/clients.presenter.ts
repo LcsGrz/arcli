@@ -1,7 +1,6 @@
-import Big from 'big.js';
-
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { centsInPesos } from '../../lib/numbers/pesos';
 import { findSearchMatches } from '../../lib/text/search';
 import { titleCaseName, upperFirst } from '../../lib/text/title-case';
 import { attentionPanel, listingPanel, noticePanel, sheetPanel, withLegend } from '../../ui/components';
@@ -149,7 +148,7 @@ function totalInPesos(record: StoredVoucherRecord): number | null {
     return null;
   }
 
-  return new Big(record.totalCentavos).times(record.cotizacion).div(100).round(2, Big.roundHalfUp).toNumber();
+  return fromCents(centsInPesos(record.totalCentavos, record.cotizacion));
 }
 
 /** `Factura C`, `Factura de exportación E`; un tipo que ARCLI no emite, con su código. */

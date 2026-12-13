@@ -119,20 +119,28 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
     );
   });
 
-  it('en pesos, el total es el del archivo por su tipo de cambio, con el medio centavo para arriba y las notas restando', async () => {
+  it('en pesos, el total y el IVA son los del archivo por su tipo de cambio, con el medio centavo para arriba y las notas restando', async () => {
     await fc.assert(
       fc.asyncProperty(foreignMonth, async (records) => {
         const { files, summary } = await novemberBook(records);
-        let expected = 0;
+        const taxes = byteLines(files.alicuotas).map((line) => ({
+          clave: field(line, 1, 28),
+          impuesto: centavos(field(line, 48, 62)), // 6
+        }));
+        const expected = { iva: 0, total: 0 };
 
         for (const line of byteLines(files.cbte)) {
           const cbte = cbteAmounts(line);
           const sign = CREDIT_NOTE_TYPES.has(cbte.tipo) ? -1 : 1;
+          const iva = taxes
+            .filter(({ clave }) => clave === cbte.clave)
+            .reduce((sum, { impuesto }) => sum + impuesto, 0);
 
-          expected += sign * toPesos(cbte.total, cbte.tipoDeCambio);
+          expected.iva += sign * toPesos(iva, cbte.tipoDeCambio);
+          expected.total += sign * toPesos(cbte.total, cbte.tipoDeCambio);
         }
 
-        expect(summary.totales.total).toBe(expected);
+        expect({ iva: summary.totales.iva, total: summary.totales.total }).toEqual(expected);
       }),
       { numRuns: 200 },
     );
@@ -161,8 +169,7 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
     );
   });
 
-  // Tests primero: hoy el neto es lo que falta para el total y absorbe el centavo de redondeo.
-  it.fails('sin neto ni IVA en ningún comprobante, el neto y el IVA en pesos son 0', async () => {
+  it('sin neto ni IVA en ningún comprobante, el neto y el IVA en pesos son 0', async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(abRecord(foreignCurrency).map(withoutTaxedAmounts), { minLength: 1, maxLength: 12 }),
