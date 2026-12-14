@@ -205,7 +205,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Asistente:** "Cliente guardado" y "Buscar un cliente" van sin los tres puntos, como las demás opciones (#453).
-- **Asistente:** todo botón lleva su ícono: `✕` en "No, volver", `✎` en "Modificar los ítems" y en "No, ingresar otro monto", `✓` en "Sí, configurar".
+- **Asistente:** todo botón lleva su ícono: `✕` en "No, volver", `✎` en "Modificar los ítems" y en "No, ingresar otro monto", `✓` en "Sí, configurar" (#452).
 
 <details><summary>Detalle</summary>
 
