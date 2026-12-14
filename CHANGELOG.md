@@ -313,7 +313,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Config:** abrir ARCLI o mirar la config ya no reescribe `config.json`, y guardar un cambio conserva las claves que esta versión no conoce.
+- **Config:** abrir ARCLI o mirar la config ya no reescribe `config.json`, y guardar un cambio conserva las claves que esta versión no conoce (#448).
 
 <details><summary>Detalle</summary>
 
