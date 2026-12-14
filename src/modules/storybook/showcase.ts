@@ -987,7 +987,7 @@ function pagerDemo(): string {
       return isSkipped ? colorize(uiSymbol('batchSkipped'), 'muted') : uiSymbol('batchKept');
     });
   const outcomes: readonly BatchOutcome[] = ['ok', 'problem', 'warning', 'ok', 'problem', 'pending'];
-  const result = outcomes.map((outcome, index) => batchOutcomeMark(outcome, { current: index === 1 }));
+  const result = outcomes.map((outcome, index) => batchOutcomeMark(outcome, { current: index === 1, dot: true }));
 
   return [
     pager({ current: 2, marks: kept(7, 2, [5]), position: ['3 de 7', '6 se emiten'], width }),

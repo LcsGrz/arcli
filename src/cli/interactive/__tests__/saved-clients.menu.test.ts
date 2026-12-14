@@ -40,7 +40,7 @@ import { createScript, rejecting, type ScriptedAnswer } from './script';
  * estricto y la base de clientes de verdad en la carpeta de datos del test. Nada sale a la red: el padrón es falso.
  *
  * Lo que el diseño no fija y estos tests suponen (ver el informe de la tarea):
- * - El submenú pregunta algo que nombra "clientes" (`chooseStep`), con "Buscar un cliente…" y "Agregar un cliente";
+ * - El submenú pregunta algo que nombra "clientes" (`chooseStep`), con "Buscar un cliente" y "Agregar un cliente";
  *   "Volver" es Esc (BACK), como en Consultas.
  * - La lista es `chooseFromFilterList`, con una pregunta que nombra "cliente"; cada fila tiene el alias, la razón social
  *   y el documento, y la búsqueda (razón social, fantasía, alias, documento sin guiones, email, sin tildes) sale de
@@ -385,8 +385,8 @@ describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () 
 
     const [submenu = []] = optionsOf(CLIENTS_MENU);
 
-    expect(submenu).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
-    expect(submenu.indexOf('Buscar un cliente…')).toBeLessThan(submenu.indexOf('Agregar un cliente'));
+    expect(submenu).toEqual(expect.arrayContaining(['Buscar un cliente', 'Agregar un cliente']));
+    expect(submenu.indexOf('Buscar un cliente')).toBeLessThan(submenu.indexOf('Agregar un cliente'));
   });
 });
 

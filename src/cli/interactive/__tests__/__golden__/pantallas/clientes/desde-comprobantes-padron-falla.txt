@@ -1,6 +1,6 @@
 ? [lista] ¿Qué querés hacer con tus clientes?
   arranca en: (ninguna)
-  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
   · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
   · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
   = Agregar desde tus comprobantes (nuevo)
@@ -33,7 +33,7 @@
 
 ? [lista] ¿Qué querés hacer con tus clientes?
   arranca en: Agregar desde tus comprobantes (nuevo)
-  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
   · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
   > Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
   = ← Volver
@@ -45,7 +45,7 @@
 ╏  No se pudo consultar el padrón de ARCA: ARCA no respondió a tiempo. No se volvió a      │
 ╏  consultar: desde ahí, los que tienen CUIT se guardaron con los datos de su              │
 ╏  comprobante. Cuando ARCA responda, podés completarlos desde la ficha de cada cliente    │
-╏  (en "Buscar un cliente…", "Editar" y "Actualizar desde el padrón"), que reemplaza la    │
+╏  (en "Buscar un cliente", "Editar" y "Actualizar desde el padrón"), que reemplaza la     │
 ╏  razón social, la condición de IVA y el domicilio por los del padrón.                    │
 ╏                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯

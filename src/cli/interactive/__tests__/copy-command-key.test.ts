@@ -21,12 +21,12 @@ describe('copyCommandKey', () => {
     expect(copyMock).toHaveBeenCalledWith('arcli fc -m 2000');
   });
 
-  it('dice "Copiado" solo si la herramienta del sistema lo copio', () => {
+  it('dice "Comando copiado" solo si la herramienta del sistema lo copio', () => {
     const key = copyCommandKey(() => 'arcli fc');
 
     copyMock.mockReturnValueOnce(true).mockReturnValueOnce(false);
 
-    expect(stripAnsi(key.run())).toBe('✓ Copiado.');
+    expect(stripAnsi(key.run())).toBe('✓ Comando copiado.');
     expect(stripAnsi(key.run())).toBe('No se pudo copiar: seleccioná el comando de arriba y copialo a mano.');
   });
 });

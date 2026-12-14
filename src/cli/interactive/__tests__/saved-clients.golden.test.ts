@@ -28,7 +28,7 @@ import type { ScriptedAnswer } from './script';
 
 /**
  * Golden de pantallas de los clientes guardados en el asistente (CLIENTES-1 PR 4), con el mecanismo de
- * `screens.golden.test.ts`: el menú Clientes (buscar, la ficha, agregar, editar, eliminar) y "Cliente guardado…" en la
+ * `screens.golden.test.ts`: el menú Clientes (buscar, la ficha, agregar, editar, eliminar) y "Cliente guardado" en la
  * factura, con el comando equivalente con `--cliente`. La base de clientes es de SQLite de verdad, en una carpeta
  * temporal, sin color y con la hora fija. Los últimos, a 72 y a 40 columnas (este, en ASCII). Para regenerarlos a
  * propósito, `yarn test <archivo> -u` y revisar el diff.
@@ -251,7 +251,7 @@ describe('golden de pantallas: clientes guardados en el asistente (CLIENTES-1 PR
       [LIST, BACK],
     ]));
 
-  it('"Cliente guardado…" en la factura A: la regla de la condición, el elegido y --cliente', () =>
+  it('"Cliente guardado" en la factura A: la regla de la condición, el elegido y --cliente', () =>
     golden(
       'clientes/factura-cliente-guardado',
       [

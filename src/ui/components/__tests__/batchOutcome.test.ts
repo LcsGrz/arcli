@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { bold, colorize } from '../../primitives/text';
+import { bold, colorize, stripAnsi } from '../../primitives/text';
 import { type BatchOutcome, batchOutcomeMark } from '../batchOutcome';
 
 afterEach(() => {
@@ -33,5 +33,41 @@ describe('batchOutcomeMark', () => {
     expect(batchOutcomeMark('warning')).toBe(colorize('!', 'warning'));
     expect(batchOutcomeMark('problem', { current: true })).toBe(colorize(bold('[✕]'), 'danger'));
     expect(batchOutcomeMark('excluded')).toBe(colorize('○', 'muted'));
+  });
+
+  describe('con dot (el paginador del resultado)', () => {
+    it('con color, un punto del color de cómo salió; el actual, el punto lleno en negrita', () => {
+      vi.stubEnv('NO_COLOR', '');
+      vi.stubEnv('FORCE_COLOR', '1');
+      vi.stubEnv('ARCLI_ASCII', '');
+
+      expect(batchOutcomeMark('ok', { dot: true })).toBe(colorize('●', 'success'));
+      expect(batchOutcomeMark('warning', { dot: true })).toBe(colorize('●', 'warning'));
+      expect(batchOutcomeMark('problem', { dot: true })).toBe(colorize('●', 'danger'));
+      expect(batchOutcomeMark('problem', { current: true, dot: true })).toBe(colorize(bold('◉'), 'danger'));
+      // Sin emitir ya tiene forma de punto propia.
+      expect(batchOutcomeMark('pending', { dot: true })).toBe(colorize('◌', 'muted'));
+    });
+
+    it.each([
+      ['NO_COLOR', { ARCLI_ASCII: '', FORCE_COLOR: '', NO_COLOR: '1' }, ['✓', '!', '✕'], '[✕]'],
+      [
+        'ARCLI_ASCII=1, aunque haya color',
+        { ARCLI_ASCII: '1', FORCE_COLOR: '1', NO_COLOR: '' },
+        ['v', '!', 'x'],
+        '[x]',
+      ],
+    ])('con %s, el ícono, que se distingue solo', (_name, env, icons, current) => {
+      for (const [key, value] of Object.entries(env)) {
+        vi.stubEnv(key, value);
+      }
+
+      const plain = (['ok', 'warning', 'problem'] as const).map((outcome) =>
+        stripAnsi(batchOutcomeMark(outcome, { dot: true })),
+      );
+
+      expect(plain).toEqual(icons);
+      expect(stripAnsi(batchOutcomeMark('problem', { current: true, dot: true }))).toBe(current);
+    });
   });
 });

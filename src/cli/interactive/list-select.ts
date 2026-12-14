@@ -80,7 +80,7 @@ interface ListSelectStyle {
 
 /**
  * Una tecla propia de la lista, como "c copiar el comando": va en la ayuda de teclas y, al apretarla, lo que devuelve
- * `run` queda debajo de la lista (por ejemplo, "Copiado.") hasta la proxima. No elige ni cierra la lista. Una letra
+ * `run` queda debajo de la lista (por ejemplo, "Comando copiado.") hasta la proxima. No elige ni cierra la lista. Una letra
  * que no use otra cosa de la misma lista: con el filtro, esa letra ya no filtra.
  */
 export interface ListSelectKey {

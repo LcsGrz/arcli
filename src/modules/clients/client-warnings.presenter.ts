@@ -253,7 +253,7 @@ export function describeEmittedClientSave(save: EmittedClientSave): {
 }
 
 /**
- * En el asistente, la base de clientes que no se puede leer (CLIENTES-1 PR 4): "Cliente guardado…" y el menú Clientes
+ * En el asistente, la base de clientes que no se puede leer (CLIENTES-1 PR 4): "Cliente guardado" y el menú Clientes
  * no la usan y se sigue a mano (`then`, lo que pasa ahora). Con qué hacer, si el error lo trae.
  */
 export function describeUnreadableClients(error: unknown, then: string): string {

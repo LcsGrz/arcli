@@ -209,7 +209,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * "Buscar un cliente…": la lista con búsqueda, los más usados arriba; elegir uno abre su ficha y, al volver, la lista
+ * "Buscar un cliente": la lista con búsqueda, los más usados arriba; elegir uno abre su ficha y, al volver, la lista
  * de nuevo (con lo que haya cambiado). Sin clientes, lo dice y ofrece agregar uno.
  */
 async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
@@ -342,7 +342,7 @@ export async function runClientsMenu(
       [
         {
           description: 'Por nombre, alias, documento o email; los más usados arriba',
-          name: 'Buscar un cliente…',
+          name: 'Buscar un cliente',
           value: 'buscar',
         },
         { description: 'Con su CUIT, DNI o CUIL, o uno del exterior', name: 'Agregar un cliente', value: 'agregar' },

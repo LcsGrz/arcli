@@ -1,9 +1,9 @@
 ? [lista] ¿Qué querés hacer con tus clientes?
   arranca en: (ninguna)
-  · Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
   · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
   · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
-  = Buscar un cliente…
+  = Buscar un cliente
 
 ? [lista con filtro] ¿Qué cliente?
   arranca en: (ninguna)
@@ -70,8 +70,8 @@
   = ← Volver
 
 ? [lista] ¿Qué querés hacer con tus clientes?
-  arranca en: Buscar un cliente…
-  > Buscar un cliente… — Por nombre, alias, documento o email; los más usados arriba
+  arranca en: Buscar un cliente
+  > Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
   · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
   · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
   = ← Volver

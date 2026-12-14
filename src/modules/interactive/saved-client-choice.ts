@@ -18,7 +18,7 @@ import { receiverChoices } from './choices';
  */
 
 /**
- * De dónde salió: la lista de "Cliente guardado…", el documento escrito que ya estaba guardado (P4 b) o "Emitir una
+ * De dónde salió: la lista de "Cliente guardado", el documento escrito que ya estaba guardado (P4 b) o "Emitir una
  * factura a este cliente" del menú Clientes.
  */
 export type SavedClientOrigin = 'documento' | 'lista' | 'menu';
@@ -60,7 +60,7 @@ export function savedClientChoice(client: StoredClient, from: SavedClientOrigin)
 }
 
 /**
- * Si el cliente va en la lista de "Cliente guardado…" de esta letra: nunca uno del exterior (va en la E) y, como el
+ * Si el cliente va en la lista de "Cliente guardado" de esta letra: nunca uno del exterior (va en la E) y, como el
  * receptor escrito a mano, con un documento que la letra admite (la A y la FCE, solo CUIT). La condición se mira al
  * elegirlo (`savedClientConditionProblem`).
  */

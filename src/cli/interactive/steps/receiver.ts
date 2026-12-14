@@ -43,7 +43,7 @@ interface ReceiverStepState {
   readonly savedClientHabitual?: BillingHabitual;
 }
 
-/** Los clientes guardados en el receptor (CLIENTES-1 PR 4): "Cliente guardado…" y el documento ya guardado (P4 b). */
+/** Los clientes guardados en el receptor (CLIENTES-1 PR 4): "Cliente guardado" y el documento ya guardado (P4 b). */
 interface ReceiverSavedClients<S> {
   readonly clients: AssistantClients;
   /** El comprobante que se emite: la regla de la condición guardada lo nombra ("no va en una Factura A"). */
@@ -71,11 +71,11 @@ interface ReceiverStepOptions<S> {
   readonly skip: (state: S) => boolean;
   /** Las reglas del flujo, para el numero: no puede ser el CUIT emisor (10069). */
   readonly rules: (state: S) => BillingRuleScope;
-  /** Con los clientes guardados, "Cliente guardado…" arriba de todo y la pregunta del documento ya guardado. */
+  /** Con los clientes guardados, "Cliente guardado" arriba de todo y la pregunta del documento ya guardado. */
   readonly savedClients?: ReceiverSavedClients<S>;
 }
 
-/** El valor de "Cliente guardado…" entre los tipos de receptor. */
+/** El valor de "Cliente guardado" entre los tipos de receptor. */
 const SAVED_CLIENT = 'cliente-guardado';
 
 type ReceiverAnswer = BillingCommandInput['documentType'] | typeof SAVED_CLIENT;
@@ -96,7 +96,7 @@ function receiverFromSavedClient(choice: SavedClientChoice, letter: VoucherLette
 }
 
 /**
- * La lista de "Cliente guardado…": solo los que sirven para la letra. Uno con una condición guardada que no sirve
+ * La lista de "Cliente guardado": solo los que sirven para la letra. Uno con una condición guardada que no sirve
  * muestra la regla del comando (decidida el 4/12) y vuelve a la lista. Esc vuelve a "¿A quién…?".
  */
 async function chooseSavedClient(
@@ -136,10 +136,7 @@ function withSavedClientChoice(
   offered: boolean,
 ): Array<InteractiveChoice<ReceiverAnswer>> {
   return offered
-    ? [
-        { description: 'Uno de tus clientes, con sus datos', name: 'Cliente guardado…', value: SAVED_CLIENT },
-        ...choices,
-      ]
+    ? [{ description: 'Uno de tus clientes, con sus datos', name: 'Cliente guardado', value: SAVED_CLIENT }, ...choices]
     : [...choices];
 }
 
@@ -183,7 +180,7 @@ async function offerTypedSavedClient<S extends ReceiverStepState>(
 /**
  * A quien va el comprobante (consumidor final, CUIT, DNI o CUIL, segun la letra) y, si no es consumidor final, el
  * numero. Cambiar el tipo descarta el numero anterior. Los comparten "Emitir factura" y las notas por periodo. Con
- * `savedClients`, "Cliente guardado…" carga documento y condicion y saltea el numero.
+ * `savedClients`, "Cliente guardado" carga documento y condicion y saltea el numero.
  */
 export function receiverSteps<S extends ReceiverStepState>(
   options: ReceiverStepOptions<S>,

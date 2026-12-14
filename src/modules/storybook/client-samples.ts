@@ -134,7 +134,7 @@ export const SAMPLE_PADRON_WARNING =
   'No se pudo consultar el padrón de ARCA: falta la ruta del certificado para producción. Se guardó con lo escrito. Configurala con `arcli config establecer cert.produccion <ruta>`. Después, completalo con `arcli clientes editar 30-69999999-3 --padron`.';
 
 /**
- * En el asistente (CLIENTES-1 PR 4), la base de clientes que no se puede leer: "Cliente guardado…" no aparece y el
+ * En el asistente (CLIENTES-1 PR 4), la base de clientes que no se puede leer: "Cliente guardado" no aparece y el
  * receptor se carga a mano. Va en el panel de datos locales.
  */
 export function sampleUnreadableClients(): string {

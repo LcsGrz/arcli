@@ -404,7 +404,7 @@ const FLOWS: readonly Flow[] = [
   },
   { excludeChoices: OTHER_FLOWS, family: 'billing', name: 'Repetir', run: runRepeatFlow },
   { family: 'export', name: 'factura E', run: (session) => runExportFlow(session) },
-  // CLIENTES-1 PR 4: "Cliente guardado…", el documento ya guardado (P4 b) y la lista de la E, con `--cliente`.
+  // CLIENTES-1 PR 4: "Cliente guardado", el documento ya guardado (P4 b) y la lista de la E, con `--cliente`.
   {
     clients: true,
     excludeChoices: OTHER_FLOWS,

@@ -163,13 +163,13 @@ describe.each(FAMILIES)('$name', (family) => {
     expect(await shownBeforeEmitting(family)).toContain('Esto equivale a:');
   });
 
-  it('con el comando a la vista, la c de "¿Emitimos?" copia ese mismo comando y avisa "Copiado"', async () => {
+  it('con el comando a la vista, la c de "¿Emitimos?" copia ese mismo comando y avisa "Comando copiado"', async () => {
     writeConfig();
 
     const shown = await shownBeforeEmitting(family);
     const [command] = vi.mocked(copyToClipboard).mock.calls[0] ?? [];
 
-    expect(pressed.map((notice) => notice && stripAnsi(notice))).toEqual(['✓ Copiado.']);
+    expect(pressed.map((notice) => notice && stripAnsi(notice))).toEqual(['✓ Comando copiado.']);
     expect(command).toMatch(/^arcli /);
     expect(squeezed(shown.slice(shown.indexOf('Esto equivale a:')))).toContain(squeezed(command ?? ''));
   });

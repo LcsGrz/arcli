@@ -127,7 +127,7 @@ async function chooseCandidates(
 
 /**
  * Los receptores de la base de comprobantes, o `undefined` si no se pudo leer (lo dice, con el nombre de esa base, y
- * vuelve al menú). Sin CUIT en la config, el error es el de la agenda, como en "Buscar un cliente…".
+ * vuelve al menú). Sin CUIT en la config, el error es el de la agenda, como en "Buscar un cliente".
  */
 async function readReceivers(context: ClientsContext): Promise<readonly VoucherReceiver[] | undefined> {
   if (context.runtime.cuit === undefined) {

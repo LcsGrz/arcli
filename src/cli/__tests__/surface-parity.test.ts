@@ -422,7 +422,7 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     // "Estado de ARCA" pasó a Consultas, para que el menú entre en 80x24 (decisión del 11/12).
     expect(main).not.toContain('Estado de ARCA');
     expect(screens.get('Consultas')).toContain('Estado de ARCA');
-    expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
+    expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente', 'Agregar un cliente']));
   });
 
   it('en el asistente, cada una en el menú "Clientes", sin la excepción de CLIENTES-1', () => {
@@ -432,11 +432,11 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(coverage.every((place) => place?.en.every((screen) => screen.startsWith('Clientes > ')))).toBe(true);
     // Ver, editar y eliminar se hacen desde la ficha del cliente que se busca.
     expect(coverage.map((place) => place?.en)).toEqual([
-      ['Clientes > Buscar un cliente…'],
-      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente'],
+      ['Clientes > Buscar un cliente'],
       ['Clientes > Agregar un cliente'],
-      ['Clientes > Buscar un cliente…'],
-      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente'],
+      ['Clientes > Buscar un cliente'],
     ]);
   });
 });
