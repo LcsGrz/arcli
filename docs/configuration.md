@@ -24,7 +24,7 @@ arcli config ruta
 
 Si el archivo no existe, `arcli config` lo crea automáticamente.
 
-ARCLI escribe `config.json` solo al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta` o el asistente) o para completar los valores por defecto que le falten. Abrir ARCLI o mirar la config no lo toca. Las claves que esta versión no conoce (las de una versión más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, aunque no salgan en `arcli config` ni en `--json`; las de adentro de una cuenta de `cuentas`, no. Las versiones anteriores a la que trae este cambio sí las borran.
+ARCLI escribe `config.json` al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` cuando guarda `cert.<entorno>` y `key.<entorno>`, o el asistente) y para completar los valores por defecto que le falten. Desde la 2.8.0, abrir ARCLI o mirar la config no lo toca, y las claves que esa versión no conoce (las de una versión más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, también las de adentro de cada cuenta de `cuentas`, aunque no salgan en `arcli config` ni en `--json`. Con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perder lo que no conoce.
 
 En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `plugins/` y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
