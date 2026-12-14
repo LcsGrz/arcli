@@ -215,6 +215,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** Repetir y las notas reconocen la alícuota de una factura cuyo IVA cae en el medio centavo, redondeado para arriba o para abajo (#436).
 - **Facturas:** en moneda extranjera, el tope del consumidor final y el mínimo de FCE usan el total en pesos exacto del Libro IVA (#437).
 - **Factura E:** el ejemplo completo de `arcli ejemplos` lleva la fecha de pago a 10 días de hoy: pasa cualquier día del año (#455).
+- **Consultas:** una B a consumidor final traída de ARCA se guarda con su documento 99 y ya no deja incompleto el mes de `libro-iva` (#PR).
 
 <details><summary>Detalle</summary>
 
@@ -233,6 +234,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Topes en pesos exactos.** Al facturar en moneda extranjera, ARCLI pasaba el total a pesos en punto flotante para compararlo con el tope de la RG 5700/2025 (identificar al consumidor final desde $ 10.000.000) y con el mínimo de FCE del receptor. Un total que en pesos caía en el medio centavo justo debajo del tope quedaba afuera: USD 7.750 a 1.290,32258 son $ 9.999.999,995, que el Libro IVA registra como $ 10.000.000,00, pero ARCLI no pedía identificar al consumidor final ni avisaba que correspondía FCE. Ahora el comando, `--cargar`, `--revisar` y el asistente usan la misma cuenta exacta que el Libro IVA, redondeada al centavo, y deciden igual que con un total en pesos de ese importe. En pesos nada cambia.
 
 **Ejemplos con fecha fija.** El ejemplo COMPLETA de la factura E en `arcli ejemplos` llevaba `--fecha-pago 15/11`: sin año, ARCLI toma la fecha más cercana a hoy, y entre mediados de noviembre y mediados de mayo esa fecha quedaba antes del comprobante y el ejemplo copiado tal cual fallaba (error 1674). Ahora lleva la fecha de pago a 10 días de hoy, como el vencimiento de los ejemplos de A, B y C. Pasaba lo mismo con el ejemplo de servicio de octubre de la referencia de comandos (`--vto 10/11`) y con `vencimientoPago` del JSON de `--cargar` en `llms.txt`: ahora usan `+10`. Los flags y el `--json` no cambian.
+
+**Consumidor final traído de ARCA en el Libro IVA.** Una B a consumidor final sin identificar emitida fuera de ARCLI (o en otra computadora) llegaba de ARCA con documento 99 y número 0, y ARCLI la guardaba sin el documento: `arcli libro-iva` de ese mes daba `VAT_BOOK_INCOMPLETE` con el motivo `sin-dato-de-cabecera`, y el `consultar --arca` que sugería no lo completaba. Ahora se guarda con tipo 99 y número 0, y el libro sale. Una ya guardada se completa con ese mismo `consultar … --arca`. Los archivos TXT y el `--json` no cambian.
 
 </details>
 

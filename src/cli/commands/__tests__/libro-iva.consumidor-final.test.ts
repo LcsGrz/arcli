@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { VatBookIncompleteDetails } from '../../../modules/vat-book/vat-book';
 import type { VatBookJson } from '../../../modules/vat-book/vat-book.presenter';
 import { recordFromIssuedVoucher } from '../../../modules/vouchers/voucher-record.mapping';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
@@ -7,11 +8,13 @@ import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-h
 import {
   CBTE_FILE,
   json,
+  jsonError,
   libroIva,
   linesOf,
   neighbors,
   seed,
   useVatBookCommand,
+  without,
   writtenFile,
 } from './libro-iva.fixture';
 
@@ -74,7 +77,7 @@ async function fromArca() {
 }
 
 describe('arcli libro-iva: una B a consumidor final traída de ARCA', () => {
-  it.fails('queda guardada con tipo 99 y documento 0, y el mes sale completo con ella', async () => {
+  it('queda guardada con tipo 99 y documento 0, y el mes sale completo con ella', async () => {
     const record = await fromArca();
 
     expect(record).toMatchObject({ receptorNumeroDocumento: '0', receptorTipoDocumento: 99 });
@@ -94,5 +97,37 @@ describe('arcli libro-iva: una B a consumidor final traída de ARCA', () => {
     // Campos 6 y 7 del diseño de registro: código de documento 99 y número 0 (cero con el 99, como pide ARCA).
     expect(line?.slice(56, 58)).toBe('99');
     expect(line?.slice(58, 78)).toBe('0'.repeat(20));
+  });
+
+  // Lo guardado antes del arreglo quedó sin el documento: lo que sugiere el libro (`consultar --arca`) lo vuelve a
+  // traer, y guardarlo de nuevo con el mismo CAE completa lo que faltaba (`already-saved`, evento `completado`).
+  it('una ya guardada sin el documento se destraba al volver a traerla con consultar --arca', async () => {
+    const record = await fromArca();
+
+    if (!record) {
+      throw new Error('No se guarda lo traído de ARCA.');
+    }
+
+    const before = without(without(record, 'receptorTipoDocumento'), 'receptorNumeroDocumento');
+
+    await seed([before, ...neighbors({ desde: 1, hasta: 1, puntoVenta: 3, tipo: 6 })]);
+
+    const error = jsonError<VatBookIncompleteDetails>(await libroIva('--periodo', '11/2026', '--json'));
+
+    expect(error.codigo).toBe('VAT_BOOK_INCOMPLETE');
+    expect(error.detalles.noRepresentables).toEqual([
+      expect.objectContaining({
+        comando: expect.stringMatching(/^arcli consultar fb 1 --pv 3 --arca\b/),
+        motivo: 'sin-dato-de-cabecera',
+        numero: 1,
+      }),
+    ]);
+
+    const [outcome] = await seed([record]);
+
+    expect(outcome).toMatchObject({ kind: 'already-saved' });
+    expect(json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'))).toMatchObject({
+      comprobantes: { cantidad: 1 },
+    });
   });
 });
