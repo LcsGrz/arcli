@@ -24,6 +24,8 @@ arcli config ruta
 
 Si el archivo no existe, `arcli config` lo crea automáticamente.
 
+ARCLI escribe `config.json` solo al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta` o el asistente) o para completar los valores por defecto que le falten. Abrir ARCLI o mirar la config no lo toca. Las claves que esta versión no conoce (las de una versión más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, aunque no salgan en `arcli config` ni en `--json`; las de adentro de una cuenta de `cuentas`, no. Las versiones anteriores a la que trae este cambio sí las borran.
+
 En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `plugins/` y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
 `arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "automático" (navegador), "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
