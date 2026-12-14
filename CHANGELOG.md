@@ -206,7 +206,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Consultas:** en `libro-iva`, los totales en pesos redondean el medio centavo para arriba y un comprobante extranjero sin neto muestra neto 0 (#434).
 - **Asistente:** Repetir y las notas reconocen la alícuota de una factura cuyo IVA cae en el medio centavo, redondeado para arriba o para abajo (#436).
 - **Facturas:** en moneda extranjera, el tope del consumidor final y el mínimo de FCE usan el total en pesos exacto del Libro IVA (#437).
-- **Factura E:** el ejemplo completo de `arcli ejemplos` lleva la fecha de pago a 10 días de hoy: pasa cualquier día del año (#PR).
+- **Factura E:** el ejemplo completo de `arcli ejemplos` lleva la fecha de pago a 10 días de hoy: pasa cualquier día del año (#455).
 
 <details><summary>Detalle</summary>
 
