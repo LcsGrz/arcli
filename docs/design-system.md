@@ -172,6 +172,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `cross`               | `✕`     | `x`            | Botón que deja como está                                         |
 | `done`                | `✔`     | `v`            | Pregunta respondida                                              |
 | `edit`                | `✎`     | `~`            | Botón que edita                                                  |
+| `retry`               | `↻`     | `@`            | Botón que vuelve a intentar                                      |
 | `bullet`              | `•`     | `-`            | Listas                                                           |
 | `separator`           | `·`     | `-`            | Datos en una línea                                               |
 | `dash`                | `—`     | `-`            | Dato y su valor actual                                           |
@@ -210,9 +211,10 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | Hace algo, termina el paso o sigue; también lo que borra o reemplaza | `✓`   | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `No, guardarlo así`, `No, seguir`, `Sí, configurar`, `Sí, eliminar` |
 | El "No" que deja todo como está, vuelve o lo deja para después       | `✕`   | `No, dejar sin emitir`, `No, dejarlo`, `No, volver a la lista`, `No, volver`, `Después`, `Ahora no`, `No volver a preguntar`   |
 | Edita, suma datos o pide otro                                        | `✎`   | `No, editar datos`, `Modificar los ítems`, `Sí, agregar más datos`, `Sí, agregar otra alícuota`, `No, ingresar otro monto`     |
+| Vuelve a intentar lo que falló, como una consulta a ARCA             | `↻`   | `Volver a consultar`                                                                                                           |
 | Vuelve a la pantalla anterior, al pie de una lista                   | `←`   | `Volver`, `Volver al menú`                                                                                                     |
 
-`confirm` pone `✓` en el "Sí" y `✕` en el "No". Si un lado lleva otro ícono, pasale `icons`, que cambia el ícono pero no lo saca: `{ icons: { no: 'check', yes: 'edit' } }` en "¿Agregás más datos?", donde el que guarda es el "No". Una lista con botones los arma con `actionChoice`. El test `button-icons.test.ts` frena un botón sin ícono y lleva la lista de los que quedan, con su motivo: hoy, "Seguir igual" y "Volver a consultar" de las tablas de WSFEX que no contestaron, porque reintentar no tiene ícono.
+`confirm` pone `✓` en el "Sí" y `✕` en el "No". Si un lado lleva otro ícono, pasale `icons`, que cambia el ícono pero no lo saca: `{ icons: { no: 'check', yes: 'edit' } }` en "¿Agregás más datos?", donde el que guarda es el "No". Una lista con botones los arma con `actionChoice`, y el test `button-icons.test.ts` frena un botón sin ícono.
 
 La respuesta que queda escrita (`✔ ¿Emitimos? Sí, emitir ahora`) va sin el ícono: es el `short` de la opción.
 

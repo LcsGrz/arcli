@@ -385,6 +385,12 @@ describe('tablas que no contestaron a tiempo, en la vista previa', () => {
     expect(script.asked.filter((message) => STILL_UNREAD.test(message))).toEqual([
       'Las tablas de monedas y actividades de WSFEX no contestaron a tiempo. ¿Qué hacemos?',
     ]);
+    // Los dos botones con su ícono: ✓ sigue y ↻ vuelve a consultar.
+    const [, buttons] = script.chooseStep.mock.calls.find(([message]) => STILL_UNREAD.test(message)) ?? [];
+    expect((buttons ?? []).map((choice) => stripAnsi((choice as { name: string }).name))).toEqual([
+      '✓ Seguir igual',
+      '↻ Volver a consultar',
+    ]);
     expect(output).toMatch(/tabla de monedas de WSFEX \(ARCA no contestó/);
     expect(output).toMatch(/tabla de actividades de WSFEX \(ARCA no contestó/);
     expect(tableReads()).toEqual(eachTable(1));

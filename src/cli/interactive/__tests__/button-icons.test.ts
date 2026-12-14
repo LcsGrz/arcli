@@ -29,31 +29,22 @@ function matches(pattern: RegExp): string[] {
   });
 }
 
-/*
- * Botones que quedan sin ícono, con su motivo. Si uno se arregla, sacalo de acá.
- *
- * - "Seguir igual" y "Volver a consultar" (las tablas de WSFEX que no contestaron, emission-closing.ts): reintentar no
- *   tiene ícono en el tema, y ✓ en las dos no las distingue. Queda para decidir si se suma uno (↻).
- */
-const WITHOUT_ICON = [
-  { file: 'emission-closing.ts', label: 'CONTINUE_LABEL' },
-  { file: 'emission-closing.ts', label: 'RETRY_LABEL' },
-];
-
 describe('íconos de los botones del asistente', () => {
   it('ningún confirm saca el ícono de un botón (icons en null)', () => {
     expect(matches(/icons:\s*\{[^}]*\bnull\b[^}]*\}/g)).toEqual([]);
   });
 
-  it('ningún "Sí", "No" o "Todavía no" de una lista va sin ícono: se arma con actionChoice', () => {
-    expect(matches(/\bname:\s*['"`](?:Sí|No|Todavía no|Ahora no|Después)(?!\p{L})[^'"`]*['"`]/gu)).toEqual([]);
+  it('ningún "Sí", "No", "Todavía no" o "Volver a consultar" de una lista va sin ícono: se arma con actionChoice', () => {
+    expect(
+      matches(
+        /\bname:\s*['"`](?:Sí|No|Todavía no|Ahora no|Después|Reintentar|Volver a intentar|Volver a consultar|Probar de nuevo)(?!\p{L})[^'"`]*['"`]/gu,
+      ),
+    ).toEqual([]);
   });
 
-  it('los botones que quedan sin ícono siguen siendo los de la lista, cada uno con su motivo', () => {
-    for (const { file, label } of WITHOUT_ICON) {
-      const source = readFileSync(join(ROOT, file), 'utf8');
-
-      expect(source, `${file}: ${label}`).toMatch(new RegExp(`\\bname:\\s*${label}\\b`));
-    }
+  // Un botón con el texto en una constante ("Volver a consultar" de las tablas de WSFEX) también va con actionChoice.
+  // "Borrar (queda sin cargar)" no es un botón: es una fila más de la lista de valores de un dato habitual.
+  it('ninguna opción toma el texto de una constante de botón (`*_LABEL`) sin ícono', () => {
+    expect(matches(/\bname:\s*(?!CLEAR_LABEL\b)[A-Z][A-Z_]*_LABEL\b/g)).toEqual([]);
   });
 });
