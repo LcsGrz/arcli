@@ -284,17 +284,25 @@ export function caes(file: string): string[] {
   );
 }
 
+/** La base que tiene otro hilo (`holdInWorker`). */
+interface HeldInWorker {
+  /** Cuándo terminó el hilo. */
+  readonly done: Promise<unknown>;
+  /** Si todavía la tiene. */
+  readonly held: () => boolean;
+  /** Le pide que la suelte ya, sin esperar a los `holdMs`. */
+  readonly release: () => void;
+  /** Si la soltó porque se lo pidieron (`release`) y no porque pasaron los `holdMs`; `undefined` si todavía la tiene. */
+  readonly releasedOnRequest: () => boolean | undefined;
+}
+
 /**
  * Otro hilo abre `file` y corre `sql` (que toma la base: `BEGIN IMMEDIATE`, o `BEGIN; SELECT …` para leer), y la suelta
- * (`ROLLBACK`) a los `holdMs`. Vuelve cuando ya la tomó: `held` dice si todavía la tiene y `done`, cuándo terminó.
+ * (`ROLLBACK`) cuando se lo piden (`release`) o, si nadie se lo pide, a los `holdMs`. Vuelve cuando ya la tomó.
  */
-export async function holdInWorker(
-  file: string,
-  sql: string,
-  holdMs: number,
-): Promise<{ readonly done: Promise<unknown>; readonly held: () => boolean }> {
-  // [0]: 1 tomada, 2 suelta.
-  const state = new Int32Array(new SharedArrayBuffer(4));
+export async function holdInWorker(file: string, sql: string, holdMs: number): Promise<HeldInWorker> {
+  // [0]: 1 tomada, 2 suelta. [1]: 1 si se pidió soltarla. [2]: 1 si la soltó por el pedido, 2 por los `holdMs`.
+  const state = new Int32Array(new SharedArrayBuffer(12));
   const worker = new Worker(
     `
     const { workerData } = require('node:worker_threads');
@@ -304,7 +312,8 @@ export async function holdInWorker(
     database.exec(sql);
     Atomics.store(state, 0, 1);
     Atomics.notify(state, 0);
-    Atomics.wait(state, 0, 1, holdMs);
+    const woke = Atomics.wait(state, 1, 0, holdMs);
+    Atomics.store(state, 2, woke === 'timed-out' ? 2 : 1);
     database.exec('ROLLBACK');
     database.close();
     Atomics.store(state, 0, 2);
@@ -317,5 +326,13 @@ export async function holdInWorker(
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 
-  return { done, held: () => Atomics.load(state, 0) === 1 };
+  return {
+    done,
+    held: () => Atomics.load(state, 0) === 1,
+    release: () => {
+      Atomics.store(state, 1, 1);
+      Atomics.notify(state, 1);
+    },
+    releasedOnRequest: () => (Atomics.load(state, 0) === 2 ? Atomics.load(state, 2) === 1 : undefined),
+  };
 }

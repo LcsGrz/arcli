@@ -117,6 +117,16 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
   let atKill: string | undefined;
   /** Los `once` de SIGTERM del runner: la señal de la pregunta les llega (se reponen los de antes) y los consume. */
   let runnerListeners: NodeJS.SignalsListener[] = [];
+  /**
+   * El de when-exit (lo trae `conf`), nuevo en cada test: con la señal, termina el proceso. El de verdad termina una
+   * sola vez por proceso (`exited`) y acá el proceso sigue (`kill` es falso): desde la primera señal queda puesto sin
+   * hacer nada, y la pregunta no reenvía la señal porque hay otro que la ataja. Con él, que la señal siga su curso
+   * dependía de lo que dejaran los tests anteriores (un eco de 500 ms todavía escuchando, o no): en el CI de Windows
+   * nadie llamaba a `kill`.
+   */
+  const endsProcess: NodeJS.SignalsListener = (signal) => {
+    process.kill(process.pid, signal);
+  };
 
   beforeEach(() => {
     runnerListeners = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
@@ -131,9 +141,11 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
 
       return true;
     });
+    process.once('SIGTERM', endsProcess);
   });
 
   afterEach(() => {
+    process.off('SIGTERM', endsProcess);
     runnerListeners
       .filter((listener) => !process.rawListeners('SIGTERM').includes(listener))
       .forEach((listener) => process.on('SIGTERM', listener));

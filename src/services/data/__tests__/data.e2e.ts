@@ -212,10 +212,20 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
   it('un proceso que guarda sin parar y muere no pierde lo que avisó', async () => {
     const { dataDirectory, file } = await baseWith(1);
     const writer = start(['confirmador', dataDirectory, 100]);
+    const started = Date.now();
 
-    for (const deadline = Date.now() + HANG_MS; lines(writer).length < 20; await pause(2)) {
+    for (const deadline = started + HANG_MS; lines(writer).length < 20; await pause(2)) {
       if (exited(writer) || Date.now() > deadline) {
-        throw new Error(`El proceso no guardó: ${writer.output.stderr.slice(-800)}`);
+        // En el CI de Windows (10/12) no llegó a 20 en 30 s, sin nada en stderr: lo que dijo y si seguía vivo
+        // distinguen un proceso lento de uno trabado.
+        const state = exited(writer)
+          ? `terminó (${String(writer.process.exitCode ?? writer.process.signalCode)})`
+          : 'seguía vivo';
+
+        throw new Error(
+          `El proceso no guardó 20 en ${Date.now() - started} ms: dijo ${lines(writer).length} y ${state}. ` +
+            `stderr: ${writer.output.stderr.slice(-800)}`,
+        );
       }
     }
 
