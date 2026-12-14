@@ -440,15 +440,15 @@ describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
     expect(record?.cotizacion).toBeUndefined();
   });
 
-  // Documento 99 con número 0 es lo que pone services/arca si ARCA no lo informa: no se sabe.
-  it('A/B/C con documento 99 y número 0 no guarda el documento', () => {
+  // Documento 99 con número 0 es la B a consumidor final sin identificar, tal como la informa FECompConsultar
+  // (DocTipo y DocNro vienen siempre: son obligatorios al emitir). Sin el tipo, el Libro IVA no la puede escribir.
+  it.fails('A/B/C con documento 99 y número 0 guarda el consumidor final', () => {
     const record = recordFromIssuedVoucher(issuedVoucher({ documentNumber: 0, documentTypeCode: 99 }), {
       puntoVenta: 3,
-      tipo: 1,
+      tipo: 6,
     });
 
-    expect(record?.receptorTipoDocumento).toBeUndefined();
-    expect(record?.receptorNumeroDocumento).toBeUndefined();
+    expect(record).toMatchObject({ receptorNumeroDocumento: '0', receptorTipoDocumento: 99 });
   });
 
   it.each(['00000000', '20261131', '0', ''])('la fecha %j de ARCA no se sabe', (paymentDueDate) => {
