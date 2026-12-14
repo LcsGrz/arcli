@@ -308,8 +308,8 @@ Un comprobante puede llevar hasta cuatro fechas, y cada una responde a una pregu
 Ejemplos:
 
 ```bash
-# Servicio de octubre, facturado hoy, que vence el 10/11
-arcli fc -m 1000 --cs --cfinal --sd 1/10 --sh 31/10 --vto 10/11
+# Servicio del 1 de este mes a hoy, facturado hoy, que vence en 10 días
+arcli fc -m 1000 --cs --cfinal --sd 1 --sh hoy --vto +10
 
 # Nota de crédito por un descuento sobre todo lo facturado en octubre de 2026
 arcli ncc -m 500 --cs --cfinal --pd 1/10/2026 --ph 31/10/2026

@@ -558,10 +558,7 @@ async function findInvalid(examples: readonly Example[]): Promise<string[]> {
   return invalid;
 }
 
-describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (epoch, now) => {
-  // Tests primero: en diciembre fallan el ejemplo completo de la E (`--fecha-pago 15/11`) y dos de los docs.
-  const failsInDecember = epoch === 'mediados de diciembre' ? it.fails : it;
-
+describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (_epoch, now) => {
   beforeAll(() => {
     NOW = now;
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -598,15 +595,15 @@ describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (epoch, now) => {
     expect(await findInvalid(collectHelpExamples())).toEqual([]);
   });
 
-  failsInDecember('accepts every example of arcli ejemplos', { timeout: 30_000 }, async () => {
+  it('accepts every example of arcli ejemplos', { timeout: 30_000 }, async () => {
     expect(await findInvalid(collectExamplesCommand())).toEqual([]);
   });
 
-  failsInDecember('accepts every billing command in docs, README and llms.txt', { timeout: 30_000 }, async () => {
+  it('accepts every billing command in docs, README and llms.txt', { timeout: 30_000 }, async () => {
     expect(await findInvalid(collectDocExamples())).toEqual([]);
   });
 
-  failsInDecember('accepts every --cargar JSON example in docs and llms.txt', async () => {
+  it('accepts every --cargar JSON example in docs and llms.txt', async () => {
     const invalid: string[] = [];
 
     for (const example of collectJsonExamples()) {
