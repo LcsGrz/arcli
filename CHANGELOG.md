@@ -196,6 +196,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Asistente:** escribir filtra solo en las listas de datos (clientes, monedas, comprobantes, cuentas, tipos de ARCA); los menús y los botones ya no.
+
+<details><summary>Detalle</summary>
+
+**Filtrar solo en las listas de datos.** Antes, escribir filtraba en casi cualquier lista del asistente, también en el menú principal, en "¿Qué querés hacer con tus clientes?" y en preguntas de dos o tres botones, y la ayuda de teclas decía siempre "escribí para filtrar". Ahora filtran solo las listas de datos: clientes, monedas, los tipos de comprobante y los emitidos, cuentas bancarias, copias de los datos locales y tipos de ARCA (condiciones frente al IVA, alícuotas, incoterms, idiomas, las tablas de ARCA y las categorías del monotributo). En un menú o una pregunta con botones, escribir no hace nada y la ayuda no lo ofrece: se elige con las flechas y Enter. Los comandos, los flags y el comando equivalente no cambian.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Asistente:** con la base tomada por otro ARCLI, **Cargar más…** ya no congela la pantalla: muestra los comprobantes enseguida y guarda después (#392).
