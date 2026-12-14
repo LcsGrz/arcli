@@ -103,8 +103,8 @@ async function run(
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
     read.stdout += chunk;
 
-    // Con el menu ya dibujado y las conexiones abiertas.
-    if (keys !== undefined && stripVTControlCharacters(read.stdout).includes('para filtrar')) {
+    // Con el menu ya dibujado (su ayuda de teclas, la ultima linea, dice "esc salir") y las conexiones abiertas.
+    if (keys !== undefined && stripVTControlCharacters(read.stdout).includes('esc salir')) {
       const pressed = keys;
 
       keys = undefined;
