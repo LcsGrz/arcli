@@ -215,7 +215,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** Repetir y las notas reconocen la alícuota de una factura cuyo IVA cae en el medio centavo, redondeado para arriba o para abajo (#436).
 - **Facturas:** en moneda extranjera, el tope del consumidor final y el mínimo de FCE usan el total en pesos exacto del Libro IVA (#437).
 - **Factura E:** el ejemplo completo de `arcli ejemplos` lleva la fecha de pago a 10 días de hoy: pasa cualquier día del año (#455).
-- **Consultas:** una B a consumidor final traída de ARCA se guarda con su documento 99 y ya no deja incompleto el mes de `libro-iva` (#PR).
+- **Consultas:** una B a consumidor final traída de ARCA se guarda con su documento 99 y ya no deja incompleto el mes de `libro-iva` (#454).
 
 <details><summary>Detalle</summary>
 
