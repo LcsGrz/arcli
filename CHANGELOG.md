@@ -321,7 +321,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Asistente:** si repetís una respuesta que el control final rechazó, como alícuotas que no suman el monto, vuelve a esa pregunta, no a los opcionales.
+- **Asistente:** si repetís una respuesta que el control final rechazó, como alícuotas que no suman el monto, vuelve a esa pregunta, no a los opcionales (#450).
 
 <details><summary>Detalle</summary>
 
