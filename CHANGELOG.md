@@ -329,6 +329,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
+- **Asistente:** si repetís una respuesta que el control final rechazó, como alícuotas que no suman el monto, vuelve a esa pregunta, no a los opcionales (#450).
+
+<details><summary>Detalle</summary>
+
+**Una respuesta rechazada que se repite.** Cuando el control final rechaza una respuesta (por ejemplo, varias alícuotas que no suman lo gravado del monto total), el asistente vuelve a esa pregunta con el aviso. Si respondías lo mismo, como "No, seguir" en "¿Agregamos otra alícuota?", la vista previa lo rechazaba por lo mismo y volvía a la última pregunta del flujo, que en facturas, recibos, FCE, notas y Repetir es "¿Agregamos algún opcional?": un Enter de más ahí confirmaba la selección y abría otra pregunta. Ahora vuelve a la pregunta que rechazó la respuesta, otra vez con el aviso; Esc sigue volviendo a las anteriores. Esc en "¿Emitimos?" sigue volviendo a la última pregunta.
+
+</details>
+
 ### 🔒 Seguridad
 
 - **PDF:** `arcli pdf instalar` instala las versiones exactas de cada dependencia del plugin que fija ARCLI, sin correr scripts (#385).

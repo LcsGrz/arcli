@@ -66,6 +66,32 @@ describe('runWizard: finalize con un dueño que insiste', () => {
     expect(runs.map(({ error }) => error)).toEqual([undefined, 'b tiene que ser bueno', 'b tiene que ser bueno']);
   });
 
+  // La vista previa rechaza lo que se insistio por la misma regla: no vuelve a la ultima pregunta, que puede ser otra.
+  it('si la vista previa rechaza lo que el dueño insistio, vuelve al dueño con el error y no a la ultima pregunta', async () => {
+    const { runs, steps } = scriptedSteps({ b: ['malo', 'malo', 'bueno'], c: ['1'] }, { b: {}, c: {} });
+    const confirmed: unknown[] = [];
+
+    const state = await runWizard(steps, {}, new Map(), {
+      // Como `rejectedAsBack`: con la regla que falla, la vista previa no se arma y vuelve.
+      confirm: async (current) => {
+        confirmed.push(current.b);
+
+        return current.b === 'malo' ? BACK : undefined;
+      },
+      finalize,
+    });
+
+    expect(state).toEqual({ b: 'bueno', c: '1' });
+    expect(confirmed).toEqual(['malo', 'bueno']);
+    // c (la ultima pregunta) no se vuelve a preguntar: pasa con su respuesta despues del dueño (TUI-50).
+    expect(runs.map(({ error, name }) => [name, error])).toEqual([
+      ['b', undefined],
+      ['c', undefined],
+      ['b', 'b no puede ser malo'],
+      ['b', 'b no puede ser malo'],
+    ]);
+  });
+
   it('busca al dueño en lo respondido, no en un paso salteado que tambien lo escribe', async () => {
     const { runs, steps } = scriptedSteps(
       { a: ['1'], b: ['malo', 'bueno'] },
