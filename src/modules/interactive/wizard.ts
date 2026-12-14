@@ -453,6 +453,20 @@ export async function runWizard<S>(
 
     return -1;
   };
+  /** El error de `finalize` con todas las respuestas, con sus campos y su clave (los campos juntos), o `undefined`. */
+  const finalFailureOf = (
+    current: S,
+  ): { readonly fields: readonly string[]; readonly key: string; readonly message: string } | undefined => {
+    const failed = options.finalize?.(current);
+
+    if (!failed) {
+      return undefined;
+    }
+
+    const fields = typeof failed.field === 'string' ? [failed.field] : failed.field;
+
+    return { fields, key: fields.join(','), message: failed.message };
+  };
   /** Campos cuyo dueño volvio a dar la misma respuesta despues del error: `finalize` ya no vuelve por ellos. */
   const insisted = new Set<string>();
   /** Con `resume`, el paso donde arranca: los anteriores se dan por respondidos con lo que tenian. */
@@ -505,11 +519,8 @@ export async function runWizard<S>(
 
       // Al reabrir la lista, lo de antes de editar ya paso `finalize`: no se controla de nuevo.
       if (!reopen) {
-        const failed = options.finalize?.(state);
-        const fields = failed ? (typeof failed.field === 'string' ? [failed.field] : failed.field) : [];
-        const key = fields.join(',');
-
-        const owner = failed && !insisted.has(key) ? ownerIndex(history, fields) : -1;
+        const failed = finalFailureOf(state);
+        const owner = failed && !insisted.has(failed.key) ? ownerIndex(history, failed.fields) : -1;
 
         if (failed && owner >= 0) {
           const failedState = state;
@@ -517,7 +528,7 @@ export async function runWizard<S>(
           ({ index, state } = history[owner] as (typeof history)[number]);
           retryPass = { before: failedState, from: index };
           history.length = owner;
-          failure = { answer: answers.get(steps[index]?.name ?? ''), fields, index, key, message: failed.message };
+          failure = { ...failed, answer: answers.get(steps[index]?.name ?? ''), index };
           continue;
         }
       }
@@ -553,14 +564,32 @@ export async function runWizard<S>(
         return state;
       }
 
+      // Lo que el dueño insistio no paso `finalize` y la vista previa lo rechaza por lo mismo: se vuelve al dueño con
+      // el error, como `finalize`, y no a la ultima pregunta, que puede ser otra (en un grupo de opcionales, su
+      // seleccion). Si no, un Enter de mas en la ultima pregunta cae en otra que no tiene que ver con el error.
+      const failed = finalFailureOf(state);
+      const insistedFailure = failed && insisted.has(failed.key) ? failed : undefined;
+      const owner = insistedFailure ? ownerIndex(history, insistedFailure.fields) : -1;
+
+      // De vuelta desde la vista previa: si la misma respuesta vuelve a fallar, `finalize` vuelve a llevar al dueño.
+      insisted.clear();
+
+      if (insistedFailure && owner >= 0) {
+        const failedState = state;
+
+        ({ index, state } = history[owner] as (typeof history)[number]);
+        retryPass = { before: failedState, from: index };
+        history.length = owner;
+        failure = { ...insistedFailure, answer: answers.get(steps[index]?.name ?? ''), index };
+        continue;
+      }
+
       const last = history.pop();
 
       if (!last) {
         return undefined;
       }
 
-      // De vuelta desde la vista previa: si la misma respuesta vuelve a fallar, `finalize` vuelve a llevar al dueño.
-      insisted.clear();
       ({ index, state } = last);
       continue;
     }

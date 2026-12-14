@@ -411,47 +411,46 @@ describe('reglas de ARCA en el asistente (#220)', () => {
       return script.chooseStep.mock.calls.filter(([message]) => SUMMARY.test(message)).map(([, , marked]) => marked);
     }
 
-    // Tests primero: el primer Enter repite lo que la suma rechazó; la vista previa lo rechaza igual y volvía a la
-    // selección de opcionales, donde caía el segundo Enter.
-    it.fails(
-      'factura A: el primer Enter vuelve al resumen de las alícuotas y el segundo elige su opción marcada',
-      async () => {
-        script = createScript([
-          [/comprobante/, 'Factura A'],
-          [/A quién/, 'Con CUIT'],
-          [/CUIT del receptor/, '30-70996581-2'],
-          [/Condición frente al IVA/, 'Responsable inscripto'],
-          [/Qué estás facturando/, 'Servicios'],
-          [/Monto total/, '2.000'],
-          [/Agregamos/, ['Alícuota']],
-          [/^Alícuota de IVA:/, 'Varias alícuotas'],
-          [/^Alícuota 1:/, '21%'],
-          [/^Monto con IVA al 21%/, '1.210'],
-          [/^Alícuota 2:/, '10,5%'],
-          [/^Monto con IVA al 10,5%/, '552,50'],
-          [SUMMARY, 'No, seguir'],
-          // El control final de la suma vuelve al resumen, con el aviso. Primer Enter: la misma respuesta.
-          [SUMMARY, 'No, seguir'],
-          // La vista previa la rechaza por lo mismo: de vuelta en el resumen. Segundo Enter: la opción marcada.
-          [SUMMARY, 'Sí, agregar otra alícuota'],
-          [/^Alícuota 3:/, '27%'],
-          // Enter: lo que falta del monto total.
-          [/^Monto con IVA al 27%/, ''],
-          [SUMMARY, 'No, seguir'],
-          [/Emitimos/, 'No, dejar sin emitir'],
-        ]);
+    // El primer Enter repite lo que la suma rechazó y la vista previa lo rechaza por lo mismo: antes volvía a la
+    // selección de opcionales (la última pregunta del flujo), donde caía el segundo Enter.
+    it('factura A: el primer Enter vuelve al resumen de las alícuotas y el segundo elige su opción marcada', async () => {
+      script = createScript([
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '2.000'],
+        [/Agregamos/, ['Alícuota']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '1.210'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '552,50'],
+        [SUMMARY, 'No, seguir'],
+        // El control final de la suma vuelve al resumen, con el aviso. Primer Enter: la misma respuesta.
+        [SUMMARY, 'No, seguir'],
+        // La vista previa la rechaza por lo mismo: de vuelta en el resumen. Segundo Enter: la opción marcada.
+        [SUMMARY, 'Sí, agregar otra alícuota'],
+        [/^Alícuota 3:/, '27%'],
+        // Enter: lo que falta del monto total.
+        [/^Monto con IVA al 27%/, ''],
+        [SUMMARY, 'No, seguir'],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ]);
 
-        const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createSession();
 
-        await runInvoiceFlow(session);
+      await runInvoiceFlow(session);
 
-        expect(script.asked.filter((message) => /algún opcional/.test(message))).toHaveLength(1);
-        // El segundo Enter cae en el resumen, con "Sí, agregar otra alícuota" marcada porque falta repartir.
-        expect(summaryDefaults()).toEqual([true, true, true, false]);
-        expect(printed()).toMatch(/Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 237,50 al 27%/);
-        expect(billingGateway.createVoucher).not.toHaveBeenCalled();
-      },
-    );
+      expect(script.asked.filter((message) => /algún opcional/.test(message))).toHaveLength(1);
+      // El segundo Enter cae en el resumen, con "Sí, agregar otra alícuota" marcada porque falta repartir.
+      expect(summaryDefaults()).toEqual([true, true, true, false]);
+      expect(script.asked.filter((message) => SUMMARY.test(message)).at(-1)).toMatch(
+        /^Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 237,50 al 27%\./,
+      );
+      expect(billingGateway.createVoucher).not.toHaveBeenCalled();
+    });
   });
 
   describe('notas sobre una factura en moneda extranjera (note-currency.ts)', () => {

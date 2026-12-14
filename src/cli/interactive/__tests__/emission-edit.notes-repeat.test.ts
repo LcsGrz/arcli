@@ -461,6 +461,79 @@ describe('Repetir una factura con varias alícuotas y otro monto', () => {
     expect(shown()).toMatch(assistantNotice);
     expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
   });
+
+  it('con las mismas alícuotas después del aviso, la vista previa las rechaza y vuelve a ellas, no a los opcionales', async () => {
+    const requests = await walk(
+      [
+        [/Qué comprobante querés repetir/, 'Factura B'],
+        [/Cuál repetimos/, '00003-00000021'],
+        [/Mismo monto/, 'No'],
+        [/Monto total/, '2.420'],
+        [/Período del servicio/, 'Este mes'],
+        [/Agregamos/, []],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        // Las mismas: el control final las deja pasar y la vista previa las rechaza por lo mismo.
+        [/Agregamos otra alícuota/, 'No, seguir'],
+        // De vuelta en el resumen de las alícuotas con el aviso, y no en "¿Agregamos algún opcional?".
+        ...fixRates,
+        NO_EMIT,
+      ],
+      repeat(approvingSession({}, historyOf(6, [original]))),
+    );
+
+    expect(screens.asked.filter((message) => /algún opcional/.test(message))).toHaveLength(1);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
+  });
+});
+
+describe('una nota con varias alícuotas que no suman su monto', () => {
+  const twoRates: IssuedVoucher = {
+    cae: '86400940834693',
+    concept: 2,
+    date: '20261110',
+    documentNumber: 30709965812,
+    documentTypeCode: 80,
+    ivaAliquots: [
+      { amount: 210, base: 1000, id: 5 },
+      { amount: 52.5, base: 500, id: 4 },
+    ],
+    ivaAmount: 262.5,
+    netAmount: 1500,
+    number: 14,
+    total: 1762.5,
+  };
+
+  it('con las mismas después del aviso, la vista previa las rechaza y vuelve a ellas, no a los opcionales', async () => {
+    const requests = await walk(
+      [
+        [/Sobre qué comprobante/, 'Facturas'],
+        [/Qué factura\?/, 'Factura A'],
+        [/A qué la asociamos/, 'A una factura'],
+        [/Sobre qué factura A/, '00003-00000014'],
+        [/Total o parcial/, 'Parcial'],
+        [/Monto de la nota de crédito/, '605'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/^Alícuota de IVA del comprobante:/, 'Varias alícuotas'],
+        [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, 'No, seguir'],
+        [/Agregamos/, []],
+        // El control final vuelve al resumen con el aviso; las mismas pasan y la vista previa las rechaza.
+        [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, 'No, seguir'],
+        // De vuelta en el resumen, y no en "¿Agregamos algún opcional?", la última pregunta.
+        [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, BACK],
+        [/^Monto con IVA al 10,5%/, BACK],
+        [/^Alícuota 2:/, BACK],
+        [/^Monto con IVA al 21%/, '484'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '121'],
+        [/Van \$ 484 al 21% y \$ 121 al 10,5%/, 'No, seguir'],
+        NO_EMIT,
+      ],
+      creditNote(approvingSession({}, historyOf(1, [twoRates]))),
+    );
+
+    expect(screens.asked.filter((message) => /algún opcional/.test(message))).toHaveLength(1);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 605 });
+  });
 });
 
 describe('los datos que pasan sin preguntar no pisan lo editado (H0, TUI-29 PR 2b)', () => {
