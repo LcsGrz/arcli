@@ -23,6 +23,7 @@ const allDocs = readdirSync(docsDir)
   .join('\n');
 const cliReference = read('docs/cli-reference.md');
 const configuration = read('docs/configuration.md');
+const development = read('docs/development.md');
 const llms = read('llms.txt');
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -46,9 +47,12 @@ const INTERNAL_COMMANDS = new Set(['storybook']);
 function collect(program: Command) {
   const commands: string[][] = [];
   const flags = new Set<string>();
+  /** Los de las herramientas de desarrollo: van en docs/development.md, no en la referencia ni en llms.txt. */
+  const internalFlags = new Set<string>();
   const walk = (command: Command, path: string[]) => {
     for (const option of command.options) {
-      if (option.long && !option.hidden) flags.add(option.long);
+      if (option.long && !option.hidden)
+        (INTERNAL_COMMANDS.has(path[0] ?? '') ? internalFlags : flags).add(option.long);
     }
     for (const sub of command.commands) {
       if (UNDOCUMENTED_COMMANDS.has(sub.name())) continue;
@@ -57,10 +61,14 @@ function collect(program: Command) {
     }
   };
   walk(program, []);
-  return { commands, flags: [...flags].filter((flag) => !UNDOCUMENTED_FLAGS.has(flag)) };
+  return {
+    commands,
+    flags: [...flags].filter((flag) => !UNDOCUMENTED_FLAGS.has(flag)),
+    internalFlags: [...internalFlags],
+  };
 }
 
-const { commands, flags } = collect(createProgram());
+const { commands, flags, internalFlags } = collect(createProgram());
 
 describe('docs al día con el CLI', () => {
   it('encuentra comandos y flags para revisar', () => {
@@ -82,6 +90,10 @@ describe('docs al día con el CLI', () => {
     ['llms.txt', llms],
   ])('cada flag aparece en %s', (_name, doc) => {
     expect(flags.filter((flag) => !mentions(doc, flag))).toEqual([]);
+  });
+
+  it('cada flag de una herramienta de desarrollo aparece en docs/development.md', () => {
+    expect(internalFlags.filter((flag) => !mentions(development, flag))).toEqual([]);
   });
 
   it.each([

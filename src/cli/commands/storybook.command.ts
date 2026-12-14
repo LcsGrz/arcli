@@ -2,9 +2,15 @@ import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { buildVoucherReview } from '../../modules/billing/voucher-review';
-import { renderStorybookShowcase, type StorybookScene } from '../../modules/storybook/showcase';
+import {
+  renderStorybookShowcase,
+  STORYBOOK_SCENE_ORDER,
+  type StorybookAppScenes,
+  type StorybookScene,
+} from '../../modules/storybook/showcase';
 import { writeTerminalOutput } from '../../ui';
 import { configureSpanishHelp, createStorybookHelp } from '../help';
+import { showStorybookScenes } from '../interactive/prompts';
 import { CLI_VERSION } from '../version';
 
 import { formatVoucherReviewAsText } from './voucher-review.output';
@@ -63,16 +69,28 @@ export function registerStorybookCommand(program: Command): void {
     .command('storybook', { hidden: true })
     .description('ver escenas visuales del CLI con datos de ejemplo')
     .argument('[escena]', SCENE_LIST)
-    .action((scene?: string) => {
+    .option('--completo', 'todas las escenas seguidas, aunque haya terminal')
+    .action(async (scene: string | undefined, options: { completo?: boolean }) => {
       if (scene && !STORYBOOK_SCENES.includes(scene as StorybookScene)) {
         throw new InputValidationError(`La escena "${scene}" no es válida. Usá ${SCENE_LIST}.`);
       }
 
-      writeTerminalOutput(
-        renderStorybookShowcase(scene as StorybookScene | undefined, CLI_VERSION, {
-          comprobantes: [voucherReviewSample()],
-        }),
-      );
+      const fromApp: StorybookAppScenes = { comprobantes: [voucherReviewSample()] };
+
+      // En una terminal, de a una escena con ←/→: todas seguidas no dejan ver el comienzo. A un archivo o un pipe, todas.
+      if (!scene && !options.completo && process.stdin.isTTY && process.stdout.isTTY) {
+        await showStorybookScenes(
+          STORYBOOK_SCENE_ORDER.map((label, position) => ({
+            index: position + 1,
+            label,
+            panel: renderStorybookShowcase(label, CLI_VERSION, fromApp),
+          })),
+        );
+
+        return;
+      }
+
+      writeTerminalOutput(renderStorybookShowcase(scene as StorybookScene | undefined, CLI_VERSION, fromApp));
     })
     .addHelpText('after', createStorybookHelp());
 

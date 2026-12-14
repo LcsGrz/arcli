@@ -14,6 +14,10 @@ const UP = '\u001B[A';
 const DOWN = '\u001B[B';
 const ESCAPE = '\u001B';
 const CTRL_C = '\u0003';
+const PAGE_DOWN = '\u001B[6~';
+const PAGE_UP = '\u001B[5~';
+const HOME = '\u001B[H';
+const END = '\u001B[F';
 const DIM = '\u001B[2m';
 const CYAN = '\u001B\\[36m';
 
@@ -385,6 +389,28 @@ describe('terminales chicas', () => {
     expect(frames[34]?.[2]).toBe('FACTURA C · 2 DE 2');
     // Lo que se ve nunca pasa del alto: @inquirer puede borrarlo entero en cada tecla.
     expect(terminal.history().filter((line) => line.includes('FACTURA C · 1 DE 2'))).toHaveLength(0);
+  });
+
+  it('PgDn y PgUp mueven la ventana de a una pantalla, Inicio y Fin a las puntas; espacio sigue sacando', async () => {
+    withoutColor();
+
+    const { frames } = await run([PAGE_DOWN, END, PAGE_UP, HOME, SPACE, ENTER], {
+      config: { items: items(2, 30) },
+      rows: 12,
+    });
+
+    expect(frames.slice(1, 5).map((frame) => frame.slice(2, 4))).toEqual([
+      ['  ↑ 6 más', 'fila 6 del #1'],
+      // Fin: como ↓ hasta el final.
+      ['  ↑ 24 más', 'fila 24 del #1'],
+      ['  ↑ 18 más', 'fila 18 del #1'],
+      ['FACTURA C · 1 DE 2', 'fila 1 del #1'],
+    ]);
+    // En la vista previa espacio no baja: saca el actual.
+    expect(stripOf(frames[5])).toBe('◎ ●  1 de 2 · 1 se emite');
+    expect(frames[5]?.[2]).toBe('FACTURA C · 1 DE 2');
+    // La línea de teclas del lote no cambia: las nombra solo la vista de escenas.
+    expect(frames[1]?.at(-1)).toBe('←→ otro comprobante · ↑↓ ver más · espacio no emitir · ⏎ seguir · esc salir');
   });
 
   // Lo dibujado nunca pasa del alto, contando la línea del cursor: si pasara, cada tecla dejaría una copia arriba.

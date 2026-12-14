@@ -1043,6 +1043,22 @@ export interface StorybookAppScenes {
 }
 
 /** El storybook completo o una escena; `version`, la de arcli, va debajo del logo como en la ayuda. */
+/** El orden de las escenas en la salida completa y en la vista de a una de `arcli storybook`. */
+export const STORYBOOK_SCENE_ORDER: readonly StorybookScene[] = [
+  'colores',
+  'bordes',
+  'componentes',
+  'configuracion',
+  'datos',
+  'clientes',
+  'comprobantes',
+  'exportacion',
+  'consultas',
+  'certificados',
+  'json',
+  'errores',
+];
+
 export function renderStorybookShowcase(
   scene?: StorybookScene,
   version?: string,
@@ -1067,22 +1083,7 @@ export function renderStorybookShowcase(
   };
 
   if (!scene) {
-    const order: readonly StorybookScene[] = [
-      'colores',
-      'bordes',
-      'componentes',
-      'configuracion',
-      'datos',
-      'clientes',
-      'comprobantes',
-      'exportacion',
-      'consultas',
-      'certificados',
-      'json',
-      'errores',
-    ];
-
-    return [showcaseIndex(), logo, ...order.map((name) => scenes[name]())].join('\n\n');
+    return [showcaseIndex(), logo, ...STORYBOOK_SCENE_ORDER.map((name) => scenes[name]())].join('\n\n');
   }
 
   return scenes[scene]();

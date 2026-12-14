@@ -21,6 +21,7 @@ import {
   scrollHint,
   shouldUseColor,
   stripAnsi,
+  truncateVisible,
   uiSymbol,
   type UiSymbolName,
   type UiTextColor,
@@ -46,6 +47,8 @@ const DEFAULT_COLUMNS = 80;
 export interface BatchReviewItem {
   /** Su lugar en el archivo, desde 1. */
   readonly index: number;
+  /** Solo en las escenas: su nombre, que va antes de "6 de 12" en el paginador. */
+  readonly label?: string;
   /** El recuadro del comprobante, ya dibujado (`formatBillingOutputs`), con su "· 3 de 7" en el titulo. */
   readonly panel: string;
   /** Solo en la vista previa: el recuadro si se saca ("NO SE EMITIRÁ"); sin el, el mismo `panel`. */
@@ -60,9 +63,9 @@ export interface BatchReviewItem {
 
 /**
  * `review`, la vista previa del lote: se sacan los que no se emiten. `result`, el resultado: solo se recorre, y la tira
- * marca como salio cada uno.
+ * marca como salio cada uno. `scenes`, las escenas de `arcli storybook`: solo se recorren, con su nombre en el paginador.
  */
-type BatchReviewMode = 'result' | 'review';
+type BatchReviewMode = 'result' | 'review' | 'scenes';
 
 export interface BatchReviewConfig {
   /** Solo en la vista previa: el lugar en el archivo del que se ve al abrir; por defecto, el primero. */
@@ -104,9 +107,19 @@ interface ModeView {
   readonly keys: (flag: boolean, editable: boolean) => ReadonlyArray<readonly [string, string]>;
   /** `item`, el comprobante de la marca: en el resultado, su ícono sale de cómo salió (`batchResultOutcome`). */
   readonly mark: (flag: boolean, isCurrent: boolean, item: BatchReviewItem | undefined) => string;
-  readonly panelLines: (item: BatchReviewItem | undefined, flag: boolean) => string[];
-  /** Lo que sigue a "3 de 7" en la posicion. */
-  readonly position: (flag: boolean, flags: Flags, item: BatchReviewItem | undefined) => readonly string[];
+  /** `columns`, el ancho de la terminal. */
+  readonly panelLines: (item: BatchReviewItem | undefined, flag: boolean, columns: number) => string[];
+  /** La posicion en partes, a partir de `count` ("3 de 7"). */
+  readonly position: (
+    count: string,
+    flag: boolean,
+    flags: Flags,
+    item: BatchReviewItem | undefined,
+  ) => readonly string[];
+  /** Si la linea de teclas nombra PgUp/PgDn, espacio, Inicio y Fin cuando el recuadro no entra (las teclas andan igual). */
+  readonly pageKeys?: boolean;
+  /** Lo que hace ←→ en la linea de teclas. */
+  readonly side: string;
 }
 
 /** El actual va en negrita y en color, para encontrarlo de un vistazo en una tira larga; sin color, la forma alcanza. */
@@ -141,7 +154,8 @@ const MODES: Record<BatchReviewMode, ModeView> = {
     mark: (_problem, isCurrent, item) => batchOutcomeMark(batchResultOutcome(item), { current: isCurrent }),
     panelLines: (item) => (item?.panel ?? '').split('\n'),
     // Solo "2 de 3": cuántos tuvieron problemas o avisos ya lo dicen el resumen de arriba y las marcas.
-    position: () => [],
+    position: (count) => [count],
+    side: 'otro comprobante',
   },
   review: {
     keys: (kept, editable) => [
@@ -165,7 +179,21 @@ const MODES: Record<BatchReviewMode, ModeView> = {
       return (kept || !shouldUseColor() ? panel : colorize(stripAnsi(panel), 'muted')).split('\n');
     },
     // "3 de 7 · 6 se emiten": si el actual se saco lo dice su recuadro.
-    position: (_kept, flags) => [keptCountText(flags)],
+    position: (count, _kept, flags) => [count, keptCountText(flags)],
+    side: 'otro comprobante',
+  },
+  scenes: {
+    // Esc y Enter tambien cierran, sin decirlo.
+    keys: () => [['q', 'salir']],
+    mark: (_flag, isCurrent) => (isCurrent ? currentMark('batchCurrent') : uiSymbol('batchKept')),
+    // Hay escenas mas anchas que la terminal: partida, una linea ocuparia mas de una y la pantalla pasaria del alto.
+    panelLines: (item, _flag, columns) =>
+      (item?.panel ?? '').split('\n').map((line) => truncateVisible(line, columns, uiSymbol('ellipsis'))),
+    // "comprobantes · 6 de 12".
+    position: (count, _flag, _flags, item) => [...(item?.label ? [item.label] : []), count],
+    // Las escenas pasan de 400 líneas: de a una pantalla se recorren, y se dice.
+    pageKeys: true,
+    side: 'otra escena',
   },
 };
 
@@ -177,7 +205,7 @@ function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], cur
   return pager({
     current,
     marks: flags.map((flag, position) => view.mark(flag, position === current, items[position])),
-    position: [`${current + 1} de ${flags.length}`, ...view.position(flags[current] === true, flags, items[current])],
+    position: view.position(`${current + 1} de ${flags.length}`, flags[current] === true, flags, items[current]),
     // Centrado sobre el recuadro, que va centrado en el ancho de las cajas de ARCLI, no sobre una terminal ancha.
     width: panelAreaWidth(),
   });
@@ -187,8 +215,14 @@ function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], cur
 function keysHelp(view: ModeView, flag: boolean, scrolls: boolean, columns: number, editable: boolean): string {
   // Los simbolos de la ayuda de teclas del tema, como en "Ver todas las columnas" y la lista de filas.
   const keys: Array<readonly [string, string]> = [
-    [uiSymbol('keysSide'), 'otro comprobante'],
+    [uiSymbol('keysSide'), view.side],
     ...(scrolls ? [[uiSymbol('keysMove'), 'ver más'] as const] : []),
+    ...(scrolls && view.pageKeys
+      ? ([
+          ['pgup/pgdn/espacio', 'una pantalla'],
+          ['inicio/fin', 'principio o final'],
+        ] as const)
+      : []),
     ...view.keys(flag, editable),
   ];
 
@@ -269,9 +303,9 @@ function layout(
   const columns = process.stdout.columns || DEFAULT_COLUMNS;
   const rows = config.rows ?? (process.stdout.rows || DEFAULT_ROWS);
   const flag = flags[current] === true;
-  const editable = config.editable === true && config.mode !== 'result';
+  const editable = config.editable === true && (config.mode ?? 'review') === 'review';
   const strip = formatBatchPager(view, config.items, current, flags);
-  const lines = view.panelLines(config.items[current], flag);
+  const lines = view.panelLines(config.items[current], flag, columns);
   const errorLine = error ? colorize(`> ${error}`, 'danger') : '';
   const always = heightOf(strip.join('\n'), columns) + (errorLine ? heightOf(errorLine, columns) : 0);
   // Una linea queda para el cursor.
@@ -346,12 +380,42 @@ const isLeft = (key: KeypressEvent) => key.name === 'left';
 const isRight = (key: KeypressEvent) => key.name === 'right';
 const isEscape = (key: KeypressEvent) => key.name === 'escape';
 const isEdit = (key: KeypressEvent) => key.name === 'e' && !key.ctrl;
+const isQuit = (key: KeypressEvent) => key.name === 'q' && !key.ctrl;
+
+/**
+ * Hasta dónde se mueve la ventana de un recuadro alto con `key`: ↑↓ de a una línea, PgUp/PgDn de a una pantalla (y
+ * espacio, donde no saca ni suma: `spacePages`), Inicio y Fin a las puntas. `undefined` si no es una de esas teclas.
+ */
+function scrollTarget(
+  key: KeypressEvent,
+  window: { readonly maxOffset: number; readonly offset: number; readonly size: number; readonly spacePages: boolean },
+): number | undefined {
+  const { maxOffset, offset, size, spacePages } = window;
+
+  if (isUpKey(key) || isDownKey(key)) {
+    return offset + (isDownKey(key) ? 1 : -1);
+  }
+
+  if (key.name === 'pagedown' || (spacePages && isSpaceKey(key))) {
+    return offset + size;
+  }
+
+  if (key.name === 'pageup') {
+    return offset - size;
+  }
+
+  if (key.name === 'home' || key.name === 'end') {
+    return key.name === 'home' ? 0 : maxOffset;
+  }
+
+  return undefined;
+}
 
 type Status = 'cancelled' | 'done' | 'idle';
 
 /**
  * El lote de `--cargar` en la terminal, un comprobante por vez: arriba el paginador (la posicion y una tira de marcas),
- * siempre en el mismo lugar aunque el recuadro cambie de alto; debajo el recuadro del actual y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo) y ↑/↓ recorren un recuadro alto.
+ * siempre en el mismo lugar aunque el recuadro cambie de alto; debajo el recuadro del actual y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo) y ↑/↓ recorren un recuadro alto; PgUp/PgDn, de a una pantalla, e Inicio/Fin van a las puntas.
  *
  * - En la vista previa (`review`), la tira marca cuales se emiten: espacio saca el actual o lo vuelve a sumar, Enter
  *   sigue con los marcados y Esc sale sin ninguno (`false`). Devuelve el lugar en el archivo (desde 1) de los que se
@@ -359,13 +423,18 @@ type Status = 'cancelled' | 'done' | 'idle';
  *   abre con `kept` y `current`.
  * - En el resultado (`result`), la tira marca como salio cada uno (bien, con avisos, con problemas, sin emitir) y no hay nada que sacar: Enter o Esc cierran
  *   (`false`) sin dejar nada en pantalla, porque el resumen ya quedo arriba.
+ * - En las escenas de `arcli storybook` (`scenes`), el paginador dice el nombre de cada una ("comprobantes · 6 de 12")
+ *   y no hay nada que sacar: q, Esc o Enter cierran (`false`) sin dejar nada en pantalla. Las lineas mas anchas que la
+ *   terminal se cortan con "…".
  *
  * Ctrl+C lo corta como a cualquier pregunta. Se abre con `reviewBatchPanels` o `showBatchResultPanels` de `prompts`,
  * como toda pregunta.
  */
 export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: (value: BatchReviewAnswer) => void) => {
   const { items } = config;
-  const isResult = config.mode === 'result';
+  // El resultado y las escenas solo se recorren: no hay nada que sacar ni que editar.
+  const readOnly = config.mode === 'result' || config.mode === 'scenes';
+  const isScenes = config.mode === 'scenes';
   const [status, setStatus] = useState<Status>('idle');
   const [current, setCurrent] = useState(() =>
     Math.max(
@@ -376,7 +445,7 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
   const [kept, setKept] = useState<Flags>(() => items.map(({ index }) => config.kept?.includes(index) ?? true));
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | undefined>(undefined);
-  const flags = isResult ? items.map(({ problem }) => problem === true) : kept;
+  const flags = readOnly ? items.map(({ problem }) => problem === true) : kept;
 
   useKeypress((key, rl) => {
     // Lo que se tipea no es una respuesta: readline no tiene que juntarlo.
@@ -388,7 +457,7 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
 
     setError(undefined);
 
-    if (isResult && (isEnterKey(key) || isEscape(key))) {
+    if (readOnly && (isEnterKey(key) || isEscape(key) || (isScenes && isQuit(key)))) {
       setStatus('cancelled');
       done(false);
     } else if (isEnterKey(key)) {
@@ -410,7 +479,7 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
         setCurrent(next);
         setOffset(0);
       }
-    } else if (isEdit(key) && config.editable && !isResult) {
+    } else if (isEdit(key) && config.editable && !readOnly) {
       const edited = items[current];
 
       if (edited) {
@@ -421,12 +490,15 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
           kept: items.filter((_, position) => kept[position]).map(({ index }) => index),
         });
       }
-    } else if (isSpaceKey(key) && !isResult) {
+    } else if (isSpaceKey(key) && !readOnly) {
       setKept(kept.map((value, position) => (position === current ? !value : value)));
-    } else if (isUpKey(key) || isDownKey(key)) {
-      const { maxOffset } = layout(config, { current, error: undefined, flags });
+    } else {
+      const { maxOffset, size } = layout(config, { current, error: undefined, flags });
+      const target = scrollTarget(key, { maxOffset, offset, size, spacePages: readOnly });
 
-      setOffset(Math.min(maxOffset, Math.max(0, offset + (isDownKey(key) ? 1 : -1))));
+      if (target !== undefined) {
+        setOffset(Math.min(maxOffset, Math.max(0, target)));
+      }
     }
   });
 

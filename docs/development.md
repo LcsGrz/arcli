@@ -201,9 +201,12 @@ Revisá según lo que tocaste: la salida humana y la `--json` de los casos que c
 Las reglas de la salida están en el [design system](design-system.md). Para iterar la UI sin llamar a ARCA hay un storybook de terminal:
 
 ```bash
-yarn dev storybook              # todas las escenas
+yarn dev storybook              # de a una escena: ←/→ otra escena, ↑/↓ de a una línea, PgUp/PgDn o espacio de a una pantalla, Inicio/Fin a las puntas, q o esc salen
+yarn dev storybook --completo   # todas seguidas (también sin terminal: a un archivo o un pipe)
 yarn dev storybook colores      # o: bordes, certificados, clientes, componentes, comprobantes, configuracion, consultas, datos, errores, exportacion, json
 ```
+
+De a una, una línea más ancha que la terminal se corta con `…`: para verla entera, la escena sola o `--completo`.
 
 ## Ramas
 

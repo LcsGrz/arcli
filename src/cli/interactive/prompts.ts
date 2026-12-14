@@ -797,6 +797,16 @@ export async function showBatchResultPanels(items: readonly BatchReviewItem[]): 
   await openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
 }
 
+/**
+ * Las escenas de `arcli storybook`, una por vez, con su nombre (`label`) en el paginador, hasta que se cierra con q,
+ * Esc o Enter. No deja nada en pantalla.
+ */
+export async function showStorybookScenes(items: readonly BatchReviewItem[]): Promise<void> {
+  const config = { items, mode: 'scenes' } as const;
+
+  await openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
+}
+
 export interface ChooseOrTypeStepOptions<T> {
   /**
    * `false`: sin la fila "← Volver", para una pregunta sin paso anterior (la condicion de venta del PDF). Esc sigue
