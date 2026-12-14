@@ -37,8 +37,7 @@ function open(initial: StoredConfig) {
 
 describe('ConfigService con claves que esta versión no conoce', () => {
   describe('abrir sin cambiar nada no escribe', () => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('ensureInitialized sobre una config sana y completa', () => {
+    it('ensureInitialized sobre una config sana y completa', () => {
       const { service, store } = open(HEALTHY);
 
       service.ensureInitialized();
@@ -47,8 +46,7 @@ describe('ConfigService con claves que esta versión no conoce', () => {
       expect(store.read()).toEqual(HEALTHY);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('ensureInitialized sobre una config con claves desconocidas', () => {
+    it('ensureInitialized sobre una config con claves desconocidas', () => {
       const { service, store } = open(FROM_NEWER_VERSION);
 
       service.ensureInitialized();
@@ -66,8 +64,7 @@ describe('ConfigService con claves que esta versión no conoce', () => {
       ['addAccount', (service) => service.addAccount(CBU, undefined)],
     ];
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each(CHANGES)('%s', (_name, change) => {
+    it.each(CHANGES)('%s', (_name, change) => {
       const { service, store } = open(FROM_NEWER_VERSION);
 
       change(service);

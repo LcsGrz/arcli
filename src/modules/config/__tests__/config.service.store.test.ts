@@ -64,7 +64,6 @@ const WRITES: ReadonlyArray<
   // Con otra clave rota guarda solo lo pedido, sin normalizar: la otra rama de repair.
   ['repairValue con otra clave rota', { ...HEALTHY, cuit: '123' }, (service) => service.repairValue('moneda', 'pes')],
   ['repairUnset con otra clave rota', { ...HEALTHY, cuit: '123' }, (service) => service.repairUnset('moneda')],
-  ['initialize', HEALTHY, (service) => service.initialize()],
 ];
 
 describe('ConfigService sobre el puerto ConfigStore (ARQ-12 PR 3)', () => {
@@ -206,6 +205,7 @@ describe('ConfigService sobre el puerto ConfigStore (ARQ-12 PR 3)', () => {
       const service = createService(store);
 
       service.getConfig();
+      service.ensureInitialized();
       service.getPath();
 
       expect(store.updates).toBe(0);
@@ -236,6 +236,5 @@ describe('ConfigService sobre el puerto ConfigStore (ARQ-12 PR 3)', () => {
     const service = createService(store);
 
     expect(() => service.setValue('moneda', 'pes')).toThrow('El almacenamiento de la config no aplicó el cambio.');
-    expect(() => service.initialize()).toThrow('El almacenamiento de la config no aplicó el cambio.');
   });
 });

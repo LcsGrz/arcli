@@ -51,7 +51,7 @@ describe('config.service', () => {
     const service = createService();
 
     try {
-      expect(service.initialize()).toEqual({
+      expect(service.ensureInitialized()).toEqual({
         cert: {},
         cotizacionPorDefecto: 1,
         emisor: {},
@@ -630,17 +630,14 @@ describe('config escrita por una versión anterior', () => {
     }
   });
 
-  it('initialize no pisa los valores viejos con los defaults', () => {
+  it('abrir la config no pisa los valores viejos con los defaults ni reescribe el archivo', () => {
     const service = serviceWithOldConfig();
 
     try {
-      service.initialize();
+      service.ensureInitialized();
 
-      expect(JSON.parse(readFileSync(service.getPath(), 'utf8'))).toMatchObject({
-        comprobantesPorLista: 8,
-        cotizacionPorDefecto: 1350.5,
-        output: { brutoPorDefecto: false, emitirPorDefecto: true },
-      });
+      // Los defaults de adentro de `output` se completan al leer (el caso de arriba), no en el archivo.
+      expect(JSON.parse(readFileSync(service.getPath(), 'utf8'))).toEqual(OLD_CONFIG);
     } finally {
       service.close();
     }

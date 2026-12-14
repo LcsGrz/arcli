@@ -62,16 +62,14 @@ afterEach(() => {
 });
 
 describe('config.json con claves que esta versión no conoce', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('`arcli config` deja el archivo igual byte a byte', async () => {
+  it('`arcli config` deja el archivo igual byte a byte', async () => {
     const before = bytes();
 
     expect((await run('config')).exitCode).toBe(0);
     expect(bytes()).toBe(before);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('`arcli config establecer` de otra clave conserva las desconocidas', async () => {
+  it('`arcli config establecer` de otra clave conserva las desconocidas', async () => {
     expect((await run('config', 'establecer', 'moneda', 'usd')).exitCode).toBe(0);
 
     expect(JSON.parse(bytes())).toMatchObject({
