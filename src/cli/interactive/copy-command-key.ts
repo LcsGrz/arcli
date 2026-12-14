@@ -3,10 +3,10 @@ import { colorize, uiSymbol } from '../../ui';
 
 import type { ListSelectKey } from './list-select';
 
-/** Lo que queda debajo de la lista despues de apretar la tecla: "Copiado" solo si la herramienta lo copio. */
+/** Lo que queda debajo de la lista despues de apretar la tecla: "Comando copiado" solo si la herramienta lo copio. */
 function copyNotice(copied: boolean): string {
   return copied
-    ? colorize(`${uiSymbol('check')} Copiado.`, 'success')
+    ? colorize(`${uiSymbol('check')} Comando copiado.`, 'success')
     : colorize('No se pudo copiar: seleccioná el comando de arriba y copialo a mano.', 'warning');
 }
 

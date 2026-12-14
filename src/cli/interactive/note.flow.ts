@@ -290,7 +290,7 @@ export function noteSteps(
   verified: VerifiedInvoices = new WeakMap(),
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
-  // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado…" en las notas por período.
+  // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado" en las notas por período.
   const clients = assistantClients(config);
   const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);

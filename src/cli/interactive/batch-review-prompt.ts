@@ -150,8 +150,8 @@ const MODES: Record<BatchReviewMode, ModeView> = {
   result: {
     // Lo emitido ya esta emitido: no hay nada que sacar. Esc tambien cierra, sin decirlo.
     keys: () => [[uiSymbol('keyEnter'), 'salir']],
-    // Cada uno con el icono de su estado, que sin color alcanza; el actual, entre corchetes y en negrita.
-    mark: (_problem, isCurrent, item) => batchOutcomeMark(batchResultOutcome(item), { current: isCurrent }),
+    // Un punto del color de como salio cada uno (el actual, ◉); sin color, el icono de su estado, que alcanza solo.
+    mark: (_problem, isCurrent, item) => batchOutcomeMark(batchResultOutcome(item), { current: isCurrent, dot: true }),
     panelLines: (item) => (item?.panel ?? '').split('\n'),
     // Solo "2 de 3": cuántos tuvieron problemas o avisos ya lo dicen el resumen de arriba y las marcas.
     position: (count) => [count],

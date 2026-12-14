@@ -94,7 +94,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
 };
 
 /** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
-const CLIENTS_SEARCH = ['Clientes > Buscar un cliente…'];
+const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
 
 /**
  * Cada lugar es la opcion del menu, con su submenu adelante.

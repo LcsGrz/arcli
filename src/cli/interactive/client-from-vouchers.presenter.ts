@@ -181,7 +181,7 @@ export function formatClientsFailedFromVouchers(outcome: ClientsFromVouchersOutc
 
 /** Lo que hace "Actualizar desde el padrón" de la ficha, para decirlo antes de mandar ahí. */
 const UPDATE_FROM_PADRON =
-  'Cuando ARCA responda, podés completarlos desde la ficha de cada cliente (en "Buscar un cliente…", "Editar" y "Actualizar desde el padrón"), que reemplaza la razón social, la condición de IVA y el domicilio por los del padrón.';
+  'Cuando ARCA responda, podés completarlos desde la ficha de cada cliente (en "Buscar un cliente", "Editar" y "Actualizar desde el padrón"), que reemplaza la razón social, la condición de IVA y el domicilio por los del padrón.';
 
 /**
  * Los avisos del padrón, sin repetir: en testing, uno para la serie (no se consulta); en producción, uno por cada CUIT

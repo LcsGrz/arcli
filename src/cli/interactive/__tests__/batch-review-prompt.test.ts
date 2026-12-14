@@ -456,8 +456,6 @@ describe('terminales chicas', () => {
  * item trae `problem`; su recuadro ya viene con sus avisos y problemas debajo.
  */
 describe('el resultado del lote', () => {
-  const RED = '\u001B\\[31m';
-
   /** Recuadros del resultado; los de `withProblems` (lugar en el archivo) tuvieron problemas. */
   function resultConfig(withProblems: readonly number[], count = 3, lines = 3): Partial<BatchReviewConfig> {
     return {
@@ -512,12 +510,13 @@ describe('el resultado del lote', () => {
     expect(frames.slice(0, 4).join('\n')).not.toMatch(/se emite|no emitir/);
   });
 
-  it('con color, la marca de los que tuvieron problemas va en rojo', async () => {
+  it('con color, la marca de los que tuvieron problemas es un punto rojo', async () => {
     withColor();
 
-    const { raw } = await run([ENTER], { config: resultConfig([2]) });
+    const { frames, raw } = await run([ENTER], { config: resultConfig([2]) });
 
-    expect(raw).toMatch(new RegExp(`${RED}[^ ]*✕`));
+    expect(raw).toContain(colorize(uiSymbol('batchKept'), 'danger'));
+    expect(resultStrip(frames[0])).toBe('◉ ● ●  1 de 3');
   });
 
   /** Como `resultConfig`, y los de `withWarnings` tienen avisos. */
@@ -530,35 +529,46 @@ describe('el resultado del lote', () => {
     } as Partial<BatchReviewConfig>;
   }
 
-  it('con color, cada uno por cómo salió: con problemas en rojo, con avisos en amarillo y bien en verde', async () => {
+  // Revisión de la 2.8: con color, el paginador va con puntos del color de cómo salió; los íconos quedan en el resumen.
+  it('con color, un punto por cada uno, del color de cómo salió: rojo con problemas, amarillo con avisos, verde bien', async () => {
     withColor();
 
-    const { raw } = await run([ENTER], { config: withWarnings([2], [3]) });
+    const { frames, raw } = await run([ENTER], { config: withWarnings([2], [3]) });
     const strip = [
-      colorize(bold(`[${uiSymbol('batchOk')}]`), 'success'),
-      colorize(uiSymbol('batchProblem'), 'danger'),
-      colorize(uiSymbol('batchWarning'), 'warning'),
-      colorize(uiSymbol('batchOk'), 'success'),
+      colorize(bold(uiSymbol('batchCurrent')), 'success'),
+      colorize(uiSymbol('batchKept'), 'danger'),
+      colorize(uiSymbol('batchKept'), 'warning'),
+      colorize(uiSymbol('batchKept'), 'success'),
     ].join(' ');
 
     expect(raw).toContain(strip);
+    expect(resultStrip(frames[0])).toBe('◉ ● ● ●  1 de 4');
   });
 
   it.each([
-    [2, 'batchProblem', 'danger'],
-    [3, 'batchWarning', 'warning'],
+    [2, 'danger'],
+    [3, 'warning'],
   ] as const)(
-    'el actual (#%i) lleva el ícono de su estado entre corchetes, en su color y en negrita',
-    async (index, symbol, color) => {
+    'con color, el actual (#%i) es el punto lleno del color de su estado, en negrita',
+    async (index, color) => {
       withColor();
 
       const { raw } = await run([...Array.from({ length: index - 1 }, () => RIGHT), ENTER], {
         config: withWarnings([2], [3]),
       });
 
-      expect(raw).toContain(colorize(bold(`[${uiSymbol(symbol)}]`), color));
+      expect(raw).toContain(colorize(bold(uiSymbol('batchCurrent')), color));
     },
   );
+
+  it('con color y ARCLI_ASCII, el paginador va con los íconos, que se distinguen solos', async () => {
+    withColor();
+    vi.stubEnv('ARCLI_ASCII', '1');
+
+    const { frames } = await run([RIGHT, ENTER], { config: withWarnings([2], [3]) });
+
+    expect(resultStrip(frames[1])).toBe('v [x] ! v  2 de 4');
+  });
 
   it('sin color, la posición tampoco suma el estado del actual: lo dice su ícono', async () => {
     withoutColor();
