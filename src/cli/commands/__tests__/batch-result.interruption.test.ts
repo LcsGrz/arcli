@@ -117,6 +117,16 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
   let atKill: string | undefined;
   /** Los `once` de SIGTERM del runner: la señal de la pregunta les llega (se reponen los de antes) y los consume. */
   let runnerListeners: NodeJS.SignalsListener[] = [];
+  /**
+   * El de when-exit (lo trae `conf`), nuevo en cada test: con la señal, termina el proceso. El de verdad termina una
+   * sola vez por proceso (`exited`) y acá el proceso sigue (`kill` es falso): desde la primera señal queda puesto sin
+   * hacer nada, y la pregunta no reenvía la señal porque hay otro que la ataja. Con él, que la señal siga su curso
+   * dependía de lo que dejaran los tests anteriores (un eco de 500 ms todavía escuchando, o no): en el CI de Windows
+   * nadie llamaba a `kill`.
+   */
+  const endsProcess: NodeJS.SignalsListener = (signal) => {
+    process.kill(process.pid, signal);
+  };
 
   beforeEach(() => {
     runnerListeners = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
@@ -131,9 +141,11 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
 
       return true;
     });
+    process.once('SIGTERM', endsProcess);
   });
 
   afterEach(() => {
+    process.off('SIGTERM', endsProcess);
     runnerListeners
       .filter((listener) => !process.rawListeners('SIGTERM').includes(listener))
       .forEach((listener) => process.on('SIGTERM', listener));
@@ -170,5 +182,29 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
     expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
     expect(atKill).toMatch(/Se emitieron: Factura C del punto de venta 3, 42 y 43\./);
     expect(atKill).toContain('Sin procesar: #3');
+  });
+
+  // Sin when-exit (otro programa que use el módulo, o un Node sin `conf`): nadie más ataja la señal y la pregunta la
+  // reenvía ella, porque si no el proceso no terminaría. Con la pregunta abierta se sacan los listeners que había antes
+  // de correr (el falso y lo que hubiera de otros tests, que la emisión vuelve a poner al empezar): queda solo el suyo.
+  it('sin nadie más que ataje la señal, la reenvía ella, con lo emitido ya escrito', async () => {
+    process.off('SIGTERM', endsProcess);
+
+    const before = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
+
+    await runBilling(['--cargar', batch(2), '--emitir'], {
+      answers: ['SIGTERM'],
+      config: { pdf: 'preguntar' },
+      onEvent: (text) => {
+        // La de un lote: «¿Generamos los PDFs de los 2 comprobantes?».
+        if (text.startsWith('pregunta: ¿Generamos los PDF')) {
+          before.forEach((listener) => process.off('SIGTERM', listener));
+        }
+      },
+      tty: true,
+    });
+
+    expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
+    expect(atKill).toMatch(/Se emitieron: Factura C del punto de venta 3, 42 y 43\./);
   });
 });
