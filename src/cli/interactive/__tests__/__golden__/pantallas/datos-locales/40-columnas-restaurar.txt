@@ -41,10 +41,10 @@
 +--------------------------------------+
 
 ? [lista] ¿Restauramos?
-  arranca en: No, dejar la actual
-  · Sí, restaurar
-  > No, dejar la actual
-  = Sí, restaurar
+  arranca en: x No, dejar la actual
+  · v Sí, restaurar
+  > x No, dejar la actual
+  = v Sí, restaurar
 
 == pantalla ==
 +---------- COPIA RESTAURADA ----------+

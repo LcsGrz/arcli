@@ -13,6 +13,7 @@ import { amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
 import { validateAmount } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
+import { actionChoice } from '../action-choice';
 import { markIfNew } from '../new-mark';
 import { askTextStep, type Choice, chooseStep } from '../prompts';
 
@@ -205,12 +206,11 @@ async function askIvaRateAmounts<S>(
     const more = await chooseStep(
       `Van ${describeIvaRateAmounts(shown, currency)}. ¿Agregamos otra alícuota?`,
       [
-        { name: 'No, seguir', value: false },
-        {
+        // Termina el paso: el ✓, como "No, guardarlo así". Sumar otra pide más datos: el ✎.
+        actionChoice('check', 'No, seguir', false),
+        actionChoice('edit', 'Sí, agregar otra alícuota', true, {
           disabled: full ? 'Ya están todas las alícuotas' : false,
-          name: 'Sí, agregar otra alícuota',
-          value: true,
-        },
+        }),
       ],
       missing && !full,
     );

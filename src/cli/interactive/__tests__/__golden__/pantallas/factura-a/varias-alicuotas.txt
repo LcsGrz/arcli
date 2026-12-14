@@ -82,10 +82,10 @@
   = "552,50"
 
 ? [lista] Van $ 1.210 al 21% y $ 552,50 al 10,5%. ¿Agregamos otra alícuota?
-  arranca en: Sí, agregar otra alícuota
-  · No, seguir
-  > Sí, agregar otra alícuota
-  = Sí, agregar otra alícuota
+  arranca en: ✎ Sí, agregar otra alícuota
+  · ✓ No, seguir
+  > ✎ Sí, agregar otra alícuota
+  = ✎ Sí, agregar otra alícuota
 
 ? [lista] Alícuota 3:
   arranca en: 27%
@@ -96,10 +96,10 @@
   = ← Volver
 
 ? [lista] Van $ 1.210 al 21% y $ 552,50 al 10,5%. ¿Agregamos otra alícuota?
-  arranca en: Sí, agregar otra alícuota
-  · No, seguir
-  > Sí, agregar otra alícuota
-  = Sí, agregar otra alícuota
+  arranca en: ✎ Sí, agregar otra alícuota
+  · ✓ No, seguir
+  > ✎ Sí, agregar otra alícuota
+  = ✎ Sí, agregar otra alícuota
 
 ? [lista] Alícuota 3:
   arranca en: 27%
@@ -114,10 +114,10 @@
   = ""
 
 ? [lista] Van $ 1.210 al 21%, $ 552,50 al 10,5% y $ 127 al 27%. ¿Agregamos otra alícuota?
-  arranca en: No, seguir
-  > No, seguir
-  · Sí, agregar otra alícuota
-  = No, seguir
+  arranca en: ✓ No, seguir
+  > ✓ No, seguir
+  · ✎ Sí, agregar otra alícuota
+  = ✓ No, seguir
 
 == pantalla ==
 ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐

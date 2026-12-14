@@ -14,9 +14,9 @@
 
 ? [lista] ¿Guardamos a los 3 como clientes?
   arranca en: (ninguna)
-  · Sí, guardarlos
-  · No, volver a la lista
-  = Sí, guardarlos
+  · ✓ Sí, guardarlos
+  · ✕ No, volver a la lista
+  = ✓ Sí, guardarlos
 
 == pantalla ==
 ┌ 2 CLIENTES AGREGADOS ────────────────────────────────────────────────────────────────────┐

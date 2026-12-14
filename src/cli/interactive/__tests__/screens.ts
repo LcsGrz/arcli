@@ -9,7 +9,15 @@ import type { ResolvedExportVoucher } from '../../../modules/export/export.types
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { BACK } from '../../../modules/interactive/wizard';
 import { type RowActionsListRow, stripAnsi } from '../../../ui';
-import type { Choice, ChooseOrTypeStepOptions, EditRowsOptions, FilterListRow, TextStepOptions } from '../prompts';
+import { actionChoice } from '../action-choice';
+import type {
+  Choice,
+  ChooseOrTypeStepOptions,
+  ConfirmOptions,
+  EditRowsOptions,
+  FilterListRow,
+  TextStepOptions,
+} from '../prompts';
 import { SKIP_ROW } from '../text-hints';
 
 import { chooseOrTypeInitialTerm, createScript, type ScriptedAnswer } from './script';
@@ -360,13 +368,14 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
         yesLabel: string,
         noLabel = 'Cancelar',
         _live?: unknown,
-        options: { readonly defaultAnswer?: boolean } = {},
+        options: Pick<ConfirmOptions, 'defaultAnswer' | 'icons'> = {},
       ) =>
+        // Los botones con su ícono, como los arma `confirm`.
         chooseStep(
           message,
           [
-            { name: yesLabel, value: true },
-            { name: noLabel, value: false },
+            actionChoice(options.icons?.yes ?? 'check', yesLabel, true),
+            actionChoice(options.icons?.no ?? 'cross', noLabel, false),
           ],
           options.defaultAnswer,
         ),

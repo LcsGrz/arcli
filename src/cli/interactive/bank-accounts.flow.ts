@@ -202,7 +202,6 @@ async function addAccount(): Promise<void> {
     accounts.length > 0 &&
     (await confirm('¿La usamos como predeterminada?', 'Sí, usarla por defecto', 'No, dejar la de ahora', undefined, {
       defaultAnswer: false,
-      icons: { no: null, yes: null },
     }));
 
   showChange(
@@ -317,12 +316,7 @@ export async function runBankAccountsMenu(): Promise<void> {
         ),
       );
 
-      // Abre otra pantalla o vuelve: sin íconos (UI-49).
-      if (
-        !(await confirm('¿Agregás una ahora?', 'Sí, agregar una cuenta', 'No, volver', undefined, {
-          icons: { no: null, yes: null },
-        }))
-      ) {
+      if (!(await confirm('¿Agregás una ahora?', 'Sí, agregar una cuenta', 'No, volver'))) {
         return;
       }
 

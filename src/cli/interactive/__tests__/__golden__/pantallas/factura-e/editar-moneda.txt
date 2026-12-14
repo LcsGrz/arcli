@@ -78,7 +78,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.500 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
   = ✓ Confirmar
 
 ? [lista o texto] Forma de pago:
@@ -213,7 +213,7 @@ arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St'
 ? [lista] Importe total de la factura de exportación E: 1.500 EUR (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
   = ✓ Confirmar
 
 == pantalla ==

@@ -114,10 +114,10 @@ Las copias diarias se apagan con `arcli
 +--------------------------------------+
 
 ? [lista] ¿Restauramos?
-  arranca en: No, dejar la actual
-  · Sí, restaurar
-  > No, dejar la actual
-  = No, dejar la actual
+  arranca en: x No, dejar la actual
+  · v Sí, restaurar
+  > x No, dejar la actual
+  = x No, dejar la actual
 
 == pantalla ==
 +--------------------------------------+

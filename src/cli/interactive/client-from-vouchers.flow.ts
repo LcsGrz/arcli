@@ -106,7 +106,7 @@ async function chooseCandidates(
 
     const single = chosen.length === 1 ? clientCandidateName(chosen[0] as ClientCandidate) : undefined;
 
-    // Guarda: ✓ en el "Sí". El "No" vuelve a la lista con lo marcado, sin ícono (abre otra pantalla).
+    // Guarda: ✓ en el "Sí". El "No" (✕) vuelve a la lista con lo marcado.
     if (
       await confirm(
         single === undefined
@@ -115,7 +115,7 @@ async function chooseCandidates(
         single === undefined ? 'Sí, guardarlos' : 'Sí, guardarlo',
         'No, volver a la lista',
         undefined,
-        { compactTop: context.runtime.environment === 'testing', icons: { no: null, yes: 'check' } },
+        { compactTop: context.runtime.environment === 'testing' },
       )
     ) {
       return chosen;

@@ -356,7 +356,9 @@ async function askTotal(
     `Importe total de ${voucher}: ${formatMoneyLabel(total, currency)} (${itemsCount(items.length)})`,
     [
       actionChoice('check', 'Confirmar', 'confirmar' as const, { disabled: valid === true ? false : valid }),
-      { description: 'Modificar, borrar o agregar ítems', name: 'Modificar los ítems', value: 'modificar' },
+      actionChoice('edit', 'Modificar los ítems', 'modificar' as const, {
+        description: 'Modificar, borrar o agregar ítems',
+      }),
     ],
     valid === true ? 'confirmar' : 'modificar',
   );

@@ -32,10 +32,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
 ? [lista] ¿Restauramos?
-  arranca en: No, dejar la actual
-  · Sí, restaurar
-  > No, dejar la actual
-  = No, dejar la actual
+  arranca en: ✕ No, dejar la actual
+  · ✓ Sí, restaurar
+  > ✕ No, dejar la actual
+  = ✕ No, dejar la actual
 
 == pantalla ==
 ┌                                                                                          ┐

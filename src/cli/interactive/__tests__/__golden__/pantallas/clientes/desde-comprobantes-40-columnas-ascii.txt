@@ -23,9 +23,9 @@
 
 ? [lista] ¿Guardamos a los 2 como clientes?
   arranca en: (ninguna)
-  · Sí, guardarlos
-  · No, volver a la lista
-  = Sí, guardarlos
+  · v Sí, guardarlos
+  · x No, volver a la lista
+  = v Sí, guardarlos
 
 == pantalla ==
 +-------- 2 CLIENTES AGREGADOS --------+

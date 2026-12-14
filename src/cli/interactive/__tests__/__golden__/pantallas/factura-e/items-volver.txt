@@ -104,7 +104,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.800 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
   = ← Volver
 
 ? [texto] Precio unitario en USD:
@@ -147,8 +147,8 @@
 ? [lista] Importe total de la factura de exportación E: 1.800 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
-  = Modificar los ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  = ✎ Modificar los ítems
 
 ? [editor] Ítems de la factura de exportación E (1): modificá o eliminá ítems, o presioná Enter para continuar
   · Jugo de naranja — 1.200 kilogramos x 1,50 USD = 1.800 USD
@@ -158,7 +158,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.800 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
   = ✓ Confirmar
 
 ? [lista] Incoterm:

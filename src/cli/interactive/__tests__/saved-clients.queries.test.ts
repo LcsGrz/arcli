@@ -94,7 +94,12 @@ function afterPadronOptions(): string[][] {
   return script.chooseStep.mock.calls
     .filter(([message]) => AFTER_PADRON.test(message))
     .map(([, choices]) =>
-      choices.flatMap((choice) => (Separator.isSeparator(choice) ? [] : [stripAnsi((choice as Choice<unknown>).name)])),
+      // El texto sin el ícono del botón (el `short` de actionChoice).
+      choices.flatMap((choice) =>
+        Separator.isSeparator(choice)
+          ? []
+          : [stripAnsi((choice as Choice<unknown>).short ?? (choice as Choice<unknown>).name)],
+      ),
     );
 }
 

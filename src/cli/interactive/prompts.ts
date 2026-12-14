@@ -226,7 +226,7 @@ export async function askText(
 
 /**
  * Si o no; Esc cuenta como no. Escribir no filtra, como en cualquier pregunta con botones: Enter elige la marcada. Por
- * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado.
+ * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado, nunca lo saca.
  */
 export async function confirm(
   message: string,
@@ -238,8 +238,8 @@ export async function confirm(
   return chooseOne(
     message,
     [
-      buttonChoice(options.icons?.yes === undefined ? 'check' : options.icons.yes, yesLabel, true),
-      buttonChoice(options.icons?.no === undefined ? 'cross' : options.icons.no, noLabel, false),
+      actionChoice(options.icons?.yes ?? 'check', yesLabel, true),
+      actionChoice(options.icons?.no ?? 'cross', noLabel, false),
     ],
     options.defaultAnswer,
     { compactTop: options.compactTop, escapeValue: false, live },
@@ -253,16 +253,10 @@ export interface ConfirmOptions {
   /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
   readonly defaultAnswer?: boolean;
   /**
-   * El ícono de cada botón (UI-49); `null`, sin ícono. Solo lo lleva el botón que confirma o cierra el paso y su "No"
-   * que deja todo como está: un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va
-   * con `null` (`{ yes: null, no: null }` en "¿Usamos sus datos?"; en "¿Agregás más datos?", el ✓ va en el "No").
+   * El ícono de cada botón, cuando no es el de siempre: todo botón lleva uno (ver docs/design-system.md, "Botones de
+   * acción"). En "¿Agregás más datos?" el que guarda es el "No" (`{ no: 'check', yes: 'edit' }`).
    */
-  readonly icons?: { readonly no?: ActionIcon | null; readonly yes?: ActionIcon | null };
-}
-
-/** Un botón con su ícono, o sin ícono con `null`. */
-function buttonChoice<T>(icon: ActionIcon | null, text: string, value: T): Choice<T> {
-  return icon === null ? { name: text, value } : actionChoice(icon, text, value);
+  readonly icons?: { readonly no?: ActionIcon; readonly yes?: ActionIcon };
 }
 
 /** Ctrl+C dentro de un prompt de @inquirer. */
