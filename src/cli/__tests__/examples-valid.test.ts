@@ -38,8 +38,17 @@ import { createProgram } from '../program';
  */
 const EXCLUDED_EXAMPLES = new Map<string, string>([]);
 
-/** Reloj fijo y lejano: un ejemplo con una fecha de comprobante escrita a mano envejece, y tiene que fallar ya. */
-const NOW = new Date('2031-06-18T15:00:00Z');
+/**
+ * Relojes fijos y lejanos: un ejemplo con una fecha escrita a mano envejece, y tiene que fallar ya. Dos épocas del año,
+ * a seis meses: una fecha sin año (`15/11`) cae en el pasado en una de ellas (ARCLI toma la más cercana a hoy).
+ */
+const EPOCHS = [
+  ['mediados de junio', new Date('2031-06-18T15:00:00Z')],
+  ['mediados de diciembre', new Date('2031-12-17T15:00:00Z')],
+] as const;
+
+/** El reloj de la época que se está probando. */
+let NOW: Date = EPOCHS[0][1];
 
 /**
  * El setup minimo (CUIT, credenciales y punto de venta). En un bloque de los docs, los `arcli config establecer`
@@ -549,8 +558,9 @@ async function findInvalid(examples: readonly Example[]): Promise<string[]> {
   return invalid;
 }
 
-describe('ejemplos de facturacion validos', () => {
+describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (_epoch, now) => {
   beforeAll(() => {
+    NOW = now;
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
   });

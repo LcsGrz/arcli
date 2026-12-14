@@ -253,7 +253,7 @@ pisa lo que diga el archivo (en producción también, si `config.entorno` es `pr
   "puntoVenta": 3,
   "codigoMoneda": "ARS",
   "cotizacionMoneda": 1,
-  "vencimientoPago": "10/11",
+  "vencimientoPago": "+10",
   "previsualizar": true,
   "pdf": true,
   "descripcion": "Servicios del mes",
