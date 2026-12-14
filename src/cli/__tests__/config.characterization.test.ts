@@ -422,8 +422,19 @@ describe('config.json', () => {
     prepare();
 
     const original = existsSync(configPath()) ? ['# El archivo', storedBytes(), ''] : [];
-    const base = (await changeFile()).file;
-    const lines = [...original, '# Después de `arcli config`; cada cambio es sobre este', base, ''];
+    // `arcli config` solo completa los defaults que faltan; guardar un cambio, aunque no cambie nada, normaliza el
+    // archivo. Cada cambio se compara contra el normalizado.
+    const opened = (await changeFile()).file;
+    const base = (await changeFile('establecer', 'entorno', 'testing')).file;
+    const lines = [
+      ...original,
+      '# Después de `arcli config`',
+      opened,
+      '',
+      '# Después de `arcli config establecer entorno testing`; cada cambio es sobre este',
+      base,
+      '',
+    ];
 
     for (const key of KEYS_AND_DEPRECATED) {
       const [value, alias] = fullValue(key);

@@ -51,6 +51,7 @@ import {
   suggestConfigFix,
 } from './config-problems';
 import { configFilePath, type ConfigStore, type StoredConfig } from './config-store';
+import { withUnknownKeys } from './config-unknown-keys';
 import { parseConfigValue } from './config-value-parser';
 
 /**
@@ -264,20 +265,12 @@ export class ConfigService {
     };
   }
 
-  public initialize(): ArcliConfig {
-    let config: ArcliConfig | undefined;
-
-    this.store.update((stored) => {
-      config = this.parseSaved(stored);
-
-      return withDefaults(config);
-    });
-
-    return definedAfterUpdate(config);
-  }
-
+  /**
+   * La config validada, para abrir ARCLI o una pantalla de la config. No escribe: los defaults que falten ya los
+   * completó el constructor, y reescribir el archivo borraría las claves que esta versión no conoce.
+   */
   public ensureInitialized(): ArcliConfig {
-    return this.initialize();
+    return this.getConfig();
   }
 
   /** `alias` es solo de `cuenta`: sin el, borra el guardado. */
@@ -458,7 +451,8 @@ export class ConfigService {
 
   /**
    * Aplica el cambio sobre una copia y la guarda solo si queda valida: un valor invalido no puede dejar el CLI
-   * inutilizable. Una config que ya estaba rota se puede arreglar cambiando o borrando la clave que falla.
+   * inutilizable. Una config que ya estaba rota se puede arreglar cambiando o borrando la clave que falla. Lo que se
+   * escribe conserva las claves que esta version no conoce (`withUnknownKeys`).
    */
   private saveIfValid(change: PlannedChange): ArcliConfig {
     let config: ArcliConfig | undefined;
@@ -470,7 +464,7 @@ export class ConfigService {
       change.apply(draft, saved);
       config = this.parseDraft(change.keys, draft, saved);
 
-      return withDefaults(config);
+      return withUnknownKeys(withDefaults(config), draft);
     });
 
     return definedAfterUpdate(config);
@@ -499,7 +493,7 @@ export class ConfigService {
 
         result = { config, ...warnings };
 
-        return withDefaults(config);
+        return withUnknownKeys(withDefaults(config), draft);
       }
 
       for (const issue of error.issues) {

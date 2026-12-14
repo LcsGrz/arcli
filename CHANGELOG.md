@@ -14,7 +14,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - `config establecer cuenta <CBU>` (y `config establecer cbu`) con otro CBU ya no borra la cuenta anterior ni su alias: queda guardada en `cuentas` y `avisos` lo dice.
 > - `config establecer cuenta <texto>` que no son números busca una cuenta guardada con ese nombre: el error es "No hay una cuenta guardada…", antes "El CBU no es válido", con el mismo `INPUT_VALIDATION_ERROR`. Con un alias, un CBU con una letra da "El alias va con el CBU, no con el nombre de la cuenta…".
 > - Una factura FCE sin `--cbu`, con cuentas guardadas y ninguna predeterminada, sigue siendo `INPUT_VALIDATION_ERROR`, con otro texto: nombra las cuentas y cómo elegir una.
-> - Volver a una versión anterior y cambiar la config con ella pierde las cuentas guardadas, salvo la predeterminada (`cbu` y `aliasCbu`).
+> - Volver a una versión anterior a la 2.8.0 pierde las cuentas guardadas, salvo la predeterminada (`cbu` y `aliasCbu`): alcanza con abrir el asistente o `arcli config` con ella. Desde la 2.8.0, ARCLI conserva en `config.json` las claves que no conoce.
 > - `config revisar --json` suma un chequeo `warning` por cada clave privada que pueden leer otros usuarios (macOS y Linux): con él, `ok` queda en `false`, como con cualquier otro aviso, y el exit code sigue en `0`.
 >
 > - En la factura E y sus notas, `--item` (y `items` de `--cargar`) con precio 0, con la unidad 97 o con la 99 ya no son `INPUT_VALIDATION_ERROR`; un precio negativo con otra unidad da "no puede ser negativo (error 1800)", antes "no tiene un formato válido" con `--item` y "tiene que ser mayor a 0" con `--cargar`. En `exportacion.items` y `solicitud`, los renglones 97 y 99 salen con `cantidad` y `precioUnitario` en 0 y el importe en `total`.
@@ -310,6 +310,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **OneDrive o un antivirus en Windows.** Crear, apartar, reponer o restaurar una base se hace de a uno, con un archivo del turno en `datos/`. Si en Windows OneDrive o un antivirus tenían abierto ese archivo justo cuando ARCLI pedía el turno, el guardado o la consulta fallaba enseguida con `no-disponible` ("no se pudo abrir la carpeta de datos"). Ahora espera, como cuando otro ARCLI tiene la base, hasta unos 40 s; si sigue tomado, sale `base-tomada`.
 
 **La base tomada.** Antes, el error de `arcli datos` y `arcli clientes` con la base tomada sugería "Cerrá los otros ARCLI (y lo que tenga abierta la base) y probá de nuevo.", y el aviso al emitir o al consultar decía solo que la estaba usando otro ARCLI. Ahora el error sugiere "Es posible que en este momento existan otras instancias de ARCLI leyendo los datos; reintentá en un rato.", y los avisos de lo que no se pudo guardar dicen la primera oración, sin "reintentá" (lo que falló es guardar, no emitir: no lo vuelvas a emitir), antes de cuándo se guarda. Si sigue tomada sin otro ARCLI a la vista (uno pausado con Ctrl+Z, OneDrive o un antivirus en Windows), la guía de problemas dice qué hacer. `motivo`, `codigo` y el resto del `--json` no cambian; cambia el texto de `avisos` y de `sugerencia`.
+
+</details>
+
+- **Config:** abrir ARCLI o mirar la config ya no reescribe `config.json`, y guardar un cambio conserva las claves que esta versión no conoce (#448).
+
+<details><summary>Detalle</summary>
+
+**Claves que esta versión no conoce.** Antes, abrir el asistente, Configuración, Cuentas bancarias o cualquier `arcli config` reescribía `config.json` aunque no cambiaras nada, y tanto esa escritura como guardar un cambio borraban las claves que esa versión no conocía: si volvías a una versión anterior, perdías lo que había guardado una más nueva, como las cuentas de `cuentas`. Ahora abrir ARCLI o mirar la config no toca el archivo, salvo para completar los valores por defecto que le falten, como hacía al crearlo. Guardar un cambio (`config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` o el asistente) deja las claves desconocidas como estaban: las de primer nivel, las de adentro de un grupo como `emisor` y las de adentro de cada cuenta de `cuentas` (una cuenta a la que le cambiás el CBU no las conserva). Lo que borra un cambio sigue borrado, como `comprobantesPorLista` al establecer `filasPorLista`. `arcli config` y `--json` siguen sin mostrar las claves desconocidas. Con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perder lo que no conoce.
 
 </details>
 
