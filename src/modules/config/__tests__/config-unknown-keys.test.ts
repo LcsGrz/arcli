@@ -27,11 +27,27 @@ describe('withUnknownKeys', () => {
     expect(withUnknownKeys(written, source)).toEqual({ monedaPorDefecto: 'PES' });
   });
 
-  it('no mira adentro de las listas: una clave nueva en una cuenta no se conserva', () => {
-    const written = { cuentas: [{ cbu: '0110599520000012345678', nombre: 'cuenta-5678' }] };
-    const source = { cuentas: [{ cbu: '0110599520000012345678', nombre: 'cuenta-5678', banco: 'Nación' }] };
+  it('en las cuentas, empareja por CBU: la que cambió de CBU o es nueva no trae nada', () => {
+    const [macro, nacion, otra] = ['0110599520000012345678', '0170099220000067797370', '2850590940090418135201'];
+    const written = {
+      cuentas: [
+        { cbu: macro, nombre: 'macro' },
+        { cbu: otra, nombre: 'nacion' },
+      ],
+    };
+    const source = {
+      cuentas: [
+        { banco: 'Macro', cbu: ` ${macro} `, nombre: 'macro' },
+        { banco: 'Nación', cbu: nacion, nombre: 'nacion' },
+      ],
+    };
 
-    expect(withUnknownKeys(written, source)).toEqual(written);
+    expect(withUnknownKeys(written, source)).toEqual({
+      cuentas: [
+        { banco: 'Macro', cbu: macro, nombre: 'macro' },
+        { cbu: otra, nombre: 'nacion' },
+      ],
+    });
   });
 
   it('no cambia lo que recibe', () => {

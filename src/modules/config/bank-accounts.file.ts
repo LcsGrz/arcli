@@ -16,6 +16,7 @@ import { bankAccountListSchema } from './config.schemas';
 import type { CanonicalConfigKey } from './config-key-table';
 import { invalidSavedConfigError } from './config-problems';
 import type { StoredConfig } from './config-store';
+import { withUnknownAccountKeys } from './config-unknown-keys';
 
 /**
  * Las cuentas bancarias en el `config.json`, sin validar el resto: `ConfigService` las lee y las escribe así en cada
@@ -133,10 +134,14 @@ function writeBankAccounts(draft: StoredConfig, change: BankAccountsChange): voi
   if (accounts === undefined) {
     deleteAtPath(draft, 'cuentas');
   } else {
+    // Cada cuenta conserva lo que guardó una versión más nueva (`withUnknownAccountKeys`), emparejada por su CBU.
     setAtPath(
       draft,
       'cuentas',
-      accounts.map(({ alias, cbu, nombre }) => (alias === undefined ? { nombre, cbu } : { nombre, cbu, alias })),
+      withUnknownAccountKeys(
+        accounts.map(({ alias, cbu, nombre }) => (alias === undefined ? { nombre, cbu } : { nombre, cbu, alias })),
+        draft.cuentas,
+      ),
     );
   }
 

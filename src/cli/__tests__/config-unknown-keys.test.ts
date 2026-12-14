@@ -90,4 +90,17 @@ describe('config.json con claves que esta versión no conoce', () => {
     expect(JSON.stringify(json)).not.toContain('nuevoCampo');
     expect(json).toMatchObject({ cuit: '20123456786' });
   });
+
+  it('`arcli config establecer` conserva las desconocidas de cada cuenta y `--json` no las muestra', async () => {
+    const cuentas = [
+      { banco: 'Macro', cbu: '0110599520000012345678', nombre: 'macro' },
+      { banco: 'Nación', cbu: '0170099220000067797370', nombre: 'nacion' },
+    ];
+
+    writeFileSync(configPath(), JSON.stringify({ ...FROM_NEWER_VERSION, cbu: cuentas[0]?.cbu, cuentas }));
+
+    expect((await run('config', 'establecer', 'moneda', 'usd')).exitCode).toBe(0);
+    expect(JSON.parse(bytes())).toMatchObject({ cuentas, monedaPorDefecto: 'USD' });
+    expect((await run('config', '--json')).stdout).not.toContain('banco');
+  });
 });

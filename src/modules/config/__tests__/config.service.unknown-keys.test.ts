@@ -142,3 +142,71 @@ describe('ConfigService con claves que esta versión no conoce', () => {
     });
   });
 });
+
+describe('ConfigService con claves desconocidas adentro de cada cuenta', () => {
+  const NACION = '0170099220000067797370';
+  const THIRD = '2850590940090418135201';
+
+  /** Dos cuentas guardadas por una versión más nueva, cada una con `banco`. */
+  const WITH_ACCOUNTS: StoredConfig = {
+    ...HEALTHY,
+    cbu: CBU,
+    cuentas: [
+      { banco: 'Macro', cbu: CBU, nombre: 'macro' },
+      { alias: 'otro.alias.cbu', banco: 'Nación', cbu: NACION, nombre: 'nacion' },
+    ],
+  };
+
+  const accounts = (store: MemoryConfigStore) => store.read().cuentas as Array<Record<string, unknown>>;
+
+  it('cambiar otra clave conserva las de cada cuenta', () => {
+    const { service, store } = open(WITH_ACCOUNTS);
+
+    service.setValue('moneda', 'pes');
+
+    expect(accounts(store)).toEqual(WITH_ACCOUNTS.cuentas);
+  });
+
+  it('agregar una cuenta conserva las de las otras, y la nueva no trae ninguna', () => {
+    const { service, store } = open(WITH_ACCOUNTS);
+
+    service.addAccount(THIRD, undefined, { nombre: 'tercera' });
+
+    expect(accounts(store)).toEqual([...(WITH_ACCOUNTS.cuentas as unknown[]), { cbu: THIRD, nombre: 'tercera' }]);
+  });
+
+  it('cambiar el alias de una cuenta conserva las suyas y las de las otras', () => {
+    const { service, store } = open(WITH_ACCOUNTS);
+
+    service.changeAccountAlias('nacion', 'nuevo.alias.cbu');
+
+    expect(accounts(store)).toEqual([
+      { banco: 'Macro', cbu: CBU, nombre: 'macro' },
+      { alias: 'nuevo.alias.cbu', banco: 'Nación', cbu: NACION, nombre: 'nacion' },
+    ]);
+  });
+
+  it('borrar el alias de una cuenta no lo devuelve', () => {
+    const { service, store } = open(WITH_ACCOUNTS);
+
+    service.changeAccountAlias('nacion', undefined);
+
+    expect(accounts(store)[1]).toEqual({ banco: 'Nación', cbu: NACION, nombre: 'nacion' });
+  });
+
+  it('eliminar una cuenta no la resucita', () => {
+    const { service, store } = open(WITH_ACCOUNTS);
+
+    service.repairUnset('cuenta', 'nacion');
+
+    expect(JSON.stringify(store.read())).not.toContain(NACION);
+    expect(JSON.stringify(store.read())).not.toContain('Nación');
+  });
+
+  it('el servicio no muestra las desconocidas de las cuentas', () => {
+    const { service } = open(WITH_ACCOUNTS);
+
+    expect(JSON.stringify(service.getConfig())).not.toContain('banco');
+    expect(JSON.stringify(service.setValue('moneda', 'pes'))).not.toContain('banco');
+  });
+});
