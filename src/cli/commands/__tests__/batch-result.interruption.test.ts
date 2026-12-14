@@ -183,4 +183,28 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
     expect(atKill).toMatch(/Se emitieron: Factura C del punto de venta 3, 42 y 43\./);
     expect(atKill).toContain('Sin procesar: #3');
   });
+
+  // Sin when-exit (otro programa que use el módulo, o un Node sin `conf`): nadie más ataja la señal y la pregunta la
+  // reenvía ella, porque si no el proceso no terminaría. Con la pregunta abierta se sacan los listeners que había antes
+  // de correr (el falso y lo que hubiera de otros tests, que la emisión vuelve a poner al empezar): queda solo el suyo.
+  it('sin nadie más que ataje la señal, la reenvía ella, con lo emitido ya escrito', async () => {
+    process.off('SIGTERM', endsProcess);
+
+    const before = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
+
+    await runBilling(['--cargar', batch(2), '--emitir'], {
+      answers: ['SIGTERM'],
+      config: { pdf: 'preguntar' },
+      onEvent: (text) => {
+        // La de un lote: «¿Generamos los PDFs de los 2 comprobantes?».
+        if (text.startsWith('pregunta: ¿Generamos los PDF')) {
+          before.forEach((listener) => process.off('SIGTERM', listener));
+        }
+      },
+      tty: true,
+    });
+
+    expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM');
+    expect(atKill).toMatch(/Se emitieron: Factura C del punto de venta 3, 42 y 43\./);
+  });
 });
