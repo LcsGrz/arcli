@@ -141,7 +141,9 @@ export function cbuSteps<S extends InvoiceState>(
       ...(options.dependsOn ? { dependsOn: options.dependsOn } : {}),
       onlyWhenEdited: () => !listed,
       run: async (state, { previous }) => {
-        const choice = await chooseStep('¿En qué cuenta te pagan?', choices, marked(state, previous));
+        const choice = await chooseStep('¿En qué cuenta te pagan?', choices, marked(state, previous), undefined, {
+          filter: true,
+        });
 
         if (choice === BACK) {
           return BACK;

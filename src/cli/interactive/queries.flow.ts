@@ -259,6 +259,8 @@ async function runTablesQuery(session: InteractiveSession): Promise<void> {
         value: name,
       })),
       last,
+      undefined,
+      { filter: true },
     );
 
     if (table === BACK) {

@@ -95,7 +95,9 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
         : def.amounts.get(state)?.length
           ? SEVERAL_IVA_RATES
           : def.rate.get(state);
-      const answer = await chooseStep(def.message(state), rateListChoices(), marked ?? def.initial(state));
+      const answer = await chooseStep(def.message(state), rateListChoices(), marked ?? def.initial(state), undefined, {
+        filter: true,
+      });
 
       if (answer === BACK) {
         return BACK;
@@ -148,6 +150,8 @@ async function askIvaRateAmounts<S>(
         `Alícuota ${index + 1}:`,
         choices,
         current?.rate ?? (index === 0 ? def.initial(state) : choices[0]?.value),
+        undefined,
+        { filter: true },
       );
 
       if (rate === BACK) {

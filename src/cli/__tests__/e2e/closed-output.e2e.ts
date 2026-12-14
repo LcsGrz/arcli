@@ -871,8 +871,9 @@ const ENTER = '\r';
 const ASSISTANT_INVOICE: ReadonlyArray<readonly [string, string]> = [
   ['¿Qué querés hacer?', ENTER],
   ['¿Qué comprobante querés emitir?', `factura c${ENTER}`],
-  ['¿A quién le facturás?', `consumidor${ENTER}`],
-  ['¿Qué estás facturando?', `servicios${ENTER}`],
+  // Preguntas con botones: no filtran al escribir. "Consumidor final" y "Servicios" son las primeras (y la de la config).
+  ['¿A quién le facturás?', ENTER],
+  ['¿Qué estás facturando?', ENTER],
   ['Monto total:', `1000${ENTER}`],
   ['opcional', ENTER],
   ['Emitimos', ENTER],

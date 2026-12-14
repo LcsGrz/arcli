@@ -8,7 +8,6 @@ import { checkForUpdate, type UpdateCheckResult } from '../../../modules/update-
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
-import { runNoteFlow } from '../note.flow';
 import { withOutputGuard } from '../output-guard';
 import { runQueriesMenu } from '../queries.flow';
 import { createInteractiveSession } from '../session';
@@ -139,6 +138,12 @@ async function press(...keys: readonly string[]): Promise<void> {
   }
 }
 
+/** Baja `rows` filas en el menú: es de acciones, escribir no filtra. */
+const down = (rows: number) => Array.from({ length: rows }, () => DOWN);
+/** "Consultas" y "Configuración", contando desde "Emitir factura". */
+const QUERIES_ROW = 6;
+const CONFIG_ROW = 8;
+
 const text = () => terminal.history().join('\n');
 const screen = () => terminal.screen().join('\n');
 const count = (pattern: RegExp) => [...text().matchAll(pattern)].length;
@@ -211,7 +216,7 @@ afterEach(async () => {
 });
 
 describe('el asistente abre sin esperar (TUI-49)', () => {
-  it('con ARCA y npm pendientes el menú ya está y responde a flechas, filtro y Enter', async () => {
+  it('con ARCA y npm pendientes el menú ya está y responde a flechas y Enter; escribir no filtra', async () => {
     start();
     await seen('¿Qué querés hacer?');
     expect(screen()).toMatch(/━━ 20-33333333-4 · PV 3 ━+ COMPROBANDO ARCA ━ TESTING ━━/);
@@ -219,9 +224,11 @@ describe('el asistente abre sin esperar (TUI-49)', () => {
 
     await press(DOWN);
     expect(marked()).toEqual(['Emitir recibo (nuevo)']);
-    await press('s', 'e', 'r', 'v', 'e', BACKSPACE, BACKSPACE, BACKSPACE, BACKSPACE, BACKSPACE);
     await press('c', 'o', 'n', 's', 'u', 'l');
-    expect(screen()).toContain('Filtrar: consul');
+    expect(screen()).not.toContain('Filtrar:');
+    expect(screen()).not.toContain('escribí');
+    expect(marked()).toEqual(['Emitir recibo (nuevo)']);
+    await press(...down(QUERIES_ROW - 1));
     expect(marked()).toEqual(['Consultas (nuevo)']);
     expect(count(/ TESTING /g)).toBe(1);
     await press(ENTER);
@@ -354,7 +361,7 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
       vi.mocked(runStatusFlow).mockImplementationOnce(() => flow.promise);
       start();
       await seen(PENDING);
-      await press('c', 'o', 'n', 's', 'u', 'l', ENTER);
+      await press(...down(QUERIES_ROW), ENTER);
       expect(text()).toContain('ARCA SIN VERIFICAR');
 
       if (early) {
@@ -376,7 +383,7 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     vi.mocked(runStatusFlow).mockRejectedValueOnce(Object.assign(new Error('x'), { name }));
     start();
     await seen(PENDING);
-    await press('c', 'o', 'n', 's', 'u', 'l', ENTER);
+    await press(...down(QUERIES_ROW), ENTER);
     health[0]?.resolve('con-problemas');
     await seen('ARCA con problemas');
     expect(count(/ARCA con problemas/g)).toBe(1);
@@ -388,7 +395,7 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     vi.mocked(createInteractiveSession).mockImplementation(() => {
       throw new Error('Falta el CUIT');
     });
-    await press('c', 'o', 'n', 's', 'u', 'l', ENTER);
+    await press(...down(QUERIES_ROW), ENTER);
     expect(runStatusFlow).not.toHaveBeenCalled();
     health[0]?.resolve('con-problemas');
     await seen('ARCA con problemas');
@@ -461,86 +468,18 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
     expect(text()).toContain(`✔ ¿Qué querés hacer? ${UPDATE_ROW}`);
   });
 
-  it('con un filtro que la incluye entre otras, aparece sin marcarse', async () => {
-    start();
-    await seen(PENDING);
-    // "ac" deja "Emitir factura"… y la de actualizar.
-    await press('a', 'c', DOWN);
-
-    const row = marked();
-
-    expect(row).toHaveLength(1);
-    await arrive();
-    await seen(UPDATE_ROW);
-    expect(screen()).toContain('Filtrar: ac');
-    expect(marked()).toEqual(row);
-  });
-
-  it('con un filtro que solo la incluye a ella, no se marca sola y Enter no elige nada', async () => {
+  it('lo escrito antes no filtra: aparece entera, con la de siempre marcada', async () => {
     start();
     await seen(PENDING);
     await press('a', 'c', 't', 'u', 'a');
-    expect(screen()).toContain('Nada coincide');
+    expect(screen()).not.toContain('Filtrar:');
     await arrive();
     await seen(UPDATE_ROW);
-    expect(screen()).not.toContain('Nada coincide');
-    expect(marked()).toEqual([]);
-    await press(ENTER);
-    expect(runUpdateFlow).not.toHaveBeenCalled();
-    expect(screen()).toContain('Filtrar: actua');
-    await press(DOWN, ENTER);
-    expect(runUpdateFlow).toHaveBeenCalledTimes(1);
-  });
-
-  it('con un filtro que no la incluye, no se ve hasta borrarlo', async () => {
-    start();
-    await seen(PENDING);
-    await press('d');
-    await arrive();
-    expect(screen()).not.toContain(UPDATE_ROW);
-    expect(marked()).toEqual(['Emitir nota de crédito']);
-    await press(BACKSPACE);
-    await seen(UPDATE_ROW);
-    expect(marked()).toEqual(['Emitir nota de crédito']);
-    await press(ENTER);
-    expect(runNoteFlow).toHaveBeenCalledTimes(1);
-  });
-
-  it('con un filtro sin coincidencias, al borrarlo queda marcada la de siempre', async () => {
-    start();
-    await seen(PENDING);
-    await press('z', 'z', 'z');
-    expect(screen()).toContain('Nada coincide');
-    await arrive();
-    await press(BACKSPACE, BACKSPACE, BACKSPACE);
-    await seen(UPDATE_ROW);
+    expect(screen()).not.toContain('Filtrar:');
     expect(marked()).toEqual(['Emitir factura']);
     await press(ENTER);
     expect(runInvoiceFlow).toHaveBeenCalledTimes(1);
     expect(runUpdateFlow).not.toHaveBeenCalled();
-  });
-
-  it('al filtrar después, se marca la que mejor coincide de las que ya estaban', async () => {
-    start();
-    await seen(PENDING);
-    await press(DOWN);
-    await arrive();
-    // "a" y "ac" tambien estan en "Actualizar…".
-    // Con "a", la que mejor coincide de las que ya estaban: "anterior" empieza con "a" (revisión de #375).
-    await press('a');
-    expect(screen()).toContain(UPDATE_ROW);
-    expect(marked()).toEqual(['Repetir un comprobante anterior']);
-    await press('c', ENTER);
-    expect(runInvoiceFlow).toHaveBeenCalledTimes(1);
-    expect(runUpdateFlow).not.toHaveBeenCalled();
-  });
-
-  it('al filtrar después, si es la única que coincide, se marca', async () => {
-    start();
-    await seen(PENDING);
-    await arrive();
-    await press('a', 'c', 't', 'u', 'a', 'l');
-    expect(marked()).toEqual([UPDATE_ROW]);
   });
 
   it('con "Salir" marcada, Enter sale', async () => {
@@ -559,7 +498,7 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
 });
 
 describe('volver de Configuración (TUI-49)', () => {
-  const openConfig = () => press('c', 'o', 'n', 'f', 'i', 'g', ENTER);
+  const openConfig = () => press(...down(CONFIG_ROW), ENTER);
 
   it('la barra se rearma sin esperar', async () => {
     start();
@@ -693,7 +632,7 @@ describe('terminal angosta, baja o ASCII (TUI-49)', () => {
     expect(count(/vence el 20\/11\/2026/g)).toBe(1);
   });
 
-  it('en 80x24 no espera y nada se duplica, tampoco con filtro y con la versión', async () => {
+  it('en 80x24 no espera y nada se duplica, tampoco al escribir y con la versión', async () => {
     resize(80, 24);
     start();
     await seen(PENDING);

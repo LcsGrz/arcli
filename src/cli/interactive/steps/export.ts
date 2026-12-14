@@ -238,7 +238,15 @@ export function exportCurrencyStep<S>(def: ExportCurrencyStepDef<S>): WizardStep
       const message = 'Moneda del comprobante:';
       const answer =
         table.length > 0
-          ? await chooseStep(message, choices, availableChoice(choices, typed, DEFAULT_EXPORT_CURRENCY_CODE))
+          ? await chooseStep(
+              message,
+              choices,
+              availableChoice(choices, typed, DEFAULT_EXPORT_CURRENCY_CODE),
+              undefined,
+              {
+                filter: true,
+              },
+            )
           : await chooseOrTypeStep<string>(
               message,
               choices.map(({ name, value, ...choice }) => ({ ...choice, label: name, value })),

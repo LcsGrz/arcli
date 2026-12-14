@@ -50,6 +50,8 @@ async function showCategory(report: MonotributoReport): Promise<void> {
     '¿Qué categoría?',
     monotributoCategoryChoices(report.table, report.ownCategory),
     report.ownCategory ?? undefined,
+    undefined,
+    { filter: true },
   );
 
   if (letter !== BACK) {

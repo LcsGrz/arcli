@@ -338,7 +338,7 @@ export async function runBankAccountsMenu(): Promise<void> {
         { description: 'CBU, alias y un nombre corto', name: 'Agregar una cuenta', value: ADD },
       ],
       last === ADD ? ADD : accounts.find((account) => account.cbu === (last as BankAccount | undefined)?.cbu),
-      { back: { label: withIcon('back', 'Volver'), value: BACK }, escapeValue: BACK },
+      { back: { label: withIcon('back', 'Volver'), value: BACK }, escapeValue: BACK, filter: true },
     );
 
     if (choice === BACK) {

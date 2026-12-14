@@ -140,7 +140,7 @@ describe('listSelect', () => {
   const start =
     <T>(
       choices: ReadonlyArray<ListSelectChoice<T> | Separator>,
-      options: { readonly back?: boolean; readonly default?: T } = {},
+      options: { readonly back?: boolean; readonly default?: T; readonly filter?: boolean } = {},
     ) =>
     (context: { input: PassThrough; output: PassThrough }) =>
       listSelect<T, typeof BACK>(
@@ -148,6 +148,7 @@ describe('listSelect', () => {
           back: options.back === false ? undefined : { label: '← Volver', value: BACK },
           choices,
           default: options.default,
+          filter: options.filter,
           message: '¿Cuál?',
           pageSize: 5,
           theme: THEME,
@@ -211,10 +212,13 @@ describe('listSelect', () => {
 
   it('escribir algo que no coincide no mueve; borrar limpia lo escrito', async () => {
     const { answer } = await drive(
-      start([
-        { name: 'Euro', value: 'eur' },
-        { name: 'Dólar', value: 'usd' },
-      ]),
+      start(
+        [
+          { name: 'Euro', value: 'eur' },
+          { name: 'Dólar', value: 'usd' },
+        ],
+        { filter: true },
+      ),
       ['z', BACKSPACE, 'd', ENTER],
     );
 

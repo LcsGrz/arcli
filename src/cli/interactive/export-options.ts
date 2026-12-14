@@ -250,6 +250,8 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
                   'Idioma del comprobante:',
                   languages.map((entry) => ({ name: entry.name, value: entry.id })),
                   marked,
+                  undefined,
+                  { filter: true },
                 )
               : await chooseOrTypeStep<number>(
                   'Idioma del comprobante (ARCA no devolvió la lista), por ejemplo 1:',

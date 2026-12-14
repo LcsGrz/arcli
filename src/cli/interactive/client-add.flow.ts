@@ -189,6 +189,8 @@ async function askExtra(
       'Condición frente al IVA:',
       ivaConditionChoices(),
       answers.condicionIva ?? defaults.condicionIva,
+      undefined,
+      { filter: true },
     );
 
     return condition === BACK ? BACK : { condicionIva: condition };

@@ -437,7 +437,9 @@ export async function runFileLoadFlow(session: InteractiveSession): Promise<void
   let kind: VoucherKindDefinition | undefined;
 
   for (;;) {
-    const picked = await chooseStep(KIND_QUESTION, choices, kind ?? initialVoucherKind(choices));
+    const picked = await chooseStep(KIND_QUESTION, choices, kind ?? initialVoucherKind(choices), undefined, {
+      filter: true,
+    });
 
     if (picked === BACK) {
       return;

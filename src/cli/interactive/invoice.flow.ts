@@ -179,6 +179,8 @@ export function invoiceSteps(
           state.receipt ? '¿Qué recibo querés emitir?' : '¿Qué comprobante querés emitir?',
           choices,
           picked ?? initialVoucherKind(choices),
+          undefined,
+          { filter: true },
         );
 
         if (voucherKind === BACK) {
