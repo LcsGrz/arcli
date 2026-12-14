@@ -49,6 +49,7 @@ import { type Synchronous, withConfigService } from '../config-service';
 import { startSpinner } from '../spinner';
 import type { GlobalCliOptions } from '../types';
 
+import { actionChoice } from './action-choice';
 import { runBankAccountsMenu } from './bank-accounts.flow';
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
@@ -278,13 +279,12 @@ async function askCertificate(environment: ArcliEnvironment, required: boolean):
     const choice = await chooseStep<'sacar' | 'tengo'>(
       `¿Ya tenés el certificado de ${formatEnvironmentLabel(environment)} de ARCA?`,
       [
-        // Las dos siguen con otras preguntas: sin íconos (UI-49).
-        { description: 'Te pido la ruta del .crt y de la clave', name: 'Sí, tengo los archivos', value: 'tengo' },
-        {
+        actionChoice('check', 'Sí, tengo los archivos', 'tengo' as const, {
+          description: 'Te pido la ruta del .crt y de la clave',
+        }),
+        actionChoice('cross', 'No, sacarlo ahora', 'sacar' as const, {
           description: 'Armamos la clave y el pedido para subir a ARCA',
-          name: 'No, sacarlo ahora',
-          value: 'sacar',
-        },
+        }),
       ],
     );
 
@@ -363,12 +363,7 @@ export async function runGuidedSetup(flags: EnvironmentFlags = {}): Promise<void
     return;
   }
 
-  // Sigue con otras preguntas: sin íconos (UI-49).
-  if (
-    await confirm('¿Cargamos también los datos del emisor para el PDF?', 'Sí', 'Ahora no', undefined, {
-      icons: { no: null, yes: null },
-    })
-  ) {
+  if (await confirm('¿Cargamos también los datos del emisor para el PDF?', 'Sí', 'Ahora no')) {
     await runWizard(fieldSteps(ISSUER_KEYS, []), {});
   }
 

@@ -21,6 +21,7 @@ import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-text
 import type { DeliveryInterruption } from '../interruption';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-records';
 
+import { actionChoice } from './action-choice';
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
 import { assertOutputVisible } from './output-guard';
@@ -301,15 +302,15 @@ const RETRY_LABEL = 'Volver a consultar';
 
 /**
  * Despues de la vista previa, que ya avisa que tablas no se pudieron consultar: seguir igual (los codigos van sin
- * validar y, si estan mal, los rechaza ARCA al emitir) o volver a consultarlas y armar otra vista previa. Las dos siguen
- * con otra pantalla, asi que van sin icono. Esc vuelve a la ultima pregunta, como en "¿Emitimos?".
+ * validar y, si estan mal, los rechaza ARCA al emitir) o volver a consultarlas y armar otra vista previa: `✓` sigue y
+ * `↻` reintenta. Esc vuelve a la ultima pregunta, como en "¿Emitimos?".
  */
 function askUnreadTables(names: readonly string[]): Promise<Back | 'reintentar' | 'seguir'> {
   return chooseOne<Back | 'reintentar' | 'seguir'>(
     unreadTablesQuestion(names),
     [
-      { name: CONTINUE_LABEL, short: CONTINUE_LABEL, value: 'seguir' },
-      { name: RETRY_LABEL, short: RETRY_LABEL, value: 'reintentar' },
+      actionChoice('check', CONTINUE_LABEL, 'seguir' as const),
+      actionChoice('retry', RETRY_LABEL, 'reintentar' as const),
     ],
     'seguir',
     { escapeLabel: 'volver', escapeValue: BACK },
@@ -326,7 +327,7 @@ function askBlockingTable({ reason, table }: BlockingTable): Promise<Back | 'rei
 
   return chooseOne<Back | 'reintentar'>(
     `Sin la tabla de ${table} de WSFEX no se puede armar el comprobante. ¿Qué hacemos?`,
-    [{ name: RETRY_LABEL, short: RETRY_LABEL, value: 'reintentar' }],
+    [actionChoice('retry', RETRY_LABEL, 'reintentar' as const)],
     'reintentar',
     { back: { label: BACK_CHOICE.name, value: BACK }, escapeLabel: 'volver', escapeValue: BACK },
   );

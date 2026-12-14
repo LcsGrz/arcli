@@ -172,6 +172,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `cross`               | `✕`     | `x`            | Botón que deja como está                                         |
 | `done`                | `✔`     | `v`            | Pregunta respondida                                              |
 | `edit`                | `✎`     | `~`            | Botón que edita                                                  |
+| `retry`               | `↻`     | `@`            | Botón que vuelve a intentar                                      |
 | `bullet`              | `•`     | `-`            | Listas                                                           |
 | `separator`           | `·`     | `-`            | Datos en una línea                                               |
 | `dash`                | `—`     | `-`            | Dato y su valor actual                                           |
@@ -203,16 +204,17 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 
 **Estados del resultado de un lote.** Cada estado (salió bien, con avisos, con problemas, sin emitir, sacado) se dibuja con `batchOutcomeMark`: su ícono en su color adelante de cada línea del resumen, también con color. En el paginador del resultado (`{ dot: true }`), con color, cada comprobante es un punto del color de cómo salió (`●` verde, amarillo o rojo; el actual, `◉` en negrita), y los íconos quedan en el resumen; sin emitir y sacado conservan su forma (`◌`, `○`). Sin color (`NO_COLOR`) o con `ARCLI_ASCII=1`, el paginador también va con los íconos, que se distinguen solos, y el actual entre corchetes y en negrita (`[✓]`, `[!]`; `[v]`, `[!]` en ASCII). Un estado nuevo se suma en su mapa, no a mano en un presenter.
 
-**Botones de acción.** Llevan ícono solo el botón que hace algo o termina el paso (emitir, guardar, eliminar, confirmar) y su "No" que deja todo como está. Un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va sin ícono, como las opciones de un menú. El ícono va adelante del texto, en el mismo lugar que la flecha de `← Volver`, con `withIcon` (o `actionChoice` en una lista del asistente), nunca concatenado a mano. Sin color: el del texto.
+**Botones de acción.** Todo botón lleva ícono: cada opción de un `confirm`, de un "Sí" o "No" en una lista y de una pregunta que decide cómo sigue ("¿Qué hacemos?"). Las opciones de un menú o de una lista de datos (un cliente, una moneda, un tipo de comprobante) no son botones y van sin ícono. El ícono va adelante del texto, en el mismo lugar que la flecha de `← Volver`, con `withIcon` (o `actionChoice` en una lista del asistente), nunca concatenado a mano. Sin color: el del texto.
 
-| Botón                                                                  | Ícono   | Ejemplos                                                                                                        |
-| ---------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
-| Hace algo o termina el paso, también lo que borra o reemplaza          | `✓`     | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `No, guardarlo así`, `Sí, eliminar`, `Sí, restaurar` |
-| El "No" de esos botones, que deja todo como está                       | `✕`     | `No, dejar sin emitir`, `No, dejarlo`, `No, solo esta vez`, `No volver a preguntar`                             |
-| Edita                                                                  | `✎`     | `No, editar datos`                                                                                              |
-| Abre otra pantalla, sigue con otra pregunta, vuelve o responde un dato | ninguno | `Editar`, `Salir`, `Sí, agregar un cliente`, `No, volver`, `Sí, usar sus datos`, `Sí, es una nota de anulación` |
+| Botón                                                                | Ícono | Ejemplos                                                                                                                       |
+| -------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Hace algo, termina el paso o sigue; también lo que borra o reemplaza | `✓`   | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `No, guardarlo así`, `No, seguir`, `Sí, configurar`, `Sí, eliminar` |
+| El "No" que deja todo como está, vuelve o lo deja para después       | `✕`   | `No, dejar sin emitir`, `No, dejarlo`, `No, volver a la lista`, `No, volver`, `Después`, `Ahora no`, `No volver a preguntar`   |
+| Edita, suma datos o pide otro                                        | `✎`   | `No, editar datos`, `Modificar los ítems`, `Sí, agregar más datos`, `Sí, agregar otra alícuota`, `No, ingresar otro monto`     |
+| Vuelve a intentar lo que falló, como una consulta a ARCA             | `↻`   | `Volver a consultar`                                                                                                           |
+| Vuelve a la pantalla anterior, al pie de una lista                   | `←`   | `Volver`, `Volver al menú`                                                                                                     |
 
-`confirm` pone `✓` en el "Sí" y `✕` en el "No". Si uno de los dos abre otra pantalla, sigue o vuelve, pasale `icons` (`null` es sin ícono), así nadie le pone `✕` a un "No, volver" sin querer: `{ icons: { no: null, yes: null } }` en "¿Usamos sus datos?", y `{ icons: { no: 'check', yes: null } }` en "¿Agregás más datos?", donde el que guarda es el "No".
+`confirm` pone `✓` en el "Sí" y `✕` en el "No". Si un lado lleva otro ícono, pasale `icons`, que cambia el ícono pero no lo saca: `{ icons: { no: 'check', yes: 'edit' } }` en "¿Agregás más datos?", donde el que guarda es el "No". Una lista con botones los arma con `actionChoice`, y el test `button-icons.test.ts` frena un botón sin ícono.
 
 La respuesta que queda escrita (`✔ ¿Emitimos? Sí, emitir ahora`) va sin el ícono: es el `short` de la opción.
 

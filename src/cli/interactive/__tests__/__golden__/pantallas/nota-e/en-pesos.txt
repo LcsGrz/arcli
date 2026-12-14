@@ -69,7 +69,7 @@
 ? [lista] Importe total de la nota de crédito de exportación E: $ 250.000 (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
   = ✓ Confirmar
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)

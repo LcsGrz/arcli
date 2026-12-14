@@ -14,8 +14,11 @@ export function uiSymbol(name: UiSymbolName): string {
   return usesAsciiBorders() ? ascii : unicode;
 }
 
-/** Los iconos de un boton de accion: confirmar (`check`), dejar como esta (`cross`), editar (`edit`) y volver (`back`). */
-export type ActionIcon = 'back' | 'check' | 'cross' | 'edit';
+/**
+ * Los iconos de un boton de accion: confirmar (`check`), dejar como esta (`cross`), editar (`edit`), volver (`back`) y
+ * reintentar (`retry`).
+ */
+export type ActionIcon = 'back' | 'check' | 'cross' | 'edit' | 'retry';
 
 /**
  * El texto de un boton con su icono adelante, como "← Volver": `✓ Sí, emitir ahora`, `✕ No, dejarlo`. Con

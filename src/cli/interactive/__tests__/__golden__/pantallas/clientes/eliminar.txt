@@ -50,10 +50,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
 ? [lista] ¿Lo eliminamos?
-  arranca en: No, dejarlo
-  · Sí, eliminar
-  > No, dejarlo
-  = Sí, eliminar
+  arranca en: ✕ No, dejarlo
+  · ✓ Sí, eliminar
+  > ✕ No, dejarlo
+  = ✓ Sí, eliminar
 
 == pantalla ==
 ┌                                                                                          ┐

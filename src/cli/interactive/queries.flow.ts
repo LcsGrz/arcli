@@ -29,6 +29,7 @@ import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gatew
 import { writeTerminalOutput } from '../../ui';
 import { ResentSignalError } from '../interruption';
 
+import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import {
   clientsContextOf,
@@ -117,13 +118,14 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
     const next = await chooseOne<AfterPadron>(
       `¿Le emitimos una factura a ${taxpayer.name ?? formatCuit(cuit)}?`,
       [
-        { name: 'Emitir una factura a este CUIT', value: 'emitir' },
+        actionChoice('check', 'Emitir una factura a este CUIT', 'emitir' as const),
+        // La hoja del cliente, donde se modifica: el ✎.
         ...(saved.client
-          ? [{ name: 'Ver el cliente', value: 'ver' as const }]
+          ? [actionChoice('edit', 'Ver el cliente', 'ver' as const)]
           : saved.available
-            ? [{ name: 'Guardarlo como cliente', value: 'guardar' as const }]
+            ? [actionChoice('check', 'Guardarlo como cliente', 'guardar' as const)]
             : []),
-        { name: 'No, volver', value: 'no' },
+        actionChoice('cross', 'No, volver', 'no' as const),
       ],
       undefined,
       { escapeValue: 'no', filter: false },

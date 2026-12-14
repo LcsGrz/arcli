@@ -94,6 +94,7 @@ export type UiSymbolName =
   | 'moreRight'
   | 'pointer'
   | 'removeMark'
+  | 'retry'
   | 'rule'
   | 'selected'
   | 'separator'
@@ -372,6 +373,7 @@ export const UI_THEME: UiTheme = {
     moreRight: { ascii: '>', unicode: '→' },
     pointer: { ascii: '>', unicode: '❯' },
     removeMark: { ascii: '[-]', unicode: '●' },
+    retry: { ascii: '@', unicode: '↻' },
     rule: { ascii: '-', unicode: '┈' },
     selected: { ascii: '[x]', unicode: '◉' },
     separator: { ascii: '-', unicode: '·' },

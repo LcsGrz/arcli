@@ -205,6 +205,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 </details>
 
 - **Asistente:** "Cliente guardado" y "Buscar un cliente" van sin los tres puntos, como las demás opciones (#453).
+- **Asistente:** todo botón lleva su ícono: `✕` en "No, volver", `✎` en "Modificar los ítems" y en "No, ingresar otro monto", `✓` en "Sí, configurar" (#452).
+
+<details><summary>Detalle</summary>
+
+**Íconos en todos los botones.** Antes, un "Sí" o un "No" que abría otra pantalla, seguía con otra pregunta o respondía un dato iba sin ícono, y el asistente quedaba desparejo: "No, volver a la lista" o "Modificar los ítems" de la E no tenían ninguno. Ahora todo botón lleva uno: `✓` el que hace algo, termina el paso o sigue ("Sí, configurar", "Sí, usar sus datos", "No, seguir" en las alícuotas); `✕` el "No" que deja todo como está, vuelve o lo deja para después ("No, volver", "Después", "Ahora no", "Todavía no, lo cargo después"); `✎` el que edita o pide otro dato ("Modificar los ítems", "Sí, agregar más datos", "Sí, agregar otra alícuota", "No, ingresar otro monto"); y `↻` el que vuelve a intentar ("Volver a consultar", cuando las tablas de WSFEX no contestan en la factura E, con `✓` en "Seguir igual"). Con `ARCLI_ASCII=1`, sus respaldos (`v`, `x`, `~`, `@`). La respuesta que queda escrita sigue sin el ícono. Las opciones de los menús y de las listas de datos no cambian, ni ningún comando, flag ni respuesta.
+
+</details>
 
 ### 🐛 Corregido
 

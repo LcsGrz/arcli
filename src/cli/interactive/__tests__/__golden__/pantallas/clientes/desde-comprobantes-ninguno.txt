@@ -21,9 +21,9 @@
 
 ? [lista] ¿Guardamos a María López como cliente?
   arranca en: (ninguna)
-  · Sí, guardarlo
-  · No, volver a la lista
-  = No, volver a la lista
+  · ✓ Sí, guardarlo
+  · ✕ No, volver a la lista
+  = ✕ No, volver a la lista
 
 ? [seleccion multiple] ¿A cuáles agregamos como clientes?
   [ ] Panadería La Espiga SRL (3) — El último, Factura A del 01/12/2026 · CUIT 30-70000000-8

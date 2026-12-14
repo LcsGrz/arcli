@@ -100,31 +100,25 @@ describe('confirm con la lista real', () => {
       expect(screen).toContain('x No, dejarlo');
     });
 
-    it('con icons en null, ninguno de los dos lleva ícono (abre otra pantalla o vuelve)', async () => {
-      const { screen } = await enterOn(() =>
-        confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver', undefined, {
-          icons: { no: null, yes: null },
-        }),
-      );
+    it('"¿Agregás uno ahora?": ✓ en el sí y ✕ en el "No, volver"', async () => {
+      const { screen } = await enterOn(() => confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver'));
 
-      expect(screen).toMatch(/❯\s*Sí, agregar un cliente/);
-      expect(screen).toMatch(/ {2}No, volver/);
-      expect(screen).not.toMatch(/[✓✕] (Sí, agregar un cliente|No, volver)/);
+      expect(screen).toMatch(/❯\s*✓ Sí, agregar un cliente/);
+      expect(screen).toContain('✕ No, volver');
     });
 
     // Revisión de #375: el que guarda es el "No", marcado al abrir; el "Sí" abre la lista de datos.
-    it('"¿Agregás más datos?": ✓ en "No, guardarlo así" y el "Sí" sin ícono', async () => {
+    it('"¿Agregás más datos?": ✓ en "No, guardarlo así" y ✎ en el "Sí"', async () => {
       const { answer, answered, screen } = await enterOn(() =>
         confirm('¿Agregás más datos?', 'Sí, agregar más datos', 'No, guardarlo así', undefined, {
           defaultAnswer: false,
-          icons: { no: 'check', yes: null },
+          icons: { no: 'check', yes: 'edit' },
         }),
       );
 
       expect(answer).toBe(false);
       expect(screen).toMatch(/❯\s*✓ No, guardarlo así/);
-      expect(screen).toMatch(/ {2}Sí, agregar más datos/);
-      expect(screen).not.toMatch(/[✓✕] Sí, agregar más datos/);
+      expect(screen).toContain('✎ Sí, agregar más datos');
       expect(answered).toContain('¿Agregás más datos? No, guardarlo así');
     });
 

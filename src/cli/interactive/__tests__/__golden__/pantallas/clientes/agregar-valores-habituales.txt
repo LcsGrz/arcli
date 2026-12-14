@@ -27,10 +27,10 @@
   = ""
 
 ? [lista] ¿Agregás más datos?
-  arranca en: No, guardarlo así
-  · Sí, agregar más datos
-  > No, guardarlo así
-  = Sí, agregar más datos
+  arranca en: ✓ No, guardarlo así
+  · ✎ Sí, agregar más datos
+  > ✓ No, guardarlo así
+  = ✎ Sí, agregar más datos
 
 ? [seleccion multiple] ¿Qué datos agregás?
   [ ] Nombre de fantasía

@@ -34,10 +34,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
 ? [lista] ¿Restauramos?
-  arranca en: No, dejar la actual
-  · Sí, restaurar
-  > No, dejar la actual
-  = Sí, restaurar
+  arranca en: ✕ No, dejar la actual
+  · ✓ Sí, restaurar
+  > ✕ No, dejar la actual
+  = ✓ Sí, restaurar
 
 == pantalla ==
 ┌ COPIA RESTAURADA ────────────────────────────────────────────────────────────────────────┐
