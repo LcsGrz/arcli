@@ -196,7 +196,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 </details>
 
-- **Asistente:** escribir filtra solo en las listas de datos (clientes, monedas, comprobantes, cuentas, tipos de ARCA); los menús y los botones ya no.
+- **Asistente:** escribir filtra solo en las listas de datos (clientes, monedas, comprobantes, cuentas, tipos de ARCA); los menús y los botones ya no (#451).
 
 <details><summary>Detalle</summary>
 
