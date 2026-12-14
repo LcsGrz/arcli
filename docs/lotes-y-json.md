@@ -103,7 +103,7 @@ Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marc
 
 - `⏎` (`enter`) sigue con los marcados: pregunta `¿Emitimos los 2 comprobantes en testing?` (con uno solo, por ese comprobante) y emite solo esos, en el orden del archivo. Sin ninguno marcado no sigue: dice `Marcá al menos uno para emitir.`
 - `esc` sale sin emitir nada, como `No` en `¿Emitimos?`; `Ctrl+C` corta igual que ahí.
-- Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren. En una terminal muy baja se dejan de ver las líneas en blanco y, si hace falta, la de teclas.
+- Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren de a una línea, `PgUp` y `PgDn` de a una pantalla, e `Inicio` y `Fin` van al principio y al final. En una terminal muy baja se dejan de ver las líneas en blanco y, si hace falta, la de teclas.
 - Al seguir, queda una línea con los elegidos, con rangos: `✔ Lote: se emiten 99 de 100: #1 a #49 y #51 a #100`. La vista se borra: el resultado vuelve a mostrar cada comprobante con sus avisos.
 - En testing, el banner sale una sola vez, arriba de la vista, no en cada recuadro.
 - En el asistente, **Cargar un archivo** abre la misma vista y además edita el comprobante que se ve con `e` ([detalle](modo-interactivo.md#cargar-un-archivo)).

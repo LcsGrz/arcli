@@ -116,6 +116,8 @@ interface ModeView {
     flags: Flags,
     item: BatchReviewItem | undefined,
   ) => readonly string[];
+  /** Si la linea de teclas nombra PgUp/PgDn, espacio, Inicio y Fin cuando el recuadro no entra (las teclas andan igual). */
+  readonly pageKeys?: boolean;
   /** Lo que hace ←→ en la linea de teclas. */
   readonly side: string;
 }
@@ -189,6 +191,8 @@ const MODES: Record<BatchReviewMode, ModeView> = {
       (item?.panel ?? '').split('\n').map((line) => truncateVisible(line, columns, uiSymbol('ellipsis'))),
     // "comprobantes · 6 de 12".
     position: (count, _flag, _flags, item) => [...(item?.label ? [item.label] : []), count],
+    // Las escenas pasan de 400 líneas: de a una pantalla se recorren, y se dice.
+    pageKeys: true,
     side: 'otra escena',
   },
 };
@@ -213,6 +217,12 @@ function keysHelp(view: ModeView, flag: boolean, scrolls: boolean, columns: numb
   const keys: Array<readonly [string, string]> = [
     [uiSymbol('keysSide'), view.side],
     ...(scrolls ? [[uiSymbol('keysMove'), 'ver más'] as const] : []),
+    ...(scrolls && view.pageKeys
+      ? ([
+          ['pgup/pgdn/espacio', 'una pantalla'],
+          ['inicio/fin', 'principio o final'],
+        ] as const)
+      : []),
     ...view.keys(flag, editable),
   ];
 
@@ -372,11 +382,40 @@ const isEscape = (key: KeypressEvent) => key.name === 'escape';
 const isEdit = (key: KeypressEvent) => key.name === 'e' && !key.ctrl;
 const isQuit = (key: KeypressEvent) => key.name === 'q' && !key.ctrl;
 
+/**
+ * Hasta dónde se mueve la ventana de un recuadro alto con `key`: ↑↓ de a una línea, PgUp/PgDn de a una pantalla (y
+ * espacio, donde no saca ni suma: `spacePages`), Inicio y Fin a las puntas. `undefined` si no es una de esas teclas.
+ */
+function scrollTarget(
+  key: KeypressEvent,
+  window: { readonly maxOffset: number; readonly offset: number; readonly size: number; readonly spacePages: boolean },
+): number | undefined {
+  const { maxOffset, offset, size, spacePages } = window;
+
+  if (isUpKey(key) || isDownKey(key)) {
+    return offset + (isDownKey(key) ? 1 : -1);
+  }
+
+  if (key.name === 'pagedown' || (spacePages && isSpaceKey(key))) {
+    return offset + size;
+  }
+
+  if (key.name === 'pageup') {
+    return offset - size;
+  }
+
+  if (key.name === 'home' || key.name === 'end') {
+    return key.name === 'home' ? 0 : maxOffset;
+  }
+
+  return undefined;
+}
+
 type Status = 'cancelled' | 'done' | 'idle';
 
 /**
  * El lote de `--cargar` en la terminal, un comprobante por vez: arriba el paginador (la posicion y una tira de marcas),
- * siempre en el mismo lugar aunque el recuadro cambie de alto; debajo el recuadro del actual y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo) y ↑/↓ recorren un recuadro alto.
+ * siempre en el mismo lugar aunque el recuadro cambie de alto; debajo el recuadro del actual y una linea de teclas. ←/→ pasan de uno a otro (no pasan del primero ni del ultimo) y ↑/↓ recorren un recuadro alto; PgUp/PgDn, de a una pantalla, e Inicio/Fin van a las puntas.
  *
  * - En la vista previa (`review`), la tira marca cuales se emiten: espacio saca el actual o lo vuelve a sumar, Enter
  *   sigue con los marcados y Esc sale sin ninguno (`false`). Devuelve el lugar en el archivo (desde 1) de los que se
@@ -453,10 +492,13 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
       }
     } else if (isSpaceKey(key) && !readOnly) {
       setKept(kept.map((value, position) => (position === current ? !value : value)));
-    } else if (isUpKey(key) || isDownKey(key)) {
-      const { maxOffset } = layout(config, { current, error: undefined, flags });
+    } else {
+      const { maxOffset, size } = layout(config, { current, error: undefined, flags });
+      const target = scrollTarget(key, { maxOffset, offset, size, spacePages: readOnly });
 
-      setOffset(Math.min(maxOffset, Math.max(0, offset + (isDownKey(key) ? 1 : -1))));
+      if (target !== undefined) {
+        setOffset(Math.min(maxOffset, Math.max(0, target)));
+      }
     }
   });
 

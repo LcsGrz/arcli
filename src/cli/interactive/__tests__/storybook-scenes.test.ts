@@ -10,6 +10,11 @@ const RIGHT = '\u001B[C';
 const DOWN = '\u001B[B';
 const ESCAPE = '\u001B';
 const Q = 'q';
+const SPACE = ' ';
+const PAGE_DOWN = '\u001B[6~';
+const PAGE_UP = '\u001B[5~';
+const HOME = '\u001B[H';
+const END = '\u001B[F';
 
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -115,11 +120,49 @@ describe('la vista de escenas del storybook', () => {
 
     expect(frames[0]).toContain('fila 1');
     expect(frames[0]).not.toContain('fila 40');
-    expect(frames[0]?.at(-1)).toContain('↑↓ ver más');
+    // A 80 columnas la línea de teclas se parte en dos, entre una tecla y otra.
+    expect(frames[0]?.slice(-2).join(' ')).toContain('↑↓ ver más');
     expect(frames[2]).not.toContain('fila 2');
     expect(frames[2]).toContain('fila 3');
     // Nunca pasa del alto: si no, cada tecla dejaría una copia arriba.
     expect(frames.every((frame) => frame.length <= 11)).toBe(true);
+  });
+
+  it('PgDn, espacio y PgUp mueven de a una pantalla; Inicio y Fin van a las puntas, y la línea de teclas los nombra', async () => {
+    const tall = [
+      { index: 1, label: 'consultas', panel: Array.from({ length: 400 }, (_, row) => `fila ${row + 1}`).join('\n') },
+    ];
+    const { frames } = await run([PAGE_DOWN, SPACE, PAGE_UP, END, HOME, Q], { columns: 120, items: tall, rows: 20 });
+    /** La primera fila que se ve y cuántas entran. */
+    const view = (frame: readonly string[] | undefined) => {
+      const rows = (frame ?? []).filter((line) => /^fila \d+$/.test(line));
+
+      return { first: Number(rows[0]?.slice(5)), size: rows.length };
+    };
+    const { size } = view(frames[0]);
+
+    expect(size).toBeGreaterThan(3);
+    expect(frames.slice(0, 6).map((frame) => view(frame).first)).toEqual([
+      1,
+      1 + size,
+      // Espacio no saca nada en las escenas: baja una pantalla, como PgDn.
+      1 + 2 * size,
+      1 + size,
+      // Fin: la última fila queda abajo de todo.
+      401 - size,
+      1,
+    ]);
+    expect(frames[4]).toContain('fila 400');
+    expect(frames[0]?.at(-1)).toBe(
+      '←→ otra escena · ↑↓ ver más · pgup/pgdn/espacio una pantalla · inicio/fin principio o final · q salir',
+    );
+  });
+
+  it('si la escena entra entera, la línea de teclas no nombra las de bajar', async () => {
+    const { frames } = await run([PAGE_DOWN, END, Q]);
+
+    expect(frames[0]?.at(-1)).toBe('←→ otra escena · q salir');
+    expect(frames[2]).toEqual(frames[0]);
   });
 
   it('una línea más ancha que la terminal se corta con …, para no pasar del alto al partirse', async () => {
