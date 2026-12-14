@@ -35,6 +35,11 @@ describe('help', () => {
     expect(createStorybookHelp()).toContain('arcli storybook bordes');
   });
 
+  it('names the arrows and --completo in the storybook help', () => {
+    expect(createStorybookHelp()).toContain('←→ pasan de una a otra');
+    expect(createStorybookHelp()).toContain('arcli storybook --completo');
+  });
+
   it('does not leave commander text in English in any help', () => {
     const english = /\b(Usage|Options|Commands|Arguments|output the version)\b|\[options\]|\[command\]|<number>|<path>/;
     const offenders = allCommands(createProgram())

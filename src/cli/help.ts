@@ -363,6 +363,7 @@ export function createStorybookHelp(): string {
       'Escenas disponibles',
       [
         '  - arcli storybook',
+        '  - arcli storybook --completo',
         '  - arcli storybook bordes',
         '  - arcli storybook certificados',
         '  - arcli storybook clientes',
@@ -375,6 +376,16 @@ export function createStorybookHelp(): string {
         '  - arcli storybook errores',
         '  - arcli storybook exportacion',
         '  - arcli storybook json',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Cómo se recorre',
+      [
+        // Las flechas del tema, como en la línea de teclas de la vista: en ARCLI_ASCII, `<>` y `arriba/abajo`.
+        `  - En una terminal, sin escena, se ve una por vez: ${uiSymbol('keysSide')} pasan de una a otra,`,
+        `    ${uiSymbol('keysMove')} recorren una alta y q o esc salen.`,
+        '  - Con `--completo`, o si la salida va a un archivo o un pipe, van todas seguidas.',
       ].join('\n'),
     ),
     '',
