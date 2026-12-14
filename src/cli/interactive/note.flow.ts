@@ -133,6 +133,8 @@ async function askAssociatedKind(
         markIfNew({ description: group.description, name: group.name, value: group.family }, groupNewOptions(group)),
       ),
       family,
+      undefined,
+      { filter: true },
     );
 
     if (chosen === BACK) {
@@ -154,6 +156,8 @@ async function askAssociatedKind(
           options.map(({ newOption, ...option }) => (newOption ? markIfNew(option, newOption) : option)),
           // La elegida antes si es de esta familia; si no, la C.
           options.some((option) => option.value === picked) ? picked : initialVoucherKind(options),
+          undefined,
+          { filter: true },
         ));
 
       if (value === BACK) {
@@ -459,6 +463,8 @@ export function noteSteps(
           '¿En qué moneda va la nota?',
           noteCurrencyChoices(invoice),
           previous?.currency ?? state.currency,
+          undefined,
+          { filter: true },
         );
 
         return currency === BACK ? BACK : { currency };

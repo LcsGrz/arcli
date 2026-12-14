@@ -138,7 +138,13 @@ const PADRON = 'padron';
 /** La pregunta de un dato, con el valor de antes escrito. */
 async function askEditedValue(field: EditFieldDef, current: string | undefined): Promise<Back | string> {
   if (field.id === 'condicionIva') {
-    return chooseStep('Condición frente al IVA:', ivaConditionChoices(), current as BillingIvaCondition | undefined);
+    return chooseStep(
+      'Condición frente al IVA:',
+      ivaConditionChoices(),
+      current as BillingIvaCondition | undefined,
+      undefined,
+      { filter: true },
+    );
   }
 
   const clearable = isClearable(field.id);

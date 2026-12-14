@@ -118,7 +118,7 @@ async function restoreBackup(flags: EnvironmentFlags): Promise<void> {
     return;
   }
 
-  const picked = await chooseStep('¿A qué copia volvemos?', choices);
+  const picked = await chooseStep('¿A qué copia volvemos?', choices, undefined, undefined, { filter: true });
 
   if (picked === BACK) {
     return;

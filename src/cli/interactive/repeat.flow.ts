@@ -163,7 +163,9 @@ export function repeatSteps(
         ];
         const voucherKind: Back | ExportVoucherKind | VoucherKindDefinition = await chooseStep<
           ExportVoucherKind | VoucherKindDefinition
-        >('¿Qué comprobante querés repetir?', choices, picked ?? initialVoucherKind(choices));
+        >('¿Qué comprobante querés repetir?', choices, picked ?? initialVoucherKind(choices), undefined, {
+          filter: true,
+        });
 
         if (voucherKind === BACK) {
           return BACK;

@@ -125,6 +125,8 @@ export async function askReceiverIvaCondition(
     choices,
     // Lo elegido antes puede no servir para la letra: entonces arranca en la del padron o la de la config.
     availableChoice(choices, previous, fromPadron, configDefault),
+    undefined,
+    { filter: true },
   );
 
   return ivaCondition === BACK ? BACK : { ivaCondition, receiver };

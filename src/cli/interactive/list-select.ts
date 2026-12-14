@@ -94,7 +94,10 @@ export interface ListSelectConfig<T, B> {
   readonly back?: { readonly label: string; readonly value: B };
   readonly choices: ReadonlyArray<ListSelectChoice<T> | Separator>;
   readonly default?: B | T;
-  /** `false`: escribir no filtra ni hace nada, como al confirmar (`confirm`). Por defecto filtra. */
+  /**
+   * `true`: escribir filtra, en las listas de datos (clientes, monedas, comprobantes, cuentas, tipos de ARCA). Por
+   * defecto no filtra: en un menú o una pregunta con botones, escribir no hace nada.
+   */
   readonly filter?: boolean;
   /** Lo escrito con que arranca, al redibujar la misma lista (por ejemplo, cuando termina una carga). */
   readonly initialTerm?: string;
@@ -222,14 +225,14 @@ function filteredPageSize(pageSize: number, total: number, shown: number, filter
  * con un aviso de las opciones que no se ven ("↑ 3 más", "↓ 12 más"). En @inquirer/select "Volver" era una opcion
  * mas y se iba de la pantalla con el resto.
  *
- * Escribir filtra las opciones con la misma busqueda que `filterList` (`matchesSearch`: sin tildes, por palabras y por
- * `keywords`). Lo escrito se ve en "Filtrar:" y queda hasta que se borra con Backspace; sin nada escrito, la lista se
- * ve como siempre. Con `filter: false`, escribir no hace nada.
+ * Con `filter: true`, escribir filtra las opciones con la misma busqueda que `filterList` (`matchesSearch`: sin tildes,
+ * por palabras y por `keywords`). Lo escrito se ve en "Filtrar:" y queda hasta que se borra con Backspace; sin nada
+ * escrito, la lista se ve como siempre. Sin el, escribir no hace nada.
  */
 export const listSelect = createPrompt(
   <T, B = never>(config: ListSelectConfig<T, B>, done: (value: B | T) => void): string => {
     const theme = makeTheme<ListSelectStyle>(config.theme);
-    const filterable = config.filter !== false;
+    const filterable = config.filter === true;
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [term, setTerm] = useState(filterable ? (config.initialTerm ?? '') : '');
     // Lo que dijo la ultima tecla propia (`ListSelectKey`).

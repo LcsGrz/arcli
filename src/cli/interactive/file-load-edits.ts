@@ -45,6 +45,8 @@ export function fileEdits(kind: VoucherKindDefinition): readonly FileEdit[] {
             : 'Condición frente al IVA del receptor:',
           ivaConditionChoices(kind.letter),
           input.ivaCondition,
+          undefined,
+          { filter: true },
         );
 
         return answer === BACK ? BACK : { ivaCondition: answer };

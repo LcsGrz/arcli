@@ -182,6 +182,8 @@ export function exportNoteSteps(
             },
           ),
           previous?.currency ?? state.currency,
+          undefined,
+          { filter: true },
         );
 
         if (currency === BACK) {

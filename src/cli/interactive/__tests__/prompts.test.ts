@@ -276,14 +276,18 @@ describe('prompts', () => {
     expect(await confirm('¿Seguro?', 'Si')).toBe(true);
   });
 
-  it('confirm no filtra al escribir; las demas listas si', async () => {
+  it('confirm y chooseOne no filtran al escribir; solo la lista de datos que lo pide', async () => {
     selectMock.mockResolvedValueOnce(true as never);
     await confirm('¿Seguro?', 'Si');
-    expect(selectMock.mock.calls.at(-1)?.[0]).toMatchObject({ filter: false });
+    expect(selectMock.mock.calls.at(-1)?.[0]).not.toHaveProperty('filter', true);
 
     selectMock.mockResolvedValueOnce('a' as never);
     await chooseOne('¿Cual?', [{ name: 'A', value: 'a' }]);
-    expect(selectMock.mock.calls.at(-1)?.[0]).not.toHaveProperty('filter', false);
+    expect(selectMock.mock.calls.at(-1)?.[0]).not.toHaveProperty('filter', true);
+
+    selectMock.mockResolvedValueOnce('a' as never);
+    await chooseOne('¿Cual?', [{ name: 'A', value: 'a' }], undefined, { filter: true });
+    expect(selectMock.mock.calls.at(-1)?.[0]).toMatchObject({ filter: true });
   });
 
   it('reconoce la cancelacion con Ctrl+C', () => {

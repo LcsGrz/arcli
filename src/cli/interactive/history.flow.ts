@@ -90,6 +90,8 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
         value: option,
       })),
       selected,
+      undefined,
+      { filter: true },
     );
 
     if (answer === BACK) {

@@ -41,7 +41,9 @@ async function typeAndEnter(choices: ReadonlyArray<Choice<Kind>>, term: string):
   streams.input = input;
   streams.output = new PassThrough();
 
-  const answer = chooseStep<Kind>('¿Qué comprobante querés emitir?', choices, initialVoucherKind(choices));
+  const answer = chooseStep<Kind>('¿Qué comprobante querés emitir?', choices, initialVoucherKind(choices), undefined, {
+    filter: true,
+  });
 
   await tick();
   input.write(term);

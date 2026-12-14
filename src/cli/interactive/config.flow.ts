@@ -63,6 +63,8 @@ type EnvironmentFlags = Pick<GlobalCliOptions, 'produccion' | 'testing'>;
 // Symbols, no textos: un valor escrito no puede confundirse con "Borrar" o "Dejar sin configurar".
 const CLEAR = Symbol('borrar');
 const KEEP = Symbol('mantener');
+/** Las claves que se eligen de una lista de datos (tipos de ARCA), que se filtra escribiendo. */
+const DATA_LIST_FIELDS: ReadonlySet<ConfigPublicKey> = new Set(['alicuota', 'ivaReceptor']);
 
 /**
  * Lo que pide la configuracion guiada, en orden. Los primeros cuatro son obligatorios para emitir; el certificado y la
@@ -198,6 +200,9 @@ async function askField(
         ...(!current && !options.required ? [{ name: texts.keep, value: KEEP } as const] : []),
       ],
       current,
+      undefined,
+      // La condición frente al IVA y la alícuota son tipos de ARCA: se filtran escribiendo. El resto, botones.
+      { filter: DATA_LIST_FIELDS.has(field.key) },
     );
 
     if (answer === BACK) {

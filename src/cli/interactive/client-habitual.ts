@@ -86,6 +86,9 @@ const LANGUAGE_CHOICES: ReadonlyArray<Choice<string>> = Object.entries(EXPORT_LA
   value,
 }));
 
+/** Los valores habituales que se eligen de una lista de datos, que se filtra escribiendo. */
+const DATA_LIST_KEYS: ReadonlySet<HabitualKey> = new Set(['alicuotaIva', 'cuenta', 'idioma']);
+
 /**
  * Las opciones fijas de cada valor habitual que se elige de una lista. La cuenta, de las guardadas en la config (se
  * guarda su nombre, como `clientes editar --cuenta`): una que ya no está no tiene fila, y la lista arranca sin marcar.
@@ -149,7 +152,9 @@ export async function askHabitualValue(
 
   if (fixed) {
     const choices: Array<Choice<string>> = [...fixed, ...(clearable ? [{ name: CLEAR_LABEL, value: CLEAR }] : [])];
-    const answer = await chooseStep(message, choices, current);
+    // Las cuentas y los tipos de ARCA son listas de datos: se filtran escribiendo. El concepto y el tipo de exportación,
+    // preguntas con botones.
+    const answer = await chooseStep(message, choices, current, undefined, { filter: DATA_LIST_KEYS.has(key) });
 
     return answer === CLEAR ? null : answer;
   }

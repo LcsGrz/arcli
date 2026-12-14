@@ -201,6 +201,8 @@ export function currencySteps<S>(def: CurrencyStepsDef<S>): Array<WizardStep<S>>
           'Moneda del comprobante:',
           currencyChoices(),
           currencyChoiceValue(previousOf(previous) ?? currency.get(state)),
+          undefined,
+          { filter: true },
         );
 
         if (chosen === BACK) {

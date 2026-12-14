@@ -414,6 +414,8 @@ function exportSteps(
             value: entry.code,
           })),
           list.find((entry) => entry.code.trim().toUpperCase() === marked?.toUpperCase())?.code,
+          undefined,
+          { filter: true },
         );
 
         return incoterm === BACK

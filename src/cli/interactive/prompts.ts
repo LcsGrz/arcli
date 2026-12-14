@@ -118,7 +118,8 @@ function liveChoice<T>(live: LiveList<T> | undefined): Array<Choice<T>> {
  * Una lista simple. Con `escapeValue`, Esc la cierra devolviendo ese valor (por ejemplo, "volver", "no" o
  * "salir") y la ayuda de teclas lo muestra con `escapeLabel`; sin el, Esc no hace nada. Con `back`, un boton
  * ("← Volver") fijo debajo de las opciones, que no se desplaza con ellas. Con `compactTop`, una sola linea en blanco
- * arriba en lugar de dos. Con `filter: false`, escribir no filtra (como al confirmar). Con `live`, lo de arriba de la
+ * arriba en lugar de dos. Con `filter: true`, escribir filtra: solo en las listas de datos, no en los menús ni en las
+ * preguntas con botones (docs/design-system.md, "Listas que se filtran"). Con `live`, lo de arriba de la
  * pregunta y la primera opcion pueden cambiar mientras esta abierta; al cerrarse, por lo que sea, queda escrito
  * `settleTop`. Con `pageSize`, las filas que se ven sin desplazar (por defecto, 12).
  */
@@ -224,7 +225,7 @@ export async function askText(
 }
 
 /**
- * Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. Por
+ * Si o no; Esc cuenta como no. Escribir no filtra, como en cualquier pregunta con botones: Enter elige la marcada. Por
  * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado.
  */
 export async function confirm(
@@ -241,7 +242,7 @@ export async function confirm(
       buttonChoice(options.icons?.no === undefined ? 'cross' : options.icons.no, noLabel, false),
     ],
     options.defaultAnswer,
-    { compactTop: options.compactTop, escapeValue: false, filter: false, live },
+    { compactTop: options.compactTop, escapeValue: false, live },
   );
 }
 
@@ -387,6 +388,8 @@ function choiceName<T>(choices: ReadonlyArray<Choice<T> | Separator>, answer: Ba
  * con que arranca y donde avisar lo escrito y la marcada despues de cada tecla.
  */
 export interface ListStepOptions<T> {
+  /** Escribir filtra: solo en las listas de datos (ver `chooseOne`). */
+  readonly filter?: boolean;
   readonly initialTerm?: string;
   readonly onChange?: (state: ListSelectState<Back | T>) => void;
 }

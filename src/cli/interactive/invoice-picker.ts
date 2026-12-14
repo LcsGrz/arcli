@@ -555,6 +555,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   const onScreen: { marked?: ListSelectState<Back | PickerChoice<T>>; typed: string } = { typed: '' };
   const markedValue = () => onScreen.marked?.value;
   const listOptions = () => ({
+    filter: true,
     initialTerm: onScreen.typed,
     onChange: (state: ListSelectState<Back | PickerChoice<T>>) => {
       onScreen.typed = state.term;
