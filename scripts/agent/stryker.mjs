@@ -6,7 +6,7 @@
 //   node scripts/agent/stryker.mjs --desde <ref>      lo cambiado desde <ref>
 //   node scripts/agent/stryker.mjs src/modules/billing [más rutas]
 //
-// Opciones: --lineas (muta solo las líneas cambiadas, no los archivos enteros; no va con rutas),
+// Opciones: --lineas (muta solo las líneas cambiadas, no los archivos enteros; con rutas, solo las de esas rutas),
 // --concurrencia <n> (8 por defecto: deja 2 núcleos libres en una máquina de 10), --sin-estaticos (no muta lo que se evalúa al cargar el módulo),
 // --cobertura <perTest|all|off> (perTest por defecto).
 //
@@ -114,15 +114,15 @@ function parseArgs(args) {
     fail('--cobertura all no admite --sin-estaticos (Stryker no lo permite).');
   if (!Number.isInteger(parsed.concurrency) || parsed.concurrency < 1)
     fail('--concurrencia tiene que ser un entero positivo.');
-  if (parsed.lines && parsed.paths.length > 0) fail('--lineas va con --desde o sola, no con rutas.');
-  if (parsed.paths.length === 0 && !parsed.since) parsed.since = git('describe', '--tags', '--abbrev=0').trim();
-  if (parsed.paths.length === 0 && !parsed.since) fail('No hay tags: pasá --desde <ref> o rutas.');
+  const changedOnly = parsed.lines || parsed.paths.length === 0;
+  if (changedOnly && !parsed.since) parsed.since = git('describe', '--tags', '--abbrev=0').trim();
+  if (changedOnly && !parsed.since) fail('No hay tags: pasá --desde <ref> o rutas.');
   return parsed;
 }
 
 function mutateGlobs({ lines, paths, since }) {
   const excluded = ['!src/**/__tests__/**', '!src/testing/**', '!src/**/*.d.ts', '!src/modules/storybook/**'];
-  if (paths.length > 0) {
+  if (paths.length > 0 && !lines) {
     const globs = paths.map((path) => {
       const relativePath = relative(root, resolve(path));
       if (relativePath.startsWith('..') || !existsSync(join(root, relativePath))) fail(`No existe en el repo: ${path}`);
@@ -131,6 +131,7 @@ function mutateGlobs({ lines, paths, since }) {
     return [...globs, ...excluded];
   }
   console.log(`${lines ? 'Las líneas cambiadas' : 'Lo cambiado'} en src/ desde ${since}.`);
+  const scope = paths.map((path) => relative(root, resolve(path)));
   const files = git('diff', '--name-only', `${since}...HEAD`, '--', 'src/**/*.ts')
     .split('\n')
     .filter(
@@ -141,7 +142,8 @@ function mutateGlobs({ lines, paths, since }) {
         !file.endsWith('.d.ts') &&
         !file.startsWith('src/modules/storybook/'),
     )
-    .filter((file) => existsSync(join(root, file)));
+    .filter((file) => existsSync(join(root, file)))
+    .filter((file) => scope.length === 0 || scope.some((path) => file === path || file.startsWith(`${path}/`)));
   return lines ? files.flatMap((file) => changedRanges(file, since)) : files;
 }
 
