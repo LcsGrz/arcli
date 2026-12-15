@@ -728,6 +728,26 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       expect(printed()).toContain('Plugin de PDF desinstalado.');
     });
 
+    it('instalado con otra version de arcli, ofrece actualizarlo o desinstalarlo', async () => {
+      pluginStatus.mockReturnValueOnce({
+        installed: true,
+        installedVersion: '0.2.1',
+        path: '/tmp/plugins/pdf',
+        staleInstall: true,
+      });
+      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
+      chooseStepMock.mockImplementationOnce(async (_message, choices) => {
+        expect(onlyChoices(choices).map((choice) => choice.name)).toEqual(['Actualizar', 'Desinstalar']);
+
+        return 'instalar' as never;
+      });
+
+      await runConfigMenu();
+
+      expect(install).toHaveBeenCalledOnce();
+      expect(uninstall).not.toHaveBeenCalled();
+    });
+
     it('con una version vieja ofrece actualizar; volver no instala nada', async () => {
       pluginStatus.mockReturnValueOnce({ installed: false, installedVersion: '0.1.0', path: '/tmp/plugins/pdf' });
       vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');

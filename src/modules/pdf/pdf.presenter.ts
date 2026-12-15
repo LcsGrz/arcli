@@ -65,8 +65,10 @@ export function formatPdfPluginStatusAsText(status: PdfPluginStatusView, title =
     ['Carpeta', pathLink(status.path)],
   ];
   const footer = status.installed
-    ? 'Listo para generar PDFs'
-    : `${status.staleInstall ? 'Reinstalalo' : 'Instalalo'} con \`arcli pdf instalar\`.`;
+    ? status.staleInstall
+      ? 'Listo para generar PDFs. Te conviene correr `arcli pdf instalar`: trae las versiones que fija ARCLI.'
+      : 'Listo para generar PDFs'
+    : 'Instalalo con `arcli pdf instalar`.';
 
   return sheetPanel(title, renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }), {
     footer,

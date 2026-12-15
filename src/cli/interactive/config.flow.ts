@@ -474,13 +474,24 @@ async function runPdfPluginMenu(): Promise<void> {
   writeTerminalOutput(formatPdfPluginStatusAsText(status));
 
   const action = await chooseStep<'desinstalar' | 'instalar'>('¿Qué hacemos con el plugin de PDF?', [
-    status.installed
-      ? { description: 'Borra el plugin y el navegador descargado', name: 'Desinstalar', value: 'desinstalar' }
-      : {
-          description: '~160 MB, o ~360 MB si no tenés Chrome',
-          name: status.installedVersion ? 'Actualizar' : 'Instalar',
-          value: 'instalar',
-        },
+    ...(status.installed && !status.staleInstall
+      ? []
+      : [
+          {
+            description: '~160 MB, o ~360 MB si no tenés Chrome',
+            name: status.installedVersion ? 'Actualizar' : 'Instalar',
+            value: 'instalar' as const,
+          },
+        ]),
+    ...(status.installed
+      ? [
+          {
+            description: 'Borra el plugin y el navegador descargado',
+            name: 'Desinstalar',
+            value: 'desinstalar' as const,
+          },
+        ]
+      : []),
   ]);
 
   if (action === BACK) {

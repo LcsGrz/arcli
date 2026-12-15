@@ -731,8 +731,8 @@ Un error del PDF no deshace la emisión: el comprobante ya tiene CAE. **No lo vu
 
 ### `PDF_PLUGIN_MISSING`
 
-- **Síntoma:** "Para generar PDFs falta instalar el plugin de PDF", o "El plugin de PDF se instaló con otra versión de ARCLI y hay que reinstalarlo para usar las versiones que ARCLI fija".
-- **Causa:** el plugin no se descarga solo con `--json` o sin terminal. También aparece si una versión nueva de ARCLI usa otra versión del plugin, o si el plugin se instaló con otra versión de ARCLI: ARCLI fija las versiones de sus dependencias y no carga una instalación hecha con otras (por ejemplo, las de versiones anteriores, que no las fijaban).
+- **Síntoma:** "Para generar PDFs falta instalar el plugin de PDF", o "El plugin de PDF está en la versión … y ARCLI usa la …".
+- **Causa:** el plugin no se descarga solo con `--json` o sin terminal. También aparece si una versión nueva de ARCLI usa otra versión del plugin. Si la versión es la misma, el plugin que ya tenías sigue andando: `arcli pdf` te recomienda reinstalarlo para tener las versiones que fija ARCLI, pero no hace falta.
 - **Solución:** `arcli pdf instalar`. Para ver qué hay instalado: `arcli pdf`.
 
 ### `PDF_PLUGIN_INSTALL_ERROR`
