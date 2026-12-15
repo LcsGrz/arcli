@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [2.8.0] - 2026-12-15 · Libro IVA y lotes
 
-El Libro IVA Digital de ventas listo para subir al Portal IVA, lotes que se revisan antes de emitir y varias cuentas bancarias para la FCE. Si generás PDFs, después de actualizar corré `arcli pdf instalar`.
+El Libro IVA Digital de ventas listo para subir al Portal IVA, lotes que se revisan antes de emitir y varias cuentas bancarias para la FCE. También descuentos y anticipos en la factura E.
 
 #### El Libro IVA Digital de ventas
 
@@ -43,7 +43,6 @@ arcli config agregar cuenta <CBU> --nombre galicia
 > [!WARNING]
 > **Puede afectar scripts**
 >
-> - El plugin de PDF instalado con una versión anterior no se usa hasta correr `arcli pdf instalar`: con `--json` o sin terminal, los PDF fallan con `PDF_PLUGIN_MISSING`. En una terminal, ARCLI ofrece instalarlo.
 > - `config establecer cuenta <CBU>` (y `config establecer cbu`) con otro CBU ya no borra la cuenta anterior ni su alias: queda guardada en `cuentas` y `avisos` lo dice.
 > - `config establecer cuenta <texto>` que no son números busca una cuenta guardada con ese nombre: el error es "No hay una cuenta guardada…", antes "El CBU no es válido", con el mismo `INPUT_VALIDATION_ERROR`. Con un alias, un CBU con una letra da "El alias va con el CBU, no con el nombre de la cuenta…".
 > - Una factura FCE sin `--cbu`, con cuentas guardadas y ninguna predeterminada, sigue siendo `INPUT_VALIDATION_ERROR`, con otro texto: nombra las cuentas y cómo elegir una.
@@ -286,9 +285,9 @@ arcli config agregar cuenta <CBU> --nombre galicia
 
 <details><summary>Detalle</summary>
 
-**Dependencias del plugin de PDF fijas.** ARCLI ya fijaba la versión de `@arcasdk/pdf`, pero no la de sus dependencias (puppeteer, jsdom, handlebars y otras), que se cargan en el mismo proceso que lee tu clave privada: cada instalación podía traer versiones nuevas. Ahora ARCLI trae el lockfile del plugin y `arcli pdf instalar` instala exactamente esas versiones, verificadas por su hash, con `npm ci --ignore-scripts`: una versión nueva de una dependencia llega solo con una versión nueva de ARCLI. Si ya tenías el plugin instalado, `arcli pdf` lo muestra como no instalado, con "instalada con otra versión de ARCLI", y `config revisar` lo avisa; para generar PDFs, volvé a correr `arcli pdf instalar` (en una terminal, al pedir un PDF ARCLI ofrece hacerlo). Los comandos, flags y campos de `--json` son los mismos: `instalado` es `false` hasta reinstalarlo.
+**Dependencias del plugin de PDF fijas.** ARCLI ya fijaba la versión de `@arcasdk/pdf`, pero no la de sus dependencias (puppeteer, jsdom, handlebars y otras), que se cargan en el mismo proceso que lee tu clave privada: cada instalación podía traer versiones nuevas. Ahora ARCLI trae el lockfile del plugin y `arcli pdf instalar` instala exactamente esas versiones, verificadas por su hash, con `npm ci --ignore-scripts`: una versión nueva de una dependencia llega solo con una versión nueva de ARCLI. Si ya tenías el plugin instalado, sigue andando como estaba, también en scripts. Para pasar a las versiones fijas, corré `arcli pdf instalar` cuando quieras: `arcli pdf` y `config revisar` te lo recomiendan, y si falla (sin internet, por ejemplo) sigue andando el que tenías. Los comandos, flags y campos de `--json` son los mismos.
 
-**El navegador descargado, verificado.** Sin Chrome, Chromium ni Edge en el sistema, `arcli pdf instalar` descarga chrome-headless-shell, el navegador sin ventana de Google. Antes lo bajaba sin verificar lo que llegaba, y las variables `PUPPETEER_DOWNLOAD_BASE_URL` y `PUPPETEER_CHROME_HEADLESS_SHELL_DOWNLOAD_BASE_URL` podían cambiar de dónde. Ahora ARCLI trae el SHA-256 del navegador de cada sistema (Windows, macOS y Linux) para la versión que usa el plugin, lo baja siempre de Chrome for Testing (`storage.googleapis.com`) y, si no coincide, lo descarta sin dejar nada y sale `PDF_PLUGIN_INSTALL_ERROR` con "El navegador descargado no coincide con el que espera ARCLI". Un navegador que ya habías descargado con una versión anterior no se verificó y no se usa: `arcli pdf` muestra el plugin como no instalado y `arcli pdf instalar` lo vuelve a bajar, verificado (en una terminal, al pedir un PDF ARCLI ofrece hacerlo). Los comandos, flags, códigos y campos de `--json` no cambian: `instalado` es `false` hasta reinstalarlo.
+**El navegador descargado, verificado.** Sin Chrome, Chromium ni Edge en el sistema, `arcli pdf instalar` descarga chrome-headless-shell, el navegador sin ventana de Google. Antes lo bajaba sin verificar lo que llegaba, y las variables `PUPPETEER_DOWNLOAD_BASE_URL` y `PUPPETEER_CHROME_HEADLESS_SHELL_DOWNLOAD_BASE_URL` podían cambiar de dónde. Ahora ARCLI trae el SHA-256 del navegador de cada sistema (Windows, macOS y Linux) para la versión que usa el plugin, lo baja siempre de Chrome for Testing (`storage.googleapis.com`) y, si no coincide, lo descarta sin dejar nada y sale `PDF_PLUGIN_INSTALL_ERROR` con "El navegador descargado no coincide con el que espera ARCLI". Un navegador que ya habías descargado con una versión anterior se sigue usando; `arcli pdf instalar` lo vuelve a bajar, verificado. Los comandos, flags, códigos y campos de `--json` no cambian.
 
 </details>
 

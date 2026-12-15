@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -36,4 +36,24 @@ function listSystemBrowserCandidates(
 
 export function findSystemBrowser(candidates: readonly string[] = listSystemBrowserCandidates()): string | undefined {
   return candidates.find((candidate) => existsSync(candidate));
+}
+
+/** Un chrome-headless-shell de `<cacheDir>/chrome-headless-shell/<build>/<carpeta>/`, verificado o no. */
+export function findDownloadedBrowser(cacheDir: string): string | undefined {
+  const root = join(cacheDir, 'chrome-headless-shell');
+
+  if (!existsSync(root)) {
+    return undefined;
+  }
+
+  const binaryName = process.platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell';
+  const folders = (path: string) =>
+    readdirSync(path, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(path, entry.name));
+
+  return folders(root)
+    .flatMap(folders)
+    .map((folder) => join(folder, binaryName))
+    .find((binary) => existsSync(binary));
 }

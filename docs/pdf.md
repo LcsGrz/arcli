@@ -67,12 +67,12 @@ arcli pdf desinstalar  # borrar el plugin y el navegador descargado
 ```
 
 - **Tamaño:** unos 160 MB. Si no tenés Chrome, Chromium o Edge instalado, se descarga un navegador y se suman unos 200 MB.
-- **El navegador descargado:** es chrome-headless-shell, de [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/), siempre desde `storage.googleapis.com` (las variables `PUPPETEER_*_DOWNLOAD_BASE_URL` no lo cambian). ARCLI trae su SHA-256 para cada sistema y lo verifica: si no coincide, lo descarta sin dejar nada y `arcli pdf instalar` termina con `PDF_PLUGIN_INSTALL_ERROR`. Un navegador descargado sin esa verificación (por una versión anterior de ARCLI) o para otra versión del plugin no se usa: `arcli pdf` lo muestra como no instalado y `arcli pdf instalar` lo vuelve a bajar.
+- **El navegador descargado:** es chrome-headless-shell, de [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/), siempre desde `storage.googleapis.com` (las variables `PUPPETEER_*_DOWNLOAD_BASE_URL` no lo cambian). ARCLI trae su SHA-256 para cada sistema y lo verifica: si no coincide, lo descarta sin dejar nada y `arcli pdf instalar` termina con `PDF_PLUGIN_INSTALL_ERROR`. Un navegador que ya había descargado una versión anterior de ARCLI, sin esa verificación, se sigue usando hasta que corras `arcli pdf instalar`, que lo vuelve a bajar, verificado.
 - **Navegador:** ARCLI busca, en este orden, la config `pdfNavegador`, la variable `PUPPETEER_EXECUTABLE_PATH`, un Chrome, Chromium o Edge instalado en el sistema y, por último, el navegador que descargó ARCLI.
 - **Dónde se instala:** en `plugins/pdf/`, junto al archivo de configuración (ver `arcli config ruta`). `arcli pdf desinstalar` borra esa carpeta entera.
 - **Con qué se instala:** con `npm`, aunque hayas instalado ARCLI con pnpm, Yarn o bun: npm viene con Node, y así el plugin queda en una carpeta `node_modules` común que ARCLI sabe cargar.
 - **Cuándo se descarga solo:** solo en una terminal interactiva, y siempre preguntando antes. Con `--json` o sin terminal (scripts, CI, agentes) **nunca** se descarga solo: el comprobante sale con el error `PDF_PLUGIN_MISSING` en `pdf.error` y hay que correr `arcli pdf instalar` antes.
-- **Versión:** ARCLI usa una versión fija del plugin, probada con ARCLI, y también fija la de cada componente que el plugin necesita: instala exactamente esas, sin correr scripts de instalación. Si cambian en una versión nueva de ARCLI, `arcli pdf` lo indica y `arcli pdf instalar` la actualiza.
+- **Versión:** ARCLI usa una versión fija del plugin, probada con ARCLI, y también fija la de cada componente que el plugin necesita: instala exactamente esas, sin correr scripts de instalación. Si una versión nueva de ARCLI usa otra versión del plugin, `arcli pdf` lo indica y hay que correr `arcli pdf instalar`. Si la del plugin es la misma, el que ya tenías sigue andando y `arcli pdf` solo te recomienda reinstalarlo.
 
 ## Cuándo se genera
 

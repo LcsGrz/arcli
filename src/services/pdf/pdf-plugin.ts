@@ -1,14 +1,15 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { errorText, withFilePath } from '../../lib/files/file-error';
 import { PDF_INSTALL_SUGGESTION, PdfError } from '../../modules/pdf/pdf.errors';
 import type { InvoicePdfData, InvoicePdfOptions } from '../../modules/pdf/pdf.types';
 
-import { findSystemBrowser } from './pdf-browser';
+import { findDownloadedBrowser, findSystemBrowser } from './pdf-browser';
 
 const PDF_PLUGIN_PACKAGE = '@arcasdk/pdf';
 /**
@@ -105,7 +106,8 @@ export interface PdfPluginStatus {
   readonly path: string;
   /**
    * Esta la version que espera arcli, pero sus dependencias no salen del lockfile de esta version de arcli (se instalo
-   * con `npm install`, antes de que hubiera lockfile, o con el de otra version): no se usa hasta reinstalarlo.
+   * con `npm install`, antes de que hubiera lockfile, o con el de otra version) o usa un navegador descargado sin
+   * verificar. Se usa igual, para no pedirle nada a quien ya lo tenia; `install` lo rehace con lo que fija arcli.
    */
   readonly staleInstall?: boolean;
   readonly version: string;
@@ -239,6 +241,23 @@ function describeDownloadFailure(result: ProcessResult): string {
   return 'No se pudo descargar el navegador para generar PDFs.';
 }
 
+/** En Windows, un antivirus que revisa lo recien instalado puede tenerlo tomado un momento (EPERM, EBUSY). */
+async function renameWithRetry(from: string, to: string, attempts = 10): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      renameSync(from, to);
+
+      return;
+    } catch (error) {
+      if (attempt >= attempts) {
+        throw error;
+      }
+
+      await delay(200);
+    }
+  }
+}
+
 export class PdfPlugin {
   private readonly env: NodeJS.ProcessEnv;
   private readonly findSystemBrowser: () => string | undefined;
@@ -252,6 +271,15 @@ export class PdfPlugin {
 
   private get browsersPath(): string {
     return join(this.options.path, 'browsers');
+  }
+
+  /** Donde se arma la instalacion que va a reemplazar a una que anda. */
+  private get stagingPath(): string {
+    return `${this.options.path}.nuevo`;
+  }
+
+  private get previousPath(): string {
+    return `${this.options.path}.anterior`;
   }
 
   private get modulesPath(): string {
@@ -276,8 +304,8 @@ export class PdfPlugin {
     });
   }
 
-  /** La version esperada, instalada con el lockfile de arcli: lo unico que se carga. */
-  private isReady(installedVersion: string | undefined): boolean {
+  /** La version esperada, instalada con el lockfile de arcli: `install` no tiene que rehacerla. */
+  private isPinned(installedVersion: string | undefined): boolean {
     return installedVersion === PDF_PLUGIN_VERSION && this.matchesBundledLock();
   }
 
@@ -337,7 +365,8 @@ export class PdfPlugin {
   }
 
   /** Orden: config, variable de entorno de Puppeteer, navegador del sistema y, por ultimo, el descargado. */
-  private resolveBrowser(): { readonly path: string; readonly source: PdfBrowserSource } | undefined {
+  private resolveBrowser():
+    { readonly path: string; readonly source: PdfBrowserSource; readonly unverified?: boolean } | undefined {
     if (this.options.configuredBrowser) {
       return { path: this.options.configuredBrowser, source: 'config' };
     }
@@ -352,15 +381,26 @@ export class PdfPlugin {
       return { path: system, source: 'sistema' };
     }
 
-    const downloaded = this.isIncomplete(this.browsersPath) ? undefined : this.findVerifiedDownload();
+    if (this.isIncomplete(this.browsersPath)) {
+      return undefined;
+    }
 
-    return downloaded ? { path: downloaded, source: 'descargado' } : undefined;
+    const verified = this.findVerifiedDownload();
+
+    if (verified) {
+      return { path: verified, source: 'descargado' };
+    }
+
+    // El que bajo una version anterior, sin verificar o de otro build: se usa hasta que `install` lo reemplace.
+    const previous = findDownloadedBrowser(this.browsersPath);
+
+    return previous ? { path: previous, source: 'descargado', unverified: true } : undefined;
   }
 
   /**
    * El ejecutable del navegador de `browsers/` que se bajo con el hash que trae esta version de arcli: el de la marca,
    * dentro de `chrome-headless-shell/<plataforma>-<build>/`. Uno sin la marca (lo bajaba sin verificar el CLI de
-   * Puppeteer, en versiones anteriores), de otro build o de otra carpeta no se usa, e `install` lo vuelve a bajar.
+   * Puppeteer, en versiones anteriores), de otro build o de otra carpeta no cuenta, e `install` lo vuelve a bajar.
    */
   private findVerifiedDownload(): string | undefined {
     const marker = join(this.browsersPath, PDF_BROWSER_VERIFIED_FILE);
@@ -402,15 +442,15 @@ export class PdfPlugin {
   public getStatus(): PdfPluginStatus {
     const installedVersion = this.readInstalledVersion();
     const browser = this.resolveBrowser();
-    const ready = this.isReady(installedVersion);
+    const expected = installedVersion === PDF_PLUGIN_VERSION;
 
     return {
       browser: browser?.path,
       browserSource: browser?.source,
-      installed: ready && Boolean(browser),
+      installed: expected && Boolean(browser),
       installedVersion,
       path: this.options.path,
-      ...(installedVersion === PDF_PLUGIN_VERSION && !ready ? { staleInstall: true } : {}),
+      ...(expected && (!this.isPinned(installedVersion) || browser?.unverified) ? { staleInstall: true } : {}),
       version: PDF_PLUGIN_VERSION,
     };
   }
@@ -420,9 +460,17 @@ export class PdfPlugin {
     onStep: (message: string) => void = () => undefined,
     signal?: AbortSignal,
   ): Promise<PdfPluginStatus> {
+    const current = this.getStatus();
+
+    if (current.installed && current.staleInstall) {
+      await this.replaceWorkingInstall(onStep, signal);
+
+      return this.getStatus();
+    }
+
     mkdirSync(this.options.path, { recursive: true });
 
-    if (!this.isReady(this.readInstalledVersion())) {
+    if (!this.isPinned(this.readInstalledVersion())) {
       onStep(`Descargando ${PDF_PLUGIN_PACKAGE}@${PDF_PLUGIN_VERSION}...`);
 
       // `npm ci` instala exactamente el lockfile (y borra antes `node_modules`, asi una instalacion vieja con
@@ -455,7 +503,9 @@ export class PdfPlugin {
       }
     }
 
-    if (!this.resolveBrowser()) {
+    const browser = this.resolveBrowser();
+
+    if (!browser || browser.unverified) {
       onStep('Descargando el navegador para generar PDFs (unos 200 MB)...');
       await this.downloadBrowser(signal);
     }
@@ -464,11 +514,58 @@ export class PdfPlugin {
   }
 
   /**
+   * Rehace una instalacion que anda: arma la nueva en otra carpeta y las cambia recien cuando esta completa. Sin
+   * internet, o cortado a la mitad, la anterior sigue como estaba.
+   */
+  private async replaceWorkingInstall(onStep: (message: string) => void, signal?: AbortSignal): Promise<void> {
+    const { path } = this.options;
+
+    this.removeFolder(this.stagingPath);
+
+    try {
+      await new PdfPlugin({ ...this.options, path: this.stagingPath }).install(onStep, signal);
+      this.removeFolder(this.previousPath);
+      await renameWithRetry(path, this.previousPath);
+
+      try {
+        await renameWithRetry(this.stagingPath, path);
+      } catch (error) {
+        await renameWithRetry(this.previousPath, path);
+
+        throw error;
+      }
+    } catch (error) {
+      this.discardFolder(this.stagingPath);
+
+      throw error instanceof PdfError
+        ? error
+        : new PdfError('PDF_PLUGIN_INSTALL_ERROR', `No se pudo reemplazar el plugin de PDF: ${errorText(error)}`, {
+            suggestion: REPLACING_DOWNLOAD.suggestion,
+          });
+    }
+
+    this.discardFolder(this.previousPath);
+  }
+
+  private removeFolder(path: string): void {
+    rmSync(path, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 });
+  }
+
+  /** Como `removeFolder`, pero si algo la esta usando (Windows) queda, y la borra la proxima instalacion. */
+  private discardFolder(path: string): void {
+    try {
+      this.removeFolder(path);
+    } catch {
+      // No se usa: solo ocupa lugar.
+    }
+  }
+
+  /**
    * Descarga chrome-headless-shell y verifica su SHA-256 contra el que trae arcli. Si falla, no deja nada: ni el zip
    * (lo borra @puppeteer/browsers) ni la carpeta de descarga.
    */
   private async downloadBrowser(signal: AbortSignal | undefined): Promise<void> {
-    // Lo que haya en `browsers/` no sirve (sin verificar, de otro build o a medias): con la marca, `fill` lo borra.
+    // Lo que haya en `browsers/` se reemplaza (sin verificar, de otro build o a medias): con la marca, `fill` lo borra.
     const replacing = existsSync(this.browsersPath) && !this.isIncomplete(this.browsersPath);
 
     if (existsSync(this.browsersPath)) {
@@ -520,19 +617,13 @@ export class PdfPlugin {
   }
 
   public uninstall(): void {
-    rmSync(this.options.path, { force: true, recursive: true });
+    for (const path of [this.options.path, this.stagingPath, this.previousPath]) {
+      rmSync(path, { force: true, recursive: true });
+    }
   }
 
   public load(): PdfRenderer {
     const installedVersion = this.readInstalledVersion();
-
-    if (installedVersion === PDF_PLUGIN_VERSION && !this.matchesBundledLock()) {
-      throw new PdfError(
-        'PDF_PLUGIN_MISSING',
-        'El plugin de PDF se instaló con otra versión de ARCLI y hay que reinstalarlo para usar las versiones que ARCLI fija.',
-        { suggestion: PDF_INSTALL_SUGGESTION },
-      );
-    }
 
     if (installedVersion !== PDF_PLUGIN_VERSION) {
       throw new PdfError(
