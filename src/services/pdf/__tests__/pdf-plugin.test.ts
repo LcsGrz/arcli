@@ -312,10 +312,14 @@ describe('PdfPlugin', () => {
       fakeBrowserDownload(join(path, 'browsers'), verified);
       writeFileSync(previous, '');
 
-      const runProcess = vi.fn<ProcessRunner>(async (_command, args) => {
-        // El script corre con browsers/ ya borrado.
-        expect(existsSync(at(args, 2))).toBe(false);
-        fakeBrowserDownload(at(args, 2));
+      const runProcess = vi.fn<ProcessRunner>(async (_command, args, options) => {
+        if (args[0] === 'ci') {
+          fakeNodeModules(options.cwd);
+        } else {
+          // El script corre sin nada en browsers/.
+          expect(existsSync(at(args, 2))).toBe(false);
+          fakeBrowserDownload(at(args, 2));
+        }
 
         return { code: 0, output: '' };
       });
@@ -329,8 +333,9 @@ describe('PdfPlugin', () => {
 
       expect(status).toMatchObject({ browserSource: 'descargado', installed: true });
       expect(status).not.toHaveProperty('staleInstall');
-      expect(runProcess).toHaveBeenCalledTimes(1);
+      expect(runProcess).toHaveBeenCalledTimes(2);
       expect(existsSync(previous)).toBe(false);
+      expect(readdirSync(join(path, '..'))).toEqual(['pdf']);
     },
   );
 
@@ -372,11 +377,16 @@ describe('PdfPlugin', () => {
       const path = join(createTempDir(), 'pdf');
       const locked = join(path, 'browsers', 'chrome-headless-shell');
 
-      fakeNpmInstall(path);
+      // De otra version, que no anda: se rehace en el lugar.
+      fakeNodeModules(path, '0.1.0');
       fakeBrowserDownload(join(path, 'browsers'), false);
       chmodSync(locked, 0o555);
 
-      const runProcess = vi.fn<ProcessRunner>();
+      const runProcess = vi.fn<ProcessRunner>(async (_command, _args, options) => {
+        fakeNodeModules(options.cwd);
+
+        return { code: 0, output: '' };
+      });
 
       try {
         await expect(
@@ -386,12 +396,44 @@ describe('PdfPlugin', () => {
           message: expect.stringContaining('No se pudo reemplazar el navegador para PDFs que se descargó antes'),
           suggestion: expect.stringContaining('Cerrá lo que lo esté usando'),
         });
-        expect(runProcess).not.toHaveBeenCalled();
+        expect(runProcess).toHaveBeenCalledTimes(1);
       } finally {
         chmodSync(locked, 0o755);
       }
     },
   );
+
+  it.each([
+    ['npm', 'ci'],
+    ['the browser download', 'browser'],
+  ])('a reinstall that fails at %s leaves the working install as it was', async (_name, failing) => {
+    const path = join(createTempDir(), 'pdf');
+
+    fakeNodeModules(path);
+    fakeBrowserDownload(join(path, 'browsers'), false);
+
+    const plugin = new PdfPlugin({
+      env: {},
+      findSystemBrowser: () => undefined,
+      path,
+      runProcess: async (_command, args, options) => {
+        if (args[0] === 'ci' && failing !== 'ci') {
+          fakeNodeModules(options.cwd);
+
+          return { code: 0, output: '' };
+        }
+
+        return { code: 1, output: 'sin internet' };
+      },
+    });
+    const before = plugin.getStatus();
+
+    await expect(plugin.install()).rejects.toMatchObject({ code: 'PDF_PLUGIN_INSTALL_ERROR' });
+    expect(before).toMatchObject({ installed: true, staleInstall: true });
+    expect(plugin.getStatus()).toEqual(before);
+    expect(() => plugin.load()).not.toThrow();
+    expect(readdirSync(join(path, '..'))).toEqual(['pdf']);
+  });
 
   it('a download that exits 0 without the verified mark is not accepted', async () => {
     const path = join(createTempDir(), 'pdf');

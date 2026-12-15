@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { errorText, withFilePath } from '../../lib/files/file-error';
@@ -240,6 +241,23 @@ function describeDownloadFailure(result: ProcessResult): string {
   return 'No se pudo descargar el navegador para generar PDFs.';
 }
 
+/** En Windows, un antivirus que revisa lo recien instalado puede tenerlo tomado un momento (EPERM, EBUSY). */
+async function renameWithRetry(from: string, to: string, attempts = 10): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      renameSync(from, to);
+
+      return;
+    } catch (error) {
+      if (attempt >= attempts) {
+        throw error;
+      }
+
+      await delay(200);
+    }
+  }
+}
+
 export class PdfPlugin {
   private readonly env: NodeJS.ProcessEnv;
   private readonly findSystemBrowser: () => string | undefined;
@@ -253,6 +271,15 @@ export class PdfPlugin {
 
   private get browsersPath(): string {
     return join(this.options.path, 'browsers');
+  }
+
+  /** Donde se arma la instalacion que va a reemplazar a una que anda. */
+  private get stagingPath(): string {
+    return `${this.options.path}.nuevo`;
+  }
+
+  private get previousPath(): string {
+    return `${this.options.path}.anterior`;
   }
 
   private get modulesPath(): string {
@@ -433,6 +460,14 @@ export class PdfPlugin {
     onStep: (message: string) => void = () => undefined,
     signal?: AbortSignal,
   ): Promise<PdfPluginStatus> {
+    const current = this.getStatus();
+
+    if (current.installed && current.staleInstall) {
+      await this.replaceWorkingInstall(onStep, signal);
+
+      return this.getStatus();
+    }
+
     mkdirSync(this.options.path, { recursive: true });
 
     if (!this.isPinned(this.readInstalledVersion())) {
@@ -476,6 +511,53 @@ export class PdfPlugin {
     }
 
     return this.getStatus();
+  }
+
+  /**
+   * Rehace una instalacion que anda: arma la nueva en otra carpeta y las cambia recien cuando esta completa. Sin
+   * internet, o cortado a la mitad, la anterior sigue como estaba.
+   */
+  private async replaceWorkingInstall(onStep: (message: string) => void, signal?: AbortSignal): Promise<void> {
+    const { path } = this.options;
+
+    this.removeFolder(this.stagingPath);
+
+    try {
+      await new PdfPlugin({ ...this.options, path: this.stagingPath }).install(onStep, signal);
+      this.removeFolder(this.previousPath);
+      await renameWithRetry(path, this.previousPath);
+
+      try {
+        await renameWithRetry(this.stagingPath, path);
+      } catch (error) {
+        await renameWithRetry(this.previousPath, path);
+
+        throw error;
+      }
+    } catch (error) {
+      this.discardFolder(this.stagingPath);
+
+      throw error instanceof PdfError
+        ? error
+        : new PdfError('PDF_PLUGIN_INSTALL_ERROR', `No se pudo reemplazar el plugin de PDF: ${errorText(error)}`, {
+            suggestion: REPLACING_DOWNLOAD.suggestion,
+          });
+    }
+
+    this.discardFolder(this.previousPath);
+  }
+
+  private removeFolder(path: string): void {
+    rmSync(path, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 });
+  }
+
+  /** Como `removeFolder`, pero si algo la esta usando (Windows) queda, y la borra la proxima instalacion. */
+  private discardFolder(path: string): void {
+    try {
+      this.removeFolder(path);
+    } catch {
+      // No se usa: solo ocupa lugar.
+    }
   }
 
   /**
@@ -535,7 +617,9 @@ export class PdfPlugin {
   }
 
   public uninstall(): void {
-    rmSync(this.options.path, { force: true, recursive: true });
+    for (const path of [this.options.path, this.stagingPath, this.previousPath]) {
+      rmSync(path, { force: true, recursive: true });
+    }
   }
 
   public load(): PdfRenderer {
