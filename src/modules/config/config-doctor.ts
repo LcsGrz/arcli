@@ -48,7 +48,7 @@ export interface ConfigDoctorPdfPlugin {
   readonly browser?: string;
   /** Version instalada, aunque no sea la que espera arcli; sin definir, no esta instalado. */
   readonly installedVersion?: string;
-  /** La version es la esperada, pero no se instalo con el lockfile de esta version de arcli. */
+  /** Funciona, pero se instalo con otra version de arcli: sin las versiones o el navegador que fija esta. */
   readonly staleInstall?: boolean;
   readonly version: string;
 }
@@ -162,12 +162,6 @@ function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport[
     );
   }
 
-  if (plugin.staleInstall) {
-    return warning(
-      'Se instaló con otra versión de ARCLI, sin las versiones de sus dependencias que fija esta. Reinstalalo con `arcli pdf instalar`.',
-    );
-  }
-
   if (!plugin.browser) {
     return warning(
       'No se encontró un navegador para generar los PDFs. `arcli pdf instalar` descarga uno, o indicá el tuyo con `arcli config establecer pdfNavegador <ruta>`.',
@@ -176,7 +170,10 @@ function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport[
 
   return {
     category: 'ok',
-    detail: `Instalado (versión ${plugin.version}), con el navegador ${plugin.browser}.`,
+    // Es un consejo, no un aviso: el plugin anda, y un `warning` dejaria `ok` en false.
+    detail: `Instalado (versión ${plugin.version}), con el navegador ${plugin.browser}.${
+      plugin.staleInstall ? ' Lo instalaste con otra versión de ARCLI: te conviene correr `arcli pdf instalar`.' : ''
+    }`,
     label,
     section: 'pdf',
     value: plugin.version,

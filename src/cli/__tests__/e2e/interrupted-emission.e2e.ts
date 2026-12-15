@@ -157,7 +157,7 @@ function fakeArca([method, call]: RunOptions['hold']): string {
 function writePdfPlugin([step, call]: RunOptions['hold']): void {
   const modules = join(directory, 'plugins', 'pdf', 'node_modules');
 
-  // Como lo deja `arcli pdf instalar`: sin el lockfile de arcli al lado, no se carga.
+  // Como lo deja `arcli pdf instalar`, con el lockfile de arcli al lado.
   cpSync(PDF_PLUGIN_LOCK_FOLDER, join(directory, 'plugins', 'pdf'), { recursive: true });
   const write = (name: string, version: string, source: string): void => {
     mkdirSync(join(modules, name), { recursive: true });

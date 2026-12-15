@@ -124,6 +124,11 @@ function fakeBrowserDownload(
   mkdirSync(join(binary, '..'), { recursive: true });
   writeFileSync(binary, '');
 
+  // Un navegador sin verificar se busca con el nombre del sistema donde corre.
+  if (process.platform === 'win32') {
+    writeFileSync(`${binary}.exe`, '');
+  }
+
   if (verified) {
     writeFileSync(join(cacheDir, PDF_BROWSER_VERIFIED_FILE), JSON.stringify(verified));
   }
@@ -176,7 +181,7 @@ describe('PdfPlugin', () => {
     expect(status).not.toHaveProperty('staleInstall');
   });
 
-  it('a previous install without the bundled lockfile is not used and install redoes it with npm ci', async () => {
+  it('a previous install without the bundled lockfile keeps working, and install redoes it with npm ci', async () => {
     const path = join(createTempDir(), 'pdf');
 
     // Lo que dejaba `npm install @arcasdk/pdf@<version>` antes: la misma version, con otro package.json y lockfile.
@@ -192,18 +197,22 @@ describe('PdfPlugin', () => {
     const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => '/chrome', path, runProcess });
 
     expect(plugin.getStatus()).toMatchObject({
-      installed: false,
+      installed: true,
       installedVersion: PDF_PLUGIN_VERSION,
       staleInstall: true,
     });
-    expect(() => plugin.load()).toThrow(/otra versión de ARCLI/);
+    expect(() => plugin.load()).not.toThrow();
+    expect(runProcess).not.toHaveBeenCalled();
 
-    await expect(plugin.install()).resolves.toMatchObject({ installed: true });
+    const status = await plugin.install();
+
+    expect(status).toMatchObject({ installed: true });
+    expect(status).not.toHaveProperty('staleInstall');
     expect(at(runProcess.mock.calls, 0)[1]).toContain('ci');
     expect(() => plugin.load()).not.toThrow();
   });
 
-  it('a lockfile from another arcli version also counts as stale', () => {
+  it('a lockfile from another arcli version also keeps working and counts as stale', () => {
     const path = join(createTempDir(), 'pdf');
 
     fakeNpmInstall(path);
@@ -211,7 +220,8 @@ describe('PdfPlugin', () => {
 
     const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => '/chrome', path });
 
-    expect(plugin.getStatus()).toMatchObject({ installed: false, staleInstall: true });
+    expect(plugin.getStatus()).toMatchObject({ installed: true, staleInstall: true });
+    expect(() => plugin.load()).not.toThrow();
   });
 
   it('an npm ci cut halfway leaves the plugin incomplete even though the lockfile is already copied', async () => {
@@ -292,30 +302,37 @@ describe('PdfPlugin', () => {
       { ...verifiedMacArm(), platform: 'win64', sha256: bundledChecksums.sha256.win64 },
     ],
     ['con una plataforma que no existe', { ...verifiedMacArm(), platform: 'toString', sha256: 'x' }],
-  ])('a browser downloaded before %s is not used, and install downloads it again', async (_name, verified) => {
-    const path = join(createTempDir(), 'pdf');
-    const previous = join(path, 'browsers', 'de-antes');
+  ])(
+    'a browser downloaded before %s keeps working, and install downloads it again, verified',
+    async (_name, verified) => {
+      const path = join(createTempDir(), 'pdf');
+      const previous = join(path, 'browsers', 'de-antes');
 
-    fakeNpmInstall(path);
-    fakeBrowserDownload(join(path, 'browsers'), verified);
-    writeFileSync(previous, '');
+      fakeNpmInstall(path);
+      fakeBrowserDownload(join(path, 'browsers'), verified);
+      writeFileSync(previous, '');
 
-    const runProcess = vi.fn<ProcessRunner>(async (_command, args) => {
-      // El script corre con browsers/ ya borrado.
-      expect(existsSync(at(args, 2))).toBe(false);
-      fakeBrowserDownload(at(args, 2));
+      const runProcess = vi.fn<ProcessRunner>(async (_command, args) => {
+        // El script corre con browsers/ ya borrado.
+        expect(existsSync(at(args, 2))).toBe(false);
+        fakeBrowserDownload(at(args, 2));
 
-      return { code: 0, output: '' };
-    });
-    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path, runProcess });
+        return { code: 0, output: '' };
+      });
+      const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path, runProcess });
 
-    expect(plugin.getStatus()).toMatchObject({ browser: undefined, installed: false });
-    expect(() => plugin.load()).toThrow(/No se encontró un navegador/);
+      expect(plugin.getStatus()).toMatchObject({ browserSource: 'descargado', installed: true, staleInstall: true });
+      expect(plugin.getStatus().browser?.startsWith(join(path, 'browsers', 'chrome-headless-shell'))).toBe(true);
+      expect(() => plugin.load()).not.toThrow();
 
-    expect(await plugin.install()).toMatchObject({ browserSource: 'descargado', installed: true });
-    expect(runProcess).toHaveBeenCalledTimes(1);
-    expect(existsSync(previous)).toBe(false);
-  });
+      const status = await plugin.install();
+
+      expect(status).toMatchObject({ browserSource: 'descargado', installed: true });
+      expect(status).not.toHaveProperty('staleInstall');
+      expect(runProcess).toHaveBeenCalledTimes(1);
+      expect(existsSync(previous)).toBe(false);
+    },
+  );
 
   it('with two builds in browsers/, uses exactly the one in the verified mark', async () => {
     const path = join(createTempDir(), 'pdf');
@@ -333,10 +350,20 @@ describe('PdfPlugin', () => {
       browserSource: 'descargado',
       installed: true,
     });
+    expect(plugin.getStatus()).not.toHaveProperty('staleInstall');
+  });
 
-    // Sin el ejecutable del build de la marca, el otro build no lo reemplaza.
-    rmSync(join(browsers, macArmExecutable()));
+  it('a browser download cut halfway is not used, even without the verified mark', () => {
+    const path = join(createTempDir(), 'pdf');
+
+    fakeNpmInstall(path);
+    fakeBrowserDownload(join(path, 'browsers'), false);
+    writeFileSync(join(path, 'browsers.incompleto'), '');
+
+    const plugin = new PdfPlugin({ env: {}, findSystemBrowser: () => undefined, path });
+
     expect(plugin.getStatus()).toMatchObject({ browser: undefined, installed: false });
+    expect(() => plugin.load()).toThrow(/No se encontró un navegador/);
   });
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
