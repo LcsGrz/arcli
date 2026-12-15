@@ -1,7 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, truncateSync } from 'node:fs';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readdirSync, rmSync, statSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -68,7 +70,58 @@ beforeEach(async () => {
   await seedClients(directory);
 });
 
-afterEach(() => {
+/**
+ * Otro proceso que abre la base con BEGIN EXCLUSIVE (nadie más la lee ni la escribe; en Windows, tampoco la mueve) y no
+ * la suelta hasta que lo matan. SQLite directo, sin pasar por ARCLI.
+ */
+const HOLDER = [
+  "const { DatabaseSync } = require('node:sqlite');",
+  'const database = new DatabaseSync(process.argv[1]);',
+  "database.exec('BEGIN EXCLUSIVE');",
+  "process.stdout.write('tomada\\n');",
+  'setInterval(() => {}, 60_000);',
+].join('\n');
+
+let holder: { closed: Promise<unknown>; process: ChildProcess } | undefined;
+
+async function holdExclusive(file: string): Promise<void> {
+  const child = spawn(process.execPath, ['--no-warnings', '-e', HOLDER, file], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const output = { stderr: '', stdout: '' };
+
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (output.stdout += chunk));
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => (output.stderr += chunk));
+  holder = { closed: once(child, 'close'), process: child };
+
+  for (const deadline = Date.now() + 30_000; !output.stdout.includes('tomada'); await pause(5)) {
+    if (child.exitCode !== null || Date.now() > deadline) {
+      throw new Error(`El otro proceso no tomó la base: ${output.stderr.slice(-800)}`);
+    }
+  }
+}
+
+async function release(): Promise<void> {
+  if (holder === undefined) return;
+
+  if (holder.process.exitCode === null && holder.process.signalCode === null) holder.process.kill('SIGKILL');
+  await holder.closed;
+  holder = undefined;
+}
+
+/** Cada archivo de la carpeta (y sus subcarpetas, como `copias`) con su hash: cambia si algo se escribe, mueve o crea. */
+function snapshot(folder: string, root = folder): Record<string, string> {
+  return Object.fromEntries(
+    readdirSync(folder).flatMap((name) => {
+      const path = join(folder, name);
+
+      return statSync(path).isDirectory()
+        ? Object.entries(snapshot(path, root))
+        : [[relative(root, path).split('\\').join('/'), hashOf(path)]];
+    }),
+  );
+}
+
+afterEach(async () => {
+  await release();
   rmSync(directory, { force: true, recursive: true });
 });
 
@@ -119,6 +172,29 @@ describe('arcli datos con el CLI compilado (DATOS-1)', () => {
     expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'danada' } });
     expect(hashOf(paths().vouchersFile('testing'))).toBe(before);
     expect(setAsideIn(dirname(paths().vouchersFile('testing')))).toEqual([]);
+  });
+
+  // La espera de la base es síncrona dentro de SQLite: solo un proceso real la arma (en Windows, además, la base abierta
+  // por otro no se puede mover). Restaurar no aparta nada ni deja temporales: la base y las copias quedan iguales.
+  it('restaurar con la base tomada por otro proceso: LOCAL_DATA_ERROR base-tomada y no toca nada', async () => {
+    const testingFolder = dirname(paths().vouchersFile('testing'));
+    const before = snapshot(testingFolder);
+
+    expect(Object.keys(before)).toEqual(expect.arrayContaining(['comprobantes.db', `copias/${COPY_27}`]));
+
+    await holdExclusive(paths().vouchersFile('testing'));
+
+    const result = run('datos', 'restaurar', 'ultima', '--testing', '--reemplazar', '--json');
+
+    await release();
+
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      codigo: 'LOCAL_DATA_ERROR',
+      detalles: { motivo: 'base-tomada' },
+    });
+    expect(result.code).toBe(1);
+    expect(snapshot(testingFolder)).toEqual(before);
   });
 
   it('datos --json con una base dañada de verdad: sale con problema danada y exit 0', () => {

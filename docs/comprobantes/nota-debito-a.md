@@ -195,6 +195,7 @@ Sin ninguno, muestra la vista previa y pregunta antes de emitir.
 | --- | --- | --- |
 | `--previsualizar` |  | Solo la vista previa: no emite |
 | `--emitir` |  | Emite sin preguntar |
+| `--revisar` |  | Revisa el comprobante o el lote, sin emitir ni preguntar |
 
 Ej.: `--emitir`
 

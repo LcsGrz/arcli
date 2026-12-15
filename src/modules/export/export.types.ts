@@ -56,6 +56,17 @@ export const DEFAULT_EXPORT_UNIT_CODE = 7;
 /** Idioma por defecto del comprobante. 1 = Espanol. */
 export const DEFAULT_EXPORT_LANGUAGE = 1;
 
+/**
+ * Los idiomas del comprobante E por codigo, en el orden de la tabla de ARCA (`FEXGetPARAM_Idiomas`): la ficha, el
+ * asistente y la ayuda los nombran de aca. La E igual los valida contra la tabla al emitir.
+ */
+export const EXPORT_LANGUAGES: Readonly<Record<number, string>> = { 1: 'Español', 2: 'Inglés', 3: 'Portugués' };
+
+/** `1 español, 2 inglés, 3 portugués`, para la ayuda y las sugerencias. */
+export const EXPORT_LANGUAGE_HINT = Object.entries(EXPORT_LANGUAGES)
+  .map(([code, name]) => `${code} ${name.toLowerCase()}`)
+  .join(', ');
+
 /** Tope del numero de comprobante: de 1 a 99.999.999 (1520, WSFEX v3.1.0). */
 export const MAX_EXPORT_VOUCHER_NUMBER = 99_999_999;
 
@@ -65,11 +76,33 @@ export const MAX_EXPORT_POINT_OF_SALE = 99_998;
 /** Tope del ID de la solicitud: `Id` es `Long (N15)` en la tabla de campos de WSFEX v3.1.0. */
 export const MAX_EXPORT_REQUEST_ID = 999_999_999_999_999;
 
+/** Sena o anticipo: el importe puede ser negativo (el anticipo que se descuenta), 0 o positivo (1810, WSFEX v3.1.0). */
+export const EXPORT_ADVANCE_UNIT_CODE = 97;
+
+/** Bonificacion: el importe tiene que ser negativo (1810, WSFEX v3.1.0; Ejemplo Request 4, "Descuento"). */
+export const EXPORT_DISCOUNT_UNIT_CODE = 99;
+
 /**
- * Unidades "solo total": 0, 97 (sena o anticipo) y 99 (bonificacion) van sin cantidad ni precio (1775, WSFEX v3.1.0).
- * ARCLI pide cantidad y precio mayores a 0 en cada item, asi que no las acepta (EXPO-10 las va a habilitar).
+ * Unidades "solo importe" que ARCLI acepta: van a ARCA con cantidad y precio en 0 y el importe en `Pro_total_item`
+ * (1775, WSFEX v3.1.0). En `--item`, `items` y el asistente se escriben como cualquier otra: cantidad x precio es el
+ * importe del renglon.
  */
-export const EXPORT_TOTAL_ONLY_UNIT_CODES: readonly number[] = [0, 97, 99];
+export const EXPORT_AMOUNT_ONLY_UNIT_CODES: readonly number[] = [EXPORT_ADVANCE_UNIT_CODE, EXPORT_DISCOUNT_UNIT_CODE];
+
+/**
+ * Sus nombres, como los da `FEXGetPARAM_UMed` (visto en testing el 13/12/2026): el detalle de un comprobante guardado
+ * los nombra sin consultar la tabla.
+ */
+export const EXPORT_AMOUNT_ONLY_UNIT_NAMES: Readonly<Record<number, string>> = {
+  [EXPORT_ADVANCE_UNIT_CODE]: 'seña/anticipo',
+  [EXPORT_DISCOUNT_UNIT_CODE]: 'bonificación',
+};
+
+/**
+ * La unidad 0 tambien va sin cantidad ni precio (1775), pero el manual no dice que signo lleva su importe (la 1810 solo
+ * nombra la 97 y la 99), asi que ARCLI no la acepta.
+ */
+export const EXPORT_UNSUPPORTED_UNIT_CODE = 0;
 
 interface ExportPermitPayload {
   readonly Dst_merc: number;
@@ -256,6 +289,13 @@ export interface ExportIssuedItem {
   readonly unitPrice: number;
 }
 
+/** Un permiso de embarque de un comprobante E ya autorizado (`Id_permiso` y `Dst_merc` de `FEXGetCMP`). */
+export interface ExportIssuedPermit {
+  /** `Dst_merc`: el país de destino de la mercadería. */
+  readonly destination?: number;
+  readonly permit: string;
+}
+
 /**
  * Un comprobante E ya autorizado, como lo devuelve `FEXGetCMP`. La nota toma de aca los datos del cliente, el
  * destino y la moneda, y ARCA compara varios contra los del asociado (errores 2049 a 2053).
@@ -287,6 +327,11 @@ export interface ExportIssuedVoucher {
   readonly language?: number;
   readonly number: number;
   readonly paymentTerms?: string;
+  /**
+   * Los permisos de embarque (`Permisos.Permiso`): vacío si no tiene. Sin indicar, no se sabe (un guardado sin el
+   * detalle).
+   */
+  readonly permits?: readonly ExportIssuedPermit[];
   readonly pointOfSale: number;
   /** `A` aprobado, `R` rechazado. */
   readonly result?: string;

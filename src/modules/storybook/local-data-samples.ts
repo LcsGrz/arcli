@@ -66,7 +66,7 @@ export function buildLocalDataSamples(): string[] {
           exists: true,
           lastBackup: CLIENTS,
           records: 12,
-          setAside: [join(FOLDER, 'clientes.danada-2026-11-28-100200.db')],
+          setAside: [join(FOLDER, 'clientes.rota-2026-11-28-100200.db')],
           sizeBytes: 57_344,
         },
       ],

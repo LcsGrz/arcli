@@ -132,6 +132,23 @@ export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>>
   });
 }
 
+/**
+ * Los comprobantes de "Cargar un archivo", los mismos que aceptan `--cargar` de `arcli <tipo>` por WSFE: las facturas
+ * y las FCE, los recibos y las notas (el asociado va en el archivo). La E va por su propio comando, con otro JSON.
+ */
+export function fileVoucherKindChoices(): Array<InteractiveChoice<VoucherKindDefinition>> {
+  const notes = Object.values(VOUCHER_KIND_MAP)
+    .filter((definition) => isNote(definition))
+    .map((definition) => ({
+      description: 'Con el comprobante asociado en el archivo',
+      keywords: voucherKindKeywords(definition),
+      name: definition.displayName,
+      value: definition,
+    }));
+
+  return [...invoiceKindChoices(), ...reciboChoices(), ...notes];
+}
+
 /** La factura E va por WSFEX y tiene su propio asistente, pero se elige en el mismo selector que A, B y C. */
 export function exportInvoiceChoice(): InteractiveChoice<ExportVoucherKind> {
   return {

@@ -1,0 +1,327 @@
++------------ EXPORTACIÓN -------------+
+|                                      |
+|     Factura E y sus notas: vista     |
+|     previa, aprobada, rechazada,     |
+|        lista, vacía y detalle        |
+|                                      |
++--------------------------------------+
+
++--------------------------------------+
+|                                      |
+|        Estás en TESTING: los         |
+|      comprobantes son de prueba      |
+|     y no tienen validez fiscal.      |
+|                                      |
++--------------------------------------+
+
++------ FACTURA DE EXPORTACIÓN E ------+
+|                                      |
+|  Cliente                             |
+|    ACME LLC                          |
+|  CUIT del país del cliente           |
+|    55-00000212-6                     |
+|  Domicilio del cliente               |
+|    123 Main St                       |
+|  País de destino                     |
+|    212 - ESTADOS UNIDOS              |
+|  Tipo de exportación                 |
+|    2 - Servicios                     |
+|  Actividad                           |
+|    620100                            |
+|  Idioma                              |
+|    1 - Español                       |
+|  Moneda                              |
+|    Dólares estadounidenses (USD),    |
+|    cotización 1.452,50               |
+|  Forma de pago                       |
+|    Transferencia Internacional       |
+|  Observaciones del comprobante       |
+|    Entrega en dos etapas             |
+|  Número                              |
+|    00004-00000008                    |
+|  Fecha del comprobante               |
+|    26/03/2026                        |
+|  Fecha de pago                       |
+|    26/03/2026                        |
+|                                      |
+|  1 x Servicios de consultoría        |
+|  (unidades)                          |
+|    1.500,50 USD                      |
+|                                      |
+|  Importe total                       |
+|    1.500,50 USD                      |
+|                                      |
++--------------------------------------+
+|                                      |
+|              SIN EMITIR              |
+|                                      |
++--------------------------------------+
+
++--------------------------------------+
+|                                      |
+|        Estás en TESTING: los         |
+|      comprobantes son de prueba      |
+|     y no tienen validez fiscal.      |
+|                                      |
++--------------------------------------+
+
++------ FACTURA DE EXPORTACIÓN E ------+
+|                                      |
+|  Cliente                             |
+|    ACME LLC                          |
+|  CUIT del país del cliente           |
+|    55-00000212-6                     |
+|  Domicilio del cliente               |
+|    123 Main St                       |
+|  País de destino                     |
+|    212 - ESTADOS UNIDOS              |
+|  Tipo de exportación                 |
+|    2 - Servicios                     |
+|  Actividad                           |
+|    620100                            |
+|  Idioma                              |
+|    1 - Español                       |
+|  Moneda                              |
+|    Dólares estadounidenses (USD),    |
+|    cotización 1.452,50               |
+|  Forma de pago                       |
+|    Transferencia Internacional       |
+|  Número                              |
+|    00004-00000008                    |
+|  Fecha del comprobante               |
+|    26/03/2026                        |
+|  Fecha de pago                       |
+|    26/03/2026                        |
+|                                      |
+|  1 x Servicios de consultoría        |
+|  (unidades)                          |
+|    1.500,50 USD                      |
+|                                      |
+|  Importe total                       |
+|    1.500,50 USD                      |
+|                                      |
++--------------------------------------+
+
++------ FACTURA DE EXPORTACIÓN E ------+
+|                                      |
+|  CAE                                 |
+|    76463926585300                    |
+|  Vencimiento CAE                     |
+|    05/04/2026                        |
+|  Número                              |
+|    00004-00000008                    |
+|  Importe total                       |
+|    1.500,50 USD                      |
+|                                      |
++--------------------------------------+
+|                                      |
+|               APROBADO               |
+|                                      |
++--------------------------------------+
+
++--------------------------------------+
+|                                      |
+|        Estás en TESTING: los         |
+|      comprobantes son de prueba      |
+|     y no tienen validez fiscal.      |
+|                                      |
++--------------------------------------+
+
++------ FACTURA DE EXPORTACIÓN E ------+
+|                                      |
+|  Cliente                             |
+|    ACME LLC                          |
+|  CUIT del país del cliente           |
+|    55-00000212-6                     |
+|  Domicilio del cliente               |
+|    123 Main St                       |
+|  País de destino                     |
+|    212 - ESTADOS UNIDOS              |
+|  Tipo de exportación                 |
+|    2 - Servicios                     |
+|  Actividad                           |
+|    620100                            |
+|  Idioma                              |
+|    1 - Español                       |
+|  Moneda                              |
+|    Dólares estadounidenses (USD),    |
+|    cotización 1.452,50               |
+|  Forma de pago                       |
+|    Transferencia Internacional       |
+|  Número                              |
+|    00004-00000008                    |
+|  Fecha del comprobante               |
+|    26/03/2026                        |
+|  Fecha de pago                       |
+|    26/03/2026                        |
+|                                      |
+|  1 x Servicios de consultoría        |
+|  (unidades)                          |
+|    1.500,50 USD                      |
+|                                      |
+|  Importe total                       |
+|    1.500,50 USD                      |
+|                                      |
++--------------------------------------+
+
++------ FACTURA DE EXPORTACIÓN E ------+
+|                                      |
+|  CAE                                 |
+|    sin CAE                           |
+|  Número                              |
+|    00004-00000008                    |
+|  Importe total                       |
+|    1.500,50 USD                      |
+|                                      |
+|  Errores                             |
+|    1                                 |
+|                                      |
++--------------------------------------+
+|                                      |
+|              RECHAZADO               |
+|                                      |
++--------------------------------------+
+
++-------------- ERRORES ---------------+
+|                                      |
+|  1. 1601: La fecha del comprobante   |
+|     no es válida.                    |
+|                                      |
++--------------------------------------+
+
++------------ SUGERENCIAS -------------+
+|                                      |
+|  - Revisá la fecha del comprobante:  |
+|    tiene que ser de hoy o de los     |
+|    días anteriores que acepta ARCA.  |
+|                                      |
++--------------------------------------+
+
++- ÚLTIMAS FACTURAS DE EXPORTACIÓN E --+
+|                                      |
+|  00004-00000008 - 26/03/2026         |
+|    ACME LLC - 1.500,50 USD           |
+|                                      |
+|  00004-00000007 - 26/03/2026         |
+|    ACME LLC - $ 2.178.000            |
+|                                      |
+|  00004-00000006                      |
+|    No se pudieron leer sus datos     |
+|    CAE 76463926585301                |
+|                                      |
+|  00004-00000005 - 26/03/2026         |
+|    Globex Corporation... - 980 EUR   |
+|                                      |
++--------------------------------------+
+
+ El detalle de uno, con su CAE: `arcli
+     consultar fe <número> --pv 4`.
+
++--------------- AVISOS ---------------+
+|                                      |
+|  ARCLI no pudo leer los datos de 1   |
+|  comprobante: 00004-00000006.        |
+|  Existe en ARCA: no lo repitas.      |
+|                                      |
++--------------------------------------+
+
++--------------------------------------+
+|                                      |
+|   No hay facturas de exportación E   |
+|   emitidas en el punto de venta 4.   |
+|                                      |
++--------------------------------------+
+
++------ FACTURA DE EXPORTACIÓN E ------+
+|                                      |
+|  Número                              |
+|    00004-00000008                    |
+|  Fecha del comprobante               |
+|    26/03/2026                        |
+|  Cliente                             |
+|    ACME LLC                          |
+|  Domicilio del cliente               |
+|    123 Main St                       |
+|  CUIT del país del cliente           |
+|    55-00000212-6                     |
+|  País de destino                     |
+|    212 - ESTADOS UNIDOS              |
+|  Tipo de exportación                 |
+|    2 - Servicios                     |
+|  Actividad                           |
+|    620100                            |
+|  Idioma                              |
+|    1 - Español                       |
+|  Forma de pago                       |
+|    Transferencia Internacional       |
+|  Moneda                              |
+|    Dólares estadounidenses (USD)     |
+|  Cotización                          |
+|    1.452,50                          |
+|  Pago en la misma moneda             |
+|    Sí                                |
+|                                      |
+|  1 x Servicios de consultoría        |
+|    1.500,50 USD                      |
+|                                      |
+|  Importe total                       |
+|    1.500,50 USD                      |
+|  CAE                                 |
+|    76463926585300                    |
+|  Vencimiento CAE                     |
+|    05/04/2026                        |
+|                                      |
++--------------------------------------+
+|                                      |
+|               APROBADO               |
+|                                      |
++--------------------------------------+
+
++-- NOTA DE CRÉDITO DE EXPORTACIÓN E --+
+|                                      |
+|  Número                              |
+|    00004-00000002                    |
+|  Fecha del comprobante               |
+|    26/03/2026                        |
+|  Comprobante asociado                |
+|    Factura de exportación E          |
+|    00004-00000008                    |
+|  Cliente                             |
+|    ACME LLC                          |
+|  Domicilio del cliente               |
+|    123 Main St                       |
+|  CUIT del país del cliente           |
+|    55-00000212-6                     |
+|  País de destino                     |
+|    212                               |
+|  Tipo de exportación                 |
+|    2 - Servicios                     |
+|  Actividad                           |
+|    620100                            |
+|  Idioma                              |
+|    1 - Español                       |
+|  Forma de pago                       |
+|    Transferencia Internacional       |
+|  Moneda                              |
+|    Dólares estadounidenses (USD)     |
+|  Cotización                          |
+|    1.452,50                          |
+|                                      |
+|  1 x Ajuste de honorarios            |
+|    300 USD                           |
+|                                      |
+|  Importe total                       |
+|    300 USD                           |
+|  CAE                                 |
+|    76463926585300                    |
+|  Vencimiento CAE                     |
+|    05/04/2026                        |
+|                                      |
++--------------------------------------+
+|                                      |
+|               APROBADO               |
+|                                      |
++--------------------------------------+
+
+            Guardado en esta
+       computadora el 18/11/2026

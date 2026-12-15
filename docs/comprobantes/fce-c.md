@@ -58,11 +58,12 @@ Ej.: `--cuit 20168598204`
 
 ### CBU
 
-Donde te pagan. Una vez guardado en la config, no hace falta.
+Donde te pagan. Una vez guardado en la config, no hace falta; con varias cuentas guardadas, `--cuenta` elige otra que la predeterminada.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--cbu <22 dígitos>` |  | Tu CBU |
+| `--cuenta <nombre\|CBU>` |  | Una cuenta guardada: va su CBU con su alias |
 
 Ej.: `--cbu 0110599520000012345678`
 
@@ -166,6 +167,7 @@ Sin ninguno, muestra la vista previa y pregunta antes de emitir.
 | --- | --- | --- |
 | `--previsualizar` |  | Solo la vista previa: no emite |
 | `--emitir` |  | Emite sin preguntar |
+| `--revisar` |  | Revisa el comprobante o el lote, sin emitir ni preguntar |
 
 Ej.: `--emitir`
 

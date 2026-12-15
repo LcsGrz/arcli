@@ -14,7 +14,7 @@ const OSC8_CLOSE = `${ESC}]8;;${ESC}\\`;
 const trustedUrls = new Set<string>();
 
 // Terminales que muestran OSC 8 como link. Las demas suelen ignorarlo, pero algunas viejas imprimen basura.
-const HYPERLINK_TERMINALS = new Set(['ghostty', 'Hyper', 'iTerm.app', 'Tabby', 'vscode', 'WezTerm']);
+const HYPERLINK_TERMINALS = new Set(['ghostty', 'Hyper', 'iTerm.app', 'Tabby', 'vscode', 'WarpTerminal', 'WezTerm']);
 
 /** `FORCE_HYPERLINK=0|1` decide; si no, una terminal conocida y con colores (TTY, sin `NO_COLOR`). */
 export function supportsHyperlinks(target?: OutputTarget): boolean {

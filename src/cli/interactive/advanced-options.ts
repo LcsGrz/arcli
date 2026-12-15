@@ -1,5 +1,7 @@
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import { pdfDescriptionError } from '../../modules/billing/pdf-description';
+import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS, saleConditionSchema } from '../../modules/billing/sale-condition';
 import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import {
   advancedInputFields,
@@ -8,7 +10,6 @@ import {
   billingOptionals,
   type BillingOptionalsContext,
 } from '../../modules/interactive/billing-optionals';
-import { ivaRateChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import { optionalGroup } from '../../modules/interactive/optional-group';
 import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
@@ -18,10 +19,12 @@ import { BACK, type WizardStep } from '../../modules/interactive/wizard';
 
 import { markIfNew } from './new-mark';
 import { optionalsGroupDef } from './optionals-step';
-import { askTextStep, chooseStep } from './prompts';
+import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
 import { type BillingOptionalsGroup, consumerQuestions } from './steps/consumer';
 import { currencySteps } from './steps/currency';
 import { dateStep, servicePeriodSteps } from './steps/date';
+import { ivaRateSteps } from './steps/iva-rates';
+import { PDF_DESCRIPTION_HINT } from './text-hints';
 
 /** El validador de una pregunta de un opcional: el formato (`validate`) y las reglas que leen `field`. */
 function billingRule(
@@ -68,20 +71,17 @@ function optionalDate(
 
 /** Las preguntas de cada opcional, una por paso: "Volver" lleva a la anterior, y desde la primera, a la seleccion. */
 const QUESTIONS: BillingOptionalQuestions = {
-  alicuota: (context) => [
-    {
+  // Una tasa o "Varias alícuotas", cada una con su monto (`--alicuota TASA:MONTO` repetido).
+  alicuota: (context) =>
+    ivaRateSteps<AdvancedOptions>({
+      amounts: own('ivaRateAmounts'),
+      currency: (current) => current.currencyCode,
+      initial: (current) => current.ivaRate ?? context.defaultIvaRate,
+      message: () => 'Alícuota de IVA:',
       name: 'alicuota',
-      run: async (current, { previous }) => {
-        const ivaRate = await chooseStep(
-          'Alícuota de IVA:',
-          ivaRateChoices(),
-          previous?.ivaRate ?? current.ivaRate ?? context.defaultIvaRate,
-        );
-
-        return ivaRate === BACK ? BACK : { ivaRate };
-      },
-    },
-  ],
+      rate: own('ivaRate'),
+      taxedTotal: (current) => ({ ...current, totalAmount: context.totalAmount }),
+    }),
   consumidor: consumerQuestions,
   divisas: (context) =>
     currencySteps<AdvancedOptions>({
@@ -131,6 +131,45 @@ const QUESTIONS: BillingOptionalQuestions = {
     optionalDate(context, 'fecha', 'Fecha del comprobante:', 'billingDate', (value) =>
       validateBillingDate(value, context.concept, context.voucherKind, new Date()),
     ),
+  ],
+  // La descripcion y la condicion de venta del cliente guardado, antes de emitir: vacia, "Según detalle".
+  pdf: (context) => [
+    {
+      name: 'pdf-descripcion',
+      writes: ['pdfDescription'],
+      run: async (current, { previous }) => {
+        const description = await askTextStep('Descripción del comprobante:', {
+          hint: PDF_DESCRIPTION_HINT,
+          previousAnswer: previous ? previous.pdfDescription : current.pdfDescription,
+          validate: (value) => pdfDescriptionError(value) ?? true,
+        });
+
+        return description === BACK ? BACK : { pdfDescription: description.trim() || undefined };
+      },
+    },
+    {
+      name: 'pdf-condicion-venta',
+      writes: ['saleCondition'],
+      run: async (current, { previous }) => {
+        // Sin una del cliente, la de la config, como las preguntas del PDF: Enter no la saca.
+        const answered = previous ? previous.saleCondition : current.saleCondition;
+        const saved = answered === undefined ? context.savedClientPdf?.configSaleCondition : answered;
+        const condition = await chooseOrTypeStep<string>(
+          'Condición de venta:',
+          SALE_CONDITION_KEYS.map((key) => ({ keywords: key, label: SALE_CONDITION_LABELS[key], value: key })),
+          {
+            emptyLabel: 'Sin condición de venta',
+            optional: true,
+            parse: (text) => text.trim(),
+            preferTyped: true,
+            previous: saved ?? undefined,
+            validate: (text) => (saleConditionSchema.safeParse(text).success ? true : 'Hasta 100 caracteres.'),
+          },
+        );
+
+        return condition === BACK ? BACK : { saleCondition: condition ?? null };
+      },
+    },
   ],
   servicio: (context) =>
     servicePeriodSteps<AdvancedOptions>({

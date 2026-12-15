@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { noticePanel } from '../../../ui/components';
 import { stripAnsi } from '../../../ui/primitives';
 import type { StoredClient } from '../client-store';
 import { formatClientAsText, formatClientListAsText, serializeClient, serializeClientList } from '../clients.presenter';
@@ -47,6 +48,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
             notas: 'Factura a 30 días',
             padronConsultadoEl: '2026-11-19T15:00:00.000Z',
             telefono: '11 4444-5555',
+            valoresPorDefecto: { abc: { alicuotaIva: '21', codigoMoneda: 'DOL', concepto: 'servicios' } },
           }),
           lastUsedAt: '2026-11-28T15:00:00.000Z',
         }),
@@ -68,6 +70,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
       padronConsultadoEl: '2026-11-19T15:00:00.000Z',
       telefono: '11 4444-5555',
       ultimoUsoEl: '2026-11-28T15:00:00.000Z',
+      valoresHabituales: { abc: { alicuotaIva: '21', codigoMoneda: 'DOL', concepto: 'servicios' }, e: null },
     });
   });
 
@@ -92,6 +95,7 @@ describe('serializeClient (CLIENTES-1 PR 2)', () => {
         padronConsultadoEl: null,
         telefono: null,
         ultimoUsoEl: null,
+        valoresHabituales: { abc: null, e: null },
       },
     );
   });
@@ -157,6 +161,21 @@ describe('formatClientListAsText (CLIENTES-1 PR 2)', () => {
 
     expect(shown).toContain('globex');
     expect(shown).not.toContain('Todavía no guardaste clientes');
+  });
+
+  // El aviso gris de toda lista vacía (design system, "Un tipo, un componente"), con o sin filtro.
+  it('sin clientes, el aviso sale en gris', () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    expect(formatClientListAsText([])).toBe(
+      noticePanel('Todavía no guardaste clientes. Agregá uno con `arcli clientes agregar --cuit …`.', 'muted'),
+    );
+    expect(formatClientListAsText([], 'globex')).toBe(
+      noticePanel('Ningún cliente guardado coincide con "globex". Mirá todos con `arcli clientes`.', 'muted'),
+    );
   });
 
   it('cada cliente en su fila, en el orden recibido, con cuántos al pie', async () => {

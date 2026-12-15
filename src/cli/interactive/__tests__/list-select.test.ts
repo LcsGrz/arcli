@@ -33,6 +33,7 @@ async function run(
   options: {
     readonly choices?: ReadonlyArray<ListSelectChoice<number> | Separator>;
     readonly default?: number | typeof BACK;
+    readonly filter?: boolean;
     readonly pageSize?: number;
   } = {},
 ) {
@@ -50,6 +51,7 @@ async function run(
       back: { label: '← Volver', value: BACK },
       choices: options.choices ?? MANY,
       default: options.default,
+      filter: options.filter,
       message: '¿Cuál?',
       pageSize: options.pageSize ?? 5,
       theme: THEME,
@@ -173,7 +175,7 @@ describe('listSelect', () => {
   });
 
   it('escribir parte de una opcion deja las que coinciden y marca la primera', async () => {
-    const { answer } = await run(['O', 'p', 'c', 'i', 'ó', 'n', ' ', '7', ENTER]);
+    const { answer } = await run(['O', 'p', 'c', 'i', 'ó', 'n', ' ', '7', ENTER], { filter: true });
 
     expect(answer).toBe(7);
   });
@@ -191,6 +193,7 @@ describe('listSelect', () => {
       {
         choices: MANY,
         default: 3,
+        filter: true,
         initialTerm: 'o',
         live: { firstChoice: () => undefined, subscribe: () => () => undefined, top: () => '' },
         message: '¿Cuál?',

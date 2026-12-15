@@ -334,7 +334,11 @@ describe('executeExportCommand: la decision de emitir', () => {
 
     const used = await run(BASE, { json: false });
 
-    expect(vi.mocked(chooseOne).mock.calls[0]?.[3]).toEqual({ escapeLabel: 'no emitir', escapeValue: false });
+    expect(vi.mocked(chooseOne).mock.calls[0]?.[3]).toEqual({
+      escapeLabel: 'no emitir',
+      escapeValue: false,
+      filter: false,
+    });
     expect(used.authorize).not.toHaveBeenCalled();
   });
 
@@ -561,7 +565,7 @@ describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
       {
         code: 'INPUT_VALIDATION_ERROR',
         message: expect.stringContaining(
-          'La suma de los ítems (1.000,02) no coincide con `--monto` (`montoTotal`), que es 1.000. Con `--item` (`items`) el monto es opcional',
+          'La suma de los ítems (1.000,02 USD) no coincide con `--monto` (`montoTotal`), que es 1.000 USD. Con `--item` (`items`) el monto es opcional',
         ),
       },
     );
@@ -582,7 +586,7 @@ describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
 
     await expect(run(['--cargar', fromFile({ ...FILE, montoTotal: 1000 }), '--emitir'])).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
-      message: expect.stringContaining('La suma de los ítems (1.000,02) no coincide'),
+      message: expect.stringContaining('La suma de los ítems (1.000,02 USD) no coincide'),
     });
   });
 
@@ -608,7 +612,7 @@ describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
       run(['--cargar', fromFile({ ...FILE, montoTotal: 5 }), '--item', 'Uno|1|5', '-m', '6', '--emitir']),
     ).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
-      message: expect.stringContaining('La suma de los ítems (5) no coincide'),
+      message: expect.stringContaining('La suma de los ítems (5 USD) no coincide'),
     });
   });
 

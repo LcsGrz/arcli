@@ -46,10 +46,13 @@ if (stamp.failed === before) {
 const existing = changed.filter((file) => existsSync(join(root, file)));
 const lintable = existing.filter((file) => LINTABLE.test(file));
 const testable = existing.filter((file) => TESTABLE.test(file));
+// Con la config del pre-commit, que da 30 s por test (ver vitest.related.config.ts).
+const RELATED_CONFIG = ['--config', 'vitest.related.config.ts'];
 const failures = [
   lintable.length > 0 && check('ESLint', 'eslint', ['--fix', ...lintable]),
   check('typecheck', 'tsc', ['--project', 'tsconfig.typecheck.json', '--pretty', 'false']),
-  testable.length > 0 && check('tests relacionados', 'vitest', ['related', '--run', '--passWithNoTests', ...testable]),
+  testable.length > 0 &&
+    check('tests relacionados', 'vitest', ['related', '--run', '--passWithNoTests', ...RELATED_CONFIG, ...testable]),
 ].filter(Boolean);
 
 // ESLint --fix puede haber reformateado: la huella que se guarda es la de después.

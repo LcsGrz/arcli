@@ -28,15 +28,17 @@ function readBillingCommand(command: Command): { readonly flags: BillingFlags; r
 }
 
 function planOf(
-  read: ReturnType<typeof readBillingCommand>,
+  read: { readonly flags: BillingFlags; readonly source: unknown },
   shortcut: VoucherShortcut,
   defaults: BillingDefaults,
   clock: Clock,
   savedClients: SavedClients | undefined,
   clientsForSaving?: readonly StoredClient[],
+  collectErrors = false,
 ): BillingInputPlan {
   return resolveBillingInputPlan({
     clientsForSaving,
+    collectErrors,
     defaults,
     flags: read.flags,
     // Se lee una sola vez: "hoy" es el mismo día para todo el lote, aunque cruce la medianoche.
@@ -76,7 +78,8 @@ export interface BillingSavedClientsLookup {
 
 /**
  * Como `parseBillingCommandPlan`, con los clientes guardados de `--cliente` o de la clave `cliente` de cada comprobante
- * ya buscados (CLIENTES-1 PR 3). Sin ninguno, no llama a `find`.
+ * ya buscados (CLIENTES-1 PR 3). Sin ninguno, no llama a `find`. Con `collectErrors` (`--revisar`), el error de un
+ * comprobante suelto queda en el plan, como el de un item de un lote.
  */
 export async function loadBillingCommandPlan(
   command: Command,
@@ -84,9 +87,23 @@ export async function loadBillingCommandPlan(
   defaults: BillingDefaults,
   lookup: BillingSavedClientsLookup,
   clock: Clock = systemClock,
+  options: { readonly collectErrors?: boolean } = {},
 ): Promise<BillingInputPlan> {
-  const read = readBillingCommand(command);
+  return loadBillingSourcePlan(readBillingCommand(command), shortcut, defaults, lookup, clock, options);
+}
 
+/**
+ * Lo de `loadBillingCommandPlan` con los flags y el JSON ya leídos: también "Cargar un archivo" del asistente, sin
+ * flags y con el JSON del archivo, o con un comprobante del lote ya editado. Valida exactamente lo mismo que `--cargar`.
+ */
+export async function loadBillingSourcePlan(
+  read: { readonly flags: BillingFlags; readonly source: unknown },
+  shortcut: VoucherShortcut,
+  defaults: BillingDefaults,
+  lookup: BillingSavedClientsLookup,
+  clock: Clock = systemClock,
+  options: { readonly collectErrors?: boolean } = {},
+): Promise<BillingInputPlan> {
   // Un cliente guardado y guardar el receptor son un error de entrada aunque el cliente no exista: antes de buscarlo (H3).
   assertBillingSaveClientNotWithSavedClient(read.flags, read.source);
 
@@ -99,5 +116,5 @@ export async function loadBillingCommandPlan(
   const clientsForSaving =
     lookup.list && isSaveClientRequested(read.flags.guardarCliente, read.source) ? await lookup.list() : undefined;
 
-  return planOf(read, shortcut, defaults, clock, savedClients, clientsForSaving);
+  return planOf(read, shortcut, defaults, clock, savedClients, clientsForSaving, options.collectErrors);
 }

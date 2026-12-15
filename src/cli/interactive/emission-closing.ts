@@ -1,4 +1,5 @@
 import { AppError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
 import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
@@ -14,16 +15,17 @@ import {
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
-import { colorize, noticePanel, renderPanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, commandPanel, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-records';
 
+import { actionChoice } from './action-choice';
 import { emitWaitingForArca } from './arca-wait';
-import { askEmission, EDIT_DATA, type EditData } from './emission-prompt';
+import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
 import { assertOutputVisible } from './output-guard';
-import { chooseManyStep } from './prompts';
+import { BACK_CHOICE, chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
 
 /**
@@ -35,9 +37,9 @@ import { showAssistantError } from './show-assistant-error';
 async function confirmEmission(
   question: string,
   plan: EmissionConfirmationPlan,
-  editable: boolean,
+  options: EmissionPromptOptions,
 ): Promise<Back | EditData | EmissionChoice | false> {
-  const answer = await askEmission(question, plan, 'volver', { editable });
+  const answer = await askEmission(question, plan, 'volver', options);
 
   if (answer === false) {
     writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
@@ -50,23 +52,27 @@ async function confirmEmission(
  * Lo que no se edita desde "¿Emitimos?", segun la familia: el tipo de comprobante (factura, recibo y FCE), el asociado
  * (notas) o el comprobante que se repite y su receptor ("Repetir"). Lo dice la linea de ayuda de la lista (TUI-29).
  */
-export type FixedData = 'asociado' | 'comprobante' | 'repetido';
+export type FixedData = 'archivo' | 'asociado' | 'comprobante' | 'repetido';
+
+const START_OVER = 'para otro, elegí "No, dejar sin emitir" y empezá de nuevo.';
 
 const FIXED_DATA: Readonly<Record<FixedData, string>> = {
-  asociado: 'El comprobante asociado no se cambia acá',
-  comprobante: 'El tipo de comprobante no se cambia acá',
-  repetido: 'El comprobante que repetís y su receptor no se cambian acá',
+  // "Cargar un archivo": se edita un comprobante del archivo, y lo demás está en el archivo.
+  archivo: 'Lo que no está en la lista se cambia en el archivo: después, cargalo de nuevo.',
+  asociado: `El comprobante asociado no se cambia acá: ${START_OVER}`,
+  comprobante: `El tipo de comprobante no se cambia acá: ${START_OVER}`,
+  repetido: `El comprobante que repetís y su receptor no se cambian acá: ${START_OVER}`,
 };
 
 /** Debajo de la lista de datos: lo que no se edita desde "¿Emitimos?" y como cambiarlo. */
-const editDataHint = (fixed: FixedData): string =>
-  `${FIXED_DATA[fixed]}: para otro, elegí "No, dejar sin emitir" y empezá de nuevo.`;
+const editDataHint = (fixed: FixedData): string => FIXED_DATA[fixed];
 
 /**
  * "¿Qué datos cambiamos?", cada fila con el valor actual del dato y la linea de ayuda una sola vez debajo. Lo marcado,
- * en el orden de la lista; Esc (BACK) o Enter sin marcar nada, una lista vacia.
+ * en el orden de la lista; Esc (BACK) o Enter sin marcar nada, una lista vacia. También la usa el lote de "Cargar un
+ * archivo", al editar uno.
  */
-async function chooseDataToEdit(
+export async function chooseDataToEdit(
   editable: readonly WizardEditable[],
   marked: readonly string[],
   fixed: FixedData,
@@ -95,6 +101,7 @@ async function decideEmission(
   plan: EmissionConfirmationPlan,
   context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
   onReopenReturn: () => void,
+  copyCommand: (() => string) | undefined,
 ): Promise<Back | EmissionChoice | false | { readonly edit: readonly string[] }> {
   let marking = context.reopen?.marked;
   let reopened = marking !== undefined;
@@ -113,7 +120,10 @@ async function decideEmission(
       }
     }
 
-    const choice = await confirmEmission(question, plan, context.editable.length > 0);
+    const choice = await confirmEmission(question, plan, {
+      ...(copyCommand ? { copyCommand } : {}),
+      editable: context.editable.length > 0,
+    });
 
     if (choice !== EDIT_DATA) {
       return choice;
@@ -121,15 +131,6 @@ async function decideEmission(
 
     marking = [];
   }
-}
-
-function formatEquivalentCommand(command: string): string {
-  return renderPanel({
-    borderType: 'command',
-    content: [colorize('Esto equivale a:', 'muted'), '', colorize(command, 'info')],
-    contentAlign: 'left',
-    width: 'wide',
-  });
 }
 
 /**
@@ -160,15 +161,21 @@ async function rejectedAsBack<T>(
     }
 
     await showAssistantError(error);
-    writeTerminalOutput(
-      noticePanel(
-        `No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${queryError ? 'seguí desde ahí para volver a consultar.' : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.'}`,
-        'muted',
-      ),
+    writeBackToLastQuestion(
+      queryError
+        ? 'seguí desde ahí para volver a consultar.'
+        : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.',
     );
 
     return BACK;
   }
+}
+
+/** El aviso de una vista previa que no se armo y vuelve a la ultima pregunta, con que hacer ahi (`next`). */
+function writeBackToLastQuestion(next: string): void {
+  writeTerminalOutput(
+    noticePanel(`No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${next}`, 'muted'),
+  );
 }
 
 /** Lo que el cierre usa de un resultado, en cualquier familia. */
@@ -223,11 +230,19 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     interruption: EmissionInterruption,
     onWaiting: () => void,
   ) => Promise<EmissionOutcome<R>>;
-  /** Sale de la entrada, como la escribiria quien usa el CLI. */
-  readonly equivalentCommand: () => string;
+  /**
+   * Sale de la entrada, como la escribiria quien usa el CLI. Sin comando (`undefined`: un comprobante de un archivo que
+   * se edito, que el archivo ya no dice), no se muestra.
+   */
+  readonly equivalentCommand?: () => string;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
   /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
   readonly localSave: (result: R) => LocalSaveSubject | undefined;
+  /**
+   * Los avisos de después del resultado, debajo de su recuadro y de los de esta computadora, como en el comando: los
+   * del cliente guardado (el último uso que no se anotó, el cliente que no se guardó).
+   */
+  readonly notices?: (results: readonly R[]) => Promise<void> | void;
   /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
@@ -250,6 +265,101 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    */
   readonly receiver?: (result: R, previewed: P, written: WrittenReceiver) => ClientData;
   readonly runtime: Pick<CliArcaRuntime, 'config' | 'environment'>;
+  /** Tablas que la ultima vista previa no pudo leer porque ARCA no contesto a tiempo (la E). Ver `askUnreadTables`. */
+  readonly unreadTables?: UnreadTables;
+}
+
+/** Las tablas que la vista previa no leyo por un plazo vencido y como volver a consultarlas. */
+interface UnreadTables {
+  /** Las que en la ultima vista previa no contestaron a tiempo, ahora o desde la memoria del comprobante: `idiomas`. */
+  readonly timedOut: () => readonly string[];
+  /** Olvida esos fallos: la proxima vista previa las vuelve a consultar. */
+  readonly forget: () => void;
+  /**
+   * Si la vista previa no se pudo armar porque fallo una tabla obligatoria que se puede volver a consultar, cual y por
+   * que (`incoterms`, `ARCA no contestó en 30 segundos`). Ver `askBlockingTable`.
+   */
+  readonly blocking?: (error: unknown) => BlockingTable | undefined;
+}
+
+/** Una tabla obligatoria que no se pudo leer: sin ella no hay vista previa. */
+interface BlockingTable {
+  readonly reason: string;
+  readonly table: string;
+}
+
+/** "La tabla de idiomas de WSFEX no contestó a tiempo." o "Las tablas de monedas y actividades…", con la pregunta. */
+function unreadTablesQuestion(names: readonly string[]): string {
+  const tables = joinWithAnd(names);
+
+  return names.length > 1
+    ? `Las tablas de ${tables} de WSFEX no contestaron a tiempo. ¿Qué hacemos?`
+    : `La tabla de ${tables} de WSFEX no contestó a tiempo. ¿Qué hacemos?`;
+}
+
+const CONTINUE_LABEL = 'Seguir igual';
+const RETRY_LABEL = 'Volver a consultar';
+
+/**
+ * Despues de la vista previa, que ya avisa que tablas no se pudieron consultar: seguir igual (los codigos van sin
+ * validar y, si estan mal, los rechaza ARCA al emitir) o volver a consultarlas y armar otra vista previa: `✓` sigue y
+ * `↻` reintenta. Esc vuelve a la ultima pregunta, como en "¿Emitimos?".
+ */
+function askUnreadTables(names: readonly string[]): Promise<Back | 'reintentar' | 'seguir'> {
+  return chooseOne<Back | 'reintentar' | 'seguir'>(
+    unreadTablesQuestion(names),
+    [
+      actionChoice('check', CONTINUE_LABEL, 'seguir' as const),
+      actionChoice('retry', RETRY_LABEL, 'reintentar' as const),
+    ],
+    'seguir',
+    { escapeLabel: 'volver', escapeValue: BACK },
+  );
+}
+
+/**
+ * Despues de una vista previa que no se pudo armar porque fallo una tabla obligatoria de WSFEX (la descripcion del
+ * incoterm, una unidad por nombre): sin ella no hay comprobante, asi que no se ofrece seguir igual. "Volver a consultar"
+ * la pide de nuevo y arma otra vista previa; "Volver" y Esc vuelven a la ultima pregunta, como en "¿Emitimos?".
+ */
+function askBlockingTable({ reason, table }: BlockingTable): Promise<Back | 'reintentar'> {
+  writeTerminalOutput(noticePanel(`No se pudo consultar la tabla de ${table} de WSFEX (${reason}).`, 'warning'));
+
+  return chooseOne<Back | 'reintentar'>(
+    `Sin la tabla de ${table} de WSFEX no se puede armar el comprobante. ¿Qué hacemos?`,
+    [actionChoice('retry', RETRY_LABEL, 'reintentar' as const)],
+    'reintentar',
+    { back: { label: BACK_CHOICE.name, value: BACK }, escapeLabel: 'volver', escapeValue: BACK },
+  );
+}
+
+/**
+ * La vista previa (`rejectedAsBack`) y, si la corta una tabla obligatoria que se puede volver a consultar
+ * (`UnreadTables.blocking`), la eleccion de `askBlockingTable` hasta que sale o se vuelve.
+ */
+async function previewOrRetry<T>(
+  preview: () => Promise<T>,
+  options: { readonly queryErrors: boolean; readonly unread?: UnreadTables },
+): Promise<Back | T> {
+  for (;;) {
+    try {
+      return await rejectedAsBack(preview, options);
+    } catch (error) {
+      const blocking = options.unread?.blocking?.(error);
+
+      if (!blocking) {
+        throw error;
+      }
+
+      if ((await askBlockingTable(blocking)) === BACK) {
+        writeBackToLastQuestion('seguí desde ahí para volver a consultar.');
+
+        return BACK;
+      }
+
+      options.unread?.forget();
+    }
+  }
 }
 
 /**
@@ -271,23 +381,53 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   const { pdf, queryErrors = false, runtime } = closing;
   // Lo guarda `emissionStep` solo si el estado es el mismo objeto: es la vista previa de esta misma entrada.
   const kept = context.reopen ? context.previewed : undefined;
-  const previewed = kept ?? (await rejectedAsBack(closing.preview, { queryErrors }));
+  const unread = closing.unreadTables;
+  const first = kept ?? (await previewOrRetry(closing.preview, { queryErrors, unread }));
 
-  if (previewed === BACK) {
+  if (first === BACK) {
     return BACK;
   }
+
+  let previewed = first;
 
   const showPreview = (): void => {
     writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
 
-    if (isEquivalentCommandShown(runtime.config)) {
-      writeTerminalOutput(formatEquivalentCommand(closing.equivalentCommand()));
+    if (closing.equivalentCommand && isEquivalentCommandShown(runtime.config)) {
+      writeTerminalOutput(commandPanel('Esto equivale a:', closing.equivalentCommand()));
     }
   };
 
   if (!kept) {
-    context.keepPreview?.(previewed);
     showPreview();
+
+    // Con tablas que no contestaron a tiempo, se elige antes de "¿Emitimos?" (ver `askUnreadTables`).
+    let names = unread?.timedOut() ?? [];
+
+    while (unread && names.length > 0) {
+      const answer = await askUnreadTables(names);
+
+      if (answer === BACK) {
+        return BACK;
+      }
+
+      if (answer === 'seguir') {
+        break;
+      }
+
+      unread.forget();
+      const again = await previewOrRetry(closing.preview, { queryErrors, unread });
+
+      if (again === BACK) {
+        return BACK;
+      }
+
+      previewed = again;
+      showPreview();
+      names = unread.timedOut();
+    }
+
+    context.keepPreview?.(previewed);
   }
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
@@ -297,6 +437,9 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     context,
     // Con la vista previa guardada, se vuelve a mostrar (sin consultar ARCA): lo ultimo en pantalla es lo que se emite.
     kept ? showPreview : () => undefined,
+    // Con el comando equivalente arriba, "¿Emitimos?" lo copia con la tecla c. Sin comando (un comprobante de un
+    // archivo que se editó), no se ofrece.
+    isEquivalentCommandShown(runtime.config) ? closing.equivalentCommand : undefined,
   );
 
   if (choice === BACK || typeof choice === 'object' || !choice) {
@@ -331,6 +474,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
       writeTerminalOutput(closing.format(result, { previewShown: true }));
       writeLocalSaveNotices([closing.localSave(result)]);
+      await closing.notices?.(outcome.results);
       const written = await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
 
       authorized = isAuthorized(result.response);

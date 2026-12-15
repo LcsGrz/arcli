@@ -17,27 +17,28 @@ import { waitForArca } from './arca-wait';
 import { type BackgroundQuery, startBackgroundQuery } from './background-query';
 import { runClientsMenu } from './clients.flow';
 import { runConfigMenu, runGuidedSetup } from './config.flow';
+import { runFileLoadFlow } from './file-load.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
 import { markIfNew } from './new-mark';
 import { runNoteFlow } from './note.flow';
+import { finishPageSaves, showUndeliveredPageSaves } from './page-saves';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
-import { runStatusFlow } from './status.flow';
 import { openStatusHeader, type StatusHeader } from './status-header';
 import { runUpdateFlow } from './update.flow';
 
 type MenuOption =
   | 'actualizar'
+  | 'cargar'
   | 'clientes'
   | 'config'
   | 'consultas'
-  | 'estado'
   | 'factura'
   | 'nota-credito'
   | 'nota-debito'
@@ -50,6 +51,7 @@ type MenuOption =
  * Consultas y Clientes se emite con su propio aviso (`runEmissionFromMenu`).
  */
 const EMITTING_OPTIONS: ReadonlySet<MenuOption> = new Set([
+  'cargar',
   'factura',
   'nota-credito',
   'nota-debito',
@@ -87,6 +89,8 @@ async function runOption(
   option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'salir'>,
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
+  /** "Estado de ARCA" en Consultas ya mostro como esta ARCA. */
+  onStatusShown: () => void,
 ): Promise<boolean> {
   const session = await resolveSession(options, salesPoints);
 
@@ -99,8 +103,8 @@ async function runOption(
   if (option === 'repetir') await runRepeatFlow(session);
   if (option === 'nota-credito') await runNoteFlow(session, 'credito');
   if (option === 'nota-debito') await runNoteFlow(session, 'debito');
-  if (option === 'consultas') await runQueriesMenu(session);
-  if (option === 'estado') await runStatusFlow(session);
+  if (option === 'cargar') await runFileLoadFlow(session);
+  if (option === 'consultas') await runQueriesMenu(session, onStatusShown);
 
   return true;
 }
@@ -147,13 +151,17 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
     },
     { description: 'Cargo adicional sobre una factura', name: 'Emitir nota de débito', value: 'nota-debito' },
     markIfNew(
+      { description: 'Un comprobante o un lote desde un archivo JSON', name: 'Cargar un archivo', value: 'cargar' },
+      'cargar-archivo',
+    ),
+    markIfNew(
       {
         // En una línea de 80 columnas: así el menú entero entra en una terminal de 80x24 con la barra viva (TUI-49).
-        description: 'Tus comprobantes, constatar recibidos, CUITs, cotizaciones, monotributo y tablas',
+        description: 'Tus comprobantes, Libro IVA, constatar recibidos, CUITs, cotizaciones y más',
         name: 'Consultas',
         value: 'consultas',
       },
-      ['consultas', 'monotributo', 'constatar'],
+      ['consultas', 'monotributo', 'constatar', 'libro-iva'],
     ),
     markIfNew(
       {
@@ -163,7 +171,6 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
       },
       'clientes',
     ),
-    { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
     markIfNew(
       {
         description: 'Revisar, configuración guiada, cambiar un dato y PDF',
@@ -234,6 +241,14 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
 
   try {
     await runAssistant(options, updateQuery, openHeader);
+  } catch (error) {
+    // Con la segunda señal no se escribe nada más. Con otro error, primero el error (lo escribe quien llama, apenas
+    // esto rechaza) y después la espera de lo que sigue guardándose, que igual deja el proceso vivo hasta terminar.
+    if (!(error instanceof ResentSignalError)) {
+      void finishPageSaves();
+    }
+
+    throw error;
   } finally {
     // Sin esto, una consulta colgada deja el proceso vivo hasta que vence su plazo.
     updateQuery.cancel();
@@ -290,8 +305,6 @@ async function runAssistant(
           'Sí, configurar',
           'Después',
           headerIsLive ? { ...liveHeader(header), firstChoice: () => undefined } : undefined,
-          // Abre la configuración guiada: sin íconos (UI-49).
-          { icons: { no: null, yes: null } },
         )
       ) {
         await runAndReopenHeader(() => runGuidedSetup(options));
@@ -307,6 +320,10 @@ async function runAssistant(
 
   for (;;) {
     let option: MenuOption;
+
+    // Lo de "Cargar más" que terminó de guardarse con su lista ya cerrada, si algo pasó con la base.
+    showUndeliveredPageSaves();
+
     // La que ya se sabe es una opcion mas; la que llega despues aparece con el menu abierto, si entra.
     const update = updateQuery.value() ?? undefined;
     const updateIsLive = updateQuery.value() === undefined && liveListFits(choices, header.possibleTexts());
@@ -343,6 +360,8 @@ async function runAssistant(
         const chosen = updateQuery.value();
 
         if (chosen && (await runUpdateFlow(chosen))) {
+          await finishPageSaves();
+
           return;
         }
       } else if (option === 'config') {
@@ -351,12 +370,8 @@ async function runAssistant(
         // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
         await runClientsMenu(options, salesPoints);
       } else {
-        const ran = await runOption(option, options, salesPoints);
-
-        // Esa pantalla ya mostro como esta ARCA.
-        if (ran && option === 'estado') {
-          header.dismissResult();
-        }
+        // "Estado de ARCA" (en Consultas) ya mostro como esta ARCA: la barra no tiene que avisarlo.
+        await runOption(option, options, salesPoints, () => header.dismissResult());
       }
     } catch (error) {
       // El proceso esta por terminar por la segunda señal: no se escribe nada mas.
@@ -365,7 +380,7 @@ async function runAssistant(
       }
 
       if (isPromptCancellation(error)) {
-        writeTerminalOutput(colorize(EMITTING_OPTIONS.has(option) ? CANCELLED_NOTICE : CANCELLED, 'muted'));
+        writeTerminalOutput(noticePanel(EMITTING_OPTIONS.has(option) ? CANCELLED_NOTICE : CANCELLED, 'muted'));
       } else {
         await showAssistantError(error);
       }
@@ -374,6 +389,8 @@ async function runAssistant(
     headerIsLive = await prepareHeader(header, choices);
   }
 
+  // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de la despedida.
+  await finishPageSaves();
   writeTerminalOutput(colorize(`¡Hasta la próxima! Guías y ayuda: ${DOCS_SITE_URL}`, 'muted'));
 }
 

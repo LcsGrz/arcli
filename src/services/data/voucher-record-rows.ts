@@ -1,5 +1,5 @@
 import { LocalDataError } from '../../modules/local-data/local-data-error';
-import type { StoredVoucherRecord, VoucherRecord } from '../../modules/vouchers/voucher-record-store';
+import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
 
 import type { SqliteConnection } from './sqlite-driver';
 import { insertDocuments } from './voucher-record-documents';
@@ -7,13 +7,14 @@ import { mergeExtras } from './voucher-record-extras';
 
 /**
  * Las filas de un comprobante en comprobantes.db v1 (LIBRO-1): qué campo de `VoucherRecord` va en qué columna, y
- * leer, escribir y completar el encabezado y las tablas hijas. La validación está en voucher-record-validation.ts, los
+ * escribir y completar el encabezado y las tablas hijas. Leer está en voucher-record-read.ts, la validación está en voucher-record-validation.ts, los
  * documentos en voucher-record-documents.ts y las reglas de guardar (reemplazo, conflicto) en
  * sqlite-voucher-record-store.ts.
  */
 
-type ColumnKind = 'bool' | 'int' | 'json' | 'text';
-type Stored = number | string | null;
+/** @internal Exportados para voucher-record-read.ts. */
+export type ColumnKind = 'bool' | 'int' | 'json' | 'text';
+export type Stored = number | string | null;
 
 /**
  * Quién manda en un dato al completar uno ya guardado. `arca`: si ARCA informa otro valor, vale el de ARCA (decisión 2
@@ -37,7 +38,8 @@ const scalar = (field: keyof VoucherRecord, column: string, kind: ColumnKind, ow
 });
 
 /** Las columnas de `comprobantes` que se completan; las de identidad (CAE, número, servicio, fuente) no cambian. */
-const SCALAR_COLUMNS: readonly ScalarColumn[] = [
+/** @internal Exportada para voucher-record-read.ts. */
+export const SCALAR_COLUMNS: readonly ScalarColumn[] = [
   scalar('fecha', 'fecha', 'text'),
   scalar('totalCentavos', 'total_centavos', 'int'),
   scalar('caeVencimiento', 'cae_vencimiento', 'text'),
@@ -73,7 +75,7 @@ const SCALAR_COLUMNS: readonly ScalarColumn[] = [
 ];
 
 /** Una tabla hija: sus columnas (sin `cae` ni `orden`) y el campo de `VoucherRecord` con la lista. */
-interface ChildTable {
+export interface ChildTable {
   readonly table: string;
   readonly field: 'alicuotasIva' | 'asociados' | 'exportacion' | 'items' | 'opcionales' | 'permisos' | 'tributos';
   /** `exportacion` es una fila por comprobante, sin `orden`. */
@@ -86,7 +88,8 @@ interface ChildTable {
   readonly columns: ReadonlyArray<readonly [field: string, column: string, kind: ColumnKind]>;
 }
 
-const CHILD_TABLES: readonly ChildTable[] = [
+/** @internal Exportada para voucher-record-lost-tables.ts. */
+export const CHILD_TABLES: readonly ChildTable[] = [
   {
     columns: [
       ['alicuotaId', 'alicuota_id', 'int'],
@@ -208,12 +211,16 @@ function encode(value: unknown, kind: ColumnKind): Stored {
   }
 }
 
-function damaged(what: string): LocalDataError {
+/** @internal Exportada para voucher-record-period.ts y voucher-record-read.ts. */
+export function damaged(what: string): LocalDataError {
   return new LocalDataError('damaged', `${what} no tiene la forma esperada.`);
 }
 
-/** Lee una columna; un tipo que no es el de la columna es una base dañada. NULL es `undefined`. */
-function decode(row: Readonly<Record<string, unknown>>, column: string, kind: ColumnKind): unknown {
+/**
+ * @internal Exportada para voucher-record-period.ts, voucher-record-read.ts y voucher-record-receivers.ts. Lee una columna; un tipo que no es el de la columna es una base
+ * dañada. NULL es `undefined`.
+ */
+export function decode(row: Readonly<Record<string, unknown>>, column: string, kind: ColumnKind): unknown {
   const value = row[column];
 
   if (value === null || value === undefined) {
@@ -249,7 +256,8 @@ function decode(row: Readonly<Record<string, unknown>>, column: string, kind: Co
 }
 
 /** Solo las claves con valor: lo que no se sabe no aparece (ni en `undefined`). */
-function compact(entries: ReadonlyArray<readonly [string, unknown]>): Record<string, unknown> {
+/** @internal Exportada para voucher-record-read.ts. */
+export function compact(entries: ReadonlyArray<readonly [string, unknown]>): Record<string, unknown> {
   return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
 }
 
@@ -374,15 +382,16 @@ export function completeRecord(
   }
 
   if (stored.detalle_completo === 0) {
-    // Una tabla que ya tenía filas no se toca (no se borran filas): lo que llega para ella queda afuera, así que el
-    // detalle sigue incompleto.
+    // Una tabla que ya tenía filas no se toca (no se borran filas). Si lo que llega para ella dice lo mismo que esas
+    // filas, ya está entera (lo de una tabla repuesta o de la migración 1001, que perdió otra lista); si dice otra cosa,
+    // queda afuera y el detalle sigue incompleto.
     let skipped = false;
 
     for (const table of CHILD_TABLES) {
       const hasRows = connection.get(`SELECT cae FROM ${table.table} WHERE cae = :cae LIMIT 1`, { cae: record.cae });
 
       if (hasRows) {
-        skipped ||= record[table.field] !== undefined;
+        skipped ||= record[table.field] !== undefined && !matchesStoredRows(connection, table, record);
       } else if (insertChildren(connection, table, record)) {
         completed.push(table.table);
       }
@@ -417,6 +426,38 @@ export function completeRecord(
 
 // --- Hijas ------------------------------------------------------------------------------------------------------
 
+/** Las filas de una tabla hija como se escriben (`encode`), en el orden de `orden`. */
+function encodedRows(table: ChildTable, record: VoucherRecord): Array<Record<string, Stored>> {
+  const value = record[table.field];
+  const rows = (table.single ? [value] : (value ?? [])) as ReadonlyArray<Readonly<Record<string, unknown>>>;
+
+  return rows.map((row) =>
+    Object.fromEntries(table.columns.map(([field, column, kind]) => [column, encode(row[field], kind)])),
+  );
+}
+
+/**
+ * Si lo que llega para una tabla que ya tiene filas dice lo mismo: las mismas filas, en el mismo orden, y en cada una lo
+ * que informa (no NULL) igual a lo guardado. Lo que no informa no cuenta: lo que solo guarda ARCLI (como el ID de la
+ * solicitud de la E) no lo trae ARCA.
+ */
+function matchesStoredRows(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): boolean {
+  const incoming = encodedRows(table, record);
+  const stored = connection.all(
+    `SELECT ${table.columns.map(([, column]) => column).join(', ')} FROM ${table.table} WHERE cae = :cae${
+      table.single ? '' : ' ORDER BY orden'
+    }`,
+    { cae: record.cae },
+  );
+
+  return (
+    incoming.length === stored.length &&
+    incoming.every((row, index) =>
+      Object.entries(row).every(([column, value]) => value === null || stored[index]?.[column] === value),
+    )
+  );
+}
+
 /** Escribe las filas de una tabla hija; `false` si el registro no trae nada para ella. */
 function insertChildren(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): boolean {
   const value = record[table.field];
@@ -440,66 +481,4 @@ function insertChildren(connection: SqliteConnection, table: ChildTable, record:
   });
 
   return rows.length > 0;
-}
-
-function readChildren(connection: SqliteConnection, table: ChildTable, cae: string): Array<Record<string, unknown>> {
-  const columns = table.columns.map(([, column]) => column);
-  const rows = connection.all(
-    `SELECT ${columns.join(', ')} FROM ${table.table} WHERE cae = :cae${table.single ? '' : ' ORDER BY orden'}`,
-    { cae },
-  );
-
-  return rows.map((row) => compact(table.columns.map(([field, column, kind]) => [field, decode(row, column, kind)])));
-}
-
-// --- Leer -------------------------------------------------------------------------------------------------------
-
-/**
- * Un comprobante guardado con su detalle. Lo NULL no aparece; las listas aparecen si tienen filas o si el detalle está
- * completo (vacía es "no tiene"). Los documentos no se leen.
- */
-export function decodeRecord(
-  connection: SqliteConnection,
-  row: Readonly<Record<string, unknown>>,
-): StoredVoucherRecord {
-  const required = ['cae', 'servicio', 'fuente', 'guardado_el', 'fecha'].map((column) => decode(row, column, 'text'));
-  const numbers = ['tipo_arca', 'punto_venta', 'numero', 'total_centavos'].map((column) => decode(row, column, 'int'));
-
-  if ([...required, ...numbers].some((value) => value === undefined)) {
-    throw damaged('Un comprobante guardado');
-  }
-
-  const cae = row.cae as string;
-  const complete = decode(row, 'detalle_completo', 'bool') === true;
-  const extras = decode(row, 'extras', 'json');
-
-  if (extras !== undefined && (typeof extras !== 'object' || extras === null || Array.isArray(extras))) {
-    throw damaged('Los extras de un comprobante guardado');
-  }
-
-  const children = CHILD_TABLES.map((table): readonly [string, unknown] => {
-    const rows = readChildren(connection, table, cae);
-
-    if (table.single) {
-      return [table.field, rows[0]];
-    }
-
-    const applies = table.service === undefined || table.service === row.servicio;
-
-    return [table.field, rows.length > 0 || (complete && applies) ? rows : undefined];
-  });
-
-  return compact([
-    ['cae', cae],
-    ['servicio', row.servicio],
-    ['tipo', row.tipo_arca],
-    ['puntoVenta', row.punto_venta],
-    ['numero', row.numero],
-    ['fuente', row.fuente],
-    ['savedAt', row.guardado_el],
-    ['detalleCompleto', complete ? true : undefined],
-    ['extras', extras],
-    ...SCALAR_COLUMNS.map(({ column, field, kind }): readonly [string, unknown] => [field, decode(row, column, kind)]),
-    ...children,
-  ]) as unknown as StoredVoucherRecord;
 }

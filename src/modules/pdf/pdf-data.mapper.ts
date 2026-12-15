@@ -4,6 +4,7 @@ import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import { formatIvaConditionLabel } from '../billing/billing.labels';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { toIsoCurrencyCode } from '../billing/currency-codes';
+import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { formatSaleCondition } from '../billing/sale-condition';
 import { discriminatesIva, isReceipt } from '../billing/voucher-kind-map';
 import type { VoucherRequestIva } from '../billing/voucher-request';
@@ -13,8 +14,6 @@ import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../export/export
 import { PdfError } from './pdf.errors';
 import type { InvoicePdfData, InvoicePdfIssuer, InvoicePdfItem, InvoicePdfIva, PdfVoucherExtras } from './pdf.types';
 import { buildPdfLegends, EXPORT_IVA_LEGEND } from './pdf-legends';
-
-const DEFAULT_ITEM_DESCRIPTION = 'Según detalle';
 
 /**
  * El nombre del tipo de documento, el mismo que usa la plantilla del SDK para calcular el tipo del QR (`CUIT`, `CUIL`,
@@ -162,7 +161,7 @@ export function mapBillingResultToPdfData(
         : payload.ImpNeto,
     importeNetoNoGravado: payload.ImpTotConc || undefined,
     importeTotal: roundToCents(payload.ImpTotal),
-    items: buildItems(result, extras.descripcion?.trim() || DEFAULT_ITEM_DESCRIPTION),
+    items: buildItems(result, extras.descripcion?.trim() || DEFAULT_PDF_DESCRIPTION),
     iva: iva.length > 0 ? iva : undefined,
     // La plantilla del SDK solo conoce pesos y dolares; el resto se muestra con su codigo ARCA.
     moneda: payload.MonId,

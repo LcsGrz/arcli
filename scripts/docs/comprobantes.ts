@@ -196,8 +196,11 @@ export const OPTIONS = {
   cbu: {
     ej: '--cbu 0110599520000012345678',
     name: 'CBU',
-    rows: [['', '--cbu <22 dígitos>', 'Tu CBU']],
-    text: 'Donde te pagan. Una vez guardado en la config, no hace falta.',
+    rows: [
+      ['', '--cbu <22 dígitos>', 'Tu CBU'],
+      ['', '--cuenta <nombre|CBU>', 'Una cuenta guardada: va su CBU con su alias'],
+    ],
+    text: 'Donde te pagan. Una vez guardado en la config, no hace falta; con varias cuentas guardadas, `--cuenta` elige otra que la predeterminada.',
   },
   cobro: {
     ej: '--transferencia adc',
@@ -257,7 +260,7 @@ export const OPTIONS = {
       ['', '--receptor-domicilio <texto>', 'Domicilio en el exterior'],
       ['', '--guardar-cliente [alias]', 'Con CAE, guardar el receptor en `arcli clientes`'],
     ],
-    text: 'Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.',
+    text: 'Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo, y sus valores habituales (descripción, moneda, tipo, idioma, incoterm y forma de pago) en lo que no escribas. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.',
   },
   pais: {
     ej: '--pais-destino Brasil',
@@ -352,9 +355,15 @@ export const OPTIONS = {
   modo: {
     ej: '--emitir',
     name: 'Vista previa o emisión',
-    rows: [
+    rows: (letter) => [
       ['', '--previsualizar', 'Solo la vista previa: no emite'],
       ['', '--emitir', 'Emite sin preguntar'],
+      // La E no acepta lotes.
+      [
+        '',
+        '--revisar',
+        `Revisa ${letter === 'e' ? 'el comprobante' : 'el comprobante o el lote'}, sin emitir ni preguntar`,
+      ],
     ],
     text: 'Sin ninguno, muestra la vista previa y pregunta antes de emitir.',
   },

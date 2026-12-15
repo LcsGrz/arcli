@@ -2,7 +2,7 @@ import type { VoucherKindDefinition } from './billing.types';
 import { isReceipt } from './voucher-kind-map';
 
 /** Tambien la factura E, que no es un VoucherKindDefinition. */
-type NamedVoucher = Pick<VoucherKindDefinition, 'family'> & { readonly displayName: string };
+export type NamedVoucher = Pick<VoucherKindDefinition, 'family'> & { readonly displayName: string };
 
 /** El recibo es el único masculino: `el recibo C`, `la factura B`. */
 function isMasculineVoucher(voucherKind: NamedVoucher): boolean {
@@ -32,8 +32,13 @@ export function formatVoucherSubject(voucherKind: NamedVoucher): string {
 }
 
 /** `facturas de crédito electrónica A`, `notas de crédito B`, `recibos C`: el plural va en la primera palabra. */
-function formatVoucherPlural(voucherKind: NamedVoucher): string {
+export function formatVoucherPlural(voucherKind: NamedVoucher): string {
   return formatVoucherLabel(voucherKind).replace(/^\p{L}+/u, '$&s');
+}
+
+/** `las facturas B`, `los recibos C`. */
+export function formatVouchersWithArticle(voucherKind: NamedVoucher): string {
+  return `${isMasculineVoucher(voucherKind) ? 'los' : 'las'} ${formatVoucherPlural(voucherKind)}`;
 }
 
 /** `las próximas facturas B`, `los próximos recibos C`. */

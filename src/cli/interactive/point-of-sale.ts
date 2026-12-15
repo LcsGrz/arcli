@@ -116,11 +116,11 @@ export function salesPointRows(
 }
 
 /**
- * Avisa que la lista no se pudo traer: una linea gris antes de la pregunta. `onlyWsfe`: en Configuracion, fallo la de
- * A, B y C y la de la E se muestra igual.
+ * Avisa que la lista no se pudo traer: un aviso amarillo antes de la pregunta, con que hacer. `onlyWsfe`: en
+ * Configuracion, fallo la de A, B y C y la de la E se muestra igual.
  */
 export function writeSalesPointsFailed(onlyWsfe = false): void {
-  writeTerminalOutput(formatSalesPointsFailed(onlyWsfe, process.stdout.columns || undefined));
+  writeTerminalOutput(formatSalesPointsFailed(onlyWsfe));
 }
 
 export interface PointOfSaleQuestion {
@@ -137,7 +137,7 @@ export interface PointOfSaleQuestion {
 
 /**
  * El punto de venta de la lista de ARCA, o escrito. Sin puntos en la lista, la pregunta de texto de siempre; si ARCA
- * fallo, antes la linea que lo dice. Nunca corta el flujo: Esc devuelve `BACK`.
+ * fallo, antes el aviso que lo dice. Nunca corta el flujo: Esc devuelve `BACK`.
  */
 export async function askPointOfSale(list: PointOfSaleList, question: PointOfSaleQuestion): Promise<Back | number> {
   const { defaultValue, include, message, previous, validate } = question;

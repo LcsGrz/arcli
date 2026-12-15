@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -12,7 +12,7 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
-import { PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
+import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
 import { at } from '../../../testing/indices';
 
 /**
@@ -156,6 +156,9 @@ function fakeArca([method, call]: RunOptions['hold']): string {
  */
 function writePdfPlugin([step, call]: RunOptions['hold']): void {
   const modules = join(directory, 'plugins', 'pdf', 'node_modules');
+
+  // Como lo deja `arcli pdf instalar`: sin el lockfile de arcli al lado, no se carga.
+  cpSync(PDF_PLUGIN_LOCK_FOLDER, join(directory, 'plugins', 'pdf'), { recursive: true });
   const write = (name: string, version: string, source: string): void => {
     mkdirSync(join(modules, name), { recursive: true });
     writeFileSync(join(modules, name, 'package.json'), JSON.stringify({ main: 'index.js', name, version }));
@@ -224,6 +227,28 @@ function aliveBrowsers(): number[] {
     });
 }
 
+/**
+ * Anota en `senales.txt` cada señal que `arcli` ya atendió: sus listeners corren adentro de `process.emit`. Así el test
+ * espera a que la atienda antes de que ARCA conteste. Sin eso, con la máquina cargada, la respuesta puede procesarse
+ * antes que la señal: el ARCA falso no pasa por la red, y sin un turno de I/O entre la respuesta y el pedido siguiente,
+ * el lote envía el 3.º antes de ver la señal (en CI de macOS salió [42, 43, 44]).
+ */
+function noteSignals(): string {
+  return writePreload(
+    'senales.mjs',
+    `import { appendFileSync } from 'node:fs';
+     const { emit } = process;
+     process.emit = function (event, ...args) {
+       const handled = emit.call(this, event, ...args);
+       if (event === 'SIGINT' || event === 'SIGTERM') appendFileSync(${JSON.stringify(file('senales.txt'))}, event + '\\n');
+       return handled;
+     };`,
+  );
+}
+
+const handledSignals = (): number =>
+  existsSync(file('senales.txt')) ? readFileSync(file('senales.txt'), 'utf8').trim().split('\n').length : 0;
+
 /** Deja en `salida.txt` con qué código salió `arcli`. Si lo mata una señal no queda nada. */
 function noteExit(): string {
   return writePreload(
@@ -279,7 +304,7 @@ async function run(args: readonly string[], options: RunOptions): Promise<Interr
     writePdfPlugin(options.hold);
   }
 
-  const preloads = [blockNetwork(), fakeArca(options.hold), ...(options.preloads ?? [])];
+  const preloads = [blockNetwork(), noteSignals(), fakeArca(options.hold), ...(options.preloads ?? [])];
   const node = [...preloads.flatMap((preload) => ['--import', preload]), CLI, ...args];
   const [command, commandArgs] = options.npx
     ? ['npm', ['exec', '--offline', '-c', [process.execPath, ...node].map((part) => `'${part}'`).join(' ')]]
@@ -328,6 +353,11 @@ async function run(args: readonly string[], options: RunOptions): Promise<Interr
   }
 
   if (options.answers) {
+    // ARCA contesta recién con la señal atendida: dos casi juntas pueden llegar como una sola.
+    if (options.signals.length > 0) {
+      await waitFor(() => handledSignals() > 0 || child.exitCode !== null, 'que arcli atienda la señal');
+    }
+
     writeFileSync(file('seguir'), '');
   }
 
@@ -402,7 +432,13 @@ beforeEach(() => {
 
 afterEach(() => {
   killRunning();
-  aliveBrowsers().forEach((pid) => process.kill(pid, 'SIGKILL'));
+  aliveBrowsers().forEach((pid) => {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Terminó entre que se miró y ahora (en CI de macOS, ESRCH): ya no queda.
+    }
+  });
   running = undefined;
   rmSync(directory, { force: true, recursive: true });
 });

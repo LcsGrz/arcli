@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { panelText } from '../../testing/terminal-layout';
 import { formatIgnoredGlobalOptionsWarning } from '../ignored-global-options';
 import { createProgram } from '../program';
 
@@ -33,19 +34,20 @@ async function stderrOf(argv: string[]): Promise<string> {
 
 describe('opciones globales que no aplican', () => {
   it('avisa sin cortar la ejecucion cuando el comando no usa la opcion', async () => {
-    expect(await stderrOf(['config', 'ruta', '--produccion', '--bruto'])).toContain(
-      'Aviso: `--produccion`, `--bruto` no aplican a `arcli config ruta`, se ignoran.',
+    // En la caja de avisos de stderr, no en una línea suelta.
+    expect(panelText(await stderrOf(['config', 'ruta', '--produccion', '--bruto']))).toBe(
+      'AVISOS `--produccion`, `--bruto` no aplican a `arcli config ruta`, se ignoran.',
     );
   });
 
   it('no avisa cuando el comando declara la opcion', async () => {
-    expect(await stderrOf(['ejemplos'])).not.toContain('Aviso');
-    expect(await stderrOf(['config', 'ruta'])).not.toContain('Aviso');
+    expect(await stderrOf(['ejemplos'])).not.toContain('AVISOS');
+    expect(await stderrOf(['config', 'ruta'])).not.toContain('AVISOS');
   });
 
   it('arma el mensaje en singular', () => {
     expect(formatIgnoredGlobalOptionsWarning(['--bruto'], 'arcli pdf estado')).toBe(
-      'Aviso: `--bruto` no aplica a `arcli pdf estado`, se ignora.',
+      '`--bruto` no aplica a `arcli pdf estado`, se ignora.',
     );
   });
 });

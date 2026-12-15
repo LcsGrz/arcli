@@ -25,7 +25,6 @@ export interface ExportNoteState {
   /** La cotizacion escrita a mano; sin ella, la del asociado, como el CLI sin `--cm`. */
   readonly exchangeRate?: number;
   readonly invoice?: ExportIssuedVoucher;
-  readonly invoicePointOfSale?: number;
   /** Arrancan con los del asociado; el total de la nota es su suma (NAV-10). */
   readonly items?: readonly ExportItemInput[];
   readonly options?: ExportOptions;

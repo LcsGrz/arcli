@@ -45,3 +45,7 @@ tickets/
 # Mutation testing (scripts/agent/stryker.mjs)
 reports/
 .stryker-tmp/
+
+# Configs temporales que arman algunas herramientas de typecheck
+tsconfig.*.json
+!tsconfig.typecheck.json

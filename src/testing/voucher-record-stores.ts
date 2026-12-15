@@ -1,7 +1,12 @@
 import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
+import { newestVoucherFirst, RECEIVER_DOCUMENT_TYPES } from '../modules/vouchers/voucher-receivers';
 import type {
+  LastNumber,
+  PeriodBoundary,
+  ReceiverVoucher,
   SaveOutcome,
   StoredVoucherRecord,
+  VoucherReceiver,
   VoucherRecord,
   VoucherRecordStore,
 } from '../modules/vouchers/voucher-record-store';
@@ -33,7 +38,10 @@ export function fakeVoucherRecordStore(
     findByCae: notWhileEmitting,
     findByNumber: notWhileEmitting,
     findByNumbers: notWhileEmitting,
+    findByPeriod: notWhileEmitting,
+    findPeriodBoundaries: notWhileEmitting,
     findByReceiver: notWhileEmitting,
+    listReceivers: notWhileEmitting,
     // Como el adaptador: solo un CAE que se mandó a guardar y que todavía no tiene cliente.
     async linkClient(cae, clienteId) {
       const stored = saved.find((record) => record.cae === cae);
@@ -46,7 +54,9 @@ export function fakeVoucherRecordStore(
 
       return { linked: true };
     },
+    lastNumbers: notWhileEmitting,
     links,
+    readPeriod: notWhileEmitting,
     recordLastNumber: notWhileEmitting,
     async save(record) {
       saved.push(record);
@@ -75,6 +85,7 @@ export interface MemoryVoucherRecordStore extends VoucherRecordStore {
 export function memoryVoucherRecordStore(
   records: readonly StoredVoucherRecord[] = [],
   faults: Partial<Record<keyof VoucherRecordStore, Error>> = {},
+  lastNumbers: readonly LastNumber[] = [],
 ): MemoryVoucherRecordStore {
   const calls: string[] = [];
   const saved: VoucherRecord[] = [];
@@ -105,6 +116,9 @@ export function memoryVoucherRecordStore(
           (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
         ),
       ),
+    // Como el adaptador, salvo que acá no hay reemplazados ni se valida el período.
+    findByPeriod: (desde, hasta) => run('findByPeriod', () => periodRecords(records, desde, hasta)),
+    findPeriodBoundaries: (desde, hasta) => run('findPeriodBoundaries', () => periodBoundaries(records, desde, hasta)),
     findByReceiver: (numeroDocumento, limit, clienteId) =>
       run('findByReceiver', () =>
         records
@@ -116,6 +130,7 @@ export function memoryVoucherRecordStore(
           .toSorted((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero)
           .slice(0, limit),
       ),
+    listReceivers: () => run('listReceivers', () => receivers(records)),
     // Como el adaptador: solo si ese CAE está y todavía no tiene cliente. Lo vinculado se anota en `links`.
     linkClient: (cae, clienteId) =>
       run('linkClient', () => {
@@ -129,6 +144,14 @@ export function memoryVoucherRecordStore(
 
         return { linked: true };
       }),
+    // `recordLastNumber` no anota nada: lo que haya en `ultimos_numeros` lo pasa el test.
+    lastNumbers: () => run('lastNumbers', () => lastNumbers),
+    readPeriod: (desde, hasta) =>
+      run('readPeriod', () => ({
+        boundaries: periodBoundaries(records, desde, hasta),
+        lastNumbers,
+        records: periodRecords(records, desde, hasta),
+      })),
     links,
     recordLastNumber: () => run('recordLastNumber', () => ({})),
     save: (record) =>
@@ -145,6 +168,110 @@ export function memoryVoucherRecordStore(
       }),
     saved,
   };
+}
+
+/** Los de `findByPeriod`, como el adaptador. */
+function periodRecords(records: readonly StoredVoucherRecord[], desde: string, hasta: string): StoredVoucherRecord[] {
+  return records
+    .filter((record) => record.fecha >= desde && record.fecha <= hasta)
+    .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta || a.numero - b.numero);
+}
+
+/** Los vecinos de `findPeriodBoundaries`, como el adaptador: uno por tipo y punto de venta, ordenados. */
+function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string, hasta: string): PeriodBoundary[] {
+  const groups = Map.groupBy(records, (record) => `${record.tipo}-${record.puntoVenta}`);
+
+  return [...groups.values()]
+    .map((group): PeriodBoundary => {
+      const [{ puntoVenta, tipo }] = group as [StoredVoucherRecord];
+      const neighbor = (found: StoredVoucherRecord | undefined) =>
+        found === undefined ? undefined : { fecha: found.fecha, numero: found.numero };
+      const previous = neighbor(
+        group.filter((record) => record.fecha < desde).toSorted((a, b) => b.numero - a.numero)[0],
+      );
+      const next = neighbor(group.filter((record) => record.fecha > hasta).toSorted((a, b) => a.numero - b.numero)[0]);
+
+      return { puntoVenta, tipo, ...(previous && { previous }), ...(next && { next }) };
+    })
+    .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta);
+}
+
+/** Los de `listReceivers`, como el adaptador. */
+function receivers(records: readonly StoredVoucherRecord[]): VoucherReceiver[] {
+  const groups = Map.groupBy(
+    records.filter((record) => receiverKey(record) !== undefined),
+    (record) => receiverKey(record) as string,
+  );
+  const newestFirst = newestVoucherFirst;
+
+  return [...groups.entries()]
+    .map(([key, group]) => {
+      const [last] = group.toSorted(newestFirst) as [StoredVoucherRecord];
+      const ultimo: ReceiverVoucher = Object.fromEntries(
+        RECEIVER_VOUCHER_FIELDS.filter((field) => last[field] !== undefined).map((field) => [field, last[field]]),
+      ) as unknown as ReceiverVoucher;
+
+      return {
+        key,
+        receiver: {
+          cantidad: group.length,
+          clienteIds: [...new Set(group.flatMap((record) => (record.clienteId ? [record.clienteId] : [])))],
+          ultimo,
+        },
+      };
+    })
+    .toSorted(
+      (a, b) =>
+        b.receiver.cantidad - a.receiver.cantidad ||
+        newestFirst(a.receiver.ultimo as StoredVoucherRecord, b.receiver.ultimo as StoredVoucherRecord) ||
+        (a.key < b.key ? -1 : 1),
+    )
+    .map(({ receiver }) => receiver);
+}
+
+const RECEIVER_VOUCHER_FIELDS = [
+  'cae',
+  'fecha',
+  'numero',
+  'puntoVenta',
+  'receptorCondicionIva',
+  'receptorCuitPais',
+  'receptorDomicilio',
+  'receptorIdImpositivo',
+  'receptorNombre',
+  'receptorNumeroDocumento',
+  'receptorPais',
+  'receptorTipoDocumento',
+  'servicio',
+  'tipo',
+] as const satisfies ReadonlyArray<keyof ReceiverVoucher>;
+
+/** Los tipos de documento que acepta la base de clientes, como `RECEIVERS_SQL`. */
+const CLIENT_DOCUMENT_TYPES: ReadonlySet<number> = new Set(RECEIVER_DOCUMENT_TYPES);
+
+/** Quién es el receptor, como `RECEIVERS_SQL` del adaptador (`lower`, `upper` y `trim` de SQLite: solo ASCII y espacios). */
+function receiverKey(record: StoredVoucherRecord): string | undefined {
+  const document = record.receptorNumeroDocumento;
+
+  if (document !== undefined) {
+    return document === '0' || !CLIENT_DOCUMENT_TYPES.has(record.receptorTipoDocumento ?? 0)
+      ? undefined
+      : `documento:${document}`;
+  }
+
+  if (record.receptorPais === undefined || record.receptorNombre === undefined) {
+    return undefined;
+  }
+
+  if (record.receptorIdImpositivo !== undefined) {
+    const id = record.receptorIdImpositivo.replace(/[ -]/g, '').replace(/[a-z]/g, (letter) => letter.toUpperCase());
+
+    return `exterior:${record.receptorPais}:id:${id}`;
+  }
+
+  const name = record.receptorNombre.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+  return `exterior:${record.receptorPais}:nombre:${name}:${record.receptorCuitPais ?? ''}`;
 }
 
 /** Lo guardado de un registro (de `recordFromIssuedVoucher` o de la E), como lo devuelve la base. */

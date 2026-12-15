@@ -2,9 +2,16 @@ import { z } from 'zod';
 
 import type { ArcliConfig } from './config.schemas';
 
-/** Las rutas de los datos de un objeto: `cuit`, `exportacion.cert.testing`. Los grupos, como `emisor`, no. */
+/**
+ * Las rutas de los datos de un objeto: `cuit`, `exportacion.cert.testing`. Los grupos, como `emisor`, no. Una lista,
+ * como `cuentas`, es un dato entero.
+ */
 type DataPath<T> = {
-  [Key in keyof T & string]-?: NonNullable<T[Key]> extends object ? `${Key}.${DataPath<NonNullable<T[Key]>>}` : Key;
+  [Key in keyof T & string]-?: NonNullable<T[Key]> extends readonly unknown[]
+    ? Key
+    : NonNullable<T[Key]> extends object
+      ? `${Key}.${DataPath<NonNullable<T[Key]>>}`
+      : Key;
 }[keyof T & string];
 
 export interface ConfigKeyRow {
@@ -61,7 +68,10 @@ export type ConfigPublicKey = keyof typeof CONFIG_KEY_TABLE;
 /** Lo que guarda `cuenta`, cada uno en su clave del archivo. Como claves de `config establecer` están deprecadas. */
 export type AccountStoredKey = 'aliasCbu' | 'cbu';
 
-type StoredKey = AccountStoredKey | (typeof CONFIG_KEY_TABLE)[ConfigPublicKey]['stored'];
+/** La lista de cuentas bancarias, que también guarda `cuenta` (`bank-accounts.ts`). */
+type AccountListKey = 'cuentas';
+
+type StoredKey = AccountListKey | AccountStoredKey | (typeof CONFIG_KEY_TABLE)[ConfigPublicKey]['stored'];
 
 /** Datos del esquema sin clave pública a propósito: `comprobantesPorLista` está deprecada y solo se lee. */
 type StoredWithoutKey = 'comprobantesPorLista';
@@ -97,7 +107,10 @@ export const BOOLEAN_CONFIG_KEYS: readonly ConfigPublicKey[] = [
   'verificarFce',
 ];
 
+/** Los datos que se guardan con un valor escrito (`cuentas` es una lista y la arma `cuenta`). */
+export type ValueConfigKey = Exclude<CanonicalConfigKey, AccountListKey>;
+
 /** Dónde se guarda cada clave en el `config.json`. */
-export function storedKeyOf(key: AccountStoredKey | ConfigPublicKey): CanonicalConfigKey {
+export function storedKeyOf(key: AccountStoredKey | ConfigPublicKey): ValueConfigKey {
   return key === 'aliasCbu' || key === 'cbu' ? key : CONFIG_KEY_TABLE[key].stored;
 }

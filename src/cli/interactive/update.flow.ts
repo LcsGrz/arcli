@@ -4,7 +4,7 @@ import { resolveUpdateCommand } from '../../modules/update-check/package-manager
 import { renderUpdateDetails } from '../../modules/update-check/update-check.presenter';
 import type { UpdateCheckResult } from '../../modules/update-check/update-check.service';
 import { copyToClipboard } from '../../services/clipboard/clipboard';
-import { noticePanel, writeTerminalOutput } from '../../ui';
+import { commandPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { startSpinner } from '../spinner';
 
 import { chooseStep } from './prompts';
@@ -35,16 +35,16 @@ export async function runUpdateFlow(update: UpdateCheckResult): Promise<boolean>
   // Abierto con el acceso directo, la ventana se cierra al terminar: hay que decir donde pegarlo y esperar a que se lea.
   const where = 'Abrí una terminal nueva (Terminal en Mac, PowerShell en Windows)';
 
+  const after = 'y cuando termine volvé a abrir ARCLI:';
+
+  // El comando va en un panel de comando, como "Esto equivale a:", así se copia entero aunque no haya portapapeles.
   writeTerminalOutput(
     copyToClipboard(command)
-      ? noticePanel(
-          `Comando copiado. ${where}, pegalo y apretá Enter:\n${command}\nCuando termine, volvé a abrir ARCLI.`,
-          'success',
-        )
-      : noticePanel(
-          `No se pudo copiar el comando. ${where} y escribí:\n${command}\nCuando termine, volvé a abrir ARCLI.`,
-          'warning',
-        ),
+      ? commandPanel(`Comando copiado. ${where}, pegalo y apretá Enter, ${after}`, command)
+      : [
+          noticePanel('No se pudo copiar el comando: escribilo vos.', 'warning'),
+          commandPanel(`${where}, escribí este comando y apretá Enter, ${after}`, command),
+        ].join('\n\n'),
   );
 
   // "← Volver" sigue en ARCLI sin actualizar.

@@ -321,6 +321,8 @@ describe('errores de archivos (ERR-8)', () => {
         syscall: 'open',
       });
     const TEXT = 'No se pudo abrir .../arcli/tickets/x.json: no tenés permiso';
+    // En el padrón el motivo va en minúscula, después de dos puntos: "…padrón de ARCA: no se pudo abrir…".
+    const REASON = `n${TEXT.slice(1)}`;
 
     it('en el aviso y en el error del padrón, con el punto recortado', async () => {
       const input = billingCommandSchema.parse({
@@ -334,12 +336,12 @@ describe('errores de archivos (ERR-8)', () => {
       });
       const gateway = { getTaxpayer: () => Promise.reject(ticketError()) };
 
-      expect((await resolveIvaConditionFromPadron(input, gateway)).warnings[0]).toContain(`(${TEXT}).`);
+      expect((await resolveIvaConditionFromPadron(input, gateway)).warnings[0]).toContain(`ARCA: ${REASON}. Se usa`);
       await expect(
         resolveIvaConditionFromPadron({ ...input, ivaConditionSource: 'missing' }, gateway),
       ).rejects.toMatchObject({
         details: { codigoCausa: 'UNEXPECTED_ERROR' },
-        message: expect.stringContaining(`(${TEXT})`),
+        message: expect.stringContaining(`ARCA: ${REASON}. Usá`),
       });
     });
 

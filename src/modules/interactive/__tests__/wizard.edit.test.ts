@@ -518,6 +518,77 @@ function nestedSteps(script: { readonly a: Script; readonly c?: Script }, reappl
   return { reapplied, steps: [a, b, c] };
 }
 
+describe('runWizard: un paso que solo se pregunta al editarlo (`onlyWhenEdited`)', () => {
+  const shape = (): Record<string, Partial<Omit<EditableStep, 'name' | 'run'>>> => ({
+    tipo: { edit: editAs('tipo') },
+    cuenta: { edit: editAs('cuenta'), onlyWhenEdited: () => true },
+    monto: { edit: editAs('monto') },
+  });
+
+  it('no se pregunta, pero su fila sale en la lista en su lugar, con `describe` del estado final', async () => {
+    const { runs, steps } = scriptedSteps({}, shape());
+    const { calls, confirm } = scriptedConfirm();
+
+    const result = await runEditable(steps, {}, new Map(), { confirm });
+
+    expect(runs.map(({ name }) => name)).toEqual(['tipo', 'monto']);
+    expect(calls[0]?.context.editable.map(({ id, value }) => [id, value])).toEqual([
+      ['tipo', 'tipo: ok'],
+      ['cuenta', 'cuenta: undefined'],
+      ['monto', 'monto: ok'],
+    ]);
+    expect(result).toEqual({ monto: 'ok', tipo: 'ok' });
+  });
+
+  it('marcado, se pregunta; despues es un paso respondido y pasa con su respuesta al editar otro', async () => {
+    const { runs, steps } = scriptedSteps({ cuenta: ['nacion'], monto: ['100', '200'] }, shape());
+    const { calls, confirm } = scriptedConfirm({ edit: ['cuenta'] }, { edit: ['monto'] });
+
+    const result = await runEditable(steps, {}, new Map(), { confirm });
+
+    expect(askedAfter(runs, 2)).toEqual([
+      ['cuenta', undefined],
+      ['monto', '100'],
+    ]);
+    expect(calls[1]?.state).toEqual({ cuenta: 'nacion', monto: '100', tipo: 'ok' });
+    expect(result).toEqual({ cuenta: 'nacion', monto: '200', tipo: 'ok' });
+  });
+
+  it('Esc en el paso marcado descarta la edicion y vuelve a la lista: sigue sin respuesta', async () => {
+    const { steps } = scriptedSteps({ cuenta: [BACK] }, shape());
+    const { calls, confirm } = scriptedConfirm({ edit: ['cuenta'] });
+
+    const result = await runEditable(steps, {}, new Map(), { confirm });
+
+    expect(calls[1]?.context.reopen).toEqual({ marked: ['cuenta'] });
+    expect(result).toEqual({ monto: 'ok', tipo: 'ok' });
+  });
+
+  it('`skip` gana: salteado no se ofrece', async () => {
+    const { steps } = scriptedSteps(
+      {},
+      { ...shape(), cuenta: { edit: editAs('cuenta'), onlyWhenEdited: () => true, skip: () => true } },
+    );
+    const { calls, confirm } = scriptedConfirm();
+
+    await runEditable(steps, {}, new Map(), { confirm });
+
+    expect(calls[0]?.context.editable.map(({ id }) => id)).toEqual(['tipo', 'monto']);
+  });
+
+  it('`resume` no se corta en el paso sin respuesta', async () => {
+    const { runs, steps } = scriptedSteps({}, shape());
+    const answers: WizardAnswers<State> = new Map([
+      ['tipo', { tipo: 'a' }],
+      ['monto', { monto: '1' }],
+    ]);
+
+    await runEditable(steps, {}, answers, { resume: { fields: ['monto'], message: 'otra vez' } });
+
+    expect(runs.map(({ error, name }) => [name, error])).toEqual([['monto', 'otra vez']]);
+  });
+});
+
 describe('runWizard: `reapply` al pasar sin preguntar (TUI-29 PR 2a)', () => {
   it('criterio 1: al editar, un paso con `reapply` que pasa sin preguntar escribe lo que devuelve `reapply`, no su respuesta vieja', async () => {
     const { reapplied, steps } = nestedSteps({ a: ['x1', 'x2'] }, keepY);

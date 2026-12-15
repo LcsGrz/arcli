@@ -5,7 +5,6 @@ import { formatBytes } from '../../lib/numbers/format-bytes';
 import { maskPath } from '../../lib/paths/mask-path';
 import { attentionPanel, formatTableRows, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
-  bold,
   colorize,
   panelContentWidth,
   renderKeyValueRows,
@@ -107,7 +106,7 @@ function backupListLines(groups: readonly BackupGroup[]): string[] {
       return [
         ...(index > 0 ? [''] : []),
         ...(group.title === undefined ? [] : [colorize(group.title, 'info')]),
-        ...[bold(table.header), ...table.rows].map((line) => `${indent}${line}`),
+        ...[table.header, ...table.rows].map((line) => `${indent}${line}`),
       ];
     }
 
@@ -149,7 +148,7 @@ export function formatLocalDataBackupsAsText(
       ? `Todavía no hay copias de ${databaseNoun(database)}: ${FIRST_BACKUP[database.base]}.`
       : `Todavía no hay copias de ${databaseNoun(database)}. Las copias diarias están apagadas: se prenden con \`arcli config establecer copias si\`.`;
 
-    return noticePanel(message, 'info');
+    return noticePanel(message, 'muted');
   }
 
   return listingPanel(
@@ -213,7 +212,7 @@ export function formatLocalRestorePlanAsText(plan: LocalRestorePlan): string {
   const fileName = plan.database.base === 'clientes' ? 'clientes' : 'comprobantes';
 
   return attentionPanel('Restaurar una copia', [
-    ...renderKeyValueRows(rows, { labelTone: 'muted', labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
+    ...renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
     '',
     ...(plan.currentExists
       ? [`La base actual queda apartada como ${fileName}.reemplazada-<día>-<hora>.db: no se borra.`, '']
@@ -235,7 +234,7 @@ export function formatLocalRestoreAsText(result: LocalRestoreResult): string {
 
   return sheetPanel(
     'Copia restaurada',
-    renderKeyValueRows(rows, { labelTone: 'muted', labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
+    renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
     { footer: 'Nada se borró', tone: 'success' },
   );
 }

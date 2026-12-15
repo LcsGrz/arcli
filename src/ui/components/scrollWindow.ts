@@ -1,5 +1,6 @@
-import { uiSymbol } from '../primitives/symbols';
 import { colorize } from '../primitives/text';
+
+import { moreHint } from './moreHint';
 
 export interface ScrollWindow {
   /** Primera fila visible. */
@@ -33,5 +34,5 @@ export function scrollHint(direction: 'above' | 'below', hidden: number): string
     return ' ';
   }
 
-  return colorize(`  ${uiSymbol(direction === 'above' ? 'moreAbove' : 'moreBelow')} ${hidden} más`, 'muted');
+  return colorize(`  ${moreHint(direction, { hidden, text: 'más' })}`, 'muted');
 }

@@ -303,6 +303,32 @@ describe('wrapPanelLines', () => {
     ]);
   });
 
+  // A 40 columnas el panel deja 34: con 2 de sangría, un nombre de copia de 33 caracteres se partía.
+  it('si con 2 de sangría un nombre se partiría y con 1 entra, la columna apilada va con 1', () => {
+    const copy = 'comprobantes-2026-11-26-120000.db';
+
+    expect(wrapPanelLines(['Base   Comprobantes - testing', `Copia  ${copy}`, 'Hecha  26/11/2026 12:00'], 34)).toEqual([
+      'Base',
+      ' Comprobantes - testing',
+      'Copia',
+      ` ${copy}`,
+      'Hecha',
+      ' 26/11/2026 12:00',
+    ]);
+  });
+
+  it('si el nombre no entra ni con 1 de sangría, la columna sigue con 2', () => {
+    const file = 'comprobantes.reemplazada-2026-12-02-100000.db';
+
+    expect(wrapPanelLines(['Base                    Comprobantes', `La anterior quedó como  ${file}`], 34)).toEqual([
+      'Base',
+      '  Comprobantes',
+      'La anterior quedó como',
+      '  comprobantes.reemplazada-2026-',
+      '  12-02-100000.db',
+    ]);
+  });
+
   it('keeps the columns when the values have room', () => {
     expect(wrapPanelLines(['  Moneda  Pesos argentinos (ARS)', '  CAE     123'], 24)).toEqual([
       '  Moneda  Pesos',

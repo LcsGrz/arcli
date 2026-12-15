@@ -43,6 +43,17 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
 - Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
+### Libro IVA Digital
+
+`arcli libro-iva` ([consultas](consultas.md#libro-iva-digital)) arma solo el libro de ventas de un responsable inscripto, con lo guardado en esta computadora:
+
+- No arma compras (ARCLI no guarda los comprobantes que recibís), los comprobantes anulados ni los datos que se cargan en el Portal (datos iniciales, prorrateo, ajustes).
+- Un comprobante con tributos (percepciones, impuestos internos) no se puede escribir todavía: hace falta saber en qué campo va cada tributo. ARCLI no informa tributos al emitir, así que solo pasa con lo emitido en otro sistema.
+- El libro de los sujetos exentos (con comprobantes C) va con otro diseño de registro y todavía no está. Los monotributistas no presentan el Libro IVA.
+- Un receptor con un tipo de documento distinto de CUIT, CUIL, DNI o consumidor final queda afuera hasta probarlo en el Portal.
+- Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve: hay que traerlo antes con `arcli ultimos`.
+- Falta confirmar en el Portal el fin de línea (CRLF), cómo va el importe de la E y el código de las monedas numéricas (`060`).
+
 ### Recibos con la plantilla de factura
 
 El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, no el formato de recibo del portal de ARCA (sin "Recibí(mos) la suma de").
@@ -76,7 +87,7 @@ No siempre indican un error del CLI. Otros CUITs que `arcli padron` encuentra no
 
 ### Casos sensibles al paralelismo
 
-En pruebas reales apareció el error `10016` cuando se forzaron varias emisiones `A` en paralelo. Probando de forma serial, el caso volvió a aprobar.
+En pruebas reales apareció el error `10016` cuando se forzaron varias emisiones `A` en paralelo. Probando de forma serial, el caso volvió a aprobar. Si emitís desde tu sistema, una emisión a la vez por CUIT y punto de venta ([cómo](usar-desde-backend.md#una-emisión-a-la-vez-por-cuit-y-punto-de-venta)).
 
 ### `respuesta` cambia según el modo
 

@@ -18,8 +18,9 @@ import { EXPORT_TEXT_LIMITS } from '../../../modules/export/export.text-fields';
 import {
   DEFAULT_EXPORT_LANGUAGE,
   DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_TOTAL_ONLY_UNIT_CODES,
+  EXPORT_AMOUNT_ONLY_UNIT_CODES,
   EXPORT_TYPE_VALUES,
+  EXPORT_UNSUPPORTED_UNIT_CODE,
 } from '../../../modules/export/export.types';
 import { type ArcaClient, ArcaClientFactory } from '../../../services/arca/arca-client.factory';
 import type { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
@@ -234,7 +235,9 @@ describe.skipIf(Boolean(process.env.CI))('Tablas copiadas de ARCA contra las de 
 
   it('unidades: la de por defecto y las de solo importe están en FEXGetPARAM_UMed', async () => {
     const arca = (await exportGateway.getUnits()).map((unit) => String(unit.id));
-    const local = [DEFAULT_EXPORT_UNIT_CODE, ...EXPORT_TOTAL_ONLY_UNIT_CODES].map(String);
+    const local = [DEFAULT_EXPORT_UNIT_CODE, ...EXPORT_AMOUNT_ONLY_UNIT_CODES, EXPORT_UNSUPPORTED_UNIT_CODE].map(
+      String,
+    );
 
     expect(difference(local, arca).faltanEnArca).toEqual([]);
   });

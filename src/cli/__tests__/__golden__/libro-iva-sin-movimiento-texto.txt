@@ -1,0 +1,24 @@
+$ arcli libro-iva --periodo 11/2026
+exit: 0
+--- stdout ---
+
++--------------------------------------+
+|                                      |
+|   Sin comprobantes en 11/2026: no    |
+|     hay archivos para importar.      |
+|       Cuenta solo lo emitido o       |
+|     consultado con ARCLI; si no      |
+|   emitiste nada más, en el Portal    |
+|   IVA declaralo "sin movimiento".    |
+|                                      |
++--------------------------------------+
+
+ ARCLI no tiene comprobantes guardados
+   para revisar. Si emitiste con otro
+  tipo o punto de venta (por ejemplo,
+  desde Comprobantes en línea), traelo
+ antes con `arcli ultimos <atajo> --pv
+           <punto de venta>`.
+
+
+--- stderr ---

@@ -5,19 +5,24 @@
 const NEW_OPTION_SINCE = {
   'acceso-directo': '2.4.0',
   autocompletado: '2.2.0',
+  'cargar-archivo': '2.8.0',
   certificados: '2.3.0',
   clientes: '2.7.0',
+  'clientes-desde-comprobantes': '2.8.0',
   consultas: '2.5.0',
   constatar: '2.7.0',
+  'cuentas-bancarias': '2.8.0',
   'datos-consumidor-final': '2.6.0',
   'datos-locales': '2.7.0',
   'factura-e': '2.2.0',
+  'libro-iva': '2.8.0',
   monotributo: '2.6.0',
   'notas-e': '2.5.0',
   'notas-sobre-notas': '2.6.0',
   recibo: '2.3.0',
   'recibos-a-b': '2.6.0',
   'repetir-e': '2.5.0',
+  'varias-alicuotas': '2.8.0',
 } as const satisfies Record<string, `${number}.${number}.${number}`>;
 
 export type NewOption = keyof typeof NEW_OPTION_SINCE;
@@ -28,6 +33,7 @@ export const CONFIG_MENU_NEW_OPTIONS: readonly NewOption[] = [
   'autocompletado',
   'acceso-directo',
   'datos-locales',
+  'cuentas-bancarias',
 ];
 
 const NEW_FOR_MINOR_VERSIONS = 2;

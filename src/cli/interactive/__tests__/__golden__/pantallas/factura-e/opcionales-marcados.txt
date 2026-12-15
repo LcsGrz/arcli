@@ -78,7 +78,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.500 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
   = ✓ Confirmar
 
 ? [lista o texto] Forma de pago:
@@ -135,9 +135,9 @@
 
 ╭───────────────────────────────────────── AVISOS ─────────────────────────────────────────╮
 ╏                                                                                          │
-╏  • En servicios ARCA exige la cotización de DOL del día hábil anterior a la fecha del    │
-╏    comprobante (error 2053): se usa la del 17/11/2026 (1.174,60), la última que publicó  │
-╏    hasta el 16/11/2026.                                                                  │
+╏  En servicios ARCA exige la cotización de DOL del día hábil anterior a la fecha del      │
+╏  comprobante (error 2053): se usa la del 17/11/2026 (1.174,60), la última que publicó    │
+╏  hasta el 16/11/2026.                                                                    │
 ╏                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -155,7 +155,7 @@
       │                                   1.174,60 (el pago se cancela en la misma   │
       │                                   moneda)                                    │
       │  Forma de pago                    Transferencia Internacional                │
-      │  Observaciones                    Pago a 30 días                             │
+      │  Observaciones del comprobante    Pago a 30 días                             │
       │  Número                           00003-00000008                             │
       │  Fecha del comprobante            17/11/2026                                 │
       │  Fecha de pago                    17/11/2026                                 │

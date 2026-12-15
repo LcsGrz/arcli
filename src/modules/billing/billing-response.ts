@@ -1,11 +1,9 @@
 import { asArray } from '../../lib/arrays/as-array';
 
-import { findArcaRejections, formatArcaRejection } from './arca-rejections';
+import { ARCA_REJECTIONS, suggestFromRejections } from './arca-rejections';
 import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { BillingResponseSummary } from './billing.types.internal';
 import {
-  EMITTED_WITH_ERROR_SUGGESTION,
-  EMITTED_WITH_OBSERVATION_SUGGESTION,
   NO_DETAIL_TEXT,
   readCae,
   readCaeExpiration,
@@ -101,19 +99,12 @@ function buildResponseSuggestions(options: {
 }): string[] {
   const emittedWithError = options.emitted && options.errors.length > 0;
   const items = emittedWithError ? options.observations : [...options.errors, ...options.observations];
-  const codes = items.map(readCode).filter((code): code is number => code !== undefined);
-  const messages = items.map(readMessage).filter(Boolean).join(' | ');
-  const rejections = findArcaRejections(codes, messages);
-  const shown = options.emitted ? rejections.filter(({ retry }) => !retry) : rejections;
-  const suggestions = shown.map(formatArcaRejection);
 
-  if (!options.emitted && suggestions.length === 0) {
-    suggestions.push('Revisá observaciones y errores de ARCA antes de volver a emitir.');
-  }
-
-  if (emittedWithError) {
-    return [...suggestions, EMITTED_WITH_ERROR_SUGGESTION];
-  }
-
-  return shown.length < rejections.length ? [...suggestions, EMITTED_WITH_OBSERVATION_SUGGESTION] : suggestions;
+  return suggestFromRejections({
+    codes: items.map(readCode).filter((code): code is number => code !== undefined),
+    emitted: options.emitted,
+    emittedWithError,
+    messages: items.map(readMessage).filter(Boolean),
+    table: ARCA_REJECTIONS,
+  });
 }

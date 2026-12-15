@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 
-import { colorize, writeTerminalError } from '../ui';
+import { attentionNoticesPanel, writeTerminalError } from '../ui';
 
 /**
  * Opciones del programa que un comando puede no usar. Commander las acepta en cualquier comando (las parsea el
@@ -32,17 +32,19 @@ export function formatIgnoredGlobalOptionsWarning(options: readonly string[], co
   const flags = options.map((option) => `\`${option}\``).join(', ');
   const verb = options.length === 1 ? 'no aplica' : 'no aplican';
 
-  return `Aviso: ${flags} ${verb} a \`${command}\`, se ignora${options.length === 1 ? '' : 'n'}.`;
+  return `${flags} ${verb} a \`${command}\`, se ignora${options.length === 1 ? '' : 'n'}.`;
 }
 
-/** Avisa por stderr, sin cortar la ejecucion, cuando una opcion global no aplica al comando. */
+/** Avisa por stderr, en la caja de avisos y sin cortar la ejecucion, cuando una opcion global no aplica al comando. */
 export function warnAboutIgnoredGlobalOptions(program: Command): void {
   program.hook('preAction', (_thisCommand, actionCommand) => {
     const ignored = findIgnoredGlobalOptions(program, actionCommand);
 
     if (ignored.length > 0) {
       writeTerminalError(() =>
-        colorize(formatIgnoredGlobalOptionsWarning(ignored, commandPath(program, actionCommand)), 'warning'),
+        attentionNoticesPanel('Avisos', [
+          formatIgnoredGlobalOptionsWarning(ignored, commandPath(program, actionCommand)),
+        ]),
       );
     }
   });

@@ -18,22 +18,29 @@ import {
   writtenDate,
 } from './billing.input-groups';
 import { discardOverridden } from './billing.input-overrides';
-import type { BillingJsonInput } from './billing.json-input';
+import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
 import { checkBillingSaveClient, resolveBillingSaveClientRequest } from './billing.save-client';
-import { resolveSavedClient, savedClientReceiverFields } from './billing.saved-client';
+import {
+  billingHabitualLayer,
+  resolveSavedClient,
+  savedClientReceiverFields,
+  savedClientReceiverOrigin,
+} from './billing.saved-client';
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { parseZodInput } from './billing.zod-errors';
+import { getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
 
 /** Los grupos de flags que pueden ser incompatibles entre sí, en el orden en que se informan. */
-export type BillingFlagGroup = 'asociado' | 'identificacion' | 'moneda' | 'alicuota' | 'condicionVenta' | 'pdf';
+export type BillingFlagGroup =
+  'asociado' | 'identificacion' | 'moneda' | 'alicuota' | 'condicionVenta' | 'pdf' | 'cuenta';
 
 /**
  * Lo escrito en los flags, con la forma del JSON de `--cargar`: `--sin-condicion-venta` es `condicionVenta: null` y
  * `--sin-pdf`, `pdf: false`. Quien los lee detecta los incompatibles y los deja en `errors` en lugar de tirarlos: son un
  * error de cada comprobante, y salen en su lugar entre los demás controles.
  */
-export interface BillingFlags extends BillingJsonInput {
+export interface BillingFlags extends BillingFlagInput {
   readonly errors?: Partial<Record<BillingFlagGroup, AppError>>;
 }
 
@@ -66,6 +73,33 @@ export interface BillingInputOptions {
   readonly shortcut: VoucherShortcut;
 }
 
+/**
+ * Qué completó el cliente guardado (para no avisarlo como escrito: sus valores habituales y, si nadie los escribió, su
+ * nombre y su domicilio) y qué de lo suyo no sirvió (para avisarlo).
+ */
+function habitualFields(
+  { client, ignored }: ReturnType<typeof billingHabitualLayer>,
+  receiverFromClient: ReadonlyArray<'receiverAddress' | 'receiverName'>,
+) {
+  const fromSavedClient = [
+    ...HABITUAL_INPUT_FIELDS.filter(([key]) => client[key] !== undefined).map(([, field]) => field),
+    ...receiverFromClient,
+  ];
+
+  return {
+    fromSavedClient: fromSavedClient.length > 0 ? fromSavedClient : undefined,
+    savedClientIgnored: ignored.length > 0 ? [...ignored] : undefined,
+  };
+}
+
+const HABITUAL_INPUT_FIELDS = [
+  ['alicuotaIva', 'ivaRate'],
+  ['codigoMoneda', 'currencyCode'],
+  ['concepto', 'concept'],
+  ['condicionVenta', 'saleCondition'],
+  ['descripcion', 'pdfDescription'],
+] as const satisfies ReadonlyArray<readonly [keyof BillingJsonInput, keyof BillingCommandInput]>;
+
 export interface ResolvedBillingInput {
   readonly input: BillingCommandInput;
   readonly modeSource: EmitDecisionSource;
@@ -83,7 +117,15 @@ export function resolveBillingInput({
   savedClients,
   ...context
 }: BillingInputOptions): ResolvedBillingInput {
-  const layers: BillingInputLayers = discardOverridden({ ...context, file, flags });
+  // Los valores habituales del cliente guardado, entre el archivo y la config (flags > `--cargar` > cliente > config).
+  const habitual = billingHabitualLayer({ ...context, file, flags }, savedClients);
+  const layers: BillingInputLayers = discardOverridden({
+    ...context,
+    client: habitual.client,
+    habitualAccount: habitual.account,
+    file,
+    flags,
+  });
   const assertFlags = (group: BillingFlagGroup): void => {
     const error = flags.errors?.[group];
 
@@ -134,11 +176,18 @@ export function resolveBillingInput({
   const serviceEndDate = writtenDate(layers, 'servicioHasta', 'to');
   const serviceStartDate = writtenDate(layers, 'servicioDesde', 'from');
 
+  // `--cuenta` con `--cbu` o `--alias` es un error de la factura FCE: en otro comprobante, el error es que no los lleva.
+  if (isFceInvoice(getVoucherKindByShortcut(context.shortcut))) {
+    assertFlags('cuenta');
+  }
+
+  const fce = resolveFceFields(layers);
+
   const input = parseZodInput(billingCommandSchema, {
     ...receiver,
     ...currency,
     ...amounts,
-    ...resolveFceFields(layers),
+    ...fce,
     associatedPeriod,
     associatedVoucher,
     billingDate,
@@ -151,8 +200,14 @@ export function resolveBillingInput({
     pdf: written(layers, 'pdf'),
     pdfDescription: written(layers, 'descripcion'),
     pointOfSale: written(layers, 'puntoVenta'),
-    // En los flags, `null` es que no va: no pasa al archivo.
-    saleCondition: flags.condicionVenta === undefined ? file.condicionVenta : flags.condicionVenta,
+    // En los flags, `null` es que no va: no pasa al archivo (ni al habitual del cliente).
+    saleCondition:
+      flags.condicionVenta !== undefined
+        ? flags.condicionVenta
+        : file.condicionVenta !== undefined
+          ? file.condicionVenta
+          : layers.client?.condicionVenta,
+    ...habitualFields(habitual, saved ? savedClientReceiverOrigin(layers, receiver) : []),
     ...saveClient,
     savedClient: saved?.link,
     serviceEndDate,

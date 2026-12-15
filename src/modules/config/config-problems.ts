@@ -22,6 +22,8 @@ export function invalidSavedCbuError(reason: string, suggestion?: string): Input
 
 /** Como se llama en la config publica lo que esta en esa ruta del archivo, y con que clave se cambia. */
 interface SavedKey {
+  /** Solo se arregla a mano en el archivo: la lista de cuentas (`cuentas`). */
+  readonly byHand?: boolean;
   /** Con `config eliminar` tambien se arregla: no alcanza para un grupo entero, como `emisor`. */
   readonly canDelete: boolean;
   readonly key: ConfigPublicKey;
@@ -31,6 +33,11 @@ interface SavedKey {
 }
 
 function findSavedKey(path: string): SavedKey | undefined {
+  // La lista de cuentas no se arregla con un comando: con un dato roto no se sabe qué cuentas hay.
+  if (isSameOrInside(path, 'cuentas')) {
+    return { byHand: true, canDelete: false, key: 'cuenta', names: ['cuentas'] };
+  }
+
   const deprecated = findDeprecatedConfigKey(path);
 
   if (deprecated) {
@@ -106,7 +113,8 @@ export function invalidSavedConfigError(error: ZodError, saved: ZodError, config
 }
 
 export function suggestConfigFix(saved: ZodError, configPath: string): string {
-  const fixes = new Map<ConfigPublicKey, SavedKey>();
+  // La lista de cuentas va aparte de `cuenta` (`cbu`, `aliasCbu`): se arregla de otra forma.
+  const fixes = new Map<string, SavedKey>();
 
   for (const issue of saved.issues) {
     const key = findSavedKey(issuePath(issue));
@@ -116,7 +124,9 @@ export function suggestConfigFix(saved: ZodError, configPath: string): string {
       return `Corregilo en ${configPath}, o renombrá ese archivo y volvé a cargar los datos.`;
     }
 
-    fixes.set(key.key, { ...key, canDelete: key.canDelete || (fixes.get(key.key)?.canDelete ?? false) });
+    const id = key.byHand ? 'cuentas' : key.key;
+
+    fixes.set(id, { ...key, canDelete: key.canDelete || (fixes.get(id)?.canDelete ?? false) });
   }
 
   const keys = [...fixes.values()];
@@ -126,9 +136,10 @@ export function suggestConfigFix(saved: ZodError, configPath: string): string {
     return suggestKeyFix(only, configPath);
   }
 
-  const steps = keys.map(
-    ({ canDelete, key, needsFile }) =>
-      `${setCommand(key)}${canDelete ? ` o \`arcli config eliminar ${key}\`` : ''}${needsFile ? ` o a mano en ${configPath}` : ''}`,
+  const steps = keys.map(({ byHand, canDelete, key, needsFile }) =>
+    byHand
+      ? `las cuentas (\`cuentas\`), a mano en ${configPath}`
+      : `${setCommand(key)}${canDelete ? ` o \`arcli config eliminar ${key}\`` : ''}${needsFile ? ` o a mano en ${configPath}` : ''}`,
   );
 
   return `Corregilos de a uno: ${steps.join('; ')}.`;
@@ -140,7 +151,11 @@ function setCommand(key: ConfigPublicKey): string {
     : `\`arcli config establecer ${key} <valor>\``;
 }
 
-function suggestKeyFix({ canDelete, key, needsFile }: SavedKey, configPath: string): string {
+function suggestKeyFix({ byHand, canDelete, key, needsFile }: SavedKey, configPath: string): string {
+  if (byHand) {
+    return `Corregí las cuentas (\`cuentas\`) a mano en ${configPath}: cada una con un nombre y un CBU que no se repitan.`;
+  }
+
   const set = `Corregilo con ${setCommand(key)}`;
 
   if (needsFile) {
@@ -170,6 +185,16 @@ export function onlyOldProblems(error: ZodError, saved: ZodError | undefined, ch
 
     return old.has(JSON.stringify(issue)) && !isSameOrInside(path, changedKey) && !isSameOrInside(changedKey, path);
   });
+}
+
+/**
+ * Lo que se saca para leer una config con un dato roto: el dato, o la lista entera si está adentro de una (una cuenta
+ * sin el nombre roto seguiría rota).
+ */
+export function repairPath(issue: { readonly path: PropertyKey[] }): string {
+  const path = issuePath(issue);
+
+  return isSameOrInside(path, 'cuentas') ? 'cuentas' : path;
 }
 
 export function isSameOrInside(path: string, parent: string): boolean {

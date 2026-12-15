@@ -1,10 +1,9 @@
-import Big from 'big.js';
-
-import { formatArcaDateAsArgentineDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { centsInPesos } from '../../lib/numbers/pesos';
 import { findSearchMatches } from '../../lib/text/search';
 import { titleCaseName, upperFirst } from '../../lib/text/title-case';
-import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
+import { attentionPanel, listingPanel, noticePanel, sheetPanel, withLegend } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -17,24 +16,38 @@ import {
   visibleWidth,
 } from '../../ui/primitives';
 import {
+  conceptCode,
+  conceptLabel,
   documentTypeFromCode,
   documentTypeLabel,
   ivaConditionFromCode,
   ivaConditionLabel,
 } from '../billing/arca-codes';
-import { formatMoneyLabel } from '../billing/billing.labels';
+import { formatCurrencyLabel, formatMoneyLabel } from '../billing/billing.labels';
+import type { BillingConcept } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { formatSaleCondition } from '../billing/sale-condition';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { type BankAccount, findBankAccount } from '../config/bank-accounts';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../export/export.types';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 import { clientCountryName } from './client-country';
+import {
+  type BillingHabitual,
+  billingHabitualOf,
+  type ExportHabitual,
+  exportHabitualOf,
+  HABITUAL_KEYS,
+  type HabitualKey,
+} from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
-import type { StoredClient } from './client-store';
+import type { ClientData, StoredClient } from './client-store';
 
 /**
  * Cómo se ven los clientes guardados (CLIENTES-1 PR 2): el `Cliente` del `--json` y los textos de `arcli clientes`,
@@ -77,8 +90,13 @@ function documentKindOf(client: StoredClient): ClientDocumentKind | undefined {
   return kind === 'cuit' || kind === 'cuil' || kind === 'dni' ? kind : undefined;
 }
 
+/** Una familia de los valores habituales: sus claves de `--cargar`, o `null` sin ninguna. */
+const habitualOrNull = (values: BillingHabitual | ExportHabitual) =>
+  Object.keys(values).length === 0 ? null : { ...values };
+
 /**
- * El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`.
+ * El `Cliente` del `--json`: todas las claves siempre, lo vacío en `null` y los emails en `[]`. `valoresHabituales`
+ * tiene siempre `abc` y `e`, cada una con las claves de `--cargar` de su familia o en `null`.
  *
  * @internal Exportado para los tests.
  */
@@ -111,6 +129,7 @@ export function serializeClient(client: StoredClient) {
     padronConsultadoEl: orNull(client.padronConsultadoEl),
     telefono: orNull(client.telefono),
     ultimoUsoEl: orNull(client.lastUsedAt),
+    valoresHabituales: { abc: habitualOrNull(billingHabitualOf(client)), e: habitualOrNull(exportHabitualOf(client)) },
   };
 }
 
@@ -129,11 +148,11 @@ function totalInPesos(record: StoredVoucherRecord): number | null {
     return null;
   }
 
-  return new Big(record.totalCentavos).times(record.cotizacion).div(100).round(2, Big.roundHalfUp).toNumber();
+  return fromCents(centsInPesos(record.totalCentavos, record.cotizacion));
 }
 
 /** `Factura C`, `Factura de exportación E`; un tipo que ARCLI no emite, con su código. */
-function voucherName(tipo: number): string {
+export function clientVoucherName(tipo: number): string {
   return (
     getVoucherKindByArcaType(tipo)?.displayName ??
     getExportVoucherKindByArcaType(tipo)?.displayName ??
@@ -145,7 +164,7 @@ function voucherName(tipo: number): string {
 export function serializeClientVoucher(record: StoredVoucherRecord): SerializedClientVoucher {
   return {
     cae: record.cae,
-    comprobante: voucherName(record.tipo),
+    comprobante: clientVoucherName(record.tipo),
     fecha: record.fecha,
     numero: record.numero,
     puntoVenta: record.puntoVenta,
@@ -180,16 +199,14 @@ export function serializeRemovedClient(client: StoredClient, warnings: readonly 
   };
 }
 
-/** Un instante ISO como el día en Argentina: `28/11/2026`. */
-function formatDay(iso: string): string {
-  return formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date(iso)));
-}
-
 /**
  * `Estados Unidos (212)`, con el nombre guardado de la tabla de ARCA. Cargado por código sin red no hay nombre: el
  * código solo, o con `fallback` (`212 (código de ARCA)` en la ficha).
  */
-function formatCountry(client: StoredClient, fallback: (code: number) => string): string | undefined {
+function formatCountry(
+  client: Pick<ClientData, 'extras' | 'pais'>,
+  fallback: (code: number) => string,
+): string | undefined {
   if (client.pais === undefined) {
     return undefined;
   }
@@ -199,8 +216,11 @@ function formatCountry(client: StoredClient, fallback: (code: number) => string)
   return name === undefined ? fallback(client.pais) : `${titleCaseName(name)} (${client.pais})`;
 }
 
-/** `Exterior · Estados Unidos (212)`, o `Exterior · país 212` sin el nombre. */
-function formatForeign(client: StoredClient): string | undefined {
+/**
+ * `Exterior · Estados Unidos (212)`, o `Exterior · país 212` sin el nombre: la lista de clientes y "Agregar desde tus
+ * comprobantes" del asistente.
+ */
+export function formatForeign(client: Pick<ClientData, 'extras' | 'pais'>): string | undefined {
   const country = formatCountry(client, (code) => `país ${code}`);
 
   return country === undefined ? undefined : `Exterior ${uiSymbol('separator')} ${country}`;
@@ -263,7 +283,7 @@ function clientListLines(clients: readonly StoredClient[], filter?: string): str
     const second = [
       fits ? undefined : shownIdentity,
       formatIvaCondition(client),
-      client.lastUsedAt ? `usado el ${formatDay(client.lastUsedAt)}` : undefined,
+      client.lastUsedAt ? `usado el ${formatArgentineDate(client.lastUsedAt)}` : undefined,
     ].filter((part) => part !== undefined);
     // La segunda línea empieza en mayúscula aunque falte la condición: `Usado el 15/11/2026`.
     const detail = upperFirst(second.join(` ${uiSymbol('separator')} `));
@@ -284,9 +304,9 @@ export function formatClientListAsText(clients: readonly StoredClient[], filter?
   if (clients.length === 0) {
     return noticePanel(
       searched === undefined
-        ? 'Todavía no guardaste clientes. Agregá uno con `arcli clientes agregar --cuit …`.'
+        ? `Todavía no guardaste clientes. Agregá uno con \`arcli clientes agregar --cuit ${uiSymbol('ellipsis')}\`.`
         : `Ningún cliente guardado coincide con "${searched}". Mirá todos con \`arcli clientes\`.`,
-      'info',
+      'muted',
     );
   }
 
@@ -299,12 +319,84 @@ type ClientRow = KeyValueRow;
 
 const hasValue = ([, value]: ClientRow) => value !== undefined && value !== null && value !== '';
 
+/** `Inglés (2)`; un código que no es de los de `EXPORT_LANGUAGES`, solo. */
+const formatLanguage = (code: number) =>
+  EXPORT_LANGUAGES[code] ? `${EXPORT_LANGUAGES[code]} (${code})` : String(code);
+
+/** El nombre de cada valor habitual, en la ficha y en "Editar" del asistente. */
+export const HABITUAL_LABELS: Readonly<Record<HabitualKey, string>> = {
+  alicuotaIva: 'Alícuota',
+  codigoMoneda: 'Moneda',
+  concepto: 'Concepto',
+  condicionVenta: 'Condición de venta',
+  cuenta: 'Cuenta bancaria',
+  descripcion: 'Descripción',
+  formaPago: 'Forma de pago',
+  idioma: 'Idioma',
+  incoterm: 'Incoterm',
+  tipoExpo: 'Tipo de exportación',
+};
+
+/** Un valor habitual como se lee: el concepto, la condición de venta, el tipo y el idioma con su nombre, la alícuota con coma. */
+export function formatHabitualValue(
+  key: HabitualKey,
+  value: number | string,
+  /** Las cuentas de la config: una cuenta habitual que no está entre ellas lo dice. Sin ellas, el nombre solo. */
+  bankAccounts?: readonly BankAccount[],
+): string {
+  switch (key) {
+    case 'cuenta':
+      return bankAccounts && !findBankAccount(bankAccounts, String(value))
+        ? `${value} (ya no está guardada)`
+        : String(value);
+    case 'alicuotaIva':
+      return `${String(value).replace('.', ',')}%`;
+    case 'concepto':
+      return conceptLabel(conceptCode(value as BillingConcept));
+    case 'condicionVenta':
+      return formatSaleCondition(String(value)) ?? String(value);
+    case 'idioma':
+      return formatLanguage(Number(value));
+    case 'tipoExpo':
+      return `${EXPORT_TYPES[value as keyof typeof EXPORT_TYPES]} (${value})`;
+    case 'codigoMoneda':
+      // Como la vista previa: "Dólares estadounidenses (USD)"; una que no está en la tabla, con su código.
+      return formatCurrencyLabel(String(value)) ?? String(value);
+    case 'descripcion':
+    case 'formaPago':
+    case 'incoterm':
+      return String(value);
+  }
+}
+
+/** Las filas de los valores habituales: los de A, B y C y los de la E, cada uno con su etiqueta. */
+function habitualRows(client: StoredClient, bankAccounts: readonly BankAccount[] | undefined): ClientRow[] {
+  type Values = Readonly<Partial<Record<HabitualKey, number | string>>>;
+  const abc: Values = billingHabitualOf(client);
+  const e: Values = exportHabitualOf(client);
+  const both = Object.keys(abc).length > 0 && Object.keys(e).length > 0;
+  // Con las dos familias (un cliente que pasó a ser del exterior), las de la E dicen de qué son.
+  const row = (values: typeof abc, key: HabitualKey, ofE = false): ClientRow => {
+    const value = values[key];
+
+    return [
+      ofE && both ? `${HABITUAL_LABELS[key]} (E)` : HABITUAL_LABELS[key],
+      value === undefined ? undefined : formatHabitualValue(key, value, bankAccounts),
+    ];
+  };
+
+  return [...HABITUAL_KEYS.abc.map((key) => row(abc, key)), ...HABITUAL_KEYS.e.map((key) => row(e, key, true))];
+}
+
 /**
  * La ficha por partes (decidido el 4/12 en la galería de la 2.7): Identificación, Exterior (país con su nombre, CUIT
- * del país e ID impositivo) y Contacto, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
+ * del país e ID impositivo), Contacto y Valores habituales, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el
  * título (un cliente sin nombre se titula con su alias o su documento): en su lugar, que no tiene nombre.
  */
-function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly ClientRow[]> {
+function clientBlocks(
+  client: StoredClient,
+  bankAccounts: readonly BankAccount[] | undefined,
+): Array<KeyValueSection | readonly ClientRow[]> {
   const title = clientDisplayName(client);
   const notTitle = (value: string | undefined) => (value === title ? undefined : value);
   const emails = client.emails ?? [];
@@ -339,24 +431,25 @@ function clientBlocks(client: StoredClient): Array<KeyValueSection | readonly Cl
       ],
       title: 'Contacto',
     },
+    { rows: habitualRows(client, bankAccounts), title: 'Valores habituales' },
     [
-      ['Último uso', client.lastUsedAt ? formatDay(client.lastUsedAt) : undefined],
+      ['Último uso', client.lastUsedAt ? formatArgentineDate(client.lastUsedAt) : undefined],
       // Aparte de la condición: lo escrito gana al padrón, así que la condición puede no ser la del padrón.
-      ['Padrón consultado', client.padronConsultadoEl ? formatDay(client.padronConsultadoEl) : undefined],
+      ['Padrón consultado', client.padronConsultadoEl ? formatArgentineDate(client.padronConsultadoEl) : undefined],
     ],
   ];
 }
 
 /** Las líneas de la ficha. Con una sola sección con datos, sin títulos: una ficha corta no necesita partes. */
-function clientSheetLines(client: StoredClient): string[] {
-  const blocks = clientBlocks(client);
+function clientSheetLines(client: StoredClient, bankAccounts: readonly BankAccount[] | undefined): string[] {
+  const blocks = clientBlocks(client, bankAccounts);
   const sections = blocks.filter((block): block is KeyValueSection => 'title' in block && block.rows.some(hasValue));
   const shown =
     sections.length > 1
       ? blocks
       : [blocks.flatMap((block) => ('title' in block ? block.rows : block)).filter(hasValue)];
 
-  return renderKeyValueSections(shown, { labelTone: 'muted', preset: 'standard' });
+  return renderKeyValueSections(shown, { preset: 'standard' });
 }
 
 /** Los últimos comprobantes de la ficha, en una tabla, con de dónde salen en la leyenda. */
@@ -365,16 +458,20 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
     `Los de esta computadora en ${formatEnvironmentLabel(environment)}: lo emitido por fuera de ARCLI no está.`,
   ];
 
+  // Vacío: el aviso gris de toda lista vacía, con el título de la tabla y la misma leyenda debajo.
   if (vouchers.length === 0) {
-    return listingPanel('Últimos comprobantes', ['Ninguno guardado para este cliente.'], { legend });
+    return withLegend(
+      noticePanel('Ninguno guardado para este cliente.', 'muted', 'note', 'Últimos comprobantes'),
+      legend,
+    );
   }
 
   const rows = vouchers.map((record) => {
     const total = totalInPesos(record);
 
     return {
-      date: formatArcaDateAsArgentineDate(isoDateToArcaDate(record.fecha)),
-      detail: voucherName(record.tipo),
+      date: formatArgentineDate(record.fecha),
+      detail: clientVoucherName(record.tipo),
       number: formatVoucherNumber(record.puntoVenta, record.numero),
       // Sin cotización, en su moneda: `1.500 USD`.
       total:
@@ -388,6 +485,8 @@ function clientVouchersPanel({ environment, vouchers }: ClientVouchersView): str
 
 /** Lo que acompaña a la ficha. */
 export interface ClientSheetOptions {
+  /** Las cuentas de la config: la cuenta habitual que ya no está entre ellas sale marcada. */
+  readonly bankAccounts?: readonly BankAccount[];
   /** `ver`: debajo, sus últimos comprobantes de esta computadora; un cliente sin documento no tiene. */
   readonly latest?: ClientVouchersView;
   /** `agregar`: el pie verde "Guardado", así se lee que quedó guardado. */
@@ -399,10 +498,13 @@ export interface ClientSheetOptions {
  * por partes. Con `latest` (`ver`), debajo sus últimos comprobantes de esta computadora (por su documento o por el
  * vínculo).
  */
-export function formatClientAsText(client: StoredClient, { latest, saved = false }: ClientSheetOptions = {}): string {
+export function formatClientAsText(
+  client: StoredClient,
+  { bankAccounts, latest, saved = false }: ClientSheetOptions = {},
+): string {
   const sheet = sheetPanel(
     clientDisplayName(client),
-    clientSheetLines(client),
+    clientSheetLines(client, bankAccounts),
     saved ? { footer: 'GUARDADO', footerTone: 'success' } : undefined,
   );
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  legendLines,
+  legendLinesOf,
   listingPanels,
   offCenter,
   plainText,
@@ -82,7 +82,7 @@ describe('arcli parametros: la leyenda va afuera de la tabla (TUI-28)', () => {
 
     const text = formatParameterEntriesAsText(table, ENTRIES[table], 'testing');
     const [panel] = listingPanels(text);
-    const legend = legendLines(panel ?? { after: [], inside: [], width: 0 });
+    const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 });
 
     expect(trimmed(panel?.inside ?? []).join('\n')).not.toContain(LEGENDS[table][0]?.slice(0, 16));
     expect(plainText(panel?.after[0] ?? 'x').trim()).toBe('');
@@ -100,7 +100,7 @@ describe('arcli parametros: la leyenda va afuera de la tabla (TUI-28)', () => {
     const [panel] = listingPanels(formatParameterEntriesAsText(table, ENTRIES[table], 'testing'));
 
     // Ninguna línea junta el final de una frase con el comienzo de otra.
-    for (const line of trimmed(legendLines(panel ?? { after: [], inside: [], width: 0 }))) {
+    for (const line of trimmed(legendLinesOf(panel ?? { after: [], inside: [], width: 0 }))) {
       expect(line).not.toMatch(/\.\s+\S/);
     }
   });
@@ -110,7 +110,7 @@ describe('arcli parametros: la leyenda va afuera de la tabla (TUI-28)', () => {
 
     const [panel] = listingPanels(formatParameterEntriesAsText('iva-receptor', ENTRIES['iva-receptor'], 'testing'));
 
-    expect(trimmed(legendLines(panel ?? { after: [], inside: [], width: 0 }))).toEqual(LEGENDS['iva-receptor']);
+    expect(trimmed(legendLinesOf(panel ?? { after: [], inside: [], width: 0 }))).toEqual(LEGENDS['iva-receptor']);
   });
 
   it.each(TABLES)('%s: adentro no queda el divisor ═ corto', (table) => {
@@ -120,14 +120,14 @@ describe('arcli parametros: la leyenda va afuera de la tabla (TUI-28)', () => {
 
     expect(trimmed(panel?.inside ?? []).filter((line) => line.includes('═'))).toEqual([]);
     // Y la leyenda está: no se la sacó junto con el divisor.
-    expect(trimmed(legendLines(panel ?? { after: [], inside: [], width: 0 })).join(' ')).toContain(LEGENDS[table][0]);
+    expect(trimmed(legendLinesOf(panel ?? { after: [], inside: [], width: 0 })).join(' ')).toContain(LEGENDS[table][0]);
   });
 
   it.each([40, 72])('en %s columnas lo que no entra se parte, y cada pedazo va centrado', (columns) => {
     terminal.set({ columns });
 
     const [panel] = listingPanels(formatParameterEntriesAsText('iva-receptor', ENTRIES['iva-receptor'], 'testing'));
-    const legend = legendLines(panel ?? { after: [], inside: [], width: 0 });
+    const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 });
 
     expect(legend.length).toBeGreaterThanOrEqual(2);
     expect(trimmed(legend).join(' ')).toBe(LEGENDS['iva-receptor'].join(' '));
@@ -144,7 +144,7 @@ describe('arcli parametros: la leyenda va afuera de la tabla (TUI-28)', () => {
     terminal.set({ color: 'forzado', columns: 92 });
 
     const [panel] = listingPanels(formatParameterEntriesAsText('monedas', ENTRIES.monedas, 'testing'));
-    const legend = legendLines(panel ?? { after: [], inside: [], width: 0 });
+    const legend = legendLinesOf(panel ?? { after: [], inside: [], width: 0 });
 
     expect(legend).toHaveLength(1);
     expect(legend[0]).toContain('\u001B[2m');

@@ -7,9 +7,28 @@ import { withFilePath } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
 import { deleteAtPath, setAtPath } from '../../lib/json/object-path';
+import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
 import { describeZodIssues, parseZodInput } from '../billing/billing.zod-errors';
 
-import { accountAliasRemovedWarning, cbuAliasChange, cbuRemovalWarning } from './cbu-alias-change';
+import {
+  addBankAccount,
+  aliasWithNameError,
+  changeBankAccountAlias,
+  chooseDefaultBankAccount,
+  looksLikeCbu,
+  removeBankAccount,
+  removeDefaultBankAccount,
+  requireBankAccountName,
+  saveBankAccount,
+  saveDefaultCbu,
+} from './bank-accounts';
+import {
+  planBankAccounts,
+  planDefaultCbuAlias,
+  type PlannedChange,
+  type PlannedChangeNotes,
+  plannedChangeNotes,
+} from './bank-accounts.file';
 import { type ArcliConfig, arcliConfigSchema, CONFIG_DEFAULTS } from './config.schemas';
 import {
   type AccountStoredKey,
@@ -28,15 +47,25 @@ import {
   onlyOldProblems,
   parseConfigProblems,
   type PendingConfigProblems,
+  repairPath,
   suggestConfigFix,
 } from './config-problems';
 import { configFilePath, type ConfigStore, type StoredConfig } from './config-store';
+import { withUnknownKeys } from './config-unknown-keys';
 import { parseConfigValue } from './config-value-parser';
 
 /**
  * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
  * con otro valor, porque se seguiria leyendo si se borra la nueva.
  */
+/** Las claves con la ruta de una clave privada: al guardarlas se avisa si otros usuarios la pueden leer. */
+const PRIVATE_KEY_PATH_KEYS: ReadonlySet<CanonicalConfigKey> = new Set([
+  'exportacion.key.produccion',
+  'exportacion.key.testing',
+  'key.produccion',
+  'key.testing',
+]);
+
 const LEGACY_STORED_KEYS: Partial<Record<AccountStoredKey | ConfigPublicKey, readonly string[]>> = {
   filasPorLista: ['comprobantesPorLista'],
 };
@@ -118,22 +147,17 @@ function invalidConfigFileError(path: string): ConfigurationError {
   );
 }
 
-export interface ConfigChange {
+/** El cambio guardado: la config como quedó, sus avisos y las cuentas que sacó (`PlannedChangeNotes`). */
+export interface ConfigChange extends PlannedChangeNotes {
   /** Con `pending`, sin las claves rotas: las que tienen default lo traen y no es lo guardado. */
   readonly config: ArcliConfig;
   readonly pending?: PendingConfigProblems;
-  /** Lo que el cambio hizo ademas de lo pedido, ya guardado. */
-  readonly warnings?: readonly string[];
 }
 
-/**
- * Un cambio ya validado, para aplicarlo sobre lo que se relee al escribir. `saved` es lo releído con los defaults: lo
- * que depende de lo guardado (el alias del CBU) se decide ahí y no al planear, por si otro proceso escribió en el medio.
- */
-interface PlannedChange {
-  readonly apply: (draft: StoredConfig, saved: StoredConfig) => void;
-  readonly keys: readonly CanonicalConfigKey[];
-  readonly warning?: (saved: StoredConfig) => string | undefined;
+/** `config agregar cuenta`: el nombre y si pasa a ser la predeterminada. */
+export interface AddAccountOptions {
+  readonly nombre?: string;
+  readonly predeterminada?: boolean;
 }
 
 /**
@@ -241,20 +265,12 @@ export class ConfigService {
     };
   }
 
-  public initialize(): ArcliConfig {
-    let config: ArcliConfig | undefined;
-
-    this.store.update((stored) => {
-      config = this.parseSaved(stored);
-
-      return withDefaults(config);
-    });
-
-    return definedAfterUpdate(config);
-  }
-
+  /**
+   * La config validada, para abrir ARCLI o una pantalla de la config. No escribe: los defaults que falten ya los
+   * completó el constructor, y reescribir el archivo borraría las claves que esta versión no conoce.
+   */
   public ensureInitialized(): ArcliConfig {
-    return this.initialize();
+    return this.getConfig();
   }
 
   /** `alias` es solo de `cuenta`: sin el, borra el guardado. */
@@ -290,14 +306,39 @@ export class ConfigService {
     });
   }
 
-  /** `config establecer`: como `setValue`, pero guarda aunque queden otras claves que ya estaban rotas. */
+  /**
+   * `config establecer`: como `setValue`, pero guarda aunque queden otras claves que ya estaban rotas. En `cuenta`,
+   * `rawValue` es el CBU o el nombre de una guardada (P3).
+   */
   public repairValue(rawKey: string, rawValue: string, alias?: string): ConfigChange {
     return this.saveIfNotWorse(this.planSet(rawKey, rawValue, alias));
   }
 
   /** `config eliminar`: como `unsetValue`, pero guarda aunque queden otras claves que ya estaban rotas. */
-  public repairUnset(rawKey: string): ConfigChange {
-    return this.saveIfNotWorse(this.planUnset(rawKey));
+  public repairUnset(rawKey: string, account?: string): ConfigChange {
+    return this.saveIfNotWorse(this.planUnset(rawKey, account));
+  }
+
+  /** `config agregar cuenta <CBU> [ALIAS]`: suma una cuenta sin tocar las otras. */
+  public addAccount(rawCbu: string, rawAlias: string | undefined, options: AddAccountOptions = {}): ConfigChange {
+    const { alias, cbu } = this.parseAccount(rawCbu, rawAlias);
+    const nombre = options.nombre === undefined ? undefined : requireBankAccountName(options.nombre);
+
+    return this.saveIfNotWorse(
+      planBankAccounts(this.store.path, (saved) =>
+        addBankAccount(saved, { alias, cbu, nombre, predeterminada: options.predeterminada }),
+      ),
+    );
+  }
+
+  /** El alias de una cuenta guardada (`<nombre|CBU>`), sin cambiar la predeterminada; sin alias, lo borra. */
+  public changeAccountAlias(ref: string, rawAlias: string | undefined): ConfigChange {
+    const alias =
+      rawAlias === undefined
+        ? undefined
+        : String(withConfigHelp(() => parseConfigValue('aliasCbu', rawAlias, this.files, 'cuenta')));
+
+    return this.saveIfNotWorse(planBankAccounts(this.store.path, (saved) => changeBankAccountAlias(saved, ref, alias)));
   }
 
   private planSet(rawKey: string, rawValue: string, alias?: string): PlannedChange {
@@ -313,58 +354,91 @@ export class ConfigService {
 
     const canonicalKey = storedKeyOf(key);
     const parsedValue = withConfigHelp(() => parseConfigValue(canonicalKey, rawValue, this.files, key));
-    const aliasChange = (saved: StoredConfig) => (key === 'cbu' ? cbuAliasChange(saved, rawValue) : undefined);
+
+    if (key === 'cbu') {
+      return planBankAccounts(this.store.path, (saved) => saveDefaultCbu(saved, String(parsedValue)), [
+        'cbu',
+        'cuentas',
+      ]);
+    }
+
+    if (key === 'aliasCbu') {
+      return planDefaultCbuAlias(this.store.path, String(parsedValue));
+    }
+
+    // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
+    const permissionWarning = PRIVATE_KEY_PATH_KEYS.has(canonicalKey)
+      ? privateKeyPermissionWarning(this.files, String(parsedValue))
+      : undefined;
 
     return {
-      apply: (draft, saved) => {
+      apply: (draft) => {
         deleteLegacyKeys(draft, key);
         setAtPath(draft, canonicalKey, parsedValue);
-
-        if (aliasChange(saved)?.removesAlias) {
-          deleteAtPath(draft, 'aliasCbu');
-        }
       },
       keys: [canonicalKey],
-      warning: (saved) => aliasChange(saved)?.warning,
+      ...(permissionWarning ? { warnings: () => [permissionWarning] } : {}),
     };
   }
 
-  /** El CBU y su alias en un solo cambio. Sin alias, el guardado se borra: podria ser de otra cuenta. */
-  private planAccount(rawCbu: string, rawAlias: string | undefined): PlannedChange {
-    const cbu = withConfigHelp(() => parseConfigValue('cbu', rawCbu, this.files, 'cuenta'));
-    const alias =
-      rawAlias === undefined
-        ? undefined
-        : withConfigHelp(() => parseConfigValue('aliasCbu', rawAlias, this.files, 'cuenta'));
+  /**
+   * `establecer cuenta <CBU> [ALIAS]` guarda esa cuenta como predeterminada, sin borrar las otras (sin alias, borra el
+   * suyo: P10); `establecer cuenta <nombre>` elige una guardada (P3).
+   */
+  private planAccount(rawValue: string, rawAlias: string | undefined): PlannedChange {
+    if (!looksLikeCbu(rawValue)) {
+      if (rawAlias !== undefined) {
+        throw aliasWithNameError(rawValue);
+      }
 
-    return {
-      apply: (draft) => {
-        setAtPath(draft, 'cbu', cbu);
+      return planBankAccounts(this.store.path, (saved) => chooseDefaultBankAccount(saved, rawValue));
+    }
 
-        if (alias === undefined) {
-          deleteAtPath(draft, 'aliasCbu');
-        } else {
-          setAtPath(draft, 'aliasCbu', alias);
-        }
-      },
-      keys: ['cbu', 'aliasCbu'],
-      warning: (saved) => (alias === undefined ? accountAliasRemovedWarning(saved) : undefined),
-    };
+    const { alias, cbu } = this.parseAccount(rawValue, rawAlias);
+
+    return planBankAccounts(this.store.path, (saved) => saveBankAccount(saved, cbu, alias));
   }
 
-  private planUnset(rawKey: string): PlannedChange {
+  /** El CBU y su alias, validados como los de `establecer cuenta`. */
+  private parseAccount(rawCbu: string, rawAlias: string | undefined): { alias?: string; cbu: string } {
+    const cbu = String(withConfigHelp(() => parseConfigValue('cbu', rawCbu, this.files, 'cuenta')));
+
+    return rawAlias === undefined
+      ? { cbu }
+      : { alias: String(withConfigHelp(() => parseConfigValue('aliasCbu', rawAlias, this.files, 'cuenta'))), cbu };
+  }
+
+  private planUnset(rawKey: string, account?: string): PlannedChange {
     const key = this.resolveKey(rawKey);
-    // Sin el CBU, su alias no se usa: se borran juntos.
-    const keys: readonly CanonicalConfigKey[] =
-      key === 'cuenta' || key === 'cbu' ? ['cbu', 'aliasCbu'] : [storedKeyOf(key)];
+
+    if (account !== undefined && key !== 'cuenta') {
+      throw new InputValidationError(
+        `Solo \`cuenta\` lleva cuál se borra, no \`${rawKey.trim()}\`.`,
+        undefined,
+        CONFIG_SET_HELP_SUGGESTION,
+      );
+    }
+
+    if (key === 'cuenta') {
+      return planBankAccounts(this.store.path, (saved) => removeBankAccount(saved, account));
+    }
+
+    if (key === 'cbu') {
+      return planBankAccounts(this.store.path, removeDefaultBankAccount);
+    }
+
+    if (key === 'aliasCbu') {
+      return planDefaultCbuAlias(this.store.path, undefined);
+    }
+
+    const storedKey = storedKeyOf(key);
 
     return {
       apply: (draft) => {
         deleteLegacyKeys(draft, key);
-        keys.forEach((canonicalKey) => deleteAtPath(draft, canonicalKey));
+        deleteAtPath(draft, storedKey);
       },
-      keys,
-      warning: (saved) => (keys.length > 1 ? cbuRemovalWarning(saved) : undefined),
+      keys: [storedKey],
     };
   }
 
@@ -377,7 +451,8 @@ export class ConfigService {
 
   /**
    * Aplica el cambio sobre una copia y la guarda solo si queda valida: un valor invalido no puede dejar el CLI
-   * inutilizable. Una config que ya estaba rota se puede arreglar cambiando o borrando la clave que falla.
+   * inutilizable. Una config que ya estaba rota se puede arreglar cambiando o borrando la clave que falla. Lo que se
+   * escribe conserva las claves que esta version no conoce (`withUnknownKeys`).
    */
   private saveIfValid(change: PlannedChange): ArcliConfig {
     let config: ArcliConfig | undefined;
@@ -389,7 +464,7 @@ export class ConfigService {
       change.apply(draft, saved);
       config = this.parseDraft(change.keys, draft, saved);
 
-      return withDefaults(config);
+      return withUnknownKeys(withDefaults(config), draft);
     });
 
     return definedAfterUpdate(config);
@@ -406,24 +481,23 @@ export class ConfigService {
     this.store.update((stored) => {
       const saved = withDefaults(stored);
       const draft = structuredClone(saved);
-      const warning = change.warning?.(saved);
-      const warnings = warning === undefined ? {} : { warnings: [warning] };
+      const warnings = plannedChangeNotes(change, saved);
 
       change.apply(draft, saved);
 
-      const error = parseConfigProblems(draft);
-      const old = parseConfigProblems(saved);
+      // Los problemas que quedan y los que ya estaban.
+      const [error, old] = [parseConfigProblems(draft), parseConfigProblems(saved)];
 
       if (!error || !change.keys.every((key) => onlyOldProblems(error, old, key))) {
         const config = this.parseDraft(change.keys, draft, saved);
 
         result = { config, ...warnings };
 
-        return withDefaults(config);
+        return withUnknownKeys(withDefaults(config), draft);
       }
 
       for (const issue of error.issues) {
-        deleteAtPath(draft, issuePath(issue));
+        deleteAtPath(draft, repairPath(issue));
       }
 
       result = {

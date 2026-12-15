@@ -36,6 +36,10 @@ export interface LocalRecordsOptions {
    * del primer intento, que puede bloquear el proceso hasta 5 s (ARQ-31): antes no hay cómo avisar.
    */
   readonly onWaiting?: () => void;
+  /** Cada intento con la base tomada bloquea a lo sumo unos 50 ms, no 5 s: para guardar con una lista en pantalla. */
+  readonly responsive?: boolean;
+  /** Un solo intento: si la base sigue tomada, `locked` enseguida (la página siguiente a una que ya dio `locked`). */
+  readonly singleAttempt?: boolean;
 }
 
 /**
@@ -57,6 +61,8 @@ export function openLocalVoucherRecords(
     dataDirectory: dataDirectory(),
     environment: runtime.environment,
     onWaiting: options.onWaiting,
+    responsive: options.responsive,
+    singleAttempt: options.singleAttempt,
     version: CLI_VERSION,
   });
 }

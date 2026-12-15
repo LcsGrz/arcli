@@ -1,8 +1,11 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { isSameCurrency } from '../billing/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../export/export.kinds';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
 import {
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  DEFAULT_EXPORT_LANGUAGE,
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
   type ExportItemInput,
@@ -82,8 +85,13 @@ export function buildExportEquivalentCommand(
 
   if (countryCuit !== undefined) parts.push('--cuit-pais', String(countryCuit));
 
-  if (input.exportType !== undefined && input.exportType !== DEFAULT_EXPORT_TYPE) {
-    parts.push('--tipo-expo', String(input.exportType));
+  // Con `--cliente`, lo que pondrían sus valores habituales no se repite, y lo que el comando dejaría por defecto va
+  // explícito si `--cliente` pondría otro.
+  const habitual = client?.habitual ?? {};
+  const exportType = input.exportType ?? DEFAULT_EXPORT_TYPE;
+
+  if (exportType !== (habitual.tipoExpo ?? DEFAULT_EXPORT_TYPE)) {
+    parts.push('--tipo-expo', String(exportType));
   }
 
   if (options.activity !== undefined) parts.push('--actividad', String(options.activity));
@@ -94,17 +102,30 @@ export function buildExportEquivalentCommand(
 
   text('--descripcion', input.description);
   for (const item of input.items ?? []) text('--item', itemArgument(item));
-  text('--moneda', input.currencyCode);
+  if (habitual.codigoMoneda === undefined) {
+    text('--moneda', input.currencyCode);
+  } else if (!isSameCurrency(input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE, habitual.codigoMoneda)) {
+    text('--moneda', input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE);
+  }
   if (input.exchangeRate !== undefined) parts.push('--cm', formatArgentineAmountInput(input.exchangeRate));
   if (input.sameCurrency) parts.push('--misma-moneda');
-  text('--incoterm', input.incoterm);
+  text(
+    '--incoterm',
+    input.incoterm?.trim().toUpperCase() === habitual.incoterm?.toUpperCase() ? undefined : input.incoterm,
+  );
   text('--incoterms-desc', input.incotermDescription);
   // Siempre que se eligio: en una nota, sin el flag se hereda el idioma del asociado.
-  if (input.language !== undefined) parts.push('--idioma', String(input.language));
+  if (input.language !== undefined) {
+    if (input.language !== habitual.idioma) parts.push('--idioma', String(input.language));
+  } else if (habitual.idioma !== undefined && habitual.idioma !== DEFAULT_EXPORT_LANGUAGE && !isExportNote(kind)) {
+    parts.push('--idioma', String(DEFAULT_EXPORT_LANGUAGE));
+  }
   for (const permit of input.permits ?? []) text('--permiso', permit);
   if (input.permitsExisting) parts.push('--permiso-existente');
-  if (input.paymentTerms?.trim() && input.paymentTerms.trim() !== DEFAULT_EXPORT_PAYMENT_TERMS) {
-    text('--forma-pago', input.paymentTerms);
+  const paymentTerms = input.paymentTerms?.trim() || DEFAULT_EXPORT_PAYMENT_TERMS;
+
+  if (paymentTerms !== (habitual.formaPago ?? DEFAULT_EXPORT_PAYMENT_TERMS)) {
+    text('--forma-pago', paymentTerms);
   }
   text('--fecha-pago', input.paymentDate);
   text('--observaciones', input.observations);

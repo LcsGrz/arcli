@@ -214,9 +214,12 @@ interface SaveDifferences {
  *
  * - `recovered`: la base estaba dañada; se apartó y se repuso antes de guardar.
  * - `backupFailed`: lo guardado quedó, pero la copia diaria no se pudo hacer (`reason`, la de `LocalDataError`).
+ * - `restoredTables`: a la base le faltaban esas tablas (alguien las borró) y se volvieron a crear vacías. Lo que
+ *   tenían de cada comprobante se completa desde ARCA al consultarlo; lo demás, solo volviendo a una copia.
  */
 export interface SaveSideEffects {
   readonly recovered?: LocalDataRecovery;
+  readonly restoredTables?: readonly string[];
   readonly backupFailed?: { readonly reason: LocalDataErrorReason };
 }
 
@@ -232,6 +235,73 @@ export interface LocalDataRecovery {
   readonly setAside?: string;
   /** La copia desde la que se repuso (queda donde estaba); sin copia sana, no está y la base nueva salió vacía. */
   readonly restoredFrom?: string;
+}
+
+/** Un vecino de un período: un comprobante vigente fuera del período, por su número y su fecha (`YYYY-MM-DD`). */
+export interface PeriodNeighbor {
+  readonly fecha: string;
+  readonly numero: number;
+}
+
+/**
+ * Un tipo y punto de venta con algún comprobante vigente guardado, y sus vecinos fuera de un período, para controlar
+ * los bordes del Libro IVA Digital (`vat-book.completeness.ts`). Cada vecino está solo si lo hay.
+ */
+export interface PeriodBoundary {
+  readonly puntoVenta: number;
+  readonly tipo: number;
+  /** El vigente de número más alto con fecha anterior al período. */
+  readonly previous?: PeriodNeighbor;
+  /** El vigente de número más bajo con fecha posterior al período. */
+  readonly next?: PeriodNeighbor;
+}
+
+/** Una fila de `ultimos_numeros`: el último número que informó ARCA y cuándo se le preguntó (ISO UTC). */
+export interface LastNumber {
+  readonly consultadoEl: string;
+  /** 0 es "todavía ninguno". */
+  readonly numero: number;
+  readonly puntoVenta: number;
+  readonly tipo: number;
+}
+
+/** Las tres lecturas del Libro IVA de un período, de la misma base (`readPeriod`). */
+export interface VoucherPeriod {
+  readonly boundaries: readonly PeriodBoundary[];
+  readonly lastNumbers: readonly LastNumber[];
+  readonly records: readonly StoredVoucherRecord[];
+}
+
+/**
+ * Lo que se sabe del receptor de un comprobante guardado, y cuál es ese comprobante: los datos del receptor como
+ * quedaron en él.
+ */
+export type ReceiverVoucher = Pick<
+  StoredVoucherRecord,
+  | 'cae'
+  | 'fecha'
+  | 'numero'
+  | 'puntoVenta'
+  | 'receptorCondicionIva'
+  | 'receptorCuitPais'
+  | 'receptorDomicilio'
+  | 'receptorIdImpositivo'
+  | 'receptorNombre'
+  | 'receptorNumeroDocumento'
+  | 'receptorPais'
+  | 'receptorTipoDocumento'
+  | 'servicio'
+  | 'tipo'
+>;
+
+/** Un receptor de lo guardado (`listReceivers`): cuántos vigentes tiene y su último. */
+export interface VoucherReceiver {
+  /** Cuántos vigentes tiene, de cualquier tipo (facturas, notas, recibos). */
+  readonly cantidad: number;
+  /** Los clientes guardados con que se le facturó (`cliente_id`), sin repetir y en ningún orden fijo. */
+  readonly clienteIds: readonly string[];
+  /** El vigente más nuevo por fecha del comprobante y, en la misma fecha, por número. */
+  readonly ultimo: ReceiverVoucher;
 }
 
 /** Los errores de la base son `LocalDataError` (src/modules/local-data/local-data-error.ts). */
@@ -259,6 +329,35 @@ export interface VoucherRecordStore {
     limit: number,
     clienteId?: string,
   ): Promise<readonly StoredVoucherRecord[]>;
+  /**
+   * Una sola lectura: los receptores de los vigentes, con cuántos tiene cada uno y su último (para "Agregar desde tus
+   * comprobantes" de Clientes): solo los que se pueden guardar como cliente. Uno de A, B o C es su número de
+   * documento, sin mirar si es CUIT, CUIL o DNI (como `findByReceiver` y como clientes.db: un CUIT y un CUIL con el
+   * mismo número son el mismo); los comprobantes con otro documento (CDI, pasaporte) o a consumidor final sin
+   * identificar (tipo 99 o número 0) no cuentan. Uno sin documento (la E) tiene que tener país y nombre: es su país y su
+   * ID impositivo (sin espacios ni guiones y en mayúsculas) o, sin ID, su país, su nombre (en minúsculas) y su CUIT del
+   * país; quien lo usa junta los que son el mismo según `findSameForeignClient`. Del que tiene más al que tiene menos
+   * y, con la misma cantidad, del último más nuevo al más viejo (fecha, número, punto de venta y tipo). Sin base, `[]`.
+   */
+  listReceivers(): Promise<readonly VoucherReceiver[]>;
+  /**
+   * Los vigentes con fecha entre `desde` y `hasta` (`YYYY-MM-DD`, los dos incluidos), con su detalle, por tipo, punto
+   * de venta y número (el Libro IVA Digital de un mes). Vienen todos, también los que no tienen el detalle completo.
+   * Un período inválido o al revés es un error de entrada.
+   */
+  findByPeriod(desde: string, hasta: string): Promise<readonly StoredVoucherRecord[]>;
+  /**
+   * Una sola lectura: cada tipo y punto de venta con algún vigente guardado, por tipo y punto de venta, con el último
+   * antes de `desde` y el primero después de `hasta` (los bordes del Libro IVA Digital). Los del período no son vecinos.
+   */
+  findPeriodBoundaries(desde: string, hasta: string): Promise<readonly PeriodBoundary[]>;
+  /** Lo que se anotó con `recordLastNumber`, por tipo y punto de venta. */
+  lastNumbers(): Promise<readonly LastNumber[]>;
+  /**
+   * `findByPeriod`, `findPeriodBoundaries` y `lastNumbers` en una sola lectura, que ve la base como estaba en un
+   * momento: otro proceso no puede guardar en el medio. Es la que usa el Libro IVA. Sin base, las tres listas vacías.
+   */
+  readPeriod(desde: string, hasta: string): Promise<VoucherPeriod>;
   /**
    * Vincula un comprobante ya guardado con un cliente guardado después de emitir (`cliente_id`, CLIENTES-1 PR 5: el
    * asistente guarda el receptor después del PDF). Solo si no tenía cliente: uno ya vinculado no se pisa. `linked` dice

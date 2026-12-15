@@ -21,11 +21,18 @@ export function parseArgentineAmount(
   options: {
     /** El 0 vale: lo que se consulta y no se emite (WSCDC, `ImpTotal` >= 0). Al emitir, un monto es mayor a 0. */
     readonly allowZero?: boolean;
+    /**
+     * Con signo: un `-` adelante (`-10`, `-$ 10` o `$ -10`) da un negativo, y el 0 vale. Solo el precio de un item de la
+     * E, que puede ser una bonificacion o un anticipo que se descuenta (1810, WSFEX v3.1.0).
+     */
+    readonly allowNegative?: boolean;
     readonly maxDecimals?: number;
   } = {},
 ): ArgentineAmountResult {
   const maxDecimals = options.maxDecimals ?? AMOUNT_DECIMALS;
-  const value = raw.trim().replace(/^\$/, '').replace(/\s/g, '');
+  const unsigned = raw.trim().replace(/^\$/, '').replace(/\s/g, '');
+  const negative = Boolean(options.allowNegative) && unsigned.startsWith('-');
+  const value = negative ? unsigned.slice(1).replace(/^\$/, '') : unsigned;
   const match = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(value);
 
   if (!match) {
@@ -39,6 +46,10 @@ export function parseArgentineAmount(
   }
 
   const amount = Number(`${integerPart.replace(/\./g, '')}.${decimalPart || '0'}`);
+
+  if (options.allowNegative && Number.isFinite(amount)) {
+    return { ok: true, value: negative && amount !== 0 ? -amount : amount };
+  }
 
   if (!Number.isFinite(amount) || amount < 0 || (amount === 0 && !options.allowZero)) {
     return { ok: false, reason: options.allowZero ? 'tiene que ser 0 o más' : 'tiene que ser mayor a 0' };

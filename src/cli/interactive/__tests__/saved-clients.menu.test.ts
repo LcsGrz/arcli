@@ -1,12 +1,12 @@
 import { Separator } from '@inquirer/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ConfigurationError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/config/config.schemas';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import { touchClientAt } from '../../__tests__/clients-seed.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { dataDirectory } from '../../data-directory';
@@ -40,7 +40,7 @@ import { createScript, rejecting, type ScriptedAnswer } from './script';
  * estricto y la base de clientes de verdad en la carpeta de datos del test. Nada sale a la red: el padrón es falso.
  *
  * Lo que el diseño no fija y estos tests suponen (ver el informe de la tarea):
- * - El submenú pregunta algo que nombra "clientes" (`chooseStep`), con "Buscar un cliente…" y "Agregar un cliente";
+ * - El submenú pregunta algo que nombra "clientes" (`chooseStep`), con "Buscar un cliente" y "Agregar un cliente";
  *   "Volver" es Esc (BACK), como en Consultas.
  * - La lista es `chooseFromFilterList`, con una pregunta que nombra "cliente"; cada fila tiene el alias, la razón social
  *   y el documento, y la búsqueda (razón social, fantasía, alias, documento sin guiones, email, sin tildes) sale de
@@ -62,7 +62,69 @@ const hooks = vi.hoisted(() => ({
   beforeAnswer: async (_message: string): Promise<void> => undefined,
 }));
 
+/** Avisos que se suman a los de verdad: los del padrón al editar y los de las copias de la base de clientes. */
+const extraWarnings = vi.hoisted(() => ({ backup: [] as string[], padron: [] as string[] }));
+
 vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
+
+/** Las próximas escrituras de la base de clientes cuya copia diaria falla, como lo avisa el store de verdad. */
+const backupFaults = vi.hoisted(() => ({ pending: 0 }));
+
+vi.mock('../../../services/data', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../services/data')>();
+
+  return {
+    ...actual,
+    openSqliteClientStore: (options: Parameters<typeof actual.openSqliteClientStore>[0]) => {
+      const store = actual.openSqliteClientStore(options);
+      const failing =
+        <A extends unknown[], R>(write: (...args: A) => Promise<R>) =>
+        async (...args: A): Promise<R> => {
+          const result = await write(...args);
+
+          if (backupFaults.pending > 0) {
+            backupFaults.pending--;
+            options.onBackupFailed?.({ reason: 'disk-full' });
+          }
+
+          return result;
+        };
+
+      return {
+        ...store,
+        create: failing(store.create),
+        remove: failing(store.remove),
+        update: failing(store.update),
+      };
+    },
+  };
+});
+
+vi.mock('../../../modules/clients/client-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../modules/clients/client-actions')>();
+
+  return {
+    ...actual,
+    editClient: async (...args: Parameters<typeof actual.editClient>) => {
+      const result = await actual.editClient(...args);
+
+      return { ...result, warnings: [...result.warnings, ...extraWarnings.padron] };
+    },
+  };
+});
+
+vi.mock('../../local-clients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../local-clients')>();
+
+  return {
+    ...actual,
+    openLocalClients: (...args: Parameters<typeof actual.openLocalClients>) => {
+      const clients = actual.openLocalClients(...args);
+
+      return { ...clients, takeBackupWarnings: () => [...clients.takeBackupWarnings(), ...extraWarnings.backup] };
+    },
+  };
+});
 
 vi.mock('../prompts', async (importOriginal) => {
   const ask =
@@ -109,7 +171,11 @@ vi.mock('../prompts', async (importOriginal) => {
   };
 });
 
-const session = vi.hoisted(() => ({ environment: 'testing' as ArcliEnvironment }));
+const session = vi.hoisted(() => ({
+  /** Las cuentas bancarias de la config (`cbu`, `aliasCbu`, `cuentas`): sin ellas, ninguna. */
+  accounts: {} as Record<string, unknown>,
+  environment: 'testing' as ArcliEnvironment,
+}));
 const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null | Taxpayer>>());
 
 function createSession(): InteractiveSession {
@@ -119,6 +185,7 @@ function createSession(): InteractiveSession {
     entornoPorDefecto: session.environment,
     pdf: 'nunca',
     puntoVentaPorDefecto: 3,
+    ...session.accounts,
   });
 
   return {
@@ -252,7 +319,11 @@ beforeEach(() => {
   removeLocalData();
   output = '';
   session.environment = 'testing';
+  session.accounts = {};
   hooks.beforeAnswer = async () => undefined;
+  extraWarnings.backup = [];
+  extraWarnings.padron = [];
+  backupFaults.pending = 0;
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output += String(chunk);
 
@@ -299,14 +370,14 @@ describe('el menú Clientes sin certificado', () => {
 });
 
 describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () => {
-  it('va entre Consultas y Estado de ARCA, marcado como nuevo', async () => {
+  it('va entre Consultas y Configuración, marcado como nuevo', async () => {
     await walk([SALIR]);
 
     const [menu = []] = optionsOf(MAIN);
     const at = (name: string) => menu.findIndex((option) => option.startsWith(name));
 
     expect(menu[at('Consultas') + 1]).toBe('Clientes (nuevo)');
-    expect(at('Estado de ARCA')).toBe(at('Clientes') + 1);
+    expect(at('Configuración')).toBe(at('Clientes') + 1);
   });
 
   it('adentro: buscar y agregar; Esc vuelve al menú principal', async () => {
@@ -314,8 +385,8 @@ describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () 
 
     const [submenu = []] = optionsOf(CLIENTS_MENU);
 
-    expect(submenu).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
-    expect(submenu.indexOf('Buscar un cliente…')).toBeLessThan(submenu.indexOf('Agregar un cliente'));
+    expect(submenu).toEqual(expect.arrayContaining(['Buscar un cliente', 'Agregar un cliente']));
+    expect(submenu.indexOf('Buscar un cliente')).toBeLessThan(submenu.indexOf('Agregar un cliente'));
   });
 });
 
@@ -417,6 +488,18 @@ describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
     ]);
 
     expect(written).toContain('Todavía no guardaste clientes');
+  });
+
+  // El aviso gris de toda lista vacía (design system, "Un tipo, un componente").
+  it('sin clientes, el aviso sale en gris', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, 'Buscar'], [/agreg/i, BACK], [CLIENTS_MENU, BACK], SALIR]);
+
+    expect(output).toContain(noticePanel('Todavía no guardaste clientes.', 'muted'));
   });
 });
 
@@ -526,6 +609,87 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
   });
 
+  // Lo guardado se confirma con la ficha y su pie, como al agregar, en vez de un aviso suelto.
+  it('al guardar muestra la ficha con lo nuevo y el pie GUARDADO, una sola vez', async () => {
+    await seedClients(ACME);
+
+    const written = stripAnsi(await walk(editPhone));
+
+    expect(written).not.toContain('Se guardaron los cambios.');
+    expect(written.match(/GUARDADO/g)).toHaveLength(1);
+    expect(written.slice(0, written.indexOf('GUARDADO'))).toContain('11 5555-6666');
+  });
+
+  it('los avisos del padrón y de las copias salen una sola vez, debajo de la ficha guardada', async () => {
+    await seedClients(ACME);
+    extraWarnings.padron = ['AVISO DEL PADRÓN DE PRUEBA'];
+
+    // Las copias se avisan solo si fallan al guardar: el aviso aparece recién con el cambio.
+    hooks.beforeAnswer = async (message) => {
+      if (EDIT_LIST.test(message) && script.askTextStep.mock.calls.length > 0) {
+        extraWarnings.backup = ['AVISO DE LAS COPIAS DE PRUEBA'];
+      }
+    };
+
+    const written = stripAnsi(await walk(editPhone));
+    const saved = written.indexOf('GUARDADO');
+
+    expect(written.match(/AVISO DEL PADRÓN DE PRUEBA/g)).toHaveLength(1);
+    expect(written.match(/AVISO DE LAS COPIAS DE PRUEBA/g)).toHaveLength(1);
+    expect(written.indexOf('AVISO DEL PADRÓN DE PRUEBA')).toBeGreaterThan(saved);
+    expect(written.indexOf('AVISO DE LAS COPIAS DE PRUEBA')).toBeGreaterThan(saved);
+  });
+
+  // Revisión de la tanda GUARDADO: el aviso de la copia que falló se repetía en cada guardado de la misma sesión.
+  it('la copia que falló se avisa en ese guardado, y los siguientes de la misma sesión no la repiten', async () => {
+    await seedClients(ACME);
+    backupFaults.pending = 1;
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/Teléfono/, '11 5555-6666'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/Teléfono/, '11 7777-8888'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+    const first = written.indexOf('GUARDADO');
+    const second = written.indexOf('GUARDADO', first + 1);
+    const warning = /no se pudo hacer la copia diaria/g;
+
+    expect(second).toBeGreaterThan(first);
+    expect(written.match(warning)).toHaveLength(1);
+    expect(written.search(warning)).toBeGreaterThan(first);
+    expect(written.search(warning)).toBeLessThan(second);
+  });
+
+  it('"Listo" sin cambios no guarda ni muestra el pie', async () => {
+    await seedClients(ACME);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect(written).not.toMatch(/GUARDADO/);
+  });
+
   // Prueba manual de la 2.7: "Listo" al pie, separado de los datos y con el tilde, justo arriba de "← Volver".
   it('"✓ Listo" va al pie, después de una línea en blanco y no como un dato más', async () => {
     await seedClients(ACME);
@@ -539,7 +703,10 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     expect(stripAnsi(last.name)).toBe('✓ Listo');
     expect(last.short).toBe('Listo');
     expect(Separator.isSeparator(choices.at(-2))).toBe(true);
-    expect(choices.filter((choice) => Separator.isSeparator(choice))).toHaveLength(1);
+    // Las otras dos: la línea en blanco y el título de los valores habituales, que son datos como los de arriba.
+    expect(
+      choices.filter((choice) => Separator.isSeparator(choice)).map((choice) => stripAnsi(choice.separator).trim()),
+    ).toEqual(['', 'Valores habituales', '']);
   });
 
   // Revisión de #375: con los datos del exterior son 12 filas, más la línea en blanco y "✓ Listo".
@@ -577,6 +744,8 @@ describe('Editar un cliente (CLIENTES-1 PR 4)', () => {
     const written = await walk(editPhone);
 
     expect(written).toContain('Otro ARCLI cambió este cliente');
+    // No se guardó: la ficha que sigue es la de siempre, sin el pie.
+    expect(written).not.toMatch(/GUARDADO/);
     expect(await savedClient('acme')).toMatchObject({
       notas: 'Cambiado desde otra terminal',
       telefono: '11 4444-5555',
@@ -593,5 +762,292 @@ describe('la base de clientes que no se puede leer, en el menú (CLIENTES-1 PR 4
     expect(occurrences(written, UNREADABLE_CLIENTS)).toBe(1);
     expect(written).toContain('arcli datos restaurar ultima --clientes');
     expect(written).toContain('¡Hasta la próxima!');
+  });
+});
+
+/*
+ * Los valores habituales en Clientes: Agregar los carga desde "¿Agregás más datos?" y Editar los cambia o los borra,
+ * con los mismos valores y la misma validación que `clientes agregar` y `editar` (`--concepto`, `--alicuota`…).
+ */
+describe('los valores habituales de un cliente, en Agregar y Editar', () => {
+  const toMenu: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [[CLIENTS_MENU, BACK], SALIR];
+
+  /** Con qué opción arrancó marcada cada pregunta de lista que coincide. */
+  const markedOf = (question: RegExp): unknown[] =>
+    script.chooseStep.mock.calls.filter(([message]) => question.test(stripAnsi(message))).map((call) => call[2]);
+
+  it('Agregar: "Valores habituales" pregunta cuáles cargar y cada uno, y los guarda como `clientes agregar`', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto', 'Alícuota', 'Moneda', 'Condición de venta']],
+      [/^Concepto habitual/, 'Servicios'],
+      [/^Alícuota habitual/, '10,5%'],
+      // La misma validación que `--moneda`: un código de 3 caracteres.
+      [/^Moneda habitual/, rejecting('(USD)', ['ABCD', /^La moneda "ABCD" no es válida: .*código de 3 caracteres/])],
+      [/^Condición de venta habitual/, 'Contado'],
+      ...toMenu,
+    ]);
+
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
+      abc: { alicuotaIva: '10.5', codigoMoneda: 'USD', concepto: 'servicios', condicionVenta: 'contado' },
+    });
+  });
+
+  it('Esc en "¿Qué valores habituales cargás?" vuelve a "¿Qué datos agregás?", con lo marcado', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, BACK],
+      [/^¿Qué datos agregás\?/, ['Teléfono']],
+      [/^Teléfono/, '11 4444-5555'],
+      ...toMenu,
+    ]);
+
+    const lists = script.chooseManyStep.mock.calls.filter(([message]) => /Qué datos agregás/.test(message));
+
+    expect(lists[1]?.[2]).toEqual(['habitual']);
+    expect(await savedClient('acme')).toMatchObject({ nombre: 'ACME S.A.', telefono: '11 4444-5555' });
+    expect((await savedClient('acme'))?.valoresPorDefecto).toBeUndefined();
+  });
+
+  it('Esc entre los datos vuelve al anterior y, desde el primero, a la lista: lo respondido arranca escrito', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Teléfono', 'Notas', 'Valores habituales']],
+      [/^Teléfono/, '11 4444-5555'],
+      [/^Notas/, 'Paga a 30 días'],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto']],
+      [/^Concepto habitual/, BACK],
+      // Esc en la lista de valores habituales: a Notas, a Teléfono y, desde ahí, a "¿Qué datos agregás?".
+      [/^¿Qué valores habituales cargás\?/, BACK],
+      [/^Notas/, BACK],
+      [/^Teléfono/, BACK],
+      [/^¿Qué datos agregás\?/, ['Teléfono', 'Valores habituales']],
+      [/^Teléfono/, '11 4444-5555'],
+      [/^¿Qué valores habituales cargás\?/, ['Concepto']],
+      [/^Concepto habitual/, 'Servicios'],
+      ...toMenu,
+    ]);
+
+    const typed = (question: RegExp) =>
+      script.askTextStep.mock.calls
+        .filter(([message]) => question.test(message))
+        .map(([, options]) => options?.previousAnswer);
+    const lists = script.chooseManyStep.mock.calls.filter(([message]) => /Qué datos agregás/.test(message));
+
+    expect(typed(/^Teléfono/)).toEqual([undefined, '11 4444-5555', '11 4444-5555']);
+    expect(typed(/^Notas/)).toEqual([undefined, 'Paga a 30 días']);
+    expect(lists[1]?.[2]).toEqual(['telefono', 'notas', 'habitual']);
+    // Notas quedó desmarcada en la segunda vuelta: lo escrito no se guarda.
+    expect(await savedClient('acme')).toMatchObject({
+      telefono: '11 4444-5555',
+      valoresPorDefecto: { abc: { concepto: 'servicios' } },
+    });
+    expect((await savedClient('acme'))?.notas).toBeUndefined();
+  });
+
+  it('Editar de un cliente del exterior muestra la descripción que ya tiene, para cambiarla o borrarla', async () => {
+    await seedClients({ ...ACME_US, valoresPorDefecto: { e: { descripcion: 'Consultoría', incoterm: 'FOB' } } });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME LLC'],
+      [/^¿Qué hacemos con ACME LLC\?/, 'Editar'],
+      [EDIT_LIST, 'Descripción'],
+      [/^Descripción habitual/, ''],
+      [EDIT_LIST, 'Listo'],
+      [/^¿Qué hacemos con ACME LLC\?/, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    expect(optionsOf(EDIT_LIST)[0]).toEqual(expect.arrayContaining(['Descripción — Consultoría', 'Incoterm — FOB']));
+    expect((await savedClient('acme-us'))?.valoresPorDefecto).toEqual({ e: { incoterm: 'FOB' } });
+  });
+
+  it('Agregar uno del exterior ofrece los de la E', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'Del exterior'],
+      [/^Nombre o razón social del cliente del exterior/, 'Globex Corp.'],
+      [/^País/, '212'],
+      [/^CUIT del país/, ''],
+      [/^ID impositivo/, '98-7654321'],
+      [/alias/i, 'globex'],
+      [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+      [/^¿Qué datos agregás\?/, ['Valores habituales']],
+      [/^¿Qué valores habituales cargás\?/, ['Tipo de exportación', 'Idioma', 'Incoterm', 'Forma de pago']],
+      [/^Tipo de exportación habitual/, 'Bienes'],
+      [/^Idioma habitual/, 'Inglés'],
+      [/^Incoterm habitual/, 'fob'],
+      [/^Forma de pago habitual/, 'Carta de crédito'],
+      ...toMenu,
+    ]);
+
+    const choices = script.chooseManyStep.mock.calls.find(([message]) => /valores habituales/.test(message))?.[1];
+
+    // En el orden de la ficha (`HABITUAL_KEYS.e`): el tipo primero, como el concepto en A, B y C.
+    // Sin la descripción: la E del asistente siempre lleva ítems, y con ítems no se usa.
+    expect(choices?.map((choice) => choice.name)).toEqual([
+      'Tipo de exportación',
+      'Moneda',
+      'Idioma',
+      'Incoterm',
+      'Forma de pago',
+    ]);
+    expect((await savedClient('globex'))?.valoresPorDefecto).toEqual({
+      e: { formaPago: 'Carta de crédito', idioma: 2, incoterm: 'FOB', tipoExpo: 1 },
+    });
+  });
+
+  it('Editar: los muestra con su valor, cambia uno, borra otros y guarda con "Listo"', async () => {
+    await seedClients({
+      ...ACME,
+      valoresPorDefecto: { abc: { codigoMoneda: 'DOL', concepto: 'productos', descripcion: 'Soporte' } },
+    });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Concepto'],
+      [/^Concepto habitual/, 'Servicios'],
+      [EDIT_LIST, 'Moneda'],
+      [/^Moneda habitual/, 'Borrar (queda sin cargar)'],
+      [EDIT_LIST, 'Descripción'],
+      // Vacío lo borra, como los datos que se pueden vaciar.
+      [/^Descripción habitual/, ''],
+      [EDIT_LIST, 'Alícuota'],
+      [/^Alícuota habitual/, '21%'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    const lists = optionsOf(EDIT_LIST);
+
+    expect(lists[0]).toEqual(
+      expect.arrayContaining([
+        'Concepto — Productos',
+        // La moneda con su nombre, como la vista previa.
+        'Moneda — Dólares estadounidenses (USD)',
+        'Descripción — Soporte',
+        'Alícuota — sin cargar',
+      ]),
+    );
+    expect(lists.at(-1)).toEqual(
+      expect.arrayContaining([
+        'Concepto — Servicios',
+        'Moneda — sin cargar',
+        'Descripción — sin cargar',
+        'Alícuota — 21%',
+      ]),
+    );
+    expect(markedOf(/^Concepto habitual/)).toEqual(['productos']);
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({
+      abc: { alicuotaIva: '21', concepto: 'servicios' },
+    });
+  });
+});
+
+/*
+ * La cuenta bancaria habitual (decidido el 11/12, P7): Agregar y Editar la eligen de las cuentas de la config y guardan
+ * su nombre, como `clientes agregar|editar --cuenta`. Sin cuentas guardadas no se ofrece.
+ */
+describe('la cuenta bancaria habitual de un cliente, en Agregar y Editar', () => {
+  const NACION = '0110599520000012345678';
+  const GALICIA = '0170099220000067797370';
+  const toMenu: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [[CLIENTS_MENU, BACK], SALIR];
+  const addAcmeWithHabitual = (keys: string[]): Array<readonly [RegExp, ScriptedAnswer]> => [
+    [MAIN, 'Clientes'],
+    [CLIENTS_MENU, 'Agregar'],
+    [/documento/i, 'CUIT'],
+    [/^CUIT/, '30-71222222-7'],
+    [/^Razón social/, 'ACME S.A.'],
+    [/alias/i, 'acme'],
+    [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
+    [/^¿Qué datos agregás\?/, ['Valores habituales']],
+    [/^¿Qué valores habituales cargás\?/, keys],
+  ];
+  const habitualChoices = () =>
+    script.chooseManyStep.mock.calls
+      .find(([message]) => /valores habituales/.test(message))?.[1]
+      .map((choice) => stripAnsi(choice.name));
+
+  beforeEach(() => {
+    session.accounts = {
+      aliasCbu: 'alias.nacion',
+      cbu: NACION,
+      cuentas: [
+        { alias: 'alias.nacion', cbu: NACION, nombre: 'nacion' },
+        { cbu: GALICIA, nombre: 'galicia' },
+      ],
+    };
+  });
+
+  it('Agregar: se elige de las cuentas guardadas y se guarda su nombre', async () => {
+    await walk([...addAcmeWithHabitual(['Cuenta bancaria']), [/^Cuenta bancaria habitual/, 'galicia'], ...toMenu]);
+
+    expect(habitualChoices()).toContain('Cuenta bancaria');
+    expect(optionsOf(/^Cuenta bancaria habitual/)[0]).toEqual([
+      expect.stringMatching(/^nacion — .*predeterminada/),
+      expect.stringMatching(/^galicia — /),
+    ]);
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({ abc: { cuenta: 'galicia' } });
+  });
+
+  it('Agregar sin cuentas guardadas: no la ofrece', async () => {
+    session.accounts = {};
+
+    await walk([...addAcmeWithHabitual(['Concepto']), [/^Concepto habitual/, 'Servicios'], ...toMenu]);
+
+    expect(habitualChoices()).not.toContain('Cuenta bancaria');
+  });
+
+  it('Editar: marca la que ya no está guardada, la cambia y la borra', async () => {
+    await seedClients({ ...ACME, valoresPorDefecto: { abc: { concepto: 'servicios', cuenta: 'bna' } } });
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Cuenta bancaria'],
+      [/^Cuenta bancaria habitual/, 'nacion'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Cuenta bancaria'],
+      [/^Cuenta bancaria habitual/, 'Borrar (queda sin cargar)'],
+      [EDIT_LIST, 'Listo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      ...toMenu,
+    ]);
+
+    const lists = optionsOf(EDIT_LIST);
+
+    expect(lists[0]).toEqual(expect.arrayContaining(['Cuenta bancaria — bna (ya no está guardada)']));
+    expect(lists[1]).toEqual(expect.arrayContaining(['Cuenta bancaria — nacion']));
+    expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({ abc: { concepto: 'servicios' } });
   });
 });

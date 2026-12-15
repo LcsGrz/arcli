@@ -1,4 +1,4 @@
-import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { isFceInvoice } from '../billing/voucher-kind-map';
@@ -41,13 +41,13 @@ export function evaluateFceObligation(
 
   if (voucherKind.family === 'factura' && requiresFce) {
     return [
-      `El receptor está obligado a recibir FCE desde ${formatArgentineMoney(obligation.minimumAmount)} y este monto lo supera. Corresponde emitir ${fceShortcut} en lugar de ${regularShortcut}.`,
+      `El receptor está obligado a recibir FCE desde ${formatMoneyLabel(obligation.minimumAmount)} y este monto lo supera. Corresponde emitir ${fceShortcut} en lugar de ${regularShortcut}.`,
     ];
   }
 
   if (isFceInvoice(voucherKind) && !requiresFce) {
     const reason = obligation.obligated
-      ? `el monto es menor al mínimo del régimen (${formatArgentineMoney(obligation.minimumAmount)})`
+      ? `el monto es menor al mínimo del régimen (${formatMoneyLabel(obligation.minimumAmount)})`
       : 'el receptor no está obligado a recibir FCE';
 
     return [`Para este comprobante ${reason}. Corresponde emitir ${regularShortcut} en lugar de ${fceShortcut}.`];

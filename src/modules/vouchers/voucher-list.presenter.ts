@@ -1,13 +1,5 @@
-import { formatTableRows, listingPanel } from '../../ui/components';
-import {
-  bold,
-  padEndVisible,
-  panelContentWidth,
-  truncateVisible,
-  uiSymbol,
-  visibleWidth,
-  wrapPlainText,
-} from '../../ui/primitives';
+import { alignCells, formatTableRows, listingPanel } from '../../ui/components';
+import { padEndVisible, panelContentWidth, uiSymbol, visibleWidth, wrapPlainText } from '../../ui/primitives';
 
 /*
  * La pantalla de `ultimos` (A, B, C y E), elegida en la galería el 4/12: una tabla con Número, Fecha, Receptor y Total,
@@ -59,6 +51,8 @@ const NUMBER_TITLE = 'Número';
 /** Lo mínimo que se deja a la columna de `detail` antes de pasar a dos líneas por comprobante. */
 const MIN_DETAIL_WIDTH = 12;
 const GAP = '  ';
+/** La sangría de la segunda línea de un comprobante, en la tabla partida en dos. */
+const STACKED_INDENT = '  ';
 
 function isNote(row: VoucherTableNote | VoucherTableRow): row is VoucherTableNote {
   return 'notes' in row;
@@ -67,8 +61,8 @@ function isNote(row: VoucherTableNote | VoucherTableRow): row is VoucherTableNot
 /**
  * Las líneas de una tabla de comprobantes, la de `ultimos` y la de `clientes ver`: Número, Fecha, `detailTitle` y Total
  * (a la derecha), sin estirar. Si no entra a lo ancho, primero se recorta `detail` con `…` (un nombre largo no rompe la
- * tabla); si ni así entra, cada comprobante va en dos líneas, el número y la fecha, y debajo `detail` y el total
- * (docs/design-system.md, "Tablas que no entran a lo ancho"). Un `VoucherTableNote` ocupa las columnas que siguen al
+ * tabla); si ni así entra, cada comprobante va en dos líneas, el número y la fecha, y debajo `detail` (recortado si
+ * hace falta, para no partir el total) y el total (docs/design-system.md, "Tablas que no entran a lo ancho"). Un `VoucherTableNote` ocupa las columnas que siguen al
  * número y, si no entra, se parte debajo de sí mismo sin cambiar el resto; sin ninguno legible, no hay encabezado.
  */
 export function formatVoucherTableLines(
@@ -94,15 +88,17 @@ export function formatVoucherTableLines(
       ...(index > 0 ? [''] : []),
       ...(isNote(row)
         ? [row.number, ...row.notes.map((note) => `  ${note}`)]
-        : [`${row.number}${separator}${row.date}`, `  ${row.detail}${separator}${row.total}`]),
+        : [
+            `${row.number}${separator}${row.date}`,
+            `${STACKED_INDENT}${alignCells([[row.detail, row.total]], { gap: separator, shrink: 0, width: width - STACKED_INDENT.length })[0] ?? ''}`,
+          ]),
     ]);
   }
 
-  const ellipsis = uiSymbol('ellipsis');
   const { header, rows: lines } = formatTableRows(
     [NUMBER_TITLE, 'Fecha', detailTitle, 'Total'],
-    readable.map((row) => [row.number, row.date, truncateVisible(row.detail, detailRoom, ellipsis), row.total]),
-    { align: ['start', 'start', 'start', 'end'] },
+    readable.map((row) => [row.number, row.date, row.detail, row.total]),
+    { align: ['start', 'start', 'start', 'end'], shrink: 2, width },
   );
   const noteRoom = width - numberWidth - GAP.length;
   const indent = ' '.repeat(numberWidth + GAP.length);
@@ -118,7 +114,7 @@ export function formatVoucherTableLines(
   let next = 0;
 
   return [
-    ...(readable.length > 0 ? [bold(header)] : []),
+    ...(readable.length > 0 ? [header] : []),
     ...rows.flatMap((row) => (isNote(row) ? noteLines(row) : [lines[next++] ?? ''])),
   ];
 }

@@ -348,6 +348,17 @@ describe('recordFromIssuedVoucher y recordFromExportIssuedVoucher: lo traído de
     });
     expect(recordFromExportIssuedVoucher(exportIssuedVoucher({ cae: undefined }), EXPORT_SCOPE)).toBeUndefined();
   });
+
+  // Tests primero: los permisos de FEXGetCMP se guardan (con el detalle completo, una lista vacía es "no tiene").
+  it('una E de FEXGetCMP guarda sus permisos de embarque; sin permisos, la lista vacía', () => {
+    const permits = [{ destination: 212, permit: '26001EC01000001A' }, { permit: '26001EC01000002B' }];
+
+    expect(recordFromExportIssuedVoucher(exportIssuedVoucher({ permits }), EXPORT_SCOPE)?.permisos).toEqual([
+      { destino: 212, permiso: '26001EC01000001A' },
+      { permiso: '26001EC01000002B' },
+    ]);
+    expect(recordFromExportIssuedVoucher(exportIssuedVoucher({ permits: [] }), EXPORT_SCOPE)?.permisos).toEqual([]);
+  });
 });
 
 describe('issuedVoucherFromRecord y exportIssuedVoucherFromRecord: lo guardado para mostrar (LIBRO-1)', () => {
@@ -407,6 +418,13 @@ describe('issuedVoucherFromRecord y exportIssuedVoucherFromRecord: lo guardado p
       total: 1500,
     });
   });
+
+  // Tests primero: `consultar` de una E guardada muestra sus permisos.
+  it('un registro de la E vuelve con sus permisos de embarque', () => {
+    expect(exportIssuedVoucherFromRecord(detailedExportRecord()).permits).toEqual([
+      { destination: 212, permit: '26001EC01000001A' },
+    ]);
+  });
 });
 
 describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
@@ -422,15 +440,15 @@ describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
     expect(record?.cotizacion).toBeUndefined();
   });
 
-  // Documento 99 con número 0 es lo que pone services/arca si ARCA no lo informa: no se sabe.
-  it('A/B/C con documento 99 y número 0 no guarda el documento', () => {
+  // Documento 99 con número 0 es la B a consumidor final sin identificar, tal como la informa FECompConsultar
+  // (DocTipo y DocNro vienen siempre: son obligatorios al emitir). Sin el tipo, el Libro IVA no la puede escribir.
+  it('A/B/C con documento 99 y número 0 guarda el consumidor final', () => {
     const record = recordFromIssuedVoucher(issuedVoucher({ documentNumber: 0, documentTypeCode: 99 }), {
       puntoVenta: 3,
-      tipo: 1,
+      tipo: 6,
     });
 
-    expect(record?.receptorTipoDocumento).toBeUndefined();
-    expect(record?.receptorNumeroDocumento).toBeUndefined();
+    expect(record).toMatchObject({ receptorNumeroDocumento: '0', receptorTipoDocumento: 99 });
   });
 
   it.each(['00000000', '20261131', '0', ''])('la fecha %j de ARCA no se sabe', (paymentDueDate) => {
@@ -635,6 +653,7 @@ describe('lo guardado para mostrar, con lo mínimo (revisión de mutantes)', () 
     });
     expect(voucher).not.toHaveProperty('associatedVoucher');
     expect(voucher).not.toHaveProperty('items');
+    expect(voucher).not.toHaveProperty('permits');
   });
 
   it('un tipo de exportación que no existe sale como el de por defecto; uno válido, como está', () => {

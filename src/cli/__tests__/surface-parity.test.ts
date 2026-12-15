@@ -237,6 +237,7 @@ describe('comandos', () => {
   it.each([
     ['previsualizar', '--previsualizar', all],
     ['generar-pdf', '--exportar-pdf', all],
+    ['revisar-comprobantes', '--revisar', all],
     // La E emite de a una: su `--cargar` trae un solo comprobante.
     ['emitir-lote', '--cargar', all.filter((name) => !EXPORT_VOUCHER_KINDS.some(({ shortcut }) => shortcut === name))],
   ])('%s: todos los comandos de emisión', (operation, flag, names) => {
@@ -244,7 +245,7 @@ describe('comandos', () => {
   });
 
   it('un flag de emisión no está en otros comandos', () => {
-    for (const flag of ['--emitir', '--previsualizar', '--exportar-pdf', '--cargar']) {
+    for (const flag of ['--emitir', '--previsualizar', '--exportar-pdf', '--revisar', '--cargar']) {
       expect(commands.paths.filter((path) => commands.flags.get(path)?.includes(flag)).sort()).toEqual([...all].sort());
     }
   });
@@ -413,12 +414,15 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(commands.flags.get('clientes eliminar')).toEqual(expect.arrayContaining(['--confirmar', '--json']));
   });
 
-  it('en el asistente, el menú "Clientes" entre Consultas y Estado de ARCA, con buscar y agregar', () => {
+  it('en el asistente, el menú "Clientes" entre Consultas y Configuración, con buscar y agregar', () => {
     const main = screens.get('') ?? [];
 
     expect(main.indexOf('Clientes')).toBe(main.indexOf('Consultas') + 1);
-    expect(main.indexOf('Estado de ARCA')).toBe(main.indexOf('Clientes') + 1);
-    expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente…', 'Agregar un cliente']));
+    expect(main.indexOf('Configuración')).toBe(main.indexOf('Clientes') + 1);
+    // "Estado de ARCA" pasó a Consultas, para que el menú entre en 80x24 (decisión del 11/12).
+    expect(main).not.toContain('Estado de ARCA');
+    expect(screens.get('Consultas')).toContain('Estado de ARCA');
+    expect(screens.get('Clientes')).toEqual(expect.arrayContaining(['Buscar un cliente', 'Agregar un cliente']));
   });
 
   it('en el asistente, cada una en el menú "Clientes", sin la excepción de CLIENTES-1', () => {
@@ -428,11 +432,11 @@ describe('clientes (CLIENTES-1 PR 2)', () => {
     expect(coverage.every((place) => place?.en.every((screen) => screen.startsWith('Clientes > ')))).toBe(true);
     // Ver, editar y eliminar se hacen desde la ficha del cliente que se busca.
     expect(coverage.map((place) => place?.en)).toEqual([
-      ['Clientes > Buscar un cliente…'],
-      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente'],
+      ['Clientes > Buscar un cliente'],
       ['Clientes > Agregar un cliente'],
-      ['Clientes > Buscar un cliente…'],
-      ['Clientes > Buscar un cliente…'],
+      ['Clientes > Buscar un cliente'],
+      ['Clientes > Buscar un cliente'],
     ]);
   });
 });

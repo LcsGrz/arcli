@@ -84,13 +84,6 @@ export const consumerEdit = <S>(advanced: (state: S) => AdvancedOptions): StepEd
   label: 'Datos del consumidor final',
 });
 
-/** El CBU de la FCE escrito a mano y su alias, un solo dato. */
-export const cbuEdit = <S extends { readonly cbu?: string; readonly cbuAlias?: string }>(): StepEdit<S> => ({
-  describe: (state) => `${state.cbu ?? ''}${state.cbuAlias ? ` (${state.cbuAlias})` : ''}`,
-  id: 'cbu',
-  label: 'CBU y alias',
-});
-
 /** Los opcionales aplicados como `Etiqueta: valor`, separados con "; ", o "ninguno": una sola fila. */
 export const optionalsEdit = <S, K extends string, O, C>(group: OptionalGroupDef<S, K, O, C>): StepEdit<S> => ({
   describe: (state, memo) => {

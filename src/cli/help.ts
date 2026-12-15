@@ -25,7 +25,7 @@ import {
 } from '../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../modules/interactive/config-fields';
 import { resolveUpdateCommand } from '../modules/update-check/package-manager';
-import { renderLogo, uiSymbol } from '../ui';
+import { codeSpans, renderLogo, uiSymbol } from '../ui';
 
 import { CLI_VERSION } from './version';
 import { familyScope, shortcutScope, type VoucherScope } from './voucher-scope';
@@ -43,6 +43,7 @@ const FAMILY_LABELS: Record<VoucherFamily, string> = {
 /** Lo que vale para cualquier comprobante. */
 const CORE_RULES = [
   'Usá --emitir o --previsualizar, no los dos.',
+  'Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf ni --guardar-cliente.',
   'Una sola identidad del receptor: --cuit, --cuil, --dni o --consumidor-final.',
   'Un solo IVA receptor: --iva-receptor o un flag --ir-*.',
   'Un solo concepto: --concepto o uno entre --cs, --cp y --csp.',
@@ -68,7 +69,9 @@ function createRules(scope: VoucherScope): string {
         : 'Asociado: la factura, el recibo u otra nota de la misma letra con --ac o --at y --ar, más --apv si es de otro punto de venta y --acuit si es de otro CUIT, o un período con --periodo-desde y --periodo-hasta.',
     );
   } else if (scope.isElectronicCredit) {
-    rules.push('FCE: necesita CBU (--cbu o la clave cuenta de la config); --transferencia es sca por defecto.');
+    rules.push(
+      'FCE: necesita CBU (--cbu, --cuenta, la cuenta habitual de --cliente o la predeterminada de la config); --transferencia es sca por defecto.',
+    );
   }
 
   return section('Reglas', compactList(rules));
@@ -241,7 +244,11 @@ function createConfigKeysSection(): string {
 
   return section(
     'Claves',
-    [...lines, '  Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.'].join('\n'),
+    [
+      ...lines,
+      '  Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.',
+      '  Otra cuenta bancaria, sin borrar las guardadas: arcli config agregar cuenta <CBU> [ALIAS].',
+    ].join('\n'),
   );
 }
 
@@ -255,6 +262,30 @@ export function createConfigSetHelp(): string {
       [
         '  - arcli config establecer puntoVenta 3',
         '  - arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu',
+        '  - Usar por defecto otra cuenta guardada: arcli config establecer cuenta nacion',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createConfigAddAccountHelp(): string {
+  return [
+    '',
+    section(
+      'Cómo funciona',
+      [
+        '  - Suma la cuenta a las guardadas; la primera queda predeterminada, y otra, con --predeterminada.',
+        '  - El nombre sirve para elegirla: arcli config establecer cuenta <nombre> la usa por defecto, y --cuenta <nombre> en una factura FCE.',
+        '  - Para borrar una: arcli config eliminar cuenta <nombre|CBU>.',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli config agregar cuenta 0110599520000012345678 mi.alias.cbu --nombre nacion',
+        '  - arcli config agregar cuenta 0170099220000067797370 --predeterminada',
       ].join('\n'),
     ),
     '',
@@ -332,6 +363,7 @@ export function createStorybookHelp(): string {
       'Escenas disponibles',
       [
         '  - arcli storybook',
+        '  - arcli storybook --completo',
         '  - arcli storybook bordes',
         '  - arcli storybook certificados',
         '  - arcli storybook clientes',
@@ -342,7 +374,19 @@ export function createStorybookHelp(): string {
         '  - arcli storybook consultas',
         '  - arcli storybook datos',
         '  - arcli storybook errores',
+        '  - arcli storybook exportacion',
         '  - arcli storybook json',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Cómo se recorre',
+      [
+        // Las flechas del tema, como en la línea de teclas de la vista: en ARCLI_ASCII, `<>` y `arriba/abajo`.
+        `  - En una terminal, sin escena, se ve una por vez: ${uiSymbol('keysSide')} pasan de una a otra,`,
+        `    ${uiSymbol('keysMove')} recorren una alta, pgup/pgdn o espacio de a una pantalla,`,
+        '    inicio/fin van a las puntas y q o esc salen.',
+        '  - Con `--completo`, o si la salida va a un archivo o un pipe, van todas seguidas.',
       ].join('\n'),
     ),
     '',
@@ -511,6 +555,39 @@ export function createMonotributoHelp(): string {
         'De la página de categorías de ARCA, sin certificado. ARCLI la guarda y la vuelve a leer con --actualizar.',
         'Sin conexión, o si la página cambió, usa la guardada o la tabla incluida en ARCLI.',
         'ARCA actualiza las categorías en febrero y agosto.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createVatBookHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Armar los dos archivos de ventas del Libro IVA Digital de un mes (comprobantes y alícuotas) con lo que ARCLI tiene guardado, sin ir a ARCA.',
+        'Se suben en el Portal IVA con "Importar archivos", eligiendo "Moneda Original del Comprobante".',
+        'Si falta algún comprobante del mes, no escribe nada y dice qué comando lo trae.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli libro-iva',
+        'arcli libro-iva --periodo 11/2026',
+        'arcli libro-iva --periodo 2026-11 --carpeta ~/Documentos',
+        'arcli libro-iva --periodo 11/2026 --reemplazar',
+        'arcli libro-iva --json',
+      ]),
+    ),
+    '',
+    section(
+      'Qué no hace',
+      compactList([
+        'Compras, comprobantes anulados, tributos ni el libro de los sujetos exentos. Los monotributistas no presentan el Libro IVA.',
       ]),
     ),
     '',
@@ -693,8 +770,18 @@ function translateHelpTerms(text: string): string {
 const defaultHelp = new Help();
 
 export function configureSpanishHelp(command: Command): void {
+  // Si commander deja los colores de esta ayuda (los saca sin terminal o con NO_COLOR), y a donde va: stderr si se
+  // muestra por un error. Se decide en `prepareContext`, justo antes de armarla.
+  let output: { readonly colors: boolean; readonly target: 'stderr' | 'stdout' } = { colors: false, target: 'stdout' };
+
   command.configureHelp({
     commandUsage: (cmd) => translateHelpTerms(defaultHelp.commandUsage(cmd)),
+    prepareContext(context) {
+      defaultHelp.prepareContext.call(this, context);
+      output = { colors: context.outputHasColors === true, target: context.error === true ? 'stderr' : 'stdout' };
+    },
+    // Los comandos entre backticks de las descripciones (opciones, argumentos, subcomandos), con su color.
+    styleDescriptionText: (text) => (output.colors ? codeSpans(text, output.target) : text),
     styleTitle: (title) => HELP_TITLES[title] ?? title,
     subcommandTerm: (cmd) => translateHelpTerms(defaultHelp.subcommandTerm(cmd)),
   });

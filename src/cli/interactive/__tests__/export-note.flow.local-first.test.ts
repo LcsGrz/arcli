@@ -19,9 +19,9 @@ import {
 import { createScript, noteExportItem } from './script';
 
 /*
- * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Notas; criterio 5 del brief): en la nota E el número del asociado
- * se escribe a mano y se consulta una vez; mirar la base y después verificar serían las mismas llamadas. Así que sigue
- * yendo directo a ARCA, como hoy, también en producción y con el asociado guardado, y lo traído se guarda.
+ * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Notas; criterio 5 del brief): el asociado de la nota E sale
+ * siempre de ARCA, también en producción y con el asociado guardado, y lo traído se guarda. Desde que se elige con el
+ * selector de las notas A, B y C, el selector va a ARCA sin mirar la base (`arcaOnly`); estos guiones lo ingresan a mano.
  */
 
 let script = createScript([]);
@@ -83,6 +83,10 @@ vi.mock('../prompts', () => ({
       { name: noLabel, value: false },
     ]),
   editRowsStep: (...args: Parameters<typeof script.editRowsStep>) => script.editRowsStep(...args),
+  chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
+    script.chooseStepWhileLoading(...args),
+  eraseLastAnswer: () => undefined,
+  fitPageSize: () => 12,
 }));
 vi.mock('../../../services/arca/arca-client.factory', () => ({
   ArcaClientFactory: class {
@@ -103,8 +107,9 @@ const terminal = useTerminalCapture();
 
 /** Una ND E en dólares sobre la factura E 1 del punto de venta 4, hasta la vista previa, sin emitir. */
 const DEBIT_NOTE = [
-  [/Punto de venta de la factura E/, '4'],
-  [/Número de la factura E/, '1'],
+  [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+  [/^Punto de venta:/, '4'],
+  [/^Número:/, '1'],
   [/En qué moneda va la nota/, 'En USD'],
   ...noteExportItem('5.000'),
   [/Agregamos algún opcional/, []],
@@ -126,6 +131,7 @@ describe('nota E en producción (LIBRO-1 PR 3b)', () => {
 
     await runExportNoteFlow(createLocalFirstSession('produccion', arcaHistory([]), { pointOfSale: 4 }), 'debito');
 
+    expect(gateway.getVoucher).toHaveBeenCalledOnce();
     expect(gateway.getVoucher).toHaveBeenCalledWith({ arcaType: 19, number: 1, pointOfSale: 4 });
     expect(terminal.text()).toContain('arcli nde -m 5000 --ar 1 --apv 4');
     // Lo que se muestra del asociado es lo de ARCA, no lo guardado.

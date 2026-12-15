@@ -20,11 +20,12 @@ import { buildConfigDoctorReport, type ConfigDoctorRuntimeCheck } from '../../mo
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
+import { attentionNoticesPanel, writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
 import { checkProfileFromConfig } from '../arca-runtime';
 import { openConfigService, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
-import { configureSpanishHelp, createConfigHelp, createConfigSetHelp } from '../help';
+import { configureSpanishHelp, createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from '../help';
+import { removedAccountsClientWarnings } from '../local-clients';
 import { startSpinner } from '../spinner';
 import { UsageErrorWithSuggestion } from '../usage-error';
 
@@ -44,33 +45,41 @@ function printConfigResult(textValue: string, jsonValue: object, useJson = false
   writeTerminalOutput(textValue);
 }
 
-/** La config como quedo y los avisos (otras claves que siguen rotas, el alias que se borro): con JSON van en `avisos`. */
+/**
+ * La config como quedo, con el pie `GUARDADO`, y debajo, en una sola caja de avisos, la clave deprecada que se usó y lo
+ * que hizo de mas (otras claves que siguen rotas, el alias que se borro). Con JSON, lo que hizo de mas va en `avisos` y
+ * la clave deprecada, en su caja por stderr, como antes.
+ */
 function printConfigChange(
   service: ConfigService,
-  { config, pending, warnings }: ConfigChange,
+  { config, pending, warnings = [] }: ConfigChange,
   command: Command,
+  deprecations: readonly string[] = [],
 ): void {
   const paths = service.resolvePaths(config);
   const useJson = resolveOutputJson(command, config);
 
   printConfigResult(
-    formatConfigAsText(config, paths, pending),
+    formatConfigAsText(config, paths, { pending, saved: true }),
     serializeConfig(config, paths, pending, warnings),
     useJson,
   );
 
   if (!useJson) {
-    writeTerminalNotice(() => formatConfigChangeWarnings(pending, warnings));
+    writeTerminalNotice(() => formatConfigChangeWarnings(pending, [...deprecations, ...warnings]));
+  } else if (deprecations.length > 0) {
+    writeTerminalNotice(() => attentionNoticesPanel('Avisos', deprecations));
   }
 }
 
-/** Una clave deprecada (`comprobantesPorLista`, `cbu`) sigue andando: se avisa para que la cambien. */
-function warnIfDeprecatedKey(key: string, action: 'eliminar' | 'establecer'): void {
+/** Una clave deprecada (`comprobantesPorLista`, `cbu`, `cotizacion`) sigue andando: se avisa para que la cambien. */
+function deprecationWarnings(key: string, action: 'eliminar' | 'establecer'): string[] {
   const warning = deprecatedConfigKeyWarning(key, action);
 
-  if (warning) {
-    writeTerminalNotice(() => warning);
-  }
+  return [
+    ...(action === 'establecer' && key === 'cotizacion' ? [COTIZACION_DEPRECATION_WARNING] : []),
+    ...(warning ? [warning] : []),
+  ];
 }
 
 /**
@@ -195,8 +204,11 @@ export function registerConfigCommand(program: Command): void {
     .command('establecer')
     .description('guardar un valor de configuración')
     .argument('<clave>', 'clave pública de configuración')
-    .argument('<valor>', 'valor a guardar; en `cuenta`, el CBU')
-    .argument('[alias]', 'solo en `cuenta`: el alias del CBU; sin él, se borra el guardado')
+    .argument('<valor>', 'valor a guardar; en `cuenta`, el CBU o el nombre de una guardada para usarla por defecto')
+    .argument(
+      '[alias]',
+      'solo en `cuenta` con un CBU: el alias del CBU; sin él, si ese CBU ya estaba guardado, se le borra el alias',
+    )
     .allowExcessArguments()
     .addHelpText('after', createConfigSetHelp())
     .action((key: string, value: string, alias: string | undefined, _options: unknown, command: Command) => {
@@ -206,13 +218,7 @@ export function registerConfigCommand(program: Command): void {
       withConfigService((service) => {
         const change = service.repairValue(key, value, alias);
 
-        if (key === 'cotizacion') {
-          writeTerminalNotice(() => COTIZACION_DEPRECATION_WARNING);
-        }
-
-        warnIfDeprecatedKey(key, 'establecer');
-
-        printConfigChange(service, change, command);
+        printConfigChange(service, change, command, deprecationWarnings(key, 'establecer'));
       });
     });
   registerJsonOption(establecerCommand);
@@ -222,15 +228,53 @@ export function registerConfigCommand(program: Command): void {
     .command('eliminar')
     .description('eliminar un valor de configuración')
     .argument('<clave>', 'clave pública de configuración')
-    .action((key: string, _options: unknown, command: Command) => {
+    .argument(
+      '[cuenta]',
+      'solo en `cuenta`: el nombre o el CBU de la que se borra; con una sola guardada, no hace falta',
+    )
+    .action(async (key: string, account: string | undefined, _options: unknown, command: Command) => {
       // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
-      withConfigService((service) => {
-        const change = service.repairUnset(key);
+      const change = withConfigService((service) => service.repairUnset(key, account));
+      // Una cuenta que era la habitual de un cliente se elimina igual: se avisa a quiénes (decidido el 11/12).
+      const clientWarnings = await removedAccountsClientWarnings(change.config, change.removedBankAccounts);
+      const warnings = [...(change.warnings ?? []), ...clientWarnings];
 
-        warnIfDeprecatedKey(key, 'eliminar');
-        printConfigChange(service, change, command);
-      });
+      withConfigService((service) =>
+        printConfigChange(
+          service,
+          { ...change, ...(warnings.length > 0 ? { warnings } : {}) },
+          command,
+          deprecationWarnings(key, 'eliminar'),
+        ),
+      );
     });
   registerJsonOption(eliminarCommand);
   configureSpanishHelp(eliminarCommand);
+
+  const agregarCommand = configCommand.command('agregar').description('sumar un valor a una lista de la configuración');
+
+  configureSpanishHelp(agregarCommand);
+
+  const agregarCuentaCommand = agregarCommand
+    .command('cuenta')
+    .description('guardar otra cuenta bancaria (CBU y alias) para la FCE, sin borrar las guardadas')
+    .argument('<cbu>', 'el CBU, de 22 dígitos')
+    .argument('[alias]', 'el alias del CBU, si lo tiene')
+    .option('--nombre <nombre>', 'un nombre corto para elegirla; sin él, cuenta-<últimos 4 dígitos>')
+    .option('--predeterminada', 'usarla por defecto; la primera que se guarda ya lo es')
+    .addHelpText('after', createConfigAddAccountHelp())
+    .action(
+      (
+        cbu: string,
+        alias: string | undefined,
+        options: { readonly nombre?: string; readonly predeterminada?: boolean },
+        command: Command,
+      ) => {
+        withConfigService((service) => {
+          printConfigChange(service, service.addAccount(cbu, alias, options), command);
+        });
+      },
+    );
+  registerJsonOption(agregarCuentaCommand);
+  configureSpanishHelp(agregarCuentaCommand);
 }

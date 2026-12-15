@@ -11,6 +11,8 @@ const STEP_ERROR = new Error('paso roto');
 interface AfterFailure {
   readonly version: number | Error;
   readonly recorded: boolean | Error;
+  /** Si la tabla `migraciones` está, después del paso (antes, siempre). */
+  readonly table?: boolean;
 }
 
 /**
@@ -27,8 +29,14 @@ function failingMigration(after: AfterFailure): SqliteConnection {
     return value;
   };
 
+  // `migraciones` entera (con sus columnas) antes del paso; después, según `after.table`.
+  const migrationColumns = () =>
+    !failed || after.table !== false
+      ? ['esquema', 'aplicada_el', 'version_arcli', 'copia'].map((name) => ({ name }))
+      : [];
+
   return {
-    all: () => [],
+    all: (sql) => (sql.includes('pragma_table_info') ? migrationColumns() : []),
     close: () => undefined,
     // El paso: lanza y desde ahí vale `after`. BEGIN, ROLLBACK y lo demás no hacen nada.
     exec(sql) {
@@ -67,6 +75,11 @@ describe('migrate, si la transacción lanza (ARQ-29, revisión de #322)', () => 
     ['sigue en from pero está anotada: queda', { recorded: true, version: 1000 }, false],
     ['leer la versión falla: queda', { recorded: false, version: new Error('no se lee la versión') }, false],
     ['leer migraciones falla: queda', { recorded: new Error('no se lee migraciones'), version: 1000 }, false],
+    [
+      'sigue en from y no está la tabla migraciones: se descarta',
+      { recorded: new Error('no such table: migraciones'), table: false, version: 1000 },
+      true,
+    ],
   ])('%s, y sale el error de la migración', (_name, after, discarded) => {
     const backup = backupSpy();
 

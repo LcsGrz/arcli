@@ -5,6 +5,8 @@ import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
+import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
+
 /**
  * `--iva-receptor`, `--ir` y los `--ir-*`: los de la emisión y los de `arcli clientes`. Se leen con
  * `resolveIvaReceptorFlags`.
@@ -136,6 +138,10 @@ export function registerBillingOptions(command: Command): void {
     )
     .option('--cbu <cbu>', 'CBU del emisor para facturas FCE (22 dígitos)')
     .option('--alias <alias>', 'alias del CBU del emisor para facturas FCE')
+    .option(
+      '--cuenta <nombre|CBU>',
+      'cuenta guardada (arcli config agregar cuenta) para facturas FCE: van su CBU y su alias; sin ella, la habitual de --cliente o la predeterminada',
+    )
     .option('--transferencia <modalidad>', 'modalidad de transferencia FCE: sca o adc (por defecto sca)')
     .option('--anulacion', 'NC/ND FCE de anulación (la factura asociada fue rechazada por el comprador)')
     .option('--exportar-pdf', 'generar el PDF del comprobante emitido, aunque la config diga otra cosa (alias: --pdf)')
@@ -151,6 +157,7 @@ export function registerBillingOptions(command: Command): void {
     .option('--receptor-nombre <texto>', 'nombre o razón social del receptor en el PDF')
     .option('--receptor-domicilio <texto>', 'domicilio del receptor en el PDF')
     .option('--previsualizar', 'mostrar la solicitud sin emitir en ARCA')
+    .option(REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION)
     .addOption(new Option('--emitir', 'emitir realmente en ARCA'));
 }
 
@@ -185,6 +192,7 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>>
   '--periodo-hasta': (scope) => scope.isNote && !scope.isElectronicCredit,
   '--cbu': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--alias': (scope) => scope.isElectronicCredit && !scope.isNote,
+  '--cuenta': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--transferencia': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--anulacion': (scope) => scope.isElectronicCredit && scope.isNote,
   // Las notas FCE siempre van sobre un asociado, que trae el receptor.

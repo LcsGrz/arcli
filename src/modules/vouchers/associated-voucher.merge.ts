@@ -17,7 +17,11 @@ const differs = <T>(flag: T | undefined, file: T | undefined): boolean =>
 
 const digits = (cuit: string | undefined): string | undefined => cuit?.replace(/\D/g, '');
 
-/** De otro emisor: el punto de venta de la nota no dice nada del suyo. Sin CUIT es del propio. */
+/**
+ * El asociado es de otro CUIT (`--acuit` o `comprobanteAsociado.cuit`): la regla de A, B, C, FCE y la E. Sin CUIT es
+ * del propio emisor. Compara solo los dígitos, así sirve para la entrada cruda y para el CUIT ya normalizado
+ * (`parseCuit`). De otro emisor, el punto de venta de la nota no dice nada del suyo.
+ */
 export function isForeignAssociated(cuit: string | undefined, emitterCuit: number | undefined): boolean {
   return cuit !== undefined && digits(cuit) !== String(emitterCuit);
 }

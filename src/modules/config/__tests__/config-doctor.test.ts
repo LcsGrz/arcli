@@ -211,6 +211,11 @@ describe('config revisar: plugin de PDF', () => {
     ['sin instalar', { version: '0.2.1' }, /arcli pdf instalar/],
     ['otra versión', { browser: '/b', installedVersion: '0.1.0', version: '0.2.1' }, /0\.1\.0.*0\.2\.1/],
     ['sin navegador', { installedVersion: '0.2.1', version: '0.2.1' }, /pdfNavegador/],
+    [
+      'instalado sin el lockfile de esta versión',
+      { browser: '/b', installedVersion: '0.2.1', staleInstall: true, version: '0.2.1' },
+      /otra versión de ARCLI.*Reinstalalo con `arcli pdf instalar`/,
+    ],
   ])('%s: aviso', (_case, plugin, detail) => {
     expect(pluginCheck('siempre', plugin)).toMatchObject({
       category: 'warning',

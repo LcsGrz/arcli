@@ -19,8 +19,9 @@ import {
   type AdvancedOptions,
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
-import { conceptChoices, initialVoucherKind, ivaRateChoices, noteKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, initialVoucherKind, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
+import { habitualConcept, habitualIvaRate, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
 import {
   copyInvoiceAmounts,
   copyInvoiceReceiver,
@@ -59,6 +60,7 @@ import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
+import { actionChoice } from './action-choice';
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
 import { waitForArca } from './arca-wait';
 import {
@@ -91,7 +93,14 @@ import { emissionStep, type InteractiveSession, previewAndEmit } from './session
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
-import { receiverIvaStep, receiverSteps } from './steps/receiver';
+import { ivaRateSteps } from './steps/iva-rates';
+import {
+  habitualDependency,
+  habitualReceiverStep,
+  receiverIvaStep,
+  receiverSteps,
+  withHabitualAdvanced,
+} from './steps/receiver';
 
 const isOverNote = (state: NoteState): boolean => isNote(state.invoiceKind);
 
@@ -125,6 +134,8 @@ async function askAssociatedKind(
         markIfNew({ description: group.description, name: group.name, value: group.family }, groupNewOptions(group)),
       ),
       family,
+      undefined,
+      { filter: true },
     );
 
     if (chosen === BACK) {
@@ -146,6 +157,8 @@ async function askAssociatedKind(
           options.map(({ newOption, ...option }) => (newOption ? markIfNew(option, newOption) : option)),
           // La elegida antes si es de esta familia; si no, la C.
           options.some((option) => option.value === picked) ? picked : initialVoucherKind(options),
+          undefined,
+          { filter: true },
         ));
 
       if (value === BACK) {
@@ -278,7 +291,7 @@ export function noteSteps(
   verified: VerifiedInvoices = new WeakMap(),
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
-  // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado…" en las notas por período.
+  // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado" en las notas por período.
   const clients = assistantClients(config);
   const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
@@ -312,6 +325,14 @@ export function noteSteps(
       hidden: hiddenNoteOptions(state),
       exchangeRateSuggestion,
       rules: rules(state),
+      // El cliente guardado solo en una nota por período.
+      savedClientPdf: isPeriodNote(state)
+        ? savedClientPdfOf(
+            state,
+            noteKindChoices(state.kind ?? 'credito', requireStepValue(state.invoiceKind, 'invoiceKind')),
+            config,
+          )
+        : undefined,
       voucherKind: noteKindChoices(state.kind ?? 'credito', requireStepValue(state.invoiceKind, 'invoiceKind')),
     }),
     name: 'avanzadas',
@@ -443,6 +464,8 @@ export function noteSteps(
           '¿En qué moneda va la nota?',
           noteCurrencyChoices(invoice),
           previous?.currency ?? state.currency,
+          undefined,
+          { filter: true },
         );
 
         return currency === BACK ? BACK : { currency };
@@ -518,15 +541,30 @@ export function noteSteps(
         voucherKind: (state) => state.invoiceKind && noteKindChoices(state.kind ?? 'credito', state.invoiceKind),
       },
       skip: (state) => !asksOwnNoteData(state),
-    }).map((step) => editable(step, receiverEdit())),
+    }).map((step) =>
+      editable(
+        // Un cliente guardado trae su moneda habitual a los opcionales; la alícuota tiene su pregunta.
+        withHabitualAdvanced(step, {
+          config,
+          read: advancedOf,
+          voucherKind: (state) => state.invoiceKind && noteKindChoices(state.kind ?? 'credito', state.invoiceKind),
+        }),
+        receiverEdit(),
+      ),
+    ),
+    habitualReceiverStep<NoteState>(
+      (state) => state.invoiceKind && noteKindChoices(state.kind ?? 'credito', state.invoiceKind),
+    ),
     {
+      // Otro cliente guardado (u otro receptor) vuelve a precargar el concepto.
+      dependsOn: [habitualDependency('concepto')],
       edit: conceptEdit(),
       name: 'concepto',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
         const concept = await chooseStep(
           '¿Qué concepto ajusta la nota?',
           conceptChoices(),
-          previous?.concept ?? config.conceptoPorDefecto,
+          previous?.concept ?? habitualConcept(state) ?? config.conceptoPorDefecto,
         );
 
         return concept === BACK ? BACK : { concept };
@@ -575,25 +613,24 @@ export function noteSteps(
       }),
       ivaConditionEdit(),
     ),
-    {
-      // La deducida de la factura es la que arranca marcada; el texto cambia si la nota es de periodo.
-      dependsOn: ['tipo-factura', 'asociacion', 'factura'],
+    // La deducida de la factura es la que arranca marcada; el texto cambia si la nota es de periodo. Con "Varias
+    // alícuotas", cada una con su monto; si la factura tiene varias, arranca con las suyas.
+    ...ivaRateSteps<NoteState>({
+      amounts: fieldLens('ivaRateAmounts'),
+      currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
+      dependsOn: ['tipo-factura', 'asociacion', 'factura', habitualDependency('alicuotaIva')],
+      // La deducida, la habitual del cliente guardado o, como el CLI sin `--alicuota`, la de la config o 21%.
+      initial: (state) => state.ivaRate ?? habitualIvaRate(state, state.invoiceKind) ?? defaultIvaRate(config),
+      message: (state) => (asksOwnNoteData(state) ? 'Alícuota de IVA:' : 'Alícuota de IVA del comprobante:'),
       name: 'alicuota',
-      run: async (state, { previous }) => {
-        const ivaRate = await chooseStep(
-          asksOwnNoteData(state) ? 'Alícuota de IVA:' : 'Alícuota de IVA del comprobante:',
-          ivaRateChoices(),
-          // La elegida antes, la deducida de la factura o, como el CLI sin `--alicuota`, la de la config o 21%.
-          previous?.ivaRate ?? defaultIvaRate(config, state.ivaRate),
-        );
-
-        return ivaRate === BACK ? BACK : { ivaRate };
-      },
-      // En la C no hay IVA; si la factura deja deducir la alicuota, no se pregunta.
+      rate: fieldLens('ivaRate'),
+      // En la C no hay IVA; si la factura deja deducir la alicuota, o se anula entera con las suyas, no se pregunta.
       skip: (state) =>
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
-        (!asksOwnNoteData(state) && Boolean(state.ivaRate)),
-    },
+        (!asksOwnNoteData(state) &&
+          (Boolean(state.ivaRate) || (state.annulsTotal === true && Boolean(state.ivaRateAmounts?.length)))),
+      taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
+    }),
     {
       // Es sobre la factura elegida.
       dependsOn: ['factura'],
@@ -601,11 +638,7 @@ export function noteSteps(
       run: async (_state, { previous }) => {
         const cancellation = await chooseStep(
           '¿El comprador rechazó la factura?',
-          // Responde un dato: sin íconos (UI-49).
-          [
-            { name: 'Sí, es una nota de anulación', value: true },
-            { name: 'No', value: false },
-          ],
+          [actionChoice('check', 'Sí, es una nota de anulación', true), actionChoice('cross', 'No', false)],
           previous?.cancellation,
         );
 
@@ -735,7 +768,7 @@ function redoWithArca(
     writeTerminalOutput(
       noticePanel(
         `Para seguir con ${formatVoucherWithArticle(invoiceKind)} ${formatVoucherNumber(pointOfSale, arca.number)} como la tiene ARCA, respondé lo que cambió. Para elegir otra, volvé hasta "¿Sobre qué ${formatVoucherLabel(invoiceKind)}?".`,
-        'muted',
+        'info',
       ),
     );
 
@@ -789,8 +822,11 @@ async function previewNote(
     { pending: true },
   );
 
-  for (const text of result.verification ? describeAssociatedVerification(result.verification) : []) {
-    writeTerminalOutput(noticePanel(text, 'warning'));
+  // Entre preguntas: un solo aviso corto, con un párrafo por texto, aunque sean dos.
+  const verification = result.verification ? describeAssociatedVerification(result.verification) : [];
+
+  if (verification.length > 0) {
+    writeTerminalOutput(noticePanel(verification.join('\n\n'), 'warning'));
   }
 
   writeLocalDataNotices(

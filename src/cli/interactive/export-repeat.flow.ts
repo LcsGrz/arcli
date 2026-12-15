@@ -293,7 +293,7 @@ export async function runExportRepeatFlow(
     { fixed: 'repetido' },
   );
   const state = await runWizard<ExportRepeatState>(
-    exportRepeatSteps(session, gateway, tables, pointOfSale),
+    exportRepeatSteps(session, gateway.asking, tables, pointOfSale),
     {},
     undefined,
     {

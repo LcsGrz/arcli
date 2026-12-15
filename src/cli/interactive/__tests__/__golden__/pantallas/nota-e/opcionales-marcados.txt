@@ -17,11 +17,20 @@
   · Factura de exportación E (nuevo) — A un cliente del exterior: servicios o bienes
   = Factura de exportación E (nuevo)
 
-? [texto] Punto de venta de la factura E:
+? [lista] ¿Sobre qué factura de exportación E?
+  arranca en: (ninguna)
+    --- ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+  · 00003-00000007   ·    10/11/2026   ·    ACME LLC   ·    1.500 USD   ·   CAE 76443017205075
+    --- ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+    ---
+  · # Ingresar el número a mano… — Uno más viejo o de otro punto de venta
+  = # Ingresar el número a mano…
+
+? [texto] Punto de venta:
   por defecto: "3"
   = "3"
 
-? [texto] Número de la factura E:
+? [texto] Número:
   = "7"
 
 == pantalla ==
@@ -70,7 +79,7 @@
 ? [lista] Importe total de la nota de crédito de exportación E: 500 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
   = ✓ Confirmar
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
@@ -111,7 +120,7 @@
       │  Moneda                           Dólares estadounidenses (USD), cotización  │
       │                                   1.174,60                                   │
       │  Forma de pago                    Transferencia Internacional                │
-      │  Observaciones                    Ajuste de precio                           │
+      │  Observaciones del comprobante    Ajuste de precio                           │
       │  Número                           00003-00000001                             │
       │  Fecha del comprobante            17/11/2026                                 │
       │                                                                              │

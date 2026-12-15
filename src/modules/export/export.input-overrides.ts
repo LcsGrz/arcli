@@ -6,6 +6,8 @@ import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from '.
 import { DEFAULT_EXPORT_CURRENCY_CODE } from './export.types';
 
 interface Levels {
+  /** Los valores habituales del cliente guardado del exterior (`exportHabitualOf`). */
+  readonly client?: ExportJsonInput;
   readonly file: ExportJsonInput;
   readonly flags: ExportJsonInput;
   readonly voucherKind: ExportVoucherKind;
@@ -37,16 +39,19 @@ function changesClientName({ file, flags }: Levels): boolean {
 
 /**
  * La cotizacion del archivo es de su moneda. Si no la dice, en la factura es la de la E por defecto; en una nota sale
- * del asociado, asi que no se sabe y no va.
+ * del asociado, asi que no se sabe y no va. La moneda habitual del cliente guardado cuenta como un flag si el archivo
+ * no dice la suya (si la dice, gana a la habitual).
  */
-function changesRateCurrency({ file, flags, voucherKind }: Levels): boolean {
-  if (flags.codigoMoneda === undefined) {
+function changesRateCurrency({ client, file, flags, voucherKind }: Levels): boolean {
+  const currency = flags.codigoMoneda ?? (file.codigoMoneda === undefined ? client?.codigoMoneda : undefined);
+
+  if (currency === undefined) {
     return false;
   }
 
   const fileCurrency = file.codigoMoneda || (isExportNote(voucherKind) ? undefined : DEFAULT_EXPORT_CURRENCY_CODE);
 
-  return fileCurrency === undefined || !isSameCurrency(flags.codigoMoneda, fileCurrency);
+  return fileCurrency === undefined || !isSameCurrency(currency, fileCurrency);
 }
 
 /** Que flag hace que cada dato del archivo no vaya. */

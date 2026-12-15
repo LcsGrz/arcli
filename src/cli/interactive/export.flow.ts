@@ -8,6 +8,8 @@ import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { clientDataFromExportResult } from '../../modules/export/export.save-client';
+import type { CachedExportGateway } from '../../modules/export/export.table-cache';
+import { describeQueryFailure, isRetryableTableError } from '../../modules/export/export.tables';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
@@ -75,10 +77,13 @@ import {
 import {
   askClientName,
   CLIENT_DEPENDENCY,
+  habitualDependency,
+  habitualOf,
   SAVED_COUNTRY_DEPENDENCY,
   savedDestination,
   savedFor,
   savedInCountry,
+  withHabitualLanguage,
 } from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
@@ -103,6 +108,7 @@ import {
 } from './steps/export';
 import { exportItemsStep } from './steps/export-items';
 import { SKIP_HINT } from './text-hints';
+import { tolerantTableLoader } from './tolerant-table';
 
 interface ExportFlowLoaders {
   readonly activities: () => Promise<readonly ExportActivity[]>;
@@ -160,6 +166,7 @@ function exportSteps(
   const currencyStep = exportCurrencyStep<ExportFlowState>({
     currencies: loaders.currencies,
     currency: fieldLens('currencyCode'),
+    initial: (state) => habitualOf(state).codigoMoneda,
   });
   const currencyOf = (state: ExportFlowState) => state.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE;
   // Lo que se edita desde "¿Emitimos?" (TUI-29): todo menos el tipo de comprobante y el punto de venta, que no son
@@ -176,7 +183,22 @@ function exportSteps(
     {
       edit: textEdit('cliente', 'Cliente', (state) => state.clientName),
       name: 'cliente',
-      run: (_state, { previous }) => askClientName(clients, tables, previous),
+      run: async (state, { previous }) => {
+        const answer = await askClientName(clients, tables, previous);
+
+        if (answer === BACK) {
+          return BACK;
+        }
+
+        // Lo que precarga el cliente: los pasos que lo usan dependen de esto (`habitualDependency`). El idioma va a
+        // los opcionales.
+        const habitual = answer.savedClient?.habitual;
+        const savedClientHabitual = habitual && Object.keys(habitual).length > 0 ? habitual : undefined;
+
+        return answer.savedClient
+          ? { ...answer, options: withHabitualLanguage(state.options, answer.savedClient), savedClientHabitual }
+          : { ...answer, savedClientHabitual };
+      },
       // "Emitir una factura a este cliente" del menú Clientes ya lo trae.
       skip: (state) => state.savedClient?.fromMenu === true,
     },
@@ -289,16 +311,19 @@ function exportSteps(
       },
     },
     {
+      // Otro cliente guardado (u otro escrito) con otro tipo habitual vuelve a precargarlo.
+      dependsOn: [habitualDependency('tipoExpo')],
       edit: exportTypeEdit(),
       name: 'tipo',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
         const exportType = await chooseStep<ExportType>(
           '¿Qué exportás?',
           exportTypeChoices(),
-          previous?.exportType ?? DEFAULT_EXPORT_TYPE,
+          previous?.exportType ?? habitualOf(state).tipoExpo ?? DEFAULT_EXPORT_TYPE,
         );
 
-        // La fecha de pago solo va en servicios y otros: si se vuelve y se elige bienes, no queda la anterior.
+        // La fecha de pago solo va en servicios y otros: si se vuelve y se elige bienes, no queda la anterior. Fuera de
+        // bienes no se pregunta el incoterm: el habitual lo pone la entrada (`buildExportInput`), como `--cliente`.
         return exportType === BACK ? BACK : { exportType, incoterm: undefined, paymentDate: undefined };
       },
     },
@@ -306,6 +331,7 @@ function exportSteps(
     // escribir.
     {
       ...currencyStep,
+      dependsOn: [habitualDependency('codigoMoneda')],
       edit: exportCurrencyEdit(currencyOf),
       // Otra moneda descarta como pagan; en pesos no se pregunta.
       run: async (state, options) => {
@@ -344,30 +370,33 @@ function exportSteps(
     ),
     // Sin "Monto total": el total es la suma de los items, que ARCA exige (NAV-10). Los precios van en la moneda: si
     // cambia, los items se conservan y el paso avisa que hay que revisar los importes. Otra moneda olvida la respuesta
-    // pero no la lista, que guarda en el memo de la moneda: al editar solo "Moneda" tambien se vuelve aca (HE3).
+    // pero no la lista, que guarda en el memo del cliente (un paso que nunca se olvida): al editar solo "Moneda" tambien
+    // se vuelve aca (HE3), y otro cliente con otra moneda habitual, que olvida la moneda, tampoco la pierde.
     editable(
       exportItemsStep<ExportFlowState>({
         currency: currencyOf,
         dependsOn: [{ fields: ['currencyCode'], step: 'moneda' }],
         items: fieldLens('items'),
-        memoOf: 'moneda',
+        memoOf: 'cliente',
         units: loaders.units,
         voucher: formatVoucherWithArticle(EXPORT_VOUCHER_KIND),
       }),
       exportItemsEdit(currencyOf),
     ),
     {
+      dependsOn: [habitualDependency('incoterm')],
       edit: incotermEdit(),
       name: 'incoterm',
-      run: async (_state, { previous }) => {
-        const list = await waitForArca('Consultando incoterms...', loaders.incoterms);
+      run: async (state, { previous }) => {
+        const marked = previous?.incoterm ?? habitualOf(state).incoterm;
+        const list = await tolerantTableLoader('incoterms', 'Consultando incoterms...', loaders.incoterms)();
 
-        // ARCA devolvio la tabla vacia: la lista sin filas es una pregunta de texto, y va sin validar contra la tabla,
-        // como la actividad (el servicio avisa).
+        // Sin la tabla (ARCA la devolvio vacia o fallo: `tolerantTableLoader`), la lista sin filas es una pregunta de
+        // texto, y va sin validar contra la tabla, como la actividad (la vista previa avisa).
         if (list.length === 0) {
           const typed = await chooseOrTypeStep<string>('Incoterm (ARCA no devolvió la lista), por ejemplo FOB:', [], {
             parse: (value) => value.trim().toUpperCase(),
-            previous: previous?.incoterm,
+            previous: marked,
             validate: (value) => (value.trim() ? true : 'El incoterm es obligatorio en la factura E de bienes.'),
           });
 
@@ -384,7 +413,9 @@ function exportSteps(
             name: entry.code,
             value: entry.code,
           })),
-          previous?.incoterm,
+          list.find((entry) => entry.code.trim().toUpperCase() === marked?.toUpperCase())?.code,
+          undefined,
+          { filter: true },
         );
 
         return incoterm === BACK
@@ -403,9 +434,10 @@ function exportSteps(
       skip: (state) => state.exportType !== BILLS_EXPORT_TYPE,
     },
     {
+      dependsOn: [habitualDependency('formaPago')],
       edit: paymentTermsEdit(),
       name: 'forma-pago',
-      run: async (_state, { previous }) => {
+      run: async (state, { previous }) => {
         // Sugerencias de una lista donde tambien se escribe (TUI-26): ARCA la toma como texto libre. Arranca en la de
         // por defecto, que el comando equivalente no lleva (`--forma-pago` solo si es otra).
         const answer = await chooseOrTypeStep<string>(
@@ -416,7 +448,7 @@ function exportSteps(
             parse: (text) => text,
             // Texto libre: "Transferencia" va tal cual, no como "Transferencia Internacional".
             preferTyped: true,
-            previous: previous?.paymentTerms,
+            previous: previous?.paymentTerms ?? habitualOf(state).formaPago,
             validate: validateExportText('paymentTerms', 'La forma de pago'),
           },
         );
@@ -508,11 +540,12 @@ async function offerExportPdf(
 /**
  * El cierre de los flujos de la E y sus notas (`closeWithEmission`), con los casos de uso de `arcli fe`, `nce` y `nde`.
  * Sin `activity` (las notas la toman del asociado), el comando equivalente no la repite. `associated` es el comprobante
- * que ajusta la nota, ya leido por el flujo: no se consulta otra vez.
+ * que ajusta la nota, ya leido por el flujo: no se consulta otra vez. Con el gateway del comprobante
+ * (`createExportVoucherGateway`), si una tabla no contesto a tiempo, la vista previa ofrece volver a consultarla.
  */
 export async function emitExportVoucher(
   session: InteractiveSession,
-  gateway: ExportGateway,
+  gateway: CachedExportGateway | ExportGateway,
   rawInput: ExportVoucherInput,
   context: EmissionContext<ExportPreview> = WITHOUT_EDIT,
   options: {
@@ -524,6 +557,9 @@ export async function emitExportVoucher(
 ): Promise<typeof BACK | boolean | { readonly edit: readonly string[] }> {
   const { runtime } = session;
   const { activity, associated, savedClient } = options;
+  const timeouts = 'tableTimeouts' in gateway ? gateway.tableTimeouts : undefined;
+  // Las tablas que no contestaron a tiempo en la ultima vista previa (`cacheExportTables`), sin repetir.
+  let timedOut: readonly string[] = [];
   // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
 
@@ -563,13 +599,29 @@ export async function emitExportVoucher(
       generatePdf: (result, _previewed, pdf, delivery) =>
         offerExportPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: input.pdf,
-      preview: () =>
-        waitForArca('Consultando WSFEX...', () =>
-          previewExport({ associated, clock: systemClock, gateway, input, runtime }),
-        ),
+      preview: async () => {
+        const before = timeouts?.log().length ?? 0;
+        const previewed = await waitForArca('Consultando WSFEX...', () =>
+          previewExport({ associated, clock: systemClock, countsTableDeadlines: false, gateway, input, runtime }),
+        );
+
+        timedOut = [...new Set(timeouts?.log().slice(before))];
+
+        return previewed;
+      },
       queryErrors: true,
       receiver: (result) => clientDataFromExportResult(result),
       runtime,
+      unreadTables: timeouts && {
+        // Una tabla obligatoria (`required` en `resolveExportCatalogs`) que corto la vista previa.
+        blocking: (error) => {
+          const table = 'failedTable' in gateway ? gateway.failedTable(error) : undefined;
+
+          return table && isRetryableTableError(error) ? { reason: describeQueryFailure(error), table } : undefined;
+        },
+        forget: timeouts.forget,
+        timedOut: () => timedOut,
+      },
     },
     context,
   );
@@ -616,18 +668,23 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
         tables,
         configuredActivity,
         {
-          activities: activitiesLoader(gateway),
-          currencies: currenciesLoader(gateway),
+          // Las preguntas vuelven a consultar una tabla que no contesto a tiempo (`asking`); la vista previa, no.
+          activities: activitiesLoader(gateway.asking),
+          currencies: currenciesLoader(gateway.asking),
           exchangeRate: exportExchangeRateLoader(gateway),
-          incoterms: () => gateway.getIncoterms(),
-          languages: () => gateway.getLanguages(),
-          units: () => gateway.getUnits(),
+          incoterms: () => gateway.asking.getIncoterms(),
+          languages: () => gateway.asking.getLanguages(),
+          units: () => gateway.asking.getUnits(),
         },
         clients,
       ),
     ),
     fromMenu
-      ? { clientName: fromMenu.name ?? fromMenu.ref, options: {}, savedClient: { ...fromMenu, fromMenu: true } }
+      ? {
+          clientName: fromMenu.name ?? fromMenu.ref,
+          options: withHabitualLanguage({}, fromMenu),
+          savedClient: { ...fromMenu, fromMenu: true },
+        }
       : { options: {} },
     undefined,
     {

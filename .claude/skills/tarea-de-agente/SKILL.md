@@ -17,7 +17,7 @@ Te llama el orquestador (la sesión principal) con un brief: el pedido, el nivel
    git log --oneline -1 HEAD; git merge-base --is-ancestor origin/dev HEAD && echo ok
    ```
 
-   Si no da `ok` y todavía no hiciste commits, `git switch -C <rama> origin/dev`. La rama se llama `<tipo>/<ticket>-<tema>` (`fix/rev-63-docnro-cf`). Después `yarn install --frozen-lockfile`.
+   Si no da `ok` y todavía no hiciste commits, `git switch -C <rama> origin/dev`. La rama se llama `<tipo>/<tema>` (`fix/docnro-cf`), sin el id del ticket: los tickets son privados. Después `yarn install --frozen-lockfile`.
 
 2. **Leé** `AGENTS.md`, [docs/estandares.md](../../../docs/estandares.md) y lo que tu definición dice para tu capa. Si el brief contradice algo de eso, frená y decilo en el informe en vez de elegir.
 

@@ -68,7 +68,7 @@ CREATE TABLE documentos (id INTEGER PRIMARY KEY, cae TEXT NOT NULL REFERENCES co
   guardado_el TEXT NOT NULL, version_arcli TEXT NOT NULL) STRICT;
 CREATE UNIQUE INDEX documentos_sin_repetir ON documentos (cae, clase, huella);
 CREATE TABLE eventos (id INTEGER PRIMARY KEY, cae TEXT REFERENCES comprobantes (cae),
-  tipo TEXT NOT NULL,       -- guardado | completado | diferencia | reemplazo | conflicto-numero | pdf | email | fce-estado | base-repuesta (abierto)
+  tipo TEXT NOT NULL,       -- guardado | completado | diferencia | reemplazo | conflicto-numero | pdf | email | fce-estado | base-repuesta | esquema-repuesto (abierto)
   ocurrido_el TEXT NOT NULL, version_arcli TEXT NOT NULL,
   datos TEXT CHECK (datos IS NULL OR (json_valid(datos) AND json_type(datos) = 'object'))) STRICT;
 CREATE INDEX eventos_por_comprobante ON eventos (cae, tipo, ocurrido_el);

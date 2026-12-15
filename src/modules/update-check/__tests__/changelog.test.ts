@@ -293,6 +293,24 @@ describe('extractChangelog: textos largos y secciones desconocidas', () => {
     });
   });
 
+  it.each([
+    ['larga', `Comprobantes ${'e'.repeat(30)}`],
+    ['que llena el renglón', `${'a'.repeat(33)} ${'c'.repeat(33)}`],
+  ])('un título de dos palabras con dos puntos pero largo (%s) es el título, no una categoría', (_, title) => {
+    expect(changesOf(`- **${title}:** el detalle del cambio.`)).toEqual([
+      { kind: 'agregado', nested: false, text: title },
+    ]);
+  });
+
+  it('una categoría de 24 letras todavía es categoría', () => {
+    const topic = `Modo ${'x'.repeat(19)}`;
+
+    expect(topic).toHaveLength(24);
+    expect(changesOf(`- **${topic}:** el detalle.`)).toEqual([
+      { kind: 'agregado', nested: false, text: 'el detalle.', topic },
+    ]);
+  });
+
   it('un cambio antes de las secciones o en una que no es de Keep a Changelog es `otro`', () => {
     const markdown = '## [3.0.0] - 2026-12-01\n\n- Suelto.\n\n### 🧪 Experimental\n\n- Probando.\n';
 

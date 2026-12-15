@@ -103,8 +103,8 @@ async function run(
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
     read.stdout += chunk;
 
-    // Con el menu ya dibujado y las conexiones abiertas.
-    if (keys !== undefined && stripVTControlCharacters(read.stdout).includes('para filtrar')) {
+    // Con el menu ya dibujado (su ayuda de teclas, la ultima linea, dice "esc salir") y las conexiones abiertas.
+    if (keys !== undefined && stripVTControlCharacters(read.stdout).includes('esc salir')) {
       const pressed = keys;
 
       keys = undefined;
@@ -337,14 +337,21 @@ describe.skipIf(process.platform === 'win32')('Ctrl+C en el asistente con ARCA c
   const MENU = '¿Qué querés hacer?';
   const count = (text: string, part: string) => text.split(part).length - 1;
 
-  it('en "Estado de ARCA" vuelve al menú con "Cancelado."; después Esc sale con 0', async () => {
+  it('en Consultas > "Estado de ARCA" vuelve al menú con "Cancelado."; después Esc sale con 0', async () => {
     let menusAtCut: number | undefined;
     let isLeaving = false;
+    let inQueries = false;
     const result = await run([], {
-      // "Estado de ARCA" es la octava opción, después de Clientes.
-      keys: `${'\u001B[B'.repeat(7)}\r`,
+      // "Consultas" es la séptima opción, y adentro "Estado de ARCA" es la última (la novena).
+      keys: `${'\u001B[B'.repeat(6)}\r`,
       onOutput: ({ stderr, stdout }, child) => {
-        if (menusAtCut === undefined && stripVTControlCharacters(stderr + stdout).includes('Consultando ARCA...')) {
+        if (!inQueries && stripVTControlCharacters(stdout).includes('¿Qué querés consultar?')) {
+          inQueries = true;
+          child.stdin.write(`${'\u001B[B'.repeat(8)}\r`);
+        } else if (
+          menusAtCut === undefined &&
+          stripVTControlCharacters(stderr + stdout).includes('Consultando ARCA...')
+        ) {
           menusAtCut = count(stdout, MENU);
           child.kill('SIGINT');
         } else if (menusAtCut !== undefined && !isLeaving && count(stdout, MENU) > menusAtCut) {

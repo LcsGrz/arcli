@@ -4,15 +4,22 @@ import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
 import {
   attentionNoticesPanel,
   attentionPanel,
+  type BatchOutcome,
+  batchOutcomeMark,
   certificateBanner,
+  commandPanel,
   dataPanel,
   errorListPanel,
   formatSalesPointRows,
   formatSalesPointsFailed,
+  moreHint,
   noticePanel,
+  pager,
   pointerRow,
   productionBanner,
   renderRowActionsList,
+  scrollHint,
+  scrollWindow,
   sectionHeading,
   sheetPanel,
   statusBar,
@@ -23,6 +30,7 @@ import {
 import { formatAppError } from '../../ui/presenters';
 import {
   badge,
+  codeSpans,
   colorize,
   highlightJsonValues,
   renderJson,
@@ -42,17 +50,19 @@ import { serializeBillingResult } from '../billing/billing.serialize';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import {
+  formatCertificateReplacementAsText,
   formatCertificateStatusAsText,
   formatGeneratedRequestAsText,
   formatImportedCertificateAsText,
 } from '../certificates/certificate.presenter';
 import {
   formatConfigAsText,
+  formatConfigChangeWarnings,
   formatConfigDoctorAsText,
   serializeConfig,
   serializeConfigDoctor,
 } from '../config/config.presenter';
-import type { ArcliConfig } from '../config/config.schemas';
+import { type ArcliConfig, COTIZACION_DEPRECATION_WARNING } from '../config/config.schemas';
 import { buildConfigDoctorReport } from '../config/config-doctor';
 import { formatFceObligationAsText } from '../fce/fce-obligation.presenter';
 import { configSalesPointOptions, type SalesPointOption, salesPointOptions } from '../interactive/sales-points';
@@ -80,10 +90,16 @@ import {
 import { formatPdfPluginStatusAsText } from '../pdf/pdf.presenter';
 import { renderUpdateDetails, renderUpdateNoticePanel } from '../update-check/update-check.presenter';
 import type { UpdateCheckResult } from '../update-check/update-check.service';
+import { formatVatBookReplacementAsText } from '../vat-book/vat-book.presenter';
 import type { VoucherCheckAnswer, VoucherCheckReport } from '../voucher-check/voucher-check';
 import { formatVoucherCheckAsText } from '../voucher-check/voucher-check.presenter';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
-import { formatVoucherDetailAsText, formatVoucherListAsText, savedLegend } from '../vouchers/voucher-history.presenter';
+import {
+  alignVoucherPickerRows,
+  formatVoucherDetailAsText,
+  formatVoucherListAsText,
+  savedLegend,
+} from '../vouchers/voucher-history.presenter';
 import { originsLegend } from '../vouchers/voucher-list.presenter';
 
 import {
@@ -93,6 +109,7 @@ import {
   sampleEmittedClientSaves,
   sampleUnreadableClients,
 } from './client-samples';
+import { buildExportSamples } from './export-samples';
 import { buildLocalDataSamples } from './local-data-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
 
@@ -110,6 +127,7 @@ export type StorybookScene =
   | 'consultas'
   | 'datos'
   | 'errores'
+  | 'exportacion'
   | 'json';
 
 function createVoucherKind(partial: Partial<VoucherKindDefinition>): VoucherKindDefinition {
@@ -240,6 +258,7 @@ function buildColorsScene(): string {
     `${badge('WARN', 'warning')} ${toneText('Observaciones o sugerencias', 'warning')}`,
     `${badge('ERROR', 'danger')} ${toneText('Errores o bloqueos', 'danger')}`,
     `${badge('DEBUG', 'debug')} ${toneText('Storybook y debug visual', 'debug')}`,
+    `${badge('CODE', 'code')} ${codeSpans(toneText('Comandos en un texto, como `arcli config revisar`', 'neutral'))}`,
   ].join('\n\n');
 }
 
@@ -255,7 +274,7 @@ const BORDER_SAMPLES: ReadonlyArray<
   ['ticket', 'Factura', 'Comprobantes: vista previa y resultado', 'success', 'RESULTADO'],
   ['error', 'Error', 'Errores del CLI o de ARCA', 'danger'],
   ['attention', 'Observaciones', 'Observaciones de ARCA y avisos del régimen FCE', 'warning'],
-  ['tip', 'Sugerencias', 'Sugerencias para resolver un problema', 'warning'],
+  ['tip', 'Sugerencias', 'Sugerencias para resolver un problema, como `arcli config revisar`', 'warning'],
   ['sheet', 'Configuración', 'Fichas de consulta: configuración y régimen FCE', 'info'],
   ['checklist', 'Revisión', 'Revisión de configuración', 'success', 'VEREDICTO'],
   ['listing', 'Últimos comprobantes', 'Listados en tabla, como los últimos comprobantes', 'info'],
@@ -280,10 +299,7 @@ function buildBordersScene(): string {
       width: 'compact',
     }),
   );
-  const command = renderPanel({
-    borderType: 'command',
-    content: [colorize('Esto equivale a:', 'muted'), 'arcli fc -m 1000 --cs --consumidor-final --testing --emitir'],
-  });
+  const command = commandPanel('Esto equivale a:', 'arcli fc -m 1000 --cs --consumidor-final --testing --emitir');
 
   return [
     sceneTitle('Bordes', 'Un estilo por tipo de panel; ARCLI_ASCII=1 los cambia por ASCII'),
@@ -309,7 +325,8 @@ function buildBordersScene(): string {
   ].join('\n\n');
 }
 
-function buildBillingScene(): string {
+/** `fromApp`: las pantallas de comprobantes que arma la app CLI, como la revisión de `--revisar`. */
+function buildBillingScene(fromApp: readonly string[] = []): string {
   const preview = formatBillingResultAsText(
     createBillingResult({
       dryRun: true,
@@ -378,13 +395,24 @@ function buildBillingScene(): string {
 
   const bruto = formatBillingResultAsText(createBillingResult(), { raw: true });
 
+  // Un lote de `--cargar`: el lugar va en el titulo del recuadro, en la vista previa y en la emision.
+  const batchItem = formatBillingResultAsText(createBillingResult(), {
+    batchPosition: { index: 3, total: 7 },
+    previewShown: true,
+  });
+
   return [
-    sceneTitle('Comprobantes', 'Preview, aprobado, observado, rechazado y bruto'),
+    sceneTitle(
+      'Comprobantes',
+      'Preview, aprobado, observado, rechazado, bruto, uno de un lote y la revisión de un lote',
+    ),
     preview,
     approved,
     observed,
     rejected,
     bruto,
+    batchItem,
+    ...fromApp,
   ].join('\n\n');
 }
 
@@ -407,6 +435,8 @@ function buildConfigScene(): string {
     sceneTitle('Configuración', 'Vista actual, revisión y paso a producción'),
     formatConfigAsText(config, { pdfFolder: '~/arcli/comprobantes', ticketPath: '/Users/demo/.arcli/tickets' }),
     formatConfigDoctorAsText(doctor),
+    // `config establecer cotizacion`: la clave deprecada, en la caja de avisos debajo de la config.
+    formatConfigChangeWarnings(undefined, [COTIZACION_DEPRECATION_WARNING]),
     productionBanner({ certificate: 'ok', key: 'ok', sessionInTesting: false }),
     productionBanner({ certificate: 'falta', key: 'falta', sessionInTesting: false }),
     productionBanner({
@@ -429,8 +459,8 @@ function buildClientsScene(): string {
   return [
     sceneTitle('Clientes', 'Lista, búsqueda, fichas, agregar y eliminar'),
     ...buildClientSamples(),
-    attentionPanel('Padrón', SAMPLE_PADRON_WARNING),
-    attentionPanel('Datos locales', sampleUnreadableClients()),
+    attentionNoticesPanel('Padrón', [SAMPLE_PADRON_WARNING]),
+    attentionNoticesPanel('Datos locales', [sampleUnreadableClients()]),
     formatAppError(sampleClientNotFound()),
     sectionHeading('Después de emitir: guardar el receptor como cliente'),
     noticePanel(sampleEmittedClientSaves().saved, 'success'),
@@ -502,7 +532,7 @@ function buildQueriesScene(): string {
   return [
     sceneTitle(
       'Consultas',
-      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, config y plugin de PDF',
+      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, libro IVA, config y plugin de PDF',
     ),
     formatPadronAsText({
       environment: 'testing',
@@ -642,6 +672,7 @@ function buildQueriesScene(): string {
     ),
     formatMonotributoCategoryAsText(monotributo, 'E'),
     formatMonotributoFullAsText(monotributo),
+    formatVatBookReplacementAsText('/ruta/a/libro-iva-20333333334-202611', '2026-11'),
     formatPdfPluginStatusAsText({
       browser: '/ruta/al/navegador',
       browserSource: 'sistema',
@@ -656,7 +687,7 @@ function buildQueriesScene(): string {
 
 function buildCertificatesScene(): string {
   return [
-    sceneTitle('Certificados', 'Estado por entorno, pedido nuevo y certificado importado'),
+    sceneTitle('Certificados', 'Estado por entorno, pedido nuevo, reemplazar y certificado importado'),
     formatCertificateStatusAsText(
       [
         {
@@ -679,6 +710,7 @@ function buildCertificatesScene(): string {
       keyPath: '/ruta/a/testing.key',
       requestPath: '/ruta/a/testing.csr',
     }),
+    formatCertificateReplacementAsText('Ya hay un certificado de testing configurado: /ruta/a/testing.crt.'),
     formatImportedCertificateAsText({
       alias: 'arcli',
       certificatePath: '/ruta/a/testing.crt',
@@ -688,6 +720,13 @@ function buildCertificatesScene(): string {
       keyPath: '/ruta/a/testing.key',
       replaced: true,
     }),
+  ].join('\n\n');
+}
+
+function buildExportScene(): string {
+  return [
+    sceneTitle('Exportación', 'Factura E y sus notas: vista previa, aprobada, rechazada, lista, vacía y detalle'),
+    ...buildExportSamples(savedLegend({ kind: 'local', savedAt: SAMPLE_SAVED_AT })),
   ].join('\n\n');
 }
 
@@ -750,7 +789,7 @@ function localSavePanels(): string[] {
         recovered: {
           // Con la hora como en los nombres reales: HHMMSS.
           restoredFrom: 'datos/20111111112/testing/copias/comprobantes-2026-11-17-093000.db',
-          setAside: 'datos/20111111112/testing/comprobantes.danada-2026-11-18-150000.db',
+          setAside: 'datos/20111111112/testing/comprobantes.rota-2026-11-18-150000.db',
         },
       }),
     ],
@@ -843,10 +882,7 @@ function buildComponentsScene(): string {
   ].join('\n');
 
   return [
-    sceneTitle(
-      'Componentes',
-      'Banners, avisos, un panel de cada rol, la lista con acciones por fila y la de puntos de venta',
-    ),
+    sceneTitle('Componentes', 'Banners, avisos, un panel de cada rol, listas, el paginador y lo que queda afuera'),
     notice,
     certificateNotice,
     expiredCertificateNotice,
@@ -859,10 +895,14 @@ function buildComponentsScene(): string {
     ),
     ticketPanel(
       'Demo comprobante',
-      renderKeyValueRows(ticketRows, { labelWidth: resolveKeyValueLabelWidth('ticket', ticketRows) }),
+      renderKeyValueRows(ticketRows, { labelWidth: resolveKeyValueLabelWidth('ticket', ticketRows), panel: 'ticket' }),
       { footer: toneText('APROBADO', 'success'), tone: 'success' },
     ),
-    attentionPanel('Demo avisos', `${uiSymbol('bullet')} La cotización sale de ARCA.`),
+    attentionPanel('Demo confirmación', 'Se elimina la cuenta galicia de la configuración. Lo emitido no cambia.'),
+    attentionNoticesPanel('Demo avisos', [
+      'La cotización sale de ARCA.',
+      { items: ['`--cbu`', '`--alias`'], text: 'Estos flags no aplican a la Factura C y se ignoran:' },
+    ]),
     ...localSavePanels(),
     ...associatedVerificationNotices(),
     tipPanel('Demo sugerencias', `${uiSymbol('bullet')} Revisá \`--fecha\`.`),
@@ -872,8 +912,90 @@ function buildComponentsScene(): string {
       renderObject({ cae: '86120020280000', payload: { CbteTipo: 11, ImpTotal: 1, PtoVta: 3 }, resultado: 'A' }),
     ),
     dataPanel('Demo lista con acciones por fila', rowActionsDemo),
+    dataPanel('Demo filas de un selector de comprobantes', voucherRowsDemo()),
     dataPanel('Demo punto de venta de la lista de ARCA', salesPointListsDemo()),
+    dataPanel('Demo paginador', pagerDemo()),
+    dataPanel('Demo lo que queda afuera', moreHintDemo()),
   ].join('\n\n');
+}
+
+/**
+ * Las filas de un selector de comprobantes (`alignVoucherPickerRows`, con `alignCells`): alineadas por el ancho visible,
+ * con un nombre largo, a 84 columnas (el nombre se recorta con `…`) y a 38 (sin CAE ni fecha).
+ */
+function voucherRowsDemo(): string {
+  const columns = [
+    ['00004-00000008', 'José Núñez e Hijos', '1.500,50 USD'],
+    ['00004-00000007', 'Compañía Internacional de Exportaciones del Atlántico Sur', '980 EUR'],
+    ['00004-00000006', 'ACME LLC', '$ 2.178.000'],
+  ].map(([number = '', receiver = '', total = ''], index) => ({
+    cae: `CAE 7646392658530${index}`,
+    date: '26/03/2026',
+    number,
+    receiver,
+    total,
+  }));
+  const rows = (width: number) =>
+    alignVoucherPickerRows(columns, ` ${uiSymbol('separator')} `, width).map((row, index) =>
+      pointerRow(row, index === 0, (text) => colorize(text, 'highlight')),
+    );
+
+  return [...rows(84), '', ...rows(38)].join('\n');
+}
+
+/**
+ * Lo que avisa que hay más de un lado (`moreHint`), en las cuatro direcciones, y una lista que se desplaza
+ * (`scrollWindow`) con sus avisos arriba y abajo (`scrollHint`).
+ */
+function moreHintDemo(): string {
+  const hints = [
+    moreHint('above', { hidden: 3, text: 'más' }),
+    moreHint('below', { hidden: 12, text: 'más' }),
+    moreHint('left', { hidden: 12 }),
+    moreHint('right', { hidden: 25 }),
+    moreHint('right', { text: 'cuota mensual' }),
+  ].map((hint) => colorize(hint, 'muted'));
+  const options = Array.from({ length: 20 }, (_, index) => `Opción ${index + 1}`);
+  const active = 7;
+  const page = scrollWindow(options.length, active, 5);
+
+  return [
+    hints.join('   '),
+    '',
+    scrollHint('above', page.start),
+    ...options
+      .slice(page.start, page.end)
+      .map((label, index) => pointerRow(label, page.start + index === active, (text) => colorize(text, 'highlight'))),
+    scrollHint('below', options.length - page.end),
+  ].join('\n');
+}
+
+/**
+ * El paginador (`pager`), como en la vista del lote: la posición y una marca por elemento, centrados. Uno corto, el
+ * resultado con un ícono por estado y uno largo, con cuántos quedan afuera a cada costado.
+ */
+function pagerDemo(): string {
+  const width = 80;
+  const kept = (count: number, current: number, skipped: readonly number[] = []) =>
+    Array.from({ length: count }, (_, index) => {
+      const isSkipped = skipped.includes(index);
+
+      if (index === current) {
+        return colorize(uiSymbol(isSkipped ? 'batchCurrentSkipped' : 'batchCurrent'), 'info');
+      }
+
+      return isSkipped ? colorize(uiSymbol('batchSkipped'), 'muted') : uiSymbol('batchKept');
+    });
+  const outcomes: readonly BatchOutcome[] = ['ok', 'problem', 'warning', 'ok', 'problem', 'pending'];
+  const result = outcomes.map((outcome, index) => batchOutcomeMark(outcome, { current: index === 1, dot: true }));
+
+  return [
+    pager({ current: 2, marks: kept(7, 2, [5]), position: ['3 de 7', '6 se emiten'], width }),
+    pager({ current: 1, marks: result, position: ['2 de 6'], width }),
+    pager({ current: 40, marks: kept(120, 40), position: ['41 de 120', '120 se emiten'], width }),
+  ]
+    .map((lines) => lines.join('\n'))
+    .join('\n\n');
 }
 
 /** Los puntos de venta de ejemplo de la lista del asistente (TUI-38): WSFE con uno bloqueado y uno de baja, y WSFEX. */
@@ -915,41 +1037,54 @@ function salesPointListsDemo(): string {
   ].join('\n\n');
 }
 
+/** Pantallas que arma la app CLI (el núcleo no la conoce): se suman a su escena. */
+export interface StorybookAppScenes {
+  readonly comprobantes?: readonly string[];
+}
+
 /** El storybook completo o una escena; `version`, la de arcli, va debajo del logo como en la ayuda. */
-export function renderStorybookShowcase(scene?: StorybookScene, version?: string): string {
+/** El orden de las escenas en la salida completa y en la vista de a una de `arcli storybook`. */
+export const STORYBOOK_SCENE_ORDER: readonly StorybookScene[] = [
+  'colores',
+  'bordes',
+  'componentes',
+  'configuracion',
+  'datos',
+  'clientes',
+  'comprobantes',
+  'exportacion',
+  'consultas',
+  'certificados',
+  'json',
+  'errores',
+];
+
+export function renderStorybookShowcase(
+  scene?: StorybookScene,
+  version?: string,
+  fromApp: StorybookAppScenes = {},
+): string {
   const logo = renderLogo(version);
 
-  const scenes: Record<StorybookScene, string> = {
-    bordes: buildBordersScene(),
-    certificados: buildCertificatesScene(),
-    clientes: buildClientsScene(),
-    colores: buildColorsScene(),
-    componentes: buildComponentsScene(),
-    comprobantes: buildBillingScene(),
-    configuracion: buildConfigScene(),
-    consultas: buildQueriesScene(),
-    datos: buildLocalDataScene(),
-    errores: buildErrorScene(),
-    json: buildJsonScene(),
+  // Cada escena se arma solo si se pide: una sola no arma las demás.
+  const scenes: Record<StorybookScene, () => string> = {
+    bordes: buildBordersScene,
+    certificados: buildCertificatesScene,
+    clientes: buildClientsScene,
+    colores: buildColorsScene,
+    componentes: buildComponentsScene,
+    comprobantes: () => buildBillingScene(fromApp.comprobantes),
+    configuracion: buildConfigScene,
+    consultas: buildQueriesScene,
+    datos: buildLocalDataScene,
+    errores: buildErrorScene,
+    exportacion: buildExportScene,
+    json: buildJsonScene,
   };
 
   if (!scene) {
-    return [
-      showcaseIndex(),
-      logo,
-      scenes.colores,
-      scenes.bordes,
-      scenes.componentes,
-      scenes.configuracion,
-      scenes.datos,
-      scenes.clientes,
-      scenes.comprobantes,
-      scenes.consultas,
-      scenes.certificados,
-      scenes.json,
-      scenes.errores,
-    ].join('\n\n');
+    return [showcaseIndex(), logo, ...STORYBOOK_SCENE_ORDER.map((name) => scenes[name]())].join('\n\n');
   }
 
-  return scenes[scene];
+  return scenes[scene]();
 }

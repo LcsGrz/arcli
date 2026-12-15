@@ -72,7 +72,8 @@ async function press(keys: ReadonlyArray<string | typeof PAUSE>, options: ListOp
       back: { label: '← Volver', value: BACK },
       choices: options.choices ?? currencyChoices(),
       default: options.default,
-      filter: options.filter,
+      // Una lista de datos, como la de monedas: filtra salvo que el test diga otra cosa (`filter` sin valor, un menu).
+      ...('filter' in options ? (options.filter === undefined ? {} : { filter: options.filter }) : { filter: true }),
       initialTerm: options.initialTerm,
       message: 'Moneda del comprobante:',
       onChange: options.onChange,
@@ -276,8 +277,11 @@ describe('listSelect: buscar escribiendo', () => {
     expect(answer).toBe('ana');
   });
 
-  it('con `filter: false` escribir no hace nada y Enter elige la marcada', async () => {
-    const { answer, frames } = await choose([...typed('e'), ENTER], { choices: CURRENCIES, filter: false });
+  it.each([
+    ['sin `filter` (un menú o una pregunta con botones)', undefined],
+    ['con `filter: false`', false],
+  ])('%s escribir no hace nada, Enter elige la marcada y la ayuda no lo ofrece', async (_, filter) => {
+    const { answer, frames } = await choose([...typed('e'), ENTER], { choices: CURRENCIES, filter });
 
     expect(answer).toBe('PES');
     expect(frames.join('')).not.toContain('Filtrar:');

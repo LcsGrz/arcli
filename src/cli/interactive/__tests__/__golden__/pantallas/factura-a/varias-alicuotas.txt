@@ -1,0 +1,214 @@
+? [lista] ¿Qué comprobante querés emitir?
+  arranca en: Factura C
+  · Factura A — Entre responsables inscriptos, o de RI a monotributista
+  · Factura B — De responsable inscripto a consumidor final, exento u otros
+  > Factura C — La emiten monotributistas y exentos
+  · Factura de crédito electrónica A — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica B — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de crédito electrónica C — Factura de Crédito Electrónica MiPyMEs, para grandes empresas
+  · Factura de exportación E — A un cliente del exterior: servicios o bienes
+  = Factura A
+
+? [lista] ¿A quién le facturás?
+  arranca en: (ninguna)
+  · Con CUIT
+  = Con CUIT
+
+? [texto] CUIT del receptor:
+  = "30-70996581-2"
+
+? [lista] Condición frente al IVA del receptor:
+  arranca en: (ninguna)
+  · Responsable inscripto
+  · Responsable monotributo
+  · Monotributista social
+  · Monotributo trabajador independiente promovido
+  = Responsable inscripto
+
+? [lista] ¿Qué estás facturando?
+  arranca en: (ninguna)
+  · Servicios
+  · Productos
+  · Productos y servicios
+  = Productos y servicios
+
+? [texto] Monto total:
+  = "1.889,50"
+
+? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
+  [ ] Fecha del comprobante — hoy
+  [ ] Alícuota de IVA — 21%
+  [ ] Moneda extranjera — pesos
+  [ ] Importe exento o no gravado — sin exento ni no gravado
+  [ ] Período del servicio — hoy
+  [ ] Vencimiento del pago — por defecto
+  = Alícuota de IVA
+
+? [lista] Alícuota de IVA:
+  arranca en: 21%
+  > 21%
+  · 10,5%
+  · 27%
+  · 5%
+  · 2,5%
+  · 0%
+  · Varias alícuotas (nuevo) — Cada una con su monto, IVA incluido
+  = Varias alícuotas (nuevo)
+
+? [lista] Alícuota 1:
+  arranca en: 21%
+  > 21%
+  · 10,5%
+  · 27%
+  · 5%
+  · 2,5%
+  · 0%
+  = 21%
+
+? [texto] Monto con IVA al 21%:
+  = "1.210"
+
+? [lista] Alícuota 2:
+  arranca en: 10,5%
+  > 10,5%
+  · 27%
+  · 5%
+  · 2,5%
+  · 0%
+  = 10,5%
+
+? [texto] Monto con IVA al 10,5%:
+  por defecto: "679,50"
+  = "552,50"
+
+? [lista] Van $ 1.210 al 21% y $ 552,50 al 10,5%. ¿Agregamos otra alícuota?
+  arranca en: ✎ Sí, agregar otra alícuota
+  · ✓ No, seguir
+  > ✎ Sí, agregar otra alícuota
+  = ✎ Sí, agregar otra alícuota
+
+? [lista] Alícuota 3:
+  arranca en: 27%
+  > 27%
+  · 5%
+  · 2,5%
+  · 0%
+  = ← Volver
+
+? [lista] Van $ 1.210 al 21% y $ 552,50 al 10,5%. ¿Agregamos otra alícuota?
+  arranca en: ✎ Sí, agregar otra alícuota
+  · ✓ No, seguir
+  > ✎ Sí, agregar otra alícuota
+  = ✎ Sí, agregar otra alícuota
+
+? [lista] Alícuota 3:
+  arranca en: 27%
+  > 27%
+  · 5%
+  · 2,5%
+  · 0%
+  = 27%
+
+? [texto] Monto con IVA al 27%:
+  por defecto: "127"
+  = ""
+
+? [lista] Van $ 1.210 al 21%, $ 552,50 al 10,5% y $ 127 al 27%. ¿Agregamos otra alícuota?
+  arranca en: ✓ No, seguir
+  > ✓ No, seguir
+  · ✎ Sí, agregar otra alícuota
+  = ✓ No, seguir
+
+== pantalla ==
+┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐
+╎                                                                                          ╎
+╎       Estás en TESTING: los comprobantes son de prueba y no tienen validez fiscal.       ╎
+╎                                                                                          ╎
+└╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
+
+            ╒═══════════════════════════ FACTURA A ════════════════════════════╕
+            │                                                                  │
+            │  Concepto                         Productos y servicios          │
+            │  Punto de venta                   3                              │
+            │  Fecha del comprobante            18/11/2026                     │
+            │  Tipo de documento                CUIT                           │
+            │  Número de documento              30-70996581-2                  │
+            │  IVA receptor                     Responsable inscripto          │
+            │  Moneda                           Pesos argentinos (ARS)         │
+            │  Importe neto                     $ 1.600                        │
+            │  Importe IVA                      $ 289,50                       │
+            │  IVA 21%                          $ 210 sobre $ 1.000            │
+            │  IVA 10,5%                        $ 52,50 sobre $ 500            │
+            │  IVA 27%                          $ 27 sobre $ 100               │
+            │  Importe total                    $ 1.889,50                     │
+            │  Servicio desde                   18/11/2026                     │
+            │  Servicio hasta                   18/11/2026                     │
+            │  Vencimiento del pago             18/11/2026                     │
+            │                                                                  │
+            ├┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+            │                                                                  │
+            │                            SIN EMITIR                            │
+            │                                                                  │
+            ╘══════════════════════════════════════════════════════════════════╛
+
+== comando equivalente ==
+arcli fa -m 1889,50 --csp --cuit 30709965812 --ir responsable-inscripto --alicuota 21:1210 --alicuota 10.5:552,50 --alicuota 27:127 --testing --emitir
+
+== pantalla ==
+▎ Esto equivale a:
+▎ arcli fa -m 1889,50 --csp --cuit 30709965812 --ir responsable-inscripto --alicuota 21:1210 --alicuota 10.5:552,50 --alicuota 27:127 --testing --emitir
+
+? [lista] ¿Emitimos la factura A en testing?
+  arranca en: ✓ Sí, emitir ahora
+  > ✓ Sí, emitir ahora
+  · ✓ Sí, emitir y generar el PDF
+  · ✎ No, editar datos
+  · ✕ No, dejar sin emitir
+  = ✕ No, dejar sin emitir
+
+== pantalla ==
+┌                                                                                          ┐
+
+                                     No se emitió nada.
+
+└                                                                                          ┘
+
+== solicitud a ARCA (FECAESolicitar, sin el numero) ==
+{
+  "CantReg": 1,
+  "CbteFch": "20261118",
+  "CbteTipo": 1,
+  "Concepto": 3,
+  "CondicionIVAReceptorId": 1,
+  "DocNro": 30709965812,
+  "DocTipo": 80,
+  "FchServDesde": "20261118",
+  "FchServHasta": "20261118",
+  "FchVtoPago": "20261118",
+  "ImpIVA": 289.5,
+  "ImpNeto": 1600,
+  "ImpOpEx": 0,
+  "ImpTotal": 1889.5,
+  "ImpTotConc": 0,
+  "ImpTrib": 0,
+  "Iva": [
+    {
+      "BaseImp": 1000,
+      "Id": 5,
+      "Importe": 210
+    },
+    {
+      "BaseImp": 500,
+      "Id": 4,
+      "Importe": 52.5
+    },
+    {
+      "BaseImp": 100,
+      "Id": 6,
+      "Importe": 27
+    }
+  ],
+  "MonCotiz": 1,
+  "MonId": "PES",
+  "PtoVta": 3
+}

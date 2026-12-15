@@ -132,7 +132,7 @@ function healthSegment(health: ArcaHealth): StatusBarSegment {
 function renderLateNotice(health: ArcaHealth): string {
   const [label, color] = HEALTH_LABELS[health];
 
-  return `\n${noticePanel(`${label}. Para más detalle, elegí "Estado de ARCA" en el menú.`, color)}`;
+  return `\n${noticePanel(`${label}. Para más detalle, elegí "Estado de ARCA" en Consultas.`, color)}`;
 }
 
 /**

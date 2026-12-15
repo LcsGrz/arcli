@@ -3,6 +3,7 @@ import type { PadronGateway } from '../padron/padron';
 
 import { exchangeRateWarnings } from './billing.currency';
 import { DUE_DAY_DEPRECATION_WARNING, DUE_DAY_FILE_DEPRECATION_WARNING } from './billing.date-range';
+import { ignoredHabitualWarnings } from './billing.saved-client';
 import type { BillingCommandInput } from './billing.schemas';
 import type { BillingService } from './billing.service';
 import type { BillingGateway, BillingRuntime } from './billing.types.internal';
@@ -47,6 +48,7 @@ export async function prepareBillingInput(
       ...(resolved.dueDay
         ? [resolved.fromFile?.includes('dueDay') ? DUE_DAY_FILE_DEPRECATION_WARNING : DUE_DAY_DEPRECATION_WARNING]
         : []),
+      ...ignoredHabitualWarnings(resolved),
       ...exchangeRateWarnings(resolved),
       ...exchangeRateRange,
       ...padron.warnings,

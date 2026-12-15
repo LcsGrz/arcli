@@ -57,6 +57,8 @@ comando arcli completado
 comando arcli completado desinstalar
 comando arcli completado instalar
 comando arcli config
+comando arcli config agregar
+comando arcli config agregar cuenta
 comando arcli config eliminar
 comando arcli config establecer
 comando arcli config revisar
@@ -79,6 +81,7 @@ comando arcli fceb
 comando arcli fcec
 comando arcli fe
 comando arcli interactivo
+comando arcli libro-iva
 comando arcli monotributo
 comando arcli nca
 comando arcli ncb
@@ -127,14 +130,22 @@ flag arcli certificado importar --reemplazar
 flag arcli certificado importar --testing
 flag arcli clientes --json
 flag arcli clientes agregar --alias
+flag arcli clientes agregar --alicuota
+flag arcli clientes agregar --concepto
+flag arcli clientes agregar --condicion-venta
 flag arcli clientes agregar --contacto
+flag arcli clientes agregar --cuenta
 flag arcli clientes agregar --cuil
 flag arcli clientes agregar --cuit
 flag arcli clientes agregar --cuit-pais
+flag arcli clientes agregar --descripcion
 flag arcli clientes agregar --dni
 flag arcli clientes agregar --domicilio
 flag arcli clientes agregar --email
+flag arcli clientes agregar --forma-pago
 flag arcli clientes agregar --id-impositivo
+flag arcli clientes agregar --idioma
+flag arcli clientes agregar --incoterm
 flag arcli clientes agregar --ir
 flag arcli clientes agregar --ir-ce
 flag arcli clientes agregar --ir-cf
@@ -149,6 +160,7 @@ flag arcli clientes agregar --ir-se
 flag arcli clientes agregar --ir-snc
 flag arcli clientes agregar --iva-receptor
 flag arcli clientes agregar --json
+flag arcli clientes agregar --moneda
 flag arcli clientes agregar --nombre
 flag arcli clientes agregar --nombre-fantasia
 flag arcli clientes agregar --notas
@@ -157,15 +169,24 @@ flag arcli clientes agregar --produccion
 flag arcli clientes agregar --sin-padron
 flag arcli clientes agregar --telefono
 flag arcli clientes agregar --testing
+flag arcli clientes agregar --tipo-expo
 flag arcli clientes editar --alias
+flag arcli clientes editar --alicuota
+flag arcli clientes editar --concepto
+flag arcli clientes editar --condicion-venta
 flag arcli clientes editar --contacto
+flag arcli clientes editar --cuenta
 flag arcli clientes editar --cuil
 flag arcli clientes editar --cuit
 flag arcli clientes editar --cuit-pais
+flag arcli clientes editar --descripcion
 flag arcli clientes editar --dni
 flag arcli clientes editar --domicilio
 flag arcli clientes editar --email
+flag arcli clientes editar --forma-pago
 flag arcli clientes editar --id-impositivo
+flag arcli clientes editar --idioma
+flag arcli clientes editar --incoterm
 flag arcli clientes editar --ir
 flag arcli clientes editar --ir-ce
 flag arcli clientes editar --ir-cf
@@ -180,6 +201,7 @@ flag arcli clientes editar --ir-se
 flag arcli clientes editar --ir-snc
 flag arcli clientes editar --iva-receptor
 flag arcli clientes editar --json
+flag arcli clientes editar --moneda
 flag arcli clientes editar --nombre
 flag arcli clientes editar --nombre-fantasia
 flag arcli clientes editar --notas
@@ -187,14 +209,25 @@ flag arcli clientes editar --padron
 flag arcli clientes editar --pais-destino
 flag arcli clientes editar --produccion
 flag arcli clientes editar --sin-alias
+flag arcli clientes editar --sin-alicuota
+flag arcli clientes editar --sin-concepto
+flag arcli clientes editar --sin-condicion-venta
 flag arcli clientes editar --sin-contacto
+flag arcli clientes editar --sin-cuenta
+flag arcli clientes editar --sin-descripcion
 flag arcli clientes editar --sin-domicilio
 flag arcli clientes editar --sin-email
+flag arcli clientes editar --sin-forma-pago
+flag arcli clientes editar --sin-idioma
+flag arcli clientes editar --sin-incoterm
+flag arcli clientes editar --sin-moneda
 flag arcli clientes editar --sin-nombre-fantasia
 flag arcli clientes editar --sin-notas
 flag arcli clientes editar --sin-telefono
+flag arcli clientes editar --sin-tipo-expo
 flag arcli clientes editar --telefono
 flag arcli clientes editar --testing
+flag arcli clientes editar --tipo-expo
 flag arcli clientes eliminar --confirmar
 flag arcli clientes eliminar --json
 flag arcli clientes ver --json
@@ -204,6 +237,9 @@ flag arcli completado --json
 flag arcli completado desinstalar --json
 flag arcli completado instalar --json
 flag arcli config --json
+flag arcli config agregar cuenta --json
+flag arcli config agregar cuenta --nombre
+flag arcli config agregar cuenta --predeterminada
 flag arcli config eliminar --json
 flag arcli config establecer --json
 flag arcli config revisar --json
@@ -266,6 +302,7 @@ flag arcli fa --cotizacion-moneda
 flag arcli fa --cp
 flag arcli fa --cs
 flag arcli fa --csp
+flag arcli fa --cuenta
 flag arcli fa --cuil
 flag arcli fa --cuit
 flag arcli fa --cv
@@ -307,6 +344,7 @@ flag arcli fa --punto-venta
 flag arcli fa --pv
 flag arcli fa --receptor-domicilio
 flag arcli fa --receptor-nombre
+flag arcli fa --revisar
 flag arcli fa --sd
 flag arcli fa --servicio-desde
 flag arcli fa --servicio-hasta
@@ -345,6 +383,7 @@ flag arcli factura --cotizacion-moneda
 flag arcli factura --cp
 flag arcli factura --cs
 flag arcli factura --csp
+flag arcli factura --cuenta
 flag arcli factura --cuil
 flag arcli factura --cuit
 flag arcli factura --cuit-pais
@@ -402,6 +441,7 @@ flag arcli factura --punto-venta
 flag arcli factura --pv
 flag arcli factura --receptor-domicilio
 flag arcli factura --receptor-nombre
+flag arcli factura --revisar
 flag arcli factura --sd
 flag arcli factura --servicio-desde
 flag arcli factura --servicio-hasta
@@ -440,6 +480,7 @@ flag arcli factura-credito-electronica --cotizacion-moneda
 flag arcli factura-credito-electronica --cp
 flag arcli factura-credito-electronica --cs
 flag arcli factura-credito-electronica --csp
+flag arcli factura-credito-electronica --cuenta
 flag arcli factura-credito-electronica --cuil
 flag arcli factura-credito-electronica --cuit
 flag arcli factura-credito-electronica --cv
@@ -481,6 +522,7 @@ flag arcli factura-credito-electronica --punto-venta
 flag arcli factura-credito-electronica --pv
 flag arcli factura-credito-electronica --receptor-domicilio
 flag arcli factura-credito-electronica --receptor-nombre
+flag arcli factura-credito-electronica --revisar
 flag arcli factura-credito-electronica --sd
 flag arcli factura-credito-electronica --servicio-desde
 flag arcli factura-credito-electronica --servicio-hasta
@@ -518,6 +560,7 @@ flag arcli fb --cotizacion-moneda
 flag arcli fb --cp
 flag arcli fb --cs
 flag arcli fb --csp
+flag arcli fb --cuenta
 flag arcli fb --cuil
 flag arcli fb --cuit
 flag arcli fb --cv
@@ -559,6 +602,7 @@ flag arcli fb --punto-venta
 flag arcli fb --pv
 flag arcli fb --receptor-domicilio
 flag arcli fb --receptor-nombre
+flag arcli fb --revisar
 flag arcli fb --sd
 flag arcli fb --servicio-desde
 flag arcli fb --servicio-hasta
@@ -596,6 +640,7 @@ flag arcli fc --cotizacion-moneda
 flag arcli fc --cp
 flag arcli fc --cs
 flag arcli fc --csp
+flag arcli fc --cuenta
 flag arcli fc --cuil
 flag arcli fc --cuit
 flag arcli fc --cv
@@ -637,6 +682,7 @@ flag arcli fc --punto-venta
 flag arcli fc --pv
 flag arcli fc --receptor-domicilio
 flag arcli fc --receptor-nombre
+flag arcli fc --revisar
 flag arcli fc --sd
 flag arcli fc --servicio-desde
 flag arcli fc --servicio-hasta
@@ -679,6 +725,7 @@ flag arcli fcea --cotizacion-moneda
 flag arcli fcea --cp
 flag arcli fcea --cs
 flag arcli fcea --csp
+flag arcli fcea --cuenta
 flag arcli fcea --cuil
 flag arcli fcea --cuit
 flag arcli fcea --cv
@@ -720,6 +767,7 @@ flag arcli fcea --punto-venta
 flag arcli fcea --pv
 flag arcli fcea --receptor-domicilio
 flag arcli fcea --receptor-nombre
+flag arcli fcea --revisar
 flag arcli fcea --sd
 flag arcli fcea --servicio-desde
 flag arcli fcea --servicio-hasta
@@ -757,6 +805,7 @@ flag arcli fceb --cotizacion-moneda
 flag arcli fceb --cp
 flag arcli fceb --cs
 flag arcli fceb --csp
+flag arcli fceb --cuenta
 flag arcli fceb --cuil
 flag arcli fceb --cuit
 flag arcli fceb --cv
@@ -798,6 +847,7 @@ flag arcli fceb --punto-venta
 flag arcli fceb --pv
 flag arcli fceb --receptor-domicilio
 flag arcli fceb --receptor-nombre
+flag arcli fceb --revisar
 flag arcli fceb --sd
 flag arcli fceb --servicio-desde
 flag arcli fceb --servicio-hasta
@@ -835,6 +885,7 @@ flag arcli fcec --cotizacion-moneda
 flag arcli fcec --cp
 flag arcli fcec --cs
 flag arcli fcec --csp
+flag arcli fcec --cuenta
 flag arcli fcec --cuil
 flag arcli fcec --cuit
 flag arcli fcec --cv
@@ -876,6 +927,7 @@ flag arcli fcec --punto-venta
 flag arcli fcec --pv
 flag arcli fcec --receptor-domicilio
 flag arcli fcec --receptor-nombre
+flag arcli fcec --revisar
 flag arcli fcec --sd
 flag arcli fcec --servicio-desde
 flag arcli fcec --servicio-hasta
@@ -929,6 +981,7 @@ flag arcli fe --punto-venta
 flag arcli fe --pv
 flag arcli fe --receptor-domicilio
 flag arcli fe --receptor-nombre
+flag arcli fe --revisar
 flag arcli fe --sin-pdf
 flag arcli fe --testing
 flag arcli fe --tipo-expo
@@ -936,6 +989,12 @@ flag arcli fe -f
 flag arcli fe -m
 flag arcli interactivo --produccion
 flag arcli interactivo --testing
+flag arcli libro-iva --carpeta
+flag arcli libro-iva --json
+flag arcli libro-iva --periodo
+flag arcli libro-iva --produccion
+flag arcli libro-iva --reemplazar
+flag arcli libro-iva --testing
 flag arcli monotributo --actualizar
 flag arcli monotributo --categoria
 flag arcli monotributo --completa
@@ -965,6 +1024,7 @@ flag arcli nca --cotizacion-moneda
 flag arcli nca --cp
 flag arcli nca --cs
 flag arcli nca --csp
+flag arcli nca --cuenta
 flag arcli nca --cuil
 flag arcli nca --cuit
 flag arcli nca --cv
@@ -1006,6 +1066,7 @@ flag arcli nca --punto-venta
 flag arcli nca --pv
 flag arcli nca --receptor-domicilio
 flag arcli nca --receptor-nombre
+flag arcli nca --revisar
 flag arcli nca --sd
 flag arcli nca --servicio-desde
 flag arcli nca --servicio-hasta
@@ -1043,6 +1104,7 @@ flag arcli ncb --cotizacion-moneda
 flag arcli ncb --cp
 flag arcli ncb --cs
 flag arcli ncb --csp
+flag arcli ncb --cuenta
 flag arcli ncb --cuil
 flag arcli ncb --cuit
 flag arcli ncb --cv
@@ -1084,6 +1146,7 @@ flag arcli ncb --punto-venta
 flag arcli ncb --pv
 flag arcli ncb --receptor-domicilio
 flag arcli ncb --receptor-nombre
+flag arcli ncb --revisar
 flag arcli ncb --sd
 flag arcli ncb --servicio-desde
 flag arcli ncb --servicio-hasta
@@ -1121,6 +1184,7 @@ flag arcli ncc --cotizacion-moneda
 flag arcli ncc --cp
 flag arcli ncc --cs
 flag arcli ncc --csp
+flag arcli ncc --cuenta
 flag arcli ncc --cuil
 flag arcli ncc --cuit
 flag arcli ncc --cv
@@ -1162,6 +1226,7 @@ flag arcli ncc --punto-venta
 flag arcli ncc --pv
 flag arcli ncc --receptor-domicilio
 flag arcli ncc --receptor-nombre
+flag arcli ncc --revisar
 flag arcli ncc --sd
 flag arcli ncc --servicio-desde
 flag arcli ncc --servicio-hasta
@@ -1218,6 +1283,7 @@ flag arcli nce --punto-venta
 flag arcli nce --pv
 flag arcli nce --receptor-domicilio
 flag arcli nce --receptor-nombre
+flag arcli nce --revisar
 flag arcli nce --sin-pdf
 flag arcli nce --testing
 flag arcli nce --tipo-expo
@@ -1246,6 +1312,7 @@ flag arcli ncea --cotizacion-moneda
 flag arcli ncea --cp
 flag arcli ncea --cs
 flag arcli ncea --csp
+flag arcli ncea --cuenta
 flag arcli ncea --cuil
 flag arcli ncea --cuit
 flag arcli ncea --cv
@@ -1287,6 +1354,7 @@ flag arcli ncea --punto-venta
 flag arcli ncea --pv
 flag arcli ncea --receptor-domicilio
 flag arcli ncea --receptor-nombre
+flag arcli ncea --revisar
 flag arcli ncea --sd
 flag arcli ncea --servicio-desde
 flag arcli ncea --servicio-hasta
@@ -1324,6 +1392,7 @@ flag arcli nceb --cotizacion-moneda
 flag arcli nceb --cp
 flag arcli nceb --cs
 flag arcli nceb --csp
+flag arcli nceb --cuenta
 flag arcli nceb --cuil
 flag arcli nceb --cuit
 flag arcli nceb --cv
@@ -1365,6 +1434,7 @@ flag arcli nceb --punto-venta
 flag arcli nceb --pv
 flag arcli nceb --receptor-domicilio
 flag arcli nceb --receptor-nombre
+flag arcli nceb --revisar
 flag arcli nceb --sd
 flag arcli nceb --servicio-desde
 flag arcli nceb --servicio-hasta
@@ -1402,6 +1472,7 @@ flag arcli ncec --cotizacion-moneda
 flag arcli ncec --cp
 flag arcli ncec --cs
 flag arcli ncec --csp
+flag arcli ncec --cuenta
 flag arcli ncec --cuil
 flag arcli ncec --cuit
 flag arcli ncec --cv
@@ -1443,6 +1514,7 @@ flag arcli ncec --punto-venta
 flag arcli ncec --pv
 flag arcli ncec --receptor-domicilio
 flag arcli ncec --receptor-nombre
+flag arcli ncec --revisar
 flag arcli ncec --sd
 flag arcli ncec --servicio-desde
 flag arcli ncec --servicio-hasta
@@ -1480,6 +1552,7 @@ flag arcli nda --cotizacion-moneda
 flag arcli nda --cp
 flag arcli nda --cs
 flag arcli nda --csp
+flag arcli nda --cuenta
 flag arcli nda --cuil
 flag arcli nda --cuit
 flag arcli nda --cv
@@ -1521,6 +1594,7 @@ flag arcli nda --punto-venta
 flag arcli nda --pv
 flag arcli nda --receptor-domicilio
 flag arcli nda --receptor-nombre
+flag arcli nda --revisar
 flag arcli nda --sd
 flag arcli nda --servicio-desde
 flag arcli nda --servicio-hasta
@@ -1558,6 +1632,7 @@ flag arcli ndb --cotizacion-moneda
 flag arcli ndb --cp
 flag arcli ndb --cs
 flag arcli ndb --csp
+flag arcli ndb --cuenta
 flag arcli ndb --cuil
 flag arcli ndb --cuit
 flag arcli ndb --cv
@@ -1599,6 +1674,7 @@ flag arcli ndb --punto-venta
 flag arcli ndb --pv
 flag arcli ndb --receptor-domicilio
 flag arcli ndb --receptor-nombre
+flag arcli ndb --revisar
 flag arcli ndb --sd
 flag arcli ndb --servicio-desde
 flag arcli ndb --servicio-hasta
@@ -1636,6 +1712,7 @@ flag arcli ndc --cotizacion-moneda
 flag arcli ndc --cp
 flag arcli ndc --cs
 flag arcli ndc --csp
+flag arcli ndc --cuenta
 flag arcli ndc --cuil
 flag arcli ndc --cuit
 flag arcli ndc --cv
@@ -1677,6 +1754,7 @@ flag arcli ndc --punto-venta
 flag arcli ndc --pv
 flag arcli ndc --receptor-domicilio
 flag arcli ndc --receptor-nombre
+flag arcli ndc --revisar
 flag arcli ndc --sd
 flag arcli ndc --servicio-desde
 flag arcli ndc --servicio-hasta
@@ -1733,6 +1811,7 @@ flag arcli nde --punto-venta
 flag arcli nde --pv
 flag arcli nde --receptor-domicilio
 flag arcli nde --receptor-nombre
+flag arcli nde --revisar
 flag arcli nde --sin-pdf
 flag arcli nde --testing
 flag arcli nde --tipo-expo
@@ -1761,6 +1840,7 @@ flag arcli ndea --cotizacion-moneda
 flag arcli ndea --cp
 flag arcli ndea --cs
 flag arcli ndea --csp
+flag arcli ndea --cuenta
 flag arcli ndea --cuil
 flag arcli ndea --cuit
 flag arcli ndea --cv
@@ -1802,6 +1882,7 @@ flag arcli ndea --punto-venta
 flag arcli ndea --pv
 flag arcli ndea --receptor-domicilio
 flag arcli ndea --receptor-nombre
+flag arcli ndea --revisar
 flag arcli ndea --sd
 flag arcli ndea --servicio-desde
 flag arcli ndea --servicio-hasta
@@ -1839,6 +1920,7 @@ flag arcli ndeb --cotizacion-moneda
 flag arcli ndeb --cp
 flag arcli ndeb --cs
 flag arcli ndeb --csp
+flag arcli ndeb --cuenta
 flag arcli ndeb --cuil
 flag arcli ndeb --cuit
 flag arcli ndeb --cv
@@ -1880,6 +1962,7 @@ flag arcli ndeb --punto-venta
 flag arcli ndeb --pv
 flag arcli ndeb --receptor-domicilio
 flag arcli ndeb --receptor-nombre
+flag arcli ndeb --revisar
 flag arcli ndeb --sd
 flag arcli ndeb --servicio-desde
 flag arcli ndeb --servicio-hasta
@@ -1917,6 +2000,7 @@ flag arcli ndec --cotizacion-moneda
 flag arcli ndec --cp
 flag arcli ndec --cs
 flag arcli ndec --csp
+flag arcli ndec --cuenta
 flag arcli ndec --cuil
 flag arcli ndec --cuit
 flag arcli ndec --cv
@@ -1958,6 +2042,7 @@ flag arcli ndec --punto-venta
 flag arcli ndec --pv
 flag arcli ndec --receptor-domicilio
 flag arcli ndec --receptor-nombre
+flag arcli ndec --revisar
 flag arcli ndec --sd
 flag arcli ndec --servicio-desde
 flag arcli ndec --servicio-hasta
@@ -1996,6 +2081,7 @@ flag arcli nota-credito --cotizacion-moneda
 flag arcli nota-credito --cp
 flag arcli nota-credito --cs
 flag arcli nota-credito --csp
+flag arcli nota-credito --cuenta
 flag arcli nota-credito --cuil
 flag arcli nota-credito --cuit
 flag arcli nota-credito --cuit-pais
@@ -2051,6 +2137,7 @@ flag arcli nota-credito --punto-venta
 flag arcli nota-credito --pv
 flag arcli nota-credito --receptor-domicilio
 flag arcli nota-credito --receptor-nombre
+flag arcli nota-credito --revisar
 flag arcli nota-credito --sd
 flag arcli nota-credito --servicio-desde
 flag arcli nota-credito --servicio-hasta
@@ -2089,6 +2176,7 @@ flag arcli nota-credito-electronica --cotizacion-moneda
 flag arcli nota-credito-electronica --cp
 flag arcli nota-credito-electronica --cs
 flag arcli nota-credito-electronica --csp
+flag arcli nota-credito-electronica --cuenta
 flag arcli nota-credito-electronica --cuil
 flag arcli nota-credito-electronica --cuit
 flag arcli nota-credito-electronica --cv
@@ -2130,6 +2218,7 @@ flag arcli nota-credito-electronica --punto-venta
 flag arcli nota-credito-electronica --pv
 flag arcli nota-credito-electronica --receptor-domicilio
 flag arcli nota-credito-electronica --receptor-nombre
+flag arcli nota-credito-electronica --revisar
 flag arcli nota-credito-electronica --sd
 flag arcli nota-credito-electronica --servicio-desde
 flag arcli nota-credito-electronica --servicio-hasta
@@ -2168,6 +2257,7 @@ flag arcli nota-debito --cotizacion-moneda
 flag arcli nota-debito --cp
 flag arcli nota-debito --cs
 flag arcli nota-debito --csp
+flag arcli nota-debito --cuenta
 flag arcli nota-debito --cuil
 flag arcli nota-debito --cuit
 flag arcli nota-debito --cuit-pais
@@ -2223,6 +2313,7 @@ flag arcli nota-debito --punto-venta
 flag arcli nota-debito --pv
 flag arcli nota-debito --receptor-domicilio
 flag arcli nota-debito --receptor-nombre
+flag arcli nota-debito --revisar
 flag arcli nota-debito --sd
 flag arcli nota-debito --servicio-desde
 flag arcli nota-debito --servicio-hasta
@@ -2261,6 +2352,7 @@ flag arcli nota-debito-electronica --cotizacion-moneda
 flag arcli nota-debito-electronica --cp
 flag arcli nota-debito-electronica --cs
 flag arcli nota-debito-electronica --csp
+flag arcli nota-debito-electronica --cuenta
 flag arcli nota-debito-electronica --cuil
 flag arcli nota-debito-electronica --cuit
 flag arcli nota-debito-electronica --cv
@@ -2302,6 +2394,7 @@ flag arcli nota-debito-electronica --punto-venta
 flag arcli nota-debito-electronica --pv
 flag arcli nota-debito-electronica --receptor-domicilio
 flag arcli nota-debito-electronica --receptor-nombre
+flag arcli nota-debito-electronica --revisar
 flag arcli nota-debito-electronica --sd
 flag arcli nota-debito-electronica --servicio-desde
 flag arcli nota-debito-electronica --servicio-hasta
@@ -2349,6 +2442,7 @@ flag arcli ra --cotizacion-moneda
 flag arcli ra --cp
 flag arcli ra --cs
 flag arcli ra --csp
+flag arcli ra --cuenta
 flag arcli ra --cuil
 flag arcli ra --cuit
 flag arcli ra --cv
@@ -2390,6 +2484,7 @@ flag arcli ra --punto-venta
 flag arcli ra --pv
 flag arcli ra --receptor-domicilio
 flag arcli ra --receptor-nombre
+flag arcli ra --revisar
 flag arcli ra --sd
 flag arcli ra --servicio-desde
 flag arcli ra --servicio-hasta
@@ -2427,6 +2522,7 @@ flag arcli rb --cotizacion-moneda
 flag arcli rb --cp
 flag arcli rb --cs
 flag arcli rb --csp
+flag arcli rb --cuenta
 flag arcli rb --cuil
 flag arcli rb --cuit
 flag arcli rb --cv
@@ -2468,6 +2564,7 @@ flag arcli rb --punto-venta
 flag arcli rb --pv
 flag arcli rb --receptor-domicilio
 flag arcli rb --receptor-nombre
+flag arcli rb --revisar
 flag arcli rb --sd
 flag arcli rb --servicio-desde
 flag arcli rb --servicio-hasta
@@ -2505,6 +2602,7 @@ flag arcli rc --cotizacion-moneda
 flag arcli rc --cp
 flag arcli rc --cs
 flag arcli rc --csp
+flag arcli rc --cuenta
 flag arcli rc --cuil
 flag arcli rc --cuit
 flag arcli rc --cv
@@ -2546,6 +2644,7 @@ flag arcli rc --punto-venta
 flag arcli rc --pv
 flag arcli rc --receptor-domicilio
 flag arcli rc --receptor-nombre
+flag arcli rc --revisar
 flag arcli rc --sd
 flag arcli rc --servicio-desde
 flag arcli rc --servicio-hasta
@@ -2583,6 +2682,7 @@ flag arcli recibo --cotizacion-moneda
 flag arcli recibo --cp
 flag arcli recibo --cs
 flag arcli recibo --csp
+flag arcli recibo --cuenta
 flag arcli recibo --cuil
 flag arcli recibo --cuit
 flag arcli recibo --cv
@@ -2624,6 +2724,7 @@ flag arcli recibo --punto-venta
 flag arcli recibo --pv
 flag arcli recibo --receptor-domicilio
 flag arcli recibo --receptor-nombre
+flag arcli recibo --revisar
 flag arcli recibo --sd
 flag arcli recibo --servicio-desde
 flag arcli recibo --servicio-hasta

@@ -1,10 +1,13 @@
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { errorText } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { isCertificateExpiringSoon, readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
+import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
-import { CERTIFICATE_EXPIRY_WARNING_DAYS, formatCertificateExpiryDate } from './certificate-expiry';
+import { describeBankAccounts, listBankAccounts } from './bank-accounts';
+import { CERTIFICATE_EXPIRY_WARNING_DAYS } from './certificate-expiry';
 import {
   type ArcliConfig,
   type ArcliEnvironment,
@@ -45,6 +48,8 @@ export interface ConfigDoctorPdfPlugin {
   readonly browser?: string;
   /** Version instalada, aunque no sea la que espera arcli; sin definir, no esta instalado. */
   readonly installedVersion?: string;
+  /** La version es la esperada, pero no se instalo con el lockfile de esta version de arcli. */
+  readonly staleInstall?: boolean;
   readonly version: string;
 }
 
@@ -70,7 +75,7 @@ function buildCertificateExpiryCheck(
   try {
     const pemContent = readPemFile(files, certPath, 'certificado');
     const expiry = readCertificateExpiry(pemContent, now);
-    const formattedDate = formatCertificateExpiryDate(expiry.expiresAt);
+    const formattedDate = formatArgentineDate(expiry.expiresAt);
 
     if (expiry.isExpired) {
       return {
@@ -109,6 +114,40 @@ function buildCertificateExpiryCheck(
   }
 }
 
+/**
+ * Un aviso por cada clave privada configurada que pueden leer otros usuarios; una ruta repetida (la misma clave en
+ * testing y producción) se avisa una vez. Con los permisos bien no suma chequeos: el JSON queda como estaba.
+ */
+function buildPrivateKeyPermissionChecks(
+  config: ArcliConfig,
+  files: LocalFiles,
+): Array<ConfigDoctorReport['checks'][number]> {
+  const keys = [
+    ['Permisos clave testing', config.key.testing],
+    ['Permisos clave producción', config.key.produccion],
+    ['Permisos clave exportación testing', config.exportacion?.key.testing],
+    ['Permisos clave exportación producción', config.exportacion?.key.produccion],
+  ] as const;
+  const seen = new Set<string>();
+  const checks: Array<ConfigDoctorReport['checks'][number]> = [];
+
+  for (const [label, keyPath] of keys) {
+    if (!keyPath || seen.has(keyPath)) {
+      continue;
+    }
+
+    seen.add(keyPath);
+
+    const warning = privateKeyPermissionWarning(files, keyPath);
+
+    if (warning) {
+      checks.push({ category: 'warning', detail: warning, label, section: 'certificados' });
+    }
+  }
+
+  return checks;
+}
+
 function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport['checks'][number] {
   const label = 'Plugin de PDF';
   const warning = (detail: string) => ({ category: 'warning' as const, detail, label, section: 'pdf' as const });
@@ -120,6 +159,12 @@ function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport[
   if (plugin.installedVersion !== plugin.version) {
     return warning(
       `Está instalada la versión ${plugin.installedVersion} y ARCLI usa la ${plugin.version}. Actualizalo con \`arcli pdf instalar\`.`,
+    );
+  }
+
+  if (plugin.staleInstall) {
+    return warning(
+      'Se instaló con otra versión de ARCLI, sin las versiones de sus dependencias que fija esta. Reinstalalo con `arcli pdf instalar`.',
     );
   }
 
@@ -216,6 +261,18 @@ export function buildConfigDoctorReport(
     );
   }
 
+  // Sin cuentas no se avisa: la FCE es opcional. Con cuentas y sin predeterminada (P5), una FCE sin CBU no sale.
+  const bankAccounts = listBankAccounts(config);
+
+  if (bankAccounts.accounts.length > 0 && !bankAccounts.predeterminada) {
+    checks.push({
+      category: 'warning',
+      detail: `Hay cuentas bancarias guardadas pero ninguna es la predeterminada, y una FCE sin \`--cbu\` ni \`--cuenta\` no tiene CBU. Elegila con \`arcli config establecer cuenta <nombre>\`: ${describeBankAccounts(bankAccounts.accounts)}.`,
+      label: 'Cuenta bancaria',
+      section: 'facturacion',
+    });
+  }
+
   for (const [label, name, certPath, exportKey] of [
     ['Vencimiento cert. testing', 'certificado de testing', config.cert.testing],
     ['Vencimiento cert. producción', 'certificado de producción', config.cert.produccion],
@@ -247,6 +304,8 @@ export function buildConfigDoctorReport(
       checks.push(certificateCheck);
     }
   }
+
+  checks.push(...buildPrivateKeyPermissionChecks(config, files));
 
   // WSFEX es opcional: solo se avisa si hay algo configurado a medias.
   for (const environment of arcliEnvironmentSchema.options) {

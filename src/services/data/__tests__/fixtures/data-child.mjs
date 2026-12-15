@@ -81,7 +81,7 @@ function rawDatabase(file) {
 }
 
 const migration = (hang) => ({
-  version: 1001,
+  version: 1002,
   up(exec) {
     exec('ALTER TABLE comprobantes ADD COLUMN prueba TEXT');
 
@@ -125,7 +125,7 @@ const modes = {
     }
   },
 
-  /** migrar <carpeta> <colgar: si|no> <número>: abre con una menor de prueba (1001) y guarda uno. */
+  /** migrar <carpeta> <colgar: si|no> <número>: abre con una menor de prueba (1002) y guarda uno. */
   async migrar() {
     const [hang, numero] = args;
     const store = await openStore({ extraMigrations: [migration(hang === 'si')] });

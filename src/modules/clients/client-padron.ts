@@ -1,12 +1,11 @@
 import { AppError } from '../../lib/errors/app-error';
-import { errorText } from '../../lib/files/file-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { lowerFirst } from '../../lib/text/title-case';
 import type { Clock } from '../../lib/time/clock';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { type PadronGateway, type Taxpayer, taxpayerNotFoundError } from '../padron/padron';
+import { padronFailureParts, type PadronGateway, type Taxpayer, taxpayerNotFoundError } from '../padron/padron';
 
+import { commandSafeAlias } from './client-rules';
 import type { ClientData } from './client-store';
 
 /**
@@ -54,19 +53,6 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 }
 
-/**
- * Por qué no se pudo consultar (la primera oración del error, en minúscula salvo una sigla como `ARCA`, y sin el
- * punto) y lo demás que dice, que suele ser qué hacer (`Configurala con …`).
- */
-function failureParts(error: unknown): { readonly reason: string; readonly rest?: string } {
-  const text = errorText(error).trim();
-  const split = /\.\s+(?=[A-ZÁÉÍÓÚÑ¿`])/.exec(text);
-  const first = (split ? text.slice(0, split.index) : text).replace(/\.$/, '');
-  const reason = lowerFirst(first);
-
-  return split ? { reason, rest: text.slice(split.index + split[0].length) } : { reason };
-}
-
 /** El certificado no tiene el servicio del padrón: cómo dejar de consultarlo, como al facturar. */
 function failureHint(error: unknown): string {
   return error instanceof AppError && error.code === 'PADRON_SERVICE_NOT_AUTHORIZED'
@@ -80,12 +66,12 @@ function failureHint(error: unknown): string {
  * iba el error entero entre paréntesis (revisión de la galería de la 2.7).
  */
 function lookupFailedWarning(error: unknown, data: ClientData, cuit: string): string {
-  const { reason, rest } = failureParts(error);
+  const { reason, rest } = padronFailureParts(error);
   const suggestion = error instanceof AppError && error.suggestion ? ` ${error.suggestion}` : '';
   const hint = failureHint(error);
   const later = hint
     ? hint
-    : ` Después, completalo con \`arcli clientes editar ${data.alias ?? formatCuit(cuit)} --padron\`.`;
+    : ` Después, completalo con \`arcli clientes editar ${commandSafeAlias(data.alias) ?? formatCuit(cuit)} --padron\`.`;
 
   return `No se pudo consultar el padrón de ARCA: ${reason}. Se guardó con lo escrito.${rest ? ` ${rest}` : ''}${suggestion}${later}`;
 }
@@ -156,7 +142,7 @@ export async function padronChangesFor(
   try {
     taxpayer = await lookup(options, cuit);
   } catch (error) {
-    const { reason, rest } = failureParts(error);
+    const { reason, rest } = padronFailureParts(error);
     const suggestion = [rest, error instanceof AppError ? error.suggestion : undefined].filter(Boolean).join(' ');
 
     throw new AppError(`No se pudo consultar el padrón de ARCA: ${reason}. No se cambió el cliente.`, {

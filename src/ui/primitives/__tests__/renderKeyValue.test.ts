@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../renderKeyValue';
-import { stripAnsi } from '../text';
+import { colorize, stripAnsi, toneText } from '../text';
 
 describe('renderKeyValueRows', () => {
   it('alinea los valores en una columna, con la etiqueta más larga si no se pasa ancho', () => {
@@ -36,6 +36,38 @@ describe('renderKeyValueRows', () => {
     ).map(stripAnsi);
 
     expect(lines).toEqual(['  CUIT  20-11111111-2', '  Cero  0']);
+  });
+});
+
+describe('renderKeyValueRows: el tono de la etiqueta lo pone el panel', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const rows = [
+    ['CUIT', '20-33333333-4'],
+    ['Punto de venta', 3],
+  ] as const;
+
+  it('en una ficha, por defecto, atenúa las etiquetas', () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+
+    expect(renderKeyValueRows(rows)[0]).toBe(`${colorize('CUIT          ', 'muted')}  20-33333333-4`);
+  });
+
+  it('en el comprobante las deja en negrita', () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+
+    expect(renderKeyValueRows(rows, { panel: 'ticket' })[0]).toBe(
+      `${toneText('CUIT          ', 'neutral')}  20-33333333-4`,
+    );
+  });
+
+  it('sin color, la ficha y el comprobante salen iguales, byte a byte', () => {
+    vi.stubEnv('NO_COLOR', '1');
+
+    expect(renderKeyValueRows(rows)).toEqual(renderKeyValueRows(rows, { panel: 'ticket' }));
+    expect(renderKeyValueRows(rows)).toEqual(['CUIT            20-33333333-4', 'Punto de venta  3']);
   });
 });
 

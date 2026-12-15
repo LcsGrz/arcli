@@ -5,7 +5,7 @@ import { BUNDLED_MONOTRIBUTO_TABLE } from '../../../modules/monotributo/monotrib
 import type { MonotributoReport } from '../../../modules/monotributo/monotributo.presenter';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import {
-  legendLines,
+  legendLinesOf,
   listingPanels,
   plainText,
   separators,
@@ -160,7 +160,7 @@ describe('Categorías del monotributo', () => {
 
     expect(Math.min(...separators(cells.slice(0, 4)))).toBeGreaterThanOrEqual(3);
     expect(inside.join('\n')).not.toContain('tu categoría');
-    expect(legendLines(panel ?? { after: [], inside: [], width: 0 }).map((line) => plainText(line).trim())).toContain(
+    expect(legendLinesOf(panel ?? { after: [], inside: [], width: 0 }).map((line) => plainText(line).trim())).toContain(
       '❯ tu categoría',
     );
   });

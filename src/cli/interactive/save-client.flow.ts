@@ -92,7 +92,7 @@ export async function offerSavingClient(
     // La base se tomó o se dañó al buscar el alias: lo emitido no cambia y el flujo sigue.
     writeNotices(describeEmittedClientSave({ result: { error, kind: 'failed' } }).warnings);
   } finally {
-    writeNotices(clients.backupWarnings());
+    writeNotices(clients.takeBackupWarnings());
   }
 }
 

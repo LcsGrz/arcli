@@ -1,3 +1,5 @@
+import { formatArcaDateAsArgentineDate, formatDateAsArcaDate, isoDateToArcaDate, isValidArcaDate } from './arca-date';
+
 const ARGENTINE_DATE_TIME_PARTS = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
   hour: '2-digit',
@@ -18,4 +20,32 @@ export function formatArgentineDateTime(value: Date | string): string {
   );
 
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+}
+
+/** Una fecha de calendario sin hora (`2026-10-09`, como la de una versión del CHANGELOG): ya es el día, sin zona. */
+const ISO_CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Un ISO con hora (`2026-11-28T15:00:00.000Z`): un instante, que se pasa al día en Argentina. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:/;
+
+/**
+ * El día en Argentina (`28/11/2026`) de un instante, sin importar la zona horaria de la máquina: un `Date` o un ISO con
+ * hora (`2026-11-28T15:00:00.000Z`). Una fecha sin hora (`2026-10-09`) que existe es ese día tal cual, sin pasar por
+ * la zona. Cualquier otro texto (`2026-10`, `9/10/2026`, `2026-02-31`) queda igual.
+ */
+export function formatArgentineDate(value: Date | string): string {
+  if (typeof value !== 'string') {
+    return formatArcaDateAsArgentineDate(formatDateAsArcaDate(value));
+  }
+
+  if (ISO_CALENDAR_DATE.test(value)) {
+    const arcaDate = isoDateToArcaDate(value);
+
+    return isValidArcaDate(arcaDate) ? formatArcaDateAsArgentineDate(arcaDate) : value;
+  }
+
+  const instant = ISO_INSTANT.test(value) ? new Date(value) : undefined;
+
+  return instant && !Number.isNaN(instant.getTime())
+    ? formatArcaDateAsArgentineDate(formatDateAsArcaDate(instant))
+    : value;
 }

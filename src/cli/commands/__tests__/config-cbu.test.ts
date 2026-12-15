@@ -7,13 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stripAnsi } from '../../../ui';
 import { createProgram } from '../../program';
 
-/** REV-52: `config establecer cbu` con un alias guardado, hasta el archivo. */
+/**
+ * `config establecer cbu` (deprecada) con un alias guardado, hasta el archivo. Desde que hay varias cuentas, otro CBU no
+ * borra el alias: la cuenta anterior sigue guardada con el suyo.
+ */
 
 const CBU = '0110599520000012345678';
 const OTHER_CBU = '0170099220000067797370';
 const ALIAS = 'mi.alias.cbu';
-const REMOVED =
-  'Se borró el alias mi.alias.cbu de la config, que era del CBU anterior. Si el nuevo tiene alias, guardá los dos con `arcli config establecer cuenta <CBU> <ALIAS>`.';
+const KEPT_PREVIOUS =
+  'La predeterminada ahora es cuenta-7370; cuenta-5678 sigue guardada. Para volver a usarla, `arcli config establecer cuenta cuenta-5678`.';
 const KEPT =
   'El alias guardado (mi.alias.cbu) se va a usar con este CBU. Si es de otro, guardá la cuenta de nuevo con `arcli config establecer cuenta <CBU> [ALIAS]`: sin alias, borra el guardado.';
 
@@ -23,6 +26,7 @@ let stderr = '';
 
 const path = () => join(directory, 'config.json');
 const save = (config: object) => writeFileSync(path(), JSON.stringify(config));
+const accounts = () => (JSON.parse(readFileSync(path(), 'utf8')) as Record<string, unknown>).cuentas;
 const saved = () => {
   const { aliasCbu, cbu } = JSON.parse(readFileSync(path(), 'utf8')) as Record<string, unknown>;
 
@@ -55,17 +59,30 @@ afterEach(() => {
 });
 
 describe('config establecer cbu con un alias guardado', () => {
-  it('con otro CBU borra el alias y lo dice en `avisos`', async () => {
+  it('con otro CBU, la anterior sigue guardada con su alias y lo dice en `avisos`', async () => {
     save({ aliasCbu: ALIAS, cbu: CBU });
 
     await run('establecer', 'cbu', OTHER_CBU, '--json');
 
     const json = JSON.parse(stdout) as Record<string, unknown>;
 
-    expect(json.avisos).toEqual([REMOVED]);
+    expect(json.avisos).toEqual([KEPT_PREVIOUS]);
     expect(json).toHaveProperty('cbu');
     expect(json).not.toHaveProperty('aliasCbu');
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU });
+    expect(accounts()).toEqual([
+      { alias: ALIAS, cbu: CBU, nombre: 'cuenta-5678' },
+      { cbu: OTHER_CBU, nombre: 'cuenta-7370' },
+    ]);
+  });
+
+  it('a una cuenta guardada vuelve con su alias', async () => {
+    save({ aliasCbu: ALIAS, cbu: CBU });
+    await run('establecer', 'cbu', OTHER_CBU);
+
+    await run('establecer', 'cbu', CBU);
+
+    expect(saved()).toEqual({ aliasCbu: ALIAS, cbu: CBU });
   });
 
   it('sin --json, el aviso sale en stderr', async () => {
@@ -73,7 +90,7 @@ describe('config establecer cbu con un alias guardado', () => {
 
     await run('establecer', 'cbu', OTHER_CBU);
 
-    expect(flat(stderr)).toContain(REMOVED);
+    expect(flat(stderr)).toContain(KEPT_PREVIOUS);
     expect(flat(stdout)).not.toContain('Se borró');
   });
 
@@ -107,7 +124,6 @@ describe('config establecer cbu con un alias guardado', () => {
 
   it.each([
     ['el mismo CBU, con espacios', { aliasCbu: ALIAS, cbu: CBU }, ['establecer', 'cbu', ` ${CBU} `]],
-    ['sin alias guardado', { cbu: CBU }, ['establecer', 'cbu', OTHER_CBU]],
     ['otra clave', { aliasCbu: ALIAS, cbu: CBU }, ['establecer', 'puntoVenta', '3']],
   ])('%s: ni borra ni avisa', async (_name, config, args) => {
     save(config);
@@ -118,13 +134,13 @@ describe('config establecer cbu con un alias guardado', () => {
     expect(saved().aliasCbu).toBe((config as { aliasCbu?: string }).aliasCbu);
   });
 
-  it('con otra clave rota también lo borra, y los dos avisos van juntos', async () => {
+  it('con otra clave rota también cambia, y los dos avisos van juntos', async () => {
     save({ aliasCbu: ALIAS, cbu: CBU, cuit: '123' });
 
     await run('establecer', 'cbu', OTHER_CBU, '--json');
 
     expect((JSON.parse(stdout) as Record<string, unknown>).avisos).toEqual([
-      REMOVED,
+      KEPT_PREVIOUS,
       expect.stringContaining('Sigue habiendo un dato inválido'),
     ]);
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU });

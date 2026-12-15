@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 
-import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError } from '../../lib/errors/app-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { certificateRenewalGuideUrl, EXPORT_CERTIFICATE_GUIDE_URL } from '../../lib/links';
@@ -37,11 +37,6 @@ export interface CertificateExpiryNotice {
   readonly use?: CertificateUse;
 }
 
-/** Fecha de vencimiento como dd/mm/aaaa del dia en Argentina. */
-export function formatCertificateExpiryDate(expiresAt: Date): string {
-  return formatArcaDateAsArgentineDate(formatDateAsArcaDate(expiresAt));
-}
-
 function formatDaysRemaining(days: number): string {
   if (days <= 0) {
     return 'hoy';
@@ -70,7 +65,7 @@ export function describeCertificateExpiry(
     return undefined;
   }
 
-  const expiresOn = formatCertificateExpiryDate(expiry.expiresAt);
+  const expiresOn = formatArgentineDate(expiry.expiresAt);
   const status = expiry.isExpired
     ? `venció el ${expiresOn}`
     : `vence el ${expiresOn} (${formatDaysRemaining(expiry.daysRemaining)})`;

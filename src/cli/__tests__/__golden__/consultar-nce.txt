@@ -28,6 +28,7 @@ exit: 0
   "idImpositivo": null,
   "moneda": "DOL",
   "numero": 1,
+  "permisos": [],
   "resultado": "A",
   "tipoExpo": 2,
   "total": 1500,

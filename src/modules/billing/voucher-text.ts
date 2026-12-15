@@ -1,12 +1,43 @@
-import { attentionPanel, dataPanel, errorListPanel, testingBanner, ticketPanel, tipPanel } from '../../ui/components';
+import {
+  attentionNoticesPanel,
+  attentionPanel,
+  dataPanel,
+  errorListPanel,
+  testingBanner,
+  ticketPanel,
+  tipPanel,
+} from '../../ui/components';
 import { renderKeyValueRows, renderObject, resolveKeyValueLabelWidth, toneText, uiSymbol } from '../../ui/primitives';
 
 import { formatArcaMessages, formatResponseCountRows } from './billing.labels';
 
+/** El lugar del comprobante en un lote de `--cargar`: va en el título del recuadro ("Factura A · 3 de 7"). */
+export interface BatchPosition {
+  /** Desde 1. */
+  readonly index: number;
+  readonly total: number;
+}
+
 export interface VoucherTextOptions {
+  /**
+   * `false`: sin el banner de testing, porque quien llama lo muestra una sola vez arriba de varios comprobantes (un
+   * lote). Por defecto, en testing va arriba del comprobante.
+   */
+  readonly banner?: boolean;
+  readonly batchPosition?: BatchPosition;
   readonly environment?: 'produccion' | 'testing';
+  /**
+   * El pie de la vista previa, en lugar de "SIN EMITIR": en la vista del lote, "SE EMITIRÁ" o "NO SE EMITIRÁ", según
+   * esté marcado.
+   */
+  readonly previewFooter?: string;
   readonly previewShown?: boolean;
   readonly raw?: boolean;
+  /**
+   * Los avisos van debajo del comprobante, no arriba: en el resultado de un lote, cada uno lleva lo suyo debajo de su
+   * recuadro.
+   */
+  readonly warningsBelow?: boolean;
 }
 
 /** Lo que muestra cualquier comprobante en la terminal: A, B, C, FCE, recibo y la factura E de exportación. */
@@ -45,20 +76,32 @@ function numberedList(items: readonly string[]): string {
   return items.map((item, index) => `${index + 1}. ${item}`).join('\n');
 }
 
-function previewPanel(parts: VoucherTextParts): string {
-  return ticketPanel(parts.title, parts.preview, parts.dryRun ? { footer: toneText('SIN EMITIR', 'warning') } : {});
+/** "Factura A · 3 de 7": el título con el lugar en el lote, el mismo en la vista previa y en la emisión. */
+function formatBatchTitle(title: string, position?: BatchPosition): string {
+  return position ? `${title} ${uiSymbol('separator')} ${position.index} de ${position.total}` : title;
 }
 
-function resultPanel(parts: VoucherTextParts): string {
+function previewPanel(parts: VoucherTextParts, options: VoucherTextOptions): string {
+  return ticketPanel(
+    formatBatchTitle(parts.title, options.batchPosition),
+    parts.preview,
+    parts.dryRun ? { footer: toneText(options.previewFooter ?? 'SIN EMITIR', 'warning') } : {},
+  );
+}
+
+function resultPanel(parts: VoucherTextParts, options: VoucherTextOptions): string {
   const countRows = formatResponseCountRows(parts.response);
   const labelWidth = resolveKeyValueLabelWidth('ticket', [...parts.summary, ...countRows]);
   const rows = [
-    ...renderKeyValueRows(parts.summary, { labelWidth }),
-    ...(countRows.length > 0 ? ['', ...renderKeyValueRows(countRows, { labelWidth })] : []),
+    ...renderKeyValueRows(parts.summary, { labelWidth, panel: 'ticket' }),
+    ...(countRows.length > 0 ? ['', ...renderKeyValueRows(countRows, { labelWidth, panel: 'ticket' })] : []),
   ];
   const status = STATUS_FOOTERS[parts.response.status];
 
-  return ticketPanel(parts.title, rows, { footer: toneText(status.label, status.tone), tone: status.tone });
+  return ticketPanel(formatBatchTitle(parts.title, options.batchPosition), rows, {
+    footer: toneText(status.label, status.tone),
+    tone: status.tone,
+  });
 }
 
 /** Lo que ARCA devolvió además del resultado: observaciones, eventos, errores y sugerencias. */
@@ -67,7 +110,7 @@ function responsePanels(response: VoucherTextParts['response']): string[] {
     ...(response.observaciones.length > 0
       ? [attentionPanel('Observaciones', numberedList(response.observaciones))]
       : []),
-    ...(response.events.length > 0 ? [dataPanel('Eventos', formatArcaMessages(response.events))] : []),
+    ...(response.events.length > 0 ? [attentionPanel('Eventos de ARCA', formatArcaMessages(response.events))] : []),
     ...(response.errors.length > 0 ? [errorListPanel('Errores', formatArcaMessages(response.errors))] : []),
     ...(response.suggestions.length > 0 ? [tipPanel('Sugerencias', bulletList(response.suggestions))] : []),
   ];
@@ -77,22 +120,22 @@ export function formatVoucherText(parts: VoucherTextParts, options: VoucherTextO
   // Con la vista previa ya mostrada (el modo interactivo la muestra antes de preguntar), no se repiten el banner,
   // los avisos ni el comprobante.
   const environment = options.environment ?? parts.environment;
+  const warnings =
+    options.previewShown || parts.warnings.length === 0 ? [] : [attentionNoticesPanel('Avisos', parts.warnings)];
+  const [above, below] = options.warningsBelow ? [[], warnings] : [warnings, []];
   const lines = options.previewShown
     ? []
-    : [
-        ...(environment === 'testing' ? [testingBanner()] : []),
-        ...(parts.warnings.length > 0 ? [attentionPanel('Avisos', bulletList(parts.warnings))] : []),
-      ];
+    : [...(environment === 'testing' && options.banner !== false ? [testingBanner()] : []), ...above];
 
   if (parts.dryRun) {
-    return [...lines, previewPanel(parts)].join('\n\n');
+    return [...lines, previewPanel(parts, options), ...below].join('\n\n');
   }
 
   if (!options.previewShown) {
-    lines.push(previewPanel(parts));
+    lines.push(previewPanel(parts, options));
   }
 
-  lines.push(resultPanel(parts), ...responsePanels(parts.response));
+  lines.push(resultPanel(parts, options), ...responsePanels(parts.response), ...below);
 
   // `--bruto` agrega la respuesta cruda al final; el resumen se muestra igual.
   if (options.raw) {

@@ -164,8 +164,9 @@ export function useConfigKeysFixture(): void {
     directory = join(mkdtempSync(join(tmpdir(), 'arcli-claves-')), 'config');
     mkdirSync(directory);
 
+    // En 0600, como las de `arcli certificado`: una clave legible por otros suma un aviso que solo sale fuera de Windows.
     for (const [name, content] of Object.entries(FILES)) {
-      writeFileSync(join(directory, name), content);
+      writeFileSync(join(directory, name), content, { mode: 0o600 });
     }
 
     vi.stubEnv('ARCLI_CONFIG_DIR', directory);

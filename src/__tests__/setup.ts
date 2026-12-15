@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, vi } from 'vitest';
+import { afterAll, expect, vi } from 'vitest';
 
 import { assertConfigIsolated } from './config-isolation';
+import { JOURNAL_ON_DISK_MARK, withoutDiskFlush } from './sqlite-without-disk-flush';
 
 // Ningun test toca la config real ni depende de la terminal de quien corre la suite: con FORCE_COLOR, TERM=dumb o
 // ARCLI_ASCII en el entorno, las salidas esperadas cambian. Tampoco del gestor con que se corre (`yarn test` define
@@ -42,3 +43,11 @@ vi.resetModules();
 afterAll(() => {
   rmSync(home, { force: true, recursive: true });
 });
+
+// Ver sqlite-without-disk-flush.ts. Los de src/services/data prueban bases cortadas, journals y copias: journal en disco.
+const testPath = expect.getState().testPath ?? '';
+
+withoutDiskFlush(
+  !/[\\/]src[\\/]services[\\/]data[\\/]/.test(testPath) &&
+    !(existsSync(testPath) && JOURNAL_ON_DISK_MARK.test(readFileSync(testPath, 'utf8'))),
+);

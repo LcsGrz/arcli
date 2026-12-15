@@ -247,10 +247,10 @@ describe('billing.presenter', () => {
       }),
     );
 
-    expect(output).toContain('EVENTOS');
+    expect(output).toContain('EVENTOS DE ARCA');
     expect(output).toContain('ERRORES');
-    // Eventos usa el borde de datos (┊) y Errores el de error (┃).
-    expect(output).toContain('┊  1. 43: Evento de prueba multilinea');
+    // Eventos de ARCA usa el borde de atención (╏), como en `constatar`, y Errores el de error (┃).
+    expect(output).toContain('╏  1. 43: Evento de prueba multilinea');
     expect(output).toContain('┃  1. 502: Error de prueba');
     expect(output).not.toContain('"Code"');
     expect(output).toMatch(/Eventos\s+1/);

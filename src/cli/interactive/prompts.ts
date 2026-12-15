@@ -7,6 +7,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import {
   type ActionIcon,
   bold,
+  codeSpans,
   colorize,
   type RowActionsListRow,
   uiSymbol,
@@ -16,13 +17,21 @@ import {
 } from '../../ui';
 
 import { actionChoice } from './action-choice';
+import {
+  type BatchReviewAnswer,
+  type BatchReviewConfig,
+  type BatchReviewItem,
+  batchReviewPrompt,
+} from './batch-review-prompt';
 import { blockPager, type BlockPagerViews } from './block-pager';
 import { filterList, type FilterListRow } from './filter-list';
-import { listSelect, type ListSelectState, type LiveList, topBlock } from './list-select';
+import { listSelect, type ListSelectKey, type ListSelectState, type LiveList, topBlock } from './list-select';
 import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
+import { pathInput } from './path-input';
 import { rowActionsList } from './row-actions-list';
 import { SKIP_HINT, SKIP_ROW } from './text-hints';
+import { textInput } from './text-input';
 
 export interface Choice<T> {
   readonly description?: string;
@@ -78,7 +87,8 @@ const ASCII_THEME = usesAsciiBorders()
  */
 function listStyle(extraKeys: readonly HelpKey[]) {
   return {
-    description: (text: string) => `${colorize(text, 'info')}\n`,
+    // Un comando entre backticks de la descripcion (como `arcli datos`), con su color: se distingue del texto.
+    description: (text: string) => `${codeSpans(colorize(text, 'info'))}\n`,
     keysHelpTip: keysHelpTip(extraKeys),
     message: (text: string, status: string) => (status === 'done' ? bold(text) : `${bold(text)}\n`),
   };
@@ -108,7 +118,8 @@ function liveChoice<T>(live: LiveList<T> | undefined): Array<Choice<T>> {
  * Una lista simple. Con `escapeValue`, Esc la cierra devolviendo ese valor (por ejemplo, "volver", "no" o
  * "salir") y la ayuda de teclas lo muestra con `escapeLabel`; sin el, Esc no hace nada. Con `back`, un boton
  * ("← Volver") fijo debajo de las opciones, que no se desplaza con ellas. Con `compactTop`, una sola linea en blanco
- * arriba en lugar de dos. Con `filter: false`, escribir no filtra (como al confirmar). Con `live`, lo de arriba de la
+ * arriba en lugar de dos. Con `filter: true`, escribir filtra: solo en las listas de datos, no en los menús ni en las
+ * preguntas con botones (docs/design-system.md, "Listas que se filtran"). Con `live`, lo de arriba de la
  * pregunta y la primera opcion pueden cambiar mientras esta abierta; al cerrarse, por lo que sea, queda escrito
  * `settleTop`. Con `pageSize`, las filas que se ven sin desplazar (por defecto, 12).
  */
@@ -122,17 +133,20 @@ export async function chooseOne<T>(
     readonly escapeLabel?: string;
     readonly escapeValue?: T;
     readonly filter?: boolean;
+    /** Teclas propias de la lista, como "c copiar el comando" (`ListSelectKey`). */
+    readonly keys?: readonly ListSelectKey[];
     readonly live?: LiveChoices<T>;
     readonly pageSize?: number;
   } = {},
 ): Promise<T> {
-  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, live } = options;
+  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, keys, live } = options;
   const prefix = compactTop ? COMPACT_PROMPT_PREFIX : PROMPT_PREFIX;
   const config = {
     back,
     choices,
     default: defaultValue,
     filter,
+    keys,
     live,
     message,
     pageSize: options.pageSize ?? MIN_PAGE_SIZE,
@@ -183,14 +197,18 @@ export async function askText(
     readonly defaultValue?: string;
     /** Ver `TextStepOptions.hint`. */
     readonly hint?: string;
+    /** Ver `TextStepOptions.previousAnswer`: arranca escrito y se puede borrar. */
+    readonly previousAnswer?: string;
     readonly validate?: (value: string) => string | true;
   } = {},
 ): Promise<string> {
+  const previousAnswer = options.previousAnswer?.trim() || undefined;
   const answer = await openPrompt((signal) =>
     input(
       {
-        default: options.defaultValue,
+        default: previousAnswer ?? options.defaultValue,
         message: withHint(message, options.hint),
+        ...(previousAnswer === undefined ? {} : { prefill: 'editable' as const }),
         theme: TEXT_THEME,
         validate: options.validate,
       },
@@ -207,8 +225,8 @@ export async function askText(
 }
 
 /**
- * Si o no; Esc cuenta como no. Escribir no filtra: con dos opciones no hace falta, y Enter elige la marcada. Por
- * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado.
+ * Si o no; Esc cuenta como no. Escribir no filtra, como en cualquier pregunta con botones: Enter elige la marcada. Por
+ * defecto el "Sí" lleva `✓` y el "No", `✕` (`actionChoice`); `icons` cambia el de cada lado, nunca lo saca.
  */
 export async function confirm(
   message: string,
@@ -220,11 +238,11 @@ export async function confirm(
   return chooseOne(
     message,
     [
-      buttonChoice(options.icons?.yes === undefined ? 'check' : options.icons.yes, yesLabel, true),
-      buttonChoice(options.icons?.no === undefined ? 'cross' : options.icons.no, noLabel, false),
+      actionChoice(options.icons?.yes ?? 'check', yesLabel, true),
+      actionChoice(options.icons?.no ?? 'cross', noLabel, false),
     ],
     options.defaultAnswer,
-    { compactTop: options.compactTop, escapeValue: false, filter: false, live },
+    { compactTop: options.compactTop, escapeValue: false, live },
   );
 }
 
@@ -235,16 +253,10 @@ export interface ConfirmOptions {
   /** La opción marcada al abrir; sin ella, la primera ("Sí"). */
   readonly defaultAnswer?: boolean;
   /**
-   * El ícono de cada botón (UI-49); `null`, sin ícono. Solo lo lleva el botón que confirma o cierra el paso y su "No"
-   * que deja todo como está: un "Sí" o un "No" que abre otra pantalla, sigue con otra pregunta o responde un dato va
-   * con `null` (`{ yes: null, no: null }` en "¿Usamos sus datos?"; en "¿Agregás más datos?", el ✓ va en el "No").
+   * El ícono de cada botón, cuando no es el de siempre: todo botón lleva uno (ver docs/design-system.md, "Botones de
+   * acción"). En "¿Agregás más datos?" el que guarda es el "No" (`{ no: 'check', yes: 'edit' }`).
    */
-  readonly icons?: { readonly no?: ActionIcon | null; readonly yes?: ActionIcon | null };
-}
-
-/** Un botón con su ícono, o sin ícono con `null`. */
-function buttonChoice<T>(icon: ActionIcon | null, text: string, value: T): Choice<T> {
-  return icon === null ? { name: text, value } : actionChoice(icon, text, value);
+  readonly icons?: { readonly no?: ActionIcon; readonly yes?: ActionIcon };
 }
 
 /** Ctrl+C dentro de un prompt de @inquirer. */
@@ -285,6 +297,8 @@ export const BACK_CHOICE = { name: withIcon('back', 'Volver'), value: BACK } as 
 // Alternativa a Esc, por si la terminal no la manda.
 const BACK_TEXT = '<';
 const ESCAPE_REASON = 'esc';
+/** La linea atenuada debajo de una pregunta de texto de un paso. */
+const ESCAPE_HELP = '[esc] para volver';
 
 /** La misma linea que deja @inquirer al responder; hace falta cuando el prompt se borra al cerrarse. */
 function writeAnsweredLine(message: string, answer: string): void {
@@ -368,11 +382,13 @@ function choiceName<T>(choices: ReadonlyArray<Choice<T> | Separator>, answer: Ba
  * con que arranca y donde avisar lo escrito y la marcada despues de cada tecla.
  */
 export interface ListStepOptions<T> {
+  /** Escribir filtra: solo en las listas de datos (ver `chooseOne`). */
+  readonly filter?: boolean;
   readonly initialTerm?: string;
   readonly onChange?: (state: ListSelectState<Back | T>) => void;
 }
 
-export type { ListSelectState } from './list-select';
+export type { ListSelectKey, ListSelectState } from './list-select';
 
 async function selectStep<T>(
   message: string,
@@ -452,6 +468,33 @@ export async function chooseStepWhileLoading<T, L>(
   return 'answer' in result ? result : { loaded: await loading };
 }
 
+/**
+ * La ruta de un archivo: se escribe, se pega o se arrastra, y escribiendo desde la carpeta personal sugiere carpetas y
+ * archivos con una de `extensions` (Tab completa, `pathInput`). Devuelve la ruta absoluta; Esc, BACK. `validate`
+ * recibe la ruta absoluta y su error se ve debajo del campo.
+ */
+export async function askPathStep(
+  message: string,
+  options: { readonly extensions: readonly string[]; readonly validate?: (path: string) => string | true },
+): Promise<Back | string> {
+  const result = await runStepPrompt(
+    (context) =>
+      pathInput(
+        {
+          escapeLabel: 'volver',
+          extensions: options.extensions,
+          message,
+          theme: TEXT_THEME,
+          validate: options.validate,
+        },
+        context,
+      ),
+    (answer) => ({ answer, message }),
+  );
+
+  return !('answer' in result) || result.answer === BACK ? BACK : result.answer;
+}
+
 export interface TextStepOptions {
   readonly defaultValue?: string;
   /** Aclaracion que se ve solo mientras se responde, como `SKIP_HINT`; la respuesta queda con `message` solo. */
@@ -462,21 +505,29 @@ export interface TextStepOptions {
    */
   readonly previousAnswer?: string;
   readonly validate?: (value: string) => string | true;
-  /** Lo que se puede escribir, corto y apagado al lado de la ayuda de Esc. No queda en la linea de respuesta. */
+  /**
+   * Lo que se puede escribir, corto: atenuado dentro del campo vacio (`textInput`), sin color entre parentesis. No se
+   * ve con un valor por defecto ni con algo escrito, Enter no lo acepta y no queda en la linea de respuesta.
+   */
   readonly inputHelp?: string;
   /** Lo que muestra la linea "✔ pregunta respuesta" para una respuesta valida: por ejemplo, la fecha resuelta. */
   readonly answered?: (answer: string) => string;
 }
 
-/** Como askText, pero Esc (o escribir "<") vuelve al paso anterior. */
+/**
+ * Como askText, pero Esc (o escribir "<") vuelve al paso anterior, con la ayuda de Esc en una linea debajo y
+ * `inputHelp` como placeholder (`textInput`).
+ */
 export async function askTextStep(message: string, options: TextStepOptions = {}): Promise<Back | string> {
   const previousAnswer = options.previousAnswer?.trim() || undefined;
   const result = await runStepPrompt(
     (context) =>
-      input(
+      textInput(
         {
           default: previousAnswer ?? options.defaultValue,
-          message: `${withHint(message, options.hint)} ${colorize(`(${options.inputHelp ? `${options.inputHelp} ${uiSymbol('bullet')} ` : ''}[esc] para volver)`, 'muted')}`,
+          help: ESCAPE_HELP,
+          message: withHint(message, options.hint),
+          placeholder: options.inputHelp,
           prefill: previousAnswer === undefined ? 'tab' : 'editable',
           theme: TEXT_THEME,
           validate: (value) => (value.trim() === BACK_TEXT ? true : (options.validate?.(value) ?? true)),
@@ -718,6 +769,39 @@ export async function browseBlocks<B extends string, V = never>(
       ),
     () => undefined,
   );
+}
+
+/**
+ * La vista del lote de `--cargar`: un comprobante por vez, para sacar los que no se emiten. Devuelve el lugar en el
+ * archivo de los que quedan, o `false` con Esc. En el asistente (`editable`), también editar uno.
+ */
+export async function reviewBatchPanels(
+  items: readonly BatchReviewItem[],
+  options: Pick<BatchReviewConfig, 'current' | 'editable' | 'kept'> = {},
+): Promise<BatchReviewAnswer> {
+  const config = { ...options, items };
+
+  return openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
+}
+
+/**
+ * El resultado de un lote: un comprobante por vez, con sus avisos y problemas debajo, hasta que se cierra con Enter o
+ * Esc. No deja nada en pantalla.
+ */
+export async function showBatchResultPanels(items: readonly BatchReviewItem[]): Promise<void> {
+  const config = { items, mode: 'result' } as const;
+
+  await openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
+}
+
+/**
+ * Las escenas de `arcli storybook`, una por vez, con su nombre (`label`) en el paginador, hasta que se cierra con q,
+ * Esc o Enter. No deja nada en pantalla.
+ */
+export async function showStorybookScenes(items: readonly BatchReviewItem[]): Promise<void> {
+  const config = { items, mode: 'scenes' } as const;
+
+  await openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
 }
 
 export interface ChooseOrTypeStepOptions<T> {

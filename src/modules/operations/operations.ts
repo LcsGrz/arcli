@@ -15,6 +15,7 @@ export const OPERATIONS = [
   'emitir-nota-debito-electronica',
   'emitir-recibo',
   'emitir-lote',
+  'revisar-comprobantes',
   'repetir-comprobante',
   'generar-pdf',
   'consultar-comprobante',
@@ -25,6 +26,7 @@ export const OPERATIONS = [
   'consultar-parametros',
   'consultar-cotizacion',
   'consultar-monotributo',
+  'exportar-libro-iva',
   'estado-arca',
   'config-ver',
   'config-revisar',
@@ -46,6 +48,7 @@ export const OPERATIONS = [
   'clientes-agregar',
   'clientes-editar',
   'clientes-eliminar',
+  'clientes-desde-comprobantes',
 ] as const;
 
 /** @internal Lo lee el test de paridad. */

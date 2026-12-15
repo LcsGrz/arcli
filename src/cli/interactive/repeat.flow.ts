@@ -19,6 +19,7 @@ import {
 } from '../../modules/interactive/choices';
 import {
   asksCopiedExempt,
+  copiedInvoiceCbu,
   copiedInvoiceNotice,
   copiedReceiverNotice,
   copyInvoiceAmounts,
@@ -42,7 +43,7 @@ import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
-import { amountEdit, cbuEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from './editable-data';
+import { amountEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from './editable-data';
 import { runExportRepeatFlow } from './export-repeat.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount } from './invoice.flow';
@@ -129,14 +130,18 @@ export function repeatSteps(
       exchangeRateSuggestion,
       // Con otro monto, el exento se vuelve a preguntar: arranca marcado si el original tenia (REV-70).
       exemptFrom: state.sameAmount === true ? 'copiado' : 'preguntado',
-      // Sin alicuota deducida de la factura, que la elija en lugar de caer en la de la config.
+      // Sin alicuota deducida de la factura, que la elija en lugar de caer en la de la config. Con varias copiadas y
+      // otro monto, que revise lo de cada una.
       preselected: [
-        ...(!state.advanced.ivaRate && (!state.voucherKind || discriminatesIva(state.voucherKind.letter))
+        ...(!state.advanced.ivaRate &&
+        (!state.advanced.ivaRateAmounts || state.sameAmount !== true) &&
+        (!state.voucherKind || discriminatesIva(state.voucherKind.letter))
           ? ['alicuota' as const]
           : []),
         ...(asksCopiedExempt(state) ? ['exento' as const] : []),
       ],
       rules: rules(state),
+      totalAmount: state.totalAmount,
       voucherKind: requireStepValue(state.voucherKind, 'voucherKind'),
     }),
     name: 'opcionales',
@@ -158,7 +163,9 @@ export function repeatSteps(
         ];
         const voucherKind: Back | ExportVoucherKind | VoucherKindDefinition = await chooseStep<
           ExportVoucherKind | VoucherKindDefinition
-        >('¿Qué comprobante querés repetir?', choices, picked ?? initialVoucherKind(choices));
+        >('¿Qué comprobante querés repetir?', choices, picked ?? initialVoucherKind(choices), undefined, {
+          filter: true,
+        });
 
         if (voucherKind === BACK) {
           return BACK;
@@ -258,6 +265,7 @@ export function repeatSteps(
             exchangeRate: undefined,
             exemptAmount: copy.exemptAmount,
             ivaRate: copy.ivaRate,
+            ivaRateAmounts: copy.ivaRateAmounts,
             // "¿Cómo te pagan?" arranca en lo del original, como en la E.
             sameCurrency: foreign !== undefined && original.sameCurrency === true,
             untaxedAmount: copy.untaxedAmount,
@@ -305,7 +313,7 @@ export function repeatSteps(
 
           return { currency: original.currency, total: original.total };
         },
-        // Si no se puede reproducir (varias alicuotas, tributos), "mismo monto" no daria la misma factura.
+        // Si no se puede reproducir (tributos, una alicuota que no se deduce), "mismo monto" no daria la misma factura.
         skip: (state) => !state.original || Boolean(copyInvoiceAmounts(state.original, letterOf(state)).limitation),
       }),
       amount,
@@ -407,7 +415,11 @@ export function repeatSteps(
       skip: (state) => state.concept === 'productos' || state.servicePeriod !== 'otro',
       to: nestedLens('advanced', 'serviceEndDate'),
     }).map((step) => editable(step, period)),
-    ...cbuSteps<RepeatState>(config).map((step) => editable(step, cbuEdit())),
+    ...cbuSteps<RepeatState>(config, {
+      // Otro comprobante: la lista vuelve a arrancar en la cuenta del nuevo original (P8).
+      dependsOn: ['factura'],
+      startAt: (state) => copiedInvoiceCbu(state.original),
+    }),
     editable(billingOptionalsStep(optionals), optionalsEdit(optionals)),
     // Con la cotizacion oficial de ARCA, recien despues de los opcionales se sabe si el total llega al tope.
     ...consumerIdentificationSteps(optionals, {

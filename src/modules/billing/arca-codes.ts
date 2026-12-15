@@ -114,6 +114,18 @@ export function ivaConditionCode(ivaCondition: BillingIvaCondition): number {
   return IVA_CONDITIONS[ivaCondition].code;
 }
 
+/** Las condiciones de monotributo: la de siempre, la social y la del trabajador independiente promovido. */
+const MONOTRIBUTO_IVA_CONDITIONS: ReadonlySet<BillingIvaCondition> = new Set([
+  'responsable-monotributo',
+  'monotributista-social',
+  'monotributo-trabajador-independiente-promovido',
+]);
+
+/** Si es una condición de monotributo (para la leyenda del PDF y el Libro IVA, que no aplica). */
+export function isMonotributoIvaCondition(ivaCondition: BillingIvaCondition): boolean {
+  return MONOTRIBUTO_IVA_CONDITIONS.has(ivaCondition);
+}
+
 /**
  * El valor de `--iva-receptor` de ese código (`1` -> `responsable-inscripto`); uno que no está en la tabla, nada.
  */

@@ -90,9 +90,9 @@ const PERMIT = '26001EC01000123A';
 const WAITS: readonly Wait[] = [
   {
     mock: () => sdk.wsfe.getServerStatus,
-    name: 'Estado de ARCA',
+    name: 'Consultas: estado de ARCA',
     notice: QUERY_CANCELLED,
-    steps: [[MENU, 'Estado de ARCA']],
+    steps: [CONSULTAS, [QUERY, 'Estado de ARCA']],
   },
   {
     mock: () => sdk.padron.getTaxpayerDetails,
@@ -250,9 +250,8 @@ const WAITS: readonly Wait[] = [
     steps: [
       [MENU, 'Emitir nota de crédito'],
       [/Sobre qué comprobante/, 'Facturas'],
+      // La lista del selector, como en las notas A, B y C, se consulta antes de la primera pregunta.
       [/Qué factura\?/, 'Factura de exportación E'],
-      [/Punto de venta de la factura E/, '3'],
-      [/Número de la factura E/, '1'],
     ],
   },
 ];

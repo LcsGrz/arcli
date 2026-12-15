@@ -1,6 +1,9 @@
 import stringWidth from 'string-width';
 
+import { DOCUMENTED_ENV_VARS } from '../../lib/env-vars';
 import { UI_THEME, type UiColorToken } from '../theme/theme';
+
+import { usesAsciiBorders } from './symbols';
 
 const BOLD = '\u001B[1m';
 // Cierres puntuales (no un reset total) para no cortar un color ambiental en
@@ -302,6 +305,149 @@ function applySgr(active: Map<string, string>, sequence: string, params: string)
 }
 
 /**
+ * Si los comandos entre backticks van pintados: con color, sin ARCLI_ASCII y solo en una terminal real. `FORCE_COLOR`
+ * no alcanza: lo que va a un pipe o a un archivo sale como hoy, con los backticks.
+ */
+function showsCodeSpans(target: OutputTarget): boolean {
+  const stream = target === 'stderr' ? process.stderr : process.stdout;
+
+  return stream.isTTY === true && shouldUseColor(target) && !usesAsciiBorders();
+}
+
+// Una opcion, con o sin valor: `--monto`, `--monto 1000`, `--ir=cf`, `-m 300`, y `-V`. El atajo de una letra va en
+// minuscula: `-N` (en "`+N` y `-N` dias") o un numero negativo (`-5`) no son opciones.
+const OPTION_SPAN = /^(?:--[a-z][a-z0-9-]*|-[a-z]|-V)(?:[ =].*)?$/;
+const ENV_VAR_SPANS: ReadonlySet<string> = new Set(DOCUMENTED_ENV_VARS);
+let configKeySpans: ReadonlySet<string> = new Set();
+
+/**
+ * Las claves de config que se pintan entre backticks (`puntoVenta`): las registra la app de la terminal al arrancar,
+ * porque la UI no conoce el dominio.
+ */
+export function registerConfigKeySpans(keys: Iterable<string>): void {
+  configKeySpans = new Set(keys);
+}
+
+/**
+ * Si lo que va entre backticks es claramente de ARCLI: `arcli` o un comando que empieza con `arcli `, una opcion, una
+ * clave de config registrada o una variable de entorno documentada (sola o con su valor: `NO_COLOR=1`). Lo demas (un
+ * valor como `ultima` o `true`, o un dato que trae backticks) queda con sus backticks.
+ */
+function isArcliSpan(span: string): boolean {
+  const text = stripAnsi(span);
+
+  if (text === '' || text !== text.trim()) {
+    return false;
+  }
+
+  return (
+    text === 'arcli' ||
+    text.startsWith('arcli ') ||
+    OPTION_SPAN.test(text) ||
+    configKeySpans.has(text) ||
+    ENV_VAR_SPANS.has(text.split('=')[0] ?? '')
+  );
+}
+
+/** Si `codeSpans` podria cambiar algo de `value`: para elegir entre pintar y partir o partir y pintar (`paintAndWrap`). */
+function hasCodeSpans(value: string, target: OutputTarget): boolean {
+  return value.includes('`') && showsCodeSpans(target);
+}
+
+/** Lo que queda prendido despues de `text`, a partir de `active`. */
+function trackSgr(active: Map<string, string>, text: string): void {
+  for (const match of text.matchAll(SGR_ALL)) {
+    applySgr(active, match[0], match[1] ?? '');
+  }
+}
+
+/**
+ * Un comando pintado con `code`. Antes, si alrededor esta atenuado, apaga el atenuado (si no, el comando tambien lo
+ * estaria); despues deja todo como estaba antes del comando, aunque el comando traiga sus propios estilos: cierra lo
+ * que abrio y vuelve a abrir lo que apago.
+ */
+function paintCodeSpan(code: string, active: ReadonlyMap<string, string>): string {
+  const lead = active.has('dim') ? BOLD_OFF : '';
+  const open = resolveTextColor('code');
+  const after = new Map(active);
+
+  trackSgr(after, `${lead}${open}${code}${COLOR_OFF}`);
+
+  const close = [...after.keys()]
+    .filter((kind) => !active.has(kind))
+    .map((kind) => `\u001B[${SGR_CLOSE[kind] ?? '0'}m`);
+  const reopen = [...active.entries()]
+    .filter(([kind, sequence]) => after.get(kind) !== sequence)
+    .map(([, sequence]) => sequence);
+
+  return `${lead}${open}${code}${COLOR_OFF}${[...new Set(close)].join('')}${reopen.join('')}`;
+}
+
+/**
+ * Los comandos, opciones, claves de config y variables de entorno entre backticks de un texto
+ * (`` `arcli datos copias` ``, `` `--monto` ``), con el color `code` y sin los backticks, asi se distinguen del texto
+ * que los rodea. Solo lo que es claramente de ARCLI (`isArcliSpan`): un dato de la persona o de ARCA con backticks
+ * queda como esta. Si un par no es de ARCLI, su segundo backtick puede abrir el siguiente: el backtick suelto de un
+ * dato (`U`SD`) no se come el que abre un comando despues.
+ *
+ * Va sobre el texto ya pintado (con `toneText` o `colorize`): al cerrar el comando vuelve lo de alrededor, y si
+ * alrededor esta atenuado, el comando no. Va antes de partir las lineas, para que el ancho se mida sin los backticks.
+ * Sin color, con ARCLI_ASCII o fuera de una terminal, el texto tal cual.
+ */
+export function codeSpans(value: string, target: OutputTarget = defaultTarget): string {
+  if (!hasCodeSpans(value, target)) {
+    return value;
+  }
+
+  const active = new Map<string, string>();
+  let result = '';
+  let done = 0;
+  let from = 0;
+
+  for (let open = value.indexOf('`', from); open !== -1; open = value.indexOf('`', from)) {
+    const close = value.indexOf('`', open + 1);
+
+    if (close === -1) {
+      break;
+    }
+
+    const span = value.slice(open + 1, close);
+
+    // Un par que no es de ARCLI (o que cruza un salto de linea) no se toca: se sigue desde su segundo backtick.
+    if (span.includes('\n') || !isArcliSpan(span)) {
+      from = open + 1;
+      continue;
+    }
+
+    const before = value.slice(done, open);
+
+    trackSgr(active, before);
+    result += `${before}${paintCodeSpan(span, active)}`;
+    done = close + 1;
+    from = done;
+  }
+
+  return `${result}${value.slice(done)}`;
+}
+
+/**
+ * `value` pintado con `paint` y partido con `wrap`, con sus comandos (`codeSpans`). Si hay backticks que pintar,
+ * primero pinta y despues parte, para medir el ancho sin los backticks; si no, parte y pinta cada linea, como siempre.
+ */
+export function paintAndWrap(
+  value: string,
+  paint: (text: string) => string,
+  wrap: (text: string) => string[],
+  target: OutputTarget = defaultTarget,
+): string[] {
+  if (!hasCodeSpans(value, target)) {
+    return wrap(value).map(paint);
+  }
+
+  return wrap(codeSpans(paint(value), target));
+}
+
+/**
  * Las partes de una linea partida, cada una con sus estilos cerrados al final y vueltos a abrir en la siguiente: un
  * panel dibuja el borde y el relleno entre ellas, y un color sin cerrar los pintaria.
  *
@@ -489,7 +635,11 @@ const LABEL_VALUE_LINE = /^(\s*\S(?:.*?\S)?\s{2,})(\S.*)$/;
 const MIN_VALUE_COLUMN_WIDTH = 12;
 // Item de una lista ("• texto", "- texto", "1. texto"): al partirse, el texto sigue debajo del texto.
 const LIST_ITEM_MARKER = /^(?:[•*-]|\d+\.)\s+/;
-const NO_COLUMNS: ReadonlySet<number> = new Set();
+const NO_COLUMNS: ReadonlyMap<number, number> = new Map();
+// Sangria de un valor apilado debajo de su etiqueta, contada desde la de la etiqueta. Si con ella una palabra se
+// partiria y con la angosta entra (un nombre de copia de 33 caracteres en 40 columnas), la columna va con la angosta.
+const STACKED_VALUE_INDENT = 2;
+const NARROW_STACKED_VALUE_INDENT = 1;
 
 /**
  * Si las filas etiqueta/valor con el valor en `column` se apilan en `width` (la etiqueta arriba y el valor debajo,
@@ -504,16 +654,25 @@ export function stacksAtColumn(column: number, width: number): boolean {
  * apila para que baje entera en vez de partirse.
  */
 function wordDropsBelow(values: readonly string[], column: number, indent: string, width: number): boolean {
-  const valueIndentWidth = indent.length + 2;
+  const valueIndentWidth = indent.length + NARROW_STACKED_VALUE_INDENT;
 
   return values.some((word) => visibleWidth(word) > width - column && visibleWidth(word) <= width - valueIndentWidth);
 }
 
+/** La sangria del valor apilado de una fila: la angosta si asi entra una palabra que con la de siempre se partiria. */
+function stackedValueIndent(values: readonly string[], indent: string, width: number): number {
+  const room = width - indent.length;
+  const fitsOnlyNarrow = (word: string) =>
+    visibleWidth(word) > room - STACKED_VALUE_INDENT && visibleWidth(word) <= room - NARROW_STACKED_VALUE_INDENT;
+
+  return values.some(fitsOnlyNarrow) ? NARROW_STACKED_VALUE_INDENT : STACKED_VALUE_INDENT;
+}
+
 /**
  * La columna del valor de una fila etiqueta/valor que no entra en `width` y se apila (sin lugar para el valor o con una
- * palabra que baja); `null` si no se apila.
+ * palabra que baja), con la sangria que pide su valor; `null` si no se apila.
  */
-function stackedColumnOf(line: string, width: number): number | null {
+function stackedColumnOf(line: string, width: number): { column: number; valueIndent: number } | null {
   const match = LABEL_VALUE_LINE.exec(stripAnsi(line));
 
   if (match === null || visibleWidth(line) <= width) {
@@ -523,8 +682,10 @@ function stackedColumnOf(line: string, width: number): number | null {
   const column = visibleWidth(match[1] ?? '');
   const indent = match[1]?.match(/^\s*/)?.[0] ?? '';
 
-  return stacksAtColumn(column, width) || wordDropsBelow((match[2] ?? '').split(/\s+/), column, indent, width)
-    ? column
+  const values = (match[2] ?? '').split(/\s+/);
+
+  return stacksAtColumn(column, width) || wordDropsBelow(values, column, indent, width)
+    ? { column, valueIndent: stackedValueIndent(values, indent, width) }
     : null;
 }
 
@@ -551,14 +712,15 @@ function wrapLabel(label: string, indent: string, width: number): string[] {
  * Parte lineas que no entran en `width` respetando su sangria.
  * Si la linea es una fila etiqueta/valor, el valor sigue debajo de su propia columna en vez de
  * pegarse a la etiqueta, asi la tabla no se desarma en terminales angostas. Las columnas de `stackedColumns` van
- * con la etiqueta en una linea y el valor debajo, aunque la fila entre (ver `wrapPanelLines`).
+ * con la etiqueta en una linea y el valor debajo, aunque la fila entre, y el valor con la sangria que dice el mapa
+ * (ver `wrapPanelLines`).
  *
  * @internal Exportado para los tests.
  */
 export function wrapIndentedPlainText(
   value: string,
   width: number,
-  stackedColumns: ReadonlySet<number> = NO_COLUMNS,
+  stackedColumns: ReadonlyMap<number, number> = NO_COLUMNS,
 ): string[] {
   if (width <= 0) {
     return [value];
@@ -578,7 +740,8 @@ export function wrapIndentedPlainText(
       const [prefix, rest] = splitAtVisibleColumn(line, prefixWidth);
       const values = rest.split(/\s+/);
       const indent = columnMatch[1]?.match(/^\s*/)?.[0] ?? '';
-      const valueIndent = `${indent}  `;
+      const extraIndent = stackedColumns.get(prefixWidth) ?? stackedValueIndent(values, indent, width);
+      const valueIndent = `${indent}${' '.repeat(extraIndent)}`;
 
       if (!stacksAtColumn(prefixWidth, width) && !stacked && !wordDropsBelow(values, prefixWidth, indent, width)) {
         return wrapWords(values, prefix, ' '.repeat(prefixWidth), width);
@@ -613,17 +776,20 @@ export function wrapIndentedPlainText(
 
 /**
  * Las lineas de un panel. Si una fila no entra y se apila (su columna no deja lugar para el valor, o una palabra baja
- * debajo de la etiqueta), se apilan todas las de esa columna: mezcladas con filas en columnas, la tabla se lee mal.
+ * debajo de la etiqueta), se apilan todas las de esa columna: mezcladas con filas en columnas, la tabla se lee mal. Si
+ * una fila necesita la sangria angosta para que su palabra no se parta, la llevan todas las de su columna.
  */
 export function wrapPanelLines(lines: readonly string[], width: number): string[] {
   const flattened = flattenVisibleLines(lines);
-  const stackedColumns = new Set<number>();
+  const stackedColumns = new Map<number, number>();
 
   for (const line of flattened) {
-    const column = stackedColumnOf(line, width);
+    const stacked = stackedColumnOf(line, width);
 
-    if (column !== null) {
-      stackedColumns.add(column);
+    if (stacked !== null) {
+      const current = stackedColumns.get(stacked.column) ?? stacked.valueIndent;
+
+      stackedColumns.set(stacked.column, Math.min(current, stacked.valueIndent));
     }
   }
 

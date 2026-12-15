@@ -29,6 +29,8 @@ import {
 import { executeExportCommand } from '../export.command';
 import { registerExportOptions } from '../export.command.options';
 
+import { onBatchResult } from './batch-review.fake';
+
 /**
  * Una corrida de un comando de emisión como una sola secuencia de eventos: llamadas a ARCA, lo emitido que queda
  * anotado, salidas, preguntas, PDF y cómo terminó (REV-50). El spinner queda afuera.
@@ -67,15 +69,20 @@ export const INSTALL_QUESTION =
 /** Cómo responde ARCA a cada emisión. `sin numero` falla antes de emitir; `incierta`, después de mandarla. */
 type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
 
-/** El texto de la opción que se elige, una tecla, o un error de la pregunta que no es una cancelación. */
+/**
+ * El texto de la opción que se elige, una tecla, un error de la pregunta que no es una cancelación, o `SIGTERM`: la
+ * señal llega con la pregunta abierta y la pregunta se cierra como cuando signal-exit corta.
+ */
 type Answer = Error | string;
 
 /** El paso del PDF que falla; `generar 42`, solo el de ese comprobante. */
-type PdfFailure = 'cargar' | 'generar' | 'generar 42' | 'instalar';
+type PdfFailure = 'cargar' | 'generar' | `generar ${number}` | 'instalar';
 
 export interface RunOptions {
   readonly answers?: readonly Answer[];
   readonly arca?: readonly ArcaStep[];
+  /** Los avisos del certificado por vencer del perfil (`certificateNotices`). */
+  readonly certificateNotices?: readonly string[];
   readonly config?: Record<string, unknown>;
   /** El CUIT emisor del perfil. Por defecto, 20111111112. */
   readonly cuit?: number;
@@ -83,6 +90,8 @@ export interface RunOptions {
   readonly distinctCaes?: boolean;
   /** Por defecto, testing. */
   readonly environment?: 'produccion' | 'testing';
+  /** Si el receptor está obligado a recibir FCE (con `verificarFce`). Por defecto, no. */
+  readonly fceObligated?: boolean;
   readonly json?: boolean;
   /** Corre (y se espera) cuando ARCA ya recibió la llamada y todavía no contestó: para interrumpir en ese momento. */
   readonly onArcaCall?: (method: string, args: readonly unknown[]) => Promise<void> | void;
@@ -108,6 +117,7 @@ export interface Run {
 
 /** Lo que se reconoce en una salida de texto, en el orden en que aparece. */
 const LABELS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/RESULTADO DEL LOTE/g, 'resumen del lote'],
   [/SIN EMITIR/g, 'vista previa'],
   [/75123456789012/g, 'CAE'],
   [/RECHAZADO/g, 'rechazado'],
@@ -210,7 +220,8 @@ function flush(): void {
 /** Lo emitido se busca antes de cada evento: si quedara anotado recién después de una salida, se vería después. */
 function noteRecorded(): void {
   const current = describeEmittedInThisRun()
-    .map((line) => line.replace(/^Se emiti(?:ó|eron): (.*)\. Verifical.*$/, '$1'))
+    .filter((line) => !line.startsWith('Verifical'))
+    .map((line) => line.replace(/^Se emiti(?:ó|eron): (.*)\.$/, '$1'))
     .join('; ');
 
   if (current !== recorded) {
@@ -289,6 +300,7 @@ function billingGateways(
   steps: readonly ArcaStep[],
   issued: Partial<IssuedVoucher> = {},
   distinctCaes = false,
+  fceObligated = false,
 ): BillingCommandGateways {
   let position = 0;
   let next = 42;
@@ -323,7 +335,7 @@ function billingGateways(
         },
       }),
     ),
-    fce: watched({ getObligation: async () => ({ minimumAmount: 1, obligated: false }) }) as never,
+    fce: watched({ getObligation: async () => ({ minimumAmount: 1, obligated: fceObligated }) }) as never,
     fceRegistry: watched({ getVoucherState: async () => 'Rechazado' as const }),
     history: watched({ getLastNumber: async () => 12, getVoucher: async () => ({ ...ISSUED, ...issued }) }),
     padron: watched({
@@ -374,7 +386,7 @@ export function exportGateway(steps: readonly ArcaStep[] = []): ExportGateway {
 
 export function emissionRuntime(options: RunOptions): CliArcaRuntime {
   return {
-    certificateNotices: [],
+    certificateNotices: (options.certificateNotices ?? []).map((message) => ({ message })),
     config: arcliConfigSchema.parse({
       consultarPadron: false,
       cuit: '20111111112',
@@ -411,7 +423,11 @@ function prepareAnswers(answers: readonly Answer[]): void {
       throw answer;
     }
 
-    if (answer === 'Ctrl+C') {
+    if (answer === 'SIGTERM') {
+      process.emit('SIGTERM', 'SIGTERM');
+    }
+
+    if (answer === 'Ctrl+C' || answer === 'SIGTERM') {
       throw Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' });
     }
 
@@ -486,6 +502,10 @@ export async function runSequence(execute: () => Promise<unknown>, options: RunO
   resetEmittedInThisRun();
   prepareAnswers(options.answers ?? []);
   preparePdf(options);
+  // La vista del resultado de un lote (la de `batch-review.fake`): lo de cada recuadro, separado por `|`.
+  onBatchResult(({ items }) =>
+    event(`vista del resultado: ${items.map(({ panel }) => describeText(stripAnsi(panel)) ?? 'nada').join(' | ')}`),
+  );
 
   try {
     await execute();
@@ -522,7 +542,8 @@ export async function runBilling(
         shortcut,
         {},
         {
-          createGateways: () => billingGateways(options.arca ?? [], options.issued, options.distinctCaes),
+          createGateways: () =>
+            billingGateways(options.arca ?? [], options.issued, options.distinctCaes, options.fceObligated),
           resolveRuntime: () => emissionRuntime(options),
         },
       ),
@@ -613,6 +634,7 @@ export function useEmissionSequence(): void {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.mocked(listSelect).mockReset();
+    onBatchResult(undefined);
     resetEmittedInThisRun();
     process.exitCode = undefined;
     [process.stdin.isTTY, process.stdout.isTTY] = originalTty;

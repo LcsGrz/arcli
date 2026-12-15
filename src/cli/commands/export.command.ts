@@ -1,6 +1,8 @@
 import type { Command } from 'commander';
 
+import { toBatchItemError } from '../../modules/billing/billing.batch';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { buildVoucherReview, isEnvironmentError, type VoucherReview } from '../../modules/billing/voucher-review';
 import { emitExport, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
@@ -31,8 +33,10 @@ import { startSpinner } from '../spinner';
 import { interruptiblePdfSteps } from './billing.command.pdf';
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
 import { confirmEmissionOrNotify } from './confirm-emission';
-import { loadExportCommandPlan } from './export.command.parser';
+import { loadExportCommandPlan, loadExportReviewPlan } from './export.command.parser';
 import { attachExportPdf } from './export.command.pdf';
+import { readReviewFlag } from './review-flag';
+import { writeVoucherReview } from './voucher-review.output';
 
 function writeExportResult(
   result: ExportExecutionResult,
@@ -77,6 +81,70 @@ const DEFAULT_DEPENDENCIES: ExportCommandDependencies = {
 };
 
 /**
+ * `--revisar` en la E y sus notas: la misma vista previa que antes de emitir (las reglas de la E y lo que consulta en
+ * WSFEX), sin emitir ni preguntar. La E es siempre un comprobante: la revisión tiene uno, con el índice 1.
+ */
+async function reviewExportCommand(
+  command: Command,
+  options: Pick<ExportCommandDependencies, 'createGateway'> & {
+    readonly extraWarnings?: readonly string[];
+    readonly runtime: CliArcaRuntime;
+    readonly savedClients: ReturnType<typeof savedClientsAccess>;
+    readonly voucherKind: ExportVoucherKind;
+  },
+): Promise<void> {
+  const { runtime, savedClients, voucherKind } = options;
+  const loaded = await loadExportReviewPlan(
+    command,
+    { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
+    savedClients.find,
+    savedClients.list,
+  );
+  // El aviso del certificado no es del comprobante: va una vez arriba (en texto ya salió aparte).
+  const generalWarnings = exportCertificateWarnings(runtime);
+  const output = { batch: false, environment: runtime.environment, outputJson: runtime.outputJson };
+  // Como un item de un lote de A, B o C: lo que falla del comprobante o de su vista previa es su error.
+  const failed = (error: unknown) =>
+    buildVoucherReview({ errors: [toBatchItemError(1, error)], generalWarnings, valid: [] });
+
+  if ('error' in loaded) {
+    writeVoucherReview(failed(loaded.error), output);
+
+    return;
+  }
+
+  const spinner = runtime.outputJson ? null : startSpinner('Consultando WSFEX...');
+  let review: VoucherReview;
+
+  try {
+    const { preview } = await previewExport({
+      clock: systemClock,
+      extraWarnings: [...loaded.plan.warnings, ...(options.extraWarnings ?? [])],
+      gateway: options.createGateway(runtime),
+      input: loaded.plan.input,
+      runtime,
+    });
+
+    review = buildVoucherReview({
+      errors: [],
+      generalWarnings,
+      valid: [{ index: 1, warnings: preview.warnings ?? [] }],
+    });
+  } catch (error) {
+    // Lo del entorno (WSAA, red, servicio no autorizado, certificado) corta con su error, como en A, B y C.
+    if (isEnvironmentError(error)) {
+      throw error;
+    }
+
+    review = failed(error);
+  } finally {
+    spinner?.stop();
+  }
+
+  writeVoucherReview(review, output);
+}
+
+/**
  * Un comprobante por ejecucion: resuelve el payload contra WSFEX, muestra la vista previa si corresponde,
  * emite y, si hay CAE, genera el PDF.
  */
@@ -89,10 +157,25 @@ export async function executeExportCommand(
   let spinner: ReturnType<typeof startSpinner> = null;
 
   try {
+    // Antes de leer nada: con un flag de emisión es un error de entrada.
+    const reviewing = readReviewFlag(command);
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
+
+    if (reviewing) {
+      await reviewExportCommand(command, {
+        ...dependencies,
+        extraWarnings: options.extraWarnings,
+        runtime,
+        savedClients,
+        voucherKind,
+      });
+
+      return;
+    }
+
     const plan = await loadExportCommandPlan(
       command,
       { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },

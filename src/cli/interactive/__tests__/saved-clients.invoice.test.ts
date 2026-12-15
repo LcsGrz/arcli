@@ -47,7 +47,7 @@ import type { ScriptedAnswer } from './script';
  * clientes de verdad en la carpeta de datos del test.
  *
  * Lo que el diseño no fija y estos tests suponen (ver el informe de la tarea):
- * - "Cliente guardado…" es una opción más de "¿A quién le facturás?" (`chooseStep`), arriba de todo.
+ * - "Cliente guardado" es una opción más de "¿A quién le facturás?" (`chooseStep`), arriba de todo.
  * - La lista de clientes es `chooseFromFilterList`, con una pregunta que nombra "cliente", y cada fila tiene la razón
  *   social.
  * - La pregunta del documento ya guardado es "Es tu cliente ACME S.A. ¿Usamos sus datos?", con "Sí, usar sus datos" y
@@ -116,7 +116,7 @@ type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
 
 /** El CAE con que aprueba `approvingSession`. */
 const CAE = '86400940834693';
-/** "Cliente guardado…" en "¿A quién…?" (la opción, por el comienzo de su nombre). */
+/** "Cliente guardado" en "¿A quién…?" (la opción, por el comienzo de su nombre). */
 const SAVED_CLIENT = 'Cliente guardado';
 /** La lista de clientes guardados que abre esa opción. */
 const CLIENT_LIST = /cliente/i;
@@ -201,7 +201,7 @@ afterEach(() => {
   vi.mocked(offerPdf).mockClear();
 });
 
-describe('"Cliente guardado…" en "¿A quién le facturás?" (CLIENTES-1 PR 4)', () => {
+describe('"Cliente guardado" en "¿A quién le facturás?" (CLIENTES-1 PR 4)', () => {
   it('va arriba de todo, solo si hay un cliente que sirva para la letra (la A, con CUIT y no del exterior)', async () => {
     await seedClients(JUAN, ACME_US);
     await walk(
@@ -226,7 +226,7 @@ describe('"Cliente guardado…" en "¿A quién le facturás?" (CLIENTES-1 PR 4)'
     );
 
     // En la C sirve el del DNI.
-    expect(receiverOptions()[0]?.[0]).toMatch(/^Cliente guardado…/);
+    expect(receiverOptions()[0]?.[0]).toMatch(/^Cliente guardado/);
   });
 
   it('sin clientes guardados no se ofrece', async () => {
@@ -648,7 +648,7 @@ describe('clientes guardados, revisión de #367', () => {
   });
 
   // 7: sobre una factura de otro sistema la nota lleva comprobante asociado, y `--cliente` no va con uno.
-  it('una nota sobre una factura de otro sistema no ofrece "Cliente guardado…" ni pregunta si es el cliente', async () => {
+  it('una nota sobre una factura de otro sistema no ofrece "Cliente guardado" ni pregunta si es el cliente', async () => {
     await seedClients(ACME, JUAN);
 
     const session = Object.assign(approvingSession(), {

@@ -276,13 +276,10 @@ export function recordFromIssuedVoucher(
     periodoAsociadoHasta: isoDate(voucher.associatedPeriod?.to),
     puntoVenta: scope.puntoVenta,
     receptorCondicionIva: voucher.receiverIvaConditionCode,
-    // 99 con número 0 es lo que pone services/arca si ARCA no informa el documento: no se sabe, y no pisa lo guardado.
-    ...(isDefaultDocument(voucher)
-      ? {}
-      : {
-          receptorNumeroDocumento: String(voucher.documentNumber),
-          receptorTipoDocumento: voucher.documentTypeCode,
-        }),
+    // FECompConsultar informa siempre DocTipo y DocNro (obligatorios al emitir, manual WSFEv1, FECAESolicitar): 99 con
+    // número 0 es el consumidor final sin identificar y se guarda tal cual; sin el tipo, el Libro IVA no la escribe.
+    receptorNumeroDocumento: String(voucher.documentNumber),
+    receptorTipoDocumento: voucher.documentTypeCode,
     resultado: text(voucher.result),
     servicio: 'wsfe',
     servicioDesde: isoDate(voucher.serviceFrom),
@@ -302,9 +299,6 @@ export function recordFromIssuedVoucher(
     vencimientoPago: isoDate(voucher.paymentDueDate),
   });
 }
-
-/** Documento 99 (consumidor final) con número 0: el default de services/arca cuando ARCA no lo informa. */
-const isDefaultDocument = (voucher: IssuedVoucher) => voucher.documentTypeCode === 99 && voucher.documentNumber === 0;
 
 /**
  * Un comprobante E que trajo ARCA (`FEXGetCMP`). FEXGetCMP no tiene tipo de emisión: WSFEX solo autoriza con CAE, así
@@ -344,6 +338,7 @@ export function recordFromExportIssuedVoucher(
     mismaMoneda: voucher.sameCurrency,
     moneda: text(voucher.currencyCode),
     numero: voucher.number,
+    permisos: voucher.permits?.map((permit) => defined({ destino: permit.destination, permiso: permit.permit })),
     puntoVenta: scope.puntoVenta,
     receptorCuitPais: voucher.clientCountryCuit === undefined ? undefined : String(voucher.clientCountryCuit),
     receptorDomicilio: text(voucher.clientAddress),
@@ -465,6 +460,7 @@ export function exportIssuedVoucherFromRecord(record: Omit<VoucherRecord, 'docum
     language: exportData.idioma,
     number: record.numero,
     paymentTerms: exportData.formaPago,
+    permits: record.permisos?.map((permit) => defined({ destination: permit.destino, permit: permit.permiso })),
     pointOfSale: record.puntoVenta,
     result: record.resultado,
     sameCurrency: record.mismaMoneda,

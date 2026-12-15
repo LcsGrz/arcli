@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prepareBatch } from '../../../modules/billing/billing.batch-run';
-import type { BillingDefaults } from '../../../modules/billing/billing.defaults';
+import { type BillingDefaults, billingVoucherDefaults } from '../../../modules/billing/billing.defaults';
 import { needsPadronLookup } from '../../../modules/billing/billing.padron';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
@@ -401,7 +401,7 @@ describe('billing.command.parser', () => {
   });
 
   it('applies the configured CBU only to FCE invoices', () => {
-    const defaults = { defaultCbu: '0110599520000012345678', defaultCbuAlias: 'mi.alias.cbu' };
+    const defaults = billingVoucherDefaults({ aliasCbu: 'mi.alias.cbu', cbu: '0110599520000012345678' });
     const fce = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--ir-ri']), 'fcea', defaults);
     const regular = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--ir-ri']), 'fa', defaults);
 
@@ -409,6 +409,29 @@ describe('billing.command.parser', () => {
     expect(fce.cbuAlias).toBe('mi.alias.cbu');
     expect(regular.cbu).toBeUndefined();
     expect(regular.cbuAlias).toBeUndefined();
+  });
+
+  it('a FCE without --cbu, with saved accounts and no default one, names them and how to choose one', () => {
+    const defaults = billingVoucherDefaults({
+      cuentas: [
+        { cbu: '0110599520000012345678', nombre: 'nacion' },
+        { cbu: '0170099220000067797370', nombre: 'galicia' },
+      ],
+    });
+    const parse = (shortcut: 'fa' | 'fcea', flags: string[] = []) =>
+      parseSingleInput(createCommand(['--monto', '1000', '--cs', '--ir-ri', ...flags]), shortcut, defaults);
+
+    expect(() => parse('fcea')).toThrow(
+      expect.objectContaining({
+        code: 'INPUT_VALIDATION_ERROR',
+        message: expect.stringContaining('ninguna de las cuentas guardadas es la predeterminada'),
+        suggestion:
+          'Elegí una con `--cuenta <nombre>`, o la predeterminada con `arcli config establecer cuenta <nombre>`. Las guardadas: nacion (0110599520000012345678), galicia (0170099220000067797370).',
+      }),
+    );
+    // Con --cbu, o fuera de la FCE, las cuentas guardadas no cuentan.
+    expect(parse('fcea', ['--cbu', '0170099220000067797370']).cbu).toBe('0170099220000067797370');
+    expect(parse('fa').cbu).toBeUndefined();
   });
 
   it.each(['20-11111111-2', '20.11111111.2', '20 11111111 2', ' 20111111112 '])(
@@ -858,6 +881,18 @@ describe('billing.command.parser', () => {
   it('rejects an --acuit with a wrong check digit', () => {
     expect(() => createCommand(['--monto', '5000', '--acuit', '20-33333333-5'])).toThrow(
       /`--acuit` "20-33333333-5" no es válido: el dígito verificador/,
+    );
+  });
+
+  // El motivo de `parseCuit` empieza en minúscula y sin sujeto ("el dígito verificador…"), así que el
+  // mensaje no puede pegarlo detrás de "El CUIT del comprobante asociado" sin quedar con doble sujeto.
+  it('rejects an associated CUIT from --cargar with a wrong check digit, in one sentence', () => {
+    const associated = { atajo: 'fc', cuit: '20-33333333-5', numero: 120, puntoVenta: 3 };
+
+    expect(() =>
+      parseSingleInput(createCommand(['--cargar', writeJsonInput({ comprobanteAsociado: associated })]), 'ncc'),
+    ).toThrow(
+      'El CUIT del comprobante asociado no es válido: el dígito verificador no coincide; revisá que esté bien escrito.',
     );
   });
 

@@ -1,11 +1,14 @@
-import { formatArgentineAmount, formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency, resolveConfigExchangeRate } from '../billing/billing.currency';
 import { billingVoucherDefaults } from '../billing/billing.defaults';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import type { BillingRuleContext } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
+import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
+import { formatSaleCondition } from '../billing/sale-condition';
 import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 
@@ -14,6 +17,7 @@ import {
   type ConsumerIdentity,
   describeConsumerIdentity,
 } from './consumer-identification';
+import { describeIvaRateAmounts, ivaRateLabel } from './iva-rate';
 import type { OptionalDef } from './optional-group';
 import type { RuleScope } from './rule-validator';
 import type { ConsumerContext } from './steps/consumer';
@@ -29,8 +33,11 @@ export type AdvancedOptions = Pick<
   | 'exchangeRateSource'
   | 'exemptAmount'
   | 'ivaRate'
+  | 'ivaRateAmounts'
   | 'paymentDueDate'
+  | 'pdfDescription'
   | 'sameCurrency'
+  | 'saleCondition'
   | 'serviceEndDate'
   | 'serviceStartDate'
   | 'transferMode'
@@ -39,7 +46,7 @@ export type AdvancedOptions = Pick<
   ConsumerIdentity;
 
 export type AdvancedOptionKey =
-  'alicuota' | 'consumidor' | 'divisas' | 'exento' | 'fecha' | 'servicio' | 'transferencia' | 'vencimiento';
+  'alicuota' | 'consumidor' | 'divisas' | 'exento' | 'fecha' | 'pdf' | 'servicio' | 'transferencia' | 'vencimiento';
 
 /** Las reglas de A, B y C desde una pregunta: la entrada que se arma con lo respondido y su contexto. */
 export type BillingRuleScope = RuleScope<BillingCommandInput, BillingRuleContext>;
@@ -66,6 +73,8 @@ export interface BillingOptionalsContext {
    * RG 5700/2025 (si el flujo lo ofrece) y obligatorio desde ahi (lo pide `requiredOptional`). Sin el, no aplica.
    */
   readonly consumer?: ConsumerContext;
+  /** El monto total ya respondido: con varias alicuotas, la siguiente arranca con lo que falta repartir. */
+  readonly totalAmount?: number;
   /** Alicuota que se usa si no se elige otra: la de la config o 21%. */
   readonly defaultIvaRate: NonNullable<BillingCommandInput['ivaRate']>;
   /** La moneda no se puede cambiar: en "Repetir", el monto ya esta en la moneda del original (REV-73). */
@@ -77,6 +86,11 @@ export interface BillingOptionalsContext {
   readonly exchangeRateSuggestion?: (currencyCode: string) => Promise<ExchangeRateSuggestion | undefined>;
   /** Opciones que no se ofrecen: en las notas, la alicuota (tiene su paso) o la moneda (la de la factura). */
   readonly hidden?: readonly AdvancedOptionKey[];
+  /**
+   * El cliente guardado con una descripcion o una condicion de venta habituales: solo con el se ofrecen (arrancan con
+   * las suyas y se cambian antes de emitir). `configSaleCondition` es la que va si el cliente no tiene una.
+   */
+  readonly savedClientPdf?: { readonly client: string; readonly configSaleCondition?: string };
   /** Opciones que arrancan marcadas, por ejemplo la alicuota al repetir una factura de la que no se deduce. */
   readonly preselected?: readonly AdvancedOptionKey[];
   readonly voucherKind: VoucherKindDefinition;
@@ -164,8 +178,8 @@ export function describeCurrency(options: AdvancedOptions): string {
 
 function describeAmounts(options: AdvancedOptions): string {
   const parts = [
-    options.exemptAmount ? `exento ${formatArgentineAmount(options.exemptAmount)}` : undefined,
-    options.untaxedAmount ? `no gravado ${formatArgentineAmount(options.untaxedAmount)}` : undefined,
+    options.exemptAmount ? `exento ${formatMoneyLabel(options.exemptAmount, options.currencyCode)}` : undefined,
+    options.untaxedAmount ? `no gravado ${formatMoneyLabel(options.untaxedAmount, options.currencyCode)}` : undefined,
   ].filter(Boolean);
 
   return parts.length > 0 ? parts.join(', ') : 'sin exento ni no gravado';
@@ -176,6 +190,16 @@ export function describeServicePeriod(options: AdvancedOptions): string {
   return options.serviceStartDate
     ? `${options.serviceStartDate} al ${options.serviceEndDate}`
     : (options.billingDate ?? 'hoy');
+}
+
+/** "Mantenimiento mensual, Contado"; sin descripcion, la del PDF ("Según detalle"). */
+function describePdfData(options: AdvancedOptions, context: BillingOptionalsContext): string {
+  const condition =
+    options.saleCondition === null
+      ? undefined
+      : formatSaleCondition(options.saleCondition ?? context.savedClientPdf?.configSaleCondition);
+
+  return `${options.pdfDescription ?? DEFAULT_PDF_DESCRIPTION}, ${condition ?? 'sin condición de venta'}`;
 }
 
 const copiedFrom = (context: BillingOptionalsContext): string => context.copiedFrom ?? '';
@@ -210,10 +234,14 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
     },
     {
       available: withIva,
-      describe: (current, context) => `${(current.ivaRate ?? context.defaultIvaRate).replace('.', ',')}%`,
+      describe: (current, context) =>
+        current.ivaRateAmounts?.length
+          ? describeIvaRateAmounts(current.ivaRateAmounts, current.currencyCode)
+          : ivaRateLabel(current.ivaRate ?? context.defaultIvaRate),
       key: 'alicuota',
       label: 'Alícuota de IVA',
-      owns: ['ivaRate'],
+      // Una tasa (`--alicuota TASA`) o varias con su monto (`--alicuota TASA:MONTO` repetido).
+      owns: ['ivaRate', 'ivaRateAmounts'],
       resetWhen: copiedFrom,
       steps: questions.alicuota,
     },
@@ -262,6 +290,16 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       label: 'Modalidad de transferencia',
       owns: ['transferMode'],
       steps: questions.transferencia,
+    },
+    {
+      // Solo con un cliente guardado que las tiene: arrancan con las suyas. Con otro cliente, lo respondido se olvida.
+      available: (context) => context.savedClientPdf !== undefined,
+      describe: describePdfData,
+      key: 'pdf',
+      label: 'Descripción y condición de venta del PDF',
+      owns: ['pdfDescription', 'saleCondition'],
+      resetWhen: (context) => context.savedClientPdf?.client ?? '',
+      steps: questions.pdf,
     },
   ];
 

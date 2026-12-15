@@ -1,4 +1,5 @@
 import type { SqliteConnection } from './sqlite-driver';
+import { hasColumns, tableColumns } from './sqlite-schema';
 
 /**
  * Un paso del esquema de una base: lleva `user_version` a `version` (`1000 * mayor + menor`). Se corre adentro de un
@@ -6,7 +7,22 @@ import type { SqliteConnection } from './sqlite-driver';
  */
 export interface SqliteMigration {
   readonly version: number;
-  up(exec: (sql: string) => void): void;
+  /**
+   * `schema` dice qué tiene la base: un paso que cambia datos no puede leer una tabla o columna que se perdió (las tablas
+   * se reponen después de migrar, schema-repair.ts, y sin la tabla principal la base es `damaged`). Sin él, se supone
+   * que está todo.
+   */
+  up(exec: (sql: string) => void, schema?: MigrationSchema): void;
+}
+
+/** Lo que un paso puede preguntar de la base antes de cambiar datos. */
+interface MigrationSchema {
+  /** Si la tabla existe y tiene todas esas columnas. */
+  hasColumns(table: string, columns: readonly string[]): boolean;
+}
+
+function connectionSchema(connection: SqliteConnection): MigrationSchema {
+  return { hasColumns: (table, columns) => hasColumns(connection, table, columns) };
 }
 
 /** Quién migra y cuándo: va a la tabla `migraciones`. */
@@ -20,14 +36,53 @@ export interface MigrationContext {
 /** `user_version = 1000 * mayor + menor`. Una menor solo suma; todo lo demás es una mayor. */
 const MAJOR_FACTOR = 1000;
 
+/** La tabla de los pasos aplicados: ningún paso la cambia, así que `migrate` la repone si falta (`repairMigrationsTable`). */
+const MIGRATIONS_TABLE_DDL =
+  'CREATE TABLE migraciones (esquema INTEGER PRIMARY KEY, aplicada_el TEXT NOT NULL, version_arcli TEXT NOT NULL, copia TEXT) STRICT;';
+
+/**
+ * Cómo se vuelve a sumar cada columna de `migraciones` que no es la clave (SQLite no deja borrar la de PRIMARY KEY):
+ * las NOT NULL, con un default vacío, porque ALTER TABLE no suma una NOT NULL sin default.
+ */
+const MIGRATIONS_COLUMN_DDL: Readonly<Record<string, string>> = {
+  aplicada_el: "aplicada_el TEXT NOT NULL DEFAULT ''",
+  copia: 'copia TEXT',
+  version_arcli: "version_arcli TEXT NOT NULL DEFAULT ''",
+};
+
 /**
  * Las tablas que tienen todas las bases: de quién es (`metadatos`: base, CUIT, entorno, cuándo y con qué versión se
  * creó) y qué pasos se le aplicaron (`migraciones`).
  */
 export const DATABASE_HOUSEKEEPING_DDL = `
 CREATE TABLE metadatos (clave TEXT PRIMARY KEY, valor TEXT NOT NULL) STRICT;
-CREATE TABLE migraciones (esquema INTEGER PRIMARY KEY, aplicada_el TEXT NOT NULL, version_arcli TEXT NOT NULL, copia TEXT) STRICT;
+${MIGRATIONS_TABLE_DDL}
 `;
+
+/** Si `migraciones` está entera: con todas sus columnas, se pueden anotar los pasos. */
+function hasWholeMigrationsTable(connection: SqliteConnection): boolean {
+  return hasColumns(connection, 'migraciones', ['esquema', ...Object.keys(MIGRATIONS_COLUMN_DDL)]);
+}
+
+/**
+ * `migraciones` sin la tabla o sin una columna: la crea vacía o le vuelve a sumar las columnas que faltan, sin borrar
+ * ninguna fila (lo de la historia que quedó, queda). Devuelve si tuvo que reponer algo.
+ */
+function repairMigrationsTable(connection: SqliteConnection): boolean {
+  const present = new Set(tableColumns(connection, 'migraciones'));
+
+  if (present.size === 0) {
+    connection.exec(MIGRATIONS_TABLE_DDL);
+
+    return true;
+  }
+
+  const missing = Object.entries(MIGRATIONS_COLUMN_DDL).filter(([column]) => !present.has(column));
+
+  missing.forEach(([, ddl]) => connection.exec(`ALTER TABLE migraciones ADD COLUMN ${ddl}`));
+
+  return missing.length > 0;
+}
 
 export function schemaMajor(version: number): number {
   return Math.floor(version / MAJOR_FACTOR);
@@ -44,7 +99,19 @@ export function readUserVersion(connection: SqliteConnection): number {
 
 /** `BEGIN IMMEDIATE`, `work` y `COMMIT`; si algo falla, `ROLLBACK` y el error sale como vino. */
 export function inImmediateTransaction<T>(connection: SqliteConnection, work: () => T): T {
-  connection.exec('BEGIN IMMEDIATE');
+  return inTransaction(connection, 'BEGIN IMMEDIATE', work);
+}
+
+/**
+ * Varias lecturas que ven la misma base: `BEGIN` diferido toma el lock compartido en la primera y lo tiene hasta el
+ * final, así que otro proceso no puede confirmar una escritura en el medio. Como `inImmediateTransaction`.
+ */
+export function inReadTransaction<T>(connection: SqliteConnection, work: () => T): T {
+  return inTransaction(connection, 'BEGIN', work);
+}
+
+function inTransaction<T>(connection: SqliteConnection, begin: 'BEGIN IMMEDIATE' | 'BEGIN', work: () => T): T {
+  connection.exec(begin);
 
   try {
     const result = work();
@@ -79,7 +146,7 @@ export function applyMigrations(
       continue;
     }
 
-    migration.up((sql) => connection.exec(sql));
+    migration.up((sql) => connection.exec(sql), connectionSchema(connection));
     connection.run(
       'INSERT INTO migraciones (esquema, aplicada_el, version_arcli, copia) VALUES (:esquema, :aplicada_el, :version_arcli, :copia)',
       { aplicada_el: context.now, copia: copy, esquema: migration.version, version_arcli: context.version },
@@ -99,6 +166,12 @@ export function applyMigrations(
  * nuevo: se descarta (`backup.discard`) y, si falta algún paso, se vuelve a empezar. Si la transacción lanza, el error
  * sale como vino y la copia se descarta solo si se puede leer que la base sigue en `from` y no la anotó
  * (`copyIsOrphan`). Quien migra aplica la retención después (`backup.settle`), sabiendo cuál es la suya.
+ *
+ * Sin la tabla `migraciones`, o sin una de sus columnas (alguien la cambió a mano), el paso no se podría anotar y
+ * fallaría en cada escritura, antes de llegar a reponer tablas: se repone en la misma transacción (vacía, o con las
+ * columnas que faltan, sin borrar filas). Es la historia de los pasos, sin datos de nadie; como puede haberse perdido
+ * qué copias anotaba, esa vez no se aplica la retención (no se borra ninguna copia de antes de migrar por no estar
+ * anotada).
  */
 export function migrate(
   connection: SqliteConnection,
@@ -118,12 +191,15 @@ export function migrate(
 
     const copy = backup.take();
     let migrated: boolean;
+    let historyLost = false;
 
     try {
       migrated = inImmediateTransaction(connection, () => {
         if (readUserVersion(connection) !== from) {
           return false;
         }
+
+        historyLost = repairMigrationsTable(connection);
 
         applyMigrations(connection, migrations, from, context, copy);
 
@@ -138,7 +214,9 @@ export function migrate(
     }
 
     if (migrated) {
-      backup.settle();
+      if (!historyLost) {
+        backup.settle();
+      }
 
       return;
     }
@@ -157,16 +235,26 @@ export function migrate(
  * no tenga; sin descartarla se juntarían copias sin anotar, que la retención no cuenta. Si el COMMIT confirmó pero dio
  * error (`SQLITE_IOERR` al sincronizar la carpeta después de borrar el `-journal`) la copia está anotada; si el
  * ROLLBACK falló o no se puede leer, no se sabe: en esos casos queda, porque una copia de más es mejor que perder la
- * anotada.
+ * anotada. Sin la tabla `migraciones` entera (la borraron o le sacaron una columna, y la transacción que la volvía a
+ * crear se deshizo) nada la anota: es huérfana, y sin descartarla quedaría una por intento.
  */
 function copyIsOrphan(connection: SqliteConnection, from: number, copy: string): boolean {
   try {
-    return (
-      readUserVersion(connection) === from &&
-      connection.get('SELECT 1 AS anotada FROM migraciones WHERE copia = :copia', { copia: copy }) === undefined
-    );
+    if (readUserVersion(connection) !== from) {
+      return false;
+    }
   } catch {
     return false;
+  }
+
+  try {
+    return connection.get('SELECT 1 AS anotada FROM migraciones WHERE copia = :copia', { copia: copy }) === undefined;
+  } catch {
+    try {
+      return !hasWholeMigrationsTable(connection);
+    } catch {
+      return false;
+    }
   }
 }
 

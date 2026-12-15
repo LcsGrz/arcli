@@ -62,6 +62,22 @@ export function isSqliteBusy(error: unknown): boolean {
 }
 
 /**
+ * Los errores con que SQLite dice, en Windows, que otro programa tiene abierto el `-journal`
+ * (https://www.sqlite.org/rescode.html): SQLITE_CANTOPEN (14) al crearlo, SQLITE_IOERR_ACCESS (3338) al mirar si está y
+ * SQLITE_IOERR_DELETE (2570) al borrar uno que quedó. SQLite ya reintenta un rato antes de darlos (`winRetryIoerr` en
+ * os_win.c). Solo lo usa el turno (`database-lock.ts`): su base está vacía, así que cada `BEGIN EXCLUSIVE` crea su
+ * `-journal` (escribe la página 1) y el `ROLLBACK` lo borra, y OneDrive o un antivirus pueden agarrarlo en el medio.
+ */
+const JOURNAL_TAKEN_CODES: ReadonlySet<number> = new Set([14, 3338, 2570]);
+
+/** Si es uno de los errores de un `-journal` que otro programa tiene abierto (en Windows; ver `JOURNAL_TAKEN_CODES`). */
+export function isSqliteJournalTaken(error: unknown): boolean {
+  const extended = extendedCodeOf(error);
+
+  return extended !== undefined && JOURNAL_TAKEN_CODES.has(extended);
+}
+
+/**
  * Por código base: 5 y 6 → `locked`; 11 y 26 → `damaged`; 10 y 14 → `unavailable`; 8 → `read-only`; 13 → `disk-full`;
  * 19 → `unique`. `undefined` si no es un error de SQLite o el código no está en la lista. El driver de Node los lanza con
  * `code: 'ERR_SQLITE_ERROR'` y el código extendido en `errcode`.
@@ -76,7 +92,8 @@ export function classifySqliteError(error: unknown): SqliteErrorKind | undefined
  * SQLITE_ERROR (1) por una tabla o columna que falta (`no such table: X`, `no such column: X`: SQLite no tiene un
  * código propio, va por el mensaje). Las sentencias de ARCLI son fijas y las prueban los tests contra el esquema: al
  * leer, que falte una es una base cambiada a mano que `quick_check` no ve (ARQ-38). No se usa al abrir ni al guardar:
- * ahí `damaged` haría que `save` apartara una base que puede estar buena.
+ * ahí `damaged` haría que `save` apartara una base que puede estar buena. Lo que falta lo mira antes la apertura para
+ * escribir (schema-repair.ts): crea vacía una tabla hija y da `damaged` si falta una columna.
  */
 export function isSqliteMissingSchema(error: unknown): boolean {
   return primaryCodeOf(error) === 1 && /^no such (table|column):/.test((error as Error).message);

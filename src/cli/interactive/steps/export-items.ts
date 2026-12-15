@@ -1,14 +1,19 @@
+import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
-import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
-import { sumExportItems } from '../../../modules/export/export.items';
+import { formatMoneyLabel, formatNumericLabel } from '../../../modules/billing/billing.labels';
+import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
 import { exportTextFieldError } from '../../../modules/export/export.text-fields';
 import {
   DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_TOTAL_ONLY_UNIT_CODES,
+  EXPORT_UNSUPPORTED_UNIT_CODE,
   type ExportItemInput,
   type ExportUnit,
 } from '../../../modules/export/export.types';
-import { amountInputText, parseExchangeRateInput } from '../../../modules/interactive/amount-input';
+import {
+  amountInputText,
+  parseExchangeRateInput,
+  parseExportItemPriceInput,
+} from '../../../modules/interactive/amount-input';
 import {
   applyExportItemEdits,
   describeExportItem,
@@ -17,12 +22,16 @@ import {
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { amountCurrencyCode, amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
-import { validateItemNumber } from '../../../modules/interactive/validators';
+import {
+  validateExportItemPrice,
+  validateExportUnitCode,
+  validateItemNumber,
+} from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
-import { waitForArca } from '../arca-wait';
-import { askTextStep, chooseFromFilterList, chooseStep, editRowsStep } from '../prompts';
+import { askTextStep, chooseFromFilterList, chooseOrTypeStep, chooseStep, editRowsStep } from '../prompts';
+import { tolerantTableLoader } from '../tolerant-table';
 
 export interface ExportItemsStepDef<S> {
   readonly items: Lens<S, readonly ExportItemInput[]>;
@@ -80,12 +89,12 @@ function descriptionQuestion(question: ItemQuestion): string {
 }
 
 /**
- * Sin 0, 97 (sena o anticipo) ni 99 (bonificacion): van sin cantidad ni precio (1775) y ARCLI todavia no las acepta.
- * Se busca por nombre o por codigo.
+ * Sin la 0, que va sin cantidad ni precio (1775) y ARCLI no acepta (`unsupportedUnitProblem`). La 97 (sena o anticipo)
+ * y la 99 (bonificacion) si: cantidad x precio es el importe. Se busca por nombre o por codigo.
  */
 function unitRows(units: readonly ExportUnit[]) {
   return units
-    .filter((entry) => !EXPORT_TOTAL_ONLY_UNIT_CODES.includes(entry.id))
+    .filter((entry) => entry.id !== EXPORT_UNSUPPORTED_UNIT_CODE)
     .map((entry) => ({ keywords: String(entry.id), label: entry.name, value: entry.id }));
 }
 
@@ -106,8 +115,7 @@ async function askItem(question: ItemQuestion, startAt = 0): Promise<Back | Expo
     unitPrice: start ? amountInputText(start.unitPrice) : undefined,
   };
   const rows = unitRows(question.units);
-  // La unidad sin tabla no se pregunta: arrancar en ella es arrancar en el precio.
-  let index = startAt === 2 && rows.length === 0 ? LAST_PART : startAt;
+  let index = startAt;
 
   while (index <= LAST_PART) {
     const answer = await askItemPart(index, question, typed, rows);
@@ -117,8 +125,7 @@ async function askItem(question: ItemQuestion, startAt = 0): Promise<Back | Expo
         return BACK;
       }
 
-      // La unidad sin tabla no se pregunta: Esc en el precio vuelve a la cantidad.
-      index -= index === LAST_PART && rows.length === 0 ? 2 : 1;
+      index -= 1;
       continue;
     }
 
@@ -134,7 +141,7 @@ async function askItem(question: ItemQuestion, startAt = 0): Promise<Back | Expo
     description: (typed.description ?? '').trim(),
     quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 0,
     unit: typed.unit ?? start?.unit ?? DEFAULT_EXPORT_UNIT_CODE,
-    unitPrice: parseExchangeRateInput(typed.unitPrice ?? '') ?? 0,
+    unitPrice: parseExportItemPriceInput(typed.unitPrice ?? '') ?? 0,
   };
 }
 
@@ -207,21 +214,31 @@ async function askItemPart(
     // importe).
     const label = parseExchangeRateInput(typed.quantity ?? '') === 1 ? 'Importe' : 'Precio unitario';
 
+    // Contra la unidad ya elegida: 0 o mas, negativo en la bonificacion (99) y libre en la sena o anticipo (97).
     return askTextPart(amountQuestion(label, question.currency), 'unitPrice', typed, {
-      validate: validateItemNumber('El precio'),
+      validate: validateExportItemPrice({
+        description: typed.description ?? '',
+        quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 1,
+        unit: typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit,
+      }),
     });
   }
 
-  // Sin la tabla de ARCA no se pregunta: queda la que tenia el item (uno copiado o que se modifica) o la de por defecto,
-  // como el CLI sin la quinta parte de `--item`.
-  if (rows.length === 0) {
-    return true;
-  }
-
-  const unit = await chooseFromFilterList('Unidad:', rows, {
-    defaultValue: typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit,
-    help: 'Escribí el nombre o el código de ARCA, por ejemplo "litros" o "5".',
-  });
+  const marked = typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit;
+  // Sin la tabla de ARCA (la devolvio vacia, solo con unidades que no se aceptan, o fallo: `tolerantTableLoader`), el
+  // codigo escrito, arrancando en la que tenia el item o la de por defecto: Enter la deja. Va sin validar contra la
+  // tabla; la vista previa avisa y, si no vale, ARCA lo rechaza al emitir (1790).
+  const unit =
+    rows.length > 0
+      ? await chooseFromFilterList('Unidad:', rows, {
+          defaultValue: marked,
+          help: 'Escribí el nombre o el código de ARCA, por ejemplo "litros" o "5".',
+        })
+      : await chooseOrTypeStep<number>('Unidad (ARCA no devolvió la lista), por ejemplo 7:', [], {
+          parse: (text) => parseStrictInteger(text) as number,
+          previous: marked,
+          validate: validateExportUnitCode,
+        });
 
   if (unit === BACK) {
     return BACK;
@@ -313,9 +330,17 @@ async function applyEdits(
 
 type TotalChoice = 'confirmar' | 'modificar';
 
-/** "1 ítem", "3 ítems": el total del paso y la fila "Ítems" de "¿Qué datos cambiamos?". */
+/** "1 ítem", "3 ítems", "1.200 ítems": el total del paso y la fila "Ítems" de "¿Qué datos cambiamos?". */
 export function itemsCount(count: number): string {
-  return count === 1 ? '1 ítem' : `${count} ítems`;
+  return count === 1 ? '1 ítem' : `${formatNumericLabel(count)} ítems`;
+}
+
+/**
+ * Si el total se puede confirmar: mayor a 0 en toda E, como con `--item` (`exportItemsTotalProblem`), y lo que pida el
+ * comprobante (el tope de una nota de crédito); si no, el motivo.
+ */
+function confirmableTotal(total: number, validate?: (total: number) => string | true): string | true {
+  return exportItemsTotalProblem(total) ?? validate?.(total) ?? true;
 }
 
 /** El total con sus dos opciones: confirmarlo o modificar los items. Si no se puede confirmar, dice por que. */
@@ -331,7 +356,9 @@ async function askTotal(
     `Importe total de ${voucher}: ${formatMoneyLabel(total, currency)} (${itemsCount(items.length)})`,
     [
       actionChoice('check', 'Confirmar', 'confirmar' as const, { disabled: valid === true ? false : valid }),
-      { description: 'Modificar, borrar o agregar ítems', name: 'Modificar los ítems', value: 'modificar' },
+      actionChoice('edit', 'Modificar los ítems', 'modificar' as const, {
+        description: 'Modificar, borrar o agregar ítems',
+      }),
     ],
     valid === true ? 'confirmar' : 'modificar',
   );
@@ -339,7 +366,7 @@ async function askTotal(
 
 /** "Ítems de la factura de exportación E (2): modificá o eliminá ítems, o presioná Enter para continuar". */
 function editorTitle(voucher: string, count: number): string {
-  return `Ítems de ${voucher} (${count}): modificá o eliminá ítems, o presioná Enter para continuar`;
+  return `Ítems de ${voucher} (${formatNumericLabel(count)}): modificá o eliminá ítems, o presioná Enter para continuar`;
 }
 
 /** Lo que guarda el memo: la ultima lista y la moneda de sus precios. */
@@ -377,8 +404,8 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
     run: async (state, { memo, previous }) => {
       const question = {
         currency: def.currency(state),
-        // Una vez por comprobante, porque el gateway las recuerda (`cacheExportTables`).
-        units: await waitForArca('Consultando las unidades de WSFEX...', def.units),
+        // Una vez por comprobante, porque el gateway las recuerda (`cacheExportTables`). Si falla, se escribe el codigo.
+        units: await tolerantTableLoader('unidades', 'Consultando las unidades de WSFEX...', def.units)(),
       };
       const answered = previous ? def.items.get(previous as S) : undefined;
       const remembered = memo.get<ItemsMemo>();
@@ -422,7 +449,7 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
             items,
             question.currency,
             def.voucher,
-            def.validateTotal?.(state)(sumExportItems(items)) ?? true,
+            confirmableTotal(sumExportItems(items), def.validateTotal?.(state)),
           );
 
           if (choice === BACK && totalFrom === 'editor') {

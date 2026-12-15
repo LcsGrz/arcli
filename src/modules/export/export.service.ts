@@ -86,13 +86,20 @@ function assertMatchesAssociated({ associated, voucherKind }: ExportRequest, pay
 
 export interface ExportServiceOptions {
   readonly clock: Clock;
+  /**
+   * Si un plazo vencido de una tabla cuenta para la regla de los dos errores de conexion (`createExportTableReader`).
+   * El asistente pasa `false`: con tablas que no contestaron a tiempo, ofrece seguir o volver a consultar.
+   */
+  readonly countsTableDeadlines?: boolean;
 }
 
 export class ExportService {
   private readonly clock: Clock;
+  private readonly countsTableDeadlines: boolean;
 
   public constructor(options: ExportServiceOptions) {
     this.clock = options.clock;
+    this.countsTableDeadlines = options.countsTableDeadlines ?? true;
   }
 
   /**
@@ -140,7 +147,7 @@ export class ExportService {
     gateway: ExportPreviewGateway,
   ): Promise<ResolvedExportVoucher> {
     const { associated, input, voucherKind } = request;
-    const tables = createExportTableReader();
+    const tables = createExportTableReader({ countsDeadlines: this.countsTableDeadlines });
     const catalogs = await resolveExportCatalogs({ destinationCountry, request, started, tables });
     const money = await resolveExportMoney({ gateway, request, started, tables });
     const numbers = await resolveExportNumbers(request, gateway);

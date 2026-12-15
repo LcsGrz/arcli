@@ -13,6 +13,7 @@ import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
 import type { BillingConcept } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { assertExportVoucherDate } from '../export/export.dates';
+import { exportItemPriceProblem, unsupportedUnitProblem } from '../export/export.items';
 import type { ExportType } from '../export/export.types';
 
 export function validateAmount(value: string): string | true {
@@ -24,13 +25,13 @@ export function validateAmount(value: string): string | true {
 export function validateCuit(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIT ${result.reason}.`;
+  return result.ok ? true : `El CUIT no es válido: ${result.reason}.`;
 }
 
 export function validateCuil(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIL ${result.reason}.`;
+  return result.ok ? true : `El CUIL no es válido: ${result.reason}.`;
 }
 
 export function validateDni(value: string): string | true {
@@ -172,6 +173,37 @@ export function validateItemNumber(label: string): (value: string) => string | t
 
     return parsed.value > 0 ? true : `${label} tiene que ser mayor a 0.`;
   };
+}
+
+/**
+ * El precio de un item de la E, como en `--item`: hasta seis decimales, con signo, y contra su unidad
+ * (`exportItemPriceProblem`): 0 o mas (1800), negativo en la bonificacion (99) y libre en la sena o anticipo (97, 1810).
+ */
+export function validateExportItemPrice(item: {
+  readonly description: string;
+  readonly quantity: number;
+  readonly unit: number;
+}): (value: string) => string | true {
+  return (value) => {
+    const parsed = parseArgentineAmount(value, { allowNegative: true, maxDecimals: EXCHANGE_RATE_DECIMALS });
+
+    if (!parsed.ok) {
+      return `El precio no tiene un formato válido: ${parsed.reason}.`;
+    }
+
+    return exportItemPriceProblem({ ...item, unitPrice: parsed.value }) ?? true;
+  };
+}
+
+/**
+ * La unidad de un item de la E escrita por codigo, si no se tiene la tabla de ARCA para compararla: un entero positivo.
+ * La 0 no (`unsupportedUnitProblem`, ARCA 1775). Si no esta en la tabla, ARCA la rechaza al emitir (1790).
+ */
+export function validateExportUnitCode(value: string): string | true {
+  const unit = parseStrictInteger(value);
+  const problem = unit === undefined ? undefined : unsupportedUnitProblem(unit);
+
+  return problem ?? validatePositiveInteger('La unidad')(value);
 }
 
 /** Un codigo de moneda escrito a mano, si no se tiene la tabla de ARCA para compararlo. */

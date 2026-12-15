@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatShellCommand, quoteShellArgument } from '../shell-argument';
+import { formatShellCommand, portableShellArgument, quoteShellArgument } from '../shell-argument';
 
 describe('quoteShellArgument en POSIX (bash, zsh, fish)', () => {
   const quote = (value: string) => quoteShellArgument(value, 'linux');
@@ -72,5 +72,18 @@ describe('formatShellCommand', () => {
 
     expect(formatShellCommand(args, 'linux')).toBe("arcli fc -m 1500,50 --receptor-nombre 'Hola! $HOME' --emitir");
     expect(formatShellCommand(args, 'win32')).toBe("arcli fc -m 1500,50 --receptor-nombre 'Hola! $HOME' --emitir");
+  });
+});
+
+describe('portableShellArgument (un texto que no sabe a qué shell va)', () => {
+  it('lo mismo que quoteShellArgument en cualquier plataforma', () => {
+    for (const value of ['acme', 'panaderia centro', 'Hola! $HOME', 'ñandú']) {
+      expect(portableShellArgument(value)).toBe(quoteShellArgument(value, 'linux'));
+      expect(portableShellArgument(value)).toBe(quoteShellArgument(value, 'win32'));
+    }
+  });
+
+  it.each(["o'brien", 'o’brien'])('una comilla simple, que cada shell escapa distinto, no tiene forma: %s', (value) => {
+    expect(portableShellArgument(value)).toBeUndefined();
   });
 });

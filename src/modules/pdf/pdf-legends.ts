@@ -1,4 +1,5 @@
-import { ivaConditionCode } from '../billing/arca-codes';
+import { isMonotributoIvaCondition, ivaConditionCode } from '../billing/arca-codes';
+import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 
@@ -12,11 +13,9 @@ const MONOTRIBUTO_CREDIT_LEGEND =
 /** Leyenda de IVA de la factura de exportacion E, con el mismo texto que la E de Comprobantes en linea. */
 export const EXPORT_IVA_LEGEND = 'IVA EXENTO OPERACIÓN DE EXPORTACIÓN';
 
-const MONOTRIBUTO_CONDITION_CODES: ReadonlySet<number> = new Set([
-  ivaConditionCode('responsable-monotributo'),
-  ivaConditionCode('monotributista-social'),
-  ivaConditionCode('monotributo-trabajador-independiente-promovido'),
-]);
+const MONOTRIBUTO_CONDITION_CODES: ReadonlySet<number> = new Set(
+  billingIvaConditionSchema.options.filter(isMonotributoIvaCondition).map(ivaConditionCode),
+);
 
 function formatAmount(value: number, currency: string): string {
   const amount = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(value);

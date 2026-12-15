@@ -12,7 +12,7 @@ Cuando vendés a una empresa grande dentro del régimen FCE MiPyMEs y el comprob
 
 ### Requisitos
 
-- CBU del emisor, por flag o configurado una vez, con su alias si lo tiene
+- CBU del emisor, por flag o configurado una vez, con su alias si lo tiene. Si cobrás en más de una cuenta, guardalas con `arcli config agregar cuenta`, elegí la predeterminada ([Cuenta bancaria](configuration.md#cuenta-bancaria)) y, para una factura con otra, `--cuenta <nombre|CBU>`
 - receptor identificado con CUIT y IVA receptor válido para la letra
 
 ### Comando
@@ -24,6 +24,16 @@ arcli fcea -m 1500000 --cs --cuit 30546689979 --ir-ri \
   --vto 25 \
   --transferencia sca
 ```
+
+Con más de una cuenta guardada, una factura va con otra que la predeterminada eligiéndola por nombre o CBU (en `--cargar`, la clave `cuenta`, por comprobante):
+
+```bash
+arcli config agregar cuenta 0170099220000067797370 alias.galicia --nombre galicia
+
+arcli fcea -m 1500000 --cs --cuit 30546689979 --ir-ri --cuenta galicia
+```
+
+En el asistente, con dos o más cuentas guardadas, la factura FCE pregunta **¿En qué cuenta te pagan?**, que arranca en la predeterminada, y el comando equivalente lleva `--cuenta` solo si elegiste otra ([Emitir factura](modo-interactivo.md#emitir-factura)).
 
 Si después el comprador rechaza la factura en el Registro de FCE, la nota de crédito de anulación es:
 
@@ -50,5 +60,6 @@ Antes de emitir, la vista previa consulta el estado del asociado en el Registro 
 
 - falta el CBU en la factura
 - la nota de crédito supera el total de la factura: ARCLI lo frena desde la vista previa
-- pasar `--cbu` o `--transferencia` en una nota FCE: solo van en la factura
+- pasar `--cbu`, `--cuenta` o `--transferencia` en una nota FCE: solo van en la factura
+- `--cuenta` con un nombre o CBU que no está guardado: el error lista las cuentas guardadas (para un CBU sin guardar está `--cbu`)
 - emitir la nota de anulación antes de que el comprador rechace el asociado: ARCA la rechaza con `10154`

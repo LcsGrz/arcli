@@ -1,7 +1,7 @@
 import { Separator } from '@inquirer/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ConfigurationError } from '../../../lib/errors/app-error';
 import {
@@ -12,7 +12,7 @@ import {
 import { parseConfigValue } from '../../../modules/config/config-value-parser';
 import { BACK } from '../../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../../services/files/local-files';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import { runCertificateMenu, runGenerateCertificate } from '../certificate.flow';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { askTextStep, chooseOne, chooseStep, confirm } from '../prompts';
@@ -1148,6 +1148,28 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       expect(store['exportacion.actividad']).toBeUndefined();
       expect(printed()).toContain('Dato borrado.');
       expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
+    });
+
+    // Una consulta de apoyo que falló y se sigue a mano: el aviso amarillo con qué hacer (design system).
+    it('si la consulta de la tabla falla, el aviso sale en amarillo', async () => {
+      vi.stubEnv('FORCE_COLOR', '1');
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      exportActivities.mockImplementation(async () => {
+        throw new Error('ECONNRESET');
+      });
+
+      await changeField('exportacion.actividad', [[ACTIVITY, '620100']]);
+
+      const raw = vi
+        .mocked(process.stdout.write)
+        .mock.calls.map(([chunk]) => String(chunk))
+        .join('');
+
+      expect(raw).toContain(
+        noticePanel('No se pudo consultar la tabla de actividades de WSFEX: escribí el código.', 'warning'),
+      );
     });
   });
 });

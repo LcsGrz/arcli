@@ -130,6 +130,19 @@ describe('arcli config', () => {
     await golden('json', [stdout]);
   });
 
+  it.each([
+    [['establecer', 'puntoVenta', '5'], true],
+    [['eliminar', 'puntoVenta'], true],
+    [['agregar', 'cuenta', '0170099220000067797370', 'galicia.alias'], true],
+    [[], false],
+  ])('%j muestra la config entera; con el pie GUARDADO: %s', async (args, saved) => {
+    const { stdout } = await runCli('config', ...args);
+    expect(stdout).toMatch(/CONFIGURACIÓN/);
+    expect(stdout).toContain('Punto de venta');
+    // El pie va al final de la ficha, en mayúsculas: ningún dato de la config lo lleva así.
+    expect(/^│ +GUARDADO +│$/m.test(stdout)).toBe(saved);
+  });
+
   it.each([[[]], [['establecer', 'puntoVenta', '5']], [['eliminar', 'puntoVenta']]])(
     'ninguna ruta sale sin enmascarar, en el JSON ni en el texto: %j',
     async (args) => {
@@ -409,8 +422,19 @@ describe('config.json', () => {
     prepare();
 
     const original = existsSync(configPath()) ? ['# El archivo', storedBytes(), ''] : [];
-    const base = (await changeFile()).file;
-    const lines = [...original, '# Después de `arcli config`; cada cambio es sobre este', base, ''];
+    // `arcli config` solo completa los defaults que faltan; guardar un cambio, aunque no cambie nada, normaliza el
+    // archivo. Cada cambio se compara contra el normalizado.
+    const opened = (await changeFile()).file;
+    const base = (await changeFile('establecer', 'entorno', 'testing')).file;
+    const lines = [
+      ...original,
+      '# Después de `arcli config`',
+      opened,
+      '',
+      '# Después de `arcli config establecer entorno testing`; cada cambio es sobre este',
+      base,
+      '',
+    ];
 
     for (const key of KEYS_AND_DEPRECATED) {
       const [value, alias] = fullValue(key);

@@ -10,7 +10,7 @@ import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
 import { PdfPlugin, type PdfRenderer } from '../../services/pdf/pdf-plugin';
 import { withConfigService } from '../config-service';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
-import { type DeliveryInterruption, isCutting } from '../interruption';
+import { type DeliveryInterruption, isCutting, type WhileAskingOptions } from '../interruption';
 import { startSpinner } from '../spinner';
 
 /** @internal Exportado para los tests. */
@@ -57,8 +57,14 @@ export function withCancellationAsNo(deps: PdfStepDependencies): PdfStepDependen
   };
 }
 
-/** Los de siempre, con las señales atajadas salvo en las preguntas. Ya cortado no se pregunta: es "No". */
-export function interruptiblePdfSteps(interruption: DeliveryInterruption): PdfStepDependencies {
+/**
+ * Los de siempre, con las señales atajadas salvo en las preguntas. Ya cortado no se pregunta: es "No". `asking`, lo que
+ * se escribe si una señal corta mientras se pregunta.
+ */
+export function interruptiblePdfSteps(
+  interruption: DeliveryInterruption,
+  asking: WhileAskingOptions = {},
+): PdfStepDependencies {
   const deps = defaultPdfStepDependencies;
 
   // Ya se está cortando (dos señales antes de entregar, por ejemplo mientras se guardaba): no se pregunta ni se genera.
@@ -68,7 +74,7 @@ export function interruptiblePdfSteps(interruption: DeliveryInterruption): PdfSt
 
   return {
     ...deps,
-    confirm: async (...args) => (await interruption.whileAsking(() => deps.confirm(...args))) ?? false,
+    confirm: async (...args) => (await interruption.whileAsking(() => deps.confirm(...args), asking)) ?? false,
     interruption,
   };
 }
@@ -103,11 +109,19 @@ const PDF_ONLY_FIELDS: ReadonlyArray<{ readonly field: PdfOnlyField; readonly fl
   { field: 'receiverAddress', flag: '--receptor-domicilio', key: 'receptorDomicilio' },
 ];
 
-/** Datos que solo van en el PDF y pasó quien factura; lo que completó el padrón no cuenta. */
+/**
+ * Datos que solo van en el PDF y pasó quien factura; lo que completó el padrón o un valor habitual del cliente guardado
+ * no cuenta.
+ */
 function pdfOnlyFields(input: BillingCommandInput | undefined): PdfOnlyField[] {
   const fromPadron = input?.receiverFromPadron ?? [];
+  const fromSavedClient: readonly string[] = input?.fromSavedClient ?? [];
 
   return PDF_ONLY_FIELDS.flatMap(({ field }) => {
+    if (fromSavedClient.includes(field)) {
+      return [];
+    }
+
     const passed =
       field === 'receiverName'
         ? Boolean(input?.receiverName) && !fromPadron.includes('name')

@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   closeSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -22,7 +23,7 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
-import { PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
+import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
 
 /**
  * ARQ-16: quien lee la salida la corta (`arcli ayuda | head`). El `arcli` compilado, con el extremo de lectura ya
@@ -177,6 +178,9 @@ function fakeArca({ failsAt = 0, result = 'A' }: { failsAt?: number; result?: 'A
 /** Un plugin de PDF que tarda: cuando termina, el comprobante ya se escribio en stdout. */
 function fakePdfPlugin(): void {
   const folder = join(directory, 'plugins', 'pdf', 'node_modules', '@arcasdk', 'pdf');
+
+  // Como lo deja `arcli pdf instalar`: sin el lockfile de arcli al lado, no se carga.
+  cpSync(PDF_PLUGIN_LOCK_FOLDER, join(directory, 'plugins', 'pdf'), { recursive: true });
 
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'package.json'), JSON.stringify({ main: 'index.js', version: PDF_PLUGIN_VERSION }));
@@ -472,7 +476,7 @@ describe('con stdout que no se puede escribir', () => {
   const UNCONFIRMED =
     'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Después reintentá únicamente los que quedaron sin procesar.';
   const SINGLE =
-    'Se emitió: fc del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.';
+    'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.';
 
   /** Corre y controla lo de todos los casos: sin stack y con el motivo una sola vez. */
   async function runFailing(args: readonly string[], preloads: readonly string[] = [], code?: string): Promise<Run> {
@@ -537,7 +541,7 @@ describe('con stdout que no se puede escribir', () => {
     expect(pdfs()).toHaveLength(3);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(
-      'Se emitieron: fc del punto de venta 3, del 42 al 44. Verificalos con `arcli ultimos fc --pv 3 --cantidad 4 --testing`.',
+      'Se emitieron: Factura C del punto de venta 3, del 42 al 44. Verificalos con `arcli ultimos fc --pv 3 --cantidad 4 --testing`.',
     );
   });
 
@@ -551,7 +555,7 @@ describe('con stdout que no se puede escribir', () => {
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('El lote se interrumpió en el comprobante #3');
     expect(result.stderr).toContain(
-      'Se emitieron: fc del punto de venta 3, 42 y 43. Verificalos con `arcli ultimos fc --pv 3 --cantidad 3 --testing`.',
+      'Se emitieron: Factura C del punto de venta 3, 42 y 43. Verificalos con `arcli ultimos fc --pv 3 --cantidad 3 --testing`.',
     );
   });
 
@@ -565,7 +569,7 @@ describe('con stdout que no se puede escribir', () => {
     expect(pdfs()).toHaveLength(1);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(
-      'Se emitió: fe del punto de venta 3, 9. Verificalo con `arcli ultimos fe --pv 3 --cantidad 2 --testing`.',
+      'Se emitió: Factura de exportación E del punto de venta 3, 9. Verificalo con `arcli ultimos fe --pv 3 --cantidad 2 --testing`.',
     );
   });
 
@@ -730,7 +734,7 @@ describe('con stderr que no se puede escribir', () => {
     expect(result.code).toBe(1);
     expect(stdout).toContain('75123456789012');
     expect(stdout).toContain(UNWRITTEN);
-    expect(stdout).toContain('Se emitió: fc del punto de venta 3, 42.');
+    expect(stdout).toContain('Se emitió: Factura C del punto de venta 3, 42.');
   });
 
   it('un lote completo: salen los tres y el aviso', async () => {
@@ -747,8 +751,8 @@ describe('con stderr que no se puede escribir', () => {
     expect(emitted()).toEqual(['42', '43', '44']);
     expect(pdfs()).toHaveLength(3);
     expect(result.code).toBe(1);
-    expect(plain(result.stdout)).toContain('Lote 3/3');
-    expect(plain(result.stdout)).toContain('Se emitieron: fc del punto de venta 3, del 42 al 44.');
+    expect(plain(result.stdout)).toContain('FACTURA C · 3 DE 3');
+    expect(plain(result.stdout)).toContain('Se emitieron: Factura C del punto de venta 3, del 42 al 44.');
   });
 
   it('la E', async () => {
@@ -760,7 +764,7 @@ describe('con stderr que no se puede escribir', () => {
     expect(emitted()).toEqual(['9']);
     expect(pdfs()).toHaveLength(1);
     expect(result.code).toBe(1);
-    expect(plain(result.stdout)).toContain('Se emitió: fe del punto de venta 3, 9.');
+    expect(plain(result.stdout)).toContain('Se emitió: Factura de exportación E del punto de venta 3, 9.');
   });
 
   it('una vista previa no dice que se emitió', async () => {
@@ -792,7 +796,7 @@ describe('con stderr que no se puede escribir', () => {
     expect(emitted()).toEqual(['42']);
     expect(result.code).toBe(1);
     expect(stdout).toContain(UNWRITTEN);
-    expect(stdout).toContain('Se emitió: fc del punto de venta 3, 42.');
+    expect(stdout).toContain('Se emitió: Factura C del punto de venta 3, 42.');
     expect(stdout).toContain('El lote se interrumpió en el comprobante #2');
     expect(stdout).toContain('arcli ultimos fc --pv 3 --testing');
   });
@@ -867,8 +871,9 @@ const ENTER = '\r';
 const ASSISTANT_INVOICE: ReadonlyArray<readonly [string, string]> = [
   ['¿Qué querés hacer?', ENTER],
   ['¿Qué comprobante querés emitir?', `factura c${ENTER}`],
-  ['¿A quién le facturás?', `consumidor${ENTER}`],
-  ['¿Qué estás facturando?', `servicios${ENTER}`],
+  // Preguntas con botones: no filtran al escribir. "Consumidor final" y "Servicios" son las primeras (y la de la config).
+  ['¿A quién le facturás?', ENTER],
+  ['¿Qué estás facturando?', ENTER],
   ['Monto total:', `1000${ENTER}`],
   ['opcional', ENTER],
   ['Emitimos', ENTER],
@@ -932,7 +937,7 @@ describe('el asistente', () => {
 
     expect(emitted()).toEqual(['42']);
     expect(result.code).toBe(1);
-    expect(plain(result.stderr)).toContain('Se emitió: fc del punto de venta 3, 42.');
+    expect(plain(result.stderr)).toContain('Se emitió: Factura C del punto de venta 3, 42.');
   });
 
   it.each([0, 200])(
@@ -1042,8 +1047,8 @@ describe('el asistente con el PDF elegido, si stdout se rompe después de emitir
     expect(emitted()).toEqual(['42']);
     expect(pdfs()).toEqual([]);
     expect(result.code).toBe(1);
-    expect(plain(result.stderr)).toContain('Se emitió: fc del punto de venta 3, 42.');
-    expect(plain(result.stderr)).toContain('No se generó el PDF: fc del punto de venta 3, 42.');
+    expect(plain(result.stderr)).toContain('Se emitió: Factura C del punto de venta 3, 42.');
+    expect(plain(result.stderr)).toContain('No se generó el PDF: Factura C del punto de venta 3, 42.');
   });
 });
 

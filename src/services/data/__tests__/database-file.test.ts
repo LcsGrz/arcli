@@ -14,7 +14,7 @@ import {
   NOW,
   openStore,
   scalar,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   voucherRecord,
   vouchersFile,
@@ -145,7 +145,7 @@ describe('crear la base (ARQ-12)', () => {
     const file = vouchersFile(dataDirectory);
 
     expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
-    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(SCHEMA_V1);
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(SCHEMA_LATEST);
   });
 
   it('otro error al publicarla sale como vino y no deja temporales', async () => {

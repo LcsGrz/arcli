@@ -3,24 +3,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { TROUBLESHOOTING_URL } from '../../../lib/links';
-import { at, first } from '../../../testing/indices';
+import { headingSlugs } from '../../../testing/heading-slugs';
+import { first } from '../../../testing/indices';
 import { ARCA_REJECTIONS, findArcaRejections, formatArcaRejection } from '../arca-rejections';
 
 import { emitWithBillingAnswer } from './billing-answer.fixture';
 
 const TROUBLESHOOTING = readFileSync(join(process.cwd(), 'docs', 'troubleshooting.md'), 'utf8');
-
-/** Slug de un titulo como lo arma GitHub: minusculas, sin puntuacion, espacios a guiones. */
-function headingSlugs(markdown: string): Set<string> {
-  return new Set(
-    [...markdown.matchAll(/^#{2,4} (.+)$/gm)].map((match) =>
-      at(match, 1)
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N} -]/gu, '')
-        .replace(/ /g, '-'),
-    ),
-  );
-}
 
 describe('tabla de rechazos de ARCA', () => {
   it('cada código tiene su fila en docs/troubleshooting.md', () => {
@@ -48,24 +37,24 @@ describe('tabla de rechazos de ARCA', () => {
   });
 
   it('encuentra por código o por mensaje', () => {
-    expect(findArcaRejections([10243], '')).toHaveLength(1);
-    expect(findArcaRejections([], 'Campo DocNro no puede ser igual al del emisor.')).toHaveLength(1);
-    expect(findArcaRejections([99999], 'otra cosa')).toEqual([]);
+    expect(findArcaRejections([10243], [])).toHaveLength(1);
+    expect(findArcaRejections([], ['Campo DocNro no puede ser igual al del emisor.'])).toHaveLength(1);
+    expect(findArcaRejections([99999], ['otra cosa'])).toEqual([]);
   });
 
   it('10154: la nota FCE de anulación pide que el comprador rechace el asociado, por código o por mensaje', () => {
-    const rejection = first(findArcaRejections([10154], ''));
+    const rejection = first(findArcaRejections([10154], []));
 
     expect(formatArcaRejection(rejection)).toMatch(
       /^Una nota FCE de anulación necesita que el comprador haya rechazado.*Pedile al comprador que lo rechace.*sin `--anulacion`.*Más info: https:.*#arca-rechaza-la-nota-fce-de-anulación$/,
     );
-    expect(findArcaRejections([], 'Comprobante electronico autorizado, NO rechazado por el Comprador')).toEqual([
+    expect(findArcaRejections([], ['Comprobante electronico autorizado, NO rechazado por el Comprador'])).toEqual([
       rejection,
     ]);
   });
 
   it('el texto dice qué pasó, qué hacer y el link', () => {
-    const rejection = first(findArcaRejections([10174], ''));
+    const rejection = first(findArcaRejections([10174], []));
 
     expect(formatArcaRejection(rejection)).toMatch(/^El CBU no está registrado.*Usá un CBU propio.*Más info: https:/);
   });
@@ -123,12 +112,14 @@ describe('mapBillingResponse: sugerencias', () => {
   );
 
   it('el receptor igual al emisor se reconoce por el código 10069 o por el mensaje', () => {
-    expect(findArcaRejections([10069], '')).toEqual(findArcaRejections([], 'DocNro no puede ser igual al del emisor'));
+    expect(findArcaRejections([10069], [])).toEqual(
+      findArcaRejections([], ['DocNro no puede ser igual al del emisor']),
+    );
   });
 
   it('separa el 10017 (receptor no activo) del 10217 (crédito fiscal de un monotributista)', () => {
-    const inactive = first(findArcaRejections([10017], ''));
-    const monotributo = first(findArcaRejections([10217], ''));
+    const inactive = first(findArcaRejections([10017], []));
+    const monotributo = first(findArcaRejections([10217], []));
 
     expect(formatArcaRejection(inactive)).toMatch(/no figura activo en el padrón/);
     expect(formatArcaRejection(monotributo)).toMatch(/monotributista.*Procedimiento permanente de transición/);

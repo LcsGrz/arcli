@@ -1,8 +1,7 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
-import { isForeignCurrency } from '../billing/billing.currency';
+import { isForeignCurrency, totalInPesos } from '../billing/billing.currency';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from '../billing/billing.iva-receptor';
-import { formatNumericLabel } from '../billing/billing.labels';
+import { formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
 import type { BillingCommandInput, BillingDocumentType } from '../billing/billing.schemas';
 
 import type { InteractiveChoice } from './choices';
@@ -33,12 +32,12 @@ export function consumerDocumentChoices(): Array<InteractiveChoice<ConsumerDocum
 
 /** El aviso antes de pedir el documento porque el total llega al tope de la RG 5700/2025. */
 export function consumerIdentificationNotice(): string {
-  return `Desde ${formatArgentineMoney(CONSUMER_IDENTIFICATION_THRESHOLD)}, ARCA pide los datos del consumidor final.`;
+  return `Desde ${formatMoneyLabel(CONSUMER_IDENTIFICATION_THRESHOLD)}, ARCA pide los datos del consumidor final.`;
 }
 
 /**
- * El total en pesos, como lo compara el CLI (total × cotizacion). `undefined` si todavia no se sabe: en moneda
- * extranjera sin cotizacion (la oficial de ARCA, que se consulta despues).
+ * El total en pesos, como lo compara el CLI (`totalInPesos`: total × cotizacion exacto, al centavo). `undefined` si
+ * todavia no se sabe: en moneda extranjera sin cotizacion (la oficial de ARCA, que se consulta despues).
  */
 export function amountInPesos(input: AmountInPesosInput): number | undefined {
   if (input.totalAmount === undefined) {
@@ -50,7 +49,7 @@ export function amountInPesos(input: AmountInPesosInput): number | undefined {
   }
 
   return !input.sameCurrency && typeof input.exchangeRate === 'number'
-    ? input.totalAmount * input.exchangeRate
+    ? totalInPesos(input.totalAmount, input.exchangeRate)
     : undefined;
 }
 

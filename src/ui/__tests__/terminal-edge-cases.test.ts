@@ -141,21 +141,15 @@ describe('sin color', () => {
 });
 
 describe('bloque de comando', () => {
-  it('lleva el titulo arriba y saca las lineas en blanco, salvo que se pidan', () => {
+  it('lleva el titulo arriba y saca las lineas en blanco', () => {
     const block = stripAnsi(
       renderPanel({ borderType: 'command', content: ['arcli fc -m 100', '', 'arcli fc -m 200'], title: 'Comando' }),
     ).split('\n');
 
     expect(block).toHaveLength(3);
     expect(block[0]).toContain('COMANDO');
-
-    const kept = stripAnsi(
-      renderPanel({ borderType: 'command', content: 'uno\n\ndos', preserveBlankLines: true }),
-    ).split('\n');
-
-    expect(kept).toHaveLength(3);
     // A la derecha no queda nada: se copia el comando sin bordes ni espacios de mas.
-    expect(kept.every((line) => line === line.trimEnd())).toBe(true);
+    expect(block.every((line) => line === line.trimEnd())).toBe(true);
   });
 
   it('una linea muy larga no se parte: la terminal la ajusta y se copia entera', () => {

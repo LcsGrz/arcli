@@ -1,4 +1,11 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import {
+  type BillingHabitual,
+  billingHabitualFor,
+  billingHabitualOf,
+  type IgnoredHabitualKey,
+} from '../clients/client-habitual';
+import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import {
   clientDocumentType,
@@ -13,6 +20,7 @@ import {
 import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
 import type { BillingInputLayers } from './billing.input-groups';
 import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
+import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition, VoucherShortcut } from './billing.types';
 import { getVoucherKindByFamilyAndLetter, getVoucherKindByShortcut, isFceInvoice, isNote } from './voucher-kind-map';
@@ -141,7 +149,7 @@ function assertSavedClientFits(
     throw new InputValidationError(
       `El cliente "${ref}" es del exterior: se le factura con una factura E.`,
       { campo: 'cliente' },
-      `Usá \`arcli fe --cliente ${ref}\`.`,
+      `Usá \`arcli fe --cliente ${clientCommandRef(client)}\`.`,
     );
   }
 
@@ -149,9 +157,91 @@ function assertSavedClientFits(
     throw new InputValidationError(
       `El cliente "${ref}" no tiene CUIT, y ${formatVoucherWithArticle(voucherKind)} solo se emite a un CUIT.`,
       { campo: 'cliente' },
-      `Agregale el CUIT con \`arcli clientes editar ${ref} --cuit <numero>\`, o usá una factura B o C.`,
+      `Agregale el CUIT con \`arcli clientes editar ${clientCommandRef(client)} --cuit <numero>\`, o usá una factura B o C.`,
     );
   }
+}
+
+/** Lo que el cliente guardado suma como capa: sus valores habituales que van, y los que no sirven (para avisar). */
+export interface BillingHabitualLayer {
+  /** Sus valores habituales que van, sin la cuenta (va aparte, en `account`). */
+  readonly client: BillingJsonInput;
+  /** La cuenta bancaria habitual, en una factura FCE, si no se escribió otra cuenta ni un CBU. */
+  readonly account?: HabitualAccountLayer;
+  readonly ignored: readonly IgnoredHabitualKey[];
+}
+
+/** La cuenta habitual del cliente guardado y cómo nombrarlo en su error, si ya no está guardada. */
+export interface HabitualAccountLayer {
+  /** El cliente en un comando sugerido (`clientCommandRef`: entre comillas si hace falta). */
+  readonly clientCommand: string;
+  /** El cliente como se escribió en `--cliente` o en la clave `cliente`, para el texto. */
+  readonly clientRef: string;
+  /** El nombre de la cuenta que guarda el cliente. */
+  readonly cuenta: string;
+}
+
+/** Lo escrito (flag o archivo) que pisa cada valor habitual. `alicuotas` también pisa la alícuota. */
+const OVERRIDDEN_BY: Readonly<Record<keyof BillingHabitual, ReadonlyArray<keyof BillingJsonInput>>> = {
+  alicuotaIva: ['alicuotaIva', 'alicuotas'],
+  codigoMoneda: ['codigoMoneda'],
+  concepto: ['concepto'],
+  // `null` (`--sin-condicion-venta`) también está escrito: dice que no va.
+  condicionVenta: ['condicionVenta'],
+  // La cuenta: `--cuenta` o `"cuenta"`, y también un CBU escrito (`--cbu`, `"cbu"`), que elige otra. El alias solo
+  // no: va el CBU de la habitual con el alias escrito, como con la cuenta del archivo.
+  cuenta: ['cuenta', 'cbu'],
+  descripcion: ['descripcion'],
+};
+
+/**
+ * Los valores habituales del cliente guardado de esta entrada, como capa entre el archivo y la config: solo lo que no
+ * se escribió (en un flag o en el archivo) y sirve para el comprobante (`billingHabitualFor`: la alícuota en la C no).
+ * Sin cliente, o con uno que no está (el error lo da después `resolveSavedClient`), nada. No valida ni corta: los dos
+ * receptores y la letra los mira `resolveSavedClient`.
+ */
+export function billingHabitualLayer(
+  layers: Pick<BillingInputLayers, 'file' | 'flags' | 'shortcut'>,
+  savedClients: SavedClients | undefined,
+): BillingHabitualLayer {
+  const ref = savedClientRefOf(layers);
+  const found = ref && savedClients?.byRef.get(ref.ref);
+
+  if (!found || found instanceof Error) {
+    return { client: {}, ignored: [] };
+  }
+
+  const isWritten = (key: keyof BillingJsonInput) => layers.flags[key] !== undefined || layers.file[key] !== undefined;
+  const habitual = billingHabitualOf(found);
+  const notWritten = Object.fromEntries(
+    Object.entries(habitual).filter(([key]) => !OVERRIDDEN_BY[key as keyof BillingHabitual].some(isWritten)),
+  ) as BillingHabitual;
+  const { ignored, values } = billingHabitualFor(notWritten, getVoucherKindByShortcut(layers.shortcut));
+  const { cuenta, ...client } = values;
+  const account =
+    cuenta === undefined ? {} : { account: { clientCommand: clientCommandRef(found), clientRef: ref.ref, cuenta } };
+
+  return { client, ...account, ignored };
+}
+
+/**
+ * El aviso de los valores habituales que no se usaron porque no sirven para el comprobante (decidido en el plan: se
+ * ignoran con aviso, como la alícuota de la config en la C, y no cortan la factura).
+ */
+export function ignoredHabitualWarnings(
+  input: Pick<BillingCommandInput, 'savedClient' | 'savedClientIgnored' | 'shortcut'>,
+): string[] {
+  const voucherKind = getVoucherKindByShortcut(input.shortcut);
+
+  if (!input.savedClientIgnored?.includes('alicuotaIva') || !voucherKind) {
+    return [];
+  }
+
+  const ref = input.savedClient?.alias ?? input.savedClient?.id;
+  const client = ref === undefined ? 'del cliente' : `del cliente "${ref}"`;
+
+  // La C no informa IVA (WSFEv1 v4.7, 10071).
+  return [`La alícuota habitual ${client} no se usa: ${formatVoucherWithArticle(voucherKind)} no discrimina IVA.`];
 }
 
 /** Los datos del receptor que completa el cliente: los de `resolveReceiver`, más el vínculo. */
@@ -205,12 +295,30 @@ export function savedConditionDoesNotFit(
     .filter((letter) => letter !== voucherKind?.letter && saved !== undefined && isIvaConditionAllowed(letter, saved))
     .map((letter) => voucherKind && getVoucherKindByFamilyAndLetter(voucherKind.family, letter))
     .find((kind) => kind !== null && kind !== undefined);
-  const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientRef(client)}\`, o pasá` : 'Pasá';
+  const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientCommandRef(client)}\`, o pasá` : 'Pasá';
 
   return {
     error: `${name} es ${condition.charAt(0).toLowerCase()}${condition.slice(1)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
     suggestion: `${alternative} la condición con \`--ir-*\` (o \`--iva-receptor\`).`,
   };
+}
+
+/**
+ * Qué del receptor puso el cliente guardado y no quien factura: el nombre y el domicilio que nadie escribió (ni flag ni
+ * `--cargar`). Así el aviso de lo que solo va en el PDF no los nombra como escritos, como con los valores habituales.
+ */
+export function savedClientReceiverOrigin(
+  { file, flags }: Pick<BillingInputLayers, 'file' | 'flags'>,
+  receiver: Pick<BillingCommandInput, 'receiverAddress' | 'receiverName'>,
+): Array<'receiverAddress' | 'receiverName'> {
+  return [
+    ...(receiver.receiverName !== undefined && (flags.receptorNombre ?? file.receptorNombre) === undefined
+      ? (['receiverName'] as const)
+      : []),
+    ...(receiver.receiverAddress !== undefined && (flags.receptorDomicilio ?? file.receptorDomicilio) === undefined
+      ? (['receiverAddress'] as const)
+      : []),
+  ];
 }
 
 type ReceiverFields = Pick<

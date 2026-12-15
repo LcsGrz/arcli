@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
@@ -6,7 +6,7 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { noticePanel, stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { attachExportPdf } from '../../commands/export.command.pdf';
@@ -225,7 +225,10 @@ describe('runExportFlow', () => {
       }),
     );
     // Si despues no se puede escribir la salida, el aviso dice que se emitio (ERR-18).
-    expect(describeEmittedInThisRun()).toEqual([expect.stringContaining('fe del punto de venta 4, 7.')]);
+    expect(describeEmittedInThisRun()).toEqual([
+      expect.stringContaining('Factura de exportación E del punto de venta 4, 7.'),
+      expect.stringContaining('`arcli ultimos fe --pv 4'),
+    ]);
     expect(printed()).toContain(
       "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
     );
@@ -731,7 +734,7 @@ describe('runExportFlow', () => {
       expect(printed()).toContain('--misma-moneda');
     });
 
-    it('en los ítems no ofrece las unidades 0, 97 y 99, que van sin cantidad ni precio (1775)', async () => {
+    it('en los ítems no ofrece la unidad 0 (1775); la seña o anticipo (97) y la bonificación (99), sí', async () => {
       vi.spyOn(gateway, 'getUnits').mockResolvedValue([
         { id: 0, name: 'sin descripción' },
         { id: 7, name: 'unidades' },
@@ -756,7 +759,7 @@ describe('runExportFlow', () => {
 
       const units = script.chooseFromFilterList.mock.calls.find(([message]) => /Unidad/.test(message))?.[1] ?? [];
 
-      expect(units.map((row) => row.label)).toEqual(['unidades']);
+      expect(units.map((row) => row.label)).toEqual(['unidades', 'seña/anticipo', 'bonificación']);
     });
   });
 
@@ -955,6 +958,43 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
     expect(savedConfig).not.toHaveBeenCalled();
   });
 
+  // Una consulta de apoyo que falló y se sigue a mano: el aviso amarillo con qué hacer antes de la pregunta (design
+  // system, "Un tipo, un componente"), no una pregunta de texto sin aviso.
+  it('si la tabla de actividades no responde (ECONNRESET), el aviso amarillo y la actividad se escribe', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    // Solo al preguntar: la vista previa la vuelve a pedir y la encuentra.
+    vi.spyOn(gateway, 'getActivities').mockRejectedValueOnce(new Error('read ECONNRESET'));
+    script = createScript([
+      [/cliente del exterior/, 'ACME LLC'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, '212'],
+      [/ID impositivo/, ''],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Pesos'],
+      ...singleExportItem('100'),
+      [/Forma de pago/, ''],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runExportFlow(createSession());
+
+    const raw = vi
+      .mocked(process.stdout.write)
+      .mock.calls.map(([chunk]) => String(chunk))
+      .join('');
+
+    expect(raw).toContain(
+      noticePanel('No se pudo consultar la tabla de actividades de WSFEX: escribí el código.', 'warning'),
+    );
+    expect(printed()).toContain('--actividad 620100');
+  });
+
   it('sin tabla de incoterms, el de una E de bienes se escribe a mano y va sin validar, con aviso (REV-62)', async () => {
     vi.spyOn(gateway, 'getIncoterms').mockResolvedValue([]);
     script = createScript([
@@ -980,7 +1020,7 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
   });
 
   it('si ARCA falla al emitir, el error llega al menu y no se ofrece el PDF ni guardar la actividad', async () => {
-    vi.mocked(gateway.authorize).mockRejectedValueOnce(new Error('ECONNRESET: ARCA no respondió'));
+    vi.mocked(gateway.authorize).mockRejectedValueOnce(new Error('read ECONNRESET'));
     script = servicesUntilConfirmation('Sí, emitir ahora');
 
     await expect(runExportFlow(createSession({ exportacion: { actividad: 620100 } }))).rejects.toThrow('ECONNRESET');
@@ -1113,9 +1153,9 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
 
     try {
       await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
-      expect(describeEmittedInThisRun().filter((line) => line.startsWith('No se generó el PDF: fe'))).toHaveLength(
-        missing,
-      );
+      expect(
+        describeEmittedInThisRun().filter((line) => line.startsWith('No se generó el PDF: Factura de exportación E')),
+      ).toHaveLength(missing);
     } finally {
       outputState.failures.clear();
       resetEmittedInThisRun();
@@ -1452,7 +1492,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
   });
 
   it('si la consulta de las monedas falló, volver la reintenta y lo escrito sigue marcado', async () => {
-    vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('Sin conexión'));
+    vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('socket hang up'));
     script = exportOf('Servicios', [
       [/Moneda del comprobante/, '060'],
       [/Cómo te pagan/, BACK],
@@ -1569,7 +1609,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
 
   it.each([
     ['vacía', () => vi.mocked(gateway.getCurrencies).mockResolvedValue([])],
-    ['que falla', () => vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('Sin conexión'))],
+    ['que falla por la red', () => vi.mocked(gateway.getCurrencies).mockRejectedValueOnce(new Error('socket hang up'))],
     [
       'con un error de ARCA',
       () =>

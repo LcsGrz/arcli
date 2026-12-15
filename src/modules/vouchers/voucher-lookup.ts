@@ -1,5 +1,4 @@
 import type { ArcliEnvironment } from '../config/config.schemas';
-import type { ExportIssuedVoucher } from '../export/export.types';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
 import { fetchVoucherNumbers, type IssuedVoucher, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
@@ -43,6 +42,8 @@ export interface LocalLookupReport {
   /** No se pudo guardar lo que trajo ARCA (o el último número). */
   readonly saveFailed?: LocalSaveFailureReason;
   readonly recovered?: LocalDataRecovery;
+  /** Las tablas que faltaban y se volvieron a crear al guardar (`SaveSideEffects.restoredTables`). */
+  readonly restoredTables?: readonly string[];
   readonly backupFailed?: { readonly reason: LocalDataErrorReason };
   /**
    * Lo que ARCA trajo y no coincidía con lo guardado (`replaced`, `cae-on-other-number`), con el CAE y el número de lo
@@ -95,6 +96,15 @@ export function isArcaOnly(
 type Attempt<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: LocalSaveFailureReason };
 
+/** Como `attempt`, para algo síncrono: un mapeo de lo de ARCA a un registro. */
+function attemptNow<T>(run: () => T): Attempt<T> {
+  try {
+    return { ok: true, value: run() };
+  } catch (error) {
+    return { ok: false, reason: failureOf(error).reason };
+  }
+}
+
 async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
   try {
     return { ok: true, value: await run() };
@@ -107,12 +117,18 @@ async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
 const isComplete = (record: StoredVoucherRecord | undefined): record is StoredVoucherRecord =>
   record?.detalleCompleto === true;
 
-/** Junta lo que pasó además al escribir: la primera recuperación y la primera copia que no se hizo. */
+/** Junta lo que pasó además al escribir: la primera recuperación, las tablas repuestas y la primera copia que no se hizo. */
 function withSideEffects(report: LocalLookupReport, effects: readonly SaveSideEffects[]): LocalLookupReport {
   const recovered = report.recovered ?? effects.find((effect) => effect.recovered)?.recovered;
   const backupFailed = report.backupFailed ?? effects.find((effect) => effect.backupFailed)?.backupFailed;
+  const restoredTables = report.restoredTables ?? effects.find((effect) => effect.restoredTables)?.restoredTables;
 
-  return { ...report, ...(recovered ? { recovered } : {}), ...(backupFailed ? { backupFailed } : {}) };
+  return {
+    ...report,
+    ...(recovered ? { recovered } : {}),
+    ...(restoredTables ? { restoredTables } : {}),
+    ...(backupFailed ? { backupFailed } : {}),
+  };
 }
 
 /** Suma lo que pasó al guardar cada uno de `saved` (`outcomes`, en el mismo orden). */
@@ -234,12 +250,8 @@ async function lookupDetail<Missing>(
       return onMissing(local);
     }
 
-    const record = records && canWrite(local) ? recordOfDetail(detail) : undefined;
-
-    if (record && records) {
-      const saved = await attempt(() => records.save(record));
-
-      local = saved.ok ? withOutcomes(local, [record], [saved.value]) : { ...local, saveFailed: saved.reason };
+    if (records && canWrite(local)) {
+      local = { ...local, ...(await saveRecord(records, () => recordOfDetail(detail))) };
     }
 
     return { ...detail, local, origin: { kind: 'arca' } };
@@ -255,24 +267,27 @@ export async function saveArcaVoucher(
   voucher: IssuedVoucher,
   scope: { readonly arcaType: number; readonly pointOfSale: number },
 ): Promise<LocalLookupReport> {
-  return saveRecord(records, recordFromIssuedVoucher(voucher, { puntoVenta: scope.pointOfSale, tipo: scope.arcaType }));
-}
-
-/**
- * Como `saveArcaVoucher`, para una E (o nota E) que trajo de ARCA quien llama: el asistente, con el asociado de una
- * nota E, que sigue yendo directo a ARCA (diseño de LIBRO-1 PR 3b).
- */
-export async function saveArcaExportVoucher(
-  records: VoucherRecordStore,
-  voucher: ExportIssuedVoucher,
-): Promise<LocalLookupReport> {
-  return saveRecord(
-    records,
-    recordFromExportIssuedVoucher(voucher, { puntoVenta: voucher.pointOfSale, tipo: voucher.arcaType }),
+  return saveRecord(records, () =>
+    recordFromIssuedVoucher(voucher, { puntoVenta: scope.pointOfSale, tipo: scope.arcaType }),
   );
 }
 
-async function saveRecord(records: VoucherRecordStore, record: VoucherRecord | undefined): Promise<LocalLookupReport> {
+/**
+ * Guarda lo que arma `build` (un mapeo de voucher-record.mapping.ts, que se corre adentro: si lanza, como un dato de
+ * ARCA que no se puede pasar a la base, es `unexpected`, como en `createLocalRecorder`). Nunca falla.
+ */
+async function saveRecord(
+  records: VoucherRecordStore,
+  build: () => VoucherRecord | undefined,
+): Promise<LocalLookupReport> {
+  const built = attemptNow(build);
+
+  if (!built.ok) {
+    return { saveFailed: built.reason };
+  }
+
+  const record = built.value;
+
   if (!record) {
     return {};
   }
@@ -290,10 +305,21 @@ interface ServiceAccess<T extends { readonly number: number; readonly unreadable
   readonly toRecord: (voucher: T) => VoucherRecord | undefined;
 }
 
+/** Lo que pasó al guardar lo traído de ARCA: el reporte de la base y `savedFromArca` (`countNewlySaved`). */
+export interface SavedFromArca {
+  readonly local: LocalLookupReport;
+  readonly savedFromArca: number;
+}
+
+/**
+ * La lista leída y traída, todavía sin guardar: `local` es lo que pasó al leer. `saveOnto(report)` guarda lo traído
+ * (el último número primero, si se pidió) y suma lo que pase a `report`; sin base, o si leer falló por algo que dura,
+ * devuelve `report` sin escribir.
+ */
 interface AssembledList<T> {
   readonly local: LocalLookupReport;
   readonly origins: readonly VoucherOrigin[];
-  readonly savedFromArca: number;
+  readonly saveOnto: (report: LocalLookupReport) => Promise<SavedFromArca>;
   readonly vouchers: Array<ListedVoucher<T>>;
 }
 
@@ -345,16 +371,15 @@ async function assembleList<T extends { readonly number: number; readonly unread
     return voucher ? [{ origin: { kind: 'arca' }, voucher }] : [];
   });
 
-  let savedFromArca = 0;
-
-  if (records && canWrite(local)) {
-    ({ local, savedFromArca } = await saveFetched(records, access, { arcaType, last, pointOfSale }, fetched, local));
-  }
+  const writable = records && canWrite(local) ? records : undefined;
 
   return {
     local,
     origins: rows.map((row) => row.origin),
-    savedFromArca,
+    saveOnto: async (report) =>
+      writable
+        ? saveFetched(writable, access, { arcaType, last, pointOfSale }, fetched, report)
+        : { local: report, savedFromArca: 0 },
     vouchers: rows.map((row) => row.voucher),
   };
 }
@@ -410,11 +435,19 @@ async function saveFetched<T extends { readonly number: number; readonly unreada
     }
   }
 
-  const toSave = fetched.flatMap((voucher) => {
-    const record = voucher.unreadable ? undefined : access.toRecord(voucher);
+  // El mapeo, adentro de `attempt`: uno que lanza (un dato de ARCA que no se puede pasar a la base) no se guarda y
+  // queda `unexpected`, pero los demás se guardan igual. Así `save` de una página nunca falla.
+  const toSave: VoucherRecord[] = [];
 
-    return record ? [record] : [];
-  });
+  for (const voucher of fetched) {
+    const built = attemptNow(() => (voucher.unreadable ? undefined : access.toRecord(voucher)));
+
+    if (!built.ok) {
+      local = { ...local, saveFailed: built.reason };
+    } else if (built.value) {
+      toSave.push(built.value);
+    }
+  }
 
   if (toSave.length === 0) {
     return { local, savedFromArca: 0 };
@@ -441,19 +474,46 @@ export async function lookupVoucherList(
   request: Pick<VoucherList, 'environment' | 'pointOfSale'> & { readonly lastNumber?: number; readonly limit: number },
   options: VoucherLookupOptions,
 ): Promise<LookedUpVoucherList> {
-  return lookupList(source, request, options, { known: request.lastNumber, kind: 'last' });
+  const { list, saveOnto } = await lookupList(source, request, options, { known: request.lastNumber, kind: 'last' });
+
+  return { ...list, ...(await saveOnto(list.local)) };
 }
 
 /**
+ * Una página de "Cargar más" del asistente: la lista sin guardar (`savedFromArca` en 0 y `local` con lo que pasó al
+ * leer) y `save`, que guarda lo traído de ARCA. Así la página se muestra sin esperar al guardado, que con la base
+ * tomada por otro ARCLI puede tardar hasta unos 35 s.
+ */
+export type LookedUpVoucherPage = LookedUpVoucherList & {
+  /**
+   * Guarda lo traído de ARCA y dice lo que pasó solo con eso (`local` no repite lo de la lectura). Nunca falla. Se
+   * guarda una vez: llamarla de nuevo devuelve lo mismo.
+   */
+  readonly save: () => Promise<SavedFromArca>;
+};
+
+/**
  * Una página desde `fromNumber` hacia atrás (`limit` números, sin bajar de 1), para "Cargar más" del asistente: lo
- * guardado de la base y lo que falta de ARCA, que se guarda. No pide ni registra el último número.
+ * guardado de la base y lo que falta de ARCA, que se guarda después, con `save`. No pide ni registra el último número.
  */
 export async function lookupVoucherPage(
   source: VoucherSource,
   request: Pick<VoucherList, 'environment' | 'pointOfSale'> & { readonly fromNumber: number; readonly limit: number },
   options: VoucherLookupOptions,
-): Promise<LookedUpVoucherList> {
-  return lookupList(source, request, options, { fromNumber: request.fromNumber, kind: 'page' });
+): Promise<LookedUpVoucherPage> {
+  const { list, saveOnto } = await lookupList(source, request, options, {
+    fromNumber: request.fromNumber,
+    kind: 'page',
+  });
+  let saving: Promise<SavedFromArca> | undefined;
+
+  return { ...list, save: () => (saving ??= saveOnto({})) };
+}
+
+/** La lista leída y traída, sin guardar (`savedFromArca` en 0), y con qué guardar lo traído (`AssembledList.saveOnto`). */
+interface UnsavedList {
+  readonly list: LookedUpVoucherList;
+  readonly saveOnto: (report: LocalLookupReport) => Promise<SavedFromArca>;
 }
 
 async function lookupList(
@@ -461,7 +521,7 @@ async function lookupList(
   request: Pick<VoucherList, 'environment' | 'pointOfSale'> & { readonly limit: number },
   options: VoucherLookupOptions,
   start: ListStart,
-): Promise<LookedUpVoucherList> {
+): Promise<UnsavedList> {
   const { environment, limit, pointOfSale } = request;
   const arcaType = source.voucherKind.arcaType;
   const scope = { puntoVenta: pointOfSale, tipo: arcaType };
@@ -469,7 +529,7 @@ async function lookupList(
 
   if (source.service === 'wsfex') {
     const { gateway, service, voucherKind } = source;
-    const list = await assembleList(
+    const { saveOnto, ...list } = await assembleList(
       {
         fetch: (number) => gateway.getVoucher({ arcaType, number, pointOfSale }),
         fromRecord: exportIssuedVoucherFromRecord,
@@ -481,11 +541,11 @@ async function lookupList(
       start,
     );
 
-    return { environment, pointOfSale, service, voucherKind, ...list };
+    return { list: { environment, pointOfSale, service, voucherKind, ...list, savedFromArca: 0 }, saveOnto };
   }
 
   const { gateway, service, voucherKind } = source;
-  const list = await assembleList(
+  const { saveOnto, ...list } = await assembleList(
     {
       fetch: (number) => gateway.getVoucher(number, pointOfSale, arcaType),
       fromRecord: issuedVoucherFromRecord,
@@ -497,5 +557,5 @@ async function lookupList(
     start,
   );
 
-  return { environment, pointOfSale, service, voucherKind, ...list };
+  return { list: { environment, pointOfSale, service, voucherKind, ...list, savedFromArca: 0 }, saveOnto };
 }

@@ -39,12 +39,18 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['certificado generar'] },
   'certificado-importar': { en: ['certificado importar'] },
   'clientes-agregar': { en: ['clientes agregar'] },
+  'clientes-desde-comprobantes': {
+    en: [],
+    excepcion:
+      'docs/modo-interactivo.md: Agregar desde tus comprobantes está solo en el asistente, porque es elegir de una lista',
+  },
   'clientes-editar': { en: ['clientes editar'] },
   'clientes-eliminar': { en: ['clientes eliminar'] },
   'clientes-listar': { en: ['clientes'] },
   'clientes-ver': { en: ['clientes ver'] },
   'config-borrar': { en: ['config eliminar'] },
-  'config-cambiar': { en: ['config establecer'] },
+  // `config agregar cuenta` suma una cuenta bancaria; `config agregar` solo agrupa (hoy, solo cuentas).
+  'config-cambiar': { en: ['config establecer', 'config agregar', 'config agregar cuenta'] },
   'config-guiada': {
     en: [],
     excepcion: 'docs/architecture.md: la configuración guiada está solo en el asistente, porque son preguntas',
@@ -72,12 +78,14 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'emitir-nota-debito-electronica': { en: withFlag(FCE_DEBIT_NOTES, '--emitir') },
   'emitir-recibo': { en: withFlag(RECEIPTS, '--emitir') },
   'estado-arca': { en: ['estado'] },
+  'exportar-libro-iva': { en: ['libro-iva'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
   'listar-ultimos': { en: ['ultimos'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
   'pdf-estado': { en: ['pdf', 'pdf estado'] },
   'pdf-instalar': { en: ['pdf instalar'] },
   previsualizar: { en: withFlag([...WSFE, ...WSFEX], '--previsualizar') },
+  'revisar-comprobantes': { en: withFlag([...WSFE, ...WSFEX], '--revisar') },
   'repetir-comprobante': {
     en: [],
     excepcion:
@@ -86,7 +94,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
 };
 
 /** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
-const CLIENTS_SEARCH = ['Clientes > Buscar un cliente…'];
+const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
 
 /**
  * Cada lugar es la opcion del menu, con su submenu adelante.
@@ -98,12 +106,14 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'certificado-generar': { en: ['Configuración > Certificados de ARCA'] },
   'certificado-importar': { en: ['Configuración > Certificados de ARCA'] },
   'clientes-agregar': { en: ['Clientes > Agregar un cliente'] },
+  'clientes-desde-comprobantes': { en: ['Clientes > Agregar desde tus comprobantes'] },
   'clientes-editar': { en: CLIENTS_SEARCH },
   'clientes-eliminar': { en: CLIENTS_SEARCH },
   'clientes-listar': { en: CLIENTS_SEARCH },
   'clientes-ver': { en: CLIENTS_SEARCH },
-  'config-borrar': { en: ['Configuración > Modificar configuración'] },
-  'config-cambiar': { en: ['Configuración > Modificar configuración'] },
+  // Las cuentas bancarias son una lista: se agregan, se eligen y se borran en su pantalla.
+  'config-borrar': { en: ['Configuración > Modificar configuración', 'Configuración > Cuentas bancarias'] },
+  'config-cambiar': { en: ['Configuración > Modificar configuración', 'Configuración > Cuentas bancarias'] },
   'config-guiada': { en: ['Configuración > Configuración guiada'] },
   'config-revisar': { en: ['Configuración > Revisar configuración'] },
   'config-ruta': {
@@ -124,16 +134,14 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'consultar-parametros': { en: ['Consultas > Tablas de ARCA'] },
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
-  'emitir-lote': {
-    en: [],
-    excepcion: 'docs/modo-interactivo.md: Facturas por lote: siguen siendo `--cargar` con un JSON.',
-  },
+  'emitir-lote': { en: ['Cargar un archivo'] },
   'emitir-nota-credito': { en: ['Emitir nota de crédito'] },
   'emitir-nota-credito-electronica': { en: ['Emitir nota de crédito'] },
   'emitir-nota-debito': { en: ['Emitir nota de débito'] },
   'emitir-nota-debito-electronica': { en: ['Emitir nota de débito'] },
   'emitir-recibo': { en: ['Emitir recibo'] },
-  'estado-arca': { en: ['Estado de ARCA'] },
+  'estado-arca': { en: ['Consultas > Estado de ARCA'] },
+  'exportar-libro-iva': { en: ['Consultas > Libro IVA'] },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
@@ -142,6 +150,11 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'pdf-instalar': { en: ['Configuración > Plugin de PDF'] },
   previsualizar: { en: EMISSION_SCREENS },
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
+  'revisar-comprobantes': {
+    en: [],
+    excepcion:
+      'docs/modo-interactivo.md: Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.',
+  },
 };
 
 const APP_MODULES =

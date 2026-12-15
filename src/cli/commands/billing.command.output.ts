@@ -1,35 +1,67 @@
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import { serializeBillingOutput } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
+import type { BatchPosition } from '../../modules/billing/voucher-text';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
-import { noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
-import { describeEmittedVouchers, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
+import {
+  attentionNoticesPanel,
+  testingBanner,
+  writeTerminalError,
+  writeTerminalJson,
+  writeTerminalOutput,
+} from '../../ui';
+import { describeEmittedVoucherNotices, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
 
+function batchPositionOf(
+  index: number,
+  count: number,
+  inBatch: boolean,
+  positions: readonly BatchPosition[] | undefined,
+): BatchPosition | undefined {
+  return positions?.[index] ?? (inBatch ? { index: index + 1, total: count } : undefined);
+}
+
+/**
+ * Los recuadros de uno o varios resultados. En testing el banner va una sola vez, arriba de todos (no con la vista
+ * previa ya mostrada, ni con `banner: false`, cuando lo muestra quien llama).
+ */
 export function formatBillingOutputs(
   results: BillingExecutionResult[],
   options: {
-    /** Entro un array en `--cargar`: se rotula como lote aunque tenga un solo resultado. */
+    readonly banner?: boolean;
+    /** Entro un array en `--cargar`: el titulo lleva "· 1 de 1" aunque tenga un solo resultado. */
     readonly batch?: boolean;
     readonly environment: 'produccion' | 'testing';
+    /**
+     * El lugar en el archivo de cada resultado, alineado con `results`, cuando no es su orden: un lote del que se
+     * sacaron comprobantes en la terminal. Sin el, "· 1 de N" cuenta los resultados.
+     */
+    readonly positions?: readonly BatchPosition[];
+    /** El pie de las vistas previas en lugar de "SIN EMITIR" (la vista del lote). */
+    readonly previewFooter?: string;
     readonly previewShown?: boolean;
     readonly raw: boolean;
   },
 ): string {
-  return results
-    .map((result, index) => {
-      const output = formatBillingResultAsText(result, {
+  const inBatch = results.length > 1 || options.batch === true;
+  const banner =
+    options.banner !== false && options.environment === 'testing' && !options.previewShown && results.length > 0
+      ? [testingBanner()]
+      : [];
+
+  return [
+    ...banner,
+    ...results.map((result, index) =>
+      formatBillingResultAsText(result, {
+        banner: false,
+        batchPosition: batchPositionOf(index, results.length, inBatch, options.positions),
         environment: options.environment,
+        ...(options.previewFooter === undefined ? {} : { previewFooter: options.previewFooter }),
         previewShown: options.previewShown,
         raw: options.raw,
-      });
-
-      if (results.length === 1 && !options.batch) {
-        return output;
-      }
-
-      return [`Lote ${index + 1}/${results.length}`, output].join('\n');
-    })
-    .join('\n\n');
+      }),
+    ),
+  ].join('\n\n');
 }
 
 export function writeBillingCommandResults(
@@ -39,6 +71,8 @@ export function writeBillingCommandResults(
     readonly batch?: boolean;
     readonly environment: 'produccion' | 'testing';
     readonly outputJson: boolean;
+    /** Ver `formatBillingOutputs`: solo en texto, el `--json` no lleva el lugar. */
+    readonly positions?: readonly BatchPosition[];
     readonly previewShown?: boolean;
     readonly raw: boolean;
   },
@@ -53,6 +87,7 @@ export function writeBillingCommandResults(
     formatBillingOutputs(results, {
       batch: options.batch,
       environment: options.environment,
+      positions: options.positions,
       previewShown: options.previewShown,
       raw: options.raw,
     }),
@@ -67,29 +102,30 @@ export function writeBillingCommandResults(
 export function writePartialResultsFailure(results: readonly BillingExecutionResult[]): void {
   const subject =
     results.length === 1 ? 'del comprobante ya procesado' : `de los ${results.length} comprobantes ya procesados`;
-  const lines = [
+  // Cada grupo es su aviso: lo emitido y, en la linea de abajo, el comando entero para verificarlo.
+  const notices = [
     `No se pudieron mostrar todos los datos ${subject}.`,
-    ...describeEmittedVouchers(listEmittedVouchers(results)),
+    ...describeEmittedVoucherNotices(listEmittedVouchers(results)),
   ];
 
-  writeTerminalError(() => noticePanel(lines.join('\n'), 'warning'));
+  writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
   markEmissionsAnnounced();
 }
 
-/** En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y los avisos nuevos. */
+/**
+ * En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y, debajo, los avisos nuevos en una sola
+ * caja. Es el de un comprobante solo o un array de uno: el de un lote de mas de uno va debajo de su recuadro, en el
+ * resultado del lote.
+ */
 export function writePdfOutcomes(
   before: readonly BillingExecutionResult[],
   after: readonly BillingExecutionResult[],
 ): void {
-  const blocks = after.flatMap((result, index) => {
-    const label = after.length > 1 ? `Lote ${index + 1}/${after.length}` : undefined;
-    const newWarnings = (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0);
-
-    return [
-      ...(result.pdf ? [formatPdfOutcomeAsText(result.pdf, label)] : []),
-      ...newWarnings.map((warning) => noticePanel(label ? `${label}: ${warning}` : warning, 'warning')),
-    ];
-  });
+  const pdfs = after.flatMap((result) => (result.pdf ? [formatPdfOutcomeAsText(result.pdf)] : []));
+  const warnings = after.flatMap((result, index) =>
+    (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0),
+  );
+  const blocks = [...pdfs, ...(warnings.length > 0 ? [attentionNoticesPanel('Avisos', warnings)] : [])];
 
   if (blocks.length > 0) {
     writeTerminalOutput(blocks.join('\n'));

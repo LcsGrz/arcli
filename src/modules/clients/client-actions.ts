@@ -1,9 +1,17 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import type { BankAccount } from '../config/bank-accounts';
 import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { extrasWithCountry, resolveNamedClientCountry } from './client-country';
 import { clientAlreadyExistsError, clientNotFoundError, type SimilarClient } from './client-errors';
+import {
+  applyHabitualChanges,
+  type HabitualFamily,
+  habitualFamilyOf,
+  hasHabitualChanges,
+  resolveHabitualBankAccount,
+} from './client-habitual';
 import {
   assertClientCanBeSaved,
   type ClientCountries,
@@ -37,6 +45,11 @@ const SIMILAR_CLIENTS = 3;
 export interface ClientResult {
   readonly client: StoredClient;
   readonly warnings: readonly string[];
+}
+
+/** Lo que devuelve `editClient`: `saved` dice si se guardó algo (`--padron` en testing, solo, no guarda nada). */
+export interface ClientEditResult extends ClientResult {
+  readonly saved: boolean;
 }
 
 /**
@@ -107,8 +120,18 @@ export async function showClient(
 
 /** Lo que necesitan `agregar` y `editar` además de la base. */
 export interface ClientWriteOptions {
+  /**
+   * Las cuentas bancarias de la config, para la cuenta habitual (`--cuenta <nombre|CBU>`): se guarda el nombre de una
+   * de ellas. Sin ellas, como sin cuentas guardadas: una cuenta habitual es error.
+   */
+  readonly bankAccounts?: readonly BankAccount[];
   /** La tabla de países de ARCA, para `paisDestino` por nombre; sin ella, solo el código. */
   readonly countries?: ClientCountries;
+  /**
+   * Al agregar, lo que va en `extras` además de lo que arma `addClient` (el nombre del país que ya se conoce, para uno
+   * cargado por código: "Agregar desde tus comprobantes").
+   */
+  readonly extras?: ClientData['extras'];
   readonly padron: ClientPadronOptions;
 }
 
@@ -123,15 +146,29 @@ export async function addClient(
 ): Promise<ClientResult> {
   const parsed = parseClientInput(input);
 
+  // Los valores habituales van a la familia del cliente, que se sabe sin red (el padrón no cambia el documento ni el
+  // país): un valor de la otra familia corta antes de la tabla de países y del padrón.
+  const family = familyBeforeNetwork(parsed);
+  const habitual = applyHabitualChanges(
+    undefined,
+    family,
+    resolveHabitualBankAccount(parsed.habitual, family, options.bankAccounts ?? []),
+  );
+
   // Uno repetido corta antes de la red (la tabla de países, el padrón). `create` lo vuelve a mirar en su transacción.
   await assertNotSaved(store, parsed.data);
 
   const written = await withCountry(parsed, options.countries);
-  const { data, warnings } = await completeClientFromPadron(written, options.padron);
+  const completed = await completeClientFromPadron(written, options.padron);
+  const withExtras =
+    options.extras === undefined
+      ? completed.data
+      : { ...completed.data, extras: { ...completed.data.extras, ...options.extras } };
+  const data = habitual === undefined ? withExtras : { ...withExtras, valoresPorDefecto: habitual };
 
   assertClientCanBeSaved(data);
 
-  return { client: await store.create(data), warnings };
+  return { client: await store.create(data), warnings: completed.warnings };
 }
 
 /**
@@ -176,19 +213,25 @@ export async function editClient(
   ref: string,
   input: ClientEditInput,
   options: ClientWriteOptions & { readonly expectedUpdatedAt?: string; readonly refreshFromPadron?: boolean },
-): Promise<ClientResult> {
+): Promise<ClientEditResult> {
   const parsed = parseClientEditInput(input);
 
-  if (Object.keys(parsed.data).length === 0 && parsed.countryName === undefined && !options.refreshFromPadron) {
+  if (
+    Object.keys(parsed.data).length === 0 &&
+    parsed.countryName === undefined &&
+    !hasHabitualChanges(parsed.habitual) &&
+    !options.refreshFromPadron
+  ) {
     throw new InputValidationError(
       'No hay nada para cambiar.',
       { campo: 'cambios' },
-      'Pasá el dato nuevo (`--telefono`, `--email`…), uno para vaciar (`--sin-telefono`…) o `--padron`.',
+      'Pasá el dato nuevo (`--telefono`, `--email`…), un valor habitual (`--concepto`, `--moneda`…), uno para vaciar (`--sin-telefono`, `--sin-moneda`…) o `--padron`.',
     );
   }
 
-  // Que exista, antes de la red (la tabla de países, el padrón).
+  // Que exista, antes de la red (la tabla de países, el padrón), y los valores habituales en su familia.
   const client = await findClient(store, ref);
+  const habitual = habitualChangesOf(client, parsed, options.bankAccounts ?? []);
   const changes = await withCountry(parsed, options.countries, client.extras);
   let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
 
@@ -211,18 +254,54 @@ export async function editClient(
     fromPadron = await padronChangesFor(cuit, options.padron);
   }
 
-  const all = { ...fromPadron.changes, ...changes };
+  const all = { ...fromPadron.changes, ...changes, ...habitual };
 
   // `--padron` en testing, solo: no hay nada que guardar.
   if (Object.keys(all).length === 0) {
-    return { client, warnings: fromPadron.warnings };
+    return { client, saved: false, warnings: fromPadron.warnings };
   }
 
   const updated = await store.update(client.id, all, {
     expectedUpdatedAt: options.expectedUpdatedAt ?? client.updatedAt,
   });
 
-  return { client: updated, warnings: fromPadron.warnings };
+  return { client: updated, saved: true, warnings: fromPadron.warnings };
+}
+
+/**
+ * La familia de los valores habituales sin red: del exterior si no tiene documento y tiene país, también uno escrito
+ * por nombre que todavía no se resolvió con la tabla de ARCA (`countryName`).
+ */
+function familyBeforeNetwork(
+  parsed: Pick<ParsedClient<ClientChanges>, 'countryName' | 'data'>,
+  client?: Pick<ClientData, 'numeroDocumento' | 'pais'>,
+): HabitualFamily {
+  const { data } = parsed;
+  const numeroDocumento =
+    data.numeroDocumento === undefined ? client?.numeroDocumento : (data.numeroDocumento ?? undefined);
+  const pais = parsed.countryName !== undefined ? 0 : data.pais === undefined ? client?.pais : (data.pais ?? undefined);
+
+  return habitualFamilyOf({ numeroDocumento, pais });
+}
+
+/**
+ * Los valores habituales de `editar`, en la familia del cliente como queda con los cambios: con un documento nuevo, un
+ * cliente del exterior pasa a A, B y C. Sin nada que cambiar en ellos, nada (no pisa lo guardado).
+ */
+function habitualChangesOf(
+  client: StoredClient,
+  parsed: ParsedClient<ClientChanges>,
+  bankAccounts: readonly BankAccount[],
+): Pick<ClientChanges, 'valoresPorDefecto'> {
+  if (!hasHabitualChanges(parsed.habitual)) {
+    return {};
+  }
+
+  const family = familyBeforeNetwork(parsed, client);
+
+  const changes = resolveHabitualBankAccount(parsed.habitual, family, bankAccounts);
+
+  return { valoresPorDefecto: applyHabitualChanges(client.valoresPorDefecto, family, changes) ?? null };
 }
 
 /**

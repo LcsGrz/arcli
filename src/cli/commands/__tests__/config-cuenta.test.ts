@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELP_SUGGESTION } from '../../../lib/errors/app-error';
+import { panelText } from '../../../testing/terminal-layout';
 import { stripAnsi } from '../../../ui';
 import { reportCliError } from '../../error-output';
 import { createProgram } from '../../program';
@@ -19,6 +20,8 @@ const ACCOUNT = { aliasCbu: ALIAS, cbu: CBU };
 const REMOVED =
   'Se borró el alias mi.alias.cbu de la config: la cuenta quedó sin alias. Si lo tiene, guardá los dos con `arcli config establecer cuenta <CBU> <ALIAS>`.';
 const ALSO_REMOVED = 'Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.';
+const KEPT_PREVIOUS =
+  'La predeterminada ahora es cuenta-7370; cuenta-5678 sigue guardada. Para volver a usarla, `arcli config establecer cuenta cuenta-5678`.';
 
 let directory = '';
 let stdout = '';
@@ -75,7 +78,7 @@ afterEach(() => {
 
 describe('config establecer cuenta', () => {
   it('guarda el CBU y el alias, sin avisos ni deprecado', async () => {
-    save({ aliasCbu: OTHER_ALIAS, cbu: OTHER_CBU });
+    save({});
 
     await run('establecer', ' cuenta ', ` ${CBU} `, ` ${ALIAS} `, '--json');
 
@@ -113,8 +116,20 @@ describe('config establecer cuenta', () => {
     expect(saved()).toEqual(ACCOUNT);
   });
 
+  it('con otro CBU, la anterior sigue guardada con su alias y lo dice en `avisos`', async () => {
+    save(ACCOUNT);
+
+    await run('establecer', 'cuenta', OTHER_CBU, '--json');
+
+    expect(json().avisos).toEqual([KEPT_PREVIOUS]);
+    expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU });
+    expect(stored().cuentas).toEqual([
+      { alias: ALIAS, cbu: CBU, nombre: 'cuenta-5678' },
+      { cbu: OTHER_CBU, nombre: 'cuenta-7370' },
+    ]);
+  });
+
   it.each([
-    ['otro CBU', ACCOUNT],
     ['el mismo CBU', { aliasCbu: ALIAS, cbu: OTHER_CBU }],
     ['sin CBU guardado', { aliasCbu: ALIAS }],
   ])('sin alias, con %s, borra el guardado y lo dice en `avisos`', async (_name, config) => {
@@ -131,7 +146,7 @@ describe('config establecer cuenta', () => {
   it('sin --json, el aviso sale en stderr', async () => {
     save(ACCOUNT);
 
-    await run('establecer', 'cuenta', OTHER_CBU);
+    await run('establecer', 'cuenta', CBU);
 
     expect(flat(stderr)).toContain(REMOVED);
     expect(flat(stdout)).not.toContain('Se borró');
@@ -140,10 +155,10 @@ describe('config establecer cuenta', () => {
   it('sin alias y sin uno guardado no avisa', async () => {
     save({ cbu: CBU });
 
-    await run('establecer', 'cuenta', OTHER_CBU, '--json');
+    await run('establecer', 'cuenta', CBU, '--json');
 
     expect(json()).not.toHaveProperty('avisos');
-    expect(saved()).toEqual({ aliasCbu: undefined, cbu: OTHER_CBU });
+    expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
   });
 
   it('un alias guardado que ni siquiera es un texto también se borra', async () => {
@@ -169,8 +184,15 @@ describe('config establecer cuenta', () => {
 
     await run('establecer', 'cuenta', OTHER_CBU, '--json');
 
-    expect(json().avisos).toEqual([REMOVED, expect.stringContaining('Sigue habiendo un dato inválido')]);
-    expect(stored()).toEqual({ cbu: OTHER_CBU, cuit: '123' });
+    expect(json().avisos).toEqual([KEPT_PREVIOUS, expect.stringContaining('Sigue habiendo un dato inválido')]);
+    expect(stored()).toEqual({
+      cbu: OTHER_CBU,
+      cuentas: [
+        { alias: ALIAS, cbu: CBU, nombre: 'cuenta-5678' },
+        { cbu: OTHER_CBU, nombre: 'cuenta-7370' },
+      ],
+      cuit: '123',
+    });
   });
 
   it.each([
@@ -229,8 +251,9 @@ describe('config eliminar', () => {
 
     expect(json().avisos).toEqual([ALSO_REMOVED]);
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: undefined });
-    expect(stripAnsi(stderr).trim()).toBe(
-      'La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta`.',
+    // Con --json, la clave deprecada sigue en stderr, en su caja de avisos; `avisos` no cambia.
+    expect(panelText(stderr)).toBe(
+      'AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`.',
     );
   });
 
@@ -249,8 +272,8 @@ describe('config eliminar', () => {
 
     expect(json()).not.toHaveProperty('avisos');
     expect(saved()).toEqual({ aliasCbu: undefined, cbu: CBU });
-    expect(stripAnsi(stderr).trim()).toBe(
-      'La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.',
+    expect(panelText(stderr)).toBe(
+      'AVISOS La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.',
     );
   });
 
@@ -266,16 +289,32 @@ describe('config eliminar', () => {
 
 describe('las claves deprecadas cbu y aliasCbu', () => {
   it.each([
-    ['cbu', OTHER_CBU, { aliasCbu: undefined, cbu: OTHER_CBU }],
-    ['aliasCbu', OTHER_ALIAS, { aliasCbu: OTHER_ALIAS, cbu: CBU }],
-  ])('establecer %s guarda como antes y muestra el comando nuevo', async (key, value, expected) => {
+    [
+      'cbu',
+      OTHER_CBU,
+      { aliasCbu: undefined, cbu: OTHER_CBU },
+      '`arcli config establecer cuenta <nombre>` para usar una guardada, o `arcli config establecer cuenta <CBU> [ALIAS]` para una nueva',
+    ],
+    ['aliasCbu', OTHER_ALIAS, { aliasCbu: OTHER_ALIAS, cbu: CBU }, '`arcli config establecer cuenta <CBU> [ALIAS]`'],
+  ])('establecer %s guarda como antes y muestra el comando nuevo', async (key, value, expected, use) => {
     save(ACCOUNT);
 
     await run('establecer', key, value, '--json');
 
     expect(saved()).toEqual(expected);
-    expect(stripAnsi(stderr).trim()).toBe(
-      `La clave "${key}" está deprecada y se va a sacar en la 3.0.0: usá \`arcli config establecer cuenta <CBU> [ALIAS]\`.`,
+    expect(panelText(stderr)).toBe(`AVISOS La clave "${key}" está deprecada y se va a sacar en la 3.0.0: usá ${use}.`);
+  });
+
+  it('sin --json, la clave deprecada va en la misma caja de avisos que lo que hizo de más, debajo de la config', async () => {
+    save(ACCOUNT);
+
+    await run('eliminar', 'cbu');
+
+    const boxes = stripAnsi(stderr).match(/AVISOS/g) ?? [];
+
+    expect(boxes).toHaveLength(1);
+    expect(panelText(stderr)).toBe(
+      `AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá \`arcli config eliminar cuenta <nombre>\`. ${ALSO_REMOVED}`,
     );
   });
 

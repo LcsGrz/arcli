@@ -42,8 +42,22 @@ const savedConfig = vi.fn();
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public close() {}
+    // Sin cuentas guardadas: la oferta de la cuenta escrita la suma.
+    public getConfig() {
+      return {};
+    }
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
+    }
+    // La oferta de la cuenta escrita a mano la suma como `config agregar cuenta`: sin otras, queda en `cbu` y `aliasCbu`.
+    public addAccount(cbu: string, alias: string | undefined) {
+      savedConfig('cbu', cbu);
+
+      if (alias !== undefined) {
+        savedConfig('aliasCbu', alias);
+      }
+
+      return { config: {}, warnings: [] };
     }
   },
 }));
@@ -558,6 +572,34 @@ describe('flujos del modo interactivo', () => {
       });
     });
 
+    it('filtran al escribir el tipo de comprobante y la moneda; las preguntas con botones, no', async () => {
+      script = createScript([
+        [/comprobante/, 'Factura B'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '1210'],
+        [/Agregamos/, ['Moneda extranjera']],
+        [/Moneda del comprobante/, 'Dólares'],
+        [/Cómo te pagan/, 'En dólares'],
+      ]);
+
+      const session = createSession();
+
+      await runWizard(invoiceSteps(session), { advanced: { currencyCode: 'ARS', sameCurrency: false } });
+
+      const filters = Object.fromEntries(
+        script.chooseStep.mock.calls.map(([message, , , , options]) => [message, options?.filter === true]),
+      );
+
+      expect(filters).toEqual({
+        '¿A quién le facturás?': false,
+        '¿Cómo te pagan?': false,
+        '¿Qué comprobante querés emitir?': true,
+        '¿Qué estás facturando?': false,
+        'Moneda del comprobante:': true,
+      });
+    });
+
     it('sin marcar opcionales usa la alicuota de la config', async () => {
       script = createScript([
         [/comprobante/, 'Factura B'],
@@ -1023,7 +1065,7 @@ describe('flujos del modo interactivo', () => {
         });
 
         expect(selection(2)).toMatchObject({
-          descriptions: { alicuota: '21%', exento: 'exento 50' },
+          descriptions: { alicuota: '21%', exento: 'exento $ 50' },
           selected: [],
         });
         // La alícuota arranca en la deducida de la factura elegida, no en la respondida con la otra.

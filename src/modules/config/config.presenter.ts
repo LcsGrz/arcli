@@ -1,9 +1,9 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { deleteAtPath } from '../../lib/json/object-path';
-import { formatArgentineMoney, formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { maskPath } from '../../lib/paths/mask-path';
-import { attentionPanel, checklistPanel, sheetPanel } from '../../ui/components';
+import { attentionNoticesPanel, checklistPanel, sheetPanel } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -16,11 +16,19 @@ import {
 import { conceptCode, conceptLabel, ivaConditionCode, ivaConditionLabel } from '../billing/arca-codes';
 import { DEFAULT_IVA_RATE } from '../billing/billing.amounts';
 import { DEFAULT_EXCHANGE_RATE } from '../billing/billing.constants';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { SALE_CONDITION_LABELS, type SaleConditionKey } from '../billing/sale-condition';
 import { RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
-import { formatSavedAccount } from './cbu-alias-change';
+import {
+  type BankAccount,
+  formatBankAccount,
+  formatSavedAccount,
+  listBankAccounts,
+  type PublicBankAccount,
+  serializeBankAccounts,
+} from './bank-accounts';
 import type { ArcliConfig } from './config.schemas';
 import {
   areBackupsEnabled,
@@ -56,6 +64,8 @@ interface PublicConfigSnapshot {
   readonly copias: boolean;
   readonly cotizacion?: number;
   readonly cuit?: string;
+  /** Solo si hay alguna cuenta bancaria (`serializeBankAccounts`). */
+  readonly cuentas?: readonly PublicBankAccount[];
   /** Solo si la respuesta trae una clave deprecada (`comprobantesPorLista`). */
   readonly deprecado?: readonly string[];
   readonly emisor: ArcliConfig['emisor'];
@@ -123,6 +133,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     copias: areBackupsEnabled(config),
     cotizacion: config.cotizacionPorDefecto,
     cuit: config.cuit,
+    cuentas: serializeBankAccounts(config),
     emisor: { ...config.emisor, logo: config.emisor.logo ? maskPath(config.emisor.logo) : undefined },
     emitir: config.output.emitirPorDefecto,
     entorno: config.entornoPorDefecto,
@@ -191,9 +202,7 @@ export function formatConfigChangeWarnings(
 ): string | undefined {
   const all = [...warnings, ...(pending?.warnings ?? [])];
 
-  return all.length > 0
-    ? attentionPanel('Avisos', all.map((warning) => `${uiSymbol('bullet')} ${warning}`).join('\n'))
-    : undefined;
+  return all.length > 0 ? attentionNoticesPanel('Avisos', all) : undefined;
 }
 
 /** Una parte de lo que guarda `key`: `cbu` y `aliasCbu`, de `cuenta`. */
@@ -210,6 +219,7 @@ function isPending(key: ConfigPublicKey, config: ArcliConfig, pending: PendingCo
         key === name ||
         key.startsWith(`${name}.`) ||
         isPartOf(name, key) ||
+        (name === 'cuentas' && key === 'cuenta') ||
         (name === 'comprobantesPorLista' && key === 'filasPorLista' && config.filasPorLista === undefined),
     ) ?? false
   );
@@ -253,7 +263,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   // La config guarda el 1 al crearse, y al facturar es lo mismo que no tenerla (`billingVoucherDefaults`).
   cotizacion: (c) =>
     c.cotizacion === undefined || c.cotizacion === DEFAULT_EXCHANGE_RATE ? undefined : formatExchangeRate(c.cotizacion),
-  cuenta: (c) => formatSavedAccount(c),
+  cuenta: (c, raw) => savedAccountsText(c, raw),
   cuit: (c) => c.cuit && formatCuit(c.cuit),
   'emisor.condicionIva': (c) => ivaCondition(c.emisor.condicionIva),
   'emisor.domicilio': (c) => c.emisor.domicilio,
@@ -275,7 +285,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   'key.produccion': (c) => c.key.produccion,
   'key.testing': (c) => c.key.testing,
   moneda: (c) => c.moneda,
-  'monotributo.tope': (c) => c.monotributo && formatArgentineMoney(c.monotributo.tope),
+  'monotributo.tope': (c) => c.monotributo && formatMoneyLabel(c.monotributo.tope),
   // El snapshot trae el valor por defecto en su lugar: si está guardado lo dice la config.
   pdf: (_c, raw) => raw.pdf,
   pdfCarpeta: (c, raw) => (raw.pdfCarpeta ? c.pdfCarpeta : undefined),
@@ -378,6 +388,76 @@ const CONFIG_PATHS: Partial<
   ticketPath: (_c, paths) => paths.ticketPath,
 };
 
+const DEFAULT_MARK = 'predeterminada';
+
+/**
+ * Una cuenta como fila de una lista, la misma en `arcli config` y en "Cuentas bancarias" del asistente: `galicia: 0070…
+ * (alias)`, con "• predeterminada" si lo es.
+ */
+export function formatBankAccountLine(account: BankAccount, isDefault: boolean): string {
+  return isDefault
+    ? `${formatBankAccount(account)} ${uiSymbol('bullet')} ${bold(DEFAULT_MARK)}`
+    : formatBankAccount(account);
+}
+
+/**
+ * Una cuenta como opción de "¿En qué cuenta te pagan?" al emitir una FCE: `galicia — 0170… (alias) · predeterminada`.
+ * El valor de "Cuenta bancaria" en "¿Qué datos cambiamos?" es `formatBankAccountLine`, sin otro `—`.
+ */
+export function formatBankAccountOption(account: BankAccount, isDefault: boolean): string {
+  const alias = account.alias ? ` (${account.alias})` : '';
+  const mark = isDefault ? ` ${uiSymbol('separator')} ${DEFAULT_MARK}` : '';
+
+  return `${account.nombre} ${uiSymbol('dash')} ${account.cbu}${alias}${mark}`;
+}
+
+/**
+ * El valor de `cuenta` en una sola línea (la fila de "Modificar configuración"; en `arcli config`, con una cuenta o
+ * ninguna): la predeterminada como en la 2.7, cuántas más hay y, sin predeterminada, que falta elegirla.
+ */
+function savedAccountsText(snapshot: PublicConfigSnapshot, config: ArcliConfig): string | undefined {
+  const { accounts, predeterminada } = listBankAccounts(config);
+  const others = accounts.length - (predeterminada ? 1 : 0);
+
+  if (!predeterminada) {
+    return others === 0
+      ? formatSavedAccount(snapshot)
+      : `${others === 1 ? '1 cuenta guardada' : `${others} cuentas guardadas`}, sin predeterminada`;
+  }
+
+  const text = formatSavedAccount(snapshot);
+
+  return others === 0 ? text : `${text} y ${others === 1 ? '1 cuenta más' : `${others} cuentas más`}`;
+}
+
+/**
+ * Con dos cuentas o más, una fila por cuenta (`galicia: 0070… (alias) • predeterminada`), bajo la misma etiqueta. Con
+ * una o ninguna, la fila de siempre (`0070… (alias)`), como en la 2.7.
+ */
+function bankAccountRows(
+  config: ArcliConfig,
+  row: readonly [string, string],
+): ReadonlyArray<readonly [string, string]> {
+  const { accounts, predeterminada } = listBankAccounts(config);
+
+  if (accounts.length < 2) {
+    return [row];
+  }
+
+  return accounts.map(
+    (account, index) =>
+      [index === 0 ? 'Cuentas bancarias' : '', formatBankAccountLine(account, account === predeterminada)] as const,
+  );
+}
+
+/** Lo que acompaña a la config en texto. */
+export interface ConfigSheetOptions {
+  /** Lo que no se pudo leer: se marca en su fila en vez de mostrar el default. */
+  readonly pending?: PendingConfigProblems;
+  /** Se acaba de guardar (`establecer`, `eliminar`, `agregar cuenta`): la ficha lleva el pie `GUARDADO`. */
+  readonly saved?: boolean;
+}
+
 /**
  * La configuracion por secciones, en el mismo orden que "Modificar configuracion" del modo interactivo.
  * El peso esta en los valores: titulos en celeste, etiquetas y datos sin cargar atenuados.
@@ -385,24 +465,28 @@ const CONFIG_PATHS: Partial<
 export function formatConfigAsText(
   config: ArcliConfig,
   paths: ConfigPathSnapshot,
-  pending?: PendingConfigProblems,
+  { pending, saved = false }: ConfigSheetOptions = {},
 ): string {
   const safeConfig = toPublicSnapshot(config, paths);
   const sections = CONFIG_SECTIONS.map((section) => ({
     id: section.id,
     label: section.label,
-    rows: section.keys.map((key) => {
-      // Lo que se leyo no es lo guardado: con un default en su lugar, un `entorno` roto se leeria como testing.
-      if (isPending(key, config, pending)) {
-        return [CONFIG_LABELS[key], colorize(INVALID, 'warning')] as const;
-      }
+    rows: section.keys
+      .map((key) => {
+        // Lo que se leyo no es lo guardado: con un default en su lugar, un `entorno` roto se leeria como testing.
+        if (isPending(key, config, pending)) {
+          return [CONFIG_LABELS[key], colorize(INVALID, 'warning')] as const;
+        }
 
-      const { byDefault, text } = configValueText(key, safeConfig, config, paths);
-      const path = CONFIG_PATHS[key]?.(config, paths);
+        const { byDefault, text } = configValueText(key, safeConfig, config, paths);
+        const path = CONFIG_PATHS[key]?.(config, paths);
 
-      // Las rutas se abren con un clic; el texto es el mismo que sin link.
-      return [CONFIG_LABELS[key], withDefaultMark(path ? pathLink(path, text) : text, byDefault)] as const;
-    }),
+        // Las rutas se abren con un clic; el texto es el mismo que sin link.
+        return [CONFIG_LABELS[key], withDefaultMark(path ? pathLink(path, text) : text, byDefault)] as const;
+      })
+      .flatMap((row) =>
+        row[0] === CONFIG_LABELS.cuenta && !isPending('cuenta', config, pending) ? bankAccountRows(config, row) : [row],
+      ),
   }));
   // La carpeta de `arcli certificado` no es una clave de config: va al final de Certificados, como la de tickets.
   if (paths.certificatesFolder) {
@@ -422,11 +506,11 @@ export function formatConfigAsText(
     // Los datos van corridos bajo el titulo, asi la seccion se lee aun sin color (NO_COLOR, pipes).
     ...renderKeyValueRows(
       section.rows.map(([label, value]) => [label, value === NOT_SET ? colorize(value, 'muted') : value] as const),
-      { indent: 2, labelTone: 'muted', labelWidth },
+      { indent: 2, labelWidth },
     ),
   ]);
 
-  return sheetPanel('Configuración', lines);
+  return sheetPanel('Configuración', lines, saved ? { footer: 'GUARDADO', footerTone: 'success' } : undefined);
 }
 
 export function serializeConfigDoctor(report: ConfigDoctorReport) {

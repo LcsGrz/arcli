@@ -1,13 +1,20 @@
 import type { Ora } from 'ora';
 
+import { AppError } from '../lib/errors/app-error';
 import { findClient } from '../modules/clients/client-actions';
+import { removedHabitualAccountWarnings } from '../modules/clients/client-habitual';
 import type { ClientStore, StoredClient } from '../modules/clients/client-store';
 import { describeSavedClientUses } from '../modules/clients/client-warnings.presenter';
 import { resolveCuit } from '../modules/config/arca-profile';
+import { type BankAccount, listBankAccounts } from '../modules/config/bank-accounts';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
-import { describeBackupFailure, type LocalSaveNotice } from '../modules/local-data/local-save.presenter';
+import {
+  describeBackupFailure,
+  type LocalSaveNotice,
+  restoredTablesText,
+} from '../modules/local-data/local-save.presenter';
 import { openSqliteClientStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 
@@ -25,8 +32,12 @@ import { CLI_VERSION } from './version';
 const CLIENTS_DATABASE: LocalDatabaseRef = { base: 'clientes' };
 
 export interface LocalClients {
-  /** Las copias diarias que no se pudieron hacer al guardar, como avisos (lo guardado vale igual). */
-  readonly backupWarnings: () => readonly string[];
+  /**
+   * Lo que pasó en la base al guardar y no la hizo fallar, como avisos: las copias diarias que no se pudieron hacer (lo
+   * guardado vale igual) y las tablas que faltaban y se volvieron a crear vacías. Leerlos los saca: en una sesión con
+   * varios guardados (el menú Clientes del asistente), cada uno avisa solo lo suyo y lo de antes no se repite.
+   */
+  readonly takeBackupWarnings: () => readonly string[];
   /**
    * El store, con los errores de la base (`LocalDataError`) como `LOCAL_DATA_ERROR` y la sugerencia de volver a una
    * copia de clientes (`arcli datos restaurar ultima --clientes`). Cada operación detiene el spinner de la base tomada
@@ -98,7 +109,7 @@ export function savedClientsAccess(
   return {
     find: (ref) => findClient(open().store, ref),
     list: () => open().store.list(),
-    notices: () => (opened?.backupWarnings() ?? []).map((text) => ({ text })),
+    notices: () => (opened?.takeBackupWarnings() ?? []).map((text) => ({ text })),
     touchStore: () => opened?.store,
   };
 }
@@ -111,9 +122,17 @@ export async function writeSavedClientNotices(
   results: Parameters<typeof describeSavedClientUses>[0],
   access: SavedClientsAccess,
   json: boolean,
+  options: {
+    /**
+     * Lo de cada comprobante ya se vio debajo de su recuadro (el resultado de un lote de texto), también el que no se
+     * intentó guardar: quedan las copias de la base que no se pudieron hacer.
+     */
+    readonly perVoucherShown?: boolean;
+  } = {},
 ): Promise<void> {
   // Sin `--json`, el comprobante salteado de un lote ya lo dice en sus avisos: no se repite en el panel.
-  const notices = [...describeSavedClientUses(results, { skipped: json }), ...access.notices()];
+  const perVoucher = options.perVoucherShown ? [] : describeSavedClientUses(results, { skipped: json });
+  const notices = [...perVoucher, ...access.notices()];
 
   if (json) {
     await writeLocalDataNoticesAfterJson(notices);
@@ -140,6 +159,7 @@ export function openLocalClients(
     cuit,
     dataDirectory: dataDirectory(),
     onBackupFailed: ({ reason }) => backupWarnings.push(describeBackupFailure(reason)),
+    onTablesRestored: (tables) => backupWarnings.push(restoredTablesText(tables, CLIENTS_DATABASE)),
     onWaiting: () => {
       if (!spinner && !options.quiet) {
         spinner = startSpinner(LOCAL_RECORDS_BUSY_TEXT);
@@ -149,10 +169,42 @@ export function openLocalClients(
   });
 
   return {
-    backupWarnings: () => [...backupWarnings],
+    takeBackupWarnings: () => backupWarnings.splice(0),
     store: guardStore(store, () => {
       spinner?.stop();
       spinner = null;
     }),
   };
+}
+
+/**
+ * Después de eliminar cuentas de la config: los avisos de los clientes guardados que las tenían como cuenta habitual
+ * (`removedHabitualAccountWarnings`). Sin cuentas eliminadas o sin CUIT, nada, y sin abrir la base; sin base, ninguno
+ * (leer no la crea). Nunca lanza: la cuenta ya se eliminó. Si la base no se puede leer, se avisa que no se pudo revisar
+ * (con la sugerencia del error de la base, si la trae).
+ */
+export async function removedAccountsClientWarnings(
+  config: Pick<ArcliConfig, 'aliasCbu' | 'cbu' | 'copias' | 'cuentas' | 'cuit'>,
+  removed: readonly BankAccount[] | undefined,
+): Promise<string[]> {
+  if (!removed?.length || config.cuit === undefined) {
+    return [];
+  }
+
+  const unchecked = 'No se pudo revisar si la cuenta era la habitual de algún cliente';
+
+  try {
+    const clients = await openLocalClients(config, { quiet: true }).store.list();
+
+    return removedHabitualAccountWarnings(clients, removed, {
+      othersLeft: listBankAccounts(config).accounts.length > 0,
+    });
+  } catch (error) {
+    // La sugerencia del error de la base (volver a una copia): `arcli clientes` fallaría igual.
+    return [
+      error instanceof AppError
+        ? `${unchecked}: ${error.message}${error.suggestion ? ` ${error.suggestion}` : ''}`
+        : `${unchecked}.`,
+    ];
+  }
 }

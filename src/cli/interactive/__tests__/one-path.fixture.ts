@@ -104,7 +104,8 @@ async function record(execute: () => Promise<unknown>, { onAsk, prepare, steps }
     after: written.slice(split),
     asked: script.asked,
     before: written.slice(start, split),
-    emitted: describeEmittedInThisRun(),
+    // Lo emitido, sin la línea de abajo con el comando para verificarlo.
+    emitted: describeEmittedInThisRun().filter((line) => !line.startsWith('Verifical')),
     error,
     exitCode: process.exitCode,
     previewQueries,
@@ -201,8 +202,9 @@ export const FE_ARGS = [
 export const NOTE_E_STEPS: Steps = [
   [/Sobre qué comprobante/, 'Facturas'],
   [/Qué factura\?/, 'Factura de exportación E'],
-  [/Punto de venta de la factura E/, '3'],
-  [/Número de la factura E/, '1'],
+  [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+  [/^Punto de venta:/, '3'],
+  [/^Número:/, '1'],
   ...KEEP_EXPORT_ITEMS,
   NO_OPTIONALS,
 ];

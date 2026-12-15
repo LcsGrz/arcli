@@ -1,8 +1,9 @@
 import { basename, dirname } from 'node:path';
 
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
-import { sheetPanel } from '../../ui/components';
+import { attentionPanel, sheetPanel } from '../../ui/components';
 import {
   bold,
   colorize,
@@ -15,7 +16,6 @@ import {
   uiSymbol,
 } from '../../ui/primitives';
 import type { UiColorToken } from '../../ui/theme';
-import { formatCertificateExpiryDate } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { CertificateStatus, GeneratedCertificateRequest, ImportedCertificate } from './certificate.service';
@@ -152,7 +152,7 @@ export function formatImportedCertificateAsText(imported: ImportedCertificate): 
         [
           ['CUIT', formatCuit(imported.cuit)],
           ['Alias', imported.alias],
-          ['Vence', bold(formatCertificateExpiryDate(imported.expiresAt))],
+          ['Vence', bold(formatArgentineDate(imported.expiresAt))],
         ],
         true,
       ),
@@ -175,6 +175,14 @@ export function formatImportedCertificateAsText(imported: ImportedCertificate): 
   return `${panel}\n${guideLine()}`;
 }
 
+/**
+ * Lo que se muestra antes de reemplazar el certificado configurado, en `certificado importar` y en el asistente: la caja
+ * titulada con la acción y, adentro, cuál es el que está (el texto de `CERTIFICATE_REPLACE_CONFIRMATION`).
+ */
+export function formatCertificateReplacementAsText(detail: string): string {
+  return attentionPanel('Reemplazar certificado', detail);
+}
+
 export function serializeImportedCertificate(imported: ImportedCertificate) {
   return {
     alias: imported.alias ?? null,
@@ -191,7 +199,7 @@ const EXPIRY_WARNING_DAYS = 30;
 
 function describeExpiry(expiresAt: Date, now: Date): string {
   const days = Math.floor((expiresAt.getTime() - now.getTime()) / 86_400_000);
-  const date = formatCertificateExpiryDate(expiresAt);
+  const date = formatArgentineDate(expiresAt);
 
   if (days < 0) {
     return `${toneText(date, 'danger')}  ${colorize('(vencido: renovalo)', 'danger')}`;

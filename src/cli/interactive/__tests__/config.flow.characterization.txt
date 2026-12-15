@@ -147,8 +147,6 @@ Preguntas
     escribe: Cotización (deprecada) (solo para moneda extranjera, "-" para volver al de por defecto):
       propone "1"
   cuenta
-    escribe: CBU (22 dígitos):
-      propone nada
   verificarFce
     elige: Verificar régimen FCE del receptor:
       "si" Sí
@@ -387,8 +385,9 @@ Preguntas
     escribe: Cotización (deprecada) (solo para moneda extranjera, "-" para volver al de por defecto):
       propone "1350,50"
   cuenta
-    escribe: CBU (22 dígitos, "-" para borrar la cuenta):
-      propone "0110599520000012345678"
+    elige: Cuentas bancarias
+      cuenta-5678: 0110599520000012345678 (mi.alias.cbu) • predeterminada
+      Agregar una cuenta
   verificarFce
     elige: Verificar régimen FCE del receptor:
       "si" Sí

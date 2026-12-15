@@ -207,7 +207,7 @@ describe('openStatusHeader: lo que queda en el historial y el aviso tardío', ()
 
     const text = header.text();
 
-    expect(stripAnsi(text)).toContain('ARCA con demoras. Para más detalle, elegí "Estado de ARCA" en el menú.');
+    expect(stripAnsi(text)).toContain('ARCA con demoras. Para más detalle, elegí "Estado de ARCA" en Consultas.');
     expect(text.startsWith('\n')).toBe(true);
     expect(text).toContain(colorize('ARCA con demoras', 'warning').split('demoras')[0]);
     expect(header.possibleTexts()).toContain(text);

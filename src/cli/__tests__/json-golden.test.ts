@@ -472,7 +472,8 @@ interface Setup {
 
 function prepareConfig(setup: Setup): void {
   writeFileSync(join(configDir, 'testing.crt'), setup.cert ?? VALID_CERT);
-  writeFileSync(join(configDir, 'testing.key'), keyPair.privateKey);
+  // En 0600: legible por otros, `config revisar` suma un aviso que en Windows no sale.
+  writeFileSync(join(configDir, 'testing.key'), keyPair.privateKey, { mode: 0o600 });
 
   if (setup.rawConfig !== undefined) {
     writeFileSync(join(configDir, 'config.json'), setup.rawConfig);
@@ -1002,7 +1003,7 @@ describe('códigos en el lote y causa del error (ERR-5 y ERR-6)', () => {
     const error = await jsonError(FA_PADRON);
 
     expect(error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', sugerencia: null });
-    expect(error.error).toMatch(/^Falta IVA receptor\. No se pudo consultar el padrón de ARCA \(/);
+    expect(error.error).toMatch(/^Falta IVA receptor\. No se pudo consultar el padrón de ARCA: /);
     expect(error.detalles).toEqual({ codigoCausa });
 
     const text = await panel(FA_PADRON);
@@ -1783,14 +1784,33 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     });
 
     it('fe con CAE, un error y un motivo: la sugerencia del motivo sigue', async () => {
+      // La 15 de `Motivos_Obs` (WSFEX 2.1.8), como la 10236 en A, B y C: no pide corregir nada.
+      sdk.wsfex.authorize.mockImplementation(
+        approvedExport({ Motivos_Obs: '15' }, { FEXErr: { ErrCode: 1, ErrMsg: 'permiso' } }),
+      );
+
+      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([
+        expect.stringContaining('categoría de Monotributo'),
+        EMITTED_HINT,
+      ]);
+    });
+
+    it('nce con CAE y la observación 17 (supera al asociado): la explica sin proponer repetirla', async () => {
+      sdk.wsfex.authorize.mockImplementation(approvedExport({ Motivos_Obs: '17' }));
+
+      expect(await showsCae(NCE, CAE_E)).toMatchObject({
+        estado: 'observado',
+        observaciones: ['17'],
+        sugerencias: [expect.stringMatching(/^ARCA avisa que la nota de crédito supera.*No es un rechazo/)],
+      });
+    });
+
+    it('fe con CAE, un error y un motivo que pide corregir un dato: solo que no la repita', async () => {
       sdk.wsfex.authorize.mockImplementation(
         approvedExport({ Motivos_Obs: 'incoterm' }, { FEXErr: { ErrCode: 1, ErrMsg: 'permiso' } }),
       );
 
-      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([
-        expect.stringContaining('`--incoterm`'),
-        EMITTED_HINT,
-      ]);
+      expect((await showsCae(FE_APPROVABLE, CAE_E)).sugerencias).toEqual([EMITTED_HINT]);
     });
 
     it.each<[string, () => unknown, string[]]>([
@@ -1976,6 +1996,20 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       process.exitCode = undefined;
       expect((await showsCae(FC, CAE)).sugerencias).toEqual([EMITTED_HINT]);
     });
+
+    // Lo que se sugiere para un rechazo de la E (la moneda, el incoterm) no sale con CAE.
+    it.each(['La moneda no es valida', 'El incoterm no es valido'])(
+      'fe con CAE y el motivo "%s": se ve, sin la sugerencia de un rechazo',
+      async (Motivos_Obs) => {
+        sdk.wsfex.authorize.mockImplementation(approvedExport({ Motivos_Obs }));
+
+        expect(await showsCae(FE_APPROVABLE, CAE_E)).toMatchObject({
+          estado: 'observado',
+          observaciones: [Motivos_Obs],
+          sugerencias: [EMITTED_OBSERVED_HINT],
+        });
+      },
+    );
 
     it.each(['La actividad no es valida', 'El numero no es correlativo'])(
       'fe con CAE y el motivo "%s": se ve, y no propone repetirlo',
@@ -3018,12 +3052,25 @@ describe('otros comandos que van a ARCA', () => {
   // REV-54: la salida entera de cada servicio que no estaba en otro dorado.
   describe('ultimos y consultar, la salida entera', () => {
     it.each<[string, string[]]>([
+      ['ultimos-fc', ['ultimos', 'fc', '--cantidad', '2', '--json']],
       ['ultimos-fc-texto', ['ultimos', 'fc', '--cantidad', '2']],
       ['ultimos-fe-texto', ['ultimos', 'fe', '--pv', '4', '--cantidad', '2']],
       ['consultar-fc', ['consultar', 'fc', '12', '--json']],
       ['consultar-fc-texto', ['consultar', 'fc', '12']],
       ['consultar-fe-texto', ['consultar', 'fe', '1', '--pv', '4']],
     ])('%s', (name, args) => golden(name, args));
+
+    // Cada una con su número, como contesta FEXGetCMP: la 7 (la última) y la 6.
+    it('ultimos-fe', () => {
+      sdk.wsfex.getCmp.mockImplementation(async ({ Cmp }: { Cmp: { Cbte_nro: number } }) => ({
+        FEXGetCMPResult: {
+          ...NO_FEX_ERROR,
+          FEXResultGet: { ...EXPORT_INVOICE.FEXGetCMPResult.FEXResultGet, Cbte_nro: Cmp.Cbte_nro },
+        },
+      }));
+
+      return golden('ultimos-fe', ['ultimos', 'fe', '--pv', '4', '--cantidad', '2', '--json']);
+    });
 
     it.each<[string, string[]]>([
       ['ultimos-fc-vacio', ['ultimos', 'fc', '--json']],
@@ -3560,6 +3607,52 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
 
   it('consultar una E', () => golden('consultar-fe', ['consultar', 'fe', '1', '--pv', '4', '--json']));
 
+  // El nombre del país sale de la tabla de WSFEX, como en la vista previa al emitir: solo en texto.
+  it('consultar una E con --json no pide la tabla de países', async () => {
+    prepareConfig({});
+    await runCli(['consultar', 'fe', '1', '--pv', '4', '--json']);
+
+    expect(sdk.wsfex.getParamDstPais).not.toHaveBeenCalled();
+  });
+
+  it('consultar una E en texto nombra el país; si la tabla falla, sale con el código y sin error', async () => {
+    prepareConfig({});
+
+    expect((await runCli(['consultar', 'fe', '1', '--pv', '4'])).stdout).toMatch(/País de destino\s+212 - ESTADOS/);
+
+    sdk.wsfex.getParamDstPais.mockRejectedValue(new Error('connect ETIMEDOUT'));
+
+    const failed = await runCli(['consultar', 'fe', '1', '--pv', '4']);
+
+    expect(failed.code).toBe(0);
+    expect(failed.stdout).toMatch(/País de destino\s+212\s+│/);
+    expect(failed.stderr).not.toContain('ETIMEDOUT');
+  });
+
+  // FEXGetCMP trae los permisos de embarque de una E de bienes en `Permisos.Permiso` (`Id_permiso`, `Dst_merc`).
+  it('consultar una E de bienes con sus permisos de embarque', () => {
+    sdk.wsfex.getCmp.mockResolvedValue({
+      FEXGetCMPResult: {
+        ...NO_FEX_ERROR,
+        FEXResultGet: {
+          ...EXPORT_INVOICE.FEXGetCMPResult.FEXResultGet,
+          Incoterms: 'FOB',
+          Incoterms_Ds: 'Free on board',
+          Permiso_existente: 'S',
+          Permisos: {
+            Permiso: [
+              { Dst_merc: 212, Id_permiso: '26001EC01000001A' },
+              { Dst_merc: 212, Id_permiso: '26001EC01000002B' },
+            ],
+          },
+          Tipo_expo: 1,
+        },
+      },
+    });
+
+    return golden('consultar-fe-permisos', ['consultar', 'fe', '1', '--pv', '4', '--json']);
+  });
+
   it('consultar una nota E con su asociado', () => {
     sdk.wsfex.getCmp.mockResolvedValue({
       FEXGetCMPResult: {
@@ -3573,6 +3666,23 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
     });
 
     return golden('consultar-nce', ['consultar', 'nce', '1', '--pv', '4', '--json']);
+  });
+
+  it('consultar una nota de débito E con su asociado', () => {
+    sdk.wsfex.getCmp.mockResolvedValue({
+      FEXGetCMPResult: {
+        ...NO_FEX_ERROR,
+        FEXResultGet: {
+          ...EXPORT_INVOICE.FEXGetCMPResult.FEXResultGet,
+          Cbte_nro: 2,
+          Cbte_tipo: 20,
+          Imp_total: 300,
+          Cmps_asoc: { Cmp_asoc: { Cbte_cuit: CUIT, Cbte_nro: 1, Cbte_punto_vta: 4, Cbte_tipo: 19 } },
+        },
+      },
+    });
+
+    return golden('consultar-nde', ['consultar', 'nde', '2', '--pv', '4', '--json']);
   });
 
   it('fce-obligado', () => golden('fce-obligado', ['fce-obligado', String(CLIENT_CUIT), '--json']));
@@ -3953,7 +4063,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
         'Verificá el #2 antes de reintentarlo.',
         'Después reintentá únicamente los que quedaron sin procesar.',
         'No se pudo escribir toda la salida: no queda espacio en el disco.',
-        'Se emitió: fc del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.',
+        'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.',
       ].join(' '),
     );
   });

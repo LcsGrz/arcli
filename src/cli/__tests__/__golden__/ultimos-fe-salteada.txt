@@ -25,6 +25,7 @@ exit: 0
       "idImpositivo": null,
       "moneda": "DOL",
       "numero": 7,
+      "permisos": [],
       "resultado": "A",
       "tipoExpo": 2,
       "total": 1500,
@@ -44,9 +45,9 @@ exit: 0
 
 --- stderr ---
 
-┌                                                                                          ┐
-                                                                                            
-                       ARCLI no pudo leer los datos de 1 comprobante:                       
-                       00004-00000006. Existe en ARCA: no lo repitas.                       
-                                                                                            
-└                                                                                          ┘
+╭───────────────────────────────────────── AVISOS ─────────────────────────────────────────╮
+╏                                                                                          │
+╏  ARCLI no pudo leer los datos de 1 comprobante: 00004-00000006. Existe en ARCA: no lo    │
+╏  repitas.                                                                                │
+╏                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯

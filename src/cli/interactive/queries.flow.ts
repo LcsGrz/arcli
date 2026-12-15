@@ -29,6 +29,7 @@ import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gatew
 import { writeTerminalOutput } from '../../ui';
 import { ResentSignalError } from '../interruption';
 
+import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import {
   clientsContextOf,
@@ -54,9 +55,12 @@ import {
 } from './prompts';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
+import { runStatusFlow } from './status.flow';
+import { runVatBookQuery } from './vat-book.flow';
 import { runVoucherCheckQuery } from './voucher-check.flow';
 
-type QueryOption = 'comprobantes' | 'constatar' | 'cotizacion' | 'cuit' | 'fce' | 'monotributo' | 'tablas';
+type QueryOption =
+  'comprobantes' | 'constatar' | 'cotizacion' | 'cuit' | 'estado' | 'fce' | 'libro-iva' | 'monotributo' | 'tablas';
 
 /** Lo que pasa despues de una consulta: seguir en el submenu, o volver al menu principal (se emitio una factura). */
 type QueryOutcome = 'menu' | 'seguir';
@@ -114,13 +118,14 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
     const next = await chooseOne<AfterPadron>(
       `¿Le emitimos una factura a ${taxpayer.name ?? formatCuit(cuit)}?`,
       [
-        { name: 'Emitir una factura a este CUIT', value: 'emitir' },
+        actionChoice('check', 'Emitir una factura a este CUIT', 'emitir' as const),
+        // La hoja del cliente, donde se modifica: el ✎.
         ...(saved.client
-          ? [{ name: 'Ver el cliente', value: 'ver' as const }]
+          ? [actionChoice('edit', 'Ver el cliente', 'ver' as const)]
           : saved.available
-            ? [{ name: 'Guardarlo como cliente', value: 'guardar' as const }]
+            ? [actionChoice('check', 'Guardarlo como cliente', 'guardar' as const)]
             : []),
-        { name: 'No, volver', value: 'no' },
+        actionChoice('cross', 'No, volver', 'no' as const),
       ],
       undefined,
       { escapeValue: 'no', filter: false },
@@ -256,6 +261,8 @@ async function runTablesQuery(session: InteractiveSession): Promise<void> {
         value: name,
       })),
       last,
+      undefined,
+      { filter: true },
     );
 
     if (table === BACK) {
@@ -295,6 +302,9 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
     case 'fce':
       await runFceObligationQuery(session);
       return 'seguir';
+    case 'libro-iva':
+      await runVatBookQuery(session);
+      return 'seguir';
     case 'cotizacion':
       await runQuotationQuery(session);
       return 'seguir';
@@ -304,14 +314,21 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
     case 'tablas':
       await runTablesQuery(session);
       return 'seguir';
+    case 'estado':
+      await runStatusFlow(session);
+      return 'seguir';
   }
 }
 
 /**
- * Submenu "Consultas": los comprobantes emitidos y lo que el CLI consulta con `padron`, `constatar`, `fce-obligado`,
- * `monotributo` y `parametros`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
+ * Submenu "Consultas": los comprobantes emitidos, el Libro IVA y lo que el CLI consulta con `padron`, `constatar`,
+ * `fce-obligado`, `monotributo`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
  */
-export async function runQueriesMenu(session: InteractiveSession): Promise<void> {
+export async function runQueriesMenu(
+  session: InteractiveSession,
+  /** Despues de "Estado de ARCA": la barra del menu ya no tiene que avisar como esta ARCA. */
+  onStatusShown: () => void = () => undefined,
+): Promise<void> {
   let last: QueryOption | undefined;
 
   for (;;) {
@@ -323,6 +340,14 @@ export async function runQueriesMenu(session: InteractiveSession): Promise<void>
           name: 'Mis comprobantes',
           value: 'comprobantes',
         },
+        markIfNew(
+          {
+            description: 'Los archivos de ventas de un mes, para importar en el Portal IVA',
+            name: 'Libro IVA',
+            value: 'libro-iva',
+          },
+          'libro-iva',
+        ),
         markIfNew(
           { description: 'Nombre, domicilio y condición frente al IVA', name: 'Datos de un CUIT', value: 'cuit' },
           'consultas',
@@ -367,6 +392,8 @@ export async function runQueriesMenu(session: InteractiveSession): Promise<void>
           },
           'consultas',
         ),
+        // Antes en el menú principal: acá deja lugar para que el menú entre en 80x24 (decisión del 11/12).
+        { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
       ],
       last,
       { back: { label: BACK_CHOICE.name, value: BACK }, escapeValue: BACK },
@@ -381,6 +408,10 @@ export async function runQueriesMenu(session: InteractiveSession): Promise<void>
     try {
       if ((await runQuery(session, option)) === 'menu') {
         return;
+      }
+
+      if (option === 'estado') {
+        onStatusShown();
       }
     } catch (error) {
       // Con la segunda señal emitiendo, el proceso esta por terminar: no se escribe nada mas.

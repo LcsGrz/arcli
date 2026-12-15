@@ -17,6 +17,14 @@
   "copias": false,
   "cotizacion": 1350.5,
   "cuit": "20123456786",
+  "cuentas": [
+    {
+      "nombre": "cuenta-5678",
+      "cbu": "0110599520000012345678",
+      "alias": "mi.alias.cbu",
+      "predeterminada": true
+    }
+  ],
   "emisor": {
     "condicionIva": "responsable-inscripto",
     "domicilio": "Calle Ficticia 123",

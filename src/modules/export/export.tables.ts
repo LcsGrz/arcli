@@ -1,5 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
 import { isConnectionError } from '../../lib/errors/connection-error';
+import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
 import { errorText } from '../../lib/files/file-error';
 
 /** Lo que devolvio una tabla de WSFEX o, si la consulta fallo, por que. */
@@ -11,15 +12,37 @@ export type ExportTable<T> =
 const TOKEN_ERROR = /ValidacionDeToken|usuario no autorizado/i;
 
 /**
+ * WSFEX contestó con un error, pero por el token (`ValidacionDeToken`, usuario no autorizado): es del acceso a ARCA y
+ * no del comprobante. También lo usa `--revisar` (`isEnvironmentError`).
+ */
+export function isExportTokenError(error: unknown): boolean {
+  return error instanceof AppError && error.code === 'ARCA_EXPORT_ERROR' && TOKEN_ERROR.test(error.message);
+}
+
+/**
  * Los errores que se toleran en una tabla: que WSFEX conteste con un error, o uno claro de red. Los demas (WSAA, tickets,
  * certificado, programacion o desconocidos) cortan: con ellos no se sabe si se puede emitir.
  */
 export function isTolerableTableError(error: unknown): boolean {
   if (error instanceof AppError) {
-    return error.code === 'ARCA_EXPORT_ERROR' && !TOKEN_ERROR.test(error.message);
+    return error.code === 'ARCA_EXPORT_ERROR' && !isExportTokenError(error);
   }
 
   return isConnectionError(error);
+}
+
+/**
+ * Si una tabla obligatoria que corto la vista previa del asistente con este error se puede volver a consultar: un plazo
+ * vencido de ARCA (ahi no cuenta para la regla de los dos errores de conexion, `countsDeadlines: false`) o un error de
+ * WSFEX que se tolera. Uno de red de verdad no, porque puede ser el que corta para no emitir a ciegas; uno de token o de
+ * WSAA tampoco (`isTolerableTableError`).
+ */
+export function isRetryableTableError(error: unknown): boolean {
+  if (error instanceof ArcaDeadlineError) {
+    return error.service === 'ARCA';
+  }
+
+  return isTolerableTableError(error) && !isConnectionError(error);
 }
 
 /** Lee las tablas de una resolucion de la E. Se crea una por resolucion. */
@@ -38,11 +61,18 @@ export interface ExportTableReader {
  * Una tabla auxiliar de WSFEX: si no responde, la vista previa sigue sin ella y avisa (EXPO-13). Nunca se emite un dato
  * distinto del que saldria con la tabla: si de ella sale algo que se emite, es `required` y corta con su error, antes de
  * pedir los numeros. Se usa despues de los paises, que son obligatorios: el acceso ya anduvo al leerlos, recien o, si
- * salieron de la memoria (`cacheExportTables`), antes en el mismo comprobante. Con
- * dos errores de conexion ya no es una tabla, es la red: corta con el primero, para no emitir a ciegas. Las tablas pueden
- * haber arrancado juntas (`startExportTables`): el primero es el de la que se lee antes, no el que llego antes.
+ * salieron de la memoria (`cacheExportTables`), antes en el mismo comprobante. Con dos errores de conexion ya no es una
+ * tabla, es la red: corta con el primero, para no emitir a ciegas. Las tablas pueden haber arrancado juntas
+ * (`startExportTables`): el primero es el de la que se lee antes, no el que llego antes.
+ *
+ * Con `countsDeadlines: false` (el asistente) un plazo vencido de ARCA, de ahora o de la memoria del comprobante, no
+ * cuenta para esa regla: se tolera y avisa, y el asistente ofrece seguir o volver a consultar. Los errores de red de
+ * verdad (`ECONNREFUSED`, `socket hang up`) siguen contando. El comando cuenta los dos.
  */
-export function createExportTableReader(): ExportTableReader {
+export function createExportTableReader(options: { readonly countsDeadlines?: boolean } = {}): ExportTableReader {
+  const { countsDeadlines = true } = options;
+  const counts = (error: unknown) =>
+    isConnectionError(error) && (countsDeadlines || !(error instanceof ArcaDeadlineError));
   let firstConnectionError: unknown;
   let disconnected = false;
 
@@ -56,16 +86,16 @@ export function createExportTableReader(): ExportTableReader {
       try {
         return await read();
       } catch (error) {
-        disconnected ||= firstConnectionError !== undefined && isConnectionError(error);
+        disconnected ||= firstConnectionError !== undefined && counts(error);
 
         throw error;
       }
     },
-    read: async (read, options = {}) => {
+    read: async (read, readOptions = {}) => {
       try {
         return { ok: true, rows: await read() };
       } catch (error) {
-        if (isConnectionError(error)) {
+        if (counts(error)) {
           if (firstConnectionError !== undefined) {
             throw firstConnectionError;
           }
@@ -73,7 +103,7 @@ export function createExportTableReader(): ExportTableReader {
           firstConnectionError = error;
         }
 
-        if (options.required || !isTolerableTableError(error)) {
+        if (readOptions.required || !isTolerableTableError(error)) {
           throw error;
         }
 

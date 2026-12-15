@@ -46,7 +46,10 @@ export function getExportVoucherKindByArcaType(arcaType: number): ExportVoucherK
   return EXPORT_VOUCHER_KINDS.find((kind) => kind.arcaType === arcaType);
 }
 
-/** Las notas E llevan comprobante asociado y no llevan permisos, fecha de pago ni `CanMisMonExt`. */
+/**
+ * Las notas E llevan comprobante asociado y no llevan `Permiso_existente` (error 1550), fecha de pago ni `CanMisMonExt`.
+ * Las de bienes pueden llevar permisos de embarque, opcionales (tabla de la 1720).
+ */
 export function isExportNote(kind: ExportVoucherKind): boolean {
   return kind.arcaType !== EXPORT_VOUCHER_KIND.arcaType;
 }

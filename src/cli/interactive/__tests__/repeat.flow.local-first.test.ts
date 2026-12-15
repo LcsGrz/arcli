@@ -6,14 +6,16 @@ import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { buildExportRepeatInput } from '../../../modules/interactive/export-repeat-input';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { runWizard } from '../../../modules/interactive/wizard';
+import { LocalDataError } from '../../../modules/local-data/local-data-error';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import {
   exportIssuedVoucherFromRecord,
   issuedVoucherFromRecord,
 } from '../../../modules/vouchers/voucher-record.mapping';
-import { first } from '../../../testing/indices';
+import { at, first } from '../../../testing/indices';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { exportRepeatSteps } from '../export-repeat.flow';
+import { finishPageSaves } from '../page-saves';
 import { type RepeatState, repeatSteps } from '../repeat.flow';
 
 import {
@@ -29,7 +31,7 @@ import {
   textsOf,
   useTerminalCapture,
 } from './local-first.fixture';
-import { createScript, KEEP_EXPORT_ITEMS, type ScriptedAnswer } from './script';
+import { createScript, KEEP_EXPORT_ITEMS, onlyChoices, type ScriptedAnswer } from './script';
 
 /*
  * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Riesgos y pruebas; criterio 3 del brief): Repetir desde un
@@ -64,6 +66,7 @@ const terminal = useTerminalCapture();
 
 const TODAY = new Date('2026-11-18T15:00:00Z');
 const INITIAL: RepeatState = { advanced: { currencyCode: 'ARS', sameCurrency: false } };
+const PAGE_SAVE_FAILED = 'Las facturas C del punto de venta 3 (producción) que trajo ARCA no se pudieron guardar';
 
 type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
 
@@ -197,6 +200,74 @@ describe('Repetir A, B y C desde lo guardado (LIBRO-1 PR 3b)', () => {
     expect(store.saved).not.toHaveLength(0);
     expect(textsOf(script.chooseStep.mock.calls).join('\n')).not.toMatch(ANY_LEGEND);
     expect(terminal.text()).not.toMatch(ANY_LEGEND);
+  });
+});
+
+/*
+ * Elegir de una tanda de "Cargar más" mientras lo traído sigue guardándose (la base tomada por otro ARCLI): Repetir
+ * sigue enseguida con lo elegido, sin esperar ni descartarlo, y lo que pasó al guardar se avisa en la próxima pantalla.
+ */
+describe('Repetir con el guardado de "Cargar más" pendiente', () => {
+  afterEach(async () => {
+    await finishPageSaves();
+  });
+
+  it('lo elegido de la tanda nueva sigue enseguida y el guardado fallido se avisa después', async () => {
+    const example = at(ABC_CASES, 1);
+
+    localData.store = () => memoryVoucherRecordStore();
+
+    const fromArca = await repeatAbc('testing', example);
+    const records = memoryVoucherRecordStore();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let saves = 0;
+
+    // El primer guardado (la primera tanda) pasa; el de "Cargar más" espera a `release` y falla.
+    localData.store = () => ({
+      ...records,
+      saveAll: async (list) => {
+        saves += 1;
+
+        if (saves > 1) {
+          await gate;
+          throw new LocalDataError('locked', 'base falsa: locked');
+        }
+
+        return records.saveAll(list);
+      },
+    });
+
+    const gateway = arcaHistory([issuedInvoice(15), example.invoice]);
+    const session = createLocalFirstSession('produccion', gateway, { config: { filasPorLista: 1 } });
+
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, 'Cargar más'],
+      ...example.steps.slice(2),
+    ]);
+    // La segunda lista mientras carga es la de la tanda nueva, con su guardado pendiente: se elige la 14 ahí.
+    script.chooseStepWhileLoading.mockImplementation(async (...args) => {
+      if (script.chooseStepWhileLoading.mock.calls.length === 2) {
+        const fourteenth = onlyChoices(args[1]).find((choice) => String(choice.name).includes('00003-00000014'));
+
+        return { answer: fourteenth?.value } as never;
+      }
+
+      return { loaded: await args[4] };
+    });
+
+    const state = await runWizard(repeatSteps(session, 3, TODAY), INITIAL);
+
+    expect(state && buildInvoiceInput(state, session.runtime)).toEqual(fromArca.input);
+    expect(terminal.text()).not.toContain(PAGE_SAVE_FAILED);
+
+    release();
+    await finishPageSaves();
+
+    expect(terminal.text()).toContain(PAGE_SAVE_FAILED);
   });
 });
 

@@ -1,0 +1,12 @@
+import { renderPanel } from '../primitives/renderPanel';
+import { colorize } from '../primitives/text';
+
+/**
+ * Un comando para copiar, con el texto que lo presenta arriba: borde `command`, sin borde a la derecha, así se copia sin
+ * arrastrar caracteres; el texto atenuado y el comando en `info` pegado debajo. Lo usan "Esto equivale a:" del asistente
+ * y cómo actualizar, con el mismo aspecto.
+ */
+export function commandPanel(text: string, command: string): string {
+  // El borde `command` no parte ni alinea las líneas: la terminal las ajusta y el comando se copia entero.
+  return renderPanel({ borderType: 'command', content: [colorize(text, 'muted'), colorize(command, 'info')] });
+}

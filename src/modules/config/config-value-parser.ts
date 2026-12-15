@@ -23,7 +23,7 @@ import {
   arcliEnvironmentSchema,
   arcliPdfModeSchema,
 } from './config.schemas';
-import type { CanonicalConfigKey } from './config-key-table';
+import type { ValueConfigKey } from './config-key-table';
 
 /**
  * Como se nombra el valor en un mensaje: con la clave si se sabe (\`config establecer\`) o "El valor" en el modo
@@ -243,7 +243,7 @@ function parseLogoPath(value: string, files: LocalFiles): string {
  * rutas (certificado, clave, logo, navegador) para validarlas.
  */
 export function parseConfigValue(
-  key: CanonicalConfigKey,
+  key: ValueConfigKey,
   value: string,
   files: LocalFiles,
   displayKey?: string,

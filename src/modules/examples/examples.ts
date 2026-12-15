@@ -269,13 +269,14 @@ function formatExportNoteExample(kind: ExportVoucherKind): string {
 }
 
 /** La E no comparte flags de receptor ni de IVA con A, B y C: sus ejemplos se arman aparte. */
-function formatExportExample(): string {
+function formatExportExample(dates: ExampleDates): string {
   const { family, letter, shortcut } = EXPORT_VOUCHER_KIND;
   const fullFlags = [
     '--id-impositivo "12-3456789"',
     '--tipo-expo 2',
     '--item "001|Servicios de consultoría|10|150|unidades"',
-    '--fecha-pago 15/11',
+    // Relativa a hoy, como el vencimiento de A, B y C: una fija queda antes del comprobante medio año (ARCA 1674).
+    `--fecha-pago ${dates.paymentDue}`,
     '--forma-pago "Transferencia Internacional"',
     '--obs-comerciales "Orden de compra 778"',
   ];
@@ -297,14 +298,14 @@ function formatExportExample(): string {
   ].join('\n');
 }
 
-function exportFamilyExample(family: string): string[] {
+function exportFamilyExample(family: string, dates: ExampleDates): string[] {
   const kind = getExportVoucherKindByFamily(family);
 
   if (!kind) {
     return [];
   }
 
-  return ['', '', isExportNote(kind) ? formatExportNoteExample(kind) : formatExportExample()];
+  return ['', '', isExportNote(kind) ? formatExportNoteExample(kind) : formatExportExample(dates)];
 }
 
 /** El comando minimo por shortcut (`arcli nca -m 1 --cs ...`), sin modo de ejecucion. Lo usa tambien la ayuda. */
@@ -336,7 +337,11 @@ export function renderExamples(today = new Date(), version?: string): string {
     '',
     ISSUER_HINT,
     '',
-    ...VOUCHER_FAMILIES.flatMap((family) => [renderFamilyExamples(family, dates), ...exportFamilyExample(family), '']),
+    ...VOUCHER_FAMILIES.flatMap((family) => [
+      renderFamilyExamples(family, dates),
+      ...exportFamilyExample(family, dates),
+      '',
+    ]),
     '',
   ].join('\n');
 }

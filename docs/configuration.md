@@ -24,6 +24,8 @@ arcli config ruta
 
 Si el archivo no existe, `arcli config` lo crea automáticamente.
 
+ARCLI escribe `config.json` al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` cuando guarda `cert.<entorno>` y `key.<entorno>`, o el asistente) y para completar los valores por defecto que le falten. Desde la 2.8.0, abrir ARCLI o mirar la config no lo toca, y las claves que esa versión no conoce (las de una versión más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, también las de adentro de cada cuenta de `cuentas`, aunque no salgan en `arcli config` ni en `--json`. Con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perder lo que no conoce.
+
 En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `plugins/` y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
 `arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "automático" (navegador), "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
@@ -51,9 +53,11 @@ Los arma `arcli certificado`: casi nunca hace falta tocarlas.
 | `key.testing`     | string | ninguno           | Ruta a la clave privada de testing    |
 | `key.produccion`  | string | ninguno           | Ruta a la clave privada de producción |
 
+En macOS y Linux, si otros usuarios de la computadora pueden leer la clave privada (permisos de grupo u otros, como el `644` con que se crean muchos archivos), `config establecer key.*` la guarda igual y avisa con el comando para dejarla solo tuya, por ejemplo `chmod 600 '/ruta/a/mi clave.key'` (en `avisos` con `--json`); `config revisar` lo repite mientras siga así. En Windows no se avisa. Las claves que genera `arcli certificado` ya quedan solo para vos.
+
 ### Al facturar
 
-Valores por defecto, para no repetir flags.
+Valores por defecto, para no repetir flags. Al facturarle a un cliente guardado con `--cliente`, sus valores habituales (concepto, alícuota, moneda, condición de venta) le ganan a estos (ver [Clientes](clientes.md#agregar)).
 
 | Clave             | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                                                                                                                |
 | ----------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -72,28 +76,35 @@ Solo si emitís Factura de Crédito Electrónica.
 
 | Clave          | Tipo    | Valor por defecto | Descripción                                                                                                                                                                  |
 | -------------- | ------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cuenta`       | string  | ninguno           | CBU del emisor y, si lo tiene, su alias (solo facturas FCE). Ver [Cuenta bancaria](#cuenta-bancaria)                                                                         |
+| `cuenta`       | string  | ninguno           | CBU del emisor y, si lo tiene, su alias (solo facturas FCE). Se pueden guardar varias, con una predeterminada. Ver [Cuenta bancaria](#cuenta-bancaria)                       |
 | `cbu`          | string  | ninguno           | **Para guardarla, deprecada hasta la 3.0.0: usá `cuenta`.** CBU del emisor. Se validan los 22 dígitos y sus [dos verificadores](validation-rules.md#crédito-electrónico-fce) |
 | `aliasCbu`     | string  | ninguno           | **Para guardarla, deprecada hasta la 3.0.0: usá `cuenta`.** Alias del CBU. Se informa solo si el CBU del comprobante es el de `cbu`                                          |
 | `verificarFce` | boolean | `false`           | Consultar el régimen FCE del receptor al facturar                                                                                                                            |
 
 #### Cuenta bancaria
 
-`cuenta` guarda el CBU y su alias juntos. Es la única clave con dos valores: el alias es opcional.
+`cuenta` guarda el CBU y su alias juntos. Es la única clave con dos valores: el alias es opcional. Se pueden guardar varias cuentas, cada una con un nombre corto; una es la **predeterminada**, la que va en una factura FCE sin `--cbu` ni `--cuenta`. Para facturar con otra, `--cuenta <nombre|CBU>` o la clave `cuenta` de `--cargar` (ver [Facturas de crédito electrónica](fce.md)).
 
 ```bash
 arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu
 arcli config establecer cuenta 0110599520000012345678
+arcli config agregar cuenta 0170099220000067797370 otro.alias --nombre galicia
+arcli config establecer cuenta galicia
+arcli config eliminar cuenta galicia
 arcli config eliminar cuenta
 ```
 
-- **Sin alias, borra el guardado** y lo avisa, aunque el CBU sea el mismo.
-- Si el CBU o el alias no son válidos, no se guarda ninguno.
-- `eliminar cuenta` borra los dos, y avisa si había un alias.
+- `establecer cuenta <CBU> [ALIAS]` es "esta es mi cuenta": la deja predeterminada. Si el CBU ya está guardado, le cambia el alias (**sin alias, le borra el que tenía** y lo avisa); si no, la suma. La anterior sigue guardada, con su alias, y el aviso lo dice.
+- `agregar cuenta <CBU> [ALIAS]` suma una sin cambiar la predeterminada. La primera que se guarda es la predeterminada; otra, con `--predeterminada`. `--nombre` le pone un nombre corto; sin él, es `cuenta-` y los últimos 4 dígitos del CBU (`cuenta-7370`). Un CBU o un nombre que ya está es `INPUT_VALIDATION_ERROR`.
+- `establecer cuenta <nombre>` usa por defecto una guardada. El nombre se escribe como el alias de un cliente: sin importar mayúsculas ni tildes, y no puede ser solo números (se leería como un CBU). Con un alias es error: el alias va con el CBU.
+- `eliminar cuenta <nombre|CBU>` borra esa. Si era la predeterminada y queda una sola, esa pasa a serlo; si quedan varias, ninguna, el aviso dice cómo elegir y `config revisar` lo recuerda. Si era la cuenta habitual de algún cliente guardado ([Clientes](clientes.md)), se borra igual y un aviso (en `avisos` con `--json`) dice a cuáles, con `arcli clientes editar <cliente> --cuenta <nombre>` para elegirles otra (o `--sin-cuenta` para sacársela, lo único si era la última): el cliente la conserva y facturarle una FCE es un error hasta que la cambies. Si la agenda no se puede leer, la cuenta se borra igual y el aviso dice que no se pudo revisar. Sin cuál, con una sola guardada la borra con su alias, como antes; con varias es error con la lista.
+- Si el CBU o el alias no son válidos, no se guarda nada.
 - Un alias que empieza con guion va después de `--`, para que no se lea como una opción: `arcli config establecer -- cuenta 0110599520000012345678 -mi.alias`. Los flags, como `--json`, van antes.
-- En el archivo y en `arcli config --json` siguen siendo `cbu` y `aliasCbu`: leerlos no está deprecado.
+- En el archivo y en `arcli config --json`, `cbu` y `aliasCbu` siguen siendo la predeterminada: leerlos no está deprecado. La lista va en `cuentas` (`nombre`, `cbu`, `alias`), solo si hay más de una o una con nombre propio: con una sola, el archivo queda como antes. `arcli config --json` trae la lista en `cuentas`, con `predeterminada`, si hay alguna cuenta (también la de una config que solo tiene `cbu`).
+- Una factura FCE sin `--cbu` ni `--cuenta`, con cuentas guardadas y ninguna predeterminada, es `INPUT_VALIDATION_ERROR`: la sugerencia nombra las cuentas y cómo elegir una.
+- En el asistente, Configuración → **Cuentas bancarias** muestra las guardadas y deja agregar, eliminar, cambiar el alias y elegir la predeterminada ([Modo interactivo](modo-interactivo.md#configuración)).
 
-`config establecer` y `config eliminar` todavía aceptan `cbu` y `aliasCbu`, con un aviso, hasta la 3.0.0. `establecer cbu` con otro CBU que el guardado borra el alias, que es del anterior, y lo avisa; sin CBU guardado, el alias queda y el aviso dice que se va a usar. `eliminar cbu` borra también el alias, y `eliminar aliasCbu`, solo el alias.
+`config establecer` y `config eliminar` todavía aceptan `cbu` y `aliasCbu`, con un aviso, hasta la 3.0.0. `establecer cbu` cambia la predeterminada como `establecer cuenta`, pero sin tocar el alias de una cuenta guardada: otro CBU queda sin alias y la anterior sigue guardada con el suyo; sin CBU guardado, el alias suelto queda y el aviso dice que se va a usar. `eliminar cbu` borra la predeterminada con su alias, como `eliminar cuenta <predeterminada>`, y `eliminar aliasCbu`, solo el alias de la predeterminada.
 
 ### Exportación
 
@@ -196,7 +207,7 @@ Reglas:
 - si no hay ninguno de los dos, ARCLI usa `cert.<entorno>` y `key.<entorno>`;
 - si configurás solo la mitad del par (por ejemplo, el certificado pero no la clave), el comando de exportación corta antes de ir a ARCA con un error de configuración.
 
-Las claves aparecen en la sección **Certificados** de `arcli config`, se validan como PEM al guardarlas y `arcli config revisar` avisa si el par quedó incompleto o si el certificado de exportación está por vencer.
+Las claves aparecen en la sección **Certificados** de `arcli config`, se validan como PEM al guardarlas y `arcli config revisar` avisa si el par quedó incompleto, si el certificado de exportación está por vencer o si otros usuarios pueden leer la clave, como con `key.*`.
 
 El par propio también entra en el aviso de vencimiento de los comandos y del asistente, como "El certificado de exportación de testing vence…". Con él, los comandos de la `E` no avisan por el general de ese entorno. Para renovarlo, sacá uno nuevo en ARCA, autorizalo a `wsfex` y cargalo con `config establecer exportacion.cert.<entorno>` (y `exportacion.key.<entorno>` si cambió la clave): `arcli certificado` renueva el general.
 
@@ -270,6 +281,7 @@ arcli config revisar --json
 - el estado de la config persistente
 - el vencimiento de los certificados de los dos entornos
 - la validación real (CUIT, certificado y clave legibles) del entorno por defecto y de cualquier otro que tenga `cert` o `key` configurados
+- los permisos de las claves privadas (`key.*` y `exportacion.key.*`): en macOS y Linux, un aviso por cada una que pueden leer otros usuarios, con el `chmod 600` exacto. Con los permisos bien, o en Windows, no suma chequeos
 - el plugin de PDF, como `arcli pdf estado`: si está instalado, si es la versión que usa ARCLI y si encontró un navegador. Con `pdf=siempre` avisa si falta; con `preguntar` (por defecto) lo revisa solo si está instalado, y con `nunca`, no lo revisa. El plugin nunca bloquea la emisión.
 
 No recibe `--testing` ni `--produccion`: revisa los dos entornos de una vez.
@@ -287,10 +299,11 @@ Con problemas sale igual con exit code `0`. `ok` es `true` solo si todos los che
 ```bash
 arcli config establecer puntoVenta 3
 arcli config establecer cuenta 0110599520000012345678 mi.alias.cbu
+arcli config agregar cuenta 0170099220000067797370 --nombre galicia
 arcli config eliminar puntoVenta
 ```
 
-Las claves llevan un valor; `cuenta`, dos: el CBU y su alias (opcional).
+Las claves llevan un valor; `cuenta`, dos: el CBU y su alias (opcional). `config agregar cuenta` suma otra cuenta bancaria sin borrar las guardadas ([Cuenta bancaria](#cuenta-bancaria)).
 
 Un valor inválido no se guarda y es `INPUT_VALIDATION_ERROR`: el mensaje nombra la clave, el valor recibido y, en las claves con una lista cerrada, los valores válidos (por ejemplo, `` `emisor.condicionIva` no acepta "Inscripto". Valores válidos: … ``), y la sugerencia lleva a `arcli config establecer --ayuda`. Una clave que no existe también es `INPUT_VALIDATION_ERROR`.
 
@@ -312,16 +325,16 @@ La ruta se guarda absoluta, así que podés pasarla relativa a la carpeta donde 
 
 No son claves de config. Las de color, `FORCE_HYPERLINK` y `ARCLI_ASCII` cambian solo cómo se ve la salida humana; el JSON no cambia.
 
-| Variable                    | Efecto                                                                                                                                                                                                                |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NO_COLOR`                  | Desactiva los colores                                                                                                                                                                                                 |
-| `FORCE_COLOR`               | `1` fuerza los colores aunque la salida no sea una terminal (por defecto, con la salida redirigida no hay colores); `0` o `false` los apaga                                                                           |
-| `TERM=dumb`                 | Desactiva los colores, como en terminales que no entienden códigos de escape (Emacs `M-x shell`, algunas consolas de CI). `FORCE_COLOR` gana sobre `TERM=dumb` y `NO_COLOR` gana sobre los dos                        |
-| `ARCLI_ASCII=1`             | Dibuja los paneles y los símbolos con ASCII puro (`+`, `-`, `\|`), para terminales o fuentes que no muestran los caracteres de caja Unicode. Las tildes y la `ñ` se mantienen                                         |
-| `FORCE_HYPERLINK=0`         | Apaga los links clickeables en las rutas (con `1` los fuerza). Por defecto se usan en terminales que los soportan, como VS Code, iTerm2 o Windows Terminal                                                            |
-| `ARCLI_CONFIG_DIR`          | Usa otra carpeta de config, con su `config.json`, tickets, plugins y certificados. Sirve para tener una config aparte (otro CUIT, pruebas) sin tocar la de siempre. `arcli config ruta` muestra la que se está usando |
-| `NO_UPDATE_NOTIFIER`        | Desactiva el aviso de nueva versión, también en el modo interactivo. Tampoco aparece con `CI`, con `--json` ni si stderr no es una terminal                                                                           |
-| `PUPPETEER_EXECUTABLE_PATH` | Ruta del navegador para el PDF (ver [PDF](pdf.md#el-plugin-de-pdf))                                                                                                                                                   |
+| Variable                    | Efecto                                                                                                                                                                                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NO_COLOR`                  | Desactiva los colores                                                                                                                                                                                                                                                 |
+| `FORCE_COLOR`               | `1` fuerza los colores aunque la salida no sea una terminal (por defecto, con la salida redirigida no hay colores); `0` o `false` los apaga. Los comandos entre backticks se pintan solo en una terminal: forzados a un pipe o a un archivo, quedan con los backticks |
+| `TERM=dumb`                 | Desactiva los colores, como en terminales que no entienden códigos de escape (Emacs `M-x shell`, algunas consolas de CI). `FORCE_COLOR` gana sobre `TERM=dumb` y `NO_COLOR` gana sobre los dos                                                                        |
+| `ARCLI_ASCII=1`             | Dibuja los paneles y los símbolos con ASCII puro (`+`, `-`, `\|`), para terminales o fuentes que no muestran los caracteres de caja Unicode. Las tildes y la `ñ` se mantienen. Los comandos dentro de un texto quedan entre backticks, sin su color                   |
+| `FORCE_HYPERLINK=0`         | Apaga los links clickeables en las rutas (con `1` los fuerza). Por defecto se usan en terminales que los soportan, como VS Code, iTerm2, Warp o Windows Terminal                                                                                                      |
+| `ARCLI_CONFIG_DIR`          | Usa otra carpeta de config, con su `config.json`, tickets, plugins y certificados. Sirve para tener una config aparte (otro CUIT, pruebas) sin tocar la de siempre. `arcli config ruta` muestra la que se está usando                                                 |
+| `NO_UPDATE_NOTIFIER`        | Desactiva el aviso de nueva versión, también en el modo interactivo. Tampoco aparece con `CI`, con `--json` ni si stderr no es una terminal                                                                                                                           |
+| `PUPPETEER_EXECUTABLE_PATH` | Ruta del navegador para el PDF (ver [PDF](pdf.md#el-plugin-de-pdf))                                                                                                                                                                                                   |
 
 ## Qué conviene guardar
 

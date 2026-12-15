@@ -199,6 +199,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
       telefono: '11 4444-5555',
       ultimoUsoEl: '2026-11-28T15:00:00.000Z',
       ultimosComprobantes: [],
+      valoresHabituales: { abc: null, e: null },
     });
   });
 
@@ -220,6 +221,7 @@ describe('arcli clientes ver (CLIENTES-1 PR 2)', () => {
       padronConsultadoEl: null,
       telefono: null,
       ultimoUsoEl: null,
+      valoresHabituales: { abc: null, e: null },
     });
     expect(Object.keys(shown).sort()).toEqual([...CLIENT_KEYS, 'avisos', 'ultimosComprobantes'].sort());
   });

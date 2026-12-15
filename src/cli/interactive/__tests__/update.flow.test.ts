@@ -68,6 +68,33 @@ describe('runUpdateFlow', () => {
     expect(stripAnsi(output)).toContain('Comando copiado');
   });
 
+  it('el comando que queda va en un panel de comando, como "Esto equivale a:": pegado debajo del texto', async () => {
+    vi.mocked(fetchChangelog).mockResolvedValueOnce(undefined);
+    vi.mocked(chooseStep).mockResolvedValueOnce('cerrar').mockResolvedValueOnce('cerrar');
+
+    await runUpdateFlow(UPDATE);
+
+    const lines = stripAnsi(output).split('\n');
+    const text = lines.findIndex((line) => line.startsWith('▎ Comando copiado.'));
+
+    expect(text).toBeGreaterThan(-1);
+    expect(lines[text]).toContain('volvé a abrir ARCLI');
+    expect(lines[text + 1]).toBe('▎ npm install -g arcli@latest');
+  });
+
+  it('sin portapapeles, el aviso y el comando para escribir, también en un panel de comando', async () => {
+    vi.mocked(fetchChangelog).mockResolvedValueOnce(undefined);
+    vi.mocked(copyToClipboard).mockReturnValueOnce(false);
+    vi.mocked(chooseStep).mockResolvedValueOnce('cerrar').mockResolvedValueOnce('cerrar');
+
+    await runUpdateFlow(UPDATE);
+
+    const lines = stripAnsi(output).split('\n');
+    const text = lines.findIndex((line) => line.startsWith('▎ Abrí una terminal nueva'));
+
+    expect(lines[text + 1]).toBe('▎ npm install -g arcli@latest');
+  });
+
   it('si no se puede copiar, muestra el comando para escribirlo', async () => {
     vi.mocked(fetchChangelog).mockResolvedValueOnce(undefined);
     vi.mocked(copyToClipboard).mockReturnValueOnce(false);

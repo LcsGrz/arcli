@@ -15,12 +15,15 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
 import { afterEach, expect } from 'vitest';
 
 import type { Clock } from '../../../lib/time/clock';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
 import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import { latestVersion } from '../migrations';
 import { openSqliteVoucherRecordStore, type SqliteVoucherRecordStoreOptions } from '../sqlite-voucher-record-store';
+import { VOUCHERS_MIGRATIONS } from '../vouchers-schema';
 
 /**
  * Lo compartido por los tests de los datos locales (ARQ-12 PR 4a): carpetas temporales, un reloj fijo, comprobantes
@@ -35,6 +38,8 @@ export const NOW = '2026-11-26T15:00:00.000Z';
 /** `'arcl'`: el `application_id` de las bases de ARCLI. */
 export const APPLICATION_ID = 1634886508;
 export const SCHEMA_V1 = 1000;
+/** La última versión de comprobantes.db: la de una base recién creada (la v1 más sus menores). */
+export const SCHEMA_LATEST = latestVersion(VOUCHERS_MIGRATIONS);
 
 /** El sistema no aplica los permisos POSIX (Windows) o el usuario los saltea (root). */
 export const withPermissions = process.platform !== 'win32' && process.getuid?.() !== 0;
@@ -199,7 +204,7 @@ export async function expectLocalDataError(promise: Promise<unknown>, reason: st
 
 /** Lo que `save` devuelve además cuando tuvo que apartar una base dañada y reponerla (ARQ-12 PR 4b). */
 export interface Recovery {
-  /** Donde quedó la dañada: `comprobantes.danada-<fecha>.db`, en la carpeta de la base. */
+  /** Donde quedó la dañada: `comprobantes.rota-<fecha>.db`, en la carpeta de la base. */
   readonly setAside: string;
   /** La copia desde la que se repuso; sin copia sana, `undefined` (base vacía v1). */
   readonly restoredFrom?: string;
@@ -277,4 +282,57 @@ export function caes(file: string): string[] {
       .all()
       .map(({ cae }) => String(cae)),
   );
+}
+
+/** La base que tiene otro hilo (`holdInWorker`). */
+interface HeldInWorker {
+  /** Cuándo terminó el hilo. */
+  readonly done: Promise<unknown>;
+  /** Si todavía la tiene. */
+  readonly held: () => boolean;
+  /** Le pide que la suelte ya, sin esperar a los `holdMs`. */
+  readonly release: () => void;
+  /** Si la soltó porque se lo pidieron (`release`) y no porque pasaron los `holdMs`; `undefined` si todavía la tiene. */
+  readonly releasedOnRequest: () => boolean | undefined;
+}
+
+/**
+ * Otro hilo abre `file` y corre `sql` (que toma la base: `BEGIN IMMEDIATE`, o `BEGIN; SELECT …` para leer), y la suelta
+ * (`ROLLBACK`) cuando se lo piden (`release`) o, si nadie se lo pide, a los `holdMs`. Vuelve cuando ya la tomó.
+ */
+export async function holdInWorker(file: string, sql: string, holdMs: number): Promise<HeldInWorker> {
+  // [0]: 1 tomada, 2 suelta. [1]: 1 si se pidió soltarla. [2]: 1 si la soltó por el pedido, 2 por los `holdMs`.
+  const state = new Int32Array(new SharedArrayBuffer(12));
+  const worker = new Worker(
+    `
+    const { workerData } = require('node:worker_threads');
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+    const { file, sql, holdMs, state } = workerData;
+    const database = new DatabaseSync(file, { timeout: 1000 });
+    database.exec(sql);
+    Atomics.store(state, 0, 1);
+    Atomics.notify(state, 0);
+    const woke = Atomics.wait(state, 1, 0, holdMs);
+    Atomics.store(state, 2, woke === 'timed-out' ? 2 : 1);
+    database.exec('ROLLBACK');
+    database.close();
+    Atomics.store(state, 0, 2);
+    `,
+    { eval: true, workerData: { file, holdMs, sql, state } },
+  );
+  const done = new Promise((resolve) => worker.once('exit', resolve));
+
+  while (Atomics.load(state, 0) === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  return {
+    done,
+    held: () => Atomics.load(state, 0) === 1,
+    release: () => {
+      Atomics.store(state, 1, 1);
+      Atomics.notify(state, 1);
+    },
+    releasedOnRequest: () => (Atomics.load(state, 0) === 2 ? Atomics.load(state, 2) === 1 : undefined),
+  };
 }

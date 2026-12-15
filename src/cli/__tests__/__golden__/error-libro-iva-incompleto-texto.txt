@@ -1,0 +1,36 @@
+$ arcli libro-iva --periodo 11/2026
+exit: 1
+--- stdout ---
+
+--- stderr ---
+
++-------- LIBRO IVA INCOMPLETO --------+
+|                                      |
+|  El libro de 11/2026 no está         |
+|  completo: no escribí ningún         |
+|  archivo.                            |
+|                                      |
+|  Números que no están en ARCLI       |
+|  1. factura A 102 del pv 3: `arcli   |
+|     consultar fa 102 --pv 3`         |
+|                                      |
+|  Fin de mes sin confirmar            |
+|  2. facturas A del pv 3: no sé si    |
+|     hubo después de lo guardado.     |
+|     `arcli ultimos fa --pv 3`,       |
+|     desde el 11/12/2026              |
+|                                      |
+|  Revisé facturas A del pv 3. Si      |
+|  emitiste con otro tipo o punto de   |
+|  venta (por ejemplo, desde           |
+|  Comprobantes en línea), traelo      |
+|  antes con `arcli ultimos <atajo>    |
+|  --pv <punto de venta>`.             |
+|                                      |
+|  Sugerencia                          |
+|  Corré esos comandos y volvé a       |
+|  `arcli libro-iva --periodo          |
+|  11/2026`.                           |
+|                                      |
++--------------------------------------+
+

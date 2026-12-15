@@ -1,0 +1,12 @@
+exit: 1
+--- stdout ---
+
+--- stderr ---
+
+{
+  "codigo": "INPUT_VALIDATION_ERROR",
+  "detalles": null,
+  "error": "Diciembre de 2026 todavía no terminó.",
+  "sugerencia": "Probá con un mes cerrado, como `--periodo 11/2026`."
+}
+

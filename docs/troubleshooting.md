@@ -277,6 +277,7 @@ arcli fc ayuda
 - **Síntoma:** `La factura de crédito electrónica ... requiere el CBU del emisor.`
 - **Causa:** ARCA exige el CBU del emisor en toda factura FCE (10168).
 - **Solución:** pasar `--cbu <22 dígitos>` o configurarlo una vez con `arcli config establecer cuenta <CBU> [ALIAS]`.
+- **Con cuentas guardadas:** si ninguna es la predeterminada (por ejemplo, después de eliminar la predeterminada con varias guardadas), el error lo dice y nombra las cuentas. Elegí una para esa factura con `--cuenta <nombre>` (o la clave `cuenta` de `--cargar`), o la predeterminada con `arcli config establecer cuenta <nombre>`, que conserva su alias, o desde Configuración → Cuentas bancarias en el asistente.
 - **Documentación relacionada:** [Crédito electrónico (FCE)](validation-rules.md#crédito-electrónico-fce)
 
 ### CBU con el dígito verificador mal
@@ -392,7 +393,7 @@ arcli fc ayuda
 - **Severidad:** ocasional
 - **Síntoma:** `ARCA no contestó en 30 segundos.`, `WSAA no contestó en 60 segundos.` o, al emitir, `No se pudo confirmar la emisión: ARCA no contestó en 120 segundos.` (o `WSAA no contestó en 60 segundos.`, si era el login de la misma llamada)
 - **Causa:** ARCA está lenta o caída, o la conexión se quedó sin respuesta. ARCLI espera cada pedido hasta 30 segundos si es una consulta, 60 si es el login en WSAA y 120 si es la emisión, aunque la respuesta esté llegando de a poco. Son fijos y no se reintenta solo.
-- **Solución:** si era una consulta o el login previo, sin ese texto, probá de nuevo en unos minutos; con `arcli estado` ves si ARCA responde. Si estabas verificando una emisión, repetí la consulta y no la emisión. Si dice `No se pudo confirmar la emisión`, **no reintentes**: ARCLI dejó de esperar, pero ARCA pudo autorizarlo igual. Seguí los pasos de [No se pudo confirmar la emisión](#no-se-pudo-confirmar-la-emisión-emission_uncertain). Si solo avisa (régimen FCE, permiso de embarque, rango de la cotización, o una tabla de la `E` que no hace falta para emitir), el comprobante sigue sin ese control. Si la tabla es obligatoria, o vencen dos consultas de la `E`, corta antes de emitir.
+- **Solución:** si era una consulta o el login previo, sin ese texto, probá de nuevo en unos minutos; con `arcli estado` ves si ARCA responde. Si estabas verificando una emisión, repetí la consulta y no la emisión. Si dice `No se pudo confirmar la emisión`, **no reintentes**: ARCLI dejó de esperar, pero ARCA pudo autorizarlo igual. Seguí los pasos de [No se pudo confirmar la emisión](#no-se-pudo-confirmar-la-emisión-emission_uncertain). Si solo avisa (régimen FCE, permiso de embarque, rango de la cotización, o una tabla de la `E` que no hace falta para emitir), el comprobante sigue sin ese control. Si la tabla es obligatoria, o vencen dos consultas de la `E` en la misma vista previa, corta antes de emitir. En el asistente, una tabla de la `E` que no contestó a tiempo no se vuelve a esperar en la vista previa del mismo comprobante, y un plazo vencido no cuenta para cortar: elegís **Seguir igual** o **Volver a consultar** (si la tabla es obligatoria, solo **Volver a consultar** o volver a la última pregunta) ([Factura E: no se pudo consultar una tabla de WSFEX](#factura-e-no-se-pudo-consultar-una-tabla-de-wsfex)).
 - **Documentación relacionada:** [Códigos de error](input-output.md#códigos-de-error)
 
 ### ARCA contestó sin el último número
@@ -406,7 +407,7 @@ arcli fc ayuda
 ### No se pudo consultar un comprobante (`ARCA_VOUCHER_QUERY_ERROR`)
 
 - **Severidad:** ocasional
-- **Síntoma:** `ARCA devolvió un error al consultar el comprobante 00003-00000099 y no se sabe si existe: …` (o `una respuesta inesperada`) con `ultimos` o `consultar`, con el asociado de una nota `E` o en el asistente. En la `E` el texto y la sugerencia son los mismos, pero un error de ARCA sale con el código `ARCA_EXPORT_ERROR` (en el asociado de una nota `E`, el texto dice `el comprobante asociado`). En una nota A, B, C o FCE sale como aviso, sin ese código: `No se pudo verificar en ARCA …`.
+- **Síntoma:** `ARCA devolvió un error al consultar el comprobante 00003-00000099 y no se sabe si existe: …` (o `una respuesta inesperada`) con `ultimos` o `consultar`, con el asociado de una nota `E` o en el asistente. En la `E` el texto y la sugerencia son los mismos, pero un error de ARCA sale con el código `ARCA_EXPORT_ERROR` (en el asociado de una nota `E` con `--ar` y en la vista previa del asistente, el texto dice `el comprobante asociado`; al elegirlo en el selector del asistente, `el comprobante 00004-…`, como en A, B y C). En una nota A, B, C o FCE sale como aviso, sin ese código: `No se pudo verificar en ARCA …`.
 - **Causa:** ARCA contestó la consulta con un error que no es el 602 (el que dice que no existe; en la `E`, el 1020) o con una respuesta inesperada, sin los datos del comprobante (en la `E`, número, tipo de exportación o moneda). Hasta la 2.6.0, `consultar` daba `VOUCHER_NOT_FOUND` y `ultimos` mostraba una lista vacía o incompleta.
 - **`El comprobante … existe, con el CAE …, pero ARCLI no pudo leer los datos`** (por ejemplo, sin fecha o, en la `E`, con un tipo de exportación que ARCLI no conoce): ya está emitido, no lo repitas. `ultimos` lo muestra en su lugar, con su número y su CAE, y avisa; las listas del asistente lo saltean con un aviso que lo nombra. Como asociado de una nota A, B, C o FCE, la nota sigue con un aviso de lo que queda sin controlar (una FCE sin `--afecha` frena y pide la fecha); el asistente pide otro o emitirla por comando.
 - **Solución:** leer el mensaje de ARCA: si es pasajero, volver a consultar en unos minutos; si no, corregir lo que dice. Si se repite, no insistir. Si estabas verificando una emisión sin confirmar, **no la reintentes** hasta ver si el comprobante existe: se puede duplicar. En una nota A, B, C o FCE, si el punto de venta del asociado no es de web service, el aviso lo dice y la nota sigue: pasá su fecha con `--afecha`.
@@ -423,7 +424,7 @@ arcli fc ayuda
 ### El comprobante excede el tope de tu categoría de Monotributo
 
 - **Severidad:** ocasional, solo monotributistas y no es un rechazo
-- **Síntoma:** el comprobante sale aprobado u observado con la observación `10236` ("El monto del comprobante emitido, excede el límite establecido para su categoría de Monotributo") o `10235` ("excede el límite establecido para la categoría máxima de Monotributo"). Con CAEA son la `817` y la `816`.
+- **Síntoma:** el comprobante sale aprobado u observado con la observación `10236` ("El monto del comprobante emitido, excede el límite establecido para su categoría de Monotributo") o `10235` ("excede el límite establecido para la categoría máxima de Monotributo"). Con CAEA son la `817` y la `816`; en la `E`, la `15` y la `14`.
 - **Causa:** ARCA compara el importe del comprobante con el tope de tu categoría (o de la máxima). No es un rechazo: el comprobante está emitido.
 - **Solución:** con la `10236`, tenelo en cuenta para la próxima recategorización. Con la `10235`, ARCA avisa que quedarías excluido del Monotributo y que tendrías que darte de alta en el régimen general: consultalo con tu contador. Los topes de cada categoría están en `arcli monotributo`.
 - **Documentación relacionada:** [Rechazos de ARCA por código](#rechazos-de-arca-por-código)
@@ -473,7 +474,7 @@ Cuando ARCA rechaza o deja una observación con alguno de estos códigos, `suger
 | `10152`         | En productos o FCE, la fecha es futura y cae en otro mes                                                                                                                       | Ver [Fecha del comprobante fuera de rango](#fecha-del-comprobante-fuera-de-rango)                                                                                                                        |
 | `10243`         | El IVA receptor no es válido para la letra                                                                                                                                     | Ver [El comprobante no admite el IVA receptor](#el-comprobante-no-admite-el-iva-receptor)                                                                                                                |
 | `10154`         | La nota FCE de anulación necesita que el comprador haya rechazado antes el asociado, y no lo rechazó                                                                           | Ver [ARCA rechaza la nota FCE de anulación](#arca-rechaza-la-nota-fce-de-anulación)                                                                                                                      |
-| `10174`         | El CBU de la factura FCE no está registrado a nombre del emisor                                                                                                                | Usá un CBU propio registrado en ARCA (`--cbu` o la clave `cuenta`)                                                                                                                                       |
+| `10174`         | El CBU de la factura FCE no está registrado a nombre del emisor                                                                                                                | Usá un CBU propio registrado en ARCA (`--cbu`, `--cuenta` o la clave `cuenta`)                                                                                                                           |
 | `10119`         | La cotización está fuera del rango que acepta ARCA: entre el 2 % y el 500 % de la oficial                                                                                      | Revisá `--cotizacion-moneda` contra `arcli parametros cotizacion <moneda>`                                                                                                                               |
 | `10038`         | Con `--misma-moneda`, la cotización enviada ya no es la oficial exacta                                                                                                         | Volvé a emitir: ARCLI consulta la oficial en ese momento                                                                                                                                                 |
 | `10017`         | El CUIT del receptor de una A no figura activo en el padrón; el comprobante puede estar aprobado                                                                               | Ver [Observaciones de padrón](#observaciones-de-padrón)                                                                                                                                                  |
@@ -485,6 +486,34 @@ Cuando ARCA rechaza o deja una observación con alguno de estos códigos, `suger
 También se reconocen por el mensaje, sin código: receptor igual al emisor (si llega sin el `10069`), `Transacción Activa`, receptor que no está en los padrones (ver [El receptor no está en los padrones de ARCA](#el-receptor-no-está-en-los-padrones-de-arca)), CUIT receptor inexistente y detalle de IVA obligatorio. Si ARCA rechaza con otro código, `sugerencias` pide revisar `errores` y `observaciones`.
 
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md), [Entrada y salida](input-output.md)
+
+### Rechazos de la Factura E por código
+
+Lo mismo para la `E` y sus notas (`fe`, `nce`, `nde`), con los códigos del manual de WSFEX: los de `errores` (de `FEXErr`) y los de `observaciones` (de `Motivos_Obs`). Con CAE, la `E` está emitida: los que piden corregir un dato no se sugieren, porque corregirlo sería emitirla de nuevo, y `sugerencias` dice que no la repitas. Se ven en `observaciones`.
+
+| Código                      | Qué pasó                                                                                                                     | Qué hacer                                                                                                                         |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `1535`                      | El número no es el próximo a autorizar para ese tipo y punto de venta, o la fecha es anterior a la de la última              | Ver [Factura E: el número no es el que sigue](#factura-e-el-número-no-es-el-que-sigue)                                            |
+| `1510`                      | El punto de venta no es de exportación por web service (en producción, distinto de los de A, B y C)                          | Revisá `--punto-venta` o `puntoVenta` de la config                                                                                |
+| `1749`/`2048`               | ARCA no encuentra autorizado el comprobante asociado, o su punto de venta no es de exportación                               | Revisá `--ar`, `--apv` y `--ac` con `arcli consultar`                                                                             |
+| `1500`                      | La fecha está fuera de lo que acepta ARCA                                                                                    | Ver [Factura E: la fecha está fuera de rango](#factura-e-la-fecha-está-fuera-de-rango-o-es-anterior-a-la-de-la-última)            |
+| `1570`/`1580`               | El CUIT del país no está en la tabla de WSFEX, o no va ni el CUIT del país ni el ID impositivo                               | Revisá `--cuit-pais` o pasá `--id-impositivo`                                                                                     |
+| `1590`/`1667`               | La moneda no está en la tabla de WSFEX, o la cotización se aleja de la oficial (el manual pide entre el 2 % y el 400 %)      | Revisá `--moneda` y `--cotizacion-moneda`                                                                                         |
+| `1604`                      | Con `--misma-moneda`, la cotización enviada no es la oficial exacta                                                          | Sacá `--cotizacion-moneda`: con `--misma-moneda`, ARCLI usa la oficial                                                            |
+| `2053`                      | En servicios, la cotización no es la del día hábil anterior a la fecha (factura) o la del asociado (nota)                    | Sacá `--cotizacion-moneda`; ver [Factura E de servicios](#factura-e-de-servicios-la-cotización-es-la-del-día-anterior)            |
+| `1640`/`1641`/`1642`        | Falta el incoterm en una factura de bienes, o la descripción va sin incoterm o pasa los 20 caracteres                        | Usá `--incoterm` (`FOB`, `CIF`, `EXW`, `FCA`…)                                                                                    |
+| `1720`/`1730`/`1740`/`1750` | Los permisos de embarque faltan, sobran o no son válidos para el destino                                                     | Ver [Factura E: ARCA no reconoce el permiso de embarque](#factura-e-arca-no-reconoce-el-permiso-de-embarque)                      |
+| `1668`                      | En una exportación de bienes, el emisor no está registrado como exportador                                                   | Revisá tu inscripción como exportador; si es un servicio, `--tipo-expo 2`                                                         |
+| `2102`/`2105`               | La actividad no está en la tabla de WSFEX o no está activa para el emisor                                                    | Ver [Factura E: la actividad no está en la tabla de WSFEX](#factura-e-la-actividad-no-está-en-la-tabla-de-wsfex)                  |
+| `2049`/`2050`/`2051`        | En una nota de servicios, el tipo de exportación, el destino o la moneda no son los del asociado (la moneda puede ser pesos) | Sacá los flags que cambian esos datos: ARCLI los toma del asociado                                                                |
+| `2052`                      | En una nota de servicios, la fecha es anterior a la del asociado                                                             | Corregí `--fecha`: desde la del asociado                                                                                          |
+| `15`                        | Observación: el importe excede el límite de tu categoría de Monotributo. La `E` está emitida                                 | Ver [El comprobante excede el tope de tu categoría de Monotributo](#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo) |
+| `14`                        | Observación: el importe excede el límite de la categoría máxima del Monotributo. La `E` está emitida                         | Ver [El comprobante excede el tope de tu categoría de Monotributo](#el-comprobante-excede-el-tope-de-tu-categoría-de-monotributo) |
+| `17`                        | Observación: la nota de crédito supera el importe del asociado. La nota está emitida                                         | Si el importe era un error, hacé el ajuste o la anulación que corresponda                                                         |
+
+Los códigos de `observaciones` se leen del número con que empieza el motivo y de los que siguen a `;`, `,`, `|` u `Obs` (`14;15`, `Obs 15: …`): el formato real de `Motivos_Obs` no está verificado contra ARCA. Sin código, se reconocen por el mensaje la secuencia (`correlativo`), el punto de venta propio y el del asociado, el CUIT del país, la moneda o la cotización, el incoterm, los permisos y la actividad. Si ARCA rechaza con otro código, `sugerencias` pide revisar `errores` y `observaciones`. Si contesta sin CAE, sin resultado y sin errores (o con un error interno: 500, 501, 502 o 1000), no se sabe si la `E` quedó emitida: sale [`EMISSION_UNCERTAIN`](#no-se-pudo-confirmar-la-emisión-emission_uncertain), que sugiere verificarla con `arcli consultar` antes de reintentar.
+
+- **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e), [Entrada y salida](input-output.md)
 
 ### Factura E: el número no es el que sigue
 
@@ -530,8 +559,8 @@ También se reconocen por el mensaje, sin código: receptor igual al emisor (si 
 
 - **Severidad:** ocasional, con ARCA con demoras
 - **Síntoma:** aviso `No se pudo consultar la tabla de <tabla> de WSFEX (<motivo>): …`, o el error de la consulta.
-- **Causa:** esa tabla no respondió. Lo que dice `va sin validar` lo controla ARCA al emitir; el CUIT del país, revisalo vos. Si solo faltan nombres, la vista previa y `--json` muestran los códigos; el PDF sale sin el nombre de la moneda y del tipo de entidad del país, y con el código de la unidad. Si de la tabla sale algo que se emite, o si la conexión falla dos veces, corta.
-- **Solución:** probá de nuevo en unos minutos. Si tenés que emitir igual, pasá `--cuit-pais`, `--incoterms-desc` y las unidades por código.
+- **Causa:** esa tabla no respondió. Lo que dice `va sin validar` lo controla ARCA al emitir; el CUIT del país, revisalo vos. Si solo faltan nombres, la vista previa y `--json` muestran los códigos; el PDF sale sin el nombre de la moneda y del tipo de entidad del país, y con el código de la unidad. Si de la tabla sale algo que se emite, o si la conexión falla dos veces en la misma vista previa, corta. En el asistente, un plazo vencido (`ARCA no contestó en 30 segundos`) no cuenta como falla de conexión: no corta.
+- **Solución:** con el comando, probá de nuevo en unos minutos. Si tenés que emitir igual, pasá `--cuit-pais`, `--incoterms-desc` y las unidades por código. En el asistente, si falló al preguntar, la pregunta deja escribir el código. Si una tabla no contestó a tiempo, después de la vista previa elegís **Seguir igual** (lo escrito va sin validar) o **Volver a consultar**, que la pide de nuevo y arma otra vista previa; si volvés a la pregunta de esa tabla, también se consulta de nuevo. Si la tabla es obligatoria (la de incoterms sin la descripción, la de CUIT de países sin el CUIT o, en las notas, la de países) y vence o WSFEX contesta con un error, no hay **Seguir igual**: **Volver a consultar** o volver a la última pregunta ([Modo interactivo](modo-interactivo.md#factura-de-exportación-e)).
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e)
 
 ### Factura E: ARCA no reconoce el permiso de embarque
@@ -587,6 +616,22 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 - **Solución:** dejá la carpeta de la config fuera de la carpeta sincronizada (o no uses `ARCLI_CONFIG_DIR` apuntando ahí). Si querés un respaldo en la nube, subí los archivos de `datos/<CUIT>/<entorno>/copias/` (y los de clientes, en `datos/<CUIT>/copias/`) en vez de la base. Tené en cuenta que los clientes son datos personales de terceros.
 - **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
 
+### La base sigue tomada y no hay otro ARCLI a la vista
+
+- **Severidad:** ocasional
+- **Síntoma:** después de esperar unos 40 s, el aviso o el error dice que la base la está usando otro ARCLI (`motivo: "base-tomada"`), y no ves otro abierto.
+- **Causa:** un ARCLI pausado con Ctrl+Z en otra terminal (o en una computadora suspendida) sigue teniendo la base o su turno: ARCLI no se los saca a un programa vivo. En Windows también puede ser OneDrive o un antivirus que tiene abierto un archivo de la carpeta de datos.
+- **Solución:** cerrá ese ARCLI, o retomalo con `fg` en su terminal y dejalo terminar, y probá de nuevo. En Windows, dejá la carpeta de la config fuera de OneDrive y, si el antivirus la revisa, agregala a sus excepciones. Si emitiste, no vuelvas a emitir: consultalo con el comando del aviso.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### La carpeta de datos está en una carpeta de red (NFS)
+
+- **Severidad:** ocasional
+- **Síntoma:** dos computadoras usan la misma carpeta de la config en un disco de red y aparecen bases dañadas o comprobantes que faltan.
+- **Causa:** SQLite y el turno de la base bloquean con el sistema de archivos. En NFS sin `lockd` (el servicio de bloqueos) ese bloqueo no llega al servidor: las dos computadoras pueden tener la base, y el turno que la crea o la repone, a la vez. Es el mismo límite que con una carpeta sincronizada.
+- **Solución:** que cada computadora tenga su carpeta de la config en un disco propio. Si la carpeta tiene que estar en la red, que la use una sola computadora por vez.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
 ### Windows: la ruta de la carpeta de datos es demasiado larga
 
 - **Severidad:** ocasional
@@ -608,9 +653,9 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 ### El lote se interrumpió a mitad
 
 - **Severidad:** crítico
-- **Síntoma:** se ven los resultados de algunos comprobantes (con su PDF, si corresponde) y después `BATCH_EMISSION_ERROR` ("El lote se interrumpió en el comprobante #3…" o "Cortaste el lote con Ctrl+C.").
+- **Síntoma:** se ve el resumen del lote con los procesados (cada uno con su PDF, si corresponde) y después `BATCH_EMISSION_ERROR` ("El lote se interrumpió en el comprobante #3…" o "Cortaste el lote con Ctrl+C.").
 - **Causa:** la emisión falló a mitad del lote (red, ARCA, transacción activa) o se cortó con `Ctrl+C`.
-- **Solución:** **no vuelvas a cargar los que ya se emitieron** (los procesados con CAE; un rechazado no se emitió), porque se duplicarían. Si el JSON trae `sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae el mensaje (`arcli ultimos <tipo> --pv <n> --<entorno>`) y sumalo solo si no figura. Si no lo trae, no se emitió y está en "Sin procesar" (`sinProcesar`). Armá un lote con los de `sinProcesar` (y el sin confirmar, si no figura) y reintentá. Con `--json`, `detalles.codigoCausa` dice por qué se cortó (`UNEXPECTED_ERROR`, por ejemplo, sin red; `CANCELLED`, con `Ctrl+C`). Si el que falló fue por "Transacción Activa", esperá unos segundos.
+- **Solución:** **no vuelvas a cargar los que ya se emitieron** (los procesados con CAE; un rechazado no se emitió), porque se duplicarían. Si el JSON trae `sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae el mensaje (`arcli ultimos <tipo> --pv <n> --<entorno>`) y sumalo solo si no figura. Si no lo trae, no se emitió y está en "Sin procesar" (`sinProcesar`). Armá un lote con los de `sinProcesar` (y el sin confirmar, si no figura) y reintentá. Los que sacaste en la vista del lote no están en `Sin procesar`: van en la línea `No se emiten porque los sacaste`. Con `--json`, `detalles.codigoCausa` dice por qué se cortó (`UNEXPECTED_ERROR`, por ejemplo, sin red; `CANCELLED`, con `Ctrl+C`). Si el que falló fue por "Transacción Activa", esperá unos segundos.
 - **Documentación relacionada:** [Entrada y salida](input-output.md#validación-y-errores-del-lote)
 
 ## Terminal
@@ -686,8 +731,8 @@ Un error del PDF no deshace la emisión: el comprobante ya tiene CAE. **No lo vu
 
 ### `PDF_PLUGIN_MISSING`
 
-- **Síntoma:** "Para generar PDFs falta instalar el plugin de PDF".
-- **Causa:** el plugin no se descarga solo con `--json` o sin terminal. También aparece si una versión nueva de ARCLI usa otra versión del plugin.
+- **Síntoma:** "Para generar PDFs falta instalar el plugin de PDF", o "El plugin de PDF se instaló con otra versión de ARCLI y hay que reinstalarlo para usar las versiones que ARCLI fija".
+- **Causa:** el plugin no se descarga solo con `--json` o sin terminal. También aparece si una versión nueva de ARCLI usa otra versión del plugin, o si el plugin se instaló con otra versión de ARCLI: ARCLI fija las versiones de sus dependencias y no carga una instalación hecha con otras (por ejemplo, las de versiones anteriores, que no las fijaban).
 - **Solución:** `arcli pdf instalar`. Para ver qué hay instalado: `arcli pdf`.
 
 ### `PDF_PLUGIN_INSTALL_ERROR`

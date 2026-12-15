@@ -97,6 +97,10 @@ vi.mock('../prompts', () => ({
       { name: yesLabel, value: true },
       { name: noLabel, value: false },
     ]),
+  chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
+    script.chooseStepWhileLoading(...args),
+  eraseLastAnswer: () => undefined,
+  fitPageSize: () => 12,
 }));
 
 vi.mock('../../../services/arca/arca-client.factory', () => ({
@@ -177,8 +181,9 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
     const notesGateway: ExportGateway = { ...gateway, getVoucher: async (query) => invoices[query.number] ?? null };
 
     script = createScript([
-      [/Punto de venta de la factura E/, '4'],
-      [/Número de la factura E/, '2'],
+      [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+      [/^Punto de venta:/, '4'],
+      [/^Número:/, '2'],
       [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1.300'],
       ...noteExportItem('100'),
@@ -189,7 +194,9 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
       [/Cotización de USD/, BACK],
       [/En qué moneda va la nota/, BACK],
-      [/Número de la factura E/, '3'],
+      [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+      [/^Punto de venta:/, '4'],
+      [/^Número:/, '3'],
       [/En qué moneda va la nota/, 'En USD'],
       [/^Cotización de USD \(la de la factura E es 1\.250,50\):$/, '1250,50'],
       ...noteExportItem('100'),
@@ -197,7 +204,7 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    await runWizard([...exportNoteSteps('credito', notesGateway, 4), stepBackOnce()], {});
+    await runWizard([...exportNoteSteps('credito', createSession(), notesGateway, 4), stepBackOnce()], {});
 
     const rates = script.askTextStep.mock.calls.filter(([message]) => message.startsWith('Cotización de USD'));
 
@@ -208,8 +215,9 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
   it('si el asociado no trae su cotización, la pregunta no propone ninguna', async () => {
     vi.mocked(gateway.getVoucher).mockResolvedValue({ ...goods, exchangeRate: 0 });
     script = createScript([
-      [/Punto de venta de la factura E/, '4'],
-      [/Número de la factura E/, '1'],
+      [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+      [/^Punto de venta:/, '4'],
+      [/^Número:/, '1'],
       [/En qué moneda va la nota/, 'En USD'],
       [/^Cotización de USD:$/, '1.200'],
       ...noteExportItem('100'),
@@ -217,7 +225,7 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    await runWizard(exportNoteSteps('credito', gateway, 4), {});
+    await runWizard(exportNoteSteps('credito', createSession(), gateway, 4), {});
 
     const rate = script.askTextStep.mock.calls.find(([message]) => message.startsWith('Cotización de USD'));
 
@@ -226,8 +234,9 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
 
   it('la nota de débito no tiene el tope del total del asociado', async () => {
     script = createScript([
-      [/Punto de venta de la factura E/, '4'],
-      [/Número de la factura E/, '1'],
+      [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+      [/^Punto de venta:/, '4'],
+      [/^Número:/, '1'],
       [/En qué moneda va la nota/, 'En USD'],
       ...noteExportItem('5.000'),
       [/Agregamos algún opcional/, []],
@@ -250,8 +259,9 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
     const notesGateway: ExportGateway = { ...gateway, getVoucher: async (query) => invoices[query.number] ?? null };
 
     script = createScript([
-      [/Punto de venta de la factura E/, '4'],
-      [/Número de la factura E/, '2'],
+      [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+      [/^Punto de venta:/, '4'],
+      [/^Número:/, '2'],
       [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1174,605'],
       ...noteExportItem('100'),
@@ -263,7 +273,9 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/^Ítems de .*: modificá o eliminá ítems/, BACK],
       [/Cotización de USD/, BACK],
       [/En qué moneda va la nota/, BACK],
-      [/Número de la factura E/, '3'],
+      [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+      [/^Punto de venta:/, '4'],
+      [/^Número:/, '3'],
       [/En qué moneda va la nota/, 'En USD'],
       [/Cotización de USD/, '1174,605'],
       ...noteExportItem('100'),
@@ -271,7 +283,10 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    const state = await runWizard([...exportNoteSteps('credito', notesGateway, 4), stepBackOnce()], {});
+    const state = await runWizard(
+      [...exportNoteSteps('credito', createSession(), notesGateway, 4), stepBackOnce()],
+      {},
+    );
     const lastSelection = script.chooseManyStep.mock.calls.at(-1);
     const shown = Object.fromEntries((lastSelection?.[1] ?? []).map((choice) => [choice.name, choice.description]));
 

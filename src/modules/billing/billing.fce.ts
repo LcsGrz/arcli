@@ -1,16 +1,14 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { type BankAccount, describeBankAccounts } from '../config/bank-accounts';
 
+import type { HabitualAccountLayer } from './billing.saved-client';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import { isFceInvoice } from './voucher-kind-map';
 import { formatVoucherSubject } from './voucher-names';
 import type { VoucherRequestOptional } from './voucher-request';
 
-/**
- * Codigos de "Adicionales por R.G." que usa FCE (FEParamGetTiposOpcional).
- *
- * @internal Exportado para los tests.
- */
+/** Codigos de "Adicionales por R.G." que usa FCE (FEParamGetTiposOpcional). */
 export const FCE_OPTIONAL_IDS = {
   cancellation: '22',
   cbu: '2101',
@@ -20,11 +18,49 @@ export const FCE_OPTIONAL_IDS = {
 
 const DEFAULT_FCE_TRANSFER_MODE = 'sca';
 
-type FceInput = Pick<BillingCommandInput, 'cancellation' | 'cbu' | 'cbuAlias' | 'transferMode'>;
+/**
+ * Una factura FCE sin CBU (10168). Con cuentas guardadas y ninguna predeterminada, lleva a elegir una por nombre: con
+ * un CBU, `establecer cuenta` le borraría el alias.
+ */
+export function missingFceCbuError(subject: string, savedAccounts: readonly BankAccount[] = []): InputValidationError {
+  return savedAccounts.length === 0
+    ? new InputValidationError(
+        `${subject} requiere el CBU del emisor. Usá \`--cbu\` o configuralo con \`arcli config establecer cuenta <CBU> [ALIAS]\`.`,
+      )
+    : new InputValidationError(
+        `${subject} requiere el CBU del emisor, y ninguna de las cuentas guardadas es la predeterminada.`,
+        undefined,
+        `Elegí una con \`--cuenta <nombre>\`, o la predeterminada con \`arcli config establecer cuenta <nombre>\`. Las guardadas: ${describeBankAccounts(savedAccounts)}.`,
+      );
+}
+
+/**
+ * La cuenta habitual de un cliente guardado (`clientes editar --cuenta`) que ya no está en la config: es donde se le
+ * cobra, así que no cae en silencio a la predeterminada. Sin cuentas guardadas, este error y no el de la FCE sin CBU.
+ * Regla propia de ARCLI.
+ */
+export function missingHabitualBankAccountError(
+  { clientCommand, clientRef, cuenta }: HabitualAccountLayer,
+  savedAccounts: readonly BankAccount[],
+): InputValidationError {
+  const edit = `\`arcli clientes editar ${clientCommand} --cuenta <nombre>\``;
+
+  return new InputValidationError(
+    `La cuenta bancaria habitual del cliente "${clientRef}" (${cuenta.trim()}) ya no está guardada.`,
+    { campo: 'cliente' },
+    savedAccounts.length === 0
+      ? `No hay cuentas guardadas: agregá una con \`arcli config agregar cuenta <CBU> [ALIAS]\` y elegila con \`--cuenta <nombre>\` o con ${edit}, o facturá con \`--cbu\`.`
+      : `Elegí otra para esta factura con \`--cuenta <nombre>\`, o cambiásela con ${edit}. Las guardadas: ${describeBankAccounts(savedAccounts)}.`,
+  );
+}
+
+type FceInput = Pick<BillingCommandInput, 'bankAccount' | 'cancellation' | 'cbu' | 'cbuAlias' | 'transferMode'>;
 
 function listInvoiceOnlyFlags(input: FceInput): string[] {
   return [
     input.cbu ? '--cbu' : undefined,
+    // La cuenta guardada (`--cuenta` o la clave `cuenta`) es un CBU y su alias: no va donde no van ellos (10169, 10172).
+    input.bankAccount === undefined ? undefined : '--cuenta',
     input.cbuAlias ? '--alias' : undefined,
     input.transferMode ? '--transferencia' : undefined,
   ].filter((flag): flag is string => Boolean(flag));
@@ -70,9 +106,7 @@ export function resolveElectronicCreditOptionals(
   }
 
   if (!input.cbu) {
-    throw new InputValidationError(
-      `${subject} requiere el CBU del emisor. Usá \`--cbu\` o configuralo con \`arcli config establecer cuenta <CBU> [ALIAS]\`.`,
-    );
+    throw missingFceCbuError(subject);
   }
 
   const optionals: VoucherRequestOptional[] = [{ Id: FCE_OPTIONAL_IDS.cbu, Valor: input.cbu }];

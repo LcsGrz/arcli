@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeReceived, jsonInputError, type JsonInputKeys } from '../../lib/json/json-input-issues';
+import type { SaveClientFlag } from '../clients/client-to-save';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
 import type { BillingCommandInput } from './billing.schemas';
@@ -44,6 +45,8 @@ export const billingJsonInputSchema = z
     concepto: z.string().optional(),
     condicionVenta: z.string().nullable().optional(),
     cotizacionMoneda: z.number().optional(),
+    /** Una cuenta guardada (nombre o CBU): su CBU y su alias van en la factura FCE. */
+    cuenta: z.string().optional(),
     descripcion: z.string().optional(),
     dia: z.number().optional(),
     emitir: z.boolean().optional(),
@@ -74,6 +77,11 @@ export const billingJsonInputSchema = z
 
 export type BillingJsonInput = z.infer<typeof billingJsonInputSchema>;
 
+/** Los flags en la forma de `--cargar`: `--guardar-cliente` no puede valer `false` (es solo de la clave). */
+export interface BillingFlagInput extends BillingJsonInput {
+  readonly guardarCliente?: SaveClientFlag;
+}
+
 type BillingJsonKey = keyof typeof billingJsonInputSchema.shape;
 
 /**
@@ -92,6 +100,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   concepto: 'concept',
   condicionVenta: 'saleCondition',
   cotizacionMoneda: 'exchangeRate',
+  cuenta: 'bankAccount',
   descripcion: 'pdfDescription',
   dia: 'dueDay',
   emitir: null,

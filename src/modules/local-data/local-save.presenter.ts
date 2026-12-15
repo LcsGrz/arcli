@@ -4,13 +4,17 @@ import { upperFirst } from '../../lib/text/title-case';
 import type { AssociatedVerification } from '../billing/billing.associated-verify';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { formatVoucherWithArticle } from '../billing/voucher-names';
-import type { ArcliEnvironment } from '../config/config.schemas';
+import { formatVouchersWithArticle, formatVoucherWithArticle } from '../billing/voucher-names';
+import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { isLasting, type LocalSaveFailureReason, type LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
+
+import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
+import type { LocalDatabaseRef } from './local-data-status';
+import { LOCKED_NOTICE } from './locked-advice';
 
 /*
  * LIBRO-1 (diseño 2.3): qué se le dice a quien emite sobre el guardado en esta computadora. Son textos sueltos: el
@@ -150,6 +154,31 @@ export function recoveryText(recovered: LocalDataRecovery): string {
   return `La base estaba dañada: quedó apartada como ${setAside} y ${restored}. ${kept} quedó en la apartada.`;
 }
 
+/** `` `a` ``, `` `a` y `b` ``, `` `a`, `b` y `c` ``. */
+function listNames(names: readonly string[]): string {
+  const quoted = names.map((name) => `\`${name}\``);
+
+  return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} y ${quoted.at(-1)}` : quoted.join('');
+}
+
+/**
+ * A la base le faltaban tablas (alguien las borró) y al guardar se volvieron a crear vacías (`restoredTables`). En la
+ * de comprobantes, lo que informa ARCA se completa al consultar cada comprobante; lo demás, y en la de clientes todo
+ * (los contactos no salen de ARCA), solo volviendo a una copia.
+ */
+export function restoredTablesText(tables: readonly string[], database: LocalDatabaseRef): string {
+  const plural = tables.length > 1;
+  const noun = database.base === 'clientes' ? 'clientes' : 'comprobantes';
+  const what = plural
+    ? `Faltaban las tablas ${listNames(tables)} en la base de ${noun} y se volvieron a crear vacías.`
+    : `Faltaba la tabla ${listNames(tables)} en la base de ${noun} y se volvió a crear vacía.`;
+  const copies = `mirá cuáles hay con ${backupsCommandFor(database)} y volvé a una con ${restoreCommandFor(database, '<copia>')}`;
+
+  return database.base === 'clientes'
+    ? `${what} Lo que ${plural ? 'tenían' : 'tenía'} se recupera volviendo a una copia: ${copies}.`
+    : `${what} Lo que informa ARCA se completa la próxima vez que consultes cada comprobante; lo demás se recupera volviendo a una copia: ${copies}.`;
+}
+
 /** La copia diaria que no se hizo después de guardar (comprobantes o clientes): lo guardado vale igual. */
 export function describeBackupFailure(reason: LocalSaveFailureReason): string {
   return `Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[reason]}.`;
@@ -165,6 +194,9 @@ function sideNotices(subject: LocalSaveSubject): string[] {
 
   const notices = [
     ...(report.recovered ? [recoveryText(report.recovered)] : []),
+    ...(report.restoredTables
+      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment: subject.environment })]
+      : []),
     ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
   ];
 
@@ -189,12 +221,18 @@ function sideNotices(subject: LocalSaveSubject): string[] {
 }
 
 /**
+ * Con la base tomada, que puede haber otros ARCLI usándola (`LOCKED_NOTICE`, sin "reintentá": lo que falló es guardar,
+ * no emitir), antes de decir cuándo se guarda; si no, nada.
+ */
+const fixFirst = (reason: LocalSaveFailureReason): string => (reason === 'locked' ? `${LOCKED_NOTICE} ` : '');
+
+/**
  * Cuándo se guarda lo que no se pudo guardar: consultarlo lo trae de ARCA y lo guarda, pero con una falla que no se
  * arregla sola (`isLasting`: base tomada, solo lectura, disco lleno, CUIT inválido…) primero hay que arreglarla.
  */
 function whenSaved(reason: LocalSaveFailureReason, plural: boolean, command: string): string {
   if (isLasting(reason)) {
-    return `Cuando lo arregles, se ${plural ? 'guardan al consultarlos' : 'guarda al consultarlo'} con ${command}.`;
+    return `${fixFirst(reason)}Cuando lo arregles, se ${plural ? 'guardan al consultarlos' : 'guarda al consultarlo'} con ${command}.`;
   }
 
   return plural
@@ -278,6 +316,18 @@ export interface LocalLookupScope {
   readonly pointOfSale: number;
   /** El atajo con el que se consultó (`fc`, `fe`). */
   readonly shortcut: string;
+  /**
+   * El tipo de lo traído, para nombrarlo si no se pudo guardar: el aviso de una tanda de "Cargar más" puede salir
+   * después, arriba de otra lista (`Las facturas C del punto de venta 3 (producción) que trajo ARCA…`).
+   */
+  readonly fetched?: Parameters<typeof formatVouchersWithArticle>[0];
+}
+
+/** Qué trajo ARCA y no se pudo guardar: lo de `scope.fetched`, o sin nombrarlo si se ve al lado de la consulta. */
+function unsavedSubject(scope: LocalLookupScope): string {
+  return scope.fetched
+    ? `${upperFirst(formatVouchersWithArticle(scope.fetched))} del punto de venta ${scope.pointOfSale} (${formatEnvironmentLabel(scope.environment)}) que trajo ARCA no se pudieron guardar`
+    : 'Lo que trajo ARCA no se pudo guardar';
 }
 
 /** Por qué no se pudo leer: dañada, sin decir que no se pudo reponer (leer no repone; guardar sí). */
@@ -300,12 +350,15 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
       : []),
     ...(report.saveFailed
       ? [
-          `Lo que trajo ARCA no se pudo guardar en esta computadora: ${failureText(report.saveFailed, [])}. ${
+          `${unsavedSubject(scope)} en esta computadora: ${failureText(report.saveFailed, [])}. ${
             isLasting(report.saveFailed)
-              ? 'Cuando lo arregles, se guarda en la próxima consulta.'
+              ? `${fixFirst(report.saveFailed)}Cuando lo arregles, se guarda en la próxima consulta.`
               : 'Se vuelve a intentar en la próxima consulta.'
           }`,
         ]
+      : []),
+    ...(report.restoredTables
+      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment: scope.environment })]
       : []),
     ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
     ...(report.conflicts ?? []).flatMap(({ cae, number, outcome }) =>

@@ -11,6 +11,7 @@ import {
 } from '../../lib/numbers/argentine-amount';
 
 import { DEFAULT_CURRENCY_CODE } from './billing.constants';
+import { PDF_DESCRIPTION_MAX } from './pdf-description';
 import { saleConditionSchema } from './sale-condition';
 
 const BILLING_CONCEPT_ALIASES = {
@@ -133,7 +134,10 @@ const billingAssociatedVoucherSchema = z
         const result = parseCuit(value);
 
         if (!result.ok) {
-          context.addIssue({ code: 'custom', message: `El CUIT del comprobante asociado ${result.reason}.` });
+          context.addIssue({
+            code: 'custom',
+            message: `El CUIT del comprobante asociado no es válido: ${result.reason}.`,
+          });
 
           return z.NEVER;
         }
@@ -201,6 +205,11 @@ export const cbuAliasSchema = z.string().transform((value, context) => {
 export const billingCommandSchema = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
+  /**
+   * La cuenta guardada que se eligió con `--cuenta` o la clave `cuenta`: en la factura FCE, su nombre (el CBU y el alias
+   * ya están en `cbu` y `cbuAlias`); en otro comprobante, lo escrito, para que la validación diga que no la lleva.
+   */
+  bankAccount: z.string().optional(),
   billingDate: z.string().trim().optional(),
   cancellation: z.boolean().default(false),
   cbu: cbuSchema.optional(),
@@ -237,7 +246,7 @@ export const billingCommandSchema = z.object({
   /** `true` con --exportar-pdf, `false` con --sin-pdf; sin definir, decide la config. */
   pdf: z.boolean().optional(),
   /** Solo para el PDF: ARCA no guarda descripcion ni datos del receptor. */
-  pdfDescription: z.string().trim().min(1).max(200).optional(),
+  pdfDescription: z.string().trim().min(1).max(PDF_DESCRIPTION_MAX).optional(),
   pointOfSale: z
     .number()
     .int()
@@ -251,6 +260,25 @@ export const billingCommandSchema = z.object({
   fromFile: z
     .array(z.enum(['dueDay', 'exchangeRate', 'pdfDescription', 'receiverAddress', 'receiverName', 'saleCondition']))
     .optional(),
+  /**
+   * Datos que completó el cliente guardado (sus valores habituales, y el nombre y el domicilio del receptor): no los
+   * escribió quien factura (el aviso de lo que solo va en el PDF no los nombra).
+   */
+  fromSavedClient: z
+    .array(
+      z.enum([
+        'concept',
+        'currencyCode',
+        'ivaRate',
+        'pdfDescription',
+        'receiverAddress',
+        'receiverName',
+        'saleCondition',
+      ]),
+    )
+    .optional(),
+  /** Valores habituales del cliente guardado que no sirven para este comprobante y no se usaron: se avisan. */
+  savedClientIgnored: z.array(z.enum(['alicuotaIva'])).optional(),
   /** Que datos del receptor completo el padron (no los paso quien factura). */
   receiverFromPadron: z.array(z.enum(['address', 'name'])).optional(),
   receiverName: z.string().trim().min(1).max(200).optional(),

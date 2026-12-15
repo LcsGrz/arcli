@@ -38,8 +38,17 @@ import { createProgram } from '../program';
  */
 const EXCLUDED_EXAMPLES = new Map<string, string>([]);
 
-/** Reloj fijo y lejano: un ejemplo con una fecha de comprobante escrita a mano envejece, y tiene que fallar ya. */
-const NOW = new Date('2031-06-18T15:00:00Z');
+/**
+ * Relojes fijos y lejanos: un ejemplo con una fecha escrita a mano envejece, y tiene que fallar ya. Dos épocas del año,
+ * a seis meses: una fecha sin año (`15/11`) cae en el pasado en una de ellas (ARCLI toma la más cercana a hoy).
+ */
+const EPOCHS = [
+  ['mediados de junio', new Date('2031-06-18T15:00:00Z')],
+  ['mediados de diciembre', new Date('2031-12-17T15:00:00Z')],
+] as const;
+
+/** El reloj de la época que se está probando. */
+let NOW: Date = EPOCHS[0][1];
 
 /**
  * El setup minimo (CUIT, credenciales y punto de venta). En un bloque de los docs, los `arcli config establecer`
@@ -99,6 +108,8 @@ const exportGateway: ExportGateway = {
     { id: 1, name: 'kilogramos' },
     { id: 5, name: 'litros' },
     { id: 7, name: 'unidades' },
+    { id: 97, name: 'seña/anticipo' },
+    { id: 99, name: 'bonificación' },
   ],
   // Las notas E de los ejemplos ajustan una factura E de servicios en dolares.
   getVoucher: async (query) => ({
@@ -191,7 +202,20 @@ vi.mock('../commands/billing.command.shared', async (importOriginal) => {
   };
 });
 
-type Setting = readonly [key: string, value: string, alias?: string | undefined];
+/** Un `config establecer`, o `config agregar cuenta` con la clave `AGREGAR_CUENTA` y el nombre de `--nombre`. */
+type Setting = readonly [key: string, value: string, alias?: string | undefined, nombre?: string | undefined];
+
+const AGREGAR_CUENTA = 'agregar cuenta';
+
+/** `config agregar cuenta <CBU> [ALIAS] [--nombre <nombre>]`, como una cuenta más para los ejemplos que la eligen. */
+function addAccountSetting(args: readonly string[]): Setting {
+  const nameIndex = args.indexOf('--nombre');
+  const nombre = nameIndex < 0 ? undefined : args[nameIndex + 1];
+  const withoutName = nameIndex < 0 ? args : [...args.slice(0, nameIndex), ...args.slice(nameIndex + 2)];
+  const [cbu = '', alias] = withoutName.slice(3).filter((arg) => !arg.startsWith('--'));
+
+  return [AGREGAR_CUENTA, cbu, alias, nombre];
+}
 
 interface Example {
   /** Lo que va despues de `arcli`. */
@@ -334,6 +358,8 @@ function examplesFromBashBlock(block: CodeBlock, file: string): Example[] {
       }
 
       config.push([args[2] as string, args[3] as string, args[4]]);
+    } else if (args?.[0] === 'config' && args[1] === 'agregar' && args[2] === 'cuenta') {
+      config.push(addAccountSetting(args));
     } else if (isBilling(args)) {
       examples.push({ args, config: [...config], source: `${file}:${block.line + first}` });
     }
@@ -451,7 +477,10 @@ function createConfig(settings: readonly Setting[]) {
   });
 
   try {
-    for (const [key, value, alias] of [...BASE_CONFIG, ...settings] as Setting[]) service.setValue(key, value, alias);
+    for (const [key, value, alias, nombre] of [...BASE_CONFIG, ...settings] as Setting[]) {
+      if (key === AGREGAR_CUENTA) service.addAccount(value, alias, { nombre });
+      else service.setValue(key, value, alias);
+    }
 
     const config = service.getConfig();
 
@@ -529,8 +558,9 @@ async function findInvalid(examples: readonly Example[]): Promise<string[]> {
   return invalid;
 }
 
-describe('ejemplos de facturacion validos', () => {
+describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (_epoch, now) => {
   beforeAll(() => {
+    NOW = now;
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
   });

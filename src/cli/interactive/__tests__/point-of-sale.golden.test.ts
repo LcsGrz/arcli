@@ -7,7 +7,7 @@ import {
 } from '../../../modules/interactive/sales-points';
 import { validatePointOfSale, validatePositiveInteger } from '../../../modules/interactive/validators';
 import type { SalesPoint } from '../../../modules/parameters/parameters';
-import { formatSalesPointsFailed, visibleWidth } from '../../../ui';
+import { formatSalesPointsFailed, noticePanel, visibleWidth } from '../../../ui';
 import { askPointOfSale, type PointOfSaleList, salesPointRows, writeSalesPointsFailed } from '../point-of-sale';
 
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
@@ -62,7 +62,7 @@ async function golden(name: string, steps: Steps, run: () => Promise<unknown>): 
 const ALL_LISTS: Steps = [
   [/^Punto de venta:/, '3'],
   [/^Punto de venta:/, '6'],
-  [/^Punto de venta de la factura E:/, '8'],
+  [/^Punto de venta:/, '8'],
   [/^Punto de venta:/, '3'],
 ];
 
@@ -80,20 +80,20 @@ async function allLists(): Promise<void> {
     message: 'Punto de venta:',
     validate: validatePositiveInteger('El punto de venta'),
   });
-  // Lugar 4: la factura de una nota E, de WSFEX, todos.
+  // Lugar 4: la factura de una nota E ingresada a mano en el selector, de WSFEX, todos.
   await askPointOfSale(listOf({ ok: true, points: WSFEX }, 4), {
     defaultValue: 4,
     include: 'all',
-    message: 'Punto de venta de la factura E:',
+    message: 'Punto de venta:',
     validate: validatePositiveInteger('El punto de venta'),
   });
-  // Sin la lista (ARCA no contesto): la línea gris y el texto de siempre.
+  // Sin la lista (ARCA no contesto): el aviso amarillo y el texto de siempre.
   await askPointOfSale(listOf({ error: new Error('ECONNRESET'), ok: false }), {
     include: 'enabled',
     message: 'Punto de venta:',
     validate: validatePointOfSale,
   });
-  // En Configuración, si falla solo la lista de A, B y C: la línea antes de la de exportación.
+  // En Configuración, si falla solo la lista de A, B y C: el aviso antes de la de exportación.
   writeSalesPointsFailed(true);
 }
 
@@ -137,6 +137,22 @@ describe('golden de pantallas: el punto de venta de la lista de ARCA (TUI-38)', 
     ]);
   });
 
+  // Una consulta de apoyo que falló y se sigue a mano: el aviso amarillo con qué hacer (design system).
+  it('si la lista no se pudo traer, el aviso sale en amarillo, no en una línea gris', () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('FORCE_COLOR', '1');
+
+    expect(formatSalesPointsFailed()).toBe(
+      noticePanel('No se pudo traer la lista de ARCA: escribí el número.', 'warning'),
+    );
+    expect(formatSalesPointsFailed(true)).toBe(
+      noticePanel(
+        'No se pudo traer de ARCA la lista de A, B y C: van los de exportación, o escribí el número.',
+        'warning',
+      ),
+    );
+  });
+
   it('a 72 columnas', async () => {
     process.stdout.columns = 72;
 
@@ -153,7 +169,8 @@ describe('golden de pantallas: el punto de venta de la lista de ARCA (TUI-38)', 
 
     expect(widestRow(40)).toBeLessThanOrEqual(40);
 
-    const failed = formatSalesPointsFailed(true, 40).split('\n');
+    // El aviso de que falló la lista se achica con la terminal: ninguna línea pasa de 40.
+    const failed = formatSalesPointsFailed(true).split('\n');
 
     expect(failed.length).toBeGreaterThan(1);
     expect(failed.every((line) => visibleWidth(line) <= 40)).toBe(true);

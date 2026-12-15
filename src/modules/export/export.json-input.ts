@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeReceived, jsonInputError, type JsonInputKeys } from '../../lib/json/json-input-issues';
+import type { SaveClientFlag } from '../clients/client-to-save';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
 import type { ExportItemInput } from './export.types';
@@ -79,6 +80,11 @@ const exportJsonInputSchema = z
   .strict();
 
 export type ExportJsonInput = z.infer<typeof exportJsonInputSchema>;
+
+/** Los flags en la forma de `--cargar`: `--guardar-cliente` no puede valer `false` (es solo de la clave). */
+export interface ExportFlagInput extends ExportJsonInput {
+  readonly guardarCliente?: SaveClientFlag;
+}
 
 const DEPRECATED_AMOUNT_KEY_WARNING =
   'La clave "monto" del JSON de `--cargar` se saca en la 3.0.0: usá "montoTotal", como en A, B y C.';

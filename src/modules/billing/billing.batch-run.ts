@@ -11,6 +11,11 @@ import {
 export interface BatchScope {
   /** Entro un array: se trata como lote aunque tenga un solo item. */
   readonly isBatch: boolean;
+  /**
+   * Los lugares del lote, desde 1, que se sacaron antes de emitir (la vista del lote en la terminal). No van en `items`
+   * de `emitBatch`: si el lote se corta, no quedan sin procesar ni cuentan en "Procesados: N de M".
+   */
+  readonly excluded?: readonly number[];
   readonly total: number;
 }
 
@@ -32,7 +37,41 @@ export async function prepareBatch<T, R>(options: {
   readonly plan: BatchPlan;
   readonly resolve: (input: T, index: number) => Promise<R>;
 }): Promise<R[]> {
-  const { inputs, plan, resolve } = options;
+  const { plan } = options;
+  const { errors, resolved } = await settleBatch({
+    ...options,
+    onError: (_index, error) => {
+      if (!plan.isBatch) {
+        throw error;
+      }
+    },
+  });
+
+  if (errors.length > 0) {
+    throw new BatchValidationError(errors, plan.total);
+  }
+
+  return resolved;
+}
+
+/** Lo que dejó preparar un lote sin cortar: los que pasaron, con su lugar, y los errores de los demás, en orden. */
+export interface SettledBatch<R> {
+  readonly errors: BatchItemError[];
+  readonly resolved: R[];
+}
+
+/**
+ * Como `prepareBatch`, pero sin tirar: junta los errores de todos, también los de un comprobante suelto, y devuelve
+ * los que pasaron. Es la revisión de `--revisar`: la misma validación que antes de emitir, sin emitir. `onError` puede
+ * tirar para cortar en ese item.
+ */
+export async function settleBatch<T, R>(options: {
+  readonly inputs: readonly T[];
+  readonly onError?: (index: number, error: unknown) => void;
+  readonly plan: BatchPlan;
+  readonly resolve: (input: T, index: number) => Promise<R>;
+}): Promise<SettledBatch<R>> {
+  const { inputs, onError, plan, resolve } = options;
   const resolved: R[] = [];
   const errors: BatchItemError[] = [...plan.invalidItems];
 
@@ -48,22 +87,12 @@ export async function prepareBatch<T, R>(options: {
     try {
       resolved.push(await resolve(input, index));
     } catch (error) {
-      if (!plan.isBatch) {
-        throw error;
-      }
-
+      onError?.(index, error);
       errors.push(toBatchItemError(index, error));
     }
   }
 
-  if (errors.length > 0) {
-    throw new BatchValidationError(
-      [...errors].sort((left, right) => left.index - right.index),
-      plan.total,
-    );
-  }
-
-  return resolved;
+  return { errors: [...errors].sort((left, right) => left.index - right.index), resolved };
 }
 
 /**
@@ -152,6 +181,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
         error: new BatchEmissionError({
           cause: error,
           emitted: results.length,
+          excluded: scope.excluded,
           failedIndex: item.index,
           stopped:
             hasGivenUp || error instanceof EmissionStoppedError

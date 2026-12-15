@@ -2,7 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
 import { describeBackupFailure, type LocalSaveNotice, recoveryText } from '../local-data/local-save.presenter';
 
-import { clientDisplayName } from './client-rules';
+import { clientCommandRef, clientDisplayName } from './client-rules';
 import type { StoredClient } from './client-store';
 import type { EmittedClientSave, SaveClientSkipReason } from './client-to-save';
 import type { SavedClientLink } from './saved-client';
@@ -66,43 +66,82 @@ export function describeSavedClientUses(
     readonly skipped?: boolean;
   } = {},
 ): LocalSaveNotice[] {
-  const notices = results.flatMap((outcome): LocalSaveNotice[] => {
-    const { savedClient, savedClientCountryFailed, savedClientSave, savedClientSkipped, savedClientUseFailed } =
-      outcome;
-    const prefix = voucherPrefix(outcome);
-    const skipped =
-      savedClientSkipped === undefined || options.skipped === false
-        ? []
-        : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
-    const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave);
-    const name = savedClient?.alias ?? savedClient?.id;
-    const notice = (failure: unknown, what: string): string[] => {
-      if (failure === undefined || name === undefined) {
-        return [];
-      }
+  return [
+    ...results.flatMap((outcome) => describeSavedClientUse(outcome, options).map((text) => ({ text }))),
+    ...describeClientsNotTried(results),
+  ];
+}
 
-      const { reason, suggestion } = causeOf(failure);
+/**
+ * Lo de `describeSavedClientUses` de un solo comprobante, sin el aviso de los que no se intentaron guardar
+ * (`describeClientsNotTried`): para ir debajo de su recuadro en el resultado de un lote.
+ */
+export function describeSavedClientUse(
+  outcome: SavedClientOutcome,
+  options: { readonly skipped?: boolean } = {},
+): string[] {
+  const { savedClient, savedClientCountryFailed, savedClientSave, savedClientSkipped, savedClientUseFailed } = outcome;
+  const prefix = voucherPrefix(outcome);
+  const skipped =
+    savedClientSkipped === undefined || options.skipped === false
+      ? []
+      : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
+  const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave);
+  const name = savedClient?.alias ?? savedClient?.id;
+  const notice = (failure: unknown, what: string): string[] => {
+    if (failure === undefined || name === undefined) {
+      return [];
+    }
 
-      return [`No se pudo ${what} ${name} (${reason}): lo emitido no cambia.${suggestion}`];
-    };
+    const { reason, suggestion } = causeOf(failure);
 
-    return [
-      ...skipped,
-      ...saving,
-      ...notice(savedClientUseFailed, 'anotar el último uso del cliente'),
-      ...notice(savedClientCountryFailed, 'guardar el nombre del país en el cliente'),
-    ].map((text) => ({ text }));
-  });
+    return [`No se pudo ${what} ${name} (${reason}): lo emitido no cambia.${suggestion}`];
+  };
+
+  return [
+    ...skipped,
+    ...saving,
+    ...notice(savedClientUseFailed, 'anotar el último uso del cliente'),
+    ...notice(savedClientCountryFailed, 'guardar el nombre del país en el cliente'),
+  ];
+}
+
+/**
+ * Los comprobantes con los que no se intentó guardar el receptor porque la base de clientes dejó de poder usarse, en un
+ * aviso. Sin ninguno, ninguno.
+ */
+function describeClientsNotTried(results: readonly SavedClientOutcome[]): LocalSaveNotice[] {
   const notTried = results.filter(({ savedClientSave }) => savedClientSave?.result.kind === 'skipped').length;
 
   return notTried === 0
-    ? notices
+    ? []
     : [
-        ...notices,
         {
           text: `Tampoco se intentó guardar el receptor de ${notTried === 1 ? '1 comprobante más' : `${notTried} comprobantes más`}: la base de clientes sigue sin poder usarse. Lo emitido no cambia.`,
         },
       ];
+}
+
+/**
+ * El receptor de este comprobante no quedó guardado o vinculado como cliente: el guardado falló, no se intentó porque
+ * la base de clientes dejó de poder usarse, el comprobante no quedó guardado para vincularlo, o el vínculo falló o no
+ * quedó. Es un problema en el resultado de un lote; el que se salteó a propósito (`savedClientSkipped`), ya era
+ * cliente, o el último uso que no se anotó, no.
+ */
+export function hasSavedClientProblem(outcome: SavedClientOutcome): boolean {
+  const save = outcome.savedClientSave;
+
+  if (save === undefined) {
+    return false;
+  }
+
+  return (
+    save.result.kind === 'failed' ||
+    save.result.kind === 'skipped' ||
+    save.result.kind === 'voucher-not-saved' ||
+    save.linkFailed !== undefined ||
+    save.link?.linked === false
+  );
 }
 
 /** `fc 43: ` en un aviso de un comprobante del lote; sin número, nada. */
@@ -132,7 +171,7 @@ export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
 /** P1: el receptor ya era un cliente guardado; no se cambian sus datos. */
 function alreadySavedText(client: StoredClient): string {
   const name = client.alias ?? clientDisplayName(client);
-  const ref = client.alias ?? client.numeroDocumento ?? client.id;
+  const ref = clientCommandRef(client);
 
   return `Ya es tu cliente ${name}: no se guardó de nuevo. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
 }
@@ -214,7 +253,7 @@ export function describeEmittedClientSave(save: EmittedClientSave): {
 }
 
 /**
- * En el asistente, la base de clientes que no se puede leer (CLIENTES-1 PR 4): "Cliente guardado…" y el menú Clientes
+ * En el asistente, la base de clientes que no se puede leer (CLIENTES-1 PR 4): "Cliente guardado" y el menú Clientes
  * no la usan y se sigue a mano (`then`, lo que pasa ahora). Con qué hacer, si el error lo trae.
  */
 export function describeUnreadableClients(error: unknown, then: string): string {

@@ -4,6 +4,8 @@ import { savedConditionDoesNotFit } from '../billing/billing.saved-client';
 import type { BillingCommandInput, BillingIvaCondition } from '../billing/billing.schemas';
 import type { VoucherKindDefinition, VoucherLetter } from '../billing/billing.types';
 import { formatVoucherSubject } from '../billing/voucher-names';
+import { type BillingHabitual, billingHabitualOf } from '../clients/client-habitual';
+import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { clientDocumentType, isForeignClient, type SavedClientLink, savedClientLink } from '../clients/saved-client';
 
@@ -16,7 +18,7 @@ import { receiverChoices } from './choices';
  */
 
 /**
- * De dónde salió: la lista de "Cliente guardado…", el documento escrito que ya estaba guardado (P4 b) o "Emitir una
+ * De dónde salió: la lista de "Cliente guardado", el documento escrito que ya estaba guardado (P4 b) o "Emitir una
  * factura a este cliente" del menú Clientes.
  */
 export type SavedClientOrigin = 'documento' | 'lista' | 'menu';
@@ -28,6 +30,11 @@ export interface SavedClientChoice {
   /** Sin documento argentino, consumidor final. */
   readonly documentType: BillingCommandInput['documentType'];
   readonly from: SavedClientOrigin;
+  /**
+   * Sus valores habituales de A, B y C, como los ve `--cliente`: para precargarlos (`billingHabitualFor` dice cuáles
+   * sirven para el comprobante) y para que el comando equivalente pise los que se cambiaron.
+   */
+  readonly habitual: BillingHabitual;
   /** La condición guardada; sin ella, se pregunta. */
   readonly ivaCondition?: BillingIvaCondition;
   readonly link: SavedClientLink;
@@ -44,6 +51,7 @@ export function savedClientChoice(client: StoredClient, from: SavedClientOrigin)
     documentNumber: client.numeroDocumento === undefined ? undefined : Number(client.numeroDocumento),
     documentType,
     from,
+    habitual: billingHabitualOf(client),
     ivaCondition: ivaConditionFromCode(client.condicionIva),
     link: savedClientLink(client),
     name: client.nombre ?? client.nombreFantasia,
@@ -52,7 +60,7 @@ export function savedClientChoice(client: StoredClient, from: SavedClientOrigin)
 }
 
 /**
- * Si el cliente va en la lista de "Cliente guardado…" de esta letra: nunca uno del exterior (va en la E) y, como el
+ * Si el cliente va en la lista de "Cliente guardado" de esta letra: nunca uno del exterior (va en la E) y, como el
  * receptor escrito a mano, con un documento que la letra admite (la A y la FCE, solo CUIT). La condición se mira al
  * elegirlo (`savedClientConditionProblem`).
  */
@@ -124,7 +132,7 @@ function withoutDocumentProblem(
 
   return {
     error: `El cliente "${ref}"${name ? ` (${name})` : ''} no tiene documento y es ${label.charAt(0).toLowerCase()}${label.slice(1)}: sin documento va como consumidor final, y ${subject} usa consumidor final solo con esa condición.`,
-    suggestion: `Agregale el documento con \`arcli clientes editar ${ref}\` y \`--cuit\`, \`--cuil\` o \`--dni\` o, para facturarle como consumidor final, usá \`--cliente ${ref} --ir-cf\`.`,
+    suggestion: `Agregale el documento con \`arcli clientes editar ${clientCommandRef(client)}\` y \`--cuit\`, \`--cuil\` o \`--dni\` o, para facturarle como consumidor final, usá \`--cliente ${clientCommandRef(client)} --ir-cf\`.`,
   };
 }
 

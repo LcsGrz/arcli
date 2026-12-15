@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { signRequestLikeArca } from '../../../modules/certificates/__tests__/fake-arca-ca';
 import { BACK } from '../../../modules/interactive/wizard';
+import { stripAnsi } from '../../../ui';
 import { runCertificateMenu, runGenerateCertificate, runImportCertificate } from '../certificate.flow';
 import { askTextStep, chooseStep, confirm } from '../prompts';
 
@@ -144,13 +145,15 @@ describe('runImportCertificate', () => {
     await expect(runImportCertificate()).resolves.toBe(BACK);
 
     expect(state.config.cert).toEqual({ testing: '/otra/carpeta/cert.crt' });
+    // La misma caja que `arcli certificado importar`, en vez del aviso amarillo centrado.
+    expect(stripAnsi(output)).toContain('REEMPLAZAR CERTIFICADO');
     // Revisión de #362 (decidido por Lucas): arranca en "No", como restaurar y eliminar.
     expect(confirm).toHaveBeenCalledWith(
       '¿Lo reemplazamos por el nuevo?',
       'Sí, reemplazar',
       'No, dejar el actual',
       undefined,
-      expect.objectContaining({ defaultAnswer: false }),
+      expect.objectContaining({ compactTop: true, defaultAnswer: false }),
     );
   });
 

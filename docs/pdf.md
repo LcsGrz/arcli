@@ -67,11 +67,12 @@ arcli pdf desinstalar  # borrar el plugin y el navegador descargado
 ```
 
 - **Tamaño:** unos 160 MB. Si no tenés Chrome, Chromium o Edge instalado, se descarga un navegador y se suman unos 200 MB.
-- **Navegador:** ARCLI busca, en este orden, la config `pdfNavegador`, la variable `PUPPETEER_EXECUTABLE_PATH`, un Chrome, Chromium o Edge instalado en el sistema y, por último, el navegador que descargó el plugin.
+- **El navegador descargado:** es chrome-headless-shell, de [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/), siempre desde `storage.googleapis.com` (las variables `PUPPETEER_*_DOWNLOAD_BASE_URL` no lo cambian). ARCLI trae su SHA-256 para cada sistema y lo verifica: si no coincide, lo descarta sin dejar nada y `arcli pdf instalar` termina con `PDF_PLUGIN_INSTALL_ERROR`. Un navegador descargado sin esa verificación (por una versión anterior de ARCLI) o para otra versión del plugin no se usa: `arcli pdf` lo muestra como no instalado y `arcli pdf instalar` lo vuelve a bajar.
+- **Navegador:** ARCLI busca, en este orden, la config `pdfNavegador`, la variable `PUPPETEER_EXECUTABLE_PATH`, un Chrome, Chromium o Edge instalado en el sistema y, por último, el navegador que descargó ARCLI.
 - **Dónde se instala:** en `plugins/pdf/`, junto al archivo de configuración (ver `arcli config ruta`). `arcli pdf desinstalar` borra esa carpeta entera.
 - **Con qué se instala:** con `npm`, aunque hayas instalado ARCLI con pnpm, Yarn o bun: npm viene con Node, y así el plugin queda en una carpeta `node_modules` común que ARCLI sabe cargar.
 - **Cuándo se descarga solo:** solo en una terminal interactiva, y siempre preguntando antes. Con `--json` o sin terminal (scripts, CI, agentes) **nunca** se descarga solo: el comprobante sale con el error `PDF_PLUGIN_MISSING` en `pdf.error` y hay que correr `arcli pdf instalar` antes.
-- **Versión:** ARCLI usa una versión fija del plugin, probada con ARCLI. Si cambia en una versión nueva de ARCLI, `arcli pdf` lo indica y `arcli pdf instalar` la actualiza.
+- **Versión:** ARCLI usa una versión fija del plugin, probada con ARCLI, y también fija la de cada componente que el plugin necesita: instala exactamente esas, sin correr scripts de instalación. Si cambian en una versión nueva de ARCLI, `arcli pdf` lo indica y `arcli pdf instalar` la actualiza.
 
 ## Cuándo se genera
 
@@ -114,7 +115,7 @@ En un lote (`--cargar` con un array) se genera un PDF por comprobante. La respue
 
 El PDF se arma **después** de emitir. En texto, en todos los comprobantes, primero se ve el resultado con su CAE y después va el PDF: la pregunta, la instalación del plugin y el archivo. Con `--json` la salida es un solo documento que incluye el PDF, así que sale recién cuando el PDF termina.
 
-Con `Ctrl+C` (o `SIGTERM`) mientras se instala el plugin o se genera un PDF no se lo espera más: el resultado sale completo, con `PDF_GENERATION_ERROR` ("Se cortó antes de generar el PDF.") en cada PDF que faltaba, y el código de salida de siempre. En un lote, los que ya se generaron quedan. Otro `Ctrl+C` termina por la señal, después de escribir el resultado (si quien lee la salida no la lee, se espera hasta dos segundos y puede quedar cortada). Si se corta la instalación, el plugin no queda instalado y la próxima empieza de cero. En las preguntas del PDF, `Ctrl+C` es "No". En el asistente, `Ctrl+C` mientras se genera también deja de generarlo, sin perder el CAE, y el asistente sigue hasta el menú. Si el proceso se termina de otra forma (la terminal que se cierra), el comprobante ya está emitido aunque no haya JSON: verificalo con `arcli ultimos` o `arcli consultar` antes de reintentar.
+Con `Ctrl+C` (o `SIGTERM`) mientras se instala el plugin o se genera un PDF no se lo espera más: el resultado sale completo, con `PDF_GENERATION_ERROR` ("Se cortó antes de generar el PDF.") en cada PDF que faltaba, y el código de salida de siempre. En un lote, los que ya se generaron quedan. Otro `Ctrl+C` termina por la señal, después de escribir el resultado (si quien lee la salida no la lee, se espera hasta dos segundos y puede quedar cortada). Si se corta la instalación, el plugin no queda instalado y la próxima empieza de cero. En las preguntas del PDF, `Ctrl+C` es "No". Otra señal (`SIGTERM`, un `kill -INT`) con la pregunta de un lote abierta termina el proceso como siempre, pero antes dice en stderr lo emitido, con el comando para verificarlo, y el error si el lote se cortó. En el asistente, `Ctrl+C` mientras se genera también deja de generarlo, sin perder el CAE, y el asistente sigue hasta el menú. Si el proceso se termina de otra forma (la terminal que se cierra), el comprobante ya está emitido aunque no haya JSON: verificalo con `arcli ultimos` o `arcli consultar` antes de reintentar.
 
 Si algo falla (falta el plugin, faltan datos del emisor, el navegador no arranca), el comprobante igual queda emitido: se muestra con su CAE, seguido de un aviso con el error y cómo resolverlo. No lo vuelvas a emitir para obtener el PDF: quedaría duplicado en ARCA. El código de salida no cambia. En JSON, el error va en `pdf.error`.
 
@@ -204,6 +205,8 @@ En la terminal, debajo del comprobante:
 ```text
 PDF guardado en /Users/vos/arcli/comprobantes/20123456786/factura-c_0003-00000125.pdf
 ```
+
+En un lote de más de uno, va debajo del recuadro de su comprobante, en el [resultado del lote](lotes-y-json.md#el-resultado-del-lote-en-texto); un PDF que no se generó cuenta como problema en el resumen de arriba.
 
 En JSON, el resultado suma la clave `pdf` **solo si se intentó generar** el PDF:
 

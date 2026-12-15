@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { billingJsonInputSchema } from '../../../modules/billing/billing.json-input';
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
@@ -7,6 +7,13 @@ import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 
 import { BILLING_BASE, BILLING_FIELDS, CBU_A, CBU_B, CUIT_A } from './billing-fields.fixtures';
 import { billingInput, billingPlan, describePrecedence, type Json, mergeJson } from './input-precedence.fixtures';
+
+// La propiedad lee su `--cargar` de memoria (`inMemory`); los demás, del disco.
+vi.mock('../../../services/files/read-json-file', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../services/files/read-json-file')>();
+
+  return { ...actual, readJsonFile: vi.fn(actual.readJsonFile) };
+});
 
 /** REV-52, tanda 1: la precedencia de cada dato de A, B, C, FCE, recibos y notas, para la mudanza a `modules`. */
 
@@ -263,7 +270,12 @@ const OPPOSITE = ['cotización', 'misma moneda'];
  * Lo que vale o no según el receptor y el comprobante (CLIENTES-1 PR 5: no a un consumidor final sin documento ni en una
  * nota con asociado), así que no entra en las combinaciones al azar: su precedencia está en la tabla.
  */
-const OUT_OF_PROPERTY = new Set(['guardar el receptor como cliente']);
+const OUT_OF_PROPERTY = new Set([
+  'guardar el receptor como cliente',
+  // La cuenta no va con `cbu` ni `aliasCbu` en el mismo nivel, y fuera de la factura FCE no se busca: su precedencia
+  // está en la tabla y en fce-cuenta-al-emitir.test.ts.
+  'cuenta guardada',
+]);
 
 /** Qué forma de cada nivel se escribe de cada dato (o ninguna). */
 const selection = fc.tuple(
@@ -322,7 +334,7 @@ describe('precedencia (propiedad)', () => {
             Object.assign(config, field.config?.[levels?.config ?? -1]?.[0]);
           });
 
-          const input = billingInput({ args, config, json: mergeJson(files) }, kind);
+          const input = billingInput({ args, config, inMemory: true, json: mergeJson(files) }, kind);
 
           for (const [key, value] of expected) {
             expect(input[key], key).toEqual(

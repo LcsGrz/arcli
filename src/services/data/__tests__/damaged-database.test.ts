@@ -35,15 +35,15 @@ import {
   permissions,
   type Recovery,
   recoveryOf,
-  SCHEMA_V1,
+  SCHEMA_LATEST,
   temporaryDataDirectory,
   vouchersFile,
   withPermissions,
 } from './local-data.fixtures';
 
 /**
- * Una base dañada (ARQ-12 PR 4b): `save` aparta el original como `comprobantes.danada-<fecha>.db`, byte a byte y con
- * su `-journal`, repone la base desde la última copia sana (o vacía v1), anota `base-repuesta`, guarda y devuelve el
+ * Una base dañada (ARQ-12 PR 4b): `save` aparta el original como `comprobantes.rota-<fecha>.db`, byte a byte y con
+ * su `-journal`, repone la base desde la última copia sana (o vacía, en la última versión), anota `base-repuesta`, guarda y devuelve el
  * dato de la recuperación. Nunca se borra nada. Lo que no es daño no se aparta. Lo de varios procesos y Windows con la
  * base abierta está en data.e2e.ts; un rename que falla, en damaged-database.faults.test.ts.
  */
@@ -54,28 +54,33 @@ const NEXT = record(50);
 const settle = (promise: Promise<SaveOutcome>): Promise<unknown> => promise.catch((error: unknown) => error);
 
 /** Los nombres de la carpeta de la base que son una dañada apartada. */
-const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('danada'));
+const setAsideNames = (file: string) => readdirSync(dirname(file)).filter((name) => name.includes('.rota-'));
 
 describe('una base dañada se aparta y se repone (ARQ-12 PR 4b)', () => {
-  it.each(DAMAGES)('%s, sin copias: queda apartada igual y save guarda en una v1 vacía', async (_name, damage) => {
-    const { dataDirectory, file } = await damagedBase(damage);
-    const before = fingerprint(file);
+  it.each(DAMAGES)(
+    '%s, sin copias: queda apartada igual y save guarda en una base vacía en la última versión',
+    async (_name, damage) => {
+      const { dataDirectory, file } = await damagedBase(damage);
+      const before = fingerprint(file);
 
-    const outcome = await settle(openStore(dataDirectory, { backups: OFF }).save(NEXT));
+      const outcome = await settle(openStore(dataDirectory, { backups: OFF }).save(NEXT));
 
-    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
+      expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/rota/) } });
 
-    const recovered = recoveryOf(outcome as SaveOutcome) as Recovery;
+      const recovered = recoveryOf(outcome as SaveOutcome) as Recovery;
 
-    expect(recovered.restoredFrom).toBeUndefined();
-    expect(dirname(recovered.setAside)).toBe(dirname(file));
-    expect(basename(recovered.setAside)).toMatch(DAMAGED_NAME);
-    expect(fingerprint(recovered.setAside)).toMatchObject({ hash: before.hash, size: before.size });
-    expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_V1 });
-    expect(caes(file)).toEqual([NEXT.cae]);
-    expect(restoredEvents(file)).toEqual([{ cae: null, datos: expect.stringContaining(basename(recovered.setAside)) }]);
-    await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });
-  });
+      expect(recovered.restoredFrom).toBeUndefined();
+      expect(dirname(recovered.setAside)).toBe(dirname(file));
+      expect(basename(recovered.setAside)).toMatch(DAMAGED_NAME);
+      expect(fingerprint(recovered.setAside)).toMatchObject({ hash: before.hash, size: before.size });
+      expect(health(file)).toEqual({ applicationId: APPLICATION_ID, check: 'ok', version: SCHEMA_LATEST });
+      expect(caes(file)).toEqual([NEXT.cae]);
+      expect(restoredEvents(file)).toEqual([
+        { cae: null, datos: expect.stringContaining(basename(recovered.setAside)) },
+      ]);
+      await expect(openStore(dataDirectory).findByCae(NEXT.cae)).resolves.toMatchObject({ numero: NEXT.numero });
+    },
+  );
 
   it.runIf(withPermissions)('la base repuesta queda 0600', async () => {
     const { dataDirectory, file } = await damagedBase((path) => truncateSync(path, 100));
@@ -95,7 +100,7 @@ describe('una base dañada se aparta y se repone (ARQ-12 PR 4b)', () => {
     const before = fingerprint(journal);
     const outcome = await settle(openStore(dataDirectory, { backups: OFF }).save(NEXT));
 
-    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/danada/) } });
+    expect(outcome).toMatchObject({ kind: 'saved', recovered: { setAside: expect.stringMatching(/rota/) } });
 
     const { setAside } = recoveryOf(outcome as SaveOutcome) as Recovery;
 
@@ -186,7 +191,7 @@ describe('una base dañada se aparta y se repone (ARQ-12 PR 4b)', () => {
 
     await expect(openStore(dataDirectory, { backups: OFF }).save(NEXT)).resolves.toMatchObject({
       kind: 'saved',
-      recovered: { setAside: expect.stringMatching(/danada/) },
+      recovered: { setAside: expect.stringMatching(/rota/) },
     });
   });
 });
@@ -297,7 +302,7 @@ describe('una base que falta con copias o una apartada al lado (ARQ-12 PR 4b)', 
 
   it('la apartó otro que murió antes de reponerla: repone desde la copia y dice cuál era la apartada', async () => {
     const { dataDirectory, file } = await withCopy();
-    const aside = join(dirname(file), 'comprobantes.danada-2026-11-26-120000.db');
+    const aside = join(dirname(file), 'comprobantes.rota-2026-11-26-120000.db');
 
     renameSync(file, aside);
 
@@ -363,7 +368,7 @@ describe('una base que falta con copias o una apartada al lado (ARQ-12 PR 4b)', 
   it('el -journal huérfano va con su apartada aunque ahí haya una reserva vacía', async () => {
     const dataDirectory = temporaryDataDirectory();
     const folder = dirname(vouchersFile(dataDirectory));
-    const aside = join(folder, 'comprobantes.danada-2026-11-26-120000.db');
+    const aside = join(folder, 'comprobantes.rota-2026-11-26-120000.db');
 
     mkdirSync(folder, { recursive: true });
     writeFileSync(aside, 'dañada');
@@ -384,14 +389,14 @@ describe('una base que falta con copias o una apartada al lado (ARQ-12 PR 4b)', 
     mkdirSync(folder, { recursive: true });
 
     for (const name of ['', '-2', '-10']) {
-      writeFileSync(join(folder, `comprobantes.danada-2026-11-26-120000${name}.db`), 'dañada');
+      writeFileSync(join(folder, `comprobantes.rota-2026-11-26-120000${name}.db`), 'dañada');
     }
 
-    writeFileSync(join(folder, 'comprobantes.danada-2026-11-26-130000.db'), '');
+    writeFileSync(join(folder, 'comprobantes.rota-2026-11-26-130000.db'), '');
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toBe('comprobantes.danada-2026-11-26-120000-10.db');
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toBe('comprobantes.rota-2026-11-26-120000-10.db');
   });
 
   it('la primera vez, sin copias ni apartadas, la crea vacía sin dato de recuperación', async () => {

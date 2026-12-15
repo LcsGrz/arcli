@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
-import { formatBillingOutputs, writeBillingCommandResults, writePdfOutcomes } from '../billing.command.output';
+import {
+  formatBillingOutputs,
+  writeBillingCommandResults,
+  writePartialResultsFailure,
+  writePdfOutcomes,
+} from '../billing.command.output';
 
 vi.mock('../../../ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../ui')>();
 
   return {
     ...actual,
+    writeTerminalError: vi.fn(),
     writeTerminalJson: vi.fn(),
     writeTerminalOutput: vi.fn(),
   };
 });
 
-import { stripAnsi, writeTerminalJson, writeTerminalOutput } from '../../../ui';
+import { stripAnsi, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../../ui';
 
 function createResult(overrides: Partial<BillingExecutionResult> = {}): BillingExecutionResult {
   return {
@@ -53,20 +59,58 @@ beforeEach(() => {
 });
 
 describe('formatBillingOutputs', () => {
-  it('renders a single result without a batch label', () => {
-    const output = formatBillingOutputs([createResult()], { environment: 'produccion', raw: false });
+  it('un comprobante solo no lleva su lugar en el titulo', () => {
+    const output = stripAnsi(formatBillingOutputs([createResult()], { environment: 'produccion', raw: false }));
 
+    expect(output).toContain('FACTURA A');
+    expect(output).not.toContain(' DE 1');
     expect(output).not.toContain('Lote');
   });
 
-  it('labels each result with its position when there is more than one', () => {
-    const output = formatBillingOutputs([createResult(), createResult()], {
-      environment: 'produccion',
-      raw: false,
-    });
+  it('en un lote, la emision lleva "· N de M" en el titulo de cada recuadro, sin linea suelta', () => {
+    const output = stripAnsi(
+      formatBillingOutputs([createResult(), createResult()], {
+        environment: 'produccion',
+        raw: false,
+      }),
+    );
 
-    expect(output).toContain('Lote 1/2');
-    expect(output).toContain('Lote 2/2');
+    expect(output).toContain('FACTURA A · 1 DE 2');
+    expect(output).toContain('FACTURA A · 2 DE 2');
+    expect(output).not.toContain('Lote');
+    // El titulo va en el borde (el recuadro del comprobante lo pasa a mayusculas): cada linea con el numero es parte de un recuadro, no una linea suelta.
+    for (const line of output.split('\n').filter((text) => text.includes(' DE 2'))) {
+      expect(line.trimStart()).toMatch(/^[╒╭┌┏+]/);
+    }
+  });
+
+  it('en un lote, la vista previa lleva el mismo titulo que la emision', () => {
+    const output = stripAnsi(
+      formatBillingOutputs(
+        [
+          createResult({ dryRun: true, response: { ...createResult().response, status: 'previsualizacion' } }),
+          createResult({ dryRun: true, response: { ...createResult().response, status: 'previsualizacion' } }),
+          createResult({ dryRun: true, response: { ...createResult().response, status: 'previsualizacion' } }),
+        ],
+        { environment: 'produccion', raw: false },
+      ),
+    );
+
+    expect(output).toContain('FACTURA A · 1 DE 3');
+    expect(output).toContain('FACTURA A · 3 DE 3');
+    expect(output).not.toContain('Lote');
+  });
+
+  it('con la vista previa ya mostrada, el recuadro del resultado lleva el numero', () => {
+    const output = stripAnsi(
+      formatBillingOutputs([createResult(), createResult()], {
+        environment: 'produccion',
+        previewShown: true,
+        raw: false,
+      }),
+    );
+
+    expect(output.match(/FACTURA A · \d DE 2/g)).toEqual(['FACTURA A · 1 DE 2', 'FACTURA A · 2 DE 2']);
   });
 });
 
@@ -120,10 +164,13 @@ describe('writeBillingCommandResults', () => {
 });
 
 describe('formatBillingOutputs con un lote de uno', () => {
-  it('rotula el resultado como lote aunque sea uno solo, si entro un array en `--cargar`', () => {
-    expect(formatBillingOutputs([createResult()], { batch: true, environment: 'produccion', raw: false })).toMatch(
-      /^Lote 1\/1\n/,
+  it('lleva "· 1 de 1" aunque sea uno solo, si entro un array en `--cargar`', () => {
+    const output = stripAnsi(
+      formatBillingOutputs([createResult()], { batch: true, environment: 'produccion', raw: false }),
     );
+
+    expect(output).toContain('FACTURA A · 1 DE 1');
+    expect(output).not.toContain('Lote');
   });
 });
 
@@ -136,7 +183,7 @@ describe('writeBillingCommandResults en texto', () => {
       raw: false,
     });
 
-    expect(String(vi.mocked(writeTerminalOutput).mock.calls[0]?.[0])).toContain('Lote 1/1');
+    expect(stripAnsi(String(vi.mocked(writeTerminalOutput).mock.calls[0]?.[0]))).toContain('FACTURA A · 1 DE 1');
   });
 });
 
@@ -170,27 +217,62 @@ describe('writePdfOutcomes', () => {
     expect(printed()).not.toContain('Lote');
   });
 
-  it('en un lote rotula cada PDF y cada aviso con su posicion, tambien si el PDF fallo', () => {
-    writePdfOutcomes(
-      [createResult(), createResult()],
-      [
-        createResult({ pdf: { path: '/tmp/fa-3-1.pdf' } }),
-        createResult({
-          pdf: { error: { code: 'PDF_PLUGIN_MISSING', message: 'Falta el plugin.', suggestion: 'Instalalo.' } },
-          warnings: ['Sin logo'],
-        }),
-      ],
-    );
-
-    expect(printed()).toContain('Lote 1/2: PDF guardado en /tmp/fa-3-1.pdf');
-    expect(printed()).toMatch(/Lote 2\/2: PDF no generado/i);
-    expect(printed()).toContain('Falta el plugin.');
-    expect(printed()).toContain('Lote 2/2: Sin logo');
-  });
-
   it('si antes no habia resultado para esa posicion, todos sus avisos son nuevos', () => {
     writePdfOutcomes([], [createResult({ warnings: ['Nuevo'] })]);
 
     expect(printed()).toContain('Nuevo');
+  });
+
+  it('los avisos nuevos van en una sola caja AVISOS, alineada a la izquierda y debajo del PDF', () => {
+    writePdfOutcomes(
+      [createResult()],
+      [createResult({ pdf: { path: '/tmp/fa-3-1.pdf' }, warnings: ['Faltan datos del emisor', 'Falta el logo'] })],
+    );
+
+    const lines = stripAnsi(String(vi.mocked(writeTerminalOutput).mock.calls[0]?.[0])).split('\n');
+    const boxes = lines.filter((line) => line.includes('AVISOS'));
+
+    expect(boxes).toHaveLength(1);
+    // Alineada a la izquierda: el borde arranca en la primera columna, no centrado.
+    expect(boxes[0]).toMatch(/^╭/);
+    expect(lines.findIndex((line) => line.includes('/tmp/fa-3-1.pdf'))).toBeLessThan(
+      lines.findIndex((line) => line.includes('AVISOS')),
+    );
+    expect(printed()).toMatch(/AVISOS[^]*Faltan datos del emisor[^]*Falta el logo/);
+  });
+});
+
+describe('writePartialResultsFailure', () => {
+  it('cada grupo emitido es un aviso de la caja AVISOS, con el comando entero en su propia línea', () => {
+    writePartialResultsFailure([
+      createResult({ voucherNumber: 42 }),
+      createResult({ voucherNumber: 43 }),
+      createResult({
+        payload: { CbteTipo: 1, ImpTotal: 15000, PtoVta: 7 } as never,
+        voucherNumber: 8,
+      }),
+    ]);
+
+    const render = vi.mocked(writeTerminalError).mock.calls[0]?.[0] as () => string;
+    // Sin aplanar: el texto de cada línea del panel, sin bordes.
+    const lines = stripAnsi(render())
+      .split('\n')
+      .map((line) => line.replace(/^[│┃╏]\s*|\s*[│┃╏]$/g, '').trim());
+    const box = lines.filter((line) => line.includes('AVISOS'));
+
+    expect(box).toHaveLength(1);
+    expect(lines).toContain('No se pudieron mostrar todos los datos de los 3 comprobantes ya procesados.');
+
+    for (const [emitted, command] of [
+      ['Se emitieron: Factura A del punto de venta 3, 42 y 43.', 'arcli ultimos fa --pv 3'],
+      ['Se emitió: Factura A del punto de venta 7, 8.', 'arcli ultimos fa --pv 7'],
+    ] as const) {
+      const at = lines.indexOf(emitted);
+
+      expect(at, emitted).toBeGreaterThan(-1);
+      // El comando va en la línea de abajo, entero y solo en ella.
+      expect(lines[at + 1]).toMatch(/^Verificalos? con `arcli ultimos fa .*--produccion`\.$/);
+      expect(lines[at + 1]).toContain(command);
+    }
   });
 });

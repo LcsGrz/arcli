@@ -7,9 +7,10 @@ import {
   lastDayOfArcaMonth,
   minArcaDate,
 } from '../../lib/dates/arca-date';
-import { formatArgentineMoney } from '../../lib/numbers/argentine-amount';
+import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import type { Rule } from '../../lib/rules/rules';
 
+import { totalInPesos } from './billing.currency';
 import {
   minimumPaymentDueDate,
   parseBillingDateInput,
@@ -18,6 +19,7 @@ import {
   shouldSendPaymentDueDate,
 } from './billing.dates';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from './billing.iva-receptor';
+import { formatMoneyLabel } from './billing.labels';
 import type { BillingCommandInput, BillingDocumentType } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import { discriminatesIva } from './voucher-kind-map';
@@ -50,20 +52,39 @@ interface BillingDateWindow {
   readonly sameMonthWhenFuture: boolean;
 }
 
-/** Ventana de CbteFch respecto de hoy segun ARCA: 10016 el rango y 10152 el mes (WSFEv1 v4.7). */
+/** Ventanas de CbteFch respecto de hoy segun ARCA: 10016 el rango y 10152 el mes (WSFEv1 v4.7). */
+const ELECTRONIC_CREDIT_DATE_WINDOW: BillingDateWindow = {
+  maxDaysAfter: 1,
+  maxDaysBefore: 5,
+  sameMonthWhenFuture: true,
+};
+const PRODUCTS_DATE_WINDOW: BillingDateWindow = { maxDaysAfter: 5, maxDaysBefore: 5, sameMonthWhenFuture: true };
+const SERVICES_DATE_WINDOW: BillingDateWindow = { maxDaysAfter: 10, maxDaysBefore: 10, sameMonthWhenFuture: false };
+
+/**
+ * Lo mas que ARCA deja fechar un comprobante de WSFEv1 antes del dia en que se emite (10016, WSFEv1 v4.7): hasta ese
+ * dia despues del fin de un mes todavia se pueden emitir comprobantes con fecha de ese mes.
+ *
+ * @internal Lo usa la completitud del Libro IVA, que todavia no tiene comando.
+ */
+export const LONGEST_BILLING_DAYS_BEFORE = Math.max(
+  ...[ELECTRONIC_CREDIT_DATE_WINDOW, PRODUCTS_DATE_WINDOW, SERVICES_DATE_WINDOW].map((window) => window.maxDaysBefore),
+);
+
+/** La ventana de CbteFch de un comprobante, segun su tipo y concepto. */
 function resolveBillingDateWindow(
   concept: BillingCommandInput['concept'] | undefined,
   voucherKind: VoucherKindDefinition,
 ): BillingDateWindow {
   if (voucherKind.isElectronicCredit) {
-    return { maxDaysAfter: 1, maxDaysBefore: 5, sameMonthWhenFuture: true };
+    return ELECTRONIC_CREDIT_DATE_WINDOW;
   }
 
   if (concept === 'productos') {
-    return { maxDaysAfter: 5, maxDaysBefore: 5, sameMonthWhenFuture: true };
+    return PRODUCTS_DATE_WINDOW;
   }
 
-  return { maxDaysAfter: 10, maxDaysBefore: 10, sameMonthWhenFuture: false };
+  return SERVICES_DATE_WINDOW;
 }
 
 /**
@@ -182,6 +203,47 @@ export const EXEMPT_UNTAXED_WITHIN_TOTAL_RULE: BillingRule = {
   },
   fields: ['exemptAmount', 'untaxedAmount', 'totalAmount'],
   id: 'exempt-untaxed-within-total',
+};
+
+/** Lo gravado de un total (IVA incluido): el total menos exento y no gravado. */
+export function taxedTotalOf(input: Pick<BillingCommandInput, 'exemptAmount' | 'totalAmount' | 'untaxedAmount'>): Big {
+  return new Big(input.totalAmount).minus(input.exemptAmount ?? 0).minus(input.untaxedAmount ?? 0);
+}
+
+/** La suma exacta de los importes de cada alicuota (`--alicuota TASA:MONTO`). */
+export function sumIvaRateAmounts(rateAmounts: ReadonlyArray<{ readonly amount: number }>): Big {
+  return rateAmounts.reduce((sum, item) => sum.plus(item.amount), new Big(0));
+}
+
+/**
+ * Con varias alicuotas (`--alicuota TASA:MONTO`), sus importes suman lo gravado del total: ARCA arma el neto y el IVA de
+ * cada una y el total tiene que dar (10048). Los importes tienen 2 decimales como maximo, asi que la suma es exacta. Sin
+ * nada gravado no se controla, como en `resolveTaxAmounts`.
+ *
+ * Solo `ivaRateAmounts` en `fields`, aunque lee el total, el exento y el no gravado: en el asistente las alicuotas se
+ * cargan despues del total y antes del exento, asi que la suma se controla al final y se corrige en las alicuotas.
+ */
+export const IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE: BillingRule = {
+  check: (input, { voucherKind }) => {
+    if (!discriminatesIva(voucherKind.letter) || !input.ivaRateAmounts?.length || input.totalAmount === undefined) {
+      return undefined;
+    }
+
+    const taxedTotal = taxedTotalOf({ ...input, totalAmount: input.totalAmount });
+    const sum = sumIvaRateAmounts(input.ivaRateAmounts);
+
+    if (taxedTotal.eq(0) || sum.eq(taxedTotal)) {
+      return undefined;
+    }
+
+    return {
+      message: `La suma de las alícuotas (${formatArgentineAmount(sum.toNumber())}) no coincide con lo gravado del monto total (${formatArgentineAmount(taxedTotal.toNumber())}). Revisá \`--monto\`, \`--alicuota\`, \`--exento\` y \`--nogravado\`.`,
+      // En la moneda del comprobante; el texto del CLI va como siempre, sin moneda.
+      question: `La suma de las alícuotas (${formatMoneyLabel(sum.toNumber(), input.currencyCode)}) no coincide con lo gravado del monto total (${formatMoneyLabel(taxedTotal.toNumber(), input.currencyCode)}). Revisá el monto de cada alícuota, el exento y el no gravado.`,
+    };
+  },
+  fields: ['ivaRateAmounts'],
+  id: 'iva-rate-amounts-match-total',
 };
 
 const MINIMUM_PERIOD_DATE = '20060101';
@@ -363,12 +425,12 @@ export const CONSUMER_IDENTIFICATION_THRESHOLD_RULE: BillingRule = {
       exchangeRate === undefined ||
       input.totalAmount === undefined ||
       input.documentType !== 'consumidor-final' ||
-      !requiresConsumerIdentification(input.totalAmount * exchangeRate)
+      !requiresConsumerIdentification(totalInPesos(input.totalAmount, exchangeRate))
     ) {
       return undefined;
     }
 
-    const subject = `${formatVoucherSubject(voucherKind)} de ${formatArgentineMoney(CONSUMER_IDENTIFICATION_THRESHOLD)} o más`;
+    const subject = `${formatVoucherSubject(voucherKind)} de ${formatMoneyLabel(CONSUMER_IDENTIFICATION_THRESHOLD)} o más`;
 
     return {
       message: `${subject} requiere identificar al consumidor final. Usá \`--dni\`, \`--cuit\` o \`--cuil\`.`,
@@ -400,6 +462,7 @@ export const ASSOCIATED_PERIOD_RULES: readonly BillingRule[] = [
 export const BILLING_RULES: readonly BillingRule[] = [
   ...BILLING_DATE_RULES,
   EXEMPT_UNTAXED_WITHIN_TOTAL_RULE,
+  IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE,
   ...ASSOCIATED_PERIOD_RULES,
   ASSOCIATED_NOT_AFTER_NOTE_RULE,
   RECEIVER_NOT_EMITTER_RULE,

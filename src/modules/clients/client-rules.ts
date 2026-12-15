@@ -1,4 +1,5 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { containsSearchWords, normalizeSearchText } from '../../lib/text/search';
 import { documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
 import { formatNumericLabel } from '../billing/billing.labels';
@@ -15,6 +16,21 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 /** Dígitos con guiones, puntos o espacios (`30-71111111-1`, `12.345.678`): se lee como un documento. */
 const DOCUMENT_LIKE = /^[\d\s.-]*\d[\d\s.-]*$/;
 
+/**
+ * El alias para escribir en un comando sugerido entre backticks (`` `arcli clientes editar acme` ``), listo para copiar:
+ * entre comillas si tiene espacios (`'panaderia centro'`, la regla del comando equivalente), y sin él si tiene un
+ * backtick, que cortaría el comando, o una comilla simple, que cada shell escapa distinto. Un alias así se puede seguir
+ * usando; solo no va adentro de un comando.
+ */
+export function commandSafeAlias(alias: string | undefined): string | undefined {
+  return alias === undefined || alias.includes('`') ? undefined : portableShellArgument(alias);
+}
+
+/** El cliente en un comando sugerido: el alias (ver `commandSafeAlias`) o, si no sirve, el documento o el id. */
+export function clientCommandRef(client: Pick<StoredClient, 'alias' | 'id' | 'numeroDocumento'>): string {
+  return commandSafeAlias(client.alias) ?? client.numeroDocumento ?? client.id;
+}
+
 export type ClientAliasResult =
   { readonly ok: false; readonly reason: string } | { readonly ok: true; readonly value: string };
 
@@ -22,9 +38,10 @@ export type ClientAliasResult =
  * El alias como se guarda y se busca: sin espacios a los costados ni repetidos, en minúsculas y sin tildes (el índice
  * único de la base distingue mayúsculas: "ACME" y "acme" serían dos clientes). Rechaza vacío, uno que se leería como
  * un documento (solo dígitos, también con guiones o puntos) y uno con forma de UUID (se leería como un id). `reason` es
- * un complemento, para que cada superficie ponga su verbo.
+ * un complemento, para que cada superficie ponga su verbo. El nombre de una cuenta bancaria sigue las mismas reglas
+ * (`bank-accounts.ts`): ahí lo que se confundiría con números es un CBU (`numbersLookLike`).
  */
-export function normalizeClientAlias(raw: string): ClientAliasResult {
+export function normalizeClientAlias(raw: string, numbersLookLike = 'un documento'): ClientAliasResult {
   const value = normalizeSearchText(raw).trim().replace(/\s+/g, ' ');
 
   if (value === '') {
@@ -32,7 +49,7 @@ export function normalizeClientAlias(raw: string): ClientAliasResult {
   }
 
   if (DOCUMENT_LIKE.test(value)) {
-    return { ok: false, reason: 'no puede ser solo números: se confundiría con un documento' };
+    return { ok: false, reason: `no puede ser solo números: se confundiría con ${numbersLookLike}` };
   }
 
   if (UUID.test(value)) {

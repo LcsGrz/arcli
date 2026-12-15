@@ -28,6 +28,7 @@ arcli fc --cargar ./voucher.json
 | `concepto`            | string          | sí, salvo default por flags/config               | Concepto                                                                                                                                                                                                                                                              |
 | `codigoMoneda`        | string          | no                                               | Moneda: código ISO (`ARS`, `USD`, `UYU`…) o de ARCA (`PES`, `DOL`, `011`…)                                                                                                                                                                                            |
 | `cotizacionMoneda`    | number          | no                                               | Cotización de la moneda; en moneda extranjera, sin ella se usa la oficial de ARCA                                                                                                                                                                                     |
+| `cuenta`              | string          | no                                               | Una cuenta guardada (`arcli config agregar cuenta`), por nombre o CBU: van su CBU y su alias (facturas FCE). No va con `cbu` ni `aliasCbu`; en un lote, cada comprobante con la suya, y sin ella la predeterminada                                                    |
 | `mismaMoneda`         | boolean         | no                                               | El pago se cancela en la moneda extranjera                                                                                                                                                                                                                            |
 | `dia`                 | number          | no                                               | Deprecado: usá `vencimientoPago`. Vence el próximo día con ese número                                                                                                                                                                                                 |
 | `emitir`              | boolean         | no                                               | Emisión real                                                                                                                                                                                                                                                          |
@@ -116,6 +117,7 @@ Los nombres de las claves no siempre coinciden con los flags. Si pasás las dos 
 | `--periodo-hasta`, `--ph`                                     | `periodoAsociado.hasta`             |
 | `--cbu`                                                       | `cbu`                               |
 | `--alias`                                                     | `aliasCbu`                          |
+| `--cuenta`                                                    | `cuenta`                            |
 | `--transferencia`                                             | `transferencia`                     |
 | `--anulacion`                                                 | `anulacion`                         |
 | `--exportar-pdf`, `--pdf` / `--sin-pdf`                       | `pdf: true` / `pdf: false`          |
@@ -211,13 +213,15 @@ La factura `E` (`arcli fe` o `arcli factura e`) y sus notas de crédito y débit
 
 Cada ítem:
 
-| Campo            | Tipo             | Requerido | Descripción                                               |
-| ---------------- | ---------------- | --------- | --------------------------------------------------------- |
-| `cantidad`       | number           | sí        | `Pro_qty`                                                 |
-| `descripcion`    | string           | sí        | `Pro_ds`                                                  |
-| `precioUnitario` | number           | sí        | `Pro_precio_uni`; el total del renglón lo calcula ARCLI   |
-| `codigo`         | string           | no        | `Pro_codigo`                                              |
-| `unidad`         | string \| number | no        | Código de ARCA o nombre de la tabla (`7`, `"kilogramos"`) |
+| Campo            | Tipo             | Requerido | Descripción                                                                                                    |
+| ---------------- | ---------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
+| `cantidad`       | number           | sí        | `Pro_qty`, mayor a 0                                                                                           |
+| `descripcion`    | string           | sí        | `Pro_ds`                                                                                                       |
+| `precioUnitario` | number           | sí        | `Pro_precio_uni`, 0 o más; negativo solo con la unidad `99` o `97`. El total del renglón lo calcula ARCLI      |
+| `codigo`         | string           | no        | `Pro_codigo`                                                                                                   |
+| `unidad`         | string \| number | no        | Código de ARCA o nombre de la tabla (`7`, `"kilogramos"`); `99` (bonificación) y `97` (seña o anticipo), abajo |
+
+Un descuento va con `"unidad": 99` y el importe en negativo (`"cantidad": 1, "precioUnitario": -10`), y una seña o anticipo con `"unidad": 97`, con cualquier signo, como en [`--item`](cli-reference.md#ítems). ARCA los recibe con `Pro_qty` y `Pro_precio_uni` en 0 y el importe en `Pro_total_item`, y así salen en `exportacion.items` (`cantidad` y `precioUnitario` en 0, el importe en `total`).
 
 `comprobanteAsociado` usa las mismas claves que en A, B y C:
 
@@ -362,7 +366,8 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
 **Antes de emitir el primer comprobante, ARCLI valida todos los del lote**: la forma del JSON, las consultas a ARCA que se hacen antes de emitir (IVA receptor desde el padrón, cotización oficial) y las reglas de negocio (IVA receptor por letra, fechas, FCE, montos…).
 
 - Si alguno es inválido o falla su consulta, **no se emite ninguno** y el error `BATCH_VALIDATION_ERROR` lista **todos** los ítems con problemas, con su índice (desde 1), el motivo y los mismos `codigo` y `sugerencia` que daría ese comprobante solo. Con `TRANSIENT_ERROR` no hay nada que corregir en el archivo: esperá y reintentá. Con `UNEXPECTED_ERROR` tampoco, y si es la red alcanza con reintentar; pero si `error` habla del certificado o del login (`cms.cert.untrusted`, `LoginFault`), no reintentes: revisá el certificado. Si el error de ese comprobante solo traería `detalles.codigoCausa` (falló una consulta a ARCA), el ítem trae `codigoCausa` con el mismo valor; puede ser `UNEXPECTED_ERROR`, por ejemplo sin red. Los demás `detalles` no van. Un ítem con el documento del receptor o el punto de venta inválido no consulta a ARCA; los demás sí, para listar todo junto.
-- Si la emisión se corta a mitad del lote (red, ARCA), ARCLI **muestra primero los comprobantes ya procesados**, con su PDF si corresponde (según `pdf` o `--exportar-pdf`, igual que en un lote completo; en `--json`, cada uno con su campo `pdf`), y después el error `BATCH_EMISSION_ERROR`, que indica en qué ítem falló y cuáles quedaron sin procesar. **No vuelvas a cargar los ya emitidos** (los que tienen CAE). Si viene `detalles.sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae `error` antes de reintentarlo; `detalles.numero` es el número que se le pidió a ARCA. Si no viene, el que falló no se emitió y está en `detalles.sinProcesar`. Después reintentá los de `sinProcesar`. `detalles.codigoCausa` es el `codigo` que daría solo el comprobante que falló, por ejemplo `EMISSION_UNCERTAIN`, `TRANSIENT_ERROR` o `UNEXPECTED_ERROR` (sin red). `sugerencia` dice qué hacer con el lote y es la misma que muestra el panel; la de la causa no se copia. En `error`, tres o más sin procesar salen como rango (`Sin procesar: #3 a #100 (98).`); `detalles.sinProcesar` trae siempre la lista completa.
+- Si la emisión se corta a mitad del lote (red, ARCA), ARCLI **muestra primero los comprobantes ya procesados** (en texto, con el [resumen del lote](lotes-y-json.md#el-resultado-del-lote-en-texto) arriba), con su PDF si corresponde (según `pdf` o `--exportar-pdf`, igual que en un lote completo; en `--json`, cada uno con su campo `pdf`), y después el error `BATCH_EMISSION_ERROR`, que indica en qué ítem falló y cuáles quedaron sin procesar. **No vuelvas a cargar los ya emitidos** (los que tienen CAE). Si viene `detalles.sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae `error` antes de reintentarlo; `detalles.numero` es el número que se le pidió a ARCA. Si no viene, el que falló no se emitió y está en `detalles.sinProcesar`. Después reintentá los de `sinProcesar`. `detalles.codigoCausa` es el `codigo` que daría solo el comprobante que falló, por ejemplo `EMISSION_UNCERTAIN`, `TRANSIENT_ERROR` o `UNEXPECTED_ERROR` (sin red). `sugerencia` dice qué hacer con el lote y es la misma que muestra el panel; la de la causa no se copia. En `error`, tres o más sin procesar salen como rango (`Sin procesar: #3 a #100 (98).`); `detalles.sinProcesar` trae siempre la lista completa.
+- Si sacaste comprobantes en la [vista del lote](lotes-y-json.md#la-vista-del-lote-en-la-terminal) (solo en la terminal, sin `--json`), no se emiten ni quedan sin procesar: `Procesados: 1 de 2.` cuenta solo los que se iban a emitir, `Sin procesar` y `detalles.sinProcesar` no los traen, y una línea aparte los nombra (`No se emiten porque los sacaste: #2 a #5 (4).`). `detalles.total` sigue siendo el total del archivo.
 - Si lo cortás con `Ctrl+C` (o con `SIGTERM`), sale el mismo error con lo emitido y lo que falta ([detalle](#cortar-mientras-se-emite)).
 
 ```json
@@ -410,6 +415,45 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
 
 Con un solo comprobante (sin lote) los errores son los de siempre.
 
+### Revisar sin emitir
+
+`--revisar` corre la misma validación que antes de emitir (la de arriba, con las consultas a ARCA que se hacen antes de emitir) y **nunca emite**: ni con `"emitir": true` en el archivo, ni con `--emitir` en la config (`emitirPorDefecto`), ni pregunta. Está en todos los comandos de comprobante: con un lote de `--cargar`, con un objeto o con los flags. La E y sus notas no aceptan lotes: revisan un objeto o los flags.
+
+Con `--json` sale siempre un solo objeto en stdout, también si hay errores (no sale `BATCH_VALIDATION_ERROR` en stderr):
+
+```json
+{
+  "resumen": { "validos": 1, "conAvisos": 1, "conErrores": 1 },
+  "comprobantes": [
+    { "indice": 1, "estado": "valido", "avisos": [], "errores": [] },
+    {
+      "indice": 2,
+      "estado": "con-avisos",
+      "avisos": ["La fecha del comprobante (25/11/2026) es futura: ..."],
+      "errores": []
+    },
+    {
+      "indice": 3,
+      "estado": "con-errores",
+      "avisos": [],
+      "errores": [{ "codigo": "INPUT_VALIDATION_ERROR", "error": "El monto debe ser mayor a 0.", "sugerencia": null }]
+    }
+  ]
+}
+```
+
+| Campo                    | Qué es                                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resumen`                | Cuántos hay de cada `estado`: `validos`, `conAvisos` y `conErrores` no se pisan y suman el total                                                                                          |
+| `comprobantes`           | Uno por comprobante, en el orden del archivo. Un objeto o los flags son uno solo, con `indice` 1                                                                                          |
+| `comprobantes[].indice`  | Su lugar en el archivo, desde 1                                                                                                                                                           |
+| `comprobantes[].estado`  | `valido` (sin avisos ni errores), `con-avisos` (se puede emitir; leé los avisos) o `con-errores` (no se emitiría)                                                                         |
+| `comprobantes[].avisos`  | Los mismos avisos que muestra la vista previa. Un comprobante con errores no trae avisos: la validación corta en su primer error                                                          |
+| `comprobantes[].errores` | Lo mismo que un ítem de `BATCH_VALIDATION_ERROR` sin `indice`: `codigo`, `error`, `sugerencia` y, si falló una consulta a ARCA, `codigoCausa` ([detalle](#validación-y-errores-del-lote)) |
+| `avisos`                 | Solo si hay avisos que no son de un comprobante, como el del certificado por vencer: van una vez acá y no cambian el `estado` de ninguno. En texto salen aparte                           |
+
+Sale con 0 si ninguno tiene errores (los avisos no son errores) y con 1, el de un lote inválido, si alguno tiene. Un problema que no es de un comprobante sale como siempre, con su error en stderr y nada en stdout: el archivo que no existe o no es JSON, un array en la E, un flag inválido, `"cliente"` con `"guardarCliente"`, y lo del entorno (la base de clientes ilegible o tomada, el login con ARCA o un token que WSFEX no acepta, la red, también la cotización oficial sin red, un servicio no autorizado, el certificado). Lo que depende de la entrada del comprobante (la validación, la cotización que ARCA no informa, el padrón, el asociado, un cliente guardado que no existe) va en sus `errores`; el padrón y el asociado, también si la consulta falló por la red: ese error trae `codigoCausa`, como en `BATCH_VALIDATION_ERROR`. En la E, una base de clientes que no se puede leer no corta: `--cliente` queda como el nombre del receptor, con un aviso, como al emitir. `--revisar` con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--pdf` o `--guardar-cliente`, que solo sirven al emitir, es `INPUT_VALIDATION_ERROR`.
+
 ## Output humano
 
 La salida humana está pensada para terminal y prioriza legibilidad.
@@ -419,7 +463,7 @@ Incluye, según el caso:
 - banner de entorno
 - solicitud amigable
 - estado visual del resultado
-- paneles secundarios para `Observaciones`, `Eventos`, `Errores` y `Sugerencias`
+- paneles secundarios para `Observaciones`, `Eventos de ARCA`, `Errores` y `Sugerencias`
 - panel `Respuesta bruta` al final, además de todo lo anterior, cuando se usa `--bruto` y hubo emisión real (en una previsualización no hay respuesta de ARCA y no se muestra)
 
 ### Estabilidad del contrato
@@ -522,7 +566,7 @@ Ejemplo:
   - `estado: "aprobado"` si no hay observaciones
   - `estado: "observado"` si hubo observaciones, o si ARCA dio el CAE y además informó un error (va en `errores`)
 - Sin CAE, `estado: "rechazado"` si `resultado` es `"R"`, si ARCA rechazó en la cabecera sin el detalle o si no mandó resultado y contestó con algún error con código que no es interno (en los dos últimos, `resultado` es `null`)
-- Con CAE, `sugerencias` nunca propone emitir de nuevo
+- Con CAE, `sugerencias` nunca propone emitir de nuevo (en la `E`, tampoco corregir un dato: sería emitirla otra vez). Qué dice ante cada código de ARCA: [A, B y C](troubleshooting.md#rechazos-de-arca-por-código) y [la `E`](troubleshooting.md#rechazos-de-la-factura-e-por-código)
 - Sin CAE y sin nada de eso no hay resultado que mostrar: sale el error [`EMISSION_UNCERTAIN`](#emisión-sin-confirmar)
 - En la vista previa no se emite: `estado: "previsualizacion"` y `resultado: null`
 
@@ -668,7 +712,7 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
 | `opcionales`                     | `object[]`        | Datos opcionales con `id` y `valor`: en FCE, `2101` CBU, `2102` alias, `27` transferencia y `22` anulación (`S`/`N`)                                                |
 | `observaciones`                  | `string[]`        | Observaciones de ARCA al autorizarlo                                                                                                                                |
 
-De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` cuando ARCA no los informa. La `E` (`fe`, `nce`, `nde`) tiene su propio formato.
+De `comprobantesAsociados` en adelante, las listas salen `[]` y el resto `null` cuando ARCA no los informa. La `E` (`fe`, `nce`, `nde`) tiene su propio formato; sus permisos de embarque salen en `permisos`, con la misma forma que en `exportacion.permisos` al emitir (`[{ "Dst_merc": 212, "Id_permiso": "26001EC01000001A" }]`, con `Dst_merc` en `null` si ARCA no informa el destino), y `[]` si no tiene.
 
 **De dónde salió.** Cada comprobante (en `consultar`, en la raíz; en `ultimos`, en cada elemento de `comprobantes`) trae `origen`: `"local"` si salió de lo guardado en esta computadora o `"arca"` si se pidió a ARCA. Los locales traen además `guardadoEl`, cuándo se guardó (fecha y hora ISO, en UTC); los de ARCA no lo traen. El resto del JSON es el mismo venga de donde venga, también en la `E`. En testing y con `--arca` siempre es `"arca"`. Un `consultar` en producción de un comprobante guardado:
 
@@ -937,6 +981,83 @@ En testing, `puntos-venta` sale con `valores: []`: ARCA no informa puntos de ven
 
 Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo esa. Sin conexión o si la página no se pudo leer, no es un error: sale la tabla guardada o la incluida, con `fuente` y `avisos` que lo dicen. Una letra fuera de `A` a `K` en `--categoria` es `INPUT_VALIDATION_ERROR`.
 
+## Libro IVA Digital (`libro-iva`)
+
+`arcli libro-iva --json` dice qué escribió. Los importes de `totales` están en pesos (lo extranjero, por la cotización de cada comprobante), con 2 decimales y con las notas de crédito restando, para compararlos con el Portal; en los archivos van en la moneda original (`monedaDeLosImportes`). Cada importe extranjero se pasa a pesos redondeado al centavo, con el medio centavo para arriba (USD 0,45 a 1.450,10 son $ 652,55). En cada comprobante, `total` e `iva` son su conversión directa, y `neto + iva + exento + noGravado` da el `total`: si al redondear el neto, el exento y el no gravado por su lado sobra o falta un centavo, lo absorbe la parte que más cerca estaba de redondear para el otro lado, y una parte que el comprobante no tiene queda en 0 (USD 0,01 exento y USD 0,01 no gravado a 1.450,50 son exento $ 14,51, no gravado $ 14,50, neto $ 0 y total $ 29,01).
+
+```json
+{
+  "archivos": [
+    {
+      "bytes": 2948,
+      "nombre": "LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt",
+      "registros": 11,
+      "ruta": "/Users/ana/libro-iva-20111111112-202611/LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt"
+    },
+    {
+      "bytes": 768,
+      "nombre": "LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt",
+      "registros": 12,
+      "ruta": "/Users/ana/libro-iva-20111111112-202611/LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt"
+    }
+  ],
+  "avisos": [
+    "Revisé facturas A y notas de crédito A del pv 3. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), traelo antes con `arcli ultimos <atajo> --pv <punto de venta>`."
+  ],
+  "carpeta": "/Users/ana/libro-iva-20111111112-202611",
+  "comprobantes": {
+    "cantidad": 11,
+    "porTipo": [
+      { "cantidad": 10, "desde": 101, "hasta": 110, "puntoVenta": 3, "tipo": 1 },
+      { "cantidad": 1, "desde": 15, "hasta": 15, "puntoVenta": 3, "tipo": 3 }
+    ]
+  },
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "monedaDeLosImportes": "original",
+  "periodo": "2026-11",
+  "revisado": [
+    { "puntoVenta": 3, "tipo": 1 },
+    { "puntoVenta": 3, "tipo": 3 }
+  ],
+  "totales": { "exento": 0, "iva": 18900, "neto": 90000, "noGravado": 0, "total": 108900 }
+}
+```
+
+- `revisado`: los tipos (código de ARCA) y puntos de venta que se controlaron. Lo emitido con otros no se ve: `avisos` lo dice siempre.
+- `avisos`: también el de testing ("Son comprobantes de prueba…"), el de un mes sin comprobantes ("sin movimiento"), el de una numeración que no sigue a las fechas y el de un nombre que se escribió distinto (cortado a 30 caracteres o con un carácter que no entra en Latin-1).
+- Sin comprobantes en el mes: exit 0, `archivos: []`, `comprobantes.cantidad: 0` y el aviso de informarlo como "Sin movimiento" en el Portal.
+
+Si falta algo, el error es `VAT_BOOK_INCOMPLETE` y no se escribe nada. `detalles` trae todo junto; cada `comando` lleva `--testing` o `--produccion` si el libro es de otro entorno que el de la config:
+
+```json
+{
+  "codigo": "VAT_BOOK_INCOMPLETE",
+  "detalles": {
+    "bordes": [{ "comando": "arcli ultimos fa --pv 3", "lado": "fin", "puntoVenta": 3, "tipo": 1 }],
+    "huecos": [{ "comando": "arcli consultar fa 102 --pv 3", "desde": 102, "hasta": 102, "puntoVenta": 3, "tipo": 1 }],
+    "noRepresentables": [{ "motivo": "documento-fuera-de-tabla", "numero": 15, "puntoVenta": 3, "tipo": 3 }],
+    "periodo": "2026-11",
+    "revisado": [
+      { "puntoVenta": 3, "tipo": 1 },
+      { "puntoVenta": 3, "tipo": 3 },
+      { "puntoVenta": 3, "tipo": 6 }
+    ],
+    "sinDetalle": [{ "comando": "arcli consultar fb 201 --pv 3 --arca", "numero": 201, "puntoVenta": 3, "tipo": 6 }],
+    "sinRevisar": [],
+    "ultimosDespuesDel": "2026-12-10"
+  },
+  "error": "El libro de 11/2026 no está completo: no escribí ningún archivo. …",
+  "sugerencia": "Corré esos comandos y volvé a `arcli libro-iva --periodo 11/2026 --carpeta /Users/ana`."
+}
+```
+
+- `huecos`: números que faltan entre el primero y el último del mes (`desde` a `hasta`).
+- `bordes`: `inicio` (puede haber del mes antes del primero guardado), `fin` (después del último) o `mes` (un tipo y punto de venta conocido sin ninguno del mes, y no se sabe si emitiste). Con `fin` o `mes`, `ultimosDespuesDel`: `arcli ultimos` lo confirma si se corre desde el día siguiente (antes, todavía se podía emitir con fecha del mes).
+- `sinDetalle`: guardados sin el detalle completo; `consultar … --arca` lo completa.
+- `sinRevisar`: series de la E con demasiados comprobantes seguidos cerca del mes para revisarlas desde ARCLI, con `motivo: "demasiados-comprobantes"`: hay que revisarlas en el Portal.
+- `noRepresentables`: los que no se pueden escribir como pide ARCA, con `motivo`: `sin-nombre` (con `comando`: `arcli clientes agregar --cuit … --nombre "<nombre>"`, o `arcli clientes editar … --nombre "<nombre>"` si el cliente ya está guardado sin nombre), `documento-fuera-de-tabla`, `con-tributos`, `moneda-fuera-de-tabla`, `sin-codigo-de-operacion`, `total-no-cuadra`, `sin-dato-de-cabecera` (con `comando`), `sin-cuit-pais`, `alicuota-fuera-de-tabla`, `alicuota-repetida`, `importe-negativo`, `importe-fuera-de-rango`, `cotizacion-fuera-de-rango`, `punto-de-venta-fuera-de-rango`, `documento-invalido`, `fecha-invalida` o `numero-invalido`.
+
 ## Configuración (`config` y `config revisar`)
 
 `arcli config --json` (y `config establecer` o `config eliminar` con `--json`, que devuelven la config resultante) muestra la config con las rutas enmascaradas. Las claves sin valor no aparecen:
@@ -966,11 +1087,11 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 }
 ```
 
-Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `asistente`, `copias`, `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `asistente` trae `comandoEquivalente` y `ofrecerGuardarCliente`, cada una `true` si no se configuró. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
+Las claves son las de [configuración](configuration.md), salvo que `cert.*`, `key.*`, `emisor.*` y `exportacion.*` van anidadas en los objetos `cert`, `key`, `emisor` y `exportacion` (vacíos si no hay nada; `exportacion` trae a su vez `cert`, `key` y, si está, `actividad`). `asistente`, `copias`, `emitir`, `entorno`, `exportacion`, `json`, `bruto`, `pdf`, `pdfCarpeta`, `moneda`, `cotizacion`, `consultarPadron` y `ticketPath` siempre aparecen, con su valor por defecto si no se configuraron; el resto, solo si tiene valor. `asistente` trae `comandoEquivalente` y `ofrecerGuardarCliente`, cada una `true` si no se configuró. `monotributo` sale solo con `monotributo.tope` configurado: `{ "tope": 30000000 }`. `cuentas` sale solo si hay alguna cuenta bancaria guardada: una por cuenta, en el orden en que se agregaron, con `nombre`, `cbu`, `alias` (si tiene) y `predeterminada` (`true` en la que va por defecto, la misma que `cbu` y `aliasCbu`). Una config que solo tiene `cbu` trae esa, con su nombre automático: `[{ "nombre": "cuenta-5678", "cbu": "0110599520000012345678", "alias": "mi.alias.cbu", "predeterminada": true }]`. Si `filasPorLista` tiene valor (o el archivo tiene la clave vieja `comprobantesPorLista`), sale también `comprobantesPorLista` con el mismo valor, deprecada hasta la 3.0.0, y `deprecado` lo avisa (ver [Estabilidad del contrato](#estabilidad-del-contrato)).
 
 Si en el archivo hay otras claves inválidas, `config establecer` y `config eliminar` guardan igual el cambio pedido, sin tocar el resto, y salen con exit code `0`. El JSON no trae las claves rotas y suma `avisos` (`string[]`), con un texto por cada una que queda y cómo arreglarla; sin `--json`, el aviso sale en stderr. Si la rota es `json`, manda el flag. Un valor inválido, o un cambio que produce un problema nuevo, se rechaza y no se guarda nada. Los demás comandos siguen frenando hasta que no quede ninguna.
 
-`config establecer cuenta <CBU>`, sin alias, borra `aliasCbu` si había y lo dice en `avisos`; con alias no avisa. La respuesta trae `cbu` y `aliasCbu`, no `cuenta`. Con las claves deprecadas, que además avisan en stderr: `config establecer cbu` con otro CBU que el guardado borra `aliasCbu` y lo dice en `avisos`; sin CBU guardado, el alias queda y `avisos` dice que se va a usar con ese CBU; con el mismo CBU, o sin alias, no hay `avisos`. `config eliminar cuenta` y `config eliminar cbu` borran también `aliasCbu`, si había, y lo dicen en `avisos`. Sin `--json`, estos avisos salen en stderr.
+`config establecer cuenta <CBU>` con el CBU de una cuenta guardada y sin alias le borra el alias y lo dice en `avisos`; con alias no avisa. Con otro CBU, la cuenta anterior sigue guardada con su alias y `avisos` dice cuál es la predeterminada ahora; lo mismo `config establecer cuenta <nombre>` y `config agregar cuenta --predeterminada`. La respuesta trae `cbu` y `aliasCbu` (la predeterminada) y `cuentas`, no `cuenta`. Con las claves deprecadas, que además avisan en stderr: `config establecer cbu` cambia la predeterminada sin tocar el alias de una cuenta guardada (otro CBU va sin alias, y `avisos` dice que la anterior sigue guardada); sin CBU guardado, el alias queda y `avisos` dice que se va a usar con ese CBU. `config eliminar cuenta` (con una sola guardada) y `config eliminar cbu` borran también `aliasCbu`, si había, y lo dicen en `avisos`; si se borra la predeterminada y queda otra, `avisos` dice cuál pasa a serlo, o cómo elegir una si quedan varias. Sin `--json`, estos avisos salen en stderr. Un nombre o un CBU que no está, uno repetido en `config agregar cuenta` o `config eliminar cuenta` sin cuál con varias guardadas son `INPUT_VALIDATION_ERROR`, con las guardadas en `sugerencia`.
 
 `arcli config revisar --json`:
 
@@ -993,7 +1114,7 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 }
 ```
 
-`categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
+`categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. Una clave privada que pueden leer otros usuarios suma un `warning` (`Permisos clave testing`, `Permisos clave producción` o los de exportación) con el `chmod 600` en `detalle`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
 
 ## Plugin de PDF (`pdf estado`)
 
@@ -1010,14 +1131,14 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 }
 ```
 
-| Campo              | Tipo             | Descripción                                                                                  |
-| ------------------ | ---------------- | -------------------------------------------------------------------------------------------- |
-| `instalado`        | `boolean`        | El plugin está instalado                                                                     |
-| `navegador`        | `string \| null` | Navegador que usa para el PDF; `null` si no encontró ninguno                                 |
-| `origenNavegador`  | `string \| null` | `config` (`pdfNavegador`), `entorno` (`PUPPETEER_EXECUTABLE_PATH`), `sistema` o `descargado` |
-| `ruta`             | `string`         | Carpeta del plugin                                                                           |
-| `version`          | `string`         | Versión del plugin que usa esta versión de ARCLI                                             |
-| `versionInstalada` | `string \| null` | Versión instalada; `null` si no está instalado                                               |
+| Campo              | Tipo             | Descripción                                                                                                                                                                                                                                                |
+| ------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `instalado`        | `boolean`        | El plugin está listo para generar PDFs: la versión y el lockfile de esta versión de ARCLI, y un navegador. Si es `false` con `versionInstalada` igual a `version`, se instaló con otra versión de ARCLI (o falta el navegador): corré `arcli pdf instalar` |
+| `navegador`        | `string \| null` | Navegador que usa para el PDF; `null` si no encontró ninguno                                                                                                                                                                                               |
+| `origenNavegador`  | `string \| null` | `config` (`pdfNavegador`), `entorno` (`PUPPETEER_EXECUTABLE_PATH`), `sistema` o `descargado`                                                                                                                                                               |
+| `ruta`             | `string`         | Carpeta del plugin                                                                                                                                                                                                                                         |
+| `version`          | `string`         | Versión del plugin que usa esta versión de ARCLI                                                                                                                                                                                                           |
+| `versionInstalada` | `string \| null` | Versión del plugin que hay en la carpeta, aunque no sea la que usa ARCLI o se haya instalado con otra versión de ARCLI; `null` si no hay ninguna o si la instalación de esta versión quedó a medias                                                        |
 
 `arcli pdf desinstalar --json` devuelve `{ "desinstalado": true, "ruta": "..." }`.
 
@@ -1094,7 +1215,7 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
       "ultimaCopia": null
     },
     {
-      "apartadas": ["clientes.danada-2026-11-28-100200.db"],
+      "apartadas": ["clientes.rota-2026-11-28-100200.db"],
       "base": "clientes",
       "bytes": 57344,
       "entorno": null,
@@ -1122,7 +1243,7 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
 | `bases[].registros`   | `number \| null` | Comprobantes vigentes o clientes sin eliminar; `null` si la base no se pudo leer                                                                                           |
 | `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
 | `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay                                                                   |
-| `bases[].apartadas`   | `string[]`       | Los nombres de las bases apartadas (`….danada-…` y `….reemplazada-…`), de la más vieja a la más nueva. Nunca se borran                                                     |
+| `bases[].apartadas`   | `string[]`       | Los nombres de los archivos de las bases apartadas (`….rota-…`, `….reemplazada-…` y las `….danada-…` de antes de la 2.8), de la más vieja a la más nueva. Nunca se borran  |
 
 `arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`):
 
@@ -1196,29 +1317,34 @@ Los comandos de la [agenda de clientes](clientes.md). Un cliente (`Cliente`) tie
       "total": 121000
     }
   ],
+  "valoresHabituales": {
+    "abc": { "concepto": "servicios", "alicuotaIva": "21", "condicionVenta": "Contado" },
+    "e": null
+  },
   "avisos": []
 }
 ```
 
-| Campo                 | Tipo                                                                                                           | Descripción                                                                                                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                  | `string`                                                                                                       | El id del cliente (UUID); también sirve como `<cliente>`                                                                                                                                      |
-| `alias`               | `string \| null`                                                                                               | En minúsculas y sin tildes                                                                                                                                                                    |
-| `nombre`              | `string \| null`                                                                                               | La razón social                                                                                                                                                                               |
-| `nombreFantasia`      | `string \| null`                                                                                               |                                                                                                                                                                                               |
-| `documento`           | `{ tipo: "cuit" \| "cuil" \| "dni", numero: string } \| null`                                                  | El número, solo dígitos; `null` en uno del exterior                                                                                                                                           |
-| `condicionIva`        | `string \| null`                                                                                               | Con los valores de `--iva-receptor` (`responsable-inscripto`, `consumidor-final`…); `null` si no se sabe                                                                                      |
-| `domicilio`           | `string \| null`                                                                                               |                                                                                                                                                                                               |
-| `emails`              | `string[]`                                                                                                     | En el orden en que se cargaron                                                                                                                                                                |
-| `telefono`            | `string \| null`                                                                                               |                                                                                                                                                                                               |
-| `contacto`            | `string \| null`                                                                                               |                                                                                                                                                                                               |
-| `notas`               | `string \| null`                                                                                               |                                                                                                                                                                                               |
-| `exterior`            | `{ pais: number, paisNombre: string \| null, cuitPais: string \| null, idImpositivo: string \| null } \| null` | Un cliente del exterior: `pais` es el código de ARCA y `paisNombre`, su nombre como lo informa ARCA (`ESTADOS UNIDOS`) si se cargó por nombre o se le facturó una E a ese país; si no, `null` |
-| `padronConsultadoEl`  | `string \| null`                                                                                               | Cuándo se completó desde el padrón                                                                                                                                                            |
-| `ultimoUsoEl`         | `string \| null`                                                                                               | La última vez que se le facturó; `null` si nunca                                                                                                                                              |
-| `creadoEl`            | `string`                                                                                                       |                                                                                                                                                                                               |
-| `actualizadoEl`       | `string`                                                                                                       |                                                                                                                                                                                               |
-| `ultimosComprobantes` | `array`                                                                                                        | Solo en `ver`: los últimos 5 guardados en esta computadora con su documento, del entorno, del más nuevo al más viejo                                                                          |
+| Campo                 | Tipo                                                                                                           | Descripción                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | `string`                                                                                                       | El id del cliente (UUID); también sirve como `<cliente>`                                                                                                                                                                                                                                                                                                                                            |
+| `alias`               | `string \| null`                                                                                               | En minúsculas y sin tildes                                                                                                                                                                                                                                                                                                                                                                          |
+| `nombre`              | `string \| null`                                                                                               | La razón social                                                                                                                                                                                                                                                                                                                                                                                     |
+| `nombreFantasia`      | `string \| null`                                                                                               |                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `documento`           | `{ tipo: "cuit" \| "cuil" \| "dni", numero: string } \| null`                                                  | El número, solo dígitos; `null` en uno del exterior                                                                                                                                                                                                                                                                                                                                                 |
+| `condicionIva`        | `string \| null`                                                                                               | Con los valores de `--iva-receptor` (`responsable-inscripto`, `consumidor-final`…); `null` si no se sabe                                                                                                                                                                                                                                                                                            |
+| `domicilio`           | `string \| null`                                                                                               |                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `emails`              | `string[]`                                                                                                     | En el orden en que se cargaron                                                                                                                                                                                                                                                                                                                                                                      |
+| `telefono`            | `string \| null`                                                                                               |                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `contacto`            | `string \| null`                                                                                               |                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `notas`               | `string \| null`                                                                                               |                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `exterior`            | `{ pais: number, paisNombre: string \| null, cuitPais: string \| null, idImpositivo: string \| null } \| null` | Un cliente del exterior: `pais` es el código de ARCA y `paisNombre`, su nombre como lo informa ARCA (`ESTADOS UNIDOS`) si se cargó por nombre o se le facturó una E a ese país; si no, `null`                                                                                                                                                                                                       |
+| `padronConsultadoEl`  | `string \| null`                                                                                               | Cuándo se completó desde el padrón                                                                                                                                                                                                                                                                                                                                                                  |
+| `ultimoUsoEl`         | `string \| null`                                                                                               | La última vez que se le facturó; `null` si nunca                                                                                                                                                                                                                                                                                                                                                    |
+| `creadoEl`            | `string`                                                                                                       |                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `actualizadoEl`       | `string`                                                                                                       |                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `ultimosComprobantes` | `array`                                                                                                        | Solo en `ver`: los últimos 5 guardados en esta computadora con su documento, del entorno, del más nuevo al más viejo                                                                                                                                                                                                                                                                                |
+| `valoresHabituales`   | `{ abc: object \| null, e: object \| null }`                                                                   | Lo que se usa al facturarle con `--cliente` si no se escribe otra cosa, con las claves de `--cargar`: en `abc`, `concepto`, `descripcion`, `alicuotaIva`, `codigoMoneda`, `condicionVenta` y `cuenta` (el nombre de la cuenta bancaria, aunque ya no esté guardada); en `e`, `descripcion`, `codigoMoneda`, `tipoExpo`, `idioma`, `incoterm` y `formaPago`. Solo las que tiene; sin ninguna, `null` |
 
 Cada uno de `ultimosComprobantes` trae `cae`, `comprobante` (`Factura A`), `fecha` (`AAAA-MM-DD`), `numero`, `puntoVenta`, `tipoArca` y `total`, en pesos (en otra moneda, con la cotización guardada; sin ella, `null`). Sin documento o sin comprobantes guardados, `[]`.
 
@@ -1321,12 +1447,12 @@ Las formas de `detalles`, por código; los códigos que no están lo traen siemp
 
 Un comprobante **rechazado por ARCA no es un error del comando**: sale como resultado normal (stdout, `estado: "rechazado"`, con `errores` y `observaciones`), pero el exit code es `2`.
 
-| Exit code | Cuándo                                                                                                                                                                                             |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`       | Todo bien: comprobantes aprobados (también `observado`, que tiene CAE), vista previa o, en `constatar`, constatado                                                                                 |
-| `1`       | Error: entrada inválida, configuración, red, ARCA sin respuesta o un lote cortado con `Ctrl+C` con algo pendiente                                                                                  |
-| `2`       | ARCA rechazó al menos un comprobante. En un lote, revisá `estado` de cada uno. En `constatar`, no constatado: el motivo va en `observaciones`                                                      |
-| Señal     | Segundo `Ctrl+C` (o `SIGTERM`) mientras se emite: escribe lo que se sabe y termina por la señal (`130` o `143` en la mayoría de las shells). Sin nada enviado, también con la primera y sin salida |
+| Exit code | Cuándo                                                                                                                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Todo bien: comprobantes aprobados (también `observado`, que tiene CAE), vista previa o, en `constatar`, constatado                                                                                                                                      |
+| `1`       | Error: entrada inválida, configuración, red, ARCA sin respuesta o un lote cortado con `Ctrl+C` con algo pendiente. Con `--revisar`, algún comprobante con errores: la revisión sale en stdout y no hay error en stderr ([detalle](#revisar-sin-emitir)) |
+| `2`       | ARCA rechazó al menos un comprobante. En un lote, revisá `estado` de cada uno. En `constatar`, no constatado: el motivo va en `observaciones`                                                                                                           |
+| Señal     | Segundo `Ctrl+C` (o `SIGTERM`) mientras se emite: escribe lo que se sabe y termina por la señal (`130` o `143` en la mayoría de las shells). Sin nada enviado, también con la primera y sin salida                                                      |
 
 Dos comandos de diagnóstico informan un problema sin que sea un error: `arcli config revisar` con `ok: false` y `arcli estado` con `listo: false` salen por stdout con exit code `0`. Para saber si está todo listo, leé `ok` o `listo` en el JSON, no el exit code.
 
@@ -1342,7 +1468,7 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
   "codigo": "OUTPUT_WRITE_ERROR",
   "detalles": null,
   "error": "No se pudo escribir toda la salida: no queda espacio en el disco.",
-  "sugerencia": "Se emitió: fc del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`."
+  "sugerencia": "Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`."
 }
 ```
 
@@ -1372,6 +1498,9 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
 | `CLIENT_DELETE_CONFIRMATION`          | `clientes eliminar`                                                                                                                        | Eliminar un cliente necesita confirmación y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                       | Sumá `--confirmar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                   |
 | `LOCAL_DATA_ERROR`                    | `datos`, `datos copias`, `datos restaurar`, `clientes` y facturación A, B y C con un cliente guardado (antes de ARCA)                      | No se pudo leer o restaurar una base de esta computadora; el motivo va en `detalles.motivo`: `danada`, `otra-base`, `version-nueva`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-disponible`, `ruta-larga` (el mismo vocabulario que `guardadoLocal.motivo` y `problema`) o `no-existe` (esa copia no está). Al restaurar, nada se toca                                                                                                                 | Lo que dice la sugerencia: elegir otra copia, actualizar ARCLI o cerrar los otros ARCLI                                                                                                                                                                                                                             |
 | `LOCAL_DATA_RESTORE_CONFIRMATION`     | `datos restaurar`                                                                                                                          | Restaurar reemplaza la base actual y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                              | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                  |
+| `VAT_BOOK_INCOMPLETE`                 | `libro-iva`                                                                                                                                | Falta algo del mes (un número, un borde, el detalle completo o uno que no se puede escribir); no se escribió nada. `detalles` trae cada lista con su comando ([detalle](#libro-iva-digital-libro-iva))                                                                                                                                                                                                                                                        | Corré los comandos de `detalles` y volvé a generar el libro                                                                                                                                                                                                                                                         |
+| `VAT_BOOK_NOT_APPLICABLE`             | `libro-iva`                                                                                                                                | No hay libro que armar: monotributo, sujeto exento, o solo comprobantes C sin `emisor.condicionIva`                                                                                                                                                                                                                                                                                                                                                           | Si la condición está mal, cambiala con `arcli config establecer emisor.condicionIva`                                                                                                                                                                                                                                |
+| `VAT_BOOK_REPLACE_CONFIRMATION`       | `libro-iva`                                                                                                                                | La carpeta del libro (`detalles.ruta`) ya tiene los archivos de ese mes; no se tocaron                                                                                                                                                                                                                                                                                                                                                                        | Sumá `--reemplazar` o elegí otra carpeta con `--carpeta`                                                                                                                                                                                                                                                            |
 | `PADRON_SERVICE_NOT_AUTHORIZED`       | `padron`                                                                                                                                   | El certificado no está autorizado para `ws_sr_constancia_inscripcion`                                                                                                                                                                                                                                                                                                                                                                                         | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Al facturar no corta: se usa `ivaReceptor` de la config con un aviso                                                                                                                                                                            |
 | `FCE_SERVICE_NOT_AUTHORIZED`          | `fce-obligado`                                                                                                                             | El certificado no está autorizado para `wsfecred`                                                                                                                                                                                                                                                                                                                                                                                                             | Autorizalo como `wsfe` ([certificados](obtencion-certificados.md)). Con `verificarFce` o en una nota FCE con `--anulacion` no corta: sale como aviso                                                                                                                                                                |
 | `WSFE_SERVICE_NOT_AUTHORIZED`         | facturación (A, B, C, FCE, recibo), `ultimos`, `consultar` y `parametros`                                                                  | El certificado no está autorizado a facturar (`wsfe`). Al facturar, ese comprobante no se emitió                                                                                                                                                                                                                                                                                                                                                              | Autorizalo en WSASS (testing) o en el Administrador de Relaciones (producción): [certificados](certificado-testing-completa.md#3-autorizar-el-servicio-web)                                                                                                                                                         |
@@ -1546,7 +1675,7 @@ En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSI
 `Ctrl+C` (o `SIGTERM`) con un comprobante ya enviado a ARCA no corta en el momento: se espera la respuesta, para no dejar la emisión sin confirmar. En texto, un aviso en stderr lo dice; con `--json` no hay aviso. La llamada que emite nunca se cancela ni se repite. Si todavía no se envió nada (la vista previa, las preguntas, el login, el primer número), corta como siempre.
 
 - **Un comprobante:** si ARCA contesta, la salida y el exit code son los de siempre.
-- **Un lote:** termina el que está en curso y no empieza el siguiente. Muestra los ya procesados y sale con `1` y `BATCH_EMISSION_ERROR`, con `detalles.codigoCausa` en `CANCELLED`: lo de `detalles.sinProcesar` (también una vista previa pendiente) no se emitió y se puede reintentar. Si no quedó ninguno pendiente, la salida y el exit code son los de siempre.
+- **Un lote:** termina el que está en curso y no empieza el siguiente. Muestra los ya procesados y sale con `1` y `BATCH_EMISSION_ERROR`, con `detalles.codigoCausa` en `CANCELLED`: lo de `detalles.sinProcesar` (también una vista previa pendiente) no se emitió y se puede reintentar. Si no quedó ninguno pendiente, la salida y el exit code son los de siempre. En la terminal, los procesados salen seguidos debajo del resumen, sin abrir la vista del resultado.
 - **Segundo `Ctrl+C`:** deja de esperar (a menos de medio segundo del primero cuenta como el mismo, porque `npx` lo reenvía). Un comprobante sale como [`EMISSION_UNCERTAIN`](#emisión-sin-confirmar), con su comando para verificarlo. Un lote, como `BATCH_EMISSION_ERROR`: si el que estaba en curso se había enviado, va en `detalles.sinConfirmar` con su `numero` y `codigoCausa` es `EMISSION_UNCERTAIN`; si no, `CANCELLED`. Los PDF no se generan (`pdf.error`), y después de escribir todo el proceso termina por la señal (`130` con `Ctrl+C` en la mayoría de las shells).
 
 ```json

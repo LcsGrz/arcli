@@ -4,6 +4,7 @@ import type { Ora } from 'ora';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { addClient, editClient, findClient, removeClient, showClient } from '../../modules/clients/client-actions';
 import { clientDeleteConfirmationError } from '../../modules/clients/client-errors';
+import { ALL_HABITUAL_KEYS, HABITUAL_FLAGS, type HabitualKey } from '../../modules/clients/client-habitual';
 import {
   CLEARABLE_CLIENT_FIELDS,
   type ClearableClientField,
@@ -24,13 +25,15 @@ import {
   serializeRemovedClient,
 } from '../../modules/clients/clients.presenter';
 import { resolveEnvironment } from '../../modules/config/arca-profile';
+import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { type ArcliConfig, type ArcliEnvironment, isPadronLookupEnabled } from '../../modules/config/config.schemas';
+import { EXPORT_LANGUAGE_HINT } from '../../modules/export/export.types';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { attentionPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { attentionNoticesPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import {
   createClientsAddHelp,
@@ -84,7 +87,7 @@ const isTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
  */
 function writeWarnings(title: string, warnings: readonly string[]): void {
   if (warnings.length > 0) {
-    writeTerminalError(() => attentionPanel(title, warnings.join('\n\n')));
+    writeTerminalError(() => attentionNoticesPanel(title, warnings));
   }
 }
 
@@ -114,6 +117,55 @@ const CLEAR_DESCRIPTIONS: Readonly<Record<ClearableClientField, string>> = {
   telefono: 'vaciar el teléfono',
 };
 
+/**
+ * Los valores habituales: lo que se usa al facturarle con `--cliente` si no se escribe otra cosa. Con los nombres de
+ * facturar; van a la familia del cliente (uno del exterior, a la E).
+ */
+const HABITUAL_OPTIONS: Readonly<Record<HabitualKey, { readonly description: string; readonly value: string }>> = {
+  alicuotaIva: { description: 'valor habitual en A y B: la alícuota de IVA (21, 10.5, general…)', value: '<tasa>' },
+  codigoMoneda: { description: 'valor habitual: la moneda (PES, DOL, USD…)', value: '<codigo>' },
+  concepto: { description: 'valor habitual en A, B y C: productos, servicios o productos-servicios', value: '<tipo>' },
+  condicionVenta: { description: 'valor habitual en A, B y C: la condición de venta del PDF', value: '<texto>' },
+  cuenta: {
+    description: 'valor habitual en la factura FCE: una cuenta bancaria guardada en la config (se guarda su nombre)',
+    value: '<nombre|CBU>',
+  },
+  descripcion: { description: 'valor habitual: la descripción del comprobante', value: '<texto>' },
+  formaPago: { description: 'valor habitual en la E: la forma de pago', value: '<texto>' },
+  idioma: { description: `valor habitual en la E: el idioma (${EXPORT_LANGUAGE_HINT})`, value: '<codigo>' },
+  incoterm: { description: 'valor habitual en la E: el incoterm (FOB…)', value: '<codigo>' },
+  tipoExpo: {
+    description: 'valor habitual en la E: el tipo de exportación (1 bienes, 2 servicios, 4 otros)',
+    value: '<1|2|4>',
+  },
+};
+
+/** La clave de commander de un flag: `--condicion-venta` es `condicionVenta`; con `sin`, `sinCondicionVenta`. */
+function optionKey(flag: string, prefix = ''): string {
+  const camel = flag.slice(2).replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
+
+  return prefix ? `${prefix}${camel.charAt(0).toUpperCase()}${camel.slice(1)}` : camel;
+}
+
+function registerHabitualOptions(command: Command): Command {
+  for (const key of ALL_HABITUAL_KEYS) {
+    command.option(`${HABITUAL_FLAGS[key]} ${HABITUAL_OPTIONS[key].value}`, HABITUAL_OPTIONS[key].description);
+  }
+
+  return command;
+}
+
+/** Los valores habituales escritos, con las claves de `--cargar`; sin ninguno, nada. */
+function readHabitual(options: OptionValues): ClientInput['habitual'] {
+  const entries = ALL_HABITUAL_KEYS.flatMap((key) => {
+    const value = pickString(options[optionKey(HABITUAL_FLAGS[key])]);
+
+    return value === undefined ? [] : [[key, value] as const];
+  });
+
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
+}
+
 /** Los flags de los datos del cliente: los de `agregar`, que `editar` repite. */
 function registerClientDataOptions(command: Command, verb: 'agregar' | 'editar'): Command {
   const replaces = verb === 'editar' ? '; reemplaza la lista' : '';
@@ -132,18 +184,20 @@ function registerClientDataOptions(command: Command, verb: 'agregar' | 'editar')
     'condición de IVA, con los valores de facturar (alias: --ir)',
   );
 
-  return command
-    .option('--domicilio <texto>', 'domicilio')
-    .option('--email <direccion>', `email; repetilo para varios${replaces}`, collect)
-    .option('--telefono <texto>', 'teléfono')
-    .option('--contacto <texto>', 'persona de contacto')
-    .option('--notas <texto>', 'notas propias')
-    .option(
-      '--pais-destino <pais>',
-      'cliente del exterior: el código de ARCA del país (212) o su nombre (con nombre, consulta la tabla de ARCA)',
-    )
-    .option('--cuit-pais <numero>', 'cliente del exterior: el CUIT del país')
-    .option('--id-impositivo <texto>', 'cliente del exterior: su ID impositivo');
+  return registerHabitualOptions(
+    command
+      .option('--domicilio <texto>', 'domicilio')
+      .option('--email <direccion>', `email; repetilo para varios${replaces}`, collect)
+      .option('--telefono <texto>', 'teléfono')
+      .option('--contacto <texto>', 'persona de contacto')
+      .option('--notas <texto>', 'notas propias')
+      .option(
+        '--pais-destino <pais>',
+        'cliente del exterior: el código de ARCA del país (212) o su nombre (con nombre, consulta la tabla de ARCA)',
+      )
+      .option('--cuit-pais <numero>', 'cliente del exterior: el CUIT del país')
+      .option('--id-impositivo <texto>', 'cliente del exterior: su ID impositivo'),
+  );
 }
 
 /**
@@ -180,6 +234,7 @@ function readClientInput(options: OptionValues): ClientInput {
     notas: pickString(options.notas),
     paisDestino: pickString(options.paisDestino),
     telefono: pickString(options.telefono),
+    habitual: readHabitual(options),
   };
 
   return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as ClientInput;
@@ -187,8 +242,13 @@ function readClientInput(options: OptionValues): ClientInput {
 
 function readClientEditInput(options: OptionValues): ClientEditInput {
   const clear = CLEARABLE_CLIENT_FIELDS.filter((field) => options[clearOptionKey(field)] === true);
+  const clearHabitual = ALL_HABITUAL_KEYS.filter((key) => options[optionKey(HABITUAL_FLAGS[key], 'sin')] === true);
 
-  return { ...readClientInput(options), ...(clear.length > 0 ? { clear } : {}) };
+  return {
+    ...readClientInput(options),
+    ...(clear.length > 0 ? { clear } : {}),
+    ...(clearHabitual.length > 0 ? { clearHabitual } : {}),
+  };
 }
 
 /**
@@ -260,7 +320,7 @@ function voucherRecordsOf(context: ClientsContext): Pick<VoucherRecordStore, 'fi
 /** Los avisos de una corrida: los del caso de uso y las copias diarias que no se hicieron. */
 const warningsOf = (context: ClientsContext, warnings: readonly string[] = []) => [
   ...warnings,
-  ...context.clients.backupWarnings(),
+  ...context.clients.takeBackupWarnings(),
 ];
 
 /** Los títulos de los avisos en texto. */
@@ -268,23 +328,26 @@ const PADRON_WARNINGS = 'Padrón';
 const LOCAL_DATA_WARNINGS = 'Datos locales';
 
 /**
- * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha (con el pie "Guardado" al agregar) y los
- * avisos en stderr: los del padrón y los de las copias, cada uno con su título.
+ * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha (con el pie `GUARDADO` si se guardó algo:
+ * `editar --padron` en testing no guarda nada) y los avisos en stderr: los del padrón y los de las copias, cada uno
+ * con su título.
  */
 function writeResult(
   context: ClientsContext,
   result: { client: StoredClient; warnings: readonly string[] },
-  saved = false,
+  saved: boolean,
 ): void {
   if (context.json) {
-    writeTerminalJson(serializeClientResult({ ...result, warnings: warningsOf(context, result.warnings) }));
+    writeTerminalJson(serializeClientResult({ client: result.client, warnings: warningsOf(context, result.warnings) }));
 
     return;
   }
 
-  writeTerminalOutput(formatClientAsText(result.client, { saved }));
+  writeTerminalOutput(
+    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved }),
+  );
   writeWarnings(PADRON_WARNINGS, result.warnings);
-  writeWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+  writeWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
 }
 
 async function listClients(text: string | undefined, command: Command): Promise<void> {
@@ -313,7 +376,12 @@ async function viewClient(ref: string, command: Command): Promise<void> {
     return;
   }
 
-  writeTerminalOutput(formatClientAsText(client, { latest: { environment: context.environment, vouchers } }));
+  writeTerminalOutput(
+    formatClientAsText(client, {
+      bankAccounts: listBankAccounts(context.config).accounts,
+      latest: { environment: context.environment, vouchers },
+    }),
+  );
   // La base de comprobantes que no se pudo leer.
   writeWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
@@ -323,6 +391,7 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
   const input = readClientInput(options);
   const enabled = isPadronLookupEnabled(context.config) && options.sinPadron !== true;
   const result = await addClient(context.clients.store, input, {
+    bankAccounts: listBankAccounts(context.config).accounts,
     countries: countriesOf(command, context),
     padron: padronOptions(command, context, enabled),
   });
@@ -334,12 +403,13 @@ async function editClientCommand(ref: string, options: OptionValues, command: Co
   const context = createContext(command);
   const input = readClientEditInput(options);
   const result = await editClient(context.clients.store, ref, input, {
+    bankAccounts: listBankAccounts(context.config).accounts,
     countries: countriesOf(command, context),
     padron: padronOptions(command, context, true),
     refreshFromPadron: options.padron === true,
   });
 
-  writeResult(context, result);
+  writeResult(context, result, result.saved);
 }
 
 /**
@@ -439,6 +509,10 @@ export function registerClientsCommand(program: Command): void {
 
   for (const field of CLEARABLE_CLIENT_FIELDS) {
     editCommand.option(`--sin-${clearFlagWord(field)}`, CLEAR_DESCRIPTIONS[field]);
+  }
+
+  for (const key of ALL_HABITUAL_KEYS) {
+    editCommand.option(`--sin-${HABITUAL_FLAGS[key].slice(2)}`, `sacarle el valor habitual de ${HABITUAL_FLAGS[key]}`);
   }
 
   registerJsonOption(registerEnvironmentOptions(editCommand))

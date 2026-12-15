@@ -1,5 +1,4 @@
 import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
-import { AppError } from '../../../lib/errors/app-error';
 import { formatExchangeRate } from '../../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { isForeignCurrency } from '../../../modules/billing/billing.currency';
@@ -7,7 +6,6 @@ import { toArcaCurrencyCode, toIsoCurrencyCode } from '../../../modules/billing/
 import { exportActivityProblem } from '../../../modules/export/export.catalogs';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';
-import { isTolerableTableError } from '../../../modules/export/export.tables';
 import type {
   ExportActivity,
   ExportCountry,
@@ -35,11 +33,11 @@ import {
 } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { formatTableRows, noticePanel, writeTerminalOutput } from '../../../ui';
-import { isPromptCancellation } from '../../prompt-cancellation';
 import { waitForArca } from '../arca-wait';
 import { validateExportPaymentDate } from '../export-options';
 import type { FilterListRow } from '../filter-list';
 import { chooseOrTypeStep, chooseStep } from '../prompts';
+import { tolerantTableLoader } from '../tolerant-table';
 
 import { askPaymentCurrency, exchangeRateStep } from './currency';
 import { dateStep } from './date';
@@ -69,26 +67,14 @@ export function loadExportTables(
 
 /**
  * La tabla de actividades de WSFEX, solo cuando se pregunta la actividad: si la factura que se repite la trae o esta en
- * la config, no se consulta. Una vez por comprobante, porque el gateway la recuerda (`cacheExportTables`). Si la consulta
- * falla es como la tabla vacia (EXPO-13): la pregunta es de texto, el codigo va sin validar y la vista previa avisa
- * (`unreadExportTableWarnings`); si no vale, ARCA lo rechaza al emitir (error 2105). Sigue con los mismos errores que la
- * vista previa (`isTolerableTableError`): uno de token o de WSAA corta aca, como cortaria despues.
+ * la config, no se consulta. Una vez por comprobante, porque el gateway la recuerda (`cacheExportTables`), tambien si no
+ * contesto a tiempo: la vista previa no la vuelve a esperar, y volver a la pregunta si (`CachedExportGateway.asking`).
+ * Si falla, ver `tolerantTableLoader`; una actividad que no vale la rechaza ARCA al emitir (error 2105).
  */
 export function activitiesLoader(
   gateway: Pick<ExportGateway, 'getActivities'>,
 ): () => Promise<readonly ExportActivity[]> {
-  return async () => {
-    try {
-      return await waitForArca('Consultando las actividades de WSFEX...', () => gateway.getActivities());
-    } catch (error) {
-      // Ctrl+C mientras se consultaba vuelve al menu.
-      if (isPromptCancellation(error) || !isTolerableTableError(error)) {
-        throw error;
-      }
-
-      return [];
-    }
-  };
+  return tolerantTableLoader('actividades', 'Consultando las actividades de WSFEX...', () => gateway.getActivities());
 }
 
 /**
@@ -213,42 +199,15 @@ export function exportPaymentDateStep<S extends { readonly options?: ExportOptio
   });
 }
 
-/** Un error de ARCA o de red al consultar una tabla; no uno de autorizacion, de la config ni de programacion. */
-function isTableQueryError(error: unknown): boolean {
-  // Ctrl+C mientras se consultaba: vuelve al menu, no es una tabla que ARCA no devolvio.
-  if (isPromptCancellation(error)) {
-    return false;
-  }
-
-  if (error instanceof AppError) {
-    return error.code === 'ARCA_EXPORT_ERROR';
-  }
-
-  return (
-    error instanceof Error &&
-    ![RangeError, ReferenceError, SyntaxError, TypeError].some((programming) => error instanceof programming)
-  );
-}
-
 /**
- * La tabla de monedas de WSFEX, al preguntar la moneda. Vacia si ARCA no la devolvio o la consulta fallo: la pregunta
- * deja escribir el codigo. El gateway recuerda la respuesta y no la falla (`cacheExportTables`): al volver a la pregunta
- * se reintenta.
+ * La tabla de monedas de WSFEX, al preguntar la moneda. Vacia si ARCA no la devolvio o la consulta fallo con un error que
+ * se tolera (`tolerantTableLoader`): la pregunta deja escribir el codigo. Con el gateway de las preguntas
+ * (`CachedExportGateway.asking`), una respuesta se recuerda y un fallo no: al volver a la pregunta se reintenta.
  */
 export function currenciesLoader(
   gateway: Pick<ExportGateway, 'getCurrencies'>,
 ): () => Promise<readonly ExportCurrency[]> {
-  return async () => {
-    try {
-      return await waitForArca('Consultando las monedas de WSFEX...', () => gateway.getCurrencies());
-    } catch (error) {
-      if (!isTableQueryError(error)) {
-        throw error;
-      }
-
-      return [];
-    }
-  };
+  return tolerantTableLoader('monedas', 'Consultando las monedas de WSFEX...', () => gateway.getCurrencies());
 }
 
 export interface ExportCurrencyStepDef<S> {
@@ -256,6 +215,8 @@ export interface ExportCurrencyStepDef<S> {
   readonly currency: Lens<S, string>;
   /** La tabla de WSFEX (`currenciesLoader`): se consulta al preguntar. */
   readonly currencies: () => Promise<readonly ExportCurrency[]>;
+  /** Con que moneda arranca sin respuesta anterior (la habitual del cliente guardado); sin ella, dolares. */
+  readonly initial?: (state: S) => string | undefined;
 }
 
 /**
@@ -266,13 +227,26 @@ export function exportCurrencyStep<S>(def: ExportCurrencyStepDef<S>): WizardStep
   return {
     name: 'moneda',
     run: async (state, { previous }) => {
-      const typed = previous ? def.currency.get(previous as S) : undefined;
+      const habitual = def.initial?.(state);
+      const typed = previous
+        ? def.currency.get(previous as S)
+        : habitual === undefined
+          ? undefined
+          : toArcaCurrencyCode(habitual);
       const table = await def.currencies();
       const choices = exportCurrencyChoices(table);
       const message = 'Moneda del comprobante:';
       const answer =
         table.length > 0
-          ? await chooseStep(message, choices, availableChoice(choices, typed, DEFAULT_EXPORT_CURRENCY_CODE))
+          ? await chooseStep(
+              message,
+              choices,
+              availableChoice(choices, typed, DEFAULT_EXPORT_CURRENCY_CODE),
+              undefined,
+              {
+                filter: true,
+              },
+            )
           : await chooseOrTypeStep<string>(
               message,
               choices.map(({ name, value, ...choice }) => ({ ...choice, label: name, value })),
@@ -407,7 +381,9 @@ export function exportExchangeRateStep<S>(def: ExportExchangeRateStepDef<S>): Wi
       if (await def.unpublished?.(state)) {
         const iso = toIsoCurrencyCode(def.voucher(state).currencyCode);
 
-        writeTerminalOutput(noticePanel(`ARCA no publica la cotización de ${iso}: escribí la que acordaste.`, 'info'));
+        writeTerminalOutput(
+          noticePanel(`ARCA no publica la cotización de ${iso}: escribí la que acordaste.`, 'warning'),
+        );
       }
 
       return step.run(state, options);

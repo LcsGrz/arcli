@@ -8,10 +8,10 @@ import type { Choice } from './prompts';
  */
 
 /**
- * Un boton de accion con su icono adelante, como "← Volver" (UI-49): `✓` confirma (tambien lo que borra o reemplaza),
- * `✕` deja como esta y `✎` edita. La respuesta que queda escrita ("✔ ¿Emitimos? Sí, emitir ahora") va sin el icono.
- * Solo lo lleva el boton que hace algo o termina el paso y su "No" que deja todo como esta: lo que abre otra pantalla,
- * sigue con otra pregunta, vuelve o responde un dato va sin icono (ver docs/design-system.md, "Botones de acción").
+ * Un boton de accion con su icono adelante, como "← Volver": `✓` hace algo o sigue (tambien lo que borra o reemplaza),
+ * `✕` es el "No" que deja como esta o vuelve, `✎` edita o pide otro dato y `↻` vuelve a intentar. Todo boton lleva uno (ver
+ * docs/design-system.md, "Botones de acción"). La respuesta que queda escrita ("✔ ¿Emitimos? Sí, emitir ahora") va sin
+ * el icono.
  */
 export function actionChoice<T>(
   icon: ActionIcon,

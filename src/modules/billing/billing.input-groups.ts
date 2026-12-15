@@ -3,35 +3,52 @@ import Big from 'big.js';
 import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { isSameCbu } from '../../lib/identity/cbu';
+import { resolveBankAccountChoice } from '../config/bank-account-choice';
+import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { resolveConfigExchangeRate } from './billing.currency';
-import { type BillingDefaults, isSameCbu, savedCbuAlias } from './billing.defaults';
+import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
+import { missingFceCbuError, missingHabitualBankAccountError } from './billing.fce';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
-import type { BillingJsonInput } from './billing.json-input';
+import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
+import type { HabitualAccountLayer } from './billing.saved-client';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
 import type { VoucherShortcut } from './billing.types';
 import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
+import { formatVoucherSubject } from './voucher-names';
 
 /**
- * Los niveles de los que sale un comprobante: los flags ganan al archivo de `--cargar` y el archivo, a la config. Cada
- * función de acá resuelve un grupo de datos relacionados; los valores los valida después `billingCommandSchema`.
+ * Los niveles de los que sale un comprobante: los flags ganan al archivo de `--cargar`, el archivo a los valores
+ * habituales del cliente guardado y estos, a la config. Cada función de acá resuelve un grupo de datos relacionados;
+ * los valores los valida después `billingCommandSchema`.
  */
 export interface BillingInputLayers {
+  /**
+   * Los valores habituales del cliente de `--cliente` que sirven para este comprobante y no se escribieron
+   * (`billingHabitualLayer`): solo concepto, descripción, alícuota, moneda y condición de venta.
+   */
+  readonly client?: BillingJsonInput;
+  /** La cuenta bancaria habitual de ese cliente, en una factura FCE, si no se escribió otra cuenta ni un CBU. */
+  readonly habitualAccount?: HabitualAccountLayer;
   readonly defaults: BillingDefaults;
   readonly file: BillingJsonInput;
-  readonly flags: BillingJsonInput;
+  readonly flags: BillingFlagInput;
   /** La referencia de las fechas relativas. */
   readonly now: Date;
   readonly shortcut: VoucherShortcut;
 }
 
-/** El valor de una clave que no se relaciona con otras: el del flag o, si no, el del archivo. */
+/**
+ * El valor de una clave que no se relaciona con otras: el del flag o, si no, el del archivo o, si no, el habitual del
+ * cliente guardado (que solo tiene las claves de `HABITUAL_KEYS.abc`).
+ */
 export function written<K extends keyof BillingJsonInput>(
-  { file, flags }: BillingInputLayers,
+  { client, file, flags }: BillingInputLayers,
   key: K,
 ): BillingJsonInput[K] {
-  return flags[key] ?? file[key];
+  return flags[key] ?? file[key] ?? client?.[key];
 }
 
 /**
@@ -264,18 +281,91 @@ export function resolveAmounts(layers: BillingInputLayers) {
   };
 }
 
+/**
+ * `"cuenta"` con `"cbu"` o `"aliasCbu"` en el mismo comprobante: la cuenta ya trae los dos (en los flags lo controla
+ * quien los lee).
+ */
+function assertSingleFileAccount(file: BillingJsonInput): void {
+  const others = [file.cbu === undefined ? undefined : 'cbu', file.aliasCbu === undefined ? undefined : 'aliasCbu']
+    .filter((key): key is string => key !== undefined)
+    .map((key) => `\`"${key}"\``);
+
+  if (file.cuenta !== undefined && others.length > 0) {
+    throw new InputValidationError(
+      `Usá \`"cuenta"\` o ${others.join('/')} en el JSON de \`--cargar\`, no las dos formas: la cuenta guardada ya trae su CBU y su alias.`,
+    );
+  }
+}
+
+/** La cuenta guardada que se eligió, en una factura FCE: un nombre o CBU que no está es error, con la lista. */
+function chosenBankAccount(ref: string, accounts: readonly BankAccount[]): BankAccount {
+  if (!ref.trim()) {
+    throw new InputValidationError(
+      'La cuenta está vacía: decí el nombre o el CBU de una cuenta guardada.',
+      undefined,
+      accounts.length === 0 ? undefined : `Las guardadas: ${describeBankAccounts(accounts)}.`,
+    );
+  }
+
+  return requireBankAccount(accounts, ref, {
+    unsavedCbuHint: 'Para facturar con un CBU que no está guardado, usá `--cbu` (o la clave `cbu` de `--cargar`).',
+  });
+}
+
 export function resolveFceFields(layers: BillingInputLayers) {
   const { defaults, file, flags, shortcut } = layers;
   // El CBU de la config solo aplica a facturas FCE: ARCA rechaza esos opcionales en otros comprobantes (10169).
-  const fceDefaults = isFceInvoice(getVoucherKindByShortcut(shortcut)) ? defaults : undefined;
-  const cbu = written(layers, 'cbu') ?? fceDefaults?.defaultCbu;
+  const voucherKind = getVoucherKindByShortcut(shortcut);
+  const fceDefaults = isFceInvoice(voucherKind) ? defaults : undefined;
+
+  // Fuera de la factura FCE no se controla: el error es que no lleva ni la cuenta ni el CBU (10169, 10172).
+  if (fceDefaults) {
+    assertSingleFileAccount(file);
+  }
+
+  // Una cuenta elegida (flag > archivo; cada una descarta del otro nivel lo que choca: `discardOverridden`). En otro
+  // comprobante no se busca: la validación dice que no la lleva, aunque no esté guardada.
+  const accountRef = written(layers, 'cuenta');
+  const account =
+    fceDefaults && accountRef !== undefined ? chosenBankAccount(accountRef, defaults.bankAccounts ?? []) : undefined;
+  const writtenCbu = account ? undefined : written(layers, 'cbu');
   // El alias del archivo es del CBU que trae, si trae uno.
-  const fileAlias = file.cbu === undefined || isSameCbu(file.cbu, cbu) ? file.aliasCbu : undefined;
+  const fileAlias =
+    file.cbu === undefined || isSameCbu(file.cbu, account?.cbu ?? writtenCbu ?? fceDefaults?.defaultCbu)
+      ? file.aliasCbu
+      : undefined;
+  const { habitualAccount } = layers;
+  const choice = {
+    alias: flags.aliasCbu ?? fileAlias,
+    cbu: writtenCbu,
+    habitual: habitualAccount?.cuenta,
+    nombre: account?.nombre,
+  };
+  // En la factura FCE, la regla de la cuenta es la del asistente (`resolveBankAccountChoice`): un CBU guardado va con su
+  // alias y, sin elegir, la habitual del cliente o la predeterminada. Fuera de ella va lo escrito, para que la validación
+  // diga que no lo lleva.
+  const resolved = fceDefaults ? resolveBankAccountChoice(savedBankAccounts(fceDefaults), choice) : undefined;
+  const { alias, cbu } = resolved ?? choice;
+  const savedAccounts = fceDefaults?.bankAccountsWithoutDefault;
+
+  // La habitual que ya no está es donde se le cobra: no cae en silencio a la predeterminada.
+  if (habitualAccount && resolved?.missingHabitual !== undefined) {
+    throw missingHabitualBankAccountError(habitualAccount, defaults.bankAccounts ?? []);
+  }
+
+  // Sin CBU y con cuentas guardadas sin predeterminada, el error las nombra: lo demás lo controla `billing.fce`.
+  if (voucherKind && cbu === undefined && savedAccounts) {
+    throw missingFceCbuError(formatVoucherSubject(voucherKind), savedAccounts);
+  }
 
   return {
+    bankAccount:
+      account?.nombre ??
+      (resolved?.isHabitual ? resolved.account?.nombre : undefined) ??
+      (fceDefaults ? undefined : accountRef),
     cancellation: written(layers, 'anulacion') === true,
     cbu,
-    cbuAlias: flags.aliasCbu ?? fileAlias ?? (fceDefaults && savedCbuAlias(fceDefaults, cbu)),
+    cbuAlias: alias,
     transferMode: written(layers, 'transferencia'),
   };
 }

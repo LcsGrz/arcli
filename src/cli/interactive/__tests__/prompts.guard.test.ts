@@ -5,13 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { at } from '../../../testing/indices';
 import { outputState } from '../../closed-output';
+import { batchReviewPrompt } from '../batch-review-prompt';
 import { blockPager } from '../block-pager';
 import { filterList } from '../filter-list';
 import { listSelect } from '../list-select';
 import { multiSelect } from '../multi-select';
 import { withOutputGuard } from '../output-guard';
+import { pathInput } from '../path-input';
 import * as prompts from '../prompts';
 import { rowActionsList } from '../row-actions-list';
+import { textInput } from '../text-input';
 
 vi.mock('@inquirer/input', () => ({ default: vi.fn(async () => 'x') }));
 vi.mock('../list-select', () => ({ listSelect: vi.fn(async () => 'a') }));
@@ -19,8 +22,21 @@ vi.mock('../row-actions-list', () => ({ rowActionsList: vi.fn(async () => ({ add
 vi.mock('../multi-select', () => ({ multiSelect: vi.fn(async () => []) }));
 vi.mock('../filter-list', () => ({ filterList: vi.fn(async () => 'a') }));
 vi.mock('../block-pager', () => ({ blockPager: vi.fn(async () => 'a') }));
+vi.mock('../batch-review-prompt', () => ({ batchReviewPrompt: vi.fn(async () => [1]) }));
+vi.mock('../text-input', () => ({ textInput: vi.fn(async () => 'x') }));
+vi.mock('../path-input', () => ({ pathInput: vi.fn(async () => '/x.json') }));
 
-const COMPONENTS = [input, listSelect, rowActionsList, multiSelect, filterList, blockPager];
+const COMPONENTS = [
+  input,
+  listSelect,
+  rowActionsList,
+  multiSelect,
+  filterList,
+  blockPager,
+  textInput,
+  batchReviewPrompt,
+  pathInput,
+];
 const choices = [{ name: 'A', value: 'a' }];
 const rows = [{ label: 'A', value: 'a' }];
 const parse = (text: string) => text;
@@ -28,6 +44,7 @@ const editOptions = { addLabel: '+', minRows: 1, minRowsNotice: 'x' };
 
 /** Cada funcion de `prompts` que pregunta, con cada camino por el que abre un prompt. */
 const ASKING = {
+  askPathStep: [() => prompts.askPathStep('¿?', { extensions: ['.json'] })],
   askText: [() => prompts.askText('¿?')],
   askTextStep: [() => prompts.askTextStep('¿?')],
   browseBlocks: [() => prompts.browseBlocks('¿?', ['a'], () => '', [])],
@@ -48,6 +65,9 @@ const ASKING = {
   ],
   confirm: [() => prompts.confirm('¿?', 'Sí')],
   editRowsStep: [() => prompts.editRowsStep('¿?', [], editOptions)],
+  reviewBatchPanels: [() => prompts.reviewBatchPanels([{ index: 1, panel: '' }])],
+  showBatchResultPanels: [() => prompts.showBatchResultPanels([{ index: 1, panel: '', problem: false }])],
+  showStorybookScenes: [() => prompts.showStorybookScenes([{ index: 1, label: 'colores', panel: '' }])],
 } satisfies Partial<Record<keyof typeof prompts, ReadonlyArray<() => Promise<unknown>>>>;
 /** Las que no preguntan. */
 const NOT_ASKING = ['eraseLastAnswer', 'fitPageSize', 'isPromptCancellation'];

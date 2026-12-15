@@ -1,0 +1,367 @@
+[
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1050,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1100,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1150,
+    "numeroDocumento": 30000003,
+    "receptorNombre": "Cliente de prueba 3",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1200,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1250,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1300,
+    "numeroDocumento": 30000006,
+    "receptorNombre": "Cliente de prueba 6",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1350,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1400,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1450,
+    "numeroDocumento": 30000009,
+    "receptorNombre": "Cliente de prueba 9",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 6000,
+    "numeroDocumento": 20168598204,
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1550,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1600,
+    "numeroDocumento": 30000012,
+    "receptorNombre": "Cliente de prueba 12",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1650,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1700,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1750,
+    "numeroDocumento": 30000015,
+    "receptorNombre": "Cliente de prueba 15",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1800,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1850,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1900,
+    "numeroDocumento": 30000018,
+    "receptorNombre": "Cliente de prueba 18",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1950,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 7000,
+    "numeroDocumento": 20168598204,
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2050,
+    "numeroDocumento": 30000021,
+    "receptorNombre": "Cliente de prueba 21",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2100,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2150,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2200,
+    "numeroDocumento": 30000024,
+    "receptorNombre": "Cliente de prueba 24",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2250,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2300,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2350,
+    "numeroDocumento": 30000027,
+    "receptorNombre": "Cliente de prueba 27",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2400,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2450,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 8000,
+    "numeroDocumento": 20168598204,
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2550,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2600,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2650,
+    "numeroDocumento": 30000033,
+    "receptorNombre": "Cliente de prueba 33",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2700,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2750,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2800,
+    "numeroDocumento": 30000036,
+    "receptorNombre": "Cliente de prueba 36",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2850,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2900,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2950,
+    "numeroDocumento": 30000039,
+    "receptorNombre": "Cliente de prueba 39",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 9000,
+    "numeroDocumento": 20168598204,
+    "tipoDocumento": "cuit"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3050,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3100,
+    "numeroDocumento": 30000042,
+    "receptorNombre": "Cliente de prueba 42",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3150,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3200,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3250,
+    "numeroDocumento": 30000045,
+    "receptorNombre": "Cliente de prueba 45",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3300,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3350,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3400,
+    "numeroDocumento": 30000048,
+    "receptorNombre": "Cliente de prueba 48",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 3450,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 10000,
+    "numeroDocumento": 20168598204,
+    "tipoDocumento": "cuit"
+  }
+]

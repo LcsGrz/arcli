@@ -48,6 +48,8 @@ export interface BillingResponseSummary {
 }
 
 export interface BillingExecutionResult {
+  /** Solo para mostrar: el nombre de la cuenta guardada elegida (`--cuenta`, o en el asistente), al lado del CBU. */
+  readonly bankAccount?: string;
   readonly dryRun: boolean;
   readonly environment: 'produccion' | 'testing';
   /**

@@ -1,0 +1,24 @@
+[
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 1000,
+    "numeroDocumento": 0,
+    "tipoDocumento": "consumidor-final"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "consumidor-final",
+    "montoTotal": 2500,
+    "numeroDocumento": 30111222,
+    "receptorNombre": "Juana Pérez",
+    "tipoDocumento": "dni"
+  },
+  {
+    "concepto": "servicios",
+    "ivaReceptor": "responsable-inscripto",
+    "montoTotal": 8000,
+    "numeroDocumento": 20168598204,
+    "tipoDocumento": "cuit"
+  }
+]

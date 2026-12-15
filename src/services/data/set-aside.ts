@@ -13,6 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
+import { parseSetAsideName, setAsideFileName, type SetAsideReason } from '../../modules/local-data/set-aside-name';
 
 import { argentineStamp, argentineStampToIso } from './backup-files';
 import { toLocalDataError } from './database-file';
@@ -44,19 +45,18 @@ export interface Reservation {
 
 export interface SetAsideFile {
   readonly path: string;
-  readonly reason: 'danada' | 'reemplazada';
+  /** Las `danada-…` viejas, como `rota`. */
+  readonly reason: SetAsideReason;
   /** ISO UTC, del nombre (hora argentina, al segundo). */
   readonly createdAt: string;
 }
 
 /**
- * Las apartadas de esta base (dañadas o reemplazadas al restaurar), de la más vieja a la más nueva por fecha y
+ * Las apartadas de esta base (rotas, también las `danada-…` viejas, o reemplazadas al restaurar), de la más vieja a la más nueva por fecha y
  * contador. Las de 0 bytes (una reserva, o una que quedó de un proceso muerto) no cuentan. Sin carpeta, ninguna.
  */
 export function listSetAsideFiles(file: string): SetAsideFile[] {
-  const pattern = new RegExp(
-    `^${basename(file, '.db')}\\.(danada|reemplazada)-(\\d{4}-\\d{2}-\\d{2}-\\d{6})(?:-(\\d+))?\\.db$`,
-  );
+  const base = basename(file, '.db');
   let names: string[];
 
   try {
@@ -66,10 +66,10 @@ export function listSetAsideFiles(file: string): SetAsideFile[] {
   }
 
   const found = names.flatMap((name) => {
-    const match = pattern.exec(name);
+    const parsed = parseSetAsideName(name);
     const path = join(dirname(file), name);
 
-    if (!match) {
+    if (parsed?.base !== base) {
       return [];
     }
 
@@ -81,9 +81,7 @@ export function listSetAsideFiles(file: string): SetAsideFile[] {
       return [];
     }
 
-    const [, reason = 'danada', stamp = '', counter = '1'] = match;
-
-    return [{ counter: Number(counter), path, reason: reason as SetAsideFile['reason'], stamp }];
+    return [{ counter: parsed.counter, path, reason: parsed.reason, stamp: parsed.stamp }];
   });
 
   return found
@@ -91,11 +89,11 @@ export function listSetAsideFiles(file: string): SetAsideFile[] {
     .map(({ path, reason, stamp }) => ({ createdAt: argentineStampToIso(stamp), path, reason }));
 }
 
-export function reserve(file: string, reason: 'danada' | 'reemplazada', now: Date): Reservation {
-  const base = join(dirname(file), `${basename(file, '.db')}.${reason}-${argentineStamp(now)}`);
+export function reserve(file: string, reason: SetAsideReason, now: Date): Reservation {
+  const stamp = argentineStamp(now);
 
   for (let counter = 1; ; counter += 1) {
-    const aside = `${base}${counter === 1 ? '' : `-${counter}`}.db`;
+    const aside = join(dirname(file), setAsideFileName(basename(file, '.db'), reason, stamp, counter));
     const taken: string[] = [];
 
     try {
@@ -225,7 +223,7 @@ export async function moveAside(file: string, aside: string, busyReason: LocalDa
 /** Aparta la base a una reserva (`<base>.<motivo>-<día>-<hora>.db`), corre `replace` y, si falla, la devuelve. */
 export async function withSetAside<T>(
   file: string,
-  reason: 'danada' | 'reemplazada',
+  reason: SetAsideReason,
   now: Date,
   busyReason: LocalDataErrorReason,
   replace: (aside: string) => Promise<T> | T,

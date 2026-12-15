@@ -34,4 +34,13 @@ describe('renderUpdateDetails', () => {
     // Sin nombre, como antes.
     expect(text).toContain('2.5.2 · 18/11/2026');
   });
+
+  it('el comando para actualizar va como "Esto equivale a:": el texto y, pegado debajo, el comando', () => {
+    const lines = stripAnsi(renderUpdateDetails(RESULT, [])).split('\n');
+    const text = lines.findIndex((line) => line.includes('Pegalo en la terminal'));
+
+    expect(text).toBeGreaterThan(-1);
+    expect(lines[text + 1]).toMatch(/^▎ \S/);
+    expect(lines.slice(text + 1)).toHaveLength(1);
+  });
 });

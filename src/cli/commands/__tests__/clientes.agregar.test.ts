@@ -58,6 +58,16 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
         'María (compras)',
         '--notas',
         'Factura a 30 días',
+        '--concepto',
+        'servicios',
+        '--alicuota',
+        '21',
+        '--moneda',
+        'dol',
+        '--condicion-venta',
+        'Contado',
+        '--descripcion',
+        'Abono mensual',
         '--sin-padron',
         '--json',
       ),
@@ -81,6 +91,16 @@ describe('arcli clientes agregar (CLIENTES-1 PR 2)', () => {
       padronConsultadoEl: null,
       telefono: '11 4444-5555',
       ultimoUsoEl: null,
+      valoresHabituales: {
+        abc: {
+          alicuotaIva: '21',
+          codigoMoneda: 'DOL',
+          concepto: 'servicios',
+          condicionVenta: 'Contado',
+          descripcion: 'Abono mensual',
+        },
+        e: null,
+      },
     });
 
     const stored = await storeOfTest().findById(saved.id);

@@ -1,5 +1,5 @@
 import { removeClient, showClient } from '../../modules/clients/client-actions';
-import { clientDisplayName } from '../../modules/clients/client-rules';
+import { clientCommandRef, clientDisplayName } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
 import {
   CLIENT_REMOVAL_NOTE,
@@ -7,31 +7,33 @@ import {
   formatClientRemovedText,
 } from '../../modules/clients/clients.presenter';
 import { isForeignClient } from '../../modules/clients/saved-client';
+import { listBankAccounts } from '../../modules/config/bank-accounts';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
-import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
-import { attentionPanel, colorize, noticePanel, writeTerminalOutput } from '../../ui';
+import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { CANCELLED_NOTICE } from '../emission-texts';
 import { ResentSignalError } from '../interruption';
 import { type LocalClients, openLocalClients } from '../local-clients';
-import { openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { addClientFlow, type ClientPreset } from './client-add.flow';
 import { editClientFlow } from './client-edit.flow';
+import { addClientsFromVouchersFlow } from './client-from-vouchers.flow';
 import { SAVED_CLIENTS_HELP, savedClientRows } from './client-rows';
 import {
   type ClientsContext,
   type ClientsOutcome,
   type ClientsRuntime,
   LOCAL_DATA_WARNINGS,
+  localVoucherRecords,
+  PADRON_WARNINGS,
   writeClientWarnings,
 } from './clients-shared';
 import { runExportFlow } from './export.flow';
 import { runInvoiceFlow } from './invoice.flow';
+import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { BACK_CHOICE, chooseFromFilterList, chooseOne, chooseStep, confirm, isPromptCancellation } from './prompts';
 import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
@@ -60,7 +62,7 @@ export async function runEmissionFromMenu(run: () => Promise<Back | undefined | 
       throw error;
     }
 
-    writeTerminalOutput(colorize(CANCELLED_NOTICE, 'muted'));
+    writeTerminalOutput(noticePanel(CANCELLED_NOTICE, 'muted'));
 
     return undefined;
   }
@@ -84,38 +86,26 @@ async function withReadableBase(run: () => Promise<ClientsOutcome>): Promise<Cli
   }
 }
 
-/**
- * La base de comprobantes del entorno, para los últimos de la ficha: si no se puede leer, la ficha sale sin ellos.
- * Sin CUIT en la config no hay base (tampoco de clientes).
- */
-function voucherRecordsOf(runtime: ClientsRuntime): Pick<VoucherRecordStore, 'findByReceiver'> {
-  const { cuit } = runtime;
-  const store = cuit === undefined ? undefined : openLocalVoucherRecords({ ...runtime, cuit });
-
-  return {
-    async findByReceiver(numeroDocumento, limit, clienteId) {
-      try {
-        return store ? await store.findByReceiver(numeroDocumento, limit, clienteId) : [];
-      } catch (error) {
-        throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: runtime.environment });
-      }
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // La ficha
 // ---------------------------------------------------------------------------------------------------------------
 
 type SheetAction = 'editar' | 'eliminar' | 'emitir';
 
-/** La ficha de `clientes ver`, con sus últimos comprobantes del entorno. */
-async function writeSheet(context: ClientsContext, client: StoredClient): Promise<StoredClient> {
+/** La ficha de `clientes ver`, con sus últimos comprobantes del entorno; con `saved`, el pie `GUARDADO`. */
+async function writeSheet(context: ClientsContext, client: StoredClient, saved = false): Promise<StoredClient> {
   const { runtime } = context;
-  const detail = await showClient({ clients: context.clients.store, vouchers: voucherRecordsOf(runtime) }, client.id);
+  const detail = await showClient(
+    { clients: context.clients.store, vouchers: localVoucherRecords(runtime) },
+    client.id,
+  );
 
   writeTerminalOutput(
-    formatClientAsText(detail.client, { latest: { environment: runtime.environment, vouchers: detail.vouchers } }),
+    formatClientAsText(detail.client, {
+      bankAccounts: listBankAccounts(runtime.config).accounts,
+      latest: { environment: runtime.environment, vouchers: detail.vouchers },
+      saved,
+    }),
   );
   writeClientWarnings(LOCAL_DATA_WARNINGS, detail.warnings);
 
@@ -161,7 +151,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       if (blocked) {
         writeTerminalOutput(
           noticePanel(
-            `${blocked.error} Agregale el documento con "Editar" o, para facturarle como consumidor final, usá \`--cliente ${current.alias ?? current.id} --ir-cf\` en el comando.`,
+            `${blocked.error} Agregale el documento con "Editar" o, para facturarle como consumidor final, usá \`--cliente ${clientCommandRef(current)} --ir-cf\` en el comando.`,
             'warning',
           ),
         );
@@ -183,8 +173,16 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
     }
 
     if (action === 'editar') {
-      await editClientFlow(context, client);
-      client = await writeSheet(context, client);
+      const edited = await editClientFlow(context, client);
+
+      // Lo guardado se confirma con la ficha y su pie `GUARDADO`, y los avisos debajo, como al agregar.
+      client = await writeSheet(context, client, edited?.saved === true);
+
+      if (edited) {
+        writeClientWarnings(PADRON_WARNINGS, edited.warnings);
+        writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+      }
+
       continue;
     }
 
@@ -199,7 +197,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       })
     ) {
       writeTerminalOutput(formatClientRemovedText(await removeClient(context.clients.store, client)));
-      writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.backupWarnings());
+      writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
 
       return 'seguir';
     }
@@ -211,7 +209,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * "Buscar un cliente…": la lista con búsqueda, los más usados arriba; elegir uno abre su ficha y, al volver, la lista
+ * "Buscar un cliente": la lista con búsqueda, los más usados arriba; elegir uno abre su ficha y, al volver, la lista
  * de nuevo (con lo que haya cambiado). Sin clientes, lo dice y ofrece agregar uno.
  */
 async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
@@ -225,12 +223,9 @@ async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
         return 'seguir';
       }
 
-      writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'info'));
+      writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'muted'));
 
-      // Abre otra pantalla o vuelve: sin íconos (UI-49).
-      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver', undefined, {
-        icons: { no: null, yes: null },
-      }))
+      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver'))
         ? addClientFlow(context, (client) => clientSheet(context, client))
         : 'seguir';
     }
@@ -262,7 +257,7 @@ function lazyLocalClients(config: ClientsRuntime['config']): LocalClients {
   const store = () => (opened ??= openLocalClients(config)).store;
 
   return {
-    backupWarnings: () => opened?.backupWarnings() ?? [],
+    takeBackupWarnings: () => opened?.takeBackupWarnings() ?? [],
     store: {
       create: (data) => store().create(data),
       findByAlias: (alias) => store().findByAlias(alias),
@@ -305,11 +300,23 @@ export function saveQueriedClient(context: ClientsContext, preset: ClientPreset)
   return withReadableBase(() => addClientFlow(context, (client) => clientSheet(context, client), preset));
 }
 
-type ClientsOption = 'agregar' | 'buscar';
+type ClientsOption = 'agregar' | 'buscar' | 'desde-comprobantes';
+
+/** Lo que abre cada opción del menú. */
+function runClientsOption(context: ClientsContext, option: ClientsOption): Promise<ClientsOutcome> {
+  switch (option) {
+    case 'buscar':
+      return searchClients(context);
+    case 'agregar':
+      return addClientFlow(context, (client) => clientSheet(context, client));
+    case 'desde-comprobantes':
+      return addClientsFromVouchersFlow(context);
+  }
+}
 
 /**
- * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir) y agregar, como `arcli clientes`. Un error se
- * muestra y vuelve a este menú; Ctrl+C vuelve al principal.
+ * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir) y agregar, como `arcli clientes`, y agregar
+ * desde los receptores de tus comprobantes. Un error se muestra y vuelve a este menú; Ctrl+C vuelve al principal.
  */
 export async function runClientsMenu(
   options: GlobalCliOptions,
@@ -332,10 +339,18 @@ export async function runClientsMenu(
       [
         {
           description: 'Por nombre, alias, documento o email; los más usados arriba',
-          name: 'Buscar un cliente…',
+          name: 'Buscar un cliente',
           value: 'buscar',
         },
         { description: 'Con su CUIT, DNI o CUIL, o uno del exterior', name: 'Agregar un cliente', value: 'agregar' },
+        markIfNew(
+          {
+            description: 'A quienes ya les emitiste y todavía no guardaste',
+            name: 'Agregar desde tus comprobantes',
+            value: 'desde-comprobantes',
+          },
+          'clientes-desde-comprobantes',
+        ),
       ],
       last,
       { back: { label: BACK_CHOICE.name, value: BACK }, escapeValue: BACK },
@@ -348,9 +363,7 @@ export async function runClientsMenu(
     last = option;
 
     try {
-      const outcome = await withReadableBase(() =>
-        option === 'buscar' ? searchClients(context) : addClientFlow(context, (client) => clientSheet(context, client)),
-      );
+      const outcome = await withReadableBase(() => runClientsOption(context, option));
 
       if (outcome === 'menu') {
         return;

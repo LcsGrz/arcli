@@ -4,7 +4,7 @@ import type { ClientOfferLookup } from '../../clients/client-to-save';
 
 /**
  * "¿Guardamos a … como cliente para la próxima?" después de emitir (CLIENTES-1 PR 5, diseño §1, criterios 11 y 13):
- * qué se ofrece guardar, sin preguntar nada. Como `cbuToSave` (config-offer.ts): solo lo que ARCA autorizó.
+ * qué se ofrece guardar, sin preguntar nada. Como `bankAccountToSave` (config-offer.ts): solo lo que ARCA autorizó.
  */
 
 /** Lo que se ofrece guardar: la pregunta, el alias propuesto y los datos (sin alias). */

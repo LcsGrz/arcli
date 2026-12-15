@@ -11,9 +11,9 @@
 
 ? [lista] ¿A quién le facturás?
   arranca en: (ninguna)
-  · Cliente guardado… — Uno de tus clientes, con sus datos
+  · Cliente guardado — Uno de tus clientes, con sus datos
   · Con CUIT
-  = Cliente guardado…
+  = Cliente guardado
 
 ? [lista con filtro] ¿A qué cliente?
   arranca en: (ninguna)

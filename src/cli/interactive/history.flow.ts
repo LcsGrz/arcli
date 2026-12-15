@@ -8,11 +8,15 @@ import { BACK } from '../../modules/interactive/wizard';
 import { formatVoucherDetailAsText, savedLegend } from '../../modules/vouchers/voucher-history.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { writeTerminalOutput } from '../../ui';
+import { type ExportCountryNames, readExportCountryNames } from '../export-country-names';
 
+import { waitForArca } from './arca-wait';
 import { pickExportVoucher, pickInvoice } from './invoice-picker';
 import { requirePointOfSale } from './point-of-sale';
 import { chooseStep } from './prompts';
 import type { InteractiveSession } from './session';
+
+const COUNTRIES_TEXT = 'Consultando los países de WSFEX...';
 
 /** A, B y C van por wsfe; la E (`fe`, `nde`, `nce`), por wsfex, igual que `arcli ultimos` y `arcli consultar`. */
 type HistoryVoucherKind =
@@ -24,17 +28,31 @@ const HISTORY_VOUCHER_KINDS: readonly HistoryVoucherKind[] = [
   ...EXPORT_VOUCHER_KINDS.map((kind) => ({ kind, service: 'wsfex' as const })),
 ];
 
-/** Lista de comprobantes E: el gateway de WSFEX se crea recien al elegir uno, como en `arcli ultimos fe`. */
+/**
+ * Lista de comprobantes E: el gateway de WSFEX se crea recien al elegir uno, como en `arcli ultimos fe`. El detalle
+ * nombra el pais de destino con la tabla de WSFEX, como `consultar`: se pide al ver el primero y queda en memoria
+ * mientras se recorre la lista.
+ */
 async function browseExportVouchers(
   session: InteractiveSession,
   voucherKind: ExportVoucherKind,
   pointOfSale: number,
 ): Promise<void> {
   const gateway = new ArcaClientFactory().createExportGateway(session.runtime);
+  // Si no contestó, al ver el siguiente se vuelve a pedir.
+  let names: Promise<ExportCountryNames> | undefined;
+  const countryNames = (): Promise<ExportCountryNames> =>
+    (names ??= readExportCountryNames(gateway).then((read) => {
+      if (read.size === 0) names = undefined;
+
+      return read;
+    }));
 
   await pickExportVoucher(session, gateway, {
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
-    onPick: (picked) =>
+    onPick: async (picked) => {
+      const countries = await waitForArca(COUNTRIES_TEXT, countryNames);
+
       writeTerminalOutput(
         formatExportVoucherDetailAsText(
           {
@@ -43,9 +61,10 @@ async function browseExportVouchers(
             voucher: picked.invoice,
             voucherKind,
           },
-          { legend: savedLegend(picked.origin) },
+          { countryName: countries.get(picked.invoice.destinationCountry), legend: savedLegend(picked.origin) },
         ),
-      ),
+      );
+    },
     pointOfSale,
     showOrigins: true,
     voucherKind,
@@ -71,6 +90,8 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
         value: option,
       })),
       selected,
+      undefined,
+      { filter: true },
     );
 
     if (answer === BACK) {

@@ -6,8 +6,8 @@ import { padEndVisible, uiSymbol, visibleWidth } from '../../ui';
 import type { FilterListRow } from './filter-list';
 
 /*
- * Las filas de los clientes guardados en las listas del asistente (CLIENTES-1 PR 4): "Buscar un cliente…" del menú
- * Clientes, "Cliente guardado…" al facturar y el nombre del cliente de la E. Cada fila, `acme  ACME S.A. · CUIT
+ * Las filas de los clientes guardados en las listas del asistente (CLIENTES-1 PR 4): "Buscar un cliente" del menú
+ * Clientes, "Cliente guardado" al facturar y el nombre del cliente de la E. Cada fila, `acme  ACME S.A. · CUIT
  * 30-71222222-7`, y se busca como `arcli clientes <texto>`: razón social, fantasía, alias, documento (también sin
  * guiones) y email, sin tildes.
  */

@@ -11,7 +11,7 @@ arcli ultimos fb                  # últimas 15 facturas B del punto de venta co
 arcli consultar fb 14             # detalle de la factura B número 14
 ```
 
-`ultimos` muestra una línea por comprobante con el número, la fecha, el receptor y el total; el CAE y el resto, `consultar`, como dice debajo de la lista. `consultar` muestra también el comprobante asociado de una nota, el período de servicio, el vencimiento del pago, si se cobra en la misma moneda y los datos de FCE. `ultimos` acepta `--cantidad` (hasta 50) y los dos, `--pv` para otro punto de venta. También con la factura de exportación (`fe`, `nce`, `nde`). Detalle en la [referencia](cli-reference.md#consultar-comprobantes-emitidos).
+`ultimos` muestra una línea por comprobante con el número, la fecha, el receptor y el total; el CAE y el resto, `consultar`, como dice debajo de la lista. `consultar` muestra también el comprobante asociado de una nota, el período de servicio, el vencimiento del pago, si se cobra en la misma moneda y los datos de FCE; en la `E`, lo mismo que su vista previa al emitir, con el nombre del país de destino y los ítems. `ultimos` acepta `--cantidad` (hasta 50) y los dos, `--pv` para otro punto de venta. También con la factura de exportación (`fe`, `nce`, `nde`). Detalle en la [referencia](cli-reference.md#consultar-comprobantes-emitidos).
 
 **Primero lo guardado en esta computadora.** En producción, `consultar` contesta con el comprobante guardado (los que emitiste con ARCLI y los que ya consultaste), sin ir a ARCA ni leer el certificado, y lo dice al pie: "Guardado en esta computadora el 18/11/2026". Si no está guardado, lo busca en ARCA y lo guarda para la próxima. `ultimos` pide siempre a ARCA el último número y, de la lista, solo los que no están guardados, y los guarda; si en esa consulta guardó alguno que no estaba, debajo dice cuántos ("3 traídos de ARCA y guardados en esta computadora"). Si todo salió de lo guardado, esa línea no sale.
 
@@ -47,3 +47,22 @@ arcli constatar --qr "https://www.arca.gob.ar/fe/qr/?p=…"   # con la direcció
 ```
 
 ARCA dice si existe y coincide con lo que te entregaron: sale `0` si está constatado y `2` si no. Necesita autorizar `wscdc` ([cuáles](certificado-testing.md#qué-servicios-autorizar)). Detalle: [constatar](cli-reference.md#constatar-un-comprobante-recibido).
+
+## Libro IVA Digital
+
+```bash
+arcli libro-iva                       # el mes anterior, en una carpeta adentro de la actual
+arcli libro-iva --periodo 11/2026     # otro mes cerrado (también 2026-11 o 202611)
+```
+
+Arma los dos archivos de ventas del Libro IVA Digital de un mes (`LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt` y `LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt`), con el [diseño de registro de ARCA](https://www.arca.gob.ar/iva/documentos/libro-iva-digital-diseno-registros.pdf), desde los comprobantes guardados en esta computadora. No va a ARCA ni necesita el certificado. Los deja en una carpeta `libro-iva-<CUIT>-<AAAAMM>` (con `-testing` al final si son de prueba), solo para tu usuario, porque tienen datos de tus clientes. Si ya existe, no la pisa salvo con `--reemplazar`; `--carpeta` elige dónde crearla.
+
+**Para subirlos:** en el Portal IVA (los responsables inscriptos, en el Módulo Registración Electrónica de Operaciones de IVA Simple), en el Libro de Ventas del mes, "Importar archivos" y, cuando pregunta en qué moneda están los importes, **"Moneda Original del Comprobante"**: cada comprobante va en su moneda, con su cotización. El Portal también puede traer tus comprobantes electrónicos solo, con "Importar desde ARCA"; el archivo sirve para controlar lo que emitiste o para pasárselo a quien te lleva los libros. La pantalla muestra el total y el IVA del mes en pesos, con las notas de crédito restando, para compararlos.
+
+**Si falta algo, no escribe nada.** Revisa, para cada tipo y punto de venta, que estén todos los números del mes, que el anterior al primero y el siguiente al último estén guardados (o que `arcli ultimos` diga cuál es el último, corrido después de que terminó el plazo para fechar en ese mes), que cada comprobante tenga el detalle completo y que se pueda escribir como pide ARCA. Dice todo lo que falta junto, con el comando que lo completa (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`, `arcli consultar fb 201 --pv 3 --arca`, `arcli clientes agregar --cuit … --nombre "<nombre>"` para un receptor sin nombre, o `clientes editar` si ya está guardado sin nombre). Corrés esos comandos y lo volvés a generar con el comando que dice la sugerencia (el mismo mes y la misma carpeta).
+
+**Solo ve lo que pasó por ARCLI.** Un tipo o punto de venta que nunca usaste con ARCLI (por ejemplo, uno que solo usás en Comprobantes en línea) no aparece: la salida dice siempre qué tipos y puntos de venta revisó, y lo de otros lo traés antes con `arcli ultimos`.
+
+Un mes sin comprobantes no escribe archivos: si de verdad no emitiste nada (ARCLI solo cuenta lo emitido o consultado con él), en el Portal se informa como "Sin movimiento". En testing lo arma igual, desde la base de testing, con un aviso: no son comprobantes válidos para presentar.
+
+No arma compras, comprobantes anulados, comprobantes con tributos ni el libro de los sujetos exentos ([limitaciones](limitations.md#libro-iva-digital)). Los monotributistas no presentan el Libro IVA (RG 4597): con `emisor.condicionIva` de monotributo, se niega. En el asistente está en Consultas > **Libro IVA** ([modo interactivo](modo-interactivo.md#libro-iva)). Detalle: [referencia](cli-reference.md#libro-iva-digital) y [JSON](input-output.md#libro-iva-digital-libro-iva).

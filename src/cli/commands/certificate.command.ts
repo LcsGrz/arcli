@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { maskPath } from '../../lib/paths/mask-path';
 import {
+  formatCertificateReplacementAsText,
   formatGeneratedRequestAsText,
   formatImportedCertificateAsText,
   serializeGeneratedRequest,
@@ -15,9 +16,10 @@ import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { createCertificateService, withCertificateService } from '../certificate-service';
 import { openConfigService } from '../config-service';
+import { confirmBelow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { confirm, isPromptCancellation } from '../interactive/prompts';
+import { isPromptCancellation } from '../interactive/prompts';
 
 interface CertificateCommandOptions {
   readonly alias?: string;
@@ -37,7 +39,10 @@ function readCertificateFile(path: string): string {
   }
 }
 
-/** En una terminal pregunta antes de reemplazar el certificado configurado; sin terminal o con --json, --reemplazar. */
+/**
+ * En una terminal muestra la caja REEMPLAZAR CERTIFICADO y pregunta, con el cursor en "No"; sin terminal o con --json,
+ * `--reemplazar`.
+ */
 async function importWithConfirmation(
   service: CertificateService,
   options: { content: string; environment?: ArcliEnvironment; replace: boolean },
@@ -50,13 +55,14 @@ async function importWithConfirmation(
       throw error;
     }
 
-    writeTerminalOutput(error.message);
-
     try {
       if (
-        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
-          defaultAnswer: false,
-        }))
+        !(await confirmBelow(
+          formatCertificateReplacementAsText(error.message),
+          '¿Lo reemplazamos por el nuevo?',
+          'Sí, reemplazar',
+          'No, dejar el actual',
+        ))
       ) {
         throw error;
       }

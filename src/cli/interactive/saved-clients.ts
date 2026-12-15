@@ -7,7 +7,7 @@ import { type LocalClients, openLocalClients } from '../local-clients';
 import { writeLocalDataNotices } from '../local-records';
 
 /*
- * Los clientes guardados en un flujo del asistente (CLIENTES-1 PR 4): "Cliente guardado…" en el receptor, el documento
+ * Los clientes guardados en un flujo del asistente (CLIENTES-1 PR 4): "Cliente guardado" en el receptor, el documento
  * escrito que ya está guardado (P4 b) y la lista de la E. La base se abre recién en la primera búsqueda (sin base no
  * se crea nada) y, si no se puede leer, se avisa una sola vez por flujo y el flujo sigue a mano (§5): nunca corta una
  * factura.
@@ -40,7 +40,7 @@ export function writeSavedClientUseNotices(
 ): void {
   writeLocalDataNotices([
     ...describeSavedClientUses(results),
-    ...(clients?.backupWarnings() ?? []).map((text) => ({ text })),
+    ...(clients?.takeBackupWarnings() ?? []).map((text) => ({ text })),
   ]);
 }
 

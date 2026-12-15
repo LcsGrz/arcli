@@ -1,0 +1,31 @@
+$ arcli libro-iva --carpeta <carpeta> --periodo 11/2026 --json
+exit: 0
+--- stdout ---
+
+{
+  "archivos": [],
+  "avisos": [
+    "Sin comprobantes en 11/2026: no hay archivos para importar. Cuenta solo lo emitido o consultado con ARCLI; si no emitiste nada más, en el Portal IVA declaralo \"sin movimiento\".",
+    "ARCLI no tiene comprobantes guardados para revisar. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), traelo antes con `arcli ultimos <atajo> --pv <punto de venta>`."
+  ],
+  "carpeta": "<carpeta>/libro-iva-20111111112-202611",
+  "comprobantes": {
+    "cantidad": 0,
+    "porTipo": []
+  },
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "monedaDeLosImportes": "original",
+  "periodo": "2026-11",
+  "revisado": [],
+  "totales": {
+    "exento": 0,
+    "iva": 0,
+    "neto": 0,
+    "noGravado": 0,
+    "total": 0
+  }
+}
+
+
+--- stderr ---

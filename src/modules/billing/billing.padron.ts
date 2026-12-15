@@ -1,7 +1,6 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { causeDetails } from '../../lib/errors/error-summary';
-import { errorText } from '../../lib/files/file-error';
-import type { PadronGateway, Taxpayer } from '../padron/padron';
+import { padronFailureParts, type PadronGateway, type Taxpayer } from '../padron/padron';
 
 import { ivaConditionCode, ivaConditionLabel } from './arca-codes';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
@@ -26,8 +25,15 @@ export function needsPadronLookup(input: BillingCommandInput): boolean {
   );
 }
 
-/** `failure` es la falla de la consulta, si la hubo: sin ella, el padron contesto. */
-function fallBack(input: BillingCommandInput, reason: string, failure?: { readonly error: unknown }): PadronResolution {
+/**
+ * `failure` es la falla de la consulta, si la hubo: sin ella, el padron contesto. Su `rest` es lo que el error dice
+ * despues del motivo (que hacer): va despues de la condicion que se usa.
+ */
+function fallBack(
+  input: BillingCommandInput,
+  reason: string,
+  failure?: { readonly error: unknown; readonly rest?: string },
+): PadronResolution {
   // La condición del cliente guardado no sirve y el padrón no trajo otra: su error, nunca la de la config.
   if (input.ivaConditionUnfit) {
     const { error, suggestion } = input.ivaConditionUnfit;
@@ -39,15 +45,19 @@ function fallBack(input: BillingCommandInput, reason: string, failure?: { readon
     );
   }
 
+  const rest = failure?.rest;
+
   if (input.ivaConditionSource === 'missing') {
-    throw new InputValidationError(missingIvaReceiverMessage(reason), failure && causeDetails(failure.error));
+    const why = rest ? `${reason}. ${rest.replace(/\.$/, '')}` : reason;
+
+    throw new InputValidationError(missingIvaReceiverMessage(why), failure && causeDetails(failure.error));
   }
 
   const warning = `${reason}. Se usa el IVA receptor de la config: ${ivaConditionLabel(ivaConditionCode(input.ivaCondition))}.`;
 
   const hint = failure && lookupErrorHint(failure.error);
 
-  return { input, warnings: [hint ? `${warning} ${hint}` : warning] };
+  return { input, warnings: [[warning, rest, hint].filter(Boolean).join(' ')] };
 }
 
 function lookupErrorHint(error: unknown): string | undefined {
@@ -74,9 +84,10 @@ export async function resolveIvaConditionFromPadron(
   try {
     taxpayer = await gateway.getTaxpayer(cuit);
   } catch (error) {
-    const message = error instanceof Error ? errorText(error).replace(/\.$/, '') : 'error desconocido';
+    // Como en clientes: el motivo después de dos puntos y, lo que dice qué hacer, después de lo que se usó.
+    const { reason, rest } = error instanceof Error ? padronFailureParts(error) : { reason: 'error desconocido' };
 
-    return fallBack(input, `No se pudo consultar el padrón de ARCA (${message})`, { error });
+    return fallBack(input, `No se pudo consultar el padrón de ARCA: ${reason}`, { error, rest });
   }
 
   if (!taxpayer) {

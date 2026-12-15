@@ -260,6 +260,14 @@ describe('cuándo --guardar-cliente no aplica: INPUT_VALIDATION_ERROR antes de A
     expectRejectedBeforeArca(result, /consumidor final|documento/i);
   });
 
+  it('--cargar con tipoDocumento cuit y sin numeroDocumento: falta el número, no es un consumidor final', async () => {
+    const file = fixture.writeInput('sin-numero.json', { ...ITEM, guardarCliente: true });
+    const result = await run('fc', '--cargar', file, ...EMIT);
+
+    expectRejectedBeforeArca(result, 'La factura C requiere documento del receptor. Usá --cuit.');
+    expect(failureText(result)).not.toMatch(/consumidor final/);
+  });
+
   it('criterio 5: una nota sobre un asociado (el receptor sale de la factura)', async () => {
     const result = await run(
       ...['nca', '-m', '1210', '--cs', '--ac', 'fa', '--apv', '3', '--ar', '12'],

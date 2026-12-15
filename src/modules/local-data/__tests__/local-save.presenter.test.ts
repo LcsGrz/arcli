@@ -10,6 +10,7 @@ import {
   localSaveOfBilling,
   localSaveOfExport,
   type LocalSaveSubject,
+  restoredTablesText,
   serializeLocalSave,
 } from '../local-save.presenter';
 
@@ -70,7 +71,7 @@ describe('describeLocalSaves', () => {
 
     expect(notice?.text).toMatch(/No los vuelvas a emitir/);
     expect(notice?.items).toEqual([
-      'fc 42, 43 y 44 del punto de venta 3: la base la está usando otro ARCLI. Cuando lo arregles, se guardan al consultarlos con `arcli consultar fc <número> --pv 3 --testing`.',
+      'fc 42, 43 y 44 del punto de venta 3: la base la está usando otro ARCLI. Es posible que en este momento existan otras instancias de ARCLI leyendo los datos. Cuando lo arregles, se guardan al consultarlos con `arcli consultar fc <número> --pv 3 --testing`.',
     ]);
   });
 
@@ -262,6 +263,20 @@ describe('cuándo se guarda lo que no se pudo guardar al emitir', () => {
     },
   );
 
+  // Una base de una menor más nueva a la que le falta una tabla o columna (la abre para escribir schema-repair.ts): no
+  // se arregla consultando, así que no promete el próximo guardado; dice que actualice ARCLI.
+  it('newer-version dice que actualices ARCLI y no promete la próxima consulta', () => {
+    const [notice] = describeLocalSave(subject(42, { kind: 'failed', reason: 'newer-version' }));
+
+    expect(notice).toContain('la base la actualizó un ARCLI más nuevo (actualizá ARCLI para usarla)');
+    expect(notice).toContain('Cuando lo arregles, se guarda al consultarlo');
+    expect(notice).not.toContain('la próxima vez');
+    expect(serializeLocalSave({ kind: 'failed', reason: 'newer-version' })).toEqual({
+      guardado: false,
+      motivo: 'version-nueva',
+    });
+  });
+
   it('en un lote que no dura: se guardan la próxima vez que los consultes', () => {
     const [notice] = describeLocalSaves(
       [42, 43].map((number) => subject(number, { kind: 'failed', reason: 'damaged' })),
@@ -305,6 +320,12 @@ describe('describeLocalLookup (consultar y ultimos)', () => {
   it('guardar falló por algo que dura: cuando lo arregles', () => {
     expect(texts({ saveFailed: 'disk-full' })).toEqual([
       'Lo que trajo ARCA no se pudo guardar en esta computadora: no hay lugar en el disco. Cuando lo arregles, se guarda en la próxima consulta.',
+    ]);
+  });
+
+  it('guardar falló en una base de un ARCLI más nuevo: que lo actualice, sin prometer la próxima consulta', () => {
+    expect(texts({ saveFailed: 'newer-version' })).toEqual([
+      'Lo que trajo ARCA no se pudo guardar en esta computadora: la base la actualizó un ARCLI más nuevo (actualizá ARCLI para usarla). Cuando lo arregles, se guarda en la próxima consulta.',
     ]);
   });
 
@@ -358,6 +379,66 @@ describe('describeLocalLookup (consultar y ultimos)', () => {
   it('repuesta al guardar sin que leer fallara: no dice que se consultó a ARCA', () => {
     expect(texts({ recovered: { setAside: '/d/c.danada.db' } })).toEqual([
       'La base estaba dañada: quedó apartada como `c.danada.db` y se empezó una nueva, vacía. Lo guardado antes quedó en la apartada.',
+    ]);
+  });
+});
+
+describe('las tablas que faltaban y se volvieron a crear', () => {
+  it('en comprobantes: cuáles, que lo de ARCA se completa al consultar y lo demás está en las copias', () => {
+    expect(
+      restoredTablesText(['asociados', 'permisos', 'eventos'], { base: 'comprobantes', environment: 'testing' }),
+    ).toBe(
+      'Faltaban las tablas `asociados`, `permisos` y `eventos` en la base de comprobantes y se volvieron a crear vacías. Lo que informa ARCA se completa la próxima vez que consultes cada comprobante; lo demás se recupera volviendo a una copia: mirá cuáles hay con `arcli datos copias --testing` y volvé a una con `arcli datos restaurar <copia> --testing`.',
+    );
+  });
+
+  it('en clientes: lo que tenía solo está en las copias', () => {
+    expect(restoredTablesText(['contactos'], { base: 'clientes' })).toBe(
+      'Faltaba la tabla `contactos` en la base de clientes y se volvió a crear vacía. Lo que tenía se recupera volviendo a una copia: mirá cuáles hay con `arcli datos copias --clientes` y volvé a una con `arcli datos restaurar <copia> --clientes`.',
+    );
+  });
+
+  it('va en los avisos de la consulta y no en guardadoLocal del --json', () => {
+    const report: LocalSaveReport = { kind: 'saved', restoredTables: ['permisos'] };
+
+    expect(serializeLocalSave(report)).toEqual({ guardado: true });
+    expect(
+      describeLocalLookup(
+        { restoredTables: ['permisos'] },
+        { environment: 'produccion', pointOfSale: 3, shortcut: 'fe' },
+      ),
+    ).toEqual([{ text: restoredTablesText(['permisos'], { base: 'comprobantes', environment: 'produccion' }) }]);
+  });
+});
+
+/** La base tomada al guardar: que puede haber otros ARCLI, sin "reintentá" (lo que falló es guardar: no se vuelve a emitir). */
+describe('la base tomada al guardar', () => {
+  const ADVICE = 'Es posible que en este momento existan otras instancias de ARCLI leyendo los datos.';
+
+  it('uno solo: dice que puede haber otros ARCLI, sin "reintentá", antes de cómo guardarlo', () => {
+    const notices = describeLocalSave(subject(42, { kind: 'failed', reason: 'locked' }));
+
+    expect(notices.join(' ')).not.toMatch(/reintent/i);
+    expect(notices).toEqual([
+      `El comprobante está emitido (CAE 75123456789042), pero no se pudo guardar en esta computadora: la base la está usando otro ARCLI. No lo vuelvas a emitir. ${ADVICE} Cuando lo arregles, se guarda al consultarlo con \`arcli consultar fc 42 --pv 3 --testing\`.`,
+    ]);
+  });
+
+  it('en un lote, tampoco dice "reintentá"', () => {
+    const [notice] = describeLocalSaves(
+      [42, 43].map((number) => subject(number, { kind: 'failed', reason: 'locked' })),
+    );
+
+    expect([notice?.text, ...(notice?.items ?? [])].join(' ')).not.toMatch(/reintent/i);
+  });
+
+  it('al consultar: lo mismo, antes de cuándo se guarda', () => {
+    expect(
+      describeLocalLookup({ saveFailed: 'locked' }, { environment: 'testing', pointOfSale: 3, shortcut: 'fc' }).map(
+        ({ text }) => text,
+      ),
+    ).toEqual([
+      `Lo que trajo ARCA no se pudo guardar en esta computadora: la base la está usando otro ARCLI. ${ADVICE} Cuando lo arregles, se guarda en la próxima consulta.`,
     ]);
   });
 });

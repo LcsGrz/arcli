@@ -11,6 +11,8 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { writeNotice } from './aviso.mjs';
+
 export const DEV_APP_NAME = 'arcli-dev';
 const VARIABLE = 'ARCLI_CONFIG_DIR';
 const CLI_ENTRY = fileURLToPath(new URL('../../src/cli/index.ts', import.meta.url));
@@ -91,6 +93,21 @@ export function productionBlock({ args, config }) {
   return undefined;
 }
 
+/** Los avisos del wrapper, para `writeNotice`: el uso, la carpeta real con `prod` y el frenado de `dev`. */
+export const NOTICES = {
+  blocked: (reason, directory) => ({
+    lines: [reason, '', `Carpeta: ${directory}`, 'Para usar tu configuración real, a propósito: `yarn dev:prod`.'],
+    title: 'Solo testing',
+    tone: 'danger',
+  }),
+  prod: {
+    lines: ['`yarn dev:prod` usa tu configuración real de ARCLI.'],
+    title: 'Configuración real',
+    tone: 'warning',
+  },
+  usage: { lines: ['Uso: `node scripts/dev/dev.mjs <dev|prod> [comando de arcli]`.'], title: 'Error', tone: 'danger' },
+};
+
 async function defaultDevDirectory() {
   const { default: envPaths } = await import('env-paths');
   return resolve(envPaths(DEV_APP_NAME, { suffix: '' }).config);
@@ -99,7 +116,7 @@ async function defaultDevDirectory() {
 async function main() {
   const [mode, ...args] = process.argv.slice(2);
   if (mode !== 'dev' && mode !== 'prod') {
-    process.stderr.write('Uso: node scripts/dev/dev.mjs <dev|prod> [comando de arcli]\n');
+    writeNotice(NOTICES.usage);
     process.exit(2);
   }
 
@@ -107,13 +124,11 @@ async function main() {
   const { directory, env } = resolveDevEnvironment({ devDirectory: () => fallback, env: process.env, mode });
 
   if (mode === 'prod') {
-    process.stderr.write('yarn dev:prod usa tu configuración real de ARCLI.\n');
+    writeNotice(NOTICES.prod);
   } else {
     const reason = productionBlock({ args, config: readDevConfig(directory) });
     if (reason) {
-      process.stderr.write(
-        `${reason}\nCarpeta: ${directory}\nPara usar tu configuración real, a propósito: \`yarn dev:prod\`.\n`,
-      );
+      writeNotice(NOTICES.blocked(reason, directory));
       process.exit(1);
     }
   }

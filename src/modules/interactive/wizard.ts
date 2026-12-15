@@ -57,6 +57,13 @@ export interface WizardStep<S> {
    */
   readonly skip?: (state: S, memo?: StepMemo) => boolean;
   /**
+   * Un paso con `edit` que no se pregunta solo, pero se puede pedir desde "¿Qué datos cambiamos?" (TUI-29): mientras
+   * devuelve `true` y el paso no tiene respuesta, pasa como salteado, pero su fila sale en la lista (con `describe` del
+   * estado final) y, marcada, se pregunta. Una vez respondido es un paso como los demás. Por ejemplo, la cuenta
+   * bancaria de una FCE con una sola cuenta guardada. `skip` gana: un paso salteado no se ofrece.
+   */
+  readonly onlyWhenEdited?: (state: S) => boolean;
+  /**
    * Lo que muestra un paso salteado al pasar hacia adelante, en el lugar de la pregunta: por ejemplo, la cotizacion que
    * exige ARCA y que por eso no se pregunta. No escribe nada ni entra en la historia: "Volver" lo pasa de largo. Con
    * `resume` no se llama. Al editar datos (TUI-29) se llama con `before`, el estado que llego a "¿Emitimos?" antes de
@@ -303,11 +310,12 @@ function findResumeIndex<S>(
     const automatic = step.auto?.(state, memo);
     const answer = automatic ?? answers.get(step.name);
 
-    if (!answer) {
+    // Sin respuesta se corta, salvo en un paso que solo se pregunta al editarlo: pasa como uno que no pregunto.
+    if (!answer && !step.onlyWhenEdited?.(state)) {
       break;
     }
 
-    if (answer === NOT_ASKED) {
+    if (!answer || answer === NOT_ASKED) {
       continue;
     }
 
@@ -331,7 +339,8 @@ function findResumeIndex<S>(
 
 /**
  * Los datos editables de lo respondido: la historia solo tiene preguntas de verdad (ni salteados, ni `auto`, ni
- * `NOT_ASKED`) y va en el orden de los pasos, asi que el primero de cada `id` es el primer paso del grupo.
+ * `NOT_ASKED`) y va en el orden de los pasos, asi que el primero de cada `id` es el primer paso del grupo. Un paso que
+ * solo se pregunta al editarlo (`onlyWhenEdited`) y no se respondio, tambien, en su lugar.
  */
 function editableOf<S>(
   steps: ReadonlyArray<WizardStep<S>>,
@@ -340,17 +349,19 @@ function editableOf<S>(
   memos: Map<string, unknown>,
 ): WizardEditable[] {
   const editable: WizardEditable[] = [];
+  const answered = new Set(history.map(({ index }) => index));
 
-  for (const { index } of history) {
-    const step = steps[index];
-    const edit = step?.edit;
+  steps.forEach((step, index) => {
+    const { edit } = step;
+    const memo = stepMemo(memos, step.memoOf ?? step.name);
+    const offered =
+      edit !== undefined &&
+      (answered.has(index) || (step.onlyWhenEdited?.(state) === true && !step.skip?.(state, memo)));
 
-    if (edit && !editable.some((entry) => entry.id === edit.id)) {
-      const memo = stepMemo(memos, step.memoOf ?? step.name);
-
+    if (offered && !editable.some((entry) => entry.id === edit.id)) {
       editable.push({ id: edit.id, label: edit.label, value: edit.describe(state, memo) });
     }
-  }
+  });
 
   return editable;
 }
@@ -442,6 +453,20 @@ export async function runWizard<S>(
 
     return -1;
   };
+  /** El error de `finalize` con todas las respuestas, con sus campos y su clave (los campos juntos), o `undefined`. */
+  const finalFailureOf = (
+    current: S,
+  ): { readonly fields: readonly string[]; readonly key: string; readonly message: string } | undefined => {
+    const failed = options.finalize?.(current);
+
+    if (!failed) {
+      return undefined;
+    }
+
+    const fields = typeof failed.field === 'string' ? [failed.field] : failed.field;
+
+    return { fields, key: fields.join(','), message: failed.message };
+  };
   /** Campos cuyo dueño volvio a dar la misma respuesta despues del error: `finalize` ya no vuelve por ellos. */
   const insisted = new Set<string>();
   /** Con `resume`, el paso donde arranca: los anteriores se dan por respondidos con lo que tenian. */
@@ -494,11 +519,8 @@ export async function runWizard<S>(
 
       // Al reabrir la lista, lo de antes de editar ya paso `finalize`: no se controla de nuevo.
       if (!reopen) {
-        const failed = options.finalize?.(state);
-        const fields = failed ? (typeof failed.field === 'string' ? [failed.field] : failed.field) : [];
-        const key = fields.join(',');
-
-        const owner = failed && !insisted.has(key) ? ownerIndex(history, fields) : -1;
+        const failed = finalFailureOf(state);
+        const owner = failed && !insisted.has(failed.key) ? ownerIndex(history, failed.fields) : -1;
 
         if (failed && owner >= 0) {
           const failedState = state;
@@ -506,7 +528,7 @@ export async function runWizard<S>(
           ({ index, state } = history[owner] as (typeof history)[number]);
           retryPass = { before: failedState, from: index };
           history.length = owner;
-          failure = { answer: answers.get(steps[index]?.name ?? ''), fields, index, key, message: failed.message };
+          failure = { ...failed, answer: answers.get(steps[index]?.name ?? ''), index };
           continue;
         }
       }
@@ -542,14 +564,32 @@ export async function runWizard<S>(
         return state;
       }
 
+      // Lo que el dueño insistio no paso `finalize` y la vista previa lo rechaza por lo mismo: se vuelve al dueño con
+      // el error, como `finalize`, y no a la ultima pregunta, que puede ser otra (en un grupo de opcionales, su
+      // seleccion). Si no, un Enter de mas en la ultima pregunta cae en otra que no tiene que ver con el error.
+      const failed = finalFailureOf(state);
+      const insistedFailure = failed && insisted.has(failed.key) ? failed : undefined;
+      const owner = insistedFailure ? ownerIndex(history, insistedFailure.fields) : -1;
+
+      // De vuelta desde la vista previa: si la misma respuesta vuelve a fallar, `finalize` vuelve a llevar al dueño.
+      insisted.clear();
+
+      if (insistedFailure && owner >= 0) {
+        const failedState = state;
+
+        ({ index, state } = history[owner] as (typeof history)[number]);
+        retryPass = { before: failedState, from: index };
+        history.length = owner;
+        failure = { ...insistedFailure, answer: answers.get(steps[index]?.name ?? ''), index };
+        continue;
+      }
+
       const last = history.pop();
 
       if (!last) {
         return undefined;
       }
 
-      // De vuelta desde la vista previa: si la misma respuesta vuelve a fallar, `finalize` vuelve a llevar al dueño.
-      insisted.clear();
       ({ index, state } = last);
       continue;
     }
@@ -586,15 +626,20 @@ export async function runWizard<S>(
     }
 
     const stored = answers.get(step.name);
+    // Al editar, lo que no se pregunto todavia en este paso de edicion, y si esta marcado.
+    const pending = editing !== undefined && !editing.asked.has(index);
+    const marked = pending && step.edit !== undefined && editing?.marked.includes(step.edit.id) === true;
+
+    // Sin respuesta, un paso que solo se pregunta al editarlo pasa como salteado, salvo que se haya marcado.
+    if ((stored ?? NOT_ASKED) === NOT_ASKED && !marked && step.onlyWhenEdited?.(state)) {
+      index += 1;
+      continue;
+    }
+
     // Al editar, pasa sin preguntar lo que no esta marcado ni se pregunto ya en este paso de edicion; lo que no tiene
     // respuesta (la olvido un `dependsOn` o antes se salteaba) se pregunta igual, como en `resume`. Despues de volver al
     // dueño por `finalize`, lo que sigue al dueño pasa igual (TUI-50).
-    const passes =
-      resumeAt > index ||
-      (retryPass !== undefined && index > retryPass.from) ||
-      (editing !== undefined &&
-        !editing.asked.has(index) &&
-        !(step.edit !== undefined && editing.marked.includes(step.edit.id)));
+    const passes = resumeAt > index || (retryPass !== undefined && index > retryPass.from) || (pending && !marked);
 
     // `resume` pasa de largo lo que no pregunto. Al editar se vuelve a correr: si pregunta lo decide el paso en `run`
     // con el estado (`requiredOptional` y el tope de la RG 5700), sin `dependsOn`, y el estado nuevo puede pedirlo.

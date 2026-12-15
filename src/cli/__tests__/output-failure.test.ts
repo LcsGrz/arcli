@@ -19,7 +19,7 @@ import { reportCliError, reportOutputFailure } from '../error-output';
 const FULL = 'No se pudo escribir toda la salida: no queda espacio en el disco.';
 const LOST_ERRORS = 'No se pudieron escribir todos los avisos y errores: no queda espacio en el disco.';
 const EMITTED =
-  'Se emitió: fc del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.';
+  'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.';
 
 let stderr = '';
 let stdout = '';
@@ -38,7 +38,7 @@ function result(overrides: Partial<Record<'cae' | 'dryRun' | 'voucherNumber', un
     environment: 'testing',
     payload: { PtoVta: 3 },
     response: { cae },
-    voucherKind: { shortcut: 'fc' },
+    voucherKind: { displayName: 'Factura C', shortcut: 'fc' },
     voucherNumber,
   } as unknown as BillingExecutionResult;
 }
@@ -62,6 +62,20 @@ describe('reportOutputFailure', () => {
 
     expect(stdout).toBe('');
     expect(plain(stderr)).toContain(`${FULL} ${EMITTED}`);
+  });
+
+  it('stdout, en texto: en la caja AVISOS, lo emitido en su párrafo y el comando entero en su línea', () => {
+    recordEmission(result());
+    reportOutputFailure(failures('stdout'), { commandError: undefined, json: false });
+
+    const lines = stripAnsi(stderr)
+      .split('\n')
+      .map((line) => line.replace(/^[│┃╏]\s*|\s*[│┃╏]$/g, '').trim());
+    const emitted = lines.indexOf('Se emitió: Factura C del punto de venta 3, 42.');
+
+    expect(lines.filter((line) => line.includes('AVISOS'))).toHaveLength(1);
+    expect(lines[emitted - 1]).toBe('');
+    expect(lines[emitted + 1]).toBe('Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.');
   });
 
   it('stdout, en texto, con un error del comando: no lo repite, ya salió por stderr', () => {
@@ -149,7 +163,7 @@ describe('reportOutputFailure', () => {
     stderr = '';
     reportOutputFailure(failures('stdout'), { commandError: undefined, json: false });
 
-    expect(plain(stderr)).toContain('Se emitió: fc del punto de venta 3, 43.');
+    expect(plain(stderr)).toContain('Se emitió: Factura C del punto de venta 3, 43.');
   });
 });
 
@@ -203,7 +217,14 @@ describe('lo que cuenta como emitido', () => {
   });
 
   it.each([
-    [false, '75123456789012', ['Se emitió: fe del punto de venta 4, 9.']],
+    [
+      false,
+      '75123456789012',
+      [
+        'Se emitió: Factura de exportación E del punto de venta 4, 9.',
+        'Verificalo con `arcli ultimos fe --pv 4 --cantidad 2 --testing`.',
+      ],
+    ],
     [false, null, []],
     [true, '75123456789012', []],
   ])('la E, vista previa %s y CAE %s', (dryRun, cae, expected) => {
@@ -212,7 +233,7 @@ describe('lo que cuenta como emitido', () => {
       environment: 'testing',
       payload: { Cbte_nro: 9, Punto_vta: 4 },
       response: { cae },
-      voucherKind: { shortcut: 'fe' },
+      voucherKind: { displayName: 'Factura de exportación E', shortcut: 'fe' },
     } as unknown as ExportExecutionResult;
 
     expect(recordExportEmission(recorded)).toBe(recorded);
