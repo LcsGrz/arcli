@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [2.8.0] - 2026-12-15 · Libro IVA y lotes
 
-El Libro IVA Digital de ventas listo para subir al Portal IVA, lotes que se revisan antes de emitir y varias cuentas bancarias para la FCE. También descuentos y anticipos en la factura E.
+El Libro IVA Digital de ventas listo para subir al Portal IVA, lotes que se revisan antes de emitir y varias cuentas bancarias para la FCE. Si generás PDFs, después de actualizar corré `arcli pdf instalar`.
 
 #### El Libro IVA Digital de ventas
 
@@ -43,11 +43,15 @@ arcli config agregar cuenta <CBU> --nombre galicia
 > [!WARNING]
 > **Puede afectar scripts**
 >
+> - El plugin de PDF instalado con una versión anterior no se usa hasta correr `arcli pdf instalar`: con `--json` o sin terminal, los PDF fallan con `PDF_PLUGIN_MISSING`. En una terminal, ARCLI ofrece instalarlo.
 > - `config establecer cuenta <CBU>` (y `config establecer cbu`) con otro CBU ya no borra la cuenta anterior ni su alias: queda guardada en `cuentas` y `avisos` lo dice.
 > - `config establecer cuenta <texto>` que no son números busca una cuenta guardada con ese nombre: el error es "No hay una cuenta guardada…", antes "El CBU no es válido", con el mismo `INPUT_VALIDATION_ERROR`. Con un alias, un CBU con una letra da "El alias va con el CBU, no con el nombre de la cuenta…".
 > - Una factura FCE sin `--cbu`, con cuentas guardadas y ninguna predeterminada, sigue siendo `INPUT_VALIDATION_ERROR`, con otro texto: nombra las cuentas y cómo elegir una.
 > - Volver a una versión anterior a la 2.8.0 pierde las cuentas guardadas, salvo la predeterminada (`cbu` y `aliasCbu`): alcanza con abrir el asistente o `arcli config` con ella. Desde la 2.8.0, ARCLI conserva en `config.json` las claves que no conoce.
 > - `config revisar --json` suma un chequeo `warning` por cada clave privada que pueden leer otros usuarios (macOS y Linux): con él, `ok` queda en `false`, como con cualquier otro aviso, y el exit code sigue en `0`.
+> - En una factura FCE, `--cbu` (o `cbu` en `--cargar`) con el CBU de una cuenta guardada lleva su alias, aunque no sea la predeterminada.
+> - Lo emitido en un lote cortado o sin poder mostrar la salida se nombra por su tipo ("Factura C del punto de venta 3, 42"), antes por su atajo (`fc`), también en `sugerencia` de `--json`.
+> - Una base dañada se aparta como `<base>.rota-….db`, antes `<base>.danada-….db`; también en `apartadas` de `arcli datos --json`. El motivo `danada` no cambia.
 > - En la factura E y sus notas, `--item` (y `items` de `--cargar`) con precio 0, con la unidad 97 o con la 99 ya no son `INPUT_VALIDATION_ERROR`; un precio negativo con otra unidad da "no puede ser negativo (error 1800)", antes "no tiene un formato válido" con `--item` y "tiene que ser mayor a 0" con `--cargar`. En `exportacion.items` y `solicitud`, los renglones 97 y 99 salen con `cantidad` y `precioUnitario` en 0 y el importe en `total`.
 >
 > `cbu` y `aliasCbu` siguen en el archivo y en `config --json`, como la cuenta predeterminada; no se saca ni se renombra ningún comando, flag ni clave.
