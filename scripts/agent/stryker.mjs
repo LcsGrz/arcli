@@ -6,7 +6,8 @@
 //   node scripts/agent/stryker.mjs --desde <ref>      lo cambiado desde <ref>
 //   node scripts/agent/stryker.mjs src/modules/billing [más rutas]
 //
-// Opciones: --concurrencia <n> (8 por defecto: deja 2 núcleos libres en una máquina de 10), --sin-estaticos (no muta lo que se evalúa al cargar el módulo),
+// Opciones: --lineas (muta solo las líneas cambiadas, no los archivos enteros; con rutas, solo las de esas rutas),
+// --concurrencia <n> (8 por defecto: deja 2 núcleos libres en una máquina de 10), --sin-estaticos (no muta lo que se evalúa al cargar el módulo),
 // --cobertura <perTest|all|off> (perTest por defecto).
 //
 // Los estáticos se mutan por defecto (TEST-24, 30/11): con `ignoreStatic`, Stryker 10.1.1 con vitest no los ignora sino
@@ -96,11 +97,12 @@ child.on('exit', (code) => {
 });
 
 function parseArgs(args) {
-  const parsed = { concurrency: 8, coverage: 'perTest', paths: [], since: undefined, statics: true };
+  const parsed = { concurrency: 8, coverage: 'perTest', lines: false, paths: [], since: undefined, statics: true };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--desde') parsed.since = args[(index += 1)];
     else if (arg === '--concurrencia') parsed.concurrency = Number(args[(index += 1)]);
+    else if (arg === '--lineas') parsed.lines = true;
     else if (arg === '--sin-estaticos') parsed.statics = false;
     else if (arg === '--con-estaticos') parsed.statics = true;
     else if (arg === '--cobertura') parsed.coverage = args[(index += 1)];
@@ -112,14 +114,15 @@ function parseArgs(args) {
     fail('--cobertura all no admite --sin-estaticos (Stryker no lo permite).');
   if (!Number.isInteger(parsed.concurrency) || parsed.concurrency < 1)
     fail('--concurrencia tiene que ser un entero positivo.');
-  if (parsed.paths.length === 0 && !parsed.since) parsed.since = git('describe', '--tags', '--abbrev=0').trim();
-  if (parsed.paths.length === 0 && !parsed.since) fail('No hay tags: pasá --desde <ref> o rutas.');
+  const changedOnly = parsed.lines || parsed.paths.length === 0;
+  if (changedOnly && !parsed.since) parsed.since = git('describe', '--tags', '--abbrev=0').trim();
+  if (changedOnly && !parsed.since) fail('No hay tags: pasá --desde <ref> o rutas.');
   return parsed;
 }
 
-function mutateGlobs({ paths, since }) {
+function mutateGlobs({ lines, paths, since }) {
   const excluded = ['!src/**/__tests__/**', '!src/testing/**', '!src/**/*.d.ts', '!src/modules/storybook/**'];
-  if (paths.length > 0) {
+  if (paths.length > 0 && !lines) {
     const globs = paths.map((path) => {
       const relativePath = relative(root, resolve(path));
       if (relativePath.startsWith('..') || !existsSync(join(root, relativePath))) fail(`No existe en el repo: ${path}`);
@@ -127,7 +130,8 @@ function mutateGlobs({ paths, since }) {
     });
     return [...globs, ...excluded];
   }
-  console.log(`Lo cambiado en src/ desde ${since}.`);
+  console.log(`${lines ? 'Las líneas cambiadas' : 'Lo cambiado'} en src/ desde ${since}.`);
+  const scope = paths.map((path) => relative(root, resolve(path)));
   const files = git('diff', '--name-only', `${since}...HEAD`, '--', 'src/**/*.ts')
     .split('\n')
     .filter(
@@ -138,8 +142,26 @@ function mutateGlobs({ paths, since }) {
         !file.endsWith('.d.ts') &&
         !file.startsWith('src/modules/storybook/'),
     )
-    .filter((file) => existsSync(join(root, file)));
-  return files;
+    .filter((file) => existsSync(join(root, file)))
+    .filter((file) => scope.length === 0 || scope.some((path) => file === path || file.startsWith(`${path}/`)));
+  return lines ? files.flatMap((file) => changedRanges(file, since)) : files;
+}
+
+// `archivo.ts:10-20` por cada tramo cambiado. Stryker muta solo lo que entra entero en un tramo: los que están a 3
+// líneas o menos se juntan, para no perder una expresión que cambió en partes.
+function changedRanges(file, since) {
+  const ranges = [];
+  for (const [, start, count = '1'] of git('diff', '-U0', `${since}...HEAD`, '--', file).matchAll(
+    /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm,
+  )) {
+    if (Number(count) === 0) continue;
+    const first = Number(start);
+    const last = first + Number(count) - 1;
+    const previous = ranges.at(-1);
+    if (previous && first - previous.last <= 3) previous.last = last;
+    else ranges.push({ first, last });
+  }
+  return ranges.map(({ first, last }) => `${file}:${first}-${last}`);
 }
 
 function strykerConfig(mutate, { concurrency, coverage, statics }) {

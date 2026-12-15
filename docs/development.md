@@ -328,6 +328,7 @@ Stryker cambia el código a propósito (mutantes) y mira si algún test falla: u
 ```bash
 node scripts/agent/stryker.mjs                    # lo cambiado en src/ desde el último tag
 node scripts/agent/stryker.mjs --desde origin/dev # lo cambiado en la rama
+node scripts/agent/stryker.mjs --lineas           # solo las líneas cambiadas, no los archivos enteros
 node scripts/agent/stryker.mjs src/modules/billing
 ```
 

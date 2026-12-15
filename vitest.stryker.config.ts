@@ -11,8 +11,15 @@ export default mergeConfig(
   base,
   defineConfig({
     test: {
-      // public-contract busca los códigos de error como texto en src/, y en el código instrumentado no están literales.
-      exclude: [...configDefaults.exclude, '.claude/worktrees/**', '.stryker-tmp/**', 'src/cli/__tests__/public-contract.test.ts'],
+      // Estos leen src/ como texto, y en el código instrumentado los literales no están igual: public-contract busca los
+      // códigos de error, y components-catalog-scenes, la lista de escenas de storybook.command.ts.
+      exclude: [
+        ...configDefaults.exclude,
+        '.claude/worktrees/**',
+        '.stryker-tmp/**',
+        'src/cli/__tests__/public-contract.test.ts',
+        'src/modules/storybook/__tests__/components-catalog-scenes.test.ts',
+      ],
       pool: 'forks',
       // El código instrumentado es más lento: en la corrida inicial, las propiedades de precedencia (fast-check) pasaban
       // los 5 s de siempre y Stryker cortaba antes de mutar.
