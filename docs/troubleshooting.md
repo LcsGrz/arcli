@@ -19,6 +19,12 @@ Si usás el asistente (`arcli` sin argumentos): Configuración → Revisar confi
 - **Síntoma:** al correr `arcli` en PowerShell: `arcli.ps1 no se puede cargar porque la ejecución de scripts está deshabilitada en este sistema`.
 - **Solución:** `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` y volvé a abrir PowerShell, o usá el "Símbolo del sistema" (`cmd`), o abrí ARCLI con el [acceso directo](cli-reference.md#acceso-directo).
 
+### Un monto con coma da "no puede tener espacios entre los números"
+
+- **Síntoma:** en PowerShell, `arcli fc -m 1500,50` dice `` `--monto` "1500 50" no es válido ``.
+- **Causa:** PowerShell cambia la coma por un espacio antes de que ARCLI lea el monto.
+- **Solución:** escribilo entre comillas: `arcli fc -m "1500,50"`. Hasta la 2.8.0 no daba error y ese monto se leía como 150.050: actualizá ARCLI y revisá lo que hayas emitido desde PowerShell con centavos.
+
 ### `arcli` no se reconoce como comando
 
 - **Síntoma:** `command not found: arcli` o "'arcli' no se reconoce como un comando interno o externo".

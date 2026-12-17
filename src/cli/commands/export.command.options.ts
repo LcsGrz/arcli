@@ -43,7 +43,7 @@ interface ExportOptionDefinition {
 
 const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   {
-    description: 'importe total del comprobante, por ejemplo 15000 o 1.500,50; con --item es opcional',
+    description: 'importe total del comprobante, por ejemplo 15000 o "1.500,50"; con --item es opcional',
     flags: '-m, --monto <numero>',
     parser: amountOption('--monto'),
   },

@@ -1,6 +1,6 @@
 import { InputValidationError } from '../lib/errors/app-error';
 import { parseCuit } from '../lib/identity/cuit';
-import { parseArgentineAmount } from '../lib/numbers/argentine-amount';
+import { amountFlagReason, parseArgentineAmount } from '../lib/numbers/argentine-amount';
 import { parseDocumentNumber, parseStrictInteger } from '../lib/numbers/strict-integer';
 
 /** Montos como en Argentina: punto para miles y coma para decimales. Mayores a 0, salvo con `allowZero`. */
@@ -13,7 +13,7 @@ export function amountOption(
     const result = parseArgentineAmount(value, { allowZero: options.allowZero, maxDecimals });
 
     if (!result.ok) {
-      throw new InputValidationError(`\`${flag}\` "${value}" no es válido: ${result.reason}.`);
+      throw new InputValidationError(`\`${flag}\` "${value}" no es válido: ${amountFlagReason(result.reason)}.`);
     }
 
     return result.value;

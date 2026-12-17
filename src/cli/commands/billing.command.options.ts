@@ -32,7 +32,7 @@ export function registerBillingOptions(command: Command): void {
   command
     .option(
       '-m, --monto <numero>',
-      'importe total del comprobante, por ejemplo 15000 o 1.500,50',
+      'importe total del comprobante, por ejemplo 15000 o "1.500,50"',
       amountOption('--monto'),
     )
     .option(
@@ -67,7 +67,7 @@ export function registerBillingOptions(command: Command): void {
     .option('--cm <numero>', 'alias de --cotizacion-moneda', amountOption('--cm', EXCHANGE_RATE_DECIMALS))
     .option(
       '--cotizacion-moneda <numero>',
-      'cotización de la moneda, por ejemplo 1.452,50 (alias: --cm)',
+      'cotización de la moneda, por ejemplo "1.452,50" (alias: --cm)',
       amountOption('--cotizacion-moneda', EXCHANGE_RATE_DECIMALS),
     )
     .option('--misma-moneda', 'el pago se cancela en la misma moneda extranjera; usa la cotización oficial de ARCA')

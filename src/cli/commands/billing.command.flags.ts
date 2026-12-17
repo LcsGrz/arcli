@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
-import { parseArgentineAmount } from '../../lib/numbers/argentine-amount';
+import { amountFlagReason, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import type { BillingFlagGroup, BillingFlags } from '../../modules/billing/billing.input';
 import type { BillingFlagInput, BillingJsonInput } from '../../modules/billing/billing.json-input';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
@@ -82,7 +82,9 @@ function parseRateAmount(flagValue: string, raw: string): number {
   const result = parseArgentineAmount(raw);
 
   if (!result.ok) {
-    throw new InputValidationError(`\`--alicuota\` "${flagValue}": el monto no es válido: ${result.reason}.`);
+    throw new InputValidationError(
+      `\`--alicuota\` "${flagValue}": el monto no es válido: ${amountFlagReason(result.reason)}.`,
+    );
   }
 
   return result.value;
@@ -104,7 +106,7 @@ function readIvaRates(options: OptionValues): BillingJsonInput {
   if (withAmount.length === 0) {
     if (values.length > 1) {
       throw new InputValidationError(
-        'Para varias alícuotas usá `--alicuota TASA:MONTO` en cada una, por ejemplo `--alicuota general:1210 --alicuota reducida:552,50`.',
+        'Para varias alícuotas usá `--alicuota TASA:MONTO` en cada una, por ejemplo `--alicuota general:1210 --alicuota "reducida:552,50"`.',
       );
     }
 

@@ -145,6 +145,9 @@ describe('config-value-parser', () => {
   });
 
   it('rejects non-positive numbers and integers', () => {
+    expect(() => parseConfigValue('cotizacionPorDefecto', '1452 5', nodeLocalFiles)).toThrow(
+      /no puede tener espacios entre los números\. En PowerShell, un monto con coma va entre comillas/,
+    );
     expect(() => parseConfigValue('cotizacionPorDefecto', '0', nodeLocalFiles)).toThrow(/tiene que ser mayor a 0/);
     expect(() => parseConfigValue('cotizacionPorDefecto', '1234.5', nodeLocalFiles)).toThrow(
       /usá coma para los decimales/,

@@ -49,13 +49,13 @@ export const OPTIONS = {
   monto: {
     ej: '-m 15000',
     name: 'Importe',
-    rows: [['-m', '--monto <número>', '15000, 15.000 o 1.500,50']],
+    rows: [['-m', '--monto <número>', '15000, 15.000 o "1.500,50"']],
     text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales.',
   },
   montoE: {
     ej: '-m 15000',
     name: 'Importe',
-    rows: [['-m', '--monto <número>', '15000, 15.000 o 1.500,50']],
+    rows: [['-m', '--monto <número>', '15000, 15.000 o "1.500,50"']],
     text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item` es opcional: el total es la suma de los ítems.',
   },
   concepto: {
@@ -142,7 +142,7 @@ export const OPTIONS = {
     name: 'Moneda extranjera',
     rows: [
       ['--mda', '--moneda <código>', 'ISO (USD, EUR) o de ARCA (DOL, 060)'],
-      ['--cm', '--cotizacion-moneda <número>', 'Cotización, por ejemplo 1.452,50'],
+      ['--cm', '--cotizacion-moneda <número>', 'Cotización, por ejemplo "1.452,50"'],
       ['', '--misma-moneda', 'Te pagan en esa misma moneda'],
     ],
     text: 'Sin `--cm`, la cotización oficial de ARCA.',

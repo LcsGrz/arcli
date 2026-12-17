@@ -3,6 +3,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { causeDetails } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
+import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { FCE_REGISTRY_STATE_LABELS, type FceRegistryGateway, type FceRegistryState } from '../fce/fce-registry';
 import type { ParametersGateway } from '../parameters/parameters';
@@ -50,7 +51,7 @@ export function creditNoteOverTotalError(options: {
   return new InputValidationError(
     `La nota de crédito por ${formatMoneyLabel(noteTotal, noteCurrency)} no puede superar el total de ${describeTotal(associatedLabel, associatedTotal, associatedCurrency ?? noteCurrency)}.`,
     undefined,
-    `Para anularla entera usá \`--monto ${formatArgentineAmountInput(associatedTotal)}\`.`,
+    `Para anularla entera usá \`--monto ${portableShellArgument(formatArgentineAmountInput(associatedTotal))}\`.`,
   );
 }
 

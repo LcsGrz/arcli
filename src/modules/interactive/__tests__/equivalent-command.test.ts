@@ -212,7 +212,7 @@ describe('buildEquivalentCommand', () => {
     );
 
     expect(command).toBe(
-      "arcli fa -m 1500,50 --cs --cuit 30709965812 --ir responsable-inscripto --receptor-nombre 'O''Brien' --testing --emitir",
+      `arcli fa -m "1500,50" --cs --cuit 30709965812 --ir responsable-inscripto --receptor-nombre 'O''Brien' --testing --emitir`,
     );
   });
 });
