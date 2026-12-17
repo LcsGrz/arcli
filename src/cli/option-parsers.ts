@@ -1,14 +1,7 @@
 import { InputValidationError } from '../lib/errors/app-error';
 import { parseCuit } from '../lib/identity/cuit';
-import { parseArgentineAmount, SPACED_AMOUNT_REASON } from '../lib/numbers/argentine-amount';
+import { amountFlagReason, parseArgentineAmount } from '../lib/numbers/argentine-amount';
 import { parseDocumentNumber, parseStrictInteger } from '../lib/numbers/strict-integer';
-
-/** El motivo de un monto mal escrito en un flag. Con un espacio en el medio, lo mas probable es PowerShell y la coma. */
-export function amountFlagReason(reason: string): string {
-  return reason === SPACED_AMOUNT_REASON
-    ? `${reason}. En PowerShell, un monto con coma va entre comillas: "1500,50"`
-    : reason;
-}
 
 /** Montos como en Argentina: punto para miles y coma para decimales. Mayores a 0, salvo con `allowZero`. */
 export function amountOption(

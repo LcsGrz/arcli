@@ -17,6 +17,13 @@ const FORMAT_HINT = 'usá punto para miles y coma para decimales, por ejemplo 15
  */
 export const SPACED_AMOUNT_REASON = 'no puede tener espacios entre los números';
 
+/** El motivo de un monto mal escrito en la terminal (un flag o `config establecer`). Con un espacio en el medio, lo mas probable es PowerShell y la coma. */
+export function amountFlagReason(reason: string): string {
+  return reason === SPACED_AMOUNT_REASON
+    ? `${reason}. En PowerShell, un monto con coma va entre comillas: "1500,50"`
+    : reason;
+}
+
 /**
  * Interpreta un monto escrito como en Argentina: el punto separa miles y la coma separa decimales.
  * `15000`, `15.000`, `1500,50` y `1.500,50` son validos; `1500.50` no, porque un grupo de miles

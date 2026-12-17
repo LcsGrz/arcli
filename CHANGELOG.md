@@ -28,7 +28,7 @@ En PowerShell, un monto con coma sin comillas ya no se lee como otro monto: da e
 
 **Montos con coma en PowerShell.** PowerShell cambia la coma sin comillas por un espacio al llamar a ARCLI, que sacaba los espacios: `1500,50` se leía como 150.050 y `1500,05` como 15.005, sin error. Ahora un espacio entre los números es `INPUT_VALIDATION_ERROR` en `--monto`, `--exento`, `--nogravado`, `--cotizacion-moneda`, `--alicuota TASA:MONTO`, `--item`, la config y el asistente. Si emitiste desde PowerShell con centavos y sin comillas, revisá esos comprobantes. En `cmd`, macOS y Linux la coma siempre llegó bien.
 
-**Comandos para copiar.** El comando equivalente del asistente y los que sugiere ARCLI en Windows escriben `"1500,50"`. En macOS y Linux no cambian. Los ejemplos de la ayuda y de los docs también van entre comillas.
+**Comandos para copiar.** El comando equivalente del asistente y los que sugiere ARCLI en Windows escriben `"1500,50"`. En macOS y Linux, el comando equivalente no cambia; las comillas aparecen solo en algunas sugerencias, como la de anular entera una factura. Los ejemplos de la ayuda y de los docs también van entre comillas.
 
 </details>
 

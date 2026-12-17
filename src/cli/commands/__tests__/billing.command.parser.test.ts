@@ -651,6 +651,12 @@ describe('billing.command.parser', () => {
         'fa',
       ),
     ).toThrow(/`--alicuota` "reducida:552.50": el monto no es válido: usá coma para los decimales/);
+    expect(() =>
+      parseSingleInput(
+        createCommand(['--cs', '--ir-ri', '--alicuota', 'general:1210', '--alicuota', 'reducida:552 50']),
+        'fa',
+      ),
+    ).toThrow(/el monto no es válido: no puede tener espacios entre los números\. En PowerShell/);
   });
 
   it('sums several alicuotas without floating point errors', () => {

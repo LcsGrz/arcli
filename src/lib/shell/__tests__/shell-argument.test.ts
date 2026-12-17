@@ -81,7 +81,7 @@ describe('formatShellCommand', () => {
 });
 
 describe('portableShellArgument (un texto que no sabe a qué shell va)', () => {
-  it('lo mismo que quoteShellArgument en cualquier plataforma', () => {
+  it('sin coma, lo mismo que quoteShellArgument en cualquier plataforma', () => {
     for (const value of ['acme', 'panaderia centro', 'Hola! $HOME', 'ñandú']) {
       expect(portableShellArgument(value)).toBe(quoteShellArgument(value, 'linux'));
       expect(portableShellArgument(value)).toBe(quoteShellArgument(value, 'win32'));

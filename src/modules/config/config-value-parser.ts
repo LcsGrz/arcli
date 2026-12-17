@@ -7,7 +7,12 @@ import type { LocalFiles } from '../../lib/files/local-files';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
-import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
+import {
+  amountFlagReason,
+  EXCHANGE_RATE_DECIMALS,
+  parseArgentineAmount,
+  SPACED_AMOUNT_REASON,
+} from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { readPemFile } from '../../lib/security/pem';
 import { IVA_RATE_HINT } from '../billing/billing.schemas';
@@ -178,6 +183,12 @@ function parseRecentCount(value: string): number {
 function parsePositiveAmount(value: string, displayKey?: string): number {
   const result = parseArgentineAmount(value);
 
+  if (!result.ok && result.reason === SPACED_AMOUNT_REASON) {
+    throw new InputValidationError(
+      `${subjectOf(displayKey)} no acepta "${value}": ${amountFlagReason(result.reason)}.`,
+    );
+  }
+
   if (!result.ok || result.value <= 0) {
     throw new InputValidationError(
       `${subjectOf(displayKey)} no acepta "${value}": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.`,
@@ -191,7 +202,7 @@ function parseExchangeRate(value: string): number {
   const result = parseArgentineAmount(value, { maxDecimals: EXCHANGE_RATE_DECIMALS });
 
   if (!result.ok) {
-    throw new InputValidationError(`La cotización "${value}" no es válida: ${result.reason}.`);
+    throw new InputValidationError(`La cotización "${value}" no es válida: ${amountFlagReason(result.reason)}.`);
   }
 
   return result.value;

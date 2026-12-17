@@ -386,7 +386,7 @@ Los ids son los de `FEParamGetTiposIva`; `yarn test:arca` los compara con los de
 | `general`      | `21`   | `5`     |
 | `incrementada` | `27`   | `6`     |
 
-`--alicuota` acepta el alias o el número, con coma o punto decimal y un `%` final (`reducida`, `10,5`, `10.5`, `10.5%`).
+`--alicuota` acepta el alias o el número, con coma o punto decimal y un `%` final (`reducida`, `10,5`, `10.5`, `10.5%`). En PowerShell, `10,5` va entre comillas.
 
 #### Varias alícuotas en un comprobante
 

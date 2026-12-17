@@ -1,11 +1,10 @@
 import type { Command } from 'commander';
 
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
-import { parseArgentineAmount } from '../../lib/numbers/argentine-amount';
+import { amountFlagReason, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import type { BillingFlagGroup, BillingFlags } from '../../modules/billing/billing.input';
 import type { BillingFlagInput, BillingJsonInput } from '../../modules/billing/billing.json-input';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
-import { amountFlagReason } from '../option-parsers';
 
 import {
   resolveConceptShortcut,
