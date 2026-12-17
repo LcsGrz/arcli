@@ -21,8 +21,8 @@ En PowerShell, un monto con coma sin comillas ya no se lee como otro monto: da e
 
 ### 🐛 Corregido
 
-- **Facturas:** en PowerShell, `-m 1500,50` sin comillas se leía como 150.050. Ahora da error y pide el monto entre comillas (#NNN).
-- **Asistente:** en Windows, el comando equivalente lleva entre comillas los montos con coma, para pegarlo en PowerShell o en `cmd` (#NNN).
+- **Facturas:** en PowerShell, `-m 1500,50` sin comillas se leía como 150.050. Ahora da error y pide el monto entre comillas (#466).
+- **Asistente:** en Windows, el comando equivalente lleva entre comillas los montos con coma, para pegarlo en PowerShell o en `cmd` (#466).
 
 <details><summary>Detalle</summary>
 
