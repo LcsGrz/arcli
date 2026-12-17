@@ -593,6 +593,11 @@ describe('billing.command.parser', () => {
     [['--monto', '1500.50'], /`--monto` "1500.50" no es válido: usá coma para los decimales/],
     [['--monto', '12abc'], /`--monto` "12abc" no es válido: usá punto para miles y coma para decimales/],
     [['--monto', '1500,555'], /`--monto` "1500,555" no es válido: usá hasta 2 decimales/],
+    [
+      ['--monto', '1500 50'],
+      /`--monto` "1500 50" no es válido: no puede tener espacios entre los números\. En PowerShell, un monto con coma va entre comillas: "1500,50"\.$/,
+    ],
+    [['--monto', '100', '--cm', '1452 5'], /`--cm` "1452 5" no es válido: no puede tener espacios/],
     [['--monto', '100', '--exento', '10.5'], /`--exento` "10.5" no es válido/],
     [['--monto', '100', '--cm', '1452.5'], /`--cm` "1452.5" no es válido/],
   ])('rejects amounts that are not in the Argentine format: %j', (args, message) => {
@@ -646,6 +651,12 @@ describe('billing.command.parser', () => {
         'fa',
       ),
     ).toThrow(/`--alicuota` "reducida:552.50": el monto no es válido: usá coma para los decimales/);
+    expect(() =>
+      parseSingleInput(
+        createCommand(['--cs', '--ir-ri', '--alicuota', 'general:1210', '--alicuota', 'reducida:552 50']),
+        'fa',
+      ),
+    ).toThrow(/el monto no es válido: no puede tener espacios entre los números\. En PowerShell/);
   });
 
   it('sums several alicuotas without floating point errors', () => {

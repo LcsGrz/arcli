@@ -152,7 +152,7 @@ describe('checkAssociatedInArca: NC no mayor que el asociado (REV-45)', () => {
     await expect(result).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
       message: 'La nota de crédito por $ 1.000 no puede superar el total de la factura C 00003-00000012, de $ 800,50.',
-      suggestion: 'Para anularla entera usá `--monto 800,50`.',
+      suggestion: 'Para anularla entera usá `--monto "800,50"`.',
     });
     expect(gateway.getVoucher).toHaveBeenCalledWith(12, 3, 11);
   });

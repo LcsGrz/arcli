@@ -8,6 +8,30 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+En PowerShell, un monto con coma sin comillas ya no se lee como otro monto: da error y dice cómo escribirlo.
+
+> [!WARNING]
+> **Puede afectar scripts**
+>
+> - Un monto o una cotización con espacios entre los números (`"15 000"`, `"1500 50"`) ahora es `INPUT_VALIDATION_ERROR`; antes se sacaban los espacios y se leía `15000` o `150050`.
+>
+> Los montos sin espacios en el medio se leen igual que antes, también con `$` adelante; no se saca ni se renombra ningún comando, flag ni clave.
+
+---
+
+### 🐛 Corregido
+
+- **Facturas:** en PowerShell, `-m 1500,50` sin comillas se leía como 150.050. Ahora da error y pide el monto entre comillas (#466).
+- **Asistente:** en Windows, el comando equivalente lleva entre comillas los montos con coma, para pegarlo en PowerShell o en `cmd` (#466).
+
+<details><summary>Detalle</summary>
+
+**Montos con coma en PowerShell.** PowerShell cambia la coma sin comillas por un espacio al llamar a ARCLI, que sacaba los espacios: `1500,50` se leía como 150.050 y `1500,05` como 15.005, sin error. Ahora un espacio entre los números es `INPUT_VALIDATION_ERROR` en `--monto`, `--exento`, `--nogravado`, `--cotizacion-moneda`, `--alicuota TASA:MONTO`, `--item`, la config y el asistente. Si emitiste desde PowerShell con centavos y sin comillas, revisá esos comprobantes. En `cmd`, macOS y Linux la coma siempre llegó bien.
+
+**Comandos para copiar.** El comando equivalente del asistente y los que sugiere ARCLI en Windows escriben `"1500,50"`. En macOS y Linux, el comando equivalente no cambia; las comillas aparecen solo en algunas sugerencias, como la de anular entera una factura. Los ejemplos de la ayuda y de los docs también van entre comillas.
+
+</details>
+
 ## [2.8.0] - 2026-12-15 · Libro IVA y lotes
 
 El Libro IVA Digital de ventas listo para subir al Portal IVA, lotes que se revisan antes de emitir y varias cuentas bancarias para la FCE. También descuentos y anticipos en la factura E.

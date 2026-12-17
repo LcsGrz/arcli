@@ -386,14 +386,14 @@ Los ids son los de `FEParamGetTiposIva`; `yarn test:arca` los compara con los de
 | `general`      | `21`   | `5`     |
 | `incrementada` | `27`   | `6`     |
 
-`--alicuota` acepta el alias o el número, con coma o punto decimal y un `%` final (`reducida`, `10,5`, `10.5`, `10.5%`).
+`--alicuota` acepta el alias o el número, con coma o punto decimal y un `%` final (`reducida`, `10,5`, `10.5`, `10.5%`). En PowerShell, `10,5` va entre comillas.
 
 #### Varias alícuotas en un comprobante
 
 Repetí `--alicuota TASA:MONTO`, con el importe de cada alícuota **IVA incluido**, igual que `--monto`:
 
 ```bash
-arcli fa --cs --cuit 30709965812 --ir-ri --alicuota general:1210 --alicuota reducida:552,50
+arcli fa --cs --cuit 30709965812 --ir-ri --alicuota general:1210 --alicuota "reducida:552,50"
 ```
 
 - Cada monto se parte en neto e IVA según su tasa, y se envía una entrada de `Iva` por alícuota. La suma de los netos es `ImpNeto` (10061).
