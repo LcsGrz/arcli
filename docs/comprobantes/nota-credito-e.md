@@ -30,7 +30,7 @@ El total del comprobante, en formato argentino: punto para miles y coma para dec
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--monto <número>` | `-m` | 15000, 15.000 o 1.500,50 |
+| `--monto <número>` | `-m` | 15000, 15.000 o "1.500,50" |
 
 Ej.: `-m 15000`
 

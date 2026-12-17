@@ -9,6 +9,7 @@ import {
   hasAtMostDecimals,
   parseArgentineAmount,
   roundToCents,
+  SPACED_AMOUNT_REASON,
 } from '../argentine-amount';
 
 describe('parseArgentineAmount', () => {
@@ -45,6 +46,27 @@ describe('parseArgentineAmount', () => {
       expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason: expect.stringContaining('punto para miles') });
     },
   );
+
+  // PowerShell parte `-m 1500,50` en una lista y al programa le llega `1500 50`: no se puede leer como 150050.
+  it.each(['1500 50', '1500 5', '1.5 50', '15 000', '1 500,50', '$ 1500 50', '1500\u00a050', '1500, 50'])(
+    'rechaza %j: un espacio en el medio puede ser una coma que se perdio',
+    (raw) => {
+      expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason: SPACED_AMOUNT_REASON });
+      expect(parseArgentineAmount(raw, { allowNegative: true, allowZero: true, maxDecimals: 6 })).toEqual({
+        ok: false,
+        reason: SPACED_AMOUNT_REASON,
+      });
+    },
+  );
+
+  it('con allowNegative, el espacio despues del signo vale y el del medio no', () => {
+    expect(parseArgentineAmount('- 10', { allowNegative: true })).toEqual({ ok: true, value: -10 });
+    expect(parseArgentineAmount('- $ 10', { allowNegative: true })).toEqual({ ok: true, value: -10 });
+    expect(parseArgentineAmount('-10 50', { allowNegative: true })).toEqual({
+      ok: false,
+      reason: SPACED_AMOUNT_REASON,
+    });
+  });
 
   it('acepta mas decimales cuando se piden, como en una cotizacion', () => {
     expect(parseArgentineAmount('1.452,123456', { maxDecimals: EXCHANGE_RATE_DECIMALS })).toEqual({

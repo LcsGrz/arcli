@@ -42,7 +42,7 @@ export function registerVoucherCheckCommand(program: Command): void {
     )
     .option(
       '-m, --monto <numero>',
-      'importe total del comprobante, por ejemplo 15000 o 1.500,50 (puede ser 0)',
+      'importe total del comprobante, por ejemplo 15000 o "1.500,50" (puede ser 0)',
       amountOption('--monto', undefined, { allowZero: true }),
     )
     .option('--cae <codigo>', 'CAE del comprobante (14 dígitos)')

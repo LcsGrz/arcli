@@ -30,7 +30,7 @@ El total del comprobante, en formato argentino: punto para miles y coma para dec
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--monto <número>` | `-m` | 15000, 15.000 o 1.500,50 |
+| `--monto <número>` | `-m` | 15000, 15.000 o "1.500,50" |
 
 Ej.: `-m 15000`
 
@@ -143,7 +143,7 @@ Sin `--cm`, la cotización oficial de ARCA.
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--moneda <código>` | `--mda` | ISO (USD, EUR) o de ARCA (DOL, 060) |
-| `--cotizacion-moneda <número>` | `--cm` | Cotización, por ejemplo 1.452,50 |
+| `--cotizacion-moneda <número>` | `--cm` | Cotización, por ejemplo "1.452,50" |
 | `--misma-moneda` |  | Te pagan en esa misma moneda |
 
 Ej.: `--moneda USD`

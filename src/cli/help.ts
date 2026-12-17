@@ -500,7 +500,7 @@ export function createVoucherCheckHelp(): string {
       'Ejemplos',
       compactList([
         'arcli constatar fa 3-1234 --emisor 30709965812 -f 10/11/2026 -m 12.100 --cae 76463926585341 --cuit 20111111112',
-        'arcli constatar fb 00003-00001234 --emisor 30709965812 -f 10/11 -m 1.500,50 --cae 76463926585341',
+        'arcli constatar fb 00003-00001234 --emisor 30709965812 -f 10/11 -m "1.500,50" --cae 76463926585341',
         'arcli constatar --qr "https://www.arca.gob.ar/fe/qr/?p=…" --json',
       ]),
     ),

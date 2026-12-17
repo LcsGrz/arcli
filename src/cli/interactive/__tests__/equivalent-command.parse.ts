@@ -24,7 +24,8 @@ const POWERSHELL_QUOTE = /['‘’‚‛]/;
 
 /**
  * Separa un comando como la shell: comillas simples de POSIX (`'\''`) o de PowerShell (adentro, dos comillas
- * seguidas son una).
+ * seguidas son una). En PowerShell, una coma sin comillas llega como un espacio (`1500,50` es `1500 50`), porque
+ * arma una lista al llamar al script que instala npm.
  */
 export function splitCommand(line: string, platform: 'linux' | 'win32'): string[] {
   const words: string[] = [];
@@ -52,6 +53,15 @@ export function splitCommand(line: string, platform: 'linux' | 'win32'): string[
       }
 
       current = (current ?? '') + quoted;
+    } else if (platform === 'win32' && char === '"') {
+      const close = line.indexOf('"', index + 1);
+
+      if (close === -1) throw new Error(`comillas sin cerrar en ${line}`);
+
+      current = (current ?? '') + line.slice(index + 1, close);
+      index = close;
+    } else if (platform === 'win32' && char === ',') {
+      current = `${current ?? ''} `;
     } else if (char === "'") {
       const close = line.indexOf("'", index + 1);
 

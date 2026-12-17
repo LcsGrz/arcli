@@ -44,7 +44,12 @@ describe('quoteShellArgument en win32 (PowerShell)', () => {
     expect(quote('--pv')).toBe('--pv');
     expect(quote('3')).toBe('3');
     expect(quote('31/10')).toBe('31/10');
-    expect(quote('1500,50')).toBe('1500,50');
+  });
+
+  it('una coma va entre comillas dobles: sin ellas, PowerShell la cambia por un espacio', () => {
+    expect(quote('1500,50')).toBe('"1500,50"');
+    expect(quote('1.500,50')).toBe('"1.500,50"');
+    expect(quote('reducida:552,50')).toBe('"reducida:552,50"');
   });
 
   it.each([
@@ -71,7 +76,7 @@ describe('formatShellCommand', () => {
     const args = ['arcli', 'fc', '-m', '1500,50', '--receptor-nombre', 'Hola! $HOME', '--emitir'];
 
     expect(formatShellCommand(args, 'linux')).toBe("arcli fc -m 1500,50 --receptor-nombre 'Hola! $HOME' --emitir");
-    expect(formatShellCommand(args, 'win32')).toBe("arcli fc -m 1500,50 --receptor-nombre 'Hola! $HOME' --emitir");
+    expect(formatShellCommand(args, 'win32')).toBe(`arcli fc -m "1500,50" --receptor-nombre 'Hola! $HOME' --emitir`);
   });
 });
 
@@ -81,6 +86,10 @@ describe('portableShellArgument (un texto que no sabe a qué shell va)', () => {
       expect(portableShellArgument(value)).toBe(quoteShellArgument(value, 'linux'));
       expect(portableShellArgument(value)).toBe(quoteShellArgument(value, 'win32'));
     }
+  });
+
+  it('una coma va entre comillas dobles, que todas las shells sacan', () => {
+    expect(portableShellArgument('perez,juan')).toBe('"perez,juan"');
   });
 
   it.each(["o'brien", 'o’brien'])('una comilla simple, que cada shell escapa distinto, no tiene forma: %s', (value) => {

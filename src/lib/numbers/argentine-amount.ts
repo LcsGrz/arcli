@@ -12,9 +12,15 @@ export type ArgentineAmountResult =
 const FORMAT_HINT = 'usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50';
 
 /**
+ * Un espacio en el medio no se saca: PowerShell cambia la coma sin comillas por un espacio (`1500,50` llega `1500 50`)
+ * y sacarlo daria 150050. Tampoco se adivina: `1500 5` puede ser `1500,5` o `1500,05`.
+ */
+export const SPACED_AMOUNT_REASON = 'no puede tener espacios entre los números';
+
+/**
  * Interpreta un monto escrito como en Argentina: el punto separa miles y la coma separa decimales.
  * `15000`, `15.000`, `1500,50` y `1.500,50` son validos; `1500.50` no, porque un grupo de miles
- * siempre tiene 3 digitos. Acepta un `$` adelante y espacios.
+ * siempre tiene 3 digitos. Acepta un `$` adelante y espacios alrededor, no entre los numeros.
  */
 export function parseArgentineAmount(
   raw: string,
@@ -30,9 +36,17 @@ export function parseArgentineAmount(
   } = {},
 ): ArgentineAmountResult {
   const maxDecimals = options.maxDecimals ?? AMOUNT_DECIMALS;
-  const unsigned = raw.trim().replace(/^\$/, '').replace(/\s/g, '');
+  const unsigned = raw
+    .trim()
+    .replace(/^[-$\s]+/, (prefix) => prefix.replace(/\s/g, ''))
+    .replace(/^\$/, '');
   const negative = Boolean(options.allowNegative) && unsigned.startsWith('-');
   const value = negative ? unsigned.slice(1).replace(/^\$/, '') : unsigned;
+
+  if (/[\d.,]\s+[\d.,]/.test(value)) {
+    return { ok: false, reason: SPACED_AMOUNT_REASON };
+  }
+
   const match = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(value);
 
   if (!match) {
