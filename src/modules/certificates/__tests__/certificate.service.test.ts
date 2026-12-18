@@ -486,8 +486,8 @@ describe('CertificateService', () => {
         pendingRequestPath: files.pendingRequest,
         unreadable: false,
       });
-      expect(service.readPendingRequest('testing')).toBe(renewal.csrPem);
-      expect(service.readPendingRequest('produccion')).toBeUndefined();
+      expect(service.pendingRequest('testing')?.csrPem).toBe(renewal.csrPem);
+      expect(service.pendingRequest('produccion')).toBeUndefined();
     });
 
     it('estado: un certificado configurado que no está o no es X.509 queda ilegible, sin fallar', () => {
@@ -505,7 +505,100 @@ describe('CertificateService', () => {
     });
 
     it('sin CUIT no hay pedido que leer', () => {
-      expect(setup({ cuit: undefined }).service.readPendingRequest('testing')).toBeUndefined();
+      expect(setup({ cuit: undefined }).service.pendingRequest('testing')).toBeUndefined();
+    });
+
+    it('generar dice si hay un certificado activo que se sigue usando', () => {
+      const { service } = setup();
+      const first = service.generate({ environment: 'testing' });
+
+      expect(first.hasActiveCertificate).toBe(false);
+
+      service.import({ content: signRequestLikeArca(first.csrPem) });
+
+      expect(service.generate({ environment: 'testing' }).hasActiveCertificate).toBe(true);
+    });
+
+    it('el pedido pendiente lo decide la clave .nueva.key, no el CSR', () => {
+      const { root, service } = setup();
+      const files = resolveCertificateFiles(root, CUIT, 'testing');
+      const request = service.generate({ environment: 'testing' });
+
+      expect(service.pendingRequest('testing')).toEqual({ csrPem: request.csrPem, requestPath: files.pendingRequest });
+
+      // Sin el CSR la clave sigue sirviendo para importar: el pedido está, pero no hay CSR que mostrar.
+      rmSync(files.pendingRequest);
+      expect(service.pendingRequest('testing')).toEqual({ requestPath: files.pendingRequest });
+      expect(service.status('testing').pendingRequestPath).toBe(files.pendingRequest);
+
+      // Un CSR sin su clave no sirve para importar: no es un pedido, y `generar` lo pisa sin preguntar.
+      writeFileSync(files.pendingRequest, request.csrPem);
+      rmSync(files.pendingKey);
+      expect(service.pendingRequest('testing')).toBeUndefined();
+      expect(service.status('testing').pendingRequestPath).toBeUndefined();
+      expect(() => service.generate({ environment: 'testing' })).not.toThrow();
+    });
+
+    describe.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('la clave pendiente sin permiso', () => {
+      /** Un par importado y un pedido nuevo cuya clave queda en `000`; `run` corre con la clave así. */
+      function withLockedPendingKey(run: (context: ReturnType<typeof setup> & { active: string }) => void) {
+        const context = setup();
+        const active = signRequestLikeArca(context.service.generate({ environment: 'testing' }).csrPem);
+
+        context.service.import({ content: active });
+        context.service.generate({ environment: 'testing' });
+
+        const { pendingKey } = resolveCertificateFiles(context.root, CUIT, 'testing');
+
+        chmodSync(pendingKey, 0o000);
+
+        try {
+          run({ ...context, active });
+        } finally {
+          chmodSync(pendingKey, 0o600);
+        }
+      }
+
+      it('estado: no falla, marca el pedido y dice qué archivo no se puede leer', () => {
+        withLockedPendingKey(({ root, service }) => {
+          const files = resolveCertificateFiles(root, CUIT, 'testing');
+          const status = service.status('testing');
+
+          expect(status).toMatchObject({
+            certificatePath: files.certificate,
+            pendingProblem: `la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso`,
+            pendingRequestPath: files.pendingRequest,
+            unreadable: false,
+          });
+          expect(JSON.stringify(status.pendingProblem)).not.toContain(root);
+          expect(service.pendingRequest('testing')).toMatchObject({
+            problem: `la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso`,
+          });
+        });
+      });
+
+      it('importar uno que no es de la clave activa da un error que nombra la clave pendiente, no EACCES', () => {
+        withLockedPendingKey(({ service }) => {
+          const other = signRequestLikeArca(setup().service.generate({ environment: 'testing' }).csrPem);
+
+          expect(() => service.import({ content: other })).toThrow(
+            expect.objectContaining({
+              code: 'CERTIFICATE_KEY_MISMATCH',
+              message: `No se pudo leer la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso.`,
+            }),
+          );
+        });
+      });
+
+      it('reimportar el certificado de la clave activa sigue andando sin leer la pendiente', () => {
+        withLockedPendingKey(({ active, config, root, service }) => {
+          const files = resolveCertificateFiles(root, CUIT, 'testing');
+
+          expect(service.import({ content: active })).toMatchObject({ keyPath: files.key });
+          expect(config().key.testing).toBe(files.key);
+          expect(existsSync(files.pendingKey)).toBe(true);
+        });
+      });
     });
   });
 

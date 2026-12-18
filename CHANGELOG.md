@@ -12,10 +12,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
+- **Certificados:** con la clave del pedido pendiente sin permiso, "Certificados de ARCA" abre y dice qué archivo no puede leer.
+- **Asistente:** ve el mismo pedido pendiente que `arcli certificado generar` y, sin certificado, ya no dice que seguís usando el actual.
 
 <details><summary>Detalle</summary>
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
+
+**Pedido pendiente.** Con la clave del pedido pendiente (`<entorno>.nueva.key`) sin permiso de lectura, "Certificados de ARCA" se cerraba con un error de permisos; ahora abre y, debajo del pedido, dice qué clave no se pudo leer y por qué. `arcli certificado importar` y "Cargar el certificado (.crt)" dan `CERTIFICATE_KEY_MISMATCH` con esa clave en vez del error crudo del sistema, y volver a importar el certificado de la clave activa sigue andando. El asistente tomaba como pedido pendiente el CSR y `generar`, la clave: ahora los dos miran la clave. Un CSR sin su clave ya no ofrece "Ver el CSR de nuevo" (no sirve para importar) y una clave sin su CSR ofrece solo descartarlo. "Hasta entonces seguís usando el certificado actual", en el asistente y en la caja de `generar`, sale solo si hay un certificado que se pueda usar en ese entorno.
 
 </details>
 

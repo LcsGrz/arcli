@@ -707,6 +707,7 @@ function buildCertificatesScene(): string {
       csrPem: '-----BEGIN CERTIFICATE REQUEST-----',
       cuit: '20333333334',
       environment: 'testing',
+      hasActiveCertificate: true,
       keyPath: '/ruta/a/testing.key',
       requestPath: '/ruta/a/testing.csr',
     }),
