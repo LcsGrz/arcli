@@ -101,9 +101,14 @@ describe('rulesFinalize', () => {
       rules: RULES,
     })(state);
 
+  // `blocking`: la vista previa corre las mismas reglas, asi que repetir la respuesta no la deja pasar.
   it('con una regla que falla, vuelve a sus campos con el texto de la pregunta', () => {
-    expect(finalize({ a: 6, b: 5 })).toEqual({ field: ['a', 'b'], message: '"A" no puede pasar de "B".' });
-    expect(finalize({ a: 1, b: 11 })).toEqual({ field: ['b'], message: 'B no puede pasar de 10.' });
+    expect(finalize({ a: 6, b: 5 })).toEqual({
+      blocking: true,
+      field: ['a', 'b'],
+      message: '"A" no puede pasar de "B".',
+    });
+    expect(finalize({ a: 1, b: 11 })).toEqual({ blocking: true, field: ['b'], message: 'B no puede pasar de 10.' });
   });
 
   it('sin entrada, si todo pasa o con un dato mal escrito, no vuelve (queda para la vista previa)', () => {

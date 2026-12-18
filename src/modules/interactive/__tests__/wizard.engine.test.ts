@@ -92,6 +92,34 @@ describe('runWizard: finalize con un dueño que insiste', () => {
     ]);
   });
 
+  // Una regla de la entrada (`rulesFinalize`) la vista previa la rechaza igual: repetir la respuesta no llega a ella, que
+  // mostraria el error del CLI, con los flags, y "No se emitió nada" antes del aviso del asistente.
+  it('con `blocking`, la misma respuesta vuelve al dueño con el error, sin pasar por la vista previa', async () => {
+    const blocking: WizardFinalize<State> = (state) =>
+      state.b === 'malo' ? { blocking: true, field: 'b', message: 'b no puede ser malo' } : undefined;
+    const { runs, steps } = scriptedSteps({ b: ['malo', 'malo', 'malo', 'bueno'], c: ['1'] }, { b: {}, c: {} });
+    const confirmed: unknown[] = [];
+
+    const state = await runWizard(steps, {}, new Map(), {
+      confirm: async (current) => {
+        confirmed.push(current.b);
+
+        return undefined;
+      },
+      finalize: blocking,
+    });
+
+    expect(state).toEqual({ b: 'bueno', c: '1' });
+    expect(confirmed).toEqual(['bueno']);
+    expect(runs.map(({ error, name }) => [name, error])).toEqual([
+      ['b', undefined],
+      ['c', undefined],
+      ['b', 'b no puede ser malo'],
+      ['b', 'b no puede ser malo'],
+      ['b', 'b no puede ser malo'],
+    ]);
+  });
+
   it('busca al dueño en lo respondido, no en un paso salteado que tambien lo escribe', async () => {
     const { runs, steps } = scriptedSteps(
       { a: ['1'], b: ['malo', 'bueno'] },
