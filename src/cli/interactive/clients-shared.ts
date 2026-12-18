@@ -1,3 +1,4 @@
+import { AppError } from '../../lib/errors/app-error';
 import { ivaConditionCode } from '../../modules/billing/arca-codes';
 import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
 import { type BillingIvaCondition, billingIvaConditionSchema } from '../../modules/billing/billing.schemas';
@@ -9,14 +10,16 @@ import type { Taxpayer } from '../../modules/padron/padron';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { attentionNoticesPanel, writeTerminalError } from '../../ui';
+import { attentionNoticesPanel, noticePanel, writeTerminalError, writeTerminalOutput } from '../../ui';
 import type { CliLocalRuntime } from '../arca-runtime';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { LocalClients } from '../local-clients';
 import { openLocalVoucherRecords } from '../local-records';
 
 import { waitForArca } from './arca-wait';
-import type { Choice } from './prompts';
+import { nameClientFields } from './client-from-vouchers.presenter';
+import { type Choice, isPromptCancellation } from './prompts';
+import { isUnreadableClients } from './saved-clients';
 import type { InteractiveSession } from './session';
 
 /*
@@ -127,3 +130,42 @@ export function validateEmails(value: string): string | true {
 }
 
 export const splitEmails = (value: string) => value.split(/[\s,;]+/).filter(Boolean);
+
+/**
+ * Los errores de `addClient` y `editClient` que no tienen que sacar del formulario: los de ARCLI (`AppError`), como un
+ * dato que no es válido, un alias de otro, un país que no está en la tabla o el padrón que no respondió, que se arreglan
+ * cambiando algo o probando de nuevo. Un error que no es de ARCLI (un bug), Ctrl+C, la base de clientes que no se puede
+ * leer y el cliente que ya no está siguen de largo: volver al formulario no los arregla.
+ */
+export function isCorrectableClientError(error: unknown): error is AppError {
+  return (
+    error instanceof AppError &&
+    !isPromptCancellation(error) &&
+    !isUnreadableClients(error) &&
+    error.code !== 'CANCELLED' &&
+    error.code !== 'CLIENT_NOT_FOUND'
+  );
+}
+
+/** El dato que nombra el error (`detalles.campo`: `alias`, `paisDestino`, `padron`…), para dejar el cursor ahí. */
+export function clientErrorField(error: AppError): string | undefined {
+  const field = error.details?.campo;
+
+  return typeof field === 'string' ? field : undefined;
+}
+
+/**
+ * El error de un guardado que vuelve al formulario, en un aviso: con cada dato como se ve en la pantalla ("el CUIT del
+ * país", no `--cuit-pais`) y la sugerencia sin las oraciones que mandan a un comando, que en el asistente no se escribe.
+ */
+export function writeClientSaveError(error: AppError): void {
+  const message = nameClientFields(error.message.trim());
+  const suggestion = (error.suggestion ?? '')
+    .split(/(?<=\.)\s+/)
+    .filter((sentence) => sentence.trim() !== '' && !sentence.includes('`arcli'))
+    .map(nameClientFields)
+    .join(' ');
+  const text = [`${message.charAt(0).toUpperCase()}${message.slice(1)}`, suggestion].filter(Boolean).join(' ');
+
+  writeTerminalOutput(noticePanel(text, 'warning'));
+}
