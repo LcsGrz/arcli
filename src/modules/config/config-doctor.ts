@@ -1,13 +1,13 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { errorText } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
-import { isCertificateExpiringSoon, readCertificateExpiry } from '../../lib/security/certificate';
+import { readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
 import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
 import { describeBankAccounts, listBankAccounts } from './bank-accounts';
-import { CERTIFICATE_EXPIRY_WARNING_DAYS } from './certificate-expiry';
+import { formatDaysUntilExpiry, isCertificateExpiryWarning } from './certificate-expiry';
 import {
   type ArcliConfig,
   type ArcliEnvironment,
@@ -87,10 +87,10 @@ function buildCertificateExpiryCheck(
       };
     }
 
-    if (isCertificateExpiringSoon(expiry, CERTIFICATE_EXPIRY_WARNING_DAYS)) {
+    if (isCertificateExpiryWarning(expiry)) {
       return {
         category: 'warning',
-        detail: `El ${name} vence en ${expiry.daysRemaining} días (${formattedDate}). ${renewal}`,
+        detail: `El ${name} vence ${formatDaysUntilExpiry(expiry.daysRemaining)} (${formattedDate}). ${renewal}`,
         label,
         section: 'certificados',
         value: formattedDate,
