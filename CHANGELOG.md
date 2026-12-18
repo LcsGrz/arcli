@@ -12,8 +12,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
-- **Monotributo:** después de recategorizarte, `arcli monotributo` marca tu categoría nueva; antes seguía marcando la vieja hasta usar `--actualizar` (#PR).
-- **Monotributo:** un carácter raro en la página de categorías de ARCA ya no corta el comando: usa la tabla guardada o la incluida (#PR).
+- **Monotributo:** después de recategorizarte, `arcli monotributo` marca tu categoría nueva; antes seguía marcando la vieja hasta usar `--actualizar` (#478).
+- **Monotributo:** un carácter raro en la página de categorías de ARCA ya no corta el comando: usa la tabla guardada o la incluida (#478).
 
 <details><summary>Detalle</summary>
 
