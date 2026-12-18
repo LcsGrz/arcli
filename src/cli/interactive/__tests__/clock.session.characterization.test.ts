@@ -850,7 +850,7 @@ describe('certificado que vence durante la sesión', () => {
     };
 
     setClock(secondsFromExpiry(-86_400));
-    expect(await menu()).toContain('falta 1 día: renovalo');
+    expect(await menu()).toContain('vence mañana: renovalo');
     setClock(secondsFromExpiry(-1));
     expect(await menu()).toContain('vence hoy: renovalo');
     setClock(secondsFromExpiry(1));
