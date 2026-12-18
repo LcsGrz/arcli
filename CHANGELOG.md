@@ -12,7 +12,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
-- **Config:** en macOS y Linux, `config.json` queda solo para vos al guardarse, y `config revisar` avisa si otros usuarios pueden leerlo (#PR).
+- **Config:** en macOS y Linux, `config.json` queda solo para vos al guardarse, y `config revisar` avisa si otros usuarios pueden leerlo (#481).
 
 <details><summary>Detalle</summary>
 
