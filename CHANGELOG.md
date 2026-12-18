@@ -10,8 +10,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla.
-- **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez.
+- **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla (#474).
+- **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez (#474).
 
 <details><summary>Detalle</summary>
 
