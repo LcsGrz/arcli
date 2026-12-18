@@ -24,6 +24,8 @@ arcli config ruta
 
 Si el archivo no existe, `arcli config` lo crea automáticamente.
 
+En macOS y Linux, `config.json` y `monotributo.json` quedan solo para vos (permisos `600`) cada vez que ARCLI los guarda, y la carpeta de datos, si la crea ARCLI, también (`700`). Una carpeta que ya existía queda como estaba.
+
 ARCLI escribe `config.json` al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` cuando guarda `cert.<entorno>` y `key.<entorno>`, o el asistente) y para completar los valores por defecto que le falten. Desde la 2.8.0, abrir ARCLI o mirar la config no lo toca, y las claves que esa versión no conoce (las de una versión más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, también las de adentro de cada cuenta de `cuentas`, aunque no salgan en `arcli config` ni en `--json`. Con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perder lo que no conoce.
 
 En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `plugins/` y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
@@ -281,6 +283,7 @@ arcli config revisar --json
 - el estado de la config persistente
 - el vencimiento de los certificados de los dos entornos
 - la validación real (CUIT, certificado y clave legibles) del entorno por defecto y de cualquier otro que tenga `cert` o `key` configurados
+- los permisos de `config.json` (guarda tu CUIT y tus cuentas bancarias): en macOS y Linux, un aviso si lo pueden leer otros usuarios, con el `chmod 600` exacto. ARCLI lo deja solo para vos cada vez que lo guarda, así que el aviso aparece con uno viejo que todavía no se volvió a guardar
 - los permisos de las claves privadas (`key.*` y `exportacion.key.*`): en macOS y Linux, un aviso por cada una que pueden leer otros usuarios, con el `chmod 600` exacto. Con los permisos bien, o en Windows, no suma chequeos
 - el plugin de PDF, como `arcli pdf estado`: si está instalado, si es la versión que usa ARCLI y si encontró un navegador. Con `pdf=siempre` avisa si falta; con `preguntar` (por defecto) lo revisa solo si está instalado, y con `nunca`, no lo revisa. El plugin nunca bloquea la emisión.
 

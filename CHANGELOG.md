@@ -12,10 +12,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
+- **Config:** en macOS y Linux, `config.json` queda solo para vos al guardarse, y `config revisar` avisa si otros usuarios pueden leerlo (#PR).
 
 <details><summary>Detalle</summary>
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
+
+**Permisos de la config.** `config.json` guarda tu CUIT y tus cuentas bancarias. ARCLI ya lo creaba solo para vos, pero uno de una versión vieja o copiado de otra computadora podía quedar legible por otros usuarios (permisos `644`). Ahora cada vez que ARCLI lo guarda lo deja en `600` (también `monotributo.json`), y `arcli config revisar` avisa mientras siga abierto, con el `chmod 600` exacto, como con la clave privada. En Windows no cambia nada.
 
 </details>
 

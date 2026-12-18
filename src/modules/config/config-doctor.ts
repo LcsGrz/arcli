@@ -3,7 +3,7 @@ import { errorText } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
-import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
+import { ownerOnlyPermissionWarning, privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
 import { describeBankAccounts, listBankAccounts } from './bank-accounts';
@@ -181,14 +181,24 @@ function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport[
 }
 
 /** `files` lee los certificados configurados, para el vencimiento. */
+/**
+ * `configPath` es el config.json: con él, avisa si otros usuarios pueden leerlo (guarda CUIT y cuentas bancarias).
+ * ARCLI lo deja en 0600 cada vez que lo guarda; el aviso es para uno viejo que todavía no se volvió a guardar.
+ */
 export function buildConfigDoctorReport(
   config: ArcliConfig,
   now: Date,
   files: LocalFiles,
   runtimeChecks: readonly ConfigDoctorRuntimeCheck[] = [],
   pdfPlugin?: ConfigDoctorPdfPlugin,
+  configPath?: string,
 ): ConfigDoctorReport {
   const checks: Array<ConfigDoctorReport['checks'][number]> = [];
+  const configFileWarning = configPath ? ownerOnlyPermissionWarning(files, configPath, 'la configuración') : undefined;
+
+  if (configFileWarning) {
+    checks.push({ category: 'warning', detail: configFileWarning, label: 'Permisos config', section: 'cuenta' });
+  }
 
   const conditionalChecks: ReadonlyArray<{
     readonly label: string;

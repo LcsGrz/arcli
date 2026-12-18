@@ -667,11 +667,14 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
     if (option === 'ver') showConfig();
 
     if (option === 'revisar') {
-      const config = readConfig();
+      const { config, path } = withInitializedConfig((service) => ({
+        config: service.getConfig(),
+        path: service.getPath(),
+      }));
 
       writeTerminalOutput(
         formatConfigDoctorAsText(
-          buildConfigDoctorReport(config, new Date(), nodeLocalFiles, buildRuntimeChecks(config)),
+          buildConfigDoctorReport(config, new Date(), nodeLocalFiles, buildRuntimeChecks(config), undefined, path),
         ),
       );
     }

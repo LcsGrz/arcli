@@ -1,4 +1,14 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -69,5 +79,61 @@ describe('openConfConfigStore', () => {
     writeFileSync(store.path, '{ esto no es JSON');
 
     expect(store.read()).toEqual({});
+  });
+});
+
+/** Los permisos POSIX de un archivo o carpeta. */
+function modeOf(path: string): number {
+  return statSync(path).mode & 0o777;
+}
+
+// Guarda CUIT y cuentas bancarias: solo para el dueño, aunque el proceso tenga la umask de siempre (022).
+describe.skipIf(process.platform === 'win32')('permisos de los archivos de la carpeta de datos', () => {
+  it('el config.json nuevo queda en 0600 y la carpeta que crea, en 0700', () => {
+    const folder = join(dir, 'arcli');
+    const store = openConfigFileStore(folder);
+
+    store.update(() => ({ emisor: { cuit: '20111111112' } }));
+
+    expect(modeOf(store.path)).toBe(0o600);
+    expect(modeOf(folder)).toBe(0o700);
+  });
+
+  it('un config.json que ya estaba abierto se corrige en la próxima escritura', () => {
+    const store = openConfigFileStore(dir);
+
+    writeFileSync(store.path, '{"otra": 1}');
+    chmodSync(store.path, 0o644);
+    store.update((saved) => ({ ...saved, nueva: 2 }));
+
+    expect(modeOf(store.path)).toBe(0o600);
+  });
+
+  it('leer no cambia los permisos', () => {
+    const store = openConfigFileStore(dir);
+
+    writeFileSync(store.path, '{"otra": 1}');
+    chmodSync(store.path, 0o644);
+    store.read();
+
+    expect(modeOf(store.path)).toBe(0o644);
+  });
+
+  it('una carpeta que ya existía queda como estaba', () => {
+    const folder = join(dir, 'elegida');
+
+    mkdirSync(folder, { mode: 0o755 });
+    chmodSync(folder, 0o755);
+    openConfigFileStore(folder).update(() => ({ nueva: 1 }));
+
+    expect(modeOf(folder)).toBe(0o755);
+  });
+
+  it('los cachés (monotributo.json) también quedan en 0600', () => {
+    const store = openConfConfigStore({ configName: 'monotributo', cwd: dir, invalid: 'empty' });
+
+    store.update(() => ({ categorias: [] }));
+
+    expect(modeOf(store.path)).toBe(0o600);
   });
 });
