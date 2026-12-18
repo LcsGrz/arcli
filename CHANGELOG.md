@@ -8,6 +8,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### 🐛 Corregido
+
+- **Asistente:** agregar o editar un cliente que no se puede guardar ya no pierde lo cargado: lo dice y deja corregir el dato.
+
+<details><summary>Detalle</summary>
+
+**Agregar o editar un cliente que falla.** Con un alias de otro cliente, un país o un CUIT del país que no valen, o el padrón que no responde, el asistente mostraba el error y volvía al menú Clientes, y había que cargar todo de nuevo. Ahora Editar vuelve a la lista con lo cambiado y el cursor en ese dato, y Agregar abre "¿Qué querés corregir?" con lo cargado. El error nombra el dato como se ve en pantalla ("el CUIT del país"), no el flag. `arcli clientes agregar` y `editar` no cambian.
+
+</details>
+
 ## [2.8.1] - 2026-12-17
 
 En PowerShell, un monto con coma sin comillas ya no se lee como otro monto: da error y dice cómo escribirlo.
