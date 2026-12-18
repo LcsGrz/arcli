@@ -5,8 +5,20 @@ import {
   type ITicketStoragePort,
 } from '@arcasdk/core';
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+
+import { renameWithRetry } from '../files/rename-with-retry';
+
+/** En Windows, un antivirus u otro ARCLI leyendo el ticket traba el rename un momento. */
+const TICKET_RENAME = {
+  attempts: 10,
+  pauseMs: 100,
+  retries: ({ code = '' }: NodeJS.ErrnoException) => ['EACCES', 'EBUSY', 'EPERM'].includes(code),
+} as const;
+
+/** Solo para el dueño: da acceso a ARCA como este CUIT por unas horas. */
+const OWNER_ONLY = 0o600;
 
 export interface FileTicketStorageConfig {
   readonly cuit: number;
@@ -19,6 +31,9 @@ export interface FileTicketStorageConfig {
  * siguen sirviendo y el SDK lee los nuestros), pero `save` no deja un ticket a medias. El del SDK escribe encima del
  * archivo: un corte en el medio lo deja roto y la próxima lectura falla con "Invalid access ticket format". Este escribe
  * un temporal en la misma carpeta y lo renombra, que en el mismo disco reemplaza de una vez.
+ *
+ * Si el rename sigue fallando después de los reintentos, escribe directo encima, como el SDK: WSAA ya entregó el ticket
+ * y no da otro hasta que vence, así que perderlo deja horas sin poder emitir, y eso es peor que el riesgo de un corte.
  *
  * Leer y borrar quedan en el del SDK.
  */
@@ -37,26 +52,30 @@ export class FileTicketStorage implements ITicketStoragePort {
   public async save(ticket: AccessTicket, serviceName: ArcaServiceName): Promise<void> {
     const { ticketPath } = this.config;
     const path = resolve(ticketPath, this.fileName(serviceName));
-    // El sufijo al lado del nombre: dos procesos que guardan a la vez no se pisan el temporal.
-    const temporary = `${path}.${randomBytes(4).toString('hex')}.tmp`;
+    // Como `writeOwnerOnlyFiles`: dos procesos que guardan a la vez no se pisan el temporal, y un error con esta ruta
+    // lo describe `describeFileError` con el nombre del ticket.
+    const temporary = `${path}.tmp-${randomBytes(4).toString('hex')}`;
     // En el orden del SDK, que no importa al leer pero deja el archivo igual al suyo.
     const data = JSON.stringify({ header: ticket.getHeaders(), credentials: ticket.getCredentials() }, null, 2);
 
-    // Da acceso a ARCA como este CUIT por unas horas: solo para el dueño, aunque la umask no sea la de ARCLI.
+    // Solo para el dueño, aunque la umask no sea la de ARCLI.
     await mkdir(ticketPath, { mode: 0o700, recursive: true });
 
     try {
-      await writeFile(temporary, data, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-
-      if (process.platform !== 'win32') {
-        await chmod(temporary, 0o600);
-      }
-
-      await rename(temporary, path);
+      await writeFile(temporary, data, { encoding: 'utf8', flag: 'wx', mode: OWNER_ONLY });
+      await ownerOnly(temporary);
     } catch (error) {
-      await rm(temporary, { force: true }).catch(() => undefined);
+      await removeQuietly(temporary);
 
       throw error;
+    }
+
+    try {
+      await renameWithRetry(temporary, path, TICKET_RENAME);
+    } catch {
+      await removeQuietly(temporary);
+      await writeFile(path, data, { encoding: 'utf8', mode: OWNER_ONLY });
+      await ownerOnly(path);
     }
   }
 
@@ -67,6 +86,18 @@ export class FileTicketStorage implements ITicketStoragePort {
   public delete(serviceName: ArcaServiceName): Promise<void> {
     return this.sdk.delete(serviceName);
   }
+}
+
+/** Con una umask rara, el `mode` de `writeFile` puede quedar distinto: se fija igual. */
+async function ownerOnly(path: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    await chmod(path, OWNER_ONLY);
+  }
+}
+
+/** Lo que no se puede borrar queda: el error que importa es otro. */
+async function removeQuietly(path: string): Promise<void> {
+  await rm(path, { force: true }).catch(() => undefined);
 }
 
 const storages = new Map<string, FileTicketStorage>();

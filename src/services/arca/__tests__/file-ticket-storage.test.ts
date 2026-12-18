@@ -1,5 +1,5 @@
 import { AccessTicket, ArcaServiceNames, FileSystemTicketStorage } from '@arcasdk/core';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,8 +11,15 @@ import { FileTicketStorage, fileTicketStorage } from '../file-ticket-storage';
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>();
 
-  return { ...actual, rename: vi.fn(actual.rename), writeFile: vi.fn(actual.writeFile) };
+  return { ...actual, writeFile: vi.fn(actual.writeFile) };
 });
+vi.mock('node:fs', async (original) => {
+  const actual = await original<typeof import('node:fs')>();
+
+  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
+
+const { renameSync: actualRenameSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
 
 const CUIT = 20123456786;
 
@@ -39,7 +46,8 @@ let ticketPath = '';
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'arcli-file-ticket-'));
   ticketPath = join(directory, 'tickets');
-  vi.mocked(fs.rename).mockClear();
+  vi.mocked(renameSync).mockClear();
+  vi.mocked(renameSync).mockImplementation(actualRenameSync);
   vi.mocked(fs.writeFile).mockClear();
 });
 
@@ -58,8 +66,10 @@ describe('FileTicketStorage', () => {
     const [[temporary]] = vi.mocked(fs.writeFile).mock.calls as unknown as [[string]];
 
     expect(temporary).not.toBe(target);
-    expect(temporary.startsWith(`${target}.`)).toBe(true);
-    expect(fs.rename).toHaveBeenCalledWith(temporary, target);
+    // Como `writeOwnerOnlyFiles`: `describeFileError` nombra el ticket y no el temporal.
+    expect(temporary).toMatch(/^.*TA-\d+-wsfe\.json\.tmp-[0-9a-f]{8}$/);
+    expect(temporary.startsWith(target)).toBe(true);
+    expect(renameSync).toHaveBeenCalledWith(temporary, target);
     expect(readdirSync(ticketPath)).toEqual([`TA-${CUIT}-wsfe.json`]);
   });
 
@@ -76,6 +86,35 @@ describe('FileTicketStorage', () => {
     await expect(storage.save(ticket('NUEVO'), ArcaServiceNames.WSFE)).rejects.toMatchObject({ code: 'ENOSPC' });
     expect((await storage.get(ArcaServiceNames.WSFE))?.getToken()).toBe('ANTERIOR');
     expect(readdirSync(ticketPath)).toEqual([`TA-${CUIT}-wsfe-production.json`]);
+  });
+
+  /** Lo que da Windows si un antivirus u otro programa tiene abierto el ticket. */
+  const busy = () => {
+    throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+  };
+
+  it('si el rename falla un momento (Windows), lo vuelve a probar y el ticket queda guardado', async () => {
+    const storage = new FileTicketStorage({ cuit: CUIT, production: false, ticketPath });
+
+    vi.mocked(renameSync).mockImplementationOnce(busy);
+
+    await storage.save(ticket('NUEVO'), ArcaServiceNames.WSFE);
+
+    expect(renameSync).toHaveBeenCalledTimes(2);
+    expect((await storage.get(ArcaServiceNames.WSFE))?.getToken()).toBe('NUEVO');
+    expect(readdirSync(ticketPath)).toEqual([`TA-${CUIT}-wsfe.json`]);
+  });
+
+  it('si el rename falla siempre, lo escribe directo como el SDK: WSAA no da otro ticket hasta que vence', async () => {
+    const storage = new FileTicketStorage({ cuit: CUIT, production: false, ticketPath });
+
+    await storage.save(ticket('ANTERIOR'), ArcaServiceNames.WSFE);
+    vi.mocked(renameSync).mockImplementation(busy);
+
+    await storage.save(ticket('NUEVO'), ArcaServiceNames.WSFE);
+
+    expect((await storage.get(ArcaServiceNames.WSFE))?.getToken()).toBe('NUEVO');
+    expect(readdirSync(ticketPath)).toEqual([`TA-${CUIT}-wsfe.json`]);
   });
 
   it.skipIf(process.platform === 'win32')('el ticket y la carpeta quedan solo para el dueño', async () => {

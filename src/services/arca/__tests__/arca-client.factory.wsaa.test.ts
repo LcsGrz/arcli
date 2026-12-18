@@ -267,6 +267,21 @@ describe('ArcaClientFactory: consultas a la vez sin ticket guardado', () => {
     expect(login).toHaveBeenCalledTimes(1);
   });
 
+  it.each<[string, (context: Context) => Context, string]>([
+    ['otro CUIT', (context) => ({ ...context, cuit: CUIT + 1 }), `TA-${CUIT + 1}-wsfe.json`],
+    ['producción', (context) => ({ ...context, production: true }), `TA-${CUIT}-wsfe-production.json`],
+  ])('con %s, cada uno pide su ticket: dos logins', async (_name, change, otherTicket) => {
+    const profile = runtime();
+
+    await Promise.all([
+      salesPoints(new ArcaClientFactory().create(profile)),
+      salesPoints(new ArcaClientFactory().create({ ...profile, context: change(profile.context) })),
+    ]);
+
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(readdirSync(ticketPath).sort()).toEqual([`TA-${CUIT}-wsfe.json`, otherTicket].sort());
+  });
+
   it('WSFE y el padrón son servicios distintos: un login cada uno', async () => {
     const client = new ArcaClientFactory().create(runtime());
 
