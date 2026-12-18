@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -95,6 +95,25 @@ describe('SqliteClientStore: sin base (CLIENTES-1)', () => {
 
     await expect(openClients(dataDirectory, { cuit: '../x' }).create(companyClient())).rejects.toThrow(/CUIT/);
     expect(readdirSync(dataDirectory)).toEqual([]);
+  });
+
+  // Un -journal de una base anterior que quedó al lado se reproduciría sobre la nueva: se aparta como en
+  // comprobantes.db (el mismo código, damaged.ts).
+  it('al crear clientes.db aparta el -journal huérfano que quedó al lado, como el de una dañada', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const folder = join(dataDirectory, 'datos', CUIT);
+
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'clientes.db-journal'), 'journal huérfano');
+
+    const store = openClients(dataDirectory);
+    const created = await store.create(companyClient());
+
+    const journals = readdirSync(folder).filter((name) => name.endsWith('-journal'));
+
+    expect(journals).toEqual([expect.stringMatching(/^clientes\.rota-.*\.db-journal$/)]);
+    expect(readFileSync(join(folder, journals[0] ?? ''), 'utf8')).toBe('journal huérfano');
+    await expect(store.list()).resolves.toEqual([created]);
   });
 });
 
