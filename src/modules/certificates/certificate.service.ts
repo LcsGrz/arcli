@@ -230,8 +230,14 @@ export class CertificateService {
       keyPath = files.key;
     }
 
-    this.store.moveIfExists(files.certificate, files.previousCertificate);
-    this.store.write(files.certificate, pem);
+    // Volver a importar el activo no lo manda a `.anterior`: pisaría el respaldo del que de verdad era el anterior.
+    const activeCertificate = this.store.readIfExists(files.certificate);
+    const isActiveCertificate = activeCertificate !== undefined && normalizeCertificatePem(activeCertificate) === pem;
+
+    if (!isActiveCertificate) {
+      this.store.moveIfExists(files.certificate, files.previousCertificate);
+      this.store.write(files.certificate, pem);
+    }
     // El certificado y su clave en una sola escritura: no puede quedar uno nuevo con la clave vieja.
     this.config.changeValues({
       remove: [],
