@@ -1,4 +1,3 @@
-import input from '@inquirer/input';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +15,6 @@ import * as prompts from '../prompts';
 import { rowActionsList } from '../row-actions-list';
 import { textInput } from '../text-input';
 
-vi.mock('@inquirer/input', () => ({ default: vi.fn(async () => 'x') }));
 vi.mock('../list-select', () => ({ listSelect: vi.fn(async () => 'a') }));
 vi.mock('../row-actions-list', () => ({ rowActionsList: vi.fn(async () => ({ add: false, edit: [], remove: [] })) }));
 vi.mock('../multi-select', () => ({ multiSelect: vi.fn(async () => []) }));
@@ -27,7 +25,6 @@ vi.mock('../text-input', () => ({ textInput: vi.fn(async () => 'x') }));
 vi.mock('../path-input', () => ({ pathInput: vi.fn(async () => '/x.json') }));
 
 const COMPONENTS = [
-  input,
   listSelect,
   rowActionsList,
   multiSelect,
@@ -165,7 +162,7 @@ describe('toda pregunta del asistente pasa por el control de la salida (ERR-18)'
       )
       .map(({ name }) => name);
 
-    expect(own).toHaveLength(COMPONENTS.length - 1);
+    expect(own).toHaveLength(COMPONENTS.length);
     expect(components).toHaveLength(own.length);
     expect(asking).toEqual(['interactive/prompts.ts']);
   });

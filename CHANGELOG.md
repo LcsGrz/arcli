@@ -12,10 +12,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
+- **Asistente:** al volver a una pregunta, borrar entera la respuesta anterior y dar Enter deja el campo vacío; antes volvía la respuesta borrada.
 
 <details><summary>Detalle</summary>
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
+
+**Borrar una respuesta anterior.** Al volver a una pregunta de texto del asistente, la respuesta anterior arranca escrita para editarla. Si se borraba entera y se daba Enter, volvía la respuesta borrada: no había forma de dejar vacío un dato opcional como la parte exenta, la no gravada o la descripción del PDF. Ahora lo que queda en el campo es la respuesta: vacío en una pregunta opcional saca el dato, y en una obligatoria muestra el error de vacío. Si la pregunta tiene un valor propuesto (el punto de venta de la config, el nombre automático de una cuenta), al borrar la respuesta anterior vuelve a verse como la primera vez, `enter: …`, y Backspace lo descarta.
 
 </details>
 

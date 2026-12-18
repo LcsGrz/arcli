@@ -1,4 +1,3 @@
-import input from '@inquirer/input';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { completeDateInput } from '../../../modules/interactive/date-input';
@@ -18,11 +17,9 @@ import { SKIP_HINT } from '../text-hints';
 import { textInput } from '../text-input';
 
 vi.mock('../list-select', () => ({ listSelect: vi.fn() }));
-vi.mock('@inquirer/input', () => ({ default: vi.fn() }));
 vi.mock('../text-input', () => ({ textInput: vi.fn() }));
 
 const selectMock = vi.mocked(listSelect);
-const inputMock = vi.mocked(input);
 const textInputMock = vi.mocked(textInput);
 
 describe('prompts', () => {
@@ -104,23 +101,23 @@ describe('prompts', () => {
   });
 
   it('askText recorta la respuesta', async () => {
-    inputMock.mockResolvedValueOnce('  hola  ' as never);
+    textInputMock.mockResolvedValueOnce('  hola  ' as never);
 
     expect(await askText('Texto:')).toBe('hola');
   });
 
   it('askText: lo escrito antes arranca escrito y editable (se puede borrar); sin eso, el valor por defecto', async () => {
-    inputMock.mockResolvedValue('' as never);
+    textInputMock.mockResolvedValue('' as never);
 
     expect(await askText('Descripción:', { previousAnswer: 'Soporte mensual' })).toBe('');
     await askText('Descripción:', { defaultValue: 'ACME', previousAnswer: '  ' });
     await askText('Descripción:', { defaultValue: 'ACME' });
 
-    expect(inputMock.mock.calls[0]?.[0]).toMatchObject({ default: 'Soporte mensual', prefill: 'editable' });
-    expect(inputMock.mock.calls[1]?.[0]).toMatchObject({ default: 'ACME' });
-    expect(inputMock.mock.calls[1]?.[0]).not.toHaveProperty('prefill');
-    expect(inputMock.mock.calls[2]?.[0]).not.toHaveProperty('prefill');
-    inputMock.mockReset();
+    // La respuesta anterior no es el valor por defecto: borrarla entera no la devuelve.
+    expect(textInputMock.mock.calls[0]?.[0]).toMatchObject({ default: undefined, initial: 'Soporte mensual' });
+    expect(textInputMock.mock.calls[1]?.[0]).toMatchObject({ default: 'ACME', initial: undefined });
+    expect(textInputMock.mock.calls[2]?.[0]).toMatchObject({ default: 'ACME', initial: undefined });
+    textInputMock.mockReset();
   });
 
   it('askTextStep: "<" vuelve atras y lo demas pasa por la validacion', async () => {
@@ -144,16 +141,17 @@ describe('prompts', () => {
     expect(await askTextStep('Monto:', { validate })).toBe('ok');
   });
 
-  it('askTextStep: lo escrito antes arranca escrito y editable; sin eso, el valor por defecto con tab', async () => {
+  it('askTextStep: lo escrito antes arranca escrito y editable, con el valor por defecto aparte', async () => {
     textInputMock.mockResolvedValue('1' as never);
 
     await askTextStep('Monto:', { defaultValue: '4', previousAnswer: '1.500' });
     await askTextStep('Monto:', { defaultValue: '4', previousAnswer: '  ' });
     await askTextStep('Monto:');
 
-    expect(textInputMock.mock.calls[0]?.[0]).toMatchObject({ default: '1.500', prefill: 'editable' });
-    expect(textInputMock.mock.calls[1]?.[0]).toMatchObject({ default: '4', prefill: 'tab' });
-    expect(textInputMock.mock.calls[2]?.[0]).toMatchObject({ default: undefined, prefill: 'tab' });
+    // Borrada la respuesta anterior, queda el valor por defecto como la primera vez.
+    expect(textInputMock.mock.calls[0]?.[0]).toMatchObject({ default: '4', initial: '1.500' });
+    expect(textInputMock.mock.calls[1]?.[0]).toMatchObject({ default: '4', initial: undefined });
+    expect(textInputMock.mock.calls[2]?.[0]).toMatchObject({ default: undefined, initial: undefined });
     textInputMock.mockReset();
   });
 
@@ -192,15 +190,15 @@ describe('prompts', () => {
 
   it('la aclaracion "(Enter para omitirlo)" se ve al preguntar, y un Enter vacio deja la respuesta vacia (TUI-19)', async () => {
     textInputMock.mockResolvedValueOnce('' as never);
-    inputMock.mockResolvedValueOnce('' as never);
+    textInputMock.mockResolvedValueOnce('' as never);
     await askTextStep('Alias del CBU:', { hint: SKIP_HINT });
     await askText('Domicilio del receptor:', { hint: SKIP_HINT });
 
     const message = (call: unknown[] | undefined) => stripAnsi((call?.[0] as { message: string }).message);
 
     expect(message(textInputMock.mock.calls[0])).toBe('Alias del CBU (Enter para omitirlo):');
-    expect(message(inputMock.mock.calls[0])).toBe('Domicilio del receptor (Enter para omitirlo):');
-    expect(inputMock.mock.calls[0]?.[1]).toMatchObject({ clearPromptOnDone: true });
+    expect(message(textInputMock.mock.calls[1])).toBe('Domicilio del receptor (Enter para omitirlo):');
+    expect(textInputMock.mock.calls[1]?.[1]).toMatchObject({ clearPromptOnDone: true });
     expect(write.mock.calls.map((call) => stripAnsi(String(call[0])))).toEqual([
       '✔ Alias del CBU: \n',
       '✔ Domicilio del receptor: \n',
