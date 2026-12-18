@@ -146,13 +146,14 @@ interface StepRunOptions<S> {
  * Control final, con todas las respuestas: si falla, el asistente vuelve al ultimo paso que escribe `field` (`writes`),
  * con `message`, en vez de terminar. Con varios campos, al dueño del primero que tenga uno respondido. Si ningun paso
  * respondido los escribe, o si el dueño insiste con la misma respuesta, termina igual (el error queda para la vista
- * previa). Despues del dueño, lo que sigue pasa sin preguntar con su respuesta (o `reapply`), como al editar (TUI-50):
+ * previa). Con `blocking` (una regla de la entrada, que la vista previa rechaza por lo mismo) no se insiste: vuelve al
+ * dueño cada vez, con el error, en vez de mostrar el error de la vista previa con los flags. Despues del dueño, lo que sigue pasa sin preguntar con su respuesta (o `reapply`), como al editar (TUI-50):
  * se pregunta lo que olvido un `dependsOn` del dueño, lo que no tiene respuesta y lo que habia dado `NOT_ASKED`. Con Esc
  * se vuelve a navegar como siempre.
  */
 export type WizardFinalize<S> = (
   state: S,
-) => { readonly field: string | readonly string[]; readonly message: string } | undefined;
+) => { readonly blocking?: boolean; readonly field: string | readonly string[]; readonly message: string } | undefined;
 
 /** Un error de `finalize` de un asistente de afuera, para retomar este en la pregunta que escribe el campo. */
 interface WizardResume {
@@ -409,9 +410,9 @@ export function stepMemo(memos: Map<string, unknown>, name: string): StepMemo {
  * respuesta para ofrecerla de nuevo (todos se vuelven a preguntar; lo recordado solo arranca marcado o escrito). Si una
  * respuesta cambia, se olvidan solo las de los pasos que dependen de ella (`dependsOn`, tambien de forma indirecta),
  * con su memo: el resto sigue ofreciendo la suya, que igual pasa por la validacion del paso. Al final corre `finalize`:
- * si falla, vuelve al paso que escribe el campo (una vez por respuesta: si el paso la repite, termina), y lo que sigue
- * pasa sin preguntar si tiene respuesta (TUI-50). Con `resume`
- * arranca en el paso que escribe el campo de un error de afuera. Despues de `finalize` corre `confirm` (la vista
+ * si falla, vuelve al paso que escribe el campo (una vez por respuesta, salvo `blocking`: si el paso la repite, termina),
+ * y lo que sigue pasa sin preguntar si tiene respuesta (TUI-50). Con `resume` arranca en el paso que escribe el campo
+ * de un error de afuera. Despues de `finalize` corre `confirm` (la vista
  * previa): si vuelve, retoma en la ultima pregunta respondida. Si pide editar datos, recorre el flujo de nuevo
  * preguntando solo eso y lo que quedo sin respuesta (`EditPass`), y vuelve a `confirm`. Devuelve el estado final, o
  * `undefined` si se vuelve desde el primer paso (salir del flujo).
@@ -456,7 +457,9 @@ export async function runWizard<S>(
   /** El error de `finalize` con todas las respuestas, con sus campos y su clave (los campos juntos), o `undefined`. */
   const finalFailureOf = (
     current: S,
-  ): { readonly fields: readonly string[]; readonly key: string; readonly message: string } | undefined => {
+  ):
+    | { readonly blocking: boolean; readonly fields: readonly string[]; readonly key: string; readonly message: string }
+    | undefined => {
     const failed = options.finalize?.(current);
 
     if (!failed) {
@@ -465,7 +468,7 @@ export async function runWizard<S>(
 
     const fields = typeof failed.field === 'string' ? [failed.field] : failed.field;
 
-    return { fields, key: fields.join(','), message: failed.message };
+    return { blocking: failed.blocking === true, fields, key: fields.join(','), message: failed.message };
   };
   /** Campos cuyo dueño volvio a dar la misma respuesta despues del error: `finalize` ya no vuelve por ellos. */
   const insisted = new Set<string>();
@@ -520,7 +523,10 @@ export async function runWizard<S>(
       // Al reabrir la lista, lo de antes de editar ya paso `finalize`: no se controla de nuevo.
       if (!reopen) {
         const failed = finalFailureOf(state);
-        const owner = failed && !insisted.has(failed.key) ? ownerIndex(history, failed.fields) : -1;
+        // Lo que la vista previa rechaza igual (`blocking`) vuelve al dueño aunque insista: si no, se veria el error de
+        // la vista previa (el de los flags) y despues el del asistente.
+        const owner =
+          failed && (failed.blocking || !insisted.has(failed.key)) ? ownerIndex(history, failed.fields) : -1;
 
         if (failed && owner >= 0) {
           const failedState = state;
