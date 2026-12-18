@@ -487,14 +487,15 @@ export async function openExistingDatabase(
 /**
  * Para escribir: la abre o, si no está, la crea en la última versión, con `metadatos` y carpetas solo del dueño. Crear
  * es con el turno de la base: si otro la está creando o reponiendo, se espera y vale la suya. Con el turno y sin base,
- * `whenMissing` decide qué poner (por defecto, una vacía; `save` repone desde las copias si las hay). Como es para
- * escribir, crea vacías las tablas que faltan (schema-repair.ts).
+ * `whenMissing` decide qué poner: una vacía con `createFreshDatabase` (damaged.ts), que antes aparta un `-journal`
+ * huérfano, o en `save` la repuesta desde las copias si las hay. No tiene default: crear sin apartar ese journal
+ * dejaba la base nueva rota. Como es para escribir, crea vacías las tablas que faltan (schema-repair.ts).
  */
 export async function openOrCreateDatabase(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
-  whenMissing: () => Promise<void> | void = () => createDatabase(driver, spec, context),
+  whenMissing: () => Promise<void> | void,
   onTablesRestored?: OpenVerifiedOptions['onTablesRestored'],
 ): Promise<SqliteConnection> {
   checkPathLength(spec.file);
