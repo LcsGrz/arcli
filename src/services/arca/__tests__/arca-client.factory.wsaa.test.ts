@@ -36,6 +36,7 @@ const wsfex = vi.fn(async (_params: unknown) => [
   { FEXGetLast_CMPResult: { FEXErr: { ErrCode: 0 }, FEXResult_LastCMP: { Cbte_nro: 41 } } },
 ]);
 const wsfe = vi.fn(async (_params: unknown) => [{ FEParamGetPtosVentaResult: {} }]);
+const padron = vi.fn(async (_params: unknown) => [{ personaReturn: { idPersona: 20111111112 } }]);
 
 /** Las lecturas de WSFEX de una factura E, con una fila cada una; `FEXGetLast_CMP` es `wsfex`. */
 const EXPORT_READS: Readonly<Record<string, Record<string, unknown>>> = {
@@ -148,6 +149,7 @@ beforeEach(() => {
   login.mockImplementation(async () => [{ loginCmsReturn: LOGIN_RESPONSE }]);
   wsfe.mockClear();
   wsfex.mockClear();
+  padron.mockClear();
 
   const createClient = SoapClient.prototype.createClient;
 
@@ -171,7 +173,12 @@ beforeEach(() => {
   // Despues de `setEndpoint`, que vuelve a armar los metodos del WSDL.
   vi.spyOn(SoapClient.prototype, 'setEndpoint').mockImplementation(function (this: SoapClient, client, endpoint) {
     setEndpoint.call(this, client, endpoint);
-    Object.assign(client, { FEParamGetPtosVentaAsync: wsfe, FEXGetLast_CMPAsync: wsfex, loginCmsAsync: login });
+    Object.assign(client, {
+      FEParamGetPtosVentaAsync: wsfe,
+      FEXGetLast_CMPAsync: wsfex,
+      getPersona_v2Async: padron,
+      loginCmsAsync: login,
+    });
     Object.assign(
       client,
       Object.fromEntries(Object.keys(EXPORT_READS).map((name) => [`${name}Async`, async () => [exportReads(name)]])),
@@ -213,6 +220,86 @@ describe('ArcaClientFactory: tickets de WSAA con el SDK verdadero', () => {
     expect(payload).toMatchObject({ Cbte_nro: 42, Cuit_pais_cliente: 55000000052, Id: 8, Moneda_ctz: 900.5 });
     expect(exportReads.mock.calls.flat().toSorted()).toEqual(Object.keys(EXPORT_READS).toSorted());
     expect(login).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ArcaClientFactory: consultas a la vez sin ticket guardado', () => {
+  const delayed = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const salesPoints = (client: ReturnType<ArcaClientFactory['create']>) =>
+    client.electronicBillingService.getSalesPoints();
+  const taxpayer = (client: ReturnType<ArcaClientFactory['create']>) =>
+    client.registerInscriptionProofService.getTaxpayerDetails(20111111112);
+
+  /** WSAA tarda: si dos consultas no comparten el login, las dos lo piden. */
+  beforeEach(() => {
+    login.mockImplementation(async () => {
+      await delayed();
+
+      return [{ loginCmsReturn: LOGIN_RESPONSE }];
+    });
+  });
+
+  it('dos consultas a WSFE esperan un solo login, como en el asistente', async () => {
+    const client = new ArcaClientFactory().create(runtime());
+
+    await Promise.all([salesPoints(client), salesPoints(client)]);
+
+    expect(wsfe).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(readdirSync(ticketPath)).toEqual([`TA-${CUIT}-wsfe.json`]);
+  });
+
+  it('dos consultas al padrón esperan un solo login', async () => {
+    const client = new ArcaClientFactory().create(runtime());
+
+    await Promise.all([taxpayer(client), taxpayer(client)]);
+
+    expect(padron).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('dos clientes del mismo perfil comparten el login', async () => {
+    await Promise.all([
+      salesPoints(new ArcaClientFactory().create(runtime())),
+      salesPoints(new ArcaClientFactory().create(runtime())),
+    ]);
+
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('WSFE y el padrón son servicios distintos: un login cada uno', async () => {
+    const client = new ArcaClientFactory().create(runtime());
+
+    await Promise.all([salesPoints(client), taxpayer(client), salesPoints(client), taxpayer(client)]);
+
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(readdirSync(ticketPath).sort()).toEqual([
+      `TA-${CUIT}-${ArcaServiceNames.WSSR_INSCRIPTION_PROOF}.json`,
+      `TA-${CUIT}-wsfe.json`,
+    ]);
+  });
+
+  it('si el login falla, las dos consultas cortan con su error y la siguiente vuelve a pedirlo', async () => {
+    const error = new Error('ns1:coe.alreadyAuthenticated: El CEE ya posee un TA valido');
+
+    login.mockImplementationOnce(async () => {
+      await delayed();
+
+      throw error;
+    });
+
+    const client = new ArcaClientFactory().create(runtime());
+    const results = await Promise.allSettled([salesPoints(client), salesPoints(client)]);
+
+    expect(results).toEqual([
+      { reason: error, status: 'rejected' },
+      { reason: error, status: 'rejected' },
+    ]);
+    expect(login).toHaveBeenCalledTimes(1);
+
+    await salesPoints(client);
+
+    expect(login).toHaveBeenCalledTimes(2);
   });
 });
 
