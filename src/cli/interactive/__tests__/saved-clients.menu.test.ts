@@ -10,6 +10,7 @@ import { noticePanel, stripAnsi } from '../../../ui';
 import { touchClientAt } from '../../__tests__/clients-seed.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { dataDirectory } from '../../data-directory';
+import { promptCancellation } from '../../prompt-cancellation';
 import { filterRows } from '../filter-list';
 import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
@@ -1156,6 +1157,28 @@ describe('un guardado de cliente que falla vuelve al formulario con lo cargado',
     );
     expect(cursorsOf(EDIT_LIST)[3]).toBe('padron');
     expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
+  });
+
+  it('Ctrl+C mientras espera al padrón en Editar corta como en una pregunta, sin el aviso ni volver a la lista', async () => {
+    session.environment = 'produccion';
+    await seedClients(ACME);
+    getTaxpayer.mockRejectedValue(promptCancellation());
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/^Teléfono/, '11 5555-6666'],
+      [EDIT_LIST, 'Actualizar desde el padrón'],
+      [EDIT_LIST, 'Listo'],
+      SALIR,
+    ]);
+
+    expect(written).not.toContain('No se pudo consultar el padrón');
+    expect(optionsOf(EDIT_LIST)).toHaveLength(3);
+    expect((await savedClient('acme'))?.telefono).toBe('11 4444-5555');
   });
 
   it('Agregar uno del exterior con un CUIT del país y un país que no existen: se corrigen sin volver a empezar', async () => {
