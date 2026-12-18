@@ -242,10 +242,22 @@ async function createOrRebuild(
     return rebuildMissing(driver, spec, context);
   }
 
-  await setAsideOrphanJournal(spec.file, undefined, new Date(context.now));
-  createDatabase(driver, spec, context);
+  await createFreshDatabase(driver, spec, context);
 
   return undefined;
+}
+
+/**
+ * Con el turno y sin base, la primera vez: aparta el `-journal` huérfano que haya quedado al lado (de una base
+ * anterior, se reproduciría sobre la nueva y la rompería) y crea una vacía. Lo usan comprobantes.db y clientes.db.
+ */
+export async function createFreshDatabase(
+  driver: SqliteDriver,
+  spec: DatabaseSpec,
+  context: MigrationContext,
+): Promise<void> {
+  await setAsideOrphanJournal(spec.file, undefined, new Date(context.now));
+  createDatabase(driver, spec, context);
 }
 
 /**

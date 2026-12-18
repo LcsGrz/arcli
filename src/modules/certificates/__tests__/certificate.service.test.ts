@@ -385,6 +385,50 @@ describe('CertificateService', () => {
       expect([existsSync(files.pendingKey), existsSync(files.pendingRequest)]).toEqual([false, false]);
     });
 
+    it('volver a importar el certificado activo no pisa el respaldo .anterior', () => {
+      const { root, service } = setup();
+      const files = resolveCertificateFiles(root, CUIT, 'testing');
+
+      service.import({ content: signRequestLikeArca(service.generate({ environment: 'testing' }).csrPem) });
+
+      const firstCertificate = readFileSync(files.certificate, 'utf8');
+      // Con saltos CRLF y espacios: es el mismo certificado aunque el archivo no sea idéntico byte a byte.
+      const renewal = `${signRequestLikeArca(service.generate({ environment: 'testing' }).csrPem).replace(/\n/g, '\r\n')}  \n`;
+
+      service.import({ content: renewal });
+
+      const activeCertificate = readFileSync(files.certificate, 'utf8');
+      const previousKey = readFileSync(files.previousKey, 'utf8');
+
+      expect(readFileSync(files.previousCertificate, 'utf8')).toBe(firstCertificate);
+
+      service.import({ content: renewal });
+
+      expect(readFileSync(files.previousCertificate, 'utf8')).toBe(firstCertificate);
+      expect(readFileSync(files.previousKey, 'utf8')).toBe(previousKey);
+      expect(readFileSync(files.certificate, 'utf8')).toBe(activeCertificate);
+    });
+
+    it('importar uno nuevo con la misma clave sigue moviendo el activo a .anterior', () => {
+      const { root, service } = setup();
+      const files = resolveCertificateFiles(root, CUIT, 'testing');
+      const csr = service.generate({ environment: 'testing' }).csrPem;
+
+      service.import({ content: signRequestLikeArca(csr) });
+
+      const firstCertificate = readFileSync(files.certificate, 'utf8');
+      // ARCA vuelve a firmar el mismo CSR: otro certificado para la misma clave, sin pedido pendiente.
+      const second = signRequestLikeArca(csr, { notAfter: new Date('2028-06-01T00:00:00Z') });
+
+      expect(normalizeCertificatePem(second)).not.toBe(firstCertificate);
+
+      service.import({ content: second });
+
+      expect(readFileSync(files.previousCertificate, 'utf8')).toBe(firstCertificate);
+      expect(readFileSync(files.certificate, 'utf8')).toBe(normalizeCertificatePem(second));
+      expect(existsSync(files.previousKey)).toBe(false);
+    });
+
     it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
       'generar con un pedido que no se puede leer falla, no lo trata como ausente ni lo pisa',
       () => {

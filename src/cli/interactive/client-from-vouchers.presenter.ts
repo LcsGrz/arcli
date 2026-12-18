@@ -78,18 +78,31 @@ export function clientCandidatesEmptyText(kind: 'all-saved' | 'none', environmen
 /** En testing, antes de guardar: la agenda no es de prueba. */
 export const TESTING_CLIENTS_NOTICE = 'Se guardan en tus clientes, que son los mismos en testing y en producción.';
 
-/** Los datos de un cliente como los nombra el asistente, en lugar del flag de `clientes agregar` que nombra el error. */
+/**
+ * Los datos de un cliente como los nombra el asistente, en lugar del flag de `clientes agregar` o `editar` que nombra el
+ * error.
+ */
 const FIELD_NAMES: Readonly<Record<string, string>> = {
   alias: 'el alias',
+  contacto: 'la persona de contacto',
   cuil: 'el CUIL',
   cuit: 'el CUIT',
   'cuit-pais': 'el CUIT del país',
   dni: 'el DNI',
   domicilio: 'el domicilio',
+  email: 'el email',
   'id-impositivo': 'el ID impositivo',
   nombre: 'la razón social',
+  'nombre-fantasia': 'el nombre de fantasía',
+  notas: 'las notas',
   'pais-destino': 'el país',
+  telefono: 'el teléfono',
 };
+
+/** Un texto de `addClient` o `editClient` con cada flag (`` `--cuit-pais` ``) cambiado por el dato ("el CUIT del país"). */
+export function nameClientFields(text: string): string {
+  return text.replace(/`--([a-z-]+)`/g, (_flag, name: string) => FIELD_NAMES[name] ?? 'un dato');
+}
 
 /**
  * Por qué no se guardó uno: el mensaje del error (o cada problema, si es de la entrada) sin la sugerencia, que habla de
@@ -105,7 +118,7 @@ export function failureReason(error: unknown): string {
       : error instanceof Error
         ? error.message.trim()
         : String(error);
-  const named = message.replace(/`--([a-z-]+)`/g, (_flag, name: string) => FIELD_NAMES[name] ?? 'un dato');
+  const named = nameClientFields(message);
   // Después del nombre y dos puntos, en minúscula; una sigla (`CUIT …`) queda como está.
   const lower = /^\p{Lu}\p{Ll}/u.test(named) ? `${named.charAt(0).toLowerCase()}${named.slice(1)}` : named;
 

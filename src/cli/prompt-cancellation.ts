@@ -1,10 +1,9 @@
 /**
  * Ctrl+C dentro de un prompt de @inquirer, o en una espera del asistente (`promptCancellation`). Va aparte de
- * `interactive/prompts` para que lo que solo lo reconoce no dependa de las preguntas.
+ * `interactive/prompts` para que lo que solo lo reconoce no dependa de las preguntas. La regla vive en `lib`, para el
+ * núcleo.
  */
-export function isPromptCancellation(error: unknown): boolean {
-  return error instanceof Error && error.name === 'ExitPromptError';
-}
+export { isPromptCancellation } from '../lib/errors/prompt-cancellation';
 
 /**
  * Un Ctrl+C simulado, que se atiende como uno en una pregunta: una espera del asistente cortada, o una pregunta que no
