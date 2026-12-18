@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual.
+- **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 
 <details><summary>Detalle</summary>
 
