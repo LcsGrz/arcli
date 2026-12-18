@@ -32,8 +32,32 @@ describe('formatCertificateStatusAsText', () => {
     expect(text).toContain('Sin certificado');
     expect(text).toContain('Hay un pedido sin importar: testing.nueva.csr');
     expect(text).toContain('CERTIFICADO DE PRODUCCIÓN');
-    expect(text).toMatch(/Vence\s+20\/11\/2026\s+\(faltan 16 días: renovalo\)/);
+    expect(text).toMatch(/Vence\s+20\/11\/2026\s+\(vence en 16 días: renovalo\)/);
     expect(text).toContain('.../arcli/certificados/1/produccion.key');
+  });
+
+  it('cuenta los días por fecha argentina: a menos de 24 horas pero al día siguiente, vence mañana', () => {
+    const at = (now: string, expiresAt: string) =>
+      stripAnsi(
+        formatCertificateStatusAsText(
+          [
+            {
+              certificatePath: '/c/arcli/certificados/1/testing.crt',
+              environment: 'testing',
+              expiresAt: new Date(expiresAt),
+              keyPath: '/c/arcli/certificados/1/testing.key',
+              unreadable: false,
+            },
+          ],
+          new Date(now),
+        ),
+      );
+
+    expect(at('2026-11-19T20:00:00-03:00', '2026-11-20T10:00:00-03:00')).toMatch(
+      /Vence\s+20\/11\/2026\s+\(vence mañana: renovalo\)/,
+    );
+    expect(at('2026-11-20T08:00:00-03:00', '2026-11-20T10:00:00-03:00')).toContain('(vence hoy: renovalo)');
+    expect(at('2026-10-20T12:00:00-03:00', '2026-11-20T10:00:00-03:00')).toMatch(/\(vence en 31 días\)/);
   });
 
   it('says when the configured certificate cannot be read', () => {

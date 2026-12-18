@@ -8,6 +8,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### 🐛 Corregido
+
+- **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días".
+
 ## [2.8.1] - 2026-12-17
 
 En PowerShell, un monto con coma sin comillas ya no se lee como otro monto: da error y dice cómo escribirlo.

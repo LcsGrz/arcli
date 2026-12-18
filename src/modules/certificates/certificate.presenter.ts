@@ -3,6 +3,7 @@ import { basename, dirname } from 'node:path';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
+import { computeCertificateExpiry } from '../../lib/security/certificate';
 import { attentionPanel, sheetPanel } from '../../ui/components';
 import {
   bold,
@@ -16,6 +17,7 @@ import {
   uiSymbol,
 } from '../../ui/primitives';
 import type { UiColorToken } from '../../ui/theme';
+import { formatDaysUntilExpiry, isCertificateExpiryWarning } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { CertificateStatus, GeneratedCertificateRequest, ImportedCertificate } from './certificate.service';
@@ -195,19 +197,17 @@ export function serializeImportedCertificate(imported: ImportedCertificate) {
   };
 }
 
-const EXPIRY_WARNING_DAYS = 30;
-
 function describeExpiry(expiresAt: Date, now: Date): string {
-  const days = Math.floor((expiresAt.getTime() - now.getTime()) / 86_400_000);
+  const expiry = computeCertificateExpiry(expiresAt, now);
   const date = formatArgentineDate(expiresAt);
 
-  if (days < 0) {
+  if (expiry.isExpired) {
     return `${toneText(date, 'danger')}  ${colorize('(vencido: renovalo)', 'danger')}`;
   }
 
-  const remaining = days === 0 ? 'vence hoy' : days === 1 ? 'falta 1 día' : `faltan ${days} días`;
+  const remaining = `vence ${formatDaysUntilExpiry(expiry.daysRemaining)}`;
 
-  return days <= EXPIRY_WARNING_DAYS
+  return isCertificateExpiryWarning(expiry)
     ? `${toneText(date, 'warning')}  ${colorize(`(${remaining}: renovalo)`, 'warning')}`
     : `${bold(date)}  ${colorize(`(${remaining})`, 'muted')}`;
 }
