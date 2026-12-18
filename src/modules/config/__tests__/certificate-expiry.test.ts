@@ -46,9 +46,9 @@ describe('describeCertificateExpiry', () => {
     });
   });
 
-  it('uses singular and "hoy" for the last days', () => {
+  it('uses "mañana" and "hoy" for the last days', () => {
     expect(noticeAt('2026-11-19T12:00:00-03:00', 'testing')?.message).toBe(
-      `El certificado de testing vence el 20/11/2026 (en 1 día). Renovalo: ${CERTIFICATE_GUIDE_URL}`,
+      `El certificado de testing vence el 20/11/2026 (mañana). Renovalo: ${CERTIFICATE_GUIDE_URL}`,
     );
     expect(noticeAt('2026-11-20T12:00:00-03:00')?.message).toContain('vence el 20/11/2026 (hoy).');
   });

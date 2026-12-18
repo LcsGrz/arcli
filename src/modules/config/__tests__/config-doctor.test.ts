@@ -139,6 +139,25 @@ describe('config-doctor', () => {
     expect(check?.detail).toMatch(/vence en \d+ días/);
   }, 10_000);
 
+  it('dice "vence mañana" con un día, no "1 días"', () => {
+    const report = buildConfigDoctorReport(
+      {
+        cert: { testing: createCertificateFile(1) },
+        emisor: {},
+        entornoPorDefecto: 'testing',
+        key: {},
+        output: { emitirPorDefecto: false, jsonPorDefecto: false, brutoPorDefecto: false },
+      },
+      new Date(),
+      nodeLocalFiles,
+    );
+
+    const check = report.checks.find((item) => item.label === 'Vencimiento cert. testing');
+
+    expect(check?.category).toBe('warning');
+    expect(check?.detail).toMatch(/^El certificado de testing vence mañana \(\d{2}\/\d{2}\/\d{4}\)\./);
+  }, 10_000);
+
   it('reports an error when a certificate path cannot be read', () => {
     const report = buildConfigDoctorReport(
       {

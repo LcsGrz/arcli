@@ -10,9 +10,8 @@ export interface CertificateExpiry {
 }
 
 /**
- * Vencido desde el instante exacto de `notAfter`; los dias se cuentan en fechas argentinas, no en horas.
- *
- * @internal Exportado para los tests.
+ * Vencido desde el instante exacto de `notAfter`; los dias se cuentan en fechas argentinas, no en horas. Es la unica
+ * cuenta de dias del vencimiento: la usan los avisos, `config revisar` y "Certificados de ARCA".
  */
 export function computeCertificateExpiry(expiresAt: Date, now: Date): CertificateExpiry {
   return {
