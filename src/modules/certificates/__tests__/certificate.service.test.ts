@@ -27,6 +27,7 @@ function setup(overrides: Partial<ArcliConfig> = {}) {
 
   directories.push(root);
 
+  let now = new Date('2026-11-04T12:00:00Z');
   let config: ArcliConfig = {
     cert: {},
     cuit: CUIT,
@@ -60,11 +61,20 @@ function setup(overrides: Partial<ArcliConfig> = {}) {
   const service = new CertificateService({
     certificatesRoot: root,
     config: configPort,
-    clock: { now: () => new Date('2026-11-04T12:00:00Z') },
+    clock: { now: () => now },
     store: nodeCertificateStore,
   });
 
-  return { config: () => config, root, service, writes };
+  return {
+    config: () => config,
+    root,
+    service,
+    /** Adelanta o atrasa el reloj del servicio. */
+    setNow: (date: Date) => {
+      now = date;
+    },
+    writes,
+  };
 }
 
 afterEach(() => {
@@ -446,8 +456,13 @@ describe('CertificateService', () => {
         chmodSync(files.pendingKey, 0o200);
 
         try {
+          // El mismo error de pedido pendiente, con la clave que no se pudo leer, y no el EACCES crudo.
           expect(() => service.generate({ environment: 'testing' })).toThrow(
-            expect.objectContaining({ code: 'EACCES', path: files.pendingKey }),
+            expect.objectContaining({
+              code: 'CERTIFICATE_REQUEST_PENDING',
+              message: `Ya hay un pedido de certificado de testing sin importar, y no se pudo leer la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso.`,
+              suggestion: 'Revisá que tu usuario tenga permiso para leer esa clave y su carpeta, y volvé a intentar.',
+            }),
           );
         } finally {
           chmodSync(files.pendingKey, 0o600);
@@ -516,7 +531,22 @@ describe('CertificateService', () => {
 
       service.import({ content: signRequestLikeArca(first.csrPem) });
 
-      expect(service.generate({ environment: 'testing' }).hasActiveCertificate).toBe(true);
+      expect(service.generate({ environment: 'testing', replace: true }).hasActiveCertificate).toBe(true);
+    });
+
+    it('un certificado vencido, o sin su clave, no cuenta como activo', () => {
+      const { config, service, setNow } = setup();
+      const imported = service.import({
+        content: signRequestLikeArca(service.generate({ environment: 'testing' }).csrPem),
+      });
+
+      setNow(new Date(imported.expiresAt.getTime() + 1000));
+      expect(service.generate({ environment: 'testing', replace: true }).hasActiveCertificate).toBe(false);
+
+      setNow(new Date('2026-11-04T12:00:00Z'));
+      expect(service.hasActiveCertificate('testing')).toBe(true);
+      rmSync(config().key.testing ?? '');
+      expect(service.hasActiveCertificate('testing')).toBe(false);
     });
 
     it('el pedido pendiente lo decide la clave .nueva.key, no el CSR', () => {

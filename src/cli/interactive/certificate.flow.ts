@@ -10,7 +10,7 @@ import {
   formatGeneratedRequestAsText,
   formatImportedCertificateAsText,
 } from '../../modules/certificates/certificate.presenter';
-import { DEFAULT_CERTIFICATE_ALIAS, hasActiveCertificate } from '../../modules/certificates/certificate.service';
+import { DEFAULT_CERTIFICATE_ALIAS, pendingRequestError } from '../../modules/certificates/certificate.service';
 import {
   type ArcliEnvironment,
   arcliEnvironmentSchema,
@@ -32,7 +32,7 @@ function environmentName(environment: ArcliEnvironment): string {
 
 /** Lo de "seguís usando el actual" solo si hay uno que se pueda usar en ese entorno. */
 function laterNotice(environment: ArcliEnvironment): string {
-  const hasActive = withCertificateService((service) => hasActiveCertificate(service.status(environment)));
+  const hasActive = withCertificateService((service) => service.hasActiveCertificate(environment));
 
   return [
     `Cuando tengas el .crt, cargalo desde Configuración ${uiSymbol('arrow')} Certificados de ARCA, o con \`arcli certificado importar <archivo>\`.`,
@@ -127,15 +127,8 @@ async function handlePendingRequest(environment: ArcliEnvironment): Promise<'ree
   }
 
   if (pending.problem) {
-    await showAssistantError(
-      new AppError(
-        `Ya hay un pedido de ${formatEnvironmentLabel(environment)} sin importar, y no se pudo leer ${pending.problem}.`,
-        {
-          code: 'CERTIFICATE_REQUEST_PENDING',
-          suggestion: 'Revisá que tu usuario tenga permiso para leer esa clave y su carpeta, y volvé a intentar.',
-        },
-      ),
-    );
+    // El mismo error que `arcli certificado generar`.
+    await showAssistantError(pendingRequestError(environment, pending));
 
     return BACK;
   }

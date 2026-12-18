@@ -126,7 +126,7 @@ arcli fc -m 1000 --pv 3 --cs --consumidor-final
 
 - **Severidad:** a veces
 - **Síntoma:** `arcli certificado generar` o `importar` corta sin tocar la config. El código del JSON dice cuál es:
-  - `CERTIFICATE_REQUEST_PENDING` (`generar`): ya hay un pedido de ese entorno sin importar.
+  - `CERTIFICATE_REQUEST_PENDING` (`generar`): ya hay un pedido de ese entorno sin importar. Si además dice que no se pudo leer su clave, reponé el permiso de ese archivo y de su carpeta: `--reemplazar` no lo arregla.
   - `CERTIFICATE_INVALID`: el archivo no tiene un certificado X.509.
   - `CERTIFICATE_CUIT_MISMATCH`: el certificado es de otro CUIT que el de la config.
   - `CERTIFICATE_EXPIRED`: el `.crt` que querés cargar ya venció.

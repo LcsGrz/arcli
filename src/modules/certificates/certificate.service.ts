@@ -9,6 +9,7 @@ import {
   normalizeCertificatePem,
   readArcaCertificate,
 } from '../../lib/security/arca-certificate';
+import { computeCertificateExpiry } from '../../lib/security/certificate';
 import { createCertificateRequest } from '../../lib/security/certificate-request';
 import type { Clock } from '../../lib/time/clock';
 import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
@@ -97,9 +98,24 @@ export interface PendingCertificateRequest {
 
 export const DEFAULT_CERTIFICATE_ALIAS = 'arcli';
 
-/** Hay un certificado configurado y se puede leer: con el se sigue facturando mientras haya un pedido pendiente. */
-export function hasActiveCertificate(status: CertificateStatus): boolean {
-  return status.certificatePath !== undefined && !status.unreadable;
+/**
+ * El error de `generar` cuando ya hay un pedido sin importar; el asistente muestra el mismo. Si su clave no se puede
+ * leer, lo dice: `--reemplazar` no la arregla, hay que reponer el permiso.
+ */
+export function pendingRequestError(environment: ArcliEnvironment, pending: PendingCertificateRequest): AppError {
+  const label = formatEnvironmentLabel(environment);
+
+  return pending.problem
+    ? certificateError(
+        'CERTIFICATE_REQUEST_PENDING',
+        `Ya hay un pedido de certificado de ${label} sin importar, y no se pudo leer ${pending.problem}.`,
+        'Revisá que tu usuario tenga permiso para leer esa clave y su carpeta, y volvé a intentar.',
+      )
+    : certificateError(
+        'CERTIFICATE_REQUEST_PENDING',
+        `Ya hay un pedido de certificado de ${label} sin importar.`,
+        `Si ya subiste el CSR a ARCA, importá el certificado con \`arcli certificado importar <archivo>\`. Para descartarlo y armar otro, sumá \`--reemplazar\`.`,
+      );
 }
 
 function certificateError(code: ErrorCode, message: string, suggestion?: string): AppError {
@@ -125,18 +141,14 @@ export class CertificateService {
     const cuit = this.requireCuit(config);
     const files = this.files(cuit, options.environment);
 
-    // Sin `--reemplazar`, un pedido que no se puede leer no se pisa: la clave podria ser la del CSR que ya se subio.
-    const pendingKey = options.replace
-      ? this.store.readIfExists(files.pendingKey)
-      : this.store.readUnlessMissing(files.pendingKey);
+    // Sin `--reemplazar`, un pedido no se pisa, tampoco si su clave no se puede leer: podria ser la del CSR ya subido.
+    const pending = options.replace ? undefined : this.pendingRequest(options.environment);
 
-    if (pendingKey && !options.replace) {
-      throw certificateError(
-        'CERTIFICATE_REQUEST_PENDING',
-        `Ya hay un pedido de certificado de ${formatEnvironmentLabel(options.environment)} sin importar.`,
-        `Si ya subiste el CSR a ARCA, importá el certificado con \`arcli certificado importar <archivo>\`. Para descartarlo y armar otro, sumá \`--reemplazar\`.`,
-      );
+    if (pending) {
+      throw pendingRequestError(options.environment, pending);
     }
+
+    const hasActive = this.hasActiveCertificate(options.environment);
 
     const alias = options.alias?.trim() || DEFAULT_CERTIFICATE_ALIAS;
     const request = createCertificateRequest({ alias, cuit, organization: config.emisor.razonSocial });
@@ -151,7 +163,7 @@ export class CertificateService {
       csrPem: request.csrPem,
       cuit,
       environment: options.environment,
-      hasActiveCertificate: hasActiveCertificate(this.status(options.environment)),
+      hasActiveCertificate: hasActive,
       keyPath: files.pendingKey,
       requestPath: files.pendingRequest,
     };
@@ -180,6 +192,22 @@ export class CertificateService {
       pendingRequestPath: pending?.requestPath,
       unreadable: Boolean(certificatePath) && !info,
     };
+  }
+
+  /**
+   * Hay un certificado con el que se sigue facturando mientras haya un pedido pendiente: configurado, legible, sin
+   * vencer y con su clave configurada y legible.
+   */
+  public hasActiveCertificate(environment: ArcliEnvironment): boolean {
+    const status = this.status(environment);
+
+    if (!status.certificatePath || status.unreadable || !status.expiresAt || !status.keyPath) {
+      return false;
+    }
+
+    const key = readKey(this.store, status.keyPath);
+
+    return key.content !== undefined && !computeCertificateExpiry(status.expiresAt, this.clock.now()).isExpired;
   }
 
   /**
