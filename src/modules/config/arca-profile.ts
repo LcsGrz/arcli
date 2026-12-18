@@ -26,7 +26,7 @@ interface ArcaContext {
  */
 export interface ArcaProfile {
   /**
-   * El del entorno activo, solo si vence en menos de 30 dias o ya vencio: vencido, corta antes de ir a ARCA. Se
+   * El del entorno activo, solo si esta dentro del umbral de aviso (`CERTIFICATE_EXPIRY_WARNING_DAYS`) o ya vencio: vencido, corta antes de ir a ARCA. Se
    * calcula con el PEM ya leido para el contexto, sin red.
    */
   readonly certificateExpiry?: CertificateExpiryNotice;
