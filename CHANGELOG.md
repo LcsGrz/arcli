@@ -12,13 +12,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
+- **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
 - **Facturas:** un lote en moneda extranjera pide la cotización oficial una vez por moneda, no una por comprobante: tarda menos y se corta menos (#477).
 
 <details><summary>Detalle</summary>
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
 
-**Cotización en un lote.** Con `--cargar` (y en "Cargar un archivo" del asistente), cada comprobante en dólares o en otra moneda sin `--cotizacion-moneda` pedía la cotización oficial a ARCA, y uno con `--cotizacion-moneda` la volvía a pedir para compararla: 50 comprobantes eran 50 consultas iguales. Ahora se consulta una vez por moneda en cada vista previa (con `--misma-moneda`, una por moneda y fecha). Si una consulta falla, el comprobante siguiente vuelve a consultar, como antes.
+**Cotización en un lote.** Con `--cargar` y `--revisar` (y en "Cargar un archivo" del asistente), cada comprobante en dólares o en otra moneda sin `--cotizacion-moneda` pedía la cotización oficial a ARCA, y uno con `--cotizacion-moneda` la volvía a pedir para compararla: 50 comprobantes eran 50 consultas iguales. Ahora se consulta una vez por moneda en cada vista previa (con `--misma-moneda`, una por moneda y fecha). Si una consulta falla, el comprobante siguiente vuelve a consultar, como antes.
 
 </details>
 

@@ -20,6 +20,7 @@ import {
 import { applyClientChanges, validateClient, validateClientChanges } from './client-validation';
 import { clientsDatabaseSpec } from './clients-database';
 import { CLIENTS_MIGRATIONS } from './clients-schema';
+import { createFreshDatabase } from './damaged';
 import { type DatabaseSpec, openExistingDatabase, openOrCreateDatabase, toLocalDataError } from './database-file';
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
@@ -174,7 +175,13 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       const writeContext = context();
       const connection =
         whenMissing === undefined
-          ? await openOrCreateDatabase(driver, databaseSpec, writeContext, undefined, options.onTablesRestored)
+          ? await openOrCreateDatabase(
+              driver,
+              databaseSpec,
+              writeContext,
+              () => createFreshDatabase(driver, databaseSpec, writeContext),
+              options.onTablesRestored,
+            )
           : await openExistingDatabase(driver, databaseSpec, writeContext, {
               onTablesRestored: options.onTablesRestored,
               restoreMissingTables: true,
