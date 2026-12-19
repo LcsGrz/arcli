@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +16,7 @@ import type { BillingExecutionResult } from '../../../modules/billing/billing.ty
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
 import { toPdfFailure } from '../../../modules/pdf/pdf-failure';
 import { at } from '../../../testing/indices';
+import { removeFolder } from '../../../testing/remove-folder';
 import { exportBillingPdf, TESTING_FOOTER } from '../pdf-exporter';
 import { createPdfFileExporter } from '../pdf-file-exporter';
 import {
@@ -44,10 +44,9 @@ function createTempDir(): string {
   return directory;
 }
 
-afterEach(() => {
+afterEach(async () => {
   for (const directory of temporaryDirectories.splice(0)) {
-    // En Windows un proceso recien cortado puede seguir usando la carpeta un momento (EPERM/EBUSY): se reintenta.
-    rmSync(directory, { force: true, maxRetries: 10, recursive: true, retryDelay: 100 });
+    await removeFolder(directory);
   }
 });
 
