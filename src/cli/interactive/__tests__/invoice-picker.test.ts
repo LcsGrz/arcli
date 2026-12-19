@@ -482,6 +482,55 @@ describe('pickInvoice', () => {
   });
 });
 
+// Un comprobante que no sirve para lo que se arma (la nota, "Repetir"): lo dice y se elige otro sin salir del selector.
+describe('pickInvoice con un comprobante que no sirve (accept)', () => {
+  const accept = (picked: { readonly invoice: IssuedVoucher }) =>
+    picked.invoice.number === 2 ? 'La factura C 00003-00000002 no sirve.' : undefined;
+
+  it('de la lista: dice por qué, vuelve a la lista con ese marcado y sin volver a consultar ARCA', async () => {
+    const session = createSession([invoice(1), invoice(2)]);
+
+    script = createScript([
+      [/Cuál/, '00003-00000002'],
+      [/Cuál/, '00003-00000001'],
+    ]);
+
+    expect(await pickInvoice(session, { ...options, accept })).toMatchObject({ invoice: { number: 1 } });
+    expect(stripAnsi(output).replace(/\s+/g, ' ')).toContain('La factura C 00003-00000002 no sirve.');
+    expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 2 });
+    // La lista ya estaba cargada: el 1 y el 2 una vez cada uno, y el ultimo numero una sola vez.
+    expect(session.historyGateway.getVoucher).toHaveBeenCalledTimes(2);
+    expect(session.historyGateway.getLastNumber).toHaveBeenCalledTimes(1);
+  });
+
+  it('a mano: dice por qué y vuelve a la lista con "a mano" marcado y el número escrito', async () => {
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '2'],
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '1'],
+    ]);
+
+    expect(await pickInvoice(createSession([invoice(1), invoice(2)], 1), { ...options, accept })).toMatchObject({
+      invoice: { number: 1 },
+    });
+    expect(stripAnsi(output).replace(/\s+/g, ' ')).toContain('La factura C 00003-00000002 no sirve.');
+    expect(script.chooseStep.mock.calls[1]?.[2]).toBe('a-mano');
+    expect(script.askTextStep.mock.calls[1]?.[1]).toMatchObject({ previousAnswer: '2' });
+  });
+
+  it('uno que sirve sale del selector sin aviso', async () => {
+    script = createScript([[/Cuál/, '00003-00000001']]);
+
+    expect(await pickInvoice(createSession([invoice(1), invoice(2)]), { ...options, accept })).toMatchObject({
+      invoice: { number: 1 },
+    });
+    expect(stripAnsi(output)).not.toContain('no sirve');
+  });
+});
+
 // El selector de "Repetir", notas y "Mis comprobantes" de la E, con el gateway real (ERR-15).
 describe('pickExportVoucher', () => {
   const row = (number: number, extra: Record<string, unknown> = {}) => ({

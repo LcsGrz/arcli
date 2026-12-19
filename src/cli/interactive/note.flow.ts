@@ -396,6 +396,8 @@ export function noteSteps(
         const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
         const previousNumber = previous?.invoice?.number ?? previous?.otherSystemInvoice?.number;
         const picked = await pickNoteInvoice(withChosenPointOfSale(session, state.pointOfSale), {
+          // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otra.
+          accept: ({ invoice }) => (copyInvoiceReceiver(invoice) ? undefined : UNSUPPORTED_DOCUMENT_TYPE_NOTICE),
           message: `¿Sobre qué ${formatVoucherLabel(invoiceKind)}?`,
           pointOfSale: pointOfSaleOf(state),
           previous:
@@ -419,14 +421,9 @@ export function noteSteps(
         }
 
         const { invoice } = picked;
-        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir).
-        const copied = copyNoteInvoice(invoice, invoiceKind.letter);
-
-        if (!copied) {
-          writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
-
-          return BACK;
-        }
+        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir). Uno
+        // que no se puede copiar ya lo descarto el selector (`accept`).
+        const copied = requireStepValue(copyNoteInvoice(invoice, invoiceKind.letter), 'la copia de la factura');
 
         const { limitation } = copyInvoiceAmounts(invoice, invoiceKind.letter);
 

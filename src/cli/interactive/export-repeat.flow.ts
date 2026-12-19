@@ -108,7 +108,14 @@ export function exportRepeatSteps(
     {
       name: 'factura',
       run: async (_state, { previous }) => {
+        const countryOf = (invoice: { readonly destinationCountry: number }) =>
+          tables.countries.find((entry) => entry.code === invoice.destinationCountry);
         const picked = await pickExportVoucher(session, gateway, {
+          // Un destino que ya no esta en la tabla de ARCA no se puede copiar: el selector lo dice y se elige otra.
+          accept: ({ invoice }) =>
+            countryOf(invoice)
+              ? undefined
+              : `El destino de la factura (${invoice.destinationCountry}) ya no está en la tabla de países de ARCA. Usá \`arcli fe\` con otro destino.`,
           message: '¿Cuál repetimos?',
           pointOfSale,
           previous: previous?.original,
@@ -120,18 +127,7 @@ export function exportRepeatSteps(
         }
 
         const original = picked.invoice;
-        const country = tables.countries.find((entry) => entry.code === original.destinationCountry);
-
-        if (!country) {
-          writeTerminalOutput(
-            noticePanel(
-              `El destino de la factura (${original.destinationCountry}) ya no está en la tabla de países de ARCA. Usá \`arcli fe\` con otro destino.`,
-              'warning',
-            ),
-          );
-
-          return BACK;
-        }
+        const country = requireStepValue(countryOf(original), 'el destino de la factura');
 
         const { input, limitation } = copyExportInvoice(original, defaultCountryCuit(country, tables.countryCuits));
 

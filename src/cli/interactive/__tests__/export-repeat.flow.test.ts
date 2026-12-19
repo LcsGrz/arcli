@@ -583,8 +583,11 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
     expect(script.remaining()).toBe(0);
   });
 
-  it('si el destino ya no esta en la tabla de ARCA avisa y vuelve al selector de comprobantes', async () => {
-    script = createScript([[/Cuál repetimos/, '00004-00000001']]);
+  it('si el destino ya no esta en la tabla de ARCA avisa y sigue en la lista para elegir otra', async () => {
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      [/Cuál repetimos/, BACK],
+    ]);
 
     expect(await repeatOf({ ...INVOICE, destinationCountry: 1 })).toBeUndefined();
     // El aviso va centrado y partido en líneas parejas: se compara sin los saltos.

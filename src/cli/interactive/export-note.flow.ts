@@ -128,40 +128,36 @@ export function exportNoteSteps(
       name: 'factura',
       run: async (state, { previous }) => {
         const associatedKind = state.associatedKind ?? EXPORT_VOUCHER_KIND;
-        let chosen = previous?.invoice;
+        const chosen = previous?.invoice;
+        // Si la nota no puede ajustar el elegido, el selector lo dice y vuelve a la lista con lo cargado, hasta que
+        // sirva o hasta "Volver".
+        const picked = await pickExportVoucher(session, gateway, {
+          accept: ({ invoice }) => {
+            writeTerminalOutput(noticePanel(describeInvoice(invoice), 'info'));
 
-        // Si la nota no puede ajustar el elegido, lo dice y vuelve a la lista, hasta que sirva o hasta "Volver".
-        for (;;) {
-          const picked = await pickExportVoucher(session, gateway, {
-            arcaOnly: true,
-            message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
-            pointOfSale,
-            previous: chosen && { number: chosen.number, pointOfSale: chosen.pointOfSale },
-            voucherKind: associatedKind,
-          });
+            const valid = validateAssociated(voucherKind, invoice);
 
-          if (picked === BACK) {
-            return BACK;
-          }
+            return valid === true ? undefined : valid;
+          },
+          arcaOnly: true,
+          message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
+          pointOfSale,
+          previous: chosen && { number: chosen.number, pointOfSale: chosen.pointOfSale },
+          voucherKind: associatedKind,
+        });
 
-          const { invoice } = picked;
-
-          writeTerminalOutput(noticePanel(describeInvoice(invoice), 'info'));
-
-          const valid = validateAssociated(voucherKind, invoice);
-
-          if (valid === true) {
-            // Si se puede elegir la moneda, recien ahi se sabe si se copian.
-            if (!canChooseNoteCurrency({ currency: invoice.currencyCode })) {
-              showItemsLimitation(invoice);
-            }
-
-            return { currency: undefined, invoice };
-          }
-
-          writeTerminalOutput(noticePanel(valid, 'warning'));
-          chosen = invoice;
+        if (picked === BACK) {
+          return BACK;
         }
+
+        const { invoice } = picked;
+
+        // Si se puede elegir la moneda, recien ahi se sabe si se copian.
+        if (!canChooseNoteCurrency({ currency: invoice.currencyCode })) {
+          showItemsLimitation(invoice);
+        }
+
+        return { currency: undefined, invoice };
       },
     },
     {

@@ -111,6 +111,12 @@ type PickerVoucherKind = Pick<VoucherKindDefinition, 'family'> & {
 };
 
 interface PickVoucherOptions<T> {
+  /**
+   * Por que el elegido no sirve para lo que se arma (la nota, "Repetir"), o `undefined` si sirve. Si no sirve, el motivo
+   * sale en un aviso y la lista vuelve a mostrarse con lo cargado, sin consultar ARCA de nuevo. No aplica a un
+   * comprobante que no existe y la fuente acepta igual (`describeMissing`).
+   */
+  readonly accept?: (picked: PickedVoucher<T>) => string | undefined;
   /** Sin mirar lo guardado en esta computadora, tambien en produccion: el asociado de la nota E (LIBRO-1 PR 3b). */
   readonly arcaOnly?: boolean;
   readonly message: string;
@@ -437,7 +443,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   options: PickVoucherOptions<T>,
   source: VoucherSource<T, M>,
 ): Promise<Back | M | PickedVoucher<T>> {
-  const { arcaOnly, message, onPick, pointOfSale, previous, showOrigins = false, voucherKind } = options;
+  const { accept, arcaOnly, message, onPick, pointOfSale, previous, showOrigins = false, voucherKind } = options;
   const { environment } = session.runtime;
   // Comprobantes por tanda: los primeros y cada "cargar mas".
   const pageSize = resolveRowsPerList(session.runtime.config);
@@ -548,6 +554,8 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   const findPrevious = (): T | undefined =>
     previous?.pointOfSale === pointOfSale ? invoices.find((item: T) => item.number === previous.number) : undefined;
   const previousInList = findPrevious();
+  // Lo que arranca escrito al ingresar el numero a mano: el elegido antes o, si no sirvio, el ultimo ingresado.
+  let typedBefore = previous;
   let defaultChoice: Back | PickerChoice<T> | undefined =
     previous && !firstBatchPending ? (previousInList ?? BY_NUMBER) : undefined;
   // Lo escrito para filtrar y la marcada mientras la lista esta en pantalla: al terminar una carga se redibuja igual.
@@ -714,7 +722,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
           { ...lookup, salesPoints: pointOfSaleList(session, source.lookup.service) },
           voucherKind,
           pointOfSale,
-          previous,
+          typedBefore,
         );
 
         if (byNumber === BACK) {
@@ -730,6 +738,19 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         picked = byNumber;
       } else {
         picked = { invoice: answer, origin: originOf.get(answer) ?? ARCA_ORIGIN, pointOfSale };
+      }
+
+      const rejection = accept?.(picked);
+
+      if (rejection !== undefined) {
+        writeTerminalOutput(noticePanel(rejection, 'warning'));
+
+        if (answer === BY_NUMBER) {
+          typedBefore = { number: picked.invoice.number, pointOfSale: picked.pointOfSale };
+        }
+
+        defaultChoice = answer;
+        continue;
       }
 
       if (!onPick) {

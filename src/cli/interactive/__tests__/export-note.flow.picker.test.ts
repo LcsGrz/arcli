@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
@@ -187,5 +187,38 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
 
     expect(printed()).toContain('No existe la factura de exportación E N° 00004-00000099.');
     expect(printed()).not.toContain('ARCA no tiene');
+  });
+
+  it('con una factura E que la nota no puede ajustar, dice por qué y se elige otra sin volver a consultar ARCA', async () => {
+    vi.mocked(gateway.getVoucher).mockClear();
+    vi.mocked(gateway.getVoucher).mockImplementation(async (query) =>
+      query.arcaType === 19 && query.pointOfSale === 4 && query.number <= LAST_NUMBER
+        ? { ...invoice(query.number), ...(query.number === 39 ? { result: 'R' } : {}) }
+        : null,
+    );
+    onTestFinished(() => {
+      vi.mocked(gateway.getVoucher).mockImplementation(async (query) =>
+        query.arcaType === 19 && query.pointOfSale === 4 && query.number <= LAST_NUMBER ? invoice(query.number) : null,
+      );
+    });
+    script = createScript([
+      [/^¿Sobre qué factura de exportación E\?/, '00004-00000039'],
+      [/^¿Sobre qué factura de exportación E\?/, '00004-00000040'],
+      [/En qué moneda va la nota/, 'En USD'],
+      ...noteExportItem('500'),
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runExportNoteFlow(createSession(), kind);
+
+    expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
+    expect(printed()).toContain(`arcli ${command} -m 500 --ar 40 --apv 4 --testing --emitir`);
+    // La lista se cargó una vez: el último número de las facturas E y cada factura de la tanda, sin repetir ninguna.
+    expect(vi.mocked(gateway.getLastVoucherNumber).mock.calls.filter(([arcaType]) => arcaType === 19)).toHaveLength(1);
+
+    const asked = vi.mocked(gateway.getVoucher).mock.calls.map(([query]) => query.number);
+
+    expect(new Set(asked).size).toBe(asked.length);
   });
 });
