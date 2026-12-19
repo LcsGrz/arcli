@@ -147,10 +147,11 @@ describe('repetir un comprobante', () => {
     expect(printed()).not.toContain('en el punto de venta 3');
   });
 
-  it('con un tipo de documento que el asistente no maneja avisa y vuelve al tipo', async () => {
+  it('con un tipo de documento que el asistente no maneja avisa y sigue en la lista para elegir otro', async () => {
     script = createScript([
       [/comprobante querés repetir/, 'Factura C'],
       [/Cuál repetimos/, '00003-00000014'],
+      [/Cuál repetimos/, BACK],
       [/comprobante querés repetir/, BACK],
     ]);
 

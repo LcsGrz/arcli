@@ -24,7 +24,7 @@ import {
   copiedReceiverNotice,
   copyInvoiceAmounts,
   copyInvoiceReceiver,
-  UNSUPPORTED_DOCUMENT_TYPE_NOTICE,
+  unsupportedDocumentNotice,
 } from '../../modules/interactive/invoice-copy';
 import {
   billingRuleEnv,
@@ -225,6 +225,8 @@ export function repeatSteps(
       run: async (state, { previous }) => {
         const voucherKind = requireStepValue(state.voucherKind, 'voucherKind');
         const picked = await pickInvoice(withChosenPointOfSale(session, state.pointOfSale), {
+          // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otro.
+          accept: ({ invoice }) => unsupportedDocumentNotice(invoice),
           message: '¿Cuál repetimos?',
           pointOfSale: requireStepValue(state.pointOfSale ?? pointOfSale, 'pointOfSale'),
           previous:
@@ -239,13 +241,8 @@ export function repeatSteps(
         }
 
         const original = picked.invoice;
-        const receiver = copyInvoiceReceiver(original);
-
-        if (!receiver) {
-          writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
-
-          return BACK;
-        }
+        // Uno que no se puede copiar ya lo descarto el selector (`accept`).
+        const receiver = requireStepValue(copyInvoiceReceiver(original), 'el receptor de la factura');
 
         const copy = copyInvoiceAmounts(original, voucherKind.letter);
         const foreign = foreignCurrencyOf(original);

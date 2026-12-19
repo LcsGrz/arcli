@@ -192,12 +192,13 @@ describe('notas: volver y cambiar respuestas', () => {
     ).toEqual([undefined, 'periodo', 'periodo']);
   });
 
-  it('con un tipo de documento que el asistente no maneja avisa y vuelve a la asociación', async () => {
+  it('con un tipo de documento que el asistente no maneja avisa y sigue en la lista para elegir otra', async () => {
     script = createScript([
       [/Sobre qué comprobante/, 'Facturas'],
       [/Qué factura\?/, 'Factura C'],
       [/A qué la asociamos/, 'A una factura'],
       [/Sobre qué factura C/, '00003-00000014'],
+      [/Sobre qué factura C/, BACK],
       [/A qué la asociamos/, BACK],
       [/Sobre qué comprobante/, BACK],
     ]);

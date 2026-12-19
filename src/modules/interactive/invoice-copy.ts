@@ -97,7 +97,7 @@ export interface InvoiceReceiverCopy {
 }
 
 /** El aviso cuando el comprobante tiene un tipo de documento que `copyInvoiceReceiver` no reconoce. */
-export const UNSUPPORTED_DOCUMENT_TYPE_NOTICE =
+const UNSUPPORTED_DOCUMENT_TYPE_NOTICE =
   'El comprobante tiene un tipo de documento que el asistente no soporta. Usá los flags del CLI.';
 
 /**
@@ -119,6 +119,11 @@ export function copyInvoiceReceiver(invoice: IssuedVoucher): InvoiceReceiverCopy
     documentType,
     ivaCondition: consumer ? 'consumidor-final' : undefined,
   };
+}
+
+/** Por que no se puede copiar el receptor de un comprobante (un tipo de documento que ARCLI no maneja), o `undefined`. */
+export function unsupportedDocumentNotice(invoice: IssuedVoucher): string | undefined {
+  return copyInvoiceReceiver(invoice) ? undefined : UNSUPPORTED_DOCUMENT_TYPE_NOTICE;
 }
 
 const COPIED_DOCUMENT_LABELS: Record<BillingDocumentType, string> = {
