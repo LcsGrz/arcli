@@ -1,4 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
+import { isPromptCancellation } from '../../lib/errors/prompt-cancellation';
+import { isQueryCancelled } from '../../lib/errors/query-cancelled';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import type { Clock } from '../../lib/time/clock';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
@@ -76,6 +78,9 @@ function lookupFailedWarning(error: unknown, data: ClientData, cuit: string): st
   return `No se pudo consultar el padrón de ARCA: ${reason}. Se guardó con lo escrito.${rest ? ` ${rest}` : ''}${suggestion}${later}`;
 }
 
+/** Ctrl+C mientras se esperaba al padrón: no es un padrón que falló, sigue de largo tal cual para que corte. */
+const isCancellation = (error: unknown) => isPromptCancellation(error) || isQueryCancelled(error);
+
 async function lookup(options: Pick<ClientPadronOptions, 'gateway'>, cuit: string): Promise<Taxpayer | null> {
   const gateway = await options.gateway();
 
@@ -106,6 +111,10 @@ export async function completeClientFromPadron(
   try {
     taxpayer = await lookup(options, cuit);
   } catch (error) {
+    if (isCancellation(error)) {
+      throw error;
+    }
+
     return { data, warnings: [lookupFailedWarning(error, data, cuit)] };
   }
 
@@ -142,6 +151,10 @@ export async function padronChangesFor(
   try {
     taxpayer = await lookup(options, cuit);
   } catch (error) {
+    if (isCancellation(error)) {
+      throw error;
+    }
+
     const { reason, rest } = padronFailureParts(error);
     const suggestion = [rest, error instanceof AppError ? error.suggestion : undefined].filter(Boolean).join(' ');
 
