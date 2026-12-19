@@ -3,7 +3,7 @@ import type { BankAccount } from '../config/bank-accounts';
 import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { extrasWithCountry, resolveNamedClientCountry } from './client-country';
+import { dropOldCountryCuit, extrasWithCountry, resolveNamedClientCountry } from './client-country';
 import { clientAlreadyExistsError, clientNotFoundError, type SimilarClient } from './client-errors';
 import {
   applyHabitualChanges,
@@ -232,7 +232,8 @@ export async function editClient(
   // Que exista, antes de la red (la tabla de países, el padrón), y los valores habituales en su familia.
   const client = await findClient(store, ref);
   const habitual = habitualChangesOf(client, parsed, options.bankAccounts ?? []);
-  const changes = await withCountry(parsed, options.countries, client.extras);
+  const country = dropOldCountryCuit(client, await withCountry(parsed, options.countries, client.extras));
+  const { changes } = country;
   let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
 
   if (options.refreshFromPadron) {
@@ -265,7 +266,11 @@ export async function editClient(
     expectedUpdatedAt: options.expectedUpdatedAt ?? client.updatedAt,
   });
 
-  return { client: updated, saved: true, warnings: fromPadron.warnings };
+  return {
+    client: updated,
+    saved: true,
+    warnings: country.warning === undefined ? fromPadron.warnings : [...fromPadron.warnings, country.warning],
+  };
 }
 
 /**

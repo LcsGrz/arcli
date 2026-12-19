@@ -1,8 +1,9 @@
+import { formatCuit } from '../../lib/identity/format-cuit';
 import { normalizeSearchText } from '../../lib/text/search';
 import type { ExportCountry } from '../export/export.types';
 
 import { type ClientCountries, resolveClientCountry } from './client-input';
-import type { ClientData } from './client-store';
+import type { ClientChanges, ClientData } from './client-store';
 import { isForeignClient } from './saved-client';
 
 /**
@@ -101,16 +102,27 @@ function sameCountry(client: ClientData, receiver: ForeignReceiver): boolean {
   return written !== undefined && written !== '' && saved !== undefined && textKey(saved) === textKey(written);
 }
 
+/** Un dato que tiene uno solo de los dos, o ninguno, no los distingue; si los dos lo tienen, tiene que coincidir. */
+function bothOrEither(
+  saved: string | undefined,
+  given: string | undefined,
+  same: (saved: string, given: string) => boolean,
+): boolean {
+  return saved === undefined || given === undefined || same(saved, given);
+}
+
 /**
  * El cliente del exterior ya guardado que es este receptor (CLIENTES-1 PR 5, decidido el 5/12; uno local se reconoce
  * por su documento). Uno del exterior (`isForeignClient`) del mismo país (`sameCountry`) es el mismo:
  *
  * - con el mismo ID impositivo, sin espacios ni guiones y en mayúsculas;
- * - si el receptor no tiene ID impositivo, uno que tampoco tiene, con el mismo nombre (sin tildes ni mayúsculas), el
- *   mismo CUIT del país si el receptor lo tiene, y el mismo domicilio si los dos tienen (uno con otro ID impositivo o en
- *   otro domicilio puede ser otra empresa con el mismo nombre).
+ * - si el receptor no tiene ID impositivo, uno que tampoco tiene, con el mismo nombre (sin tildes ni mayúsculas), y el
+ *   mismo CUIT del país y el mismo domicilio si los dos tienen (uno con otro ID impositivo, otro CUIT del país o en otro
+ *   domicilio puede ser otra empresa con el mismo nombre).
  *
- * Regla propia de ARCLI.
+ * Da lo mismo en los dos sentidos: el guardado sin CUIT del país es el mismo que el receptor con él, y al revés
+ * (decidido el 17/12; antes solo valía en uno y guardar con `--cuit-pais` duplicaba al guardado sin él). Si varios
+ * sirven, el que coincide en más datos. Regla propia de ARCLI.
  */
 export function findSameForeignClient<C extends ClientData>(
   clients: readonly C[],
@@ -131,14 +143,54 @@ export function findSameForeignClient<C extends ClientData>(
     return undefined;
   }
 
-  return candidates.find(
+  const sameCuit = (saved: string, given: string) => saved === given;
+  const sameAddress = (saved: string, given: string) => textKey(saved) === textKey(given);
+  const matches = candidates.filter(
     (client) =>
       !client.idImpositivo?.trim() &&
       client.nombre !== undefined &&
       textKey(client.nombre) === name &&
-      (receiver.cuitPais === undefined || client.cuitPais === receiver.cuitPais) &&
-      (receiver.domicilio === undefined ||
-        client.domicilio === undefined ||
-        textKey(client.domicilio) === textKey(receiver.domicilio)),
+      bothOrEither(client.cuitPais, receiver.cuitPais, sameCuit) &&
+      bothOrEither(client.domicilio, receiver.domicilio, sameAddress),
   );
+  // Con el duplicado que dejaba la regla vieja (uno sin CUIT del país y otro con él), gana el que coincide en lo que
+  // tiene: primero el mismo CUIT del país, después el mismo domicilio; entre iguales, el orden recibido (último uso).
+  const score = (client: C) =>
+    (bothHave(client.cuitPais, receiver.cuitPais) ? 2 : 0) + (bothHave(client.domicilio, receiver.domicilio) ? 1 : 0);
+
+  return matches.reduce<C | undefined>(
+    (best, client) => (best && score(best) >= score(client) ? best : client),
+    undefined,
+  );
+}
+
+/** Si los dos tienen el dato (entre los que ya coinciden, es que es el mismo). */
+function bothHave(saved: string | undefined, given: string | undefined): boolean {
+  return saved !== undefined && given !== undefined;
+}
+
+/**
+ * Al cambiar el país de un cliente del exterior sin pasar el CUIT del país nuevo, se borra el del anterior (decidido el
+ * 17/12): el CUIT del país es de cada país (la tabla de ARCA, `FEXGetPARAM_DST_CUIT`), así que el viejo con el país
+ * nuevo estaría mal en la próxima E. Lo mismo hace la E con `--pais-destino` frente al archivo o al cliente guardado
+ * (`discardExportOverridden`, `resolveExportReceiver`). El ID impositivo es del cliente: no cambia. Con el aviso
+ * de lo que se borró; sin cambio de país, los cambios como estaban.
+ */
+export function dropOldCountryCuit(
+  client: Pick<ClientData, 'cuitPais' | 'pais'>,
+  changes: ClientChanges,
+): { readonly changes: ClientChanges; readonly warning?: string } {
+  if (
+    changes.pais === undefined ||
+    changes.pais === client.pais ||
+    client.cuitPais === undefined ||
+    changes.cuitPais !== undefined
+  ) {
+    return { changes };
+  }
+
+  return {
+    changes: { ...changes, cuitPais: null },
+    warning: `Se borró el CUIT del país ${formatCuit(client.cuitPais)}: era del país anterior.`,
+  };
 }

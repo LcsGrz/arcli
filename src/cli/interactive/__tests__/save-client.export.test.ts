@@ -231,4 +231,20 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
 
     expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toEqual([]);
   });
+
+  it('el ya guardado sin CUIT del país: no se ofrece, se le suma el que fue a ARCA y se avisa, sin crear otro', async () => {
+    await seedClients({ alias: 'otra', idImpositivo: '98 7654321', nombre: 'Otra Empresa', pais: 212 });
+    const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    script = createScript([...TYPED_CLIENT, ...SERVICES_UNTIL_EMIT, [/Guardamos la actividad 620100/, 'No']]);
+
+    await runExportFlow(createSession());
+
+    expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toEqual([]);
+    expect(await savedClient('otra')).toMatchObject({ cuitPais: '55000002126', nombre: 'Otra Empresa' });
+    const notices = stripAnsi(errors.mock.calls.map(([chunk]) => String(chunk)).join(''));
+
+    expect(notices.replace(/[\s│╏]+/g, ' ')).toContain(
+      'Ya es tu cliente otra: no se guardó de nuevo; se le sumó el CUIT del país.',
+    );
+  });
 });

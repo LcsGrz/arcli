@@ -1,6 +1,6 @@
-import { clientCountryName } from '../../modules/clients/client-country';
 import { clientDisplayName, formatClientDocument } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
+import { formatForeign } from '../../modules/clients/clients.presenter';
 import { padEndVisible, uiSymbol, visibleWidth } from '../../ui';
 
 import type { FilterListRow } from './filter-list';
@@ -12,17 +12,9 @@ import type { FilterListRow } from './filter-list';
  * guiones) y email, sin tildes.
  */
 
-/** Lo que sigue al nombre: el documento o, uno del exterior, su país. */
+/** Lo que sigue al nombre: el documento o, uno del exterior, su país como en `arcli clientes` (`formatForeign`). */
 function identityOf(client: StoredClient): string | undefined {
-  const document = formatClientDocument(client);
-
-  if (document !== undefined || client.pais === undefined) {
-    return document;
-  }
-
-  const country = clientCountryName(client);
-
-  return country === undefined ? `Exterior (${client.pais})` : `Exterior ${uiSymbol('separator')} ${country}`;
+  return formatClientDocument(client) ?? formatForeign(client);
 }
 
 /** Las filas, en el orden recibido (los más usados arriba), con el alias alineado en su columna. */

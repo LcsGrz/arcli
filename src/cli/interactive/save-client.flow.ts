@@ -1,6 +1,6 @@
 import { normalizeClientAlias, proposeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientData, ClientStore } from '../../modules/clients/client-store';
-import { lookupClientToOffer, saveEmittedClient } from '../../modules/clients/client-to-save';
+import { completeRecognizedClient, lookupClientToOffer, saveEmittedClient } from '../../modules/clients/client-to-save';
 import { describeEmittedClientSave } from '../../modules/clients/client-warnings.presenter';
 import { type ArcliConfig, isSaveClientOffered } from '../../modules/config/config.schemas';
 import { type ClientOffer, clientOfferOffNotice, clientToSave } from '../../modules/interactive/steps/client-offer';
@@ -68,9 +68,14 @@ export async function offerSavingClient(
 
   const clients = openLocalClients(config);
   // Una base que no se puede leer no se ofrece ni se avisa de nuevo: ya avisó al facturar.
-  const offer = decide(await lookupClientToOffer(clients.store, emitted.receiver));
+  const lookup = await lookupClientToOffer(clients.store, emitted.receiver);
+  const offer = decide(lookup);
 
   if (!offer) {
+    if (lookup.kind === 'read' && lookup.saved) {
+      await completeAndReport(clients, lookup.saved, emitted.receiver);
+    }
+
     return;
   }
 
@@ -165,6 +170,21 @@ async function saveAndReport(runtime: SaveClientRuntime, clients: ClientStore, d
   }
 
   writeNotices(warnings);
+}
+
+/** El receptor ya guardado, con el CUIT del país que le faltaba (como `--guardar-cliente`) y su aviso. */
+async function completeAndReport(
+  clients: ReturnType<typeof openLocalClients>,
+  saved: Parameters<typeof completeRecognizedClient>[1],
+  data: ClientData,
+): Promise<void> {
+  const completed = await completeRecognizedClient(clients.store, saved, data);
+
+  if (completed) {
+    writeNotices(describeEmittedClientSave(completed).warnings);
+  }
+
+  writeNotices(clients.takeBackupWarnings());
 }
 
 /** La base de comprobantes, abierta recién al vincular: lo emitido ya se guardó antes del PDF. */
