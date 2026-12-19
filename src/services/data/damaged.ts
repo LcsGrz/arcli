@@ -227,6 +227,7 @@ async function rebuildMissing(
   publishBuilt(spec, temporary, 'fail');
 
   return {
+    missing: true,
     ...(restoredFrom === undefined ? {} : { restoredFrom }),
     ...(setAside === undefined ? {} : { setAside: setAside.path }),
   };

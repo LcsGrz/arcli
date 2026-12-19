@@ -45,7 +45,10 @@ describe('la fuente de la base nueva (ARQ-12 PR 4b)', () => {
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(outcome).toMatchObject({ kind: 'saved', recovered: { restoredFrom: replaced, setAside: replaced } });
+    expect(outcome).toMatchObject({
+      kind: 'saved',
+      recovered: { missing: true, restoredFrom: replaced, setAside: replaced },
+    });
     expect(caes(file)).toEqual([cae(1), NEXT.cae]);
   });
 
@@ -116,7 +119,7 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(outcome).toMatchObject({ recovered: { setAside: aside } });
+    expect(outcome).toMatchObject({ recovered: { missing: true, setAside: aside } });
     expect(readFileSync(`${aside}-journal`, 'utf8')).toBe('el suyo');
     expect(readFileSync(join(folder, 'comprobantes.rota-2026-11-26-120000-2.db-journal'), 'utf8')).toBe('huérfano');
     expect(existsSync(join(folder, 'comprobantes.db-journal'))).toBe(false);

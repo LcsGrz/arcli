@@ -137,9 +137,12 @@ const consultCommand = (subject: LocalSaveSubject, number: number | string): str
 const voucherLabel = (subject: LocalSaveSubject): string =>
   `${subject.shortcut} ${subject.number} del punto de venta ${subject.pointOfSale}`;
 
-/** La base de comprobantes dañada o que faltaba, repuesta al escribir (también al vincular un cliente, CLIENTES-1). */
+/**
+ * La base de comprobantes dañada o que faltaba, repuesta al escribir (también al vincular un cliente, CLIENTES-1). Si
+ * faltaba, la apartada que trae es una que ya había (quizá vieja) y no se nombra: lo de ahora no está ahí.
+ */
 export function recoveryText(recovered: LocalDataRecovery): string {
-  const setAside = recovered.setAside && `\`${basename(recovered.setAside)}\``;
+  const setAside = !recovered.missing && recovered.setAside && `\`${basename(recovered.setAside)}\``;
   const restored = recovered.restoredFrom
     ? `se repuso desde la copia \`${basename(recovered.restoredFrom)}\``
     : 'se empezó una nueva, vacía';

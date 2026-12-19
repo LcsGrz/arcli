@@ -228,9 +228,11 @@ export interface SaveSideEffects {
  * (ARQ-12 PR 4b). Nada se borra.
  */
 export interface LocalDataRecovery {
+  /** `true` si la base no estaba (no se apartó nada ahora); si estaba dañada, no está. */
+  readonly missing?: true;
   /**
-   * Donde quedó la dañada: `comprobantes.danada-<día>-<hora>.db`, en la carpeta de la base (con su `-journal`). Si la
-   * base faltaba, la apartada más nueva que había; sin ninguna, no está.
+   * Donde quedó la dañada: `comprobantes.rota-<día>-<hora>.db`, en la carpeta de la base (con su `-journal`). Si la
+   * base faltaba (`missing`), la apartada más nueva que había, que puede ser vieja; sin ninguna, no está.
    */
   readonly setAside?: string;
   /** La copia desde la que se repuso (queda donde estaba); sin copia sana, no está y la base nueva salió vacía. */

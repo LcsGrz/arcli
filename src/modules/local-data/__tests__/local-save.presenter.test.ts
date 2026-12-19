@@ -115,6 +115,25 @@ describe('describeLocalSave', () => {
     ).toEqual(['La base no estaba: se repuso desde la copia `comprobantes-1.db`.']);
   });
 
+  // Faltaba la base: la apartada que trae es una que ya había (quizá vieja), no la de ahora. No se nombra ni se dice
+  // "dañada".
+  it.each([
+    [
+      'un restaurar cortado: la reemplazada es apartada y copia',
+      { restoredFrom: 'datos/comprobantes.reemplazada-1.db', setAside: 'datos/comprobantes.reemplazada-1.db' },
+      'La base no estaba: se repuso desde la copia `comprobantes.reemplazada-1.db`.',
+    ],
+    [
+      'borrada a mano, sin copias y con una rota vieja al lado',
+      { setAside: 'datos/comprobantes.rota-2026-10-01.db' },
+      'La base no estaba: se empezó una nueva, vacía.',
+    ],
+  ])('la base que faltaba con una apartada vieja (%s)', (_name, recovered, text) => {
+    expect(describeLocalSave(subject(42, { kind: 'saved', recovered: { missing: true, ...recovered } }))).toEqual([
+      text,
+    ]);
+  });
+
   it('la base dañada sin copia: se empezó una nueva', () => {
     expect(
       describeLocalSave(subject(42, { kind: 'saved', recovered: { setAside: 'datos/comprobantes.danada-1.db' } })),
