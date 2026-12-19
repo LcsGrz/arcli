@@ -13,6 +13,7 @@ import { parseConfigValue } from '../../../modules/config/config-value-parser';
 import { BACK } from '../../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../../services/files/local-files';
 import { noticePanel, stripAnsi } from '../../../ui';
+import { ResentSignalError } from '../../interruption';
 import { runCertificateMenu, runGenerateCertificate } from '../certificate.flow';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { askTextStep, chooseOne, chooseStep, confirm } from '../prompts';
@@ -715,6 +716,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
         return 'desinstalar' as never;
       });
+      vi.mocked(confirm).mockResolvedValueOnce(true);
 
       try {
         await runConfigMenu();
@@ -723,9 +725,50 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
         pluginStatus.mockReturnValue({ installed: false, path: '/tmp/plugins/pdf', version: '0.2.1' });
       }
 
+      expect(confirm).toHaveBeenCalledWith('¿Lo desinstalamos?', 'Sí, desinstalar', 'No, dejarlo', undefined, {
+        compactTop: true,
+        defaultAnswer: false,
+      });
+      expect(printed()).toContain('DESINSTALAR EL PLUGIN DE PDF');
+      expect(printed()).toContain('Se borra el plugin de esta computadora.');
       expect(uninstall).toHaveBeenCalledOnce();
       expect(install).not.toHaveBeenCalled();
       expect(printed()).toContain('Plugin de PDF desinstalado.');
+    });
+
+    it('desinstalar pide confirmación: "No" lo deja como estaba', async () => {
+      pluginStatus.mockReturnValue({ installed: true, installedVersion: '0.2.1', path: '/tmp/plugins/pdf' });
+      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
+      chooseStepMock.mockResolvedValueOnce('desinstalar');
+      vi.mocked(confirm).mockResolvedValueOnce(false);
+
+      try {
+        await runConfigMenu();
+      } finally {
+        pluginStatus.mockReset();
+        pluginStatus.mockReturnValue({ installed: false, path: '/tmp/plugins/pdf', version: '0.2.1' });
+      }
+
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(uninstall).not.toHaveBeenCalled();
+      expect(printed()).toContain('DESINSTALAR EL PLUGIN DE PDF');
+      expect(printed()).toContain('No se desinstaló nada: el plugin sigue instalado.');
+      expect(printed()).not.toContain('Plugin de PDF desinstalado.');
+    });
+
+    it('si la instalación falla, muestra el error y sigue en Configuración', async () => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+      install.mockRejectedValueOnce(new ConfigurationError('No se pudo descargar el navegador.'));
+      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
+      chooseStepMock.mockResolvedValueOnce('instalar');
+
+      await runConfigMenu();
+
+      expect(stripAnsi(stderr.mock.calls.map(([chunk]) => String(chunk)).join(''))).toContain(
+        'No se pudo descargar el navegador.',
+      );
+      expect(vi.mocked(chooseOne).mock.calls.map(([message]) => message)).toEqual(['Configuración', 'Configuración']);
     });
 
     it('instalado con otra version de arcli, ofrece actualizarlo o desinstalarlo', async () => {
@@ -800,13 +843,36 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     });
   });
 
-  it('un error inesperado al crear el acceso directo no se tapa', async () => {
+  it('un error inesperado al crear el acceso directo se muestra y sigue en Configuración', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
     createShortcut.mockImplementationOnce(() => {
       throw new TypeError('roto');
     });
-    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo');
+    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce('volver');
 
-    await expect(runConfigMenu()).rejects.toThrow('roto');
+    await runConfigMenu();
+
+    expect(stripAnsi(stderr.mock.calls.map(([chunk]) => String(chunk)).join(''))).toContain('roto');
+    expect(chooseOne).toHaveBeenCalledTimes(2);
+  });
+
+  it('con la segunda señal sale sin escribir nada ni volver a preguntar', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    vi.mocked(chooseOne).mockResolvedValueOnce('pdf');
+    chooseStepMock.mockRejectedValueOnce(new ResentSignalError('SIGINT'));
+
+    await expect(runConfigMenu()).rejects.toBeInstanceOf(ResentSignalError);
+    expect(stderr).not.toHaveBeenCalled();
+    expect(chooseOne).toHaveBeenCalledOnce();
+  });
+
+  it('Ctrl+C adentro de una opción sale de Configuración, como siempre', async () => {
+    vi.mocked(chooseOne).mockResolvedValueOnce('pdf');
+    chooseStepMock.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ExitPromptError' }));
+
+    await expect(runConfigMenu()).rejects.toThrow('x');
   });
 });
 

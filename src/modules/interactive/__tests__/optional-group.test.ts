@@ -636,6 +636,38 @@ describe('optionalGroup y finalize (NAV-5)', () => {
     expect(calls[1]?.selected).toEqual(['p', 'r']);
     expect(result?.values).toMatchObject({ p: 'v', r: 'r0', r2: 'r20' });
   });
+
+  it('lo que marcó la corrección de `finalize` sigue marcado y con su respuesta al volver desde el paso siguiente', async () => {
+    const { options, seen } = owned({ q: ['q1', 'q1'] });
+    // Q arranca marcado y se desmarca; `finalize` pide corregirlo (lo marca y lo pregunta). En "¿Emitimos?", Esc
+    // vuelve al paso siguiente al grupo, y de ahí, al grupo.
+    const { calls, pick } = scriptedPick([[]]);
+    const confirms: Array<typeof BACK | undefined> = [BACK];
+    let laterCalls = 0;
+    const later: WizardStep<Parent> = {
+      name: 'despues',
+      run: async () => {
+        laterCalls += 1;
+
+        return laterCalls === 2 ? BACK : {};
+      },
+    };
+    let failures = 0;
+    const result = await runWizard([group(options, pick, { preselected: () => ['q'] }), later], INITIAL, new Map(), {
+      confirm: async () => confirms.shift(),
+      finalize: (state) =>
+        state.values.q === 'q0' && failures++ === 0 ? { field: 'q', message: 'q está mal' } : undefined,
+    });
+
+    expect(calls.at(-1)?.selected).toEqual(['q']);
+    expect(calls.at(-1)?.choices.map((choice) => choice.description)).toEqual(['p0', 'q1', 'r0/r20']);
+    // Q se pregunta de nuevo desde lo corregido.
+    expect(seen).toEqual([
+      ['q', undefined],
+      ['q', 'q1'],
+    ]);
+    expect(result?.values.q).toBe('q1');
+  });
 });
 
 /*

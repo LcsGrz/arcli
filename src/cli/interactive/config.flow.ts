@@ -1,8 +1,7 @@
 import { Separator } from '@inquirer/core';
 import { join } from 'node:path';
 
-import { AppError } from '../../lib/errors/app-error';
-import { errorText, isFileSystemError } from '../../lib/files/file-error';
+import { errorText } from '../../lib/files/file-error';
 import { DOCS_SITE_URL } from '../../lib/links';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import {
@@ -43,9 +42,11 @@ import { BACK, type Back, runWizard, type WizardStep } from '../../modules/inter
 import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import { attentionPanel, bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
 import { type Synchronous, withConfigService } from '../config-service';
+import { ResentSignalError } from '../interruption';
+import { isPromptCancellation } from '../prompt-cancellation';
 import { startSpinner } from '../spinner';
 import type { GlobalCliOptions } from '../types';
 
@@ -499,6 +500,25 @@ async function runPdfPluginMenu(): Promise<void> {
   }
 
   if (action === 'desinstalar') {
+    // Volver a bajarlo son ~160 MB, o ~360 MB con el navegador: arranca en "No", como las otras que borran.
+    writeTerminalOutput(
+      attentionPanel(
+        'Desinstalar el plugin de PDF',
+        `Se borra el plugin de esta computadora${status.browserSource === 'descargado' ? ', con el navegador que descargó' : ''}. Para volver a generar PDF hay que instalarlo de nuevo (~160 MB, o ~360 MB si no tenés Chrome).`,
+      ),
+    );
+
+    if (
+      !(await confirm('¿Lo desinstalamos?', 'Sí, desinstalar', 'No, dejarlo', undefined, {
+        compactTop: true,
+        defaultAnswer: false,
+      }))
+    ) {
+      writeTerminalOutput(noticePanel('No se desinstaló nada: el plugin sigue instalado.', 'muted'));
+
+      return;
+    }
+
     plugin.uninstall();
     writeTerminalOutput(noticePanel('Plugin de PDF desinstalado.', 'success'));
 
@@ -569,19 +589,11 @@ type ConfigOption =
   | 'ver'
   | 'volver';
 
-/** Un error aca no corta el menu: se avisa y se puede seguir (por ejemplo, si no hay escritorio). */
-async function runDesktopShortcut(): Promise<void> {
-  try {
-    const environment = withInitializedConfig((service) => currentDesktopShortcutEnvironment(service.getPath()));
+/** Un error aca (por ejemplo, si no hay escritorio) lo muestra el menu de Configuracion, que sigue. */
+function runDesktopShortcut(): void {
+  const environment = withInitializedConfig((service) => currentDesktopShortcutEnvironment(service.getPath()));
 
-    writeTerminalOutput(formatDesktopShortcutAsText(createDesktopShortcut(undefined, environment)));
-  } catch (error) {
-    if (!(error instanceof AppError) && !isFileSystemError(error)) {
-      throw error;
-    }
-
-    await showAssistantError(error);
-  }
+  writeTerminalOutput(formatDesktopShortcutAsText(createDesktopShortcut(undefined, environment)));
 }
 
 function showConfig(): void {
@@ -664,25 +676,37 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
       return;
     }
 
-    if (option === 'ver') showConfig();
+    // Un error no saca al menu principal: se muestra y se sigue en Configuracion, como en Clientes y Consultas. Ctrl+C
+    // si sale, y con la segunda señal el proceso esta por terminar: no se escribe nada mas.
+    try {
+      await runConfigOption(option, flags);
+    } catch (error) {
+      if (isPromptCancellation(error) || error instanceof ResentSignalError) {
+        throw error;
+      }
 
-    if (option === 'revisar') {
-      const config = readConfig();
-
-      writeTerminalOutput(
-        formatConfigDoctorAsText(
-          buildConfigDoctorReport(config, new Date(), nodeLocalFiles, buildRuntimeChecks(config)),
-        ),
-      );
+      await showAssistantError(error);
     }
-
-    if (option === 'guiada') await runGuidedSetup(flags);
-    if (option === 'cambiar') await runChangeField(flags);
-    if (option === 'certificados') await runCertificateMenu();
-    if (option === 'cuentas') await runBankAccountsMenu();
-    if (option === 'pdf') await runPdfPluginMenu();
-    if (option === 'datos') await runLocalDataMenu(flags);
-    if (option === 'completado') await runCompletionMenu();
-    if (option === 'acceso-directo') await runDesktopShortcut();
   }
+}
+
+async function runConfigOption(option: Exclude<ConfigOption, 'volver'>, flags: EnvironmentFlags): Promise<void> {
+  if (option === 'ver') showConfig();
+
+  if (option === 'revisar') {
+    const config = readConfig();
+
+    writeTerminalOutput(
+      formatConfigDoctorAsText(buildConfigDoctorReport(config, new Date(), nodeLocalFiles, buildRuntimeChecks(config))),
+    );
+  }
+
+  if (option === 'guiada') await runGuidedSetup(flags);
+  if (option === 'cambiar') await runChangeField(flags);
+  if (option === 'certificados') await runCertificateMenu();
+  if (option === 'cuentas') await runBankAccountsMenu();
+  if (option === 'pdf') await runPdfPluginMenu();
+  if (option === 'datos') await runLocalDataMenu(flags);
+  if (option === 'completado') await runCompletionMenu();
+  if (option === 'acceso-directo') runDesktopShortcut();
 }

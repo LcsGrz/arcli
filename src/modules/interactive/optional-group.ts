@@ -185,9 +185,14 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
 
         marked = keepAvailable(def.options, [...new Set([...marked, ...failed])], context);
       }
-      // El resultado, con lo marcado que uso guardado para `reapply`.
+      // El resultado, con lo marcado que uso guardado para `reapply` y para la seleccion: lo que marco la correccion de
+      // `finalize` sigue marcado al volver al grupo.
       const finish = () => {
-        memo.set<OptionalGroupMemo<K, O>>({ ...(memo.get<OptionalGroupMemo<K, O>>() ?? refreshed), applied: marked });
+        memo.set<OptionalGroupMemo<K, O>>({
+          ...(memo.get<OptionalGroupMemo<K, O>>() ?? refreshed),
+          applied: marked,
+          marked,
+        });
 
         return def.write(composeOptionals(initial, marked, def.options, context, answers));
       };

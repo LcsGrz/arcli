@@ -562,12 +562,15 @@ export async function emitExportVoucher(
   let timedOut: readonly string[] = [];
   // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
+  // La base de clientes que abrió la emisión: sus avisos salen después del resultado, con el spinner parado (`notices`).
+  let clients: ReturnType<typeof openLocalClients> | undefined;
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
       emit: async ({ resolved, warnings }, interruption, onWaiting) => {
-        const clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
-        const outcome = await emitExport({
+        clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
+
+        return emitExport({
           ...interruption,
           clients: clients?.store,
           clock: systemClock,
@@ -581,10 +584,6 @@ export async function emitExportVoucher(
           runtime,
           warnings,
         });
-
-        writeSavedClientUseNotices(outcome.results, clients);
-
-        return outcome;
       },
       equivalentCommand: () =>
         buildExportEquivalentCommand(input, {
@@ -596,6 +595,7 @@ export async function emitExportVoucher(
       format: (result, { previewShown }) =>
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
       localSave: localSaveOfExport,
+      notices: (results) => writeSavedClientUseNotices(results, clients),
       generatePdf: (result, _previewed, pdf, delivery) =>
         offerExportPdf(runtime.config, { ...input, pdf }, result, delivery),
       pdf: input.pdf,
