@@ -12,13 +12,20 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
-- **Config:** en macOS y Linux, un `config.json` que otros usuarios podían leer queda solo para vos al emitir, guardar o correr `config revisar` (#481).
+- **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
+- **Asistente:** agregar o editar un cliente que no se puede guardar ya no pierde lo cargado: lo dice y deja corregir el dato (#473).
+- **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla (#474).
+- **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez (#474).
 
 <details><summary>Detalle</summary>
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
 
-**Permisos de la config.** `config.json` guarda tu CUIT y tus cuentas bancarias. ARCLI lo crea solo para vos desde la 2.0.0, pero uno de antes o copiado de otra computadora podía quedar legible por otros usuarios (permisos `644`). Ahora pasa a `600` cada vez que ARCLI lo guarda y también al emitir o correr `arcli config revisar`, sin reescribirlo; la carpeta de datos ya quedaba en `700` en esos mismos momentos. No hay aviso nuevo ni cambia `--json`. En Windows no cambia nada.
+**Agregar o editar un cliente que falla.** Con un alias de otro cliente, un país o un CUIT del país que no valen, o el padrón que no responde, el asistente mostraba el error y volvía al menú Clientes, y había que cargar todo de nuevo. Ahora Editar vuelve a la lista con lo cambiado y el cursor en ese dato, y Agregar abre "¿Qué querés corregir?" con lo cargado. El error nombra el dato como se ve en pantalla ("el CUIT del país"), no el flag. `arcli clientes agregar` y `editar` no cambian.
+
+**Un login por servicio.** ARCA rechaza un segundo login mientras el primero está vigente ("El CEE ya posee un TA valido"). Ahora las consultas que van a la vez al mismo servicio (facturación, padrón, constatación o exportación) esperan el mismo login, como ya pasaba en las tablas de la factura E; si falla, fallan con el mismo error y la siguiente lo vuelve a pedir.
+
+**Tickets que no quedan a medias.** El ticket se escribe en un archivo temporal de la misma carpeta, solo para vos, y después reemplaza al anterior. Los tickets ya guardados siguen sirviendo.
 
 </details>
 
