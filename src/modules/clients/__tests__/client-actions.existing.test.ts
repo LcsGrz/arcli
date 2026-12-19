@@ -41,46 +41,33 @@ function padron(): ClientPadronOptions {
 const countries = () => vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]);
 
 describe('addClient con un cliente del exterior que ya está guardado', () => {
-  it.fails(
-    'el mismo país y el mismo ID impositivo, escrito con espacios y en minúsculas: CLIENT_ALREADY_EXISTS, sin guardar otro',
-    async () => {
-      // Tests primero: pasa a it() al implementarlo.
-      const store = memoryClientStore([foreignClient()]);
-      const error = await failureOf(() =>
-        addClient(
-          store,
-          { idImpositivo: 'us 000 test', nombre: 'Acme Incorporated', paisDestino: '212' },
-          { padron: padron() },
-        ),
-      );
+  it('el mismo país y el mismo ID impositivo, escrito con espacios y en minúsculas: CLIENT_ALREADY_EXISTS, sin guardar otro', async () => {
+    const store = memoryClientStore([foreignClient()]);
+    const error = await failureOf(() =>
+      addClient(
+        store,
+        { idImpositivo: 'us 000 test', nombre: 'Acme Incorporated', paisDestino: '212' },
+        { padron: padron() },
+      ),
+    );
 
-      expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
-      expect(error.sugerencia).toContain('`arcli clientes editar`');
-      expect(store.created).toEqual([]);
-    },
-  );
+    expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
+    expect(error.sugerencia).toContain('`arcli clientes editar`');
+    expect(store.created).toEqual([]);
+  });
 
-  it.fails(
-    'el mismo país y el mismo nombre, sin ID impositivo en ninguno: CLIENT_ALREADY_EXISTS, sin guardar otro',
-    async () => {
-      // Tests primero: pasa a it() al implementarlo.
-      const store = memoryClientStore([foreignClient({ alias: undefined, idImpositivo: undefined })]);
-      const error = await failureOf(() =>
-        addClient(
-          store,
-          { nombre: 'ACME INC.', paisDestino: '212', telefono: '+1 305 555 0100' },
-          { padron: padron() },
-        ),
-      );
+  it('el mismo país y el mismo nombre, sin ID impositivo en ninguno: CLIENT_ALREADY_EXISTS, sin guardar otro', async () => {
+    const store = memoryClientStore([foreignClient({ alias: undefined, idImpositivo: undefined })]);
+    const error = await failureOf(() =>
+      addClient(store, { nombre: 'ACME INC.', paisDestino: '212', telefono: '+1 305 555 0100' }, { padron: padron() }),
+    );
 
-      expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
-      expect(error.sugerencia).toContain('`arcli clientes editar`');
-      expect(store.created).toEqual([]);
-    },
-  );
+    expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
+    expect(error.sugerencia).toContain('`arcli clientes editar`');
+    expect(store.created).toEqual([]);
+  });
 
-  it.fails('el país escrito por nombre, que es el guardado con el nombre de ARCA: CLIENT_ALREADY_EXISTS', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('el país escrito por nombre, que es el guardado con el nombre de ARCA: CLIENT_ALREADY_EXISTS', async () => {
     const store = memoryClientStore([
       foreignClient({ extras: { 'arcli.pais': { codigo: 212, nombre: 'ESTADOS UNIDOS' } } }),
     ]);

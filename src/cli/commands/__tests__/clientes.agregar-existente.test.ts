@@ -270,8 +270,7 @@ describe('arcli clientes agregar con uno ya guardado, sin poder preguntar', () =
   });
 
   // Cambio de contrato aprobado: antes se guardaba duplicado.
-  it.fails('uno del exterior con --json: CLIENT_ALREADY_EXISTS sin preguntar, y no lo duplica', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('uno del exterior con --json: CLIENT_ALREADY_EXISTS sin preguntar, y no lo duplica', async () => {
     await seedClients([foreignClient()]);
     asTerminal();
 
@@ -296,8 +295,7 @@ describe('arcli clientes agregar con uno ya guardado, sin poder preguntar', () =
     expect(await savedCount()).toBe(1);
   });
 
-  it.fails('uno del exterior sin terminal: CLIENT_ALREADY_EXISTS sin preguntar, y no lo duplica', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('uno del exterior sin terminal: CLIENT_ALREADY_EXISTS sin preguntar, y no lo duplica', async () => {
     await seedClients([foreignClient({ idImpositivo: undefined })]);
 
     const result = await run('clientes', 'agregar', '--nombre', 'Acme Inc.', '--pais-destino', '212');

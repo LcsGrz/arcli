@@ -55,6 +55,24 @@ export function clientAlreadyExistsError(campo: ClientUniqueField): AppError {
   );
 }
 
+/**
+ * Uno del exterior que ya está guardado (`findSameForeignClient`: el mismo país y el mismo ID impositivo o, sin él, el
+ * mismo nombre). No tiene documento, pero es el mismo caso que uno con el documento de otro: `campo` es `documento`
+ * para no sumar un valor al contrato de `detalles.campo`.
+ */
+export function foreignClientAlreadyExistsError(byTaxId: boolean): AppError {
+  return new AppError(
+    byTaxId
+      ? 'Ya hay un cliente del exterior guardado con ese país y ese ID impositivo.'
+      : 'Ya hay un cliente del exterior guardado con ese país y ese nombre.',
+    {
+      code: 'CLIENT_ALREADY_EXISTS',
+      details: { campo: 'documento' satisfies ClientUniqueField },
+      suggestion: 'Editá el cliente que ya está con `arcli clientes editar`.',
+    },
+  );
+}
+
 /** Otro ARCLI guardó un cambio del cliente entre que se leyó y se quiso guardar: no se pisa lo suyo. */
 export function clientChangedError(): AppError {
   return new AppError('Otro ARCLI cambió este cliente mientras lo editabas: volvé a abrirlo.', {
