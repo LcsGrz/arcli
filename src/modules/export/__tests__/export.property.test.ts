@@ -132,12 +132,15 @@ describe('items de la E (propiedades)', () => {
 
           expect(parsed.description.trim()).not.toBe('');
           expect(parsed.quantity).toBeGreaterThan(0);
-          expect(parsed.unitPrice).toBeGreaterThan(0);
+          // El precio va con signo: 0 lo acepta WSFEX (1800) y los negativos van con la unidad 99, que se
+          // valida después (`exportItemPriceProblem`). El parser solo garantiza un número finito.
+          expect(Number.isFinite(parsed.unitPrice)).toBe(true);
         } catch (error) {
           expect(isControlledInputError(error)).toBe(true);
         }
       }),
-      { numRuns: 300 },
+      // Contraejemplos de CI (semillas 548517881 y 1343516753): precio 0 y negativo son lecturas válidas.
+      { examples: [['!|1|0'], ['!|1|-1']], numRuns: 300 },
     );
   });
 });
