@@ -89,7 +89,7 @@ Para no cargarlo dos veces, el receptor de lo que emitís se puede guardar en la
 arcli fc --cuit 30711111111 --ir-ri -m 15000 --cs --emitir --guardar-cliente=acme
 ```
 
-Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (en la `E`, nombre, domicilio, país, CUIT del país e ID impositivo). Si ya es un cliente (por su documento o, en la `E`, por el mismo país y el mismo ID impositivo, o sin ID impositivo, uno que tampoco tiene, con el mismo nombre y domicilio), no cambia sus datos, lo avisa, vincula lo emitido y anota su último uso; con `--json`, `clienteGuardado` trae `nuevo: false`. Los detalles del flag y del lote están en [Guardar el cliente](cli-reference.md#guardar-el-cliente), y los de la pregunta del asistente en [Modo interactivo](modo-interactivo.md#guardar-el-receptor-como-cliente). Para que el asistente no lo pregunte más: **No volver a preguntar**, o `arcli config establecer asistente.ofrecerGuardarCliente no`.
+Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (en la `E`, nombre, domicilio, país, CUIT del país e ID impositivo). Si ya es un cliente (por su documento o, en la `E`, por el mismo país y el mismo ID impositivo, o sin ID impositivo, uno que tampoco tiene, con el mismo nombre y, si los dos los tienen, el mismo domicilio y CUIT del país), no cambia sus datos (salvo sumarle el CUIT del país si no lo tenía), lo avisa, vincula lo emitido y anota su último uso; con `--json`, `clienteGuardado` trae `nuevo: false`. Los detalles del flag y del lote están en [Guardar el cliente](cli-reference.md#guardar-el-cliente), y los de la pregunta del asistente en [Modo interactivo](modo-interactivo.md#guardar-el-receptor-como-cliente). Para que el asistente no lo pregunte más: **No volver a preguntar**, o `arcli config establecer asistente.ofrecerGuardarCliente no`.
 
 ## Editar
 
@@ -99,6 +99,7 @@ Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, n
 - `--sin-alias`, `--sin-nombre-fantasia`, `--sin-domicilio`, `--sin-email`, `--sin-telefono`, `--sin-contacto` y `--sin-notas` vacían ese dato.
 - `--sin-concepto`, `--sin-descripcion`, `--sin-alicuota`, `--sin-moneda`, `--sin-condicion-venta`, `--sin-cuenta`, `--sin-tipo-expo`, `--sin-idioma`, `--sin-incoterm` y `--sin-forma-pago` le sacan ese valor habitual.
 - `--padron` vuelve a traer del padrón la razón social, la condición de IVA y el domicilio, y pisa lo guardado. Si el padrón falla, no cambia nada.
+- `--pais-destino` con otro país borra el CUIT del país anterior, que es de ese país, y lo avisa; pasá `--cuit-pais` con el del país nuevo si lo tiene. El ID impositivo no cambia.
 
 ```bash
 arcli clientes editar acme --telefono "11 4444-5555" --sin-notas

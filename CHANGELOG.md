@@ -14,12 +14,19 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
 - **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
 - **Asistente:** agregar o editar un cliente que no se puede guardar ya no pierde lo cargado: lo dice y deja corregir el dato (#473).
+- **Factura E:** `--guardar-cliente` con el CUIT del país ya no duplica al cliente guardado sin él: le suma el CUIT a ese (#PR).
+- **Datos locales:** cambiar el país de un cliente del exterior sin `--cuit-pais` borra el CUIT del país anterior, con un aviso (#PR).
+- **Asistente:** la lista de clientes muestra el país de uno del exterior igual que `arcli clientes`: `Exterior · Estados Unidos (212)` (#PR).
 
 <details><summary>Detalle</summary>
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
 
 **Agregar o editar un cliente que falla.** Con un alias de otro cliente, un país o un CUIT del país que no valen, o el padrón que no responde, el asistente mostraba el error y volvía al menú Clientes, y había que cargar todo de nuevo. Ahora Editar vuelve a la lista con lo cambiado y el cursor en ese dato, y Agregar abre "¿Qué querés corregir?" con lo cargado. El error nombra el dato como se ve en pantalla ("el CUIT del país"), no el flag. `arcli clientes agregar` y `editar` no cambian.
+
+**Clientes del exterior con y sin CUIT del país.** Un cliente del exterior guardado sin CUIT del país y el mismo receptor emitido con `--cuit-pais` se reconocían en un solo sentido, y `--guardar-cliente` creaba otro cliente. Ahora el CUIT del país, como el domicilio, solo distingue si los dos lo tienen: es el mismo cliente, se le suma el CUIT que no tenía y el aviso lo dice. El asistente tampoco ofrece guardarlo de nuevo. Si los dos tienen CUIT del país y es distinto, siguen siendo dos clientes.
+
+**Cambiar el país de un cliente.** El CUIT del país es de cada país: `arcli clientes editar --pais-destino` (y el asistente) dejaba el del país anterior. Ahora, si no se pasa `--cuit-pais` con el país nuevo, se borra y sale en `avisos`; en `--json`, `exterior.cuitPais` queda en `null`. Con el mismo país, por código o por nombre, no se borra nada, y el ID impositivo no cambia.
 
 </details>
 

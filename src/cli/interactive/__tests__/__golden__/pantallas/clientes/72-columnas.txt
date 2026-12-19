@@ -7,7 +7,7 @@
 
 ? [lista con filtro] ¿Qué cliente?
   arranca en: (ninguna)
-  · acme-us  ACME LLC · Exterior (212) (busca tambien: acme-us)
+  · acme-us  ACME LLC · Exterior · país 212 (busca tambien: acme-us)
   · acme     ACME S.A. · CUIT 30-71222222-7 (busca tambien: acme Acme 30712222227 compras@acme.example)
   · coop     Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: coop 30709965812)
   · juan     Juan Pérez · DNI 12.345.678 (busca tambien: juan 12345678 juan@example.com)
@@ -47,7 +47,7 @@
 
 ? [lista con filtro] ¿Qué cliente?
   arranca en: acme     ACME S.A. · CUIT 30-71222222-7
-  · acme-us  ACME LLC · Exterior (212) (busca tambien: acme-us)
+  · acme-us  ACME LLC · Exterior · país 212 (busca tambien: acme-us)
   > acme     ACME S.A. · CUIT 30-71222222-7 (busca tambien: acme Acme 30712222227 compras@acme.example)
   · coop     Cooperativa Exenta Ltda · CUIT 30-70996581-2 (busca tambien: coop 30709965812)
   · juan     Juan Pérez · DNI 12.345.678 (busca tambien: juan 12345678 juan@example.com)
