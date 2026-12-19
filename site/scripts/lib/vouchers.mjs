@@ -1,5 +1,5 @@
 /**
- * Lee las paginas de `docs/comprobantes/` (las genera `yarn docs:comprobantes` desde `scripts/docs/comprobantes.ts`):
+ * Lee las paginas de `docs/comprobantes/` (las genera `bun run docs:comprobantes` desde `scripts/docs/comprobantes.ts`):
  * el titulo, la marca `<!-- arcli: familia=... icono=... orden=... -->` y la linea de comandos (`arcli fc` |
  * `arcli factura c`). Las usan el menu (`pages.mjs`) y `generated/comprobantes.json` (la portada).
  */

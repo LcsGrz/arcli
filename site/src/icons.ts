@@ -2,7 +2,7 @@
  * Iconos del sitio: trazos de 24x24, que `Icon.astro` dibuja con `stroke` (salvo las marcas: `github` y los sistemas
  * `windows`, `apple` y `linux`, que son rellenos y van con `filled`). La
  * portada los usa con `landing/LandingIcon.astro`, de puntas rectas. Los títulos del README usan algunos como SVG en
- * `docs/assets/iconos/`: si cambiás uno, `yarn docs:readme-iconos`.
+ * `docs/assets/iconos/`: si cambiás uno, `bun run docs:readme-iconos`.
  */
 export const ICONS = {
   descarga: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',

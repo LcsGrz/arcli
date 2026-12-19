@@ -26,7 +26,7 @@ interface ExtraInObject {
   readonly PtoVta: number;
 }
 
-// Lo controla `yarn typecheck`: si `SdkRequest` deja pasar el campo de más, el `@ts-expect-error` sobra y no compila.
+// Lo controla `bun run typecheck`: si `SdkRequest` deja pasar el campo de más, el `@ts-expect-error` sobra y no compila.
 it('una solicitud con un campo que el SDK no tiene no compila', () => {
   const known: Known = { PtoVta: 3 };
   const root: ExtraAtRoot = known;

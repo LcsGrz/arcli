@@ -158,7 +158,7 @@ describe('licenciasRechazadas', () => {
 describe('sbomDeProduccion', () => {
   const ref = (nombre) => `${nombre}@1.0.0`;
   const componente = (name, extra = {}) => ({ 'bom-ref': ref(name), name, version: '1.0.0', ...extra });
-  // Lo que npm sbom devuelve: todo lo instalado, con etiquetas de desarrollo que sobre el árbol de yarn pueden estar mal.
+  // Lo que npm sbom devuelve: todo lo instalado, con etiquetas de desarrollo que sobre un árbol hoisted pueden estar mal.
   const sbom = (extra = {}) => ({
     bomFormat: 'CycloneDX',
     metadata: { component: { 'bom-ref': ref('arcli') } },

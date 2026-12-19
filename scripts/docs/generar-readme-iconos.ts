@@ -1,7 +1,7 @@
 /**
  * Escribe `docs/assets/iconos/*.svg` desde `site/src/icons.ts` y pone los títulos del README con su ícono:
- *   yarn docs:readme-iconos                 # URLs a main (lo que se publica)
- *   yarn docs:readme-iconos --ref <rama>    # URLs a una rama, para ver el README en GitHub antes de mergear
+ *   bun run docs:readme-iconos                 # URLs a main (lo que se publica)
+ *   bun run docs:readme-iconos --ref <rama>    # URLs a una rama, para ver el README en GitHub antes de mergear
  * `scripts/docs/readme-iconos.test.ts` falla si quedaron desactualizados.
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

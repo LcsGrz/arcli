@@ -11,7 +11,7 @@ import { answerAssociated, CLIENT_CUIT, CLOCK_CONFIG, sdk, setClock, useClockFix
  * La solicitud exacta de cada comprobante (ARQ-4): lo que recibe el SDK y el XML que saldria a ARCA, con el SDK y
  * node-soap de verdad para la llamada que emite y el HTTP reemplazado. Cada caso es un archivo de
  * `__golden__/solicitudes/`: un cambio ahi es un cambio en lo que se le manda a ARCA. Se regeneran con
- * `yarn test src/cli/__tests__/arca-request.characterization.test.ts -u`.
+ * `bun run test src/cli/__tests__/arca-request.characterization.test.ts -u`.
  */
 
 vi.mock('@arcasdk/core', async (original) =>

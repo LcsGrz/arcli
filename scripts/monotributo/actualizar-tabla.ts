@@ -2,8 +2,8 @@
  * Actualiza la tabla de categorias del monotributo que viene con ARCLI (`src/modules/monotributo/monotributo.bundled.ts`),
  * el respaldo cuando no se puede leer la pagina de ARCA. Se corre a mano en cada release de febrero y agosto:
  *
- *   yarn monotributo:tabla              # lee https://www.afip.gob.ar/monotributo/categorias.asp
- *   yarn monotributo:tabla pagina.html  # o una copia guardada de la pagina
+ *   bun run monotributo:tabla              # lee https://www.afip.gob.ar/monotributo/categorias.asp
+ *   bun run monotributo:tabla pagina.html  # o una copia guardada de la pagina
  *
  * Usa el mismo parser y control que `arcli monotributo --actualizar`: si la pagina no pasa el control, no escribe nada.
  */
@@ -36,7 +36,7 @@ const rows = table.categories.map((category) => `    ${JSON.stringify(category)}
 
 writeFileSync(
   TARGET,
-  `// Generado por \`yarn monotributo:tabla\` (scripts/monotributo/actualizar-tabla.ts): no se edita a mano.
+  `// Generado por \`bun run monotributo:tabla\` (scripts/monotributo/actualizar-tabla.ts): no se edita a mano.
 import type { MonotributoTable } from './monotributo';
 
 /**

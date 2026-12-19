@@ -41,7 +41,7 @@ type RunCommand = (
 
 /** Lo que hace falta del entorno; en los tests se pasa a mano. */
 export interface DesktopShortcutEnvironment {
-  /** El ARCLI que corre; sin definir si es el codigo fuente (\`yarn dev\`): el acceso directo abre el instalado. */
+  /** El ARCLI que corre; sin definir si es el codigo fuente (\`bun run dev\`): el acceso directo abre el instalado. */
   readonly cliPath?: string;
   readonly commandInterpreter: string;
   readonly home: string;

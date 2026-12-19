@@ -23,8 +23,8 @@ Si el cambio le afecta a quien usa el CLI, sumá en `## [Sin publicar]` de `CHAN
 
 ## 3. Verificar
 
-- `yarn vitest run src/cli/__tests__/docs-sync.test.ts src/cli/__tests__/examples-valid.test.ts`: cada comando, flag y clave aparece en sus docs y en `llms.txt`, y cada ejemplo de facturación y cada JSON de `--cargar` de los docs pasa el parser real. El resto de los ejemplos (`config`, consultas, `certificado`) los corrés vos con `yarn dev`. Los tests solo miran nombres y sintaxis: las descripciones, los campos de JSON y los códigos de error los verificás vos contra el diff.
-- `yarn lint:prettier`; si falla por tablas desalineadas, `yarn lint:prettier:fix`.
-- Si cambió la ayuda del CLI, `yarn dev <comando> --ayuda` muestra lo mismo que dicen las docs.
+- `bun run vitest run src/cli/__tests__/docs-sync.test.ts src/cli/__tests__/examples-valid.test.ts`: cada comando, flag y clave aparece en sus docs y en `llms.txt`, y cada ejemplo de facturación y cada JSON de `--cargar` de los docs pasa el parser real. El resto de los ejemplos (`config`, consultas, `certificado`) los corrés vos con `bun run dev`. Los tests solo miran nombres y sintaxis: las descripciones, los campos de JSON y los códigos de error los verificás vos contra el diff.
+- `bun run lint:prettier`; si falla por tablas desalineadas, `bun run lint:prettier:fix`.
+- Si cambió la ayuda del CLI, `bun run dev <comando> --ayuda` muestra lo mismo que dicen las docs.
 
 **Listo cuando:** las verificaciones pasan y le reportás a la persona qué docs cambiaste, cuáles de la tabla revisaste sin que hiciera falta tocarlos y qué GIF de `docs/assets/` hay que regrabar (lo graba quien mantiene el repo, ver `docs/development.md`).

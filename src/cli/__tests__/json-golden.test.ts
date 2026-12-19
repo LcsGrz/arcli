@@ -19,7 +19,7 @@ import { createProgram } from '../program';
  * compara byte a byte con su archivo en `__golden__/`: exit code, stdout y stderr.
  *
  * Un cambio en esos archivos es un cambio de contrato (ver "Contrato público" en AGENTS.md). Para regenerarlos a
- * propósito: `yarn test src/cli/__tests__/json-golden.test.ts -u`, y revisar el diff.
+ * propósito: `bun run test src/cli/__tests__/json-golden.test.ts -u`, y revisar el diff.
  *
  * Lo no determinista sale de aca: el reloj fijo (`NOW`), el CAE y los numeros del SDK falso y la carpeta de config,
  * que en los archivos se ve como `<config>`, y el CSR, como `<csr>`.

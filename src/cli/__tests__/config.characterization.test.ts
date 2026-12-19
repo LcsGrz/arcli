@@ -30,7 +30,7 @@ import {
  *
  * Los archivos de `__golden__/configuracion/` son contrato (ver "Contrato público" en AGENTS.md). El texto de
  * `arcli config` y la ayuda, en `config.texto.txt` y `config.ayuda.txt`, no. Para regenerarlos a propósito:
- * `yarn test src/cli/__tests__/config.characterization.test.ts -u`, y revisar el diff.
+ * `bun run test src/cli/__tests__/config.characterization.test.ts -u`, y revisar el diff.
  */
 
 useConfigKeysFixture();

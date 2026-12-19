@@ -6,7 +6,7 @@ import { assertArcaTestingReady } from './arca-guard';
 
 /**
  * El `arcli` compilado contra ARCA testing, con tu config y tu certificado de testing. Solo local y a pedido
- * (`yarn build && yarn test:arca`): nunca en el CI, porque necesita credenciales. Todo corre con `--testing`, que el
+ * (`bun run build && bun run test:arca`): nunca en el CI, porque necesita credenciales. Todo corre con `--testing`, que el
  * helper agrega siempre, asi que no puede tocar produccion. Emite comprobantes de prueba, sin validez fiscal.
  */
 const CLI = resolve('dist/cli/index.js');

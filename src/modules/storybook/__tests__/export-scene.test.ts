@@ -7,7 +7,7 @@ import { renderStorybookShowcase } from '../showcase';
 /**
  * La escena `exportacion` del storybook: las pantallas de la factura E y sus notas (vista previa, aprobada, rechazada,
  * lista, lista vacía y detalle), fijadas antes de unificarlas con las de A, B y C. Cada terminal se compara con su
- * archivo de `__golden__/`; para regenerarlos a propósito, `yarn test <este archivo> -u` y revisar el diff.
+ * archivo de `__golden__/`; para regenerarlos a propósito, `bun run test <este archivo> -u` y revisar el diff.
  */
 
 // Lo que no es ASCII ni una letra del español: ARCLI_ASCII cambia bordes y símbolos, no el idioma.

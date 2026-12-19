@@ -120,7 +120,7 @@ function check(label, bin, args) {
   return `## ${label}\n${shown || result.error?.message || 'falló sin salida'}${rest}`;
 }
 
-// Un worktree de agente sin `yarn install` usa las herramientas del checkout principal.
+// Un worktree de agente sin `bun run install` usa las herramientas del checkout principal.
 function binPath(bin) {
   const local = join(root, 'node_modules', '.bin', bin);
   const main = process.env.CLAUDE_PROJECT_DIR && join(process.env.CLAUDE_PROJECT_DIR, 'node_modules', '.bin', bin);

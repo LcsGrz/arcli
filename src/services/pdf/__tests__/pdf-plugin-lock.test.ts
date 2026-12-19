@@ -10,7 +10,7 @@ interface LockEntry {
   readonly version?: string;
 }
 
-const REGENERATE = 'Regeneralo con `yarn pdf:lockfile` (scripts/pdf/regenerar-lockfile.mjs).';
+const REGENERATE = 'Regeneralo con `bun run pdf:lockfile` (scripts/pdf/regenerar-lockfile.mjs).';
 
 function readJson<T>(name: string): T {
   return JSON.parse(readFileSync(join(PDF_PLUGIN_LOCK_FOLDER, name), 'utf8')) as T;

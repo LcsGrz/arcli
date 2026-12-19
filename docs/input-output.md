@@ -1374,11 +1374,11 @@ Los errores son `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS` (con `detalles.campo
 }
 ```
 
-| Campo               | Tipo      | Descripción                                                                                     |
-| ------------------- | --------- | ----------------------------------------------------------------------------------------------- |
-| `reemplazado`       | `boolean` | Ya había un acceso directo de ARCLI en esa carpeta y se actualizó                               |
-| `ruta`              | `string`  | Ruta del acceso directo                                                                         |
-| `usaArcliInstalado` | `boolean` | Se creó desde el código fuente (`yarn dev`): abre el `arcli` instalado en lugar del que lo creó |
+| Campo               | Tipo      | Descripción                                                                                        |
+| ------------------- | --------- | -------------------------------------------------------------------------------------------------- |
+| `reemplazado`       | `boolean` | Ya había un acceso directo de ARCLI en esa carpeta y se actualizó                                  |
+| `ruta`              | `string`  | Ruta del acceso directo                                                                            |
+| `usaArcliInstalado` | `boolean` | Se creó desde el código fuente (`bun run dev`): abre el `arcli` instalado en lugar del que lo creó |
 
 `arcli completado --json`, `arcli completado instalar --json` y `arcli completado desinstalar --json` devuelven el estado del autocompletado:
 

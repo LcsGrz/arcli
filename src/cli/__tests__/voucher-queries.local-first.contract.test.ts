@@ -5,7 +5,7 @@ import { createProgram } from '../program';
 
 /**
  * Tests primero de LIBRO-1 PR 3a, el contrato (docs/backlog/diseno-libro-1.md, 4): `--arca` en `consultar` y `ultimos`,
- * en la ayuda y en `public-contract.txt` (`yarn contrato:actualizar`), y `origen` y `guardadoEl` documentados donde se
+ * en la ayuda y en `public-contract.txt` (`bun run contrato:actualizar`), y `origen` y `guardadoEl` documentados donde se
  * documentan esos comandos y su JSON. docs-sync.test.ts ya pide que `--arca` esté en algún doc y en llms.txt; esto pide
  * que esté donde se explican estos dos comandos.
  */

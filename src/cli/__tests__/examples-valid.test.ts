@@ -269,13 +269,18 @@ function shellWords(line: string): string[] {
   return words;
 }
 
-/** Los argumentos despues de `arcli` (o `yarn dev`), o null si la linea no es un comando de arcli. */
+/** Los argumentos despues de `arcli` (o `bun run dev`), o null si la linea no es un comando de arcli. */
 function arcliArgs(line: string): string[] | null {
   const words = shellWords(line);
-  const start = words.findIndex((word, index) => word === 'arcli' || (word === 'dev' && words[index - 1] === 'yarn'));
+  const start = words.findIndex(
+    (word, index) => word === 'arcli' || (word === 'dev' && /^(yarn|run)$/.test(words[index - 1] ?? '')),
+  );
 
-  // Antes de `arcli` solo puede haber variables de entorno (`ARCLI_ASCII=1 arcli ...`), `npx` o `yarn`.
-  if (start === -1 || !words.slice(0, start).every((word) => /^[A-Z_]+=/.test(word) || /^(npx|yarn)$/.test(word))) {
+  // Antes de `arcli` solo puede haber variables de entorno (`ARCLI_ASCII=1 arcli ...`), `npx`, `bun run` o `yarn`.
+  if (
+    start === -1 ||
+    !words.slice(0, start).every((word) => /^[A-Z_]+=/.test(word) || /^(npx|bun|run|yarn)$/.test(word))
+  ) {
     return null;
   }
 

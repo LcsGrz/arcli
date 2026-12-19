@@ -37,7 +37,7 @@ jobs:
 
   # Falla si el PR agrega una dependencia con una vulnerabilidad conocida de severidad alta o una licencia copyleft
   # fuerte. Mira solo lo que cambia el PR, de producción y de desarrollo. El control completo de las licencias de
-  # producción (lista permitida, LGPL, sin declarar) es scripts/licenses/check-licenses.mjs, en `yarn lint`.
+  # producción (lista permitida, LGPL, sin declarar) es scripts/licenses/check-licenses.mjs, en `bun run lint`.
   dependencias:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
