@@ -651,7 +651,9 @@ describe('runProcessWithSpawn', () => {
       timeoutMs: 10_000,
     });
 
-    expect(result).toMatchObject({ code: 1, output: expect.stringMatching(/ENOENT/) });
+    // El texto es del runtime (Node: `spawn … ENOENT`; Bun en Windows: `Executable not found in $PATH: "…"`); los dos
+    // nombran el programa.
+    expect(result).toMatchObject({ code: 1, output: expect.stringContaining('no-existe') });
   });
 });
 
