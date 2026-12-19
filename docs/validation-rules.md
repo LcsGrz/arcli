@@ -43,7 +43,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 - `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf` y `--guardar-cliente`, que solo sirven al emitir
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
 - `--iva-receptor` o `--ir` y cualquier `--ir-*`
-- un alias y su flag largo con valores distintos (`--pv 3 --punto-venta 4`, `--ir cf --iva-receptor ri`); con el mismo valor, valen
+- un alias y su flag largo con valores distintos (`--pv 3 --punto-venta 4`, `--ir cf --iva-receptor ri`); con el mismo valor, valen, aunque esté escrito de otra forma (`usd` y `USD`, `hoy` y la fecha de hoy)
 - `--ac` y `--at`
 - `--misma-moneda` y `--cotizacion-moneda` / `--cm`
 - `--condicion-venta` / `--cv` y `--sin-condicion-venta`

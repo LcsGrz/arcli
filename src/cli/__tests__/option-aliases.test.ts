@@ -32,6 +32,24 @@ async function parse(
   }
 }
 
+/** Hoy en Argentina, como D/M/YYYY. */
+function today(): string {
+  const [day, month, year] = new Intl.DateTimeFormat('es-AR', {
+    day: 'numeric',
+    month: 'numeric',
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+  })
+    .format(new Date())
+    .split('/');
+
+  return `${day}/${month}/${year}`;
+}
+
+function firstOfMonth(): string {
+  return today().replace(/^\d+\//, '1/');
+}
+
 const allCommands = (command: Command): Command[] => [command, ...command.commands.flatMap(allCommands)];
 
 describe('un alias y su flag largo juntos', () => {
@@ -60,6 +78,12 @@ describe('un alias y su flag largo juntos', () => {
     [['fa', '--iva-receptor', 'exento', '--ir', 'exento'], 'ivaReceptor', 'exento'],
     [['fe', '--moneda', 'USD', '--mda', 'USD'], 'moneda', 'USD'],
     [['fc', '--exportar-pdf', '--pdf'], 'pdf', true],
+    // El mismo dato escrito de otra forma: como lo usa el comando.
+    [['fe', '--mda', 'usd', '--moneda', 'USD'], 'mda', 'usd'],
+    [['fc', '--moneda', 'DOL', '--mda', 'USD'], 'moneda', 'DOL'],
+    [['fc', '--condicion-venta', 'Contado', '--cv', 'contado'], 'cv', 'contado'],
+    [['fc', '--vto', 'hoy', '--vencimiento', today()], 'vto', 'hoy'],
+    [['nca', '--pd', 'mes-actual', '--periodo-desde', firstOfMonth()], 'pd', 'mes-actual'],
   ])('con el mismo valor, %j vale', async (args, key, value) => {
     const { error, options } = await parse(...args);
 
@@ -70,6 +94,7 @@ describe('un alias y su flag largo juntos', () => {
   // `--ir` lo controla `resolveIvaReceptorFlags` (emisión y `clientes`), con el mismo error.
   it('--iva-receptor y --ir: con el mismo valor valen, con distintos el mismo error que el resto', () => {
     expect(resolveIvaReceptorFlags({ ir: 'exento', ivaReceptor: 'exento' })).toBe('exento');
+    expect(resolveIvaReceptorFlags({ ir: 'Exento ', ivaReceptor: 'exento' })).toBe('exento');
     expect(() => resolveIvaReceptorFlags({ ir: 'exento', ivaReceptor: 'consumidor-final' })).toThrow(
       '`--iva-receptor` y `--ir` son el mismo dato y llegaron con valores distintos ("consumidor-final" y "exento"): dejá uno.',
     );

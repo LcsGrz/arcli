@@ -1,6 +1,11 @@
 import type { Command, Option } from 'commander';
 
+import type { DateInputRole } from '../lib/dates/date-input-text';
+import { parseDateInputAsArcaDate } from '../lib/dates/relative-date';
 import { InputValidationError } from '../lib/errors/app-error';
+import { toArcaCurrencyCode } from '../modules/billing/currency-codes';
+import { formatSaleCondition } from '../modules/billing/sale-condition';
+import { systemClock } from '../services/time/system-clock';
 
 /**
  * Cada alias y su flag largo: el mismo dato con dos nombres. Si un comando declara los dos y se pasan juntos, valen
@@ -24,6 +29,38 @@ export const OPTION_ALIASES: Readonly<Record<string, string>> = {
   '--vto': '--vencimiento',
 };
 
+/** Una fecha como la usa el comando (`hoy` y la de hoy son la misma); si no se lee, el texto: el error lo da el comando. */
+function resolvedDate(role: DateInputRole): (value: string) => string {
+  return (value) => {
+    try {
+      return parseDateInputAsArcaDate(value, role, systemClock.now());
+    } catch {
+      return value.trim();
+    }
+  };
+}
+
+/**
+ * Cómo usa el comando el valor de cada flag largo, para comparar el dato y no cómo se escribió: `usd` y `USD`, `hoy` y
+ * la fecha de hoy. Los números ya llegan parseados; los que no están acá se comparan tal cual.
+ */
+const SAME_VALUE: Readonly<Record<string, (value: string) => unknown>> = {
+  '--condicion-venta': (value) => formatSaleCondition(value) ?? value,
+  '--iva-receptor': (value) => value.trim().toLowerCase(),
+  '--moneda': toArcaCurrencyCode,
+  '--periodo-desde': resolvedDate('from'),
+  '--periodo-hasta': resolvedDate('to'),
+  '--servicio-desde': resolvedDate('from'),
+  '--servicio-hasta': resolvedDate('to'),
+  '--vencimiento': resolvedDate('day'),
+};
+
+function normalized(long: string, value: unknown): unknown {
+  const normalize = SAME_VALUE[long];
+
+  return normalize && typeof value === 'string' ? normalize(value) : value;
+}
+
 function findOption(command: Command, flag: string): Option | undefined {
   return command.options.find((option) => option.long === flag);
 }
@@ -34,10 +71,14 @@ function describeValue(value: unknown): string {
 
 /**
  * Un alias y su flag largo, con lo que trajo cada uno: si los dos vinieron con valores distintos, el error de entrada
- * que los nombra. Con el mismo valor, o con uno solo, no hace nada.
+ * que los nombra. Con el mismo valor (aunque escrito de otra forma, ver `SAME_VALUE`), o con uno solo, no hace nada.
  */
 export function assertSameAliasValue(long: string, alias: string, longValue: unknown, aliasValue: unknown): void {
-  if (longValue !== undefined && aliasValue !== undefined && longValue !== aliasValue) {
+  if (
+    longValue !== undefined &&
+    aliasValue !== undefined &&
+    normalized(long, longValue) !== normalized(long, aliasValue)
+  ) {
     throw new InputValidationError(
       `\`${long}\` y \`${alias}\` son el mismo dato y llegaron con valores distintos (${describeValue(longValue)} y ${describeValue(aliasValue)}): dejá uno.`,
     );

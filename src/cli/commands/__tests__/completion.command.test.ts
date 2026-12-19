@@ -194,11 +194,21 @@ describe('arcli __completar sin candidatos', () => {
 });
 
 describe('arcli __completar: las E y el comprobante asociado', () => {
-  it('ultimos, consultar y constatar ofrecen fe, nde y nce', async () => {
+  it('ultimos y consultar ofrecen fe, nde y nce', async () => {
     expect(await complete('ultimos', 'fe')).toEqual(['fe']);
     expect(await complete('ultimos', 'n')).toEqual(expect.arrayContaining(['nca', 'nde', 'nce']));
     expect(await complete('consultar', 'nc')).toContain('nce');
-    expect(await complete('constatar', 'nd')).toContain('nde');
+  });
+
+  it('constatar no ofrece la E: la acepta, pero WSCDC en testing no la encuentra', async () => {
+    expect(await complete('constatar', 'nd')).toEqual(expect.arrayContaining(['nda', 'ndb', 'ndc', 'ndea']));
+    expect(await complete('constatar', 'nd')).not.toContain('nde');
+    expect(await complete('constatar', 'f')).not.toContain('fe');
+  });
+
+  it('la letra de la familia en mayúscula vale, como en el comando', async () => {
+    expect(await complete('nota-credito', 'A', '--ac', '')).toEqual(['fa', 'nca', 'nda', 'ra']);
+    expect(await complete('nota-credito', 'E', '--ac', '')).toEqual(['fe', 'nde', 'nce']);
   });
 
   it.each([[['nce']], [['nde']], [['nota-credito', 'e']], [['nota-debito', 'e']]])(

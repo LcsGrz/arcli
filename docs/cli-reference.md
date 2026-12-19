@@ -166,7 +166,7 @@ Todos los comandos con `--json` lo resuelven igual: el flag o, si no está, la c
 
 La ayuda también: `arcli fc --json --ayuda` (o `arcli fc --json ayuda`) la devuelve en JSON por stdout, con el formato de [Ayuda en JSON](input-output.md#ayuda-en-json). Acá cuenta solo el flag, no la clave `json`: la ayuda que pedís en la terminal sigue en texto.
 
-Un alias y su flag largo (`--pv` y `--punto-venta`, `--ir` y `--iva-receptor`, `--mda` y `--moneda`…) son el mismo dato: juntos valen si traen el mismo valor; con valores distintos, en cualquier comando, es `INPUT_VALIDATION_ERROR` y el mensaje nombra los dos.
+Un alias y su flag largo (`--pv` y `--punto-venta`, `--ir` y `--iva-receptor`, `--mda` y `--moneda`…) son el mismo dato: juntos valen si traen el mismo valor, aunque esté escrito de otra forma (`usd` y `USD`, `hoy` y la fecha de hoy); con valores distintos, en cualquier comando, es `INPUT_VALIDATION_ERROR` y el mensaje nombra los dos.
 
 ## Flags de comprobantes
 

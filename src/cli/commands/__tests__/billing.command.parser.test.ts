@@ -644,6 +644,16 @@ describe('billing.command.parser', () => {
     ).toThrow(message);
   });
 
+  // Un alias con su flag largo y el mismo valor es el mismo dato: no es un error.
+  it.each([
+    [['--iva-receptor', 'responsable-inscripto', '--ir', 'responsable-inscripto']],
+    [['--ir', 'responsable-inscripto', '--iva-receptor', 'responsable-inscripto', '--cs']],
+  ])('accepts --iva-receptor and --ir with the same value: %j', (flags) => {
+    const input = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--cuit', '20111111112', ...flags]), 'fa');
+
+    expect(input).toMatchObject({ ivaCondition: 'responsable-inscripto' });
+  });
+
   it('rejects an alicuota amount that is not in the Argentine format', () => {
     expect(() =>
       parseSingleInput(

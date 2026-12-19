@@ -11,12 +11,13 @@ arcli interactivo   # lo mismo, explícito
 
 ## Cuándo se abre y cuándo no
 
-| Situación                                              | Qué pasa                                                |
-| ------------------------------------------------------ | ------------------------------------------------------- |
-| `arcli` en una terminal (stdin y stdout son TTY)       | Se abre el asistente                                    |
-| `arcli interactivo`                                    | Se abre el asistente; sin terminal interactiva da error |
-| `arcli` sin terminal (pipe, CI, agente) o con `--json` | Muestra la ayuda                                        |
-| Cualquier comando con flags (`arcli fc -m 1000 …`)     | Sin cambios: el asistente nunca se mete en esos flujos  |
+| Situación                                                | Qué pasa                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------- |
+| `arcli` en una terminal (stdin y stdout son TTY)         | Se abre el asistente                                        |
+| `arcli interactivo`                                      | Se abre el asistente; sin terminal interactiva da error     |
+| `arcli --testing` o `arcli --produccion` en una terminal | Se abre el asistente en ese entorno; sin terminal, la ayuda |
+| `arcli` sin terminal (pipe, CI, agente) o con `--json`   | Muestra la ayuda                                            |
+| Cualquier comando con flags (`arcli fc -m 1000 …`)       | Sin cambios: el asistente nunca se mete en esos flujos      |
 
 El modo interactivo no agrega comandos de emisión ni cambia flags, claves de config ni el JSON. Es una capa encima del CLI.
 

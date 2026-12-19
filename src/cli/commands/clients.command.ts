@@ -201,8 +201,9 @@ function registerClientDataOptions(command: Command, verb: 'agregar' | 'editar')
 }
 
 /**
- * La condición de IVA de `--iva-receptor`, `--ir` o un `--ir-*`, como al facturar. Dos juntos es el error de siempre,
- * con `detalles.campo` como los demás datos del cliente (al facturar, `detalles` sigue en `null`).
+ * La condición de IVA de `--iva-receptor`, `--ir` o un `--ir-*`, como al facturar: `--iva-receptor` y `--ir` con valores
+ * distintos, o uno de ellos con un `--ir-*`, es el mismo error que al facturar, con `detalles.campo` como los demás datos
+ * del cliente (al facturar, `detalles` sigue en `null`).
  */
 function readIvaCondition(options: OptionValues): string | undefined {
   try {
