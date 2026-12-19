@@ -1,3 +1,4 @@
+import { onceUntilFailure } from '../../lib/concurrency/once';
 import type { FceObligationGateway } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
 
@@ -12,6 +13,38 @@ import type { BillingGateway, BillingRuntime } from './billing.types.internal';
 export interface BillingPreparationGateways {
   readonly billing: Pick<BillingGateway, 'getCurrencyCodes' | 'getQuotation'>;
   readonly padron: PadronGateway;
+}
+
+/**
+ * Los mismos gateways, con la cotizacion oficial consultada una vez por moneda y fecha: para un lote, que si no la pide a
+ * ARCA una vez por comprobante. `FEParamGetCotizacion` solo recibe `MonId` y, con `--misma-moneda`, `FchCotiz` (WSFEv1
+ * v4.7, p. 119): esa es la clave. Una consulta que falla no se guarda (`onceUntilFailure`): el comprobante siguiente
+ * vuelve a consultar, como cuando cada uno consultaba la suya.
+ */
+export function withQuotationsOncePerBatch<G extends BillingPreparationGateways>(
+  gateways: G,
+): Omit<G, 'billing'> & BillingPreparationGateways {
+  const { billing } = gateways;
+  const queries = new Map<string, () => Promise<number>>();
+
+  const getQuotation = (currencyCode: string, arcaDate?: string): Promise<number> => {
+    const key = `${currencyCode}|${arcaDate ?? ''}`;
+    let query = queries.get(key);
+
+    if (!query) {
+      query = onceUntilFailure(() =>
+        arcaDate === undefined ? billing.getQuotation(currencyCode) : billing.getQuotation(currencyCode, arcaDate),
+      );
+      queries.set(key, query);
+    }
+
+    return query();
+  };
+
+  return {
+    ...gateways,
+    billing: { getCurrencyCodes: billing.getCurrencyCodes?.bind(billing), getQuotation },
+  };
 }
 
 export interface PreparedBillingInput {

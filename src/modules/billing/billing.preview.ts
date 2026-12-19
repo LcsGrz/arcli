@@ -12,7 +12,12 @@ import {
 } from './billing.associated-lookup';
 import type { BatchItemError } from './billing.batch';
 import { type BatchPlan, prepareBatch, settleBatch } from './billing.batch-run';
-import { type BillingPreparationGateways, prepareBillingInput, resolveFceWarningsInOrder } from './billing.prepare';
+import {
+  type BillingPreparationGateways,
+  prepareBillingInput,
+  resolveFceWarningsInOrder,
+  withQuotationsOncePerBatch,
+} from './billing.prepare';
 import type { BillingCommandInput } from './billing.schemas';
 import { BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
@@ -55,7 +60,9 @@ export interface BillingPreviewItem {
 
 /** Completa, valida y arma la vista previa de una entrada del plan: lo de cada item de `previewBilling`. */
 function previewItemResolver(options: PreviewBillingOptions, service: BillingService) {
-  const { associated, extraWarnings = [], gateways, runtime } = options;
+  const { associated, extraWarnings = [], runtime } = options;
+  // Una consulta de cotizacion por moneda (y fecha) en todo el lote, no una por comprobante; solo en esta vista previa.
+  const gateways = withQuotationsOncePerBatch(options.gateways);
 
   // El asociado de una nota se consulta aca, una vez: la vista previa ya muestra su fecha y el tope de la NC, y la
   // emision usa la entrada completada sin volver a consultar.

@@ -230,11 +230,11 @@ describe('lo que se consulta antes de la vista previa', () => {
       shortcut: 'fa',
     });
 
+    // La cotizacion se consulta una vez en el lote, no una por comprobante.
     expect(events).toEqual([
       'ARCA getTaxpayer',
       'ARCA getQuotation',
       'ARCA getTaxpayer',
-      'ARCA getQuotation',
       'ARCA getObligation',
       'ARCA getObligation',
       'salida: vista previa, vista previa',
@@ -249,13 +249,7 @@ describe('lo que se consulta antes de la vista previa', () => {
     }));
     const { events } = await runBilling(['--cargar', path, '--emitir'], { config: { verificarFce: true } });
 
-    expect(events).toEqual([
-      'ARCA getQuotation',
-      'ARCA getQuotation',
-      'ARCA getQuotation',
-      'error: BATCH_VALIDATION_ERROR',
-      'fin: exit 1',
-    ]);
+    expect(events).toEqual(['ARCA getQuotation', 'error: BATCH_VALIDATION_ERROR', 'fin: exit 1']);
   });
 });
 
