@@ -20,12 +20,16 @@ const NPM_TEST_MS = 30_000;
 /** El primero, con npm frío (ver el beforeAll). */
 const NPM_WARM_UP_MS = 120_000;
 
+// Los scripts corren con Node, como en el CI y en la máquina de quien los usa. Con `bun test`, process.execPath es
+// bun, que en Windows no corre estos scripts igual (`--import tsx`, el npm que viene con Node).
+const NODE = process.versions.bun ? 'node' : process.execPath;
+
 /**
  * Corre el script con `spawnSync`, que bloquea el proceso: el límite de vitest no lo corta, así que se le pasa uno
  * propio, un poco menor, para que un npm colgado termine y el test falle diciendo por qué.
  */
 function correrScript(args, limiteMs, env = {}) {
-  const resultado = spawnSync(process.execPath, [script, ...args], {
+  const resultado = spawnSync(NODE, [script, ...args], {
     encoding: 'utf8',
     env: { ...process.env, ...env },
     timeout: limiteMs - 2_000,

@@ -63,10 +63,11 @@ jobs:
       - name: Test with coverage
         run: bun run test:coverage ${{ runner.os == 'Windows' && '--testTimeout=30000 --hookTimeout=30000' || '' }}
 
-      # La misma suite con el runner de Bun: que siga andando en los dos (una vez alcanza, no depende del Node).
+      # La misma suite con el runner de Bun, para que siga andando en los dos. No depende del Node: va en Linux y en
+      # Windows (con el mismo límite de 30 s que vitest ahí), una vez por SO.
       - name: Tests con bun test
-        if: runner.os == 'Linux' && matrix.node-version == 24
-        run: bun run test:bun
+        if: matrix.node-version == 24 && runner.os != 'macOS'
+        run: bun run test:bun ${{ runner.os == 'Windows' && '--timeout 30000' || '' }}
 
       - name: Build
         run: bun run build

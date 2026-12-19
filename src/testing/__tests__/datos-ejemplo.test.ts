@@ -30,8 +30,12 @@ function dataFolder(config?: Record<string, unknown>): string {
   return folder;
 }
 
+// Los scripts corren con Node, como en el CI y en la máquina de quien los usa. Con `bun test`, process.execPath es
+// bun, que en Windows no corre estos scripts igual (`--import tsx`, el npm que viene con Node).
+const NODE = process.versions.bun ? 'node' : process.execPath;
+
 function run(folder: string, args: readonly string[]) {
-  const result = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), ...args], {
+  const result = spawnSync(NODE, ['--import', import.meta.resolve('tsx'), ...args], {
     encoding: 'utf8',
     env: { ...process.env, ARCLI_CONFIG_DIR: folder },
   });
