@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { stripAnsi } from '../../../ui/primitives';
-import { formatCertificateStatusAsText } from '../certificate.presenter';
+import { formatCertificateStatusAsText, formatGeneratedRequestAsText } from '../certificate.presenter';
 
 const NOW = new Date('2026-11-04T12:00:00Z');
 
@@ -68,6 +68,26 @@ describe('formatCertificateStatusAsText', () => {
     expect(text).toContain('No se puede leer');
   });
 
+  it('un pedido cuya clave no se puede leer dice cuál es, debajo del pedido', () => {
+    const text = stripAnsi(
+      formatCertificateStatusAsText(
+        [
+          {
+            environment: 'testing',
+            pendingProblem: 'la clave privada .../1/testing.nueva.key: no tenés permiso',
+            pendingRequestPath: '/c/arcli/certificados/1/testing.nueva.csr',
+            unreadable: false,
+          },
+        ],
+        NOW,
+      ),
+    );
+
+    expect(text).toMatch(
+      /Hay un pedido sin importar: testing\.nueva\.csr[\s\S]*No se pudo leer la clave privada \.\.\.\/1\/testing\.nueva\.key: no tenés permiso\./,
+    );
+  });
+
   it('un certificado sin alias no muestra la fila, ni N/D (TUI-20)', () => {
     const text = stripAnsi(
       formatCertificateStatusAsText(
@@ -87,5 +107,24 @@ describe('formatCertificateStatusAsText', () => {
     expect(text).toMatch(/Vence\s+20\/11\/2027/);
     expect(text).not.toContain('Alias');
     expect(text).not.toContain('N/D');
+  });
+});
+
+describe('formatGeneratedRequestAsText', () => {
+  const request = {
+    alias: 'arcli',
+    csrPem: '-----BEGIN CERTIFICATE REQUEST-----',
+    cuit: '20123456786',
+    environment: 'testing' as const,
+    keyPath: '/c/arcli/certificados/1/testing.nueva.key',
+    requestPath: '/c/arcli/certificados/1/testing.nueva.csr',
+  };
+
+  it('sin certificado activo no habla del actual; con uno, dice que sigue andando', () => {
+    const flat = (hasActiveCertificate: boolean) =>
+      stripAnsi(formatGeneratedRequestAsText({ ...request, hasActiveCertificate })).replace(/[│\s]+/g, ' ');
+
+    expect(flat(false)).not.toContain('certificado actual');
+    expect(flat(true)).toContain('Tu certificado actual sigue andando hasta que importes el nuevo.');
   });
 });

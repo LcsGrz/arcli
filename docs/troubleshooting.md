@@ -119,14 +119,14 @@ arcli fc -m 1000 --pv 3 --cs --consumidor-final
 - **Síntoma:** `arcli certificado importar` corta con `El certificado no corresponde a la clave del último pedido` (`CERTIFICATE_KEY_MISMATCH`). No se toca la config.
 - **Causa:** el `.crt` se creó en ARCA con otro CSR: uno de un pedido anterior que descartaste con `--reemplazar`, uno armado en otra computadora o uno hecho con `openssl`.
 - **Solución:** en ARCA, creá el certificado con el CSR del último `arcli certificado generar` (está en `certificados/<CUIT>/<entorno>.nueva.csr`, junto a la config) y volvé a importar. Si el certificado es de un par que armaste con `openssl`, configuralo con `arcli config establecer cert.<entorno>` y `key.<entorno>`.
-- **Si dice que no se pudo leer la clave privada:** la clave existe pero tu usuario no tiene permiso, o la ruta es una carpeta. Revisá los permisos de ese archivo y de su carpeta, y volvé a importar. Si la ilegible es la clave del pedido pendiente (`<entorno>.nueva.key`) y no su carpeta, sale como `UNEXPECTED_ERROR`, con el mismo motivo.
+- **Si dice que no se pudo leer la clave privada:** la clave existe pero tu usuario no tiene permiso, o la ruta es una carpeta. Revisá los permisos de ese archivo y de su carpeta, y volvé a importar. Vale también para la clave del pedido pendiente (`<entorno>.nueva.key`); si el certificado es de la clave configurada, se importa igual.
 - **Documentación relacionada:** [Comando `arcli certificado`](cli-reference.md#comando-arcli-certificado)
 
 ### Al importar: otros rechazos del certificado
 
 - **Severidad:** a veces
 - **Síntoma:** `arcli certificado generar` o `importar` corta sin tocar la config. El código del JSON dice cuál es:
-  - `CERTIFICATE_REQUEST_PENDING` (`generar`): ya hay un pedido de ese entorno sin importar.
+  - `CERTIFICATE_REQUEST_PENDING` (`generar`): ya hay un pedido de ese entorno sin importar. Si además dice que no se pudo leer su clave, reponé el permiso de ese archivo y de su carpeta: `--reemplazar` no lo arregla.
   - `CERTIFICATE_INVALID`: el archivo no tiene un certificado X.509.
   - `CERTIFICATE_CUIT_MISMATCH`: el certificado es de otro CUIT que el de la config.
   - `CERTIFICATE_EXPIRED`: el `.crt` que querés cargar ya venció.

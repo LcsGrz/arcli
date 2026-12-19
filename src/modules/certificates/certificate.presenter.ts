@@ -119,7 +119,14 @@ export function formatGeneratedRequestAsText(request: GeneratedCertificateReques
       '',
       ...servicesSection(),
     ],
-    { footer: 'Tu certificado actual sigue andando hasta que importes el nuevo.', footerTone: 'muted', tone: color },
+    {
+      // Sin un certificado que ya ande, no hay "actual" del que hablar.
+      footer: request.hasActiveCertificate
+        ? 'Tu certificado actual sigue andando hasta que importes el nuevo.'
+        : undefined,
+      footerTone: 'muted',
+      tone: color,
+    },
   );
 
   // El CSR va suelto, sin bordes: se copia entero para pegarlo en ARCA.
@@ -217,6 +224,10 @@ function statusRows(status: CertificateStatus, now: Date): string[] {
     ? [
         '',
         `  ${toneText('!', 'warning')}  Hay un pedido sin importar: ${pathLink(status.pendingRequestPath, basename(status.pendingRequestPath))}`,
+        // Importar ese pedido va a fallar hasta que se arregle el permiso: se dice cual archivo, sin la ruta entera.
+        ...(status.pendingProblem
+          ? [`  ${toneText('x', 'danger')}  ${colorize(`No se pudo leer ${status.pendingProblem}.`, 'danger')}`]
+          : []),
       ]
     : [];
 
