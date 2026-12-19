@@ -375,30 +375,29 @@ describe('runWizard: datos editables en "¿Emitimos?" (TUI-29)', () => {
     expect(calls[1]?.state).toBe(calls[0]?.state);
   });
 
-  it('lo que se insistio antes de editar no vale para la edicion: si `finalize` falla de nuevo, vuelve al dueño', async () => {
+  it('al editar, si `finalize` falla de nuevo, vuelve al dueño con el error', async () => {
     const finalize: WizardFinalize<State> = (state) =>
       state.monto === '100' ? { field: 'monto', message: 'el monto no va' } : undefined;
     const { runs, steps } = scriptedSteps(
-      // El monto se insiste (100 dos veces) y se confirma igual; al editar la nota, finalize vuelve a fallar.
-      { monto: ['100', '100', '80'], nota: ['n1', 'n2'] },
-      { monto: {}, nota: { edit: editAs('nota') } },
+      // El monto se corrige y se confirma; al editar la nota y el monto, finalize vuelve a fallar.
+      { monto: ['100', '80', '100', '70'], nota: ['n1', 'n2'] },
+      { monto: { edit: editAs('monto') }, nota: { edit: editAs('nota') } },
     );
-    const { calls, confirm } = scriptedConfirm({ edit: ['nota'] });
+    const { calls, confirm } = scriptedConfirm({ edit: ['monto', 'nota'] });
 
     await runEditable(steps, {}, new Map(), { confirm, finalize });
 
-    // Primera pasada con la insistencia (monto, nota, monto con el error) y la edicion (nota): finalize falla de nuevo
-    // y vuelve al monto con el error, aunque antes se insistio. Cambia por TUI-50: despues del monto, la nota pasa con
-    // su respuesta (antes se volvia a preguntar).
+    // Despues del monto con el error, la nota pasa con su respuesta (TUI-50).
     expect(runs.map(({ error, name }) => [name, error])).toEqual([
       ['monto', undefined],
       ['nota', undefined],
       ['monto', 'el monto no va'],
+      ['monto', undefined],
       ['nota', undefined],
       ['monto', 'el monto no va'],
     ]);
     expect(calls).toHaveLength(2);
-    expect(calls[1]?.state).toEqual({ monto: '80', nota: 'n2' });
+    expect(calls[1]?.state).toEqual({ monto: '70', nota: 'n2' });
   });
 
   // Al editar, el paso decide si su aviso cambio comparando con `before`, el estado que llego a "¿Emitimos?" (TUI-29

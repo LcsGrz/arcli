@@ -401,7 +401,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
   describe('dos Enter seguidos en "No, seguir" después del error de la suma de las alícuotas', () => {
     const SUMMARY = /Agregamos otra alícuota/;
 
-    // El error de la vista previa sale por stderr: sin mostrarlo en la salida de los tests.
+    // Por si la vista previa mostrara un error (sale por stderr): sin mostrarlo en la salida de los tests.
     beforeEach(() => {
       vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     });
@@ -411,7 +411,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
       return script.chooseStep.mock.calls.filter(([message]) => SUMMARY.test(message)).map(([, , marked]) => marked);
     }
 
-    // El primer Enter repite lo que la suma rechazó y la vista previa lo rechaza por lo mismo: antes volvía a la
+    // El primer Enter repite lo que la suma rechazó y el control final vuelve otra vez al resumen: antes volvía a la
     // selección de opcionales (la última pregunta del flujo), donde caía el segundo Enter.
     it('factura A: el primer Enter vuelve al resumen de las alícuotas y el segundo elige su opción marcada', async () => {
       script = createScript([
@@ -430,7 +430,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [SUMMARY, 'No, seguir'],
         // El control final de la suma vuelve al resumen, con el aviso. Primer Enter: la misma respuesta.
         [SUMMARY, 'No, seguir'],
-        // La vista previa la rechaza por lo mismo: de vuelta en el resumen. Segundo Enter: la opción marcada.
+        // De vuelta en el resumen, otra vez con el aviso. Segundo Enter: la opción marcada.
         [SUMMARY, 'Sí, agregar otra alícuota'],
         [/^Alícuota 3:/, '27%'],
         // Enter: lo que falta del monto total.
@@ -449,6 +449,66 @@ describe('reglas de ARCA en el asistente (#220)', () => {
       expect(script.asked.filter((message) => SUMMARY.test(message)).at(-1)).toMatch(
         /^Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 237,50 al 27%\./,
       );
+      expect(billingGateway.createVoucher).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('varias alícuotas que se pasan de lo gravado del monto total', () => {
+    const SUMMARY = /Agregamos otra alícuota/;
+    const NOTICE =
+      /La suma de las alícuotas \(\$ 125\) no coincide con lo gravado del monto total \(\$ 123\)\. Revisá el monto de cada alícuota, el exento y el no gravado\./g;
+    beforeEach(() => {
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    });
+
+    /** Lo que se mostró, en una línea: los avisos van en un panel, partidos en varias. */
+    const shown = () => printed().replace(/\s+/g, ' ');
+
+    // Repetir "No, seguir" con la misma suma no llega a la vista previa: antes salían el panel de error de la CLI (con
+    // los flags), "No se emitió nada" y recién después el aviso del asistente.
+    it('factura A: "No, seguir" dos veces muestra solo el aviso del asistente y queda en las alícuotas', async () => {
+      script = createScript([
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '123'],
+        [/Agregamos/, ['Alícuota']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '12'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '23'],
+        [SUMMARY, 'Sí, agregar otra alícuota'],
+        [/^Alícuota 3:/, '27%'],
+        [/^Monto con IVA al 27%/, '90'],
+        [SUMMARY, 'No, seguir'],
+        // El control final vuelve al resumen con el aviso; la misma respuesta vuelve otra vez, con el aviso.
+        [SUMMARY, 'No, seguir'],
+        [SUMMARY, BACK],
+        [/^Monto con IVA al 27%/, '88'],
+        [SUMMARY, 'No, seguir'],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ]);
+
+      const { billingGateway, session } = createSession();
+
+      await runInvoiceFlow(session);
+
+      const errors = stripAnsi(
+        vi
+          .mocked(process.stderr.write)
+          .mock.calls.map(([chunk]) => String(chunk))
+          .join(''),
+      );
+
+      expect(shown().match(NOTICE)).toHaveLength(2);
+      expect(errors).not.toContain('ERROR DE ENTRADA');
+      expect(errors).not.toContain('--alicuota');
+      expect(shown()).not.toContain('Volvemos a la última pregunta');
+      expect(script.asked.filter((message) => /Emitimos/.test(message))).toHaveLength(1);
+      expect(printed()).toContain('--alicuota 21:12 --alicuota 10.5:23 --alicuota 27:88');
       expect(billingGateway.createVoucher).not.toHaveBeenCalled();
     });
   });

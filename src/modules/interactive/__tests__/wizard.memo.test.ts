@@ -346,16 +346,17 @@ describe('runWizard: lo que sigue al dueño de `finalize` pasa sin preguntar (TU
 });
 
 describe('runWizard: finalize con varios campos, `writes` segun el memo y `resume` (NAV-5)', () => {
-  it('con varios campos vuelve al dueño del primero que tenga uno respondido, y se insiste una vez por error', async () => {
+  it('con varios campos vuelve al dueño del primero que tenga uno respondido, cada vez que falla', async () => {
     const finalize: WizardFinalize<State> = (state) =>
       state.a === state.b ? { field: ['z', 'b', 'a'], message: 'a y b iguales' } : undefined;
-    const { runs, steps } = scriptedSteps({ a: ['1'], b: ['1', '1'] }, { a: {}, b: {} });
+    const { runs, steps } = scriptedSteps({ a: ['1'], b: ['1', '1', '2'] }, { a: {}, b: {} });
 
-    // El dueño de `z` no existe; el de `b` si. Repite la misma respuesta: termina.
-    expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ a: '1', b: '1' });
+    // El dueño de `z` no existe; el de `b` si. Repite la misma respuesta: vuelve otra vez.
+    expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ a: '1', b: '2' });
     expect(runs.map(({ error, name }) => [name, error])).toEqual([
       ['a', undefined],
       ['b', undefined],
+      ['b', 'a y b iguales'],
       ['b', 'a y b iguales'],
     ]);
   });
@@ -375,15 +376,17 @@ describe('runWizard: finalize con varios campos, `writes` segun el memo y `resum
 
     expect(runs.map(({ name }) => name)).toEqual(['a', 'b', 'b']);
 
+    // Un dueño que no cambia el campo vuelve con el error cada vez, hasta que se sale con Esc.
     const owner = scriptedSteps(
-      { a: ['malo', 'malo'] },
+      { a: ['malo', 'malo', BACK] },
       { a: { writes: (_state, memo) => (memo.get() ? ['b'] : []) } },
     );
 
-    await runWizard(owner.steps, { b: 'malo' }, new Map(), { finalize });
+    expect(await runWizard(owner.steps, { b: 'malo' }, new Map(), { finalize })).toBeUndefined();
 
     expect(owner.runs.map(({ error, name }) => [name, error])).toEqual([
       ['a', undefined],
+      ['a', 'no'],
       ['a', 'no'],
     ]);
   });
@@ -525,11 +528,11 @@ describe('runWizard sobre grafos al azar (propiedades)', () => {
     );
   });
 
-  it('el estado final es lo respondido en el camino, y pasa `finalize` salvo que el dueño insista', async () => {
+  it('el estado final es lo respondido en el camino, y pasa `finalize`', async () => {
     await fc.assert(
       fc.asyncProperty(graph, script, async (shape, answers) => {
         const recorded = new Map<string, Partial<State>>();
-        const { runs, steps } = build(shape, [...answers]);
+        const { steps } = build(shape, [...answers]);
         const result = await runWizard(steps, {}, recorded, { finalize });
 
         if (result === undefined) {
@@ -547,14 +550,8 @@ describe('runWizard sobre grafos al azar (propiedades)', () => {
 
         expect(result).toEqual(expected);
 
-        const failed = finalize(result);
-
-        if (failed) {
-          // El dueño recibio el error y volvio a dar la misma respuesta.
-          const last = runs.findLast((run) => run.name === failed.field && run.answer !== BACK);
-
-          expect(last).toMatchObject({ answer: 'malo', error: `${failed.field} es malo`, previous: 'malo' });
-        }
+        // Cada campo lo escribe un paso respondido: una falla siempre vuelve a su dueño, aunque repita la respuesta.
+        expect(finalize(result)).toBeUndefined();
       }),
       { numRuns: 300, seed: 20261121 },
     );
@@ -576,11 +573,8 @@ describe('runWizard sobre grafos al azar (propiedades)', () => {
           },
         });
 
-        // Cada fallo vuelve a un dueño, salvo el ultimo si el dueño insistio: hubo al menos un error mostrado.
-        if (failures > 0) {
-          expect(runs.filter((run) => run.error !== undefined).length).toBeGreaterThanOrEqual(failures - 1);
-          expect(runs.some((run) => run.error !== undefined)).toBe(true);
-        }
+        // Cada fallo vuelve a un dueño, que recibe el error.
+        expect(runs.filter((run) => run.error !== undefined)).toHaveLength(failures);
 
         for (const run of runs) {
           if (run.error !== undefined) {
