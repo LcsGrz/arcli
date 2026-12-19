@@ -87,15 +87,16 @@ export function describeSavedClientUse(
       ? []
       : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
   const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave);
-  const name = savedClient?.alias ?? savedClient?.id;
+  // Sin alias, el cliente va sin nombre: su id es un UUID que nadie reconoce.
+  const name = savedClient?.alias === undefined ? '' : ` ${savedClient.alias}`;
   const notice = (failure: unknown, what: string): string[] => {
-    if (failure === undefined || name === undefined) {
+    if (failure === undefined || savedClient === undefined) {
       return [];
     }
 
     const { reason, suggestion } = causeOf(failure);
 
-    return [`No se pudo ${what} ${name} (${reason}): lo emitido no cambia.${suggestion}`];
+    return [`No se pudo ${what}${name} (${reason}): lo emitido no cambia.${suggestion}`];
   };
 
   return [

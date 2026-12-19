@@ -460,7 +460,7 @@ export function formatVoucherDetailAsText(
     ...formatReceiverIvaRows(voucher),
     // 0 no es un concepto de ARCA: sin dato, la fila no va.
     ['Concepto', voucher.concept ? formatConceptLabel(voucher.concept) : undefined],
-    ...formatCurrencyRows(voucher.currency, voucher.exchangeRate ?? 1, voucher.sameCurrency),
+    ...formatCurrencyRows(voucher.currency, voucher.exchangeRate, voucher.sameCurrency),
   ];
 
   rows.push(['Importe neto', formatMoneyLabel(voucher.netAmount, voucher.currency)]);

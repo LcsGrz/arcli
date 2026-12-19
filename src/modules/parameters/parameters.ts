@@ -1,3 +1,4 @@
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { toArcaCurrencyCode } from '../billing/currency-codes';
 
@@ -21,6 +22,11 @@ export const PARAMETER_TABLE_NAMES = Object.keys(PARAMETER_TABLES) as ParameterT
 export interface ParameterEntry {
   /** Dato propio de la tabla: clase de comprobante en iva-receptor, "bloqueado" en puntos de venta. */
   readonly detail?: string;
+  /**
+   * El detalle en texto, si no es el mismo que el del `--json`: `de baja desde 01/03/2025`, cuando en `detalle` va
+   * con la fecha de ARCA (`yyyymmdd`).
+   */
+  readonly detailText?: string;
   readonly description: string;
   readonly id: string;
   /** yyyymmdd; sin definir si no vence. */
@@ -74,9 +80,13 @@ export function filterCurrentEntries(entries: readonly ParameterEntry[], today: 
 }
 
 export function salesPointToEntry(point: SalesPoint): ParameterEntry {
+  const closed = !point.blocked && point.closedOn;
+
   return {
     description: point.emissionType ?? '',
-    detail: point.blocked ? 'bloqueado' : point.closedOn ? `de baja desde ${point.closedOn}` : 'habilitado',
+    // En el `--json`, `detalle` sigue con la fecha como la manda ARCA; en texto, como en el resto de ARCLI.
+    detail: point.blocked ? 'bloqueado' : closed ? `de baja desde ${closed}` : 'habilitado',
+    ...(closed ? { detailText: `de baja desde ${formatArcaDateAsArgentineDate(closed)}` } : {}),
     id: String(point.number),
     validTo: point.closedOn,
   };

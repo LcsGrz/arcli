@@ -13,6 +13,7 @@ import {
   formatParameterRows,
   formatQuotationAsText,
   formatStatusAsText,
+  serializeParameterEntries,
   serializeStatus,
 } from '../parameters.presenter';
 import { buildStatusReport, type ExportServerStatus } from '../status';
@@ -58,6 +59,19 @@ describe('parameters', () => {
       id: '3',
     });
     expect(salesPointToEntry({ blocked: false, emissionType: 'CAE', number: 4 }).detail).toBe('habilitado');
+  });
+
+  // En texto la fecha va como en el resto de ARCLI; el `detalle` del `--json` sigue como estaba (contrato).
+  it('un punto de venta dado de baja muestra la fecha en texto, y el --json no cambia', () => {
+    const entry = salesPointToEntry({ blocked: false, closedOn: '20250301', emissionType: 'CAE - RECE', number: 5 });
+
+    expect(entry).toMatchObject({ detail: 'de baja desde 20250301', validTo: '20250301' });
+    expect(stripAnsi(formatParameterEntriesAsText('puntos-venta', [entry], 'produccion'))).toMatch(
+      /5\s+CAE - RECE\s+de baja desde 01\/03\/2025/,
+    );
+    expect(serializeParameterEntries('puntos-venta', [entry], 'produccion').valores).toEqual([
+      { descripcion: 'CAE - RECE', detalle: 'de baja desde 20250301', id: '5', vigenteHasta: '20250301' },
+    ]);
   });
 
   it('lists a table with a header row and what the code is for', () => {

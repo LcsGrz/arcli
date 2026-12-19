@@ -1,3 +1,4 @@
+import { lowerFirst } from '../../lib/text/title-case';
 import { ivaConditionFromCode, ivaConditionLabel } from '../billing/arca-codes';
 import { isIvaConditionAllowed } from '../billing/billing.iva-receptor';
 import { savedConditionDoesNotFit } from '../billing/billing.saved-client';
@@ -131,7 +132,7 @@ function withoutDocumentProblem(
   const label = ivaConditionLabel(client.condicionIva) ?? '';
 
   return {
-    error: `El cliente "${ref}"${name ? ` (${name})` : ''} no tiene documento y es ${label.charAt(0).toLowerCase()}${label.slice(1)}: sin documento va como consumidor final, y ${subject} usa consumidor final solo con esa condición.`,
+    error: `El cliente "${ref}"${name ? ` (${name})` : ''} no tiene documento y es ${lowerFirst(label)}: sin documento va como consumidor final, y ${subject} usa consumidor final solo con esa condición.`,
     suggestion: `Agregale el documento con \`arcli clientes editar ${clientCommandRef(client)}\` y \`--cuit\`, \`--cuil\` o \`--dni\` o, para facturarle como consumidor final, usá \`--cliente ${clientCommandRef(client)} --ir-cf\`.`,
   };
 }

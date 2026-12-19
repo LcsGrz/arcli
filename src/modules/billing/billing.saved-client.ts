@@ -1,4 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { lowerFirst } from '../../lib/text/title-case';
 import {
   type BillingHabitual,
   billingHabitualFor,
@@ -298,7 +299,7 @@ export function savedConditionDoesNotFit(
   const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientCommandRef(client)}\`, o pasá` : 'Pasá';
 
   return {
-    error: `${name} es ${condition.charAt(0).toLowerCase()}${condition.slice(1)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
+    error: `${name} es ${lowerFirst(condition)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
     suggestion: `${alternative} la condición con \`--ir-*\` (o \`--iva-receptor\`).`,
   };
 }
